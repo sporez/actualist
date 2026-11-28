@@ -41,6 +41,12 @@ const expectedSourceHashes = {
     '5fa3915814c773ee998e6836e5fe7c5a562cad643b310a1ac74faad662ec3294',
   'packages/loot-core/src/server/budget/app.ts':
     'dad317c2af3723a7ebb10269c67585b9f81d607f1a43593645bd35d3a6c389d8',
+  'packages/loot-core/src/server/budget/base.ts':
+    '0e55e0f309adb0cebb015ec92f56d95ebb385ce21093a8f32d3be0adc7e26f6e',
+  'packages/loot-core/src/server/budget/goal-template.ts':
+    '54121dc4e25e33439d5acfffef7a6a6405f17ef537dc3114afa7e49061eaef9d',
+  'packages/loot-core/src/server/budget/category-template-context.ts':
+    'f29d8cfd8ccde9075dd5429f7ec7e6af63e2f6db3d553a8bbc22777cf3b33966',
   'packages/loot-core/src/server/db/index.ts':
     '4e99b6c8e3b0bcd4c2dfbdd4aa7e93d00875558c1e150eab7d9c703617bafcd7',
   'packages/loot-core/src/server/transactions/app.ts':
@@ -61,6 +67,8 @@ const expectedSourceHashes = {
     'fc50e7abe312bdf6b9244feae3f9795c2482c724979f04eb7beb9b09d1157e87',
   'packages/desktop-client/src/components/autocomplete/PayeeAutocomplete.tsx':
     '01aebf5063ede285d10712e8f3bbfb0641f46e09b6d38f164d39f556c373c63d',
+  'packages/desktop-client/src/components/modals/EnvelopeBudgetMonthMenuModal.tsx':
+    '419c0deb8e25ee061cff95772c41f3e7e09bef32a51af7dd3ec12ce0191390f5',
   'packages/desktop-client/src/components/mobile/budget/BudgetCell.tsx':
     '1365f98d4fb150e663eeb54aa133e307cdbf0f8d5ac7caef0da3f324ab5530f8',
   'packages/desktop-client/src/components/mobile/budget/ExpenseCategoryListItem.tsx':
@@ -260,7 +268,7 @@ const manifestText = JSON.stringify({
   timeZone: TIME_ZONE,
   caseCount: records.length,
   amountUnits: 'integer minor units',
-  execution: "Actual handlers (budget/budget-amount, budget/transfer-category, transactions-batch-update, payee-create) on an offline in-memory SQLite database with a loaded envelope spreadsheet, called as the mobile client calls them with the clock frozen, then loot-core's undo() once per undoable call",
+  execution: "Actual handlers (budget/budget-amount, budget/transfer-category, transactions-batch-update, payee-create, budget/overwrite-goal-template, budget/apply-goal-template) on an offline in-memory SQLite database with a loaded envelope spreadsheet, called as the mobile client calls them with the clock frozen, then loot-core's undo() once per undoable call",
   scope: 'synthetic local handler behavior only; no server round trip',
   normalization: [
     'ids Actual mints (id1, ... from the loot-core test uuid mock) are uuid-N by first appearance in the case; setup ids are explicit',

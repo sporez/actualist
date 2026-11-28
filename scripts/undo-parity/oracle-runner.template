@@ -133,7 +133,7 @@ async function rowsOf() {
          FROM transactions ORDER BY id`,
     ),
     zero_budgets: await all(
-      `SELECT id, month, category, amount, carryover FROM zero_budgets
+      `SELECT id, month, category, amount, carryover, goal, long_goal FROM zero_budgets
         WHERE month IN (${plan.sheetMonths.map(dbMonth).join(', ')}) ORDER BY id`,
     ),
     payees: await all(
@@ -170,6 +170,14 @@ async function seedWorld() {
       cat_group: category.group,
       is_income: category.is_income ?? 0,
     });
+    const templates = WORLD.templates?.[category.id];
+    if (templates) {
+      await db.update('categories', {
+        id: category.id,
+        goal_def: JSON.stringify(templates),
+        template_settings: JSON.stringify({ source: 'ui' }),
+      });
+    }
   }
   for (const payee of WORLD.payees) {
     await db.insertPayee({ id: payee.id, name: payee.name, transfer_acct: payee.transfer_acct ?? null });
@@ -182,6 +190,7 @@ async function seedWorld() {
       category: row.category,
       amount: row.amount,
       carryover: 0,
+      ...('goal' in row ? { goal: row.goal, long_goal: row.long_goal } : {}),
     });
   }
   let childOrder = 0;
@@ -336,6 +345,13 @@ async function perform(item, send) {
       await send('transactions-batch-update', changes);
       return;
     }
+    case 'template-apply':
+      // modals/EnvelopeBudgetMonthMenuModal.tsx -> budget/mutations.ts: Apply budget template
+      // (fill empty) and Overwrite with budget template, one undoable call each.
+      await send(input.mode === 'overwrite' ? 'budget/overwrite-goal-template' : 'budget/apply-goal-template', {
+        month: input.month,
+      });
+      return;
     default:
       throw new Error(`Unknown case kind ${item.kind}`);
   }

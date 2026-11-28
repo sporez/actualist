@@ -25,6 +25,9 @@ struct UndoOracleReplayTests {
         "categorize-uncat",
         "batch-delete",
         "batch-categorize",
+        "template-overwrite-month-with-rows",
+        "template-overwrite-month-without-rows",
+        "template-fill-empty",
     ]
 
     /// The Payees fixture cases whose recorded undo this suite replays.
@@ -80,6 +83,14 @@ struct UndoOracleReplayTests {
                 withKnownIssue("OP-122: undoing a move clears no Reassigned note") {
                     #expect(known.isEmpty, report)
                 }
+            case "OP-127":
+                withKnownIssue("OP-127: undoing Apply Templates restores amounts but not goal or long_goal") {
+                    #expect(known.isEmpty, report)
+                }
+            case "OP-128":
+                withKnownIssue("OP-128: Apply Templates creates no empty row for a category without a template or goal") {
+                    #expect(known.isEmpty, report)
+                }
             default:
                 Issue.record("divergence \(divergence.op) has no known-issue wrapper")
             }
@@ -123,8 +134,23 @@ struct UndoOracleReplayTests {
         "^\(path)($|[.\\[].*)"
     }
 
+    /// The goal and long-goal cells of the budget rows after the undo.
+    private static let undoGoalCells = #"^rowsAfterUndo\.zero_budgets\[\d+\]\.(goal|long_goal)$"#
+
     private static let divergences: [String: [OracleKnownDivergence]] = [
         "move-dining-to-groceries": [OracleKnownDivergence(op: "OP-122", patterns: [prefix("undoWrites")])],
+        "template-overwrite-month-with-rows": [
+            OracleKnownDivergence(op: "OP-127", patterns: [prefix("undoWrites"), undoGoalCells]),
+        ],
+        "template-fill-empty": [
+            OracleKnownDivergence(op: "OP-127", patterns: [prefix("undoWrites"), undoGoalCells]),
+        ],
+        // Actual also writes an empty row for the category without a template, so the row lists differ in
+        // length and the per-row goal cells are not reached.
+        "template-overwrite-month-without-rows": [
+            OracleKnownDivergence(op: "OP-127", patterns: [prefix("undoWrites")]),
+            OracleKnownDivergence(op: "OP-128", patterns: [#"^rowsAfter(Action|Undo)\.zero_budgets$"#]),
+        ],
     ]
 
     private static let payeeDivergences: [String: [OracleKnownDivergence]] = [

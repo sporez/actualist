@@ -7,16 +7,16 @@
   },
   "generator": {
     "command": "ACTUALIST_PARITY_ORACLE_ROOT=<pinned-actual> node scripts/undo-parity/generate.mjs",
-    "sha256": "706acb6e84dd62b756344b8e7c6f32dd68c64371e9bb615265f336454f9d8510"
+    "sha256": "06365189be5e758d9bbce89f9797bbd3be83db40dfddb6dfb2058144761bcb29"
   },
   "helpers": [
     {
       "path": "scripts/undo-parity/cases.mjs",
-      "sha256": "ea696c426accd5e2902ff96ae5cb505b70eb9929c6e03cbeb72d36af1f5e13d2"
+      "sha256": "d3ceafd65642fc9b6e457b5c42b60ac84dd4180666f198ff5abaf4ac518b7b6a"
     },
     {
       "path": "scripts/undo-parity/oracle-runner.template",
-      "sha256": "cbbf52bbff1d95430d33831659d83fc5203e8211e9e6dde7f96a64dc68e35077"
+      "sha256": "e8c382774a1171509f44a004b5fdc0a39e5f00bf0bdb5f58a133b2b6da044aec"
     },
     {
       "path": "scripts/parity/lib/oracle-pin.mjs",
@@ -29,9 +29,9 @@
   ],
   "seed": null,
   "timeZone": "UTC",
-  "caseCount": 10,
+  "caseCount": 13,
   "amountUnits": "integer minor units",
-  "execution": "Actual handlers (budget/budget-amount, budget/transfer-category, transactions-batch-update, payee-create) on an offline in-memory SQLite database with a loaded envelope spreadsheet, called as the mobile client calls them with the clock frozen, then loot-core's undo() once per undoable call",
+  "execution": "Actual handlers (budget/budget-amount, budget/transfer-category, transactions-batch-update, payee-create, budget/overwrite-goal-template, budget/apply-goal-template) on an offline in-memory SQLite database with a loaded envelope spreadsheet, called as the mobile client calls them with the clock frozen, then loot-core's undo() once per undoable call",
   "scope": "synthetic local handler behavior only; no server round trip",
   "normalization": [
     "ids Actual mints (id1, ... from the loot-core test uuid mock) are uuid-N by first appearance in the case; setup ids are explicit",
@@ -57,6 +57,18 @@
     {
       "path": "packages/loot-core/src/server/budget/app.ts",
       "sha256": "dad317c2af3723a7ebb10269c67585b9f81d607f1a43593645bd35d3a6c389d8"
+    },
+    {
+      "path": "packages/loot-core/src/server/budget/base.ts",
+      "sha256": "0e55e0f309adb0cebb015ec92f56d95ebb385ce21093a8f32d3be0adc7e26f6e"
+    },
+    {
+      "path": "packages/loot-core/src/server/budget/goal-template.ts",
+      "sha256": "54121dc4e25e33439d5acfffef7a6a6405f17ef537dc3114afa7e49061eaef9d"
+    },
+    {
+      "path": "packages/loot-core/src/server/budget/category-template-context.ts",
+      "sha256": "f29d8cfd8ccde9075dd5429f7ec7e6af63e2f6db3d553a8bbc22777cf3b33966"
     },
     {
       "path": "packages/loot-core/src/server/db/index.ts",
@@ -99,6 +111,10 @@
       "sha256": "01aebf5063ede285d10712e8f3bbfb0641f46e09b6d38f164d39f556c373c63d"
     },
     {
+      "path": "packages/desktop-client/src/components/modals/EnvelopeBudgetMonthMenuModal.tsx",
+      "sha256": "419c0deb8e25ee061cff95772c41f3e7e09bef32a51af7dd3ec12ce0191390f5"
+    },
+    {
       "path": "packages/desktop-client/src/components/mobile/budget/BudgetCell.tsx",
       "sha256": "1365f98d4fb150e663eeb54aa133e307cdbf0f8d5ac7caef0da3f324ab5530f8"
     },
@@ -122,8 +138,8 @@
   "fixtures": [
     {
       "path": "ActualistTests/Fixtures/ActualCore26_11_0/Undo/undo-contract.json",
-      "sha256": "26566b09edfa4def27163ae77eea40b245621e50c973b56fba8e21b790a9d46b",
-      "caseCount": 10,
+      "sha256": "30710ea6e9af7c5dd2934bc9003457a75b9e0ae5b75e3f84144ef7a040cea24a",
+      "caseCount": 13,
       "caseIDs": [
         "assign-groceries",
         "move-dining-to-groceries",
@@ -134,7 +150,10 @@
         "delete-transfer",
         "categorize-uncat",
         "batch-delete",
-        "batch-categorize"
+        "batch-categorize",
+        "template-overwrite-month-with-rows",
+        "template-overwrite-month-without-rows",
+        "template-fill-empty"
       ]
     }
   ],

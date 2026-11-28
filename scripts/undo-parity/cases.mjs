@@ -4,8 +4,9 @@
 export const TIME_ZONE = 'UTC';
 // The clock the runner freezes; the current month is its month.
 export const TODAY = '2026-09-15';
-// The months whose spreadsheet cells exist (Actual's createdMonths).
-export const SHEET_MONTHS = ['2026-09'];
+// The months whose spreadsheet cells exist (Actual's createdMonths). 2026-10 has no budget rows,
+// so a template Apply there creates every row it writes.
+export const SHEET_MONTHS = ['2026-09', '2026-10'];
 export const BUDGET_MONTH = '2026-09';
 
 // Explicit ids throughout; the envelope budget is Actual's default.
@@ -24,6 +25,8 @@ export const WORLD = {
     { id: 'cat-groceries', name: 'Groceries', group: 'grp-expenses' },
     { id: 'cat-dining', name: 'Dining', group: 'grp-expenses' },
     { id: 'cat-bills', name: 'Bills', group: 'grp-expenses' },
+    // No template, but a stored goal in 2026-09: an Apply clears it as an orphan goal.
+    { id: 'cat-misc', name: 'Misc', group: 'grp-expenses' },
     { id: 'cat-income', name: 'Income', group: 'grp-income', is_income: 1 },
   ],
   payees: [
@@ -34,7 +37,23 @@ export const WORLD = {
   budgets: [
     { month: '2026-09', category: 'cat-groceries', amount: 40000 },
     { month: '2026-09', category: 'cat-dining', amount: 10000 },
+    { month: '2026-09', category: 'cat-misc', amount: 0, goal: 7000, long_goal: null },
   ],
+  // Stored editor templates (categories.goal_def with template_settings.source "ui"), as Actual's
+  // automation editor writes them. The world has no income, so To Budget is negative and the
+  // priority-1 templates are clamped: their stored goal is the full demand and their budget what fit.
+  // Dining has only a long-term goal, so an Apply writes its goal and keeps its amount.
+  templates: {
+    'cat-groceries': [
+      { type: 'periodic', amount: 500, period: { period: 'month', amount: 1 }, starting: '2026-09-01', directive: 'template', priority: 1 },
+    ],
+    'cat-dining': [
+      { type: 'goal', amount: 300, directive: 'goal', priority: null },
+    ],
+    'cat-bills': [
+      { type: 'periodic', amount: 200, period: { period: 'month', amount: 1 }, starting: '2026-09-01', directive: 'template', priority: 1 },
+    ],
+  },
   // TransactionEntity fields, as upstream's db.insertTransaction takes them.
   transactions: [
     { id: 't-simple', account: 'acct-checking', date: '2026-09-05', amount: -2500, payee: 'payee-grocer', category: 'cat-groceries' },
@@ -59,6 +78,11 @@ export const CASES = [
   { id: 'categorize-uncat', kind: 'categorize', input: { transactionID: 't-uncat', categoryID: 'cat-dining' } },
   { id: 'batch-delete', kind: 'batch-delete', input: { ids: ['t-simple', 't-uncat'] } },
   { id: 'batch-categorize', kind: 'batch-categorize', input: { ids: ['t-simple', 't-uncat'], categoryID: 'cat-bills' } },
+  // Apply Templates then undo. 2026-09 has rows for groceries, dining and misc (misc with a goal) and
+  // none for bills; 2026-10 has none at all.
+  { id: 'template-overwrite-month-with-rows', kind: 'template-apply', input: { month: '2026-09', mode: 'overwrite' } },
+  { id: 'template-overwrite-month-without-rows', kind: 'template-apply', input: { month: '2026-10', mode: 'overwrite' } },
+  { id: 'template-fill-empty', kind: 'template-apply', input: { month: '2026-09', mode: 'fill-empty' } },
 ];
 
 // The Payees fixture cases whose recorded undo this suite replays. Every other Payees case is

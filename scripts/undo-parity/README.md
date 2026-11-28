@@ -9,7 +9,7 @@ Generates the Undo fixture from Actual's own handlers and `undo()` at the pinned
   Actual sources it depends on are pinned by sha256 in the file.
 - `verify.mjs`: checks the committed fixture against the manifest and `cases.mjs`, and that the
   Payees undo lists partition the Payees fixture. Needs no oracle.
-- `cases.mjs`: the seed world, the 10 case ids with their user input, and the Payees undo lists.
+- `cases.mjs`: the seed world, the 13 case ids with their user input, and the Payees undo lists.
   Pure input, no expectations.
 - `oracle-runner.template`: the vitest test copied into the oracle for one run and removed afterwards.
 - Fixture: `ActualistTests/Fixtures/ActualCore26_11_0/Undo/` (`undo-contract.json`, `undo-manifest.json`).
@@ -45,6 +45,21 @@ calls `undo()` once per undoable call:
 | categorize | `TransactionEdit.tsx` `onSave` | `transactions-batch-update {updated: [{id, category}], learnCategories: true}` |
 | batch-delete | `hooks/useTransactionBatchActions.ts` `onBatchDelete`, used by `mobile/transactions/TransactionList.tsx` | `transactions-batch-update {added, deleted, updated}` |
 | batch-categorize | `useTransactionBatchActions.ts` `onBatchEdit` (`category`) | `transactions-batch-update {added, deleted, updated}` |
+| template-apply | `modals/EnvelopeBudgetMonthMenuModal.tsx` -> `useBudgetActions` | `budget/overwrite-goal-template {month}` (Overwrite) or `budget/apply-goal-template {month}` (Fill Empty) |
+
+The template cases use stored editor templates in the world (`categories.goal_def` with
+`template_settings.source = "ui"`): Groceries and Bills have a priority-1 fixed amount, Dining only a
+long-term goal, and Misc no template but a stored 2026-09 goal. The world has no income, so To Budget
+is negative and the fixed amounts are clamped: the stored goal is the full demand and the budget what
+fit. 2026-09 has rows for Groceries, Dining and Misc and none for Bills; 2026-10 has no rows.
+- `template-overwrite-month-with-rows`: Overwrite 2026-09. Pins the goals Apply writes (clamped
+  amounts, Dining's long goal with its amount kept, Misc's orphan goal cleared, a new Bills row) and
+  that the undo puts every goal back (NULL, and 7000 for Misc) along with the amounts.
+- `template-overwrite-month-without-rows`: Overwrite 2026-10. Every row is created by the Apply; the
+  undo still clears their goals, because Actual's `setBudgets` batch creates the rows before its
+  `setGoals` batch writes the goals. Misc, with no template and no goal, gets an empty row.
+- `template-fill-empty`: Fill Empty 2026-09. Only Bills (empty) is applied and Misc's orphan goal is
+  cleared; the undo restores both.
 
 The mobile payloads are built with the client's own shared helpers (`updateTransaction`,
 `deleteTransaction`, `diffItems`, `applyChanges`, `realizeTempTransactions`). The mobile new-transaction
@@ -54,7 +69,7 @@ Per case the contract records `handlerCall` (the ordered list of calls sent), `h
 `handlerError` (an observation), `messages` and net `writes` for the action, `undoCalls`,
 `undoMessages` and net `undoWrites`, and `rowsBefore`, `rowsAfterAction` and `rowsAfterUndo`. Rows:
 `transactions` (the physical columns the transaction-command harness records), `zero_budgets` for
-2026-09, `payees` and `payee_mapping`. Minted ids (`id1`, ...) are `uuid-N` by first appearance.
+2026-09 and 2026-10 (with `goal` and `long_goal`), `payees` and `payee_mapping`. Minted ids (`id1`, ...) are `uuid-N` by first appearance.
 
 ## Swift replay
 
@@ -71,6 +86,7 @@ compares `outcome` (`applied` or `blocked`), `rowsBefore`, `rowsAfterAction`, th
 | delete | `deleteTransactionAndRefresh` |
 | categorize | `categorizeTransactionAndRefresh` |
 | batch-delete, batch-categorize | `reviewTransactionBatch`, then `commitTransactionBatch` |
+| template-apply | `applyBudgetTemplateAndRefresh` with `BudgetTemplateCommand.overwrite` or `.fillEmpty` |
 
 The Payees fixture's recorded `undo` is replayed too (no new generation): the Payees suite's own
 seeding and command, then `undoLastPayeeMutationAndRefresh`, compared on the undo's net writes and the
@@ -81,5 +97,4 @@ throws `SyncError: invalid-schema`).
 ## Not covered
 
 - Duplicate and merge: `TransactionCommandOracleReplayTests` already replays them against Actual's undo.
-- The template action: too broad for this step.
 - Categories and account groups: Actualist has no undo for them.

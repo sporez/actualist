@@ -212,6 +212,14 @@ enum UndoOracleReplay {
                 ids: input["ids"] as? [String] ?? [],
                 intent: .categorize(categoryID: try OracleJSON.string(input, "categoryID"))
             )
+        case "template-apply":
+            let mode = try OracleJSON.string(input, "mode")
+            _ = try await store.budget.applyBudgetTemplateAndRefresh(
+                command: mode == "overwrite" ? .overwrite : .fillEmpty,
+                budgetID: budgetID,
+                month: try OracleJSON.string(input, "month"),
+                didApply: {}
+            )
         default:
             throw OracleReplayError.malformedFixture("unknown case kind \(kind)")
         }
@@ -391,7 +399,10 @@ enum UndoOracleReplay {
             return .object([
                 "transactions": try table("SELECT \(select) FROM transactions ORDER BY id"),
                 "zero_budgets": try table(
-                    "SELECT id, month, category, amount, carryover FROM zero_budgets WHERE month = 202609 ORDER BY id"
+                    """
+                    SELECT id, month, category, amount, carryover, goal, long_goal FROM zero_budgets
+                    WHERE month IN (202609, 202610) ORDER BY id
+                    """
                 ),
                 "payees": try table(
                     "SELECT id, name, transfer_acct, favorite, learn_categories, tombstone FROM payees ORDER BY id"
