@@ -122,14 +122,16 @@ extension LocalFirstActualStoreTests {
         #expect(bundle.store.cachedBudgetMonth(budgetID: "group-1")?.month != original.month)
     }
 
-    @Test(arguments: ["schemaVersion", "projectionVersion"])
-    func unsupportedBudgetLaunchSnapshotVersionFallsBack(_ key: String) async throws {
+    /// Version 1 snapshots predate the stored goal on each category; one would
+    /// show a first frame without goals, so it is not read.
+    @Test(arguments: [("schemaVersion", 999), ("projectionVersion", 999), ("schemaVersion", 1)])
+    func unsupportedBudgetLaunchSnapshotVersionFallsBack(_ key: String, _ version: Int) async throws {
         let bundle = try await makeOpenedWritableStoreBundle()
         let original = try #require(bundle.store.cachedBudgetMonth(budgetID: "group-1"))
         let files = try bundle.fileManager.launchSnapshotFiles(fileID: "file-1")
         let snapshotData = try Data(contentsOf: files.snapshotURL)
         var object = try #require(JSONSerialization.jsonObject(with: snapshotData) as? [String: Any])
-        object[key] = 999
+        object[key] = version
         bundle.store.reset()
         try JSONSerialization.data(withJSONObject: object).write(to: files.snapshotURL, options: .atomic)
         let queue = try DatabaseQueue(path: bundle.fileManager.databaseURL(fileID: "file-1").path)

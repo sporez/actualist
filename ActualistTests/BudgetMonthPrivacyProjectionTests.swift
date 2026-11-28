@@ -56,6 +56,16 @@ struct BudgetMonthPrivacyProjectionTests {
         #expect(projected.incomeAvailable == projected.toBudget)
     }
 
+    @Test func sampleValuesDropTheStoredGoal() {
+        let real = BudgetMonthCategory(
+            id: "dining", name: "Dining", isIncome: false, hidden: false, groupID: "everyday",
+            budgeted: 10_000, spent: -4_000, balance: 6_000, carryover: false,
+            goal: BudgetCategoryGoal(amount: 20_000, isLongGoal: false)
+        )
+        let projected = BudgetMonthPrivacyProjection.project(category: real, month: "2026-07", currency: .usd, table: .envelope)
+        #expect(projected.goal == nil)
+    }
+
     @Test func calculationFailureFallsBackInsteadOfTrapping() {
         // Fifteen decimal places push sample leaves past the tracking bound, so
         // the category and total calculations throw. Display must not trap.

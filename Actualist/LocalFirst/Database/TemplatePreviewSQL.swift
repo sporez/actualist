@@ -480,7 +480,8 @@ enum TemplatePreviewSQL {
         let force = command.mode == .overwrite || !targeted.isEmpty
         let currentBudgets = try BudgetCategoryValueSQL.categoryBudgets(month: YearMonth.id(packed: monthValue), in: database, db: db)
         let existingGoals = canWriteGoals
-            ? try TemplateApplySQL.categoryGoals(month: YearMonth.id(packed: monthValue), in: database, db: db)
+            ? try BudgetCategoryGoalSQL.goalCells(month: YearMonth.id(packed: monthValue), in: database, db: db)
+                .compactMapValues(\.goal)
             : [:]
 
         var unsupported: [String] = []

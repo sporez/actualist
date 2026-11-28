@@ -114,32 +114,6 @@ enum TemplateApplySQL {
         )
     }
 
-    static func categoryGoals(month: String, in database: isolated BudgetDatabase, db: Database) throws -> [String: Int] {
-        guard let source = try BudgetCategoryValueSQL.categoryBudgetSource(in: database, db: db) else {
-            return [:]
-        }
-        guard source.columns.contains("goal") else {
-            return [:]
-        }
-        let category = database.column("category", fallback: "NULL", columns: source.columns)
-        let budgetMonth = database.normalizedMonthExpression("month")
-        let rows = try Row.fetchAll(
-            db,
-            sql: """
-                SELECT \(category) AS category_id, goal
-                FROM \(database.quotedIdentifier(source.table.rawValue))
-                WHERE \(budgetMonth) = ? AND goal IS NOT NULL
-                """,
-            arguments: [month]
-        )
-        return Dictionary(uniqueKeysWithValues: rows.compactMap { row in
-            guard let categoryID = row["category_id"] as String? else {
-                return nil
-            }
-            return (categoryID, row["goal"] ?? 0)
-        })
-    }
-
     private static func assignCategoryGoalMessages(
         categoryID: String,
         goal: Int?,

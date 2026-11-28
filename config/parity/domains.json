@@ -73,7 +73,8 @@
         "Actualist/LocalFirst/Database/TemplatePreviewSQL.swift",
         "Actualist/LocalFirst/Database/TemplateInputSQL.swift",
         "Actualist/LocalFirst/Database/TemplateCategorySQL.swift",
-        "Actualist/LocalFirst/BudgetTemplatePreview.swift"
+        "Actualist/LocalFirst/BudgetTemplatePreview.swift",
+        "Actualist/LocalFirst/Database/BudgetCategoryGoalSQL.swift"
       ],
       "notes": "TemplateApplyOracleReplayTests replays all 167 cases, comparing each category's balance (and a tracking income category's amount received) as well as its budget and goal: test A from the fixture input as-is, test B with stored definitions seeded from the oracle to isolate engine math. BudgetTemplateEngineParityTests is hand-written, not oracle evidence."
     },
@@ -93,7 +94,8 @@
       ],
       "paths": [
         "Actualist/Features/Budget/BudgetModePresentation.swift",
-        "Actualist/Features/Budget/BudgetAmountPill.swift"
+        "Actualist/Features/Budget/BudgetAmountPill.swift",
+        "Actualist/LocalFirst/Database/BudgetCategoryGoalSQL.swift"
       ],
       "notes": "Tone cases record makeBalanceAmountStyle as Actual's BalanceWithCarryover calls it (flag, Hide decimal places, number format, long goals, income rows). Sequence cases apply stored editor templates and edit budgets through Actual's handlers and record each state's budget, goal, long goal and displayed value, with its tone. BudgetGoalStatusOracleReplayTests replays the sequences through the production writes and month read; the tone cases are replayed once the app derives a goal tone, which makes the domain covered."
     },

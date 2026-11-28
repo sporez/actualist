@@ -248,9 +248,11 @@ struct BudgetMonthCategory: Codable, Identifiable, Hashable, Sendable {
     let carryover: Bool
     let hasTemplateDefinition: Bool
     let hasUserNote: Bool
+    /// The goal Apply Templates stored for this month, nil when none is.
+    let goal: BudgetCategoryGoal?
 
     enum CodingKeys: String, CodingKey {
-        case id, name, hidden, budgeted, spent, balance, carryover, hasTemplateDefinition, hasUserNote
+        case id, name, hidden, budgeted, spent, balance, carryover, hasTemplateDefinition, hasUserNote, goal
         case isIncome = "is_income"
         case groupID = "group_id"
     }
@@ -266,7 +268,8 @@ struct BudgetMonthCategory: Codable, Identifiable, Hashable, Sendable {
         balance: Int,
         carryover: Bool,
         hasTemplateDefinition: Bool = false,
-        hasUserNote: Bool = false
+        hasUserNote: Bool = false,
+        goal: BudgetCategoryGoal? = nil
     ) {
         self.id = id
         self.name = name
@@ -279,6 +282,7 @@ struct BudgetMonthCategory: Codable, Identifiable, Hashable, Sendable {
         self.carryover = carryover
         self.hasTemplateDefinition = hasTemplateDefinition
         self.hasUserNote = hasUserNote
+        self.goal = goal
     }
 
     init(from decoder: Decoder) throws {
@@ -294,7 +298,30 @@ struct BudgetMonthCategory: Codable, Identifiable, Hashable, Sendable {
         carryover = try container.decodeIfPresent(Bool.self, forKey: .carryover) ?? false
         hasTemplateDefinition = try container.decodeIfPresent(Bool.self, forKey: .hasTemplateDefinition) ?? false
         hasUserNote = try container.decodeIfPresent(Bool.self, forKey: .hasUserNote) ?? false
+        goal = try container.decodeIfPresent(BudgetCategoryGoal.self, forKey: .goal)
     }
+}
+
+/// A budget row's stored `goal` and `long_goal` cells for one month, as Apply
+/// Templates wrote them. Nil is an empty cell. Actual's cleanup stores
+/// `long_goal = 0`, which compares like a template goal.
+struct BudgetGoalCells: Codable, Hashable, Sendable {
+    var goal: Int?
+    var longGoal: Int?
+
+    static let empty = BudgetGoalCells(goal: nil, longGoal: nil)
+
+    var categoryGoal: BudgetCategoryGoal? {
+        goal.map { BudgetCategoryGoal(amount: $0, isLongGoal: longGoal == 1) }
+    }
+}
+
+/// The goal a budget row is compared with, from Actual's `goal-<id>` and
+/// `long-goal-<id>` sheet cells. A long goal (`long_goal == 1`) is compared
+/// with the balance; any other goal with this month's budgeted amount.
+struct BudgetCategoryGoal: Codable, Hashable, Sendable {
+    let amount: Int
+    let isLongGoal: Bool
 }
 
 struct ActualPayee: Codable, Identifiable, Hashable, Sendable {

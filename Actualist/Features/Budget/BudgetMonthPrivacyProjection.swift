@@ -126,7 +126,10 @@ enum BudgetMonthPrivacyProjection {
             balance: values.balance,
             carryover: category.carryover,
             hasTemplateDefinition: category.hasTemplateDefinition,
-            hasUserNote: category.hasUserNote
+            hasUserNote: category.hasUserNote,
+            // A real goal next to sample amounts would describe nothing, and
+            // whether it is met is itself real budget data.
+            goal: nil
         )
     }
 

@@ -35,6 +35,7 @@ enum BudgetMonthSQL {
         let groups = try fetchCategoryGroups(
             categoryValues: categoryValues,
             userNoteIDs: userNoteIDs,
+            goals: try BudgetCategoryGoalSQL.goals(month: month, in: database, db: db),
             in: database,
             db: db
         )
@@ -153,6 +154,7 @@ enum BudgetMonthSQL {
     static func fetchCategoryGroups(
         categoryValues: [String: BudgetCategoryValue],
         userNoteIDs: Set<String> = [],
+        goals: [String: BudgetCategoryGoal] = [:],
         in database: isolated BudgetDatabase,
         db: Database
     ) throws -> [BudgetMonthCategoryGroup] {
@@ -181,6 +183,7 @@ enum BudgetMonthSQL {
         let categoriesByGroup = try fetchBudgetCategoriesByGroup(
             categoryValues: categoryValues,
             userNoteIDs: userNoteIDs,
+            goals: goals,
             in: database,
             db: db
         )
@@ -206,7 +209,8 @@ enum BudgetMonthSQL {
 
     private static func fetchBudgetCategoriesByGroup(
         categoryValues: [String: BudgetCategoryValue],
-        userNoteIDs: Set<String> = [],
+        userNoteIDs: Set<String>,
+        goals: [String: BudgetCategoryGoal],
         in database: isolated BudgetDatabase,
         db: Database
     ) throws -> [String: [BudgetMonthCategory]] {
@@ -247,7 +251,8 @@ enum BudgetMonthSQL {
                 balance: values.balance,
                 carryover: values.carryover,
                 hasTemplateDefinition: hasStoredTemplateDefinition(row["goal_def"]),
-                hasUserNote: userNoteIDs.contains(id)
+                hasUserNote: userNoteIDs.contains(id),
+                goal: goals[id]
             ))
         }
         return result
