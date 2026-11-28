@@ -659,6 +659,7 @@
         "Actualist/LocalFirst/HistoryWorkflows.swift",
         "Actualist/LocalFirst/Database/ActionLogSQL.swift",
         "Actualist/LocalFirst/Database/ActionLogStorageSQL.swift",
+        "Actualist/LocalFirst/Database/TemplateActionLogSQL.swift",
         "Actualist/LocalFirst/Database/TransactionActionLogSQL.swift",
         "Actualist/LocalFirst/Database/TransactionCommandActionLogSQL.swift"
       ],

@@ -225,7 +225,8 @@ extension LocalFirstActualStoreTests {
             entries: [BudgetTemplateAssignmentFact(categoryID: "utilities", before: 0, after: 30_000)]
         )
         #expect(row.summary == .template(template))
-        #expect(row.inverse == .template(template))
+        let cell = BudgetTemplateCellFact(categoryID: "utilities", amount: BudgetCellChange(before: 0, after: 30_000), goal: nil)
+        #expect(row.inverse == .template(TemplateBudgetAction(month: "2026-07", mode: .overwrite, entries: template.entries, cells: [cell])))
     }
 
     @Test func undoAssignRestoresBeforeAndMarksRowUndoneWithoutANewRow() async throws {

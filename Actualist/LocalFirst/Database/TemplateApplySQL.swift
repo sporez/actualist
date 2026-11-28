@@ -5,10 +5,12 @@ import GRDB
 /// per-category resulting assignment, which the History action log pairs with
 /// live before-values to record a `template` gesture. Categories whose rows
 /// only cleared orphan goals or tombstoned cleanup groups appear in messages
-/// but not in `assignments`.
+/// but not in `assignments`. `cells` is every budget-row cell the apply wrote,
+/// orphan-goal clears included, which its undo writes back.
 struct BudgetTemplateApplyResult: Sendable {
     var messages: [ActualSyncDecodedMessage]
     var assignments: [BudgetTemplateAssignment]
+    var cells: [BudgetTemplateCellWrite]
 }
 
 enum TemplateApplySQL {
@@ -59,7 +61,13 @@ enum TemplateApplySQL {
         let monthValue = try BudgetDatabase.actualMonthValue(month)
 
         var messages: [ActualSyncDecodedMessage] = []
+        var cells: [BudgetTemplateCellWrite] = []
         for write in writes.sorted(by: { $0.categoryID < $1.categoryID }) {
+            cells.append(BudgetTemplateCellWrite(
+                categoryID: write.categoryID,
+                amount: write.amount,
+                goal: canWriteGoals ? BudgetGoalCells(goal: write.goal, longGoal: write.longGoal) : nil
+            ))
             messages += try BudgetRowSQL.assignCategoryBudgetMessages(
                 categoryID: write.categoryID,
                 budgeted: write.amount,
@@ -86,6 +94,7 @@ enum TemplateApplySQL {
         }
         if canWriteGoals {
             for categoryID in orphanGoalCategoryIDs.sorted() {
+                cells.append(BudgetTemplateCellWrite(categoryID: categoryID, amount: nil, goal: .empty))
                 messages += try assignCategoryGoalMessages(
                     categoryID: categoryID,
                     goal: nil,
@@ -110,11 +119,15 @@ enum TemplateApplySQL {
                     categoryID: write.categoryID,
                     amount: write.amount
                 )
-            }
+            },
+            cells: cells
         )
     }
 
-    private static func assignCategoryGoalMessages(
+    /// Actual's `setGoal`: an existing row gets its `goal` and `long_goal`; a
+    /// new row also gets its identity cells and `carryover = false`. The
+    /// template undo writes goals back through it too.
+    static func assignCategoryGoalMessages(
         categoryID: String,
         goal: Int?,
         longGoal: Int?,
@@ -138,10 +151,13 @@ enum TemplateApplySQL {
         )
         let rowID = existingRowID ?? BudgetRowSQL.budgetRowID(monthValue: monthValue, categoryID: categoryID)
         let dataset = table.rawValue
-        var messages = try BudgetRowSQL.budgetRowIdentityMessages(
-            table: table, rowID: rowID, monthValue: monthValue,
-            categoryID: categoryID, builder: &builder
-        )
+        var messages: [ActualSyncDecodedMessage] = []
+        if existingRowID == nil {
+            messages += try BudgetRowSQL.budgetRowIdentityMessages(
+                table: table, rowID: rowID, monthValue: monthValue,
+                categoryID: categoryID, builder: &builder
+            )
+        }
         if existingRowID == nil, columns.contains("carryover") {
             messages.append(
                 try builder.makeMessage(

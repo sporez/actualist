@@ -154,27 +154,9 @@ enum ActionLogSQL {
                 )),
                 affectedCategoryIDs: affectedIDs.sorted()
             )
-        case .template(let month, let mode, let assignments):
-            let budgets = try BudgetCategoryValueSQL.categoryBudgets(month: month, in: database, db: db)
-            var entries: [BudgetTemplateAssignmentFact] = []
-            var affectedIDs: [String] = []
-            for assignment in assignments.sorted(by: { $0.categoryID < $1.categoryID }) {
-                let trimmed = assignment.categoryID.trimmingCharacters(in: .whitespacesAndNewlines)
-                guard !trimmed.isEmpty else { continue }
-                entries.append(BudgetTemplateAssignmentFact(
-                    categoryID: trimmed,
-                    before: budgets[trimmed]?.budgeted ?? 0,
-                    after: assignment.amount
-                ))
-                affectedIDs.append(trimmed)
-            }
-            let template = TemplateBudgetAction(month: month, mode: mode, entries: entries)
-            return ActionLogFacts(
-                kind: .template,
-                month: month,
-                summary: .template(template),
-                inverse: .template(template),
-                affectedCategoryIDs: affectedIDs
+        case .template(let month, let mode, let assignments, let cells):
+            return try TemplateActionLogSQL.captureFacts(
+                month: month, mode: mode, assignments: assignments, cells: cells, in: database, db: db
             )
         case .createTransaction, .editTransaction, .deleteTransaction, .categorize,
                 .transactionBatch, .transactionDuplicate, .transactionMerge:
@@ -193,7 +175,17 @@ enum ActionLogSQL {
         in database: isolated BudgetDatabase,
         db: Database
     ) throws -> [String: Int?] {
-        let budgets = try BudgetCategoryValueSQL.categoryBudgets(month: record.inverse.month, in: database, db: db)
+        try liveBudgeted(categoryIDs: record.affectedCategoryIDs, month: record.inverse.month, in: database, db: db)
+    }
+
+    /// `month`'s budgeted amount of each category, nil for a deleted one.
+    static func liveBudgeted(
+        categoryIDs: [String],
+        month: String,
+        in database: isolated BudgetDatabase,
+        db: Database
+    ) throws -> [String: Int?] {
+        let budgets = try BudgetCategoryValueSQL.categoryBudgets(month: month, in: database, db: db)
         let categoryColumns: Set<String>
         let categoriesPresent = try database.tableExists("categories", db: db)
         if categoriesPresent {
@@ -202,7 +194,7 @@ enum ActionLogSQL {
             categoryColumns = []
         }
         var live: [String: Int?] = [:]
-        for categoryID in record.affectedCategoryIDs {
+        for categoryID in categoryIDs {
             var alive = false
             if categoriesPresent {
                 alive = try Row.fetchOne(
@@ -239,6 +231,20 @@ enum ActionLogSQL {
                             current: current,
                             proposed: proposed
                         )
+                    }
+                    return BudgetActionUndoPreview(
+                        actionID: record.id,
+                        month: record.inverse.month,
+                        entries: entries,
+                        block: nil
+                    )
+                case .restoreTemplateCells(let restores):
+                    // The review lists the amount changes the History row counts.
+                    let live = try liveBudgetedForUndo(record: record, in: database, db: db)
+                    let entries = record.affectedCategoryIDs.sorted().compactMap { categoryID -> BudgetActionUndoPreview.Entry? in
+                        guard let current = live[categoryID] ?? nil else { return nil }
+                        let proposed = restores.first { $0.categoryID == categoryID }?.amount ?? current
+                        return BudgetActionUndoPreview.Entry(categoryID: categoryID, current: current, proposed: proposed)
                     }
                     return BudgetActionUndoPreview(
                         actionID: record.id,
@@ -331,6 +337,7 @@ enum ActionLogSQL {
         return BudgetActionUndo.evaluate(
             record: record,
             liveBudgeted: liveBudgeted,
+            liveTemplateCells: try TemplateActionLogSQL.liveCellsForUndo(record: record, in: database, db: db),
             currentModeIdentity: try BudgetModeSQL.budgetModeIdentity(in: database, db: db),
             liveTransactions: liveTransactions,
             liveTransactionBatchSnapshots: liveBatchSnapshots,
@@ -374,6 +381,10 @@ enum ActionLogSQL {
                 )
             }
             return drafts
+        case .restoreTemplateCells(let restores):
+            return try TemplateActionLogSQL.undoMessages(
+                restores, month: record.inverse.month, builder: &builder, in: database, db: db
+            )
         case .tombstoneTransactions, .unTombstoneTransactions, .restoreSnapshots,
                 .restoreCategories, .restoreBatchTransactions,
                 .tombstoneDuplicateTransactions, .restoreMergedTransactions:

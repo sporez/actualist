@@ -75,13 +75,38 @@ struct BudgetTemplateAssignmentFact: Codable, Equatable, Sendable {
     var after: Int
 }
 
-/// A template apply is a batch of assignments: shared by the display summary
-/// and the undo inverse, which restores `before` per category (same policy as
-/// assign).
+/// What one template apply wrote to one category's budget row: its amount, and
+/// its `goal` and `long_goal` cells. Nil means the apply did not write that
+/// part (an orphan-goal clear writes no amount; a table without a `goal`
+/// column gets no goal).
+struct BudgetTemplateCellWrite: Equatable, Sendable {
+    var categoryID: String
+    var amount: Int?
+    var goal: BudgetGoalCells?
+}
+
+struct BudgetCellChange<Value: Codable & Equatable & Sendable>: Codable, Equatable, Sendable {
+    var before: Value
+    var after: Value
+}
+
+/// A `BudgetTemplateCellWrite` with the live values it replaced.
+struct BudgetTemplateCellFact: Codable, Equatable, Sendable {
+    var categoryID: String
+    var amount: BudgetCellChange<Int>?
+    var goal: BudgetCellChange<BudgetGoalCells>?
+}
+
+/// A template apply is a batch of assignments. `entries` are the categories
+/// whose amount it changed, for the History summary and the undo review.
+/// `cells` is every cell the apply wrote, which the undo writes back as
+/// Actual's undo does; entries recorded before it existed have none and undo
+/// the amounts in `entries` only.
 struct TemplateBudgetAction: Codable, Equatable, Sendable {
     var month: String
     var mode: BudgetTemplateApplicationMode
     var entries: [BudgetTemplateAssignmentFact]
+    var cells: [BudgetTemplateCellFact]? = nil
 }
 
 /// Display-ready gesture facts. Amounts are Actual minor units. Kept typed and

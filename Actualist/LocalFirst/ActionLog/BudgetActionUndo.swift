@@ -76,11 +76,27 @@ enum BudgetActionUndoBlock: Equatable, Sendable {
     }
 }
 
+/// A template-applied category's live budget row, read for its undo.
+struct BudgetTemplateLiveCells: Equatable, Sendable {
+    var amount: Int
+    var goal: BudgetGoalCells
+}
+
+/// The cells a template undo writes back for one category. Nil leaves a cell
+/// as it is.
+struct BudgetTemplateCellRestore: Equatable, Sendable {
+    var categoryID: String
+    var amount: Int?
+    var goal: BudgetGoalCells?
+}
+
 /// Compensating write produced by a clean invert. The undo commit turns this
 /// into CRDT messages through the normal builders.
 enum BudgetActionUndoPlan: Equatable, Sendable {
     /// `categoryID` → absolute budgeted amount to write.
     case assignments(targets: [String: Int])
+    /// Every cell a template apply wrote, back to its value before (sorted by category).
+    case restoreTemplateCells([BudgetTemplateCellRestore])
     case tombstoneTransactions(
         transactionIDs: [String],
         createdPayeeID: String?,
@@ -160,11 +176,13 @@ struct BudgetActionUndoPreview: Equatable, Sendable {
 /// recorded after-state; anything else means a later local or synced change
 /// owns them and the undo refuses instead of clobbering.
 enum BudgetActionUndo {
-    /// `liveBudgeted` covers every category id the inverse touches; a `nil`
-    /// value means the category no longer exists.
+    /// `liveBudgeted` covers every category id the inverse touches, and
+    /// `liveTemplateCells` every category a template apply's `cells` name; a
+    /// `nil` value means the category no longer exists.
     static func evaluate(
         record: BudgetActionRecord,
         liveBudgeted: [String: Int?],
+        liveTemplateCells: [String: BudgetTemplateLiveCells?] = [:],
         currentModeIdentity: BudgetModeIdentity? = nil,
         liveTransactions: [String: TransactionUndoSnapshot?] = [:],
         liveTransactionBatchSnapshots: [String: TransactionBatchTransactionSnapshot?] = [:],
@@ -223,6 +241,9 @@ enum BudgetActionUndo {
             return .clean(.assignments(targets: targets))
 
         case .template(let template):
+            if let cells = template.cells {
+                return templateCellRestores(cells, live: liveTemplateCells)
+            }
             var targets: [String: Int] = [:]
             for entry in template.entries {
                 guard let live = liveBudgeted[entry.categoryID] ?? nil else {
@@ -510,6 +531,65 @@ enum BudgetActionUndo {
             }
         }
         return nil
+    }
+
+    /// Actual's undo writes every cell the apply wrote back to its old value. A
+    /// cell the apply changed must still hold what it wrote, or a later change
+    /// owns it and the undo refuses. A cell the apply rewrote with the value it
+    /// already had is written again only while it still holds that value, so a
+    /// later change to it neither blocks the undo nor is overwritten.
+    private static func templateCellRestores(
+        _ facts: [BudgetTemplateCellFact],
+        live: [String: BudgetTemplateLiveCells?]
+    ) -> BudgetActionUndoEvaluation {
+        var restores: [BudgetTemplateCellRestore] = []
+        for fact in facts.sorted(by: { $0.categoryID < $1.categoryID }) {
+            let changesSomething = fact.amount.map { $0.before != $0.after } == true
+                || fact.goal.map { $0.before != $0.after } == true
+            guard let cells = live[fact.categoryID] ?? nil else {
+                if changesSomething { return .blocked(.categoryMissing) }
+                continue
+            }
+            var restore = BudgetTemplateCellRestore(categoryID: fact.categoryID)
+            if let change = fact.amount {
+                switch restoredCell(change, live: cells.amount) {
+                case .blocked:
+                    return .blocked(.changedSinceApplied)
+                case .write(let amount):
+                    guard let amount = restoredAmount(amount) else { return .blocked(.amountOutOfRange) }
+                    restore.amount = amount
+                case .keep:
+                    break
+                }
+            }
+            if let change = fact.goal {
+                switch restoredCell(change, live: cells.goal) {
+                case .blocked:
+                    return .blocked(.changedSinceApplied)
+                case .write(let goal):
+                    restore.goal = goal
+                case .keep:
+                    break
+                }
+            }
+            if restore.amount != nil || restore.goal != nil {
+                restores.append(restore)
+            }
+        }
+        return .clean(.restoreTemplateCells(restores))
+    }
+
+    private enum CellRestore<Value> {
+        case write(Value)
+        case keep
+        case blocked
+    }
+
+    private static func restoredCell<Value: Equatable>(_ change: BudgetCellChange<Value>, live: Value) -> CellRestore<Value> {
+        if change.before == change.after {
+            return live == change.before ? .write(change.before) : .keep
+        }
+        return live == change.after ? .write(change.before) : .blocked
     }
 
     private static func restoredAmount(_ amount: Int) -> Int? {

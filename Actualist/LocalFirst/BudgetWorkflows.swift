@@ -316,7 +316,7 @@ final class BudgetWorkflows {
                 drafts: result.messages,
                 descriptor: result.assignments.isEmpty
                     ? nil
-                    : .template(month: month, mode: command.mode, assignments: result.assignments),
+                    : .template(month: month, mode: command.mode, assignments: result.assignments, cells: result.cells),
                 outcome: ()
             )
         }

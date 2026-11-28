@@ -152,7 +152,13 @@ enum BudgetActionDescriptor: Equatable, Sendable {
     /// `assignments` are the engine's resulting amounts; the commit pairs them
     /// with live before-values to build the recorded facts. Skip recording
     /// when empty (a goal-only or orphan-cleanup write moved no money).
-    case template(month: String, mode: BudgetTemplateApplicationMode, assignments: [BudgetTemplateAssignment])
+    /// `cells` is every cell the apply wrote, for its undo.
+    case template(
+        month: String,
+        mode: BudgetTemplateApplicationMode,
+        assignments: [BudgetTemplateAssignment],
+        cells: [BudgetTemplateCellWrite]
+    )
     case createTransaction(CreateTransactionDescriptor)
     case editTransaction(EditTransactionDescriptor)
     case deleteTransaction(DeleteTransactionDescriptor)

@@ -76,7 +76,8 @@ struct BudgetTemplateReviewRevisionTests {
                 descriptor: .template(
                     month: "2026-07",
                     mode: .overwrite,
-                    assignments: apply.assignments
+                    assignments: apply.assignments,
+                    cells: apply.cells
                 ),
                 source: .ui,
                 expectedTemplateReviewRevision: revision
@@ -195,7 +196,8 @@ struct BudgetTemplateReviewRevisionTests {
             descriptor: .template(
                 month: "2026-07",
                 mode: .overwrite,
-                assignments: apply.assignments
+                assignments: apply.assignments,
+                cells: apply.cells
             ),
             source: .ui,
             expectedTemplateReviewRevision: revision
@@ -240,7 +242,8 @@ struct BudgetTemplateReviewRevisionTests {
                 descriptor: .template(
                     month: "2026-07",
                     mode: .overwrite,
-                    assignments: apply.assignments
+                    assignments: apply.assignments,
+                    cells: apply.cells
                 ),
                 source: .ui,
                 expectedTemplateReviewRevision: revision
