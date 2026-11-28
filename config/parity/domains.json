@@ -78,6 +78,26 @@
       "notes": "TemplateApplyOracleReplayTests replays all 167 cases, comparing each category's balance (and a tracking income category's amount received) as well as its budget and goal: test A from the fixture input as-is, test B with stored definitions seeded from the oracle to isolate engine math. BudgetTemplateEngineParityTests is hand-written, not oracle evidence."
     },
     {
+      "id": "budget-goal-status",
+      "title": "Budget row goal status (Actual's balance-cell coloring by stored template goal)",
+      "status": "partial",
+      "harness": {
+        "dir": "scripts/budget-goal-status-parity",
+        "generate": "node scripts/budget-goal-status-parity/generate.mjs",
+        "verify": "node scripts/budget-goal-status-parity/verify.mjs",
+        "check": "node scripts/budget-goal-status-parity/generate.mjs --check"
+      },
+      "fixture": "BudgetGoalStatus",
+      "oracleSuites": [
+        "BudgetGoalStatusOracleReplayTests"
+      ],
+      "paths": [
+        "Actualist/Features/Budget/BudgetModePresentation.swift",
+        "Actualist/Features/Budget/BudgetAmountPill.swift"
+      ],
+      "notes": "Tone cases record makeBalanceAmountStyle as Actual's BalanceWithCarryover calls it (flag, Hide decimal places, number format, long goals, income rows). Sequence cases apply stored editor templates and edit budgets through Actual's handlers and record each state's budget, goal, long goal and displayed value, with its tone. BudgetGoalStatusOracleReplayTests replays the sequences through the production writes and month read; the tone cases are replayed once the app derives a goal tone, which makes the domain covered."
+    },
+    {
       "id": "template-notes",
       "title": "Template note parsing for the stale-definition guard",
       "status": "covered",

@@ -1,0 +1,113 @@
+// @ts-strict-ignore
+// Written into the pinned Actual checkout by scripts/budget-goal-status-parity/generate.mjs and
+// removed after the run. Renders Actual's own BalanceWithCarryover, the balance cell every budget
+// screen uses, with the sheet values of one case, the bindings mobile/budget/BalanceCell.tsx picks
+// for the budget type, and the case's feature flag and number format. makeBalanceAmountStyle is
+// wrapped only to record what BalanceWithCarryover passed it and the theme color it returned; the
+// original function decides. The upstream EnvelopeBalanceMenuModal test renders the same way.
+import { readFileSync, writeFileSync } from 'node:fs';
+
+import { theme } from '@actual-app/components/theme';
+import { setNumberFormat } from '@actual-app/core/shared/util';
+import { cleanup, render } from '@testing-library/react';
+import { afterAll, expect, test, vi } from 'vitest';
+
+import { BalanceWithCarryover } from '#components/budget/BalanceWithCarryover';
+import { SheetNameProvider } from '#hooks/useSheetName';
+import { configureTestAppStore, createTestQueryClient, TestProviders } from '#mocks';
+import { mergeSyncedPrefs } from '#prefs/prefsSlice';
+import { envelopeBudget, trackingBudget } from '#spreadsheet/bindings';
+
+const plan = JSON.parse(readFileSync(__PLAN_PATH__, 'utf8'));
+const outputPath = __OUTPUT_PATH__;
+
+let sheetValues = {};
+const calls = [];
+
+vi.mock('@actual-app/core/platform/client/connection', () => import('#mocks/connection'));
+vi.mock('#hooks/useSheetValue', () => ({
+  useSheetValue: binding => {
+    const name = typeof binding === 'string' ? binding : binding.name;
+    return sheetValues[name] ?? null;
+  },
+}));
+vi.mock('#components/budget/util', async importOriginal => {
+  const original = await importOriginal();
+  return {
+    ...original,
+    makeBalanceAmountStyle: (...args) => {
+      const style = original.makeBalanceAmountStyle(...args);
+      calls.push({ args, color: style?.color ?? null });
+      return style;
+    },
+  };
+});
+
+const stateByColor = new Map(
+  Object.entries(plan.states).map(([token, state]) => [theme[token], state]),
+);
+
+const records = [];
+
+test(
+  'records the balance cell tone of every case',
+  async () => {
+    for (const item of plan.cases) {
+      const id = 'cat';
+      const bindings = item.budgetType === 'tracking' ? trackingBudget : envelopeBudget;
+      // mobile/budget/BalanceCell.tsx: the expense row's balance is leftover, the income row's sum-amount.
+      const balance = item.isIncome ? bindings.catSumAmount(id) : bindings.catBalance(id);
+      const name = binding => (typeof binding === 'string' ? binding : binding.name);
+      sheetValues = {
+        [name(balance)]: item.balance,
+        [name(bindings.catBudgeted(id))]: item.budgeted,
+        [name(bindings.catGoal(id))]: item.goal,
+        [name(bindings.catLongGoal(id))]: item.longGoal,
+        [name(bindings.catCarryover(id))]: false,
+      };
+      const prefs = {
+        budgetType: item.budgetType,
+        numberFormat: item.numberFormat,
+        hideFraction: String(item.hideFraction),
+        ...(item.flag ? { 'flags.goalTemplatesEnabled': 'true' } : {}),
+      };
+      // prefsSlice's loader sets the global number format makeBalanceAmountStyle reads before the
+      // app renders; useFormat keeps it in sync only after the first render.
+      setNumberFormat({ format: item.numberFormat, hideFraction: item.hideFraction });
+      const client = createTestQueryClient();
+      const store = configureTestAppStore({ queryClient: client });
+      store.dispatch(mergeSyncedPrefs(prefs));
+      calls.length = 0;
+      render(
+        <TestProviders queryClient={client} store={store}>
+          <SheetNameProvider name="budget202611">
+            <BalanceWithCarryover
+              carryover={bindings.catCarryover(id)}
+              balance={balance}
+              goal={bindings.catGoal(id)}
+              budgeted={bindings.catBudgeted(id)}
+              longGoal={bindings.catLongGoal(id)}
+            />
+          </SheetNameProvider>
+        </TestProviders>,
+      );
+      if (calls.length === 0) throw new Error(`${item.id}: BalanceWithCarryover never colored the cell`);
+      const last = calls[calls.length - 1];
+      const state = stateByColor.get(last.color);
+      if (!state) throw new Error(`${item.id}: unknown balance color ${last.color}`);
+      records.push({
+        id: item.id,
+        passed: { balance: last.args[0], goal: last.args[1] ?? null, budgeted: last.args[2] ?? null },
+        color: last.color,
+        state,
+      });
+      cleanup();
+    }
+    expect(records.length).toBe(plan.cases.length);
+  },
+  600_000,
+);
+
+afterAll(() => {
+  writeFileSync(outputPath, JSON.stringify(records));
+});

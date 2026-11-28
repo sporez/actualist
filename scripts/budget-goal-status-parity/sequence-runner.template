@@ -1,0 +1,200 @@
+// @ts-strict-ignore
+// Written into the pinned Actual checkout by scripts/budget-goal-status-parity/generate.mjs and
+// removed after the run. For each sequence case it seeds a synthetic budget through upstream's own
+// db functions, stores the case's editor templates, then sends each step to the real loot-core
+// handler the budget screen uses and records the cells a budget row shows. Nothing here decides an
+// expected outcome.
+import { readFileSync, writeFileSync } from 'node:fs';
+import { expect, test, vi } from 'vitest';
+
+import * as budget from '#server/budget/base';
+import * as db from '#server/db';
+import { loadMappings } from '#server/db/mappings';
+import { handlers } from '#server/main';
+import { runHandler } from '#server/mutators';
+import * as sheet from '#server/sheet';
+import { setSyncingMode } from '#server/sync';
+import * as monthUtils from '#shared/months';
+
+const plan = JSON.parse(readFileSync(__PLAN_PATH__, 'utf8'));
+const outputPath = __OUTPUT_PATH__;
+
+const DUMP_TABLES = [
+  'accounts',
+  'category_groups',
+  'categories',
+  'category_mapping',
+  'payees',
+  'payee_mapping',
+  'transactions',
+  'zero_budgets',
+  'reflect_budgets',
+  'zero_budget_months',
+  'preferences',
+];
+const DUMP_EXCLUDED_COLUMNS = /_ts$/;
+const dbMonth = month => parseInt(month.replace('-', ''));
+
+async function dumpTables() {
+  const dumped = {};
+  for (const table of DUMP_TABLES) {
+    const info = await db.all(`PRAGMA table_info(${table})`);
+    if (info.length === 0) throw new Error(`Missing table ${table}`);
+    const columns = info.map(column => column.name).filter(name => !DUMP_EXCLUDED_COLUMNS.test(name));
+    const keys = info.filter(column => column.pk > 0).sort((a, b) => a.pk - b.pk).map(column => column.name);
+    const rows = await db.all(`SELECT ${columns.join(', ')} FROM ${table}`);
+    const sortValue = row => keys.map(key => String(row[key] ?? '')).join('\u0000');
+    rows.sort((a, b) => (sortValue(a) < sortValue(b) ? -1 : sortValue(a) > sortValue(b) ? 1 : 0));
+    dumped[table] = rows.map(row => Object.fromEntries(columns.map(column => [column, row[column] ?? null])));
+  }
+  return dumped;
+}
+
+function cellValue(month, name) {
+  try {
+    const value = sheet.getCell(monthUtils.sheetForMonth(month), name).value;
+    return typeof value === 'number' ? value : null;
+  } catch {
+    return null;
+  }
+}
+
+async function resetDatabase() {
+  if (sheet.get()) {
+    await sheet.waitOnSpreadsheet();
+    sheet.unloadSpreadsheet();
+  }
+  setSyncingMode('disabled');
+  await global.emptyDatabase()();
+  await loadMappings();
+}
+
+function categoryList(item) {
+  return [
+    ...Object.keys(item.categories).map(id => ({ id, name: id.replace('cat-', 'Category '), group: 'grp-expenses', is_income: 0 })),
+    { id: 'cat-income', name: 'Income', group: 'grp-income', is_income: 1 },
+  ];
+}
+
+async function seedCase(item) {
+  await resetDatabase();
+  const tracking = item.budgetType === 'tracking';
+  if (tracking) {
+    db.runQuery("INSERT OR REPLACE INTO preferences (id, value) VALUES ('budgetType', 'tracking')");
+  }
+  await db.insertAccount({ id: 'acct-checking', name: 'Checking' });
+  await db.insertCategoryGroup({ id: 'grp-expenses', name: 'Expenses', is_income: 0 });
+  await db.insertCategoryGroup({ id: 'grp-income', name: 'Income', is_income: 1 });
+  for (const category of categoryList(item)) {
+    await db.insertCategory({ id: category.id, name: category.name, cat_group: category.group, is_income: category.is_income });
+    const templates = category.is_income ? item.incomeTemplates : item.categories[category.id];
+    if (templates) {
+      await db.update('categories', {
+        id: category.id,
+        goal_def: JSON.stringify(templates),
+        template_settings: JSON.stringify({ source: 'ui' }),
+      });
+    }
+  }
+  await loadMappings();
+  const table = tracking ? 'reflect_budgets' : 'zero_budgets';
+  for (const [month, category, amount] of item.budgets ?? []) {
+    await db.insert(table, { id: `${dbMonth(month)}-${category}`, month: dbMonth(month), category, amount, carryover: 0 });
+  }
+  let index = 0;
+  for (const [month, amount] of item.income ?? []) {
+    index += 1;
+    await db.insertTransaction({
+      id: `txn-income-${index}`,
+      account: 'acct-checking',
+      date: `${month}-05`,
+      amount,
+      category: 'cat-income',
+      cleared: true,
+    });
+  }
+  await sheet.loadSpreadsheet(db);
+  // Upstream's budget load reads the type into the sheet meta; createBudget builds that type's cells.
+  if (tracking) sheet.get().meta().budgetType = 'tracking';
+  await budget.createBudget(plan.sheetMonths);
+  await sheet.waitOnSpreadsheet();
+  db.runQuery('DELETE FROM messages_crdt');
+  setSyncingMode('offline');
+}
+
+// The cells a budget row shows, per recorded month: budgeted, goal, long goal, and the pill's value
+// (leftover for an expense category, sum-amount for an income one), plus the month's To Budget
+// (envelope) or total saved (tracking).
+function readState(item) {
+  const tracking = item.budgetType === 'tracking';
+  return Object.fromEntries(plan.sheetMonths.map(month => [month, {
+    available: cellValue(month, tracking ? 'total-saved' : 'to-budget'),
+    categories: categoryList(item)
+      .filter(category => tracking || !category.is_income)
+      .map(category => ({
+        category: category.id,
+        isIncome: category.is_income === 1,
+        budget: cellValue(month, `budget-${category.id}`),
+        goal: cellValue(month, `goal-${category.id}`),
+        longGoal: cellValue(month, `long-goal-${category.id}`),
+        displayed: cellValue(month, `${category.is_income ? 'sum-amount' : 'leftover'}-${category.id}`),
+      })),
+  }]));
+}
+
+// What the budget screen sends: the month menu's Overwrite / Apply budget template
+// (modals/EnvelopeBudgetMonthMenuModal.tsx -> budget/mutations.ts) and the budget cell's amount
+// (mobile/budget/BudgetCell.tsx -> 'budget-amount').
+function call(step) {
+  switch (step.op) {
+    case 'overwrite':
+      return ['budget/overwrite-goal-template', { month: step.month }];
+    case 'fill-empty':
+      return ['budget/apply-goal-template', { month: step.month }];
+    case 'budget':
+      return ['budget/budget-amount', { month: step.month, category: step.category, amount: step.amount }];
+    default:
+      throw new Error(`Unknown step ${step.op}`);
+  }
+}
+
+test(
+  'records budget goal status sequences from Actual handlers',
+  async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date(`${plan.today}T12:00:00.000Z`));
+    // Under IS_TESTING, monthUtils.currentMonth() reads this hook instead of the clock.
+    global.currentMonth = plan.currentMonth;
+    const records = [];
+    try {
+      for (const item of plan.cases) {
+        if (typeof global.resetRandomId === 'function') global.resetRandomId();
+        await seedCase(item);
+        const record = { id: item.id, world: await dumpTables(), steps: [], states: [readState(item)] };
+        for (const step of item.steps) {
+          const [method, payload] = call(step);
+          let result = null;
+          let error = null;
+          try {
+            result = (await runHandler(handlers[method], payload, { name: method })) ?? null;
+          } catch (caught) {
+            error = caught instanceof Error ? `${caught.name}: ${caught.message}` : String(caught);
+          }
+          await sheet.waitOnSpreadsheet();
+          record.steps.push({ method, payload, result: result === null ? null : JSON.parse(JSON.stringify(result)), error });
+          record.states.push(readState(item));
+        }
+        record.rowsAfter = await db.all(
+          `SELECT id, month, category, amount, carryover, goal, long_goal FROM ${item.budgetType === 'tracking' ? 'reflect_budgets' : 'zero_budgets'} ORDER BY id`,
+        );
+        records.push(record);
+      }
+    } finally {
+      vi.useRealTimers();
+      setSyncingMode('disabled');
+    }
+    writeFileSync(outputPath, JSON.stringify(records));
+    expect(records.length).toBe(plan.cases.length);
+  },
+  600_000,
+);
