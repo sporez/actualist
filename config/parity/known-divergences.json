@@ -962,7 +962,9 @@
       ],
       "summary": "Apply Templates writes no goal for a category that has no template and no stored goal. Actual clears the goal of every category without a template (its getSheetValue reads a missing goal cell as 0, so the orphan check always passes), which creates an empty budget row (amount 0, goal NULL) in a month that has none. Cause: TemplatePreviewSQL treats a category as an orphan only when TemplateApplySQL.categoryGoals finds a stored goal. TemplateApplyOracleReplay seeds those empty rows before applying, so the apply replay does not show it.",
       "opened": "2026-11-28",
-      "reviewBy": "2026-12-31"
+      "status": "intended",
+      "decided": "2026-11-28",
+      "reason": "User decision 2026-11-28: keep Actualist's behavior. The empty rows Actual creates (amount 0, goal NULL) are equivalent to no row, and nothing visible differs."
     }
   ]
 }
