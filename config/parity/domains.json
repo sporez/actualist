@@ -75,7 +75,7 @@
         "Actualist/LocalFirst/Database/TemplateCategorySQL.swift",
         "Actualist/LocalFirst/BudgetTemplatePreview.swift"
       ],
-      "notes": "TemplateApplyOracleReplayTests replays all 135 cases: test A from the fixture input as-is, test B with stored definitions seeded from the oracle to isolate engine math. BudgetTemplateEngineParityTests is hand-written, not oracle evidence."
+      "notes": "TemplateApplyOracleReplayTests replays all 167 cases, comparing each category's balance (and a tracking income category's amount received) as well as its budget and goal: test A from the fixture input as-is, test B with stored definitions seeded from the oracle to isolate engine math. BudgetTemplateEngineParityTests is hand-written, not oracle evidence."
     },
     {
       "id": "template-notes",

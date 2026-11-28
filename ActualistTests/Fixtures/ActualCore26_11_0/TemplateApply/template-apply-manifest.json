@@ -7,11 +7,11 @@
   },
   "generator": {
     "command": "ACTUALIST_PARITY_ORACLE_ROOT=<pinned-actual> node scripts/template-apply-parity/generate.mjs",
-    "sha256": "a1be33cb7a794422fd53895226bcca0a6e6c799f04aebf256241d7a7c920ddc6"
+    "sha256": "47e9c9dce72e2de0660c388c82b8ab268904dd83e5be22c3deb657511868989b"
   },
   "harness": {
     "path": "scripts/template-apply-parity/harness/template-apply-parity.test.ts",
-    "sha256": "1269739679e88a38e40d286a9f56b790e457f9219c266ca252c114a141faaa82"
+    "sha256": "647c36b46f8d9216544bc3eabf34b65b2855829ada6acfa43322682d7d7b785e"
   },
   "helpers": [
     {
@@ -74,10 +74,11 @@
       "tapply-named-overwrite-existing-budget",
       "tapply-named-apply-skips-budgeted",
       "tapply-named-no-templates",
-      "tapply-named-orphan-goal-reset"
+      "tapply-named-orphan-goal-reset",
+      "tapply-named-tracking-income-applied"
     ],
     "generatedCaseCount": 120,
-    "namedCaseCount": 15,
+    "namedCaseCount": 16,
     "excludingFamilies": [
       "fixed",
       "priority",
@@ -121,7 +122,7 @@
       "tapply-generated-excluding-percent-negative-1"
     ]
   },
-  "caseCount": 166,
+  "caseCount": 167,
   "upstreamSources": [
     {
       "path": "packages/loot-core/src/server/budget/goal-template.ts",
@@ -227,8 +228,8 @@
   "fixtures": [
     {
       "path": "ActualistTests/Fixtures/ActualCore26_11_0/TemplateApply/template-apply-contract.json",
-      "sha256": "5bd89b0af8888c7bb26834e3f34bb46b1d04ac917106cdab7a378512ae73326c",
-      "caseCount": 166,
+      "sha256": "83292fb7f806f4adb126669a9e6b55e4a17eb7b5ce9e11910cb116dc78a0f4bf",
+      "caseCount": 167,
       "caseIDs": [
         "tapply-named-ended-schedule",
         "tapply-named-deleted-category",
@@ -245,6 +246,7 @@
         "tapply-named-apply-skips-budgeted",
         "tapply-named-no-templates",
         "tapply-named-orphan-goal-reset",
+        "tapply-named-tracking-income-applied",
         "tapply-generated-fixed-above-1",
         "tapply-generated-fixed-above-2",
         "tapply-generated-fixed-above-3",

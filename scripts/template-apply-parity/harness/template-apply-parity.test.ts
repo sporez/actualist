@@ -173,14 +173,21 @@ function cellValue(month, name) {
   }
 }
 
+// The cells a budget row shows. An expense category shows its balance
+// (leftover). A tracking budget's income category has templates, and its pill
+// shows the amount received (sum-amount), as mobile/budget/BalanceCell.tsx
+// binds it; envelope income has no budget cell and is left out.
 function readCategoryState(testCase, month) {
   return testCase.categories
-    .filter(category => !category.is_income)
+    .filter(category => !category.is_income || testCase.budgetType === 'tracking')
     .map(category => ({
       category: category.id,
       budget: cellValue(month, `budget-${category.id}`),
       goal: cellValue(month, `goal-${category.id}`),
       longGoal: cellValue(month, `long-goal-${category.id}`),
+      ...(category.is_income
+        ? { received: cellValue(month, `sum-amount-${category.id}`) }
+        : { balance: cellValue(month, `leftover-${category.id}`) }),
     }));
 }
 

@@ -26,6 +26,7 @@ const NAMED_CASE_IDS = [
   'tapply-named-apply-skips-budgeted',
   'tapply-named-no-templates',
   'tapply-named-orphan-goal-reset',
+  'tapply-named-tracking-income-applied',
 ];
 const EXCLUDING_NAMED_CASE_IDS = [
   'tapply-named-excluding-priority-levels',
@@ -154,7 +155,7 @@ if (JSON.stringify(manifest.coverage?.namedCaseIDs) !== JSON.stringify(NAMED_CAS
   fail('manifest named case IDs do not match the reviewed list');
 }
 
-// The 135 whole-month cases keep their positions; excluding cases follow them.
+// The whole-month cases come first; excluding cases follow them.
 const wholeMonthCount = ids.length - EXCLUDING_NAMED_CASE_IDS.length - EXCLUDING_GENERATED_IDS.length;
 if (JSON.stringify(ids.slice(wholeMonthCount)) !== JSON.stringify([...EXCLUDING_NAMED_CASE_IDS, ...EXCLUDING_GENERATED_IDS])) {
   fail('excluding cases are not the trailing cases in the reviewed order');

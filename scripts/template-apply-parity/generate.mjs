@@ -397,6 +397,15 @@ function namedCases() {
     note(c, 'cat-rent', '#template 300');
   });
 
+  named('tracking-income-applied', 'A tracking budget applies its income template with its expense templates.', {
+    family: 'fixed', operation: { kind: 'overwrite', month: '2026-11' }, funding: { state: 'above', delta: 20000 },
+    budgetType: 'tracking',
+  }, c => {
+    store(c, 'cat-salary', ui.simple(400, 1));
+    store(c, 'cat-rent', ui.simple(500, 1));
+    store(c, 'cat-groceries', ui.simple(300, 2));
+  });
+
   return cases;
 }
 
@@ -623,7 +632,7 @@ const named = namedCases();
 const generated = generatedCases();
 const excludingNamed = excludingNamedCases();
 const excludingGenerated = excludingGeneratedCases();
-// The 135 earlier cases keep their position; excluding cases are appended.
+// Whole-month cases first; excluding cases are appended.
 const cases = [...named, ...generated, ...excludingNamed, ...excludingGenerated];
 const caseIDs = cases.map(testCase => testCase.id);
 if (new Set(caseIDs).size !== caseIDs.length) throw new Error('Duplicate template apply case ids');

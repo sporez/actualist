@@ -30,6 +30,7 @@ struct TemplateApplyOracleReplayTests {
         "tapply-named-apply-skips-budgeted",
         "tapply-named-no-templates",
         "tapply-named-orphan-goal-reset",
+        "tapply-named-tracking-income-applied",
         "tapply-generated-fixed-above-1",
         "tapply-generated-fixed-above-2",
         "tapply-generated-fixed-above-3",

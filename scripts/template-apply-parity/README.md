@@ -33,7 +33,7 @@ committed files through `scripts/parity/lib/fixture-diff.mjs`. Without the oracl
 it exits non-zero. `verify.mjs` needs no oracle. Any edit to `generate.mjs` or
 the harness changes its hash, so regenerate, then run `--check` and `verify.mjs`.
 
-The oracle run takes about 5 seconds for 166 cases on the pinned checkout. The
+The oracle run takes about 6 seconds for 167 cases on the pinned checkout. The
 committed contract is about 2 MB.
 
 ## Scope
@@ -49,7 +49,7 @@ committed contract is about 2 MB.
 
 ## Cases
 
-166 cases: 135 whole-month cases (120 generated and 15 named), followed by 31
+167 cases: 136 whole-month cases (120 generated and 16 named), followed by 31
 excluding cases (see "Excluding cases").
 
 Generated cases cover 8 families (`fixed`, `priority`, `schedule`,
@@ -84,8 +84,7 @@ Named cases are fixed:
 
 The last 31 cases call `budget/apply-multiple-templates` over a subset of the
 month's categories. They are the oracle for an apply that skips chosen
-categories. They are appended after the 135 whole-month cases, which keep their
-IDs, order and content (their recorded output is byte-identical).
+categories. They are appended after the whole-month cases.
 
 Each case records this operation:
 
@@ -167,7 +166,10 @@ Each case has:
 
 - `input`: the post-setup tables, dumped before the operation.
 - `before`: the operation month's balance and per-category budget, goal and
-  long-goal cells before the operation.
+  long-goal cells before the operation, with each expense category's balance
+  (`leftover`) and, in a tracking budget, each income category's amount received
+  (`sum-amount`): the values a budget row's pill shows. Envelope income has no
+  budget cell and is not recorded.
 - `funding`: the demand, probe, target and income amount that set To Budget.
 - `expected`: the notification (`message`, `pre`, `count`, `sticky`), any error,
   the balance and category cells after the operation, persisted budget rows for
@@ -190,7 +192,7 @@ Values are not rounded or converted, and amounts are compared exactly.
 
 ## Swift replay
 
-`ActualistTests/TemplateApplyOracleReplayTests.swift` replays all 166 cases
+`ActualistTests/TemplateApplyOracleReplayTests.swift` replays all 167 cases
 through the production apply path. The support is in
 `TemplateApplyOracleReplaySupport.swift`. Each case seeds the starter schema
 from `input`, then runs `budgetTemplateApply(command:month:currentMonth:db:builder:)`
@@ -208,7 +210,7 @@ messages. `notification` and `error` are not compared. Actualist does not
 produce the upstream message strings (`templates-applied`,
 `templates-up-to-date`, `template-errors`), so they stay oracle-only until the
 product decides whether to surface them. A partition test checks that the
-replayed IDs and the manifest's oracle-only IDs cover all 166 cases.
+replayed IDs and the manifest's oracle-only IDs cover all 167 cases.
 
 ### Two replays
 

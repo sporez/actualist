@@ -292,17 +292,25 @@ enum TemplateApplyOracleReplay {
             }
         }
 
+        // A tracking budget's income categories have templates and are compared too, with the amount
+        // received the row shows; expense categories carry their balance.
         let categories: [OracleValue] = budgetMonth.categoryGroups
-            .filter { !$0.isIncome }
+            .filter { !$0.isIncome || table == .tracking }
             .flatMap(\.categories)
             .map { category in
                 let stored = storedRows.first { $0["category"] == OracleValue.string(category.id) }
-                return .object([
+                var fields: [String: OracleValue] = [
                     "id": .string(category.id),
                     "budget": .number(Double(category.budgeted)),
                     "goal": stored?["goal"] ?? .null,
                     "longGoal": stored?["long_goal"] ?? .null,
-                ])
+                ]
+                if category.isIncome {
+                    fields["received"] = .number(Double(category.spent))
+                } else {
+                    fields["balance"] = .number(Double(category.balance))
+                }
+                return .object(fields)
             }
 
         let goalDefinitions: [OracleValue] = try await queue.read { db in
