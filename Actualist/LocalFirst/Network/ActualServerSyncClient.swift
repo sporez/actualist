@@ -657,7 +657,7 @@ enum ActualAPIError: LocalizedError {
             case .invalidTimestamp:
                 "The Actual server refused a change from this device because it could not read its date. The change is still saved on this device."
             }
-        case .httpStatus(let status):
+        case .httpStatus:
             "The server had a problem. Try again later."
         case .syncCatchUpTooLarge:
             "This budget has too many changes to sync at once. In Actual on the web, go to Settings and choose Reset sync, then reimport the budget here."
