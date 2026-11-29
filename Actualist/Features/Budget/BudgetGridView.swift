@@ -305,6 +305,6 @@ private struct BudgetGridMonthCells: View {
 
     private var secondValue: BudgetSecondValuePresentation {
         semantics.secondValue(balance: value.balance, activity: value.spent,
-            carryover: value.carryover, currency: month.currency)
+            carryover: value.carryover, currency: month.currency, budgeted: value.budgeted, goal: value.goal)
     }
 }

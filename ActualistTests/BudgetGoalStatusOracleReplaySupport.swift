@@ -6,9 +6,9 @@ import GRDB
 /// starter-schema budget, runs every step through the production store write the Budget screen uses
 /// (Apply Templates in Overwrite or Fill Empty mode, or a budgeted amount), and after each step reads
 /// every recorded month back: the budgeted amount, the stored `goal` and `long_goal`, and the value
-/// the row's pill shows (the balance, or the amount received for a tracking income category), plus
-/// To Budget or total saved. The tone of each state is in the fixture too; it is compared once the
-/// app derives one. Sources and cases: `scripts/budget-goal-status-parity/README.md`.
+/// the row's pill shows (the balance, or the amount received for a tracking income category) with the
+/// state `BudgetGoalFundingStatus` gives it, plus To Budget or total saved. Sources and cases:
+/// `scripts/budget-goal-status-parity/README.md`.
 @MainActor
 enum BudgetGoalStatusOracleReplay {
     static let domain = "BudgetGoalStatus"
@@ -44,6 +44,28 @@ enum BudgetGoalStatusOracleReplay {
         return entry
     }
 
+    static func toneCases() throws -> [[String: Any]] {
+        try OracleJSON.objects(try contract()["toneCases"], "toneCases")
+    }
+
+    /// The state for one tone case's values, on a currency with the case's Hide decimal places. The
+    /// number format is not an input: Actual's rounding gives the same amounts in every format.
+    static func state(ofToneCase entry: [String: Any]) -> String {
+        let goal = BudgetGoalCells(goal: OracleJSON.int(entry["goal"]), longGoal: OracleJSON.int(entry["longGoal"]))
+        let currency = BudgetCurrency(code: "USD", decimalPlaces: 2, hideFraction: entry["hideFraction"] as? Bool ?? false)
+        return name(BudgetGoalFundingStatus.state(
+            displayed: OracleJSON.int(entry["balance"]) ?? 0,
+            budgeted: OracleJSON.int(entry["budgeted"]) ?? 0,
+            goal: goal.categoryGoal,
+            currency: currency
+        ))
+    }
+
+    /// The fixture's state names are the cases' names.
+    static func name(_ state: BudgetGoalFundingStatus.State) -> String {
+        String(describing: state)
+    }
+
     static func sheetMonths() throws -> [String] {
         let synthetic = try OracleJSON.object(try contract()["syntheticData"], "syntheticData")
         return synthetic["sheetMonths"] as? [String] ?? []
@@ -67,6 +89,7 @@ enum BudgetGoalStatusOracleReplay {
                             "goal": try OracleValue(json: cell["goal"] ?? NSNull()),
                             "longGoal": try OracleValue(json: cell["longGoal"] ?? NSNull()),
                             "displayed": try OracleValue(json: cell["displayed"] ?? NSNull()),
+                            "state": try OracleValue(json: cell["state"] ?? NSNull()),
                         ])
                     }),
                 ]))
@@ -140,7 +163,9 @@ enum BudgetGoalStatusOracleReplay {
     private static func state(_ database: BudgetDatabase, months: [String], categoryIDs: [String]) async throws -> OracleValue {
         var byMonth: [String: OracleValue] = [:]
         for month in months {
-            let budgetMonth = try await BudgetMonthSQL.fetchBudgetMonth(month: month, in: database)
+            let snapshot = try await BudgetMonthSQL.fetchBudgetSnapshot(month: month, in: database)
+            let budgetMonth = snapshot.month
+            let currency = snapshot.currency
             let tracking = budgetMonth.trackingSummary != nil
             let table = tracking ? BudgetTable.tracking : .envelope
             let monthValue = try BudgetDatabase.actualMonthValue(month)
@@ -165,12 +190,17 @@ enum BudgetGoalStatusOracleReplay {
                     guard let category = categories.first(where: { $0.id == id }) else {
                         throw OracleReplayError.malformedFixture("category \(id) is not on the \(month) budget")
                     }
+                    let displayed = category.isIncome ? category.spent : category.balance
+                    let state = BudgetGoalFundingStatus.state(
+                        displayed: displayed, budgeted: category.budgeted, goal: category.goal, currency: currency
+                    )
                     return .object([
                         "category": .string(id),
                         "budget": .number(Double(category.budgeted)),
                         "goal": OracleValue.databaseValue(goals[id]?.goal ?? .null),
                         "longGoal": OracleValue.databaseValue(goals[id]?.longGoal ?? .null),
-                        "displayed": .number(Double(category.isIncome ? category.spent : category.balance)),
+                        "displayed": .number(Double(displayed)),
+                        "state": .string(name(state)),
                     ])
                 }),
             ])

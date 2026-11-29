@@ -81,7 +81,7 @@
     {
       "id": "budget-goal-status",
       "title": "Budget row goal status (Actual's balance-cell coloring by stored template goal)",
-      "status": "partial",
+      "status": "covered",
       "harness": {
         "dir": "scripts/budget-goal-status-parity",
         "generate": "node scripts/budget-goal-status-parity/generate.mjs",
@@ -93,11 +93,12 @@
         "BudgetGoalStatusOracleReplayTests"
       ],
       "paths": [
+        "Actualist/Shared/BudgetGoalFundingStatus.swift",
         "Actualist/Features/Budget/BudgetModePresentation.swift",
         "Actualist/Features/Budget/BudgetAmountPill.swift",
         "Actualist/LocalFirst/Database/BudgetCategoryGoalSQL.swift"
       ],
-      "notes": "Tone cases record makeBalanceAmountStyle as Actual's BalanceWithCarryover calls it (flag, Hide decimal places, number format, long goals, income rows). Sequence cases apply stored editor templates and edit budgets through Actual's handlers and record each state's budget, goal, long goal and displayed value, with its tone. BudgetGoalStatusOracleReplayTests replays the sequences through the production writes and month read; the tone cases are replayed once the app derives a goal tone, which makes the domain covered."
+      "notes": "Tone cases record makeBalanceAmountStyle as Actual's BalanceWithCarryover calls it (flag, Hide decimal places, number format, long goals, income rows); BudgetGoalStatusOracleReplayTests compares BudgetGoalFundingStatus with each one, the flag-off cases with their flag-on twin (intended OP-129). Sequence cases apply stored editor templates and edit budgets through Actual's handlers; the replay runs them through the production writes and month read and compares each state's budget, goal, long goal, displayed value and state."
     },
     {
       "id": "template-notes",

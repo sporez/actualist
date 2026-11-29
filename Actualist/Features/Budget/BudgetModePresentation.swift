@@ -16,12 +16,23 @@ struct BudgetModePresentation: Hashable {
         budgetedLabel != column.budgetedLabel || secondValueLabel != column.secondValueLabel
     }
 
-    func secondValue(balance: Int, activity: Int, carryover: Bool = false, currency: BudgetCurrency) -> BudgetSecondValuePresentation {
+    /// A category row passes its `budgeted` amount and stored `goal`; group
+    /// totals pass neither and are colored by sign.
+    func secondValue(
+        balance: Int,
+        activity: Int,
+        carryover: Bool = false,
+        currency: BudgetCurrency,
+        budgeted: Int = 0,
+        goal: BudgetCategoryGoal? = nil
+    ) -> BudgetSecondValuePresentation {
         BudgetSecondValuePresentation(
             amount: isTracking && isIncome ? activity : balance,
             label: secondValueLabel,
             carryover: !isIncome && carryover,
-            currency: currency
+            currency: currency,
+            budgeted: budgeted,
+            goal: goal
         )
     }
 
@@ -71,17 +82,24 @@ struct BudgetSavingsPresentation: Equatable {
 }
 
 struct BudgetSecondValuePresentation: Equatable {
-    enum Tone { case negative, zero, positive }
+    /// `caution` is a stored template goal that is not met. A met goal and a
+    /// positive amount without a goal are both `positive`.
+    enum Tone { case negative, zero, positive, caution }
     let text: String
     let label: String
     let tone: Tone
     let carryover: Bool
     var accessibilityText: String { "\(label), \(text)" + (carryover ? ", rollover enabled" : "") }
 
-    init(amount: Int, label: String, carryover: Bool, currency: BudgetCurrency) {
+    init(amount: Int, label: String, carryover: Bool, currency: BudgetCurrency, budgeted: Int, goal: BudgetCategoryGoal?) {
         text = currency.formatted(amount)
         self.label = label
-        tone = amount < 0 ? .negative : amount == 0 ? .zero : .positive
+        tone = switch BudgetGoalFundingStatus.state(displayed: amount, budgeted: budgeted, goal: goal, currency: currency) {
+        case .negative: .negative
+        case .zero: .zero
+        case .noGoalPositive, .funded: .positive
+        case .underfunded: .caution
+        }
         self.carryover = carryover
     }
 }

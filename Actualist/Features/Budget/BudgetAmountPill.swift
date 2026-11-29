@@ -30,6 +30,7 @@ struct BudgetAmountPill: View {
         case .negative: ActualistTheme.danger
         case .zero: ActualistTheme.neutral
         case .positive: ActualistTheme.positive
+        case .caution: ActualistTheme.warning
         }
     }
 
@@ -38,6 +39,7 @@ struct BudgetAmountPill: View {
         case .negative: ActualistTheme.dangerForeground
         case .zero: ActualistTheme.neutralForeground
         case .positive: ActualistTheme.positiveForeground
+        case .caution: ActualistTheme.warningForeground
         }
     }
 }

@@ -93,9 +93,12 @@ long goal, displayed value and tone), and the budget rows at the end. The clock 
 
 ## Swift replay
 
-`BudgetGoalStatusOracleReplayTests` replays every sequence case: it seeds the world, runs each step
-through `applyBudgetTemplateAndRefresh` (Overwrite or Fill Empty) or
-`assignCategoryBudgetAndRefresh`, and after each step reads every month through
-`BudgetMonthSQL.fetchBudgetMonth` plus the stored `goal` and `long_goal`. It compares To Budget or
-total saved, and per category the budget, goal, long goal and displayed value. The tone of each
-state and the tone cases are replayed once the app derives a goal tone.
+`BudgetGoalStatusOracleReplayTests`:
+
+- `replaysToneCase` compares `BudgetGoalFundingStatus.state` with every tone case's state. Actualist
+  ignores the goal templates flag, so a flag-off case is held to its flag-on twin, and where the flag
+  changes Actual's state the flag-off state is the intended difference OP-129.
+- `replaysSequenceCase` seeds each world, runs each step through `applyBudgetTemplateAndRefresh`
+  (Overwrite or Fill Empty) or `assignCategoryBudgetAndRefresh`, and after each step reads every month
+  through `BudgetMonthSQL.fetchBudgetSnapshot` plus the stored `goal` and `long_goal`. It compares To
+  Budget or total saved, and per category the budget, goal, long goal, displayed value and state.

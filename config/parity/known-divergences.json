@@ -950,6 +950,18 @@
       "status": "intended",
       "decided": "2026-11-28",
       "reason": "User decision 2026-11-28: keep Actualist's behavior. The empty rows Actual creates (amount 0, goal NULL) are equivalent to no row, and nothing visible differs."
+    },
+    {
+      "id": "OP-129",
+      "domain": "budget-goal-status",
+      "cases": [
+        "BudgetGoalStatusOracleReplayTests/replaysToneCase"
+      ],
+      "summary": "With Actual's goal templates feature flag (flags.goalTemplatesEnabled) off, Actual colors a budget row by its sign and ignores the stored goal; Actualist colors it by the goal whatever the flag. Cause: BudgetGoalFundingStatus.state takes no flag.",
+      "opened": "2026-11-28",
+      "status": "intended",
+      "decided": "2026-11-28",
+      "reason": "User decision 2026-11-28: Actualist offers templates without the flag, and a stored goal exists only because templates were applied."
     }
   ]
 }

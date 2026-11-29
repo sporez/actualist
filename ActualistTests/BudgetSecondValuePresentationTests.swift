@@ -36,6 +36,33 @@ struct BudgetSecondValuePresentationTests {
         }
     }
 
+    @Test func anUnmetGoalIsCautionWithTheSameTextAndAccessibility() {
+        let goal = BudgetCategoryGoal(amount: 5_000, isLongGoal: false)
+        let short = BudgetModePresentation().secondValue(balance: 2_000, activity: -1_000, carryover: true,
+            currency: .usd, budgeted: 3_000, goal: goal)
+        let plain = BudgetModePresentation().secondValue(balance: 2_000, activity: -1_000, carryover: true, currency: .usd)
+        #expect(short.tone == .caution)
+        #expect(plain.tone == .positive)
+        #expect(short.text == plain.text)
+        #expect(short.accessibilityText == plain.accessibilityText)
+        #expect(short.carryover)
+        #expect(BudgetModePresentation().secondValue(balance: 2_000, activity: 0, currency: .usd,
+            budgeted: 5_000, goal: goal).tone == .positive)
+        // Tracking income compares the amount received with a long goal, the budget with a template goal.
+        let income = BudgetModePresentation(isTracking: true, isIncome: true)
+        #expect(income.secondValue(balance: 0, activity: 20_000, currency: .usd, budgeted: 0,
+            goal: BudgetCategoryGoal(amount: 50_000, isLongGoal: true)).tone == .caution)
+        #expect(income.secondValue(balance: 0, activity: 0, currency: .usd, budgeted: 40_000,
+            goal: BudgetCategoryGoal(amount: 40_000, isLongGoal: false)).tone == .positive)
+    }
+
+    /// Group totals pass no goal; with Hide decimal places their tone follows the rounded amount.
+    @Test func groupTotalsRoundBeforeTheirSign() {
+        let wholeUnits = BudgetCurrency(code: "USD", decimalPlaces: 2, hideFraction: true)
+        #expect(BudgetModePresentation().secondValue(balance: -40, activity: 0, currency: wholeUnits).tone == .zero)
+        #expect(BudgetModePresentation().secondValue(balance: -40, activity: 0, currency: .usd).tone == .negative)
+    }
+
     @MainActor @Test func privateGridGroupAndCategoryUseProjectedSecondValues() throws {
         let snapshot = TrackingBudgetPresentationTests.loaded(try TrackingBudgetPresentationTests.month())
         let grid = BudgetGridPresentation(visibleMonths: [snapshot.month.month], snapshots: [snapshot.month.month: snapshot],

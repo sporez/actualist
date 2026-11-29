@@ -391,7 +391,7 @@ struct BudgetCategoryRow: View {
 
     private var secondValue: BudgetSecondValuePresentation {
         semantics.secondValue(balance: category.balance, activity: category.spent,
-            carryover: category.carryover, currency: currency)
+            carryover: category.carryover, currency: currency, budgeted: category.budgeted, goal: category.goal)
     }
 
     private var availablePill: some View {
