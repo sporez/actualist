@@ -213,9 +213,13 @@ enum UndoOracleReplay {
                 intent: .categorize(categoryID: try OracleJSON.string(input, "categoryID"))
             )
         case "template-apply":
-            let mode = try OracleJSON.string(input, "mode")
+            let command: BudgetTemplateCommand = switch try OracleJSON.string(input, "mode") {
+            case "overwrite": .overwrite
+            case "single": .category(try OracleJSON.string(input, "categoryID"))
+            default: .fillEmpty
+            }
             _ = try await store.budget.applyBudgetTemplateAndRefresh(
-                command: mode == "overwrite" ? .overwrite : .fillEmpty,
+                command: command,
                 budgetID: budgetID,
                 month: try OracleJSON.string(input, "month"),
                 didApply: {}

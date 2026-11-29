@@ -7,10 +7,13 @@ import GRDB
 /// only cleared orphan goals or tombstoned cleanup groups appear in messages
 /// but not in `assignments`. `cells` is every budget-row cell the apply wrote,
 /// orphan-goal clears included, which its undo writes back.
+/// `changesStoredCells` is false when the apply only rewrites the amounts and
+/// goals already stored; History records an apply only when it is true.
 struct BudgetTemplateApplyResult: Sendable {
     var messages: [ActualSyncDecodedMessage]
     var assignments: [BudgetTemplateAssignment]
     var cells: [BudgetTemplateCellWrite]
+    var changesStoredCells: Bool
 }
 
 enum TemplateApplySQL {
@@ -109,18 +112,23 @@ enum TemplateApplySQL {
             }
         }
         messages += try tombstoneOrphanCleanupGroupMessages(builder: &builder, in: database, db: db)
+        let assignments = writes.compactMap { write -> BudgetTemplateAssignment? in
+            guard prepared.currentBudgeted[write.categoryID] != write.amount else {
+                return nil
+            }
+            return BudgetTemplateAssignment(categoryID: write.categoryID, amount: write.amount)
+        }
+        let storedGoals = canWriteGoals
+            ? try BudgetCategoryGoalSQL.goalCells(month: month, in: database, db: db)
+            : [:]
+        let changesGoal = cells.contains { cell in
+            cell.goal.map { $0 != (storedGoals[cell.categoryID] ?? .empty) } ?? false
+        }
         return BudgetTemplateApplyResult(
             messages: messages,
-            assignments: writes.compactMap { write in
-                guard prepared.currentBudgeted[write.categoryID] != write.amount else {
-                    return nil
-                }
-                return BudgetTemplateAssignment(
-                    categoryID: write.categoryID,
-                    amount: write.amount
-                )
-            },
-            cells: cells
+            assignments: assignments,
+            cells: cells,
+            changesStoredCells: !assignments.isEmpty || changesGoal
         )
     }
 

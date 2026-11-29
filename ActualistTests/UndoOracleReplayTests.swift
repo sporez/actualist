@@ -28,6 +28,8 @@ struct UndoOracleReplayTests {
         "template-overwrite-month-with-rows",
         "template-overwrite-month-without-rows",
         "template-fill-empty",
+        "template-single-goal-only",
+        "template-single-orphan-only",
     ]
 
     /// The Payees fixture cases whose recorded undo this suite replays.

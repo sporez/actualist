@@ -83,6 +83,10 @@ export const CASES = [
   { id: 'template-overwrite-month-with-rows', kind: 'template-apply', input: { month: '2026-09', mode: 'overwrite' } },
   { id: 'template-overwrite-month-without-rows', kind: 'template-apply', input: { month: '2026-10', mode: 'overwrite' } },
   { id: 'template-fill-empty', kind: 'template-apply', input: { month: '2026-09', mode: 'fill-empty' } },
+  // Applies that move no money: Dining's long-term goal keeps its amount, and Misc only has its
+  // orphan goal cleared.
+  { id: 'template-single-goal-only', kind: 'template-apply', input: { month: '2026-09', mode: 'single', categoryID: 'cat-dining' } },
+  { id: 'template-single-orphan-only', kind: 'template-apply', input: { month: '2026-09', mode: 'single', categoryID: 'cat-misc' } },
 ];
 
 // The Payees fixture cases whose recorded undo this suite replays. Every other Payees case is

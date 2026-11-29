@@ -150,9 +150,9 @@ enum BudgetActionDescriptor: Equatable, Sendable {
     case assign(month: String, categoryID: String, budgeted: Int)
     case move(month: String, legs: [BudgetMoveLeg])
     /// `assignments` are the engine's resulting amounts; the commit pairs them
-    /// with live before-values to build the recorded facts. Skip recording
-    /// when empty (a goal-only or orphan-cleanup write moved no money).
-    /// `cells` is every cell the apply wrote, for its undo.
+    /// with live before-values to build the recorded facts. Empty for an
+    /// apply that changes only goals. `cells` is every cell the apply wrote,
+    /// for its undo.
     case template(
         month: String,
         mode: BudgetTemplateApplicationMode,

@@ -136,8 +136,11 @@ enum HistoryRowPresentation {
             )
             return "Moved \(amount)"
         case .template(let template):
-            let noun = template.entries.count == 1 ? "category" : "categories"
             let action = template.mode == .overwrite ? "overwrite" : "fill"
+            guard !template.entries.isEmpty else {
+                return "Applied Templates (\(action)), goals only"
+            }
+            let noun = template.entries.count == 1 ? "category" : "categories"
             return "Applied Templates (\(action)) across \(template.entries.count) \(noun)"
         case .createTransaction(let create):
             return transactionGesture(
@@ -453,7 +456,8 @@ enum HistoryRowPresentation {
         case .template(let template):
             title = template.mode == .overwrite ? "Applied Templates Overwrite" : "Applied Templates"
             let noun = template.entries.count == 1 ? "category" : "categories"
-            actionDetail = "\(template.entries.count) \(noun)"
+            // An apply that changed only goals moved no money.
+            actionDetail = template.entries.isEmpty ? "Goals only" : "\(template.entries.count) \(noun)"
             visual = .template
 
         case .createTransaction(let create):

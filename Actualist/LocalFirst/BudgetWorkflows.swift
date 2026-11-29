@@ -310,11 +310,11 @@ final class BudgetWorkflows {
                 in: database,
                 db: db
             )
-            // A goal-only or orphan-cleanup write moved no money; History
-            // records money-flow gestures only.
+            // An apply that changes only goals is recorded too, so its undo can
+            // put the goals back. One that changes nothing stored is not.
             return UserActionPlan(
                 drafts: result.messages,
-                descriptor: result.assignments.isEmpty
+                descriptor: !result.changesStoredCells
                     ? nil
                     : .template(month: month, mode: command.mode, assignments: result.assignments, cells: result.cells),
                 outcome: ()

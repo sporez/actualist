@@ -347,7 +347,12 @@ async function perform(item, send) {
     }
     case 'template-apply':
       // modals/EnvelopeBudgetMonthMenuModal.tsx -> budget/mutations.ts: Apply budget template
-      // (fill empty) and Overwrite with budget template, one undoable call each.
+      // (fill empty) and Overwrite with budget template; mobile/budget/BudgetCell.tsx: a category's
+      // Apply budget template ('apply-single-category-template'). One undoable call each.
+      if (input.mode === 'single') {
+        await send('budget/apply-single-template', { month: input.month, category: input.categoryID });
+        return;
+      }
       await send(input.mode === 'overwrite' ? 'budget/overwrite-goal-template' : 'budget/apply-goal-template', {
         month: input.month,
       });

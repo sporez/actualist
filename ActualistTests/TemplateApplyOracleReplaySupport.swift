@@ -106,7 +106,7 @@ enum TemplateApplyOracleReplay {
                 )
                 return UserActionPlan(
                     drafts: result.messages,
-                    descriptor: result.assignments.isEmpty
+                    descriptor: !result.changesStoredCells
                         ? nil
                         : .template(month: month, mode: command.mode, assignments: result.assignments, cells: result.cells),
                     outcome: result

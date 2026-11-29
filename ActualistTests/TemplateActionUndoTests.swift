@@ -24,8 +24,9 @@ struct TemplateActionUndoTests {
         """
 
     private struct Fixture {
-        let store: LocalFirstActualStore
+        let bundle: LocalFirstActualStoreTests.OpenedWritableStoreBundle
         let queue: DatabaseQueue
+        var store: LocalFirstActualStore { bundle.store }
     }
 
     private func makeFixture(extraSQL: String = "") async throws -> Fixture {
@@ -33,12 +34,17 @@ struct TemplateActionUndoTests {
             additionalFixtureSQL: Self.goalFixture + extraSQL
         )
         let queue = try DatabaseQueue(path: bundle.fileManager.databaseURL(fileID: "file-1").path)
-        return Fixture(store: bundle.store, queue: queue)
+        return Fixture(bundle: bundle, queue: queue)
     }
 
-    private func apply(_ fixture: Fixture, _ categoryIDs: [String], month: String = "2026-07") async throws {
+    private func apply(
+        _ fixture: Fixture,
+        _ categoryIDs: [String],
+        mode: BudgetTemplateApplicationMode = .overwrite,
+        month: String = "2026-07"
+    ) async throws {
         _ = try await fixture.store.budget.applyBudgetTemplateAndRefresh(
-            command: BudgetTemplateCommand(mode: .overwrite, categoryIDs: categoryIDs),
+            command: BudgetTemplateCommand(mode: mode, categoryIDs: categoryIDs),
             budgetID: Self.budgetID,
             month: month
         ) {}
@@ -113,6 +119,61 @@ struct TemplateActionUndoTests {
         #expect(try await row(fixture, "groceries") == [70_000, nil, nil])
         #expect(try await row(fixture, "utilities") == [0, nil, nil])
         #expect(try await row(fixture, "misc") == [0, 5000, nil])
+    }
+
+    // MARK: Applies that move no money
+
+    /// Groceries is already budgeted at its template amount, so the apply changes only its goal. It is
+    /// recorded with no amount changes, and its undo puts the goal back.
+    @Test func aGoalOnlyOverwriteIsRecordedAndUndone() async throws {
+        let fixture = try await makeFixture(extraSQL: """
+            UPDATE zero_budgets SET amount = 70000, goal = NULL WHERE month = 202607 AND category = 'groceries';
+            """)
+        try await apply(fixture, ["groceries"])
+        #expect(try await row(fixture, "groceries") == [70_000, 70_000, nil])
+        let record = try await newestRecord(fixture)
+        guard case .template(let summary) = record.summary else { Issue.record("not a template summary"); return }
+        #expect(summary.entries.isEmpty)
+        #expect(record.affectedCategoryIDs.isEmpty)
+        let preview = try await fixture.store.history.budgetActionUndoPreview(actionID: record.id, budgetID: Self.budgetID)
+        #expect(preview.block == nil)
+        #expect(preview.entries.isEmpty)
+
+        let viewModel = HistoryViewModel()
+        await viewModel.load(using: try LocalFirstActualStoreTests().makeAppState(for: fixture.bundle))
+        let historyRow = try #require(viewModel.rows.first)
+        #expect(historyRow.title == "Applied Templates Overwrite")
+        #expect(historyRow.detail.contains("Goals only"))
+
+        try await fixture.store.history.undoBudgetActionAndRefresh(actionID: record.id, budgetID: Self.budgetID)
+        #expect(try await row(fixture, "groceries") == [70_000, nil, nil])
+    }
+
+    /// Every templated category is already budgeted, so a whole-month Fill Empty only clears Misc's
+    /// orphan goal.
+    @Test func aFillEmptyThatOnlyClearsAnOrphanGoalIsRecordedAndUndone() async throws {
+        let fixture = try await makeFixture(extraSQL: """
+            UPDATE categories SET goal_def = NULL WHERE id IN ('dining', 'subscriptions', 'copycat');
+            UPDATE zero_budgets SET amount = 30000 WHERE month = 202607 AND category = 'utilities';
+            """)
+        try await apply(fixture, [], mode: .fillEmpty)
+        #expect(try await row(fixture, "misc") == [0, nil, nil])
+        let record = try await newestRecord(fixture)
+        guard case .template(let summary) = record.summary else { Issue.record("not a template summary"); return }
+        #expect(summary.mode == .fillEmpty)
+        #expect(summary.entries.isEmpty)
+        try await fixture.store.history.undoBudgetActionAndRefresh(actionID: record.id, budgetID: Self.budgetID)
+        #expect(try await row(fixture, "misc") == [0, 5000, nil])
+        #expect(try await row(fixture, "groceries") == [50_000, 1234, nil])
+    }
+
+    @Test func anApplyThatChangesNothingStoredIsNotRecorded() async throws {
+        let fixture = try await makeFixture()
+        try await apply(fixture, ["groceries"])
+        let first = try await newestRecord(fixture)
+        try await apply(fixture, ["groceries"])
+        let records = try await fixture.store.history.recentBudgetActions(budgetID: Self.budgetID)
+        #expect(records.map(\.id) == [first.id])
     }
 
     @Test func aGoalChangedAfterTheApplyBlocksTheUndo() async throws {

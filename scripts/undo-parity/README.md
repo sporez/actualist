@@ -9,7 +9,7 @@ Generates the Undo fixture from Actual's own handlers and `undo()` at the pinned
   Actual sources it depends on are pinned by sha256 in the file.
 - `verify.mjs`: checks the committed fixture against the manifest and `cases.mjs`, and that the
   Payees undo lists partition the Payees fixture. Needs no oracle.
-- `cases.mjs`: the seed world, the 13 case ids with their user input, and the Payees undo lists.
+- `cases.mjs`: the seed world, the 15 case ids with their user input, and the Payees undo lists.
   Pure input, no expectations.
 - `oracle-runner.template`: the vitest test copied into the oracle for one run and removed afterwards.
 - Fixture: `ActualistTests/Fixtures/ActualCore26_11_0/Undo/` (`undo-contract.json`, `undo-manifest.json`).
@@ -45,7 +45,7 @@ calls `undo()` once per undoable call:
 | categorize | `TransactionEdit.tsx` `onSave` | `transactions-batch-update {updated: [{id, category}], learnCategories: true}` |
 | batch-delete | `hooks/useTransactionBatchActions.ts` `onBatchDelete`, used by `mobile/transactions/TransactionList.tsx` | `transactions-batch-update {added, deleted, updated}` |
 | batch-categorize | `useTransactionBatchActions.ts` `onBatchEdit` (`category`) | `transactions-batch-update {added, deleted, updated}` |
-| template-apply | `modals/EnvelopeBudgetMonthMenuModal.tsx` -> `useBudgetActions` | `budget/overwrite-goal-template {month}` (Overwrite) or `budget/apply-goal-template {month}` (Fill Empty) |
+| template-apply | `modals/EnvelopeBudgetMonthMenuModal.tsx` -> `useBudgetActions`; a category's Apply from `mobile/budget/BudgetCell.tsx` | `budget/overwrite-goal-template {month}` (Overwrite), `budget/apply-goal-template {month}` (Fill Empty) or `budget/apply-single-template {month, category}` (one category) |
 
 The template cases use stored editor templates in the world (`categories.goal_def` with
 `template_settings.source = "ui"`): Groceries and Bills have a priority-1 fixed amount, Dining only a
@@ -60,6 +60,10 @@ fit. 2026-09 has rows for Groceries, Dining and Misc and none for Bills; 2026-10
   `setGoals` batch writes the goals. Misc, with no template and no goal, gets an empty row.
 - `template-fill-empty`: Fill Empty 2026-09. Only Bills (empty) is applied and Misc's orphan goal is
   cleared; the undo restores both.
+- `template-single-goal-only`: Dining's Apply moves no money (its long-term goal keeps the amount) and
+  writes only its goal; the undo clears it. Actual records it as one undoable call.
+- `template-single-orphan-only`: Misc's Apply only clears its orphan goal (Actual answers
+  `templates-up-to-date`); the undo brings 7000 back.
 
 The mobile payloads are built with the client's own shared helpers (`updateTransaction`,
 `deleteTransaction`, `diffItems`, `applyChanges`, `realizeTempTransactions`). The mobile new-transaction
@@ -86,7 +90,7 @@ compares `outcome` (`applied` or `blocked`), `rowsBefore`, `rowsAfterAction`, th
 | delete | `deleteTransactionAndRefresh` |
 | categorize | `categorizeTransactionAndRefresh` |
 | batch-delete, batch-categorize | `reviewTransactionBatch`, then `commitTransactionBatch` |
-| template-apply | `applyBudgetTemplateAndRefresh` with `BudgetTemplateCommand.overwrite` or `.fillEmpty` |
+| template-apply | `applyBudgetTemplateAndRefresh` with `BudgetTemplateCommand.overwrite`, `.fillEmpty` or `.category(id)` |
 
 The Payees fixture's recorded `undo` is replayed too (no new generation): the Payees suite's own
 seeding and command, then `undoLastPayeeMutationAndRefresh`, compared on the undo's net writes and the
