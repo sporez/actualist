@@ -109,7 +109,9 @@ enum ActualistThemeOption: String, Codable, CaseIterable, Identifiable, Sendable
                 control: Color(hex: 0x30232A),
                 accent: Color(hex: 0xE4A258),
                 positive: Color(hex: 0xE2A15A),
-                warning: Color(hex: 0xF0C86D),
+                // A lemon yellow, so an unfunded goal's pill stands apart from the amber
+                // positive fill, as caution and positive do in the other themes.
+                warning: Color(hex: 0xF0D630),
                 danger: Color(hex: 0xA84C61),
                 neutral: Color(hex: 0x543040),
                 primaryText: Color(hex: 0xF8F4F0),
