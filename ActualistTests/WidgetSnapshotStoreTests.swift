@@ -30,6 +30,35 @@ struct WidgetSnapshotStoreTests {
         #expect(store.load() == nil)
     }
 
+    /// A schema-2 file has no balance tone, so the widget shows nothing until the
+    /// app writes a schema-3 snapshot.
+    @Test func discardsASchemaTwoSnapshot() throws {
+        let directory = FileManager.default.temporaryDirectory
+            .appending(path: "WidgetSnapshotStoreTests-\(UUID().uuidString)", directoryHint: .isDirectory)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let store = WidgetSnapshotStore(directoryURL: directory)
+        try store.save(makeSnapshot())
+        let file = directory.appending(path: "WidgetSnapshot.json")
+        var json = try #require(JSONSerialization.jsonObject(with: Data(contentsOf: file)) as? [String: Any])
+        json["schemaVersion"] = 2
+        var categories = try #require(json["categories"] as? [[String: Any]])
+        categories[0]["balanceTone"] = nil
+        json["categories"] = categories
+        try JSONSerialization.data(withJSONObject: json).write(to: file)
+
+        #expect(store.load() == nil)
+    }
+
+    @Test func roundTripsACautionTone() throws {
+        let directory = FileManager.default.temporaryDirectory
+            .appending(path: "WidgetSnapshotStoreTests-\(UUID().uuidString)", directoryHint: .isDirectory)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let store = WidgetSnapshotStore(directoryURL: directory)
+        try store.save(makeSnapshot())
+
+        #expect(store.load()?.categories.map(\.balanceTone) == [.caution])
+    }
+
     private func makeSnapshot() -> WidgetSnapshot {
         WidgetSnapshot(
             schemaVersion: WidgetSnapshot.currentSchemaVersion,
@@ -45,7 +74,8 @@ struct WidgetSnapshotStoreTests {
                     group: "Everyday",
                     isHidden: false,
                     availableMinorUnits: 12_345,
-                    formattedAvailable: "$123.45"
+                    formattedAvailable: "$123.45",
+                    balanceTone: .caution
                 )
             ]
         )

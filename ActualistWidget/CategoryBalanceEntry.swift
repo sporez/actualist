@@ -21,7 +21,8 @@ struct CategoryBalanceEntry: TimelineEntry {
                 formattedAvailable: WidgetMoney.placeholder(amount).formatted,
                 availableMinorUnits: amount, month: "2026-07",
                 spending: WidgetCategorySpending(
-                    spent: .placeholder(40_000), total: .placeholder(40_000 + amount))
+                    spent: .placeholder(40_000), total: .placeholder(40_000 + amount)),
+                tone: WidgetMoney.placeholder(amount).tone
             )
         },
         budgetName: "Sample Budget"

@@ -22,6 +22,16 @@ struct WidgetCategoryBalanceProjectionTests {
         #expect(rows.first?.tone == .negative)
     }
 
+    /// A positive balance short of its stored goal keeps the snapshot's caution, not its sign.
+    @Test func rowCarriesTheSnapshotsBalanceTone() {
+        let (now, calendar) = july2026()
+        let rows = WidgetCategoryBalanceProjection.rows(
+            selectedIDs: ["groceries"], snapshot: makeSnapshot(), now: now, calendar: calendar, limit: 3
+        )
+        #expect(rows.map(\.tone) == [.caution])
+        #expect(rows.first?.availableMinorUnits == 12_345)
+    }
+
     @Test func staleMonthRequiresTheAppInsteadOfShowingOldBalances() {
         let (now, calendar) = july2026()
         var snapshot = makeSnapshot()
@@ -92,7 +102,8 @@ struct WidgetCategoryBalanceProjectionTests {
                     group: "Everyday",
                     isHidden: false,
                     availableMinorUnits: 12_345,
-                    formattedAvailable: "$123.45"
+                    formattedAvailable: "$123.45",
+                    balanceTone: .caution
                 ),
                 WidgetCategorySnapshot(
                     id: "fuel",
@@ -100,7 +111,8 @@ struct WidgetCategoryBalanceProjectionTests {
                     group: "Everyday",
                     isHidden: false,
                     availableMinorUnits: -500,
-                    formattedAvailable: "-$5.00"
+                    formattedAvailable: "-$5.00",
+                    balanceTone: .negative
                 )
             ]
         )

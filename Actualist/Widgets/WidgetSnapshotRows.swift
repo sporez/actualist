@@ -1,12 +1,15 @@
 import Foundation
 
-enum WidgetAmountTone: String, Sendable, Equatable {
+/// A bare amount has a sign tone (`WidgetMoney.tone`). A category balance also
+/// has `caution`: a stored template goal that is not met, as on the Budget screen.
+enum WidgetAmountTone: String, Codable, Sendable, Equatable {
     case positive
     case zero
     case negative
+    case caution
 }
 
-/// What a status plate or balance pill reports. Caution has no amount tone of its own.
+/// What a status plate or balance pill reports.
 enum WidgetStatus: Sendable, Equatable {
     case positive
     case caution
@@ -18,6 +21,7 @@ enum WidgetStatus: Sendable, Equatable {
         case .positive: self = .positive
         case .zero: self = .neutral
         case .negative: self = .negative
+        case .caution: self = .caution
         }
     }
 }
@@ -29,16 +33,7 @@ struct WidgetCategoryBalanceRow: Equatable, Identifiable, Sendable {
     var availableMinorUnits: Int
     var month: String
     var spending: WidgetCategorySpending?
-
-    var tone: WidgetAmountTone {
-        if availableMinorUnits < 0 {
-            return .negative
-        }
-        if availableMinorUnits == 0 {
-            return .zero
-        }
-        return .positive
-    }
+    var tone: WidgetAmountTone
 }
 
 enum WidgetCategoryBalanceCapacity {
@@ -82,7 +77,8 @@ enum WidgetCategoryBalanceProjection {
                 formattedAvailable: category.formattedAvailable,
                 availableMinorUnits: category.availableMinorUnits,
                 month: snapshot.month,
-                spending: category.spending
+                spending: category.spending,
+                tone: category.balanceTone
             )
         }
         .prefix(max(limit, 0))

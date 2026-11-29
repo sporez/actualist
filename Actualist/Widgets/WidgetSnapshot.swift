@@ -16,7 +16,7 @@ struct WidgetSnapshot: Codable, Equatable, Sendable {
     var netWorth: WidgetNetWorthSnapshot?
     var isTrackingBudget: Bool?
 
-    static let currentSchemaVersion = 2
+    static let currentSchemaVersion = 3
 
     func hasSameDisplayContent(as other: WidgetSnapshot) -> Bool {
         schemaVersion == other.schemaVersion
@@ -41,6 +41,8 @@ struct WidgetCategorySnapshot: Codable, Equatable, Sendable, Identifiable {
     var isHidden: Bool
     var availableMinorUnits: Int
     var formattedAvailable: String
+    /// The Budget pill's tone for this balance, goal included. Added in schema 3.
+    var balanceTone: WidgetAmountTone
     /// Absent in snapshots written before this field existed.
     var spending: WidgetCategorySpending?
 }

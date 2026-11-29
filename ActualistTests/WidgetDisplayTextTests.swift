@@ -119,5 +119,6 @@ struct WidgetDisplayTextTests {
         #expect(WidgetStatus(.positive) == .positive)
         #expect(WidgetStatus(.zero) == .neutral)
         #expect(WidgetStatus(.negative) == .negative)
+        #expect(WidgetStatus(.caution) == .caution)
     }
 }

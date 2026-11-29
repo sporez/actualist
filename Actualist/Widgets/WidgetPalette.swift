@@ -25,6 +25,7 @@ struct WidgetPalette: Sendable {
         case .positive: positive
         case .zero: secondaryText
         case .negative: danger
+        case .caution: warning
         }
     }
 

@@ -68,7 +68,7 @@ struct WidgetSnapshotBuilderTests {
                 month: "2026-07", privacyEnabled: false, updatedAt: Date(timeIntervalSince1970: 0),
                 categories: [WidgetCategorySnapshot(
                     id: "groceries", displayName: "Groceries", group: "Everyday", isHidden: false,
-                    availableMinorUnits: 100, formattedAvailable: "100",
+                    availableMinorUnits: 100, formattedAvailable: "100", balanceTone: .positive,
                     spending: WidgetCategorySpending(spent: money(spent), total: money(500))
                 )]
             )
@@ -111,11 +111,52 @@ struct WidgetSnapshotBuilderTests {
     @Test func decodesCategoriesSavedBeforeSpendingExisted() throws {
         let json = """
         {"id":"groceries","displayName":"Groceries","group":"Everyday","isHidden":false,\
-        "availableMinorUnits":12345,"formattedAvailable":"$123.45"}
+        "availableMinorUnits":12345,"formattedAvailable":"$123.45","balanceTone":"positive"}
         """
         let category = try JSONDecoder().decode(WidgetCategorySnapshot.self, from: Data(json.utf8))
         #expect(category.availableMinorUnits == 12_345)
         #expect(category.spending == nil)
+    }
+
+    /// The Budget pill's rule: a template goal compares this month's budget, a long
+    /// goal the balance, and no goal leaves the sign.
+    @Test(arguments: [
+        (goal: BudgetCategoryGoal?.none, balance: 12_345, tone: WidgetAmountTone.positive),
+        (goal: BudgetCategoryGoal(amount: 25_000, isLongGoal: false), balance: 12_345, tone: .caution),
+        (goal: BudgetCategoryGoal(amount: 20_000, isLongGoal: false), balance: 12_345, tone: .positive),
+        (goal: BudgetCategoryGoal(amount: 25_000, isLongGoal: false), balance: 0, tone: .caution),
+        (goal: BudgetCategoryGoal(amount: 25_000, isLongGoal: false), balance: -1, tone: .negative),
+        (goal: BudgetCategoryGoal(amount: 12_000, isLongGoal: true), balance: 12_345, tone: .positive),
+        (goal: BudgetCategoryGoal(amount: 15_000, isLongGoal: true), balance: 12_345, tone: .caution)
+    ])
+    func balanceToneFollowsTheStoredGoal(goal: BudgetCategoryGoal?, balance: Int, tone: WidgetAmountTone) throws {
+        let snapshot = WidgetSnapshotBuilder.make(
+            budgetID: "budget", budgetName: "Household", month: makeMonth(balance: balance, goal: goal),
+            currency: .usd, privacyEnabled: false, now: Date(timeIntervalSince1970: 1_700_000_000)
+        )
+        #expect(snapshot.categories.first { $0.id == "groceries" }?.balanceTone == tone)
+    }
+
+    @Test func hideDecimalPlacesRoundsTheToneLikeThePill() throws {
+        let wholeUnits = BudgetCurrency(code: "USD", decimalPlaces: 2, hideFraction: true)
+        let snapshot = WidgetSnapshotBuilder.make(
+            budgetID: "budget", budgetName: "Household", month: makeMonth(balance: -40), currency: wholeUnits,
+            privacyEnabled: false, now: Date(timeIntervalSince1970: 1_700_000_000)
+        )
+        #expect(snapshot.categories.first { $0.id == "groceries" }?.balanceTone == .zero)
+    }
+
+    /// Sample Values projects the month without goals, so made-up amounts keep sign tones (D5).
+    @Test func privacySnapshotIgnoresTheStoredGoal() throws {
+        let month = makeMonth(goal: BudgetCategoryGoal(amount: 10_000_000, isLongGoal: true))
+        let snapshot = WidgetSnapshotBuilder.make(
+            budgetID: "budget", budgetName: "Household", month: month, currency: .usd,
+            privacyEnabled: true, now: Date(timeIntervalSince1970: 1_700_000_000)
+        )
+        let groceries = try #require(snapshot.categories.first { $0.id == "groceries" })
+        let sign = WidgetMoney(minorUnits: groceries.availableMinorUnits, formatted: groceries.formattedAvailable).tone
+        #expect(groceries.balanceTone == sign)
+        #expect(groceries.balanceTone != .caution)
     }
 
     @Test func privacySnapshotContainsOnlyProjectedDisplayNamesAndAmounts() throws {
@@ -142,7 +183,9 @@ struct WidgetSnapshotBuilderTests {
         #expect(groceries.group != "Everyday")
     }
 
-    private func makeMonth(budgeted: Int = 20_000, spent: Int = -7_655, balance: Int = 12_345) -> BudgetMonth {
+    private func makeMonth(
+        budgeted: Int = 20_000, spent: Int = -7_655, balance: Int = 12_345, goal: BudgetCategoryGoal? = nil
+    ) -> BudgetMonth {
         let groceries = BudgetMonthCategory(
             id: "groceries",
             name: "🛒 Groceries",
@@ -152,7 +195,8 @@ struct WidgetSnapshotBuilderTests {
             budgeted: budgeted,
             spent: spent,
             balance: balance,
-            carryover: false
+            carryover: false,
+            goal: goal
         )
         let rent = BudgetMonthCategory(
             id: "rent",

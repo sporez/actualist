@@ -54,6 +54,10 @@ struct WidgetBalanceItem: Identifiable {
     let amount: WidgetMoney?
     let destination: URL
     var spending: WidgetCategorySpending?
+    /// A category's stored balance tone. Accounts pass none and use the amount's sign.
+    var tone: WidgetAmountTone?
+
+    var status: WidgetStatus { WidgetStatus(tone ?? amount?.tone ?? .zero) }
 }
 
 /// Shared layout for Category and Account Balances. Only categories report a
@@ -109,7 +113,7 @@ struct WidgetBalanceListView: View {
         } else if family == .systemSmall {
             switch style {
             case .status:
-                let status = WidgetStatus(item.amount?.tone ?? .zero)
+                let status = item.status
                 WidgetStatusPlate(status: status) {
                     if let spending = item.spending, let share = spending.share, !typeSize.isAccessibilitySize {
                         spendingHero(item, spending: spending, share: share, status: status)
@@ -208,7 +212,7 @@ struct WidgetBalanceListView: View {
             .font(.subheadline.bold().monospacedDigit()).lineLimit(1).minimumScaleFactor(0.7)
         switch style {
         case .status:
-            let status = WidgetStatus(item.amount?.tone ?? .zero)
+            let status = item.status
             text
                 .padding(.horizontal, 9).padding(.vertical, 4)
                 .foregroundStyle(palette.plateForeground(status))

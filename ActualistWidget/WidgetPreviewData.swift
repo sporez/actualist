@@ -12,7 +12,8 @@ enum WidgetPreviewData {
             categories: names.enumerated().map { index, name in
                 let amount = index == 1 ? -2500 : (index == 4 ? -8200 : (index + 1) * 12500)
                 return WidgetCategorySnapshot(id: "category-\(index)", displayName: name, group: "Everyday", isHidden: false,
-                    availableMinorUnits: amount, formattedAvailable: WidgetMoney.placeholder(amount).formatted)
+                    availableMinorUnits: amount, formattedAvailable: WidgetMoney.placeholder(amount).formatted,
+                    balanceTone: WidgetMoney.placeholder(amount).tone)
             }
         )
         value.accounts = accounts.enumerated().map { index, name in
