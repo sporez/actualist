@@ -391,7 +391,7 @@ import Testing
             column: "transferred_id",
             value: .string("txn")
         )
-        try await database.commitLocalSyncMessagesAndEnqueue([noteEdit, backlinkEdit])
+        _ = try await database.commitLocalSyncMessagesAndEnqueue([noteEdit, backlinkEdit])
         let pendingAfterEdit = try await bundle.store.pendingLocalSyncMessageCount(budgetID: "group-1")
 
         await #expect(throws: LocalFirstError.actionUndoBlocked(
@@ -468,7 +468,7 @@ import Testing
         extraChild.removeAll { $0.column == "parent_id" || $0.column == "isChild" }
         extraChild.append(try makeMessage(&childBuilder, row: "later-child", column: "parent_id", value: .string("duplicate-parent")))
         extraChild.append(try makeMessage(&childBuilder, row: "later-child", column: "isChild", value: .bool(true)))
-        try await database.commitLocalSyncMessagesAndEnqueue(extraChild)
+        _ = try await database.commitLocalSyncMessagesAndEnqueue(extraChild)
 
         let preview = try await ActionLogSQL.actionUndoPreview(record: record, in: database)
         #expect(preview.block == .transactionCommandChanged)
@@ -531,7 +531,7 @@ import Testing
             column: "transferred_id",
             value: .string("merge-parent")
         ))
-        try await database.commitLocalSyncMessagesAndEnqueue(extraIncoming)
+        _ = try await database.commitLocalSyncMessagesAndEnqueue(extraIncoming)
 
         #expect(try rowState(
             id: "merge-parent",

@@ -249,7 +249,7 @@ enum TransactionCommandOracleReplay {
                 value: value
             )
         }
-        try await session.database.commitLocalSyncMessagesAndEnqueue(messages)
+        _ = try await session.database.commitLocalSyncMessagesAndEnqueue(messages)
     }
 
     // MARK: - Projection

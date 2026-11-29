@@ -210,7 +210,7 @@ struct ShortcutIntentTests {
         #expect(SearchSpendingIntent.searchScopes == [.general])
         #expect(SearchSpendingIntent.supportedModes == .foreground(.immediate))
 
-        var intent = SearchSpendingIntent()
+        let intent = SearchSpendingIntent()
         intent.criteria = StringSearchCriteria(term: "  Costco ")
         intent.session = session
         _ = try await intent.perform()

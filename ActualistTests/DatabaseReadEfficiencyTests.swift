@@ -45,7 +45,6 @@ struct DatabaseReadEfficiencyTests {
             ALTER TABLE transactions ADD COLUMN description TEXT;
             UPDATE transactions SET description = 'merchant';
             """))
-        let store = fixtures.makeStore()
         let reads = Mutex(0)
         let queue = await database.queue
         try await queue.read { db in

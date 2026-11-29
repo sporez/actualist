@@ -350,7 +350,7 @@ extension LocalFirstActualStoreTests {
             try await ShortcutsBudgetSession(appState: appState).prepare()
         }
 
-        await selectionTask.value
+        _ = await selectionTask.value
 
         #expect(!appState.budgetSessionTransitions.keepsShell)
         #expect(appState.settings.selectedBudgetID == "group-2")

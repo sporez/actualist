@@ -92,7 +92,7 @@ extension LocalFirstActualStoreTests {
         #expect(await gate.didEnter)
         await state.disconnectAndEraseLocalData()
         await gate.release()
-        await pending.value
+        _ = await pending.value
         #expect(state.setupPhase == .needsConnection)
         #expect(state.settings.selectedBudgetID == nil)
         #expect(!bundle.fileManager.importedDatabaseExists(fileID: "file-1"))
@@ -126,7 +126,7 @@ extension LocalFirstActualStoreTests {
         let resume = try #require(resumeOpen)
         await state.disconnectAndEraseLocalData()
         resume.resume()
-        await pending.value
+        _ = await pending.value
         #expect(state.setupPhase == .needsConnection)
         #expect(!bundle.fileManager.importedDatabaseExists(fileID: "file-1"))
         #expect(!(try bundle.fileManager.reimportBackupExists(fileID: "file-1")))
@@ -194,7 +194,7 @@ extension LocalFirstActualStoreTests {
             serverURLString: "https://replacement.invalid", password: "synthetic-password"
         ))
         await gate.release()
-        await pending.value
+        _ = await pending.value
         #expect(state.settings.localFirstServerURLString == "https://replacement.invalid")
         #expect(state.setupPhase == .selectingBudget)
         #expect(state.settings.selectedBudgetID == nil)
@@ -304,7 +304,7 @@ extension LocalFirstActualStoreTests {
         #expect(await gate.didEnter)
         await state.disconnectAndEraseLocalData()
         await gate.release()
-        await pending.value
+        _ = await pending.value
         #expect(state.setupPhase == .needsConnection)
         #expect(try bundle.keychain.readActualSyncToken() == nil)
         #expect(try bundle.keychain.readLocalFirstEncryptionKey(fileID: "file-1", keyID: "key-1") == nil)

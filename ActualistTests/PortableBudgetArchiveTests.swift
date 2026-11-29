@@ -25,7 +25,7 @@ import ZIPFoundation
     }
 
     @Test func acceptedPairDiscardsUnrelatedArchiveFiles() throws {
-        let suite = try SuiteFixture(label: "extra-files")
+        let suite = SuiteFixture(label: "extra-files")
         let archiveURL = suite.directory.appending(path: "extra.zip")
         try Self.writeZip(
             at: archiveURL,
@@ -365,7 +365,7 @@ import ZIPFoundation
         var entryNames: [String] = []
         for entry in readArchive {
             entryNames.append(entry.path)
-            try readArchive.extract(entry, to: outDirectory.appending(path: entry.path))
+            _ = try readArchive.extract(entry, to: outDirectory.appending(path: entry.path))
         }
         #expect(Set(entryNames) == ["db.sqlite", "metadata.json"])
 

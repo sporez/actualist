@@ -526,7 +526,7 @@ struct ImportReconcileEquivalenceTests {
                     if stored.isTransfer || stored.isParent || offBudget {
                         #expect(fill.categoryID == nil, "seed \(seed) row \(row.id)")
                     }
-                    if let payee = fill.payeeID {
+                    if fill.payeeID != nil {
                         #expect(stored.payeeID == nil && !stored.isTransfer, "seed \(seed) row \(row.id)")
                     }
                     #expect(fill.categoryID == nil || stored.categoryID == nil, "seed \(seed) row \(row.id)")
