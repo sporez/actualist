@@ -85,6 +85,7 @@ Do not add a feature workflow to `AppState`. Put it in the feature view model or
 - Hold for next month: `BudgetHoldViewModel.swift` and `BudgetHoldSheet.swift` own the shared compact/wide review workflow. `BudgetHoldSQL` owns the stored hold calculation, the hold review and its writes; `HoldWorkflows` (the store's `holds`, conforming to `BudgetHoldRepositoryProtocol`) owns persistence.
 - Uncategorized flow: `UncategorizedTransactionsView.swift` and its view model/coordinator siblings.
 - Backend reads/writes: `BudgetWorkflows.swift`, `LocalFirstActualStore+Reads.swift` (budget month reads), `HistoryWorkflows.swift`; `BudgetMonthSQL` (month and snapshot reads, envelope availability, carry-in, available months), `BudgetCategoryValueSQL` (category values, budgets and spending over time), `BudgetCategoryGoalSQL` (the stored template goal of each category month), `BudgetAssignmentSQL` (assign, move money, carryover), `BudgetRowSQL` (budget row ids and the shared row write), `BudgetCurrencySQL`, and the `ActionLog*SQL` types.
+- Available pill tone: `BudgetGoalFundingStatus` (`Shared/`) is Actual's balance coloring, by sign or by the stored goal `BudgetCategoryGoalSQL` reads with the month. `BudgetSecondValuePresentation` maps it for the compact rows and the wide grid (`BudgetAmountPill`); `WidgetSnapshotBuilder` stores it per category for the Category Balances widget.
 
 ### Transactions and spending
 
@@ -159,6 +160,7 @@ Do not add a feature workflow to `AppState`. Put it in the feature view model or
 
 - App-side publication: `Actualist/Widgets/WidgetSnapshotCoordinator.swift`, `WidgetSourceWorkflows` (`LocalFirst/WidgetSourceWorkflows.swift`, the store's `widgetSource`, with `WidgetBudgetSource`), snapshot builders/models/store, widget deep-link values (routed by `Actualist/App/AppDeepLinkRouter.swift`), theme, and quick-action definitions.
 - Extension UI/timelines: `ActualistWidget/`.
+- Category balance tone: computed app-side in `WidgetSnapshotBuilder` and stored as `WidgetCategorySnapshot.balanceTone` (the extension does not compile `BudgetGoalFundingStatus`); a field change bumps `WidgetSnapshot.currentSchemaVersion`.
 - Shared target membership: curated in `Actualist.xcodeproj/project.pbxproj`; do not assume every app-side widget file is compiled into the extension.
 
 ## Local-first backend map
