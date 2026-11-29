@@ -315,20 +315,7 @@ private final class HeaderRedirectTestServer: Sendable {
             })
         }
         let body = try await withCheckedThrowingContinuation { (received: CheckedContinuation<Data, Error>) in
-            var collected = Data()
-            func receiveNext() {
-                connection.receive(minimumIncompleteLength: 1, maximumLength: 64 * 1024) { data, _, complete, error in
-                    if let data { collected.append(data) }
-                    if let error {
-                        received.resume(throwing: error)
-                    } else if complete {
-                        received.resume(returning: collected)
-                    } else {
-                        receiveNext()
-                    }
-                }
-            }
-            receiveNext()
+            Self.receiveToEnd(connection, collected: Data(), into: received)
         }
         let marker = String(decoding: body, as: UTF8.self)
             .split(separator: "\r\n")
@@ -343,6 +330,24 @@ private final class HeaderRedirectTestServer: Sendable {
                 }
             }
             throw ProbeError(identity: identity, marker: marker)
+        }
+    }
+
+    /// Resumes `received` with every byte the connection delivers before it
+    /// completes.
+    private static func receiveToEnd(
+        _ connection: NWConnection, collected: Data, into received: CheckedContinuation<Data, Error>
+    ) {
+        connection.receive(minimumIncompleteLength: 1, maximumLength: 64 * 1024) { data, _, complete, error in
+            var bytes = collected
+            if let data { bytes.append(data) }
+            if let error {
+                received.resume(throwing: error)
+            } else if complete {
+                received.resume(returning: bytes)
+            } else {
+                receiveToEnd(connection, collected: bytes, into: received)
+            }
         }
     }
 

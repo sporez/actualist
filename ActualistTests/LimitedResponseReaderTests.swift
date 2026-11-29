@@ -206,7 +206,7 @@ struct LimitedResponseReaderTests {
 }
 
 /// Delivers paced fixed-size chunks per host and records delivery and stop.
-final class ChunkedStubURLProtocol: URLProtocol, @unchecked Sendable {
+final class ChunkedStubURLProtocol: URLProtocol {
     struct Script: Sendable {
         var chunkSize: Int
         /// `nil` keeps sending until the loader is stopped.
@@ -297,21 +297,27 @@ final class ChunkedStubURLProtocol: URLProtocol, @unchecked Sendable {
     }
 
     private func send(script: Script, recorder: Recorder, sent: Int) {
-        queue.asyncAfter(deadline: .now() + .milliseconds(1)) { [self] in
-            if state.withLock({ $0 }) { return }
+        // Invariant: one send chain exists per load. Each step schedules or
+        // parks at most one successor as its last action, so `queue` makes the
+        // body-delivery `client` calls one at a time. A parked step resumed from
+        // the reader's thread only schedules onto `queue`. `stopLoading` touches
+        // the mutex-guarded `state` and the immutable `request`.
+        nonisolated(unsafe) let loader = self
+        queue.asyncAfter(deadline: .now() + .milliseconds(1)) {
+            if loader.state.withLock({ $0 }) { return }
             if let count = script.chunkCount, sent >= count {
-                client?.urlProtocolDidFinishLoading(self)
+                loader.client?.urlProtocolDidFinishLoading(loader)
                 return
             }
             if case .credit(let window) = script.pacing,
-               !recorder.hasCredit(for: script.chunkSize, window: window, orPark: { [self] in
-                   send(script: script, recorder: recorder, sent: sent)
+               !recorder.hasCredit(for: script.chunkSize, window: window, orPark: {
+                   loader.send(script: script, recorder: recorder, sent: sent)
                }) {
                 return
             }
             recorder.record(script.chunkSize)
-            client?.urlProtocol(self, didLoad: Data(repeating: 0x41, count: script.chunkSize))
-            send(script: script, recorder: recorder, sent: sent + 1)
+            loader.client?.urlProtocol(loader, didLoad: Data(repeating: 0x41, count: script.chunkSize))
+            loader.send(script: script, recorder: recorder, sent: sent + 1)
         }
     }
 
