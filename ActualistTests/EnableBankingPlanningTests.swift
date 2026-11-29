@@ -192,15 +192,19 @@ struct EnableBankingPlanningTests {
         try await linkEnableBanking(bundle.store, accountID: "credit", remoteAccountID: "eb-acct-checking", bankName: nil)
         try await linkEnableBanking(bundle.store, accountID: "tracking", remoteAccountID: "eb-acct-gbp", bankName: nil)
         // The gate stays closed past the deadline, so the first request is still running at it.
+        // The deadline also covers the planner's reads before that request, so it leaves
+        // room for them on a loaded machine.
         defer { gate.trip() }
 
         let run = try await bundle.store.bankSyncPlans.downloadBankSyncRun(
             accountIDs: ["credit", "tracking"],
             budgetID: "group-1",
-            enableBankingDeadline: ContinuousClock.now.advanced(by: .milliseconds(300))
+            enableBankingDeadline: ContinuousClock.now.advanced(by: .seconds(5))
         )
 
         #expect(run.plans.isEmpty)
+        // The run can return before the abandoned request's task has reached the stub.
+        #expect(await enableBanking.entered.wait(timeout: .seconds(10)) { gate.trip() })
         #expect(await enableBanking.requests.map(\.accountID) == ["eb-acct-checking"])
     }
 
