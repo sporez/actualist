@@ -7,6 +7,7 @@
 #   budgets.sh wipe --yes        (deletes EVERY budget on the server)
 #   budgets.sh download <name> <dir>
 #   budgets.sh month <name> YYYY-MM
+#   budgets.sh snapshot <name> <dir>   (db.sqlite as a synced client sees it)
 #   budgets.sh apply <name> YYYY-MM <category,category>
 set -euo pipefail
 # /bin/pwd returns the on-disk case; bash's builtin keeps a mistyped one (cc vs CC),
@@ -28,7 +29,7 @@ unset env_url env_password env_oracle
 export ACTUALIST_PARITY_ORACLE_ROOT
 : "${ACTUAL_LAB_URL:?set ACTUAL_LAB_URL (or scripts/lib/lab.env); see scripts/lab/README.md}"
 : "${ACTUAL_LAB_PASSWORD:?set ACTUAL_LAB_PASSWORD (or scripts/lib/lab.env)}"
-usage() { sed -n '2,11p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2; }
+usage() { sed -n '2,12p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2; }
 [ $# -ge 1 ] || usage
 CMD="$1"; shift
 
@@ -96,6 +97,10 @@ case "$CMD" in
   month)
     [ $# -eq 2 ] || usage
     run_node "$(json_args month "$1" "$2")" ;;
+  snapshot)
+    [ $# -eq 2 ] || usage
+    mkdir -p "$2"
+    run_node "$(json_args snapshot "$1" "$(cd "$2" && /bin/pwd -P)")" ;;
   apply)
     [ $# -eq 3 ] || usage
     announce

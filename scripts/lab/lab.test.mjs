@@ -207,11 +207,27 @@ async function withClient(name, body) {
   try {
     await api.downloadBudget(f.groupId);
     await api.sync();
-    await body();
+    await body(dataDir);
   } finally {
     try { await api.shutdown(); } catch {}
     fs.rmSync(dataDir, { recursive: true, force: true });
   }
+}
+
+// Copies the budget as a fresh upstream client sees it after a sync, so a
+// comparison reads what every client (the web app, Actualist) has synced, not
+// the last uploaded file. Read-only: the client makes no writes.
+async function snapshot(rest) {
+  const [name, dir] = rest;
+  if (!name || !dir) throw new Error('snapshot needs a name and a directory');
+  await withClient(name, async dataDir => {
+    const localID = fs.readdirSync(dataDir).find(d => fs.existsSync(path.join(dataDir, d, 'metadata.json')));
+    fs.mkdirSync(dir, { recursive: true });
+    const target = path.join(dir, 'db.sqlite');
+    fs.rmSync(target, { force: true });
+    execFileSync('sqlite3', [path.join(dataDir, localID, 'db.sqlite'), `.backup '${target}'`]);
+    out(`snapshot of "${name}" to ${target}  messages_crdt=${countMessages(target)}`);
+  });
 }
 
 async function printMonth(key) {
@@ -260,6 +276,7 @@ test(`lab ${args[0]}`, async () => {
   else if (cmd === 'wipe') await wipe(rest);
   else if (cmd === 'download') await download(rest);
   else if (cmd === 'month') await month(rest);
+  else if (cmd === 'snapshot') await snapshot(rest);
   else if (cmd === 'apply') await actualApply(rest);
   else throw new Error(`unknown command ${cmd}`);
 });

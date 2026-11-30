@@ -16,6 +16,7 @@ scripts/lab/budgets.sh reset                  # delete all managed, create stand
 scripts/lab/budgets.sh wipe --yes             # delete EVERY budget on the server (empty-server flows)
 scripts/lab/budgets.sh download "<name>" <dir>
 scripts/lab/budgets.sh month "<name>" YYYY-MM   # read a month through Actual's own client
+scripts/lab/budgets.sh snapshot "<name>" <dir>  # db.sqlite as a freshly synced client sees it
 scripts/lab/budgets.sh apply "<name>" YYYY-MM "<cat>,<cat>"   # run Actual's engine on those categories
 ```
 
@@ -81,6 +82,11 @@ upgrade-timing harness:
 scripts/lab/budgets.sh download "Lab · Standard" .artifacts/lab/dl
 sqlite3 .artifacts/lab/dl/db.sqlite 'SELECT COUNT(*) FROM messages_crdt'
 ```
+
+The server file changes only on a full upload, so `download` misses what the
+web app or Actualist synced since. `snapshot "<name>" <dir>` opens the budget
+in a fresh upstream client, syncs, and copies its `db.sqlite` into `<dir>`.
+It makes no writes, so it shows what a Bank Sync in either app stored.
 
 ## Comparing an Apply Templates run with Actual
 
