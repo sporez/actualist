@@ -47,7 +47,7 @@ enum TemplateApplySQL {
         db: Database
     ) throws -> BudgetTemplateApplyResult {
         let prepared = try TemplatePreviewSQL.budgetTemplatePlan(
-            command: command,
+            command: try commandLeavingOutBlocked(command, month: month, currentMonth: currentMonth, in: database, db: db),
             month: month,
             currentMonth: currentMonth,
             skipAvailableClamp: false,
@@ -130,6 +130,31 @@ enum TemplateApplySQL {
             cells: cells,
             changesStoredCells: !assignments.isEmpty || changesGoal
         )
+    }
+
+    /// A month run that leaves out blocked categories runs as the excluding
+    /// command the review would apply, so its order and totals match it.
+    private static func commandLeavingOutBlocked(
+        _ command: BudgetTemplateCommand,
+        month: String,
+        currentMonth: String?,
+        in database: isolated BudgetDatabase,
+        db: Database
+    ) throws -> BudgetTemplateCommand {
+        guard command.leavesOutBlockedCategories, command.categoryIDs.isEmpty else { return command }
+        let blocked = try TemplatePreviewSQL.budgetTemplatePlan(
+            command: command,
+            month: month,
+            currentMonth: currentMonth,
+            skipAvailableClamp: false,
+            goalDefOverrides: [:],
+            skipStaleCheck: false,
+            collectBlocked: true,
+            in: database,
+            db: db
+        ).blocked
+        guard !blocked.isEmpty else { return command }
+        return command.excluding(command.excludedCategoryIDs.union(blocked.map(\.categoryID)))
     }
 
     /// Actual's `setGoal`: an existing row gets its `goal` and `long_goal`; a

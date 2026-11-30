@@ -409,10 +409,22 @@ struct ShortcutCatalogCoverageTests {
             session: session
         )
         #expect(summary.month == "2026-07")
+        // Dining's template type is unsupported: the month run leaves it out
+        // and applies the rest. Applying Dining on its own still refuses.
+        _ = try await ShortcutBudgetCommand.applyTemplate(
+            mode: .overwrite,
+            categoryID: nil,
+            month: "2026-07",
+            session: session
+        )
+        let utilities = try await session.category(id: "utilities", month: "2026-07")
+        #expect(try ShortcutMoney.minorUnits(from: utilities.budgeted!) == 30_000)
+        let dining = try await session.category(id: "dining", month: "2026-07")
+        #expect(dining.budgeted.flatMap { try? ShortcutMoney.minorUnits(from: $0) } ?? 0 == 0)
         await #expect(throws: ShortcutsError.templateUnsupported) {
             _ = try await ShortcutBudgetCommand.applyTemplate(
                 mode: .overwrite,
-                categoryID: nil,
+                categoryID: "dining",
                 month: "2026-07",
                 session: session
             )

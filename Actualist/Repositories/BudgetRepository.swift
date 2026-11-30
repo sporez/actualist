@@ -194,12 +194,23 @@ struct BudgetTemplateCommand: Hashable, Sendable {
     /// written, and their existing budgets stay spent from To Budget, as with
     /// Actual's `apply-multiple-templates` over the remaining categories.
     var excludedCategoryIDs: Set<String> = []
+    /// A month run without a review: a category whose template can't be
+    /// applied (a stale note, an unsupported type, a refused check) is left
+    /// out and the rest applies, as the reviewed apply would after skipping
+    /// its blocked tiles. A category run still refuses.
+    var leavesOutBlockedCategories = false
 
     static let fillEmpty = BudgetTemplateCommand(mode: .fillEmpty, categoryIDs: [])
     static let overwrite = BudgetTemplateCommand(mode: .overwrite, categoryIDs: [])
 
     static func category(_ categoryID: String) -> BudgetTemplateCommand {
         BudgetTemplateCommand(mode: .overwrite, categoryIDs: [categoryID])
+    }
+
+    func leavingOutBlockedCategories() -> BudgetTemplateCommand {
+        var command = self
+        command.leavesOutBlockedCategories = true
+        return command
     }
 
     func excluding(_ categoryIDs: Set<String>) -> BudgetTemplateCommand {

@@ -345,6 +345,41 @@ extension LocalFirstActualStoreTests {
         #expect(try zeroBudgetAmount(at: fixtureURL, category: "groceries") == 50_000)
     }
 
+    @Test func monthRunLeavingOutBlockedCategoriesSkipsAStaleNote() async throws {
+        let fixtureURL = try makeSQLiteFixture(extraSQL: """
+            ALTER TABLE categories ADD COLUMN goal_def TEXT;
+            UPDATE categories
+            SET goal_def = '[{"directive":"template","type":"simple","monthly":500,"priority":0}]'
+            WHERE id = 'groceries';
+            INSERT INTO categories (id, name, cat_group, is_income, hidden, tombstone, sort_order, goal_def)
+            VALUES ('utilities-stale', 'Utilities', 'group', 0, 0, 0, 2,
+                '[{"directive":"template","type":"simple","monthly":500,"priority":0}]');
+            INSERT INTO category_mapping VALUES ('utilities-stale', 'utilities-stale');
+            CREATE TABLE notes (id TEXT PRIMARY KEY, note TEXT);
+            INSERT INTO notes VALUES ('utilities-stale', '#template-2 500');
+            """)
+        let database = try BudgetDatabase(databaseURL: fixtureURL, localNodeID: "node1")
+        var builder = LocalFirstSyncMessageBuilder()
+        // Only the priority changed, and a month run without the policy refuses.
+        do {
+            _ = try await TemplateApplySQL.budgetTemplateApply(
+                command: .overwrite, month: "2026-07", builder: &builder, in: database
+            )
+            Issue.record("A month run without the policy should refuse the stale note")
+        } catch LocalFirstError.unsupportedTemplate(let reason) {
+            #expect(reason.contains("stale"))
+        }
+        let messages = try await TemplateApplySQL.budgetTemplateApply(
+            command: BudgetTemplateCommand.overwrite.leavingOutBlockedCategories(),
+            month: "2026-07",
+            builder: &builder,
+            in: database
+        ).messages
+        _ = try await database.commitLocalSyncMessagesAndEnqueue(messages)
+        #expect(try zeroBudgetAmount(at: fixtureURL, category: "groceries") == 50_000)
+        #expect(try zeroBudgetAmount(at: fixtureURL, category: "utilities-stale") == nil)
+    }
+
     // MARK: - Per-type staleness regression
 
     /// Runs an apply for `groceries` and returns `true` only when the staleness

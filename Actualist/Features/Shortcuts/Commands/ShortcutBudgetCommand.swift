@@ -91,7 +91,7 @@ enum ShortcutBudgetCommand {
             let command = BudgetTemplateCommand(
                 mode: mode,
                 categoryIDs: categoryID.map { [$0] } ?? []
-            )
+            ).leavingOutBlockedCategories()
             _ = try await prepared.store.budget.applyBudgetTemplateAndRefresh(expectedMode: loaded.modeIdentity,
                 command: command,
                 budgetID: prepared.budgetID,
