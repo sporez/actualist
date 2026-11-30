@@ -220,7 +220,7 @@
       "opened": "2026-10-11",
       "status": "intended",
       "decided": "2026-10-11",
-      "reason": "User decision 2026-10-11: Actual is deprecating note-based templates, so Actualist does not support them; only stored template definitions apply."
+      "reason": "User decision 2026-10-11, confirmed 2026-11-29: Actual is moving templates out of notes into its automations editor. Each category records its source in template_settings.source ('ui' for the editor), the editor migrates a category's note templates one category at a time and can un-migrate it, and Actual has announced no formal deprecation. Actualist edits only editor templates and applies the definitions Actual stores from notes, but never parses a note into a new definition; a note-only template applies once Actual has stored it."
     },
     {
       "id": "OP-25",
