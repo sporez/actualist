@@ -30,7 +30,7 @@ import Testing
 /// - split children are matchable like any `v_transactions` row; the matcher
 ///   excluded them (`TransactionCSVImportStoreRulesTests`).
 /// Option-gated divergences (ImportReconcileOptions): `strictIdChecking`
-/// (sync.ts ~866 `(imported_id IS NULL OR ? IS NULL)`), `isBankSyncAccount`,
+/// (sync.ts ~866 `(imported_id IS NULL OR ? IS NULL)`),
 /// `reimportDeleted`, `defaultCleared` and `payeeNameNormalization`
 /// (title case, sync.ts ~440-481).
 struct ImportReconcileEquivalenceTests {
@@ -382,12 +382,9 @@ struct ImportReconcileEquivalenceTests {
     @Test func aRowWithoutAnIdPlansAnUpdateThatClearsTheStoredIdentity() {
         let stored = [existing(id: "e1", importedID: "bank-1", importedPayee: "Bank Text")]
         let rows = [row("r1", payee: "")]
-        // Upstream writes `imported_id: x || null` on every matched update;
-        // the planner carries the absence and the apply decides (`isBankSyncAccount`).
+        // Upstream writes `imported_id: x || null` on every matched update,
+        // for Bank Sync and file import alike; the apply writes the nulls.
         #expect(Self.shared(rows, stored, options: Self.parity) == [.update(id: "e1", fill())])
-        var bank = Self.parity
-        bank.isBankSyncAccount = true
-        #expect(Self.shared(rows, stored, options: bank) == [.update(id: "e1", fill())])
     }
 
     @Test func defaultClearedAppliesOnlyWhenTheRowDoesNotSay() {

@@ -12,7 +12,7 @@
   "helpers": [
     {
       "path": "scripts/enablebanking-server-parity/scenarios.mjs",
-      "sha256": "6cb46a4927cb9648777fe59626ba29dfca7ae30c9b7dbd88859329853cd69e14"
+      "sha256": "84897f2b7c5b1a723ee68ab915095f359f52eae612b3421878367613cb56f058"
     },
     {
       "path": "scripts/enablebanking-server-parity/shape.mjs",
@@ -54,11 +54,11 @@
     }
   ],
   "today": "2026-10-15",
-  "scenarioCount": 26,
+  "scenarioCount": 27,
   "fixtures": [
     {
       "path": "ActualistTests/Fixtures/ActualCore26_11_0/EnableBankingServer/enablebanking-server-contract.json",
-      "sha256": "214f4325e30801834d561c6674a247ef71faf1a45fc3500b356738b84869b4ab",
+      "sha256": "0f90100dbc556591f37fcff3a1cfe3214f1345734c810c145588457801568ff0",
       "caseIDs": [
         "booked-and-pending",
         "missing-ids",
@@ -73,6 +73,7 @@
         "no-aspsp-name",
         "pending-before-booking",
         "pending-after-booking",
+        "sandbox-mock-aspsp",
         "expired-session-unauthorized",
         "expired-session-closed",
         "expired-session-on-transactions",
@@ -87,7 +88,7 @@
         "status-not-configured",
         "routes-missing"
       ],
-      "caseCount": 26
+      "caseCount": 27
     }
   ]
 }

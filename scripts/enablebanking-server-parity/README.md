@@ -79,9 +79,12 @@ The bank-sync-matching harness reads this fixture: its `enablebanking` cases
 take their downloads from these recorded responses, so loot-core is fed what
 the server really sends.
 
-## Adding a captured sandbox response
+## Captured sandbox responses
 
-A response captured from a real Enable Banking sandbox (Mock ASPSP) can be
-added as a scenario: put its raw provider payloads (redacted, mock data only)
-into `scenarios.mjs` and regenerate. The fixture then records what Actual's
-server makes of it.
+`sandbox-mock-aspsp` holds the raw rows of an Enable Banking sandbox (Mock
+ASPSP) account, taken from a live Actual server's `/enablebanking/transactions`
+answer: the server spreads each raw row into the normalized one, so the bank's
+own fields (every unset one as `null`) and their order are recoverable. The
+regenerated response was byte-identical to the live server's. To add another,
+put its raw provider payloads into `scenarios.mjs` (mock data only, account
+uids and anything server-specific replaced) and regenerate.

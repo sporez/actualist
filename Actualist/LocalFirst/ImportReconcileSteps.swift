@@ -121,7 +121,6 @@ enum ImportReconcileSteps {
                 update: update,
                 existing: existing,
                 accountIsOffBudget: accountIsOffBudget,
-                clearsMissingImportIdentity: !options.isBankSyncAccount,
                 builder: &builder,
                 in: database
             ))

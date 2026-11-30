@@ -551,7 +551,7 @@ struct BankSyncReconcilerTests: BankSyncReconcilerFixtures {
             candidates: [candidate(id: "fin-1", day: "20240305", cleared: true)],
             existing: [existing(id: "row", financialID: "fin-1", day: "20240301", cleared: false)],
             options: ImportReconcileOptions(
-                isBankSyncAccount: true, strictIdChecking: false, reimportDeleted: nil,
+                strictIdChecking: false, reimportDeleted: nil,
                 defaultCleared: true, payeeNameNormalization: .original, updateDates: false
             )
         )

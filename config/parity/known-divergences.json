@@ -912,6 +912,7 @@
         "BankSyncOracleReplayTests/replaysBankSyncCase"
       ],
       "fixtureCases": [
+        "named-enablebanking-empty-id-matches-imported-row",
         "named-enablebanking-empty-ids-match-existing",
         "named-enablebanking-empty-transaction-id"
       ],

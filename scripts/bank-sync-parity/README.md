@@ -116,9 +116,9 @@ One synthetic budget, optional rules, and one reconcile call.
 
 ## Cases
 
-500 cases, seed `20261011`.
+503 cases, seed `20261011`.
 
-- **Named (120)**: from known upstream behavior.
+- **Named (123)**: from known upstream behavior.
   - Rules before matching: account-moving rules, no category learning, transfer
     payees from a rule (insert and matched plain row), off-budget category
     stripping (insert, match, split children), matched transfers keeping a nil
@@ -139,8 +139,9 @@ One synthetic budget, optional rules, and one reconcile call.
   - Splits: parent match cascading cleared and date, match by imported id,
     child-amount collisions, split inserts.
   - Preview vs commit pair, force-add, errors, payee creation and resolution.
-  - Enable Banking (16): booked and pending rows, rows without any ID (new and
-    matching earlier imports), the `value_date` / `transaction_date` fallback,
+  - Enable Banking (19): booked and pending rows, rows without any ID (new,
+    matching earlier imports, and matching a row that has an imported ID), a
+    captured sandbox download synced and then synced again, the `value_date` / `transaction_date` fallback,
     payees from remittance lines and a row with no payee, the first-sync
     opening balance with and without import-pending, a pending row booked later
     under a new ID, a currency other than the budget's, no balance, no bank
@@ -179,7 +180,7 @@ fixture and are skipped by the replay:
 ## Swift replay
 
 `BankSyncOracleReplayTests` (with `BankSyncOracleReplaySupport`,
-`BankSyncOracleFixture`, `BankSyncOracleReplayCaseIDs`) replays the 481 other
+`BankSyncOracleFixture`, `BankSyncOracleReplayCaseIDs`) replays the 484 other
 cases through the production import reconcile CSV import and Bank Sync share.
 
 - **Entry point.** A starter database seeded with the fixture's upstream rows

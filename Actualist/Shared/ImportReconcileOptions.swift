@@ -4,18 +4,13 @@ import Foundation
 /// expose (`packages/loot-core/src/server/accounts/sync.ts`, pinned Actual
 /// v26.9.0). Bank Sync and CSV import run the same reconcile; only these
 /// options differ. `transactions-import` passes the CSV defaults
-/// (`accounts/app.ts` `importTransactions`); Bank Sync passes
-/// `isBankSyncAccount: true` and leaves the rest to the per-account
-/// preference (`strictIdChecking` is upstream's default `true`, but
-/// Actualist's Bank Sync has always matched without it, and its shipped
-/// behavior stays byte-identical).
+/// (`accounts/app.ts` `importTransactions`); Bank Sync leaves the rest to
+/// the per-account preference (`strictIdChecking` is upstream's default
+/// `true`, but Actualist's Bank Sync has always matched without it, and its
+/// shipped behavior stays byte-identical). Upstream's `isBankSyncAccount`
+/// only picks the provider normalization, which Actualist does before the
+/// reconcile, so it has no counterpart here.
 struct ImportReconcileOptions: Equatable, Sendable {
-    /// The rows come from a bank provider: each carries its own `imported_id`
-    /// and a provider payee name, and the apply never writes a missing one.
-    /// When false (CSV), a matched update writes the incoming `imported_id` and
-    /// `imported_payee` even when absent, clearing the stored value
-    /// (`imported_id: trans.imported_id || null`, sync.ts).
-    var isBankSyncAccount: Bool
     /// Upstream's fuzzy query only considers rows that have no `imported_id`
     /// when the incoming row has one (`(imported_id IS NULL OR ? IS NULL)`).
     var strictIdChecking: Bool
@@ -35,7 +30,6 @@ struct ImportReconcileOptions: Equatable, Sendable {
 
     /// Bank Sync as shipped in 0.8.1.
     static let bankSync = ImportReconcileOptions(
-        isBankSyncAccount: true,
         strictIdChecking: false,
         reimportDeleted: nil,
         defaultCleared: true,
@@ -45,7 +39,6 @@ struct ImportReconcileOptions: Equatable, Sendable {
 
     /// Upstream `transactions-import` defaults.
     static let csv = ImportReconcileOptions(
-        isBankSyncAccount: false,
         strictIdChecking: true,
         reimportDeleted: nil,
         defaultCleared: true,

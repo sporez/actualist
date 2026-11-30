@@ -17,7 +17,7 @@ struct EnableBankingClientTests {
     nonisolated static let downloadScenarios = [
         "booked-and-pending", "missing-ids", "date-fallbacks", "payee-and-sign", "non-eur-account",
         "zero-decimal-currency", "balances-without-clav", "balances-empty", "pagination", "empty-download",
-        "no-aspsp-name", "pending-before-booking", "pending-after-booking",
+        "no-aspsp-name", "pending-before-booking", "pending-after-booking", "sandbox-mock-aspsp",
     ]
     nonisolated static let errorScenarios = [
         "expired-session-unauthorized", "expired-session-closed", "expired-session-on-transactions",

@@ -34,13 +34,11 @@ struct ImportPayeeNameNormalizationTests {
 
     @Test func profilesCarryTheirUpstreamDefaults() {
         #expect(ImportReconcileOptions.csv == ImportReconcileOptions(
-            isBankSyncAccount: false,
             strictIdChecking: true,
             reimportDeleted: nil,
             defaultCleared: true,
             payeeNameNormalization: .titleCase
         ))
-        #expect(ImportReconcileOptions.bankSync.isBankSyncAccount)
         #expect(!ImportReconcileOptions.bankSync.strictIdChecking)
         #expect(ImportReconcileOptions.bankSync.reimportDeleted == nil)
         #expect(ImportReconcileOptions.bankSync.payeeNameNormalization == .original)

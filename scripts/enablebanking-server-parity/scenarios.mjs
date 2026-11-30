@@ -4,7 +4,9 @@
 // expected value: every response in the fixture comes from running Actual's
 // code (app-enablebanking.ts, enablebanking-service.ts, utils/errors.ts).
 //
-// Mock data only: account uids, names, references and amounts are invented.
+// Mock data only: account uids, names, references and amounts are invented,
+// except `sandbox-mock-aspsp`, which is a captured Enable Banking sandbox
+// answer (see sandboxMockAspspProvider).
 
 export const TODAY = '2026-10-15';
 export const SCHEMA_VERSION = 1;
@@ -31,6 +33,77 @@ const transactionsRequest = (accountId, startDate, aspspName) => ({
 
 const credit = (fields) => ({ credit_debit_indicator: 'CRDT', status: 'BOOK', ...fields });
 const debit = (fields) => ({ credit_debit_indicator: 'DBIT', status: 'BOOK', ...fields });
+
+// A transaction as Enable Banking's sandbox Mock ASPSP sends it: every field of
+// the API's Transaction object present, unset ones as null, in this order.
+const MOCK_ASPSP_FIELDS = [
+  'entry_reference', 'merchant_category_code', 'transaction_amount', 'creditor', 'creditor_account',
+  'creditor_agent', 'debtor', 'debtor_account', 'debtor_agent', 'bank_transaction_code',
+  'credit_debit_indicator', 'status', 'booking_date', 'value_date', 'transaction_date',
+  'balance_after_transaction', 'reference_number', 'reference_number_schema', 'remittance_information',
+  'debtor_account_additional_identification', 'creditor_account_additional_identification',
+  'exchange_rate', 'note', 'transaction_id',
+];
+const mockAspspParty = name => ({
+  name, postal_address: null, organisation_id: null, private_id: null, contact_details: null,
+});
+const mockAspspTransaction = fields => Object.fromEntries(
+  MOCK_ASPSP_FIELDS.map(field => [field, fields[field] ?? null]),
+);
+
+// Captured 2026-11-30 from an Actual 26.11.0 server linked to an Enable Banking
+// sandbox application (Mock ASPSP, Finland, sample account data plus four rows
+// added for the test). The server's answer spreads each raw row into the
+// normalized one, so these are the bank's rows as sent, in the bank's order.
+// The bank listed no CLAV balance; the raw balance strings are not in the
+// server's answer and are written here as the 13066.20 it normalized to.
+// Scrubbed: the account uid. The request's startDate is the one Actual's
+// client sent for an account whose history starts more than 90 days back.
+function sandboxMockAspspProvider() {
+  const dkk = (type) => balance(type, '13066.20', 'DKK', '2021-09-14');
+  return {
+    balances: ok({ balances: [dkk('ITBD'), dkk('ITAV'), dkk('OTHR')] }),
+    transactions: [page([
+      mockAspspTransaction({
+        entry_reference: 'ac-test-003',
+        transaction_amount: { currency: 'DKK', amount: '89.00' },
+        creditor: mockAspspParty('7-Eleven'),
+        credit_debit_indicator: 'DBIT',
+        status: 'PDNG',
+        booking_date: '2026-11-29',
+        value_date: '2026-11-29',
+      }),
+      mockAspspTransaction({
+        entry_reference: 'ac-test-004',
+        transaction_amount: { currency: 'DKK', amount: '15.00' },
+        credit_debit_indicator: 'DBIT',
+        status: 'BOOK',
+        booking_date: '2026-11-27',
+        value_date: '2026-11-27',
+      }),
+      mockAspspTransaction({
+        entry_reference: 'ac-test-001',
+        transaction_amount: { currency: 'DKK', amount: '245.50' },
+        creditor: mockAspspParty('Netto'),
+        credit_debit_indicator: 'DBIT',
+        status: 'BOOK',
+        booking_date: '2026-11-25',
+        value_date: '2026-11-25',
+        remittance_information: ['Groceries'],
+      }),
+      mockAspspTransaction({
+        entry_reference: 'ac-test-002',
+        transaction_amount: { currency: 'DKK', amount: '1500.00' },
+        debtor: mockAspspParty('Acme ApS'),
+        credit_debit_indicator: 'CRDT',
+        status: 'BOOK',
+        booking_date: '2026-11-20',
+        value_date: '2026-11-20',
+        remittance_information: ['Salary'],
+      }),
+    ])],
+  };
+}
 
 export function buildScenarios() {
   return [
@@ -346,6 +419,14 @@ export function buildScenarios() {
           value_date: '2026-10-10',
         })])],
       },
+    },
+    // A real sandbox answer (Mock ASPSP): null-filled rows, DKK, a pending row, a row with no payee.
+    {
+      id: 'sandbox-mock-aspsp',
+      description: 'Captured Enable Banking sandbox download: DKK rows with every unset field null, a pending debit, a debit with no counterparty or remittance text, and no CLAV balance.',
+      configured: true,
+      request: transactionsRequest('eb-sandbox-mock-aspsp-account', '2026-09-02', 'Mock ASPSP'),
+      provider: sandboxMockAspspProvider(),
     },
     // Errors. The provider answers with an HTTP error; the server turns it into an HTTP 200 envelope.
     {

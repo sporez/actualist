@@ -1065,6 +1065,15 @@ function enableBankingCases() {
     tags: ['enablebanking', 'imported-id'],
   });
   add({
+    id: 'named-enablebanking-empty-id-matches-imported-row',
+    description: 'A row without an ID matches a row that has an imported ID and an imported payee: the update writes both as absent',
+    setup: world({ transactions: [
+      row('ex-idd', { date: '2026-10-04', amount: -999, imported_id: 'eb-old-9', imported_payee: 'Old Bank Text' }),
+    ] }),
+    call: enableBankingCall('missing-ids'),
+    tags: ['enablebanking', 'imported-id'],
+  });
+  add({
     id: 'named-enablebanking-value-date-fallback',
     description: 'Rows dated by booking_date, then value_date, then transaction_date',
     call: enableBankingCall('date-fallbacks'),
@@ -1119,6 +1128,27 @@ function enableBankingCases() {
     description: 'A bank row without a name sends no aspspName',
     call: enableBankingCall('empty-download', CHECKING, null),
     tags: ['enablebanking'],
+  });
+  // The captured sandbox download (Mock ASPSP): DKK rows into a budget with no
+  // currency set, a pending debit and a debit with no payee, then the same
+  // download again over the rows the first sync stored.
+  add({
+    id: 'named-enablebanking-sandbox-capture',
+    description: 'Captured sandbox download into an account with history and a budget with no currency set',
+    call: enableBankingCall('sandbox-mock-aspsp', CHECKING, 'Mock ASPSP'),
+    tags: ['enablebanking', 'pending', 'payee', 'currency'],
+  });
+  add({
+    id: 'named-enablebanking-sandbox-resync',
+    description: 'The captured sandbox download again, over the rows its first sync stored: nothing is duplicated',
+    setup: world({ transactions: [
+      row('ex-sbx-3', { date: '2026-11-29', amount: -8900, cleared: false, imported_id: 'ac-test-003', imported_payee: '7-Eleven' }),
+      row('ex-sbx-4', { date: '2026-11-27', amount: -1500, imported_id: 'ac-test-004', imported_payee: '' }),
+      row('ex-sbx-1', { date: '2026-11-25', amount: -24550, imported_id: 'ac-test-001', imported_payee: 'Netto', notes: 'Groceries' }),
+      row('ex-sbx-2', { date: '2026-11-20', amount: 150000, imported_id: 'ac-test-002', imported_payee: 'Acme ApS', notes: 'Salary' }),
+    ] }),
+    call: enableBankingCall('sandbox-mock-aspsp', CHECKING, 'Mock ASPSP'),
+    tags: ['enablebanking', 'pending', 'imported-id'],
   });
   for (const [scenario, label] of [
     ['expired-session-unauthorized', 'expired-session'],

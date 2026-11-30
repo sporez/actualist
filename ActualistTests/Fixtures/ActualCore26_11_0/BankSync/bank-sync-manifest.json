@@ -12,7 +12,7 @@
   "helpers": [
     {
       "path": "scripts/bank-sync-parity/cases.mjs",
-      "sha256": "3a1b2a9bb8bd750089ff4867e67f17cdb1772fb95790b382bd24f2db279a4880"
+      "sha256": "08daddbfa5cb33ad753b084195f4d2bac144ba0c3694bbedcddb5aeb32769f1d"
     },
     {
       "path": "scripts/bank-sync-parity/oracle-runner.template",
@@ -28,15 +28,15 @@
     },
     {
       "path": "ActualistTests/Fixtures/ActualCore26_11_0/EnableBankingServer/enablebanking-server-contract.json",
-      "sha256": "214f4325e30801834d561c6674a247ef71faf1a45fc3500b356738b84869b4ab"
+      "sha256": "0f90100dbc556591f37fcff3a1cfe3214f1345734c810c145588457801568ff0"
     }
   ],
   "seed": 20261011,
   "today": "2026-10-15",
   "timeZone": "America/New_York",
   "generatedCaseCount": 380,
-  "namedCaseCount": 120,
-  "caseCount": 500,
+  "namedCaseCount": 123,
+  "caseCount": 503,
   "amountUnits": "integer minor units in reconcile calls and recorded rows; provider downloads carry SimpleFIN decimal strings",
   "execution": "Actual reconcileTransactions (isBankSyncAccount false for file imports, true for a direct provider call) and simpleFinBatchSync over a mocked provider response (the full bank-sync path including the first-sync Starting Balance row), on an offline in-memory SQLite database; rules are inserted with insertRule and loaded with loadRules; schedules are created with createSchedule",
   "scope": "synthetic local reconcile only; no server round trip",
@@ -138,8 +138,8 @@
   "fixtures": [
     {
       "path": "ActualistTests/Fixtures/ActualCore26_11_0/BankSync/bank-sync-contract.json",
-      "sha256": "636beb3c271dad383753744c46e5130364165a86d3b3fd0e572d32630e33552b",
-      "caseCount": 500,
+      "sha256": "a9913ac564c301cbca508a37a64ce46185557db750f8fd672c1d332e7add16b1",
+      "caseCount": 503,
       "caseIDs": [
         "named-rule-moves-account-csv",
         "named-rule-moves-account-simplefin",
@@ -628,6 +628,7 @@
         "named-enablebanking-booked-and-pending",
         "named-enablebanking-empty-transaction-id",
         "named-enablebanking-empty-ids-match-existing",
+        "named-enablebanking-empty-id-matches-imported-row",
         "named-enablebanking-value-date-fallback",
         "named-enablebanking-payee-and-sign",
         "named-enablebanking-opening-balance-pending-off",
@@ -636,6 +637,8 @@
         "named-enablebanking-currency-mismatch",
         "named-enablebanking-empty-balances",
         "named-enablebanking-no-bank-name",
+        "named-enablebanking-sandbox-capture",
+        "named-enablebanking-sandbox-resync",
         "named-enablebanking-error-expired-session",
         "named-enablebanking-error-rate-limited",
         "named-enablebanking-error-not-found",

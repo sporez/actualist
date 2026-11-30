@@ -142,16 +142,14 @@ enum BankSyncMatchSQL {
 
     /// One matched row's update messages. Only fields that actually change
     /// from the current row are written; the parent's planned cleared value
-    /// cascades onto its live children in the same commit.
-    ///
-    /// - Parameter clearsMissingImportIdentity: Write null over a stored
-    ///   `imported_id` / `imported_payee` the update does not carry (CSV, as
-    ///   upstream's `x || null`). Bank Sync never clears either.
+    /// cascades onto its live children in the same commit. A stored
+    /// `imported_id` / `imported_payee` the update does not carry is written
+    /// as null, for Bank Sync and file import alike (upstream's
+    /// `imported_id: trans.imported_id || null`, sync.ts `reconcileTransactions`).
     static func makeBankSyncMatchUpdateMessages(
         update: BankSyncReconciliation.MatchedUpdate,
         existing: BankSyncReconciliation.Existing,
         accountIsOffBudget: Bool = false,
-        clearsMissingImportIdentity: Bool = false,
         builder: inout LocalFirstSyncMessageBuilder,
         in database: isolated BudgetDatabase
     ) throws -> [ActualSyncDecodedMessage] {
@@ -173,7 +171,7 @@ enum BankSyncMatchSQL {
                         .string(financialID),
                         changed: financialID != existing.financialID
                     )
-                } else if clearsMissingImportIdentity {
+                } else {
                     try appendIfChanged(financialIDColumn, .null, changed: existing.financialID != nil)
                 }
             }
@@ -195,7 +193,7 @@ enum BankSyncMatchSQL {
                         .string(importedPayee),
                         changed: importedPayee != existing.importedPayee
                     )
-                } else if clearsMissingImportIdentity {
+                } else {
                     try appendIfChanged(importedPayeeColumn, .null, changed: existing.importedPayee != nil)
                 }
             }

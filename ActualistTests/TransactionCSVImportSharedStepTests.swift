@@ -227,7 +227,7 @@ struct TransactionCSVImportSharedStepTests {
 
     /// Upstream writes `imported_id: trans.imported_id || null` and
     /// `imported_payee: trans.imported_payee || null` on every matched update
-    /// (sync.ts 685/688, no `isBankSyncAccount` gate), so a CSV row without an
+    /// (sync.ts 685/688, for every import), so a CSV row without an
     /// id clears the stored one and the stored import text becomes the file's.
     @Test func aMatchedCSVRowWithoutAnImportedIDClearsTheStoredIdentity() async throws {
         let bundle = try await makeBundle()
