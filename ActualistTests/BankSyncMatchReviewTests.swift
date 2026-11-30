@@ -53,6 +53,34 @@ struct BankSyncMatchReviewTests {
         ])
     }
 
+    /// A download without an ID or a bank payee clears the stored ones (Actual's `x || null`),
+    /// so the review lists both; a blank payee never becomes the row's title.
+    @Test func detailsListAClearedBankIDAndBankPayee() throws {
+        let existing = BankSyncReconciliation.Existing(
+            id: "local-1", financialID: "bank-1", dayID: "20261127", amountMinorUnits: -1_500,
+            payeeID: nil, categoryID: nil, notes: nil, cleared: true, reconciled: false,
+            importedPayee: "", isParent: false, isChild: false, parentID: nil, transferID: nil
+        )
+        let update = BankSyncReconciliation.MatchedUpdate(
+            existingID: "local-1", financialID: nil, payeeID: nil, categoryID: nil,
+            importedPayee: nil, notes: nil, cleared: true, childIDs: []
+        )
+        let detail = try #require(BankSyncMatchReview.details(
+            updates: [update], existing: [existing], payeeNames: [:], categoryNames: [:]
+        ).first)
+        #expect(detail.currentPayeeName == nil)
+        #expect(detail.changes == [
+            .init(field: .bankIDRemoved, oldValue: nil, newValue: nil),
+            .init(field: .bankPayee, oldValue: "", newValue: nil)
+        ])
+        #expect(detail.changes.map(BankSyncCopy.matchChangeText) == [
+            "Unlink from earlier bank import",
+            "Clear the blank bank payee"
+        ])
+        #expect(BankSyncCopy.matchChangeText(.init(field: .bankPayee, oldValue: "Market", newValue: nil))
+            == "Bank payee: “Market” → None")
+    }
+
     @Test func detailsListANewPayeeAndAMovedDate() throws {
         let existing = BankSyncReconciliation.Existing(
             id: "local-1", financialID: "bank-1", dayID: "20261007", amountMinorUnits: -1_500,

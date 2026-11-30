@@ -399,6 +399,39 @@ struct EnableBankingPlanningTests {
         #expect(result.insertedCount == 5)
     }
 
+    /// The captured sandbox download synced again: the row without a payee was stored with a
+    /// blank bank payee, which the next sync clears as Actual does. That update used to have
+    /// no review line, so the whole sync was refused.
+    @Test func resyncClearsTheBlankBankPayeeOfARowWithoutAPayee() async throws {
+        let enableBanking = StubEnableBankingTransport([
+            "eb-sandbox-mock-aspsp-account": .success(try enableBankingDownload("sandbox-mock-aspsp")),
+        ])
+        let bundle = try await makeEnableBankingStore(enableBanking: enableBanking)
+        let store = bundle.store
+        try await linkEnableBanking(store, accountID: "credit", remoteAccountID: "eb-sandbox-mock-aspsp-account", bankName: "Mock ASPSP")
+
+        let first = try await store.downloadBankSyncPlan(accountID: "credit", budgetID: "group-1")
+        #expect(first.problems.isEmpty)
+        #expect(first.inserts.map(\.financialID) == ["ac-test-003", "ac-test-004", "ac-test-001", "ac-test-002"])
+        #expect(first.inserts.map(\.importedPayee) == ["7-Eleven", "", "Netto", "Acme ApS"])
+        _ = try await store.bankSync.applyBankSyncPlan(first, budgetID: "group-1")
+
+        let second = try await store.downloadBankSyncPlan(accountID: "credit", budgetID: "group-1")
+        #expect(second.inserts.isEmpty)
+        #expect(second.updates.map(\.financialID) == ["ac-test-004"])
+        #expect(second.updates.first?.importedPayee == nil)
+        let detail = try #require(second.matchDetails.first)
+        #expect(detail.currentPayeeName == nil)
+        #expect(detail.changes.map(BankSyncCopy.matchChangeText) == ["Clear the blank bank payee"])
+        let applied = try await store.bankSync.applyBankSyncPlan(second, budgetID: "group-1")
+        #expect(applied.insertedCount == 0)
+
+        let third = try await store.downloadBankSyncPlan(accountID: "credit", budgetID: "group-1")
+        #expect(third.inserts.isEmpty)
+        #expect(third.updates.isEmpty)
+        #expect(third.unchangedCount == 4)
+    }
+
     /// A pending card payment the bank later books under a different ID updates the imported row.
     @Test func pendingRowBookedUnderANewIDUpdatesInsteadOfDuplicating() async throws {
         let enableBanking = StubEnableBankingTransport([

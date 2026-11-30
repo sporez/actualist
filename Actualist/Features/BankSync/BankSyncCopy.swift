@@ -152,6 +152,8 @@ enum BankSyncCopy {
             return "Link to bank import"
         case .bankIDReplaced:
             return "Replace earlier bank import"
+        case .bankIDRemoved:
+            return "Unlink from earlier bank import"
         case .payee:
             return "Payee: \(value(change.oldValue, empty: "None")) → \(value(change.newValue, empty: "None"))"
         case .newPayee:
@@ -161,6 +163,10 @@ enum BankSyncCopy {
         case .category:
             return "Category: \(value(change.oldValue, empty: "Uncategorized")) → \(value(change.newValue, empty: "Uncategorized"))"
         case .bankPayee:
+            // A blank stored bank payee becomes none: nothing a reader sees changes.
+            if change.oldValue?.isEmpty == true, change.newValue == nil {
+                return "Clear the blank bank payee"
+            }
             return "Bank payee: \(quoted(change.oldValue)) → \(quoted(change.newValue))"
         case .notes:
             return "Notes: \(quoted(change.oldValue)) → \(quoted(change.newValue))"

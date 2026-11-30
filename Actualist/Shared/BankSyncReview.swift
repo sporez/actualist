@@ -66,6 +66,8 @@ enum BankSyncReview {
         enum Field: Equatable, Sendable {
             case bankIDAttached
             case bankIDReplaced
+            /// The download had no ID, so the writer clears the stored one.
+            case bankIDRemoved
             case payee
             case newPayee
             case date

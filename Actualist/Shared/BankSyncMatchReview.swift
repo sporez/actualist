@@ -31,12 +31,17 @@ enum BankSyncMatchReview {
         categoryNames: [String: String]
     ) -> BankSyncReview.MatchDetail {
         var changes: [BankSyncReview.MatchChange] = []
-        if let financialID = update.financialID, financialID != row.financialID {
-            changes.append(.init(
-                field: row.financialID == nil ? .bankIDAttached : .bankIDReplaced,
-                oldValue: nil,
-                newValue: nil
-            ))
+        // Every difference the match writer writes is listed, including a
+        // stored bank ID or bank payee it clears because the download had none.
+        if update.financialID != row.financialID {
+            let field: BankSyncReview.MatchChange.Field = if update.financialID == nil {
+                .bankIDRemoved
+            } else if row.financialID == nil {
+                .bankIDAttached
+            } else {
+                .bankIDReplaced
+            }
+            changes.append(.init(field: field, oldValue: nil, newValue: nil))
         }
         if let payeeID = update.payeeID, payeeID != row.payeeID {
             changes.append(.init(
@@ -58,11 +63,11 @@ enum BankSyncMatchReview {
                 newValue: categoryNames[categoryID] ?? "Unknown category"
             ))
         }
-        if let importedPayee = update.importedPayee, importedPayee != row.importedPayee {
+        if update.importedPayee != row.importedPayee {
             changes.append(.init(
                 field: .bankPayee,
                 oldValue: row.importedPayee,
-                newValue: importedPayee
+                newValue: update.importedPayee
             ))
         }
         if let notes = update.notes, notes != row.notes {
@@ -86,9 +91,8 @@ enum BankSyncMatchReview {
             transactionID: row.id,
             dayID: row.dayID,
             amountMinorUnits: row.amountMinorUnits,
-            currentPayeeName: row.payeeID.flatMap { payeeNames[$0] }
-                ?? row.importedPayee
-                ?? update.importedPayee,
+            currentPayeeName: [row.payeeID.flatMap { payeeNames[$0] }, row.importedPayee, update.importedPayee]
+                .lazy.compactMap { $0 }.first { !$0.isEmpty },
             changes: changes
         )
     }
