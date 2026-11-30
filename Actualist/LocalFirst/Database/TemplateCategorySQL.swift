@@ -16,17 +16,14 @@ import GRDB
 // no longer matches it. UI-managed templates
 // (`template_settings.source == "ui"`) are preserved untouched.
 //
-// The note parser (`BudgetTemplateNoteParser`) is a narrowly-scoped port of
-// Actual's `template-notes.ts` / `goal-template.ts` directive grammar — enough
-// to rebuild every supported `#template` / `#goal` directive's
-// behaviorally-relevant fields from the note text and compare them field-by-field
-// against the stored `goal_def`. It is a comparison parser only: it never
-// writes `goal_def`. When the note and `goal_def` disagree (directive removed,
-// type changed, any amount/field changed, or a previously-malformed line that
-// is now parseable), the apply is refused with a clear error instead of
-// writing stale data. `priority` is intentionally not compared: it does not
-// affect a category's applied amount and Actual's note syntax does not express
-// it for note-managed templates.
+// The note parser (`BudgetTemplateNoteParser`) follows Actual's
+// `goal-template.pegjs` and `template-notes.ts`. It rebuilds what Actual's
+// `storeNoteTemplates` would store from each `#template` / `#goal` line and
+// compares it with the stored `goal_def` field by field, priority (`#template-N`)
+// included. Only a description and an error entry's text are not compared:
+// neither changes what applies. It is a comparison parser only and never
+// writes `goal_def`. When the note and `goal_def` disagree, the category is
+// refused instead of applying stale data.
 
 enum TemplateCategorySQL {
     static func templateCategoryIsIncomeByID(in database: isolated BudgetDatabase, db: Database) throws -> [String: Bool] {

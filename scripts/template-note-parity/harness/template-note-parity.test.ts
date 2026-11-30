@@ -5,6 +5,7 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { test } from 'vitest';
 
+import { storeTemplates } from '#server/budget/goal-template';
 import { storeNoteTemplates } from '#server/budget/template-notes';
 import * as db from '#server/db';
 import * as sheet from '#server/sheet';
@@ -14,7 +15,7 @@ const spec = JSON.parse(readFileSync(process.env.ACTUALIST_TEMPLATE_NOTE_SPEC, '
 const outputPath = process.env.ACTUALIST_TEMPLATE_NOTE_OUTPUT;
 const CATEGORY = 'cat-notes';
 
-async function storedDefinition(note) {
+async function emptyBudget() {
   if (sheet.get()) {
     await sheet.waitOnSpreadsheet();
     sheet.unloadSpreadsheet();
@@ -23,10 +24,25 @@ async function storedDefinition(note) {
   await global.emptyDatabase()();
   await db.insertCategoryGroup({ id: 'group-notes', name: 'Notes' });
   await db.insertCategory({ id: CATEGORY, name: 'Notes', cat_group: 'group-notes' });
-  await db.insert('notes', { id: CATEGORY, note });
-  await storeNoteTemplates();
+}
+
+async function readDefinition() {
   const row = await db.first('SELECT goal_def FROM categories WHERE id = ?', [CATEGORY]);
   return row.goal_def ?? null;
+}
+
+async function storedDefinition(note) {
+  await emptyBudget();
+  await db.insert('notes', { id: CATEGORY, note });
+  await storeNoteTemplates();
+  return readDefinition();
+}
+
+// A definition saved through the automations editor's handler.
+async function editorDefinition(templates) {
+  await emptyBudget();
+  await storeTemplates({ categoriesWithTemplates: [{ id: CATEGORY, templates }], source: 'ui' });
+  return readDefinition();
 }
 
 // What the stored definition does when applied. A description is display text,
@@ -43,8 +59,12 @@ function behavior(goalDef) {
 test('records what Actual stores for each note', async () => {
   const cases = [];
   for (const testCase of spec.cases) {
-    const goalDef = await storedDefinition(testCase.storedNote ?? testCase.note);
-    const regenerated = testCase.storedNote === undefined ? goalDef : await storedDefinition(testCase.note);
+    const goalDef = testCase.storedTemplates
+      ? await editorDefinition(testCase.storedTemplates)
+      : await storedDefinition(testCase.storedNote ?? testCase.note);
+    const regenerated = testCase.storedNote === undefined && testCase.storedTemplates === undefined
+      ? goalDef
+      : await storedDefinition(testCase.note);
     cases.push({
       id: testCase.id,
       group: testCase.group,

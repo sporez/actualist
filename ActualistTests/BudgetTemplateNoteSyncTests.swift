@@ -442,13 +442,26 @@ extension LocalFirstActualStoreTests {
         #expect(try await applyStalenessFired(goalDef: def, note: "#template remainder") == false)
     }
 
-    @Test func limitTemplateRefusesStaleNoteAndAllowsMatching() async throws {
+    /// A note line never stores a standalone cap: `#template up to 1000` stores a
+    /// refill and `#template 0 up to 1000` a zero amount with a cap, each with
+    /// the line's priority. So the editor's cap entry is stale against any note.
+    @Test func standaloneLimitDefinitionIsStaleAgainstEveryNoteLine() async throws {
         let def = #"[{"directive":"template","type":"limit","amount":1000,"period":"monthly","priority":null}]"#
         #expect(try await applyStalenessFired(goalDef: def, note: "#template up to 2500") == true)
         #expect(try await applyStalenessFired(goalDef: def, note: "#template up to 1000 daily") == true)
         #expect(try await applyStalenessFired(goalDef: def, note: "removed") == true)
-        #expect(try await applyStalenessFired(goalDef: def, note: "#template up to 1000") == false)
-        #expect(try await applyStalenessFired(goalDef: def, note: "#template 0 up to 1000") == false)
+        #expect(try await applyStalenessFired(goalDef: def, note: "#template up to 1000") == true)
+        #expect(try await applyStalenessFired(goalDef: def, note: "#template 0 up to 1000") == true)
+        #expect(try await applyStalenessFired(goalDef: def, note: "#template-2 up to 1000") == true)
+    }
+
+    @Test func copyLimitAndRepeatChangesReadAsStale() async throws {
+        let copy = #"[{"directive":"template","type":"copy","lookBack":3,"limit":null,"priority":0}]"#
+        #expect(try await applyStalenessFired(goalDef: copy, note: "#template copy from 3 months ago up to 100") == true)
+        #expect(try await applyStalenessFired(goalDef: copy, note: "#template copy from 3 months ago") == false)
+        let by = #"[{"directive":"template","type":"by","amount":600,"month":"2027-01","from":null,"priority":0}]"#
+        #expect(try await applyStalenessFired(goalDef: by, note: "#template 600 by 2027-01 repeat every month") == true)
+        #expect(try await applyStalenessFired(goalDef: by, note: "#template 600 by 2027-01") == false)
     }
 
     @Test func simpleTemplateWithAttachedLimitRefusesStaleNote() async throws {

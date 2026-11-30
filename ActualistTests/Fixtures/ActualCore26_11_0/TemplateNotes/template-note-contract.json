@@ -914,6 +914,62 @@
       "stale": true
     },
     {
+      "id": "change-priority-template-500",
+      "group": "change-priority",
+      "note": "#template 500",
+      "goalDef": "[{\"type\":\"simple\",\"monthly\":500,\"limit\":null,\"priority\":2,\"directive\":\"template\"}]",
+      "regeneratedGoalDef": "[{\"type\":\"simple\",\"monthly\":500,\"limit\":null,\"priority\":0,\"directive\":\"template\"}]",
+      "stale": true
+    },
+    {
+      "id": "change-priority-template-1-500-by-2027-06-spend-from-2026-07",
+      "group": "change-priority",
+      "note": "#template-1 500 by 2027-06 spend from 2026-07",
+      "goalDef": "[{\"type\":\"spend\",\"amount\":500,\"month\":\"2027-06\",\"from\":\"2026-07\",\"priority\":0,\"directive\":\"template\"}]",
+      "regeneratedGoalDef": "[{\"type\":\"spend\",\"amount\":500,\"month\":\"2027-06\",\"from\":\"2026-07\",\"priority\":1,\"directive\":\"template\"}]",
+      "stale": true
+    },
+    {
+      "id": "change-priority-template-1-100-repeat-every-week-starting-2026-1",
+      "group": "change-priority",
+      "note": "#template-1 100 repeat every week starting 2026-10-05",
+      "goalDef": "[{\"type\":\"periodic\",\"amount\":100,\"period\":{\"period\":\"week\",\"amount\":1},\"starting\":\"2026-10-05\",\"limit\":null,\"priority\":0,\"directive\":\"template\"}]",
+      "regeneratedGoalDef": "[{\"type\":\"periodic\",\"amount\":100,\"period\":{\"period\":\"week\",\"amount\":1},\"starting\":\"2026-10-05\",\"limit\":null,\"priority\":1,\"directive\":\"template\"}]",
+      "stale": true
+    },
+    {
+      "id": "change-priority-template-1-10-of-salary",
+      "group": "change-priority",
+      "note": "#template-1 10% of Salary",
+      "goalDef": "[{\"type\":\"percentage\",\"percent\":10,\"previous\":false,\"category\":\"Salary\",\"priority\":0,\"directive\":\"template\"}]",
+      "regeneratedGoalDef": "[{\"type\":\"percentage\",\"percent\":10,\"previous\":false,\"category\":\"Salary\",\"priority\":1,\"directive\":\"template\"}]",
+      "stale": true
+    },
+    {
+      "id": "change-priority-template-1-average-3-months",
+      "group": "change-priority",
+      "note": "#template-1 average 3 months",
+      "goalDef": "[{\"type\":\"average\",\"numMonths\":3,\"priority\":0,\"directive\":\"template\"}]",
+      "regeneratedGoalDef": "[{\"type\":\"average\",\"numMonths\":3,\"priority\":1,\"directive\":\"template\"}]",
+      "stale": true
+    },
+    {
+      "id": "change-priority-template-1-copy-from-1-months-ago",
+      "group": "change-priority",
+      "note": "#template-1 copy from 1 months ago",
+      "goalDef": "[{\"type\":\"copy\",\"priority\":0,\"directive\":\"template\",\"lookBack\":1,\"limit\":null}]",
+      "regeneratedGoalDef": "[{\"type\":\"copy\",\"priority\":1,\"directive\":\"template\",\"lookBack\":1,\"limit\":null}]",
+      "stale": true
+    },
+    {
+      "id": "change-priority-template-2-up-to-1000",
+      "group": "change-priority",
+      "note": "#template-2 up to 1000",
+      "goalDef": "[{\"type\":\"simple\",\"monthly\":null,\"limit\":{\"amount\":1000,\"hold\":null,\"period\":\"monthly\",\"start\":null},\"priority\":0,\"directive\":\"template\"}]",
+      "regeneratedGoalDef": "[{\"type\":\"simple\",\"monthly\":null,\"limit\":{\"amount\":1000,\"hold\":null,\"period\":\"monthly\",\"start\":null},\"priority\":2,\"directive\":\"template\"}]",
+      "stale": true
+    },
+    {
       "id": "change-target-template-600-by-2027-02",
       "group": "change-target",
       "note": "#template 600 by 2027-02",
@@ -951,6 +1007,14 @@
       "note": "#template 600 by 2027-01 repeat every year",
       "goalDef": "[{\"type\":\"by\",\"amount\":600,\"month\":\"2027-01\",\"annual\":false,\"from\":null,\"priority\":0,\"directive\":\"template\"}]",
       "regeneratedGoalDef": "[{\"type\":\"by\",\"amount\":600,\"month\":\"2027-01\",\"annual\":true,\"from\":null,\"priority\":0,\"directive\":\"template\"}]",
+      "stale": true
+    },
+    {
+      "id": "change-target-template-600-by-2027-01-repeat-every-month",
+      "group": "change-target",
+      "note": "#template 600 by 2027-01 repeat every month",
+      "goalDef": "[{\"type\":\"by\",\"amount\":600,\"month\":\"2027-01\",\"from\":null,\"priority\":0,\"directive\":\"template\"}]",
+      "regeneratedGoalDef": "[{\"type\":\"by\",\"amount\":600,\"month\":\"2027-01\",\"annual\":false,\"from\":null,\"priority\":0,\"directive\":\"template\"}]",
       "stale": true
     },
     {
@@ -1154,6 +1218,22 @@
       "stale": true
     },
     {
+      "id": "change-limit-template-copy-from-3-months-ago-up-to-100",
+      "group": "change-limit",
+      "note": "#template copy from 3 months ago up to 100",
+      "goalDef": "[{\"type\":\"copy\",\"priority\":0,\"directive\":\"template\",\"lookBack\":3,\"limit\":null}]",
+      "regeneratedGoalDef": "[{\"type\":\"copy\",\"priority\":0,\"directive\":\"template\",\"lookBack\":3,\"limit\":{\"amount\":100,\"hold\":null,\"period\":\"monthly\",\"start\":null}}]",
+      "stale": true
+    },
+    {
+      "id": "change-limit-template-0-up-to-1000",
+      "group": "change-limit",
+      "note": "#template 0 up to 1000",
+      "goalDef": "[{\"type\":\"simple\",\"monthly\":null,\"limit\":{\"amount\":1000,\"hold\":null,\"period\":\"monthly\",\"start\":null},\"priority\":0,\"directive\":\"template\"}]",
+      "regeneratedGoalDef": "[{\"type\":\"simple\",\"monthly\":0,\"limit\":{\"amount\":1000,\"hold\":null,\"period\":\"monthly\",\"start\":null},\"priority\":0,\"directive\":\"template\"}]",
+      "stale": true
+    },
+    {
       "id": "change-other-template-remainder-2",
       "group": "change-other",
       "note": "#template remainder 2",
@@ -1304,6 +1384,54 @@
       "goalDef": "[{\"type\":\"by\",\"amount\":600,\"month\":\"2027-01\",\"from\":null,\"priority\":0,\"directive\":\"template\"}]",
       "regeneratedGoalDef": "[{\"type\":\"by\",\"amount\":600,\"month\":\"2027-01\",\"from\":null,\"priority\":0,\"directive\":\"template\"}]",
       "stale": false
+    },
+    {
+      "id": "change-equivalent-template-0-500",
+      "group": "change-equivalent",
+      "note": "#template-0 500",
+      "goalDef": "[{\"type\":\"simple\",\"monthly\":500,\"limit\":null,\"priority\":0,\"directive\":\"template\"}]",
+      "regeneratedGoalDef": "[{\"type\":\"simple\",\"monthly\":500,\"limit\":null,\"priority\":0,\"directive\":\"template\"}]",
+      "stale": false
+    },
+    {
+      "id": "change-equivalent-template-3-remainder",
+      "group": "change-equivalent",
+      "note": "#template-3 remainder",
+      "goalDef": "[{\"type\":\"remainder\",\"priority\":null,\"directive\":\"template\",\"weight\":1,\"limit\":null}]",
+      "regeneratedGoalDef": "[{\"type\":\"remainder\",\"priority\":null,\"directive\":\"template\",\"weight\":1,\"limit\":null}]",
+      "stale": false
+    },
+    {
+      "id": "stored-limit-template-up-to-1000",
+      "group": "stored-limit",
+      "note": "#template up to 1000",
+      "goalDef": "[{\"type\":\"limit\",\"amount\":1000,\"hold\":false,\"period\":\"monthly\",\"directive\":\"template\",\"priority\":null}]",
+      "regeneratedGoalDef": "[{\"type\":\"simple\",\"monthly\":null,\"limit\":{\"amount\":1000,\"hold\":null,\"period\":\"monthly\",\"start\":null},\"priority\":0,\"directive\":\"template\"}]",
+      "stale": true
+    },
+    {
+      "id": "stored-limit-template-0-up-to-1000",
+      "group": "stored-limit",
+      "note": "#template 0 up to 1000",
+      "goalDef": "[{\"type\":\"limit\",\"amount\":1000,\"hold\":false,\"period\":\"monthly\",\"directive\":\"template\",\"priority\":null}]",
+      "regeneratedGoalDef": "[{\"type\":\"simple\",\"monthly\":0,\"limit\":{\"amount\":1000,\"hold\":null,\"period\":\"monthly\",\"start\":null},\"priority\":0,\"directive\":\"template\"}]",
+      "stale": true
+    },
+    {
+      "id": "stored-limit-template-2-up-to-1000",
+      "group": "stored-limit",
+      "note": "#template-2 up to 1000",
+      "goalDef": "[{\"type\":\"limit\",\"amount\":1000,\"hold\":false,\"period\":\"monthly\",\"directive\":\"template\",\"priority\":null}]",
+      "regeneratedGoalDef": "[{\"type\":\"simple\",\"monthly\":null,\"limit\":{\"amount\":1000,\"hold\":null,\"period\":\"monthly\",\"start\":null},\"priority\":2,\"directive\":\"template\"}]",
+      "stale": true
+    },
+    {
+      "id": "stored-limit-template-2-0-up-to-1000",
+      "group": "stored-limit",
+      "note": "#template-2 0 up to 1000",
+      "goalDef": "[{\"type\":\"limit\",\"amount\":1000,\"hold\":false,\"period\":\"monthly\",\"directive\":\"template\",\"priority\":null}]",
+      "regeneratedGoalDef": "[{\"type\":\"simple\",\"monthly\":0,\"limit\":{\"amount\":1000,\"hold\":null,\"period\":\"monthly\",\"start\":null},\"priority\":2,\"directive\":\"template\"}]",
+      "stale": true
     }
   ]
 }

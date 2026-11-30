@@ -8,7 +8,7 @@ import Foundation
 
 enum BudgetTemplateNoteParser {
     /// One `#template` / `#goal` line scanned from a category note, parsed into
-    /// the behaviorally-relevant fields Actual stores in `goal_def`.
+    /// the fields Actual stores for it in `goal_def`, apart from its description.
     ///
     /// `type` is `nil` when Actual's grammar rejects the line. Actual stores such
     /// a line as an error entry, so a `nil` type is reconciled against those.
@@ -29,7 +29,8 @@ enum BudgetTemplateNoteParser {
         var starting: String? = nil
         var month: String? = nil
         var fromMonth: String? = nil
-        var annual = false
+        /// Absent without a `repeat every` clause; Actual stores `annual` only with one.
+        var annual: Bool? = nil
         var repeatInterval: Int? = nil
         var scheduleName: String? = nil
         var full = false
@@ -106,14 +107,14 @@ enum BudgetTemplateNoteParser {
         if noteDirective.keyword != goalDirective {
             return "the category note directive changed between #template and #goal"
         }
-        // Actual writes a stored cap into a note as `#template up to` or `#template 0 up to`.
-        if goalEntry.type == "limit", noteDirective.type == "simple", (noteDirective.monthly ?? 0) == 0 {
-            return limitMismatch(noteDirective.limit, goalEntry.standaloneLimit)
-        }
+        // A note line never stores a standalone `limit`, so one saved by
+        // Actual's automations editor reads as a type change here.
         if noteDirective.type != goalEntry.type {
             return "the category note template type changed"
         }
-        if noteDirective.priority != nil, noteDirective.priority != goalEntry.priority ?? 0 {
+        // `#template-N` stores N and `#template` stores 0; a remainder or
+        // `#goal` stores no priority. Actual never runs a template without one.
+        if noteDirective.priority != goalEntry.priority {
             return "the category note priority changed"
         }
 
@@ -141,6 +142,7 @@ enum BudgetTemplateNoteParser {
             if noteDirective.lookBack != goalEntry.lookBack {
                 return "the category note copy look-back changed"
             }
+            return limitMismatch(noteDirective.limit, goalEntry.limit)
         case "average":
             if noteDirective.numMonths != goalEntry.numMonths {
                 return "the category note average window changed"
@@ -180,7 +182,7 @@ enum BudgetTemplateNoteParser {
             if noteDirective.fromMonth != goalEntry.fromMonth {
                 return "the category note \(name) start month changed"
             }
-            if noteDirective.annual != (goalEntry.annual ?? false)
+            if noteDirective.annual != goalEntry.annual
                 || noteDirective.repeatInterval != goalEntry.repeatInterval {
                 return "the category note \(name) repeat changed"
             }
@@ -362,9 +364,7 @@ enum BudgetTemplateNoteParser {
         guard let lookBack = cursor.positive() else { return nil }
         cursor.skipSpaces()
         guard cursor.take("months ago") else { return nil }
-        // Actual stores a limit here and ignores it, so it does not change the result.
-        _ = parseLimit(&cursor)
-        return Directive(keyword: "template", type: "copy", lookBack: lookBack)
+        return Directive(keyword: "template", type: "copy", lookBack: lookBack, limit: parseLimit(&cursor))
     }
 
     /// `up to <amount> [per week starting <date> | per day] [hold]`.

@@ -16,6 +16,10 @@ from being applied.
 - **Changes.** A definition stored from one note, then a different note. `stale`
   is true when Actual would store something that behaves differently. A
   description is display text and an error entry never applies, so neither counts.
+  Every other field Actual stores counts, priority (`#template-N`) included.
+- **Stored definitions.** A definition saved through Actual's automations editor
+  (`storeTemplates`, the `budget/set-category-automations` handler), then a note.
+  It covers shapes a note never stores, such as a standalone `limit`.
 
 Every expected value comes from running Actual. Add a form or a change to the
 lists in `generate.mjs`, regenerate, and replay. Do not edit the fixture by hand.

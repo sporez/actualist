@@ -118,6 +118,13 @@ const CHANGES = {
     ['#template 500', '#template-2 500'], ['#template-2 500', '#template-3 500'],
     ['#template 600 by 2027-01', '#template-2 600 by 2027-01'],
     ['#template schedule Rent', '#template-2 schedule Rent'],
+    ['#template-2 500', '#template 500'],
+    ['#template 500 by 2027-06 spend from 2026-07', '#template-1 500 by 2027-06 spend from 2026-07'],
+    ['#template 100 repeat every week starting 2026-10-05', '#template-1 100 repeat every week starting 2026-10-05'],
+    ['#template 10% of Salary', '#template-1 10% of Salary'],
+    ['#template average 3 months', '#template-1 average 3 months'],
+    ['#template copy from 1 months ago', '#template-1 copy from 1 months ago'],
+    ['#template up to 1000', '#template-2 up to 1000'],
   ],
   target: [
     ['#template 600 by 2027-01', '#template 600 by 2027-02'],
@@ -125,6 +132,7 @@ const CHANGES = {
     ['#template 600 by 2027-01 repeat every 2 years', '#template 600 by 2027-01 repeat every 3 years'],
     ['#template 600 by 2027-01 repeat every 2 months', '#template 600 by 2027-01 repeat every 3 months'],
     ['#template 600 by 2027-01 repeat every month', '#template 600 by 2027-01 repeat every year'],
+    ['#template 600 by 2027-01', '#template 600 by 2027-01 repeat every month'],
   ],
   spend: [
     ['#template 500 by 2027-06 spend from 2026-07', '#template 500 by 2027-06 spend from 2026-08'],
@@ -159,6 +167,8 @@ const CHANGES = {
     ['#template 50 up to 100 per week starting 2026-10-05', '#template 50 up to 100 per week starting 2026-10-12'],
     ['#template remainder', '#template remainder up to 500'],
     ['#template 100 repeat every week starting 2026-10-05', '#template 100 repeat every week starting 2026-10-05 up to 500'],
+    ['#template copy from 3 months ago', '#template copy from 3 months ago up to 100'],
+    ['#template up to 1000', '#template 0 up to 1000'],
   ],
   other: [
     ['#template remainder', '#template remainder 2'], ['#template average 3 months', '#template average 6 months'],
@@ -177,6 +187,21 @@ const CHANGES = {
     ['Old text\n#template 100', 'New text\n#template 100'], ['#template bad', '#template worse'],
     ['#template 100', '   #template 100'], ['#template $500', '#template 500'],
     ['#template 600 by 2027-01', '#template 600 BY 2027-01'],
+    ['#template 500', '#template-0 500'], ['#template remainder', '#template-3 remainder'],
+  ],
+};
+
+// [stored definition, current note]: the definition was saved through Actual's
+// automations editor (`storeTemplates`, the `budget/set-category-automations`
+// handler), so it can hold a shape `storeNoteTemplates` never writes, such as a
+// standalone `limit`. Actual decides below whether the note would store
+// something else.
+const STORED_DEFINITIONS = {
+  limit: [
+    [[{ type: 'limit', amount: 1000, hold: false, period: 'monthly', directive: 'template', priority: null }], '#template up to 1000'],
+    [[{ type: 'limit', amount: 1000, hold: false, period: 'monthly', directive: 'template', priority: null }], '#template 0 up to 1000'],
+    [[{ type: 'limit', amount: 1000, hold: false, period: 'monthly', directive: 'template', priority: null }], '#template-2 up to 1000'],
+    [[{ type: 'limit', amount: 1000, hold: false, period: 'monthly', directive: 'template', priority: null }], '#template-2 0 up to 1000'],
   ],
 };
 
@@ -194,6 +219,9 @@ for (const [group, notes] of Object.entries(FORMS)) {
 }
 for (const [group, pairs] of Object.entries(CHANGES)) {
   for (const [storedNote, note] of pairs) addCase(`change-${group}`, { storedNote, note });
+}
+for (const [group, pairs] of Object.entries(STORED_DEFINITIONS)) {
+  for (const [storedTemplates, note] of pairs) addCase(`stored-${group}`, { storedTemplates, note });
 }
 
 const sha256 = data => createHash('sha256').update(data).digest('hex');
