@@ -89,6 +89,10 @@ struct TransactionSplitEditorState: Equatable, Sendable {
     var splitRows: [TransactionSplitEditorRow] { children }
     var canRemoveSplitRow: Bool { isActive && !children.isEmpty }
 
+    func row(id: String) -> TransactionSplitEditorRow? {
+        children.first { $0.id == id }
+    }
+
     init(children: [TransactionSplitEditorRow] = [], isActive: Bool? = nil) {
         self.children = children
         self.isActive = isActive ?? !children.isEmpty
@@ -348,7 +352,7 @@ struct TransactionSplitEditorState: Equatable, Sendable {
     }
 
     func formattedAmount(rowID: String, currency: BudgetCurrency) -> String {
-        guard let row = children.first(where: { $0.id == rowID }), row.amountMinorUnits != 0 else {
+        guard let row = self.row(id: rowID), row.amountMinorUnits != 0 else {
             return ""
         }
         return currency.editableAmountText(fromMinorUnits: abs(row.amountMinorUnits))

@@ -14,11 +14,11 @@ extension TransactionEditorViewModel {
     }
 
     func splitAmountDigits(rowID: String) -> String {
-        splitState.splitRows.first(where: { $0.id == rowID })?.amountDigits ?? ""
+        splitState.row(id: rowID)?.amountDigits ?? ""
     }
 
     func splitNotes(rowID: String) -> String {
-        splitState.splitRows.first(where: { $0.id == rowID })?.displayNotes ?? ""
+        splitState.row(id: rowID)?.displayNotes ?? ""
     }
 
     func setSplitNotes(rowID: String, notes: String) {

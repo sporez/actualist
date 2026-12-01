@@ -23,6 +23,21 @@ struct TransactionSplitEditorStateTests {
         #expect(state.splitRows.map(\.notes) == ["note a", "inflow", "zero child", "transfer child"])
     }
 
+    @Test func rowLooksUpOneChildByRowID() throws {
+        var state = TransactionSplitEditorState()
+        state.load(from: Self.family(
+            amount: -70,
+            children: [
+                Self.child(id: "a", amount: -40, payee: nil, category: nil, notes: "first"),
+                Self.child(id: "b", amount: -30, payee: nil, category: nil, notes: "second")
+            ]
+        ))
+
+        let second = try #require(state.splitRows.last)
+        #expect(state.row(id: second.id) == second)
+        #expect(state.row(id: "missing") == nil)
+    }
+
     @Test func loadThenDraftsAreLosslessForNullableChildFields() {
         var state = TransactionSplitEditorState()
         state.load(from: Self.family(
