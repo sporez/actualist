@@ -239,6 +239,69 @@ struct TransactionSavedFilterCoordinatorTests {
         #expect(coordinator.errorMessage == nil)
     }
 
+    @Test func cancelledSaveShowsNoMessageAndKeepsTheDraft() async {
+        let coordinator = failingCoordinator(CancellationError())
+        coordinator.nameDraft = "Accounts"
+
+        await coordinator.saveCurrentConditions()
+
+        #expect(coordinator.errorMessage == nil)
+        #expect(!coordinator.isSaving)
+        #expect(coordinator.nameDraft == "Accounts")
+        #expect(coordinator.mutationFeedback == 0)
+    }
+
+    @Test func refusedSaveShowsTheSaveFallback() async {
+        let coordinator = failingCoordinator(LocalFirstError.invalidLocalWrite("internal detail"))
+        coordinator.nameDraft = "Accounts"
+
+        await coordinator.saveCurrentConditions()
+
+        #expect(coordinator.errorMessage == "The filter was not saved. Try again.")
+        #expect(!coordinator.isSaving)
+        #expect(coordinator.nameDraft == "Accounts")
+    }
+
+    @Test func refusedRenameShowsTheRenameFallbackAndKeepsTheRename() async {
+        let coordinator = failingCoordinator(LocalFirstError.invalidLocalWrite("internal detail"))
+        coordinator.beginRename(Self.existingFilter)
+        coordinator.nameDraft = "Renamed"
+
+        await coordinator.confirmRename()
+
+        #expect(coordinator.errorMessage == "The filter was not renamed. Try again.")
+        #expect(coordinator.filterBeingRenamed == Self.existingFilter)
+        #expect(!coordinator.isSaving)
+    }
+
+    @Test func refusedDeleteShowsTheDeleteFallback() async {
+        let coordinator = failingCoordinator(LocalFirstError.invalidLocalWrite("internal detail"))
+        coordinator.requestDelete(Self.existingFilter)
+
+        await coordinator.confirmDelete()
+
+        #expect(coordinator.errorMessage == "The filter was not deleted. Try again.")
+        #expect(!coordinator.isSaving)
+    }
+
+    private func failingCoordinator(_ error: any Error) -> SavedTransactionFiltersCoordinator {
+        let repository = SavedFilterRepositoryFake(result: .available([]), gate: SavedFilterTestGate())
+        repository.mutationError = error
+        return SavedTransactionFiltersCoordinator(
+            mutationContext: SavedTransactionFilterMutationContext(budgetID: "budget", generation: 0),
+            repository: repository,
+            conditions: [TransactionQueryCondition.account(.equals("checking"))],
+            join: .and,
+            onApply: { _, _ in }
+        )
+    }
+
+    private static let existingFilter = SavedTransactionFilter.project(
+        id: "existing", name: "Existing",
+        rawConditionsJSON: #"[{"field":"account","op":"is","value":"checking","type":"id"}]"#,
+        conditionsOperation: "and", tombstone: false
+    )
+
     private static let draft = SavedTransactionFilterDraft(
         name: "Accounts",
         conditions: [RuleCondition(field: "account", operation: "is", value: .string("acct-a"), type: "id")],
@@ -279,6 +342,8 @@ struct TransactionSavedFilterCoordinatorTests {
 
 @MainActor
 private final class SavedFilterRepositoryFake: SavedTransactionFilterRepositoryProtocol {
+    /// Thrown by every write; a write without it is unexpected.
+    var mutationError: (any Error)?
     private let result: SavedTransactionFilterReadResult
     private let gate: SavedFilterTestGate
 
@@ -295,17 +360,22 @@ private final class SavedFilterRepositoryFake: SavedTransactionFilterRepositoryP
     func createSavedTransactionFilter(
         context: SavedTransactionFilterMutationContext,
         draft: SavedTransactionFilterDraft
-    ) async throws -> SavedTransactionFilterMutationResult { fatalError("Unused in this test") }
+    ) async throws -> SavedTransactionFilterMutationResult { try failMutation() }
 
     func updateSavedTransactionFilter(
         context: SavedTransactionFilterMutationContext,
         update: SavedTransactionFilterUpdate
-    ) async throws -> SavedTransactionFilterMutationResult { fatalError("Unused in this test") }
+    ) async throws -> SavedTransactionFilterMutationResult { try failMutation() }
 
     func deleteSavedTransactionFilter(
         context: SavedTransactionFilterMutationContext,
         filterID: String
-    ) async throws -> SavedTransactionFilterMutationResult { fatalError("Unused in this test") }
+    ) async throws -> SavedTransactionFilterMutationResult { try failMutation() }
+
+    private func failMutation() throws -> SavedTransactionFilterMutationResult {
+        if let mutationError { throw mutationError }
+        fatalError("Unused in this test")
+    }
 }
 
 @MainActor

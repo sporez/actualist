@@ -121,6 +121,96 @@ struct TransactionEditorMutationCoordinatorTests {
         #expect(await repository.recordedDeleteAuthorizations().last! == review.authorization)
     }
 
+    @Test func cancelledRuleDeleteReportsCancellation() async {
+        let repository = RecordingTransactionRepository(createError: CancellationError())
+        let coordinator = TransactionEditorMutationCoordinator(transaction: transaction())
+        let ruleDelete = matchingRuleDelete()
+
+        let outcome = await coordinator.confirmRuleDelete(
+            date: Date(timeIntervalSince1970: 1_783_070_400),
+            budgetID: "budget",
+            repository: repository,
+            deleteReview: ruleDelete,
+            didDelete: {}
+        )
+
+        #expect(outcome == .cancelled)
+        #expect(coordinator.state == .idle)
+        #expect(ruleDelete.isReviewPresented)
+        #expect(await repository.recordedDeleteAuthorizations().count == 1)
+    }
+
+    @Test func refusedRuleDeleteShowsTheWriteFallback() async {
+        let repository = RecordingTransactionRepository(
+            createError: LocalFirstError.invalidLocalWrite("internal detail")
+        )
+        let coordinator = TransactionEditorMutationCoordinator(transaction: transaction())
+
+        let outcome = await coordinator.confirmRuleDelete(
+            date: Date(timeIntervalSince1970: 1_783_070_400),
+            budgetID: "budget",
+            repository: repository,
+            deleteReview: matchingRuleDelete(),
+            didDelete: {}
+        )
+
+        #expect(outcome == .failed("The transaction was not deleted. Try again."))
+    }
+
+    @Test func cancelledUnlockReturnsToTheReview() async throws {
+        let repository = RecordingTransactionRepository(reconciliationReview: review(target: ["txn"]))
+        repository.unlockError = CancellationError()
+        let coordinator = TransactionEditorMutationCoordinator(transaction: transaction())
+        _ = try await coordinator.requestClearedChange(false, budgetID: "budget", repository: repository)
+        let presentation = try #require(coordinator.presentation)
+        #expect(coordinator.beginConfirmation())
+
+        let outcome = await confirmUnlock(coordinator, repository: repository)
+
+        #expect(outcome == .cancelled)
+        #expect(coordinator.state == .reviewing(presentation))
+        #expect(coordinator.isTransactionReconciled)
+        #expect(await repository.recordedUnlockTransactionIDs() == ["txn"])
+    }
+
+    @Test func refusedUnlockShowsTheWriteFallback() async throws {
+        let repository = RecordingTransactionRepository(reconciliationReview: review(target: ["txn"]))
+        repository.unlockError = LocalFirstError.invalidLocalWrite("internal detail")
+        let coordinator = TransactionEditorMutationCoordinator(transaction: transaction())
+        _ = try await coordinator.requestClearedChange(false, budgetID: "budget", repository: repository)
+        #expect(coordinator.beginConfirmation())
+
+        let outcome = await confirmUnlock(coordinator, repository: repository)
+
+        #expect(outcome == .failed("The transaction was not unlocked. Try again."))
+        #expect(coordinator.isTransactionReconciled)
+    }
+
+    private func confirmUnlock(
+        _ coordinator: TransactionEditorMutationCoordinator,
+        repository: RecordingTransactionRepository
+    ) async -> TransactionEditorMutationCoordinator.Outcome {
+        await coordinator.confirmPending(
+            validation: .valid,
+            draft: nil,
+            date: Date(timeIntervalSince1970: 1_783_070_400),
+            budgetID: "budget",
+            repository: repository,
+            deleteReview: TransactionRuleDeleteReview(),
+            didMutate: {}
+        )
+    }
+
+    private func matchingRuleDelete() -> TransactionRuleDeleteReview {
+        let ruleDelete = TransactionRuleDeleteReview()
+        ruleDelete.consider(TransactionRulePreview(
+            categoryID: nil,
+            notes: nil,
+            deletesTransaction: true
+        ))
+        return ruleDelete
+    }
+
     private func review(
         target: [String],
         paired: [String] = []

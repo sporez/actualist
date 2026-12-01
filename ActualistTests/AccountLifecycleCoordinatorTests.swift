@@ -389,6 +389,76 @@ struct AccountLifecycleCoordinatorTests {
         #expect(AccountLifecyclePresentation.mutationSheet(for: coordinator.state) == nil)
     }
 
+    @Test func cancelledRenameReturnsToEditingWithoutAMessage() async throws {
+        let repository = LifecycleCoordinatorRepository()
+        repository.mutationError = CancellationError()
+        let coordinator = AccountLifecycleCoordinator()
+        var mutationCount = 0
+        coordinator.beginRename(identity: identity, account: openAccount, existingAccounts: [openAccount])
+        coordinator.updateRenameName("Daily Spending")
+        let draft = try #require(coordinator.renameDraft)
+
+        let operation = try #require(coordinator.submitRename(repository: repository) { _, _ in
+            mutationCount += 1
+        })
+        await operation.value
+
+        #expect(repository.renameCalls == 1)
+        #expect(coordinator.state == .renaming(draft))
+        #expect(coordinator.errorMessage == nil)
+        #expect(coordinator.successFeedback == 0)
+        #expect(mutationCount == 0)
+    }
+
+    @Test func refusedRenameShowsTheWriteFallback() async throws {
+        let repository = LifecycleCoordinatorRepository()
+        repository.mutationError = LocalFirstError.invalidLocalWrite("internal detail")
+        let coordinator = AccountLifecycleCoordinator()
+        coordinator.beginRename(identity: identity, account: openAccount, existingAccounts: [openAccount])
+        coordinator.updateRenameName("Daily Spending")
+        let draft = try #require(coordinator.renameDraft)
+
+        let operation = try #require(coordinator.submitRename(repository: repository) { _, _ in })
+        await operation.value
+
+        #expect(coordinator.state == .failed(.rename(draft), message: "The account was not renamed. Try again."))
+        #expect(coordinator.successFeedback == 0)
+    }
+
+    @Test func cancelledReopenReturnsToConfirmationWithoutAMessage() async throws {
+        let repository = LifecycleCoordinatorRepository()
+        repository.mutationError = CancellationError()
+        let coordinator = AccountLifecycleCoordinator()
+        var mutationCount = 0
+        coordinator.beginReopen(identity: identity, account: closedAccount)
+        let session = try #require(coordinator.reopenSession)
+
+        let operation = try #require(coordinator.confirmReopen(repository: repository) { _, _ in
+            mutationCount += 1
+        })
+        await operation.value
+
+        #expect(repository.reopenCalls == 1)
+        #expect(coordinator.state == .reopening(session))
+        #expect(coordinator.errorMessage == nil)
+        #expect(coordinator.successFeedback == 0)
+        #expect(mutationCount == 0)
+    }
+
+    @Test func refusedReopenShowsTheWriteFallback() async throws {
+        let repository = LifecycleCoordinatorRepository()
+        repository.mutationError = LocalFirstError.invalidLocalWrite("internal detail")
+        let coordinator = AccountLifecycleCoordinator()
+        coordinator.beginReopen(identity: identity, account: closedAccount)
+        let session = try #require(coordinator.reopenSession)
+
+        let operation = try #require(coordinator.confirmReopen(repository: repository) { _, _ in })
+        await operation.value
+
+        #expect(coordinator.state == .failed(.reopen(session), message: "The account was not reopened. Try again."))
+        #expect(coordinator.successFeedback == 0)
+    }
+
     private var openAccount: AccountLifecycleAccount {
         AccountLifecycleAccount(
             id: "checking",

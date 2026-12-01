@@ -138,7 +138,8 @@ final class TransactionEditorMutationCoordinator {
                 present(review, intent: .ruleDelete)
                 return .awaitingReview
             }
-            return .failed(error.userFacingMessage ?? error.localizedDescription)
+            guard !error.isCancellation else { return .cancelled }
+            return .failed(error.sanitizedMessage(fallback: "The transaction was not deleted. Try again."))
         }
     }
 
@@ -217,7 +218,9 @@ final class TransactionEditorMutationCoordinator {
                 await didMutate()
                 outcome = .unlocked
             } catch {
-                outcome = .failed(error.userFacingMessage ?? error.localizedDescription)
+                outcome = error.isCancellation
+                    ? .cancelled
+                    : .failed(error.sanitizedMessage(fallback: "The transaction was not unlocked. Try again."))
             }
         case .delete, .categorize:
             outcome = .cancelled

@@ -185,6 +185,34 @@ struct ReviewCommandCoordinatorTests {
         #expect(probe.phase == .idle)
     }
 
+    @Test(arguments: Command.allCases)
+    func cancelledSubmissionReturnsToIdle(command: Command) throws {
+        let probe = command.makeProbe()
+        let handle = try #require(try probe.begin(["first", "second"]))
+        #expect(try probe.accept(handle, .valid(id: "review")))
+        _ = probe.beginSubmission()
+
+        probe.cancelSubmission("review")
+
+        #expect(probe.phase == .idle)
+        #expect(probe.failureMessage == nil)
+        #expect(!probe.isSubmitting && !probe.hidesSelectionChrome)
+    }
+
+    @Test(arguments: Command.allCases)
+    func staleCancelledSubmissionChangesNothing(command: Command) throws {
+        let probe = command.makeProbe()
+        let handle = try #require(try probe.begin(["first", "second"]))
+        #expect(try probe.accept(handle, .valid(id: "review")))
+        _ = probe.beginSubmission()
+
+        probe.cancelSubmission("other")
+
+        #expect(probe.phase == .submitting)
+        #expect(probe.reviewID == "review")
+        #expect(probe.completeSubmission("review"))
+    }
+
     // MARK: Per-command rules
 
     @Test func mergeBlockedReviewIsAcceptedButNeverSubmits() throws {
@@ -278,6 +306,7 @@ protocol ReviewCoordinatorProbe: AnyObject {
     func dismissFailure()
     func beginSubmission() -> String?
     func completeSubmission(_ reviewID: String) -> Bool
+    func cancelSubmission(_ reviewID: String)
     func failSubmission(_ reviewID: String, _ message: String)
     func invalidate()
     func cancelActive()
@@ -345,6 +374,7 @@ private final class MergeCoordinatorProbe: ReviewCoordinatorProbe {
     func dismissFailure() { coordinator.dismissFailure() }
     func beginSubmission() -> String? { coordinator.beginSubmission()?.id }
     func completeSubmission(_ reviewID: String) -> Bool { coordinator.completeSubmission(reviewID: reviewID) }
+    func cancelSubmission(_ reviewID: String) { coordinator.cancelSubmission(reviewID: reviewID) }
     func failSubmission(_ reviewID: String, _ message: String) {
         coordinator.failSubmission(reviewID: reviewID, message: message)
     }
@@ -415,6 +445,7 @@ private final class DuplicateCoordinatorProbe: ReviewCoordinatorProbe {
     func dismissFailure() { coordinator.dismissFailure() }
     func beginSubmission() -> String? { coordinator.beginSubmission()?.id }
     func completeSubmission(_ reviewID: String) -> Bool { coordinator.completeSubmission(reviewID: reviewID) }
+    func cancelSubmission(_ reviewID: String) { coordinator.cancelSubmission(reviewID: reviewID) }
     func failSubmission(_ reviewID: String, _ message: String) {
         coordinator.failSubmission(reviewID: reviewID, message: message)
     }

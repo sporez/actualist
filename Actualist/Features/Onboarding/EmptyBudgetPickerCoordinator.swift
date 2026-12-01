@@ -206,7 +206,7 @@ final class EmptyBudgetPickerCoordinator {
             // Cancellation ends the attempt without a user-facing failure.
             phase = error.isCancellation
                 ? .idle
-                : .failed(message: error.userFacingMessage ?? error.localizedDescription)
+                : .failed(message: error.sanitizedMessage(fallback: String(localized: "The new budget could not be created. Try again.")))
         }
     }
 
@@ -236,7 +236,7 @@ final class EmptyBudgetPickerCoordinator {
             // Cancellation ends the attempt without a user-facing failure.
             phase = error.isCancellation
                 ? .idle
-                : .failed(message: error.userFacingMessage ?? error.localizedDescription)
+                : .failed(message: error.sanitizedMessage(fallback: String(localized: "The budget could not be imported. Try again.")))
         }
     }
 }

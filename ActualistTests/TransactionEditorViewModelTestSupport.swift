@@ -49,6 +49,7 @@ extension TransactionEditorViewModelTests {
 @MainActor
 final class RecordingTransactionRepository: TransactionRepositoryProtocol {
 
+    var unlockError: Error?
     private var drafts: [TransactionDraft] = []
     private var updates: [RecordedTransactionUpdate] = []
     private var deletes: [ActualTransaction] = []
@@ -336,6 +337,7 @@ final class RecordingTransactionRepository: TransactionRepositoryProtocol {
         transactionID: String
     ) async throws -> AccountReconciliationMutationResult {
         unlockTransactionIDs.append(transactionID)
+        if let unlockError { throw unlockError }
         reconciliationReview = nil
         return AccountReconciliationMutationResult(
             snapshot: AccountReconciliationSnapshot(

@@ -46,7 +46,7 @@ final class TransactionRulePreviewCoordinator {
             }
             return .applied(preview)
         } catch {
-            guard !error.isCancellation, !Task.isCancelled,
+            guard let reason = error.userFacingMessage, !Task.isCancelled,
                   generation == requestGeneration,
                   currentRequest() == request else {
                 return .stale
@@ -55,7 +55,7 @@ final class TransactionRulePreviewCoordinator {
                localFirstError == .unsupportedWrite {
                 return .unsupported
             }
-            return .failed("Could not apply your payee rules. \(error.userFacingMessage ?? error.localizedDescription)")
+            return .failed("Could not apply your payee rules. \(reason)")
         }
     }
 

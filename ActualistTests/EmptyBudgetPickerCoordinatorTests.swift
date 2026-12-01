@@ -291,6 +291,32 @@ struct EmptyBudgetPickerCoordinatorTests {
         )
     }
 
+    @Test func refusedCreateShowsTheCreateFallback() async {
+        let appState = makeAppState()
+        let recorder = SelectionRecorder()
+        let coordinator = EmptyBudgetPickerCoordinator(workflows: .init(
+            createNewBudget: { _, _ in
+                throw LocalFirstError.invalidLocalWrite("internal detail")
+            },
+            selectBudget: { _, budget in
+                recorder.budgets.append(budget)
+                return .opened
+            }
+        ))
+
+        await coordinator.createBudget(
+            EmptyBudgetCreateInput.make(
+                budgetName: "Fresh Budget",
+                encryptionWanted: false,
+                encryptionPassword: ""
+            ),
+            using: appState
+        )
+
+        #expect(recorder.budgets.isEmpty)
+        #expect(coordinator.phase == .failed(message: "The new budget could not be created. Try again."))
+    }
+
     @Test func selectionFailureAfterConfirmedCreateSurfacesCoordinatorFailure() async {
         let appState = makeAppState()
         let coordinator = EmptyBudgetPickerCoordinator(workflows: .init(
@@ -425,6 +451,36 @@ struct EmptyBudgetPickerCoordinatorTests {
         #expect(recorder.importedArchiveURLs.isEmpty)
         #expect(appState.settings.selectedBudgetID == nil)
         #expect(coordinator.phase == .failed(message: "Import failed"))
+    }
+
+    @Test func refusedImportShowsTheImportFallback() async {
+        let appState = makeAppState()
+        let recorder = SelectionRecorder()
+        let coordinator = EmptyBudgetPickerCoordinator(workflows: .init(
+            createNewBudget: { _, _ in
+                NewBudgetCreation(
+                    fileID: "file-unused",
+                    groupID: nil,
+                    budgetName: "Unused",
+                    encryptionKeyID: nil
+                )
+            },
+            importPortableBudget: { _, _ in
+                throw LocalFirstError.invalidLocalWrite("internal detail")
+            },
+            selectBudget: { _, budget in
+                recorder.budgets.append(budget)
+                return .opened
+            }
+        ))
+
+        await coordinator.importBudget(
+            at: URL(fileURLWithPath: "/nonexistent/portable.zip"),
+            using: appState
+        )
+
+        #expect(recorder.budgets.isEmpty)
+        #expect(coordinator.phase == .failed(message: "The budget could not be imported. Try again."))
     }
 
     @Test func createEntryHoldsWhileImportIsRunning() async {

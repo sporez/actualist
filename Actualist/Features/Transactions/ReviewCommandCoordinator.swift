@@ -153,6 +153,13 @@ final class ReviewCommandCoordinator<Command: ReviewCommand> {
         return true
     }
 
+    /// A cancelled submission wrote nothing (a commit that landed reports
+    /// success instead), so there is no failure to show.
+    func cancelSubmission(reviewID: String) {
+        guard case .submitting(let review) = state, Command.id(of: review) == reviewID else { return }
+        state = .idle
+    }
+
     func failSubmission(reviewID: String, message: String) {
         guard case .submitting(let review) = state, Command.id(of: review) == reviewID else { return }
         state = .failed(

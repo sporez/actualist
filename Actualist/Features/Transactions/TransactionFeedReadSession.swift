@@ -228,7 +228,7 @@ final class TransactionFeedReadSession {
 
     func fail(_ requestID: UUID, identity: Identity, error: any Error) {
         guard isCurrent(requestID, identity: identity) else { return }
-        if error.isCancellation || Task.isCancelled {
+        guard let reason = error.userFacingMessage, !Task.isCancelled else {
             cancel(requestID, identity: identity)
             return
         }
@@ -238,13 +238,13 @@ final class TransactionFeedReadSession {
             : "\(identity.statusFilter.title.lowercased()) search results"
         state = State(identity: identity, requestID: nil, phase: .failed,
                       searchPage: state.searchPage,
-                      errorMessage: "Could not \(action) \(description). \(error.userFacingMessage ?? "")")
+                      errorMessage: "Could not \(action) \(description). \(reason)")
         searchTask = nil
     }
 
     func failOlderSearch(_ requestID: UUID, identity: Identity, error: any Error) {
         guard isCurrent(requestID, identity: identity) else { return }
-        if error.isCancellation || Task.isCancelled {
+        guard let reason = error.userFacingMessage, !Task.isCancelled else {
             state = State(identity: identity, requestID: nil, phase: .loaded,
                           searchPage: state.searchPage, errorMessage: nil)
             searchTask = nil
@@ -252,7 +252,7 @@ final class TransactionFeedReadSession {
         }
         state = State(identity: identity, requestID: nil, phase: .failed,
                       searchPage: state.searchPage,
-                      errorMessage: "Could not load older \(identity.statusFilter.title.lowercased()) transactions. \(error.userFacingMessage ?? "")")
+                      errorMessage: "Could not load older \(identity.statusFilter.title.lowercased()) transactions. \(reason)")
         searchTask = nil
     }
 

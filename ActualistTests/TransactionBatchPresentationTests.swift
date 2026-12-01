@@ -285,6 +285,142 @@ struct TransactionBatchPresentationTests {
         ))
     }
 
+    @Test func cancelledBatchCommitReturnsToSelectionWithoutAMessage() async throws {
+        let repository = DeferredFirstBatchReviewRepository(firstRequestFails: false)
+        repository.commitError = CancellationError()
+        let presentation = TransactionBatchPresentation()
+        let context = makeContext()
+        try await reviewBatch(presentation, context: context, repository: repository)
+
+        presentation.confirm(repository: repository, currentFeedContext: { context }, onCommitted: { _ in
+            Issue.record("A cancelled commit must not report an outcome")
+        })
+        await ObservedTestState { !presentation.selection.isSubmitting }.wait()
+
+        let selected = TransactionOrderedSelection([try identity("first")])
+        #expect(presentation.selection.state == .selecting(context: context, selections: selected))
+        #expect(presentation.selectionFailureMessage == nil)
+        #expect(presentation.sheetContent == nil)
+        #expect(presentation.commitFeedback == 0)
+    }
+
+    @Test func refusedBatchCommitShowsTheWriteFallback() async throws {
+        let repository = DeferredFirstBatchReviewRepository(firstRequestFails: false)
+        repository.commitError = LocalFirstError.invalidLocalWrite("internal detail")
+        let presentation = TransactionBatchPresentation()
+        let context = makeContext()
+        try await reviewBatch(presentation, context: context, repository: repository)
+
+        presentation.confirm(repository: repository, currentFeedContext: { context }, onCommitted: { _ in
+            Issue.record("A refused commit must not report an outcome")
+        })
+        await ObservedTestState { !presentation.selection.isSubmitting }.wait()
+
+        #expect(presentation.selectionFailureMessage == "The selected transactions were not changed. Try again.")
+        #expect(presentation.sheetContent == nil)
+        #expect(presentation.commitFeedback == 0)
+    }
+
+    @Test func cancelledDuplicateCommitReturnsToSelectionWithoutAMessage() async throws {
+        let repository = ThrowingCommitCommandRepository(commitError: CancellationError())
+        let presentation = TransactionBatchPresentation()
+        let context = makeContext()
+        presentation.enter(context: context)
+        presentation.toggle(transaction(id: "first"))
+        let review = try #require(presentation.prepareDuplicate(feedContext: context, repository: repository))
+        await review.value
+
+        presentation.confirmDuplicate(repository: repository, currentFeedContext: { context }, onCommitted: { _ in
+            Issue.record("A cancelled commit must not report an outcome")
+        })
+        await ObservedTestState { !presentation.duplicate.isSubmitting }.wait()
+
+        #expect(presentation.duplicate.state == .idle)
+        let selected = TransactionOrderedSelection([try identity("first")])
+        #expect(presentation.selection.state == .selecting(context: context, selections: selected))
+        #expect(presentation.selectionFailureMessage == nil)
+        #expect(presentation.commandSheet == nil)
+        #expect(presentation.commitFeedback == 0)
+    }
+
+    @Test func refusedDuplicateCommitShowsTheWriteFallback() async throws {
+        let repository = ThrowingCommitCommandRepository(
+            commitError: LocalFirstError.invalidLocalWrite("internal detail")
+        )
+        let presentation = TransactionBatchPresentation()
+        let context = makeContext()
+        presentation.enter(context: context)
+        presentation.toggle(transaction(id: "first"))
+        let review = try #require(presentation.prepareDuplicate(feedContext: context, repository: repository))
+        await review.value
+
+        presentation.confirmDuplicate(repository: repository, currentFeedContext: { context }, onCommitted: { _ in
+            Issue.record("A refused commit must not report an outcome")
+        })
+        await ObservedTestState { !presentation.duplicate.isSubmitting }.wait()
+
+        #expect(presentation.selectionFailureMessage == "The selected transactions were not duplicated. Try again.")
+        #expect(presentation.commandSheet == nil)
+        #expect(presentation.commitFeedback == 0)
+    }
+
+    @Test func cancelledMergeCommitReturnsToSelectionWithoutAMessage() async throws {
+        let repository = ThrowingCommitCommandRepository(commitError: CancellationError())
+        let presentation = TransactionBatchPresentation()
+        let context = makeContext()
+        presentation.enter(context: context)
+        presentation.toggle(transaction(id: "first"))
+        presentation.toggle(transaction(id: "second"))
+        let review = try #require(presentation.prepareMerge(feedContext: context, repository: repository))
+        await review.value
+
+        presentation.confirmMerge(repository: repository, currentFeedContext: { context }, onCommitted: { _ in
+            Issue.record("A cancelled commit must not report an outcome")
+        })
+        await ObservedTestState { !presentation.merge.isSubmitting }.wait()
+
+        #expect(presentation.merge.state == .idle)
+        let selected = TransactionOrderedSelection([try identity("first"), try identity("second")])
+        #expect(presentation.selection.state == .selecting(context: context, selections: selected))
+        #expect(presentation.selectionFailureMessage == nil)
+        #expect(presentation.commandSheet == nil)
+        #expect(presentation.commitFeedback == 0)
+    }
+
+    @Test func refusedMergeCommitShowsTheWriteFallback() async throws {
+        let repository = ThrowingCommitCommandRepository(
+            commitError: LocalFirstError.invalidLocalWrite("internal detail")
+        )
+        let presentation = TransactionBatchPresentation()
+        let context = makeContext()
+        presentation.enter(context: context)
+        presentation.toggle(transaction(id: "first"))
+        presentation.toggle(transaction(id: "second"))
+        let review = try #require(presentation.prepareMerge(feedContext: context, repository: repository))
+        await review.value
+
+        presentation.confirmMerge(repository: repository, currentFeedContext: { context }, onCommitted: { _ in
+            Issue.record("A refused commit must not report an outcome")
+        })
+        await ObservedTestState { !presentation.merge.isSubmitting }.wait()
+
+        #expect(presentation.selectionFailureMessage == "The transactions were not merged. Try again.")
+        #expect(presentation.commandSheet == nil)
+        #expect(presentation.commitFeedback == 0)
+    }
+
+    private func reviewBatch(
+        _ presentation: TransactionBatchPresentation,
+        context: TransactionSelectionContext,
+        repository: DeferredFirstBatchReviewRepository
+    ) async throws {
+        repository.releaseFirstRequest()
+        presentation.enter(context: context)
+        presentation.toggle(transaction(id: "first"))
+        let review = try #require(presentation.prepare(intent: .delete, feedContext: context, repository: repository))
+        await review.value
+    }
+
     private func makeContext() -> TransactionSelectionContext {
         TransactionSelectionContext(
             budgetID: "budget",
@@ -394,6 +530,7 @@ struct TransactionBatchPresentationTests {
 
 @MainActor
 private final class DeferredFirstBatchReviewRepository: TransactionBatchRepositoryProtocol {
+    var commitError: (any Error)?
     private let firstRequestFails: Bool
     private let firstRequestEntered = TestLatch()
     private let releaseFirstRequestLatch = TestLatch()
@@ -455,7 +592,7 @@ private final class DeferredFirstBatchReviewRepository: TransactionBatchReposito
         review: TransactionBatchReview,
         authorization: TransactionBatchAuthorization?
     ) async throws -> TransactionBatchOutcome {
-        throw ReviewFailure.expected
+        throw commitError ?? ReviewFailure.expected
     }
 
     private func rowSnapshot(id: String) -> TransactionBatchRowSnapshot {
@@ -494,5 +631,44 @@ private final class DeferredFirstBatchReviewRepository: TransactionBatchReposito
 
     private enum ReviewFailure: Error {
         case expected
+    }
+}
+
+
+/// Reviews duplicate and merge selections, then fails the commit with a chosen error.
+@MainActor
+private final class ThrowingCommitCommandRepository: TransactionDuplicateRepositoryProtocol,
+    TransactionMergeRepositoryProtocol {
+    private let commitError: any Error
+
+    init(commitError: any Error) {
+        self.commitError = commitError
+    }
+
+    func reviewTransactionDuplicate(
+        context: TransactionSelectionContext,
+        selections: [TransactionSelectionIdentity]
+    ) async throws -> TransactionDuplicateReview {
+        duplicateReview(context: context, selections: selections, groupIDs: selections.map(\.transactionID))
+    }
+
+    func commitTransactionDuplicate(
+        review: TransactionDuplicateReview
+    ) async throws -> TransactionDuplicateOutcome {
+        throw commitError
+    }
+
+    func reviewTransactionMerge(
+        context: TransactionSelectionContext,
+        orderedTransactionIDs: [String]
+    ) async throws -> TransactionMergeReview {
+        mergeReview(context: context, orderedIDs: orderedTransactionIDs)
+    }
+
+    func commitTransactionMerge(
+        review: TransactionMergeReview,
+        authorization: TransactionMergeAuthorization?
+    ) async throws -> TransactionMergeOutcome {
+        throw commitError
     }
 }

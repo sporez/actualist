@@ -387,6 +387,48 @@ struct TransactionSelectionCoordinatorTests {
         }
     }
 
+    @Test func cancelledSubmissionKeepsTheSelection() throws {
+        let coordinator = TransactionSelectionCoordinator()
+        let context = makeContext()
+        coordinator.enter(context: context)
+        let later = try #require(TransactionSelectionIdentity(
+            transactionID: "z", familyRootID: "z", role: .root
+        ))
+        let earlier = try #require(TransactionSelectionIdentity(
+            transactionID: "a", familyRootID: "a", role: .root
+        ))
+        #expect(coordinator.toggle(later))
+        #expect(coordinator.toggle(earlier))
+        let preparation = try #require(coordinator.beginPreparation(for: .delete))
+        let review = makeReview(for: preparation)
+        #expect(coordinator.accept(review, for: preparation))
+        #expect(coordinator.beginSubmission() == review)
+
+        coordinator.cancelSubmission(reviewID: review.id)
+
+        #expect(coordinator.state == .selecting(
+            context: context,
+            selections: TransactionOrderedSelection([later, earlier])
+        ))
+    }
+
+    @Test func staleCancelledSubmissionChangesNothing() throws {
+        let coordinator = TransactionSelectionCoordinator()
+        coordinator.enter(context: makeContext())
+        let identity = try #require(TransactionSelectionIdentity(
+            transactionID: "txn", familyRootID: "txn", role: .root
+        ))
+        #expect(coordinator.toggle(identity))
+        let preparation = try #require(coordinator.beginPreparation(for: .delete))
+        let review = makeReview(for: preparation)
+        #expect(coordinator.accept(review, for: preparation))
+        #expect(coordinator.beginSubmission() == review)
+
+        coordinator.cancelSubmission(reviewID: "stale")
+
+        #expect(coordinator.state == .submitting(review))
+    }
+
     @Test func tapOrderSurvivesPreparationCancellationAndRetryableFailures() throws {
         let coordinator = TransactionSelectionCoordinator()
         coordinator.enter(context: makeContext())

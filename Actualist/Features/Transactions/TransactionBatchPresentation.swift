@@ -201,7 +201,11 @@ final class TransactionBatchPresentation {
                 }
             } catch {
                 guard isCurrentPreparation(preparation) else { return }
-                selection.failPreparation(preparation, message: error.userFacingMessage ?? error.localizedDescription)
+                if let message = error.userFacingMessage {
+                    selection.failPreparation(preparation, message: message)
+                } else {
+                    selection.cancelPreparation(preparation)
+                }
                 sheetContent = nil
             }
         }
@@ -225,7 +229,14 @@ final class TransactionBatchPresentation {
                 }
                 onCommitted(outcome)
             } catch {
-                selection.failSubmission(reviewID: review.id, message: error.userFacingMessage ?? error.localizedDescription)
+                if error.isCancellation {
+                    selection.cancelSubmission(reviewID: review.id)
+                } else {
+                    selection.failSubmission(
+                        reviewID: review.id,
+                        message: error.sanitizedMessage(fallback: "The selected transactions were not changed. Try again.")
+                    )
+                }
                 let currentContext = currentFeedContext()
                 if currentContext != review.context {
                     contextChanged(to: currentContext)
@@ -268,10 +279,11 @@ final class TransactionBatchPresentation {
                 }
             } catch {
                 guard duplicate.isCurrent(preparation) else { return }
-                duplicate.failPreparation(
-                    preparation,
-                    message: error.userFacingMessage ?? error.localizedDescription
-                )
+                if let message = error.userFacingMessage {
+                    duplicate.failPreparation(preparation, message: message)
+                } else {
+                    duplicate.cancelPreparation(preparation)
+                }
                 commandSheet = nil
             }
         }
@@ -309,10 +321,11 @@ final class TransactionBatchPresentation {
                 }
             } catch {
                 guard merge.isCurrent(preparation) else { return }
-                merge.failPreparation(
-                    preparation,
-                    message: error.userFacingMessage ?? error.localizedDescription
-                )
+                if let message = error.userFacingMessage {
+                    merge.failPreparation(preparation, message: message)
+                } else {
+                    merge.cancelPreparation(preparation)
+                }
                 commandSheet = nil
             }
         }
@@ -332,10 +345,14 @@ final class TransactionBatchPresentation {
                 }
                 onCommitted(outcome)
             } catch {
-                duplicate.failSubmission(
-                    reviewID: review.id,
-                    message: error.userFacingMessage ?? error.localizedDescription
-                )
+                if error.isCancellation {
+                    duplicate.cancelSubmission(reviewID: review.id)
+                } else {
+                    duplicate.failSubmission(
+                        reviewID: review.id,
+                        message: error.sanitizedMessage(fallback: "The selected transactions were not duplicated. Try again.")
+                    )
+                }
                 let currentContext = currentFeedContext()
                 if currentContext != review.context {
                     contextChanged(to: currentContext)
@@ -363,10 +380,14 @@ final class TransactionBatchPresentation {
                 }
                 onCommitted(outcome)
             } catch {
-                merge.failSubmission(
-                    reviewID: review.id,
-                    message: error.userFacingMessage ?? error.localizedDescription
-                )
+                if error.isCancellation {
+                    merge.cancelSubmission(reviewID: review.id)
+                } else {
+                    merge.failSubmission(
+                        reviewID: review.id,
+                        message: error.sanitizedMessage(fallback: "The transactions were not merged. Try again.")
+                    )
+                }
                 let currentContext = currentFeedContext()
                 if currentContext != review.context {
                     contextChanged(to: currentContext)

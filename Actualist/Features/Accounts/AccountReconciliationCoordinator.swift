@@ -129,10 +129,15 @@ final class AccountReconciliationCoordinator {
                 finishOperation(requestGeneration)
             } catch {
                 guard isCurrent(requestGeneration, identity: identity) else { return }
+                guard let message = message(for: error, writeFallback: nil) else {
+                    state = .idle
+                    finishOperation(requestGeneration)
+                    return
+                }
                 state = .failed(AccountReconciliationFailure(
                     identity: identity,
                     session: nil,
-                    message: message(for: error)
+                    message: message
                 ))
                 finishOperation(requestGeneration)
             }
@@ -343,10 +348,18 @@ final class AccountReconciliationCoordinator {
                     requestGeneration: requestGeneration
                 )
                 guard isCurrent(requestGeneration, identity: session.identity) else { return }
+                guard let message = message(
+                    for: error,
+                    writeFallback: "This reconciliation change was not saved. Try again."
+                ) else {
+                    state = .reconciling(currentSession)
+                    finishOperation(requestGeneration)
+                    return
+                }
                 state = .failed(AccountReconciliationFailure(
                     identity: session.identity,
                     session: currentSession,
-                    message: message(for: error)
+                    message: message
                 ))
                 finishOperation(requestGeneration)
             }
@@ -402,9 +415,12 @@ final class AccountReconciliationCoordinator {
         }
     }
 
-    private func message(for error: Error) -> String {
+    /// The failure to show, or nil for a cancellation, which shows none. A
+    /// write passes its own sentence for the refusals `sanitizedMessage` hides.
+    private func message(for error: Error, writeFallback: String?) -> String? {
         guard let commandError = error as? AccountReconciliationCommandError else {
-            return error.userFacingMessage ?? error.localizedDescription
+            guard let writeFallback else { return error.userFacingMessage }
+            return error.isCancellation ? nil : error.sanitizedMessage(fallback: writeFallback)
         }
         switch commandError {
         case .unavailable(let reason):

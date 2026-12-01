@@ -196,6 +196,13 @@ final class TransactionSelectionCoordinator {
         return true
     }
 
+    /// A cancelled submission wrote nothing (a commit that landed reports
+    /// success instead), so the selection stays as it was.
+    func cancelSubmission(reviewID: String) {
+        guard case .submitting(let review) = state, review.id == reviewID else { return }
+        state = .selecting(context: review.context, selections: TransactionOrderedSelection(review.selections))
+    }
+
     func failSubmission(reviewID: String, message: String) {
         guard case .submitting(let review) = state, review.id == reviewID else { return }
         state = .failed(

@@ -126,8 +126,8 @@ final class TransactionClearedSwipeCoordinator {
             guard generation.isCurrent(request, requiringNotCancelled: false) else { return }
             successFeedback &+= 1
         } catch {
-            guard generation.isCurrent(request, requiringNotCancelled: false) else { return }
-            errorMessage = error.userFacingMessage ?? error.localizedDescription
+            guard generation.isCurrent(request, requiringNotCancelled: false), !error.isCancellation else { return }
+            errorMessage = error.sanitizedMessage(fallback: "This transaction's cleared state was not changed. Try again.")
         }
     }
 
@@ -152,8 +152,8 @@ final class TransactionClearedSwipeCoordinator {
             guard generation.isCurrent(request, requiringNotCancelled: false) else { return }
             successFeedback &+= 1
         } catch {
-            guard generation.isCurrent(request, requiringNotCancelled: false) else { return }
-            errorMessage = error.userFacingMessage ?? error.localizedDescription
+            guard generation.isCurrent(request, requiringNotCancelled: false), !error.isCancellation else { return }
+            errorMessage = error.sanitizedMessage(fallback: "This transaction was not unlocked. Try again.")
         }
     }
 

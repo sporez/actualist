@@ -114,6 +114,95 @@ struct TransactionClearedSwipeCoordinatorTests {
         #expect(try state(bundle, "t") == State(cleared: 1, reconciled: 1))
     }
 
+    @Test func aCancelledClearCommitShowsNoMessage() async {
+        let batchRepository = ThrowingCommitSwipeRepository(commitError: CancellationError())
+        let coordinator = TransactionClearedSwipeCoordinator()
+
+        await coordinator.toggle(
+            row("t", cleared: false),
+            context: makeCommandContext(),
+            batchRepository: batchRepository,
+            transactionRepository: RecordingTransactionRepository()
+        ) { _ in Issue.record("A cancelled commit must not report an outcome") }
+
+        #expect(batchRepository.commitCalls == 1)
+        #expect(coordinator.errorMessage == nil)
+        #expect(coordinator.pendingTransactionID == nil)
+        #expect(coordinator.successFeedback == 0)
+    }
+
+    @Test func aRefusedClearCommitShowsTheWriteFallback() async {
+        let batchRepository = ThrowingCommitSwipeRepository(
+            commitError: LocalFirstError.invalidLocalWrite("internal detail")
+        )
+        let coordinator = TransactionClearedSwipeCoordinator()
+
+        await coordinator.toggle(
+            row("t", cleared: false),
+            context: makeCommandContext(),
+            batchRepository: batchRepository,
+            transactionRepository: RecordingTransactionRepository()
+        ) { _ in Issue.record("A refused commit must not report an outcome") }
+
+        #expect(coordinator.errorMessage == "This transaction's cleared state was not changed. Try again.")
+        #expect(coordinator.pendingTransactionID == nil)
+        #expect(coordinator.successFeedback == 0)
+    }
+
+    @Test func aCancelledUnlockShowsNoMessage() async {
+        let repository = unlockRepository(failingWith: CancellationError())
+        let coordinator = TransactionClearedSwipeCoordinator()
+        await requestUnlock(coordinator, repository: repository)
+
+        await coordinator.confirmUnlock(transactionRepository: repository) {
+            Issue.record("A cancelled unlock must not report success")
+        }
+
+        #expect(await repository.recordedUnlockTransactionIDs() == ["t"])
+        #expect(coordinator.errorMessage == nil)
+        #expect(coordinator.pendingTransactionID == nil)
+        #expect(coordinator.successFeedback == 0)
+    }
+
+    @Test func aRefusedUnlockShowsTheWriteFallback() async {
+        let repository = unlockRepository(failingWith: LocalFirstError.invalidLocalWrite("internal detail"))
+        let coordinator = TransactionClearedSwipeCoordinator()
+        await requestUnlock(coordinator, repository: repository)
+
+        await coordinator.confirmUnlock(transactionRepository: repository) {
+            Issue.record("A refused unlock must not report success")
+        }
+
+        #expect(coordinator.errorMessage == "This transaction was not unlocked. Try again.")
+        #expect(coordinator.pendingTransactionID == nil)
+        #expect(coordinator.successFeedback == 0)
+    }
+
+    private func unlockRepository(failingWith error: any Error) -> RecordingTransactionRepository {
+        let repository = RecordingTransactionRepository(
+            reconciliationReview: ReconciledTransactionMutationReview(
+                transactionID: "t",
+                targetReconciledTransactionIDs: ["t"],
+                pairedReconciledTransactionIDs: []
+            )
+        )
+        repository.unlockError = error
+        return repository
+    }
+
+    private func requestUnlock(
+        _ coordinator: TransactionClearedSwipeCoordinator,
+        repository: RecordingTransactionRepository
+    ) async {
+        await coordinator.toggle(
+            row("t", cleared: true, reconciled: true),
+            context: makeCommandContext(),
+            batchRepository: ThrowingCommitSwipeRepository(commitError: CancellationError()),
+            transactionRepository: repository
+        ) { _ in Issue.record("A reconciled row must ask before any commit") }
+        #expect(coordinator.unlockRequest != nil)
+    }
+
     @Test func splitPiecesAndRowsWithoutAnIDHaveNoSwipe() {
         #expect(TransactionClearedSwipeAction.isAvailable(for: row("t", cleared: false)))
         #expect(!TransactionClearedSwipeAction.isAvailable(for: row("c1", cleared: false, isChild: true)))
@@ -146,5 +235,56 @@ struct TransactionClearedSwipeCoordinatorTests {
         #expect(TransactionClearedSwipeCoordinator.context(
             scope: .spending, budgetID: nil, sessionGeneration: 3
         ) == nil)
+    }
+}
+
+/// Returns a submittable one-row Clear review, then fails the commit with a chosen error.
+@MainActor
+private final class ThrowingCommitSwipeRepository: TransactionBatchRepositoryProtocol {
+    private let commitError: any Error
+    private(set) var commitCalls = 0
+
+    init(commitError: any Error) {
+        self.commitError = commitError
+    }
+
+    func reviewTransactionBatch(
+        context: TransactionSelectionContext,
+        intent: TransactionBatchIntent,
+        selections: [TransactionSelectionIdentity]
+    ) async throws -> TransactionBatchReview {
+        TransactionBatchReview(
+            id: "review",
+            context: context,
+            intent: intent,
+            selections: selections,
+            dispositions: selections.map {
+                .eligible(TransactionBatchEffectSummary(
+                    selection: $0,
+                    affectedTransactionIDs: [$0.transactionID],
+                    description: "One row would be changed."
+                ))
+            },
+            rowChanges: [],
+            metadata: TransactionBatchReviewMetadata(
+                currency: .usd,
+                accountNames: [:],
+                payeeNames: [:],
+                categoryNames: [:]
+            ),
+            clearTarget: true,
+            reviewFingerprint: "fingerprint",
+            effectsDescription: "One row would be changed.",
+            authorization: nil,
+            canSubmit: true
+        )
+    }
+
+    func commitTransactionBatch(
+        review: TransactionBatchReview,
+        authorization: TransactionBatchAuthorization?
+    ) async throws -> TransactionBatchOutcome {
+        commitCalls += 1
+        throw commitError
     }
 }

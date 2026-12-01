@@ -145,6 +145,45 @@ struct AccountReconciliationCoordinatorTests {
         #expect(coordinator.panelPresentation(privacyModeEnabled: false)?.primaryAction == .createAdjustment)
     }
 
+    @Test func cancelledAdjustmentReturnsToReconcilingWithoutAMessage() async throws {
+        let repository = ReconciliationCoordinatorRepository(snapshots: [snapshot(cleared: 1_000)])
+        repository.adjustmentError = CancellationError()
+        let coordinator = AccountReconciliationCoordinator()
+        var mutationCount = 0
+        coordinator.start(identity: identity, currency: .usd, repository: repository)
+        await ObservedTestState { coordinator.targetEntry != nil }.wait()
+        coordinator.updateTargetText("20.00")
+        coordinator.confirmTarget()
+        let session = try #require(coordinator.activeSession)
+
+        coordinator.createAdjustment(repository: repository) { mutationCount += 1 }
+        await ObservedTestState { coordinator.submittingAction == nil }.wait()
+
+        #expect(repository.adjustmentCalls == 1)
+        #expect(coordinator.state == .reconciling(session))
+        #expect(coordinator.activeErrorMessage == nil)
+        #expect(mutationCount == 0)
+    }
+
+    @Test func refusedAdjustmentShowsTheWriteFallback() async throws {
+        let repository = ReconciliationCoordinatorRepository(snapshots: [snapshot(cleared: 1_000)])
+        repository.adjustmentError = LocalFirstError.invalidLocalWrite("internal detail")
+        let coordinator = AccountReconciliationCoordinator()
+        var mutationCount = 0
+        coordinator.start(identity: identity, currency: .usd, repository: repository)
+        await ObservedTestState { coordinator.targetEntry != nil }.wait()
+        coordinator.updateTargetText("20.00")
+        coordinator.confirmTarget()
+        let session = try #require(coordinator.activeSession)
+
+        coordinator.createAdjustment(repository: repository) { mutationCount += 1 }
+        await ObservedTestState { coordinator.submittingAction == nil }.wait()
+
+        #expect(coordinator.activeErrorMessage == "This reconciliation change was not saved. Try again.")
+        #expect(coordinator.activeSession == session)
+        #expect(mutationCount == 0)
+    }
+
     @Test func successfulLockAndExitCloseTheWorkflow() async {
         let lockRepository = ReconciliationCoordinatorRepository(snapshots: [snapshot(cleared: 1_000)])
         let lockCoordinator = AccountReconciliationCoordinator()
@@ -290,6 +329,7 @@ private final class ReconciliationCoordinatorRepository: AccountReconciliationRe
     var finishResult: AccountReconciliationMutationResult?
     var exitResult: AccountReconciliationMutationResult?
     var finishError: Error?
+    var adjustmentError: Error?
     private(set) var adjustmentCalls = 0
     private(set) var finishCalls = 0
     private(set) var exitCalls = 0
@@ -322,6 +362,7 @@ private final class ReconciliationCoordinatorRepository: AccountReconciliationRe
     ) async throws -> AccountReconciliationMutationResult {
         adjustmentCalls += 1
         adjustmentStarted.trip()
+        if let adjustmentError { throw adjustmentError }
         if suspendsAdjustment {
             return try await withCheckedThrowingContinuation { adjustmentContinuation = $0 }
         }

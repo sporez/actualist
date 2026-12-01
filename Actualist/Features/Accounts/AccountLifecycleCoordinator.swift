@@ -171,7 +171,11 @@ final class AccountLifecycleCoordinator {
                 finishOperation(requestGeneration)
             } catch {
                 guard isCurrent(requestGeneration, identity: draft.identity) else { return }
-                state = .failed(.rename(draft), message: message(for: error))
+                if let message = message(for: error, writeFallback: "The account was not renamed. Try again.") {
+                    state = .failed(.rename(draft), message: message)
+                } else {
+                    state = .renaming(draft)
+                }
                 finishOperation(requestGeneration)
             }
         }
@@ -216,7 +220,11 @@ final class AccountLifecycleCoordinator {
                 finishOperation(requestGeneration)
             } catch {
                 guard isCurrent(requestGeneration, identity: session.identity) else { return }
-                state = .failed(.reopen(session), message: message(for: error))
+                if let message = message(for: error, writeFallback: "The account was not reopened. Try again.") {
+                    state = .failed(.reopen(session), message: message)
+                } else {
+                    state = .reopening(session)
+                }
                 finishOperation(requestGeneration)
             }
         }
@@ -255,7 +263,11 @@ final class AccountLifecycleCoordinator {
                     accountID: request.accountID
                 )
                 guard isCurrent(requestGeneration, identity: identity) else { return }
-                state = .failed(.review(request), message: message(for: error))
+                if let message = message(for: error, writeFallback: nil) {
+                    state = .failed(.review(request), message: message)
+                } else {
+                    state = .idle
+                }
                 finishOperation(requestGeneration)
             }
         }
@@ -342,7 +354,11 @@ final class AccountLifecycleCoordinator {
                     accountID: review.identity.accountID,
                     requestedAction: review.identity.action
                 )
-                state = .failed(.review(request), message: message(for: error))
+                if let message = message(for: error, writeFallback: "The account was not changed. Try again.") {
+                    state = .failed(.review(request), message: message)
+                } else {
+                    state = .reviewing(review)
+                }
                 finishOperation(requestGeneration)
             }
         }
@@ -430,11 +446,14 @@ final class AccountLifecycleCoordinator {
         !Task.isCancelled && generation == requestGeneration && stateIdentity == identity
     }
 
-    private func message(for error: Error) -> String {
+    /// The failure to show, or nil for a cancellation, which shows none. A
+    /// write passes its own sentence for the refusals `sanitizedMessage` hides.
+    private func message(for error: Error, writeFallback: String?) -> String? {
         if let commandError = error as? AccountLifecycleCommandError {
             return commandError.localizedDescription
         }
-        return error.userFacingMessage ?? error.localizedDescription
+        guard let writeFallback else { return error.userFacingMessage }
+        return error.isCancellation ? nil : error.sanitizedMessage(fallback: writeFallback)
     }
 }
 

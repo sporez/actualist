@@ -69,8 +69,8 @@ final class SavedTransactionFiltersCoordinator {
         } catch is CancellationError {
             return
         } catch {
-            guard generation == request else { return }
-            errorMessage = error.userFacingMessage ?? error.localizedDescription
+            guard generation == request, let reason = error.userFacingMessage else { return }
+            errorMessage = reason
         }
     }
 
@@ -109,8 +109,8 @@ final class SavedTransactionFiltersCoordinator {
         } catch is CancellationError {
             return
         } catch {
-            guard generation == request else { return }
-            errorMessage = error.userFacingMessage ?? error.localizedDescription
+            guard generation == request, !error.isCancellation else { return }
+            errorMessage = error.sanitizedMessage(fallback: "The filter was not saved. Try again.")
         }
     }
 
@@ -150,8 +150,8 @@ final class SavedTransactionFiltersCoordinator {
         } catch is CancellationError {
             return
         } catch {
-            guard generation == request else { return }
-            errorMessage = error.userFacingMessage ?? error.localizedDescription
+            guard generation == request, !error.isCancellation else { return }
+            errorMessage = error.sanitizedMessage(fallback: "The filter was not renamed. Try again.")
             filterBeingRenamed = filter
         }
     }
@@ -183,8 +183,8 @@ final class SavedTransactionFiltersCoordinator {
         } catch is CancellationError {
             return
         } catch {
-            guard generation == request else { return }
-            errorMessage = error.userFacingMessage ?? error.localizedDescription
+            guard generation == request, !error.isCancellation else { return }
+            errorMessage = error.sanitizedMessage(fallback: "The filter was not deleted. Try again.")
         }
     }
 
