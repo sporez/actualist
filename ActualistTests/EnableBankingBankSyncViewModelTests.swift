@@ -186,4 +186,16 @@ struct EnableBankingBankSyncViewModelTests {
         #expect(BankSyncCopy.statusText(durableStatus: "reauth-required", provider: .enableBanking) == "Reconnect in Actual web app")
         #expect(BankSyncCopy.statusText(durableStatus: "not-configured") == "Not set up on server")
     }
+
+    /// Only SimpleFIN accounts are linked here; with Enable Banking alone the footer points to the web app.
+    @Test func accountsFooterSaysWhereEnableBankingAccountsAreLinked() {
+        let link = "Tap an account to link it to a bank account or unlink it."
+        let webApp = "Tap an account to see how it syncs. Link Enable Banking accounts in the Actual web app."
+        #expect(BankSyncCopy.accountsFooter(support: .notConfigured, hasDeviceKey: false, enableBanking: .configured) == webApp)
+        #expect(BankSyncCopy.accountsFooter(support: nil, hasDeviceKey: false, enableBanking: .configured) == webApp)
+        #expect(BankSyncCopy.accountsFooter(support: .configured, hasDeviceKey: false, enableBanking: .configured) == link)
+        #expect(BankSyncCopy.accountsFooter(support: .notConfigured, hasDeviceKey: true, enableBanking: .configured) == link)
+        #expect(BankSyncCopy.accountsFooter(support: .configured, hasDeviceKey: false, enableBanking: nil) == link)
+        #expect(BankSyncCopy.accountsFooter(support: .unsupported, hasDeviceKey: false, enableBanking: .notConfigured) == link)
+    }
 }

@@ -251,9 +251,13 @@ private struct BankSyncScreen: View {
         } header: {
             Text("Accounts")
         } footer: {
-            Text("Tap an account to link it to a bank account or unlink it.")
-                .font(.caption)
-                .foregroundStyle(ActualistTheme.secondaryText)
+            Text(BankSyncCopy.accountsFooter(
+                support: viewModel.serverSupport,
+                hasDeviceKey: viewModel.hasDeviceKey,
+                enableBanking: viewModel.enableBankingSupport
+            ))
+            .font(.caption)
+            .foregroundStyle(ActualistTheme.secondaryText)
         }
         .settingsSectionChrome()
     }

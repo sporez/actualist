@@ -136,6 +136,20 @@ enum BankSyncCopy {
         }
     }
 
+    /// The Accounts footer. A tap links SimpleFIN accounts only, so a server
+    /// that serves Enable Banking alone points to the Actual web app instead.
+    static func accountsFooter(
+        support: SimpleFINServerSupport?,
+        hasDeviceKey: Bool,
+        enableBanking: SimpleFINServerSupport?
+    ) -> String {
+        let canLinkSimpleFIN = support == .configured || hasDeviceKey
+        if !canLinkSimpleFIN, enableBanking == .configured {
+            return "Tap an account to see how it syncs. Link Enable Banking accounts in the Actual web app."
+        }
+        return "Tap an account to link it to a bank account or unlink it."
+    }
+
     static let deviceTokenFooter = "Connected on this device only. The Actual web app cannot refresh these links."
 
     static func dayText(_ dayID: String) -> String {
