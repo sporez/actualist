@@ -5,5 +5,5 @@ Back up your Actual budget before testing. Compare what you see with Actual, and
 Report problems in Settings → Support → Share Diagnostic Report. Remove personal information from screenshots.
 
 Known limitations:
-- Bank Sync supports SimpleFIN only.
+- Bank Sync supports SimpleFIN and Enable Banking. Link and reconnect Enable Banking accounts in the Actual web app.
 - Some imported rules and templates can't be edited here.
