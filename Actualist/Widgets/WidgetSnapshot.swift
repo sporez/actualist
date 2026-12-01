@@ -42,7 +42,7 @@ struct WidgetCategorySnapshot: Codable, Equatable, Sendable, Identifiable {
     var availableMinorUnits: Int
     var formattedAvailable: String
     /// The Budget pill's tone for this balance, goal included. Added in schema 3.
-    var balanceTone: WidgetAmountTone
+    var balanceTone: AmountTone
     /// Absent in snapshots written before this field existed.
     var spending: WidgetCategorySpending?
 }

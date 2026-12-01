@@ -9,9 +9,7 @@ struct WidgetMoney: Codable, Equatable, Sendable {
         WidgetMoney(minorUnits: minorUnits, formatted: (Double(minorUnits) / 100).formatted(.currency(code: "USD")))
     }
 
-    var tone: WidgetAmountTone {
-        minorUnits < 0 ? .negative : (minorUnits == 0 ? .zero : .positive)
-    }
+    var tone: AmountTone { AmountTone(signOf: minorUnits) }
 
     /// Names a category's balance, which a bare amount leaves ambiguous.
     var availabilityTitle: String { minorUnits < 0 ? "Overspent" : "Available" }

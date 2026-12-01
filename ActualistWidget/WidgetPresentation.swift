@@ -55,7 +55,7 @@ struct WidgetBalanceItem: Identifiable {
     let destination: URL
     var spending: WidgetCategorySpending?
     /// A category's stored balance tone. Accounts pass none and use the amount's sign.
-    var tone: WidgetAmountTone?
+    var tone: AmountTone?
 
     var status: WidgetStatus { WidgetStatus(tone ?? amount?.tone ?? .zero) }
 }

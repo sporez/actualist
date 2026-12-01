@@ -15,6 +15,17 @@ enum BudgetGoalFundingStatus {
         case noGoalPositive
         case funded
         case underfunded
+
+        /// The Budget pill's tone, also used by the widgets: a met goal and a
+        /// positive amount without a goal are both `positive`.
+        var tone: AmountTone {
+            switch self {
+            case .negative: .negative
+            case .zero: .zero
+            case .noGoalPositive, .funded: .positive
+            case .underfunded: .caution
+            }
+        }
     }
 
     /// `displayed` is the amount the row shows: the balance, or what a tracking

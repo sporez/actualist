@@ -41,7 +41,7 @@ message = "Launch flags are parsed by SimulatorLaunchCommand (App/SimulatorLaunc
 [rules.goal-tone-switch]
 patterns = ['case \.noGoalPositive']
 paths = ["Actualist"]
-owners = ["Actualist/Shared/BudgetGoalFundingStatus.swift", "Actualist/Shared/AmountTone.swift"]
+owners = ["Actualist/Shared/BudgetGoalFundingStatus.swift"]
 message = "Map a goal funding state to a tone once, in its owner, and use that mapping."
 
 [rules.simplefin-in-enable-banking]

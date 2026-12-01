@@ -67,14 +67,9 @@ enum WidgetSnapshotBuilder {
 
     /// The Budget pill's rule. Under Sample Values the projected category has no
     /// goal, so made-up amounts keep their sign tone.
-    private static func balanceTone(of category: BudgetMonthCategory, currency: BudgetCurrency) -> WidgetAmountTone {
-        switch BudgetGoalFundingStatus.state(
+    private static func balanceTone(of category: BudgetMonthCategory, currency: BudgetCurrency) -> AmountTone {
+        BudgetGoalFundingStatus.state(
             displayed: category.balance, budgeted: category.budgeted, goal: category.goal, currency: currency
-        ) {
-        case .negative: .negative
-        case .zero: .zero
-        case .noGoalPositive, .funded: .positive
-        case .underfunded: .caution
-        }
+        ).tone
     }
 }

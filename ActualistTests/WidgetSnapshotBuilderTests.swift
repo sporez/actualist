@@ -121,7 +121,7 @@ struct WidgetSnapshotBuilderTests {
     /// The Budget pill's rule: a template goal compares this month's budget, a long
     /// goal the balance, and no goal leaves the sign.
     @Test(arguments: [
-        (goal: BudgetCategoryGoal?.none, balance: 12_345, tone: WidgetAmountTone.positive),
+        (goal: BudgetCategoryGoal?.none, balance: 12_345, tone: AmountTone.positive),
         (goal: BudgetCategoryGoal(amount: 25_000, isLongGoal: false), balance: 12_345, tone: .caution),
         (goal: BudgetCategoryGoal(amount: 20_000, isLongGoal: false), balance: 12_345, tone: .positive),
         (goal: BudgetCategoryGoal(amount: 25_000, isLongGoal: false), balance: 0, tone: .caution),
@@ -129,7 +129,7 @@ struct WidgetSnapshotBuilderTests {
         (goal: BudgetCategoryGoal(amount: 12_000, isLongGoal: true), balance: 12_345, tone: .positive),
         (goal: BudgetCategoryGoal(amount: 15_000, isLongGoal: true), balance: 12_345, tone: .caution)
     ])
-    func balanceToneFollowsTheStoredGoal(goal: BudgetCategoryGoal?, balance: Int, tone: WidgetAmountTone) throws {
+    func balanceToneFollowsTheStoredGoal(goal: BudgetCategoryGoal?, balance: Int, tone: AmountTone) throws {
         let snapshot = WidgetSnapshotBuilder.make(
             budgetID: "budget", budgetName: "Household", month: makeMonth(balance: balance, goal: goal),
             currency: .usd, privacyEnabled: false, now: Date(timeIntervalSince1970: 1_700_000_000)

@@ -65,8 +65,6 @@ design-system-literal Actualist/Features/Transactions/TransactionCSVImportReview
 design-system-literal Actualist/Features/Transactions/TransactionFilterSheet.swift 1
 design-system-literal Actualist/Features/Transactions/TransactionMergeReviewSheet.swift 1
 design-system-literal Actualist/Features/Transactions/TransactionScheduleConversionReviewView.swift 2
-goal-tone-switch Actualist/Features/Budget/BudgetModePresentation.swift 1
-goal-tone-switch Actualist/Widgets/WidgetSnapshotBuilder.swift 1
 launch-arguments Actualist/App/ActualistApp.swift 3
 launch-arguments Actualist/Features/BankSync/BankSyncScreenPreview.swift 1
 launch-arguments Actualist/Features/Reports/ReportClock.swift 1

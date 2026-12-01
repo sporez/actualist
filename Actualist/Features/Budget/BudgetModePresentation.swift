@@ -82,24 +82,17 @@ struct BudgetSavingsPresentation: Equatable {
 }
 
 struct BudgetSecondValuePresentation: Equatable {
-    /// `caution` is a stored template goal that is not met. A met goal and a
-    /// positive amount without a goal are both `positive`.
-    enum Tone { case negative, zero, positive, caution }
     let text: String
     let label: String
-    let tone: Tone
+    /// `caution` is a stored template goal that is not met.
+    let tone: AmountTone
     let carryover: Bool
     var accessibilityText: String { "\(label), \(text)" + (carryover ? ", rollover enabled" : "") }
 
     init(amount: Int, label: String, carryover: Bool, currency: BudgetCurrency, budgeted: Int, goal: BudgetCategoryGoal?) {
         text = currency.formatted(amount)
         self.label = label
-        tone = switch BudgetGoalFundingStatus.state(displayed: amount, budgeted: budgeted, goal: goal, currency: currency) {
-        case .negative: .negative
-        case .zero: .zero
-        case .noGoalPositive, .funded: .positive
-        case .underfunded: .caution
-        }
+        tone = BudgetGoalFundingStatus.state(displayed: amount, budgeted: budgeted, goal: goal, currency: currency).tone
         self.carryover = carryover
     }
 }

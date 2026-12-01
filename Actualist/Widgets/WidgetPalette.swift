@@ -20,7 +20,7 @@ struct WidgetPalette: Sendable {
 
     var track: Color { primaryText.opacity(0.14) }
 
-    func color(_ tone: WidgetAmountTone) -> Color {
+    func color(_ tone: AmountTone) -> Color {
         switch tone {
         case .positive: positive
         case .zero: secondaryText
