@@ -1,0 +1,58 @@
+# Swift files whose comments name Actual behaviour but that are in no parity
+# domain's paths (scripts/lint-parity-references.sh). One line per file:
+# the path, then why it is unmapped. "no oracle yet" names the Actual code it
+# ports; such a file joins a domain's paths when an oracle replays it, and its
+# line is removed then. This list only shrinks: a new line needs the
+# maintainer's approval. An entry fails once its file is mapped, deleted, or no
+# longer names Actual behaviour.
+
+# Ports with no oracle yet (High drift risk)
+Actualist/LocalFirst/Network/SimpleFINBridgeClient.swift  no oracle yet: sync-server app-simplefin getAccountResponse (direct SimpleFIN Bridge mapping)
+Actualist/LocalFirst/Network/ActualServerSimpleFINClient.swift  no oracle yet: sync-server app-simplefin routes (/simplefin/accounts, /transactions)
+Actualist/Shared/BankSyncSupport.swift  no oracle yet: loot-core getBankSyncStatusFromError, getAccountSyncStartDate
+Actualist/Shared/BankSyncReview.swift  no oracle yet: per-account status writes of accountsBankSync (Bank Sync apply)
+Actualist/LocalFirst/Database/ImportedIDPreconditionSQL.swift  no oracle yet: imported_id matching at commit (accounts/sync.ts); the Bank Sync replay commits without it
+Actualist/LocalFirst/TransactionWorkflows.swift  no oracle yet: category learning on update (transaction-rules.ts updateCategoryRules) and batch updates
+Actualist/Repositories/TransactionModels.swift  no oracle yet: addTransfer notes for an updated transfer (transfer.ts); creation is replayed through TransferSQL
+Actualist/Features/Transactions/TransactionClearedSwipeCoordinator.swift  no oracle yet: mobile onToggleTransactionCleared (cleared toggle write)
+Actualist/Features/Transactions/AccountRunningBalances.swift  no oracle yet: desktop-client useTransactions calculateRunningBalancesTopDown
+Actualist/Shared/RunningBalancePreference.swift  no oracle yet: desktop-client parseTransactionTableColumns, useTransactionTableColumns
+Actualist/Repositories/TransactionRepository.swift  no oracle yet: running-balance setting it carries (RunningBalancePreference)
+Actualist/Features/Budget/BudgetCategoryVisibility.swift  no oracle yet: hidden flags in desktop-client useOverspentCategories and the budget list
+Actualist/Repositories/BudgetRepository.swift  no oracle yet: hidden overspent categories by budget type (useOverspentCategories)
+
+# Ports with no oracle yet (Medium or lower)
+Actualist/Features/Settings/RuleEditorDraftState.swift  no oracle yet: desktop-client RuleEditor and shared/rules.ts getValidOps, parse, unparse
+Actualist/Features/Settings/RuleValueEditor.swift  no oracle yet: desktop-client RuleEditor AmountInput text state
+Actualist/Features/Templates/BudgetTemplateCategoryLock.swift  no oracle yet: template_settings.source (ui or notes) lock in the goals editor
+Actualist/Features/Templates/BudgetTemplateEditorCalendar.swift  no oracle yet: desktop-client budget/goals reducer date handling
+Actualist/LocalFirst/ActualBudgetCrypto.swift  no oracle yet: loot-core encryption-internals (key derivation, AES-GCM envelope)
+Actualist/LocalFirst/ActualBudgetRegistrationKeys.swift  no oracle yet: loot-core encryption app keyMake, keyTest
+Actualist/LocalFirst/Sync/SyncTimestamp.swift  no oracle yet: crdt timestamp.ts parse and recv
+Actualist/LocalFirst/Network/ActualServerSyncClient.swift  no oracle yet: sync-server app-sync request and error handling
+Actualist/LocalFirst/Network/ActualServerErrorCategory.swift  no oracle yet: Actual server error strings mapped by exact match
+Actualist/LocalFirst/Network/ActualServerFileRegistrationClient.swift  no oracle yet: sync-server upload-user-file, delete-user-file
+Actualist/LocalFirst/Database/BudgetFileManager.swift  no oracle yet: loot-core cloud-storage.ts download import (archive layout)
+Actualist/LocalFirst/Database/BudgetDatabase+CompatibilityMigrationIDs.swift  no oracle yet: upstream migration ids recorded with compatibility DDL
+Actualist/LocalFirst/Database/BudgetDatabase+SchemaValidation.swift  no oracle yet: portable import schema checks (importers/actual.ts)
+Actualist/LocalFirst/Database/BudgetDatabase+UntrustedSanitization.swift  no oracle yet: objects upstream never creates (triggers, non-v_ views) removed on import
+Actualist/LocalFirst/ScheduleWorkflows.swift  no oracle yet: advanceSchedulesService after sync (schedules app.ts); the schedule SQL is replayed
+Actualist/Repositories/TransactionCSVImportRepository.swift  no oracle yet: ImportTransactionsModal separator default for .tsv files
+Actualist/Features/Transactions/TransactionDraftBuilder.swift  no oracle yet: mobile TransactionEdit new-transaction defaults (notes '')
+Actualist/Features/Transactions/TransactionEditorViewModel.swift  no oracle yet: mobile TransactionEdit keeps a payee-less imported row payee-less
+Actualist/Features/Transactions/TransactionFilterWorkflow.swift  no oracle yet: filter date entry through shared/months.ts parseDate
+Actualist/Shared/ActualDateParsing.swift  no oracle yet: shared/months.ts parseDate (noon in the device zone)
+Actualist/Shared/PackedDate.swift  shared date primitive used by replayed SQL; no oracle compares it on its own
+Actualist/Models/ActualModels.swift  shared models file; the goal cells it holds are compared by budget-goal-status through BudgetCategoryGoalSQL
+Actualist/LocalFirst/LocalFirstActualStore+Reads.swift  no oracle yet: To Budget source row in move-money pickers (budget model)
+Actualist/Features/Budget/BudgetAssignmentHardwareInput.swift  no oracle yet: arithmetic in the budget cell (fromEdit); typed text is covered by money-input
+Actualist/Features/Budget/BudgetGroupExpansion.swift  no oracle yet: per-budget budget.collapsed local preference (display only)
+
+# Mentions that are not ports
+Actualist/Features/BankSync/BankSyncCopy.swift  not a port: user-facing copy about Actual's server
+Actualist/Models/BudgetModeIdentity.swift  not a port: Actualist's own cache identity around Actual's budget type
+Actualist/LocalFirst/Database/BudgetDatabase+LocalMigrations.swift  not a port: Actualist's own migration log, kept apart from Actual's schema
+Actualist/LocalFirst/Database/BudgetDatabase+MessagesTimestampIndex.swift  not a port: an Actualist index next to Actual's own
+Actualist/LocalFirst/Database/BudgetDatabase+Schema.swift  central-type schema cache; budgetType branch is read by replayed code in tracking
+Actualist/LocalFirst/LocalFirstActualStore.swift  not a port: comment on reverse-proxy gateway statuses in front of an Actual server
+Actualist/LocalFirst/LocalFirstError.swift  not a port: error kinds named after upstream's fatal decrypt failure

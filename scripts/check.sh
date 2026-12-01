@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Mechanical pre-handoff gate. Cheap on purpose: whitespace, Liquid Glass,
-# concurrency escape hatches, private identifiers, TestFlight notes, internal IDs in unpushed commit messages, parity fixture hashes and
+# concurrency escape hatches, private identifiers, TestFlight notes, internal IDs in unpushed commit messages, parity fixture hashes, unmapped Actual ports and
 # known divergences, pbxproj membership, file-size signals, and reference-doc link integrity.
 # Reports touched parity domains without failing on them. Does not build, test, or archive.
 set -euo pipefail
@@ -101,6 +101,9 @@ echo "pin: Actual $(node "$ROOT/scripts/parity/lib/oracle-pin.mjs" tag)"
 
 section "Known divergences"
 "$ROOT/scripts/lint-known-divergences.sh" || status=1
+
+section "Parity references"
+"$ROOT/scripts/lint-parity-references.sh" || status=1
 
 section "Parity domains touched (report only)"
 if git rev-parse --is-inside-work-tree >/dev/null 2>&1; then

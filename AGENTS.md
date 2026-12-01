@@ -21,8 +21,9 @@ Glass-aware, and optimized for repeated budget review.
   `nonisolated(unsafe)`, `Task.detached`, `try? await Task.sleep` need an adjacent
   `// Invariant:` comment), private identifiers (patterns from an optional
   gitignored list), TestFlight notes, internal IDs in unpushed commit
-  messages, parity fixture hashes and the
-  known-divergence registry, synchronized-group integrity, and file-size
+  messages, parity fixture hashes, the
+  known-divergence registry, Actual ports outside every parity domain,
+  synchronized-group integrity, and file-size
   signals. It also reports touched parity domains without failing on them.
   It does not replace tests.
 - Parity oracles: `scripts/parity.sh` and `config/parity/domains.json`; see
@@ -1109,6 +1110,13 @@ tree or range touches.
 - A new file that holds a domain's behavior joins that domain's `paths` in
   `config/parity/domains.json` in the commit that creates it. A file missing
   from the map is a change `scripts/parity.sh touched` cannot see.
+- A Swift file whose comments say it follows Actual ("Actual's", "like
+  Actual", "matches upstream", a loot-core or desktop-client path, a `.ts`
+  file name) must match a domain's `paths`, or be listed with its reason in
+  `config/parity/unmapped-actual-references.txt`.
+  `scripts/lint-parity-references.sh` enforces it. The list only shrinks: an
+  entry fails once its file is mapped, deleted or no longer names Actual, and
+  a new line needs the maintainer's approval.
 - Expected values in an oracle fixture come only from running its generator
   against the pinned Actual. Never edit them by hand.
 - A divergence from Actual is a finding (`OP-nn`), not something to hide. It

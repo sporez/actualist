@@ -202,7 +202,8 @@
         "HoldOracleReplayTests"
       ],
       "paths": [
-        "Actualist/LocalFirst/Database/BudgetHoldSQL.swift"
+        "Actualist/LocalFirst/Database/BudgetHoldSQL.swift",
+        "Actualist/Repositories/BudgetHoldModels.swift"
       ],
       "notes": "Replays 14 of 16 cases through production; 2 are oracle-only because neither app reaches them from its UI (see the manifest)."
     },
@@ -387,7 +388,8 @@
         "Actualist/LocalFirst/Database/SavedFilterSQL.swift",
         "Actualist/LocalFirst/Database/TransactionSplitQueryExpressions.swift",
         "Actualist/LocalFirst/Database/TransactionReadJoins.swift",
-        "Actualist/Repositories/SavedTransactionFilterModels.swift"
+        "Actualist/Repositories/SavedTransactionFilterModels.swift",
+        "Actualist/Repositories/TransactionQueryModels.swift"
       ],
       "notes": "56 cases (condition 37, family 5, saved filter 8, split modes 5, display 1) from real Actual filter handlers and queries; also generates Splits/grouped-query-cases.json. TransactionQueryOracleReplayTests replays 43; 13 are oracle-only (filter operators Actualist doesn't offer, a feature gap decided 2026-10-11)."
     },
@@ -569,7 +571,8 @@
         "Actualist/LocalFirst/Database/CategoryDeletionSQL.swift",
         "Actualist/LocalFirst/CategoryLifecycleWorkflows.swift",
         "Actualist/Features/Budget/BudgetCategoryOutlineDraft.swift",
-        "Actualist/LocalFirst/Database/ActualSortOrder.swift"
+        "Actualist/LocalFirst/Database/ActualSortOrder.swift",
+        "Actualist/Repositories/BudgetCategoryLifecycleRepository.swift"
       ],
       "notes": "37 cases from Actual's category handlers as the desktop client calls them (create, rename, hide, move, delete with transfer, and three reads) on an envelope budget with a loaded spreadsheet. CategoryOracleReplayTests replays net writes, rows and order through the store; the recorded undo is not replayed."
     },
@@ -696,7 +699,8 @@
         "Actualist/LocalFirst/Database/ActionLogStorageSQL.swift",
         "Actualist/LocalFirst/Database/TemplateActionLogSQL.swift",
         "Actualist/LocalFirst/Database/TransactionActionLogSQL.swift",
-        "Actualist/LocalFirst/Database/TransactionCommandActionLogSQL.swift"
+        "Actualist/LocalFirst/Database/TransactionCommandActionLogSQL.swift",
+        "Actualist/LocalFirst/Database/TransactionUndoCellDiff.swift"
       ],
       "notes": "10 cases (assign, move, create, edit, delete x3, categorize, batch delete and categorize) compare Actualist's History undo with loot-core undo(); the Payees fixture's recorded undo is replayed through the one-step payee undo. Duplicate and merge are covered by TransactionCommandOracleReplayTests; the template action and categories/account groups have no comparison."
     }
