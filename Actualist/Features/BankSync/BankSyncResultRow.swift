@@ -36,6 +36,12 @@ struct BankSyncResultRow: View {
             .font(.caption)
             .labelStyle(.titleAndIcon)
 
+            if let hint = line.statusHintText {
+                Text(hint)
+                    .font(.caption)
+                    .foregroundStyle(ActualistTheme.secondaryText)
+            }
+
             if let problemSummary = line.problemSummary {
                 Text(problemSummary)
                     .font(.caption)

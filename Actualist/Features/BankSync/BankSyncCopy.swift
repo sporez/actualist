@@ -47,6 +47,17 @@ enum BankSyncCopy {
         }
     }
 
+    /// Actual's server reports some lost Enable Banking consents (a revoked
+    /// session) as a plain failure, so the status stays `failed`, as Actual
+    /// stores it. A failed Enable Banking account adds where to reconnect.
+    static func failedHint(durableStatus: String?, provider: BankSyncProviderKind?) -> String? {
+        guard provider == .enableBanking,
+              durableStatus == ActualBankSyncDurableStatus.failed.rawValue else {
+            return nil
+        }
+        return "If this keeps happening, reconnect it in the Actual web app."
+    }
+
     static func statusColorKind(durableStatus: String?, isLinked: Bool) -> BankSyncViewModel.AccountLine.StatusColorKind {
         guard isLinked else {
             return .none
@@ -69,6 +80,9 @@ enum BankSyncCopy {
         case .enableBanking:
             if durableStatus == ActualBankSyncDurableStatus.reauthRequired.rawValue {
                 return "Your bank needs you to sign in again. Reconnect this account in the Actual web app, then sync here."
+            }
+            if let hint = failedHint(durableStatus: durableStatus, provider: provider) {
+                return "Bank Sync failed for this account. " + hint
             }
             return "This account syncs through Enable Banking. Link, reconnect or unlink it in the Actual web app."
         case nil:

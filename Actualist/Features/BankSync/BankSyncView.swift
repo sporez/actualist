@@ -277,6 +277,11 @@ private struct BankSyncAccountRow: View {
                 Text(line.lastSyncText)
                     .font(.caption)
                     .foregroundStyle(ActualistTheme.secondaryText)
+                if let hint = line.statusHintText {
+                    Text(hint)
+                        .font(.caption)
+                        .foregroundStyle(ActualistTheme.secondaryText)
+                }
             }
             Spacer()
             if let statusText = line.statusText {

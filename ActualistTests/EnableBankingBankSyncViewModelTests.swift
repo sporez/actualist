@@ -187,6 +187,29 @@ struct EnableBankingBankSyncViewModelTests {
         #expect(BankSyncCopy.statusText(durableStatus: "not-configured") == "Not set up on server")
     }
 
+    /// A revoked Enable Banking session reaches Actual as a plain failure, so the status stays
+    /// `failed`; only a failed Enable Banking account adds where to reconnect. SimpleFIN and
+    /// `reauth-required` wording is unchanged.
+    @Test func failedEnableBankingAccountSaysWhereToReconnect() {
+        let hint = "If this keeps happening, reconnect it in the Actual web app."
+        #expect(BankSyncCopy.failedHint(durableStatus: "failed", provider: .enableBanking) == hint)
+        #expect(BankSyncCopy.failedHint(durableStatus: "failed", provider: .simpleFIN) == nil)
+        #expect(BankSyncCopy.failedHint(durableStatus: "reauth-required", provider: .enableBanking) == nil)
+        #expect(BankSyncCopy.failedHint(durableStatus: "ok", provider: .enableBanking) == nil)
+        #expect(BankSyncCopy.failedHint(durableStatus: nil, provider: .enableBanking) == nil)
+        #expect(BankSyncCopy.failedHint(durableStatus: "failed", provider: nil) == nil)
+
+        #expect(BankSyncCopy.statusText(durableStatus: "failed", provider: .enableBanking) == "Failed")
+        #expect(BankSyncCopy.linkedFooter(provider: .enableBanking, durableStatus: "failed")
+            == "Bank Sync failed for this account. " + hint)
+        #expect(BankSyncCopy.linkedFooter(provider: .enableBanking, durableStatus: "ok")
+            == "This account syncs through Enable Banking. Link, reconnect or unlink it in the Actual web app.")
+        #expect(BankSyncCopy.linkedFooter(provider: .enableBanking, durableStatus: "reauth-required")
+            == "Your bank needs you to sign in again. Reconnect this account in the Actual web app, then sync here.")
+        #expect(BankSyncCopy.linkedFooter(provider: .simpleFIN, durableStatus: "failed")
+            == "Unlinking keeps this account’s transactions. Only the bank connection is removed.")
+    }
+
     /// Only SimpleFIN accounts are linked here; with Enable Banking alone the footer points to the web app.
     @Test func accountsFooterSaysWhereEnableBankingAccountsAreLinked() {
         let link = "Tap an account to link it to a bank account or unlink it."

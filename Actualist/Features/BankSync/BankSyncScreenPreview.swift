@@ -57,6 +57,9 @@ struct BankSyncScreenPreview {
                 statusText: index == 2
                     ? "Skipped · \(BankSyncCopy.statusText(durableStatus: links[2].status, provider: .enableBanking) ?? "Failed")"
                     : nil,
+                statusHintText: index == 2
+                    ? BankSyncCopy.failedHint(durableStatus: links[2].status, provider: .enableBanking)
+                    : nil,
                 openingBalanceText: nil
             )
         }

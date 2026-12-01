@@ -35,6 +35,8 @@ final class BankSyncViewModel {
         let remoteAccountID: String?
         let lastSyncText: String
         let statusText: String?
+        /// A line under the account, e.g. where to reconnect a failing link.
+        let statusHintText: String?
         let statusColorKind: StatusColorKind
         /// The account sheet's footer for a linked account.
         let linkedFooterText: String
@@ -69,6 +71,7 @@ final class BankSyncViewModel {
         let problemCount: Int
         let problemSummary: String?
         let statusText: String?
+        let statusHintText: String?
         let openingBalanceText: String?
     }
 
@@ -595,6 +598,7 @@ private extension BankSyncWorkflows.BankSyncAccountStatusRow {
                 lastRunFailure: lastRunFailure,
                 provider: provider
             ),
+            statusHintText: BankSyncCopy.failedHint(durableStatus: durableStatus, provider: provider),
             statusColorKind: BankSyncCopy.statusColorKind(
                 durableStatus: durableStatus,
                 isLinked: isLinked
@@ -630,6 +634,10 @@ private extension BankSyncReview.AccountPlan {
             statusText: durableStatus == .ok
                 ? (applied ? nil : "Not saved")
                 : "Skipped · \(BankSyncCopy.statusText(durableStatus: durableStatus.rawValue, provider: BankSyncProviderKind(syncSource: link.syncSource)) ?? "Failed")",
+            statusHintText: BankSyncCopy.failedHint(
+                durableStatus: durableStatus.rawValue,
+                provider: BankSyncProviderKind(syncSource: link.syncSource)
+            ),
             openingBalanceText: (applied ? openingBalance : nil).map {
                 currency.formatted($0.amountMinorUnits)
             }
