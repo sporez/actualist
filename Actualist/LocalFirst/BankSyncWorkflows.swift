@@ -662,7 +662,7 @@ final class BankSyncWorkflows {
     private func bankSyncContext(budgetID: String) throws -> SimpleFINServerContext {
         let endpoint = try bankSyncServerEndpoint(budgetID: budgetID)
         return SimpleFINServerContext(
-            transport: try store.simpleFINTransport(for: endpoint.url, role: endpoint.role),
+            transport: try store.transports.simpleFINTransport(for: endpoint.url, role: endpoint.role),
             fileID: endpoint.fileID,
             token: endpoint.token
         )

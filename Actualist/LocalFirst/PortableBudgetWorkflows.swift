@@ -501,7 +501,7 @@ final class PortableBudgetWorkflows {
         return ActualServerFileRegistrationClient(
             baseURL: serverURL,
             customHeaders: fields,
-            session: store.transportSession
+            session: store.transports.session
         )
     }
 

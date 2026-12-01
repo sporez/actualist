@@ -282,6 +282,7 @@ extension LocalFirstActualStoreTests {
         simpleFINTransportFactory: @escaping @Sendable (URL) -> any SimpleFINServerTransport = {
             ActualServerSimpleFINClient(baseURL: $0)
         },
+        enableBankingTransportFactory: (@Sendable (URL) -> any EnableBankingServerTransport)? = nil,
         pendingLocalMessageFlushRetryDelays: [Duration] = [.zero, .seconds(2), .seconds(8), .seconds(30)],
         additionalFixtureSQL: String = "",
         reimportFailureCheckpoint: BudgetReimportCheckpoint? = nil,
@@ -365,6 +366,7 @@ extension LocalFirstActualStoreTests {
             syncTransportFactory: syncTransportFactory,
             connectionTransportFactory: connectionTransportFactory,
             simpleFINTransportFactory: simpleFINTransportFactory,
+            enableBankingTransportFactory: enableBankingTransportFactory,
             pendingLocalMessageFlushRetryDelays: pendingLocalMessageFlushRetryDelays,
             backgroundExecution: backgroundExecution
         )

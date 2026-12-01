@@ -99,6 +99,7 @@ extension LocalFirstActualStoreTests {
     @discardableResult
     func makeBankSyncStore(
         transport: StubSimpleFINTransport,
+        enableBankingTransportFactory: (@Sendable (URL) -> any EnableBankingServerTransport)? = nil,
         additionalFixtureSQL: String = "",
         // Same fresh-fake default as makeOpenedWritableStoreBundle. Explicit
         // backends are forwarded unchanged.
@@ -107,6 +108,7 @@ extension LocalFirstActualStoreTests {
         let bundle = try await makeOpenedWritableStoreBundle(
             keychainBackend: keychainBackend,
             simpleFINTransportFactory: { _ in transport },
+            enableBankingTransportFactory: enableBankingTransportFactory,
             additionalFixtureSQL: additionalFixtureSQL + "\n" + Self.bankSyncColumnsSQL
         )
         bundle.store.openedServerURLString = "https://sync.example"

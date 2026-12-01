@@ -10,9 +10,6 @@ final class EnableBankingWorkflows {
     // The store creates this lazily and keeps it for its whole life, so the
     // store outlives every holder of it.
     private unowned let store: LocalFirstActualStore
-    /// The client for the current endpoint and custom headers, so repeated
-    /// runs reuse one URL session.
-    private var cachedClient: (key: String, client: ActualServerEnableBankingClient)?
 
     init(store: LocalFirstActualStore) {
         self.store = store
@@ -35,7 +32,7 @@ final class EnableBankingWorkflows {
         let database = try store.requireDatabase(for: budgetID)
         let generation = store.budgetSessionGeneration
         let endpoint = try store.bankSync.bankSyncServerEndpoint(budgetID: budgetID)
-        let support = try await transport(for: endpoint).status(token: endpoint.token)
+        let support = try await store.transports.enableBankingTransport(for: endpoint.url, role: endpoint.role).status(token: endpoint.token)
         try store.requireSyncSession(database: database, budgetID: budgetID, generation: generation)
         if let serverURL = store.openedServerURLString, let fileID = store.openedCloudFileID {
             store.bankSyncSessionCache.rememberEnableBankingSupport(support, for: serverURL, fileID: fileID)
@@ -88,7 +85,7 @@ final class EnableBankingWorkflows {
     ) async throws -> [String: SimpleFINAccountDownload] {
         guard !requests.isEmpty else { return [:] }
         let endpoint = try store.bankSync.bankSyncServerEndpoint(budgetID: budgetID)
-        let transport = try transport(for: endpoint)
+        let transport = try store.transports.enableBankingTransport(for: endpoint.url, role: endpoint.role)
         var downloads: [String: SimpleFINAccountDownload] = [:]
         var serverHasNoEnableBanking: SimpleFINAccountDownload?
         accounts: for request in requests {
@@ -175,23 +172,5 @@ final class EnableBankingWorkflows {
              .syncRejected, .syncCatchUpTooLarge:
             return nil
         }
-    }
-
-    private func transport(for endpoint: BankSyncWorkflows.BankSyncServerEndpoint) throws -> any EnableBankingServerTransport {
-        #if DEBUG
-        if let factory = store.testSeams?.enableBankingTransportFactory {
-            return factory(endpoint.url)
-        }
-        #endif
-        let key = "\(endpoint.role.rawValue):\(endpoint.url.absoluteString):\(store.customHeadersRevision)"
-        if let cachedClient, cachedClient.key == key { return cachedClient.client }
-        let fields = try store.keychain.readCustomHTTPHeaders().fields(for: endpoint.role, url: endpoint.url)
-        let client = ActualServerEnableBankingClient(
-            baseURL: endpoint.url,
-            customHeaders: fields,
-            session: store.transportSession
-        )
-        cachedClient = (key, client)
-        return client
     }
 }

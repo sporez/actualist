@@ -86,21 +86,21 @@ struct CustomHTTPHeaderTransportTests {
         #expect(HeaderTransportURLProtocol.requests[1].value(forHTTPHeaderField: "X-Primary") == nil)
         HeaderTransportURLProtocol.mode = .normal
         let url = URL(string: "https://primary.example")!
-        _ = try await store.syncTransport(for: url).sync(data: Data(), token: "token")
-        _ = try await store.simpleFINTransport(for: url).simpleFINStatus(fileID: "file-id", token: "token")
+        _ = try await store.transports.syncTransport(for: url).sync(data: Data(), token: "token")
+        _ = try await store.transports.simpleFINTransport(for: url).simpleFINStatus(fileID: "file-id", token: "token")
         var updated = try configuration()
         updated.primary = try EndpointCustomHTTPHeaders(url: url, headers: [.init(name: "X-Primary", value: "replacement-secret")])
         store.openedBudgetID = "preserved-budget"
         try store.saveCustomHTTPHeaders(updated)
         #expect(store.openedBudgetID == "preserved-budget")
-        _ = try await store.connectionTransport(for: url).loginMethods()
-        _ = try await store.syncTransport(for: url).sync(data: Data(), token: "token")
-        _ = try await store.simpleFINTransport(for: url).simpleFINStatus(fileID: "file-id", token: "token")
+        _ = try await store.transports.connectionTransport(for: url).loginMethods()
+        _ = try await store.transports.syncTransport(for: url).sync(data: Data(), token: "token")
+        _ = try await store.transports.simpleFINTransport(for: url).simpleFINStatus(fileID: "file-id", token: "token")
         #expect(HeaderTransportURLProtocol.requests.suffix(3).allSatisfy { $0.value(forHTTPHeaderField: "X-Primary") == "replacement-secret" })
-        _ = try await store.connectionTransport(for: URL(string: "https://changed.example")!).loginMethods()
+        _ = try await store.transports.connectionTransport(for: URL(string: "https://changed.example")!).loginMethods()
         #expect(HeaderTransportURLProtocol.requests.last?.value(forHTTPHeaderField: "X-Primary") == nil)
         let freshBackgroundStore = LocalFirstActualStore(keychain: keychain, transportSession: session)
-        _ = try await freshBackgroundStore.connectionTransport(for: url).loginMethods()
+        _ = try await freshBackgroundStore.transports.connectionTransport(for: url).loginMethods()
         #expect(HeaderTransportURLProtocol.requests.last?.value(forHTTPHeaderField: "X-Primary") == "replacement-secret")
     }
 

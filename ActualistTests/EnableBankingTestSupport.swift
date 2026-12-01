@@ -73,9 +73,11 @@ enum EnableBankingTestSupport {
         enableBanking: StubTransport,
         additionalFixtureSQL: String = ""
     ) async throws -> LocalFirstActualStoreTests.OpenedWritableStoreBundle {
-        let bundle = try await support.makeBankSyncStore(transport: simpleFIN, additionalFixtureSQL: additionalFixtureSQL)
-        bundle.store.seams.enableBankingTransportFactory = { _ in enableBanking }
-        return bundle
+        try await support.makeBankSyncStore(
+            transport: simpleFIN,
+            enableBankingTransportFactory: { _ in enableBanking },
+            additionalFixtureSQL: additionalFixtureSQL
+        )
     }
 
     /// Links an account the way the Actual web app's `linkEnableBankingAccount` leaves it.

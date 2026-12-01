@@ -7,10 +7,8 @@ import Observation
 final class LocalFirstActualStore {
     let keychain: KeychainStore
     let fileManager: BudgetFileManager
-    let syncTransportFactory: (@Sendable (URL) -> any ActualSyncTransport)?
-    let connectionTransportFactory: (@Sendable (URL) -> any ActualServerConnectionTransport)?
-    /// SimpleFIN bank-sync transport seam; a stub in tests.
-    let simpleFINTransportFactory: (@Sendable (URL) -> any SimpleFINServerTransport)?
+    /// The Actual server clients, cached per endpoint role and URL.
+    let transports: ServerTransportCache
     let openIDAuthenticationCoordinator = ActualOpenIDAuthenticationCoordinator()
     let syncDebugRecorder: @MainActor (LocalFirstSyncDebugEvent) -> Void
     let pendingLocalMessageFlushRetryDelays: [Duration]
@@ -121,15 +119,6 @@ final class LocalFirstActualStore {
     /// `closeOpenBudget()` invalidates it and installs a fresh one.
     @ObservationIgnored var syncLane = ServerSyncLane()
 
-    /// Cached transports per base URL so `ActualServerSyncClient.hasConnected`
-    /// (and the underlying URLSession connection pool) persists across syncs.
-    /// This is what makes an established server fail fast when it later becomes
-    /// unreachable: the one-time Local Network permission retry loop only runs
-    /// before the first successful connection, so failover to the fallback is
-    /// not delayed by ~10s on every sync. Cleared by `reset()`.
-    private var cachedSyncTransportsByURL: [String: any ActualSyncTransport] = [:]
-    private var cachedConnectionTransportsByURL: [String: any ActualServerConnectionTransport] = [:]
-    private var cachedSimpleFINTransportsByURL: [String: any SimpleFINServerTransport] = [:]
     /// Last-known SimpleFIN status and remote accounts for the Bank Sync screen.
     /// Mutations are ignored so the optimistic UI copies values onto the view
     /// model instead of observing this cache directly.
@@ -141,54 +130,13 @@ final class LocalFirstActualStore {
     /// Prepared Developer-sheet snapshot of the primary-unreachable cache.
     private(set) var endpointHealthDisplay = ServerEndpointHealthDisplay.empty
 
-    // Session injection exercises the production endpoint/header construction in tests.
-    let transportSession: URLSession?
     private(set) var customHeadersRevision = 0
 
     func saveCustomHTTPHeaders(_ configuration: CustomHTTPHeaderConfiguration) throws {
         try keychain.saveCustomHTTPHeaders(configuration)
-        invalidateNetworkTransports()
+        transports.invalidate()
         bankSyncSessionCache.clear()
         customHeadersRevision &+= 1
-    }
-
-    /// Cached transports already carry the headers they were built with, so
-    /// Keychain is read only on a cache miss. `saveCustomHTTPHeaders`, `reset()`
-    /// and `eraseLocalData()` drop the caches.
-    func invalidateNetworkTransports() {
-        cachedSyncTransportsByURL = [:]
-        cachedConnectionTransportsByURL = [:]
-        cachedSimpleFINTransportsByURL = [:]
-    }
-
-    func syncTransport(for url: URL, role: ActualServerEndpointRole = .primary) throws -> any ActualSyncTransport {
-        let key = role.rawValue + ":" + url.absoluteString
-        if let cached = cachedSyncTransportsByURL[key] { return cached }
-        let fields = try keychain.readCustomHTTPHeaders().fields(for: role, url: url)
-        let transport = syncTransportFactory?(url)
-            ?? ActualServerSyncClient(baseURL: url, customHeaders: fields, session: transportSession)
-        cachedSyncTransportsByURL[key] = transport
-        return transport
-    }
-
-    func connectionTransport(for url: URL, role: ActualServerEndpointRole = .primary) throws -> any ActualServerConnectionTransport {
-        let key = role.rawValue + ":" + url.absoluteString
-        if let cached = cachedConnectionTransportsByURL[key] { return cached }
-        let fields = try keychain.readCustomHTTPHeaders().fields(for: role, url: url)
-        let transport = connectionTransportFactory?(url)
-            ?? ActualServerSyncClient(baseURL: url, customHeaders: fields, session: transportSession)
-        cachedConnectionTransportsByURL[key] = transport
-        return transport
-    }
-
-    func simpleFINTransport(for url: URL, role: ActualServerEndpointRole = .primary) throws -> any SimpleFINServerTransport {
-        let key = role.rawValue + ":" + url.absoluteString
-        if let cached = cachedSimpleFINTransportsByURL[key] { return cached }
-        let fields = try keychain.readCustomHTTPHeaders().fields(for: role, url: url)
-        let transport = simpleFINTransportFactory?(url)
-            ?? ActualServerSimpleFINClient(baseURL: url, customHeaders: fields, session: transportSession)
-        cachedSimpleFINTransportsByURL[key] = transport
-        return transport
     }
 
     init(
@@ -197,6 +145,8 @@ final class LocalFirstActualStore {
         syncTransportFactory: (@Sendable (URL) -> any ActualSyncTransport)? = nil,
         connectionTransportFactory: (@Sendable (URL) -> any ActualServerConnectionTransport)? = nil,
         simpleFINTransportFactory: (@Sendable (URL) -> any SimpleFINServerTransport)? = nil,
+        enableBankingTransportFactory: (@Sendable (URL) -> any EnableBankingServerTransport)? = nil,
+        // Session injection exercises the production endpoint/header construction in tests.
         transportSession: URLSession? = nil,
         syncDebugRecorder: @escaping @MainActor (LocalFirstSyncDebugEvent) -> Void = { _ in },
         pendingLocalMessageFlushRetryDelays: [Duration] = [.zero, .seconds(2), .seconds(8), .seconds(30)],
@@ -204,11 +154,17 @@ final class LocalFirstActualStore {
         backgroundExecution: (any BackgroundExecutionAssertion)? = nil
     ) {
         self.keychain = keychain
-        self.transportSession = transportSession
         self.fileManager = fileManager
-        self.syncTransportFactory = syncTransportFactory
-        self.connectionTransportFactory = connectionTransportFactory
-        self.simpleFINTransportFactory = simpleFINTransportFactory
+        transports = ServerTransportCache(
+            keychain: keychain,
+            session: transportSession,
+            factories: .init(
+                sync: syncTransportFactory,
+                connection: connectionTransportFactory,
+                simpleFIN: simpleFINTransportFactory,
+                enableBanking: enableBankingTransportFactory
+            )
+        )
         self.syncDebugRecorder = syncDebugRecorder
         self.pendingLocalMessageFlushRetryDelays = pendingLocalMessageFlushRetryDelays
         self.backgroundExecution = backgroundExecution ?? UIKitBackgroundExecutionAssertion()
@@ -238,7 +194,7 @@ final class LocalFirstActualStore {
         closeOpenBudget()
         cachedBudgets = []
         remoteFilesByFileID = [:]
-        invalidateNetworkTransports()
+        transports.invalidate()
         bankSyncSessionCache.clear()
     }
 
@@ -317,7 +273,12 @@ final class LocalFirstActualStore {
         portableExportFiles.removeAll()
         endpointHealth.clear()
         refreshEndpointHealthDisplay()
-        defer { customHeadersRevision &+= 1 }
+        // A client built while a commit drained, after reset(), still carries
+        // the custom headers removed below.
+        defer {
+            transports.invalidate()
+            customHeadersRevision &+= 1
+        }
         try LocalDataEraseError.runAll([
             (.budgetFiles, fileManager.deleteAllImportedBudgets),
             (.syncToken, keychain.removeActualSyncToken),
@@ -599,7 +560,7 @@ extension LocalFirstActualStore {
     ) async throws -> T {
         try await withFailover(
             serverURLString: serverURLString,
-            resolveTransport: syncTransport(for:role:),
+            resolveTransport: transports.syncTransport(for:role:),
             onEndpoint: onEndpoint,
             operation: operation
         )
@@ -613,7 +574,7 @@ extension LocalFirstActualStore {
     ) async throws -> T {
         try await withFailover(
             serverURLString: serverURLString,
-            resolveTransport: connectionTransport(for:role:),
+            resolveTransport: transports.connectionTransport(for:role:),
             onEndpoint: { _ in },
             operation: operation
         )
