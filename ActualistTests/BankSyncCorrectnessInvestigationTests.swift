@@ -18,21 +18,21 @@ struct BankSyncCorrectnessInvestigationTests {
     private actor Provider: SimpleFINServerTransport {
         let response: SimpleFINTransactionsResponse
         let pause: Bool
-        let configured: SimpleFINServerSupport
+        let configured: BankSyncServerSupport
         let operationalFailure: Bool
         var waiting: CheckedContinuation<Void, Never>?
         var observer: CheckedContinuation<Void, Never>?
         var entered = false
 
         init(response: SimpleFINTransactionsResponse, pause: Bool = false,
-             configured: SimpleFINServerSupport = .configured, operationalFailure: Bool = false) {
+             configured: BankSyncServerSupport = .configured, operationalFailure: Bool = false) {
             self.response = response
             self.pause = pause
             self.configured = configured
             self.operationalFailure = operationalFailure
         }
 
-        func simpleFINStatus(fileID: String, token: String) async throws -> SimpleFINServerSupport { configured }
+        func simpleFINStatus(fileID: String, token: String) async throws -> BankSyncServerSupport { configured }
         func simpleFINAccounts(fileID: String, token: String) async throws -> [SimpleFINRemoteAccount]? { [] }
         func simpleFINTransactions(fileID: String,token: String, accountIDs: [String],
                                    startDates: [String]) async throws -> SimpleFINTransactionsResponse? {
@@ -55,7 +55,7 @@ struct BankSyncCorrectnessInvestigationTests {
     }
 
     private func response(error: String? = nil, rows: Bool = false) -> SimpleFINTransactionsResponse {
-        let transaction = SimpleFINRemoteTransaction(id: "synthetic-download",
+        let transaction = BankSyncRemoteTransaction(id: "synthetic-download",
             dateUnixSeconds: 1_783_080_000, amount: "-1.00", currency: "USD",
             payeeName: "Coffee Shop", notes: nil, booked: true, accountID: "old-link")
         return SimpleFINTransactionsResponse(downloads: ["old-link": .init(

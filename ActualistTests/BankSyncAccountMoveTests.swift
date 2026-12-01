@@ -34,7 +34,7 @@ struct BankSyncAccountMoveTests {
             remoteAccounts: [remote],
             response: SimpleFINTransactionsResponse(
                 downloads: [
-                    remote.accountID: SimpleFINAccountDownload(
+                    remote.accountID: BankSyncAccountDownload(
                         transactions: [
                             support.remoteTransaction(
                                 id: "move-1",

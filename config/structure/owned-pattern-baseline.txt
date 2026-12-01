@@ -101,8 +101,6 @@ raw-typed-cell Actualist/LocalFirst/Database/BudgetDatabase+Sync.swift 3
 raw-typed-cell Actualist/LocalFirst/Database/PayeeManagementSQL.swift 2
 raw-typed-cell Actualist/LocalFirst/Database/RuleBalanceOfSQL.swift 1
 raw-typed-cell Actualist/LocalFirst/Database/SavedFilterSQL.swift 1
-simplefin-in-enable-banking Actualist/LocalFirst/EnableBankingWorkflows.swift 11
-simplefin-in-enable-banking Actualist/LocalFirst/Network/ActualServerEnableBankingClient.swift 11
 staleness-counter Actualist/Features/Accounts/AccountLifecycleCoordinator.swift 2
 staleness-counter Actualist/Features/Accounts/AccountReconciliationCoordinator.swift 2
 staleness-counter Actualist/Features/Accounts/AccountsViewModel.swift 3

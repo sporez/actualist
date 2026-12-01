@@ -18,22 +18,22 @@ enum EnableBankingTestSupport {
             let aspspName: String?
         }
 
-        private var answers: [String: Result<SimpleFINAccountDownload?, ActualAPIError>]
-        private var support: Result<SimpleFINServerSupport, ActualAPIError>
+        private var answers: [String: Result<BankSyncAccountDownload?, ActualAPIError>]
+        private var support: Result<BankSyncServerSupport, ActualAPIError>
         private(set) var requests: [Request] = []
         private(set) var statusRequests = 0
         private var gate: TestLatch?
         nonisolated let entered = TestLatch()
 
         init(
-            _ answers: [String: Result<SimpleFINAccountDownload?, ActualAPIError>] = [:],
-            support: Result<SimpleFINServerSupport, ActualAPIError> = .success(.configured)
+            _ answers: [String: Result<BankSyncAccountDownload?, ActualAPIError>] = [:],
+            support: Result<BankSyncServerSupport, ActualAPIError> = .success(.configured)
         ) {
             self.answers = answers
             self.support = support
         }
 
-        func setAnswer(_ answer: Result<SimpleFINAccountDownload?, ActualAPIError>, for accountID: String) {
+        func setAnswer(_ answer: Result<BankSyncAccountDownload?, ActualAPIError>, for accountID: String) {
             answers[accountID] = answer
         }
 
@@ -41,7 +41,7 @@ enum EnableBankingTestSupport {
             self.gate = gate
         }
 
-        func status(token: String) async throws -> SimpleFINServerSupport {
+        func status(token: String) async throws -> BankSyncServerSupport {
             statusRequests += 1
             return try support.get()
         }
@@ -51,7 +51,7 @@ enum EnableBankingTestSupport {
             accountID: String,
             startDate: String,
             aspspName: String?
-        ) async throws -> SimpleFINAccountDownload? {
+        ) async throws -> BankSyncAccountDownload? {
             requests.append(Request(accountID: accountID, startDate: startDate, aspspName: aspspName))
             if let gate {
                 entered.trip()
@@ -62,7 +62,7 @@ enum EnableBankingTestSupport {
     }
 
     /// The server's response to one fixture scenario, decoded by the production client.
-    static func download(_ scenarioID: String) throws -> SimpleFINAccountDownload {
+    static func download(_ scenarioID: String) throws -> BankSyncAccountDownload {
         let scenario = try EnableBankingServerFixture.load().scenario(scenarioID)
         return try ActualServerEnableBankingClient.decodeTransactionsResponse(from: Data(scenario.bodyText.utf8))
     }

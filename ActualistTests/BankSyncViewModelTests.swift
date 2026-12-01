@@ -37,14 +37,14 @@ extension LocalFirstActualStoreTests {
     }
 
     private func stubbedTransport(
-        transactions: [SimpleFINRemoteTransaction],
+        transactions: [BankSyncRemoteTransaction],
         remoteAccounts: [SimpleFINRemoteAccount] = []
     ) -> StubSimpleFINTransport {
         StubSimpleFINTransport(
             remoteAccounts: remoteAccounts,
             response: SimpleFINTransactionsResponse(
                 downloads: [
-                    "sfin-1": SimpleFINAccountDownload(
+                    "sfin-1": BankSyncAccountDownload(
                         transactions: transactions,
                         startingBalance: nil,
                         errorType: nil,
@@ -115,7 +115,7 @@ extension LocalFirstActualStoreTests {
     @MainActor
     @Test func syncAllAppliesAndFinishesWithoutConfirmation() async throws {
         let transport = stubbedTransport(transactions: [
-            SimpleFINRemoteTransaction(
+            BankSyncRemoteTransaction(
                 id: "d1",
                 dateUnixSeconds: 1_782_974_400,
                 amount: "-10.00",
@@ -150,7 +150,7 @@ extension LocalFirstActualStoreTests {
     @MainActor
     @Test func matchedReviewDisclosesEveryPlannedFieldWrite() async throws {
         let transport = stubbedTransport(transactions: [
-            SimpleFINRemoteTransaction(
+            BankSyncRemoteTransaction(
                 id: "bank-match",
                 dateUnixSeconds: 1_782_993_600,
                 amount: "-10.00",
@@ -202,7 +202,7 @@ extension LocalFirstActualStoreTests {
     @MainActor
     @Test func repeatingSyncAllIsIdempotent() async throws {
         let transport = stubbedTransport(transactions: [
-            SimpleFINRemoteTransaction(
+            BankSyncRemoteTransaction(
                 id: "d1",
                 dateUnixSeconds: 1_782_974_400,
                 amount: "-10.00",
@@ -228,7 +228,7 @@ extension LocalFirstActualStoreTests {
     @MainActor
     @Test func normalizationProblemsBlockOneTapApplyAndRemainVisible() async throws {
         let transport = stubbedTransport(transactions: [
-            SimpleFINRemoteTransaction(
+            BankSyncRemoteTransaction(
                 id: "bad-amount",
                 dateUnixSeconds: 1_782_974_400,
                 amount: nil,

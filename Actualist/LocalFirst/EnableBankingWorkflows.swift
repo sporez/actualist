@@ -19,7 +19,7 @@ final class EnableBankingWorkflows {
 
     /// The last answer for the open server and budget, for the screen's
     /// optimistic first draw. Downloads never rely on it.
-    func cachedSupport() -> SimpleFINServerSupport? {
+    func cachedSupport() -> BankSyncServerSupport? {
         guard let serverURL = store.openedServerURLString, let fileID = store.openedCloudFileID else {
             return nil
         }
@@ -28,7 +28,7 @@ final class EnableBankingWorkflows {
 
     /// Asks the server whether it has Enable Banking credentials and
     /// remembers the answer for the open session.
-    func support(budgetID: String) async throws -> SimpleFINServerSupport {
+    func support(budgetID: String) async throws -> BankSyncServerSupport {
         let database = try store.requireDatabase(for: budgetID)
         let generation = store.budgetSessionGeneration
         let endpoint = try store.bankSync.bankSyncServerEndpoint(budgetID: budgetID)
@@ -82,12 +82,12 @@ final class EnableBankingWorkflows {
         sessionGeneration: Int,
         generations: [String: UUID],
         deadline: ContinuousClock.Instant? = nil
-    ) async throws -> [String: SimpleFINAccountDownload] {
+    ) async throws -> [String: BankSyncAccountDownload] {
         guard !requests.isEmpty else { return [:] }
         let endpoint = try store.bankSync.bankSyncServerEndpoint(budgetID: budgetID)
         let transport = try store.transports.enableBankingTransport(for: endpoint.url, role: endpoint.role)
-        var downloads: [String: SimpleFINAccountDownload] = [:]
-        var serverHasNoEnableBanking: SimpleFINAccountDownload?
+        var downloads: [String: BankSyncAccountDownload] = [:]
+        var serverHasNoEnableBanking: BankSyncAccountDownload?
         accounts: for request in requests {
             try requireCurrent(request, database: database, budgetID: budgetID,
                 sessionGeneration: sessionGeneration, generations: generations)
@@ -95,7 +95,7 @@ final class EnableBankingWorkflows {
                 downloads[request.accountID] = serverHasNoEnableBanking
                 continue
             }
-            let download: SimpleFINAccountDownload
+            let download: BankSyncAccountDownload
             do {
                 let answer = try await Self.request(
                     request, token: endpoint.token, transport: transport, deadline: deadline
@@ -124,8 +124,8 @@ final class EnableBankingWorkflows {
         token: String,
         transport: any EnableBankingServerTransport,
         deadline: ContinuousClock.Instant?
-    ) async throws -> SimpleFINAccountDownload? {
-        let send: @MainActor @Sendable () async throws -> SimpleFINAccountDownload? = {
+    ) async throws -> BankSyncAccountDownload? {
+        let send: @MainActor @Sendable () async throws -> BankSyncAccountDownload? = {
             try await transport.transactions(
                 token: token,
                 accountID: request.remoteAccountID,
@@ -153,8 +153,8 @@ final class EnableBankingWorkflows {
         }
     }
 
-    private static func failedDownload(code: String) -> SimpleFINAccountDownload {
-        SimpleFINAccountDownload(transactions: [], startingBalance: nil, errorType: nil, errorCode: code)
+    private static func failedDownload(code: String) -> BankSyncAccountDownload {
+        BankSyncAccountDownload(transactions: [], startingBalance: nil, errorType: nil, errorCode: code)
     }
 
     /// The download error for a request that failed for this account only,

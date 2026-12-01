@@ -92,16 +92,16 @@ enum BankSyncCopy {
 
     /// Why the link sheet lists no SimpleFIN accounts. Enable Banking links
     /// are made in the Actual web app.
-    static func linkUnavailableText(enableBanking: SimpleFINServerSupport?) -> String {
+    static func linkUnavailableText(enableBanking: BankSyncServerSupport?) -> String {
         let simpleFIN = "Bank accounts cannot be linked because your server is not set up for SimpleFIN."
         guard enableBanking == .configured else { return simpleFIN }
         return simpleFIN + " To link this account to Enable Banking, use the Actual web app."
     }
 
     static func providerText(
-        support: SimpleFINServerSupport?,
+        support: BankSyncServerSupport?,
         hasDeviceKey: Bool,
-        enableBanking: SimpleFINServerSupport? = nil,
+        enableBanking: BankSyncServerSupport? = nil,
         isDemoMode: Bool
     ) -> String {
         if isDemoMode {
@@ -122,9 +122,9 @@ enum BankSyncCopy {
     }
 
     static func connectionFooter(
-        support: SimpleFINServerSupport?,
+        support: BankSyncServerSupport?,
         hasDeviceKey: Bool,
-        enableBanking: SimpleFINServerSupport? = nil,
+        enableBanking: BankSyncServerSupport? = nil,
         showsSimpleFINToken: Bool = true,
         isDemoMode: Bool
     ) -> String? {
@@ -153,9 +153,9 @@ enum BankSyncCopy {
     /// The Accounts footer. A tap links SimpleFIN accounts only, so a server
     /// that serves Enable Banking alone points to the Actual web app instead.
     static func accountsFooter(
-        support: SimpleFINServerSupport?,
+        support: BankSyncServerSupport?,
         hasDeviceKey: Bool,
-        enableBanking: SimpleFINServerSupport?
+        enableBanking: BankSyncServerSupport?
     ) -> String {
         let canLinkSimpleFIN = support == .configured || hasDeviceKey
         if !canLinkSimpleFIN, enableBanking == .configured {
@@ -238,8 +238,8 @@ enum BankSyncCopy {
     }
 
     static func backgroundSyncFooter(
-        support: SimpleFINServerSupport?,
-        enableBanking: SimpleFINServerSupport? = nil,
+        support: BankSyncServerSupport?,
+        enableBanking: BankSyncServerSupport? = nil,
         phase: BankSyncViewModel.Phase,
         isDemoMode: Bool
     ) -> String {

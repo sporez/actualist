@@ -46,7 +46,7 @@ final class BankSyncWorkflows {
 
     // MARK: - Server capability
 
-    func cachedBankSyncSupport() -> SimpleFINServerSupport? {
+    func cachedBankSyncSupport() -> BankSyncServerSupport? {
         guard let serverURL = store.openedServerURLString, let fileID = store.openedCloudFileID else {
             return nil
         }
@@ -60,7 +60,7 @@ final class BankSyncWorkflows {
         return store.bankSyncSessionCache.simpleFINRemoteAccounts(for: serverURL, fileID: fileID)
     }
 
-    func bankSyncSupport(budgetID: String) async throws -> SimpleFINServerSupport {
+    func bankSyncSupport(budgetID: String) async throws -> BankSyncServerSupport {
         let database = try store.requireDatabase(for: budgetID)
         let generation = store.budgetSessionGeneration
         let context = try bankSyncContext(budgetID: budgetID)
@@ -156,7 +156,7 @@ final class BankSyncWorkflows {
     /// Uses a just-probed or cached status so `/simplefin/accounts` does not
     /// repeat the capability probe from the same open.
     private func resolvedBankSyncProvider(
-        support: SimpleFINServerSupport,
+        support: BankSyncServerSupport,
         context: SimpleFINServerContext,
         deviceFallback: Bool
     ) throws -> BankSyncProvider {
@@ -668,7 +668,7 @@ final class BankSyncWorkflows {
         )
     }
 
-    private func rememberBankSyncSupport(_ support: SimpleFINServerSupport) {
+    private func rememberBankSyncSupport(_ support: BankSyncServerSupport) {
         guard let serverURL = store.openedServerURLString, let fileID = store.openedCloudFileID else {
             return
         }

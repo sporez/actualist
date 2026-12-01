@@ -8,10 +8,10 @@ struct BankSyncFieldMappingTests {
         payeeName: String = "Coffee Shop",
         notes: String? = "provider #memo",
         dayID: String = "20240301",
-        raw: [String: SimpleFINRawValue] = [:]
-    ) -> SimpleFINRemoteTransaction {
+        raw: [String: BankSyncRawValue] = [:]
+    ) -> BankSyncRemoteTransaction {
         let seconds = Int64(BankSyncAmounts.date(fromDayID: dayID, timeZone: ActualDateOnly.utc)!.timeIntervalSince1970)
-        return SimpleFINRemoteTransaction(
+        return BankSyncRemoteTransaction(
             id: "t1",
             dateUnixSeconds: seconds,
             amount: amount,
@@ -20,7 +20,7 @@ struct BankSyncFieldMappingTests {
             notes: notes,
             booked: true,
             accountID: "acct",
-            rawFields: SimpleFINRawFields(raw)
+            rawFields: BankSyncRawFields(raw)
         )
     }
 

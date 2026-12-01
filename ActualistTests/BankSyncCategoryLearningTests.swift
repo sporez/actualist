@@ -44,7 +44,7 @@ struct BankSyncCategoryLearningTests {
             remoteAccounts: [remote],
             response: SimpleFINTransactionsResponse(
                 downloads: [
-                    remote.accountID: SimpleFINAccountDownload(
+                    remote.accountID: BankSyncAccountDownload(
                         transactions: [
                             support.remoteTransaction(
                                 id: "learn-1",

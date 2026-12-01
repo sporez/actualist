@@ -38,7 +38,7 @@ struct BankSyncNormalizationPreferenceTests {
     }
 
     private func linkedPreferenceStore(
-        transactions: [SimpleFINRemoteTransaction],
+        transactions: [BankSyncRemoteTransaction],
         startingBalance: Int? = 10_000,
         additionalFixtureSQL: String = ""
     ) async throws -> LocalFirstActualStoreTests.OpenedWritableStoreBundle {
@@ -47,7 +47,7 @@ struct BankSyncNormalizationPreferenceTests {
             remoteAccounts: [remote],
             response: SimpleFINTransactionsResponse(
                 downloads: [
-                    remote.accountID: SimpleFINAccountDownload(
+                    remote.accountID: BankSyncAccountDownload(
                         transactions: transactions,
                         startingBalance: startingBalance,
                         errorType: nil,
@@ -66,7 +66,7 @@ struct BankSyncNormalizationPreferenceTests {
         return bundle
     }
 
-    private func bookedAndPendingDownload() -> [SimpleFINRemoteTransaction] {
+    private func bookedAndPendingDownload() -> [BankSyncRemoteTransaction] {
         [
             support.remoteTransaction(
                 id: "booked-1",
@@ -223,7 +223,7 @@ struct BankSyncNormalizationPreferenceTests {
 
     @Test func customPaymentMappingChangesPayeeAndDate() async throws {
         let seconds = Int64(BankSyncAmounts.date(fromDayID: "20260302")!.timeIntervalSince1970)
-        let transaction = SimpleFINRemoteTransaction(
+        let transaction = BankSyncRemoteTransaction(
             id: "mapped-1",
             dateUnixSeconds: seconds,
             amount: "-10.00",
@@ -232,7 +232,7 @@ struct BankSyncNormalizationPreferenceTests {
             notes: "provider memo",
             booked: true,
             accountID: "sfin-1",
-            rawFields: SimpleFINRawFields([
+            rawFields: BankSyncRawFields([
                 "altPayee": .string("Mapped Payee"),
                 "altDate": .string("2024-01-15"),
                 "altNotes": .string("mapped #note")
@@ -260,7 +260,7 @@ struct BankSyncNormalizationPreferenceTests {
 
     @Test func customMappingNotesStillHonorImportNotesPreference() async throws {
         let seconds = Int64(BankSyncAmounts.date(fromDayID: "20260302")!.timeIntervalSince1970)
-        let transaction = SimpleFINRemoteTransaction(
+        let transaction = BankSyncRemoteTransaction(
             id: "mapped-notes",
             dateUnixSeconds: seconds,
             amount: "-10.00",
@@ -269,7 +269,7 @@ struct BankSyncNormalizationPreferenceTests {
             notes: "provider memo",
             booked: true,
             accountID: "sfin-1",
-            rawFields: SimpleFINRawFields(["altNotes": .string("mapped #note")])
+            rawFields: BankSyncRawFields(["altNotes": .string("mapped #note")])
         )
         let bundle = try await linkedPreferenceStore(
             transactions: [transaction],

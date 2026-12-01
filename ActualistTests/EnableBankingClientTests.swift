@@ -40,7 +40,7 @@ struct EnableBankingClientTests {
         )
     }
 
-    private func transactions(_ client: ActualServerEnableBankingClient, _ scenario: EnableBankingServerFixture.Scenario) async throws -> SimpleFINAccountDownload? {
+    private func transactions(_ client: ActualServerEnableBankingClient, _ scenario: EnableBankingServerFixture.Scenario) async throws -> BankSyncAccountDownload? {
         try await client.transactions(
             token: "synthetic-token",
             accountID: try OracleJSON.string(scenario.requestBody, "accountId"),

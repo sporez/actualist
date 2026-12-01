@@ -10,7 +10,7 @@ import Foundation
 protocol EnableBankingServerTransport: Sendable {
     /// `POST /enablebanking/status` → whether the server has Enable Banking
     /// credentials.
-    func status(token: String) async throws -> SimpleFINServerSupport
+    func status(token: String) async throws -> BankSyncServerSupport
 
     /// `POST /enablebanking/transactions` for one account. A provider failure
     /// arrives as HTTP 200 with `error_type` / `error_code` and becomes a
@@ -21,7 +21,7 @@ protocol EnableBankingServerTransport: Sendable {
         accountID: String,
         startDate: String,
         aspspName: String?
-    ) async throws -> SimpleFINAccountDownload?
+    ) async throws -> BankSyncAccountDownload?
 }
 
 actor ActualServerEnableBankingClient: EnableBankingServerTransport {
@@ -38,7 +38,7 @@ actor ActualServerEnableBankingClient: EnableBankingServerTransport {
         )
     }
 
-    func status(token: String) async throws -> SimpleFINServerSupport {
+    func status(token: String) async throws -> BankSyncServerSupport {
         guard let data = try await post(path: "/enablebanking/status", token: token, body: EmptyPayload()) else {
             return .unsupported
         }
@@ -54,7 +54,7 @@ actor ActualServerEnableBankingClient: EnableBankingServerTransport {
         accountID: String,
         startDate: String,
         aspspName: String?
-    ) async throws -> SimpleFINAccountDownload? {
+    ) async throws -> BankSyncAccountDownload? {
         guard let data = try await post(
             path: "/enablebanking/transactions",
             token: token,
@@ -88,13 +88,13 @@ actor ActualServerEnableBankingClient: EnableBankingServerTransport {
     /// `date` as `YYYY-MM-DD`, a signed decimal `transactionAmount`,
     /// `payeeName`, `notes` and `booked`, next to the bank's own snake_case
     /// fields, which stay available to custom mappings.
-    static func decodeTransactionsResponse(from data: Data) throws -> SimpleFINAccountDownload {
+    static func decodeTransactionsResponse(from data: Data) throws -> BankSyncAccountDownload {
         guard let envelope = try? JSONDecoder.actual.decode(TransactionsEnvelope.self, from: data),
               let payload = envelope.data else {
             throw ActualAPIError.decoding
         }
         if let errorCode = payload.errorCode {
-            return SimpleFINAccountDownload(
+            return BankSyncAccountDownload(
                 transactions: [],
                 startingBalance: nil,
                 errorType: payload.errorType,
@@ -106,9 +106,9 @@ actor ActualServerEnableBankingClient: EnableBankingServerTransport {
         guard let rows = payload.transactions?.all else {
             throw ActualAPIError.decoding
         }
-        return SimpleFINAccountDownload(
+        return BankSyncAccountDownload(
             transactions: rows.map { row in
-                SimpleFINRemoteTransaction(
+                BankSyncRemoteTransaction(
                     id: row.transactionID,
                     dateUnixSeconds: row.date.flatMap(FlexibleUnixSeconds.unixSeconds(fromDay:)),
                     amount: row.amount?.amount,
@@ -200,7 +200,7 @@ actor ActualServerEnableBankingClient: EnableBankingServerTransport {
         let payeeName: String?
         let notes: String?
         let booked: Bool?
-        let rawFields: SimpleFINRawFields
+        let rawFields: BankSyncRawFields
 
         struct Amount: Decodable {
             let amount: String?
@@ -224,7 +224,7 @@ actor ActualServerEnableBankingClient: EnableBankingServerTransport {
             payeeName = try? container.decodeIfPresent(String.self, forKey: .payeeName)
             notes = try? container.decodeIfPresent(String.self, forKey: .notes)
             booked = try? container.decodeIfPresent(Bool.self, forKey: .booked)
-            rawFields = (try? SimpleFINRawFields(from: decoder)) ?? SimpleFINRawFields()
+            rawFields = (try? BankSyncRawFields(from: decoder)) ?? BankSyncRawFields()
         }
     }
 

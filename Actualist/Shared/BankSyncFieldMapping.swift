@@ -1,16 +1,16 @@
 import Foundation
 
-/// Constrained raw provider values preserved through SimpleFIN transport so
+/// Constrained raw provider values preserved through the bank-sync download so
 /// per-account custom mappings can resolve arbitrary configured field names.
 /// Nested objects stay nested; `extra` is flattened one level by
-/// `SimpleFINRawFields` so SimpleFIN extra keys are mappable.
-enum SimpleFINRawValue: Equatable, Sendable {
+/// `BankSyncRawFields` so a provider's extra keys are mappable.
+enum BankSyncRawValue: Equatable, Sendable {
     case string(String)
     case int(Int64)
     case number(Double)
     case bool(Bool)
-    case object([String: SimpleFINRawValue])
-    case array([SimpleFINRawValue])
+    case object([String: BankSyncRawValue])
+    case array([BankSyncRawValue])
     case null
 
     /// Scalar lookup used by custom mapping. Objects and arrays are not
@@ -53,7 +53,7 @@ enum SimpleFINRawValue: Equatable, Sendable {
     }
 }
 
-extension SimpleFINRawValue: Decodable {
+extension BankSyncRawValue: Decodable {
     init(from decoder: Decoder) throws {
         let container = try decoder.singleValueContainer()
         if container.decodeNil() {
@@ -66,9 +66,9 @@ extension SimpleFINRawValue: Decodable {
             self = .number(value)
         } else if let value = try? container.decode(String.self) {
             self = .string(value)
-        } else if let value = try? container.decode([String: SimpleFINRawValue].self) {
+        } else if let value = try? container.decode([String: BankSyncRawValue].self) {
             self = .object(value)
-        } else if let value = try? container.decode([SimpleFINRawValue].self) {
+        } else if let value = try? container.decode([BankSyncRawValue].self) {
             self = .array(value)
         } else {
             self = .null
@@ -79,10 +79,10 @@ extension SimpleFINRawValue: Decodable {
 /// Top-level provider fields plus flattened `extra` keys. Canonical aliases
 /// (`date`, `payeeName`, `notes`) are seeded at mapping time, not here, so a
 /// custom mapping can still point at a different source for those fields.
-struct SimpleFINRawFields: Equatable, Sendable {
-    var values: [String: SimpleFINRawValue]
+struct BankSyncRawFields: Equatable, Sendable {
+    var values: [String: BankSyncRawValue]
 
-    init(_ values: [String: SimpleFINRawValue] = [:]) {
+    init(_ values: [String: BankSyncRawValue] = [:]) {
         var values = values
         if case .object(let extra) = values["extra"] {
             for (key, value) in extra where values[key] == nil {
@@ -92,19 +92,19 @@ struct SimpleFINRawFields: Equatable, Sendable {
         self.values = values
     }
 
-    subscript(_ key: String) -> SimpleFINRawValue? {
+    subscript(_ key: String) -> BankSyncRawValue? {
         values[key]
     }
 }
 
-extension SimpleFINRawFields: Decodable {
+extension BankSyncRawFields: Decodable {
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: DynamicCodingKey.self)
-        var values: [String: SimpleFINRawValue] = [:]
+        var values: [String: BankSyncRawValue] = [:]
         values.reserveCapacity(container.allKeys.count)
         for key in container.allKeys {
             values[key.stringValue] = try container.decodeIfPresent(
-                SimpleFINRawValue.self,
+                BankSyncRawValue.self,
                 forKey: key
             ) ?? .null
         }
@@ -179,7 +179,7 @@ enum BankSyncFieldMapping {
     /// Hash escaping applies only to imported provider notes that survive
     /// `sync-import-notes-*`.
     static func resolve(
-        transaction: SimpleFINRemoteTransaction,
+        transaction: BankSyncRemoteTransaction,
         amountMinorUnits: Int,
         mappings: Mappings,
         importNotes: Bool

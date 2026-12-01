@@ -8,13 +8,13 @@ import Foundation
 /// server output.
 enum BankSyncDownloadPreparation {
     struct Prepared {
-        let download: SimpleFINAccountDownload
+        let download: BankSyncAccountDownload
         var candidates: [BankSyncReconciliation.Candidate] = []
         var ruleDrafts: [TransactionDraft] = []
         var projectedCandidates: [BankSyncReconciliation.Candidate] = []
         var problems: [BankSyncReview.Problem] = []
 
-        init(download: SimpleFINAccountDownload) {
+        init(download: BankSyncAccountDownload) {
             self.download = download
         }
     }
@@ -32,7 +32,7 @@ enum BankSyncDownloadPreparation {
     }
 
     static func prepare(
-        _ download: SimpleFINAccountDownload,
+        _ download: BankSyncAccountDownload,
         provider: BankSyncProviderKind,
         accountID: String,
         currency: BudgetCurrency,

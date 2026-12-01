@@ -96,7 +96,7 @@ extension LocalFirstActualStoreTests {
         let transport = StubSimpleFINTransport(
             remoteAccounts: [remoteAccount()],
             response: SimpleFINTransactionsResponse(
-                downloads: ["sfin-1": SimpleFINAccountDownload(
+                downloads: ["sfin-1": BankSyncAccountDownload(
                     transactions: [], startingBalance: nil, errorType: "TIMED_OUT", errorCode: "TIMED_OUT"
                 )],
                 errorType: nil,
@@ -142,7 +142,7 @@ extension LocalFirstActualStoreTests {
         let transport = StubSimpleFINTransport(
             remoteAccounts: [remoteAccount()],
             response: SimpleFINTransactionsResponse(
-                downloads: ["sfin-1": SimpleFINAccountDownload(
+                downloads: ["sfin-1": BankSyncAccountDownload(
                     transactions: [], startingBalance: nil, errorType: "TIMED_OUT", errorCode: "TIMED_OUT"
                 )],
                 errorType: nil,

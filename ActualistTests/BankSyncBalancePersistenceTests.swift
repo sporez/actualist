@@ -10,12 +10,12 @@ extension LocalFirstActualStoreTests {
             remoteAccounts: [remoteAccount()],
             response: SimpleFINTransactionsResponse(
                 downloads: [
-                    "sfin-1": SimpleFINAccountDownload(
+                    "sfin-1": BankSyncAccountDownload(
                         transactions: [
                             remoteTransaction(id: "d1", amount: "-10.00", dayID: "20260701", payeeName: "Coffee Shop"),
                             remoteTransaction(id: "d2", amount: "5.00", dayID: "20260705", payeeName: "Refund Source")
                         ],
-                        currentBalance: SimpleFINBalanceAmount(amount: "100.00", currency: "USD"),
+                        currentBalance: BankSyncDecimalBalance(amount: "100.00", currency: "USD"),
                         startingBalance: 10_000,
                         errorType: nil,
                         errorCode: nil
@@ -86,14 +86,14 @@ extension LocalFirstActualStoreTests {
             remoteAccounts: [firstRemote, secondRemote],
             response: SimpleFINTransactionsResponse(
                 downloads: [
-                    "sfin-1": SimpleFINAccountDownload(
+                    "sfin-1": BankSyncAccountDownload(
                         transactions: [],
-                        currentBalance: SimpleFINBalanceAmount(amount: "11.11", currency: "USD"),
+                        currentBalance: BankSyncDecimalBalance(amount: "11.11", currency: "USD"),
                         startingBalance: nil, errorType: nil, errorCode: nil
                     ),
-                    "sfin-2": SimpleFINAccountDownload(
+                    "sfin-2": BankSyncAccountDownload(
                         transactions: [],
-                        currentBalance: SimpleFINBalanceAmount(amount: "-22.22", currency: "USD"),
+                        currentBalance: BankSyncDecimalBalance(amount: "-22.22", currency: "USD"),
                         startingBalance: nil, errorType: nil, errorCode: nil
                     )
                 ],
@@ -139,7 +139,7 @@ extension LocalFirstActualStoreTests {
         let transport = StubSimpleFINTransport(
             response: SimpleFINTransactionsResponse(
                 downloads: [
-                    "sfin-1": SimpleFINAccountDownload(
+                    "sfin-1": BankSyncAccountDownload(
                         transactions: [
                             remoteTransaction(
                                 id: "still-valid", amount: "-10.00",
@@ -170,9 +170,9 @@ extension LocalFirstActualStoreTests {
 
     @Test func successfulDownloadReplacesStaleBalanceInSQLiteAndOutbox() async throws {
         let bundle = try await makeBalancePersistenceBundle(
-            download: SimpleFINAccountDownload(
+            download: BankSyncAccountDownload(
                 transactions: [],
-                currentBalance: SimpleFINBalanceAmount(amount: "-7495.11", currency: "USD"),
+                currentBalance: BankSyncDecimalBalance(amount: "-7495.11", currency: "USD"),
                 startingBalance: nil,
                 errorType: nil,
                 errorCode: nil
@@ -229,9 +229,9 @@ extension LocalFirstActualStoreTests {
 
     @Test func successfulDownloadWithoutUsableBalanceClearsStaleEvidence() async throws {
         let bundle = try await makeBalancePersistenceBundle(
-            download: SimpleFINAccountDownload(
+            download: BankSyncAccountDownload(
                 transactions: [],
-                currentBalance: SimpleFINBalanceAmount(amount: "unreadable", currency: "USD"),
+                currentBalance: BankSyncDecimalBalance(amount: "unreadable", currency: "USD"),
                 startingBalance: nil,
                 errorType: nil,
                 errorCode: nil
@@ -259,9 +259,9 @@ extension LocalFirstActualStoreTests {
 
     @Test func failedDownloadPreservesStaleBalance() async throws {
         let bundle = try await makeBalancePersistenceBundle(
-            download: SimpleFINAccountDownload(
+            download: BankSyncAccountDownload(
                 transactions: [],
-                currentBalance: SimpleFINBalanceAmount(amount: "999.99", currency: "USD"),
+                currentBalance: BankSyncDecimalBalance(amount: "999.99", currency: "USD"),
                 startingBalance: nil,
                 errorType: "provider_error",
                 errorCode: "TIMED_OUT"
@@ -286,7 +286,7 @@ extension LocalFirstActualStoreTests {
     }
 
     private func makeBalancePersistenceBundle(
-        download: SimpleFINAccountDownload
+        download: BankSyncAccountDownload
     ) async throws -> OpenedWritableStoreBundle {
         let transport = StubSimpleFINTransport(response: SimpleFINTransactionsResponse(
             downloads: ["sfin-1": download],

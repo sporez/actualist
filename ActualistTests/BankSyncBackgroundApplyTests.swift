@@ -6,11 +6,11 @@ import Testing
 /// accounts through the server connection only and reports inserted IDs.
 extension LocalFirstActualStoreTests {
     private func backgroundTransport(
-        support: SimpleFINServerSupport = .configured,
+        support: BankSyncServerSupport = .configured,
         transactionCount: Int = 1
     ) -> StubSimpleFINTransport {
         let transactions = (0..<transactionCount).map { index in
-            SimpleFINRemoteTransaction(
+            BankSyncRemoteTransaction(
                 id: "bg-\(index)",
                 dateUnixSeconds: 1_783_000_000,
                 amount: "-10.00",
@@ -37,7 +37,7 @@ extension LocalFirstActualStoreTests {
             ],
             response: SimpleFINTransactionsResponse(
                 downloads: [
-                    "sfin-1": SimpleFINAccountDownload(
+                    "sfin-1": BankSyncAccountDownload(
                         transactions: transactions,
                         startingBalance: nil,
                         errorType: nil,
@@ -134,8 +134,8 @@ extension LocalFirstActualStoreTests {
             remoteAccounts: [firstRemote, secondRemote],
             response: SimpleFINTransactionsResponse(
                 downloads: [
-                    "sfin-1": SimpleFINAccountDownload(
-                        transactions: [SimpleFINRemoteTransaction(
+                    "sfin-1": BankSyncAccountDownload(
+                        transactions: [BankSyncRemoteTransaction(
                             id: "would-apply",
                             dateUnixSeconds: 1_783_000_000,
                             amount: "-10.00",
@@ -149,8 +149,8 @@ extension LocalFirstActualStoreTests {
                         errorType: nil,
                         errorCode: nil
                     ),
-                    "sfin-2": SimpleFINAccountDownload(
-                        transactions: [SimpleFINRemoteTransaction(
+                    "sfin-2": BankSyncAccountDownload(
+                        transactions: [BankSyncRemoteTransaction(
                             id: "bad",
                             dateUnixSeconds: 1_783_000_000,
                             amount: nil,

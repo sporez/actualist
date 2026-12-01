@@ -25,8 +25,8 @@ extension LocalFirstActualStoreTests {
         payeeName: String = "Coffee Shop",
         booked: Bool? = true,
         currency: String? = "USD"
-    ) -> SimpleFINRemoteTransaction {
-        SimpleFINRemoteTransaction(
+    ) -> BankSyncRemoteTransaction {
+        BankSyncRemoteTransaction(
             id: id,
             dateUnixSeconds: Int64(BankSyncAmounts.date(fromDayID: dayID, timeZone: ActualDateOnly.utc)!.timeIntervalSince1970),
             amount: "-10.00",
@@ -39,7 +39,7 @@ extension LocalFirstActualStoreTests {
     }
 
     private func makeLinkedCorrectnessStore(
-        transaction: SimpleFINRemoteTransaction,
+        transaction: BankSyncRemoteTransaction,
         additionalFixtureSQL: String = ""
     ) async throws -> (OpenedWritableStoreBundle, StubSimpleFINTransport) {
         let remote = correctnessRemoteAccount(currency: transaction.currency ?? "USD")
@@ -47,7 +47,7 @@ extension LocalFirstActualStoreTests {
             remoteAccounts: [remote],
             response: SimpleFINTransactionsResponse(
                 downloads: [
-                    remote.accountID: SimpleFINAccountDownload(
+                    remote.accountID: BankSyncAccountDownload(
                         transactions: [transaction],
                         startingBalance: nil,
                         errorType: nil,

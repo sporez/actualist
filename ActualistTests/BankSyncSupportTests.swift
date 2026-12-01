@@ -68,7 +68,7 @@ struct BankSyncSupportTests {
     }
 
     @Test func balanceDispositionUsesOnlyLegacyTwoDecimalFallback() {
-        let legacy = SimpleFINAccountDownload(
+        let legacy = BankSyncAccountDownload(
             transactions: [],
             startingBalance: 12_345,
             errorType: nil,
@@ -90,9 +90,9 @@ struct BankSyncSupportTests {
     @Test func balanceDispositionClearsBadSuccessAndPreservesFailure() {
         let invalid = download(balance: "not-money", currency: "USD")
         let mismatch = download(balance: "12.34", currency: "EUR")
-        let failed = SimpleFINAccountDownload(
+        let failed = BankSyncAccountDownload(
             transactions: [],
-            currentBalance: SimpleFINBalanceAmount(amount: "12.34", currency: "USD"),
+            currentBalance: BankSyncDecimalBalance(amount: "12.34", currency: "USD"),
             startingBalance: nil,
             errorType: "provider_error",
             errorCode: "TIMED_OUT"
@@ -283,10 +283,10 @@ struct BankSyncSupportTests {
         return try queue.read { db in try Int.fetchOne(db, sql: "SELECT COUNT(*) FROM banks") ?? 0 }
     }
 
-    private func download(balance: String, currency: String) -> SimpleFINAccountDownload {
-        SimpleFINAccountDownload(
+    private func download(balance: String, currency: String) -> BankSyncAccountDownload {
+        BankSyncAccountDownload(
             transactions: [],
-            currentBalance: SimpleFINBalanceAmount(amount: balance, currency: currency),
+            currentBalance: BankSyncDecimalBalance(amount: balance, currency: currency),
             startingBalance: nil,
             errorType: nil,
             errorCode: nil

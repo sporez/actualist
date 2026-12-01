@@ -15,7 +15,7 @@ import Foundation
 protocol SimpleFINServerTransport: Sendable {
     /// `POST /simplefin/status` → whether the server has a SimpleFIN setup
     /// token. `nil` when the routes are unsupported.
-    func simpleFINStatus(fileID: String, token: String) async throws -> SimpleFINServerSupport
+    func simpleFINStatus(fileID: String, token: String) async throws -> BankSyncServerSupport
 
     /// `POST /simplefin/accounts` → the SimpleFIN-side accounts the server
     /// can see. `nil` when the routes are unsupported.
@@ -31,16 +31,6 @@ protocol SimpleFINServerTransport: Sendable {
         accountIDs: [String],
         startDates: [String]
     ) async throws -> SimpleFINTransactionsResponse?
-}
-
-/// Whether the connected Actual server can drive SimpleFIN bank sync.
-enum SimpleFINServerSupport: Equatable, Sendable {
-    /// The server answered and has a SimpleFIN setup token.
-    case configured
-    /// The server answered and has no SimpleFIN setup token.
-    case notConfigured
-    /// 404 / 405 / 501: this server does not host the SimpleFIN routes.
-    case unsupported
 }
 
 /// An account on the SimpleFIN side, as returned by `/simplefin/accounts`.
@@ -61,105 +51,11 @@ struct SimpleFINRemoteAccount: Equatable, Sendable {
     let orgID: String?
 }
 
-/// One normalized transaction row inside an account download. The server
-/// forwards SimpleFIN bridge values: `posted`/`transacted_at` are UNIX
-/// seconds and `amount` is a decimal string in the account's currency.
-struct SimpleFINRemoteTransaction: Equatable, Sendable {
-    let id: String?
-    /// UNIX seconds, UTC-interpreted by the caller.
-    let dateUnixSeconds: Int64?
-    /// Raw decimal string; converted with `BankSyncAmounts`, never `* 100`.
-    let amount: String?
-    /// Currency attached to the normalized transaction, when supplied.
-    /// Explicit mismatches fail closed before amount conversion.
-    let currency: String?
-    let payeeName: String?
-    let notes: String?
-    /// Booked (posted) vs pending. `nil` when the bridge did not say.
-    let booked: Bool?
-    /// SimpleFIN-side account id, when present on the row.
-    let accountID: String?
-    /// All top-level provider fields (plus flattened `extra`) so custom
-    /// mappings can resolve keys that never became canonical columns.
-    let rawFields: SimpleFINRawFields
-
-    init(
-        id: String?,
-        dateUnixSeconds: Int64?,
-        amount: String?,
-        currency: String? = nil,
-        payeeName: String?,
-        notes: String?,
-        booked: Bool?,
-        accountID: String?,
-        rawFields: SimpleFINRawFields = SimpleFINRawFields()
-    ) {
-        self.id = id
-        self.dateUnixSeconds = dateUnixSeconds
-        self.amount = amount
-        self.currency = currency
-        self.payeeName = payeeName
-        self.notes = notes
-        self.booked = booked
-        self.accountID = accountID
-        self.rawFields = rawFields
-    }
-}
-
-/// Current balance evidence returned with an account download. The provider's
-/// decimal string and currency stay together until the budget-currency owner
-/// converts them to minor units.
-struct SimpleFINBalanceAmount: Equatable, Sendable {
-    let amount: String
-    let currency: String?
-}
-
-/// A balance the server already scaled to minor units with Actual's fixed
-/// `Math.round(amount * 100)`, whatever the currency (Enable Banking's
-/// `startingBalance`), with the currency of the balance it came from.
-struct BankSyncMinorUnitBalance: Equatable, Sendable {
-    let amount: Int
-    let currency: String?
-}
-
-/// Per-account download from `/simplefin/transactions` or
-/// `/enablebanking/transactions`.
-struct SimpleFINAccountDownload: Equatable, Sendable {
-    let transactions: [SimpleFINRemoteTransaction]
-    let currentBalance: SimpleFINBalanceAmount?
-    /// Server-computed opening balance in minor units. Only trust this for
-    /// legacy two-decimal servers; prefer `currentBalance` when available.
-    let startingBalance: Int?
-    /// Enable Banking's balance evidence. Never a decimal string, so it never
-    /// goes through the SimpleFIN decimal parser.
-    let minorUnitBalance: BankSyncMinorUnitBalance?
-    let errorType: String?
-    let errorCode: String?
-
-    init(
-        transactions: [SimpleFINRemoteTransaction],
-        currentBalance: SimpleFINBalanceAmount? = nil,
-        startingBalance: Int?,
-        minorUnitBalance: BankSyncMinorUnitBalance? = nil,
-        errorType: String?,
-        errorCode: String?
-    ) {
-        self.transactions = transactions
-        self.currentBalance = currentBalance
-        self.startingBalance = startingBalance
-        self.minorUnitBalance = minorUnitBalance
-        self.errorType = errorType
-        self.errorCode = errorCode
-    }
-
-    var hasError: Bool { errorCode != nil }
-}
-
 /// The whole `/simplefin/transactions` response: account-keyed downloads plus
 /// optional whole-request failure. Account entries may be absent or null when
 /// the bridge could not answer for that account.
 struct SimpleFINTransactionsResponse: Equatable, Sendable {
-    let downloads: [String: SimpleFINAccountDownload]
+    let downloads: [String: BankSyncAccountDownload]
     let errorType: String?
     let errorCode: String?
 
@@ -185,7 +81,7 @@ actor ActualServerSimpleFINClient: SimpleFINServerTransport {
         )
     }
 
-    func simpleFINStatus(fileID: String, token: String) async throws -> SimpleFINServerSupport {
+    func simpleFINStatus(fileID: String, token: String) async throws -> BankSyncServerSupport {
         guard let data = try await post(path: "/simplefin/status", fileID: fileID, token: token, body: EmptyPayload()) else {
             return .unsupported
         }
@@ -378,7 +274,7 @@ actor ActualServerSimpleFINClient: SimpleFINServerTransport {
         let booked: SimpleFINFlexibleBool?
         let account: String?
         let date: FlexibleUnixSeconds?
-        let rawFields: SimpleFINRawFields
+        let rawFields: BankSyncRawFields
 
         init(from decoder: Decoder) throws {
             let container = try decoder.container(keyedBy: CodingKeys.self)
@@ -405,7 +301,7 @@ actor ActualServerSimpleFINClient: SimpleFINServerTransport {
             date = (try? container.decodeIfPresent(FlexibleUnixSeconds.self, forKey: .date))
                 ?? (try? container.decodeIfPresent(FlexibleUnixSeconds.self, forKey: .posted))
                 ?? (try? container.decodeIfPresent(FlexibleUnixSeconds.self, forKey: .transactedAt))
-            rawFields = (try? SimpleFINRawFields(from: decoder)) ?? SimpleFINRawFields()
+            rawFields = (try? BankSyncRawFields(from: decoder)) ?? BankSyncRawFields()
         }
 
         private struct TransactionAmount: Decodable {
@@ -479,7 +375,7 @@ actor ActualServerSimpleFINClient: SimpleFINServerTransport {
             throw ActualAPIError.decoding
         }
 
-        var downloads: [String: SimpleFINAccountDownload] = [:]
+        var downloads: [String: BankSyncAccountDownload] = [:]
         for (accountID, entry) in payload.accounts {
             guard let entry else {
                 // Null entry: the bridge had nothing for this account.
@@ -498,7 +394,7 @@ actor ActualServerSimpleFINClient: SimpleFINServerTransport {
                 errorCode = "ACCOUNT_MISSING"
             }
             let transactions = (entry.transactions?.all ?? []).map { transaction in
-                SimpleFINRemoteTransaction(
+                BankSyncRemoteTransaction(
                     id: transaction.id,
                     dateUnixSeconds: transaction.date?.seconds,
                     amount: transaction.amount?.text,
@@ -510,12 +406,12 @@ actor ActualServerSimpleFINClient: SimpleFINServerTransport {
                     rawFields: transaction.rawFields
                 )
             }
-            downloads[accountID] = SimpleFINAccountDownload(
+            downloads[accountID] = BankSyncAccountDownload(
                 transactions: transactions,
                 currentBalance: entry.balances?
                     .compactMap { balance in
                         balance.balanceAmount?.amount?.text.map {
-                            SimpleFINBalanceAmount(
+                            BankSyncDecimalBalance(
                                 amount: $0,
                                 currency: balance.balanceAmount?.currency
                             )
@@ -536,7 +432,7 @@ actor ActualServerSimpleFINClient: SimpleFINServerTransport {
                 guard downloads[accountID] == nil, let error = errorList.first else {
                     continue
                 }
-                downloads[accountID] = SimpleFINAccountDownload(
+                downloads[accountID] = BankSyncAccountDownload(
                     transactions: [],
                     startingBalance: nil,
                     errorType: error.errorType,

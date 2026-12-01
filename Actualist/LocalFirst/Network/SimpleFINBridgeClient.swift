@@ -122,10 +122,10 @@ actor SimpleFINBridgeClient {
             endDate: Int(now().timeIntervalSince1970)
         )
         let set = try await self.run(request)
-        var downloads: [String: SimpleFINAccountDownload] = [:]
+        var downloads: [String: BankSyncAccountDownload] = [:]
         for accountID in accountIDs {
             guard let account = set.accounts?.first(where: { $0.id == accountID }) else {
-                downloads[accountID] = SimpleFINAccountDownload(
+                downloads[accountID] = BankSyncAccountDownload(
                     transactions: [],
                     startingBalance: nil,
                     errorType: nil,
@@ -156,10 +156,10 @@ actor SimpleFINBridgeClient {
                     }
                     return seconds >= Int64(accountStart)
                 }
-            downloads[accountID] = SimpleFINAccountDownload(
+            downloads[accountID] = BankSyncAccountDownload(
                 transactions: transactions,
                 currentBalance: account.balance?.text.map {
-                    SimpleFINBalanceAmount(amount: $0, currency: account.currency)
+                    BankSyncDecimalBalance(amount: $0, currency: account.currency)
                 },
                 startingBalance: nil,
                 errorType: errorCode,
@@ -316,9 +316,9 @@ private struct BridgeTransaction: Decodable {
     let description: String?
     let payee: String?
     let pending: SimpleFINFlexibleBool?
-    let extra: SimpleFINRawFields?
+    let extra: BankSyncRawFields?
 
-    func remoteTransaction(currency: String?) -> SimpleFINRemoteTransaction {
+    func remoteTransaction(currency: String?) -> BankSyncRemoteTransaction {
         let extraPayee = extra?["payee"]?.scalarString
         let extraNotes = extra?["notes"]?.scalarString
         let payeeName = (extraPayee ?? payee ?? description)?
@@ -329,7 +329,7 @@ private struct BridgeTransaction: Decodable {
         } else {
             dateUnixSeconds = posted?.seconds ?? transactedAt?.seconds
         }
-        var raw: [String: SimpleFINRawValue] = extra?.values ?? [:]
+        var raw: [String: BankSyncRawValue] = extra?.values ?? [:]
         if let id { raw["id"] = raw["id"] ?? .string(id) }
         if let posted = posted?.seconds { raw["posted"] = raw["posted"] ?? .int(posted) }
         if let transactedAt = transactedAt?.seconds {
@@ -339,7 +339,7 @@ private struct BridgeTransaction: Decodable {
         if let description { raw["description"] = raw["description"] ?? .string(description) }
         if let payee { raw["payee"] = raw["payee"] ?? .string(payee) }
         if let pending = pending?.value { raw["pending"] = raw["pending"] ?? .bool(pending) }
-        return SimpleFINRemoteTransaction(
+        return BankSyncRemoteTransaction(
             id: id,
             dateUnixSeconds: dateUnixSeconds,
             amount: amount?.text,
@@ -348,7 +348,7 @@ private struct BridgeTransaction: Decodable {
             notes: extraNotes,
             booked: pending?.value.map { !$0 },
             accountID: nil,
-            rawFields: SimpleFINRawFields(raw)
+            rawFields: BankSyncRawFields(raw)
         )
     }
 

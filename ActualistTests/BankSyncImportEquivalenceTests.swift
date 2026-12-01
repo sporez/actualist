@@ -36,7 +36,7 @@ struct BankSyncImportEquivalenceTests {
             ('xfer-dst', 'checking', 20260304, 4400, NULL, 0, 'xfer-savings', NULL, 0, 0, 'xfer-src');
         """
 
-    private func download() -> [SimpleFINRemoteTransaction] {
+    private func download() -> [BankSyncRemoteTransaction] {
         [
             support.remoteTransaction(id: "bank-fuzzy", amount: "-10.00", dayID: "20260302", payeeName: "Coffee Shop"),
             support.remoteTransaction(id: "bank-exact", amount: "-25.00", dayID: "20260301", payeeName: "Coffee Shop"),
@@ -106,7 +106,7 @@ struct BankSyncImportEquivalenceTests {
         let transport = LocalFirstActualStoreTests.StubSimpleFINTransport(
             remoteAccounts: [remote],
             response: SimpleFINTransactionsResponse(
-                downloads: [remote.accountID: SimpleFINAccountDownload(
+                downloads: [remote.accountID: BankSyncAccountDownload(
                     transactions: download(), startingBalance: nil, errorType: nil, errorCode: nil
                 )],
                 errorType: nil,

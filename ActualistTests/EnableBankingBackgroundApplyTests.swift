@@ -11,7 +11,7 @@ struct EnableBankingBackgroundApplyTests {
     private typealias StubSimpleFINTransport = LocalFirstActualStoreTests.StubSimpleFINTransport
     private typealias StubEnableBankingTransport = EnableBankingTestSupport.StubTransport
 
-    private func simpleFIN(response: SimpleFINTransactionsResponse? = nil, support status: SimpleFINServerSupport = .configured) -> StubSimpleFINTransport {
+    private func simpleFIN(response: SimpleFINTransactionsResponse? = nil, support status: BankSyncServerSupport = .configured) -> StubSimpleFINTransport {
         StubSimpleFINTransport(
             support: status,
             remoteAccounts: [support.remoteAccount(balance: "0.00")],
@@ -21,7 +21,7 @@ struct EnableBankingBackgroundApplyTests {
 
     private func simpleFINDownload() -> SimpleFINTransactionsResponse {
         SimpleFINTransactionsResponse(
-            downloads: ["sfin-1": SimpleFINAccountDownload(
+            downloads: ["sfin-1": BankSyncAccountDownload(
                 transactions: [support.remoteTransaction(id: "sf-1", amount: "-10.00", dayID: "20261001", payeeName: "Coffee Shop")],
                 startingBalance: nil, errorType: nil, errorCode: nil
             )],

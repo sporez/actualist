@@ -76,10 +76,10 @@ final class BankSyncViewModel {
     }
 
     private(set) var phase: Phase = .idle
-    private(set) var serverSupport: SimpleFINServerSupport?
+    private(set) var serverSupport: BankSyncServerSupport?
     /// `/enablebanking/status`, asked only when an account is linked to
     /// Enable Banking.
-    private(set) var enableBankingSupport: SimpleFINServerSupport?
+    private(set) var enableBankingSupport: BankSyncServerSupport?
     /// A device-claimed SimpleFIN access key exists (Phase 5). Used as the
     /// provider only when the server cannot serve SimpleFIN itself.
     private(set) var hasDeviceKey = false

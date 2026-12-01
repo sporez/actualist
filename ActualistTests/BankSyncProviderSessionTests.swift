@@ -23,7 +23,7 @@ struct BankSyncProviderSessionTests {
             await release.wait()
         }
 
-        func simpleFINStatus(fileID: String, token: String) async throws -> SimpleFINServerSupport {
+        func simpleFINStatus(fileID: String, token: String) async throws -> BankSyncServerSupport {
             if !pauseAccounts { await pause() }
             return .configured
         }

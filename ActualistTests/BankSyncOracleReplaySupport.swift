@@ -47,7 +47,7 @@ enum BankSyncOracleReplay {
         let options = try OracleJSON.object(call["options"], "options")
 
         // An Enable Banking case starts from the server's own response, decoded by the production client.
-        var enableBankingDownload: SimpleFINAccountDownload?
+        var enableBankingDownload: BankSyncAccountDownload?
         if kind == "enablebanking" {
             let download = try Self.enableBankingDownload(call)
             if download.hasError {
@@ -261,7 +261,7 @@ enum BankSyncOracleReplay {
     // MARK: Enable Banking
 
     /// The `data` Actual's server answered with, wrapped back into its envelope.
-    private static func enableBankingDownload(_ call: [String: Any]) throws -> SimpleFINAccountDownload {
+    private static func enableBankingDownload(_ call: [String: Any]) throws -> BankSyncAccountDownload {
         let data = try JSONSerialization.data(withJSONObject: [
             "status": "ok",
             "data": try OracleJSON.object(call["download"], "call.download"),
@@ -282,7 +282,7 @@ enum BankSyncOracleReplay {
     /// A provider error leaves the rows alone; what is compared is the status each side stores.
     private static func enableBankingErrorComparison(
         _ entry: [String: Any],
-        download: SimpleFINAccountDownload,
+        download: BankSyncAccountDownload,
         accountID: String
     ) -> Comparison {
         let stored = storedAccount(entry, accountID: accountID)

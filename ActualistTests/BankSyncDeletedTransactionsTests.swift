@@ -15,7 +15,7 @@ struct BankSyncDeletedTransactionsTests {
             accountID: "bank-account", name: "Checking", balance: "100.00", currency: "USD",
             institution: nil, orgName: "Fixture Bank", orgDomain: "bank.example", orgID: nil
         )
-        let transaction = SimpleFINRemoteTransaction(
+        let transaction = BankSyncRemoteTransaction(
             id: "bank-transaction", dateUnixSeconds: 1_783_000_000, amount: "-10.00",
             currency: "USD", payeeName: "Coffee Shop", notes: "Downloaded", booked: true,
             accountID: remote.accountID
@@ -23,7 +23,7 @@ struct BankSyncDeletedTransactionsTests {
         let transport = LocalFirstActualStoreTests.StubSimpleFINTransport(
             remoteAccounts: [remote],
             response: SimpleFINTransactionsResponse(
-                downloads: [remote.accountID: SimpleFINAccountDownload(
+                downloads: [remote.accountID: BankSyncAccountDownload(
                     transactions: [transaction], startingBalance: 10_000,
                     errorType: nil, errorCode: nil
                 )], errorType: nil, errorCode: nil

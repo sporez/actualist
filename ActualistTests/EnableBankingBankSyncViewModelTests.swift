@@ -35,7 +35,7 @@ struct EnableBankingBankSyncViewModelTests {
         StubSimpleFINTransport(
             remoteAccounts: [support.remoteAccount(balance: "0.00")],
             response: SimpleFINTransactionsResponse(
-                downloads: errorCode == nil ? ["sfin-1": SimpleFINAccountDownload(
+                downloads: errorCode == nil ? ["sfin-1": BankSyncAccountDownload(
                     transactions: [support.remoteTransaction(id: "sf-1", amount: "-10.00", dayID: "20261001", payeeName: "Coffee Shop")],
                     startingBalance: nil, errorType: nil, errorCode: nil
                 )] : [:],

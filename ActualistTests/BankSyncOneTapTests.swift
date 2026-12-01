@@ -150,7 +150,7 @@ extension LocalFirstActualStoreTests {
                                 amount: "-9.00"
                             )
                         ],
-                        currentBalance: SimpleFINBalanceAmount(amount: "50.00", currency: "USD")
+                        currentBalance: BankSyncDecimalBalance(amount: "50.00", currency: "USD")
                     )
                 ],
                 errorType: nil,
@@ -446,8 +446,8 @@ extension LocalFirstActualStoreTests {
         remoteAccountID: String,
         amount: String?,
         currency: String? = "USD"
-    ) -> SimpleFINRemoteTransaction {
-        SimpleFINRemoteTransaction(
+    ) -> BankSyncRemoteTransaction {
+        BankSyncRemoteTransaction(
             id: id,
             dateUnixSeconds: 1_782_993_600,
             amount: amount,
@@ -460,11 +460,11 @@ extension LocalFirstActualStoreTests {
     }
 
     private func oneTapDownload(
-        transactions: [SimpleFINRemoteTransaction],
-        currentBalance: SimpleFINBalanceAmount? = nil,
+        transactions: [BankSyncRemoteTransaction],
+        currentBalance: BankSyncDecimalBalance? = nil,
         errorCode: String? = nil
-    ) -> SimpleFINAccountDownload {
-        SimpleFINAccountDownload(
+    ) -> BankSyncAccountDownload {
+        BankSyncAccountDownload(
             transactions: transactions,
             currentBalance: currentBalance,
             startingBalance: nil,
@@ -509,7 +509,7 @@ private final class SuspendedOneTapTransport: SimpleFINServerTransport, Sendable
         state.withLock { $0.transactionRequestCount }
     }
 
-    func simpleFINStatus(fileID: String, token: String) async throws -> SimpleFINServerSupport {
+    func simpleFINStatus(fileID: String, token: String) async throws -> BankSyncServerSupport {
         .configured
     }
 

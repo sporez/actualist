@@ -50,7 +50,7 @@ extension LocalFirstActualStoreTests {
         let transport = StubSimpleFINTransport(
             remoteAccounts: [remoteAccount(balance: "0.00")],
             response: SimpleFINTransactionsResponse(
-                downloads: ["sfin-1": SimpleFINAccountDownload(
+                downloads: ["sfin-1": BankSyncAccountDownload(
                     transactions: [remoteTransaction(
                         id: "d1", amount: "-10.00", dayID: "20260701", payeeName: "Coffee Shop"
                     )],

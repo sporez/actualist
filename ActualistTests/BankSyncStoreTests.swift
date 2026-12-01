@@ -9,7 +9,7 @@ extension LocalFirstActualStoreTests {
     /// Thread-safe stub of the server's SimpleFIN routes. An actor so the
     /// `SimpleFINServerTransport` Sendable conformance is honest.
     actor StubSimpleFINTransport: SimpleFINServerTransport {
-        var support: SimpleFINServerSupport
+        var support: BankSyncServerSupport
         var remoteAccounts: [SimpleFINRemoteAccount]?
         var response: SimpleFINTransactionsResponse?
         /// When set, every route throws instead of answering (server unreachable).
@@ -27,7 +27,7 @@ extension LocalFirstActualStoreTests {
         nonisolated let accountsEntered = TestLatch()
 
         init(
-            support: SimpleFINServerSupport = .configured,
+            support: BankSyncServerSupport = .configured,
             remoteAccounts: [SimpleFINRemoteAccount]? = [],
             response: SimpleFINTransactionsResponse? = SimpleFINTransactionsResponse(
                 downloads: [:],
@@ -52,7 +52,7 @@ extension LocalFirstActualStoreTests {
             accountsGate = gate
         }
 
-        func simpleFINStatus(fileID: String, token: String) async throws -> SimpleFINServerSupport {
+        func simpleFINStatus(fileID: String, token: String) async throws -> BankSyncServerSupport {
             statusRequests += 1
             requestedFileIDs.append(fileID)
             if let failure {
@@ -135,7 +135,7 @@ extension LocalFirstActualStoreTests {
         dayID: String,
         payeeName: String,
         booked: Bool = true
-    ) -> SimpleFINRemoteTransaction {
+    ) -> BankSyncRemoteTransaction {
         // UTC noon of the day, in UNIX seconds.
         var components = DateComponents()
         components.timeZone = TimeZone(secondsFromGMT: 0)
@@ -146,7 +146,7 @@ extension LocalFirstActualStoreTests {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = TimeZone(secondsFromGMT: 0) ?? .current
         let seconds = Int64(calendar.date(from: components)!.timeIntervalSince1970)
-        return SimpleFINRemoteTransaction(
+        return BankSyncRemoteTransaction(
             id: id,
             dateUnixSeconds: seconds,
             amount: amount,
@@ -169,7 +169,7 @@ extension LocalFirstActualStoreTests {
             remoteAccounts: [remoteAccount(balance: "0.00")],
             response: SimpleFINTransactionsResponse(
                 downloads: [
-                    "sfin-1": SimpleFINAccountDownload(
+                    "sfin-1": BankSyncAccountDownload(
                         transactions: [
                             remoteTransaction(id: "d1", amount: "-10.00", dayID: "20260701", payeeName: "Coffee Shop")
                         ],
@@ -208,7 +208,7 @@ extension LocalFirstActualStoreTests {
             remoteAccounts: [remoteAccount(balance: "0.00")],
             response: SimpleFINTransactionsResponse(
                 downloads: [
-                    "sfin-1": SimpleFINAccountDownload(
+                    "sfin-1": BankSyncAccountDownload(
                         transactions: [
                             remoteTransaction(id: "d1", amount: "-10.00", dayID: "20260701", payeeName: "Coffee Shop")
                         ],
@@ -253,7 +253,7 @@ extension LocalFirstActualStoreTests {
             remoteAccounts: [remoteAccount(balance: "0.00")],
             response: SimpleFINTransactionsResponse(
                 downloads: [
-                    "sfin-1": SimpleFINAccountDownload(
+                    "sfin-1": BankSyncAccountDownload(
                         transactions: [
                             remoteTransaction(
                                 id: "rule-note",
@@ -312,7 +312,7 @@ extension LocalFirstActualStoreTests {
             remoteAccounts: [remoteAccount(balance: "0.00")],
             response: SimpleFINTransactionsResponse(
                 downloads: [
-                    "sfin-1": SimpleFINAccountDownload(
+                    "sfin-1": BankSyncAccountDownload(
                         transactions: [
                             remoteTransaction(id: "d2", amount: "-50.00", dayID: "20260705", payeeName: "Coffee Shop")
                         ],
@@ -364,7 +364,7 @@ extension LocalFirstActualStoreTests {
             remoteAccounts: [remoteAccount(balance: "0.00")],
             response: SimpleFINTransactionsResponse(
                 downloads: [
-                    "sfin-1": SimpleFINAccountDownload(
+                    "sfin-1": BankSyncAccountDownload(
                         transactions: [
                             remoteTransaction(id: "d2", amount: "-50.00", dayID: "20260705", payeeName: "Coffee Shop")
                         ],
@@ -481,7 +481,7 @@ extension LocalFirstActualStoreTests {
             remoteAccounts: [remoteAccount()],
             response: SimpleFINTransactionsResponse(
                 downloads: [
-                    "sfin-1": SimpleFINAccountDownload(
+                    "sfin-1": BankSyncAccountDownload(
                         transactions: [
                             remoteTransaction(id: "d1", amount: "-10.00", dayID: "20260701", payeeName: "Coffee Shop")
                         ],
@@ -514,7 +514,7 @@ extension LocalFirstActualStoreTests {
     }
 
     @Test func unresolvedNormalizationProblemsCannotApplyOrStampSuccess() async throws {
-        let transaction = SimpleFINRemoteTransaction(
+        let transaction = BankSyncRemoteTransaction(
             id: "bad-amount",
             dateUnixSeconds: 1_782_974_400,
             amount: nil,
@@ -524,7 +524,7 @@ extension LocalFirstActualStoreTests {
             booked: true,
             accountID: "sfin-1"
         )
-        let missingID = SimpleFINRemoteTransaction(
+        let missingID = BankSyncRemoteTransaction(
             id: nil,
             dateUnixSeconds: 1_782_974_400,
             amount: "-1.00",
@@ -534,7 +534,7 @@ extension LocalFirstActualStoreTests {
             booked: true,
             accountID: "sfin-1"
         )
-        let missingPayee = SimpleFINRemoteTransaction(
+        let missingPayee = BankSyncRemoteTransaction(
             id: "missing-payee",
             dateUnixSeconds: 1_782_974_400,
             amount: "-2.00",
@@ -548,7 +548,7 @@ extension LocalFirstActualStoreTests {
             remoteAccounts: [remoteAccount(balance: "0.00")],
             response: SimpleFINTransactionsResponse(
                 downloads: [
-                    "sfin-1": SimpleFINAccountDownload(
+                    "sfin-1": BankSyncAccountDownload(
                         transactions: [transaction, missingID, missingPayee],
                         startingBalance: nil,
                         errorType: nil,
@@ -594,7 +594,7 @@ extension LocalFirstActualStoreTests {
             remoteAccounts: [remoteAccount(balance: "0.00")],
             response: SimpleFINTransactionsResponse(
                 downloads: [
-                    "sfin-1": SimpleFINAccountDownload(
+                    "sfin-1": BankSyncAccountDownload(
                         transactions: [
                             remoteTransaction(id: "d1", amount: "-10.00", dayID: "20260701", payeeName: "Coffee Shop"),
                             remoteTransaction(id: "d2", amount: "-12.00", dayID: "20260702", payeeName: "Coffee Shop")
@@ -631,7 +631,7 @@ extension LocalFirstActualStoreTests {
             remoteAccounts: [remoteAccount(balance: "0.00")],
             response: SimpleFINTransactionsResponse(
                 downloads: [
-                    "sfin-1": SimpleFINAccountDownload(
+                    "sfin-1": BankSyncAccountDownload(
                         transactions: [
                             remoteTransaction(
                                 id: "partial-row",

@@ -45,14 +45,15 @@ owners = ["Actualist/Shared/BudgetGoalFundingStatus.swift", "Actualist/Shared/Am
 message = "Map a goal funding state to a tone once, in its owner, and use that mapping."
 
 [rules.simplefin-in-enable-banking]
-patterns = ['SimpleFIN']
+# A SimpleFIN-named identifier; prose that names the provider is fine.
+patterns = ['SimpleFIN[A-Z]']
 paths = ["Actualist"]
 files = "*EnableBanking*"
 owners = []
 message = "Enable Banking code uses the provider-neutral bank-sync types, never a SimpleFIN-named one."
 
 [rules.enable-banking-in-simplefin]
-patterns = ['EnableBanking']
+patterns = ['EnableBanking[A-Z]']
 paths = ["Actualist"]
 files = "*SimpleFIN*"
 owners = []

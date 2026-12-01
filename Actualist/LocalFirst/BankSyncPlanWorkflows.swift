@@ -170,7 +170,7 @@ final class BankSyncPlanWorkflows {
         )
 
         // The accounts that were downloaded, in requested order.
-        var included: [(index: Int, download: SimpleFINAccountDownload)] = []
+        var included: [(index: Int, download: BankSyncAccountDownload)] = []
         for (index, account) in linked.enumerated() {
             switch kinds[index] {
             case .simpleFIN:
@@ -384,10 +384,10 @@ final class BankSyncPlanWorkflows {
     private func resolvedDownload(
         for remoteAccountID: String,
         response: SimpleFINTransactionsResponse
-    ) -> SimpleFINAccountDownload {
+    ) -> BankSyncAccountDownload {
         var download = response.downloads[remoteAccountID]
         if download == nil, response.errorCode == nil {
-            download = SimpleFINAccountDownload(
+            download = BankSyncAccountDownload(
                 transactions: [],
                 startingBalance: nil,
                 errorType: nil,
@@ -395,7 +395,7 @@ final class BankSyncPlanWorkflows {
             )
         }
         if response.hasWholeRequestError, download?.errorCode == nil {
-            download = SimpleFINAccountDownload(
+            download = BankSyncAccountDownload(
                 transactions: download?.transactions ?? [],
                 currentBalance: download?.currentBalance,
                 startingBalance: download?.startingBalance,
@@ -403,7 +403,7 @@ final class BankSyncPlanWorkflows {
                 errorCode: response.errorCode
             )
         }
-        return download ?? SimpleFINAccountDownload(
+        return download ?? BankSyncAccountDownload(
             transactions: [],
             startingBalance: nil,
             errorType: nil,

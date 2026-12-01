@@ -295,7 +295,7 @@ struct SimpleFINClientTests {
         )
         #expect(response.downloads["acct_1"]?.transactions.count == 1)
         #expect(response.downloads["acct_1"]?.startingBalance == 500)
-        #expect(response.downloads["acct_1"]?.currentBalance == SimpleFINBalanceAmount(
+        #expect(response.downloads["acct_1"]?.currentBalance == BankSyncDecimalBalance(
             amount: "-7495.11",
             currency: "USD"
         ))

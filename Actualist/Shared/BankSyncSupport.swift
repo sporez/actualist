@@ -173,7 +173,7 @@ enum BankSyncAmounts {
 /// effect carried by a Bank Sync review plan.
 enum BankSyncBalancePlanning {
     static func disposition(
-        download: SimpleFINAccountDownload,
+        download: BankSyncAccountDownload,
         fallbackRemote: SimpleFINRemoteAccount?,
         currency: BudgetCurrency
     ) -> BankSyncReview.BalanceDisposition {
@@ -191,7 +191,7 @@ enum BankSyncBalancePlanning {
         }
 
         let evidence = download.currentBalance ?? fallbackRemote?.balance.map {
-            SimpleFINBalanceAmount(amount: $0, currency: fallbackRemote?.currency)
+            BankSyncDecimalBalance(amount: $0, currency: fallbackRemote?.currency)
         }
         if let evidence {
             guard let balanceCurrency = BankSyncAmounts.normalizedCurrencyCode(
@@ -247,19 +247,19 @@ struct BankSyncSessionCache: Equatable {
         var kind: BankSyncProviderKind
     }
 
-    private var supportByKey: [Key: SimpleFINServerSupport] = [:]
+    private var supportByKey: [Key: BankSyncServerSupport] = [:]
     private var simpleFINRemoteAccountsByKey: [Key: [SimpleFINRemoteAccount]] = [:]
 
-    func simpleFINSupport(for serverURL: String, fileID: String) -> SimpleFINServerSupport? {
+    func simpleFINSupport(for serverURL: String, fileID: String) -> BankSyncServerSupport? {
         supportByKey[Key(serverURL: serverURL, fileID: fileID, kind: .simpleFIN)]
     }
 
-    func enableBankingSupport(for serverURL: String, fileID: String) -> SimpleFINServerSupport? {
+    func enableBankingSupport(for serverURL: String, fileID: String) -> BankSyncServerSupport? {
         supportByKey[Key(serverURL: serverURL, fileID: fileID, kind: .enableBanking)]
     }
 
     mutating func rememberEnableBankingSupport(
-        _ support: SimpleFINServerSupport,
+        _ support: BankSyncServerSupport,
         for serverURL: String,
         fileID: String
     ) {
@@ -271,7 +271,7 @@ struct BankSyncSessionCache: Equatable {
     }
 
     mutating func rememberSimpleFINSupport(
-        _ support: SimpleFINServerSupport,
+        _ support: BankSyncServerSupport,
         for serverURL: String,
         fileID: String
     ) {

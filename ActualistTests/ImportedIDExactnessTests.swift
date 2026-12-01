@@ -39,7 +39,7 @@ struct ImportedIDExactnessTests {
         let transport = LocalFirstActualStoreTests.StubSimpleFINTransport(
             remoteAccounts: [remote],
             response: SimpleFINTransactionsResponse(
-                downloads: [remote.accountID: SimpleFINAccountDownload(
+                downloads: [remote.accountID: BankSyncAccountDownload(
                     transactions: [support.remoteTransaction(
                         id: "A1", amount: "-10.00", dayID: "20260302", payeeName: "Coffee Shop"
                     )],

@@ -210,7 +210,7 @@ struct SimpleFINBridgeClientTests {
         #expect(download?.transactions.first?.rawFields["description"]?.scalarString == "Coffee")
         #expect(download?.transactions.last?.booked == false)
         #expect(download?.transactions.last?.dateUnixSeconds == 1_709_339_400)
-        #expect(download?.currentBalance == SimpleFINBalanceAmount(
+        #expect(download?.currentBalance == BankSyncDecimalBalance(
             amount: "50.00",
             currency: "USD"
         ))

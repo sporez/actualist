@@ -14,7 +14,7 @@ struct EnableBankingPlanningTests {
     private typealias OpenedWritableStoreBundle = LocalFirstActualStoreTests.OpenedWritableStoreBundle
     private typealias StubEnableBankingTransport = EnableBankingTestSupport.StubTransport
 
-    private func enableBankingDownload(_ scenarioID: String) throws -> SimpleFINAccountDownload {
+    private func enableBankingDownload(_ scenarioID: String) throws -> BankSyncAccountDownload {
         try EnableBankingTestSupport.download(scenarioID)
     }
 
@@ -44,7 +44,7 @@ struct EnableBankingPlanningTests {
         let simpleFIN = StubSimpleFINTransport(
             remoteAccounts: [support.remoteAccount(balance: "0.00")],
             response: SimpleFINTransactionsResponse(
-                downloads: ["sfin-1": SimpleFINAccountDownload(
+                downloads: ["sfin-1": BankSyncAccountDownload(
                     transactions: [support.remoteTransaction(id: "sf-1", amount: "-10.00", dayID: "20261001", payeeName: "Coffee Shop")],
                     startingBalance: nil, errorType: nil, errorCode: nil
                 )],
@@ -215,7 +215,7 @@ struct EnableBankingPlanningTests {
         let simpleFIN = StubSimpleFINTransport(
             remoteAccounts: [support.remoteAccount(balance: "0.00")],
             response: SimpleFINTransactionsResponse(
-                downloads: ["sfin-1": SimpleFINAccountDownload(
+                downloads: ["sfin-1": BankSyncAccountDownload(
                     transactions: [support.remoteTransaction(id: "sf-1", amount: "-10.00", dayID: "20261001", payeeName: "Coffee Shop")],
                     startingBalance: nil, errorType: nil, errorCode: nil
                 )],
@@ -348,7 +348,7 @@ struct EnableBankingPlanningTests {
         let simpleFIN = StubSimpleFINTransport(
             remoteAccounts: [support.remoteAccount(balance: "0.00")],
             response: SimpleFINTransactionsResponse(
-                downloads: ["sfin-1": SimpleFINAccountDownload(
+                downloads: ["sfin-1": BankSyncAccountDownload(
                     transactions: [support.remoteTransaction(id: " ", amount: "-10.00", dayID: "20261001", payeeName: "Coffee Shop")],
                     startingBalance: nil, errorType: nil, errorCode: nil
                 )],
@@ -371,7 +371,7 @@ struct EnableBankingPlanningTests {
         let simpleFIN = StubSimpleFINTransport(
             remoteAccounts: [support.remoteAccount(balance: "0.00")],
             response: SimpleFINTransactionsResponse(
-                downloads: ["sfin-1": SimpleFINAccountDownload(
+                downloads: ["sfin-1": BankSyncAccountDownload(
                     transactions: [support.remoteTransaction(id: "sf-1", amount: "-10.00", dayID: "20261001", payeeName: " ")],
                     startingBalance: nil, errorType: nil, errorCode: nil
                 )],
@@ -492,7 +492,7 @@ struct EnableBankingPlanningTests {
     @Test func minorUnitBalanceIsSetOnlyForATwoDecimalBudgetInItsCurrency() throws {
         let download = try enableBankingDownload("booked-and-pending")
         let balance = try #require(download.minorUnitBalance)
-        func disposition(_ download: SimpleFINAccountDownload, _ code: String) -> BankSyncReview.BalanceDisposition {
+        func disposition(_ download: BankSyncAccountDownload, _ code: String) -> BankSyncReview.BalanceDisposition {
             BankSyncBalancePlanning.disposition(download: download, fallbackRemote: nil, currency: BudgetCurrency.catalog(code: code))
         }
         #expect(disposition(download, "") == .set(balance.amount))

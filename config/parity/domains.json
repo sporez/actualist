@@ -497,6 +497,7 @@
         "Actualist/Shared/ImportPayeeNameNormalization.swift",
         "Actualist/LocalFirst/BankSyncPlanWorkflows.swift",
         "Actualist/LocalFirst/BankSyncDownloadPreparation.swift",
+        "Actualist/LocalFirst/Network/BankSyncDownloadModels.swift",
         "Actualist/LocalFirst/ImportReconcileSteps.swift",
         "Actualist/LocalFirst/Database/BankSyncLinkSQL.swift",
         "Actualist/LocalFirst/Database/BankSyncMatchSQL.swift",
@@ -524,6 +525,7 @@
       ],
       "paths": [
         "Actualist/LocalFirst/Network/ActualServerEnableBankingClient.swift",
+        "Actualist/LocalFirst/Network/BankSyncDownloadModels.swift",
         "Actualist/LocalFirst/Network/ActualServerBankSyncPost.swift",
         "Actualist/LocalFirst/EnableBankingWorkflows.swift"
       ],
