@@ -477,7 +477,8 @@ current task.
 - Treat file size as an architectural signal, not a quota. 800 lines is a
   review trigger, not a cut line. At or near it, ask whether the file now holds
   more than one responsibility, and record an explicit keep-or-split decision
-  before implementation. A cohesive file may stay large. A split must follow a
+  before implementation, with its length, in
+  `config/structure/size-reviews.txt`. A cohesive file may stay large. A split must follow a
   real seam, never a line count.
 - Do not add a substantive responsibility to a file that is already at or above
   800 lines. Put that responsibility in its own cohesive home from the start. A
@@ -636,7 +637,9 @@ approval:
   - the store adopting a repository protocol;
   - a new protocol-extension default for a requirement in `Repositories/`
     (`repository-requirement-defaults.txt`);
-  - a listed size exception longer than its recorded length.
+  - a listed size exception longer than its recorded length;
+  - a production file at or above 800 lines without a keep or split
+    decision at its current length (`size-reviews.txt`).
   It also fails when a count drops and the list was not lowered to match.
   Its Swift scanning is text-level (`scripts/lib/swift_structure.py`), so
   an unusual layout can miscount; it prints the file and number.

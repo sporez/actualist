@@ -11,6 +11,8 @@
 #      (repository-requirement-defaults.txt).
 #   5. Listed size exceptions at their recorded length
 #      (large-file-exceptions.txt).
+#   6. Every production file at or above 800 lines has a recorded keep or
+#      split decision at its current length (size-reviews.txt).
 # The Swift scanning is text-level (scripts/lib/swift_structure.py).
 set -euo pipefail
 
@@ -30,7 +32,7 @@ fail() {
 }
 
 for list in central-type-members.txt type-extension-files.txt \
-  repository-requirement-defaults.txt large-file-exceptions.txt; do
+  repository-requirement-defaults.txt large-file-exceptions.txt size-reviews.txt; do
   if [[ ! -f "$CONFIG/$list" ]]; then
     echo "error: $CONFIG/$list is missing." >&2
     exit 2
@@ -123,10 +125,42 @@ while read -r path cap; do
   fi
 done < <(entries "$CONFIG/large-file-exceptions.txt")
 
+# 6. Size reviews. The whole tree is checked, not only uncommitted files, so
+# a file that crossed 800 lines in an earlier commit is still caught.
+exception_paths="$(entries "$CONFIG/large-file-exceptions.txt" | awk '{print $1}')"
+reviews="$(entries "$CONFIG/size-reviews.txt")"
+while read -r path cap decision; do
+  [[ -z "$path" ]] && continue
+  if [[ ! -f "$path" ]]; then
+    fail "$CONFIG/size-reviews.txt lists $path, which no longer exists. Remove its entry."
+    continue
+  fi
+  if [[ ! "$cap" =~ ^[0-9]+$ || ( "$decision" != keep && "$decision" != split ) ]]; then
+    fail "$CONFIG/size-reviews.txt: $path needs '<lines> keep|split' after the path."
+    continue
+  fi
+  lines="$(wc -l < "$path" | tr -d ' ')"
+  if (( lines > cap )); then
+    fail "$path is $lines lines; its size review was recorded at $cap. Review whether it now holds more than one responsibility, then record the new keep or split decision and length in $CONFIG/size-reviews.txt."
+  elif (( lines < 800 )); then
+    fail "$path is $lines lines, below 800. Remove its entry from $CONFIG/size-reviews.txt."
+  elif (( lines < cap )); then
+    fail "$path shrank to $lines lines. Lower its number in $CONFIG/size-reviews.txt to $lines in this commit."
+  fi
+done <<<"$reviews"
+while IFS= read -r -d '' path; do
+  lines="$(wc -l < "$path" | tr -d ' ')"
+  (( lines >= 800 )) || continue
+  grep -qxF -- "$path" <<<"$exception_paths" && continue
+  if ! awk -v p="$path" '$1 == p {found = 1} END {exit !found}' <<<"$reviews"; then
+    fail "$path is $lines lines with no recorded size review. Decide whether it holds more than one responsibility and add '$path $lines keep|split' with its reason to $CONFIG/size-reviews.txt (AGENTS.md, File Size And Structural Maintainability)."
+  fi
+done < <(find Actualist ActualistWidget -name '*.swift' -print0)
+
 if [[ "$status" -eq 0 ]]; then
   member_total="$(awk '{sum += $2} END {print sum + 0}' <<<"$members")"
   default_count="$(grep -c . <<<"$allowed_defaults" || true)"
   plus_count="$(grep -c . <<<"$allowed_plus" || true)"
-  echo "ok: $member_total central-type members as recorded, $plus_count listed +X files, no store repository conformance, $default_count listed requirement defaults, size exceptions at their recorded length"
+  echo "ok: $member_total central-type members as recorded, $plus_count listed +X files, no store repository conformance, $default_count listed requirement defaults, size exceptions and size reviews at their recorded length"
 fi
 exit "$status"
