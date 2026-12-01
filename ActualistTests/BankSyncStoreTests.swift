@@ -675,9 +675,9 @@ extension LocalFirstActualStoreTests {
         let transport = StubSimpleFINTransport(remoteAccounts: [remoteAccount()])
         let bundle = try await makeBankSyncStore(transport: transport)
 
-        _ = try await bundle.store.bankSync.bankSyncSupport(budgetID: "group-1")
-        _ = try await bundle.store.bankSync.bankSyncRemoteAccounts(budgetID: "group-1")
-        _ = try await bundle.store.bankSync.bankSyncProvider(budgetID: "group-1")
+        _ = try await bundle.store.simpleFIN.support(budgetID: "group-1")
+        _ = try await bundle.store.simpleFIN.remoteAccounts(budgetID: "group-1")
+        _ = try await bundle.store.simpleFIN.provider(budgetID: "group-1")
             .transactions(accountIDs: ["sfin-1"], startDates: ["2026-06-01"])
 
         #expect(await transport.requestedFileIDs == ["file-1", "file-1", "file-1", "file-1"])
@@ -692,21 +692,21 @@ extension LocalFirstActualStoreTests {
         )
         let bundle = try await makeBankSyncStore(transport: transport)
 
-        #expect(bundle.store.bankSync.cachedBankSyncSupport() == nil)
-        #expect(try await bundle.store.bankSync.bankSyncSupport(budgetID: "group-1") == .configured)
-        #expect(bundle.store.bankSync.cachedBankSyncSupport() == .configured)
+        #expect(bundle.store.simpleFIN.cachedSupport() == nil)
+        #expect(try await bundle.store.simpleFIN.support(budgetID: "group-1") == .configured)
+        #expect(bundle.store.simpleFIN.cachedSupport() == .configured)
         #expect(await transport.statusRequests == 1)
 
-        let accounts = try await bundle.store.bankSync.bankSyncRemoteAccounts(budgetID: "group-1")
+        let accounts = try await bundle.store.simpleFIN.remoteAccounts(budgetID: "group-1")
         #expect(accounts.map(\.accountID) == ["sfin-1"])
         #expect(await transport.statusRequests == 1)
         #expect(await transport.accountsRequests == 1)
-        #expect(bundle.store.bankSync.cachedBankSyncRemoteAccounts()?.map(\.accountID) == ["sfin-1"])
+        #expect(bundle.store.simpleFIN.cachedRemoteAccounts()?.map(\.accountID) == ["sfin-1"])
 
         let serverURL = bundle.store.openedServerURLString
         bundle.store.reset()
         bundle.store.openedServerURLString = serverURL
-        #expect(bundle.store.bankSync.cachedBankSyncSupport() == nil)
-        #expect(bundle.store.bankSync.cachedBankSyncRemoteAccounts() == nil)
+        #expect(bundle.store.simpleFIN.cachedSupport() == nil)
+        #expect(bundle.store.simpleFIN.cachedRemoteAccounts() == nil)
     }
 }

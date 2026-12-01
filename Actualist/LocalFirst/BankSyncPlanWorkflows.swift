@@ -86,10 +86,10 @@ final class BankSyncPlanWorkflows {
             }
             simpleFINFailure = error
         }
-        var provider: BankSyncWorkflows.BankSyncProvider?
+        var provider: SimpleFINWorkflows.Provider?
         if !simpleFINIndices.isEmpty {
             do {
-                provider = try await store.bankSync.bankSyncProvider(budgetID: budgetID, deviceFallback: deviceFallback)
+                provider = try await store.simpleFIN.provider(budgetID: budgetID, deviceFallback: deviceFallback)
             } catch {
                 try await failSimpleFIN(error)
             }

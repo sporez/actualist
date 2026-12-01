@@ -223,7 +223,7 @@ final class BankSyncViewModel {
             // answer is unreadable (the provider resolution falls back to
             // the device key in exactly that case).
             do {
-                hasDeviceKey = try store.bankSync.hasBankSyncDeviceKey()
+                hasDeviceKey = try store.simpleFIN.hasDeviceKey()
             } catch {
                 hasDeviceKey = false
                 throw error
@@ -233,7 +233,7 @@ final class BankSyncViewModel {
                 phase = .loading
             }
             do {
-                let support = try await store.bankSync.bankSyncSupport(budgetID: budgetID)
+                let support = try await store.simpleFIN.support(budgetID: budgetID)
                 guard sessionIsCurrent, generation == loadGeneration else { return }
                 try Task.checkCancellation()
                 serverSupport = support
@@ -245,7 +245,7 @@ final class BankSyncViewModel {
                     serverSupport = nil
                     applyCachedRemoteAccounts()
                     phase = .ready
-                } else if store.bankSync.cachedBankSyncSupport() != nil {
+                } else if store.simpleFIN.cachedSupport() != nil {
                     phase = .ready
                 } else {
                     phase = error.userFacingMessage.map(Phase.failed) ?? .ready
@@ -304,7 +304,7 @@ final class BankSyncViewModel {
             return true
         }
         do {
-            let accounts = try await store.bankSync.bankSyncRemoteAccounts(budgetID: budgetID)
+            let accounts = try await store.simpleFIN.remoteAccounts(budgetID: budgetID)
             guard isCurrent() else { return }
             try Task.checkCancellation()
             remoteAccounts = accounts
@@ -325,7 +325,7 @@ final class BankSyncViewModel {
     }
 
     private func applyCachedSession() {
-        if let cached = store.bankSync.cachedBankSyncSupport() {
+        if let cached = store.simpleFIN.cachedSupport() {
             serverSupport = cached
             phase = .ready
         }
@@ -356,7 +356,7 @@ final class BankSyncViewModel {
 
     @discardableResult
     private func applyCachedRemoteAccounts() -> Bool {
-        if let remotes = store.bankSync.cachedBankSyncRemoteAccounts() {
+        if let remotes = store.simpleFIN.cachedRemoteAccounts() {
             remoteAccounts = remotes
             remoteAccountsStatus = .ready
             return true
@@ -476,7 +476,7 @@ final class BankSyncViewModel {
         isClaiming = true
         defer { isClaiming = false }
         do {
-            try await store.bankSync.claimBankSyncDeviceToken(draftSetupToken)
+            try await store.simpleFIN.claimDeviceToken(draftSetupToken)
             draftSetupToken = ""
             await load()
         } catch {
@@ -488,8 +488,8 @@ final class BankSyncViewModel {
     func forgetDeviceKey() async {
         guard !isSyncing, sessionIsCurrent else { return }
         do {
-            try store.bankSync.forgetBankSyncDeviceKey()
-            hasDeviceKey = try store.bankSync.hasBankSyncDeviceKey()
+            try store.simpleFIN.forgetDeviceKey()
+            hasDeviceKey = try store.simpleFIN.hasDeviceKey()
             await load()
         } catch {
             phase = error.userFacingMessage.map(Phase.failed) ?? .ready

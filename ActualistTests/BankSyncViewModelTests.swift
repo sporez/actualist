@@ -70,7 +70,7 @@ extension LocalFirstActualStoreTests {
         #expect(model.canSyncAll)
         try bundle.keychain.saveSimpleFINAccessURL("https://test:test@bridge.example/user")
         do {
-            _ = try await bundle.store.bankSync.bankSyncProvider(budgetID: "group-1")
+            _ = try await bundle.store.simpleFIN.provider(budgetID: "group-1")
             Issue.record("Cancellation must not fall back to the device provider")
         } catch { #expect(error.isCancellation) }
     }

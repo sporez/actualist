@@ -1,9 +1,10 @@
 import Foundation
 
-/// Bank Sync on the store: provider and capability, the device key, link and
-/// unlink, applying a reviewed plan, the background run and its last-run
-/// record, and the settings rows. The store owns it; the per-account
-/// generations and the session cache stay on the store.
+/// Bank Sync on the store, for every provider: link and unlink, applying a
+/// reviewed plan, the background run and its last-run record, the settings
+/// rows, and the server endpoint bank-sync requests go to. The store owns it;
+/// the per-account generations and the session cache stay on the store.
+/// SimpleFIN and Enable Banking have their own collaborators.
 @MainActor
 final class BankSyncWorkflows {
     // The store creates this lazily and keeps it for its whole life, so the
@@ -42,192 +43,6 @@ final class BankSyncWorkflows {
                 return "Your server does not have SimpleFIN or Enable Banking set up, so Bank Sync cannot run in the background."
             }
         }
-    }
-
-    // MARK: - Server capability
-
-    func cachedBankSyncSupport() -> BankSyncServerSupport? {
-        guard let serverURL = store.openedServerURLString, let fileID = store.openedCloudFileID else {
-            return nil
-        }
-        return store.bankSyncSessionCache.simpleFINSupport(for: serverURL, fileID: fileID)
-    }
-
-    func cachedBankSyncRemoteAccounts() -> [SimpleFINRemoteAccount]? {
-        guard let serverURL = store.openedServerURLString, let fileID = store.openedCloudFileID else {
-            return nil
-        }
-        return store.bankSyncSessionCache.simpleFINRemoteAccounts(for: serverURL, fileID: fileID)
-    }
-
-    func bankSyncSupport(budgetID: String) async throws -> BankSyncServerSupport {
-        let database = try store.requireDatabase(for: budgetID)
-        let generation = store.budgetSessionGeneration
-        let context = try bankSyncContext(budgetID: budgetID)
-        let support = try await context.transport.simpleFINStatus(fileID: context.fileID, token: context.token)
-        try store.requireSyncSession(database: database, budgetID: budgetID, generation: generation)
-        rememberBankSyncSupport(support)
-        return support
-    }
-
-    // MARK: - Device-claim provider (plan Phase 5)
-
-    /// One open budget's call identity for the server's SimpleFIN routes.
-    struct SimpleFINServerContext {
-        let transport: any SimpleFINServerTransport
-        let fileID: String
-        let token: String
-    }
-
-    /// Where downloads come from: the Actual server's SimpleFIN routes, or
-    /// (fallback) the SimpleFIN bridge directly with a device-claimed key.
-    enum BankSyncProvider {
-        case server(SimpleFINServerContext)
-        case device(SimpleFINBridgeClient)
-
-        var isDevice: Bool {
-            if case .device = self { return true }
-            return false
-        }
-
-        func remoteAccounts() async throws -> [SimpleFINRemoteAccount] {
-            switch self {
-            case .server(let context):
-                return try await context.transport.simpleFINAccounts(
-                    fileID: context.fileID,
-                    token: context.token
-                ) ?? []
-            case .device(let client):
-                return try await client.remoteAccounts()
-            }
-        }
-
-        func transactions(
-            accountIDs: [String],
-            startDates: [String]
-        ) async throws -> SimpleFINTransactionsResponse {
-            switch self {
-            case .server(let context):
-                guard let response = try await context.transport.simpleFINTransactions(
-                    fileID: context.fileID,
-                    token: context.token,
-                    accountIDs: accountIDs,
-                    startDates: startDates
-                ) else { throw BankSyncStoreError.notConfigured }
-                return response
-            case .device(let client):
-                return try await client.transactions(accountIDs: accountIDs, startDates: startDates)
-            }
-        }
-    }
-
-    /// `makeBankSyncProvider`: server `configured == true` wins; otherwise a
-    /// device-claimed bridge key; otherwise a device-local configuration error. An unreachable server (a
-    /// connection-level transport failure on the status probe) falls back to
-    /// the device key when one exists and rethrows otherwise. The
-    /// background path passes `deviceFallback: false` — the Phase 5 device
-    /// key is never used there.
-    func bankSyncProvider(
-        budgetID: String,
-        deviceFallback: Bool = true
-    ) async throws -> BankSyncProvider {
-        let database = try store.requireDatabase(for: budgetID)
-        let generation = store.budgetSessionGeneration
-        do {
-            let context = try bankSyncContext(budgetID: budgetID)
-            let support = try await context.transport.simpleFINStatus(fileID: context.fileID, token: context.token)
-            try store.requireSyncSession(database: database, budgetID: budgetID, generation: generation)
-            rememberBankSyncSupport(support)
-            return try resolvedBankSyncProvider(
-                support: support,
-                context: context,
-                deviceFallback: deviceFallback
-            )
-        } catch let error as ActualAPIError {
-            try store.requireSyncSession(database: database, budgetID: budgetID, generation: generation)
-            if deviceFallback, !error.isCancellation, case .transport = error,
-               let device = try bankSyncDeviceClientIfPresent() {
-                return .device(device)
-            }
-            throw error
-        }
-    }
-
-    /// Uses a just-probed or cached status so `/simplefin/accounts` does not
-    /// repeat the capability probe from the same open.
-    private func resolvedBankSyncProvider(
-        support: BankSyncServerSupport,
-        context: SimpleFINServerContext,
-        deviceFallback: Bool
-    ) throws -> BankSyncProvider {
-        if support == .configured {
-            return .server(context)
-        }
-        if !deviceFallback {
-            throw BankSyncStoreError.serverCannotBankSync
-        }
-        if let device = try bankSyncDeviceClientIfPresent() {
-            return .device(device)
-        }
-        throw BankSyncStoreError.notConfigured
-    }
-
-    /// Whether a device-claimed SimpleFIN access key is stored. Device-wide:
-    /// not budget-scoped, survives budget switches, cleared only by erase
-    /// (sign-out) or an explicit disconnect on the Bank Sync screen.
-    func hasBankSyncDeviceKey() throws -> Bool {
-        try store.keychain.readSimpleFINAccessURL() != nil
-    }
-
-    /// Claims a pasted setup token once and stores the access key in the
-    /// Keychain. The key is never returned to callers or logged.
-    func claimBankSyncDeviceToken(_ setupToken: String) async throws {
-        let claimed = try await SimpleFINBridgeClient.claim(setupToken: setupToken)
-        let base = claimed.baseURL.absoluteString
-        let scheme = "https://"
-        let hostAndPath = base.lowercased().hasPrefix(scheme) ? base.dropFirst(scheme.count) : base[...]
-        let accessURL = "https://\(claimed.username):\(claimed.password)@\(hostAndPath)"
-        try store.keychain.saveSimpleFINAccessURL(accessURL)
-        store.bankSyncSessionCache.clearSimpleFINRemoteAccounts()
-    }
-
-    /// Disconnect forgets the device key only. Links and transactions stay.
-    func forgetBankSyncDeviceKey() throws {
-        try store.keychain.removeSimpleFINAccessURL()
-        store.bankSyncSessionCache.clearSimpleFINRemoteAccounts()
-    }
-
-    private func bankSyncDeviceClientIfPresent() throws -> SimpleFINBridgeClient? {
-        guard let stored = try store.keychain.readSimpleFINAccessURL() else { return nil }
-        let credentials = try SimpleFINBridgeCredentials.accessCredentials(fromClaimBody: stored)
-        let baseURL = try SimpleFINBridgeCredentials.baseURL(fromClaimBody: stored)
-        return SimpleFINBridgeClient(
-            baseURL: baseURL,
-            username: credentials.username,
-            password: credentials.password
-        )
-    }
-
-    /// Remote SimpleFIN-side accounts through the resolved provider
-    /// (server first, device-claimed bridge fallback).
-    func bankSyncRemoteAccounts(budgetID: String) async throws -> [SimpleFINRemoteAccount] {
-        let database = try store.requireDatabase(for: budgetID)
-        let generation = store.budgetSessionGeneration
-        let context = try bankSyncContext(budgetID: budgetID)
-        let provider: BankSyncProvider
-        if let cached = cachedBankSyncSupport() {
-            provider = try resolvedBankSyncProvider(
-                support: cached,
-                context: context,
-                deviceFallback: true
-            )
-        } else {
-            provider = try await bankSyncProvider(budgetID: budgetID)
-        }
-        let accounts = try await provider.remoteAccounts()
-        try store.requireSyncSession(database: database, budgetID: budgetID, generation: generation)
-        rememberBankSyncRemoteAccounts(accounts)
-        return accounts
     }
 
     // MARK: - Link / unlink
@@ -483,7 +298,7 @@ final class BankSyncWorkflows {
         }
         if linked.isEmpty {
             // Nothing to sync; still say whether the server could.
-            var configured = try await bankSyncSupport(budgetID: budgetID) == .configured
+            var configured = try await store.simpleFIN.support(budgetID: budgetID) == .configured
             if !configured {
                 configured = try await enableBankingIsConfigured(budgetID: budgetID)
             }
@@ -657,29 +472,6 @@ final class BankSyncWorkflows {
             return BankSyncServerEndpoint(url: fallback, role: .fallback, fileID: fileID, token: token)
         }
         return BankSyncServerEndpoint(url: url, role: .primary, fileID: fileID, token: token)
-    }
-
-    private func bankSyncContext(budgetID: String) throws -> SimpleFINServerContext {
-        let endpoint = try bankSyncServerEndpoint(budgetID: budgetID)
-        return SimpleFINServerContext(
-            transport: try store.transports.simpleFINTransport(for: endpoint.url, role: endpoint.role),
-            fileID: endpoint.fileID,
-            token: endpoint.token
-        )
-    }
-
-    private func rememberBankSyncSupport(_ support: BankSyncServerSupport) {
-        guard let serverURL = store.openedServerURLString, let fileID = store.openedCloudFileID else {
-            return
-        }
-        store.bankSyncSessionCache.rememberSimpleFINSupport(support, for: serverURL, fileID: fileID)
-    }
-
-    private func rememberBankSyncRemoteAccounts(_ accounts: [SimpleFINRemoteAccount]) {
-        guard let serverURL = store.openedServerURLString, let fileID = store.openedCloudFileID else {
-            return
-        }
-        store.bankSyncSessionCache.rememberSimpleFINRemoteAccounts(accounts, for: serverURL, fileID: fileID)
     }
 }
 

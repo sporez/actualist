@@ -89,6 +89,7 @@ final class LocalFirstActualStore {
     @ObservationIgnored private(set) lazy var accountLifecycle = AccountLifecycleWorkflows(store: self)
     @ObservationIgnored private(set) lazy var bankSync = BankSyncWorkflows(store: self)
     @ObservationIgnored private(set) lazy var bankSyncPlans = BankSyncPlanWorkflows(store: self)
+    @ObservationIgnored private(set) lazy var simpleFIN = SimpleFINWorkflows(store: self)
     @ObservationIgnored private(set) lazy var enableBanking = EnableBankingWorkflows(store: self)
     var currencyByBudget: [String: BudgetCurrency] = [:]
     /// Bank-sync download token per local account. Replaced before every

@@ -200,7 +200,7 @@ extension LocalFirstActualStoreTests {
         )
         // A stored Phase 5 device key must NOT be promoted to background use.
         try bundle.keychain.saveSimpleFINAccessURL("https://user:secret@bridge.example/user")
-        #expect(try bundle.store.bankSync.hasBankSyncDeviceKey())
+        #expect(try bundle.store.simpleFIN.hasDeviceKey())
 
         await #expect(throws: BankSyncWorkflows.BankSyncStoreError.serverCannotBankSync) {
             try await bundle.store.bankSync.backgroundBankSyncApply(budgetID: "group-1")

@@ -286,7 +286,7 @@ struct BankSyncCorrectnessInvestigationTests {
     @Test func missingDeviceKeyRefusesUnsupportedServerWithoutSharedWrites() async throws {
         let provider = Provider(response: .init(downloads: [:], errorType: nil, errorCode: nil), configured: .unsupported)
         let bundle = try await fixture(provider)
-        #expect(try !bundle.store.bankSync.hasBankSyncDeviceKey())
+        #expect(try !bundle.store.simpleFIN.hasDeviceKey())
         let before = try snapshot(bundle)
         await #expect(throws: BankSyncWorkflows.BankSyncStoreError.notConfigured) {
             try await bundle.store.downloadBankSyncPlan(accountID: "savings", budgetID: "group-1")
