@@ -117,6 +117,14 @@ export function findMarkers() {
           testCase: typeScope && funcScope ? `${typeScope.name}/${funcScope.name}` : null,
           body: code.slice(open + 1, close),
         };
+        // A marker inside another's closure runs only when the outer one does, so a case that
+        // has the inner divergence alone has its mismatches split off and never reported.
+        const outer = markers.find((other) => other.file === file && other.open < offset && offset < other.close);
+        if (outer) {
+          problems.push(`${file}:${marker.line}: withKnownIssue is nested inside the one at line ${outer.line}; give each its own block`);
+        }
+        marker.open = open;
+        marker.close = close;
         if (!marker.id) {
           problems.push(`${file}:${marker.line}: withKnownIssue must start with a registered "OP-nn: description" literal`);
         }
