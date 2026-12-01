@@ -68,7 +68,8 @@
         "Actualist/Features/Templates/BudgetTemplateAuthoringValidation.swift",
         "Actualist/LocalFirst/Database/TemplateAuthoringSQL.swift",
         "Actualist/LocalFirst/Database/BudgetTemplateNoteParser.swift",
-        "Actualist/LocalFirst/BudgetTemplateModels.swift"
+        "Actualist/LocalFirst/BudgetTemplateModels.swift",
+        "Actualist/Features/Templates/BudgetTemplateEditorEncoder.swift"
       ]
     },
     {
@@ -248,7 +249,8 @@
         "Actualist/Features/Budget/BudgetHoldAmountInput.swift",
         "Actualist/Features/Schedules/ScheduleEditorDraft.swift",
         "Actualist/Features/Templates/BudgetTemplateAmountInput.swift",
-        "Actualist/Features/Accounts/AccountReconciliationModels.swift"
+        "Actualist/Features/Accounts/AccountReconciliationModels.swift",
+        "Actualist/Shared/BudgetCurrency.swift"
       ],
       "notes": "MoneyInputOracleReplayTests replays all 783 cases through BudgetMoneyInputFormat. Differences from Actual are the open findings OP-93 (hide-fraction edit text) and OP-94 (magnitude limit)."
     },
@@ -384,7 +386,8 @@
         "Actualist/LocalFirst/Database/TransactionReadSQL.swift",
         "Actualist/LocalFirst/Database/SavedFilterSQL.swift",
         "Actualist/LocalFirst/Database/TransactionSplitQueryExpressions.swift",
-        "Actualist/LocalFirst/Database/TransactionReadJoins.swift"
+        "Actualist/LocalFirst/Database/TransactionReadJoins.swift",
+        "Actualist/Repositories/SavedTransactionFilterModels.swift"
       ],
       "notes": "56 cases (condition 37, family 5, saved filter 8, split modes 5, display 1) from real Actual filter handlers and queries; also generates Splits/grouped-query-cases.json. TransactionQueryOracleReplayTests replays 43; 13 are oracle-only (filter operators Actualist doesn't offer, a feature gap decided 2026-10-11)."
     },
@@ -437,7 +440,10 @@
         "Actualist/LocalFirst/Database/RuleRegexCache.swift",
         "Actualist/LocalFirst/Database/RuleScheduleIndex.swift",
         "Actualist/LocalFirst/Database/RuleSplitActionExecutor.swift",
-        "Actualist/Repositories/RuleRepository.swift"
+        "Actualist/Repositories/RuleRepository.swift",
+        "Actualist/LocalFirst/Database/RuleRecurrenceDateMatcher.swift",
+        "Actualist/LocalFirst/Database/RuleCandidateIndex.swift",
+        "Actualist/Shared/ActualDateOnly.swift"
       ],
       "notes": "RuleOracleReplayTests replays 245 of 269 cases through previewRules (America/New_York). 24 are oracle-only: Handlebars and non-split formula set actions, payee creation by name, reconciled and imported_payee writes, rule errors. Split actions are covered through the splits domain."
     },
@@ -459,10 +465,11 @@
       "paths": [
         "Actualist/LocalFirst/Database/Schedule*.swift",
         "Actualist/Shared/ScheduleOccurrencePlanner.swift",
-        "Actualist/Shared/ActualScheduleRecurrence.swift",
+        "Actualist/Shared/ActualScheduleRecurrence*.swift",
         "Actualist/Shared/ScheduleUpcomingLength.swift",
         "Actualist/Shared/ScheduleTransactionConversionPlan.swift",
-        "Actualist/Repositories/ScheduleModels.swift"
+        "Actualist/Repositories/ScheduleModels.swift",
+        "Actualist/Shared/ActualDateOnly.swift"
       ],
       "notes": "263 cases (recurrence, status, stateful, conversion). ScheduleOracleReplayTests replays recurrence and status through ScheduleRuleProjection/ScheduleRuleMutation and ScheduleStatus.resolve, and conversion (Schedule this future transaction) through ScheduleTransactionConversionPlanner; ScheduleOracleStatefulReplayTests replays create, advance, skip, update and post through BudgetDatabase. Oracle-only: set-next-date-plain. Occurrence lists, upcoming dates and preview are oracle-only fields."
     },
@@ -494,7 +501,8 @@
         "Actualist/LocalFirst/Database/BankSyncRunSQL.swift",
         "Actualist/Shared/TransactionCSVImportCandidates.swift",
         "Actualist/Shared/BankSyncMatchReview.swift",
-        "Actualist/LocalFirst/BankSyncWorkflows.swift"
+        "Actualist/LocalFirst/BankSyncWorkflows.swift",
+        "Actualist/Shared/ActualDateOnly.swift"
       ],
       "notes": "504 cases (380 seeded, 124 named) through Actual's reconcileTransactions, simpleFinBatchSync and, for Enable Banking, the accounts-bank-sync handler fed the recorded server responses of the enable-banking-server fixture. BankSyncOracleReplayTests replays 485 through the shared import path (previewRules, ImportReconcileProjection, reconcileProjectedImport, importReconcileWrites); the 20 Enable Banking cases (one a captured sandbox download, synced and then synced again) first run the production client decoder and BankSyncDownloadPreparation and also compare the stored status. 19 are oracle-only. SimpleFIN provider mapping and the CSV parser are not covered. BankSyncMatchReview is checked on every SimpleFIN and Enable Banking case: each matched update needs a review line with a change, or Bank Sync refuses the plan. BankSyncWorkflows.applyBankSyncPlan and backgroundBankSyncApply are not replayed: the replay composes the same shared writes (importReconcileWrites, the opening balance) itself."
     },
@@ -537,7 +545,8 @@
         "Actualist/LocalFirst/Database/PayeeSQL.swift",
         "Actualist/LocalFirst/Database/PayeeManagementSQL.swift",
         "Actualist/LocalFirst/PayeeWorkflows.swift",
-        "Actualist/Repositories/PayeeRepository.swift"
+        "Actualist/Repositories/PayeeRepository.swift",
+        "Actualist/Shared/String+ActualNormalisation.swift"
       ],
       "notes": "31 cases from Actual's payee handlers as the desktop client calls them (read, create, rename, merge, delete, favorite, learning, global learning). PayeeOracleReplayTests replays net writes and rows through the store's payee commands; the recorded undo is not replayed."
     },
@@ -559,7 +568,8 @@
         "Actualist/LocalFirst/Database/CategorySQL.swift",
         "Actualist/LocalFirst/Database/CategoryDeletionSQL.swift",
         "Actualist/LocalFirst/CategoryLifecycleWorkflows.swift",
-        "Actualist/Features/Budget/BudgetCategoryOutlineDraft.swift"
+        "Actualist/Features/Budget/BudgetCategoryOutlineDraft.swift",
+        "Actualist/LocalFirst/Database/ActualSortOrder.swift"
       ],
       "notes": "37 cases from Actual's category handlers as the desktop client calls them (create, rename, hide, move, delete with transfer, and three reads) on an envelope budget with a loaded spreadsheet. CategoryOracleReplayTests replays net writes, rows and order through the store; the recorded undo is not replayed."
     },
@@ -581,7 +591,8 @@
         "Actualist/LocalFirst/Database/AccountGroupSQL.swift",
         "Actualist/LocalFirst/Database/BudgetDatabase+AccountGroupCompatibility.swift",
         "Actualist/LocalFirst/AccountWorkflows.swift",
-        "Actualist/Features/Accounts/AccountListLayout.swift"
+        "Actualist/Features/Accounts/AccountListLayout.swift",
+        "Actualist/LocalFirst/Database/ActualSortOrder.swift"
       ],
       "notes": "20 cases from Actual's account group handlers as the desktop client calls them (create, rename, move, delete, assign an account) plus the group list and the sidebar account tree (buildAccountSide). AccountGroupOracleReplayTests replays net writes, rows and order through the store and the Accounts screen's sections; the recorded undo is not replayed."
     },
@@ -607,7 +618,9 @@
         "Actualist/LocalFirst/Database/ReportArithmetic.swift",
         "Actualist/LocalFirst/ReportWorkflows.swift",
         "Actualist/Features/Reports/ReportsModels.swift",
-        "Actualist/Features/Reports/ReportExplorerModels.swift"
+        "Actualist/Features/Reports/ReportExplorerModels.swift",
+        "Actualist/Features/Reports/ReportExplorerFilterModels.swift",
+        "Actualist/LocalFirst/Database/SyncedPreferences.swift"
       ],
       "notes": "25 cases from Actual's net worth, cash flow, spending and calendar spreadsheets (monthly and daily, envelope and tracking, two clocks) compared strictly with the dashboard cards and the explorer. Weekly and yearly intervals and the reports Actualist lacks are out of scope; transfers, balance and spending asset/debt splits are recorded but not compared."
     },
