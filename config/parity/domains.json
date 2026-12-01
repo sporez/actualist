@@ -530,6 +530,27 @@
       "notes": "28 scenarios: synthetic raw Enable Banking API payloads, one captured from the Enable Banking sandbox (Mock ASPSP) and one matching the server's live answer after that sandbox session was revoked, run through the pinned sync-server routes (app-enablebanking.ts, enablebanking-service.ts, utils/errors.ts) with only the provider HTTP API, credentials, JWT and session middleware replaced. EnableBankingClientTests replays every recorded response through the client: request shape, row and balance decoding, error envelopes and the durable status each one maps to."
     },
     {
+      "id": "simplefin-server",
+      "title": "SimpleFIN downloads: Actual server routes and the direct bridge client",
+      "status": "covered",
+      "harness": {
+        "dir": "scripts/simplefin-server-parity",
+        "generate": "node scripts/simplefin-server-parity/generate.mjs",
+        "verify": "node scripts/simplefin-server-parity/verify.mjs",
+        "check": "node scripts/simplefin-server-parity/generate.mjs --check"
+      },
+      "fixture": "SimpleFINServer",
+      "oracleSuites": [
+        "SimpleFINServerOracleReplayTests"
+      ],
+      "paths": [
+        "Actualist/LocalFirst/Network/ActualServerSimpleFINClient.swift",
+        "Actualist/LocalFirst/Network/SimpleFINBridgeClient.swift",
+        "Actualist/LocalFirst/Network/SimpleFINFlexibleValues.swift"
+      ],
+      "notes": "31 scenarios: synthetic SimpleFIN Bridge answers run through the pinned sync-server routes (app-simplefin.js) with only the bridge HTTP API, secrets, file access, session and SSRF check replaced. SimpleFINServerOracleReplayTests serves every recorded response to ActualServerSimpleFINClient (transactions, accounts, status) and every raw bridge answer to SimpleFINBridgeClient, whose download must equal the server path's. The direct path's differences are open (OP-131 to OP-138). Row order and the raw fields custom mappings read are not compared; download preparation is the bank-sync-matching domain's."
+    },
+    {
       "id": "payees",
       "title": "Payees: create, rename, merge, delete, favorite and category learning",
       "status": "covered",

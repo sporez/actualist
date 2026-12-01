@@ -7,8 +7,6 @@
 # longer names Actual behaviour.
 
 # Ports with no oracle yet (High drift risk)
-Actualist/LocalFirst/Network/SimpleFINBridgeClient.swift  no oracle yet: sync-server app-simplefin getAccountResponse (direct SimpleFIN Bridge mapping)
-Actualist/LocalFirst/Network/ActualServerSimpleFINClient.swift  no oracle yet: sync-server app-simplefin routes (/simplefin/accounts, /transactions)
 Actualist/Shared/BankSyncSupport.swift  no oracle yet: loot-core getBankSyncStatusFromError, getAccountSyncStartDate
 Actualist/Shared/BankSyncReview.swift  no oracle yet: per-account status writes of accountsBankSync (Bank Sync apply)
 Actualist/LocalFirst/Database/ImportedIDPreconditionSQL.swift  no oracle yet: imported_id matching at commit (accounts/sync.ts); the Bank Sync replay commits without it

@@ -977,6 +977,124 @@
       "summary": "Distribute on a split whose splits cancel out (total 0, none empty) never returns in Actual: onDistributeRemainder divides each amount by the zero total, the shares become NaN or Infinity, and its cent loop never ends, so the page hangs and nothing is saved. Actualist's Fill Remaining adds the whole remainder to the last split instead. Cause: TransactionSplitEditorState.distributedAmounts special-cases a zero total.",
       "opened": "2026-12-01",
       "reviewBy": "2027-01-15"
+    },
+    {
+      "id": "OP-131",
+      "domain": "simplefin-server",
+      "cases": [
+        "SimpleFINServerOracleReplayTests/bridgeClientMatchesTheServerPath"
+      ],
+      "fixtureCases": [
+        "pending-key-absent"
+      ],
+      "summary": "A SimpleFIN row downloaded straight from the bridge without a pending key is read as not booked, so it imports uncleared and is skipped when pending transactions are not imported. Actual's server books every row unless pending is true or posted is 0 (getAccountResponse: trans.pending ?? trans.posted === 0). Cause: BridgeTransaction.remoteTransaction sets booked to pending.map { !$0 }, which is nil when the key is absent.",
+      "opened": "2026-12-01",
+      "reviewBy": "2027-01-15"
+    },
+    {
+      "id": "OP-132",
+      "domain": "simplefin-server",
+      "cases": [
+        "SimpleFINServerOracleReplayTests/bridgeClientMatchesTheServerPath"
+      ],
+      "fixtureCases": [
+        "booked-and-pending",
+        "pending-key-absent",
+        "posted-zero-without-pending-key",
+        "payee-missing",
+        "payee-with-spaces",
+        "extra-fields",
+        "start-date-filter",
+        "late-utc-hour",
+        "missing-account",
+        "needs-attention",
+        "errlist-entry",
+        "non-usd-account",
+        "separate-pending-array",
+        "row-without-id"
+      ],
+      "summary": "A SimpleFIN row downloaded straight from the bridge takes its notes from extra.notes and has none otherwise. Actual's server sends the bridge description as the notes of every row. Cause: BridgeTransaction.remoteTransaction reads notes only from extra.",
+      "opened": "2026-12-01",
+      "reviewBy": "2027-01-15"
+    },
+    {
+      "id": "OP-133",
+      "domain": "simplefin-server",
+      "cases": [
+        "SimpleFINServerOracleReplayTests/bridgeClientMatchesTheServerPath"
+      ],
+      "fixtureCases": [
+        "payee-missing",
+        "extra-fields"
+      ],
+      "summary": "A SimpleFIN row downloaded straight from the bridge takes its payee from extra.payee, then payee, then the description. Actual's server sends payee alone, so a row without one has no payee and extra.payee is ignored. Cause: BridgeTransaction.remoteTransaction's payee fallback chain.",
+      "opened": "2026-12-01",
+      "reviewBy": "2027-01-15"
+    },
+    {
+      "id": "OP-134",
+      "domain": "simplefin-server",
+      "cases": [
+        "SimpleFINServerOracleReplayTests/bridgeClientMatchesTheServerPath"
+      ],
+      "fixtureCases": [
+        "errlist-entry"
+      ],
+      "summary": "A SimpleFIN 2.0 errlist entry for an account fails that account's direct download with the entry's code. Actual's server reads only the errors strings (for ACCOUNT_NEEDS_ATTENTION) and imports the account. Cause: SimpleFINBridgeClient.transactions maps errlist codes to the account error.",
+      "opened": "2026-12-01",
+      "reviewBy": "2027-01-15"
+    },
+    {
+      "id": "OP-135",
+      "domain": "simplefin-server",
+      "cases": [
+        "SimpleFINServerOracleReplayTests/bridgeClientMatchesTheServerPath"
+      ],
+      "fixtureCases": [
+        "separate-pending-array"
+      ],
+      "summary": "Rows in a SimpleFIN account's separate pending array are imported on the direct path. Actual's server reads only account.transactions and drops them. Cause: SimpleFINBridgeClient.transactions concatenates transactions and pending.",
+      "opened": "2026-12-01",
+      "reviewBy": "2027-01-15"
+    },
+    {
+      "id": "OP-136",
+      "domain": "simplefin-server",
+      "cases": [
+        "SimpleFINServerOracleReplayTests/bridgeClientMatchesTheServerPath"
+      ],
+      "fixtureCases": [
+        "duplicate-ids"
+      ],
+      "summary": "When the bridge sends two rows with one id, the direct path keeps the first and drops the second. Actual's server sends both and leaves matching to the import. Cause: SimpleFINBridgeClient.transactions de-duplicates by id.",
+      "opened": "2026-12-01",
+      "reviewBy": "2027-01-15"
+    },
+    {
+      "id": "OP-137",
+      "domain": "simplefin-server",
+      "cases": [
+        "SimpleFINServerOracleReplayTests/bridgeClientMatchesTheServerPath"
+      ],
+      "fixtureCases": [
+        "non-usd-account"
+      ],
+      "summary": "A row from a non-USD SimpleFIN account carries the account's currency on the direct path. Actual's server labels every row USD whatever the account currency (getAccountResponse sets currency: 'USD'). Cause: BridgeTransaction.remoteTransaction uses the account currency.",
+      "opened": "2026-12-01",
+      "reviewBy": "2027-01-15"
+    },
+    {
+      "id": "OP-138",
+      "domain": "simplefin-server",
+      "cases": [
+        "SimpleFINServerOracleReplayTests/bridgeClientMatchesTheServerPath"
+      ],
+      "fixtureCases": [
+        "numeric-amounts"
+      ],
+      "summary": "A bridge answer with the balance and amounts as JSON numbers downloads on the direct path. Actual's server fails the whole request with INTERNAL_ERROR (account.balance.replace is not a function). Cause: SimpleFINBridgeClient decodes numbers and strings alike (FlexibleString).",
+      "opened": "2026-12-01",
+      "reviewBy": "2027-01-15"
     }
   ]
 }

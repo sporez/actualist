@@ -1,0 +1,132 @@
+// @ts-strict-ignore
+// Written into the pinned Actual checkout by
+// scripts/simplefin-server-parity/generate.mjs and removed after the run.
+// Each scenario posts the request an Actual client sends to the server's own
+// SimpleFIN routes (app-simplefin.js) and records the HTTP response it writes.
+// Only the edges are replaced: the SimpleFIN Bridge HTTP API (undici fetch
+// answers with the scenario's raw bridge payloads), the stored secrets, the
+// file-access check, the session middleware and the SSRF address check.
+// Access-key parsing, the claim, getAccountResponse (booked and pending,
+// dates, payee, notes, balances, the start-date filter) and the error
+// envelopes all run as shipped.
+import { readFileSync, writeFileSync } from 'node:fs';
+
+import request from 'supertest';
+import { expect, test, vi } from 'vitest';
+
+const plan = JSON.parse(readFileSync(__PLAN_PATH__, 'utf8'));
+const contractPath = __CONTRACT_PATH__;
+
+const oracle = { secrets: {}, perFile: false, bridge: {}, calls: [], stored: [] };
+globalThis.__actualistSimpleFINOracle = oracle;
+
+vi.mock('#services/secrets-service', () => ({
+  SecretName: { simplefin_token: 'simplefin_token', simplefin_accessKey: 'simplefin_accessKey' },
+  secretsService: {
+    get: vi.fn((name, fileId) => {
+      const state = globalThis.__actualistSimpleFINOracle;
+      if (state.perFile && fileId == null) return null;
+      return state.secrets[name] ?? null;
+    }),
+    exists: vi.fn((name, fileId) => {
+      const state = globalThis.__actualistSimpleFINOracle;
+      return state.perFile && fileId != null && state.secrets[name] != null;
+    }),
+    set: vi.fn((name, value, fileId) => {
+      globalThis.__actualistSimpleFINOracle.stored.push({ name, fileId: fileId ?? null, valueIsAccessKey: value === globalThis.__actualistSimpleFINOracle.accessKey });
+    }),
+  },
+}));
+
+vi.mock('#services/user-service', () => ({
+  canAccessActiveFile: vi.fn(() => true),
+}));
+
+vi.mock('#util/middlewares', () => ({
+  requestLoggerMiddleware: (_req, _res, next) => next(),
+  validateSessionMiddleware: (_req, res, next) => {
+    res.locals.user_id = 'synthetic-user';
+    next();
+  },
+}));
+
+vi.mock('#util/ssrf', async importOriginal => ({
+  ...(await importOriginal()),
+  assertUrlAllowed: vi.fn(async () => undefined),
+  createSsrfDispatcher: vi.fn(() => undefined),
+}));
+
+// The SimpleFIN Bridge. A POST is the setup-token claim, a GET the account list.
+vi.mock('undici', () => ({
+  fetch: vi.fn(async (url, options) => {
+    const state = globalThis.__actualistSimpleFINOracle;
+    const parsed = new URL(url);
+    const method = options?.method ?? 'GET';
+    state.calls.push({
+      method,
+      path: parsed.pathname,
+      query: [...parsed.searchParams.entries()],
+      authorization: options?.headers?.Authorization != null,
+    });
+    const answer = method === 'POST' ? state.bridge.claim : state.bridge.accounts;
+    if (!answer) throw new Error(`No synthetic bridge answer for ${method} ${parsed.pathname}`);
+    if (answer.throws) throw new Error(answer.throws);
+    const text = answer.text ?? JSON.stringify(answer.body);
+    return {
+      ok: answer.status >= 200 && answer.status < 300,
+      status: answer.status,
+      headers: { get: () => null },
+      text: async () => text,
+      json: async () => JSON.parse(text),
+    };
+  }),
+}));
+
+vi.spyOn(console, 'log').mockImplementation(() => {});
+
+const { handlers } = await import('./app-simplefin.js');
+
+test('simplefin server oracle contract', async () => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(new Date(`${plan.today}T12:00:00.000Z`));
+  const records = [];
+  try {
+    for (const scenario of plan.scenarios) {
+      oracle.secrets = {
+        simplefin_accessKey: scenario.secrets.accessKey,
+        simplefin_token: scenario.secrets.token,
+      };
+      oracle.perFile = scenario.secrets.perFile === true;
+      oracle.accessKey = plan.accessKey;
+      oracle.bridge = scenario.bridge;
+      oracle.calls = [];
+      oracle.stored = [];
+      const response = await request(handlers)
+        .post(scenario.route)
+        .set('X-ACTUAL-TOKEN', 'synthetic-token')
+        .set('X-Actual-File-Id', plan.fileId)
+        .send(scenario.body);
+      const contentType = String(response.headers['content-type'] ?? '').split(';')[0];
+      records.push({
+        id: scenario.id,
+        description: scenario.description,
+        route: scenario.route,
+        secrets: scenario.secrets,
+        requestBody: scenario.body,
+        bridge: scenario.bridge,
+        bridgeCalls: oracle.calls,
+        storedSecrets: oracle.stored,
+        response: {
+          status: response.status,
+          contentType,
+          bodyText: response.text,
+          body: contentType === 'application/json' ? JSON.parse(response.text) : null,
+        },
+      });
+    }
+  } finally {
+    vi.useRealTimers();
+  }
+  expect(records.length).toBe(plan.scenarios.length);
+  writeFileSync(contractPath, JSON.stringify(records));
+}, 600000);

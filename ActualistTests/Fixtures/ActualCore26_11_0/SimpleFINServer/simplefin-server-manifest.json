@@ -1,0 +1,90 @@
+{
+  "schemaVersion": 1,
+  "actual": {
+    "tag": "v26.11.0",
+    "commit": "1766241e3f4b3c578e424c4fa15f1eb83c0da17d",
+    "packageVersion": "26.11.0"
+  },
+  "generator": {
+    "path": "scripts/simplefin-server-parity/generate.mjs",
+    "sha256": "89ffb0f7999c7a89bd279ce98ffdf45517b2341cd3c46ad3ac1d2c7bae615bae"
+  },
+  "helpers": [
+    {
+      "path": "scripts/simplefin-server-parity/scenarios.mjs",
+      "sha256": "9a0010463e64224f469b94619ed827e656313cb10b62b43c262dcaf856532686"
+    },
+    {
+      "path": "scripts/simplefin-server-parity/shape.mjs",
+      "sha256": "76c1c698fe7ea520392b08cdf5bba818275198c0bad0a32ab1305baf22ea316b"
+    },
+    {
+      "path": "scripts/simplefin-server-parity/oracle-runner.template",
+      "sha256": "797dd794945a91c28bae507fe1e624f4f9615bebdf236a6e01a21896023d0e84"
+    },
+    {
+      "path": "scripts/parity/lib/oracle-pin.mjs",
+      "sha256": "5aeccf9323ddaba953363071f5fa3f1f95c1546e3037f7d9ade94f55de470325"
+    },
+    {
+      "path": "scripts/parity/lib/fixture-diff.mjs",
+      "sha256": "0e8657d4748ff09aa9b251f4bfb6557a4f2f3a99b2cc19bdf5665f3b2d05e1a3"
+    }
+  ],
+  "sourceFiles": [
+    {
+      "path": "packages/sync-server/src/app-simplefin/app-simplefin.js",
+      "sha256": "970f9a37e6877d1b31ba22658d8c97f0380fd1f06d887f13be05686e9fdf2c8e"
+    },
+    {
+      "path": "packages/sync-server/src/app-gocardless/util/handle-error.ts",
+      "sha256": "0f6a6428c65a15244ddc66ab0aac97731871ad5ea7f5e91263ce8a56813391cd"
+    },
+    {
+      "path": "packages/sync-server/src/util/paths.ts",
+      "sha256": "10164db201f27eec01883dd0ddf97eb2991fe2f46c2aa58ee0fa76edb3bf7462"
+    }
+  ],
+  "today": "2026-10-15",
+  "scenarioCount": 31,
+  "fixtures": [
+    {
+      "path": "ActualistTests/Fixtures/ActualCore26_11_0/SimpleFINServer/simplefin-server-contract.json",
+      "sha256": "a5707e6a434b838383b401165b0d6d94d651158aa95b24d62e2c629d1c70e451",
+      "caseIDs": [
+        "booked-and-pending",
+        "pending-key-absent",
+        "posted-zero-without-pending-key",
+        "payee-missing",
+        "payee-with-spaces",
+        "extra-fields",
+        "start-date-filter",
+        "late-utc-hour",
+        "missing-account",
+        "needs-attention",
+        "errlist-entry",
+        "non-usd-account",
+        "numeric-amounts",
+        "balance-without-fraction",
+        "separate-pending-array",
+        "duplicate-ids",
+        "row-without-id",
+        "empty-download",
+        "access-key-missing",
+        "bridge-forbidden",
+        "bridge-not-json",
+        "bridge-payment-required",
+        "bridge-unreachable",
+        "accounts-with-access-key",
+        "accounts-claims-token",
+        "accounts-claim-forbidden",
+        "accounts-no-token",
+        "status-configured",
+        "status-not-configured",
+        "status-forbidden-token",
+        "status-per-budget"
+      ],
+      "caseCount": 31
+    }
+  ]
+}

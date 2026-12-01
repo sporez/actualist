@@ -1,0 +1,213 @@
+import Foundation
+@testable import Actualist
+
+/// The SimpleFIN server contract (`scripts/simplefin-server-parity/`): every scenario's request,
+/// the raw SimpleFIN Bridge answers, and the response Actual's own sync-server routes wrote.
+struct SimpleFINServerFixture {
+    static let domain = "SimpleFINServer"
+    static let fileName = "simplefin-server-contract.json"
+
+    struct Scenario {
+        let id: String
+        let route: String
+        let requestBody: [String: Any]
+        let secrets: [String: Any]
+        let bridge: [String: Any]
+        let bridgeCalls: [[String: Any]]
+        let status: Int
+        let bodyText: String
+        let body: [String: Any]?
+
+        var data: [String: Any]? { body?["data"] as? [String: Any] }
+        var accountIDs: [String] { requestBody["accountId"] as? [String] ?? [] }
+        var startDates: [String] { requestBody["startDate"] as? [String] ?? [] }
+        var bridgeAccounts: [String: Any]? { bridge["accounts"] as? [String: Any] }
+
+        /// The bridge's account-list answer as bytes, when it answered with JSON.
+        var bridgeJSONText: String? {
+            guard let answer = bridgeAccounts, answer["status"] as? Int == 200,
+                  let body = answer["body"],
+                  let data = try? JSONSerialization.data(withJSONObject: body) else { return nil }
+            return String(decoding: data, as: UTF8.self)
+        }
+
+        /// The `start-date` query Actual's server asked the bridge for.
+        var bridgeStartDate: String? {
+            let get = bridgeCalls.first { $0["method"] as? String == "GET" }
+            let query = get?["query"] as? [[String]] ?? []
+            return query.first { $0.first == "start-date" }?.last
+        }
+    }
+
+    let root: [String: Any]
+    let scenarios: [Scenario]
+    let fileID: String
+
+    var ids: [String] { scenarios.map(\.id) }
+
+    func scenario(_ id: String) throws -> Scenario {
+        guard let scenario = scenarios.first(where: { $0.id == id }) else {
+            throw OracleReplayError.unknownCase(id)
+        }
+        return scenario
+    }
+
+    static func load() throws -> SimpleFINServerFixture {
+        let url = try ParityOraclePin.fixtureURL(domain).appending(path: fileName)
+        guard FileManager.default.fileExists(atPath: url.path) else {
+            throw OracleReplayError.missingFixture(url.path)
+        }
+        let root = try OracleJSON.object(OracleJSONFileCache.jsonObject(at: url), fileName)
+        let environment = try OracleJSON.object(root["environment"], "environment")
+        let scenarios = try OracleJSON.objects(root["scenarios"], "scenarios").map { record in
+            let response = try OracleJSON.object(record["response"], "response")
+            return Scenario(
+                id: try OracleJSON.string(record, "id"),
+                route: try OracleJSON.string(record, "route"),
+                requestBody: record["requestBody"] as? [String: Any] ?? [:],
+                secrets: record["secrets"] as? [String: Any] ?? [:],
+                bridge: record["bridge"] as? [String: Any] ?? [:],
+                bridgeCalls: record["bridgeCalls"] as? [[String: Any]] ?? [],
+                status: OracleJSON.int(response["status"]) ?? 0,
+                bodyText: try OracleJSON.string(response, "bodyText"),
+                body: response["body"] as? [String: Any]
+            )
+        }
+        return SimpleFINServerFixture(root: root, scenarios: scenarios, fileID: try OracleJSON.string(environment, "fileId"))
+    }
+}
+
+/// Flat `path → value` views of a transactions answer, so two answers compare field by field.
+/// Rows are keyed by transaction id (and occurrence, for a repeated or missing id); row order is
+/// not compared.
+enum SimpleFINDownloadView {
+    struct Row {
+        let id: String?
+        let day: String?
+        let amount: String?
+        let payee: String?
+        let notes: String?
+        let booked: Bool
+        let currency: String?
+    }
+
+    struct Account {
+        let errorCode: String?
+        let balance: String?
+        let startingBalance: Int?
+        let rows: [Row]
+    }
+
+    /// `payeeAsPrepared` trims the payee and reads an empty one as none, as
+    /// `BankSyncDownloadPreparation` does with either path's download.
+    static func flatten(
+        error: String?,
+        accounts: [String: Account],
+        accountIDs: [String],
+        includeStartingBalance: Bool,
+        payeeAsPrepared: Bool
+    ) -> [String: String] {
+        var values: [String: String] = ["error": error ?? "none"]
+        guard error == nil else { return values }
+        for accountID in accountIDs {
+            guard let account = accounts[accountID] else {
+                values["\(accountID)/download"] = "absent"
+                continue
+            }
+            values["\(accountID)/error"] = account.errorCode ?? "none"
+            values["\(accountID)/balance"] = account.balance ?? "none"
+            if includeStartingBalance {
+                values["\(accountID)/startingBalance"] = account.startingBalance.map(String.init) ?? "none"
+            }
+            var seen: [String: Int] = [:]
+            for row in account.rows {
+                let base = row.id ?? "(no id)"
+                let occurrence = seen[base, default: 0]
+                seen[base] = occurrence + 1
+                let key = "\(accountID)/\(occurrence == 0 ? base : "\(base)#\(occurrence + 1)")"
+                var payee = row.payee
+                if payeeAsPrepared {
+                    payee = payee?.trimmingCharacters(in: .whitespacesAndNewlines)
+                    if payee?.isEmpty == true { payee = nil }
+                }
+                values["\(key)/day"] = row.day ?? "none"
+                values["\(key)/amount"] = row.amount ?? "none"
+                values["\(key)/payee"] = payee ?? "none"
+                values["\(key)/notes"] = row.notes ?? "none"
+                values["\(key)/booked"] = String(row.booked)
+                values["\(key)/currency"] = row.currency ?? "none"
+            }
+        }
+        return values
+    }
+
+    /// What a client decoded or downloaded.
+    static func accounts(_ response: SimpleFINTransactionsResponse) -> [String: Account] {
+        response.downloads.mapValues { download in
+            Account(
+                errorCode: download.errorCode,
+                balance: download.currentBalance?.amount,
+                startingBalance: download.startingBalance,
+                rows: download.transactions.map { transaction in
+                    Row(
+                        id: transaction.id,
+                        day: transaction.dateUnixSeconds.map {
+                            ActualDateOnly.dayID(from: Date(timeIntervalSince1970: TimeInterval($0)), timeZone: ActualDateOnly.utc)
+                        },
+                        amount: transaction.amount,
+                        payee: transaction.payeeName,
+                        notes: transaction.notes,
+                        booked: transaction.booked == true,
+                        currency: transaction.currency
+                    )
+                }
+            )
+        }
+    }
+
+    /// What Actual's server wrote, read straight from its JSON.
+    static func accounts(oracleData data: [String: Any], accountIDs: [String]) -> [String: Account] {
+        let errors = data["errors"] as? [String: [[String: Any]]] ?? [:]
+        var accounts: [String: Account] = [:]
+        for accountID in accountIDs {
+            let entry = data[accountID] as? [String: Any]
+            let errorCode = errors[accountID]?.first?["error_code"] as? String
+            guard entry != nil || errorCode != nil else { continue }
+            let balances = entry?["balances"] as? [[String: Any]] ?? []
+            let balanceAmount = balances.first?["balanceAmount"] as? [String: Any]
+            let all = (entry?["transactions"] as? [String: Any])?["all"] as? [[String: Any]] ?? []
+            accounts[accountID] = Account(
+                errorCode: errorCode,
+                balance: text(balanceAmount?["amount"]),
+                startingBalance: OracleJSON.int(entry?["startingBalance"]),
+                rows: all.map { row in
+                    let amount = row["transactionAmount"] as? [String: Any]
+                    return Row(
+                        id: row["transactionId"] as? String,
+                        day: row["date"] as? String,
+                        amount: text(amount?["amount"]),
+                        payee: row["payeeName"] as? String,
+                        notes: row["notes"] as? String,
+                        booked: row["booked"] as? Bool == true,
+                        currency: amount?["currency"] as? String
+                    )
+                }
+            )
+        }
+        return accounts
+    }
+
+    private static func text(_ value: Any?) -> String? {
+        if let string = value as? String { return string }
+        if let number = value as? NSNumber { return number.stringValue }
+        return nil
+    }
+
+    static func mismatches(expected: [String: String], actual: [String: String]) -> [ReplayMismatch] {
+        Set(expected.keys).union(actual.keys).sorted().compactMap { path in
+            let left = expected[path] ?? "absent"
+            let right = actual[path] ?? "absent"
+            return left == right ? nil : ReplayMismatch(path: path, expected: left, actual: right)
+        }
+    }
+}
