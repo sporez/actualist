@@ -78,10 +78,13 @@ struct WalletImportSettingsSection: View {
     }
 
     private var footerText: String {
+        // FinanceKit shares only these accounts (developer.apple.com/financekit);
+        // other Apple Pay cards show activity in Wallet but the picker stays empty.
+        let supportedAccounts = "Works with Apple Card, Apple Cash and Savings in the US, and with supported UK banks. Other cards in Wallet don't share their activity with apps."
         if appState.settings.selectedBudgetID == nil {
-            return "Choose a budget first, then you can add Apple Wallet activity."
+            return "Choose a budget first, then you can add Apple Wallet activity. \(supportedAccounts)"
         }
-        return "Actualist only receives the transactions you select, and matches ones already in the account. It asks once where each Wallet account goes and remembers it on this device."
+        return "\(supportedAccounts) Actualist only receives the transactions you select, and matches ones already in the account. It asks once where each Wallet account goes and remembers it on this device."
     }
 }
 
