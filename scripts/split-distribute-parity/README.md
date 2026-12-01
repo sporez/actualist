@@ -18,6 +18,13 @@ The oracle checkout must be at the pinned commit with a clean tree and `yarn ins
 checked before and after the run and is written to only by the temporary runner file, which is
 removed afterwards. Synthetic data only.
 
+The target is the desktop Distribute. Actual's mobile transaction editor has a
+"Use remaining" button instead (`FillRemainingButton` in
+`mobile/transactions/TransactionEdit.tsx`, shown only with the
+`mobileCalculator` feature flag, which is off by default). It sets the focused
+split to the whole remaining difference rather than spreading it, and is
+deliberately not compared.
+
 ## Actual's rule
 
 `onDistributeRemainder` in
@@ -59,5 +66,5 @@ resulting split amounts (`amounts`).
 `SplitDistributeOracleReplayTests.replaysDistributeCase` loads each case's splits into
 `TransactionSplitEditorState`, calls `autoDistribute(parentSignedAmount:)`, and compares the split
 amounts with `amounts`. Where Actual never returns, Actualist lets the last split take the
-difference; that is the open divergence OP-130. `partitionsEveryFixtureCase` checks that every
+difference and the transaction balances; that is the intended difference OP-130. `partitionsEveryFixtureCase` checks that every
 fixture case is replayed and that the cases Actual never returns from are the registered ones.

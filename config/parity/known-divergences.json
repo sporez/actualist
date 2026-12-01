@@ -976,7 +976,9 @@
       ],
       "summary": "Distribute on a split whose splits cancel out (total 0, none empty) never returns in Actual: onDistributeRemainder divides each amount by the zero total, the shares become NaN or Infinity, and its cent loop never ends, so the page hangs and nothing is saved. Actualist's Fill Remaining adds the whole remainder to the last split instead. Cause: TransactionSplitEditorState.distributedAmounts special-cases a zero total.",
       "opened": "2026-12-01",
-      "reviewBy": "2027-01-15"
+      "status": "intended",
+      "decided": "2026-12-01",
+      "reason": "User decision 2026-12-01: keep Fill Remaining as it is. When the splits sum to zero, Actual's Distribute divides by zero and never finishes; Fill Remaining puts the remainder on the last split and balances the transaction."
     },
     {
       "id": "OP-131",

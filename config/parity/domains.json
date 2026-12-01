@@ -45,7 +45,7 @@
       "paths": [
         "Actualist/Features/Transactions/TransactionSplitEditorState.swift"
       ],
-      "notes": "226 cases (26 named, 200 seeded) recorded by pressing Distribute in Actual's TransactionTable (onDistributeRemainder). SplitDistributeOracleReplayTests replays all of them through TransactionSplitEditorState.autoDistribute. Splits that cancel out with none empty never return in Actual (open OP-130)."
+      "notes": "226 cases (26 named, 200 seeded) recorded by pressing Distribute in Actual's TransactionTable (onDistributeRemainder). SplitDistributeOracleReplayTests replays all of them through TransactionSplitEditorState.autoDistribute. Splits that cancel out with none empty never return in Actual; Fill Remaining puts the remainder on the last split there (intended OP-130). The target is the desktop Distribute: the mobile editor's \"Use remaining\" (FillRemainingButton, behind the mobileCalculator feature flag, off by default) fills only the focused split and is deliberately not compared."
     },
     {
       "id": "template-editor",
