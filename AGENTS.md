@@ -17,7 +17,7 @@ Glass-aware, and optimized for repeated budget review.
 - Development pipeline: `docs/DEVELOPMENT.md`.
 - Mechanical gate: `scripts/check.sh`. Run it before handing off a change, or
   reuse an applicable result when its relevant inputs are unchanged. It covers
-  whitespace, Liquid Glass, UIKit views, date ownership, tombstone messages, the server token header, central-type extension files, structure ownership (central-type members, `+X` files, store conformances, requirement defaults, size-exception lengths), code citations in docs, sheet detents, reference plan links, concurrency escape hatches (`@unchecked Sendable`,
+  whitespace, Liquid Glass, UIKit views, date ownership, tombstone messages, the server token header, owned patterns, central-type extension files, structure ownership (central-type members, `+X` files, store conformances, requirement defaults, size-exception lengths), code citations in docs, sheet detents, reference plan links, concurrency escape hatches (`@unchecked Sendable`,
   `nonisolated(unsafe)`, `Task.detached`, `try? await Task.sleep` need an adjacent
   `// Invariant:` comment), private identifiers (patterns from an optional
   gitignored list), TestFlight notes, internal IDs in unpushed commit
@@ -717,6 +717,13 @@ different ranges, guards fixed in one layout and not the other.
    values. A repository protocol has one requirement per operation.
    Protocol-extension conveniences forward every parameter and never drop
    one.
+
+`scripts/lint-owned-patterns.sh` fails on a new copy of a pattern listed in
+`config/structure/owned-patterns.toml` (copied error fallbacks, column
+aliases, transport caches, launch arguments, staleness counters and more).
+The copies that existed when a rule was added are in
+`owned-pattern-baseline.txt`, which only shrinks. A new owner whose copies
+can be found with a regex adds its rule in the commit that creates it.
 
 ### Canonical Owners
 

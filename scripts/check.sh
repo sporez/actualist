@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Mechanical pre-handoff gate. Cheap on purpose: whitespace, Liquid Glass,
-# concurrency escape hatches, private identifiers, TestFlight notes, internal IDs in unpushed commit messages, parity fixture hashes, unmapped Actual ports and
+# owned patterns, concurrency escape hatches, private identifiers, TestFlight notes, internal IDs in unpushed commit messages, parity fixture hashes, unmapped Actual ports and
 # known divergences, pbxproj membership, file-size signals, and reference-doc link integrity.
 # Reports touched parity domains without failing on them. Does not build, test, or archive.
 set -euo pipefail
@@ -54,6 +54,9 @@ section "Central-type extension files"
 
 section "Structure ownership"
 "$ROOT/scripts/lint-structure-ownership.sh" || status=1
+
+section "Owned patterns"
+"$ROOT/scripts/lint-owned-patterns.sh" || status=1
 
 section "Code citations in docs"
 "$ROOT/scripts/lint-doc-citations.sh" || status=1

@@ -67,6 +67,7 @@ scripts/*
 !scripts/lint-doc-citations.sh
 !scripts/lint-known-divergences.sh
 !scripts/lint-liquid-glass.sh
+!scripts/lint-owned-patterns.sh
 !scripts/lint-parity-references.sh
 !scripts/lint-private-patterns.sh
 !scripts/lint-reference-links.sh

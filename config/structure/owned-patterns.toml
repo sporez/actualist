@@ -1,0 +1,92 @@
+# Code that has one owner (AGENTS.md, Reuse Before You Build, Canonical
+# Owners). scripts/lint-owned-patterns.sh counts each rule's matching lines
+# per file outside the rule's owners and compares them with
+# owned-pattern-baseline.txt, which only shrinks: a new file or a higher
+# count fails, and so does a lower count until the baseline is lowered.
+#
+# Fields: patterns (ripgrep regexes, any of them), paths (directories to
+# search), files (optional file-name glob that narrows the search), owners
+# (paths or directories that may match), message (what to use instead).
+
+[rules.error-text-fallback]
+patterns = ['userFacingMessage \?\? (error\.)?localizedDescription', 'userFacingMessage \?\? ""']
+paths = ["Actualist"]
+owners = ["Actualist/Shared/Error+UserFacingMessage.swift"]
+message = "userFacingMessage is nil only for cancellation. On a write path show error.sanitizedMessage(fallback:) with a sentence for the screen; on a read path show userFacingMessage, and on cancellation return to idle."
+
+[rules.raw-error-description]
+patterns = ['\berror\.localizedDescription']
+paths = ["Actualist/Features", "Actualist/App"]
+owners = []
+message = "Show Error.userFacingMessage or sanitizedMessage(fallback:) (Shared/Error+UserFacingMessage.swift), never an error's localizedDescription."
+
+[rules.transport-cache]
+patterns = ['(var|let) cached\w*(Transport|Client)']
+paths = ["Actualist"]
+owners = ["Actualist/LocalFirst/Network/ServerTransportCache.swift"]
+message = "Network transports are cached in one place, so one invalidation clears every client after a reset, erase or header change."
+
+[rules.store-in-feature]
+patterns = ['(let|var) \w+: LocalFirstActualStore\b']
+paths = ["Actualist/Features"]
+owners = []
+message = "A feature takes the repository protocols of the <Domain>Workflows collaborators it uses, never the whole store."
+
+[rules.launch-arguments]
+patterns = ['ProcessInfo\.processInfo\.arguments']
+paths = ["Actualist"]
+owners = ["Actualist/App/SimulatorLaunchCommand.swift"]
+message = "Launch flags are parsed by SimulatorLaunchCommand (App/SimulatorLaunchCommand.swift); a screen never reads process arguments itself."
+
+[rules.goal-tone-switch]
+patterns = ['case \.noGoalPositive']
+paths = ["Actualist"]
+owners = ["Actualist/Shared/BudgetGoalFundingStatus.swift", "Actualist/Shared/AmountTone.swift"]
+message = "Map a goal funding state to a tone once, in its owner, and use that mapping."
+
+[rules.simplefin-in-enable-banking]
+patterns = ['SimpleFIN']
+paths = ["Actualist"]
+files = "*EnableBanking*"
+owners = []
+message = "Enable Banking code uses the provider-neutral bank-sync types, never a SimpleFIN-named one."
+
+[rules.enable-banking-in-simplefin]
+patterns = ['EnableBanking']
+paths = ["Actualist"]
+files = "*SimpleFIN*"
+owners = []
+message = "SimpleFIN code does not carry Enable Banking types or routes; shared shapes belong in the provider-neutral bank-sync types."
+
+[rules.column-alias-literal]
+patterns = [
+  '(contains|column)\("(transfer_acct|transferAccount|transfer_account|cat_group|group_id|is_parent|isParent|is_child|isChild)"',
+  '\["(transfer_acct|transferAccount|transfer_account|cat_group|group_id|is_parent|isParent|is_child|isChild)"',
+]
+paths = ["Actualist/LocalFirst"]
+owners = ["Actualist/LocalFirst/Database/TransactionRowColumns.swift"]
+message = "Resolve a column alias through its owner in TransactionRowColumns.swift (TransactionRowColumns, CategoryColumns, AccountColumns, PayeeMappingColumns)."
+
+[rules.raw-typed-cell]
+patterns = ['row\["\w+"\] as (Int|Int64|Double|Bool)\?']
+paths = ["Actualist/LocalFirst"]
+owners = ["Actualist/LocalFirst/Database/SQLiteValueCoercion.swift"]
+message = "Read a stored cell through SQLiteValueCoercion (int, flag, number, text); a typed cast traps on a cell of another class."
+
+[rules.design-system-literal]
+patterns = ['minHeight: 32\b', 'maxWidth: 640\b', 'scrollContentBackground\(\.hidden\)']
+paths = ["Actualist/Features"]
+owners = []
+message = "Use the DesignSystem owner (ReviewSheetSecondaryButton and the primary review button, ReviewSheetContent, the themed list modifier) instead of copying its layout."
+
+[rules.staleness-counter]
+patterns = ['[Gg]eneration\s*&?\+=\s*1\b']
+paths = ["Actualist/Features"]
+owners = []
+message = "Track one in-flight operation with OperationGeneration (Shared/OperationGeneration.swift): begin() and isCurrent(_:requiringNotCancelled:)."
+
+[rules.category-label-literal]
+patterns = ['== "(Uncategorized|Account Transfer|Off budget)"']
+paths = ["Actualist"]
+owners = []
+message = "Compare a built-in category by its kind, not by its display text; a user category can have the same name."
