@@ -1156,6 +1156,7 @@ function enableBankingCases() {
     ['account-not-found', 'not-found'],
     ['provider-timeout', 'timeout'],
     ['not-configured', 'not-configured'],
+    ['sandbox-revoked-session', 'revoked-session'],
   ]) {
     add({
       id: `named-enablebanking-error-${label}`,

@@ -85,6 +85,10 @@ the server really sends.
 ASPSP) account, taken from a live Actual server's `/enablebanking/transactions`
 answer: the server spreads each raw row into the normalized one, so the bank's
 own fields (every unset one as `null`) and their order are recoverable. The
-regenerated response was byte-identical to the live server's. To add another,
+regenerated response was byte-identical to the live server's.
+`sandbox-revoked-session` is that account after its session was revoked: the
+server's live answer is reproduced byte for byte, but Enable Banking's own
+error body was not visible, so the scenario uses a documented error shape
+that leads to the same answer. To add another,
 put its raw provider payloads into `scenarios.mjs` (mock data only, account
 uids and anything server-specific replaced) and regenerate.

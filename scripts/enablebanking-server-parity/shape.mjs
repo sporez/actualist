@@ -35,6 +35,7 @@ const ERROR_SCENARIOS = new Set([
   'rate-limited',
   'account-not-found',
   'wrong-period',
+  'sandbox-revoked-session',
   'provider-error',
   'provider-timeout',
   'not-configured',

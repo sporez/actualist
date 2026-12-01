@@ -523,6 +523,7 @@ enum BankSyncOracleCaseIDs {
         "named-enablebanking-error-not-found",
         "named-enablebanking-error-timeout",
         "named-enablebanking-error-not-configured",
+        "named-enablebanking-error-revoked-session",
     ]
 
     nonisolated static let replayed: [String] = named + enableBanking + generatedFuzzy + generatedMulti + generatedBoundary + generatedImportedId + generatedPayeeName + generatedMerge + generatedUpdateDates

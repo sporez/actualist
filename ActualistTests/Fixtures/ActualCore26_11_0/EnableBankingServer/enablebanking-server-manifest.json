@@ -12,11 +12,11 @@
   "helpers": [
     {
       "path": "scripts/enablebanking-server-parity/scenarios.mjs",
-      "sha256": "84897f2b7c5b1a723ee68ab915095f359f52eae612b3421878367613cb56f058"
+      "sha256": "327db06f67d180a55d1a70486d3fdbdc30b4a52426ad5af144da112f7d406c72"
     },
     {
       "path": "scripts/enablebanking-server-parity/shape.mjs",
-      "sha256": "0c1a641b5b12722a34fcb67e5644d22526d26650b7560d012b8e52ce662ee1f7"
+      "sha256": "62924bcdeab43f3c15ebf189b52a5c0d2198f1b37027eac382b179f4b6bb85ce"
     },
     {
       "path": "scripts/enablebanking-server-parity/oracle-runner.template",
@@ -54,11 +54,11 @@
     }
   ],
   "today": "2026-10-15",
-  "scenarioCount": 27,
+  "scenarioCount": 28,
   "fixtures": [
     {
       "path": "ActualistTests/Fixtures/ActualCore26_11_0/EnableBankingServer/enablebanking-server-contract.json",
-      "sha256": "0f90100dbc556591f37fcff3a1cfe3214f1345734c810c145588457801568ff0",
+      "sha256": "99b40a91f8ae1bdf5c283e293e00d562bdecf0f757aeb50b3f59fd09fc016125",
       "caseIDs": [
         "booked-and-pending",
         "missing-ids",
@@ -74,6 +74,7 @@
         "pending-before-booking",
         "pending-after-booking",
         "sandbox-mock-aspsp",
+        "sandbox-revoked-session",
         "expired-session-unauthorized",
         "expired-session-closed",
         "expired-session-on-transactions",
@@ -88,7 +89,7 @@
         "status-not-configured",
         "routes-missing"
       ],
-      "caseCount": 27
+      "caseCount": 28
     }
   ]
 }

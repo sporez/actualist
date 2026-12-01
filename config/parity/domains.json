@@ -475,7 +475,7 @@
         "Actualist/LocalFirst/Database/BankSyncRunSQL.swift",
         "Actualist/Shared/TransactionCSVImportCandidates.swift"
       ],
-      "notes": "503 cases (380 seeded, 123 named) through Actual's reconcileTransactions, simpleFinBatchSync and, for Enable Banking, the accounts-bank-sync handler fed the recorded server responses of the enable-banking-server fixture. BankSyncOracleReplayTests replays 484 through the shared import path (previewRules, ImportReconcileProjection, reconcileProjectedImport, importReconcileWrites); the 19 Enable Banking cases (one a captured sandbox download, synced and then synced again) first run the production client decoder and BankSyncDownloadPreparation and also compare the stored status. 19 are oracle-only. SimpleFIN provider mapping and the CSV parser are not covered."
+      "notes": "504 cases (380 seeded, 124 named) through Actual's reconcileTransactions, simpleFinBatchSync and, for Enable Banking, the accounts-bank-sync handler fed the recorded server responses of the enable-banking-server fixture. BankSyncOracleReplayTests replays 485 through the shared import path (previewRules, ImportReconcileProjection, reconcileProjectedImport, importReconcileWrites); the 20 Enable Banking cases (one a captured sandbox download, synced and then synced again) first run the production client decoder and BankSyncDownloadPreparation and also compare the stored status. 19 are oracle-only. SimpleFIN provider mapping and the CSV parser are not covered."
     },
     {
       "id": "enable-banking-server",
@@ -496,7 +496,7 @@
         "Actualist/LocalFirst/Network/ActualServerBankSyncPost.swift",
         "Actualist/LocalFirst/EnableBankingWorkflows.swift"
       ],
-      "notes": "27 scenarios: synthetic raw Enable Banking API payloads, and one captured from the Enable Banking sandbox (Mock ASPSP), run through the pinned sync-server routes (app-enablebanking.ts, enablebanking-service.ts, utils/errors.ts) with only the provider HTTP API, credentials, JWT and session middleware replaced. EnableBankingClientTests replays every recorded response through the client: request shape, row and balance decoding, error envelopes and the durable status each one maps to."
+      "notes": "28 scenarios: synthetic raw Enable Banking API payloads, one captured from the Enable Banking sandbox (Mock ASPSP) and one matching the server's live answer after that sandbox session was revoked, run through the pinned sync-server routes (app-enablebanking.ts, enablebanking-service.ts, utils/errors.ts) with only the provider HTTP API, credentials, JWT and session middleware replaced. EnableBankingClientTests replays every recorded response through the client: request shape, row and balance decoding, error envelopes and the durable status each one maps to."
     },
     {
       "id": "payees",

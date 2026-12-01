@@ -22,7 +22,7 @@ struct EnableBankingClientTests {
     nonisolated static let errorScenarios = [
         "expired-session-unauthorized", "expired-session-closed", "expired-session-on-transactions",
         "rate-limited", "account-not-found", "wrong-period", "provider-error", "provider-timeout",
-        "not-configured", "missing-start-date",
+        "not-configured", "missing-start-date", "sandbox-revoked-session",
     ]
     nonisolated static let statusScenarios = ["status-configured", "status-not-configured"]
     nonisolated static let routeScenarios = ["routes-missing"]
@@ -140,6 +140,8 @@ struct EnableBankingClientTests {
         "provider-timeout": .timedOut,
         "not-configured": .notConfigured,
         "missing-start-date": .failed,
+        // A revoked sandbox session: live Actual stored `failed`, not `reauth-required`.
+        "sandbox-revoked-session": .failed,
     ]
 
     /// An HTTP 200 error envelope is that account's failed download, not a thrown error.

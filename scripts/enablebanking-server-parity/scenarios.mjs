@@ -428,6 +428,24 @@ export function buildScenarios() {
       request: transactionsRequest('eb-sandbox-mock-aspsp-account', '2026-09-02', 'Mock ASPSP'),
       provider: sandboxMockAspspProvider(),
     },
+    // The same sandbox account after its session was revoked in the Enable
+    // Banking Control Panel (2026-11-30). The live server answered
+    // {"error_type":"INVALID_INPUT","error_code":"INVALID_INPUT"}, which the
+    // regenerated answer below must equal. The bank's own body is not in that
+    // answer nor in the server log (only under its sensitive debug channel),
+    // so this one is a stand-in: Enable Banking's documented ErrorResponse
+    // shape, a 4xx that is not 401/403/404/429 and names no session, which is
+    // what produces that envelope in handleEnableBankingError.
+    {
+      id: 'sandbox-revoked-session',
+      description: 'Sandbox account after its session was revoked: the server reports a plain invalid-input error, not a sign-in error.',
+      configured: true,
+      request: transactionsRequest('eb-sandbox-mock-aspsp-account', '2026-09-02', 'Mock ASPSP'),
+      provider: {
+        balances: fail(422, { message: 'No account found matching provided id', code: 422, error: 'ACCOUNT_DOES_NOT_EXIST' }),
+        transactions: [],
+      },
+    },
     // Errors. The provider answers with an HTTP error; the server turns it into an HTTP 200 envelope.
     {
       id: 'expired-session-unauthorized',

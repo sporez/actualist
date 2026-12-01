@@ -12,7 +12,7 @@
   "helpers": [
     {
       "path": "scripts/bank-sync-parity/cases.mjs",
-      "sha256": "08daddbfa5cb33ad753b084195f4d2bac144ba0c3694bbedcddb5aeb32769f1d"
+      "sha256": "78ddf84289669ae205ea7641a528b38129978a40293fc10152f60362746e9acf"
     },
     {
       "path": "scripts/bank-sync-parity/oracle-runner.template",
@@ -28,15 +28,15 @@
     },
     {
       "path": "ActualistTests/Fixtures/ActualCore26_11_0/EnableBankingServer/enablebanking-server-contract.json",
-      "sha256": "0f90100dbc556591f37fcff3a1cfe3214f1345734c810c145588457801568ff0"
+      "sha256": "99b40a91f8ae1bdf5c283e293e00d562bdecf0f757aeb50b3f59fd09fc016125"
     }
   ],
   "seed": 20261011,
   "today": "2026-10-15",
   "timeZone": "America/New_York",
   "generatedCaseCount": 380,
-  "namedCaseCount": 123,
-  "caseCount": 503,
+  "namedCaseCount": 124,
+  "caseCount": 504,
   "amountUnits": "integer minor units in reconcile calls and recorded rows; provider downloads carry SimpleFIN decimal strings",
   "execution": "Actual reconcileTransactions (isBankSyncAccount false for file imports, true for a direct provider call) and simpleFinBatchSync over a mocked provider response (the full bank-sync path including the first-sync Starting Balance row), on an offline in-memory SQLite database; rules are inserted with insertRule and loaded with loadRules; schedules are created with createSchedule",
   "scope": "synthetic local reconcile only; no server round trip",
@@ -138,8 +138,8 @@
   "fixtures": [
     {
       "path": "ActualistTests/Fixtures/ActualCore26_11_0/BankSync/bank-sync-contract.json",
-      "sha256": "a9913ac564c301cbca508a37a64ce46185557db750f8fd672c1d332e7add16b1",
-      "caseCount": 503,
+      "sha256": "7aec732c8ca78fad45be6d0192ca327caf6098902a5024ed427eaad6fbe08e71",
+      "caseCount": 504,
       "caseIDs": [
         "named-rule-moves-account-csv",
         "named-rule-moves-account-simplefin",
@@ -643,7 +643,8 @@
         "named-enablebanking-error-rate-limited",
         "named-enablebanking-error-not-found",
         "named-enablebanking-error-timeout",
-        "named-enablebanking-error-not-configured"
+        "named-enablebanking-error-not-configured",
+        "named-enablebanking-error-revoked-session"
       ]
     }
   ],
