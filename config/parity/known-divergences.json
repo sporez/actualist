@@ -1097,6 +1097,19 @@
       "summary": "A bridge answer with the balance and amounts as JSON numbers downloads on the direct path. Actual's server fails the whole request with INTERNAL_ERROR (account.balance.replace is not a function). Cause: SimpleFINBridgeClient decodes numbers and strings alike (FlexibleString).",
       "opened": "2026-12-01",
       "reviewBy": "2027-01-15"
+    },
+    {
+      "id": "OP-139",
+      "domain": "bank-sync-matching",
+      "cases": [
+        "BankSyncOracleReplayTests/replaysBankSyncCase"
+      ],
+      "fixtureCases": [
+        "named-non-usd-budget-simplefin"
+      ],
+      "summary": "In a budget whose currency is not USD (defaultCurrencyCode EUR), Bank Sync through the Actual server imports no SimpleFIN row: each is refused with \"Currency mismatch (USD bank transaction, EUR budget)\" and the account's plan cannot be applied. Actual imports them, because its sync server labels every SimpleFIN row USD (getAccountResponse) and loot-core never reads a row's currency. Cause: BankSyncDownloadPreparation.prepare refuses a row whose currency BudgetCurrency.accepts rejects, and ActualServerSimpleFINClient keeps the server's USD label.",
+      "opened": "2026-12-01",
+      "reviewBy": "2027-01-15"
     }
   ]
 }

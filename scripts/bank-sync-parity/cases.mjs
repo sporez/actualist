@@ -151,6 +151,14 @@ export const bankTx = (date, cents, payeeName, transactionId, extras = {}) => ({
 //       simplefin = simpleFinBatchSync over a mocked provider response, which is
 //       the whole bank-sync path including first-sync opening balance.
 function call(kind, transactions, options = {}, accountId = CHECKING) {
+  // Actual's sync server labels every SimpleFIN row USD (getAccountResponse in app-simplefin.js,
+  // recorded by the simplefin-server fixture), so a SimpleFIN download carries that currency.
+  if (kind === 'simplefin') {
+    transactions = transactions.map(transaction => ({
+      ...transaction,
+      transactionAmount: { currency: 'USD', ...transaction.transactionAmount },
+    }));
+  }
   return { kind, accountId, options, transactions };
 }
 
@@ -615,7 +623,6 @@ function namedCases() {
       bankTx('2026-10-10', -1500, 'Synthetic Market', 'sf-1', { booked: false }),
       bankTx('2026-10-10', -700, 'Corner Cafe', 'sf-2'),
     ], {}),
-    oracleOnly: 'the case tests the SimpleFIN provider-side field mapping (BankSyncDownloadPreparation), which the replay takes from the post-mapping transaction the oracle recorded instead of reproducing',
     tags: ['pending'],
   });
   add({
@@ -623,14 +630,12 @@ function namedCases() {
     description: 'With import-notes off a provider note is dropped',
     setup: world({ prefs: { [`sync-import-notes-${CHECKING}`]: 'false' } }),
     call: call('simplefin', [bankTx('2026-10-10', -1500, 'Synthetic Market', 'sf-1', { notes: 'card #1' })], {}),
-    oracleOnly: 'the case tests the SimpleFIN provider-side field mapping (BankSyncDownloadPreparation), which the replay takes from the post-mapping transaction the oracle recorded instead of reproducing',
     tags: ['notes'],
   });
   add({
     id: 'named-import-notes-hash-escape',
     description: 'A provider note with # is stored with ## (rules and tags read it that way)',
     call: call('simplefin', [bankTx('2026-10-10', -1500, 'Synthetic Market', 'sf-1', { notes: ' groceries #food ' })], {}),
-    oracleOnly: 'the case tests the SimpleFIN provider-side field mapping (BankSyncDownloadPreparation), which the replay takes from the post-mapping transaction the oracle recorded instead of reproducing',
     tags: ['notes'],
   });
   add({
@@ -648,8 +653,34 @@ function namedCases() {
       bankTx('2026-10-10', -1500, 'IGNORED', 'sf-1', { creditorName: 'Creditor One', remittance: 'invoice 7' }),
       bankTx('2026-10-11', 2500, 'IGNORED', 'sf-2', { debtorName: 'Debtor Two', remittance: 'refund' }),
     ], {}),
-    oracleOnly: 'the case tests the SimpleFIN provider-side field mapping (BankSyncDownloadPreparation), which the replay takes from the post-mapping transaction the oracle recorded instead of reproducing',
     tags: ['mapping'],
+  });
+  add({
+    id: 'named-custom-mapping-server-fields',
+    description: 'A custom field mapping over fields the sync server sends: date from transactedDate, payee from notes, notes from payeeName',
+    setup: world({
+      prefs: {
+        [`custom-sync-mappings-${CHECKING}`]: JSON.stringify({
+          payment: { date: 'transactedDate', payee: 'notes', notes: 'payeeName' },
+          deposit: { date: 'postedDate', payee: 'payeeName', notes: 'notes' },
+        }),
+      },
+    }),
+    call: call('simplefin', [
+      bankTx('2026-10-10', -1500, 'Synthetic Market', 'sf-1', { notes: 'CARD 1234 MARKET', transactedDate: '2026-10-08', postedDate: '2026-10-10' }),
+      bankTx('2026-10-11', 2500, 'Employer', 'sf-2', { notes: 'PAYROLL', transactedDate: '2026-10-11', postedDate: '2026-10-12' }),
+    ], {}),
+    tags: ['mapping'],
+  });
+  add({
+    id: 'named-non-usd-budget-simplefin',
+    description: 'A EUR budget downloads SimpleFIN rows, which the sync server labels USD',
+    setup: world({ prefs: { defaultCurrencyCode: 'EUR' } }),
+    call: call('simplefin', [
+      bankTx('2026-10-10', -1500, 'Synthetic Market', 'sf-1'),
+      bankTx('2026-10-11', -700, 'Corner Cafe', 'sf-2'),
+    ], {}),
+    tags: ['currency'],
   });
   add({
     id: 'named-provider-category-valid',
@@ -658,14 +689,13 @@ function namedCases() {
       bankTx('2026-10-10', -1500, 'Synthetic Market', 'sf-1', { category: 'cat-groceries' }),
       bankTx('2026-10-11', -700, 'Corner Cafe', 'sf-2', { category: 'cat-missing' }),
     ], {}),
-    oracleOnly: 'the case tests the SimpleFIN provider-side field mapping (BankSyncDownloadPreparation), which the replay takes from the post-mapping transaction the oracle recorded instead of reproducing',
+    oracleOnly: "Actual's sync server never sends a category on a SimpleFIN row (getAccountResponse), so no SimpleFIN download reaches this; Actualist's preparation sets none",
     tags: ['category'],
   });
   add({
     id: 'named-provider-zero-amount',
     description: 'A zero-amount download uses the deposit/payment mapping for amounts <= 0',
     call: call('simplefin', [bankTx('2026-10-10', 0, 'Synthetic Market', 'sf-1')], {}),
-    oracleOnly: 'the case tests the SimpleFIN provider-side field mapping (BankSyncDownloadPreparation), which the replay takes from the post-mapping transaction the oracle recorded instead of reproducing',
     tags: ['zero-amount'],
   });
   add({

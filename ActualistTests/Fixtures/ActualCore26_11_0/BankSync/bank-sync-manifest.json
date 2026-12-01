@@ -12,7 +12,7 @@
   "helpers": [
     {
       "path": "scripts/bank-sync-parity/cases.mjs",
-      "sha256": "78ddf84289669ae205ea7641a528b38129978a40293fc10152f60362746e9acf"
+      "sha256": "adfc9f6417aa1e4337875dc0e26ae19ecea9cbc0f41b1daaf47ee59db4d32a75"
     },
     {
       "path": "scripts/bank-sync-parity/oracle-runner.template",
@@ -35,8 +35,8 @@
   "today": "2026-10-15",
   "timeZone": "America/New_York",
   "generatedCaseCount": 380,
-  "namedCaseCount": 124,
-  "caseCount": 504,
+  "namedCaseCount": 126,
+  "caseCount": 506,
   "amountUnits": "integer minor units in reconcile calls and recorded rows; provider downloads carry SimpleFIN decimal strings",
   "execution": "Actual reconcileTransactions (isBankSyncAccount false for file imports, true for a direct provider call) and simpleFinBatchSync over a mocked provider response (the full bank-sync path including the first-sync Starting Balance row), on an offline in-memory SQLite database; rules are inserted with insertRule and loaded with loadRules; schedules are created with createSchedule",
   "scope": "synthetic local reconcile only; no server round trip",
@@ -138,8 +138,8 @@
   "fixtures": [
     {
       "path": "ActualistTests/Fixtures/ActualCore26_11_0/BankSync/bank-sync-contract.json",
-      "sha256": "7aec732c8ca78fad45be6d0192ca327caf6098902a5024ed427eaad6fbe08e71",
-      "caseCount": 504,
+      "sha256": "b0deb7c9605ab6d682d2b2057db3bdd017fc7bec4cd6c4dd4cced7f0d2eb5ba9",
+      "caseCount": 506,
       "caseIDs": [
         "named-rule-moves-account-csv",
         "named-rule-moves-account-simplefin",
@@ -197,6 +197,8 @@
         "named-import-notes-off",
         "named-import-notes-hash-escape",
         "named-custom-mapping",
+        "named-custom-mapping-server-fields",
+        "named-non-usd-budget-simplefin",
         "named-provider-category-valid",
         "named-provider-zero-amount",
         "named-provider-missing-payee-name",
@@ -666,28 +668,8 @@
       "reason": "the opening balance row of an empty download takes today from the real clock (BankSyncReconciliation.todayDayID has no clock seam)"
     },
     {
-      "id": "named-import-pending-off",
-      "reason": "the case tests the SimpleFIN provider-side field mapping (BankSyncDownloadPreparation), which the replay takes from the post-mapping transaction the oracle recorded instead of reproducing"
-    },
-    {
-      "id": "named-import-notes-off",
-      "reason": "the case tests the SimpleFIN provider-side field mapping (BankSyncDownloadPreparation), which the replay takes from the post-mapping transaction the oracle recorded instead of reproducing"
-    },
-    {
-      "id": "named-import-notes-hash-escape",
-      "reason": "the case tests the SimpleFIN provider-side field mapping (BankSyncDownloadPreparation), which the replay takes from the post-mapping transaction the oracle recorded instead of reproducing"
-    },
-    {
-      "id": "named-custom-mapping",
-      "reason": "the case tests the SimpleFIN provider-side field mapping (BankSyncDownloadPreparation), which the replay takes from the post-mapping transaction the oracle recorded instead of reproducing"
-    },
-    {
       "id": "named-provider-category-valid",
-      "reason": "the case tests the SimpleFIN provider-side field mapping (BankSyncDownloadPreparation), which the replay takes from the post-mapping transaction the oracle recorded instead of reproducing"
-    },
-    {
-      "id": "named-provider-zero-amount",
-      "reason": "the case tests the SimpleFIN provider-side field mapping (BankSyncDownloadPreparation), which the replay takes from the post-mapping transaction the oracle recorded instead of reproducing"
+      "reason": "Actual's sync server never sends a category on a SimpleFIN row (getAccountResponse), so no SimpleFIN download reaches this; Actualist's preparation sets none"
     },
     {
       "id": "named-provider-missing-payee-name",

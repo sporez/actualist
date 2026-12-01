@@ -55,7 +55,10 @@ One synthetic budget, optional rules, and one reconcile call.
     the whole bank-sync path: preference reads, the field mapping,
     `strictIdChecking` off (a SimpleFIN account), `updateDates` from the
     preference, and the first-sync Starting Balance row. `options.startingBalance`
-    is the provider's current balance in minor units.
+    is the provider's current balance in minor units. Every row carries
+    `transactionAmount.currency: 'USD'`, which Actual's sync server writes on
+    every SimpleFIN row (`getAccountResponse`, recorded by the
+    `simplefin-server` fixture); loot-core does not read it.
   - `enablebanking`: the `accounts-bank-sync` handler (what the web app's Sync
     All calls for every non-SimpleFIN account) on an account linked the way
     `linkEnableBankingAccount` leaves it: a `banks` row named
@@ -197,11 +200,17 @@ cases through the production import reconcile CSV import and Bank Sync share.
   category id is given as its name), mapped by the production
   `TransactionCSVImportCandidates` with `ImportReconcileOptions.csv` and the
   call's upstream options laid over it; the candidates are also compared with
-  the post-mapping transactions the oracle recorded. `bank` and `simplefin`:
-  the oracle's recorded post-mapping transaction (`candidates`) becomes a
-  `BankSyncReconciliation.Candidate`; options are `.bankSync`, except that a
-  direct `bank` call uses upstream's default strict id checking (a non-SimpleFIN
-  provider, which Actualist does not have). `enablebanking`: `call.download`
+  the post-mapping transactions the oracle recorded. `bank`: the oracle's
+  recorded post-mapping transaction (`candidates`) becomes a
+  `BankSyncReconciliation.Candidate` with upstream's default strict id checking
+  (a non-SimpleFIN provider, which Actualist does not have). `simplefin`:
+  `call.transactions` wrapped as the sync server answers
+  `/simplefin/transactions`, decoded by the production
+  `ActualServerSimpleFINClient`, mapped by the production
+  `BankSyncDownloadPreparation` (`.simpleFIN`) with the seeded preferences,
+  currency and payees, and compared with the oracle's post-mapping
+  transactions; a mapping problem is itself a mismatch. Options are
+  `.bankSync`. `enablebanking`: `call.download`
   wrapped back into the server's envelope, decoded by the production
   `ActualServerEnableBankingClient`, mapped by the production
   `BankSyncDownloadPreparation` (`.enableBanking`) with the seeded preferences,
@@ -224,12 +233,13 @@ cases through the production import reconcile CSV import and Bank Sync share.
   the provider's balance evidence, which the fixture does not model), and an
   `enablebanking` first sync's balance (upstream writes none then); `updatedPreview` shapes beyond
   the ignored count; the order of added rows.
-- **Not covered.** The provider-side mapping for `bank` and `simplefin` cases
-  (`BankSyncDownloadPreparation`: pending filter, ID and currency checks, field mapping,
-  note escaping); a `bank`/`simplefin` candidate is the oracle's own. The CSV
-  parser (rows start as parsed rows).
+- **Not covered.** The provider-side mapping for `bank` cases (a `bank`
+  candidate is the oracle's own). The CSV parser (rows start as parsed rows).
+  How the bridge's raw answer becomes the server's download is the
+  `simplefin-server` domain's.
 - **Divergences.** OP-58, OP-59, OP-60, OP-61, OP-62, OP-66, OP-68 and, for
-  Enable Banking, OP-123, OP-124 and OP-126 (`config/parity/known-divergences.json`).
+  Enable Banking, OP-123, OP-124 and OP-126, and for SimpleFIN in a non-USD
+  budget, OP-139 (`config/parity/known-divergences.json`).
   Each is wrapped by exact field path; every other mismatch stays strict.
 
 ## Upstream facts worth knowing

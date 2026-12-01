@@ -70,6 +70,7 @@ struct BankSyncOracleReplayTests {
         let op123 = take(Self.op123Paths)
         let op124 = take(Self.op124Paths)
         let op126 = take(Self.op126Paths)
+        let op139 = take(Self.op139Paths)
 
         #expect(remaining.isEmpty, Comment(rawValue: OracleComparison.report(caseID, remaining)))
         if let op58 {
@@ -120,6 +121,11 @@ struct BankSyncOracleReplayTests {
         if let op126 {
             withKnownIssue("OP-126: no bank balance clears the account balance, where the oracle stores 0") {
                 #expect(op126.isEmpty, Comment(rawValue: OracleComparison.report(caseID, op126)))
+            }
+        }
+        if let op139 {
+            withKnownIssue("OP-139: a SimpleFIN row labelled USD is refused in a budget of another currency, where the oracle imports it") {
+                #expect(op139.isEmpty, Comment(rawValue: OracleComparison.report(caseID, op139)))
             }
         }
     }
@@ -179,6 +185,10 @@ struct BankSyncOracleReplayTests {
 
     private static let op126Paths: [String: Set<String>] = [
         "named-enablebanking-empty-balances": ["balance_current"],
+    ]
+
+    private static let op139Paths: [String: Set<String>] = [
+        "named-non-usd-budget-simplefin": ["problems", "candidates", "result.addedCount", "transactions.new-1", "transactions.new-2"],
     ]
 
     private static let op68Paths: [String: Set<String>] = [

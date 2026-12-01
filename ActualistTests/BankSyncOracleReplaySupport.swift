@@ -82,18 +82,10 @@ enum BankSyncOracleReplay {
         if let enableBankingDownload {
             // The production provider-side mapping, on what Actual's server sent.
             let currency = try await BudgetCurrencySQL.fetchBudgetCurrency(in: database)
-            let prepared = try BankSyncDownloadPreparation.prepare(
-                enableBankingDownload,
-                provider: .enableBanking,
-                accountID: accountID,
-                currency: currency,
-                payeeIDsByName: BankSyncDownloadPreparation.payeeIDsByName(try await PayeeSQL.fetchPayees(in: database)),
-                preferences: try await BankSyncLinkSQL.bankSyncImportPreferences(accountID: accountID, in: database)
+            (candidates, candidateMismatches) = try await Self.prepare(
+                enableBankingDownload, provider: .enableBanking, accountID: accountID, currency: currency,
+                recorded: recorded, database: database
             )
-            candidates = prepared.candidates
-            candidateMismatches = prepared.problems.map {
-                ReplayMismatch(path: "problems", expected: "none", actual: $0.message)
-            } + Self.candidateMismatches(candidates, recorded: recorded)
             balanceDisposition = BankSyncBalancePlanning.disposition(
                 download: enableBankingDownload,
                 fallbackRemote: nil,
@@ -108,6 +100,17 @@ enum BankSyncOracleReplay {
                 options: reconcileOptions
             )
             candidateMismatches = Self.candidateMismatches(candidates, recorded: recorded)
+        } else if kind == "simplefin" {
+            // The server client decodes the download Actual's sync server sends, and the production
+            // provider-side mapping turns it into candidates, as Bank Sync does.
+            (candidates, candidateMismatches) = try await Self.prepare(
+                try Self.simpleFINDownload(call, accountID: accountID),
+                provider: .simpleFIN,
+                accountID: accountID,
+                currency: try await BudgetCurrencySQL.fetchBudgetCurrency(in: database),
+                recorded: recorded,
+                database: database
+            )
         } else {
             candidates = try Self.recordedCandidates(recorded, newPayeeNames: newPayeeNames)
         }
@@ -196,6 +199,51 @@ enum BankSyncOracleReplay {
             expected: "a review line with a change for each of \(updates.count) matched update(s)",
             actual: "\(reviewed) of \(details.count) line(s) with a change"
         )]
+    }
+
+    /// `BankSyncDownloadPreparation.prepare` on a decoded download, with every per-row problem and
+    /// every difference from the candidates the oracle recorded as a mismatch.
+    private static func prepare(
+        _ download: SimpleFINAccountDownload,
+        provider: BankSyncProviderKind,
+        accountID: String,
+        currency: BudgetCurrency,
+        recorded: [[String: Any]],
+        database: BudgetDatabase
+    ) async throws -> ([BankSyncReconciliation.Candidate], [ReplayMismatch]) {
+        let prepared = try BankSyncDownloadPreparation.prepare(
+            download,
+            provider: provider,
+            accountID: accountID,
+            currency: currency,
+            payeeIDsByName: BankSyncDownloadPreparation.payeeIDsByName(try await PayeeSQL.fetchPayees(in: database)),
+            preferences: try await BankSyncLinkSQL.bankSyncImportPreferences(accountID: accountID, in: database)
+        )
+        let problems = prepared.problems.map {
+            ReplayMismatch(path: "problems", expected: "none", actual: $0.message)
+        }
+        return (prepared.candidates, problems + Self.candidateMismatches(prepared.candidates, recorded: recorded))
+    }
+
+    /// The case's download wrapped as Actual's sync server answers `/simplefin/transactions` (the
+    /// oracle mocks that answer the same way), decoded by the production server client.
+    private static func simpleFINDownload(_ call: [String: Any], accountID: String) throws -> SimpleFINAccountDownload {
+        let data = try JSONSerialization.data(withJSONObject: [
+            "status": "ok",
+            "data": [
+                accountID: [
+                    "transactions": ["all": try OracleJSON.objects(call["transactions"], "call.transactions"), "booked": [], "pending": []],
+                    "balances": [],
+                    "startingBalance": OracleJSON.int((call["options"] as? [String: Any])?["startingBalance"]) ?? 0,
+                ] as [String: Any],
+                "errors": [:] as [String: Any],
+            ] as [String: Any],
+        ])
+        let response = try ActualServerSimpleFINClient.decodeTransactionsResponse(from: data)
+        guard let download = response.downloads[accountID] else {
+            throw OracleReplayError.malformedFixture("the decoded SimpleFIN answer has no download for \(accountID)")
+        }
+        return download
     }
 
     // MARK: Enable Banking

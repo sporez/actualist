@@ -6,6 +6,13 @@ import Foundation
 enum BankSyncOracleCaseIDs {
     /// Named cases.
     nonisolated static let named: [String] = [
+        "named-import-pending-off",
+        "named-import-notes-off",
+        "named-import-notes-hash-escape",
+        "named-custom-mapping",
+        "named-provider-zero-amount",
+        "named-custom-mapping-server-fields",
+        "named-non-usd-budget-simplefin",
         "named-rule-category-no-learning",
         "named-rule-category-no-learning-simplefin",
         "named-rule-transfer-payee-insert",
