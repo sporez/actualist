@@ -134,6 +134,9 @@ enum BankSyncOracleReplay {
             projected: projection.candidates,
             options: reconcileOptions
         )
+        if kind == "simplefin" || kind == "enablebanking" {
+            candidateMismatches += Self.matchReviewMismatches(outcome)
+        }
 
         let oldestLiveDayID = try await BankSyncLinkSQL.bankSyncOldestLiveTransactionDayID(
             accountID: accountID, todayDayID: "20261015", in: database
@@ -173,6 +176,26 @@ enum BankSyncOracleReplay {
             )
         }
         return Comparison(expected: expected, actual: actual, candidateMismatches: candidateMismatches)
+    }
+
+    /// Bank Sync refuses a plan unless `BankSyncMatchReview` gives every matched update a review line
+    /// with a change (`BankSyncPlanWorkflows.makeBankSyncPlan`). An update without one is a sync Actual
+    /// runs and Actualist refuses.
+    private static func matchReviewMismatches(_ outcome: ImportReconcileOutcome) -> [ReplayMismatch] {
+        let updates = outcome.matchedUpdates
+        let details = BankSyncMatchReview.details(
+            updates: updates,
+            existing: outcome.existing,
+            payeeNames: [:],
+            categoryNames: [:]
+        )
+        let reviewed = details.filter { !$0.changes.isEmpty }.count
+        guard reviewed != updates.count else { return [] }
+        return [ReplayMismatch(
+            path: "matchReview",
+            expected: "a review line with a change for each of \(updates.count) matched update(s)",
+            actual: "\(reviewed) of \(details.count) line(s) with a change"
+        )]
     }
 
     // MARK: Enable Banking
