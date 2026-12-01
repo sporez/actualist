@@ -30,6 +30,8 @@ actor StubConnectionWaitGate {
 }
 
 actor StubConnectionTransport: ActualServerConnectionTransport {
+    nonisolated let customHeaders = HTTPHeaderFields.empty
+
     enum FailurePoint: Sendable, Equatable {
         case none
         case loginMethods
@@ -195,6 +197,8 @@ actor StubConnectionTransport: ActualServerConnectionTransport {
 /// Use `error:` to fail every method (replacing `FailingConnectionTransport`),
 /// or `methodErrors:` to fail one call while serving files/download data.
 actor ConfigurableConnectionTransport: ActualServerConnectionTransport {
+    nonisolated let customHeaders = HTTPHeaderFields.empty
+
     enum Method: String, Sendable, Equatable, Hashable {
         case loginMethods
         case loginWithPassword

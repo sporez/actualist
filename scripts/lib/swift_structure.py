@@ -17,7 +17,12 @@ import re
 import sys
 
 SOURCE_ROOTS = ("Actualist", "ActualistWidget")
-REPOSITORY_DIR = os.path.join("Actualist", "Repositories")
+# Protocols whose requirements may not have protocol-extension defaults:
+# repository protocols and the network transport protocols.
+REQUIREMENT_DIRS = (
+    os.path.join("Actualist", "Repositories"),
+    os.path.join("Actualist", "LocalFirst", "Network"),
+)
 
 MODIFIERS = (
     r"(?:@[\w.]+(?:\([^)]*\))?\s+)*"
@@ -230,7 +235,7 @@ def joined_declarations(body):
 
 
 def requirement_defaults():
-    files = [p for p in swift_files() if p.startswith(REPOSITORY_DIR + os.sep)]
+    files = [p for p in swift_files() if p.startswith(tuple(d + os.sep for d in REQUIREMENT_DIRS))]
     codes = {}
     for path in files:
         with open(path, encoding="utf-8") as f:

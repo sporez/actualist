@@ -7,7 +7,7 @@
 #   2. <Type>+<Name>.swift files for types the app declares
 #      (type-extension-files.txt).
 #   3. LocalFirstActualStore adopting a repository protocol (never allowed).
-#   4. Repository requirements with a protocol-extension default
+#   4. Repository and network transport requirements with a protocol-extension default
 #      (repository-requirement-defaults.txt).
 #   5. Listed size exceptions at their recorded length
 #      (large-file-exceptions.txt).

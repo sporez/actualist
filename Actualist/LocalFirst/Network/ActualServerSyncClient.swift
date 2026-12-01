@@ -19,10 +19,6 @@ protocol ActualServerConnectionTransport: Sendable {
     func userKey(fileID: String, token: String) async throws -> ActualUserKeyResponse
 }
 
-extension ActualServerConnectionTransport {
-    var customHeaders: HTTPHeaderFields { .empty }
-}
-
 actor ActualServerSyncClient: ActualSyncTransport, ActualServerConnectionTransport {
     let baseURL: URL
     nonisolated let customHeaders: HTTPHeaderFields

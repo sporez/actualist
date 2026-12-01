@@ -1,6 +1,7 @@
-# Repository protocol requirements that still have a protocol-extension
-# default body (AGENTS.md, Domain Ownership And Central Types). With a
-# default, a missing or drifted witness silently runs it. Keys are
+# Repository and network transport protocol requirements that still have a
+# protocol-extension default body (AGENTS.md, Domain Ownership And Central
+# Types). With a default, a missing or drifted witness silently runs it.
+# Keys are
 # <Protocol>.<name>(<labels>). scripts/lint-structure-ownership.sh fails on
 # an unlisted default and on a listed one that is gone, so the list only
 # shrinks. A change that touches one of these deletes the default and gives

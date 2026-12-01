@@ -636,6 +636,7 @@ approval:
     (`type-extension-files.txt`);
   - the store adopting a repository protocol;
   - a new protocol-extension default for a requirement in `Repositories/`
+    or a network transport protocol in `LocalFirst/Network/`
     (`repository-requirement-defaults.txt`);
   - a listed size exception longer than its recorded length;
   - a production file at or above 800 lines without a keep or split
