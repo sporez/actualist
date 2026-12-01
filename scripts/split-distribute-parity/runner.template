@@ -1,0 +1,199 @@
+// @ts-strict-ignore
+// Written into the pinned Actual checkout by scripts/split-distribute-parity/generate.mjs and
+// removed after the run. For each case it renders Actual's own TransactionTable with one split
+// transaction whose splits do not add up (the error built by Actual's recalculateSplit), presses
+// the Distribute button the table shows for it, and records every transaction the table saves.
+// The harness around the table (providers, mocked hooks, the table's onSave updating its list
+// through updateTransaction) is the one upstream's TransactionsTable.test.tsx uses.
+// A case is marked in the progress file before its click, so the generator can tell a click that
+// never returns from a slow start.
+import React, { useState } from 'react';
+
+import { generateAccount, generateCategoryGroups } from '@actual-app/core/mocks';
+import { initServer } from '@actual-app/core/platform/client/connection';
+import {
+  groupTransaction,
+  recalculateSplit,
+  ungroupTransactions,
+  updateTransaction,
+} from '@actual-app/core/shared/transactions';
+import { act, cleanup, render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { appendFileSync, readFileSync, writeFileSync } from 'node:fs';
+import { expect, test, vi } from 'vitest';
+
+import { AuthProvider } from '#auth/AuthProvider';
+import { SchedulesProvider } from '#hooks/useCachedSchedules';
+import { SelectedProviderWithItems } from '#hooks/useSelected';
+import { SplitsExpandedProvider } from '#hooks/useSplitsExpanded';
+import { SpreadsheetProvider } from '#hooks/useSpreadsheet';
+import { createTestQueryClient, TestProviders } from '#mocks';
+import { payeeQueries } from '#payees';
+import { tagQueries } from '#tags/queries';
+
+import { TransactionTable } from './TransactionsTable';
+
+// Tells React the clicks below run inside act().
+globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+
+const plan = JSON.parse(readFileSync(__PLAN_PATH__, 'utf8'));
+const outputPath = __OUTPUT_PATH__;
+const progressPath = __PROGRESS_PATH__;
+
+const queryClient = createTestQueryClient();
+
+vi.mock('@actual-app/core/platform/client/connection', () => import('#mocks/connection'));
+vi.mock('../../hooks/useSyncedPref', () => ({
+  useSyncedPref: vi.fn().mockReturnValue([undefined, vi.fn()]),
+}));
+vi.mock('../../hooks/useFeatureFlag', () => ({
+  useFeatureFlag: vi.fn(() => false),
+}));
+
+const accounts = [generateAccount('Checking')];
+vi.mock('../../hooks/useAccounts', () => ({
+  useAccounts: () => accounts,
+}));
+
+const payees = [{ id: 'payee-id', name: 'Payee', favorite: false }];
+queryClient.setQueryData(payeeQueries.list().queryKey, payees);
+queryClient.setQueryData(tagQueries.list().queryKey, []);
+
+const categoryGroups = generateCategoryGroups([{ name: 'Expenses', categories: [{ name: 'Food' }] }]);
+const categories = categoryGroups.flatMap(group => group.categories ?? []);
+vi.mock('../../hooks/useCategories', () => ({
+  useCategories: () => ({ list: categories, grouped: categoryGroups }),
+}));
+
+initServer({
+  query: async query => {
+    switch (query.table) {
+      case 'payees':
+        return { data: payees, dependencies: [] };
+      case 'accounts':
+        return { data: accounts, dependencies: [] };
+      case 'transactions':
+      case 'schedules':
+        return { data: [], dependencies: [] };
+      default:
+        throw new Error(`queried unknown table: ${query.table}`);
+    }
+  },
+  'get-cell': async () => ({ name: 'test-cell', value: 0 }),
+  'get-categories': async () => ({ grouped: categoryGroups, list: categories }),
+  'tags-get': async () => [],
+});
+
+// The split as the table receives it: parent first, then its splits, with the parent's error
+// computed by Actual.
+function splitTransactions(item) {
+  const parent = {
+    id: 'parent',
+    account: accounts[0].id,
+    date: '2026-11-15',
+    amount: item.parent,
+    payee: 'payee-id',
+    category: null,
+    notes: null,
+    cleared: false,
+    is_parent: true,
+    is_child: false,
+    sort_order: 1,
+  };
+  const children = item.children.map((amount, index) => ({
+    id: `parent/split-${index}`,
+    account: accounts[0].id,
+    date: '2026-11-15',
+    amount,
+    payee: 'payee-id',
+    category: categories[0].id,
+    notes: null,
+    cleared: false,
+    is_parent: false,
+    is_child: true,
+    parent_id: 'parent',
+    sort_order: 1 - (index + 1) / 100,
+  }));
+  return ungroupTransactions([recalculateSplit(groupTransaction([parent, ...children]))]);
+}
+
+function Harness({ initial, saves }) {
+  const [transactions, setTransactions] = useState(initial);
+  const onSave = transaction => {
+    saves.push({ id: transaction.id, amount: transaction.amount });
+    setTransactions(current => updateTransaction(current, transaction).data);
+  };
+  return (
+    <TestProviders queryClient={queryClient}>
+      <AuthProvider>
+        <SpreadsheetProvider>
+          <SchedulesProvider>
+            <SelectedProviderWithItems
+              name="transactions"
+              items={transactions}
+              fetchAllIds={() => Promise.resolve(transactions.map(t => t.id))}
+            >
+              <SplitsExpandedProvider>
+                <TransactionTable
+                  transactions={transactions}
+                  loadMoreTransactions={vi.fn()}
+                  commonPayees={[]}
+                  payees={payees}
+                  accounts={accounts}
+                  categoryGroups={categoryGroups}
+                  currentAccountId={accounts[0].id}
+                  showAccount
+                  showCategory
+                  showCleared
+                  isAdding={false}
+                  addNotification={() => {}}
+                  onSave={onSave}
+                  onSplit={vi.fn()}
+                  onAdd={vi.fn()}
+                  onAddSplit={vi.fn()}
+                  onCreatePayee={async () => 'id'}
+                  showSelection
+                  allowSplitTransaction
+                />
+              </SplitsExpandedProvider>
+            </SelectedProviderWithItems>
+          </SchedulesProvider>
+        </SpreadsheetProvider>
+      </AuthProvider>
+    </TestProviders>
+  );
+}
+
+test(
+  'records what Distribute saves for every case',
+  async () => {
+    writeFileSync(outputPath, '');
+    for (const item of plan.cases) {
+      const initial = splitTransactions(item);
+      const saves = [];
+      render(<Harness initial={initial} saves={saves} />);
+      const buttons = await screen.findAllByTestId('distribute-split-button');
+      if (buttons.length !== 1) throw new Error(`${item.id}: ${buttons.length} Distribute buttons`);
+      writeFileSync(progressPath, JSON.stringify({ id: item.id, phase: 'click' }));
+      await act(async () => {
+        await userEvent.click(buttons[0]);
+      });
+      await act(async () => {
+        await new Promise(resolve => setTimeout(resolve, 0));
+      });
+      writeFileSync(progressPath, JSON.stringify({ id: item.id, phase: 'done' }));
+      const childIDs = initial.filter(t => t.is_child).map(t => t.id);
+      const savedChildren = saves.map(save => {
+        const index = childIDs.indexOf(save.id);
+        if (index === -1) throw new Error(`${item.id}: saved ${save.id}, which is not one of its splits`);
+        return { index, amount: save.amount };
+      });
+      const amounts = [...item.children];
+      for (const save of savedChildren) amounts[save.index] = save.amount;
+      appendFileSync(outputPath, JSON.stringify({ id: item.id, saves: savedChildren, amounts }) + '\n');
+      cleanup();
+    }
+    expect(true).toBe(true);
+  },
+  3_600_000,
+);

@@ -963,6 +963,20 @@
       "status": "intended",
       "decided": "2026-11-28",
       "reason": "User decision 2026-11-28: Actualist offers templates without the flag, and a stored goal exists only because templates were applied."
+    },
+    {
+      "id": "OP-130",
+      "domain": "split-distribute",
+      "cases": [
+        "SplitDistributeOracleReplayTests/replaysDistributeCase"
+      ],
+      "fixtureCases": [
+        "cancelling-two",
+        "cancelling-three"
+      ],
+      "summary": "Distribute on a split whose splits cancel out (total 0, none empty) never returns in Actual: onDistributeRemainder divides each amount by the zero total, the shares become NaN or Infinity, and its cent loop never ends, so the page hangs and nothing is saved. Actualist's Fill Remaining adds the whole remainder to the last split instead. Cause: TransactionSplitEditorState.distributedAmounts special-cases a zero total.",
+      "opened": "2026-12-01",
+      "reviewBy": "2027-01-15"
     }
   ]
 }
