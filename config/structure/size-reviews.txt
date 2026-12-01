@@ -8,7 +8,3 @@
 # again), on one that got shorter without the number being lowered, on one
 # below 800 that is still listed, and on one that no longer exists. Adding a
 # line needs the maintainer's approval.
-
-# The account feed screen also hosts the search bar and its footers, which
-# are a separate view with their own inputs. Split them out.
-Actualist/Features/Transactions/AccountTransactionsView.swift 811 split

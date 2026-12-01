@@ -146,8 +146,14 @@ struct AccountTransactionsView: View {
         return List {
             if isSearchFieldVisible {
                 Section {
-                    searchBar
-                        .plainListRow()
+                    AccountTransactionsSearchBar(
+                        text: searchTextBinding,
+                        isFocused: $isSearchFieldFocused,
+                        isSearchActive: viewModel.isSearchActive,
+                        onClear: { viewModel.clearSearch(budgetID: budgetID, repository: transactionRepository) },
+                        onClose: hideSearch
+                    )
+                    .plainListRow()
                 }
                 .transition(.move(edge: .top).combined(with: .opacity))
             }
@@ -246,11 +252,20 @@ struct AccountTransactionsView: View {
                 }
             )
 
-            if viewModel.isSearchActive {
-                searchFooter(displayState)
-            } else {
-                olderTransactionsFooter(displayState)
-            }
+            AccountTransactionsFeedFooter(
+                mode: viewModel.isSearchActive
+                    ? .search(isLoading: viewModel.isSearchLoading(budgetID: budgetID), errorMessage: viewModel.searchErrorMessage)
+                    : .browse,
+                statusFilter: viewModel.statusFilter,
+                transactionCount: displayState.transactionCount,
+                reachedEnd: displayState.reachedEnd,
+                hasLoadedSnapshot: displayState.hasLoadedSnapshot,
+                isLoadingOlder: viewModel.isLoadingOlder,
+                onRetrySearch: { viewModel.retrySearch(budgetID: budgetID, repository: transactionRepository) },
+                onLoadOlder: {
+                    Task { await viewModel.loadOlder(budgetID: budgetID, repository: transactionRepository) }
+                }
+            )
 
             if viewModel.isLoading {
                 ProgressView(viewModel.statusFilter.loadingMessage)
@@ -472,24 +487,19 @@ struct AccountTransactionsView: View {
                 )
             },
             batchRepository: appState.localFirstStore.transactionCommands,
-            onCommitted: { outcome in
-                guard outcome.sessionCurrent else { return }
-                appState.recordLocalDataMutation()
-                onChanged()
-            },
+            onCommitted: { localDataDidMutate(ifSessionCurrent: $0.sessionCurrent) },
             duplicateRepository: appState.localFirstStore.transactionCommands,
             mergeRepository: appState.localFirstStore.transactionCommands,
-            onDuplicateCommitted: { outcome in
-                guard outcome.sessionCurrent else { return }
-                appState.recordLocalDataMutation()
-                onChanged()
-            },
-            onMergeCommitted: { outcome in
-                guard outcome.sessionCurrent else { return }
-                appState.recordLocalDataMutation()
-                onChanged()
-            }
+            onDuplicateCommitted: { localDataDidMutate(ifSessionCurrent: $0.sessionCurrent) },
+            onMergeCommitted: { localDataDidMutate(ifSessionCurrent: $0.sessionCurrent) }
         ))
+    }
+
+    private var searchTextBinding: Binding<String> {
+        Binding(
+            get: { viewModel.searchText },
+            set: { viewModel.searchTextDidChange($0, budgetID: budgetID, repository: transactionRepository) }
+        )
     }
 
     private var deletePresentationBinding: Binding<TransactionDeletePresentation?> {
@@ -598,164 +608,6 @@ struct AccountTransactionsView: View {
         .padding(.top, 4)
     }
 
-    private var searchBar: some View {
-        HStack(spacing: 10) {
-            Image(systemName: "magnifyingglass")
-                .font(.body.weight(.semibold))
-                .foregroundStyle(ActualistTheme.secondaryText)
-                .accessibilityHidden(true)
-
-            TextField(
-                "Search Transactions",
-                text: Binding(
-                    get: { viewModel.searchText },
-                    set: { value in
-                        viewModel.searchTextDidChange(
-                            value, budgetID: budgetID, repository: transactionRepository
-                        )
-                    }
-                )
-            )
-                .focused($isSearchFieldFocused)
-                // Focus once the field is in the hierarchy, so showSearch needs no scheduling.
-                .task { isSearchFieldFocused = true }
-                .font(ActualistTypography.body(for: density))
-                .foregroundStyle(ActualistTheme.primaryText)
-                .tint(ActualistTheme.accent)
-                .submitLabel(.search)
-                .textInputAutocapitalization(.never)
-                .autocorrectionDisabled()
-
-            Button {
-                if viewModel.isSearchActive {
-                    viewModel.clearSearch(budgetID: budgetID, repository: transactionRepository)
-                    isSearchFieldFocused = true
-                } else {
-                    hideSearch()
-                }
-            } label: {
-                Image(systemName: "xmark.circle.fill")
-                    .font(.body.weight(.semibold))
-                    .foregroundStyle(ActualistTheme.secondaryText)
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel(viewModel.isSearchActive ? "Clear Search" : "Close Search")
-        }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 12)
-        .background(ActualistTheme.control, in: Capsule())
-        .padding(.horizontal, 16)
-        .padding(.top, 8)
-        .padding(.bottom, 2)
-    }
-
-    @ViewBuilder
-    private func searchFooter(_ displayState: AccountTransactionsDisplayState) -> some View {
-        Group {
-            if viewModel.isSearchLoading(budgetID: budgetID) {
-                ProgressView(viewModel.statusFilter.searchingMessage)
-                    .font(ActualistTypography.rowBadge(for: density))
-            } else if let searchErrorMessage = viewModel.searchErrorMessage {
-                VStack(spacing: 8) {
-                    Text(searchErrorMessage)
-                        .font(ActualistTypography.rowTitle(for: density))
-                        .foregroundStyle(ActualistTheme.danger)
-                    Button("Retry Search") {
-                        viewModel.retrySearch(budgetID: budgetID, repository: transactionRepository)
-                    }
-                    .font(ActualistTypography.control(for: density))
-                    if displayState.transactionCount > 0, !displayState.reachedEnd {
-                        Button {
-                            Task { await viewModel.loadOlder(budgetID: budgetID, repository: transactionRepository) }
-                        } label: {
-                            if viewModel.isLoadingOlder {
-                                ProgressView("Loading older transactions")
-                            } else {
-                                Label("Load older transactions", systemImage: "clock.arrow.circlepath")
-                            }
-                        }
-                        .font(ActualistTypography.control(for: density))
-                        .buttonStyle(.plain)
-                    }
-                }
-            } else if displayState.transactionCount == 0 {
-                Text(viewModel.statusFilter == .all
-                     ? "No matching transactions"
-                     : "No matching \(viewModel.statusFilter.title.lowercased()) transactions")
-                    .font(ActualistTypography.rowBadge(for: density))
-                    .foregroundStyle(ActualistTheme.secondaryText)
-            } else if !displayState.reachedEnd {
-                Button {
-                    Task { await viewModel.loadOlder(budgetID: budgetID, repository: transactionRepository) }
-                } label: {
-                    if viewModel.isLoadingOlder {
-                        ProgressView("Loading older transactions")
-                    } else {
-                        Label("Load older transactions", systemImage: "clock.arrow.circlepath")
-                    }
-                }
-                .font(ActualistTypography.control(for: density))
-                .buttonStyle(.plain)
-            } else if displayState.transactionCount > 0 {
-                Text("Beginning of history")
-                    .font(ActualistTypography.rowBadge(for: density))
-                    .foregroundStyle(ActualistTheme.secondaryText)
-            }
-        }
-        .frame(maxWidth: .infinity)
-        .padding(.vertical, 16)
-        .padding(.horizontal, 16)
-        .plainListRow()
-    }
-
-    @ViewBuilder
-    private func olderTransactionsFooter(_ displayState: AccountTransactionsDisplayState) -> some View {
-        if displayState.hasLoadedSnapshot {
-            Group {
-                if displayState.transactionCount == 0 {
-                    Text(viewModel.statusFilter.emptyMessage)
-                        .font(ActualistTypography.rowBadge(for: density))
-                        .foregroundStyle(ActualistTheme.secondaryText)
-                } else if displayState.reachedEnd {
-                    Text(viewModel.statusFilter == .all
-                         ? "Beginning of history"
-                         : "End of \(viewModel.statusFilter.title.lowercased()) transactions")
-                        .font(ActualistTypography.rowBadge(for: density))
-                        .foregroundStyle(ActualistTheme.secondaryText)
-                } else if viewModel.isLoadingOlder {
-                    ProgressView("Loading older transactions")
-                        .font(ActualistTypography.rowBadge(for: density))
-                } else {
-                    Button {
-                        Task {
-                            await viewModel.loadOlder(
-                                budgetID: budgetID,
-                                repository: transactionRepository
-                            )
-                        }
-                    } label: {
-                        Label("Load older transactions", systemImage: "clock.arrow.circlepath")
-                            .font(ActualistTypography.control(for: density))
-                    }
-                    .buttonStyle(.plain)
-                    .foregroundStyle(ActualistTheme.secondaryText)
-                }
-            }
-            .frame(maxWidth: .infinity)
-            .padding(.vertical, 16)
-            .padding(.horizontal, 16)
-            .plainListRow()
-            .onAppear {
-                Task {
-                    await viewModel.loadOlder(
-                        budgetID: budgetID,
-                        repository: transactionRepository
-                    )
-                }
-            }
-        }
-    }
-
     private func showSearch() {
         withAnimation(.snappy(duration: 0.22)) {
             isSearchFieldVisible = true
@@ -797,15 +649,18 @@ struct AccountTransactionsView: View {
                 context: context,
                 batchRepository: appState.localFirstStore.transactionCommands,
                 transactionRepository: transactionRepository
-            ) { outcome in
-                guard outcome.sessionCurrent else { return }
-                localDataDidMutate()
-            }
+            ) { localDataDidMutate(ifSessionCurrent: $0.sessionCurrent) }
         }
     }
 
     private func localDataDidMutate() {
         appState.recordLocalDataMutation()
         onChanged()
+    }
+
+    /// A commit's tail reports whether the budget it wrote is still open; a
+    /// write to a closed session changes nothing on this screen.
+    private func localDataDidMutate(ifSessionCurrent sessionCurrent: Bool) {
+        if sessionCurrent { localDataDidMutate() }
     }
 }
