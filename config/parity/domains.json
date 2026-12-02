@@ -572,6 +572,8 @@
       "paths": [
         "Actualist/LocalFirst/Database/PayeeSQL.swift",
         "Actualist/LocalFirst/Database/PayeeManagementSQL.swift",
+        "Actualist/LocalFirst/Database/PayeeDisplayName.swift",
+        "Actualist/LocalFirst/Database/EntityNameMapSQL.swift",
         "Actualist/LocalFirst/PayeeWorkflows.swift",
         "Actualist/Repositories/PayeeRepository.swift",
         "Actualist/Shared/String+ActualNormalisation.swift"

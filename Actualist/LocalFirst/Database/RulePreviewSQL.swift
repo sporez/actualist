@@ -181,11 +181,9 @@ enum RulePreviewSQL {
             var categoryGroupsByCategoryID: [String: String] = [:]
             var categoryGroupNames: [String: String] = [:]
             if try database.tableExists("category_groups", db: db) {
-                let rows = try Row.fetchAll(db, sql: "SELECT id, name FROM category_groups")
-                categoryGroupNames = Dictionary(uniqueKeysWithValues: rows.compactMap { row in
-                    guard let id = row["id"] as String? else { return nil }
-                    return (id, row["name"] as String? ?? "")
-                })
+                categoryGroupNames = try EntityNameMapSQL.names(
+                    table: "category_groups", liveOnly: false, in: database, db: db
+                )
             }
             if try database.tableExists("categories", db: db) {
                 let columns = try database.columnSet(for: "categories", db: db)
@@ -217,9 +215,10 @@ enum RulePreviewSQL {
                     let transferAccountID = row["transfer_account"] as String?
                     if transferAccountID != nil { transferPayeeIDs.insert(id) }
                     let rawName = row["name"] as String? ?? ""
-                    payeeNames[id] = rawName.isEmpty
-                        ? transferAccountID.flatMap { accountNames[$0] } ?? ""
-                        : rawName
+                    payeeNames[id] = PayeeDisplayName.resolve(
+                        storedName: rawName,
+                        transferAccountName: transferAccountID.flatMap { accountNames[$0] }
+                    ) ?? ""
                 }
             }
             return RuleEvaluationMetadata(

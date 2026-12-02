@@ -690,10 +690,8 @@ extension TransactionReadSQL {
             guard let id = payee.id else {
                 return nil
             }
-            if payee.name.isEmpty, let transferAccount = payee.transferAccount, let accountName = accountNames[transferAccount] {
-                return (id, accountName)
-            }
-            return (id, payee.name)
+            let accountName = payee.transferAccount.flatMap { accountNames[$0] }
+            return (id, PayeeDisplayName.resolve(storedName: payee.name, transferAccountName: accountName) ?? payee.name)
         })
         let transferPayeeIDs = Set(payees.compactMap { payee -> String? in
             payee.transferAccount != nil ? payee.id : nil

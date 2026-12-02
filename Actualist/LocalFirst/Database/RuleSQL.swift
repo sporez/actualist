@@ -37,9 +37,10 @@ enum RuleSQL {
                 payee.id.map {
                     RuleEditorChoice(
                         id: $0,
-                        name: payee.name.isEmpty
-                            ? payee.transferAccount.flatMap { accountNames[$0] } ?? "Unknown payee"
-                            : payee.name,
+                        name: PayeeDisplayName.resolve(
+                            storedName: payee.name,
+                            transferAccountName: payee.transferAccount.flatMap { accountNames[$0] }
+                        ) ?? "Unknown payee",
                         isTransfer: payee.transferAccount != nil
                     )
                 }

@@ -570,33 +570,18 @@ enum TransactionBatchSQL {
         in database: isolated BudgetDatabase,
         db: Database
     ) throws -> TransactionBatchReviewMetadata {
-        func names(in table: String) throws -> [String: String] {
-            guard try database.tableExists(table, db: db) else { return [:] }
-            let columns = try database.columnSet(for: table, db: db)
-            guard columns.contains("id"), columns.contains("name") else { return [:] }
-            return Dictionary(
-                try Row.fetchAll(
-                    db,
-                    sql: "SELECT id, name FROM \(table) WHERE \(database.predicateForLiveRows(columns: columns))"
-                ).compactMap { row -> (String, String)? in
-                    guard let id = row["id"] as String? else { return nil }
-                    return (id, row["name"] as String? ?? "")
-                },
-                uniquingKeysWith: { _, latest in latest }
-            )
-        }
-
-        let accountNames = try names(in: "accounts")
-        var payeeNames = try names(in: "payees")
+        let accountNames = try EntityNameMapSQL.names(table: "accounts", liveOnly: true, in: database, db: db)
+        var payeeNames = try EntityNameMapSQL.names(table: "payees", liveOnly: true, in: database, db: db)
         if try database.tableExists("payees", db: db) {
             let columns = try database.columnSet(for: "payees", db: db)
             if columns.contains("id"), let transferColumn = AccountColumns.transferPayee(in: columns) {
                 for row in try Row.fetchAll(db, sql: "SELECT id, \(transferColumn) AS transfer_acct FROM payees") {
                     guard let id = row["id"] as String?,
-                          payeeNames[id, default: ""].isEmpty,
-                          let accountID = row["transfer_acct"] as String?,
-                          let accountName = accountNames[accountID] else { continue }
-                    payeeNames[id] = accountName
+                          let name = PayeeDisplayName.resolve(
+                              storedName: payeeNames[id, default: ""],
+                              transferAccountName: (row["transfer_acct"] as String?).flatMap { accountNames[$0] }
+                          ) else { continue }
+                    payeeNames[id] = name
                 }
             }
         }
@@ -612,7 +597,8 @@ enum TransactionBatchSQL {
             currency: try BudgetCurrencySQL.budgetCurrency(in: database, db: db),
             accountNames: accountNames.filter { accountIDs.contains($0.key) },
             payeeNames: payeeNames.filter { payeeIDs.contains($0.key) },
-            categoryNames: try names(in: "categories").filter { categoryIDs.contains($0.key) }
+            categoryNames: try EntityNameMapSQL.names(table: "categories", liveOnly: true, in: database, db: db)
+                .filter { categoryIDs.contains($0.key) }
         )
     }
 

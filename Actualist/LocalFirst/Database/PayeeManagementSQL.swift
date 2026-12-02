@@ -306,7 +306,7 @@ enum PayeeManagementSQL {
                 WHERE \(database.predicateForLiveRows(columns: payeeColumns))
                 """
         )
-        let accountNames = try fetchPayeeAccountNames(in: database, db: db)
+        let accountNames = try EntityNameMapSQL.names(table: "accounts", liveOnly: true, in: database, db: db)
         let usageCounts = try fetchPayeeTransactionCounts(in: database, db: db)
         let livePayeeIDs = Set(rows.compactMap { $0["id"] as String? })
         let ruleReferences = try fetchPayeeRuleReferences(payeeIDs: livePayeeIDs, in: database, db: db)
@@ -480,25 +480,6 @@ enum PayeeManagementSQL {
             throw LocalFirstError.refusedChange("Transfer payees are managed with their accounts.")
         }
         return (row["name"] ?? "", transferAccountID)
-    }
-
-    private static func fetchPayeeAccountNames(in database: isolated BudgetDatabase, db: Database) throws -> [String: String] {
-        guard try database.tableExists("accounts", db: db) else {
-            return [:]
-        }
-        let columns = try database.columnSet(for: "accounts", db: db)
-        return Dictionary(
-            uniqueKeysWithValues: try Row.fetchAll(
-                db,
-                sql: """
-                    SELECT id, name FROM accounts
-                    WHERE \(database.predicateForLiveRows(columns: columns))
-                    """
-            ).compactMap { row in
-                guard let id = row["id"] as String? else { return nil }
-                return (id, row["name"] as String? ?? "")
-            }
-        )
     }
 
     private static func fetchPayeeTransactionCounts(in database: isolated BudgetDatabase, db: Database) throws -> [String: Int] {
