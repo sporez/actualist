@@ -191,6 +191,41 @@ function enableBankingCall(scenario, accountId = CHECKING, aspspName = 'Syntheti
   };
 }
 
+// The fixture whose recorded server responses the simplefin-server cases download.
+let simpleFINServer = null;
+
+// What Actual's sync server answered for one bridge account in a simplefin-server scenario: the
+// account's entry (absent when the server sent none) and its errors.
+function simpleFINServerAnswer(scenario, bridgeAccountId) {
+  simpleFINServer ??= JSON.parse(readFileSync(
+    join(pinnedFixtureDirectory('SimpleFINServer'), 'simplefin-server-contract.json'),
+    'utf8',
+  ));
+  const record = simpleFINServer.scenarios.find(candidate => candidate.id === scenario);
+  const data = record?.response?.body?.data;
+  if (!data || data.error_code) throw new Error(`SimpleFINServer ${scenario} has no download map`);
+  const index = record.requestBody.accountId.indexOf(bridgeAccountId);
+  if (index === -1) throw new Error(`SimpleFINServer ${scenario} did not request ${bridgeAccountId}`);
+  return {
+    entry: data[bridgeAccountId] ?? null,
+    errors: data.errors?.[bridgeAccountId] ?? null,
+    startDate: record.requestBody.startDate[index],
+  };
+}
+
+// simplefin from a recorded server answer: simpleFinBatchSync with /simplefin/transactions
+// answering what Actual's server sent for `bridgeAccountId` in `scenario`, keyed by the world
+// account's provider id. The replay also serves the scenario's raw bridge answer to the direct client.
+function simpleFINServerCall(scenario, bridgeAccountId, accountId = CHECKING) {
+  return {
+    kind: 'simplefin',
+    accountId,
+    options: { scenario, bridgeAccountId },
+    transactions: [],
+    serverAnswer: simpleFINServerAnswer(scenario, bridgeAccountId),
+  };
+}
+
 function makeCase({
   id, description, setup = world(), rules = [], call: planned, seed = null, oracleOnly = null,
   tags = [], mustNotLearnRules = false,
@@ -1508,6 +1543,80 @@ function mergeCases() {
   return cases;
 }
 
+// ------------------------------------------------- simplefin server answers
+
+// Each case downloads what Actual's sync server answered for one simplefin-server scenario, so
+// the whole chain raw bridge answer -> server -> simpleFinBatchSync is Actual's own.
+function simpleFINServerCases() {
+  const cases = [];
+  const add = definition => cases.push(makeCase({ ...definition, tags: ['simplefin-server', ...(definition.tags ?? [])] }));
+  const dupRow = row('ex-dup', { date: '2026-10-10', amount: -400, payee: 'pay-store', imported_id: 'tx-dup', imported_payee: 'Stored Payee', notes: 'stored note' });
+
+  add({ id: 'sfs-booked-and-pending', description: 'A posted and a pending row', call: simpleFINServerCall('booked-and-pending', 'acct-1') });
+  add({ id: 'sfs-pending-key-absent', description: 'Posted rows without a pending key', call: simpleFINServerCall('pending-key-absent', 'acct-1') });
+  add({ id: 'sfs-pending-edge-values', description: 'pending, posted and transacted_at as JS edge values', call: simpleFINServerCall('pending-edge-values', 'acct-1') });
+  add({ id: 'sfs-payee-missing', description: 'A row without a payee and one with an empty payee', call: simpleFINServerCall('payee-missing', 'acct-1') });
+  add({ id: 'sfs-payee-with-spaces', description: 'A payee with surrounding spaces', call: simpleFINServerCall('payee-with-spaces', 'acct-1') });
+  add({ id: 'sfs-extra-fields', description: 'A row with extra payee and notes', call: simpleFINServerCall('extra-fields', 'acct-1') });
+  add({ id: 'sfs-server-download-fields', description: 'Rows whose transacted, posted, payee and description fields differ', call: simpleFINServerCall('server-download-fields', 'acct-1') });
+  add({
+    id: 'sfs-server-download-fields-custom-mapping',
+    description: 'A custom mapping over the server fields: payments dated transactedDate with payee and notes swapped, deposits dated postedDate',
+    setup: world({ prefs: { [`custom-sync-mappings-${CHECKING}`]: JSON.stringify({
+      payment: { date: 'transactedDate', payee: 'notes', notes: 'payeeName' },
+      deposit: { date: 'postedDate', payee: 'payeeName', notes: 'notes' },
+    }) } }),
+    call: simpleFINServerCall('server-download-fields', 'acct-1'),
+    tags: ['mapping'],
+  });
+  add({ id: 'sfs-start-date-filter', description: 'Rows filtered by the account start date', call: simpleFINServerCall('start-date-filter', 'acct-1') });
+  add({ id: 'sfs-multi-account-start-dates', description: 'The second of three accounts, with its own start date', call: simpleFINServerCall('multi-account-start-dates', 'acct-b') });
+  add({ id: 'sfs-range-warnings-demo-shape', description: 'Range warnings in errors and demo-shaped rows without a pending key', call: simpleFINServerCall('range-warnings-demo-shape', 'acct-1') });
+  add({ id: 'sfs-row-order', description: 'Rows out of date order and on the same second', call: simpleFINServerCall('row-order', 'acct-1') });
+  add({ id: 'sfs-amount-formats', description: 'Amounts with a plus sign, spaces, many decimals, no decimals, negative zero and a thousands separator', call: simpleFINServerCall('amount-formats', 'acct-1') });
+  add({ id: 'sfs-separate-pending-array', description: 'A bridge answer with a separate pending array', call: simpleFINServerCall('separate-pending-array', 'acct-1') });
+  add({ id: 'sfs-needs-attention', description: 'An account whose bank needs attention', call: simpleFINServerCall('needs-attention', 'acct-1'), tags: ['error'] });
+  add({ id: 'sfs-missing-account', description: 'An account the bridge does not list', call: simpleFINServerCall('missing-account', 'acct-gone'), tags: ['error'] });
+  add({ id: 'sfs-errlist-entry', description: 'An account with a SimpleFIN 2.0 errlist entry', call: simpleFINServerCall('errlist-entry', 'acct-1') });
+  add({ id: 'sfs-non-usd-account', description: 'A EUR bridge account in a budget without a currency', call: simpleFINServerCall('non-usd-account', 'acct-eur') });
+  add({
+    id: 'sfs-non-usd-account-eur-budget',
+    description: 'A EUR bridge account in a EUR budget',
+    setup: world({ prefs: { defaultCurrencyCode: 'EUR' } }),
+    call: simpleFINServerCall('non-usd-accounts', 'acct-eur'),
+    tags: ['currency'],
+  });
+  add({
+    id: 'sfs-jpy-account-jpy-budget',
+    description: 'A JPY bridge account in a JPY budget (zero decimals)',
+    setup: world({ prefs: { defaultCurrencyCode: 'JPY' } }),
+    call: simpleFINServerCall('non-usd-accounts', 'acct-jpy'),
+    tags: ['currency'],
+  });
+  for (const id of ['bal-integer', 'bal-one-decimal', 'bal-negative', 'bal-thousands', 'bal-empty']) {
+    add({
+      id: `sfs-first-sync-${id}`,
+      description: `A first sync whose bridge balance is formatted as in ${id}`,
+      call: simpleFINServerCall('balance-formats', id),
+      tags: ['opening-balance', 'first-sync'],
+    });
+  }
+  add({
+    id: 'sfs-duplicate-ids-existing-row',
+    description: 'Two downloaded rows share an id that an existing row already has (different payee and notes)',
+    setup: world({ transactions: [dupRow] }),
+    call: simpleFINServerCall('duplicate-ids', 'acct-1'),
+    tags: ['imported-id'],
+  });
+  add({
+    id: 'sfs-duplicate-ids-first-import',
+    description: 'Two downloaded rows share an id that no stored row has',
+    call: simpleFINServerCall('duplicate-ids', 'acct-1'),
+    tags: ['imported-id'],
+  });
+  return cases;
+}
+
 // ---------------------------------------------------------------- plan
 
 export function buildPlan() {
@@ -1521,6 +1630,7 @@ export function buildPlan() {
     ...mergeCases(),
     ...updateDatesCases(),
     ...enableBankingCases(),
+    ...simpleFINServerCases(),
   ];
   return { seed: SEED, today: TODAY, timeZone: TIME_ZONE, world: WORLD, cases };
 }

@@ -506,7 +506,7 @@
         "Actualist/LocalFirst/BankSyncWorkflows.swift",
         "Actualist/Shared/ActualDateOnly.swift"
       ],
-      "notes": "506 cases (380 seeded, 126 named) through Actual's reconcileTransactions, simpleFinBatchSync and, for Enable Banking, the accounts-bank-sync handler fed the recorded server responses of the enable-banking-server fixture. BankSyncOracleReplayTests replays 492 through the shared import path (previewRules, ImportReconcileProjection, reconcileProjectedImport, importReconcileWrites); the 20 Enable Banking cases (one a captured sandbox download, synced and then synced again) first run the production client decoder and BankSyncDownloadPreparation and also compare the stored status; the SimpleFIN cases likewise start from the download Actual's sync server sends (every row labelled USD), decoded by ActualServerSimpleFINClient and mapped by BankSyncDownloadPreparation, including import-pending, import-notes, note escaping and custom mappings. 14 are oracle-only. The CSV parser is not covered. BankSyncMatchReview is checked on every SimpleFIN and Enable Banking case: each matched update needs a review line with a change, or Bank Sync refuses the plan. BankSyncWorkflows.applyBankSyncPlan and backgroundBankSyncApply are not replayed: the replay composes the same shared writes (importReconcileWrites, the opening balance) itself."
+      "notes": "533 cases (380 seeded, 153 named) through Actual's reconcileTransactions, simpleFinBatchSync and, for Enable Banking, the accounts-bank-sync handler fed the recorded server responses of the enable-banking-server fixture. BankSyncOracleReplayTests replays 519 through the shared import path (previewRules, ImportReconcileProjection, reconcileProjectedImport, importReconcileWrites); the 20 Enable Banking cases (one a captured sandbox download, synced and then synced again) first run the production client decoder and BankSyncDownloadPreparation and also compare the stored status; the SimpleFIN cases likewise start from the download Actual's sync server sends (every row labelled USD), decoded by ActualServerSimpleFINClient and mapped by BankSyncDownloadPreparation, including import-pending, import-notes, note escaping and custom mappings. 14 are oracle-only. The 27 sfs- cases download what Actual's sync server recorded for a simplefin-server scenario, so Actual's whole chain from the raw bridge answer is the expected value, including two downloaded rows sharing one id against an existing row and on a first import; SimpleFINDirectImportOracleTests replays the same cases through the direct client. The CSV parser is not covered. BankSyncMatchReview is checked on every SimpleFIN and Enable Banking case: each matched update needs a review line with a change, or Bank Sync refuses the plan. BankSyncWorkflows.applyBankSyncPlan and backgroundBankSyncApply are not replayed: the replay composes the same shared writes (importReconcileWrites, the opening balance) itself."
     },
     {
       "id": "enable-banking-server",
@@ -541,14 +541,15 @@
       },
       "fixture": "SimpleFINServer",
       "oracleSuites": [
-        "SimpleFINServerOracleReplayTests"
+        "SimpleFINServerOracleReplayTests",
+        "SimpleFINDirectImportOracleTests"
       ],
       "paths": [
         "Actualist/LocalFirst/Network/ActualServerSimpleFINClient.swift",
         "Actualist/LocalFirst/Network/SimpleFINBridgeClient.swift",
         "Actualist/LocalFirst/Network/SimpleFINFlexibleValues.swift"
       ],
-      "notes": "31 scenarios: synthetic SimpleFIN Bridge answers run through the pinned sync-server routes (app-simplefin.js) with only the bridge HTTP API, secrets, file access, session and SSRF check replaced. SimpleFINServerOracleReplayTests serves every recorded response to ActualServerSimpleFINClient (transactions, accounts, status) and every raw bridge answer to SimpleFINBridgeClient, whose download must equal the server path's. The direct path's differences are open (OP-131 to OP-138). Row order and the raw fields custom mappings read are not compared; download preparation is the bank-sync-matching domain's."
+      "notes": "68 scenarios: synthetic SimpleFIN Bridge answers run through the pinned sync-server routes (app-simplefin.js) with only the bridge HTTP API, secrets, file access, session and SSRF check replaced, covering several accounts with their own start dates, every request parameter, balance formats, JS edge values, row order, server keys for custom mappings, non-USD accounts, range warnings shaped like the SimpleFIN demo answer, answers the server fails on, HTTP failures, redirects, claims, account lists and status. SimpleFINServerOracleReplayTests serves every recorded response to ActualServerSimpleFINClient and every raw bridge answer to SimpleFINBridgeClient, whose download must equal the server path's (fields, row order and the bridge request). SimpleFINDirectImportOracleTests imports the bank-sync-matching sfs- cases through the direct client and compares them with Actual's import of the server's answer. The direct path's differences are open (OP-131 to OP-138, OP-141 to OP-145, OP-147). Redirects are compared on the server path only."
     },
     {
       "id": "payees",

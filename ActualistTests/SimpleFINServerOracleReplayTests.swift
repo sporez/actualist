@@ -25,14 +25,35 @@ struct SimpleFINServerOracleReplayTests {
         "payee-with-spaces", "extra-fields", "start-date-filter", "late-utc-hour", "missing-account",
         "needs-attention", "errlist-entry", "non-usd-account", "numeric-amounts", "balance-without-fraction",
         "separate-pending-array", "duplicate-ids", "row-without-id", "empty-download",
+        "multi-account-start-dates", "multi-account-mixed-outcomes", "multi-account-request-order", "same-account-twice",
+        "all-accounts-missing", "errors-unrelated-only", "balance-formats", "available-balance-differs",
+        "string-balance-numeric-amounts", "pending-edge-values", "amount-formats", "row-order", "server-download-fields",
+        "non-usd-accounts", "account-without-org-no-notice", "range-warnings-demo-shape", "redirect-same-origin",
+        "redirect-cross-origin",
     ]
     nonisolated static let transactionErrorScenarios = [
         "access-key-missing", "bridge-forbidden", "bridge-not-json", "bridge-payment-required", "bridge-unreachable",
+        "booked-row-without-posted", "pending-row-without-transacted-at", "bridge-without-errors", "account-without-org",
+        "bridge-without-accounts", "account-without-transactions", "account-transactions-null",
+        "account-without-balance-date", "numeric-balance-string-amounts", "bridge-500-json", "bridge-402-json",
+        "bridge-500-text", "access-key-malformed", "access-key-forbidden",
+    ]
+    /// Bridge answers in JSON with status 200, served to the direct client as they are. Not here: the
+    /// two redirects (URLSession follows a redirect itself, so the stub cannot serve the pair; recorded
+    /// for the server path only), and the stored-key failures, which have no direct equivalent.
+    nonisolated static let directScenarios = transactionScenarios.filter { !$0.hasPrefix("redirect-") } + [
+        "booked-row-without-posted", "pending-row-without-transacted-at", "bridge-without-errors", "account-without-org",
+        "bridge-without-accounts", "account-without-transactions", "account-transactions-null",
+        "account-without-balance-date", "numeric-balance-string-amounts",
     ]
     /// Bridge failures the direct client can be served: it must fail where Actual's server reports an error.
-    nonisolated static let directFailureScenarios = ["bridge-forbidden", "bridge-not-json", "bridge-payment-required"]
+    nonisolated static let directFailureScenarios = [
+        "bridge-forbidden", "bridge-not-json", "bridge-payment-required", "bridge-500-json", "bridge-402-json", "bridge-500-text",
+    ]
     nonisolated static let accountScenarios = [
         "accounts-with-access-key", "accounts-claims-token", "accounts-claim-forbidden", "accounts-no-token",
+        "accounts-numeric-balance-no-org", "accounts-bridge-unreachable", "accounts-claim-unreachable",
+        "accounts-claim-not-a-url", "accounts-claim-returns-garbage",
     ]
     nonisolated static let statusScenarios = [
         "status-configured", "status-not-configured", "status-forbidden-token", "status-per-budget",
@@ -141,7 +162,7 @@ struct SimpleFINServerOracleReplayTests {
     // MARK: - Direct path
 
     /// The direct download equals the server path's for the same bridge answer.
-    @Test(arguments: transactionScenarios)
+    @Test(arguments: directScenarios)
     func bridgeClientMatchesTheServerPath(scenarioID: String) async throws {
         let fixture = try SimpleFINServerFixture.load()
         let scenario = try fixture.scenario(scenarioID)
@@ -168,11 +189,14 @@ struct SimpleFINServerOracleReplayTests {
             includeStartingBalance: false,
             payeeAsPrepared: true
         )
+        // The bridge request: every query parameter Actual's server sends, values in order.
         let query = URLComponents(url: try #require(bridge.lastRequest?.url), resolvingAgainstBaseURL: false)?.queryItems ?? []
-        expected["request/start-date"] = scenario.bridgeStartDate ?? "none"
-        actual["request/start-date"] = query.first { $0.name == "start-date" }?.value ?? "none"
-        expected["request/pending"] = "1"
-        actual["request/pending"] = query.first { $0.name == "pending" }?.value ?? "none"
+        let serverQuery = scenario.bridgeQuery
+        for name in ["start-date", "end-date", "pending", "account"] {
+            expected["request/\(name)"] = serverQuery[name]?.joined(separator: ",") ?? "none"
+            let sent = query.filter { $0.name == name }.compactMap(\.value)
+            actual["request/\(name)"] = sent.isEmpty ? "none" : sent.joined(separator: ",")
+        }
 
         // Each registered difference takes its own mismatches; whatever is left must match. A listed
         // case always runs its known-issue block, so a difference that stops occurring fails until
@@ -184,14 +208,21 @@ struct SimpleFINServerOracleReplayTests {
             remaining.removeAll(where: belongs)
             return known
         }
+        // The request is compared on every case first; the differences below that take a whole case
+        // take only what the bridge answered.
+        let request = take(Self.requestCases) { $0.path.hasPrefix("request/account") || $0.path.hasPrefix("request/end-date") }
         let numeric = take(Self.numericAmountCases) { _ in true }
         let duplicates = take(Self.duplicateIDCases) { _ in true }
-        let pendingArray = take(Self.pendingArrayCases) { $0.expected == "absent" }
+        let malformed = take(Self.malformedAnswerCases) { _ in true }
+        let notes = take(Self.notesCases) { $0.path.hasSuffix("/notes") && $0.expected != "absent" && $0.actual != "absent" }
+        let repeatedAccount = take(Self.repeatedAccountCases) { _ in true }
+        let pendingArray = take(Self.pendingArrayCases) { $0.expected == "absent" || $0.path.hasSuffix("/order") }
+        let order = take(Self.orderCases) { $0.path.hasSuffix("/order") }
         let booked = take(Self.bookedCases) { $0.path.hasSuffix("/booked") }
-        let notes = take(Self.notesCases) { $0.path.hasSuffix("/notes") }
         let payee = take(Self.payeeCases) { $0.path.hasSuffix("/payee") }
         let errlist = take(Self.errlistCases) { $0.path.hasSuffix("/error") }
         let currency = take(Self.currencyCases) { $0.path.hasSuffix("/currency") }
+        let edgeValues = take(Self.edgeValueCases) { _ in true }
 
         #expect(remaining.isEmpty, Comment(rawValue: OracleComparison.report(scenarioID, remaining)))
         if let booked {
@@ -234,21 +265,62 @@ struct SimpleFINServerOracleReplayTests {
                 #expect(numeric.isEmpty, Comment(rawValue: OracleComparison.report(scenarioID, numeric)))
             }
         }
+        if let request {
+            withKnownIssue("OP-141: the direct SimpleFIN request names no account and ends now, where Actual's server lists the accounts and ends at the next month") {
+                #expect(request.isEmpty, Comment(rawValue: OracleComparison.report(scenarioID, request)))
+            }
+        }
+        if let order {
+            withKnownIssue("OP-142: direct SimpleFIN keeps the bridge's row order, where Actual's server sorts newest first") {
+                #expect(order.isEmpty, Comment(rawValue: OracleComparison.report(scenarioID, order)))
+            }
+        }
+        if let edgeValues {
+            withKnownIssue("OP-143: direct SimpleFIN reads pending and posted edge values otherwise than Actual's server") {
+                #expect(edgeValues.isEmpty, Comment(rawValue: OracleComparison.report(scenarioID, edgeValues)))
+            }
+        }
+        if let malformed {
+            withKnownIssue("OP-144: direct SimpleFIN downloads an answer outside the spec that Actual's server fails on") {
+                #expect(malformed.isEmpty, Comment(rawValue: OracleComparison.report(scenarioID, malformed)))
+            }
+        }
+        if let repeatedAccount {
+            withKnownIssue("OP-145: an account requested twice keeps its first start date on the direct path, where Actual's server takes the last") {
+                #expect(repeatedAccount.isEmpty, Comment(rawValue: OracleComparison.report(scenarioID, repeatedAccount)))
+            }
+        }
     }
 
     // The cases each registered direct-path difference affects (config/parity/known-divergences.json).
-    nonisolated private static let bookedCases: Set<String> = ["pending-key-absent"]
+    nonisolated private static let bookedCases: Set<String> = ["pending-key-absent", "range-warnings-demo-shape"]
     nonisolated private static let notesCases: Set<String> = [
         "booked-and-pending", "pending-key-absent", "posted-zero-without-pending-key", "payee-missing",
         "payee-with-spaces", "extra-fields", "start-date-filter", "late-utc-hour", "missing-account",
         "needs-attention", "errlist-entry", "non-usd-account", "separate-pending-array", "row-without-id",
+        "account-without-org-no-notice", "amount-formats", "available-balance-differs", "balance-formats",
+        "errors-unrelated-only", "multi-account-mixed-outcomes", "multi-account-request-order",
+        "multi-account-start-dates", "non-usd-accounts", "pending-edge-values", "row-order", "same-account-twice",
+        "server-download-fields", "string-balance-numeric-amounts", "range-warnings-demo-shape",
     ]
     nonisolated private static let payeeCases: Set<String> = ["payee-missing", "extra-fields"]
     nonisolated private static let errlistCases: Set<String> = ["errlist-entry"]
     nonisolated private static let pendingArrayCases: Set<String> = ["separate-pending-array"]
     nonisolated private static let duplicateIDCases: Set<String> = ["duplicate-ids"]
-    nonisolated private static let currencyCases: Set<String> = ["non-usd-account"]
+    nonisolated private static let currencyCases: Set<String> = ["non-usd-account", "non-usd-accounts"]
     nonisolated private static let numericAmountCases: Set<String> = ["numeric-amounts"]
+    nonisolated private static let requestCases = Set(directScenarios)
+    nonisolated private static let orderCases: Set<String> = [
+        "booked-and-pending", "multi-account-start-dates", "payee-missing", "pending-edge-values", "pending-key-absent",
+        "row-order", "server-download-fields", "start-date-filter", "string-balance-numeric-amounts", "range-warnings-demo-shape",
+    ]
+    nonisolated private static let edgeValueCases: Set<String> = ["pending-edge-values"]
+    nonisolated private static let malformedAnswerCases: Set<String> = [
+        "booked-row-without-posted", "pending-row-without-transacted-at", "bridge-without-errors", "account-without-org",
+        "bridge-without-accounts", "account-without-transactions", "account-transactions-null",
+        "account-without-balance-date", "numeric-balance-string-amounts",
+    ]
+    nonisolated private static let repeatedAccountCases: Set<String> = ["same-account-twice"]
 
     /// Where Actual's server reports a bridge failure, the direct client fails too.
     @Test(arguments: directFailureScenarios)
@@ -264,7 +336,7 @@ struct SimpleFINServerOracleReplayTests {
     }
 
     /// The direct account list equals the server's for the same bridge answer.
-    @Test(arguments: ["accounts-with-access-key", "accounts-claims-token"])
+    @Test(arguments: ["accounts-with-access-key", "accounts-claims-token", "accounts-numeric-balance-no-org"])
     func bridgeClientListsTheServersAccounts(scenarioID: String) async throws {
         let fixture = try SimpleFINServerFixture.load()
         let scenario = try fixture.scenario(scenarioID)

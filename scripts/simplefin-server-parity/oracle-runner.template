@@ -1,6 +1,7 @@
 // @ts-strict-ignore
-// Written into the pinned Actual checkout by
-// scripts/simplefin-server-parity/generate.mjs and removed after the run.
+// Written by scripts/simplefin-server-parity/generate.mjs into a git-ignored folder of the pinned
+// Actual checkout's sync-server package (scripts/parity/lib/oracle-scratch.mjs) and removed after
+// the run.
 // Each scenario posts the request an Actual client sends to the server's own
 // SimpleFIN routes (app-simplefin.js) and records the HTTP response it writes.
 // Only the edges are replaced: the SimpleFIN Bridge HTTP API (undici fetch
@@ -64,18 +65,21 @@ vi.mock('undici', () => ({
     const method = options?.method ?? 'GET';
     state.calls.push({
       method,
+      origin: parsed.origin,
       path: parsed.pathname,
       query: [...parsed.searchParams.entries()],
       authorization: options?.headers?.Authorization != null,
     });
-    const answer = method === 'POST' ? state.bridge.claim : state.bridge.accounts;
+    // `accounts` may list answers in order (a redirect, then the page it points to).
+    let answer = method === 'POST' ? state.bridge.claim : state.bridge.accounts;
+    if (Array.isArray(answer)) answer = answer[Math.min(state.accountCalls++, answer.length - 1)];
     if (!answer) throw new Error(`No synthetic bridge answer for ${method} ${parsed.pathname}`);
     if (answer.throws) throw new Error(answer.throws);
     const text = answer.text ?? JSON.stringify(answer.body);
     return {
       ok: answer.status >= 200 && answer.status < 300,
       status: answer.status,
-      headers: { get: () => null },
+      headers: { get: name => (name.toLowerCase() === 'location' ? answer.location ?? null : null) },
       text: async () => text,
       json: async () => JSON.parse(text),
     };
@@ -84,7 +88,7 @@ vi.mock('undici', () => ({
 
 vi.spyOn(console, 'log').mockImplementation(() => {});
 
-const { handlers } = await import('./app-simplefin.js');
+const { handlers } = await import(__APP_SIMPLEFIN_PATH__);
 
 test('simplefin server oracle contract', async () => {
   vi.useFakeTimers({ toFake: ['Date'] });
@@ -100,6 +104,7 @@ test('simplefin server oracle contract', async () => {
       oracle.accessKey = plan.accessKey;
       oracle.bridge = scenario.bridge;
       oracle.calls = [];
+      oracle.accountCalls = 0;
       oracle.stored = [];
       const response = await request(handlers)
         .post(scenario.route)

@@ -1,3 +1,4 @@
+import { buildScenarios } from './scenarios.mjs';
 // Names, pinned sources and the author's structural expectations shared by
 // generate.mjs and verify.mjs. The expectations check what kind of answer a
 // scenario produced (a download map, an error envelope, an account list, a
@@ -10,6 +11,7 @@ export const helperPaths = [
   'scripts/simplefin-server-parity/oracle-runner.template',
   'scripts/parity/lib/oracle-pin.mjs',
   'scripts/parity/lib/fixture-diff.mjs',
+  'scripts/parity/lib/oracle-scratch.mjs',
 ];
 
 // The upstream files whose behavior the fixture records.
@@ -34,6 +36,8 @@ export const ERROR_SCENARIOS = new Set([
   'accounts-no-token',
 ]);
 
+const plannedErrors = new Set(buildScenarios().filter(scenario => scenario.expectError).map(scenario => scenario.id));
+
 export function expectationFailures(record) {
   const failures = [];
   const { response } = record;
@@ -42,7 +46,7 @@ export function expectationFailures(record) {
   }
   const data = response.body?.data;
   if (response.body?.status !== 'ok' || data == null) return ['expected {status: "ok", data}'];
-  if (ERROR_SCENARIOS.has(record.id)) {
+  if (ERROR_SCENARIOS.has(record.id) || plannedErrors.has(record.id)) {
     if (typeof data.error_code !== 'string') failures.push('expected an error envelope');
   } else if (record.route === '/transactions') {
     if (typeof data.error_code === 'string') failures.push(`unexpected error ${data.error_code}`);

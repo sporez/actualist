@@ -20,6 +20,7 @@ import {
   pinnedOracleRoot,
 } from '../parity/lib/oracle-pin.mjs';
 import { compareWithCommitted } from '../parity/lib/fixture-diff.mjs';
+import { ignoredRunnerDirectory } from '../parity/lib/oracle-scratch.mjs';
 import { ACCESS_KEY, buildScenarios, FILE_ID, SCHEMA_VERSION, TODAY } from './scenarios.mjs';
 import { contractName, expectationFailures, helperPaths, manifestName, sourceHashes } from './shape.mjs';
 
@@ -57,9 +58,10 @@ for (const [path, expectedHash] of Object.entries(sourceHashes)) {
 
 const plan = { today: TODAY, accessKey: ACCESS_KEY, fileId: FILE_ID, scenarios: buildScenarios() };
 const packageRoot = join(checkout, 'packages/sync-server');
-const runnerRelative = 'src/app-simplefin/__actualist_simplefin_oracle.spec.js';
+// The runner lives in a git-ignored folder of the package, so parallel verifies never see it.
+const scratch = ignoredRunnerDirectory(checkout, 'packages/sync-server');
+const runnerRelative = join(scratch.packageRelative, 'simplefin-oracle.spec.js');
 const runnerPath = join(packageRoot, runnerRelative);
-if (existsSync(runnerPath)) throw new Error(`Refusing to overwrite ${runnerRelative}`);
 
 const workDirectory = mkdtempSync(join(tmpdir(), 'actualist-simplefin-run-'));
 const planPath = join(workDirectory, 'plan.json');
@@ -70,12 +72,13 @@ const configPath = join(workDirectory, 'vitest.config.mjs');
 const template = readFileSync(join(scriptDirectory, 'oracle-runner.template'), 'utf8');
 const runner = template
   .replace('__PLAN_PATH__', JSON.stringify(planPath))
-  .replace('__CONTRACT_PATH__', JSON.stringify(contractTempPath));
+  .replace('__CONTRACT_PATH__', JSON.stringify(contractTempPath))
+  .replace('__APP_SIMPLEFIN_PATH__', JSON.stringify(join(packageRoot, 'src/app-simplefin/app-simplefin.js')));
 
 let records;
 try {
   writeFileSync(planPath, JSON.stringify(plan));
-  writeFileSync(configPath, "export default { test: { globals: true, coverage: { enabled: false }, fileParallelism: false } };\n");
+  writeFileSync(configPath, `export default { test: { globals: true, coverage: { enabled: false }, fileParallelism: false, include: [${JSON.stringify(`${scratch.packageRelative}/*.spec.js`)}] } };\n`);
   writeFileSync(runnerPath, runner);
   const result = spawnSync('node', [
     '../../.yarn/releases/yarn-4.17.1.cjs', 'vitest', '--run',
@@ -93,7 +96,7 @@ try {
   }
   records = JSON.parse(readFileSync(contractTempPath, 'utf8'));
 } finally {
-  rmSync(runnerPath, { force: true });
+  scratch.cleanup();
   rmSync(workDirectory, { force: true, recursive: true });
 }
 assertPinnedOracle(checkout, 'after generating');

@@ -1,5 +1,6 @@
 // @ts-strict-ignore
-// Written into the pinned Actual checkout by scripts/bank-sync-parity/generate.mjs
+// Written by scripts/bank-sync-parity/generate.mjs into a git-ignored folder of
+// the pinned Actual checkout's loot-core package (scripts/parity/lib/oracle-scratch.mjs)
 // and removed after the run. Each case builds a synthetic budget through
 // upstream's own db and schedule functions, loads the rules the way budget load
 // does, runs upstream's reconcile path (reconcileTransactions, simpleFinBatchSync
@@ -253,7 +254,13 @@ async function runCall(planned, world, extra) {
     const account = world.accounts.find(candidate => candidate.id === planned.accountId);
     // The provider download needs a user token; the test file mocks getItem the same way.
     await mockUserToken();
-    handlers['/simplefin/transactions'] = () => ({
+    // A recorded server answer is re-keyed to this account's provider id; otherwise the case's rows
+    // are wrapped the way the server wraps them.
+    const answer = planned.serverAnswer;
+    handlers['/simplefin/transactions'] = () => (answer ? {
+      ...(answer.entry === null ? {} : { [account.providerID]: JSON.parse(JSON.stringify(answer.entry)) }),
+      errors: answer.errors === null ? {} : { [account.providerID]: JSON.parse(JSON.stringify(answer.errors)) },
+    } : {
       [account.providerID]: {
         transactions: { all: transactions, booked: [], pending: [] },
         balances: [],

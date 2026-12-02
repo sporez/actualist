@@ -15,6 +15,7 @@ import {
   pinnedOracleRoot,
 } from '../parity/lib/oracle-pin.mjs';
 import { compareWithCommitted } from '../parity/lib/fixture-diff.mjs';
+import { ignoredRunnerDirectory } from '../parity/lib/oracle-scratch.mjs';
 import { buildPlan, expectationFailures, oracleOnlyEntries, SEED, TODAY, TIME_ZONE } from './cases.mjs';
 
 const scriptPath = fileURLToPath(import.meta.url);
@@ -25,7 +26,9 @@ const helperPaths = [
   'scripts/bank-sync-parity/oracle-runner.template',
   'scripts/parity/lib/oracle-pin.mjs',
   'scripts/parity/lib/fixture-diff.mjs',
+  'scripts/parity/lib/oracle-scratch.mjs',
   'ActualistTests/Fixtures/ActualCore26_11_0/EnableBankingServer/enablebanking-server-contract.json',
+  'ActualistTests/Fixtures/ActualCore26_11_0/SimpleFINServer/simplefin-server-contract.json',
 ];
 const EXPECTED_TAG = oraclePin.tag;
 const EXPECTED_COMMIT = oraclePin.commit;
@@ -127,10 +130,15 @@ for (const [path, expectedHash] of Object.entries(expectedSourceHashes)) {
 }
 
 const plan = buildPlan();
-const runnerRelative = 'packages/loot-core/src/server/transactions/__actualist_bank_sync_oracle.test.ts';
-const runnerPath = join(checkout, runnerRelative);
-const temporaryDataDirectory = join(checkout, '.actualist-bank-sync-oracle-data');
-if (existsSync(runnerPath)) throw new Error(`Refusing to overwrite ${runnerRelative}`);
+// The runner, its config and the data directory live in a git-ignored folder of the loot-core
+// package, so parallel verifies never see them. The config is the package's own with `include`
+// widened to that folder.
+const lootCore = join(checkout, 'packages/loot-core');
+const scratch = ignoredRunnerDirectory(checkout, 'packages/loot-core');
+const runnerRelative = join(scratch.packageRelative, 'bank-sync-oracle.test.ts');
+const runnerPath = join(lootCore, runnerRelative);
+const configPath = join(scratch.directory, 'vitest.config.mts');
+const temporaryDataDirectory = join(scratch.directory, 'data');
 
 const workDirectory = mkdtempSync(join(tmpdir(), 'actualist-bank-sync-run-'));
 const planPath = join(workDirectory, 'plan.json');
@@ -146,14 +154,17 @@ try {
   writeFileSync(planPath, JSON.stringify(plan));
   mkdirSync(temporaryDataDirectory, { recursive: true });
   writeFileSync(runnerPath, runner);
+  writeFileSync(configPath, [
+    `import base from ${JSON.stringify(join(lootCore, 'vitest.config.ts'))};`,
+    `export default { ...base, test: { ...base.test, include: [${JSON.stringify(`${scratch.packageRelative}/*.test.ts`)}] } };`,
+    '',
+  ].join('\n'));
   run('node', [
-    '.yarn/releases/yarn-4.17.1.cjs', 'workspace', '@actual-app/core',
-    'vitest', '--run', runnerRelative.replace('packages/loot-core/', ''),
-  ], checkout, { ...process.env, ACTUAL_DATA_DIR: temporaryDataDirectory, TZ: TIME_ZONE });
+    '../../.yarn/releases/yarn-4.17.1.cjs', 'vitest', '--run', '--root', lootCore, '--config', configPath, runnerRelative,
+  ], lootCore, { ...process.env, ACTUAL_DATA_DIR: temporaryDataDirectory, TZ: TIME_ZONE });
   ({ records, worldTables } = JSON.parse(readFileSync(contractTempPath, 'utf8')));
 } finally {
-  rmSync(runnerPath, { force: true });
-  rmSync(temporaryDataDirectory, { force: true, recursive: true });
+  scratch.cleanup();
   rmSync(workDirectory, { force: true, recursive: true });
 }
 assertPinnedOracle(checkout, 'after generating');

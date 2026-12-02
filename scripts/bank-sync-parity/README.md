@@ -10,8 +10,9 @@ is separate.
 - `verify.mjs`: checks the committed fixture against the manifest and the plan.
   Needs no oracle.
 - `cases.mjs`: the plan (named and seeded cases). Pure data, no expectations.
-- `oracle-runner.template`: the vitest test copied into the oracle for one run
-  and removed afterwards.
+- `oracle-runner.template`: the vitest test copied into a git-ignored folder of
+  the oracle's loot-core package for one run, with the package's vitest config
+  widened to it, and removed afterwards.
 - Fixture: `ActualistTests/Fixtures/ActualCore26_11_0/BankSync/`
   (`bank-sync-contract.json`, `bank-sync-manifest.json`).
 
@@ -21,8 +22,11 @@ node scripts/bank-sync-parity/verify.mjs
 ```
 
 The oracle checkout must be at the pinned commit with a clean tree and
-`yarn install` done. It is checked before and after the run and is never
-written to except for the temporary runner, which is removed in a `finally`.
+`yarn install` done. It is checked before and after the run. The runner, its
+config and the data directory go into a git-ignored folder under
+`packages/loot-core/test-results/` (`scripts/parity/lib/oracle-scratch.mjs`), so
+a verify running at the same time never sees them; the folder is removed in a
+`finally`, at exit and on SIGINT or SIGTERM.
 Generation takes about 7 seconds.
 
 ## What a case is
@@ -210,7 +214,17 @@ cases through the production import reconcile CSV import and Bank Sync share.
   `BankSyncDownloadPreparation` (`.simpleFIN`) with the seeded preferences,
   currency and payees, and compared with the oracle's post-mapping
   transactions; a mapping problem is itself a mismatch. Options are
-  `.bankSync`. `enablebanking`: `call.download`
+  `.bankSync`. A `simplefin` case with `serverAnswer` (the `sfs-` cases) takes
+  the answer Actual's sync server recorded for one bridge account of a
+  `simplefin-server` scenario, re-keyed to the case's account; loot-core is
+  answered with the same. Where loot-core failed the account (an error entry
+  from the server, or an exception while importing), the replay compares only
+  that nothing is imported and, for a server error entry, its code.
+  `SimpleFINDirectImportOracleTests` replays the `sfs-` cases again with the
+  scenario's raw bridge answer read by the production `SimpleFINBridgeClient`;
+  candidates are then compared in any order. The opening balance of a
+  `simplefin` first sync comes from the production `BankSyncBalancePlanning`.
+  `enablebanking`: `call.download`
   wrapped back into the server's envelope, decoded by the production
   `ActualServerEnableBankingClient`, mapped by the production
   `BankSyncDownloadPreparation` (`.enableBanking`) with the seeded preferences,
@@ -239,7 +253,9 @@ cases through the production import reconcile CSV import and Bank Sync share.
   `simplefin-server` domain's.
 - **Divergences.** OP-58, OP-59, OP-60, OP-61, OP-62, OP-66, OP-68 and, for
   Enable Banking, OP-123, OP-124 and OP-126, and for SimpleFIN in a non-USD
-  budget, OP-139 (`config/parity/known-divergences.json`).
+  budget, OP-139, and for a first sync's opening balance, OP-140
+  (`config/parity/known-divergences.json`). The direct path's import differences
+  are registered on `SimpleFINDirectImportOracleTests`.
   Each is wrapped by exact field path; every other mismatch stays strict.
 
 ## Upstream facts worth knowing

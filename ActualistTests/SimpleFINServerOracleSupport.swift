@@ -31,11 +31,15 @@ struct SimpleFINServerFixture {
             return String(decoding: data, as: UTF8.self)
         }
 
-        /// The `start-date` query Actual's server asked the bridge for.
-        var bridgeStartDate: String? {
+        /// The query of the first account-list request Actual's server sent the bridge, as
+        /// `name → values in order`.
+        var bridgeQuery: [String: [String]] {
             let get = bridgeCalls.first { $0["method"] as? String == "GET" }
-            let query = get?["query"] as? [[String]] ?? []
-            return query.first { $0.first == "start-date" }?.last
+            var values: [String: [String]] = [:]
+            for pair in get?["query"] as? [[String]] ?? [] where pair.count == 2 {
+                values[pair[0], default: []].append(pair[1])
+            }
+            return values
         }
     }
 
@@ -115,6 +119,7 @@ enum SimpleFINDownloadView {
                 continue
             }
             values["\(accountID)/error"] = account.errorCode ?? "none"
+            values["\(accountID)/order"] = account.rows.map { $0.id ?? "(no id)" }.joined(separator: ",")
             values["\(accountID)/balance"] = account.balance ?? "none"
             if includeStartingBalance {
                 values["\(accountID)/startingBalance"] = account.startingBalance.map(String.init) ?? "none"
@@ -131,7 +136,7 @@ enum SimpleFINDownloadView {
                     if payee?.isEmpty == true { payee = nil }
                 }
                 values["\(key)/day"] = row.day ?? "none"
-                values["\(key)/amount"] = row.amount ?? "none"
+                values["\(key)/amount"] = row.amount.map(decimalValue) ?? "none"
                 values["\(key)/payee"] = payee ?? "none"
                 values["\(key)/notes"] = row.notes ?? "none"
                 values["\(key)/booked"] = String(row.booked)
@@ -195,6 +200,14 @@ enum SimpleFINDownloadView {
             )
         }
         return accounts
+    }
+
+    /// A plain decimal compared by value, so the JSON number 12 and the text "12.0" a client keeps
+    /// for it agree; anything else (a sign, spaces, a separator) is compared as written.
+    static func decimalValue(_ text: String) -> String {
+        guard text.range(of: #"^-?\d+(\.\d+)?$"#, options: .regularExpression) != nil,
+              let value = Decimal(string: text, locale: Locale(identifier: "en_US_POSIX")) else { return text }
+        return value.description
     }
 
     private static func text(_ value: Any?) -> String? {

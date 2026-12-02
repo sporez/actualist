@@ -71,6 +71,7 @@ struct BankSyncOracleReplayTests {
         let op124 = take(Self.op124Paths)
         let op126 = take(Self.op126Paths)
         let op139 = take(Self.op139Paths)
+        let op140 = take(Self.op140Paths)
 
         #expect(remaining.isEmpty, Comment(rawValue: OracleComparison.report(caseID, remaining)))
         if let op58 {
@@ -128,6 +129,11 @@ struct BankSyncOracleReplayTests {
                 #expect(op139.isEmpty, Comment(rawValue: OracleComparison.report(caseID, op139)))
             }
         }
+        if let op140 {
+            withKnownIssue("OP-140: a first SimpleFIN sync opens at the decimal bank balance, where the oracle opens at the server's startingBalance") {
+                #expect(op140.isEmpty, Comment(rawValue: OracleComparison.report(caseID, op140)))
+            }
+        }
     }
 
     // MARK: Known divergences (config/parity/known-divergences.json)
@@ -167,6 +173,7 @@ struct BankSyncOracleReplayTests {
     private static let op66Paths: [String: Set<String>] = [
         "gen-payee-name-009": ["transactions.new-1.payee", "transactions.new-2.payee", "payees.new-payee:  padded name  ", "payees.new-payee:padded name"],
         "named-rule-imported-payee-simplefin": ["transactions.new-1.payee", "payees.new-payee:  WHOLE FOODS #123  ", "payees.new-payee:WHOLE FOODS #123"],
+        "sfs-payee-with-spaces": ["transactions.new-1.payee", "payees.new-payee:  Gas Station  ", "payees.new-payee:Gas Station"],
     ]
 
     private static let op123Paths: [String: Set<String>] = [
@@ -189,6 +196,15 @@ struct BankSyncOracleReplayTests {
 
     private static let op139Paths: [String: Set<String>] = [
         "named-non-usd-budget-simplefin": ["problems", "candidates", "result.addedCount", "transactions.new-1", "transactions.new-2"],
+        "sfs-non-usd-account-eur-budget": ["problems", "candidates", "payees.new-payee:Cafe", "result.addedCount", "transactions.new-1"],
+        "sfs-jpy-account-jpy-budget": ["problems", "candidates", "payees.new-payee:Konbini", "result.addedCount", "transactions.new-1"],
+    ]
+
+    private static let op140Paths: [String: Set<String>] = [
+        "sfs-first-sync-bal-integer": ["transactions.new-2.amount"],
+        "sfs-first-sync-bal-one-decimal": ["transactions.new-2.amount"],
+        "sfs-first-sync-bal-thousands": ["payees.new-payee:Starting Balance", "transactions.new-2"],
+        "sfs-first-sync-bal-empty": ["payees.new-payee:Starting Balance", "transactions.new-2"],
     ]
 
     private static let op68Paths: [String: Set<String>] = [

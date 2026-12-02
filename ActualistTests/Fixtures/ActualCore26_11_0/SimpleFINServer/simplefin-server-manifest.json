@@ -7,20 +7,20 @@
   },
   "generator": {
     "path": "scripts/simplefin-server-parity/generate.mjs",
-    "sha256": "89ffb0f7999c7a89bd279ce98ffdf45517b2341cd3c46ad3ac1d2c7bae615bae"
+    "sha256": "044447120f293ed2b3d2ff88f271ab23750515f7a42e34ac5f12e833e6369cf2"
   },
   "helpers": [
     {
       "path": "scripts/simplefin-server-parity/scenarios.mjs",
-      "sha256": "9a0010463e64224f469b94619ed827e656313cb10b62b43c262dcaf856532686"
+      "sha256": "adecb9374a5c5c7efd9c7d9ab76c035fd92458bb33da5c139199179e78a3f082"
     },
     {
       "path": "scripts/simplefin-server-parity/shape.mjs",
-      "sha256": "76c1c698fe7ea520392b08cdf5bba818275198c0bad0a32ab1305baf22ea316b"
+      "sha256": "bab4fcccd90d286da7548b77e40d29f97e7675487462cb7919a3ab8fde5f2fa8"
     },
     {
       "path": "scripts/simplefin-server-parity/oracle-runner.template",
-      "sha256": "797dd794945a91c28bae507fe1e624f4f9615bebdf236a6e01a21896023d0e84"
+      "sha256": "549d6f04e549550ac143291aed0eac7fff4fa49fe4ffd6ab74240502e7c1267d"
     },
     {
       "path": "scripts/parity/lib/oracle-pin.mjs",
@@ -29,6 +29,10 @@
     {
       "path": "scripts/parity/lib/fixture-diff.mjs",
       "sha256": "0e8657d4748ff09aa9b251f4bfb6557a4f2f3a99b2cc19bdf5665f3b2d05e1a3"
+    },
+    {
+      "path": "scripts/parity/lib/oracle-scratch.mjs",
+      "sha256": "8dc6ec90bab9042b81ddbb97169b857ded061c2cb5083193bd5061635c3ce33e"
     }
   ],
   "sourceFiles": [
@@ -46,11 +50,11 @@
     }
   ],
   "today": "2026-10-15",
-  "scenarioCount": 31,
+  "scenarioCount": 68,
   "fixtures": [
     {
       "path": "ActualistTests/Fixtures/ActualCore26_11_0/SimpleFINServer/simplefin-server-contract.json",
-      "sha256": "a5707e6a434b838383b401165b0d6d94d651158aa95b24d62e2c629d1c70e451",
+      "sha256": "affa0bcbbf0423ab2b73918bfad10a5c3d411d8e89c4eaa2ea7149f5a71e7e57",
       "caseIDs": [
         "booked-and-pending",
         "pending-key-absent",
@@ -82,9 +86,46 @@
         "status-configured",
         "status-not-configured",
         "status-forbidden-token",
-        "status-per-budget"
+        "status-per-budget",
+        "multi-account-start-dates",
+        "multi-account-mixed-outcomes",
+        "multi-account-request-order",
+        "same-account-twice",
+        "all-accounts-missing",
+        "range-warnings-demo-shape",
+        "errors-unrelated-only",
+        "balance-formats",
+        "available-balance-differs",
+        "string-balance-numeric-amounts",
+        "pending-edge-values",
+        "amount-formats",
+        "row-order",
+        "server-download-fields",
+        "non-usd-accounts",
+        "booked-row-without-posted",
+        "pending-row-without-transacted-at",
+        "bridge-without-errors",
+        "account-without-org-no-notice",
+        "account-without-org",
+        "bridge-without-accounts",
+        "account-without-transactions",
+        "account-transactions-null",
+        "account-without-balance-date",
+        "numeric-balance-string-amounts",
+        "bridge-500-json",
+        "bridge-402-json",
+        "bridge-500-text",
+        "access-key-malformed",
+        "access-key-forbidden",
+        "redirect-same-origin",
+        "redirect-cross-origin",
+        "accounts-numeric-balance-no-org",
+        "accounts-bridge-unreachable",
+        "accounts-claim-unreachable",
+        "accounts-claim-not-a-url",
+        "accounts-claim-returns-garbage"
       ],
-      "caseCount": 31
+      "caseCount": 68
     }
   ]
 }

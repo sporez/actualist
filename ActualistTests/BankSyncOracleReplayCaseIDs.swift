@@ -533,5 +533,38 @@ enum BankSyncOracleCaseIDs {
         "named-enablebanking-error-revoked-session",
     ]
 
-    nonisolated static let replayed: [String] = named + enableBanking + generatedFuzzy + generatedMulti + generatedBoundary + generatedImportedId + generatedPayeeName + generatedMerge + generatedUpdateDates
+    /// SimpleFIN downloads Actual's sync server recorded for a simplefin-server scenario (raw bridge
+    /// answer → server → simpleFinBatchSync), through the server client. `SimpleFINDirectImportOracleTests`
+    /// replays the same cases through the direct client.
+    nonisolated static let simpleFINServer: [String] = [
+        "sfs-booked-and-pending",
+        "sfs-pending-key-absent",
+        "sfs-pending-edge-values",
+        "sfs-payee-missing",
+        "sfs-payee-with-spaces",
+        "sfs-extra-fields",
+        "sfs-server-download-fields",
+        "sfs-server-download-fields-custom-mapping",
+        "sfs-start-date-filter",
+        "sfs-multi-account-start-dates",
+        "sfs-range-warnings-demo-shape",
+        "sfs-row-order",
+        "sfs-amount-formats",
+        "sfs-separate-pending-array",
+        "sfs-needs-attention",
+        "sfs-missing-account",
+        "sfs-errlist-entry",
+        "sfs-non-usd-account",
+        "sfs-non-usd-account-eur-budget",
+        "sfs-jpy-account-jpy-budget",
+        "sfs-first-sync-bal-integer",
+        "sfs-first-sync-bal-one-decimal",
+        "sfs-first-sync-bal-negative",
+        "sfs-first-sync-bal-thousands",
+        "sfs-first-sync-bal-empty",
+        "sfs-duplicate-ids-existing-row",
+        "sfs-duplicate-ids-first-import",
+    ]
+
+    nonisolated static let replayed: [String] = named + enableBanking + simpleFINServer + generatedFuzzy + generatedMulti + generatedBoundary + generatedImportedId + generatedPayeeName + generatedMerge + generatedUpdateDates
 }

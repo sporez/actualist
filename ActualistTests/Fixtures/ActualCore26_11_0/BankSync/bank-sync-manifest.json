@@ -7,16 +7,16 @@
   },
   "generator": {
     "command": "ACTUALIST_PARITY_ORACLE_ROOT=<pinned-actual> node scripts/bank-sync-parity/generate.mjs",
-    "sha256": "3933c7f7f41be62e3cf823cecaa47effaf03a55f9d96f229a5b08300d658a4e3"
+    "sha256": "8eacddeb204b1c86344ca5fc55a552843a12cf8857e800498ddc824914ffbe7a"
   },
   "helpers": [
     {
       "path": "scripts/bank-sync-parity/cases.mjs",
-      "sha256": "adfc9f6417aa1e4337875dc0e26ae19ecea9cbc0f41b1daaf47ee59db4d32a75"
+      "sha256": "12ee94af4699e4effdadee88c1318ae4f0a84148ff8deb44e110fbbc6dafa1d3"
     },
     {
       "path": "scripts/bank-sync-parity/oracle-runner.template",
-      "sha256": "a35fdbc19e1dec364e1872240832d08a71f3904450522180382875a3f74c3a32"
+      "sha256": "e739e59d2e59089dc204c82157b6ed3c2bbb6b53ffe5caa087501732195d2eb8"
     },
     {
       "path": "scripts/parity/lib/oracle-pin.mjs",
@@ -27,16 +27,24 @@
       "sha256": "0e8657d4748ff09aa9b251f4bfb6557a4f2f3a99b2cc19bdf5665f3b2d05e1a3"
     },
     {
+      "path": "scripts/parity/lib/oracle-scratch.mjs",
+      "sha256": "8dc6ec90bab9042b81ddbb97169b857ded061c2cb5083193bd5061635c3ce33e"
+    },
+    {
       "path": "ActualistTests/Fixtures/ActualCore26_11_0/EnableBankingServer/enablebanking-server-contract.json",
       "sha256": "99b40a91f8ae1bdf5c283e293e00d562bdecf0f757aeb50b3f59fd09fc016125"
+    },
+    {
+      "path": "ActualistTests/Fixtures/ActualCore26_11_0/SimpleFINServer/simplefin-server-contract.json",
+      "sha256": "affa0bcbbf0423ab2b73918bfad10a5c3d411d8e89c4eaa2ea7149f5a71e7e57"
     }
   ],
   "seed": 20261011,
   "today": "2026-10-15",
   "timeZone": "America/New_York",
   "generatedCaseCount": 380,
-  "namedCaseCount": 126,
-  "caseCount": 506,
+  "namedCaseCount": 153,
+  "caseCount": 533,
   "amountUnits": "integer minor units in reconcile calls and recorded rows; provider downloads carry SimpleFIN decimal strings",
   "execution": "Actual reconcileTransactions (isBankSyncAccount false for file imports, true for a direct provider call) and simpleFinBatchSync over a mocked provider response (the full bank-sync path including the first-sync Starting Balance row), on an offline in-memory SQLite database; rules are inserted with insertRule and loaded with loadRules; schedules are created with createSchedule",
   "scope": "synthetic local reconcile only; no server round trip",
@@ -138,8 +146,8 @@
   "fixtures": [
     {
       "path": "ActualistTests/Fixtures/ActualCore26_11_0/BankSync/bank-sync-contract.json",
-      "sha256": "b0deb7c9605ab6d682d2b2057db3bdd017fc7bec4cd6c4dd4cced7f0d2eb5ba9",
-      "caseCount": 506,
+      "sha256": "ac64e9dfbf6a8882431b832313574d23e39a9f56b2258ea2d23152d600ac63f9",
+      "caseCount": 533,
       "caseIDs": [
         "named-rule-moves-account-csv",
         "named-rule-moves-account-simplefin",
@@ -646,7 +654,34 @@
         "named-enablebanking-error-not-found",
         "named-enablebanking-error-timeout",
         "named-enablebanking-error-not-configured",
-        "named-enablebanking-error-revoked-session"
+        "named-enablebanking-error-revoked-session",
+        "sfs-booked-and-pending",
+        "sfs-pending-key-absent",
+        "sfs-pending-edge-values",
+        "sfs-payee-missing",
+        "sfs-payee-with-spaces",
+        "sfs-extra-fields",
+        "sfs-server-download-fields",
+        "sfs-server-download-fields-custom-mapping",
+        "sfs-start-date-filter",
+        "sfs-multi-account-start-dates",
+        "sfs-range-warnings-demo-shape",
+        "sfs-row-order",
+        "sfs-amount-formats",
+        "sfs-separate-pending-array",
+        "sfs-needs-attention",
+        "sfs-missing-account",
+        "sfs-errlist-entry",
+        "sfs-non-usd-account",
+        "sfs-non-usd-account-eur-budget",
+        "sfs-jpy-account-jpy-budget",
+        "sfs-first-sync-bal-integer",
+        "sfs-first-sync-bal-one-decimal",
+        "sfs-first-sync-bal-negative",
+        "sfs-first-sync-bal-thousands",
+        "sfs-first-sync-bal-empty",
+        "sfs-duplicate-ids-existing-row",
+        "sfs-duplicate-ids-first-import"
       ]
     }
   ],

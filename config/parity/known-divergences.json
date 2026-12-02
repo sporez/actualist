@@ -423,12 +423,14 @@
     },
     {
       "cases": [
-        "BankSyncOracleReplayTests/replaysBankSyncCase"
+        "BankSyncOracleReplayTests/replaysBankSyncCase",
+        "SimpleFINDirectImportOracleTests/importsThroughTheDirectClient"
       ],
       "domain": "bank-sync-matching",
       "fixtureCases": [
         "gen-payee-name-009",
-        "named-rule-imported-payee-simplefin"
+        "named-rule-imported-payee-simplefin",
+        "sfs-payee-with-spaces"
       ],
       "id": "OP-66",
       "opened": "2026-10-11",
@@ -984,10 +986,12 @@
       "id": "OP-131",
       "domain": "simplefin-server",
       "cases": [
-        "SimpleFINServerOracleReplayTests/bridgeClientMatchesTheServerPath"
+        "SimpleFINServerOracleReplayTests/bridgeClientMatchesTheServerPath",
+        "SimpleFINDirectImportOracleTests/importsThroughTheDirectClient"
       ],
       "fixtureCases": [
-        "pending-key-absent"
+        "pending-key-absent",
+        "range-warnings-demo-shape"
       ],
       "summary": "A SimpleFIN row downloaded straight from the bridge without a pending key is read as not booked, so it imports uncleared and is skipped when pending transactions are not imported. Actual's server books every row unless pending is true or posted is 0 (getAccountResponse: trans.pending ?? trans.posted === 0). Cause: BridgeTransaction.remoteTransaction sets booked to pending.map { !$0 }, which is nil when the key is absent.",
       "opened": "2026-12-01",
@@ -997,7 +1001,8 @@
       "id": "OP-132",
       "domain": "simplefin-server",
       "cases": [
-        "SimpleFINServerOracleReplayTests/bridgeClientMatchesTheServerPath"
+        "SimpleFINServerOracleReplayTests/bridgeClientMatchesTheServerPath",
+        "SimpleFINDirectImportOracleTests/importsThroughTheDirectClient"
       ],
       "fixtureCases": [
         "booked-and-pending",
@@ -1013,7 +1018,22 @@
         "errlist-entry",
         "non-usd-account",
         "separate-pending-array",
-        "row-without-id"
+        "row-without-id",
+        "account-without-org-no-notice",
+        "amount-formats",
+        "available-balance-differs",
+        "balance-formats",
+        "errors-unrelated-only",
+        "multi-account-mixed-outcomes",
+        "multi-account-request-order",
+        "multi-account-start-dates",
+        "non-usd-accounts",
+        "pending-edge-values",
+        "row-order",
+        "same-account-twice",
+        "server-download-fields",
+        "string-balance-numeric-amounts",
+        "range-warnings-demo-shape"
       ],
       "summary": "A SimpleFIN row downloaded straight from the bridge takes its notes from extra.notes and has none otherwise. Actual's server sends the bridge description as the notes of every row. Cause: BridgeTransaction.remoteTransaction reads notes only from extra.",
       "opened": "2026-12-01",
@@ -1023,7 +1043,8 @@
       "id": "OP-133",
       "domain": "simplefin-server",
       "cases": [
-        "SimpleFINServerOracleReplayTests/bridgeClientMatchesTheServerPath"
+        "SimpleFINServerOracleReplayTests/bridgeClientMatchesTheServerPath",
+        "SimpleFINDirectImportOracleTests/importsThroughTheDirectClient"
       ],
       "fixtureCases": [
         "payee-missing",
@@ -1037,7 +1058,8 @@
       "id": "OP-134",
       "domain": "simplefin-server",
       "cases": [
-        "SimpleFINServerOracleReplayTests/bridgeClientMatchesTheServerPath"
+        "SimpleFINServerOracleReplayTests/bridgeClientMatchesTheServerPath",
+        "SimpleFINDirectImportOracleTests/importsThroughTheDirectClient"
       ],
       "fixtureCases": [
         "errlist-entry"
@@ -1050,7 +1072,8 @@
       "id": "OP-135",
       "domain": "simplefin-server",
       "cases": [
-        "SimpleFINServerOracleReplayTests/bridgeClientMatchesTheServerPath"
+        "SimpleFINServerOracleReplayTests/bridgeClientMatchesTheServerPath",
+        "SimpleFINDirectImportOracleTests/importsThroughTheDirectClient"
       ],
       "fixtureCases": [
         "separate-pending-array"
@@ -1063,7 +1086,8 @@
       "id": "OP-136",
       "domain": "simplefin-server",
       "cases": [
-        "SimpleFINServerOracleReplayTests/bridgeClientMatchesTheServerPath"
+        "SimpleFINServerOracleReplayTests/bridgeClientMatchesTheServerPath",
+        "SimpleFINDirectImportOracleTests/importsThroughTheDirectClient"
       ],
       "fixtureCases": [
         "duplicate-ids"
@@ -1079,7 +1103,8 @@
         "SimpleFINServerOracleReplayTests/bridgeClientMatchesTheServerPath"
       ],
       "fixtureCases": [
-        "non-usd-account"
+        "non-usd-account",
+        "non-usd-accounts"
       ],
       "summary": "A row from a non-USD SimpleFIN account carries the account's currency on the direct path. Actual's server labels every row USD whatever the account currency (getAccountResponse sets currency: 'USD'). Cause: BridgeTransaction.remoteTransaction uses the account currency.",
       "opened": "2026-12-01",
@@ -1105,9 +1130,179 @@
         "BankSyncOracleReplayTests/replaysBankSyncCase"
       ],
       "fixtureCases": [
-        "named-non-usd-budget-simplefin"
+        "named-non-usd-budget-simplefin",
+        "sfs-non-usd-account-eur-budget",
+        "sfs-jpy-account-jpy-budget"
       ],
-      "summary": "In a budget whose currency is not USD (defaultCurrencyCode EUR), Bank Sync through the Actual server imports no SimpleFIN row: each is refused with \"Currency mismatch (USD bank transaction, EUR budget)\" and the account's plan cannot be applied. Actual imports them, because its sync server labels every SimpleFIN row USD (getAccountResponse) and loot-core never reads a row's currency. Cause: BankSyncDownloadPreparation.prepare refuses a row whose currency BudgetCurrency.accepts rejects, and ActualServerSimpleFINClient keeps the server's USD label.",
+      "summary": "In a budget whose currency is not USD (defaultCurrencyCode EUR), Bank Sync through the Actual server imports no SimpleFIN row: each is refused with \"Currency mismatch (USD bank transaction, EUR budget)\" and the account's plan cannot be applied. Actual imports them, because its sync server labels every SimpleFIN row USD (getAccountResponse) and loot-core never reads a row's currency. Cause: BankSyncDownloadPreparation.prepare refuses a row whose currency BudgetCurrency.accepts rejects, and ActualServerSimpleFINClient keeps the server's USD label. The raw-bridge cases show the same for a EUR and a JPY budget.",
+      "opened": "2026-12-01",
+      "reviewBy": "2027-01-15"
+    },
+    {
+      "id": "OP-140",
+      "domain": "bank-sync-matching",
+      "cases": [
+        "BankSyncOracleReplayTests/replaysBankSyncCase",
+        "SimpleFINDirectImportOracleTests/importsThroughTheDirectClient"
+      ],
+      "fixtureCases": [
+        "sfs-first-sync-bal-integer",
+        "sfs-first-sync-bal-one-decimal",
+        "sfs-first-sync-bal-thousands",
+        "sfs-first-sync-bal-empty"
+      ],
+      "summary": "On a SimpleFIN account's first sync, Actualist opens the account at the decimal bank balance the server forwards in balances. Actual opens it at the server's startingBalance, parseInt(balance.replace('.', '')): a bridge balance of \"100\" opens at 1.00 where Actualist opens at 100.00, \"1234.5\" at 123.45 where Actualist opens at 1,234.50, and for \"1,234.56\" or \"\" Actual writes a Starting Balance row (0.01 and 0 before the rows) where Actualist writes none. Cause: BankSyncBalancePlanning.disposition prefers the download's currentBalance over startingBalance, and BankSyncAmounts.minorUnits refuses a thousands separator or an empty balance.",
+      "opened": "2026-12-01",
+      "reviewBy": "2027-01-15"
+    },
+    {
+      "id": "OP-141",
+      "domain": "simplefin-server",
+      "cases": [
+        "SimpleFINServerOracleReplayTests/bridgeClientMatchesTheServerPath"
+      ],
+      "fixtureCases": [
+        "booked-and-pending",
+        "pending-key-absent",
+        "posted-zero-without-pending-key",
+        "payee-missing",
+        "payee-with-spaces",
+        "extra-fields",
+        "start-date-filter",
+        "late-utc-hour",
+        "missing-account",
+        "needs-attention",
+        "errlist-entry",
+        "non-usd-account",
+        "numeric-amounts",
+        "balance-without-fraction",
+        "separate-pending-array",
+        "duplicate-ids",
+        "row-without-id",
+        "empty-download",
+        "multi-account-start-dates",
+        "multi-account-mixed-outcomes",
+        "multi-account-request-order",
+        "same-account-twice",
+        "all-accounts-missing",
+        "errors-unrelated-only",
+        "balance-formats",
+        "available-balance-differs",
+        "string-balance-numeric-amounts",
+        "pending-edge-values",
+        "amount-formats",
+        "row-order",
+        "server-download-fields",
+        "non-usd-accounts",
+        "account-without-org-no-notice",
+        "booked-row-without-posted",
+        "pending-row-without-transacted-at",
+        "bridge-without-errors",
+        "account-without-org",
+        "bridge-without-accounts",
+        "account-without-transactions",
+        "account-transactions-null",
+        "account-without-balance-date",
+        "numeric-balance-string-amounts",
+        "range-warnings-demo-shape"
+      ],
+      "summary": "The direct SimpleFIN request asks the bridge for every account (no account parameters) and ends at now. Actual's server asks for the requested accounts by name (account=<id> each) and ends at the first day of next month. Rows dated later today or later this month reach Actual but not the direct path. Cause: SimpleFINBridgeClient.accountsRequest.",
+      "opened": "2026-12-01",
+      "reviewBy": "2027-01-15"
+    },
+    {
+      "id": "OP-142",
+      "domain": "simplefin-server",
+      "cases": [
+        "SimpleFINServerOracleReplayTests/bridgeClientMatchesTheServerPath"
+      ],
+      "fixtureCases": [
+        "booked-and-pending",
+        "multi-account-start-dates",
+        "payee-missing",
+        "pending-edge-values",
+        "pending-key-absent",
+        "row-order",
+        "server-download-fields",
+        "start-date-filter",
+        "string-balance-numeric-amounts",
+        "range-warnings-demo-shape"
+      ],
+      "summary": "The direct SimpleFIN path keeps the bridge's row order, posted rows before a separate pending array. Actual's server sorts every account's rows newest first by the date it used (posted, or transacted_at for a pending row), keeping the bridge order for equal dates. Import order decides which of two similar rows matches first. Cause: SimpleFINBridgeClient.transactions does not sort.",
+      "opened": "2026-12-01",
+      "reviewBy": "2027-01-15"
+    },
+    {
+      "id": "OP-143",
+      "domain": "simplefin-server",
+      "cases": [
+        "SimpleFINServerOracleReplayTests/bridgeClientMatchesTheServerPath",
+        "SimpleFINDirectImportOracleTests/importsThroughTheDirectClient"
+      ],
+      "fixtureCases": [
+        "pending-edge-values"
+      ],
+      "summary": "Pending and posted edge values read differently on the direct path. Actual's server uses trans.pending ?? trans.posted === 0: pending \"false\" (a truthy string) is pending and dated by transacted_at, pending null with a posted time is booked, and posted \"0\" or pending false with posted 0 dates the row 1970, so the start date drops it. The direct path reads \"false\" as not pending, null as unknown (not booked), and dates the posted-0 rows by transacted_at, importing them. Cause: SimpleFINFlexibleBool and BridgeTransaction.remoteTransaction.",
+      "opened": "2026-12-01",
+      "reviewBy": "2027-01-15"
+    },
+    {
+      "id": "OP-144",
+      "domain": "simplefin-server",
+      "cases": [
+        "SimpleFINServerOracleReplayTests/bridgeClientMatchesTheServerPath"
+      ],
+      "fixtureCases": [
+        "booked-row-without-posted",
+        "pending-row-without-transacted-at",
+        "bridge-without-errors",
+        "account-without-org",
+        "bridge-without-accounts",
+        "account-without-transactions",
+        "account-transactions-null",
+        "account-without-balance-date",
+        "numeric-balance-string-amounts"
+      ],
+      "summary": "Bridge answers outside the SimpleFIN spec that Actual's server fails with INTERNAL_ERROR (a booked row without posted, a pending row without transacted_at, no errors key, an account without org beside a notice, no accounts key, an account without transactions or with transactions null, no balance-date, a numeric balance) download on the direct path, which imports what it can read or reports the account missing. Cause: SimpleFINBridgeClient decodes every field as optional.",
+      "opened": "2026-12-01",
+      "reviewBy": "2027-01-15"
+    },
+    {
+      "id": "OP-145",
+      "domain": "simplefin-server",
+      "cases": [
+        "SimpleFINServerOracleReplayTests/bridgeClientMatchesTheServerPath"
+      ],
+      "fixtureCases": [
+        "same-account-twice"
+      ],
+      "summary": "When one account is requested twice with different start dates, the direct path filters its rows by the first start date. Actual's server answers once per id and the last entry wins, so the last start date filters. Cause: SimpleFINBridgeClient.transactions keeps the first start date per account.",
+      "opened": "2026-12-01",
+      "reviewBy": "2027-01-15"
+    },
+    {
+      "id": "OP-146",
+      "domain": "bank-sync-matching",
+      "cases": [
+        "SimpleFINDirectImportOracleTests/importsThroughTheDirectClient"
+      ],
+      "fixtureCases": [
+        "sfs-jpy-account-jpy-budget"
+      ],
+      "summary": "In a zero-decimal budget (JPY), a bank amount of \"-500\" is stored as -500. loot-core's SimpleFIN import stores amountToInteger(amount), -50000, whatever the budget currency, so Actual's web app shows the two rows 100 times apart. Only the direct path reaches it today: on the server path the row's USD label is refused first (OP-139). Cause: BankSyncAmounts.minorUnits scales by the budget currency's decimal places.",
+      "opened": "2026-12-01",
+      "reviewBy": "2027-01-15"
+    },
+    {
+      "id": "OP-147",
+      "domain": "bank-sync-matching",
+      "cases": [
+        "SimpleFINDirectImportOracleTests/importsThroughTheDirectClient"
+      ],
+      "fixtureCases": [
+        "sfs-server-download-fields-custom-mapping"
+      ],
+      "summary": "A custom field mapping made in Actual's web app names the sync server's keys (transactedDate, postedDate, payeeName, notes as the description). The direct path's raw fields carry the bridge's keys instead (transacted_at, posted, payee, description, extra), so such a mapping falls back to the default date and payee and to no notes. Cause: BridgeTransaction.remoteTransaction builds rawFields from the bridge row.",
       "opened": "2026-12-01",
       "reviewBy": "2027-01-15"
     }
