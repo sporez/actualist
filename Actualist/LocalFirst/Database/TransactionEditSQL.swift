@@ -564,12 +564,7 @@ enum TransactionEditSQL {
         }
 
         let payeeColumns = try database.columnSet(for: "payees", db: db)
-        let transferColumn = database.column(
-            "transfer_acct",
-            fallback: database.column("transferAccount", fallback: "NULL", columns: payeeColumns),
-            columns: payeeColumns
-        )
-        guard transferColumn != "NULL",
+        guard let transferColumn = AccountColumns.transferPayee(in: payeeColumns),
               let destinationAccountID = try String.fetchOne(
                 db,
                 sql: "SELECT \(transferColumn) FROM payees WHERE id = ?",

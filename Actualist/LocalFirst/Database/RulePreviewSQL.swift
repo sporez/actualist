@@ -207,7 +207,7 @@ enum RulePreviewSQL {
             var transferPayeeIDs = Set<String>()
             if try database.tableExists("payees", db: db) {
                 let columns = try database.columnSet(for: "payees", db: db)
-                let transferAccount = columns.contains("transfer_acct") ? "transfer_acct" : "NULL"
+                let transferAccount = AccountColumns.transferPayee(in: columns) ?? "NULL"
                 let rows = try Row.fetchAll(
                     db,
                     sql: "SELECT id, name, \(transferAccount) AS transfer_account FROM payees"

@@ -198,8 +198,10 @@ enum CategoryColumns {
 
 /// The columns that tie a payee to an account.
 enum AccountColumns {
-    /// The account a transfer payee stands for.
-    static let transferPayeeAliases = ["transfer_acct", "transferAccount"]
+    /// The account a transfer payee stands for. Actual's schema names it
+    /// `transfer_acct`; the other two have no known Actual source and are kept
+    /// until they can be retired.
+    static let transferPayeeAliases = ["transfer_acct", "transferAccount", "transfer_account"]
 
     static func transferPayee(in columns: Set<String>) -> String? {
         SQLiteSchema.first(of: transferPayeeAliases, in: columns)

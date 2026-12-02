@@ -7,12 +7,7 @@ enum TransferSQL {
             throw LocalFirstError.schemaUnavailable("missing payees table")
         }
         let payeeColumns = try database.columnSet(for: "payees", db: db)
-        let transferColumn = database.column(
-            "transfer_acct",
-            fallback: database.column("transferAccount", fallback: "NULL", columns: payeeColumns),
-            columns: payeeColumns
-        )
-        guard transferColumn != "NULL",
+        guard let transferColumn = AccountColumns.transferPayee(in: payeeColumns),
               let destination = try String.fetchOne(
                 db,
                 sql: "SELECT \(transferColumn) FROM payees WHERE id = ?",
@@ -57,12 +52,7 @@ enum TransferSQL {
             throw LocalFirstError.schemaUnavailable("missing payees table")
         }
         let payeeColumns = try database.columnSet(for: "payees", db: db)
-        let transferColumn = database.column(
-            "transfer_acct",
-            fallback: database.column("transferAccount", fallback: "NULL", columns: payeeColumns),
-            columns: payeeColumns
-        )
-        guard transferColumn != "NULL",
+        guard let transferColumn = AccountColumns.transferPayee(in: payeeColumns),
               let payeeID = try String.fetchOne(
                 db,
                 sql: "SELECT id FROM payees WHERE \(transferColumn) = ? AND \(database.predicateForLiveRows(columns: payeeColumns)) LIMIT 1",
@@ -79,12 +69,7 @@ enum TransferSQL {
             return nil
         }
         let payeeColumns = try database.columnSet(for: "payees", db: db)
-        let transferColumn = database.column(
-            "transfer_acct",
-            fallback: database.column("transferAccount", fallback: "NULL", columns: payeeColumns),
-            columns: payeeColumns
-        )
-        guard transferColumn != "NULL" else { return nil }
+        guard let transferColumn = AccountColumns.transferPayee(in: payeeColumns) else { return nil }
         return try String.fetchOne(
             db,
             sql: "SELECT \(transferColumn) FROM payees WHERE id = ?",

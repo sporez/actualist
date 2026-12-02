@@ -67,8 +67,7 @@ extension TransactionReadJoins {
         var livePayee = mappedPayee
         if try database.tableExists("payees", db: db) {
             let payeeColumns = try database.columnSet(for: "payees", db: db)
-            let transferAccount = ["transfer_acct", "transfer_account"]
-                .first(where: payeeColumns.contains)
+            let transferAccount = AccountColumns.transferPayee(in: payeeColumns)
             if hasTransactionPayee || includeNames {
                 let livePredicate = database.predicateForLiveRows(columns: payeeColumns, tableAlias: "py")
                 payeeJoin = "LEFT JOIN payees py ON py.id = \(mappedPayee) AND \(livePredicate)"

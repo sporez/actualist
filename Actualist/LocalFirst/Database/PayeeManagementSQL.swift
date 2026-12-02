@@ -292,7 +292,7 @@ enum PayeeManagementSQL {
     private static func fetchPayeeManagementSnapshot(in database: isolated BudgetDatabase, db: Database) throws -> PayeeManagementSnapshot {
         // This helper is used only while already inside a queue read transaction.
         let payeeColumns = try database.columnSet(for: "payees", db: db)
-        let transferColumn = payeeColumns.contains("transfer_acct") ? "transfer_acct" : nil
+        let transferColumn = AccountColumns.transferPayee(in: payeeColumns)
         let favoriteColumn = payeeColumns.contains("favorite") ? "favorite" : nil
         let learnCategoriesColumn = payeeColumns.contains("learn_categories") ? "learn_categories" : nil
         let rows = try Row.fetchAll(
@@ -368,7 +368,8 @@ enum PayeeManagementSQL {
     /// name equals the normalised typed text, which is compared untrimmed.
     private static func rejectPickerDuplicatePayeeName(_ typedName: String, in database: isolated BudgetDatabase, db: Database) throws {
         let columns = try database.columnSet(for: "payees", db: db)
-        let regularPredicate = columns.contains("transfer_acct") ? "transfer_acct IS NULL" : "1"
+        let regularPredicate = AccountColumns.transferPayee(in: columns)
+            .map { "\(database.quotedIdentifier($0)) IS NULL" } ?? "1"
         let names = try String.fetchAll(
             db,
             sql: """
@@ -435,9 +436,8 @@ enum PayeeManagementSQL {
             exclusion = " AND id <> ?"
             arguments += [payeeID]
         }
-        let regularPredicate = columns.contains("transfer_acct")
-            ? "transfer_acct IS NULL"
-            : "1"
+        let regularPredicate = AccountColumns.transferPayee(in: columns)
+            .map { "\(database.quotedIdentifier($0)) IS NULL" } ?? "1"
         let duplicate = try String.fetchOne(
             db,
             sql: """
@@ -463,7 +463,7 @@ enum PayeeManagementSQL {
         db: Database
     ) throws -> (name: String, transferAccountID: String?) {
         let columns = try database.columnSet(for: "payees", db: db)
-        let transfer = columns.contains("transfer_acct") ? "transfer_acct" : nil
+        let transfer = AccountColumns.transferPayee(in: columns)
         guard let row = try Row.fetchOne(
             db,
             sql: """

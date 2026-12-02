@@ -78,20 +78,10 @@ struct TransferPayeeColumnAliasTests {
         try database.queue.read { db in try PayeeSQL.reviewPayeeNames(payeeIDs: payeeIDs, in: database, db: db) }
     }
 
-    /// Today's resolution per variant: `transfer_acct` everywhere, then
-    /// `transferAccount` only on the write side and `transfer_account` only in
-    /// review names.
+    /// Every site resolves the column through `AccountColumns.transferPayee(in:)`,
+    /// so each variant reads, writes and lists the transfer payee the same way.
     private func expected(for variant: Variant) -> Resolution {
-        switch variant {
-        case .transferAcct:
-            Resolution(read: "savings", write: "savings", reviewName: "Savings", payeeList: "savings",
-                       createdColumn: "transfer_acct")
-        case .transferAccount:
-            Resolution(read: nil, write: "savings", reviewName: nil, payeeList: nil,
-                       createdColumn: "transferAccount")
-        case .transferAccountSnake:
-            Resolution(read: nil, write: nil, reviewName: "Savings", payeeList: nil,
-                       createdColumn: nil)
-        }
+        Resolution(read: "savings", write: "savings", reviewName: "Savings", payeeList: "savings",
+                   createdColumn: variant.rawValue)
     }
 }

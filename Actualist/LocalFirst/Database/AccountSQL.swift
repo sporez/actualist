@@ -171,10 +171,7 @@ enum AccountSQL {
             return []
         }
         let payeeColumns = try database.requiredColumns(table: "payees", required: ["name"], db: db)
-        let transferColumn = payeeColumns.contains("transfer_acct") ? "transfer_acct" : (
-            payeeColumns.contains("transferAccount") ? "transferAccount" : nil
-        )
-        guard let transferColumn else {
+        guard let transferColumn = AccountColumns.transferPayee(in: payeeColumns) else {
             return []
         }
 

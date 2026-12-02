@@ -355,9 +355,10 @@ enum TransactionReadSQL {
         }
         if try database.tableExists("payees", db: db) {
             let payeeColumns = try database.columnSet(for: "payees", db: db)
-            if payeeColumns.contains("transfer_acct"), try database.tableExists("accounts", db: db) {
+            if let transferColumn = AccountColumns.transferPayee(in: payeeColumns),
+               try database.tableExists("accounts", db: db) {
                 conditions.append(
-                    "(py.transfer_acct IS NULL OR py.transfer_acct = '' OR IFNULL(pax.offbudget, 0) = 1)"
+                    "(py.\(transferColumn) IS NULL OR py.\(transferColumn) = '' OR IFNULL(pax.offbudget, 0) = 1)"
                 )
             }
         }

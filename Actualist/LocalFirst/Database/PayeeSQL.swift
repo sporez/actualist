@@ -26,7 +26,7 @@ enum PayeeSQL {
 
             let columns = try database.columnSet(for: "payees", db: db)
             let category = database.column("category", fallback: "NULL", columns: columns)
-            let transferAccount = database.column("transfer_acct", fallback: "NULL", columns: columns)
+            let transferAccount = AccountColumns.transferPayee(in: columns) ?? "NULL"
             let favorite = database.column("favorite", fallback: "0", columns: columns)
             let sql = """
                 SELECT id, name, \(category) AS category, \(transferAccount) AS transfer_acct,
@@ -137,7 +137,7 @@ enum PayeeSQL {
     private static func liveTransferlessPayeeID(named name: String, in database: isolated BudgetDatabase, db: Database) throws -> String? {
         guard try database.tableExists("payees", db: db) else { return nil }
         let columns = try database.columnSet(for: "payees", db: db)
-        let transfer = database.column("transfer_acct", fallback: "NULL", columns: columns)
+        let transfer = AccountColumns.transferPayee(in: columns) ?? "NULL"
         let rows = try Row.fetchAll(
             db,
             sql: """
@@ -190,7 +190,7 @@ enum PayeeSQL {
         guard !ids.isEmpty, try database.tableExists("payees", db: db) else { return [:] }
         let payeeColumns = try database.columnSet(for: "payees", db: db)
         guard payeeColumns.contains("id"), payeeColumns.contains("name") else { return [:] }
-        let transferColumn = ["transfer_acct", "transfer_account"].first(where: payeeColumns.contains)
+        let transferColumn = AccountColumns.transferPayee(in: payeeColumns)
         var hasAccounts = false
         if try database.tableExists("accounts", db: db) {
             hasAccounts = try database.columnSet(for: "accounts", db: db).isSuperset(of: ["id", "name"])
