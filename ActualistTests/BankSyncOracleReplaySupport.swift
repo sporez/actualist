@@ -556,7 +556,18 @@ enum BankSyncOracleReplay {
         input: [String: Any],
         worldTables: [String: Any]
     ) throws -> OracleValue {
-        let result = try expectedResult(entry)
+        let state = try expectedState(entry, input: input, worldTables: worldTables)
+        guard case .object(var fields) = state else { return state }
+        fields["result"] = try expectedResult(entry)
+        return .object(fields)
+    }
+
+    /// The oracle's after state (transactions, payees, rules) in the shape `readState` reads.
+    static func expectedState(
+        _ entry: [String: Any],
+        input: [String: Any],
+        worldTables: [String: Any]
+    ) throws -> OracleValue {
         let after = try OracleJSON.object(entry["after"], "after")
         let state = BankSyncOracleState.canonical(
             transactions: try rows(after["transactions"], "after.transactions"),
@@ -565,9 +576,7 @@ enum BankSyncOracleReplay {
             baselineTransactionIDs: try ids(input["transactions"], "input.transactions"),
             baselinePayeeIDs: try ids(worldTables["payees"], "worldTables.payees")
         )
-        guard case .object(var fields) = state else { return state }
-        fields["result"] = result
-        return .object(fields)
+        return state
     }
 
     /// Classification of the oracle's result: the rows it updated, the matches it left alone, and how
@@ -624,7 +633,7 @@ enum BankSyncOracleReplay {
         return .object(fields)
     }
 
-    private static func readState(
+    static func readState(
         _ database: BudgetDatabase,
         input: [String: Any],
         worldTables: [String: Any]
@@ -677,7 +686,7 @@ enum BankSyncOracleReplay {
     }
 
     /// Clears the starter rows of the seeded tables, then inserts the upstream rows as dumped.
-    private static func seed(_ database: BudgetDatabase, tables: [String: Any], prefs: [String: Any]) async throws {
+    static func seed(_ database: BudgetDatabase, tables: [String: Any], prefs: [String: Any]) async throws {
         var rows: [SeedRow] = []
         for table in seedTables {
             for (index, row) in try OracleJSON.objects(tables[table] ?? [], table).enumerated() {

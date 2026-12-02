@@ -224,6 +224,14 @@ cases through the production import reconcile CSV import and Bank Sync share.
   scenario's raw bridge answer read by the production `SimpleFINBridgeClient`;
   candidates are then compared in any order. The opening balance of a
   `simplefin` first sync comes from the production `BankSyncBalancePlanning`.
+  A case with `serverAnswer` runs through Actual's `simplefin-batch-sync`
+  handler (what the web app's Sync All calls), so the account's `last_sync`,
+  `bank_sync_status` and `balance_current` are upstream's own, and records the
+  handler's result. `BankSyncApplyOracleReplayTests` replays those cases
+  through the store's whole Bank Sync path, reviewed (`downloadBankSyncRun`
+  then `applyBankSyncPlan`) and background (`backgroundBankSyncApply`), and
+  compares rows, payees and those account cells (`last_sync` as stamped or
+  not).
   `enablebanking`: `call.download`
   wrapped back into the server's envelope, decoded by the production
   `ActualServerEnableBankingClient`, mapped by the production
@@ -253,7 +261,9 @@ cases through the production import reconcile CSV import and Bank Sync share.
   `simplefin-server` domain's.
 - **Divergences.** OP-58, OP-59, OP-60, OP-61, OP-62, OP-66, OP-68 and, for
   Enable Banking, OP-123, OP-124 and OP-126, and for SimpleFIN in a non-USD
-  budget, OP-139, and for a first sync's opening balance, OP-140
+  budget, OP-139, for a first sync's opening balance, OP-140, and on the
+  apply path, OP-148 (first-sync balance) and OP-149 (an account that cannot
+  be imported)
   (`config/parity/known-divergences.json`). The direct path's import differences
   are registered on `SimpleFINDirectImportOracleTests`.
   Each is wrapped by exact field path; every other mismatch stays strict.

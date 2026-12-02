@@ -36,8 +36,8 @@ vi.mock('#server/transactions/transaction-rules', async importOriginal => {
   };
 });
 
-// The accounts-bank-sync handler reports only ids; its syncAccount call returns
-// the reconcile result (added, updated, updatedPreview) the replay compares.
+// The accounts-bank-sync and simplefin-batch-sync handlers report only ids; the sync.ts calls
+// beneath them return the reconcile result (added, updated, updatedPreview) the replay compares.
 vi.mock('#server/accounts/sync', async importOriginal => {
   const original = await importOriginal();
   return {
@@ -45,6 +45,11 @@ vi.mock('#server/accounts/sync', async importOriginal => {
     syncAccount: async (...args) => {
       const result = await original.syncAccount(...args);
       globalThis.__bankSyncAccountResult = result;
+      return result;
+    },
+    simpleFinBatchSync: async (...args) => {
+      const result = await original.simpleFinBatchSync(...args);
+      globalThis.__bankSyncBatchResult = result;
       return result;
     },
   };
@@ -269,6 +274,13 @@ async function runCall(planned, world, extra) {
       errors: {},
     });
     try {
+      if (answer) {
+        // A recorded server answer goes through the handler the web app's Sync All calls, so the
+        // account's last_sync, bank_sync_status and balance_current are upstream's own.
+        globalThis.__bankSyncBatchResult = null;
+        extra.handlerResult = await accountsApp.handlers['simplefin-batch-sync']({ ids: [planned.accountId] });
+        return globalThis.__bankSyncBatchResult;
+      }
       return await simpleFinBatchSync([{ id: planned.accountId, account_id: account.providerID }]);
     } finally {
       delete handlers['/simplefin/transactions'];
@@ -313,7 +325,9 @@ test('bank sync parity oracle contract', async () => {
       // An Enable Banking case also records the handler's result and loot-core's request.
       const enableBanking = planCase.call.kind === 'enablebanking'
         ? normalizeMintedIds({ handlerResult: extra.handlerResult ?? null, providerRequests: extra.providerRequests ?? [] }, [], {}).result
-        : {};
+        : planCase.call.serverAnswer
+          ? normalizeMintedIds({ handlerResult: extra.handlerResult ?? null }, [], {}).result
+          : {};
       records.push({
         id: planCase.id,
         source: planCase.source,

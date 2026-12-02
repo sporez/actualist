@@ -16,7 +16,7 @@
     },
     {
       "path": "scripts/bank-sync-parity/oracle-runner.template",
-      "sha256": "e739e59d2e59089dc204c82157b6ed3c2bbb6b53ffe5caa087501732195d2eb8"
+      "sha256": "86481975d9e6dda1af44f42ece59a8c92cc6c6f2275b20cebcad21f8bbab7961"
     },
     {
       "path": "scripts/parity/lib/oracle-pin.mjs",
@@ -146,7 +146,7 @@
   "fixtures": [
     {
       "path": "ActualistTests/Fixtures/ActualCore26_11_0/BankSync/bank-sync-contract.json",
-      "sha256": "ac64e9dfbf6a8882431b832313574d23e39a9f56b2258ea2d23152d600ac63f9",
+      "sha256": "c3d02d54533528da7e5dcde8f84e01ea8976f7428e96b32b4cdcc9ef2d4a8412",
       "caseCount": 533,
       "caseIDs": [
         "named-rule-moves-account-csv",
