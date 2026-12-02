@@ -1,6 +1,7 @@
 // @ts-strict-ignore
-// Written into the pinned Actual checkout by scripts/split-distribute-parity/generate.mjs and
-// removed after the run. For each case it renders Actual's own TransactionTable with one split
+// Written by scripts/split-distribute-parity/generate.mjs into a git-ignored folder of the pinned
+// Actual checkout's desktop-client package (scripts/parity/lib/oracle-scratch.mjs) and removed
+// after the run. For each case it renders Actual's own TransactionTable with one split
 // transaction whose splits do not add up (the error built by Actual's recalculateSplit), presses
 // the Distribute button the table shows for it, and records every transaction the table saves.
 // The harness around the table (providers, mocked hooks, the table's onSave updating its list
@@ -31,7 +32,7 @@ import { createTestQueryClient, TestProviders } from '#mocks';
 import { payeeQueries } from '#payees';
 import { tagQueries } from '#tags/queries';
 
-import { TransactionTable } from './TransactionsTable';
+import { TransactionTable } from '#components/transactions/TransactionsTable';
 
 // Tells React the clicks below run inside act().
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
@@ -43,15 +44,15 @@ const progressPath = __PROGRESS_PATH__;
 const queryClient = createTestQueryClient();
 
 vi.mock('@actual-app/core/platform/client/connection', () => import('#mocks/connection'));
-vi.mock('../../hooks/useSyncedPref', () => ({
+vi.mock('#hooks/useSyncedPref', () => ({
   useSyncedPref: vi.fn().mockReturnValue([undefined, vi.fn()]),
 }));
-vi.mock('../../hooks/useFeatureFlag', () => ({
+vi.mock('#hooks/useFeatureFlag', () => ({
   useFeatureFlag: vi.fn(() => false),
 }));
 
 const accounts = [generateAccount('Checking')];
-vi.mock('../../hooks/useAccounts', () => ({
+vi.mock('#hooks/useAccounts', () => ({
   useAccounts: () => accounts,
 }));
 
@@ -61,7 +62,7 @@ queryClient.setQueryData(tagQueries.list().queryKey, []);
 
 const categoryGroups = generateCategoryGroups([{ name: 'Expenses', categories: [{ name: 'Food' }] }]);
 const categories = categoryGroups.flatMap(group => group.categories ?? []);
-vi.mock('../../hooks/useCategories', () => ({
+vi.mock('#hooks/useCategories', () => ({
   useCategories: () => ({ list: categories, grouped: categoryGroups }),
 }));
 

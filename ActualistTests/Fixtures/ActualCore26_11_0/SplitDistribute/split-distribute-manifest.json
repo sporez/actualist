@@ -7,7 +7,7 @@
   },
   "generator": {
     "command": "ACTUALIST_PARITY_ORACLE_ROOT=<pinned-actual> node scripts/split-distribute-parity/generate.mjs",
-    "sha256": "dcf9a82c093667f72b6d583d292bfb23b4fdcfa8646cb5ede6a912a85b023e44"
+    "sha256": "d78cf702e2565738e209da4af1a636d7d38405d0931e93246fca99eb41982e9e"
   },
   "helpers": [
     {
@@ -16,7 +16,7 @@
     },
     {
       "path": "scripts/split-distribute-parity/runner.template",
-      "sha256": "bf9e128e58ec612640820f917ac7b9d010fbaf8003f3e6a7dac1806404972a51"
+      "sha256": "2cf70267846fcabfbdae3d294eef3227cd389eff44ed01c10957dbd51cd03bba"
     },
     {
       "path": "scripts/parity/lib/oracle-pin.mjs",
@@ -25,6 +25,10 @@
     {
       "path": "scripts/parity/lib/fixture-diff.mjs",
       "sha256": "0e8657d4748ff09aa9b251f4bfb6557a4f2f3a99b2cc19bdf5665f3b2d05e1a3"
+    },
+    {
+      "path": "scripts/parity/lib/oracle-scratch.mjs",
+      "sha256": "8dc6ec90bab9042b81ddbb97169b857ded061c2cb5083193bd5061635c3ce33e"
     }
   ],
   "seed": 20261201,

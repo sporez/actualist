@@ -15,8 +15,11 @@ node scripts/split-distribute-parity/verify.mjs
 ```
 
 The oracle checkout must be at the pinned commit with a clean tree and `yarn install` done. It is
-checked before and after the run and is written to only by the temporary runner file, which is
-removed afterwards. Synthetic data only.
+checked before and after the run. The runner and a config wrapping the package's own (with
+`include` widened to the runner) go into a git-ignored folder under
+`packages/desktop-client/test-results/` (`scripts/parity/lib/oracle-scratch.mjs`), so a verify
+running at the same time never sees them; the folder is removed in a `finally`, at exit and on
+SIGINT or SIGTERM. Synthetic data only.
 
 The target is the desktop Distribute. Actual's mobile transaction editor has a
 "Use remaining" button instead (`FillRemainingButton` in
@@ -46,7 +49,7 @@ Distribute button the table shows while a split does not add up (the parent's er
   `MAX_SAFE_NUMBER`, cancelling splits) and 200 seeded ones (mulberry32, seed 20261201; one to six
   splits, mostly shares of the parent). Seeded cases never cancel out with none empty; the named
   cases cover that.
-- `runner.template`: a vitest file copied into `packages/desktop-client`. It renders
+- `runner.template`: a vitest file copied into a git-ignored folder of `packages/desktop-client`. It renders
   `TransactionTable` with the case's split, using the harness of upstream's
   `TransactionsTable.test.tsx` (providers, mocked hooks, an `onSave` that updates the list through
   `updateTransaction`), presses `distribute-split-button`, and records every saved split. It marks

@@ -21,6 +21,7 @@ const helperPaths = [
   'scripts/split-distribute-parity/runner.template',
   'scripts/parity/lib/oracle-pin.mjs',
   'scripts/parity/lib/fixture-diff.mjs',
+  'scripts/parity/lib/oracle-scratch.mjs',
 ];
 const OUTCOMES = new Set(['distributed', 'nonTerminating']);
 const failures = [];

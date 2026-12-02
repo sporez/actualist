@@ -17,6 +17,7 @@ import {
   pinnedOracleRoot,
 } from '../parity/lib/oracle-pin.mjs';
 import { compareWithCommitted } from '../parity/lib/fixture-diff.mjs';
+import { ignoredRunnerDirectory } from '../parity/lib/oracle-scratch.mjs';
 import { CASES, NAMED_CASES, SEED, TIME_ZONE } from './cases.mjs';
 
 const scriptPath = fileURLToPath(import.meta.url);
@@ -25,7 +26,6 @@ const repositoryRoot = resolve(scriptDirectory, '..', '..');
 const SCHEMA_VERSION = 1;
 const contractName = 'split-distribute-contract.json';
 const manifestName = 'split-distribute-manifest.json';
-const runnerRelative = 'packages/desktop-client/src/components/transactions/__actualist_split_distribute.test.tsx';
 // A click still running this long after it started is recorded as never returning. One case
 // otherwise takes well under a second; vitest's start-up is not counted.
 const STALLED_CLICK_SECONDS = 30;
@@ -35,6 +35,7 @@ const helperPaths = [
   'scripts/split-distribute-parity/runner.template',
   'scripts/parity/lib/oracle-pin.mjs',
   'scripts/parity/lib/fixture-diff.mjs',
+  'scripts/parity/lib/oracle-scratch.mjs',
 ];
 // Pinned in the generator: a different Actual source fails before anything is written.
 const expectedSourceHashes = {
@@ -91,13 +92,29 @@ const readProgress = path => {
 
 // Runs the runner on `cases` in its own process group. Resolves with the recorded cases and, when
 // a click never returned, the ID of that case; the whole group is killed then.
+// The runner and its config live in a git-ignored folder of the desktop-client package, so
+// parallel verifies never see them. The config is the package's own with `include` widened to that
+// folder.
+const desktopClient = join(checkout, 'packages/desktop-client');
+const scratch = ignoredRunnerDirectory(checkout, 'packages/desktop-client');
+const configPath = join(scratch.directory, 'vitest.config.mts');
+writeFileSync(configPath, [
+  `import base from ${JSON.stringify(join(desktopClient, 'vite.config.mts'))};`,
+  'export default async env => {',
+  '  const config = await base(env);',
+  `  return { ...config, test: { ...config.test, include: [${JSON.stringify(`${scratch.packageRelative}/*.test.tsx`)}] } };`,
+  '};',
+  '',
+].join('\n'));
+let runCount = 0;
+
 function runCases(cases) {
   const workDirectory = mkdtempSync(join(tmpdir(), 'actualist-split-distribute-run-'));
   const planPath = join(workDirectory, 'plan.json');
   const outputPath = join(workDirectory, 'records.jsonl');
   const progressPath = join(workDirectory, 'progress.json');
-  const runnerPath = join(checkout, runnerRelative);
-  if (existsSync(runnerPath)) throw new Error(`Refusing to overwrite ${runnerRelative}`);
+  const runnerRelative = join(scratch.packageRelative, `split-distribute-${runCount++}.test.tsx`);
+  const runnerPath = join(desktopClient, runnerRelative);
   const runner = readFileSync(join(scriptDirectory, 'runner.template'), 'utf8')
     .replace('__PLAN_PATH__', JSON.stringify(planPath))
     .replace('__OUTPUT_PATH__', JSON.stringify(outputPath))
@@ -115,8 +132,8 @@ function runCases(cases) {
     let stalledID = null;
     const child = spawn(
       process.execPath,
-      [yarnPath, 'workspace', '@actual-app/web', 'vitest', '--run', runnerRelative.replace('packages/desktop-client/', ''), '--reporter=dot'],
-      { cwd: checkout, env: { ...process.env, TZ: TIME_ZONE }, detached: true, stdio: ['ignore', 'pipe', 'pipe'] },
+      [yarnPath, 'vitest', '--run', '--root', desktopClient, '--config', configPath, runnerRelative, '--reporter=dot'],
+      { cwd: desktopClient, env: { ...process.env, TZ: TIME_ZONE }, detached: true, stdio: ['ignore', 'pipe', 'pipe'] },
     );
     child.stdout.on('data', chunk => { output = (output + chunk).slice(-20000); });
     child.stderr.on('data', chunk => { output = (output + chunk).slice(-20000); });
@@ -177,6 +194,7 @@ while (remaining.length > 0) {
   if (!stalledID && next.length > 0) throw new Error(`The runner ended without recording ${next[0].id}`);
   remaining = next;
 }
+scratch.cleanup();
 assertPinnedOracle(checkout, 'after generating');
 const oracleSeconds = ((Date.now() - started) / 1000).toFixed(1);
 
