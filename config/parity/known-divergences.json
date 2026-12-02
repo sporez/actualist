@@ -1153,7 +1153,9 @@
       ],
       "summary": "On a SimpleFIN account's first sync, Actualist opens the account at the decimal bank balance the server forwards in balances. Actual opens it at the server's startingBalance, parseInt(balance.replace('.', '')): a bridge balance of \"100\" opens at 1.00 where Actualist opens at 100.00, \"1234.5\" at 123.45 where Actualist opens at 1,234.50, and for \"1,234.56\" or \"\" Actual writes a Starting Balance row (0.01 and 0 before the rows) where Actualist writes none. Cause: BankSyncBalancePlanning.disposition prefers the download's currentBalance over startingBalance, and BankSyncAmounts.minorUnits refuses a thousands separator or an empty balance.",
       "opened": "2026-12-01",
-      "reviewBy": "2027-01-15"
+      "status": "intended",
+      "decided": "2026-12-02",
+      "reason": "User decision 2026-12-02: keep Actualist's behaviour. SimpleFIN sends balances as decimal text, so \"100\" is 100.00. Actual's parseInt(balance.replace('.', '')) reads it as 1.00 and writes a Starting Balance row for text it cannot parse; Actualist reads the decimal amount and skips a balance it cannot parse."
     },
     {
       "id": "OP-141",
