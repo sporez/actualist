@@ -1018,14 +1018,14 @@ final class TransactionWorkflows {
         categoryID: String,
         month: String
     ) -> LoadedAccountTransactions? {
-        store.categoryTransactionsByKey[categoryTransactionKey(budgetID, categoryID, month)]?.loaded
+        store.categoryTransactionsByKey[CategoryFeedCacheKey(budgetID: budgetID, categoryID: categoryID, month: month)]?.loaded
     }
 
     func cachedUncategorizedTransactions(
         budgetID: String,
         month: String
     ) -> LoadedUncategorizedTransactions? {
-        store.uncategorizedTransactionsByKey[uncategorizedTransactionKey(budgetID, month)]
+        store.uncategorizedTransactionsByKey[UncategorizedFeedCacheKey(budgetID: budgetID, month: month)]
     }
 
     func refreshCategoryTransactions(
@@ -1062,7 +1062,7 @@ final class TransactionWorkflows {
         let transactions = allTransactions.filter { transaction in
             transaction.belongs(toCategory: categoryID, month: month)
         }
-        store.categoryTransactionsByKey[categoryTransactionKey(budgetID, categoryID, month)] = TransactionFeedPage(
+        store.categoryTransactionsByKey[CategoryFeedCacheKey(budgetID: budgetID, categoryID: categoryID, month: month)] = TransactionFeedPage(
             loaded: LoadedAccountTransactions(
                 transactions: transactions,
                 balance: nil,
@@ -1150,7 +1150,7 @@ final class TransactionWorkflows {
             categoryGroups: categoryGroups
         )
         if revision == store.cachePublicationRevision {
-            store.uncategorizedTransactionsByKey[uncategorizedTransactionKey(budgetID, month)] = loaded
+            store.uncategorizedTransactionsByKey[UncategorizedFeedCacheKey(budgetID: budgetID, month: month)] = loaded
         }
         return loaded
     }
@@ -1181,14 +1181,6 @@ final class TransactionWorkflows {
     ) async throws -> [TransactionEditorCategoryGroup] {
         let budgetMonth = try await BudgetMonthSQL.fetchBudgetMonth(month: month, in: database)
         return budgetMonth.editorCategoryGroups(currency: store.budgetCurrency(budgetID: budgetID))
-    }
-
-    func categoryTransactionKey(_ budgetID: String, _ categoryID: String, _ month: String) -> String {
-        "\(budgetID)|\(categoryID)|\(month)"
-    }
-
-    func uncategorizedTransactionKey(_ budgetID: String, _ month: String) -> String {
-        "\(budgetID)|\(month)"
     }
 
     /// Actual's running-balance preferences (`RunningBalancePreference`), so

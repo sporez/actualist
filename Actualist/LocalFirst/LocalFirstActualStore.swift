@@ -78,8 +78,8 @@ final class LocalFirstActualStore {
     var scheduleAutoPostRefusals: [ScheduleAutoPostRefusal] = []
     @ObservationIgnored private(set) lazy var schedules = ScheduleWorkflows(store: self)
     var transactionFeedPagesByKey: [TransactionFeedCacheKey: TransactionFeedPage] = [:]
-    var categoryTransactionsByKey: [String: TransactionFeedPage] = [:]
-    var uncategorizedTransactionsByKey: [String: LoadedUncategorizedTransactions] = [:]
+    var categoryTransactionsByKey: [CategoryFeedCacheKey: TransactionFeedPage] = [:]
+    var uncategorizedTransactionsByKey: [UncategorizedFeedCacheKey: LoadedUncategorizedTransactions] = [:]
     var reportsByKey: [String: ReportsDashboardSnapshot] = [:]
     @ObservationIgnored private(set) lazy var reports = ReportWorkflows(store: self)
     @ObservationIgnored private(set) lazy var accounts = AccountWorkflows(store: self)

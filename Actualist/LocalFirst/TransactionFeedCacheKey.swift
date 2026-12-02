@@ -95,3 +95,16 @@ struct TransactionFeedRequestIdentity: Sendable {
         latestRevisionByKey = [:]
     }
 }
+
+/// One category's transactions for one month (Budget's category details).
+struct CategoryFeedCacheKey: Hashable, Sendable {
+    let budgetID: String
+    let categoryID: String
+    let month: String
+}
+
+/// The uncategorized transactions for one month.
+struct UncategorizedFeedCacheKey: Hashable, Sendable {
+    let budgetID: String
+    let month: String
+}
