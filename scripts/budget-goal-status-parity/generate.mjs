@@ -17,6 +17,7 @@ import {
   pinnedOracleRoot,
 } from '../parity/lib/oracle-pin.mjs';
 import { compareWithCommitted } from '../parity/lib/fixture-diff.mjs';
+import { ignoredRunnerDirectory } from '../parity/lib/oracle-scratch.mjs';
 import { CURRENT_MONTH, SEQUENCE_CASES, SHEET_MONTHS, STATES, TIME_ZONE, TODAY, TONE_CASES } from './cases.mjs';
 
 const scriptPath = fileURLToPath(import.meta.url);
@@ -88,9 +89,9 @@ function sha256(data) {
   return createHash('sha256').update(data).digest('hex');
 }
 
-function run(args, environment) {
+function run(args, environment, cwd) {
   const result = spawnSync(process.execPath, args, {
-    cwd: checkout,
+    cwd,
     encoding: 'utf8',
     env: environment,
     maxBuffer: 256 * 1024 * 1024,
@@ -115,28 +116,49 @@ for (const [path, expectedHash] of Object.entries(expectedSourceHashes)) {
 const yarnPath = join(checkout, '.yarn/releases/yarn-4.17.1.cjs');
 if (!existsSync(yarnPath)) throw new Error('Install the pinned Actual checkout with Yarn 4.17.1 before generating');
 
-// One runner file in the oracle, run once, removed whatever happens. Plan and output stay outside.
-function runRunner({ template, runnerRelative, workspace, plan, extraEnvironment = {} }) {
-  const runnerPath = join(checkout, runnerRelative);
-  if (existsSync(runnerPath)) throw new Error(`Refusing to overwrite ${runnerRelative}`);
+// One runner file in the oracle, run once, removed whatever happens. It sits in a git-ignored folder
+// of its package, so parallel verifies never see it; a config that is the package's own with
+// `include` widened to that folder runs it. Plan and output stay outside the checkout.
+function runRunner({ template, packageRelative, runnerName, plan, dataDirectory = false }) {
+  const packageRoot = join(checkout, packageRelative);
+  const scratch = ignoredRunnerDirectory(checkout, packageRelative);
+  const runnerRelative = join(scratch.packageRelative, runnerName);
+  const configPath = join(scratch.directory, 'vitest.config.mts');
   const workDirectory = mkdtempSync(join(tmpdir(), 'actualist-budget-goal-status-run-'));
   const planPath = join(workDirectory, 'plan.json');
   const outputPath = join(workDirectory, 'records.json');
   const runner = readFileSync(join(scriptDirectory, template), 'utf8')
     .replace('__PLAN_PATH__', JSON.stringify(planPath))
     .replace('__OUTPUT_PATH__', JSON.stringify(outputPath));
+  const extension = runnerName.slice(runnerName.indexOf('.'));
+  const include = `[${JSON.stringify(`${scratch.packageRelative}/*${extension}`)}]`;
+  const config = packageRelative === 'packages/loot-core'
+    ? [
+      `import base from ${JSON.stringify(join(packageRoot, 'vitest.config.ts'))};`,
+      `export default { ...base, test: { ...base.test, include: ${include} } };`,
+      '',
+    ]
+    : [
+      `import base from ${JSON.stringify(join(packageRoot, 'vite.config.mts'))};`,
+      'export default async env => {',
+      '  const config = await base(env);',
+      `  return { ...config, test: { ...config.test, include: ${include} } };`,
+      '};',
+      '',
+    ];
   try {
     writeFileSync(planPath, JSON.stringify(plan));
-    writeFileSync(runnerPath, runner);
-    const packageDirectory = runnerRelative.split('/').slice(0, 2).join('/');
-    run([yarnPath, 'workspace', workspace, 'vitest', '--run', runnerRelative.replace(`${packageDirectory}/`, ''), '--reporter=dot'], {
-      ...process.env,
-      TZ: TIME_ZONE,
-      ...extraEnvironment,
-    });
+    writeFileSync(join(packageRoot, runnerRelative), runner);
+    writeFileSync(configPath, config.join('\n'));
+    const environment = { ...process.env, TZ: TIME_ZONE };
+    if (dataDirectory) {
+      environment.ACTUAL_DATA_DIR = join(scratch.directory, 'data');
+      mkdirSync(environment.ACTUAL_DATA_DIR, { recursive: true });
+    }
+    run([yarnPath, 'vitest', '--run', '--root', packageRoot, '--config', configPath, runnerRelative, '--reporter=dot'], environment, packageRoot);
     return JSON.parse(readFileSync(outputPath, 'utf8'));
   } finally {
-    rmSync(runnerPath, { force: true });
+    scratch.cleanup();
     rmSync(workDirectory, { force: true, recursive: true });
   }
 }
@@ -144,20 +166,13 @@ function runRunner({ template, runnerRelative, workspace, plan, extraEnvironment
 assertPinnedOracle(checkout, 'before generating');
 const started = Date.now();
 
-const temporaryDataDirectory = join(checkout, '.actualist-budget-goal-status-data');
-let sequences;
-try {
-  mkdirSync(temporaryDataDirectory, { recursive: true });
-  sequences = runRunner({
-    template: 'sequence-runner.template',
-    runnerRelative: 'packages/loot-core/src/server/budget/__actualist_budget_goal_status_sequences.test.ts',
-    workspace: '@actual-app/core',
-    plan: { today: TODAY, currentMonth: CURRENT_MONTH, sheetMonths: SHEET_MONTHS, cases: SEQUENCE_CASES },
-    extraEnvironment: { ACTUAL_DATA_DIR: temporaryDataDirectory },
-  });
-} finally {
-  rmSync(temporaryDataDirectory, { force: true, recursive: true });
-}
+const sequences = runRunner({
+  template: 'sequence-runner.template',
+  packageRelative: 'packages/loot-core',
+  runnerName: 'budget-goal-status-sequences.test.ts',
+  plan: { today: TODAY, currentMonth: CURRENT_MONTH, sheetMonths: SHEET_MONTHS, cases: SEQUENCE_CASES },
+  dataDirectory: true,
+});
 if (!Array.isArray(sequences) || sequences.length !== SEQUENCE_CASES.length) {
   throw new Error(`Sequence runner returned ${sequences?.length} cases; the plan has ${SEQUENCE_CASES.length}`);
 }
@@ -187,8 +202,8 @@ const sequenceToneCases = sequences.flatMap((record, caseIndex) => {
 const toneInputs = [...TONE_CASES, ...sequenceToneCases];
 const tones = runRunner({
   template: 'tone-runner.template',
-  runnerRelative: 'packages/desktop-client/src/components/budget/__actualist_budget_goal_status_tones.test.tsx',
-  workspace: '@actual-app/web',
+  packageRelative: 'packages/desktop-client',
+  runnerName: 'budget-goal-status-tones.test.tsx',
   plan: { states: STATES, cases: toneInputs },
 });
 assertPinnedOracle(checkout, 'after generating');

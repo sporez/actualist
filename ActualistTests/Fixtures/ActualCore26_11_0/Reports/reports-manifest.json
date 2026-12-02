@@ -7,7 +7,7 @@
   },
   "generator": {
     "command": "ACTUALIST_PARITY_ORACLE_ROOT=<pinned-actual> node scripts/report-parity/generate.mjs",
-    "sha256": "cc8971ddd2dc175df39c041474e585d3005966398807c205aa89e988deca3c15"
+    "sha256": "6592fbadfad2213fc15605d32002a6214850de69c26aa8ec14468e7e5664673b"
   },
   "helpers": [
     {
@@ -16,7 +16,7 @@
     },
     {
       "path": "scripts/report-parity/oracle-runner.template",
-      "sha256": "c9bf0d1c253c44afb8ddaaad56a8de6a7e03dd62c4294c54a92201895ac9ba5d"
+      "sha256": "968498cdfcc0719a0860783d356097ddac9f28d87c70cde6d0bed769c8bbf9b0"
     },
     {
       "path": "scripts/parity/lib/oracle-pin.mjs",

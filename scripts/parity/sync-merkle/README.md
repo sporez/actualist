@@ -18,8 +18,9 @@ merkle and throws `SyncError('out-of-sync')`.
   Needs no oracle.
 - `cases.mjs`: the plan (named and seeded cases) and structural invariants. Pure
   data, no upstream expectations.
-- `oracle-runner.template`: the vitest test copied into the oracle for one run
-  and removed afterwards.
+- `oracle-runner.template`: the vitest test copied into a git-ignored folder of the oracle's
+  loot-core package for one run (`scripts/parity/lib/oracle-scratch.mjs`), with the package's
+  vitest config widened to it, and removed afterwards.
 - Fixture: `ActualistTests/Fixtures/ActualCore26_11_0/SyncMerkle/`
   (`sync-merkle-contract.json`, `sync-merkle-manifest.json`).
 
@@ -29,8 +30,10 @@ node scripts/parity/sync-merkle/verify.mjs
 ```
 
 The oracle checkout must be at the pinned commit with a clean tree and
-`yarn install` done. It is checked before and after the run and is never
-written to except for the temporary runner, which is removed in a `finally`.
+`yarn install` done. It is checked before and after the run and is never written to except for a git-ignored
+scratch folder under `packages/loot-core/test-results/`
+(`scripts/parity/lib/oracle-scratch.mjs`) that holds the temporary runner, config and data
+directory and is removed in a `finally`.
 Generation takes about 5 to 7 seconds in total for all 221 cases. Two
 consecutive runs produce byte-identical files. The contract is about 3.6 MB.
 

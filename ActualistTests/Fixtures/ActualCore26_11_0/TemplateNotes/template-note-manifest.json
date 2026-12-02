@@ -7,11 +7,11 @@
   },
   "generator": {
     "command": "ACTUALIST_PARITY_ORACLE_ROOT=<pinned-actual> node scripts/template-note-parity/generate.mjs",
-    "sha256": "85021fa4bc6da7261df44cdab7681f4ea13d89bfdca2b4a9634614cc7b6624f0"
+    "sha256": "7b17d142c19809d07e5fc58216124942b355bb78d8dbb7f306133613812daa8f"
   },
   "harness": {
     "path": "scripts/template-note-parity/harness/template-note-parity.test.ts",
-    "sha256": "04e07ba40ed718b930fa35123ecbe394787ff464646a8060e142d344f233187b"
+    "sha256": "eee0001a56156d574f9800204e404552c8fd0d7a391c22e12bda6c0503a0e182"
   },
   "helpers": [
     {

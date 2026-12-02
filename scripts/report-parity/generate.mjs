@@ -17,6 +17,7 @@ import {
   pinnedOracleRoot,
 } from '../parity/lib/oracle-pin.mjs';
 import { compareWithCommitted } from '../parity/lib/fixture-diff.mjs';
+import { ignoredRunnerDirectory } from '../parity/lib/oracle-scratch.mjs';
 import { CASES, TIME_ZONE, TODAY, WORLD } from './cases.mjs';
 
 const scriptPath = fileURLToPath(import.meta.url);
@@ -119,21 +120,25 @@ for (const [path, expectedHash] of Object.entries(expectedSourceHashes)) {
   }
 }
 
-// The runner sits in loot-core's src so '../../desktop-client/src/...' reaches the spreadsheets.
-const runnerRelative = 'packages/loot-core/src/__actualist_reports_oracle.test.ts';
-const configRelative = 'packages/loot-core/vitest.actualist-reports.config.mts';
-const runnerPath = join(checkout, runnerRelative);
-const configPath = join(checkout, configRelative);
-for (const [path, relativePath] of [[runnerPath, runnerRelative], [configPath, configRelative]]) {
-  if (existsSync(path)) throw new Error(`Refusing to overwrite ${relativePath}`);
-}
+// The runner and its config live in a git-ignored folder of the loot-core package, so parallel
+// verifies never see them. The runner reaches the desktop-client spreadsheets by absolute path.
+const lootCore = join(checkout, 'packages/loot-core');
+const scratch = ignoredRunnerDirectory(checkout, 'packages/loot-core');
+const runnerRelative = join(scratch.packageRelative, 'reports-oracle.test.ts');
+const runnerPath = join(lootCore, runnerRelative);
+const configPath = join(scratch.directory, 'vitest.config.mts');
 // cash-flow-spreadsheet.tsx is JSX, which loot-core's own vitest config does not compile.
 const vitestConfig = `import { peggyLoader } from '@actual-app/vite-plugin-peggy';
 import react from '@vitejs/plugin-react';
 import { defineConfig } from 'vitest/config';
 
 export default defineConfig({
-  test: { globals: true, setupFiles: ['./src/mocks/setup.ts'], environment: 'node' },
+  test: {
+    globals: true,
+    setupFiles: ['./src/mocks/setup.ts'],
+    environment: 'node',
+    include: [${JSON.stringify(`${scratch.packageRelative}/*.test.ts`)}],
+  },
   ssr: { resolve: { conditions: ['electron', 'module', 'node', 'development'] } },
   resolve: { conditions: ['electron', 'module', 'browser', 'development'] },
   plugins: [peggyLoader(), react()],
@@ -146,8 +151,7 @@ const outputPath = join(workDirectory, 'records.json');
 const runner = Object.entries({ __PLAN_PATH__: planPath, __OUTPUT_PATH__: outputPath }).reduce(
   (text, [token, value]) => text.replace(token, JSON.stringify(value)),
   readFileSync(join(scriptDirectory, 'oracle-runner.template'), 'utf8'),
-);
-const yarn = ['.yarn/releases/yarn-4.17.1.cjs', 'workspace'];
+).replaceAll('__DESKTOP_CLIENT_SRC__', join(checkout, 'packages/desktop-client/src'));
 
 let raw;
 const started = Date.now();
@@ -156,13 +160,11 @@ try {
   writeFileSync(runnerPath, runner);
   writeFileSync(configPath, vitestConfig);
   run('node', [
-    ...yarn, '@actual-app/core', 'vitest', '--run', '-c', 'vitest.actualist-reports.config.mts',
-    runnerRelative.replace('packages/loot-core/', ''),
-  ], checkout, { ...process.env, TZ: TIME_ZONE });
+    '../../.yarn/releases/yarn-4.17.1.cjs', 'vitest', '--run', '--root', lootCore, '--config', configPath, runnerRelative,
+  ], lootCore, { ...process.env, TZ: TIME_ZONE });
   raw = JSON.parse(readFileSync(outputPath, 'utf8'));
 } finally {
-  rmSync(runnerPath, { force: true });
-  rmSync(configPath, { force: true });
+  scratch.cleanup();
   rmSync(workDirectory, { force: true, recursive: true });
 }
 assertPinnedOracle(checkout, 'after generating');

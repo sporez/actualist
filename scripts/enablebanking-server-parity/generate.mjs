@@ -20,6 +20,7 @@ import {
   pinnedOracleRoot,
 } from '../parity/lib/oracle-pin.mjs';
 import { compareWithCommitted } from '../parity/lib/fixture-diff.mjs';
+import { ignoredRunnerDirectory } from '../parity/lib/oracle-scratch.mjs';
 import { buildScenarios, SCHEMA_VERSION, TODAY } from './scenarios.mjs';
 import { contractName, expectationFailures, helperPaths, manifestName, sourceHashes } from './shape.mjs';
 
@@ -57,9 +58,11 @@ for (const [path, expectedHash] of Object.entries(sourceHashes)) {
 
 const plan = { today: TODAY, scenarios: buildScenarios() };
 const packageRoot = join(checkout, 'packages/sync-server');
-const runnerRelative = 'src/app-enablebanking/tests/__actualist_enablebanking_oracle.spec.ts';
+// The runner lives in a git-ignored folder of the sync-server package, so parallel verifies never
+// see it. The run uses its own config, with `include` pointing at that folder.
+const scratch = ignoredRunnerDirectory(checkout, 'packages/sync-server');
+const runnerRelative = join(scratch.packageRelative, 'enablebanking-oracle.spec.ts');
 const runnerPath = join(packageRoot, runnerRelative);
-if (existsSync(runnerPath)) throw new Error(`Refusing to overwrite ${runnerRelative}`);
 
 const workDirectory = mkdtempSync(join(tmpdir(), 'actualist-enablebanking-run-'));
 const planPath = join(workDirectory, 'plan.json');
@@ -75,7 +78,7 @@ const runner = template
 let records;
 try {
   writeFileSync(planPath, JSON.stringify(plan));
-  writeFileSync(configPath, "export default { test: { globals: true, coverage: { enabled: false }, fileParallelism: false } };\n");
+  writeFileSync(configPath, `export default { test: { globals: true, coverage: { enabled: false }, fileParallelism: false, include: [${JSON.stringify(`${scratch.packageRelative}/*.spec.ts`)}] } };\n`);
   writeFileSync(runnerPath, runner);
   const result = spawnSync('node', [
     '../../.yarn/releases/yarn-4.17.1.cjs', 'vitest', '--run',
@@ -93,7 +96,7 @@ try {
   }
   records = JSON.parse(readFileSync(contractTempPath, 'utf8'));
 } finally {
-  rmSync(runnerPath, { force: true });
+  scratch.cleanup();
   rmSync(workDirectory, { force: true, recursive: true });
 }
 assertPinnedOracle(checkout, 'after generating');

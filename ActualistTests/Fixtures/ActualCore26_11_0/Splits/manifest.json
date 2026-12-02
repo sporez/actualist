@@ -7,7 +7,7 @@
   },
   "generator": {
     "command": "ACTUALIST_PARITY_ORACLE_ROOT=<pinned-actual> node scripts/split-parity/generate.mjs",
-    "sha256": "343f5d70c095397537b7cf468b01808887d03349f771942e350c794cdd8bda0d"
+    "sha256": "629eaec579bc8b643175ab8f0e9db5fbbee67fa8bf6c83b9e6bdeef8bd3058e2"
   },
   "helpers": [
     {

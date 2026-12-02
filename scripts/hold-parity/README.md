@@ -17,9 +17,9 @@ hold path (see "Swift replay"). `config/parity/domains.json` lists `holds` as
 ## Commands
 
 The generator runs Actual's test runner inside the oracle checkout. It writes a
-temporary runner file there and removes it afterwards. Point it at a scratch
-clone of the pinned tag with `yarn install` done, not at a checkout you need to
-keep clean.
+temporary runner, config and data directory into a git-ignored folder of the
+loot-core package (`scripts/parity/lib/oracle-scratch.mjs`) and removes it
+afterwards. It needs a clean checkout of the pinned tag with `yarn install` done.
 
 ```sh
 ACTUALIST_PARITY_ORACLE_ROOT=<pinned-actual> node scripts/hold-parity/generate.mjs

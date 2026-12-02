@@ -32,5 +32,6 @@ ACTUALIST_PARITY_ORACLE_ROOT=<pinned-actual> node scripts/template-note-parity/g
 node scripts/template-note-parity/verify.mjs
 ```
 
-The generator writes a temporary runner into the oracle checkout and removes it
-afterwards. `verify.mjs` needs no oracle.
+The generator writes a temporary runner and its vitest config into a git-ignored
+folder of the oracle's loot-core package (`scripts/parity/lib/oracle-scratch.mjs`)
+and removes them afterwards. `verify.mjs` needs no oracle.

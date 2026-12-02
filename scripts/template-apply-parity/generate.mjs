@@ -15,6 +15,7 @@ import {
   pinnedOracleRoot,
 } from '../parity/lib/oracle-pin.mjs';
 import { compareWithCommitted } from '../parity/lib/fixture-diff.mjs';
+import { ignoredRunnerDirectory } from '../parity/lib/oracle-scratch.mjs';
 
 const scriptPath = fileURLToPath(import.meta.url);
 const repositoryRoot = resolve(dirname(scriptPath), '..', '..');
@@ -650,14 +651,18 @@ const sourceFiles = upstreamPaths.map(path => {
   return { path, sha256: sha256(readFileSync(sourcePath)) };
 });
 
-const runnerRelative = 'packages/loot-core/src/server/budget/__actualist_template_apply_oracle.test.ts';
-const runnerPath = join(checkout, runnerRelative);
-const specPath = join(checkout, '.actualist-template-apply-spec.json');
-const outputFile = join(checkout, '.actualist-template-apply-output.json');
-const dataDirectory = join(checkout, '.actualist-template-apply-data');
-for (const path of [runnerPath, specPath, outputFile]) {
-  if (existsSync(path)) throw new Error(`Refusing to overwrite ${relative(checkout, path)}`);
-}
+// The runner, its config and the data directory live in a git-ignored folder of the loot-core
+// package, so parallel verifies never see them. The config is the package's own with `include`
+// widened to that folder. The spec and the output go to a temporary directory outside the checkout.
+const lootCore = join(checkout, 'packages/loot-core');
+const scratch = ignoredRunnerDirectory(checkout, 'packages/loot-core');
+const runnerRelative = join(scratch.packageRelative, 'template-apply-oracle.test.ts');
+const runnerPath = join(lootCore, runnerRelative);
+const configPath = join(scratch.directory, 'vitest.config.mts');
+const dataDirectory = join(scratch.directory, 'data');
+const workDirectory = mkdtempSync(join(tmpdir(), 'actualist-template-apply-run-'));
+const specPath = join(workDirectory, 'spec.json');
+const outputFile = join(workDirectory, 'output.json');
 
 let runnerOutput;
 const started = Date.now();
@@ -665,10 +670,15 @@ try {
   mkdirSync(dataDirectory, { recursive: true });
   writeFileSync(runnerPath, readFileSync(join(repositoryRoot, harnessPath)));
   writeFileSync(specPath, JSON.stringify({ currentMonth: CURRENT_MONTH, cases }, null, 2) + '\n');
+  writeFileSync(configPath, [
+    `import base from ${JSON.stringify(join(lootCore, 'vitest.config.ts'))};`,
+    `export default { ...base, test: { ...base.test, include: [${JSON.stringify(`${scratch.packageRelative}/*.test.ts`)}] } };`,
+    '',
+  ].join('\n'));
   run(
     'node',
-    ['.yarn/releases/yarn-4.17.1.cjs', 'workspace', '@actual-app/core', 'vitest', '--run', runnerRelative.replace('packages/loot-core/', '')],
-    checkout,
+    ['../../.yarn/releases/yarn-4.17.1.cjs', 'vitest', '--run', '--root', lootCore, '--config', configPath, runnerRelative],
+    lootCore,
     {
       ...process.env,
       ACTUAL_DATA_DIR: dataDirectory,
@@ -678,10 +688,8 @@ try {
   );
   runnerOutput = readFileSync(outputFile);
 } finally {
-  rmSync(runnerPath, { force: true });
-  rmSync(specPath, { force: true });
-  rmSync(outputFile, { force: true });
-  rmSync(dataDirectory, { force: true, recursive: true });
+  scratch.cleanup();
+  rmSync(workDirectory, { force: true, recursive: true });
 }
 const oracleSeconds = (Date.now() - started) / 1000;
 assertPinnedOracle(checkout, 'after generating');

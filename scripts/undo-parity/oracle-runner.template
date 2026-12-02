@@ -1,10 +1,11 @@
 // @ts-strict-ignore
-// Written into the pinned Actual checkout by scripts/undo-parity/generate.mjs and removed
-// after the run. Seeds the synthetic envelope budget through upstream's own db functions and
-// spreadsheet, then for each case sends what Actual's mobile UI sends to the real loot-core
-// handlers (building the payloads with the shared client helpers the UI calls), and records the
-// CRDT messages, the rows, and then the messages and rows after loot-core's undo().
-// Nothing here decides an expected outcome: refusals are recorded as observations.
+// Written by scripts/undo-parity/generate.mjs into a git-ignored scratch folder of the pinned Actual
+// checkout (scripts/parity/lib/oracle-scratch.mjs) and removed after the run. Seeds the synthetic
+// envelope budget through upstream's own db functions and spreadsheet, then for each case sends what
+// Actual's mobile UI sends to the real loot-core handlers (building the payloads with the shared
+// client helpers the UI calls), and records the CRDT messages, the rows, and then the messages and
+// rows after loot-core's undo(). Nothing here decides an expected outcome: refusals are recorded as
+// observations.
 import { readFileSync, writeFileSync } from 'node:fs';
 import { expect, test, vi } from 'vitest';
 

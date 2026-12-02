@@ -17,6 +17,7 @@ import {
   pinnedOracleRoot,
 } from '../parity/lib/oracle-pin.mjs';
 import { compareWithCommitted } from '../parity/lib/fixture-diff.mjs';
+import { ignoredRunnerDirectory } from '../parity/lib/oracle-scratch.mjs';
 import { digest } from '../parity/lib/table-digest.mjs';
 
 const scriptPath = fileURLToPath(import.meta.url);
@@ -91,9 +92,13 @@ for (const [path, expectedHash] of Object.entries(expectedSourceHashes)) {
 const actualistZipPath = join(fixtureDirectory, actualistZipName);
 const hasActualistZip = existsSync(actualistZipPath);
 
-const runnerRelative = 'packages/loot-core/src/server/__actualist_portable_archive_oracle.test.ts';
-const runnerPath = join(checkout, runnerRelative);
-if (existsSync(runnerPath)) throw new Error(`Refusing to overwrite ${runnerRelative}`);
+// The runner and its config live in a git-ignored folder of the loot-core package, so parallel
+// verifies never see them. The config is the package's own with `include` widened to that folder.
+const lootCore = join(checkout, 'packages/loot-core');
+const scratch = ignoredRunnerDirectory(checkout, 'packages/loot-core');
+const runnerRelative = join(scratch.packageRelative, 'portable-archive-oracle.test.ts');
+const runnerPath = join(lootCore, runnerRelative);
+const configPath = join(scratch.directory, 'vitest.config.mts');
 
 const workDirectory = mkdtempSync(join(tmpdir(), 'actualist-portable-archive-run-'));
 const dataDirectory = join(workDirectory, 'data');
@@ -118,9 +123,14 @@ const started = Date.now();
 try {
   writeFileSync(planPath, JSON.stringify({ today: TODAY, budgetName: BUDGET_NAME, steps }));
   writeFileSync(runnerPath, runner);
-  run('node', ['.yarn/releases/yarn-4.17.1.cjs', 'workspace', '@actual-app/core', 'vitest', '--run',
-    runnerRelative.replace('packages/loot-core/', '')],
-  checkout, { ...process.env, ACTUAL_DATA_DIR: dataDirectory, TZ: TIME_ZONE });
+  writeFileSync(configPath, [
+    `import base from ${JSON.stringify(join(lootCore, 'vitest.config.ts'))};`,
+    `export default { ...base, test: { ...base.test, include: [${JSON.stringify(`${scratch.packageRelative}/*.test.ts`)}] } };`,
+    '',
+  ].join('\n'));
+  run('node', ['../../.yarn/releases/yarn-4.17.1.cjs', 'vitest', '--run', '--root', lootCore, '--config', configPath,
+    runnerRelative],
+  lootCore, { ...process.env, ACTUAL_DATA_DIR: dataDirectory, TZ: TIME_ZONE });
   records = JSON.parse(readFileSync(outputPath, 'utf8'));
   actualZip = readFileSync(generatedActualZip);
   // What Actual reads from each ZIP: the imported copy, digested once the budget is closed.
@@ -137,7 +147,7 @@ try {
     actualistRawDigest = digest(raw);
   }
 } finally {
-  rmSync(runnerPath, { force: true });
+  scratch.cleanup();
   rmSync(workDirectory, { force: true, recursive: true });
 }
 assertPinnedOracle(checkout, 'after generating');

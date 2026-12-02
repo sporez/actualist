@@ -1,9 +1,9 @@
 // @ts-strict-ignore
-// Written into the pinned Actual checkout by scripts/transaction-command-parity/generate.mjs
-// and removed after the run. Seeds each matrix graph through upstream's own db
-// functions, calls the real duplicate (transactions-batch-update with `added`, as
-// the desktop client sends it) or transactions-merge handler, then calls
-// upstream's undo once. Nothing here decides an expected outcome: refusals are
+// Written by scripts/transaction-command-parity/generate.mjs into a git-ignored scratch folder of
+// the pinned Actual checkout (scripts/parity/lib/oracle-scratch.mjs) and removed after the run.
+// Seeds each matrix graph through upstream's own db functions, calls the real duplicate
+// (transactions-batch-update with `added`, as the desktop client sends it) or transactions-merge
+// handler, then calls upstream's undo once. Nothing here decides an expected outcome: refusals are
 // recorded as observations.
 import { readFileSync, writeFileSync } from 'node:fs';
 import { expect, test } from 'vitest';

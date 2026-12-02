@@ -7,7 +7,7 @@
   },
   "generator": {
     "command": "ACTUALIST_PARITY_ORACLE_ROOT=<pinned-actual> node scripts/hold-parity/generate.mjs",
-    "sha256": "e61a4488991fb734cc138878049a5f06ddc0b1a340886d1e7a5f5a52cf4c5f3f"
+    "sha256": "a8e9a9f778edc90c6c1ff207e1a22e9e87829b7892b234a4cbb7420779e0cef7"
   },
   "helpers": [
     {

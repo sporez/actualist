@@ -11,7 +11,9 @@ unlock cases: `unlock-split-member`, `unlock-split-parent`,
 `unlock-split-member-unreconciled-parent` and `unlock-simple-row`.
 
 Regenerate against a clean checkout of the pinned Actual tag (with
-`yarn install` done):
+`yarn install` done). Each stage's runner and vitest config sit in a git-ignored folder of
+its package (`scripts/parity/lib/oracle-scratch.mjs`) and are removed afterwards, so
+nothing in the checkout shows in `git status`:
 
 ```sh
 ACTUALIST_PARITY_ORACLE_ROOT=/path/to/actual-oracle node scripts/reconciliation-parity/generate.mjs

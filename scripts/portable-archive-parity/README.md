@@ -10,7 +10,8 @@ the server path (registration, sync, CSV).
   fixture (byte for byte; the ZIP is reproducible because the clock is frozen and Actual's uuid is
   mocked). The Actual sources it depends on are pinned by sha256 in the file.
 - `verify.mjs`: checks the committed fixture against the manifest. Needs no oracle.
-- `oracle-runner.template`: the loot-core vitest test, copied into the oracle and removed afterwards.
+- `oracle-runner.template`: the loot-core vitest test, copied into a git-ignored folder of the oracle's
+  loot-core package (`scripts/parity/lib/oracle-scratch.mjs`) with its vitest config and removed afterwards.
 - `produce-actualist-export.sh`: direction B's producer step (below).
 - Digest: `scripts/parity/lib/table-digest.mjs`, shared with the live-lab harness.
 - Fixture: `ActualistTests/Fixtures/ActualCore26_11_0/PortableArchive/`.
@@ -22,8 +23,8 @@ scripts/portable-archive-parity/produce-actualist-export.sh   # only to refresh 
 ```
 
 The oracle checkout must be at the pinned commit with a clean tree and `yarn install` done. It is
-checked before and after the run and is never written to except for the temporary runner. Synthetic
-data only.
+checked before and after the run and is never written to except for a git-ignored scratch folder under
+`packages/loot-core/test-results/` that holds the temporary runner and config. Synthetic data only.
 
 ## The world
 

@@ -1,9 +1,10 @@
 // @ts-strict-ignore
-// Written into the pinned Actual checkout by scripts/report-parity/generate.mjs and removed after
-// the run. Seeds the synthetic worlds through upstream's own db functions, then calls the same
-// report spreadsheets the desktop client's Reports pages call (net worth, cash flow, spending and
-// calendar) with the client's `send` forwarded to the in-process handlers. Nothing here decides an
-// expected outcome: the spreadsheets' return values are recorded as observations.
+// Written by scripts/report-parity/generate.mjs into a git-ignored scratch folder of the pinned
+// Actual checkout (scripts/parity/lib/oracle-scratch.mjs) and removed after the run. Seeds the
+// synthetic worlds through upstream's own db functions, then calls the same report spreadsheets the
+// desktop client's Reports pages call (net worth, cash flow, spending and calendar) with the
+// client's `send` forwarded to the in-process handlers. Nothing here decides an expected outcome:
+// the spreadsheets' return values are recorded as observations.
 import { readFileSync, writeFileSync } from 'node:fs';
 import * as d from 'date-fns';
 import { enUS } from 'date-fns/locale';
@@ -18,10 +19,10 @@ import * as sheet from '#server/sheet';
 import { setSyncingMode } from '#server/sync';
 import * as monthUtils from '#shared/months';
 
-import { calendarSpreadsheet } from '../../desktop-client/src/components/reports/spreadsheets/calendar-spreadsheet';
-import { cashFlowByDate } from '../../desktop-client/src/components/reports/spreadsheets/cash-flow-spreadsheet';
-import { createSpreadsheet } from '../../desktop-client/src/components/reports/spreadsheets/net-worth-spreadsheet';
-import { createSpendingSpreadsheet } from '../../desktop-client/src/components/reports/spreadsheets/spending-spreadsheet';
+import { calendarSpreadsheet } from '__DESKTOP_CLIENT_SRC__/components/reports/spreadsheets/calendar-spreadsheet';
+import { cashFlowByDate } from '__DESKTOP_CLIENT_SRC__/components/reports/spreadsheets/cash-flow-spreadsheet';
+import { createSpreadsheet } from '__DESKTOP_CLIENT_SRC__/components/reports/spreadsheets/net-worth-spreadsheet';
+import { createSpendingSpreadsheet } from '__DESKTOP_CLIENT_SRC__/components/reports/spreadsheets/spending-spreadsheet';
 
 const plan = JSON.parse(readFileSync(__PLAN_PATH__, 'utf8'));
 const outputPath = __OUTPUT_PATH__;

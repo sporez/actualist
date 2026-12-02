@@ -17,7 +17,8 @@ Replay: `ReportOracleReplayTests` (`ActualistTests/ReportOracleReplay*.swift`).
 ## How the oracle runs
 
 - `generate.mjs` writes `oracle-runner.template` and a vitest config (with `@vitejs/plugin-react`, which
-  `cash-flow-spreadsheet.tsx` needs) into the oracle checkout, runs them, and removes them in `finally`.
+  `cash-flow-spreadsheet.tsx` needs) into a git-ignored folder of the oracle's loot-core package
+  (`scripts/parity/lib/oracle-scratch.mjs`), runs them, and removes them in `finally`.
   It never installs packages and fails before running if any pinned source differs (sha256 of the
   spreadsheets, `makeQuery.ts`, `reports/util.ts`, `spendingAverageRange.ts`, `ReportOptions.ts`,
   `budgetDataQuery.ts`, the aql schema, views, compiler and executor, `months.ts`, the db layer,

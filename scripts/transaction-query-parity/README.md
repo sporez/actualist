@@ -18,11 +18,12 @@ node scripts/transaction-query-parity/verify.mjs
 
 `generate.mjs` checks `ACTUALIST_PARITY_ORACLE_ROOT` against
 `config/parity/oracle-pin.json` before and after the run (`assertPinnedOracle`),
-verifies the SHA-256 of every pinned source below, writes one vitest file into the
-checkout, runs it, and removes it. The oracle checkout must be clean and
-dependency-ready; the run is a few seconds. The pinned Electron filesystem adapter
-needs `ACTUAL_DATA_DIR`, which the generator points at a temporary directory inside
-the checkout and removes. `TZ` is pinned to `UTC`.
+verifies the SHA-256 of every pinned source below, writes one vitest file and its
+config into a git-ignored scratch folder of the loot-core package
+(`scripts/parity/lib/oracle-scratch.mjs`), runs it, and removes it. The oracle checkout
+must be clean and dependency-ready; the run is a few seconds. The pinned Electron
+filesystem adapter needs `ACTUAL_DATA_DIR`, which the generator points at a directory in
+that scratch folder. `TZ` is pinned to `UTC`.
 
 ## Outputs
 

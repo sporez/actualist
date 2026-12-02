@@ -15,8 +15,9 @@ node scripts/budget-goal-status-parity/verify.mjs
 ```
 
 The oracle checkout must be at the pinned commit with a clean tree and `yarn install` done. It is
-checked before and after the run and is written to only by the two temporary runner files, which
-are removed afterwards. Synthetic data only.
+checked before and after the run and is written to only by two git-ignored scratch folders
+under the packages' `test-results/` (`scripts/parity/lib/oracle-scratch.mjs`) that hold the two
+temporary runners and their vitest configs and are removed afterwards. Synthetic data only.
 
 ## Actual's rule
 

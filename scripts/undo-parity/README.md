@@ -11,7 +11,9 @@ Generates the Undo fixture from Actual's own handlers and `undo()` at the pinned
   Payees undo lists partition the Payees fixture. Needs no oracle.
 - `cases.mjs`: the seed world, the 15 case ids with their user input, and the Payees undo lists.
   Pure input, no expectations.
-- `oracle-runner.template`: the vitest test copied into the oracle for one run and removed afterwards.
+- `oracle-runner.template`: the vitest test copied into a git-ignored folder of the oracle's
+  loot-core package for one run (`scripts/parity/lib/oracle-scratch.mjs`), with the package's
+  vitest config widened to it, and removed afterwards.
 - Fixture: `ActualistTests/Fixtures/ActualCore26_11_0/Undo/` (`undo-contract.json`, `undo-manifest.json`).
 
 ```sh
@@ -20,7 +22,10 @@ node scripts/undo-parity/verify.mjs
 ```
 
 The oracle checkout must be at the pinned commit with a clean tree and `yarn install` done. It is
-checked before and after the run and is never written to except for the temporary runner. Synthetic
+checked before and after the run and is never written to except for a git-ignored
+scratch folder under `packages/loot-core/test-results/`
+(`scripts/parity/lib/oracle-scratch.mjs`) that holds the temporary runner, config and data
+directory and is removed in a `finally`. Synthetic
 data only.
 
 ## What a case is

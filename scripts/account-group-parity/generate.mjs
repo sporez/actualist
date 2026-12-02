@@ -17,6 +17,7 @@ import {
   pinnedOracleRoot,
 } from '../parity/lib/oracle-pin.mjs';
 import { compareWithCommitted } from '../parity/lib/fixture-diff.mjs';
+import { ignoredRunnerDirectory } from '../parity/lib/oracle-scratch.mjs';
 import { CASES, TIME_ZONE, TODAY, WORLD } from './cases.mjs';
 
 const scriptPath = fileURLToPath(import.meta.url);
@@ -112,14 +113,19 @@ for (const [path, expectedHash] of Object.entries(expectedSourceHashes)) {
   }
 }
 
-const lootRunnerRelative = 'packages/loot-core/src/server/account-groups/__actualist_account_groups_oracle.test.ts';
-const treeRunnerRelative = 'packages/desktop-client/src/components/sidebar/redesign/__actualist_account_groups_tree_oracle.test.ts';
-const lootRunnerPath = join(checkout, lootRunnerRelative);
-const treeRunnerPath = join(checkout, treeRunnerRelative);
-const temporaryDataDirectory = join(checkout, '.actualist-account-groups-oracle-data');
-for (const [path, relativePath] of [[lootRunnerPath, lootRunnerRelative], [treeRunnerPath, treeRunnerRelative]]) {
-  if (existsSync(path)) throw new Error(`Refusing to overwrite ${relativePath}`);
-}
+// Each run's runner and config live in a git-ignored folder of its package, so parallel verifies
+// never see them. A config is the package's own with `include` widened to that folder.
+const lootCore = join(checkout, 'packages/loot-core');
+const desktopClient = join(checkout, 'packages/desktop-client');
+const lootScratch = ignoredRunnerDirectory(checkout, 'packages/loot-core');
+const treeScratch = ignoredRunnerDirectory(checkout, 'packages/desktop-client');
+const lootRunnerRelative = join(lootScratch.packageRelative, 'account-groups-oracle.test.ts');
+const treeRunnerRelative = join(treeScratch.packageRelative, 'account-groups-tree-oracle.test.ts');
+const lootRunnerPath = join(lootCore, lootRunnerRelative);
+const treeRunnerPath = join(desktopClient, treeRunnerRelative);
+const lootConfigPath = join(lootScratch.directory, 'vitest.config.mts');
+const treeConfigPath = join(treeScratch.directory, 'vitest.config.mts');
+const temporaryDataDirectory = join(lootScratch.directory, 'data');
 
 const workDirectory = mkdtempSync(join(tmpdir(), 'actualist-account-groups-run-'));
 const planPath = join(workDirectory, 'plan.json');
@@ -131,8 +137,9 @@ const fill = (name, replacements) => Object.entries(replacements).reduce(
   readFileSync(join(scriptDirectory, name), 'utf8'),
 );
 const lootRunner = fill('oracle-runner.template', { __PLAN_PATH__: planPath, __OUTPUT_PATH__: outputPath });
-const treeRunner = fill('tree-runner.template', { __INPUT_PATH__: treeInputPath, __OUTPUT_PATH__: treeOutputPath });
-const yarn = ['.yarn/releases/yarn-4.17.1.cjs', 'workspace'];
+const treeRunner = fill('tree-runner.template', { __INPUT_PATH__: treeInputPath, __OUTPUT_PATH__: treeOutputPath })
+  .replace('__SIDEBAR_ACCOUNT_TREE_PATH__', JSON.stringify(join(desktopClient, 'src/components/sidebar/redesign/useSidebarAccountTree')));
+const yarnPath = '../../.yarn/releases/yarn-4.17.1.cjs';
 
 let raw;
 let treeReads;
@@ -142,21 +149,33 @@ try {
   mkdirSync(temporaryDataDirectory, { recursive: true });
   // Run 1, loot-core: the handlers.
   writeFileSync(lootRunnerPath, lootRunner);
-  run('node', [...yarn, '@actual-app/core', 'vitest', '--run', lootRunnerRelative.replace('packages/loot-core/', '')],
-    checkout, { ...process.env, ACTUAL_DATA_DIR: temporaryDataDirectory, TZ: TIME_ZONE });
+  writeFileSync(lootConfigPath, [
+    `import base from ${JSON.stringify(join(lootCore, 'vitest.config.ts'))};`,
+    `export default { ...base, test: { ...base.test, include: [${JSON.stringify(`${lootScratch.packageRelative}/*.test.ts`)}] } };`,
+    '',
+  ].join('\n'));
+  run('node', [yarnPath, 'vitest', '--run', '--root', lootCore, '--config', lootConfigPath, lootRunnerRelative],
+    lootCore, { ...process.env, ACTUAL_DATA_DIR: temporaryDataDirectory, TZ: TIME_ZONE });
   raw = JSON.parse(readFileSync(outputPath, 'utf8'));
 
   // Run 2, desktop-client: the sidebar tree builder over what run 1 read.
   const treeInputs = raw.filter(record => record.treeInput).map(record => ({ id: record.id, ...record.treeInput }));
   writeFileSync(treeInputPath, JSON.stringify(treeInputs));
   writeFileSync(treeRunnerPath, treeRunner);
-  run('node', [...yarn, '@actual-app/web', 'vitest', '--run', treeRunnerRelative.replace('packages/desktop-client/', ''), '--reporter=dot'],
-    checkout, { ...process.env, TZ: TIME_ZONE });
+  writeFileSync(treeConfigPath, [
+    `import base from ${JSON.stringify(join(desktopClient, 'vite.config.mts'))};`,
+    'export default async env => {',
+    '  const config = await base(env);',
+    `  return { ...config, test: { ...config.test, include: [${JSON.stringify(`${treeScratch.packageRelative}/*.test.ts`)}] } };`,
+    '};',
+    '',
+  ].join('\n'));
+  run('node', [yarnPath, 'vitest', '--run', '--root', desktopClient, '--config', treeConfigPath, treeRunnerRelative, '--reporter=dot'],
+    desktopClient, { ...process.env, TZ: TIME_ZONE });
   treeReads = new Map(JSON.parse(readFileSync(treeOutputPath, 'utf8')).map(entry => [entry.id, entry.read]));
 } finally {
-  rmSync(lootRunnerPath, { force: true });
-  rmSync(treeRunnerPath, { force: true });
-  rmSync(temporaryDataDirectory, { force: true, recursive: true });
+  lootScratch.cleanup();
+  treeScratch.cleanup();
   rmSync(workDirectory, { force: true, recursive: true });
 }
 assertPinnedOracle(checkout, 'after generating');

@@ -7,7 +7,7 @@
   },
   "generator": {
     "command": "ACTUALIST_PARITY_ORACLE_ROOT=<pinned-actual> node scripts/money-input-parity/generate.mjs",
-    "sha256": "73e4c2c00745947eae51ec1b2f975270bfc31d97908dd18b7a9b5f7022333b32"
+    "sha256": "361b8ab77433077bf1446ec720603edef23adca4d04538b397b1cd7e2634bc36"
   },
   "helpers": [
     {

@@ -6,7 +6,9 @@ family and rule outputs produced by running Actual's pinned split code. The
 hashes, the fixture hashes, and the case count.
 
 Regenerate against a clean checkout of the pinned Actual tag (with
-`yarn install` done):
+`yarn install` done). The temporary runner and its vitest config sit in a git-ignored
+folder of the loot-core package (`scripts/parity/lib/oracle-scratch.mjs`) and are removed
+afterwards:
 
 ```sh
 ACTUALIST_PARITY_ORACLE_ROOT=/path/to/actual-oracle node scripts/split-parity/generate.mjs

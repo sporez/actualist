@@ -7,7 +7,7 @@
   },
   "generator": {
     "command": "ACTUALIST_PARITY_ORACLE_ROOT=<pinned-actual> node scripts/budget-month-parity/generate.mjs",
-    "sha256": "e32a7201186bd425a93d04cf994183ef96f4806f87b680d3f978ea56d9d194df"
+    "sha256": "d1a02a38098f349f91ef747b01fa7d1293e3611a9f9d386e5a3e48a764bc6860"
   },
   "helpers": [
     {
@@ -16,7 +16,7 @@
     },
     {
       "path": "scripts/budget-month-parity/oracle-runner.template",
-      "sha256": "03c86753fc72fa9afd3b2516623e5d6d50a626d46a1f19860c11633e9c73d717"
+      "sha256": "b43bac2517c2bb97c90f6baaa13ea62c385dc151cc4b7568d1366c8a79f9f4e9"
     },
     {
       "path": "scripts/parity/lib/oracle-pin.mjs",

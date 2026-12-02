@@ -10,8 +10,9 @@ This directory holds only the generator side; the Swift replay is separate.
 - `verify.mjs`: checks the committed fixture against the manifest and the plan.
   Needs no oracle.
 - `cases.mjs`: the plan (named and seeded cases). Pure data, no expectations.
-- `oracle-runner.template`: the vitest test copied into the oracle for one run
-  and removed afterwards.
+- `oracle-runner.template`: the vitest test copied into a git-ignored folder of the oracle's
+  loot-core package for one run (`scripts/parity/lib/oracle-scratch.mjs`), with the package's
+  vitest config widened to it, and removed afterwards.
 - Fixture: `ActualistTests/Fixtures/ActualCore26_11_0/Rules/`
   (`rules-contract.json`, `rules-manifest.json`).
 
@@ -21,8 +22,10 @@ node scripts/rule-parity/verify.mjs
 ```
 
 The oracle checkout must be at the pinned commit with a clean tree and
-`yarn install` done. It is checked before and after the run and is never
-written to except for the temporary runner, which is removed in a `finally`.
+`yarn install` done. It is checked before and after the run and is never written to except for a git-ignored
+scratch folder under `packages/loot-core/test-results/`
+(`scripts/parity/lib/oracle-scratch.mjs`) that holds the temporary runner, config and data
+directory and is removed in a `finally`.
 Generation takes about 6 seconds.
 
 ## What a case is

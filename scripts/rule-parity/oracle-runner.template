@@ -1,8 +1,8 @@
 // @ts-strict-ignore
-// Written into the pinned Actual checkout by scripts/rule-parity/generate.mjs and
-// removed after the run. Each case builds a synthetic budget through upstream's
-// own db and schedule functions, loads the rules the way budget load does, and
-// records what runRules returns for each input transaction.
+// Written by scripts/rule-parity/generate.mjs into a git-ignored scratch folder of the pinned Actual
+// checkout (scripts/parity/lib/oracle-scratch.mjs) and removed after the run. Each case builds a
+// synthetic budget through upstream's own db and schedule functions, loads the rules the way budget
+// load does, and records what runRules returns for each input transaction.
 import { readFileSync, writeFileSync } from 'node:fs';
 import { expect, test, vi } from 'vitest';
 

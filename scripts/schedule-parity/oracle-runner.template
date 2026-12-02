@@ -1,8 +1,8 @@
 // @ts-strict-ignore
-// Written into the pinned Actual checkout by scripts/schedule-parity/generate.mjs
-// and removed after the run. Pure cases call Actual's schedule functions directly;
-// stateful cases run Actual's schedule handlers on an in-memory budget; conversion
-// cases run the web app's createSingleTimeScheduleFromTransaction on one.
+// Written by scripts/schedule-parity/generate.mjs into a git-ignored scratch folder of the pinned
+// Actual checkout (scripts/parity/lib/oracle-scratch.mjs) and removed after the run. Pure cases call
+// Actual's schedule functions directly; stateful cases run Actual's schedule handlers on an
+// in-memory budget; conversion cases run the web app's createSingleTimeScheduleFromTransaction on one.
 import { readFileSync, writeFileSync } from 'node:fs';
 import { expect, test, vi } from 'vitest';
 
@@ -426,7 +426,7 @@ async function conversionRecord(planCase) {
     let error = null;
     try {
       const { createSingleTimeScheduleFromTransaction } = await import(
-        '../../../../desktop-client/src/util/schedule-actions'
+        __SCHEDULE_ACTIONS_PATH__
       );
       returned = await createSingleTimeScheduleFromTransaction(input);
     } catch (caught) {

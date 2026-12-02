@@ -7,7 +7,7 @@
   },
   "generator": {
     "command": "ACTUALIST_PARITY_ORACLE_ROOT=<pinned-actual> node scripts/reconciliation-parity/generate.mjs",
-    "sha256": "0fcf563e650eb883fefa359615387c7ad1a8bc6e3e2f2e64ae5ad32d968d1449"
+    "sha256": "fe7905aaa050cfc53cb960b2a0e3eaa1a7b9eee8a3d79eba5445a115322ecf8c"
   },
   "helpers": [
     {

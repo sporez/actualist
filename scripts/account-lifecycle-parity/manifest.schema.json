@@ -57,21 +57,21 @@
         "workingDirectory": { "const": "<pinned-oracle-root>" },
         "argv": {
           "type": "array",
-          "minItems": 10,
-          "maxItems": 10,
+          "minItems": 12,
+          "maxItems": 12,
           "prefixItems": [
             { "const": "node" },
             { "const": ".yarn/releases/yarn-4.17.1.cjs" },
             { "const": "workspace" },
             { "const": "@actual-app/core" },
-            { "const": "run" },
-            { "const": "test:node" },
-            { "const": "src/server/accounts/account-lifecycle-parity.test.ts" },
+            { "const": "vitest" },
+            { "const": "--run" },
+            { "const": "--config" },
+            { "const": "<oracle-scratch>/vitest.config.mts" },
+            { "const": "<oracle-scratch>/account-lifecycle-parity.test.ts" },
             { "const": "--bail=1" },
             { "const": "--reporter=json" },
-            {
-              "const": "--outputFile=<pinned-oracle-root>/.actualist-account-lifecycle-vitest-<invocation-id>.json"
-            }
+            { "const": "--outputFile=<run-output>/vitest-report.json" }
           ],
           "items": false
         },
@@ -81,7 +81,7 @@
           "required": ["ACTUALIST_ACCOUNT_LIFECYCLE_ORACLE_OUTPUT", "TZ"],
           "properties": {
             "ACTUALIST_ACCOUNT_LIFECYCLE_ORACLE_OUTPUT": {
-              "const": "<pinned-oracle-root>/.actualist-account-lifecycle-oracle.json"
+              "const": "<run-output>/oracle.json"
             },
             "TZ": { "const": "UTC" }
           }

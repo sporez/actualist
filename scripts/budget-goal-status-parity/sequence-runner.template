@@ -1,9 +1,9 @@
 // @ts-strict-ignore
-// Written into the pinned Actual checkout by scripts/budget-goal-status-parity/generate.mjs and
-// removed after the run. For each sequence case it seeds a synthetic budget through upstream's own
-// db functions, stores the case's editor templates, then sends each step to the real loot-core
-// handler the budget screen uses and records the cells a budget row shows. Nothing here decides an
-// expected outcome.
+// Written by scripts/budget-goal-status-parity/generate.mjs into a git-ignored scratch folder of the
+// pinned Actual checkout (scripts/parity/lib/oracle-scratch.mjs) and removed after the run. For each
+// sequence case it seeds a synthetic budget through upstream's own db functions, stores the case's
+// editor templates, then sends each step to the real loot-core handler the budget screen uses and
+// records the cells a budget row shows. Nothing here decides an expected outcome.
 import { readFileSync, writeFileSync } from 'node:fs';
 import { expect, test, vi } from 'vitest';
 

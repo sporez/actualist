@@ -1,14 +1,15 @@
 // @ts-strict-ignore
-// Written into the pinned Actual checkout by scripts/account-group-parity/generate.mjs and
-// removed after the run. Feeds the accounts and groups the loot-core run read through
-// 'accounts-get' and 'account-groups-get' to the desktop client's own selectors
-// (accountQueries.listOnBudget/listOffBudget/listClosed) and to buildAccountSide, the pure
-// tree builder behind useSidebarAccountTree. Nothing here decides an expected value.
+// Written by scripts/account-group-parity/generate.mjs into a git-ignored scratch folder of the
+// pinned Actual checkout (scripts/parity/lib/oracle-scratch.mjs) and removed after the run. Feeds
+// the accounts and groups the loot-core run read through 'accounts-get' and 'account-groups-get' to
+// the desktop client's own selectors (accountQueries.listOnBudget/listOffBudget/listClosed) and to
+// buildAccountSide, the pure tree builder behind useSidebarAccountTree. Nothing here decides an
+// expected value.
 import { readFileSync, writeFileSync } from 'node:fs';
 import { expect, test } from 'vitest';
 
 import { accountQueries } from '#accounts';
-import { buildAccountSide } from './useSidebarAccountTree';
+import { buildAccountSide } from __SIDEBAR_ACCOUNT_TREE_PATH__;
 
 const input = JSON.parse(readFileSync(__INPUT_PATH__, 'utf8'));
 const outputPath = __OUTPUT_PATH__;

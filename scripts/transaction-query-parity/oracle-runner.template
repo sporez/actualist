@@ -1,8 +1,8 @@
 // @ts-strict-ignore
-// Written into the pinned Actual checkout by scripts/transaction-query-parity/generate.mjs
-// and removed after the run. Each case seeds a synthetic budget from the plan's
-// world, then runs Actual's own filter handlers, condition compiler and
-// transaction query executor over it.
+// Written by scripts/transaction-query-parity/generate.mjs into a git-ignored scratch folder of the
+// pinned Actual checkout (scripts/parity/lib/oracle-scratch.mjs) and removed after the run. Each
+// case seeds a synthetic budget from the plan's world, then runs Actual's own filter handlers,
+// condition compiler and transaction query executor over it.
 import { readFileSync, writeFileSync } from 'node:fs';
 import { expect, test, vi } from 'vitest';
 

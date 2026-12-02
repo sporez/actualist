@@ -7,11 +7,11 @@
   },
   "generator": {
     "command": "ACTUALIST_PARITY_ORACLE_ROOT=<pinned-actual> node scripts/template-apply-parity/generate.mjs",
-    "sha256": "47e9c9dce72e2de0660c388c82b8ab268904dd83e5be22c3deb657511868989b"
+    "sha256": "164b85036e11d65635c0aa48b9eb73a51f93d40259db8cab46ef2275ffe02122"
   },
   "harness": {
     "path": "scripts/template-apply-parity/harness/template-apply-parity.test.ts",
-    "sha256": "647c36b46f8d9216544bc3eabf34b65b2855829ada6acfa43322682d7d7b785e"
+    "sha256": "43e8ea9429f0d3831d2a758a05d2040701db964046ce8bc8e9116483cc634151"
   },
   "helpers": [
     {

@@ -28,6 +28,7 @@ import {
   pinnedFixtureDirectory,
   pinnedOracleRoot,
 } from '../parity/lib/oracle-pin.mjs';
+import { ignoredRunnerDirectory } from '../parity/lib/oracle-scratch.mjs';
 
 const EXPECTED_TAG = oraclePin.tag;
 const EXPECTED_VERSION = oraclePin.packageVersion;
@@ -118,20 +119,18 @@ const expectedCaseIDs = [
   'schedule-close-reopen-eligibility',
 ];
 
-const overlayRoot = join(
-  checkout,
-  'packages/loot-core/src/server/accounts',
-);
-const rawOutput = join(checkout, '.actualist-account-lifecycle-oracle.json');
-const vitestOutputName = `.actualist-account-lifecycle-vitest-${invocationID}.json`;
-const vitestOutput = join(
-  checkout,
-  vitestOutputName,
-);
-const ownershipRecord = join(
-  checkout,
-  '.actualist-account-lifecycle-process.json',
-);
+// The harness and its vitest config live in a git-ignored folder of the loot-core package, so
+// parallel verifies never see them (scripts/parity/lib/oracle-scratch.mjs). The config is the
+// package's own with `include` widened to that folder. Everything the run produces goes to a
+// temporary directory outside the checkout, which is kept when the owned process group may remain.
+const lootCore = join(checkout, 'packages/loot-core');
+const scratch = ignoredRunnerDirectory(checkout, 'packages/loot-core');
+const overlayRoot = scratch.directory;
+const configPath = join(overlayRoot, 'vitest.config.mts');
+const runDirectory = mkdtempSync(join(tmpdir(), 'account-lifecycle-run-'));
+const rawOutput = join(runDirectory, 'oracle.json');
+const vitestOutput = join(runDirectory, 'vitest-report.json');
+const ownershipRecord = join(runDirectory, 'process.json');
 const stagingOutput = `${outputRoot}.staging-${process.pid}`;
 // Oracle cases Actualist does not replay. Each reason is a product fact, not a divergence.
 const oracleOnly = [
@@ -498,7 +497,7 @@ function copyEvidenceFile(source, name) {
   };
 }
 
-function preserveRunEvidence({ capture, error, didValidate, testArgv }) {
+function preserveRunEvidence({ capture, error, didValidate }) {
   mkdirSync(dirname(evidenceRoot), { recursive: true });
   mkdirSync(evidenceStaging, { recursive: false });
 
@@ -537,15 +536,10 @@ function preserveRunEvidence({ capture, error, didValidate, testArgv }) {
       workingDirectory: '<pinned-oracle-root>',
       argv: [
         'node',
-        ...testArgv.map(value =>
-          value === `--outputFile=${vitestOutput}`
-            ? '--outputFile=<pinned-oracle-root>/.actualist-account-lifecycle-vitest-<invocation-id>.json'
-            : value,
-        ),
+        ...recordedTestArgv,
       ],
       environment: {
-        ACTUALIST_ACCOUNT_LIFECYCLE_ORACLE_OUTPUT:
-          '<pinned-oracle-root>/.actualist-account-lifecycle-oracle.json',
+        ACTUALIST_ACCOUNT_LIFECYCLE_ORACLE_OUTPUT: '<run-output>/oracle.json',
         TZ: 'UTC',
       },
       executionCeilingMilliseconds: ORACLE_TIMEOUT_MILLISECONDS,
@@ -967,16 +961,35 @@ const dependencyProvenance = {
   },
 };
 
+// vitest runs from the loot-core package (`workspace` sets its working directory) with the config
+// above. The manifest records the scratch folder as <oracle-scratch> and the run directory as
+// <run-output>, because both names are random.
+const harnessTestRelative = join(scratch.packageRelative, 'account-lifecycle-parity.test.ts');
 const testArgv = [
   '.yarn/releases/yarn-4.17.1.cjs',
   'workspace',
   '@actual-app/core',
-  'run',
-  'test:node',
-  'src/server/accounts/account-lifecycle-parity.test.ts',
+  'vitest',
+  '--run',
+  '--config',
+  configPath,
+  harnessTestRelative,
   '--bail=1',
   '--reporter=json',
   `--outputFile=${vitestOutput}`,
+];
+const recordedTestArgv = [
+  '.yarn/releases/yarn-4.17.1.cjs',
+  'workspace',
+  '@actual-app/core',
+  'vitest',
+  '--run',
+  '--config',
+  '<oracle-scratch>/vitest.config.mts',
+  '<oracle-scratch>/account-lifecycle-parity.test.ts',
+  '--bail=1',
+  '--reporter=json',
+  '--outputFile=<run-output>/vitest-report.json',
 ];
 
 const executionCapture = { timedOut: false };
@@ -990,6 +1003,14 @@ try {
       errorOnExist: true,
     });
   }
+  writeFileSync(
+    configPath,
+    [
+      `import base from ${JSON.stringify(join(lootCore, 'vitest.config.ts'))};`,
+      `export default { ...base, test: { ...base.test, include: [${JSON.stringify(`${scratch.packageRelative}/*.test.ts`)}] } };`,
+      '',
+    ].join('\n'),
+  );
 
   await runOracle('node', testArgv, {
     capture: executionCapture,
@@ -1027,15 +1048,10 @@ try {
       workingDirectory: '<pinned-oracle-root>',
       argv: [
         'node',
-        ...testArgv.map(value =>
-          value === `--outputFile=${vitestOutput}`
-            ? '--outputFile=<pinned-oracle-root>/.actualist-account-lifecycle-vitest-<invocation-id>.json'
-            : value,
-        ),
+        ...recordedTestArgv,
       ],
       environment: {
-        ACTUALIST_ACCOUNT_LIFECYCLE_ORACLE_OUTPUT:
-          '<pinned-oracle-root>/.actualist-account-lifecycle-oracle.json',
+        ACTUALIST_ACCOUNT_LIFECYCLE_ORACLE_OUTPUT: '<run-output>/oracle.json',
         TZ: 'UTC',
       },
       executionCeilingMilliseconds: ORACLE_TIMEOUT_MILLISECONDS,
@@ -1089,7 +1105,6 @@ try {
     capture: executionCapture,
     error: runError,
     didValidate,
-    testArgv,
   });
   evidenceArchived = true;
 } catch (error) {
@@ -1150,22 +1165,15 @@ if (
   console.error(
     [
       'Oracle temporary files were retained because safe evidence cleanup could not be established:',
-      ...harnessFiles.map(file => `  ${join(overlayRoot, file)}`),
-      `  ${rawOutput}`,
-      `  ${vitestOutput}`,
-      `  ${ownershipRecord}`,
+      `  ${runDirectory}`,
       `  ${stagingOutput}`,
       `  ${evidenceStaging}`,
     ].join('\n'),
   );
 } else {
   try {
-    for (const file of harnessFiles) {
-      rmSync(join(overlayRoot, file), { force: true });
-    }
-    rmSync(rawOutput, { force: true });
-    rmSync(vitestOutput, { force: true });
-    rmSync(ownershipRecord, { force: true });
+    scratch.cleanup();
+    rmSync(runDirectory, { recursive: true, force: true });
     rmSync(stagingOutput, { recursive: true, force: true });
     assertPinnedOracle(checkout, 'after generating');
     cleanupStatus = 'completed';

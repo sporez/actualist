@@ -15,6 +15,7 @@ import {
   pinnedOracleRoot,
 } from '../parity/lib/oracle-pin.mjs';
 import { compareWithCommitted } from '../parity/lib/fixture-diff.mjs';
+import { ignoredRunnerDirectory } from '../parity/lib/oracle-scratch.mjs';
 
 const SCHEMA_VERSION = 1;
 const sourceFiles = [
@@ -98,25 +99,32 @@ if (!existsSync(yarnPath)) {
 // Stage 1 (loot-core): run Actual's real rules engine on the adjustment that
 // the rules-run call receives, with a rule that clears its notes, and run the
 // unlock call sequence on real rows (the four unlock-* cases).
-const coreRunnerRelative = 'packages/loot-core/src/server/transactions/__actualist_reconciliation_rules.test.ts';
-const coreRunnerPath = join(oracleRoot, coreRunnerRelative);
-const coreOutputPath = join(oracleRoot, '.actualist-reconciliation-rules.json');
-if (existsSync(coreRunnerPath)) throw new Error(`Refusing to overwrite ${coreRunnerRelative}`);
+// Each stage's runner and config live in a git-ignored folder of its package, so parallel verifies
+// never see them. The config is the package's own with `include` widened to that folder. The
+// runners' output goes to a temporary directory outside the checkout.
+const workDirectory = mkdtempSync(join(tmpdir(), 'actualist-reconciliation-run-'));
+process.once('exit', () => rmSync(workDirectory, { force: true, recursive: true }));
+const lootCore = join(oracleRoot, 'packages/loot-core');
+const coreScratch = ignoredRunnerDirectory(oracleRoot, 'packages/loot-core');
+const coreRunnerRelative = join(coreScratch.packageRelative, 'reconciliation-rules.test.ts');
+const coreRunnerPath = join(lootCore, coreRunnerRelative);
+const coreConfigPath = join(coreScratch.directory, 'vitest.config.mts');
+const coreOutputPath = join(workDirectory, 'rules.json');
 
 const coreRunner = String.raw`import { writeFileSync } from 'node:fs';
 import { afterAll, beforeEach, expect, test } from 'vitest';
 
-import { currentDay } from '../../shared/months';
-import { q } from '../../shared/query';
+import { currentDay } from '#shared/months';
+import { q } from '#shared/query';
 import {
   realizeTempTransactions,
   ungroupTransactions,
   updateTransaction,
-} from '../../shared/transactions';
-import * as db from '../db';
-import { handlers } from '../main';
-import { runHandler } from '../mutators';
-import { insertRule, loadRules, resetState, runRules } from './transaction-rules';
+} from '#shared/transactions';
+import * as db from '#server/db';
+import { handlers } from '#server/main';
+import { runHandler } from '#server/mutators';
+import { insertRule, loadRules, resetState, runRules } from '#server/transactions/transaction-rules';
 
 const output: Record<string, unknown> = {};
 afterAll(() => {
@@ -255,24 +263,28 @@ let coreRules;
 let coreUnlock;
 try {
   writeFileSync(coreRunnerPath, coreRunner);
-  rmSync(coreOutputPath, { force: true });
+  writeFileSync(coreConfigPath, [
+    `import base from ${JSON.stringify(join(lootCore, 'vitest.config.ts'))};`,
+    `export default { ...base, test: { ...base.test, include: [${JSON.stringify(`${coreScratch.packageRelative}/*.test.ts`)}] } };`,
+    '',
+  ].join('\n'));
   run(process.execPath, [
-    yarnPath, 'workspace', '@actual-app/core', 'vitest', '--run',
-    'src/server/transactions/__actualist_reconciliation_rules.test.ts', '--reporter=dot',
-  ], { env: { ...process.env, ACTUALIST_RECONCILIATION_RULES_OUTPUT: coreOutputPath }, stdio: 'pipe' });
+    yarnPath, 'vitest', '--run', '--root', lootCore, '--config', coreConfigPath, coreRunnerRelative, '--reporter=dot',
+  ], { cwd: lootCore, env: { ...process.env, ACTUALIST_RECONCILIATION_RULES_OUTPUT: coreOutputPath }, stdio: 'pipe' });
   ({ unlock: coreUnlock, ...coreRules } = JSON.parse(readFileSync(coreOutputPath, 'utf8')));
 } finally {
-  rmSync(coreRunnerPath, { force: true });
-  rmSync(coreOutputPath, { force: true });
+  coreScratch.cleanup();
 }
 
 // Stage 2 (desktop-client): drive the reconciliation flows with scripted AQL
 // and rules-run results. The D3 rules-run must receive the adjustment the core
 // stage ran, or the test fails.
-const runnerRelative = 'packages/desktop-client/src/accounts/__actualist_reconciliation_oracle.test.ts';
-const runnerPath = join(oracleRoot, runnerRelative);
-const temporaryOutput = join(oracleRoot, '.actualist-reconciliation-oracle.json');
-if (existsSync(runnerPath)) throw new Error(`Refusing to overwrite ${runnerRelative}`);
+const desktopClient = join(oracleRoot, 'packages/desktop-client');
+const scratch = ignoredRunnerDirectory(oracleRoot, 'packages/desktop-client');
+const runnerRelative = join(scratch.packageRelative, 'reconciliation-oracle.test.ts');
+const runnerPath = join(desktopClient, runnerRelative);
+const configPath = join(scratch.directory, 'vitest.config.mts');
+const temporaryOutput = join(workDirectory, 'output.json');
 
 const runner = String.raw`import { writeFileSync } from 'node:fs';
 import { afterAll, beforeEach, expect, test, vi } from 'vitest';
@@ -288,7 +300,7 @@ import {
   getClearedBalance,
   lockTransactions,
   unlockTransaction,
-} from './reconciliation';
+} from '#accounts/reconciliation';
 
 const coreRules = ${JSON.stringify(coreRules)};
 const copy = (value: unknown): any => JSON.parse(JSON.stringify(value));
@@ -533,14 +545,21 @@ afterAll(() => {
 let generated;
 try {
   writeFileSync(runnerPath, runner);
+  writeFileSync(configPath, [
+    `import base from ${JSON.stringify(join(desktopClient, 'vite.config.mts'))};`,
+    'export default async env => {',
+    '  const config = await base(env);',
+    `  return { ...config, test: { ...config.test, include: [${JSON.stringify(`${scratch.packageRelative}/*.test.ts`)}] } };`,
+    '};',
+    '',
+  ].join('\n'));
   run(process.execPath, [
-    yarnPath, 'workspace', '@actual-app/web', 'vitest', '--run',
-    runnerRelative.replace('packages/desktop-client/', ''), '--reporter=dot',
-  ]);
+    yarnPath, 'vitest', '--run', '--root', desktopClient, '--config', configPath, runnerRelative, '--reporter=dot',
+  ], { cwd: desktopClient });
   generated = JSON.parse(readFileSync(temporaryOutput, 'utf8'));
 } finally {
-  rmSync(runnerPath, { force: true });
-  rmSync(temporaryOutput, { force: true });
+  scratch.cleanup();
+  rmSync(workDirectory, { force: true, recursive: true });
 }
 assertPinnedOracle(oracleRoot, 'after generating');
 

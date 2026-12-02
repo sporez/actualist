@@ -12,8 +12,8 @@ server really sends rather than against a hand-written response.
   more transaction pages, an HTTP error, a non-JSON body, or a timeout),
   shaped per Enable Banking's public API. Pure data with synthetic values;
   nothing in it is an expected value.
-- `oracle-runner.template`: the vitest test copied into the oracle's
-  `packages/sync-server/src/app-enablebanking/tests/` for one run and removed
+- `oracle-runner.template`: the vitest test copied into a git-ignored folder of the oracle's
+  `packages/sync-server/` package (`scripts/parity/lib/oracle-scratch.mjs`) for one run and removed
   afterwards.
 - `shape.mjs`: file names, the pinned source hashes, and the author's
   structural expectations (a download envelope, an error envelope, Express's
@@ -33,7 +33,8 @@ node scripts/enablebanking-server-parity/verify.mjs
 
 The oracle checkout must be at the pinned commit with a clean tree and
 `yarn install` done. It is checked before and after the run and is never
-written to except for the temporary runner, which is removed in a `finally`.
+written to except for a git-ignored scratch folder under `packages/sync-server/test-results/`
+(`scripts/parity/lib/oracle-scratch.mjs`) that holds the temporary runner and is removed in a `finally`.
 The run uses its own vitest config without upstream's global setup, which
 migrates an account database these routes never open.
 

@@ -1,10 +1,11 @@
 // @ts-strict-ignore
-// Written into the pinned Actual checkout by scripts/budget-goal-status-parity/generate.mjs and
-// removed after the run. Renders Actual's own BalanceWithCarryover, the balance cell every budget
-// screen uses, with the sheet values of one case, the bindings mobile/budget/BalanceCell.tsx picks
-// for the budget type, and the case's feature flag and number format. makeBalanceAmountStyle is
-// wrapped only to record what BalanceWithCarryover passed it and the theme color it returned; the
-// original function decides. The upstream EnvelopeBalanceMenuModal test renders the same way.
+// Written by scripts/budget-goal-status-parity/generate.mjs into a git-ignored scratch folder of the
+// pinned Actual checkout (scripts/parity/lib/oracle-scratch.mjs) and removed after the run. Renders
+// Actual's own BalanceWithCarryover, the balance cell every budget screen uses, with the sheet
+// values of one case, the bindings mobile/budget/BalanceCell.tsx picks for the budget type, and the
+// case's feature flag and number format. makeBalanceAmountStyle is wrapped only to record what
+// BalanceWithCarryover passed it and the theme color it returned; the original function decides. The
+// upstream EnvelopeBalanceMenuModal test renders the same way.
 import { readFileSync, writeFileSync } from 'node:fs';
 
 import { theme } from '@actual-app/components/theme';

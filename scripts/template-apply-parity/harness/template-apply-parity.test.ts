@@ -1,5 +1,6 @@
 // @ts-strict-ignore
-// Copied into the pinned Actual checkout for one generator run and removed afterwards.
+// Copied into a git-ignored scratch folder of the pinned Actual checkout (scripts/parity/lib/oracle-scratch.mjs)
+// for one generator run and removed afterwards.
 // The generator writes the case specs to ACTUALIST_TEMPLATE_APPLY_SPEC and reads
 // the recorded results from ACTUALIST_TEMPLATE_APPLY_OUTPUT.
 import { readFileSync, writeFileSync } from 'node:fs';

@@ -18,15 +18,17 @@
       ".yarn/releases/yarn-4.17.1.cjs",
       "workspace",
       "@actual-app/core",
-      "run",
-      "test:node",
-      "src/server/accounts/account-lifecycle-parity.test.ts",
+      "vitest",
+      "--run",
+      "--config",
+      "<oracle-scratch>/vitest.config.mts",
+      "<oracle-scratch>/account-lifecycle-parity.test.ts",
       "--bail=1",
       "--reporter=json",
-      "--outputFile=<pinned-oracle-root>/.actualist-account-lifecycle-vitest-<invocation-id>.json"
+      "--outputFile=<run-output>/vitest-report.json"
     ],
     "environment": {
-      "ACTUALIST_ACCOUNT_LIFECYCLE_ORACLE_OUTPUT": "<pinned-oracle-root>/.actualist-account-lifecycle-oracle.json",
+      "ACTUALIST_ACCOUNT_LIFECYCLE_ORACLE_OUTPUT": "<run-output>/oracle.json",
       "TZ": "UTC"
     },
     "executionCeilingMilliseconds": 180000,
@@ -35,14 +37,14 @@
   },
   "generator": {
     "path": "scripts/account-lifecycle-parity/generate.mjs",
-    "sha256": "0b836552e565ae670f7b540bdb7cbf5e142c628d47db8aa49f80611a8612abbf",
+    "sha256": "4697d8aa738d79b84cf9913b66d5eaea47c430b6e68b36a654b77f0cdb2e0470",
     "manifestSchemaPath": "scripts/account-lifecycle-parity/manifest.schema.json",
-    "manifestSchemaSha256": "999b77ab5d05cdf7f04041e2cff8ecce7ce9f144fe7b4f4b26a748a2f384d7d2"
+    "manifestSchemaSha256": "bfea57b8d2b2594a0a117c419501d29fa9b1b084b05efc28e06b10a14ddd7010"
   },
   "harnessFiles": [
     {
       "path": "scripts/account-lifecycle-parity/harness/account-lifecycle-parity.test.ts",
-      "sha256": "0de426a507cd01a020a44d5d806177fe16edc95d5aa0488ad9f8c09dab0a61ee"
+      "sha256": "65089f3dbf6af5c64ca2d932ecb382cb24740316a80126f1c84a82a5b032c0cf"
     },
     {
       "path": "scripts/account-lifecycle-parity/harness/account-lifecycle-parity-support.ts",

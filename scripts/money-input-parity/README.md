@@ -24,9 +24,10 @@ both currency scales Actual has (2 decimals, and 0 for JPY). Actual has no
 `unsafe` (a number Actual would later refuse to display, with its text) or
 `threw`. The manifest lists every case where Actual throws.
 
-The generator writes a temporary test file inside the oracle checkout and
-removes it afterwards, like the other harnesses. Run it against a scratch copy
-of the pinned tag, not against a checkout you need to keep clean.
+The generator writes a temporary test file and a vitest config into a git-ignored
+folder of the desktop-client package (`scripts/parity/lib/oracle-scratch.mjs`) and
+removes them afterwards, like the other harnesses. Its output goes to a temporary
+directory outside the checkout.
 
 ```sh
 ACTUALIST_PARITY_ORACLE_ROOT=<pinned-actual> node scripts/money-input-parity/generate.mjs

@@ -24,7 +24,8 @@ node scripts/schedule-parity/verify.mjs
 
 The generator refuses unless the oracle HEAD is the pinned commit with a clean
 tree, and checks again afterwards (`scripts/parity/lib/oracle-pin.mjs`). It
-writes a vitest file into the checkout, runs it with `TZ=America/New_York`, and
+writes a vitest file into a git-ignored scratch folder of the loot-core package
+(`scripts/parity/lib/oracle-scratch.mjs`), runs it with `TZ=America/New_York`, and
 removes it. A full run takes about 4 seconds.
 
 ## Fixed inputs

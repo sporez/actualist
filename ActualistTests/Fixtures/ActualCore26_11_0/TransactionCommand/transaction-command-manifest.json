@@ -7,7 +7,7 @@
   },
   "generator": {
     "command": "ACTUALIST_PARITY_ORACLE_ROOT=<pinned-actual> node scripts/transaction-command-parity/generate.mjs",
-    "sha256": "8f340b9d74e7797c53d5e937192d9525959657f2fe187b0d5982010c7957cf06"
+    "sha256": "5b92033a0827b8cd7697ff9f9728d1384c9755f817c28c7d6118d7b5e1997217"
   },
   "helpers": [
     {
@@ -16,7 +16,7 @@
     },
     {
       "path": "scripts/transaction-command-parity/oracle-runner.template",
-      "sha256": "7b15f6f211779e385cf1c9b6a1b246b52f1c36b43bdd7c45352f4520ccbfe2af"
+      "sha256": "4226a52f25a0843915baf1ace685f58925100ae9c84c6c9d5e69f4b2d09c5693"
     },
     {
       "path": "scripts/parity/lib/oracle-pin.mjs",

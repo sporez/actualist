@@ -1,9 +1,9 @@
 // @ts-strict-ignore
-// Written into the pinned Actual checkout by scripts/account-group-parity/generate.mjs and
-// removed after the run. Seeds the synthetic world through upstream's own db functions, then
-// for each case sends what Actual's UI sends to the real loot-core handlers and records the
-// CRDT messages, the resulting rows and one real undo. Nothing here decides an expected
-// outcome: refusals are recorded as observations.
+// Written by scripts/account-group-parity/generate.mjs into a git-ignored scratch folder of the
+// pinned Actual checkout (scripts/parity/lib/oracle-scratch.mjs) and removed after the run. Seeds
+// the synthetic world through upstream's own db functions, then for each case sends what Actual's UI
+// sends to the real loot-core handlers and records the CRDT messages, the resulting rows and one
+// real undo. Nothing here decides an expected outcome: refusals are recorded as observations.
 import { readFileSync, writeFileSync } from 'node:fs';
 import { expect, test, vi } from 'vitest';
 

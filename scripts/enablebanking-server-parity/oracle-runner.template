@@ -1,13 +1,11 @@
 // @ts-strict-ignore
-// Written into the pinned Actual checkout by
-// scripts/enablebanking-server-parity/generate.mjs and removed after the run.
-// Each scenario posts the request a client sends to Actual's own Enable Banking
-// routes (app-enablebanking.ts) and records the HTTP response the server
-// writes. Only the edges are replaced: the provider's HTTP API (undici fetch
-// answers with the scenario's raw Enable Banking payloads), the stored
-// credentials, JWT signing and the session middleware. Normalization,
-// pagination, balance selection, the importable-row filter and the error
-// mapping all run as shipped.
+// Written by scripts/enablebanking-server-parity/generate.mjs into a git-ignored scratch folder of
+// the pinned Actual checkout (scripts/parity/lib/oracle-scratch.mjs) and removed after the run. Each
+// scenario posts the request a client sends to Actual's own Enable Banking routes
+// (app-enablebanking.ts) and records the HTTP response the server writes. Only the edges are replaced:
+// the provider's HTTP API (undici fetch answers with the scenario's raw Enable Banking payloads),
+// the stored credentials, JWT signing and the session middleware. Normalization, pagination, balance
+// selection, the importable-row filter and the error mapping all run as shipped.
 import { readFileSync, writeFileSync } from 'node:fs';
 
 import express from 'express';
@@ -20,7 +18,7 @@ const contractPath = __CONTRACT_PATH__;
 const oracle = { configured: true, provider: null, calls: [] };
 globalThis.__actualistEnableBankingOracle = oracle;
 
-vi.mock('../../services/secrets-service', () => ({
+vi.mock('#services/secrets-service', () => ({
   SecretName: {
     enablebanking_applicationId: 'enablebanking_applicationId',
     enablebanking_secretKey: 'enablebanking_secretKey',
@@ -31,11 +29,11 @@ vi.mock('../../services/secrets-service', () => ({
   },
 }));
 
-vi.mock('../utils/jwt', () => ({
+vi.mock('#app-enablebanking/utils/jwt', () => ({
   getJWT: vi.fn(() => 'synthetic-jwt'),
 }));
 
-vi.mock('../../util/middlewares', () => ({
+vi.mock('#util/middlewares', () => ({
   requestLoggerMiddleware: (_req, _res, next) => next(),
   validateSessionMiddleware: (_req, _res, next) => next(),
 }));
@@ -69,7 +67,7 @@ vi.mock('undici', () => ({
   }),
 }));
 
-const { handlers } = await import('../app-enablebanking');
+const { handlers } = await import('#app-enablebanking/app-enablebanking');
 
 function server(mountRoutes) {
   const app = express();

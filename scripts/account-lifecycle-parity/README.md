@@ -1,7 +1,7 @@
 # Account lifecycle parity oracle
 
-This tool overlays a focused Vitest harness into the Actual Budget oracle
-checkout named by `ACTUALIST_PARITY_ORACLE_ROOT`, pinned in
+This tool overlays a focused Vitest harness into a git-ignored scratch folder of the
+Actual Budget oracle checkout (`scripts/parity/lib/oracle-scratch.mjs`) named by `ACTUALIST_PARITY_ORACLE_ROOT`, pinned in
 `config/parity/oracle-pin.json`. It executes the real loot-core account handlers
 against the normal in-memory SQLite test database and promotes normalized
 CRDT/domain evidence into Actualist's fixture directory.
@@ -48,16 +48,20 @@ and entry point, and the prebuilt native addon that the package's own loader
 (`lib/binding.js`, `getPrebuildPath()`) selects. These hashes identify the available install used by the
 run; they do not claim a byte-for-byte audit of every transitive dependency.
 
-The generator creates only these temporary untracked files in the oracle
-checkout, removes them after their run evidence is archived, and then checks
-that the checkout is clean again:
+The generator writes only the two harness files and a vitest config (the package's own with
+`include` widened to the folder) into one folder under `packages/loot-core/test-results/`, which
+the checkout's `.gitignore` covers, so `git status` never shows them. It removes that folder
+after the run evidence is archived and then checks that the checkout is clean again. The raw
+output, the Vitest JSON report and the process-ownership record go to a temporary directory
+outside the checkout (`<run-output>` in the manifest; the folder is `<oracle-scratch>`):
 
 ```text
-packages/loot-core/src/server/accounts/account-lifecycle-parity.test.ts
-packages/loot-core/src/server/accounts/account-lifecycle-parity-support.ts
-.actualist-account-lifecycle-oracle.json
-.actualist-account-lifecycle-vitest-<invocation-id>.json
-.actualist-account-lifecycle-process.json
+<oracle-scratch>/account-lifecycle-parity.test.ts
+<oracle-scratch>/account-lifecycle-parity-support.ts
+<oracle-scratch>/vitest.config.mts
+<run-output>/oracle.json
+<run-output>/vitest-report.json
+<run-output>/process.json
 ```
 
 The generator makes no network or server request. The overlaid harness replaces
@@ -87,7 +91,7 @@ atomically records their final status; a surviving `pending` value means the
 generator did not establish completion. A failed raw checkpoint is diagnostic
 only: it may contain cases completed before `--bail=1` stopped Vitest and is
 never promoted as a fixture. If evidence archiving or result initialization
-fails, fixture promotion is refused and checkout-local checkpoints are retained.
+fails, fixture promotion is refused and the temporary run directory is retained.
 
 ## Commands
 
@@ -119,15 +123,17 @@ root. The equivalent normalized command is:
 
 ```sh
 TZ=UTC \
-ACTUALIST_ACCOUNT_LIFECYCLE_ORACLE_OUTPUT='/absolute/path/to/oracle/.actualist-account-lifecycle-oracle.json' \
-node .yarn/releases/yarn-4.17.1.cjs workspace @actual-app/core run test:node \
-  src/server/accounts/account-lifecycle-parity.test.ts \
+ACTUALIST_ACCOUNT_LIFECYCLE_ORACLE_OUTPUT='<run-output>/oracle.json' \
+node .yarn/releases/yarn-4.17.1.cjs workspace @actual-app/core vitest --run \
+  --config '<oracle-scratch>/vitest.config.mts' \
+  '<oracle-scratch>/account-lifecycle-parity.test.ts' \
   --bail=1 \
   --reporter=json \
-  --outputFile='/absolute/path/to/oracle/.actualist-account-lifecycle-vitest-<invocation-id>.json'
+  --outputFile='<run-output>/vitest-report.json'
 ```
 
-Both output paths passed to Vitest are absolute. `TZ=UTC` pins fixture dates;
+The scratch folder and the run directory have random names, so the manifest records them as
+the placeholders above. The output paths passed to Vitest are absolute. `TZ=UTC` pins fixture dates;
 matching Actual's local-calendar close date remains an explicit B2 product gate,
 not a conclusion from this fixture. The exact normalized argv, working
 directory, pinned environment values, 180,000 ms execution ceiling, 5,000 ms
@@ -137,7 +143,7 @@ also records `seed: null`: the harness uses no random seed.
 
 Vitest receives `--bail=1`. The generator owns the child and its descendants as
 one detached POSIX process group and durably records its PID/PGID in the
-oracle checkout. At the three-minute ceiling or a catchable parent interrupt,
+run directory. At the three-minute ceiling or a catchable parent interrupt,
 it sends `SIGTERM` only to that group and waits five seconds. It sends `SIGKILL`
 to that same group only if the recorded child is still active, avoiding a later
 signal after its PGID could be reused. It then waits one second to confirm exit.

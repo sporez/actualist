@@ -6,8 +6,9 @@ same action. Update, delete, batch update and categorization are not covered.
 
 ## What runs upstream
 
-`oracle-runner.template` is written into the oracle checkout, run once with
-vitest on an offline in-memory database, and removed. For each case in
+`oracle-runner.template` is written into a git-ignored scratch folder of the oracle's
+loot-core package (`scripts/parity/lib/oracle-scratch.mjs`), run once with vitest on an
+offline in-memory database, and removed. For each case in
 `matrix.json` it seeds one shared world (two on-budget accounts, two off-budget
 accounts, their transfer payees, expense and income categories including
 `Starting Balances`) and calls the handlers a client calls:

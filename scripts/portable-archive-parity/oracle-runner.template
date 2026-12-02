@@ -1,8 +1,9 @@
 // @ts-strict-ignore
-// Written into the pinned Actual checkout by scripts/portable-archive-parity/generate.mjs and
-// removed after the run. Seeds one synthetic budget through upstream's own db functions and
-// handlers, exports it with the export-budget handler, and imports ZIPs with the import-budget
-// handler (type "actual"). Nothing here decides an expected outcome.
+// Written by scripts/portable-archive-parity/generate.mjs into a git-ignored scratch folder of the
+// pinned Actual checkout (scripts/parity/lib/oracle-scratch.mjs) and removed after the run. Seeds
+// one synthetic budget through upstream's own db functions and handlers, exports it with the
+// export-budget handler, and imports ZIPs with the import-budget handler (type "actual"). Nothing here
+// decides an expected outcome.
 import { readFileSync, writeFileSync } from 'node:fs';
 import { test, vi } from 'vitest';
 

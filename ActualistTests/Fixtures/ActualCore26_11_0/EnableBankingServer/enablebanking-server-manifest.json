@@ -7,7 +7,7 @@
   },
   "generator": {
     "path": "scripts/enablebanking-server-parity/generate.mjs",
-    "sha256": "a3cb2006d40ffde352bf1984556beaa55b6e31596ec6fe73959c293f999cc409"
+    "sha256": "9c34e86eb959bf612aa36e6ae3bf4c7b5f817afb54f1da97e5b10c70edbf902d"
   },
   "helpers": [
     {
@@ -20,7 +20,7 @@
     },
     {
       "path": "scripts/enablebanking-server-parity/oracle-runner.template",
-      "sha256": "f761364a6c379b40314ef5c659f04e9d95d83c24c96433487fcb9e41b5400ff5"
+      "sha256": "f69314a5a2ef2ed87ddc5042ddf02257f05109da6c9086a7adfef82cd25efc58"
     },
     {
       "path": "scripts/parity/lib/oracle-pin.mjs",

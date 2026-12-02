@@ -1,10 +1,9 @@
 // @ts-strict-ignore
-// Written into the pinned Actual checkout by scripts/transactions-parity/generate.mjs
-// and removed after the run. Seeds one shared world through upstream's own db
-// functions, then drives the handlers the clients call to CREATE transactions
-// (payee-create + transactions-batch-update, transactions-import, account-create)
-// and records the CRDT messages Actual writes. Nothing here decides an expected
-// outcome.
+// Written by scripts/transactions-parity/generate.mjs into a git-ignored scratch folder of the
+// pinned Actual checkout (scripts/parity/lib/oracle-scratch.mjs) and removed after the run. Seeds
+// one shared world through upstream's own db functions, then drives the handlers the clients call to
+// CREATE transactions (payee-create + transactions-batch-update, transactions-import,
+// account-create) and records the CRDT messages Actual writes. Nothing here decides an expected outcome.
 import { readFileSync, writeFileSync } from 'node:fs';
 import { expect, test } from 'vitest';
 

@@ -7,7 +7,7 @@
   },
   "generator": {
     "command": "ACTUALIST_PARITY_ORACLE_ROOT=<pinned-actual> node scripts/schedule-parity/generate.mjs",
-    "sha256": "d3ca6337bf51a8bd097bc3109e82a146f3457b8539f1762a1c73268004bf94e5"
+    "sha256": "f1276dc6369f7f41b6985da7f107d37cfaad8a3a93a61645eab202acaaee25a8"
   },
   "helpers": [
     {
@@ -16,7 +16,7 @@
     },
     {
       "path": "scripts/schedule-parity/oracle-runner.template",
-      "sha256": "a2a32568c5e6d5c22198a7345b92d9ba4a163e29b80dd065301a68e25578d582"
+      "sha256": "4695ac287a6f56e332f23d8a4ba84e3a0b05e35c4e14b788a8ee6c340b3e1d56"
     },
     {
       "path": "scripts/parity/lib/oracle-pin.mjs",

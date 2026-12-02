@@ -12,10 +12,11 @@ account group commands and the Accounts screen's grouped sections.
   Needs no oracle.
 - `cases.mjs`: the seed world and the 20 case ids with their user input. Pure input, no
   expectations.
-- `oracle-runner.template`: the loot-core vitest test (handlers) copied into the oracle for
-  run 1 and removed afterwards.
+- `oracle-runner.template`: the loot-core vitest test (handlers) copied into a git-ignored folder
+  of the oracle's loot-core package (`scripts/parity/lib/oracle-scratch.mjs`) for run 1, with the
+  package's vitest config widened to it, and removed afterwards.
 - `tree-runner.template`: the desktop-client vitest test for run 2 (the sidebar tree builder),
-  also removed afterwards. Both are removed in a `finally`.
+  copied the same way into the desktop-client package. Both folders are removed in a `finally`.
 - Fixture: `ActualistTests/Fixtures/ActualCore26_11_0/AccountGroups/`
   (`account-groups-contract.json`, `account-groups-manifest.json`).
 
@@ -26,7 +27,7 @@ node scripts/account-group-parity/verify.mjs
 
 The oracle checkout must be at the pinned commit with a clean tree and `yarn install`
 done. It is checked before and after the run and is never written to except for the
-temporary runners. Synthetic data only; nothing touches a server, a real budget or
+git-ignored scratch folders under `test-results/` that hold the temporary runners. Synthetic data only; nothing touches a server, a real budget or
 Actualist persistence.
 
 ## What a case is

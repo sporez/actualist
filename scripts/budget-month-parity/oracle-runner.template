@@ -1,7 +1,8 @@
 // @ts-strict-ignore
-// Written into the pinned Actual checkout by scripts/budget-month-parity/generate.mjs
-// and removed after the run. Each case runs the handlers the UI sends against a
-// synthetic in-memory budget and records the CRDT cells written and the sheet state.
+// Written by scripts/budget-month-parity/generate.mjs into a git-ignored scratch folder of the
+// pinned Actual checkout (scripts/parity/lib/oracle-scratch.mjs) and removed after the run. Each
+// case runs the handlers the UI sends against a synthetic in-memory budget and records the CRDT
+// cells written and the sheet state.
 import { readFileSync, writeFileSync } from 'node:fs';
 import { expect, test, vi } from 'vitest';
 

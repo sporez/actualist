@@ -13,8 +13,9 @@ through the database review, commit and undo path.
 - `matrix.json`: the 39 case IDs (D1/D2 duplicate source graphs, M1–M4 merge
   inputs), each with its selected row IDs in caller order and a named graph.
   Pure input, no expectations.
-- `oracle-runner.template`: the vitest test copied into the oracle for one run
-  and removed afterwards. It also holds the 39 graph builders.
+- `oracle-runner.template`: the vitest test copied into a git-ignored folder of the oracle's
+  loot-core package for one run (`scripts/parity/lib/oracle-scratch.mjs`), with the package's
+  vitest config widened to it, and removed afterwards. It also holds the 39 graph builders.
 - Fixture: `ActualistTests/Fixtures/ActualCore26_11_0/TransactionCommand/`
   (`transaction-command-contract.json`, `transaction-command-manifest.json`).
 
@@ -24,8 +25,10 @@ node scripts/transaction-command-parity/verify.mjs
 ```
 
 The oracle checkout must be at the pinned commit with a clean tree and
-`yarn install` done. It is checked before and after the run and is never written
-to except for the temporary runner, which is removed in a `finally`. Generation
+`yarn install` done. It is checked before and after the run and is never written to except for a git-ignored
+scratch folder under `packages/loot-core/test-results/`
+(`scripts/parity/lib/oracle-scratch.mjs`) that holds the temporary runner, config and data
+directory and is removed in a `finally`. Generation
 takes about 3 seconds. Synthetic data only; nothing touches a server, a real
 budget or Actualist persistence.
 

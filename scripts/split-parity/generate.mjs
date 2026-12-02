@@ -14,6 +14,7 @@ import {
   pinnedFixtureDirectory,
   pinnedOracleRoot,
 } from '../parity/lib/oracle-pin.mjs';
+import { ignoredRunnerDirectory } from '../parity/lib/oracle-scratch.mjs';
 import { compareWithCommitted } from '../parity/lib/fixture-diff.mjs';
 
 const FIXTURE_SCHEMA_VERSION = 1;
@@ -90,19 +91,23 @@ for (const path of sourceFiles) {
   }
 }
 
-const runnerRelativePath = 'packages/loot-core/src/__actualist_split_oracle.test.ts';
-const runnerPath = join(oracleRoot, runnerRelativePath);
-const temporaryOutput = join(oracleRoot, '.actualist-split-oracle-output.json');
-if (existsSync(runnerPath)) {
-  throw new Error(`Refusing to overwrite existing oracle runner: ${runnerPath}`);
-}
+// The runner and its config live in a git-ignored folder of the loot-core package, so parallel
+// verifies never see them. The config is the package's own with `include` widened to that folder.
+// The runner's output goes to a temporary directory outside the checkout.
+const lootCore = join(oracleRoot, 'packages/loot-core');
+const scratch = ignoredRunnerDirectory(oracleRoot, 'packages/loot-core');
+const runnerRelativePath = join(scratch.packageRelative, 'split-oracle.test.ts');
+const runnerPath = join(lootCore, runnerRelativePath);
+const configPath = join(scratch.directory, 'vitest.config.mts');
+const workDirectory = mkdtempSync(join(tmpdir(), 'actualist-split-run-'));
+const temporaryOutput = join(workDirectory, 'output.json');
 
 // Every case records `input`: the arguments the oracle received, copied before
 // the call so an in-place mutation by the oracle cannot change the record.
 const runner = String.raw`import { writeFileSync } from 'node:fs';
 import { describe, expect, test } from 'vitest';
 
-import { Rule } from './server/rules/rule';
+import { Rule } from '#server/rules/rule';
 import {
   addSplitTransaction,
   deleteTransaction,
@@ -111,7 +116,7 @@ import {
   recalculateSplit,
   splitTransaction,
   updateTransaction,
-} from './shared/transactions';
+} from '#shared/transactions';
 
 const oracle = {
   tag: '${oraclePin.tag}',
@@ -693,7 +698,11 @@ mkdirSync(outputDirectory, { recursive: true });
 let generated;
 try {
   writeFileSync(runnerPath, runner);
-  rmSync(temporaryOutput, { force: true });
+  writeFileSync(configPath, [
+    `import base from ${JSON.stringify(join(lootCore, 'vitest.config.ts'))};`,
+    `export default { ...base, test: { ...base.test, include: [${JSON.stringify(`${scratch.packageRelative}/*.test.ts`)}] } };`,
+    '',
+  ].join('\n'));
   const yarnPath = join(oracleRoot, '.yarn/releases/yarn-4.17.1.cjs');
   if (!existsSync(yarnPath)) {
     throw new Error('Install the pinned Actual checkout with Yarn 4.17.1 before generating');
@@ -702,22 +711,25 @@ try {
     process.execPath,
     [
       yarnPath,
-      'workspace',
-      '@actual-app/core',
       'vitest',
       '--run',
-      'src/__actualist_split_oracle.test.ts',
+      '--root',
+      lootCore,
+      '--config',
+      configPath,
+      runnerRelativePath,
       '--reporter=dot',
     ],
     {
+      cwd: lootCore,
       env: { ...process.env, ACTUALIST_SPLIT_ORACLE_OUTPUT: temporaryOutput },
       stdio: 'pipe',
     },
   );
   generated = JSON.parse(readFileSync(temporaryOutput, 'utf8'));
 } finally {
-  rmSync(runnerPath, { force: true });
-  rmSync(temporaryOutput, { force: true });
+  scratch.cleanup();
+  rmSync(workDirectory, { force: true, recursive: true });
 }
 assertPinnedOracle(oracleRoot, 'after generating');
 

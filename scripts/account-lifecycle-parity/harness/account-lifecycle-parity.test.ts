@@ -58,8 +58,8 @@ vi.mock('#server/post', async importOriginal => {
 // A SimpleFIN link ends with Actual's first download (`bankSync.syncAccount`). Actualist links
 // without downloading, a deliberate difference, so the link cases replace that download with an
 // empty result. What the fixture pins is the bank and account cells written before it.
-vi.mock('./sync', async importOriginal => {
-  const actual = await importOriginal<typeof import('./sync')>();
+vi.mock('#server/accounts/sync', async importOriginal => {
+  const actual = await importOriginal<typeof import('#server/accounts/sync')>();
   return {
     ...actual,
     syncAccount: vi.fn(async () => ({ added: [], updated: [] })),

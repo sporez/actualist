@@ -17,10 +17,11 @@ its oracle suite.
 
 ## Commands
 
-The generator writes a temporary runner into the oracle checkout, runs it with
-vitest, and removes it afterwards. Point it at a clean scratch clone of the
-pinned tag with dependencies installed. Do not point it at a checkout you need
-to keep clean.
+The generator writes a temporary runner, its vitest config and a data directory
+into a git-ignored folder of the oracle's loot-core package
+(`scripts/parity/lib/oracle-scratch.mjs`), runs it with vitest, and removes them
+afterwards. The spec and output files go to a temporary directory outside the
+checkout. It needs a clean checkout of the pinned tag with dependencies installed.
 
 ```sh
 ACTUALIST_PARITY_ORACLE_ROOT=<pinned-actual> node scripts/template-apply-parity/generate.mjs

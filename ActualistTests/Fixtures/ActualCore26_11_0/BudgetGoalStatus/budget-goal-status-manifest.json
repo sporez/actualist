@@ -7,7 +7,7 @@
   },
   "generator": {
     "command": "ACTUALIST_PARITY_ORACLE_ROOT=<pinned-actual> node scripts/budget-goal-status-parity/generate.mjs",
-    "sha256": "28b61c1300b93704be12ee395db05bc89d7f2ccc2a5ab30666c01a7e1131920a"
+    "sha256": "e2f62ce884e639c0ccfe1cab5c5182fe3299a1e6ab989a9c2292c49bf069821a"
   },
   "helpers": [
     {
@@ -16,11 +16,11 @@
     },
     {
       "path": "scripts/budget-goal-status-parity/sequence-runner.template",
-      "sha256": "62258977f6309a0e1b2833d1efcd9a20995c91508cbdf376be907155141e0083"
+      "sha256": "68d9c93183949708dcb1e7290ff9eb9e83fdcd6f5615788bdcc853ccbf250ce1"
     },
     {
       "path": "scripts/budget-goal-status-parity/tone-runner.template",
-      "sha256": "53116f80dc8097b25cafe570efbd4559be17f0a91bbc890996c832fdcc073ad7"
+      "sha256": "a238e157cb346e0edf2fbedfc8ac78e925069528879f9d6cb8d6e7aab956d0c2"
     },
     {
       "path": "scripts/parity/lib/oracle-pin.mjs",

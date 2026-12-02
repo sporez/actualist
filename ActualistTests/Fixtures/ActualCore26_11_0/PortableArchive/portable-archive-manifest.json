@@ -7,12 +7,12 @@
   },
   "generator": {
     "command": "ACTUALIST_PARITY_ORACLE_ROOT=<pinned-actual> node scripts/portable-archive-parity/generate.mjs",
-    "sha256": "97a1b8e6c592c5b34ded04581f10c552bdefd97443e05d11e4b01e7774d66d72"
+    "sha256": "92335cf37b71b27367a0721e943fb0a56493bb677a3a75e807e90e9f2c52cdbd"
   },
   "helpers": [
     {
       "path": "scripts/portable-archive-parity/oracle-runner.template",
-      "sha256": "9d6c9d73c95d3be06517ca2b3988e6a15eb1552851af990d34d6d2cd2fcfc9fd"
+      "sha256": "ef27e0825ef3167a798093bb151861fd4549418cdb1a8ed20c0168a8c17f7ff7"
     },
     {
       "path": "scripts/portable-archive-parity/produce-actualist-export.sh",

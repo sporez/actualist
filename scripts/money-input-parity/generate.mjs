@@ -15,6 +15,7 @@ import {
   pinnedOracleRoot,
 } from '../parity/lib/oracle-pin.mjs';
 import { compareWithCommitted } from '../parity/lib/fixture-diff.mjs';
+import { ignoredRunnerDirectory } from '../parity/lib/oracle-scratch.mjs';
 
 const SCHEMA_VERSION = 1;
 // Every file whose behaviour the cases depend on. Their hashes pin the contract.
@@ -105,10 +106,16 @@ const currencyScales = [
   { code: 'JPY', decimalPlaces: 0 },
 ];
 
-const runnerRelative = 'packages/desktop-client/src/hooks/__actualist_money_input_oracle.test.tsx';
-const runnerPath = join(oracleRoot, runnerRelative);
-const temporaryOutput = join(oracleRoot, '.actualist-money-input-oracle.json');
-if (existsSync(runnerPath)) throw new Error(`Refusing to overwrite ${runnerRelative}`);
+// The runner and its config live in a git-ignored folder of the desktop-client package, so
+// parallel verifies never see them. The config is the package's own with `include` widened to that
+// folder. The runner's output goes to a temporary directory outside the checkout.
+const desktopClient = join(oracleRoot, 'packages/desktop-client');
+const scratch = ignoredRunnerDirectory(oracleRoot, 'packages/desktop-client');
+const runnerRelative = join(scratch.packageRelative, 'money-input-oracle.test.tsx');
+const runnerPath = join(desktopClient, runnerRelative);
+const configPath = join(scratch.directory, 'vitest.config.mts');
+const workDirectory = mkdtempSync(join(tmpdir(), 'actualist-money-input-run-'));
+const temporaryOutput = join(workDirectory, 'output.json');
 
 // The runner drives Actual's own hook and component: useFormat().fromEdit for the typed fields,
 // and a mounted AmountInput (autoDecimals) for Hold, so the cases are what a person's typing
@@ -119,7 +126,7 @@ import { fireEvent, render, renderHook } from '@testing-library/react';
 import { afterAll, expect, test, vi } from 'vitest';
 
 const preferences = vi.hoisted(() => ({ values: {} as Record<string, string> }));
-vi.mock('./useSyncedPref', () => ({
+vi.mock('#hooks/useSyncedPref', () => ({
   useSyncedPref: (key: string) => [preferences.values[key], () => {}],
 }));
 
@@ -127,7 +134,7 @@ import { currencies } from '@actual-app/core/shared/currencies';
 
 import { AmountInput } from '#components/util/AmountInput';
 
-import { useFormat } from './useFormat';
+import { useFormat } from '#hooks/useFormat';
 
 const typedInputs: string[] = ${JSON.stringify(typedInputs)};
 const autoDecimalInputs: string[] = ${JSON.stringify(autoDecimalInputs)};
@@ -258,14 +265,21 @@ afterAll(() => {
 let generated;
 try {
   writeFileSync(runnerPath, runner);
+  writeFileSync(configPath, [
+    `import base from ${JSON.stringify(join(desktopClient, 'vite.config.mts'))};`,
+    'export default async env => {',
+    '  const config = await base(env);',
+    `  return { ...config, test: { ...config.test, include: [${JSON.stringify(`${scratch.packageRelative}/*.test.tsx`)}] } };`,
+    '};',
+    '',
+  ].join('\n'));
   run(process.execPath, [
-    yarnPath, 'workspace', '@actual-app/web', 'vitest', '--run',
-    runnerRelative.replace('packages/desktop-client/', ''), '--reporter=dot',
-  ]);
+    yarnPath, 'vitest', '--run', '--root', desktopClient, '--config', configPath, runnerRelative, '--reporter=dot',
+  ], { cwd: desktopClient });
   generated = JSON.parse(readFileSync(temporaryOutput, 'utf8'));
 } finally {
-  rmSync(runnerPath, { force: true });
-  rmSync(temporaryOutput, { force: true });
+  scratch.cleanup();
+  rmSync(workDirectory, { force: true, recursive: true });
 }
 assertPinnedOracle(oracleRoot, 'after generating');
 

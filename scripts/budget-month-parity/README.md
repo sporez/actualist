@@ -38,8 +38,9 @@ Outputs in `ActualistTests/Fixtures/ActualCore26_11_0/BudgetMonth/`:
 
 - `cases.mjs`: the pure plan. Named cases, seeded generated cases, and the
   expectation checker. No oracle needed. `verify.mjs` rebuilds the plan from it.
-- `oracle-runner.template`: a vitest file that the generator copies into the
-  oracle checkout and removes afterwards. It runs each case through
+- `oracle-runner.template`: a vitest file that the generator copies into a
+  git-ignored scratch folder of the oracle's loot-core package
+  (`scripts/parity/lib/oracle-scratch.mjs`) and removes afterwards. It runs each case through
   `runHandler(handlers[...])`.
 - `generate.mjs`: pins the source hashes, runs the runner, checks expectations,
   and writes the contract and manifest. `--check` compares with the committed fixture.
