@@ -438,7 +438,7 @@ enum TransactionBatchSQL {
         }
         var input = Data("\(context.budgetID)|\(scopeText)|\(context.querySignature.stableSortKey)|\(intentText)|\(selectionText)|\(affectedIDs.joined(separator: ","))|\(targetReconciled.joined(separator: ","))|\(pairedReconciled.joined(separator: ","))|".utf8)
         input.append(rows)
-        return SHA256.hash(data: input).map { String(format: "%02x", $0) }.joined()
+        return SHA256.hash(data: input).hexString
     }
 
     private static func displayBatchSnapshot(

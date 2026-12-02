@@ -22,7 +22,7 @@ enum AccountSQL {
             let bankSyncStatus = database.column("bank_sync_status", fallback: "NULL", columns: columns)
             let accountGroupID = database.column("account_group_id", fallback: "NULL", columns: columns)
             let tombstonePredicate = database.predicateForLiveRows(columns: columns)
-            let order = columns.contains("sort_order") ? "sort_order, lower(name)" : "lower(name)"
+            let order = ActualSortOrder.byName(columns: columns)
             let sql = """
                 SELECT \(id) AS id,
                        \(name) AS name,

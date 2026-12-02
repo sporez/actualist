@@ -263,7 +263,7 @@ enum TransactionMergeSQL {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys]
         let digest = SHA256.hash(data: try encoder.encode(payload))
-        return digest.map { String(format: "%02x", $0) }.joined()
+        return digest.hexString
     }
 
     private static func transactionMergeAuthorization(

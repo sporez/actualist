@@ -223,7 +223,7 @@ enum BudgetMonthSQL {
         let categoryHidden = database.column("hidden", fallback: "0", columns: categoryColumns)
         let categoryIncome = database.column("is_income", fallback: "0", columns: categoryColumns)
         let goalDefinition = database.column("goal_def", fallback: "NULL", columns: categoryColumns)
-        let categoryOrder = categoryColumns.contains("sort_order") ? "sort_order, lower(name)" : "lower(name)"
+        let categoryOrder = ActualSortOrder.byName(columns: categoryColumns)
         let rows = try Row.fetchAll(
             db,
             sql: """

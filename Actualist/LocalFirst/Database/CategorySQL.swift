@@ -12,7 +12,7 @@ enum CategorySQL {
             let groupID = CategoryColumns.group(in: columns) ?? "NULL"
             let hidden = database.column("hidden", fallback: "0", columns: columns)
             let isIncome = database.column("is_income", fallback: "0", columns: columns)
-            let order = columns.contains("sort_order") ? "sort_order, lower(name)" : "lower(name)"
+            let order = ActualSortOrder.byName(columns: columns)
             let sql = """
                 SELECT id, name, \(isIncome) AS is_income, \(hidden) AS hidden, \(groupID) AS group_id
                 FROM categories

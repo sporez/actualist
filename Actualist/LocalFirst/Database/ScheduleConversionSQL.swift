@@ -101,8 +101,8 @@ enum ScheduleConversionSQL {
                     from: source,
                     scheduleID: review.identity.scheduleID
                 )
-                let conditionsJSON = try scheduleConversionJSON(plan.conditions)
-                let actionsJSON = try scheduleConversionJSON(plan.actions)
+                let conditionsJSON = try RuleStoredJSON.text(plan.conditions)
+                let actionsJSON = try RuleStoredJSON.text(plan.actions)
                 var messages = try ScheduleCreationMessagePlan.scheduleCreationMessages(
                     ScheduleCreationMessagePlanRequest(
                         identity: review.identity,
@@ -312,11 +312,5 @@ enum ScheduleConversionSQL {
         ) != nil else {
             throw ScheduleConversionError.unsupportedSource("The transaction payee has no live canonical self-mapping.")
         }
-    }
-
-    private static func scheduleConversionJSON(_ values: [RuleJSONValue]) throws -> String {
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
-        return String(decoding: try encoder.encode(values), as: UTF8.self)
     }
 }

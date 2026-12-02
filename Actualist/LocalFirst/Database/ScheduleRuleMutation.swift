@@ -137,8 +137,8 @@ enum ScheduleRuleMutation {
             }
         }
 
-        let conditionData = conditions == originalConditions ? nil : try encode(conditions)
-        let actionData = actions == originalActions ? nil : try encode(actions)
+        let conditionData = conditions == originalConditions ? nil : try RuleStoredJSON.text(conditions)
+        let actionData = actions == originalActions ? nil : try RuleStoredJSON.text(actions)
         return (conditionData, actionData)
     }
 
@@ -160,7 +160,7 @@ enum ScheduleRuleMutation {
         }
         conditions.append(condition(field: "date", operation: dateOperation, value: date))
         let actions = [condition(field: "", operation: "link-schedule", value: .string(scheduleID), isAction: true)]
-        return (try encode(conditions), try encode(actions))
+        return (try RuleStoredJSON.text(conditions), try RuleStoredJSON.text(actions))
     }
 
     static func initialNextDate(for rule: ScheduleDateRule, asOf dayID: String) throws -> String? {
@@ -389,12 +389,6 @@ enum ScheduleRuleMutation {
     private static func decodeArray(_ json: String?) -> [RuleJSONValue]? {
         guard let json, let data = json.data(using: .utf8) else { return nil }
         return try? JSONDecoder().decode([RuleJSONValue].self, from: data)
-    }
-
-    private static func encode(_ values: [RuleJSONValue]) throws -> String {
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
-        return String(data: try encoder.encode(values), encoding: .utf8) ?? "[]"
     }
 }
 

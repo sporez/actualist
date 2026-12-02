@@ -434,6 +434,7 @@
       ],
       "paths": [
         "Actualist/LocalFirst/Database/RuleSQL.swift",
+        "Actualist/LocalFirst/Database/RuleStoredJSON.swift",
         "Actualist/LocalFirst/Database/RulePreviewSQL.swift",
         "Actualist/LocalFirst/Database/RuleBalanceOfSQL.swift",
         "Actualist/LocalFirst/Database/RuleConditionEvaluator.swift",
@@ -466,6 +467,7 @@
       ],
       "paths": [
         "Actualist/LocalFirst/Database/Schedule*.swift",
+        "Actualist/LocalFirst/Database/RuleStoredJSON.swift",
         "Actualist/Shared/ScheduleOccurrencePlanner.swift",
         "Actualist/Shared/ActualScheduleRecurrence*.swift",
         "Actualist/Shared/ScheduleUpcomingLength.swift",

@@ -31,7 +31,7 @@ enum RuleBalanceOfSQL {
         let columns = try database.columnSet(for: "accounts", db: db)
         guard columns.contains("id") else { return cutoffs.map { _ in [:] } }
         let name = database.column("name", fallback: "id", columns: columns)
-        let order = columns.contains("sort_order") ? "sort_order, lower(name)" : "lower(name)"
+        let order = ActualSortOrder.byName(columns: columns)
         let accounts = try Row.fetchAll(
             db,
             sql: "SELECT id, \(name) AS name FROM accounts WHERE \(database.predicateForLiveRows(columns: columns)) ORDER BY \(order)"

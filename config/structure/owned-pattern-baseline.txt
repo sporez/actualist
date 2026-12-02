@@ -120,3 +120,4 @@ session-ownership Actualist/LocalFirst/BankSyncWorkflows.swift 1
 session-ownership Actualist/LocalFirst/HistoryWorkflows.swift 1
 session-ownership Actualist/LocalFirst/LocalFirstActualStore+Connection.swift 3
 session-ownership Actualist/LocalFirst/TransactionWorkflows.swift 1
+rule-json-encoding Actualist/Features/Templates/BudgetTemplateEditorEncoder.swift 1

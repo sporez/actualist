@@ -1,6 +1,12 @@
 enum ActualSortOrder {
     static let increment: Double = 16_384
 
+    /// `ORDER BY` for a named table: its sort order, then the name without
+    /// case; the name alone when the table has no `sort_order` column.
+    static func byName(columns: Set<String>) -> String {
+        columns.contains("sort_order") ? "sort_order, lower(name)" : "lower(name)"
+    }
+
     struct Item: Equatable {
         var id: String
         var sortOrder: Double

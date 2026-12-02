@@ -11,7 +11,7 @@ enum RuleSQL {
             guard try database.tableExists("category_groups", db: db) else { return [] }
             let columns = try database.columnSet(for: "category_groups", db: db)
             guard columns.contains("id"), columns.contains("name") else { return [] }
-            let order = columns.contains("sort_order") ? "sort_order, lower(name)" : "lower(name)"
+            let order = ActualSortOrder.byName(columns: columns)
             return try Row.fetchAll(
                 db,
                 sql: """
@@ -304,10 +304,8 @@ enum RuleSQL {
         guard draft.canRoundTripAndEvaluate else {
             throw LocalFirstError.refusedChange("This rule uses fields Actualist cannot check yet.")
         }
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
-        let conditions = String(data: try encoder.encode(draft.conditions), encoding: .utf8) ?? "[]"
-        let actions = String(data: try encoder.encode(draft.actions), encoding: .utf8) ?? "[]"
+        let conditions = try RuleStoredJSON.text(draft.conditions)
+        let actions = try RuleStoredJSON.text(draft.actions)
         var messages = [
             try builder.makeMessage(dataset: "rules", row: ruleID, column: "conditions", value: .string(conditions)),
             try builder.makeMessage(dataset: "rules", row: ruleID, column: "actions", value: .string(actions))

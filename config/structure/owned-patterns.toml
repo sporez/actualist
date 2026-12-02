@@ -109,3 +109,21 @@ patterns = ['(store|self)\.database === database']
 paths = ["Actualist/LocalFirst"]
 owners = ["Actualist/LocalFirst/LocalFirstActualStore+Sync.swift"]
 message = "Ask store.ownsSyncSession(database:budgetID:generation:) or requireSyncSession; add any other identity beside the call."
+
+[rules.sort-order-by-name]
+patterns = ['"sort_order, lower\(name\)"']
+paths = ["Actualist"]
+owners = ["Actualist/LocalFirst/Database/ActualSortOrder.swift"]
+message = "Order a named table with ActualSortOrder.byName(columns:)."
+
+[rules.hex-bytes]
+patterns = ['String\(format: "%02x"']
+paths = ["Actualist"]
+owners = ["Actualist/Shared/Sequence+HexString.swift"]
+message = "Write bytes as hex with their hexString (Shared/Sequence+HexString.swift)."
+
+[rules.rule-json-encoding]
+patterns = ['withoutEscapingSlashes']
+paths = ["Actualist"]
+owners = ["Actualist/LocalFirst/Database/RuleStoredJSON.swift"]
+message = "Write a rule's stored conditions or actions with RuleStoredJSON.text(_:)."

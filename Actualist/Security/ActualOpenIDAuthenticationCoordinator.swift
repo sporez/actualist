@@ -130,7 +130,7 @@ actor ActualOpenIDAuthenticationCoordinator {
         guard status == errSecSuccess else {
             throw ActualOpenIDAuthenticationError.nonceGenerationFailed
         }
-        return bytes.map { String(format: "%02x", $0) }.joined()
+        return bytes.hexString
     }
 
 }

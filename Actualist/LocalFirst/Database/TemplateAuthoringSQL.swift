@@ -161,9 +161,7 @@ enum TemplateAuthoringSQL {
             let hasTemplateSettingsColumn = categoryColumns.contains("template_settings")
             let groupHidden = database.column("hidden", fallback: "0", columns: groupColumns)
             let groupIncome = database.column("is_income", fallback: "0", columns: groupColumns)
-            let groupOrder = groupColumns.contains("sort_order")
-                ? "sort_order, lower(name)"
-                : "lower(name)"
+            let groupOrder = ActualSortOrder.byName(columns: groupColumns)
             let groupRows = try Row.fetchAll(
                 db,
                 sql: """
@@ -196,9 +194,7 @@ enum TemplateAuthoringSQL {
             let categoryIncome = database.column("is_income", fallback: "0", columns: categoryColumns)
             let goalSelection = hasGoalDefColumn ? "goal_def" : "NULL"
             let settingsSelection = hasTemplateSettingsColumn ? "template_settings" : "NULL"
-            let categoryOrder = categoryColumns.contains("sort_order")
-                ? "sort_order, lower(name)"
-                : "lower(name)"
+            let categoryOrder = ActualSortOrder.byName(columns: categoryColumns)
             let categoryRows = try Row.fetchAll(
                 db,
                 sql: """
