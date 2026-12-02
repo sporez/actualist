@@ -33,7 +33,7 @@ enum SavedFilterSQL {
                     name: row["name"] as String?,
                     rawConditionsJSON: row["conditions"] as String?,
                     conditionsOperation: row["conditions_op"] as String?,
-                    tombstone: ((row["tombstone"] as Int?) ?? 0) != 0
+                    tombstone: SQLiteValueCoercion.flag(row, "tombstone") ?? false
                 )
             }.sorted { lhs, rhs in
                 let left = lhs.name.trimmingCharacters(in: .whitespacesAndNewlines)

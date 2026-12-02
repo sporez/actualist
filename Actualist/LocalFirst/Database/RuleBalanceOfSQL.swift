@@ -87,7 +87,7 @@ enum RuleBalanceOfSQL {
             case .double(let value): sortOrder = value
             case .string, .blob: sortOrder = .infinity  // Sorts after every number in SQLite.
             }
-            return BalanceOfLedger.Row(day: day, sortOrder: sortOrder, amount: row["amount"] as Int64? ?? 0)
+            return BalanceOfLedger.Row(day: day, sortOrder: sortOrder, amount: Int64(SQLiteValueCoercion.int(row, "amount") ?? 0))
         })
     }
 }

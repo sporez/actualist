@@ -114,28 +114,28 @@ enum BankSyncMatchSQL {
                 + StatementArguments(idChunk ?? [])
         ).compactMap { row in
             guard let id: String = row["id"],
-                  let day: Int = row["date"] else {
+                  let day = SQLiteValueCoercion.int(row, "date") else {
                 return nil
             }
-            let isParent = (row["is_parent"] as Int? ?? 0) != 0
-            let isChild = (row["is_child"] as Int? ?? 0) != 0
+            let isParent = SQLiteValueCoercion.flag(row, "is_parent") ?? false
+            let isChild = SQLiteValueCoercion.flag(row, "is_child") ?? false
             return BankSyncReconciliation.Existing(
                 id: id,
                 financialID: row["financial_id"],
                 dayID: String(day),
-                amountMinorUnits: row["amount"] as Int? ?? 0,
+                amountMinorUnits: SQLiteValueCoercion.int(row, "amount") ?? 0,
                 payeeID: row["payee"],
                 categoryID: isParent ? nil : row["category"],
                 notes: row["notes"],
-                cleared: (row["cleared"] as Int? ?? 0) != 0,
-                reconciled: (row["reconciled"] as Int? ?? 0) != 0,
+                cleared: SQLiteValueCoercion.flag(row, "cleared") ?? false,
+                reconciled: SQLiteValueCoercion.flag(row, "reconciled") ?? false,
                 importedPayee: row["imported_payee"],
                 isParent: isParent,
                 isChild: isChild,
                 parentID: isChild ? row["parent_id"] : nil,
                 transferID: (row["transfer_id"] as String?).flatMap { $0.isEmpty ? nil : $0 },
-                isStartingBalance: (row["starting_balance_flag"] as Int? ?? 0) != 0,
-                sortOrder: row["sort_order"] as Double? ?? 0
+                isStartingBalance: SQLiteValueCoercion.flag(row, "starting_balance_flag") ?? false,
+                sortOrder: SQLiteValueCoercion.number(row, "sort_order") ?? 0
             )
         }
     }

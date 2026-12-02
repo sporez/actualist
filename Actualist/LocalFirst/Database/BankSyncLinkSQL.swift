@@ -179,7 +179,7 @@ enum BankSyncLinkSQL {
                     name: row["name"] ?? "",
                     remoteAccountID: remoteID,
                     syncSource: source,
-                    offbudget: (row["offbudget"] as Int? ?? 0) != 0,
+                    offbudget: SQLiteValueCoercion.flag(row, "offbudget") ?? false,
                     lastSync: row["last_sync"],
                     bankSyncStatus: row["bank_sync_status"]
                 )
