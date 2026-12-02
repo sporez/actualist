@@ -224,7 +224,7 @@ enum BankSyncOracleReplay {
     /// `BankSyncDownloadPreparation.prepare` on a decoded download, with every per-row problem and
     /// every difference from the candidates the oracle recorded as a mismatch.
     private static func prepare(
-        _ download: SimpleFINAccountDownload,
+        _ download: BankSyncAccountDownload,
         provider: BankSyncProviderKind,
         accountID: String,
         currency: BudgetCurrency,

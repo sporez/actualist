@@ -18,7 +18,7 @@ enum SimpleFINReplayDownloads {
     /// The case's download as Actual's sync server answers `/simplefin/transactions`, decoded by
     /// the production server client: a recorded server answer re-keyed to `accountID`, or the case's
     /// rows wrapped the way the server wraps them (the oracle answers loot-core with the same).
-    static func server(_ call: [String: Any], accountID: String) throws -> SimpleFINAccountDownload {
+    static func server(_ call: [String: Any], accountID: String) throws -> BankSyncAccountDownload {
         var data: [String: Any]
         if let answer = call["serverAnswer"] as? [String: Any] {
             data = ["errors": [:] as [String: Any]]
@@ -38,7 +38,7 @@ enum SimpleFINReplayDownloads {
         let response = try ActualServerSimpleFINClient.decodeTransactionsResponse(from: wrapped)
         guard let download = response.downloads[accountID] else {
             // loot-core reads an account the server sent nothing for as ACCOUNT_MISSING.
-            return SimpleFINAccountDownload(transactions: [], startingBalance: nil, errorType: "ACCOUNT_MISSING", errorCode: "ACCOUNT_MISSING")
+            return BankSyncAccountDownload(transactions: [], startingBalance: nil, errorType: "ACCOUNT_MISSING", errorCode: "ACCOUNT_MISSING")
         }
         return download
     }
@@ -46,7 +46,7 @@ enum SimpleFINReplayDownloads {
     /// The direct path for a case that names a simplefin-server scenario: that scenario's raw bridge
     /// answer served to the production `SimpleFINBridgeClient`, asked for the case's bridge account
     /// from the start date the server was asked for.
-    static func direct(_ call: [String: Any]) async throws -> SimpleFINAccountDownload {
+    static func direct(_ call: [String: Any]) async throws -> BankSyncAccountDownload {
         let options = try OracleJSON.object(call["options"], "options")
         let answer = try OracleJSON.object(call["serverAnswer"], "serverAnswer")
         let bridgeAccountID = try OracleJSON.string(options, "bridgeAccountId")
@@ -84,7 +84,7 @@ enum SimpleFINReplayDownloads {
     static func accountErrorComparison(
         _ accountError: String,
         call: [String: Any],
-        download: SimpleFINAccountDownload,
+        download: BankSyncAccountDownload,
         problemCount: Int
     ) -> BankSyncOracleReplay.Comparison {
         let answer = call["serverAnswer"] as? [String: Any]
