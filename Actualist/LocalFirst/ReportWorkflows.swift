@@ -53,7 +53,7 @@ final class ReportWorkflows {
         let database = try store.requireDatabase(for: budgetID)
         let generation = store.budgetSessionGeneration
         let snapshot = try await ReportExplorerSQL.fetchReportExplorer(query: query, in: database)
-        guard reportExplorerSessionIsCurrent(
+        guard store.ownsSyncSession(
             database: database,
             budgetID: budgetID,
             generation: generation
@@ -71,7 +71,7 @@ final class ReportWorkflows {
         let generation = store.budgetSessionGeneration
         let result = try await TransactionQuerySQL.fetchTransactionDrilldown(request, in: database)
         let maps = try await TransactionReadSQL.nameMaps(database)
-        guard reportExplorerSessionIsCurrent(
+        guard store.ownsSyncSession(
             database: database,
             budgetID: budgetID,
             generation: generation
@@ -102,16 +102,6 @@ final class ReportWorkflows {
             loaded: loaded,
             contributingTransactionIDs: contributingIDs
         )
-    }
-
-    func reportExplorerSessionIsCurrent(
-        database: BudgetDatabase,
-        budgetID: String,
-        generation: Int
-    ) -> Bool {
-        store.database === database
-            && store.openedBudgetID == budgetID
-            && store.budgetSessionGeneration == generation
     }
 
     func invalidateReports(budgetID: String? = nil) {

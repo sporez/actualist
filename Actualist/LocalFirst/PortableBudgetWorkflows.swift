@@ -548,7 +548,7 @@ final class PortableBudgetWorkflows {
             exportFiles.discard(archiveURL)
             throw error
         }
-        guard store.database === database, store.openedBudgetID == budgetID else {
+        guard store.ownsSyncSession(database: database, budgetID: budgetID) else {
             exportFiles.discard(archiveURL)
             throw CancellationError()
         }

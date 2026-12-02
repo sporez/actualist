@@ -49,7 +49,7 @@ final class WidgetSourceWorkflows {
             attention = nil
         }
         let currentIdentity = try await BudgetModeSQL.fetchBudgetModeIdentity(in: database)
-        guard store.database === database, store.openedBudgetID == budgetID,
+        guard store.ownsSyncSession(database: database, budgetID: budgetID),
               store.budgetReadGeneration == generation, financial.modeIdentity == currentIdentity else { throw CancellationError() }
         return WidgetBudgetSource(
             month: month, currency: currency, accounts: accounts, attention: attention,

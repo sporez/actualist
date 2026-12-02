@@ -13,12 +13,17 @@ extension LocalFirstActualStore {
 
     func requireSyncSession(database: BudgetDatabase, budgetID: String, generation: Int) throws {
         try Task.checkCancellation()
-        guard generation == budgetSessionGeneration,
-              self.database === database, openedBudgetID == budgetID else { throw CancellationError() }
+        guard ownsSyncSession(database: database, budgetID: budgetID, generation: generation) else {
+            throw CancellationError()
+        }
     }
 
-    private func ownsSyncSession(database: BudgetDatabase, budgetID: String, generation: Int) -> Bool {
-        generation == budgetSessionGeneration && self.database === database && openedBudgetID == budgetID
+    /// Whether `database` is still the open budget `budgetID` and, given a
+    /// generation, the same session. `requireSyncSession` also checks
+    /// cancellation and throws; a caller that needs neither uses this.
+    func ownsSyncSession(database: BudgetDatabase, budgetID: String, generation: Int? = nil) -> Bool {
+        (generation.map { $0 == budgetSessionGeneration } ?? true)
+            && self.database === database && openedBudgetID == budgetID
     }
 
     /// `openBudget` replaces the direct open so the app can run it as a

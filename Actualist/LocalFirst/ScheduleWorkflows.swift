@@ -90,7 +90,7 @@ final class ScheduleWorkflows {
         let context = try scheduleMutationSessionContext(budgetID: budgetID)
         let database = try store.requireDatabase(for: budgetID)
         let revision = try await ScheduleReviewSQL.scheduleMutationReview(budgetID: budgetID, scheduleID: scheduleID, in: database)
-        try requireScheduleMutationSession(context, database: database)
+        try requireScheduleSession(context, database: database, stale: ScheduleMutationCommandError.reviewChanged)
         return ReviewedScheduleMutation(context: context, revision: revision)
     }
 
@@ -103,12 +103,12 @@ final class ScheduleWorkflows {
             throw ScheduleMutationCommandError.reviewChanged
         }
         let database = try store.requireDatabase(for: command.budgetID)
-        try requireScheduleMutationSession(context, database: database)
+        try requireScheduleSession(context, database: database, stale: ScheduleMutationCommandError.reviewChanged)
         #if DEBUG
         await store.testSeams?.scheduleMutationBeforeCommitHook?()
         #endif
         try Task.checkCancellation()
-        try requireScheduleMutationSession(context, database: database)
+        try requireScheduleSession(context, database: database, stale: ScheduleMutationCommandError.reviewChanged)
         let receipt: ScheduleMutationResult
         do {
             receipt = try await ScheduleEditSQL.createSchedule(command, in: database)
@@ -166,7 +166,7 @@ final class ScheduleWorkflows {
         try Task.checkCancellation()
         let context = review.context
         let database = try store.requireDatabase(for: context.budgetID)
-        try requireScheduleMutationSession(context, database: database)
+        try requireScheduleSession(context, database: database, stale: ScheduleMutationCommandError.reviewChanged)
         guard review.revision.budgetID == context.budgetID else {
             throw ScheduleMutationCommandError.reviewChanged
         }
@@ -174,7 +174,7 @@ final class ScheduleWorkflows {
         await store.testSeams?.scheduleMutationBeforeCommitHook?()
         #endif
         try Task.checkCancellation()
-        try requireScheduleMutationSession(context, database: database)
+        try requireScheduleSession(context, database: database, stale: ScheduleMutationCommandError.reviewChanged)
         let receipt: ScheduleMutationResult
         do {
             receipt = try await write(database)
@@ -187,18 +187,16 @@ final class ScheduleWorkflows {
         return await finishScheduleMutation(receipt, database: database, context: context)
     }
 
-    private func requireScheduleMutationSession(
+    /// The review's session is still the open one. A changed generation
+    /// throws the operation's own `stale` error (its review changed); a
+    /// switched budget or cancellation throws `CancellationError`.
+    private func requireScheduleSession(
         _ context: ScheduleMutationSessionContext,
-        database: BudgetDatabase
+        database: BudgetDatabase,
+        stale: any Error
     ) throws {
-        guard context.generation == store.budgetSessionGeneration else {
-            throw ScheduleMutationCommandError.reviewChanged
-        }
-        try store.requireSyncSession(
-            database: database,
-            budgetID: context.budgetID,
-            generation: context.generation
-        )
+        guard context.generation == store.budgetSessionGeneration else { throw stale }
+        try store.requireSyncSession(database: database, budgetID: context.budgetID, generation: context.generation)
     }
 
     private func finishScheduleMutation(
@@ -216,16 +214,16 @@ final class ScheduleWorkflows {
             database: database,
             budgetID: context.budgetID,
             invalidatesFeedCachesOnFailure: false,
-            requireSession: { [self] in try requireScheduleMutationSession(context, database: database) },
+            requireSession: { [self] in try requireScheduleSession(context, database: database, stale: ScheduleMutationCommandError.reviewChanged) },
             reload: { [self] in
                 invalidateScheduleCache(budgetID: context.budgetID)
                 store.rules.invalidateRulesCache(budgetID: context.budgetID)
                 #if DEBUG
                 try await store.testSeams?.scheduleMutationBeforeRefreshHook?()
                 #endif
-                try requireScheduleMutationSession(context, database: database)
+                try requireScheduleSession(context, database: database, stale: ScheduleMutationCommandError.reviewChanged)
                 try await refreshSchedulesAfterWrite(budgetID: context.budgetID, asOf: ActualDateOnly.today())
-                try requireScheduleMutationSession(context, database: database)
+                try requireScheduleSession(context, database: database, stale: ScheduleMutationCommandError.reviewChanged)
                 try await store.rules.refreshRulesCache(database: database, budgetID: context.budgetID)
             }
         )
@@ -263,7 +261,7 @@ final class ScheduleWorkflows {
         let session = try scheduleMutationSessionContext(budgetID: budgetID)
         let database = try store.requireDatabase(for: budgetID)
         let mutation = try await ScheduleReviewSQL.scheduleMutationReview(budgetID: budgetID, scheduleID: scheduleID, in: database)
-        try requireSchedulePostingSession(session, database: database)
+        try requireScheduleSession(session, database: database, stale: SchedulePostingError.reviewChanged)
         return SchedulePostingReview(session: session, mutation: mutation)
     }
 
@@ -281,7 +279,7 @@ final class ScheduleWorkflows {
         )
         defer { postingGate.release(lease) }
         let database = try store.requireDatabase(for: session.budgetID)
-        try requireSchedulePostingSession(session, database: database)
+        try requireScheduleSession(session, database: database, stale: SchedulePostingError.reviewChanged)
         guard review.mutation.budgetID == session.budgetID else {
             throw SchedulePostingError.reviewChanged
         }
@@ -298,21 +296,21 @@ final class ScheduleWorkflows {
             serverURLString: serverURLString,
             performsScheduleAdvancement: false
         )
-        try requireSchedulePostingSession(session, database: database)
+        try requireScheduleSession(session, database: database, stale: SchedulePostingError.reviewChanged)
 
         let currentReview = try await ScheduleReviewSQL.scheduleMutationReview(
             budgetID: session.budgetID,
             scheduleID: review.mutation.scheduleID,
             in: database
         )
-        try requireSchedulePostingSession(session, database: database)
+        try requireScheduleSession(session, database: database, stale: SchedulePostingError.reviewChanged)
         guard currentReview == review.mutation else {
             throw SchedulePostingError.reviewChanged
         }
 
         let today = ActualDateOnly.today()
         let loaded = try await ScheduleSQL.fetchSchedules(budgetID: session.budgetID, today: today, in: database)
-        try requireSchedulePostingSession(session, database: database)
+        try requireScheduleSession(session, database: database, stale: SchedulePostingError.reviewChanged)
         guard let detail = loaded.detail(id: review.mutation.scheduleID),
               detail.capabilities.canPost,
               detail.status.allowsManualPosting,
@@ -350,7 +348,7 @@ final class ScheduleWorkflows {
             scheduleID: detail.id
         )
         let transactionID = UUID().uuidString
-        try requireSchedulePostingSession(session, database: database)
+        try requireScheduleSession(session, database: database, stale: SchedulePostingError.reviewChanged)
         try Task.checkCancellation()
         onPhaseChange(.submitting)
         let writeReceipt: SchedulePostingWriteReceipt
@@ -380,16 +378,6 @@ final class ScheduleWorkflows {
         )
     }
 
-    private func requireSchedulePostingSession(
-        _ session: ScheduleMutationSessionContext,
-        database: BudgetDatabase
-    ) throws {
-        guard session.generation == store.budgetSessionGeneration else {
-            throw SchedulePostingError.reviewChanged
-        }
-        try store.requireSyncSession(database: database, budgetID: session.budgetID, generation: session.generation)
-    }
-
     private func finishSchedulePosting(
         _ receipt: SchedulePostingWriteReceipt,
         database: BudgetDatabase,
@@ -400,7 +388,7 @@ final class ScheduleWorkflows {
         let tail = await store.finishDurableCommit(
             database: database,
             budgetID: session.budgetID,
-            requireSession: { [self] in try requireSchedulePostingSession(session, database: database) },
+            requireSession: { [self] in try requireScheduleSession(session, database: database, stale: SchedulePostingError.reviewChanged) },
             reload: { [self] in
                 invalidateScheduleCache(budgetID: session.budgetID)
                 try await store.reloadAfterTransactionMutation(
@@ -408,7 +396,7 @@ final class ScheduleWorkflows {
                     budgetID: session.budgetID,
                     accountIDs: receipt.affectedAccountIDs
                 )
-                try requireSchedulePostingSession(session, database: database)
+                try requireScheduleSession(session, database: database, stale: SchedulePostingError.reviewChanged)
                 try await refreshSchedulesAfterWrite(budgetID: session.budgetID, asOf: ActualDateOnly.today())
             }
         )
@@ -442,7 +430,7 @@ final class ScheduleWorkflows {
             identity: .make(),
             in: database
         )
-        try requireScheduleConversionSession(context, database: database)
+        try requireScheduleSession(context, database: database, stale: ScheduleConversionError.reviewChanged)
         return review
     }
 
@@ -452,12 +440,12 @@ final class ScheduleWorkflows {
         try Task.checkCancellation()
         let context = review.context
         let database = try store.requireDatabase(for: context.budgetID)
-        try requireScheduleConversionSession(context, database: database)
+        try requireScheduleSession(context, database: database, stale: ScheduleConversionError.reviewChanged)
         #if DEBUG
         await store.testSeams?.scheduleMutationBeforeCommitHook?()
         #endif
         try Task.checkCancellation()
-        try requireScheduleConversionSession(context, database: database)
+        try requireScheduleSession(context, database: database, stale: ScheduleConversionError.reviewChanged)
 
         let committed: ScheduleConversionWriteReceipt
         do {
@@ -473,16 +461,6 @@ final class ScheduleWorkflows {
         return await finishScheduleConversion(committed, database: database, context: context)
     }
 
-    private func requireScheduleConversionSession(
-        _ context: ScheduleMutationSessionContext,
-        database: BudgetDatabase
-    ) throws {
-        guard context.generation == store.budgetSessionGeneration else {
-            throw ScheduleConversionError.reviewChanged
-        }
-        try store.requireSyncSession(database: database, budgetID: context.budgetID, generation: context.generation)
-    }
-
     private func finishScheduleConversion(
         _ committed: ScheduleConversionWriteReceipt,
         database: BudgetDatabase,
@@ -491,7 +469,7 @@ final class ScheduleWorkflows {
         let tail = await store.finishDurableCommit(
             database: database,
             budgetID: context.budgetID,
-            requireSession: { [self] in try requireScheduleConversionSession(context, database: database) },
+            requireSession: { [self] in try requireScheduleSession(context, database: database, stale: ScheduleConversionError.reviewChanged) },
             reload: { [self] in
                 invalidateScheduleCache(budgetID: context.budgetID)
                 store.rules.invalidateRulesCache(budgetID: context.budgetID)
@@ -500,16 +478,16 @@ final class ScheduleWorkflows {
                     budgetID: context.budgetID,
                     accountIDs: [committed.sourceAccountID]
                 )
-                try requireScheduleConversionSession(context, database: database)
+                try requireScheduleSession(context, database: database, stale: ScheduleConversionError.reviewChanged)
                 #if DEBUG
                 try await store.testSeams?.scheduleMutationBeforeRefreshHook?()
                 #endif
-                try requireScheduleConversionSession(context, database: database)
+                try requireScheduleSession(context, database: database, stale: ScheduleConversionError.reviewChanged)
                 try await refreshSchedulesAfterWrite(
                     budgetID: context.budgetID,
                     asOf: ActualDateOnly.today()
                 )
-                try requireScheduleConversionSession(context, database: database)
+                try requireScheduleSession(context, database: database, stale: ScheduleConversionError.reviewChanged)
                 try await store.rules.refreshRulesCache(database: database, budgetID: context.budgetID)
             }
         )
@@ -533,7 +511,7 @@ final class ScheduleWorkflows {
         generation: Int,
         syncSucceeded: Bool = true
     ) async {
-        guard ownsScheduleAdvancementSession(database: database, budgetID: budgetID, generation: generation) else {
+        guard store.ownsSyncSession(database: database, budgetID: budgetID, generation: generation) else {
             return
         }
         if Task.isCancelled { return }
@@ -552,7 +530,7 @@ final class ScheduleWorkflows {
             )
             return
         }
-        guard ownsScheduleAdvancementSession(database: database, budgetID: budgetID, generation: generation) else {
+        guard store.ownsSyncSession(database: database, budgetID: budgetID, generation: generation) else {
             return
         }
         if result.refusalsReplaced {
@@ -567,16 +545,6 @@ final class ScheduleWorkflows {
         )
     }
 
-    private func ownsScheduleAdvancementSession(
-        database: BudgetDatabase,
-        budgetID: String,
-        generation: Int
-    ) -> Bool {
-        generation == store.budgetSessionGeneration
-            && store.database === database
-            && store.openedBudgetID == budgetID
-    }
-
     private func publishScheduleAdvancement(
         _ result: ScheduleAdvancementResult,
         database: BudgetDatabase,
@@ -585,7 +553,7 @@ final class ScheduleWorkflows {
         today: String
     ) async {
         guard !result.receipts.isEmpty || result.scheduleMutated else { return }
-        guard ownsScheduleAdvancementSession(database: database, budgetID: budgetID, generation: generation) else {
+        guard store.ownsSyncSession(database: database, budgetID: budgetID, generation: generation) else {
             return
         }
         do {
@@ -616,7 +584,7 @@ final class ScheduleWorkflows {
         budgetID: String,
         generation: Int
     ) async {
-        guard ownsScheduleAdvancementSession(database: database, budgetID: budgetID, generation: generation) else {
+        guard store.ownsSyncSession(database: database, budgetID: budgetID, generation: generation) else {
             return
         }
         invalidateScheduleCache(budgetID: budgetID)

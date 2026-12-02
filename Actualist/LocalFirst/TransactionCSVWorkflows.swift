@@ -25,8 +25,7 @@ extension TransactionCSVWorkflows: TransactionCSVExportRepositoryProtocol {
         )
         try Task.checkCancellation()
         guard store.transactions.feedRequestIdentity.sessionID == sessionID,
-              store.database === database,
-              store.openedBudgetID == request.budgetID else {
+              store.ownsSyncSession(database: database, budgetID: request.budgetID) else {
             throw CancellationError()
         }
         return await TransactionCSVEncoder().encode(rows)
@@ -97,9 +96,7 @@ extension TransactionCSVWorkflows: TransactionCSVImportRepositoryProtocol {
         )
 
         guard store.transactions.feedRequestIdentity.sessionID == sessionID,
-              generation == store.budgetSessionGeneration,
-              store.database === database,
-              store.openedBudgetID == request.budgetID else {
+              store.ownsSyncSession(database: database, budgetID: request.budgetID, generation: generation) else {
             throw CancellationError()
         }
         return TransactionCSVImportReview(

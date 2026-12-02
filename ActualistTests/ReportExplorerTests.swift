@@ -531,14 +531,14 @@ struct ReportExplorerTests {
             store.database = firstDatabase
             store.budgetSessionGeneration = 7
 
-            #expect(store.reports.reportExplorerSessionIsCurrent(
+            #expect(store.ownsSyncSession(
                 database: firstDatabase,
                 budgetID: "budget",
                 generation: 7
             ))
 
             store.database = secondDatabase
-            #expect(!store.reports.reportExplorerSessionIsCurrent(
+            #expect(!store.ownsSyncSession(
                 database: firstDatabase,
                 budgetID: "budget",
                 generation: 7
@@ -546,7 +546,7 @@ struct ReportExplorerTests {
 
             store.database = firstDatabase
             store.budgetSessionGeneration = 8
-            #expect(!store.reports.reportExplorerSessionIsCurrent(
+            #expect(!store.ownsSyncSession(
                 database: firstDatabase,
                 budgetID: "budget",
                 generation: 7

@@ -22,14 +22,14 @@ final class TransactionCommandWorkflows {
         selections: [TransactionSelectionIdentity]
     ) async throws -> TransactionBatchReview {
         let database = try store.requireDatabase(for: context.budgetID)
-        try requireBatchSession(context, database: database)
+        try requireCommandSession(context, database: database)
         let review = try await TransactionBatchSQL.reviewTransactionBatch(
             context: context,
             intent: intent,
             selections: selections,
             in: database
         )
-        try requireBatchSession(context, database: database)
+        try requireCommandSession(context, database: database)
         return review
     }
 
@@ -40,7 +40,7 @@ final class TransactionCommandWorkflows {
         try Task.checkCancellation()
         let database = try store.requireDatabase(for: review.context.budgetID)
         let generation = review.context.sessionGeneration
-        try requireBatchSession(review.context, database: database)
+        try requireCommandSession(review.context, database: database)
         let receipt = try await TransactionBatchSQL.commitTransactionBatch(
             review: review,
             authorization: authorization,
@@ -71,20 +71,6 @@ final class TransactionCommandWorkflows {
         )
     }
 
-    private func requireBatchSession(
-        _ context: TransactionSelectionContext,
-        database: BudgetDatabase
-    ) throws {
-        guard context.sessionGeneration == store.budgetSessionGeneration else {
-            throw CancellationError()
-        }
-        try store.requireSyncSession(
-            database: database,
-            budgetID: context.budgetID,
-            generation: context.sessionGeneration
-        )
-    }
-
     // MARK: - Duplicate
 
     func reviewTransactionDuplicate(
@@ -92,13 +78,13 @@ final class TransactionCommandWorkflows {
         selections: [TransactionSelectionIdentity]
     ) async throws -> TransactionDuplicateReview {
         let database = try store.requireDatabase(for: context.budgetID)
-        try requireDuplicateSession(context, database: database)
+        try requireCommandSession(context, database: database)
         let review = try await TransactionDuplicateSQL.reviewTransactionDuplicate(
             context: context,
             selections: selections,
             in: database
         )
-        try requireDuplicateSession(context, database: database)
+        try requireCommandSession(context, database: database)
         return review
     }
 
@@ -108,7 +94,7 @@ final class TransactionCommandWorkflows {
         try Task.checkCancellation()
         let database = try store.requireDatabase(for: review.context.budgetID)
         let generation = review.context.sessionGeneration
-        try requireDuplicateSession(review.context, database: database)
+        try requireCommandSession(review.context, database: database)
         let receipt = try await TransactionDuplicateSQL.commitTransactionDuplicate(review: review, in: database)
 
         // Once SQLite commits, keep receipt delivery independent of caller
@@ -134,20 +120,6 @@ final class TransactionCommandWorkflows {
         )
     }
 
-    private func requireDuplicateSession(
-        _ context: TransactionSelectionContext,
-        database: BudgetDatabase
-    ) throws {
-        guard context.sessionGeneration == store.budgetSessionGeneration else {
-            throw CancellationError()
-        }
-        try store.requireSyncSession(
-            database: database,
-            budgetID: context.budgetID,
-            generation: context.sessionGeneration
-        )
-    }
-
     // MARK: - Merge
 
     func reviewTransactionMerge(
@@ -155,13 +127,13 @@ final class TransactionCommandWorkflows {
         orderedTransactionIDs: [String]
     ) async throws -> TransactionMergeReview {
         let database = try store.requireDatabase(for: context.budgetID)
-        try requireMergeSession(context, database: database)
+        try requireCommandSession(context, database: database)
         let review = try await TransactionMergeSQL.reviewTransactionMerge(
             context: context,
             orderedTransactionIDs: orderedTransactionIDs,
             in: database
         )
-        try requireMergeSession(context, database: database)
+        try requireCommandSession(context, database: database)
         return review
     }
 
@@ -172,7 +144,7 @@ final class TransactionCommandWorkflows {
         try Task.checkCancellation()
         let database = try store.requireDatabase(for: review.context.budgetID)
         let generation = review.context.sessionGeneration
-        try requireMergeSession(review.context, database: database)
+        try requireCommandSession(review.context, database: database)
         let receipt = try await TransactionMergeSQL.commitTransactionMerge(
             review: review,
             authorization: authorization,
@@ -199,20 +171,6 @@ final class TransactionCommandWorkflows {
         )
     }
 
-    private func requireMergeSession(
-        _ context: TransactionSelectionContext,
-        database: BudgetDatabase
-    ) throws {
-        guard context.sessionGeneration == store.budgetSessionGeneration else {
-            throw CancellationError()
-        }
-        try store.requireSyncSession(
-            database: database,
-            budgetID: context.budgetID,
-            generation: context.sessionGeneration
-        )
-    }
-
     // MARK: - Split repair
 
     func repairSplitTransactionsAndRefresh(budgetID: String) async throws -> SplitTransactionRepairResult {
@@ -228,6 +186,19 @@ final class TransactionCommandWorkflows {
             accountIDs: repair.write.affectedAccountIDs
         )
         return repair.result
+    }
+
+    /// The selection's session is still the open one; otherwise the command
+    /// was reviewed against another budget or session and stops.
+    private func requireCommandSession(
+        _ context: TransactionSelectionContext,
+        database: BudgetDatabase
+    ) throws {
+        try store.requireSyncSession(
+            database: database,
+            budgetID: context.budgetID,
+            generation: context.sessionGeneration
+        )
     }
 }
 

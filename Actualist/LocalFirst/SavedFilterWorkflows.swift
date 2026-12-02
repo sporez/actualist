@@ -148,9 +148,7 @@ final class SavedFilterWorkflows {
         budgetID: String,
         generation: Int
     ) throws {
-        guard store.database === database,
-              store.openedBudgetID == budgetID,
-              store.budgetSessionGeneration == generation else {
+        guard store.ownsSyncSession(database: database, budgetID: budgetID, generation: generation) else {
             throw CancellationError()
         }
     }

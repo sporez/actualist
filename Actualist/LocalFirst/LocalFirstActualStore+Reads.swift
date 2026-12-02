@@ -47,7 +47,7 @@ extension LocalFirstActualStore {
                 try await BudgetModeSQL.fetchBudgetModeIdentity(in: database)
             }
             try Task.checkCancellation()
-            guard self.database === database, openedBudgetID == budgetID else { throw CancellationError() }
+            guard ownsSyncSession(database: database, budgetID: budgetID) else { throw CancellationError() }
             // Another same-budget write may finish while alerts are read. Retry
             // its snapshot rather than report a committed write as cancelled.
             guard generation == budgetReadGeneration, currentIdentity == snapshot.modeIdentity else { continue }

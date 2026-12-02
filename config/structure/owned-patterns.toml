@@ -103,3 +103,9 @@ patterns = ['redirectDelegate\.refuses\(']
 paths = ["Actualist"]
 owners = ["Actualist/LocalFirst/Network/ActualServerResponse.swift"]
 message = "Check a response with ActualServerResponse.http(_:redirects:) and requireSuccess(_:data:)."
+
+[rules.session-ownership]
+patterns = ['(store|self)\.database === database']
+paths = ["Actualist/LocalFirst"]
+owners = ["Actualist/LocalFirst/LocalFirstActualStore+Sync.swift"]
+message = "Ask store.ownsSyncSession(database:budgetID:generation:) or requireSyncSession; add any other identity beside the call."

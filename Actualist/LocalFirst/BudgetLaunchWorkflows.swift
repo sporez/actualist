@@ -70,11 +70,11 @@ final class BudgetLaunchWorkflows {
         #if DEBUG
         await store.testSeams?.readPublicationHook?(.launchSeed)
         #endif
-        guard !Task.isCancelled, store.database === database, store.openedBudgetID == budgetID else { return }
+        guard owns(database, budgetID: budgetID) else { return }
         // A write that advanced the persistent revision while the snapshot was
         // being read makes it stale: fall through to the live projection.
         let currentRevision = try? await files.loadRevision()
-        guard !Task.isCancelled, store.database === database, store.openedBudgetID == budgetID else { return }
+        guard owns(database, budgetID: budgetID) else { return }
         if let revision, currentRevision == revision,
            let stored,
            let modeIdentity,
@@ -129,8 +129,7 @@ final class BudgetLaunchWorkflows {
                 preferredMonth: preferredCalendarMonth
             )
         }
-        guard let loaded, !Task.isCancelled,
-              store.database === database, store.openedBudgetID == budgetID else { return }
+        guard let loaded, owns(database, budgetID: budgetID) else { return }
         store.launchSnapshotContext = BudgetLaunchSnapshotContext(
             localFileID: files.localFileID,
             budgetID: budgetID,
@@ -238,6 +237,6 @@ final class BudgetLaunchWorkflows {
     /// The warmed database must still be the open budget when the read finishes,
     /// otherwise a budget switch could publish one budget's rows as another's.
     private func owns(_ database: BudgetDatabase, budgetID: String) -> Bool {
-        !Task.isCancelled && store.database === database && store.openedBudgetID == budgetID
+        !Task.isCancelled && store.ownsSyncSession(database: database, budgetID: budgetID)
     }
 }

@@ -115,3 +115,8 @@ store-in-feature Actualist/Features/Settings/CustomHeadersSettingsViewModel.swif
 store-in-feature Actualist/Features/Shortcuts/ShortcutsBudgetSession.swift 1
 response-redirect-check Actualist/LocalFirst/Network/ActualServerSyncClient.swift 1
 transport-error-mapping Actualist/LocalFirst/Network/SimpleFINBridgeClient.swift 2
+session-ownership Actualist/LocalFirst/BankSyncPlanWorkflows.swift 4
+session-ownership Actualist/LocalFirst/BankSyncWorkflows.swift 1
+session-ownership Actualist/LocalFirst/HistoryWorkflows.swift 1
+session-ownership Actualist/LocalFirst/LocalFirstActualStore+Connection.swift 3
+session-ownership Actualist/LocalFirst/TransactionWorkflows.swift 1

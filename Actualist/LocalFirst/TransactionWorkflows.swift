@@ -90,8 +90,7 @@ final class TransactionWorkflows {
             offset: current.nextOffset
         )
         guard feedRequestIdentity.accepts(ticket),
-              store.database === database,
-              store.openedBudgetID == key.budgetID,
+              store.ownsSyncSession(database: database, budgetID: key.budgetID),
               store.transactionFeedPagesByKey[key]?.nextOffset == current.nextOffset else {
             throw CancellationError()
         }
@@ -118,8 +117,7 @@ final class TransactionWorkflows {
             offset: offset
         )
         guard feedRequestIdentity.sessionID == sessionID,
-              store.database === database,
-              store.openedBudgetID == budgetID else {
+              store.ownsSyncSession(database: database, budgetID: budgetID) else {
             throw CancellationError()
         }
         return loaded
@@ -163,8 +161,7 @@ final class TransactionWorkflows {
         budgetID: String
     ) -> Bool {
         guard feedRequestIdentity.accepts(ticket),
-              store.database === database,
-              store.openedBudgetID == budgetID else { return false }
+              store.ownsSyncSession(database: database, budgetID: budgetID) else { return false }
         store.transactionFeedPagesByKey[ticket.key] = TransactionFeedPage(loaded: loaded)
         return true
     }
@@ -268,7 +265,7 @@ final class TransactionWorkflows {
 
         while true {
             try Task.checkCancellation()
-            guard store.database === database, store.openedBudgetID == budgetID else {
+            guard store.ownsSyncSession(database: database, budgetID: budgetID) else {
                 throw CancellationError()
             }
             var keys = Set(store.transactionFeedPagesByKey.keys.filter { $0.budgetID == budgetID })
@@ -295,8 +292,7 @@ final class TransactionWorkflows {
                 )
                 try Task.checkCancellation()
                 guard feedRequestIdentity.sessionID == sessionID,
-                      store.database === database,
-                      store.openedBudgetID == budgetID else {
+                      store.ownsSyncSession(database: database, budgetID: budgetID) else {
                     throw CancellationError()
                 }
                 guard feedRequestIdentity.accepts(ticket) else {
@@ -310,8 +306,7 @@ final class TransactionWorkflows {
                 continue
             }
             guard feedRequestIdentity.sessionID == sessionID,
-                  store.database === database,
-                  store.openedBudgetID == budgetID else {
+                  store.ownsSyncSession(database: database, budgetID: budgetID) else {
                 throw CancellationError()
             }
             store.transactionFeedPagesByKey.merge(refreshedPages) { _, refreshed in refreshed }
