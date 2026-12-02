@@ -97,13 +97,7 @@ enum SchedulePostingSQL {
               accountColumns.contains("id") else {
             throw SchedulePostingRefusal.accountUnavailable
         }
-        let closed = database.column("closed", fallback: "0", columns: accountColumns)
-        let tombstone = database.column("tombstone", fallback: "0", columns: accountColumns)
-        guard let accountRow = try Row.fetchOne(
-            db,
-            sql: "SELECT \(closed) AS closed, \(tombstone) AS tombstone FROM accounts WHERE id = ? LIMIT 1",
-            arguments: [accountID]
-        ), !SQLiteValueCoercion.lenientBool(accountRow["closed"]), !SQLiteValueCoercion.lenientBool(accountRow["tombstone"]) else {
+        guard try AccountSQL.isOpenAccount(accountID, columns: accountColumns, db: db) else {
             throw SchedulePostingRefusal.accountUnavailable
         }
 

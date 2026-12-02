@@ -262,6 +262,20 @@ enum AccountSQL {
         }
     }
 
+    /// Whether the account exists, is open and is not deleted. A missing
+    /// `closed` or `tombstone` column counts as open and live; a caller that
+    /// requires those columns checks them first and keeps its own refusal.
+    static func isOpenAccount(_ accountID: String, columns: Set<String>, db: Database) throws -> Bool {
+        let closed = columns.contains("closed") ? "closed" : "0"
+        let tombstone = columns.contains("tombstone") ? "tombstone" : "0"
+        guard let row = try Row.fetchOne(
+            db,
+            sql: "SELECT \(closed) AS closed, \(tombstone) AS tombstone FROM accounts WHERE id = ? LIMIT 1",
+            arguments: [accountID]
+        ) else { return false }
+        return !SQLiteValueCoercion.lenientBool(row["closed"]) && !SQLiteValueCoercion.lenientBool(row["tombstone"])
+    }
+
     static func accountOffBudget(_ accountID: String, in database: isolated BudgetDatabase, db: Database) throws -> Bool {
         guard try database.tableExists("accounts", db: db) else {
             return false

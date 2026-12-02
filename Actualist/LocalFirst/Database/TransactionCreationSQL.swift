@@ -472,13 +472,7 @@ enum TransactionCreationSQL {
 
     private static func validatePostingAccount(_ accountID: String, in database: isolated BudgetDatabase, db: Database) throws {
         let columns = try database.requiredColumns(table: "accounts", required: ["id"], db: db)
-        let closed = database.column("closed", fallback: "0", columns: columns)
-        let tombstone = database.column("tombstone", fallback: "0", columns: columns)
-        guard let row = try Row.fetchOne(
-            db,
-            sql: "SELECT \(closed) AS closed, \(tombstone) AS tombstone FROM accounts WHERE id = ? LIMIT 1",
-            arguments: [accountID]
-        ), !SQLiteValueCoercion.lenientBool(row["closed"]), !SQLiteValueCoercion.lenientBool(row["tombstone"]) else {
+        guard try AccountSQL.isOpenAccount(accountID, columns: columns, db: db) else {
             throw LocalFirstError.referencedRowUnavailable("transaction account is closed or unavailable")
         }
     }

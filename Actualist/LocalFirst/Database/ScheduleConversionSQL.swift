@@ -262,12 +262,8 @@ enum ScheduleConversionSQL {
     }
 
     private static func validateConversionAccount(_ accountID: String, in database: isolated BudgetDatabase, db: Database) throws {
-        _ = try database.requiredColumns(table: "accounts", required: ["id", "closed", "tombstone"], db: db)
-        guard let row = try Row.fetchOne(
-            db,
-            sql: "SELECT closed, tombstone FROM accounts WHERE id = ? LIMIT 1",
-            arguments: [accountID]
-        ), !SQLiteValueCoercion.lenientBool(row["closed"]), !SQLiteValueCoercion.lenientBool(row["tombstone"]) else {
+        let columns = try database.requiredColumns(table: "accounts", required: ["id", "closed", "tombstone"], db: db)
+        guard try AccountSQL.isOpenAccount(accountID, columns: columns, db: db) else {
             throw ScheduleConversionError.unsupportedSource("The transaction account is unavailable or closed.")
         }
     }

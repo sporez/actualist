@@ -429,12 +429,8 @@ enum ScheduleEditSQL {
     }
 
     private static func validateScheduleAccount(_ accountID: String, in database: isolated BudgetDatabase, db: Database) throws {
-        _ = try ScheduleReviewSQL.scheduleRequiredColumns(table: "accounts", required: ["id", "closed", "tombstone"], in: database, db: db)
-        guard let row = try Row.fetchOne(
-            db,
-            sql: "SELECT closed, tombstone FROM accounts WHERE id = ? LIMIT 1",
-            arguments: [accountID]
-        ), !SQLiteValueCoercion.lenientBool(row["closed"]), !SQLiteValueCoercion.lenientBool(row["tombstone"]) else {
+        let columns = try ScheduleReviewSQL.scheduleRequiredColumns(table: "accounts", required: ["id", "closed", "tombstone"], in: database, db: db)
+        guard try AccountSQL.isOpenAccount(accountID, columns: columns, db: db) else {
             throw ScheduleMutationCommandError.invalidCommand("Choose an available, open account for this schedule.")
         }
     }
