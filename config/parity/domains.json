@@ -529,6 +529,7 @@
         "Actualist/LocalFirst/Network/ActualServerEnableBankingClient.swift",
         "Actualist/LocalFirst/Network/BankSyncDownloadModels.swift",
         "Actualist/LocalFirst/Network/ActualServerBankSyncPost.swift",
+        "Actualist/LocalFirst/Network/ActualServerResponse.swift",
         "Actualist/LocalFirst/EnableBankingWorkflows.swift"
       ],
       "notes": "28 scenarios: synthetic raw Enable Banking API payloads, one captured from the Enable Banking sandbox (Mock ASPSP) and one matching the server's live answer after that sandbox session was revoked, run through the pinned sync-server routes (app-enablebanking.ts, enablebanking-service.ts, utils/errors.ts) with only the provider HTTP API, credentials, JWT and session middleware replaced. EnableBankingClientTests replays every recorded response through the client: request shape, row and balance decoding, error envelopes and the durable status each one maps to."
@@ -550,6 +551,8 @@
       ],
       "paths": [
         "Actualist/LocalFirst/Network/ActualServerSimpleFINClient.swift",
+        "Actualist/LocalFirst/Network/BankSyncDownloadModels.swift",
+        "Actualist/LocalFirst/Network/ActualServerResponse.swift",
         "Actualist/LocalFirst/Network/SimpleFINBridgeClient.swift",
         "Actualist/LocalFirst/Network/SimpleFINFlexibleValues.swift"
       ],
