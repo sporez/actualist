@@ -148,10 +148,8 @@ extension BudgetDatabase {
         if columns.contains("parent_id") {
             topLevelPredicates.append("parent_id IS NULL")
         }
-        if columns.contains("isChild") {
-            topLevelPredicates.append("(isChild IS NULL OR isChild = 0)")
-        } else if columns.contains("is_child") {
-            topLevelPredicates.append("(is_child IS NULL OR is_child = 0)")
+        if let isChild = TransactionRowColumns.isChild(in: columns) {
+            topLevelPredicates.append("(\(isChild) IS NULL OR \(isChild) = 0)")
         }
 
         var result: [String: [String]] = [:]

@@ -191,11 +191,7 @@ enum TemplateAuthoringSQL {
             }
             let liveGroupIDs = Set(groups.map(\.id))
 
-            let groupColumn = database.column(
-                "cat_group",
-                fallback: database.column("group_id", fallback: "NULL", columns: categoryColumns),
-                columns: categoryColumns
-            )
+            let groupColumn = CategoryColumns.group(in: categoryColumns) ?? "NULL"
             let categoryHidden = database.column("hidden", fallback: "0", columns: categoryColumns)
             let categoryIncome = database.column("is_income", fallback: "0", columns: categoryColumns)
             let goalSelection = hasGoalDefColumn ? "goal_def" : "NULL"

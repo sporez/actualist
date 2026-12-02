@@ -9,7 +9,7 @@ enum CategorySQL {
             }
 
             let columns = try database.columnSet(for: "categories", db: db)
-            let groupID = database.column("cat_group", fallback: database.column("group_id", fallback: "NULL", columns: columns), columns: columns)
+            let groupID = CategoryColumns.group(in: columns) ?? "NULL"
             let hidden = database.column("hidden", fallback: "0", columns: columns)
             let isIncome = database.column("is_income", fallback: "0", columns: columns)
             let order = columns.contains("sort_order") ? "sort_order, lower(name)" : "lower(name)"

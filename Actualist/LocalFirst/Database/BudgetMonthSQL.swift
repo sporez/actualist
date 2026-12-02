@@ -219,7 +219,7 @@ enum BudgetMonthSQL {
         }
 
         let categoryColumns = try database.columnSet(for: "categories", db: db)
-        let groupColumn = database.column("cat_group", fallback: database.column("group_id", fallback: "NULL", columns: categoryColumns), columns: categoryColumns)
+        let groupColumn = CategoryColumns.group(in: categoryColumns) ?? "NULL"
         let categoryHidden = database.column("hidden", fallback: "0", columns: categoryColumns)
         let categoryIncome = database.column("is_income", fallback: "0", columns: categoryColumns)
         let goalDefinition = database.column("goal_def", fallback: "NULL", columns: categoryColumns)

@@ -60,12 +60,9 @@ struct ParentColumnAliasTests {
         }
     }
 
-    /// Today the gate reads `is_parent` first, so with both columns it misses
-    /// the parent `isParent` marks.
+    /// The gate reads `TransactionRowColumns.isParent(in:)`, which prefers
+    /// Actual's `isParent`, so a parent is refused either way.
     private func expectedRefusal(for variant: Variant) -> Bool {
-        switch variant {
-        case .onlySnakeCase: true
-        case .bothDisagreeing: false
-        }
+        true
     }
 }

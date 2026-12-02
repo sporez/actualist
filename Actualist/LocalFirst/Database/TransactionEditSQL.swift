@@ -542,11 +542,7 @@ enum TransactionEditSQL {
         in database: isolated BudgetDatabase,
         db: Database
     ) throws {
-        let isParentColumn = database.column(
-            "is_parent",
-            fallback: database.column("isParent", fallback: "0", columns: columns),
-            columns: columns
-        )
+        let isParentColumn = TransactionRowColumns.isParent(in: columns) ?? "0"
         if let isParent = try Int.fetchOne(
             db,
             sql: "SELECT \(isParentColumn) FROM transactions WHERE id = ?",
@@ -576,7 +572,7 @@ enum TransactionEditSQL {
 
         guard let sourceAccountID = try String.fetchOne(
             db,
-            sql: "SELECT \(database.column("acct", fallback: "account", columns: columns)) FROM transactions WHERE id = ?",
+            sql: "SELECT \(TransactionRowColumns.account(in: columns) ?? "account") FROM transactions WHERE id = ?",
             arguments: [transactionID]
         ) else {
             throw LocalFirstError.invalidLocalWrite("missing transaction account")

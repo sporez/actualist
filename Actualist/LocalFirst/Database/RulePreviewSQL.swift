@@ -189,7 +189,7 @@ enum RulePreviewSQL {
             }
             if try database.tableExists("categories", db: db) {
                 let columns = try database.columnSet(for: "categories", db: db)
-                let group = columns.contains("cat_group") ? "cat_group" : columns.contains("group_id") ? "group_id" : nil
+                let group = CategoryColumns.group(in: columns)
                 let groupSelection = group.map { "\(database.quotedIdentifier($0)) AS group_id" } ?? "NULL AS group_id"
                 let rows = try Row.fetchAll(
                     db,

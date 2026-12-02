@@ -237,9 +237,7 @@ enum ReportInputSQL {
             let nameExpression = columns.contains("name") ? "c.name" : "c.id"
             let hiddenExpression = columns.contains("hidden") ? "c.hidden" : "0"
             let incomeExpression = columns.contains("is_income") ? "c.is_income" : "0"
-            let groupIDExpression = columns.contains("cat_group")
-                ? "c.cat_group"
-                : columns.contains("group_id") ? "c.group_id" : "NULL"
+            let groupIDExpression = CategoryColumns.group(in: columns).map { "c.\($0)" } ?? "NULL"
             let hasGroups = try database.tableExists("category_groups", db: db)
             let groupJoin: String
             let groupName: String

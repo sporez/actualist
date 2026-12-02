@@ -203,10 +203,8 @@ enum RuleSQL {
             let oldestDate = changedRows.compactMap { normalizedDateString($0["date"]) }.min() ?? "1970-01-01"
             let (lowerBound, upperBound) = Self.categoryLearningWindow(oldestDate: oldestDate)
             let payeePlaceholders = Array(repeating: "?", count: changedPayeeIDs.count).joined(separator: ",")
-            let parentPredicate: String
-            if transactionColumns.contains("is_parent") { parentPredicate = "AND (t.is_parent = 0 OR t.is_parent IS NULL)" }
-            else if transactionColumns.contains("isParent") { parentPredicate = "AND (t.isParent = 0 OR t.isParent IS NULL)" }
-            else { parentPredicate = "" }
+            let parentPredicate = TransactionRowColumns.isParent(in: transactionColumns)
+                .map { "AND (t.\($0) = 0 OR t.\($0) IS NULL)" } ?? ""
             let rawPayee = "t.\(database.quotedIdentifier(payeeColumn))"
             var resolvedPayee = rawPayee
             var mappingJoin = ""
