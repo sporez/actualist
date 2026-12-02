@@ -41,29 +41,17 @@ struct ActualServerBankSyncPost: Sendable {
             )
         } catch LimitedResponseReader.ReadError.limitExceeded {
             throw limitError
-        } catch where error.isCancellation {
-            throw CancellationError()
-        } catch let error as ActualAPIError {
-            throw error
-        } catch let error as URLError {
-            throw ActualAPIError.transport(error.code)
         } catch {
-            throw ActualAPIError.transport(nil)
+            throw ActualServerResponse.transportError(error)
         }
 
-        guard let httpResponse = response as? HTTPURLResponse else {
-            throw ActualAPIError.invalidResponse
-        }
-        if requests.redirectDelegate.refuses(httpResponse) { throw ActualAPIError.redirectRefused }
-        let statusCode = httpResponse.statusCode
+        let httpResponse = try ActualServerResponse.http(response, redirects: requests.redirectDelegate)
         // A server without these routes is "cannot sync", not an error.
-        if statusCode == 404 || statusCode == 405 || statusCode == 501 {
+        if [404, 405, 501].contains(httpResponse.statusCode) {
             return nil
         }
-        guard (200..<300).contains(statusCode) else {
-            throw ActualServerSyncClient.apiError(statusCode: statusCode, data: data)
-        }
-        if let error = ActualServerSyncClient.structuredAPIError(from: data) { throw error }
+        try ActualServerResponse.requireSuccess(httpResponse, data: data)
+        if let error = ActualServerResponse.structuredAPIError(from: data) { throw error }
         return data
     }
 }

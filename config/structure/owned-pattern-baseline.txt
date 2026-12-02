@@ -113,3 +113,5 @@ staleness-counter Actualist/Features/Transactions/TransactionRulePreviewCoordina
 store-in-feature Actualist/Features/BankSync/BankSyncViewModel.swift 1
 store-in-feature Actualist/Features/Settings/CustomHeadersSettingsViewModel.swift 1
 store-in-feature Actualist/Features/Shortcuts/ShortcutsBudgetSession.swift 1
+response-redirect-check Actualist/LocalFirst/Network/ActualServerSyncClient.swift 1
+transport-error-mapping Actualist/LocalFirst/Network/SimpleFINBridgeClient.swift 2

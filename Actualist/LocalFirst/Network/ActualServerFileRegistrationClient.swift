@@ -165,7 +165,7 @@ actor ActualServerFileRegistrationClient: ActualFileRegistrationTransport {
         )
 
         let data = try await execute(request)
-        if let serverError = ActualServerSyncClient.structuredAPIError(from: data) {
+        if let serverError = ActualServerResponse.structuredAPIError(from: data) {
             throw serverError
         }
         return (try? JSONDecoder.actual.decode(ActualUploadUserFileResponse.self, from: data))
@@ -238,22 +238,11 @@ actor ActualServerFileRegistrationClient: ActualFileRegistrationTransport {
             )
         } catch LimitedResponseReader.ReadError.limitExceeded {
             throw LocalFirstError.remoteDataLimitExceeded
-        } catch where error.isCancellation {
-            throw CancellationError()
-        } catch let error as ActualAPIError {
-            throw error
-        } catch let error as URLError {
-            throw ActualAPIError.transport(error.code)
         } catch {
-            throw ActualAPIError.transport(nil)
+            throw ActualServerResponse.transportError(error)
         }
-        guard let httpResponse = response as? HTTPURLResponse else {
-            throw ActualAPIError.invalidResponse
-        }
-        if requests.redirectDelegate.refuses(httpResponse) { throw ActualAPIError.redirectRefused }
-        guard (200..<300).contains(httpResponse.statusCode) else {
-            throw ActualServerSyncClient.apiError(statusCode: httpResponse.statusCode, data: data)
-        }
+        let httpResponse = try ActualServerResponse.http(response, redirects: requests.redirectDelegate)
+        try ActualServerResponse.requireSuccess(httpResponse, data: data)
         return data
     }
 }

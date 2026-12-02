@@ -10,7 +10,7 @@ import Testing
 @MainActor
 struct SyncTimestampRejectionTests {
     private func rejection(_ token: String) -> ActualAPIError {
-        ActualServerSyncClient.apiError(statusCode: 400, data: Data(token.utf8))
+        ActualServerResponse.apiError(statusCode: 400, data: Data(token.utf8))
     }
 
     private func reason(of error: Error?) -> String? {

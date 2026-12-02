@@ -91,3 +91,15 @@ patterns = ['== "(Uncategorized|Account Transfer|Off budget)"']
 paths = ["Actualist"]
 owners = []
 message = "Compare a built-in category by its kind, not by its display text; a user category can have the same name."
+
+[rules.transport-error-mapping]
+patterns = ['ActualAPIError\.transport\(error\.code\)']
+paths = ["Actualist"]
+owners = ["Actualist/LocalFirst/Network/ActualServerResponse.swift"]
+message = "Map a failed transfer with ActualServerResponse.transportError(_:) (LocalFirst/Network/ActualServerResponse.swift)."
+
+[rules.response-redirect-check]
+patterns = ['redirectDelegate\.refuses\(']
+paths = ["Actualist"]
+owners = ["Actualist/LocalFirst/Network/ActualServerResponse.swift"]
+message = "Check a response with ActualServerResponse.http(_:redirects:) and requireSuccess(_:data:)."

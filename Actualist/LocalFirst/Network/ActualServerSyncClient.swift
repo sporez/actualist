@@ -162,7 +162,7 @@ actor ActualServerSyncClient: ActualSyncTransport, ActualServerConnectionTranspo
             fileID: fileID,
             body: body
         )
-        if let serverError = Self.structuredAPIError(from: data) {
+        if let serverError = ActualServerResponse.structuredAPIError(from: data) {
             throw serverError
         }
         do {
@@ -246,65 +246,14 @@ actor ActualServerSyncClient: ActualSyncTransport, ActualServerConnectionTranspo
                 maximumBytes: responseByteLimit,
                 limitError: limitError
             )
-        } catch where error.isCancellation {
-            throw CancellationError()
-        } catch let error as LocalFirstError {
-            throw error
-        } catch let error as ActualAPIError {
-            throw error
-        } catch let error as URLError {
-            throw ActualAPIError.transport(error.code)
         } catch {
-            throw ActualAPIError.transport(nil)
+            throw ActualServerResponse.transportError(error)
         }
 
-        guard let httpResponse = response as? HTTPURLResponse else {
-            throw ActualAPIError.invalidResponse
-        }
-        if requests.redirectDelegate.refuses(httpResponse) { throw ActualAPIError.redirectRefused }
+        let httpResponse = try ActualServerResponse.http(response, redirects: requests.redirectDelegate)
         Self.debugLogResponse(httpResponse, data: data)
-        guard (200..<300).contains(httpResponse.statusCode) else {
-            throw Self.apiError(statusCode: httpResponse.statusCode, data: data)
-        }
+        try ActualServerResponse.requireSuccess(httpResponse, data: data)
         return data
-    }
-
-    static func apiError(statusCode: Int, data: Data) -> ActualAPIError {
-        structuredAPIError(from: data, statusCode: statusCode)
-            ?? syncRejectionReason(from: data).map {
-                .syncRejected(status: statusCode, reason: $0)
-            }
-            ?? .httpStatus(statusCode)
-    }
-
-    /// Actual's sync endpoints reject a sync or upload with a bare text token
-    /// (`file-has-reset`, `file-has-new-key`, …) instead of the JSON error
-    /// envelope the account endpoints use. See `validateSyncedFile` and
-    /// `validateUploadedFile` in Actual's sync server, and `sync-simple.js` for
-    /// `clock-drift` / `invalid-timestamp`. Only the known protocol tokens are
-    /// recognized, so unrelated text bodies keep the generic HTTP status error.
-    private static func syncRejectionReason(from data: Data) -> ActualSyncRejectionReason? {
-        guard let body = String(data: data, encoding: .utf8) else {
-            return nil
-        }
-        return ActualSyncRejectionReason(
-            rawValue: body.trimmingCharacters(in: .whitespacesAndNewlines)
-        )
-    }
-
-    static func structuredAPIError(
-        from data: Data,
-        statusCode: Int? = nil
-    ) -> ActualAPIError? {
-        guard let response = try? JSONDecoder.actual.decode(ActualErrorResponse.self, from: data),
-              statusCode != nil || response.status?.lowercased() == "error",
-              response.reason != nil || response.details != nil || response.status?.lowercased() == "error" else {
-            return nil
-        }
-        return .serverRejected(
-            status: statusCode,
-            reason: ActualServerErrorCategory.classify(reason: response.reason, details: response.details)
-        )
     }
 
     private func limitedData(
@@ -389,29 +338,15 @@ actor ActualServerSyncClient: ActualSyncTransport, ActualServerConnectionTranspo
             guard let httpResponse = response as? HTTPURLResponse else {
                 throw ActualAPIError.invalidResponse
             }
-            guard (200..<300).contains(httpResponse.statusCode) else {
-                throw Self.apiError(statusCode: httpResponse.statusCode, data: errorBody.data)
-            }
+            try ActualServerResponse.requireSuccess(httpResponse, data: errorBody.data)
             try handle.synchronize()
             Self.debugLogResponse(httpResponse, byteCount: byteCount.withLock { $0 })
-        } catch where error.isCancellation {
-            try? fileManager.removeItem(at: destinationURL)
-            throw CancellationError()
         } catch LimitedResponseReader.ReadError.limitExceeded {
             try? fileManager.removeItem(at: destinationURL)
             throw LocalFirstError.remoteDataLimitExceeded
-        } catch let error as LocalFirstError {
-            try? fileManager.removeItem(at: destinationURL)
-            throw error
-        } catch let error as ActualAPIError {
-            try? fileManager.removeItem(at: destinationURL)
-            throw error
-        } catch let error as URLError {
-            try? fileManager.removeItem(at: destinationURL)
-            throw ActualAPIError.transport(error.code)
         } catch {
             try? fileManager.removeItem(at: destinationURL)
-            throw ActualAPIError.transport(nil)
+            throw ActualServerResponse.transportError(error)
         }
     }
 
@@ -544,25 +479,6 @@ actor ActualServerSyncClient: ActualSyncTransport, ActualServerConnectionTranspo
         let loginMethod = "openid"
         let returnUrl: String
         let password: String?
-    }
-
-    private struct ActualErrorResponse: Decodable {
-        let status: String?
-        let reason: String?
-        let details: String?
-
-        private enum CodingKeys: String, CodingKey {
-            case status
-            case reason
-            case details
-        }
-
-        init(from decoder: Decoder) throws {
-            let container = try decoder.container(keyedBy: CodingKeys.self)
-            status = try? container.decode(String.self, forKey: .status)
-            reason = try? container.decode(String.self, forKey: .reason)
-            details = try? container.decode(String.self, forKey: .details)
-        }
     }
 
     private struct UserKeyPayload: Encodable {
