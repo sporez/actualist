@@ -65,4 +65,42 @@ struct ParentColumnAliasTests {
     private func expectedRefusal(for variant: Variant) -> Bool {
         true
     }
+
+    /// `RuleSQL.categoryLearningRuleMessages` learns a payee's category from its
+    /// latest rows but skips split parents. Three `coffee` rows share a
+    /// category; when `isParent` marks one of them (and `is_parent` does not),
+    /// only two count, so nothing is learned.
+    @Test(arguments: [false, true])
+    func categoryLearningSkipsAParentThatIsParentMarks(thirdRowIsParent: Bool) async throws {
+        let bundle = try await LocalFirstActualStoreTests().makeOpenedWritableStoreBundle(
+            additionalFixtureSQL: """
+                ALTER TABLE transactions ADD COLUMN isParent INTEGER DEFAULT 0;
+                ALTER TABLE payees ADD COLUMN learn_categories INTEGER DEFAULT 1;
+                CREATE TABLE preferences (id TEXT PRIMARY KEY, value TEXT, tombstone INTEGER);
+                INSERT INTO preferences VALUES ('learn-categories', 'true', 0);
+                CREATE TABLE rules (id TEXT PRIMARY KEY, conditions TEXT, actions TEXT, tombstone INTEGER);
+                INSERT INTO transactions (id, acct, date, amount, category, tombstone, description, is_parent, isParent)
+                VALUES ('learn-1', 'savings', 20260303, -900, 'groceries', 0, 'coffee', 0, 0),
+                       ('learn-2', 'savings', 20260302, -800, 'groceries', 0, 'coffee', 0, 0),
+                       ('learn-3', 'savings', 20260301, -700, 'groceries', 0, 'coffee', 0, \(thirdRowIsParent ? 1 : 0));
+                """
+        )
+        let database = try #require(bundle.store.database)
+
+        let messages = try await Self.categoryLearningMessages(changed: ["learn-1"], in: database)
+
+        #expect(messages.isEmpty == thirdRowIsParent)
+    }
+
+    private static func categoryLearningMessages(
+        changed: Set<String>,
+        in database: isolated BudgetDatabase
+    ) throws -> [ActualSyncDecodedMessage] {
+        try database.queue.read { db in
+            var builder = LocalFirstSyncMessageBuilder()
+            return try RuleSQL.categoryLearningRuleMessages(
+                changedTransactionIDs: changed, builder: &builder, in: database, db: db
+            )
+        }
+    }
 }
