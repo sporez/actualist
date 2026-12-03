@@ -945,7 +945,7 @@
       "fixtureCases": [
         "named-non-usd-budget-simplefin"
       ],
-      "summary": "A SimpleFIN row is refused when the budget's currency is neither the account's currency nor the row's USD label, and the account's plan cannot be applied: a download with no account currency whose rows are labelled USD (Actual's sync server labels every row USD), or a USD account, in a EUR budget is refused with \"Currency mismatch (USD bank transaction, EUR budget)\". Actual imports such rows, because loot-core never reads a row's currency. A row imports when the budget accepts either the account's currency or the row's label (BankSyncDownloadPreparation.prepare), so a EUR account in a EUR budget, or in a USD budget, imports.",
+      "summary": "A SimpleFIN row is refused when the budget's currency is neither the account's currency nor the row's USD label, and the account's plan cannot be applied, so Actualist stores its bank_sync_status 'failed' and imports nothing: a download with no account currency whose rows are labelled USD (Actual's sync server labels every row USD), or a USD account, in a EUR budget is refused with \"Currency mismatch (USD bank transaction, EUR budget)\". Actual imports such rows, because loot-core never reads a row's currency. A row imports when the budget accepts either the account's currency or the row's label (BankSyncDownloadPreparation.prepare), so a EUR account in a EUR budget, or in a USD budget, imports.",
       "opened": "2026-12-01",
       "status": "intended",
       "decided": "2026-12-03",

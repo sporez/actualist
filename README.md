@@ -146,7 +146,9 @@ in Settings. Synced changes can be restored from your Actual server.
 
 **Background Bank Sync** is off by default on the Settings → Budget & Data →
 Bank Sync page. Enabling it automatically saves bank changes downloaded through
-your Actual server. Device-only tokens are not used in the background.
+your Actual server, or from SimpleFIN with the key saved on this device when the
+server does not serve SimpleFIN. Background SimpleFIN downloads run at most
+every 4 hours, or less often if your budget's bank sync interval is longer.
 Manual **Sync All** downloads and saves changes in one tap, with progress,
 results, and any skipped or blocked accounts shown on the Bank Sync page.
 
