@@ -43,17 +43,17 @@ const expectedSourceHashes = {
   'packages/desktop-client/src/components/reports/spreadsheets/calendar-spreadsheet.ts':
     'bf873e73f92ab6ff7ca9c14940c0fd701791ae0a9be499ba9950969432b1de7f',
   'packages/desktop-client/src/components/reports/spreadsheets/makeQuery.ts':
-    '97b13db65d4668fcab66edea41b010d60ac2c78a28cb0614feb8522adc790a33',
+    'af69d6ad378acec617b7e6b32c81742e596aa898cb70aa161dae9974d4ef760a',
   'packages/desktop-client/src/components/reports/spreadsheets/budgetDataQuery.ts':
-    '2a8a2557717a7558a316f69f2bca15c2b9828a2e37c4a6fbb822468ca54c50f2',
+    '6ea3dbdef43b2b565ccd128bd3b05e995b5c08f4d90cc588587b7031d0d4c8b3',
   'packages/desktop-client/src/components/reports/util.ts':
     '3b4e921eddcd303fd8d59343e74ed5b74fa607d8d66647799202835ca55f0f2a',
   'packages/desktop-client/src/components/reports/spendingAverageRange.ts':
     'fc9e8e153d144895298fc25aa42ec959f9646da6dd1b2aae6747a92e8b79c467',
   'packages/desktop-client/src/components/reports/ReportOptions.ts':
-    '91764a80e5f847db4ea307530ed41f4bfc84db0afde56153f9abee5ec75f87c3',
+    '9d7688710f04f5aa2ef44ecfc5c1057524a33faa4b5fbd2711ff5b0130314458',
   'packages/loot-core/src/server/aql/schema/index.ts':
-    '0ca5282bb17655bbb27f876c5883a2af7f2fc2801e27ddae79606db833190366',
+    '2e460034ff87e0aa46cfe52a524e5bec27686e1e3dc028e9546af56ce58359cd',
   'packages/loot-core/src/server/aql/views.ts':
     '8eaef3aa83330cee6eab6a7d53bb0f4c0b54976aaf98a995344d8a32e35f2663',
   'packages/loot-core/src/server/aql/exec.ts':
@@ -61,13 +61,13 @@ const expectedSourceHashes = {
   'packages/loot-core/src/server/aql/compiler.ts':
     '6448895f96f1d01bf861aad524d7828b6f751fe5f824b7d88ba2039860dcdfc3',
   'packages/loot-core/src/shared/months.ts':
-    '2bec8ac7beca3a9f4bae07d7da1e12ef140c239d481059bf4b9b97617a8fe0a3',
+    '7fb8010b085fb87c0dfcd09f24acc1d7d5ec958e7981b2a335917491328a2aa5',
   'packages/loot-core/src/server/db/index.ts':
-    '4e99b6c8e3b0bcd4c2dfbdd4aa7e93d00875558c1e150eab7d9c703617bafcd7',
+    '7a626d81b749ff00710bd95efc851d911291be3ca299636e4644f8509799c3b9',
   'packages/loot-core/src/server/transactions/transaction-rules.ts':
-    '4a8cb6f400859e2614c3a74c2ccdd18835e0bf31f78b5e253a99567505497988',
+    'af11f6f36e17911a1549dbfa7fc16aad81490439be9fb1384182c23bf73d5515',
   'packages/loot-core/vitest.config.ts':
-    '849cf638625cadad9b2b4c3b962eb19c58e398c4236198d94cdb1162921a77ed',
+    '6f2c9f05129e31e5177db80f835111ba59bccce02e4cf95e8254db771ec326a0',
 };
 
 if (!hasOracleRoot()) {

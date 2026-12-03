@@ -1,0 +1,145 @@
+{
+  "schemaVersion": 1,
+  "actual": {
+    "tag": "v26.12.0",
+    "commit": "50f3cd0c43cf728ea6d3902bc0b71db97b7cd237",
+    "packageVersion": "26.12.0"
+  },
+  "generator": {
+    "command": "ACTUALIST_PARITY_ORACLE_ROOT=<pinned-actual> node scripts/category-parity/generate.mjs",
+    "sha256": "435cbb3fd5815b30bc7b627eb0e1aca6de4e6f43cea33e6e84769c6043bec3fe"
+  },
+  "helpers": [
+    {
+      "path": "scripts/category-parity/cases.mjs",
+      "sha256": "186449bc49b6e8ed1e0a258110976e9994a77ef8124fd6281f94f639b3519272"
+    },
+    {
+      "path": "scripts/category-parity/oracle-runner.template",
+      "sha256": "865313280d3f237187c86a06fbd8034c99655cb4394152ee1f2a3c270bdb5d94"
+    },
+    {
+      "path": "scripts/parity/lib/oracle-pin.mjs",
+      "sha256": "5aeccf9323ddaba953363071f5fa3f1f95c1546e3037f7d9ade94f55de470325"
+    },
+    {
+      "path": "scripts/parity/lib/fixture-diff.mjs",
+      "sha256": "0e8657d4748ff09aa9b251f4bfb6557a4f2f3a99b2cc19bdf5665f3b2d05e1a3"
+    }
+  ],
+  "seed": null,
+  "timeZone": "UTC",
+  "caseCount": 37,
+  "amountUnits": "integer minor units",
+  "execution": "Actual category handlers (category-create, category-update, category-move, category-delete, category-group-create, category-group-update, category-group-move, category-group-delete, must-category-transfer, get-categories) on an offline in-memory SQLite database with a loaded envelope spreadsheet, called as the desktop client calls them with the clock frozen, then one real undo",
+  "scope": "synthetic local handler behavior only; no server round trip",
+  "normalization": [
+    "ids Actual mints (id1, ... from the loot-core test uuid mock) are uuid-N by first appearance in the case; setup ids are explicit",
+    "writes are the net cell writes of messages: the last value per dataset, row and column, sorted",
+    "repeated CRDT messages are kept verbatim, in the order Actual wrote them",
+    "names, values and amounts are never normalized",
+    "undo is recorded and not replayed by CategoryOracleReplayTests"
+  ],
+  "sourceFiles": [
+    {
+      "path": "packages/loot-core/src/server/budget/app.ts",
+      "sha256": "b0f5014bdb243cc153641c18b8512c5eb2cc44eb52bae74d2c2c30829e5b38f5"
+    },
+    {
+      "path": "packages/loot-core/src/server/budget/base.ts",
+      "sha256": "6f56290497c7fb0a4b59247b9dbfc5bd7e37bb24740e2822afe53458f78eab91"
+    },
+    {
+      "path": "packages/loot-core/src/server/budget/actions.ts",
+      "sha256": "92fa792ba865ec7623af56b8bd5eccd006521571416684a31d6353627f629251"
+    },
+    {
+      "path": "packages/loot-core/src/server/db/index.ts",
+      "sha256": "7a626d81b749ff00710bd95efc851d911291be3ca299636e4644f8509799c3b9"
+    },
+    {
+      "path": "packages/loot-core/src/server/db/sort.ts",
+      "sha256": "16a8c0e90d4c5d9ac5c9b47256e121f2be93f5beb31aa8685711307912435041"
+    },
+    {
+      "path": "packages/loot-core/src/server/db/mappings.ts",
+      "sha256": "6ec833744859b6e14f9a83a91cbfa99980bfe1b69750c567a146e7b2ff0573b9"
+    },
+    {
+      "path": "packages/loot-core/src/server/models.ts",
+      "sha256": "83ae5d25aeab9c52c72988360e77be2b11a83faa22ca40ee56c93bbf8d9b8cd0"
+    },
+    {
+      "path": "packages/loot-core/src/server/aql/schema/index.ts",
+      "sha256": "2e460034ff87e0aa46cfe52a524e5bec27686e1e3dc028e9546af56ce58359cd"
+    },
+    {
+      "path": "packages/loot-core/src/server/undo.ts",
+      "sha256": "8f261ab1ed37f599685d4f7a21bb5dde55cfb56754722242a036e2b908b9d53e"
+    },
+    {
+      "path": "packages/desktop-client/src/budget/mutations.ts",
+      "sha256": "d0781dba39ddccd4de2cb5939d0559076741a91f272ad9c9921ca9507f1c01b9"
+    },
+    {
+      "path": "packages/desktop-client/src/budget/queries.ts",
+      "sha256": "8e47af4f052fc4570ea6a02a916e7b3230578ef1c2f5c64dd65d3924430343ec"
+    },
+    {
+      "path": "packages/desktop-client/src/hooks/useDeleteCategoryFlow.ts",
+      "sha256": "2458ad6402c005cd7e01c04a7508089241b62f83e37ce51a89fb9094223a8063"
+    }
+  ],
+  "fixtures": [
+    {
+      "path": "ActualistTests/Fixtures/ActualCore26_12_0/Categories/categories-contract.json",
+      "sha256": "ce80dd36ea37542670607d321a16e875a133f5799dc607ef1f4a64c1e5988a0e",
+      "caseCount": 37,
+      "caseIDs": [
+        "cat-create-plain",
+        "cat-create-trimmed",
+        "cat-create-duplicate-case",
+        "cat-create-other-group",
+        "cat-create-empty-group",
+        "cat-create-income",
+        "grp-create-plain",
+        "grp-create-trimmed",
+        "grp-create-duplicate-case",
+        "cat-rename-plain",
+        "cat-rename-trimmed",
+        "cat-rename-case-only",
+        "cat-rename-unchanged",
+        "cat-rename-duplicate",
+        "grp-rename-plain",
+        "grp-rename-duplicate",
+        "cat-hide",
+        "cat-unhide",
+        "grp-hide",
+        "grp-unhide",
+        "cat-move-within",
+        "cat-move-to-end",
+        "cat-move-other-group",
+        "cat-move-into-empty",
+        "cat-move-duplicate-name",
+        "grp-move-first",
+        "grp-move-end",
+        "cat-delete-unused",
+        "cat-delete-budget-transfer",
+        "cat-delete-transactions-transfer",
+        "cat-delete-income-transfer",
+        "grp-delete-empty",
+        "grp-delete-transfer",
+        "grp-delete-no-transfer",
+        "read-must-transfer",
+        "read-outline",
+        "read-deleted-category-display"
+      ]
+    }
+  ],
+  "oracleOnly": [],
+  "privacy": {
+    "syntheticOnly": true,
+    "containsServerCredentials": false,
+    "containsPersonalFinancialData": false
+  }
+}

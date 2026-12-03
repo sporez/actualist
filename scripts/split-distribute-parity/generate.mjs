@@ -40,9 +40,9 @@ const helperPaths = [
 // Pinned in the generator: a different Actual source fails before anything is written.
 const expectedSourceHashes = {
   'packages/desktop-client/src/components/transactions/TransactionsTable.tsx':
-    '4e0840e1731a64f29eab3ff640502953e217575b980107e7dcfb3f0942f9d9f7',
+    'e629cace58e7540e49ba5347e9d249f75966f662a3ac82d5c7327b5a6ff65691',
   'packages/desktop-client/src/components/transactions/TransactionsTable.test.tsx':
-    'b6249a85b4e27605b4751fa280d588d3ec028327d8b8350a04f02a6d0aa7d2df',
+    'ddcb78b0992ffd0b5d5cc803151defb16c1e4f379d7592c8e1e73549420b1e60',
   'packages/loot-core/src/shared/transactions.ts':
     '99563d32b2fcefa4a33e512fbdb4c3d9c5ba804e9fc9acd50054f2b58addd5c9',
 };

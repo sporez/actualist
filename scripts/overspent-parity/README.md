@@ -2,10 +2,10 @@
 
 Oracle for the set of overspent categories Actual's budget screen derives for a month: the
 categories behind the "Overspent" banner and the cover list. Generated from Actual's own code at the
-pinned release (`config/parity/oracle-pin.json`, v26.11.0).
+pinned release (`config/parity/oracle-pin.json`, v26.12.0).
 
 Domain: `overspent-categories` in `config/parity/domains.json`. Fixture:
-`ActualistTests/Fixtures/ActualCore26_11_0/Overspent/` (`overspent-contract.json`,
+`ActualistTests/Fixtures/ActualCore26_12_0/Overspent/` (`overspent-contract.json`,
 `overspent-manifest.json`).
 
 ```sh

@@ -112,7 +112,7 @@ struct SimpleFINDirectImportOracleTests {
     private static let duplicateIDCases: Set<String> = ["sfs-duplicate-ids-existing-row", "sfs-duplicate-ids-first-import"]
     private static let edgeValueCases: Set<String> = ["sfs-pending-edge-values"]
     private static let openingBalanceCases: Set<String> = [
-        "sfs-first-sync-bal-integer", "sfs-first-sync-bal-one-decimal", "sfs-first-sync-bal-thousands", "sfs-first-sync-bal-empty",
+        "sfs-first-sync-bal-thousands", "sfs-first-sync-bal-empty",
     ]
     private static let zeroDecimalCases: Set<String> = ["sfs-jpy-account-jpy-budget"]
     private static let trimmedPayeeCases: Set<String> = ["sfs-payee-with-spaces"]

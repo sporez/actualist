@@ -68,8 +68,6 @@ struct BankSyncOracleReplayTests {
         let op66 = take(Self.op66Paths)
         let op68 = take(Self.op68Paths)
         let op123 = take(Self.op123Paths)
-        let op124 = take(Self.op124Paths)
-        let op126 = take(Self.op126Paths)
         let op139 = take(Self.op139Paths)
         let op140 = take(Self.op140Paths)
 
@@ -112,16 +110,6 @@ struct BankSyncOracleReplayTests {
         if let op123 {
             withKnownIssue("OP-123: an Enable Banking row in another currency blocks the account, where the oracle imports it") {
                 #expect(op123.isEmpty, Comment(rawValue: OracleComparison.report(caseID, op123)))
-            }
-        }
-        if let op124 {
-            withKnownIssue("OP-124: an Enable Banking row without an ID stores no imported ID, where the oracle stores an empty one") {
-                #expect(op124.isEmpty, Comment(rawValue: OracleComparison.report(caseID, op124)))
-            }
-        }
-        if let op126 {
-            withKnownIssue("OP-126: no bank balance clears the account balance, where the oracle stores 0") {
-                #expect(op126.isEmpty, Comment(rawValue: OracleComparison.report(caseID, op126)))
             }
         }
         if let op139 {
@@ -183,17 +171,6 @@ struct BankSyncOracleReplayTests {
         ],
     ]
 
-    /// The blank ID sorts before the others, so the content-derived names of every new row shift.
-    private static let op124Paths: [String: Set<String>] = [
-        "named-enablebanking-empty-id-matches-imported-row": ["candidate[2].imported_id", "candidate[3].imported_id", "transactions.new-1.amount", "transactions.new-1.date", "transactions.new-1.imported_id", "transactions.new-1.imported_payee", "transactions.new-1.payee", "transactions.new-2.amount", "transactions.new-2.date", "transactions.new-2.imported_id", "transactions.new-2.imported_payee", "transactions.new-2.payee", "transactions.new-3.amount", "transactions.new-3.date", "transactions.new-3.imported_id", "transactions.new-3.imported_payee", "transactions.new-3.payee"],
-        "named-enablebanking-empty-ids-match-existing": ["candidate[2].imported_id", "candidate[3].imported_id"],
-        "named-enablebanking-empty-transaction-id": ["candidate[2].imported_id", "candidate[3].imported_id", "transactions.new-1.amount", "transactions.new-1.date", "transactions.new-1.imported_id", "transactions.new-1.imported_payee", "transactions.new-1.payee", "transactions.new-2.amount", "transactions.new-2.date", "transactions.new-2.imported_id", "transactions.new-2.imported_payee", "transactions.new-2.payee", "transactions.new-3.amount", "transactions.new-3.date", "transactions.new-3.imported_id", "transactions.new-3.imported_payee", "transactions.new-3.payee", "transactions.new-4.amount", "transactions.new-4.date", "transactions.new-4.imported_id", "transactions.new-4.imported_payee", "transactions.new-4.payee"],
-    ]
-
-    private static let op126Paths: [String: Set<String>] = [
-        "named-enablebanking-empty-balances": ["balance_current"],
-    ]
-
     private static let op139Paths: [String: Set<String>] = [
         "named-non-usd-budget-simplefin": ["problems", "candidates", "result.addedCount", "transactions.new-1", "transactions.new-2"],
         "sfs-non-usd-account-eur-budget": ["problems", "candidates", "payees.new-payee:Cafe", "result.addedCount", "transactions.new-1"],
@@ -201,8 +178,6 @@ struct BankSyncOracleReplayTests {
     ]
 
     private static let op140Paths: [String: Set<String>] = [
-        "sfs-first-sync-bal-integer": ["transactions.new-2.amount"],
-        "sfs-first-sync-bal-one-decimal": ["transactions.new-2.amount"],
         "sfs-first-sync-bal-thousands": ["payees.new-payee:Starting Balance", "transactions.new-2"],
         "sfs-first-sync-bal-empty": ["payees.new-payee:Starting Balance", "transactions.new-2"],
     ]

@@ -63,8 +63,22 @@ enum EnableBankingTestSupport {
 
     /// The server's response to one fixture scenario, decoded by the production client.
     static func download(_ scenarioID: String) throws -> BankSyncAccountDownload {
-        let scenario = try EnableBankingServerFixture.load().scenario(scenarioID)
-        return try ActualServerEnableBankingClient.decodeTransactionsResponse(from: Data(scenario.bodyText.utf8))
+        try decode(EnableBankingServerFixture.load().scenario(scenarioID).bodyText)
+    }
+
+    /// The same response as a server before Actual 26.12.0 sends it: a blank ID where the
+    /// pinned server derives one.
+    static func downloadWithoutDerivedIDs(_ scenarioID: String) throws -> BankSyncAccountDownload {
+        let body = try EnableBankingServerFixture.load().scenario(scenarioID).bodyText
+        return try decode(body.replacingOccurrences(
+            of: #""transactionId":"derived-[^"]*""#,
+            with: #""transactionId":"""#,
+            options: .regularExpression
+        ))
+    }
+
+    private static func decode(_ body: String) throws -> BankSyncAccountDownload {
+        try ActualServerEnableBankingClient.decodeTransactionsResponse(from: Data(body.utf8))
     }
 
     static func makeStore(

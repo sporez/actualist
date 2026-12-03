@@ -38,9 +38,9 @@ const helperPaths = [
 // Pinned in the generator: a different Actual source fails before anything is written.
 const expectedSourceHashes = {
   'packages/loot-core/src/server/db/index.ts':
-    '4e99b6c8e3b0bcd4c2dfbdd4aa7e93d00875558c1e150eab7d9c703617bafcd7',
+    '7a626d81b749ff00710bd95efc851d911291be3ca299636e4644f8509799c3b9',
   'packages/loot-core/src/server/aql/schema/index.ts':
-    '0ca5282bb17655bbb27f876c5883a2af7f2fc2801e27ddae79606db833190366',
+    '2e460034ff87e0aa46cfe52a524e5bec27686e1e3dc028e9546af56ce58359cd',
   'packages/loot-core/src/server/aql/compiler.ts':
     '6448895f96f1d01bf861aad524d7828b6f751fe5f824b7d88ba2039860dcdfc3',
   'packages/desktop-client/src/hooks/useDisplayPayee.tsx':

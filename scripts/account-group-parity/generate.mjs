@@ -38,15 +38,15 @@ const expectedSourceHashes = {
   'packages/loot-core/src/server/account-groups/app.ts':
     '5bb7c51820cd55adc4b23006ca4b912f2bcfc6d7663daa0cf899c57a66fd4ded',
   'packages/loot-core/src/server/db/index.ts':
-    '4e99b6c8e3b0bcd4c2dfbdd4aa7e93d00875558c1e150eab7d9c703617bafcd7',
+    '7a626d81b749ff00710bd95efc851d911291be3ca299636e4644f8509799c3b9',
   'packages/loot-core/src/server/db/sort.ts':
     '16a8c0e90d4c5d9ac5c9b47256e121f2be93f5beb31aa8685711307912435041',
   'packages/loot-core/src/server/accounts/app.ts':
-    'd2303dee45557d54ce21daa7ecfab49cba4440b334dd5abe1e1318ef5fb79e1d',
+    '11d9c88775fb067397354d6c214b6841f4f4b88b44b8dba403638c9b1eb8cd87',
   'packages/loot-core/src/server/models.ts':
     '83ae5d25aeab9c52c72988360e77be2b11a83faa22ca40ee56c93bbf8d9b8cd0',
   'packages/loot-core/src/server/aql/schema/index.ts':
-    '0ca5282bb17655bbb27f876c5883a2af7f2fc2801e27ddae79606db833190366',
+    '2e460034ff87e0aa46cfe52a524e5bec27686e1e3dc028e9546af56ce58359cd',
   'packages/desktop-client/src/account-groups/mutations.ts':
     '949ad938c72fbfda85fc43c65500b805c9de98bbda98bab1760bd84f835b7725',
   'packages/desktop-client/src/accounts/mutations.ts':

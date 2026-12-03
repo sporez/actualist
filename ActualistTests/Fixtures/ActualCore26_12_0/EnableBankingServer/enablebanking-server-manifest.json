@@ -1,0 +1,99 @@
+{
+  "schemaVersion": 1,
+  "actual": {
+    "tag": "v26.12.0",
+    "commit": "50f3cd0c43cf728ea6d3902bc0b71db97b7cd237",
+    "packageVersion": "26.12.0"
+  },
+  "generator": {
+    "path": "scripts/enablebanking-server-parity/generate.mjs",
+    "sha256": "9c34e86eb959bf612aa36e6ae3bf4c7b5f817afb54f1da97e5b10c70edbf902d"
+  },
+  "helpers": [
+    {
+      "path": "scripts/enablebanking-server-parity/scenarios.mjs",
+      "sha256": "c07c10f8fd8cdeaa46fb3be55bf00f522e71f9245571407dc3b96df9f69396dc"
+    },
+    {
+      "path": "scripts/enablebanking-server-parity/shape.mjs",
+      "sha256": "1ddedf21a535516a629b7d00851192b9926d4675237d2f5173ee14f2c8384e24"
+    },
+    {
+      "path": "scripts/enablebanking-server-parity/oracle-runner.template",
+      "sha256": "fc6a07365e1455876033759ad8a5360fc4b780293ffe63334dc1c022650cb2bc"
+    },
+    {
+      "path": "scripts/parity/lib/oracle-pin.mjs",
+      "sha256": "5aeccf9323ddaba953363071f5fa3f1f95c1546e3037f7d9ade94f55de470325"
+    },
+    {
+      "path": "scripts/parity/lib/fixture-diff.mjs",
+      "sha256": "0e8657d4748ff09aa9b251f4bfb6557a4f2f3a99b2cc19bdf5665f3b2d05e1a3"
+    }
+  ],
+  "sourceFiles": [
+    {
+      "path": "packages/sync-server/src/util/validate-budget-session.ts",
+      "sha256": "b7e3555788606124a454fbb183991c115cd8ec0bae128459af7ec6809ec5b8ba"
+    },
+    {
+      "path": "packages/sync-server/src/app-enablebanking/app-enablebanking.ts",
+      "sha256": "6fd7f94b7130624d01b990535bcfbd53ad55bba7c1334934f19fff8f12b050fa"
+    },
+    {
+      "path": "packages/sync-server/src/app-enablebanking/services/enablebanking-service.ts",
+      "sha256": "99fe7b74ae60ecc9d1cb03925431fbe01356da0b9efbd5f0569edab26242c5a5"
+    },
+    {
+      "path": "packages/sync-server/src/app-enablebanking/utils/errors.ts",
+      "sha256": "943edb7aba6446b3bd7abb6b8ec4713ed952426f364db686b498b4ed0e211914"
+    },
+    {
+      "path": "packages/sync-server/src/app-gocardless/util/handle-error.ts",
+      "sha256": "0f6a6428c65a15244ddc66ab0aac97731871ad5ea7f5e91263ce8a56813391cd"
+    },
+    {
+      "path": "packages/sync-server/src/util/ssrf.ts",
+      "sha256": "0e88269ff122bcbde01b16778fcb36752482b06add77813d58d0f0f34712f6e6"
+    }
+  ],
+  "today": "2026-10-15",
+  "scenarioCount": 28,
+  "fixtures": [
+    {
+      "path": "ActualistTests/Fixtures/ActualCore26_12_0/EnableBankingServer/enablebanking-server-contract.json",
+      "sha256": "bff36d966274a5a7776976746605749556f3e492907f4a24d34d7878e35ee5fd",
+      "caseIDs": [
+        "booked-and-pending",
+        "missing-ids",
+        "date-fallbacks",
+        "payee-and-sign",
+        "non-eur-account",
+        "zero-decimal-currency",
+        "balances-without-clav",
+        "balances-empty",
+        "pagination",
+        "empty-download",
+        "no-aspsp-name",
+        "pending-before-booking",
+        "pending-after-booking",
+        "sandbox-mock-aspsp",
+        "sandbox-revoked-session",
+        "expired-session-unauthorized",
+        "expired-session-closed",
+        "expired-session-on-transactions",
+        "rate-limited",
+        "account-not-found",
+        "wrong-period",
+        "provider-error",
+        "provider-timeout",
+        "not-configured",
+        "missing-start-date",
+        "status-configured",
+        "status-not-configured",
+        "routes-missing"
+      ],
+      "caseCount": 28
+    }
+  ]
+}

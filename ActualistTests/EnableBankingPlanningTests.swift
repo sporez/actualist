@@ -322,19 +322,24 @@ struct EnableBankingPlanningTests {
 
     // MARK: - Download preparation
 
-    /// Two rows the bank sent without any ID, same day and amount, import as two rows; the next
-    /// sync matches them by amount and date instead of importing them again.
-    @Test func rowsWithoutIDsImportWithoutAnImportedIDAndMatchOnTheNextSync() async throws {
-        let enableBanking = StubEnableBankingTransport([
-            "eb-acct-checking": .success(try enableBankingDownload("missing-ids")),
-        ])
+    /// Two rows the bank sent without any ID, same day and amount, import as two rows, and the
+    /// next sync does not import them again. A server from Actual 26.12.0 derives an ID for each;
+    /// an older one sends a blank, so the rows have no imported ID and match by amount and date.
+    @Test(arguments: [true, false])
+    func rowsTheBankSentWithoutIDsImportOnceAndMatchOnTheNextSync(serverDerivesIDs: Bool) async throws {
+        let download = serverDerivesIDs
+            ? try enableBankingDownload("missing-ids")
+            : try EnableBankingTestSupport.downloadWithoutDerivedIDs("missing-ids")
+        let enableBanking = StubEnableBankingTransport(["eb-acct-checking": .success(download)])
         let bundle = try await makeEnableBankingStore(enableBanking: enableBanking)
         let store = bundle.store
         try await linkEnableBanking(store, accountID: "credit", remoteAccountID: "eb-acct-checking", bankName: nil)
 
         let first = try await store.downloadBankSyncPlan(accountID: "credit", budgetID: "group-1")
         #expect(first.problems.isEmpty)
-        #expect(first.inserts.map(\.financialID) == ["eb-tx-only-2001", "eb-tx-after-empty-ref", nil, nil])
+        let derived = "derived-d685bdff17e1acb15c0023a6dd24558f"
+        let unidentified: [String?] = serverDerivesIDs ? [derived, "\(derived)-1"] : [nil, nil]
+        #expect(first.inserts.map(\.financialID) == ["eb-tx-only-2001", "eb-tx-after-empty-ref"] + unidentified)
         _ = try await store.bankSync.applyBankSyncPlan(first, budgetID: "group-1")
 
         let second = try await store.downloadBankSyncPlan(accountID: "credit", budgetID: "group-1")

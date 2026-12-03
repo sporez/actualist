@@ -36,15 +36,15 @@ const helperPaths = [
 // Pinned in the generator: a different Actual source fails before anything is written.
 const expectedSourceHashes = {
   'packages/desktop-client/src/components/budget/util.ts':
-    '6bd9cfadabc0a96db25fb05fe6297476d7db3890885ffe1b8a718eacc8849f17',
+    '81906f4207ed9b147682e96daf58c9e2abd094158dc98f7efc7bae12ca0a661a',
   'packages/desktop-client/src/components/budget/BalanceWithCarryover.tsx':
-    'f16d44415a3210a91b3d57a3f9adc148ee4acf94829e1ad1278e5976c82fa7cb',
+    '3134d4c931eaf8116343944409029ecca66621aaae87cca8889207c860afbc4c',
   'packages/desktop-client/src/components/budget/GoalStatus.tsx':
-    'b2be08e90305e04beeeac1dfd518f789e77dd9b001795d03b45a35f6504aacfc',
+    '264fe7827e4733aeab2acf837eeafc25ee111510f3e5fee24e142d65933a7ab2',
   'packages/desktop-client/src/components/mobile/budget/BalanceCell.tsx':
-    '0bdf393b69aa1a033b72186401286a09327c1edb002ce21c8ba697c03c77ca9e',
+    '425de3d7166eea7196db19b77e899d661c40afa93d12e3a6f9250a068bc1f27e',
   'packages/desktop-client/src/hooks/useFeatureFlag.ts':
-    '5a54f706da5dffe9c9334199d98b4e80e09fffa8bfe1ee605875bc30800f13c9',
+    '9cd5011208471da42bb845c0966259b8505c629755ecc0432c79d4ff8a8c75bf',
   'packages/desktop-client/src/spreadsheet/bindings.ts':
     '369829fef24616bc76cf6a4b664ef5286ac53940aabdf2d5e6779f6dc593265f',
   'packages/desktop-client/src/prefs/prefsSlice.ts':
@@ -54,19 +54,19 @@ const expectedSourceHashes = {
   'packages/desktop-client/src/components/mobile/budget/BudgetCell.tsx':
     '1365f98d4fb150e663eeb54aa133e307cdbf0f8d5ac7caef0da3f324ab5530f8',
   'packages/component-library/src/theme.ts':
-    '05307dc6f927705a8c76e43579c910bf6415ce28b375eea19251dc51dd2b1726',
+    'adf1ab5fee04109790b7abfe9fcde324d58e5a0b0c5338622ce397cc4f026104',
   'packages/loot-core/src/shared/util.ts':
-    '976e0d398a1074dfc7f4909e17be73754396ab189f961c7f1341eda19620bdbe',
+    '9ea3252854b0cc2f9f237cd9a2fa9b2e23fa856921ce5841cb0b44141a0a6dd1',
   'packages/loot-core/src/server/budget/goal-template.ts':
-    '54121dc4e25e33439d5acfffef7a6a6405f17ef537dc3114afa7e49061eaef9d',
+    '446052b7e18f3c48cb6e0cc1d006d7b0bd92a60e4d10400de83b1bce4f112279',
   'packages/loot-core/src/server/budget/category-template-context.ts':
-    'f29d8cfd8ccde9075dd5429f7ec7e6af63e2f6db3d553a8bbc22777cf3b33966',
+    'cbf06f543b4d90aed83af367552cd97ebdea8a548664a3b75021efc701215ba1',
   'packages/loot-core/src/server/budget/actions.ts':
-    '5fa3915814c773ee998e6836e5fe7c5a562cad643b310a1ac74faad662ec3294',
+    '92fa792ba865ec7623af56b8bd5eccd006521571416684a31d6353627f629251',
   'packages/loot-core/src/server/budget/base.ts':
-    '0e55e0f309adb0cebb015ec92f56d95ebb385ce21093a8f32d3be0adc7e26f6e',
+    '6f56290497c7fb0a4b59247b9dbfc5bd7e37bb24740e2822afe53458f78eab91',
   'packages/loot-core/src/server/sheet.ts':
-    'f88e57ff31d9f23bfc333cc9ce99e23d66e74f46b45b4fb1adf8f4bc6e749a08',
+    'c09b7ff8ce8737d22e0810c5e1b3d23f97b72e000e26e5b32010d7cf1d3f9555',
 };
 
 if (!hasOracleRoot()) {

@@ -1,0 +1,317 @@
+{
+  "schemaVersion": 1,
+  "actual": {
+    "tag": "v26.12.0",
+    "commit": "50f3cd0c43cf728ea6d3902bc0b71db97b7cd237",
+    "packageVersion": "26.12.0"
+  },
+  "generator": {
+    "command": "ACTUALIST_PARITY_ORACLE_ROOT=<pinned-actual> node scripts/budget-goal-status-parity/generate.mjs",
+    "sha256": "0b965ccc3b72d1112ad48da52a783a6688cce8ae78df8d9da2a67502cd78f2c1"
+  },
+  "helpers": [
+    {
+      "path": "scripts/budget-goal-status-parity/cases.mjs",
+      "sha256": "ea1af3288363a3096bd399b1f4fbf6edc567e58373f8be61766aba6a3298c0e5"
+    },
+    {
+      "path": "scripts/budget-goal-status-parity/sequence-runner.template",
+      "sha256": "68d9c93183949708dcb1e7290ff9eb9e83fdcd6f5615788bdcc853ccbf250ce1"
+    },
+    {
+      "path": "scripts/budget-goal-status-parity/tone-runner.template",
+      "sha256": "a238e157cb346e0edf2fbedfc8ac78e925069528879f9d6cb8d6e7aab956d0c2"
+    },
+    {
+      "path": "scripts/parity/lib/oracle-pin.mjs",
+      "sha256": "5aeccf9323ddaba953363071f5fa3f1f95c1546e3037f7d9ade94f55de470325"
+    },
+    {
+      "path": "scripts/parity/lib/fixture-diff.mjs",
+      "sha256": "0e8657d4748ff09aa9b251f4bfb6557a4f2f3a99b2cc19bdf5665f3b2d05e1a3"
+    }
+  ],
+  "seed": null,
+  "timeZone": "UTC",
+  "amountUnits": "integer minor units",
+  "execution": "Tone cases: Actual's BalanceWithCarryover rendered under vitest with mocked sheet values, the feature flag and number format in the synced prefs, makeBalanceAmountStyle recorded through a wrapper around the original. Sequence cases: Actual handlers (budget/overwrite-goal-template, budget/apply-goal-template, budget/budget-amount) on an offline in-memory SQLite database with a loaded spreadsheet and the clock frozen; every recorded state is colored by the same tone runner with the flag on.",
+  "scope": "synthetic local behavior only; no server round trip",
+  "sourceFiles": [
+    {
+      "path": "packages/desktop-client/src/components/budget/util.ts",
+      "sha256": "81906f4207ed9b147682e96daf58c9e2abd094158dc98f7efc7bae12ca0a661a"
+    },
+    {
+      "path": "packages/desktop-client/src/components/budget/BalanceWithCarryover.tsx",
+      "sha256": "3134d4c931eaf8116343944409029ecca66621aaae87cca8889207c860afbc4c"
+    },
+    {
+      "path": "packages/desktop-client/src/components/budget/GoalStatus.tsx",
+      "sha256": "264fe7827e4733aeab2acf837eeafc25ee111510f3e5fee24e142d65933a7ab2"
+    },
+    {
+      "path": "packages/desktop-client/src/components/mobile/budget/BalanceCell.tsx",
+      "sha256": "425de3d7166eea7196db19b77e899d661c40afa93d12e3a6f9250a068bc1f27e"
+    },
+    {
+      "path": "packages/desktop-client/src/hooks/useFeatureFlag.ts",
+      "sha256": "9cd5011208471da42bb845c0966259b8505c629755ecc0432c79d4ff8a8c75bf"
+    },
+    {
+      "path": "packages/desktop-client/src/spreadsheet/bindings.ts",
+      "sha256": "369829fef24616bc76cf6a4b664ef5286ac53940aabdf2d5e6779f6dc593265f"
+    },
+    {
+      "path": "packages/desktop-client/src/prefs/prefsSlice.ts",
+      "sha256": "1bd2bae3f44ed3883b020c183718ef1cd2e63c6989b8c51e6172e926edc38bd6"
+    },
+    {
+      "path": "packages/desktop-client/src/components/modals/EnvelopeBudgetMonthMenuModal.tsx",
+      "sha256": "419c0deb8e25ee061cff95772c41f3e7e09bef32a51af7dd3ec12ce0191390f5"
+    },
+    {
+      "path": "packages/desktop-client/src/components/mobile/budget/BudgetCell.tsx",
+      "sha256": "1365f98d4fb150e663eeb54aa133e307cdbf0f8d5ac7caef0da3f324ab5530f8"
+    },
+    {
+      "path": "packages/component-library/src/theme.ts",
+      "sha256": "adf1ab5fee04109790b7abfe9fcde324d58e5a0b0c5338622ce397cc4f026104"
+    },
+    {
+      "path": "packages/loot-core/src/shared/util.ts",
+      "sha256": "9ea3252854b0cc2f9f237cd9a2fa9b2e23fa856921ce5841cb0b44141a0a6dd1"
+    },
+    {
+      "path": "packages/loot-core/src/server/budget/goal-template.ts",
+      "sha256": "446052b7e18f3c48cb6e0cc1d006d7b0bd92a60e4d10400de83b1bce4f112279"
+    },
+    {
+      "path": "packages/loot-core/src/server/budget/category-template-context.ts",
+      "sha256": "cbf06f543b4d90aed83af367552cd97ebdea8a548664a3b75021efc701215ba1"
+    },
+    {
+      "path": "packages/loot-core/src/server/budget/actions.ts",
+      "sha256": "92fa792ba865ec7623af56b8bd5eccd006521571416684a31d6353627f629251"
+    },
+    {
+      "path": "packages/loot-core/src/server/budget/base.ts",
+      "sha256": "6f56290497c7fb0a4b59247b9dbfc5bd7e37bb24740e2822afe53458f78eab91"
+    },
+    {
+      "path": "packages/loot-core/src/server/sheet.ts",
+      "sha256": "c09b7ff8ce8737d22e0810c5e1b3d23f97b72e000e26e5b32010d7cf1d3f9555"
+    }
+  ],
+  "fixtures": [
+    {
+      "path": "ActualistTests/Fixtures/ActualCore26_12_0/BudgetGoalStatus/budget-goal-status-contract.json",
+      "sha256": "bd0cab7d9b1cd85de4c91a08df69c1e58000166cfdba52b5cabe2caebaaa735a",
+      "toneCaseIDs": [
+        "tone-negative-no-goal-flag-on",
+        "tone-negative-no-goal-flag-on-hide-fraction",
+        "tone-negative-no-goal-flag-off",
+        "tone-negative-no-goal-flag-off-hide-fraction",
+        "tone-negative-no-goal-dot-comma-hide-fraction",
+        "tone-zero-no-goal-flag-on",
+        "tone-zero-no-goal-flag-on-hide-fraction",
+        "tone-zero-no-goal-flag-off",
+        "tone-zero-no-goal-flag-off-hide-fraction",
+        "tone-zero-no-goal-dot-comma-hide-fraction",
+        "tone-positive-no-goal-flag-on",
+        "tone-positive-no-goal-flag-on-hide-fraction",
+        "tone-positive-no-goal-flag-off",
+        "tone-positive-no-goal-flag-off-hide-fraction",
+        "tone-positive-no-goal-dot-comma-hide-fraction",
+        "tone-negative-with-goal-flag-on",
+        "tone-negative-with-goal-flag-on-hide-fraction",
+        "tone-negative-with-goal-flag-off",
+        "tone-negative-with-goal-flag-off-hide-fraction",
+        "tone-negative-with-goal-dot-comma-hide-fraction",
+        "tone-template-met-flag-on",
+        "tone-template-met-flag-on-hide-fraction",
+        "tone-template-met-flag-off",
+        "tone-template-met-flag-off-hide-fraction",
+        "tone-template-met-dot-comma-hide-fraction",
+        "tone-template-short-positive-flag-on",
+        "tone-template-short-positive-flag-on-hide-fraction",
+        "tone-template-short-positive-flag-off",
+        "tone-template-short-positive-flag-off-hide-fraction",
+        "tone-template-short-positive-dot-comma-hide-fraction",
+        "tone-template-over-flag-on",
+        "tone-template-over-flag-on-hide-fraction",
+        "tone-template-over-flag-off",
+        "tone-template-over-flag-off-hide-fraction",
+        "tone-template-over-dot-comma-hide-fraction",
+        "tone-zero-balance-met-flag-on",
+        "tone-zero-balance-met-flag-on-hide-fraction",
+        "tone-zero-balance-met-flag-off",
+        "tone-zero-balance-met-flag-off-hide-fraction",
+        "tone-zero-balance-met-dot-comma-hide-fraction",
+        "tone-zero-balance-short-flag-on",
+        "tone-zero-balance-short-flag-on-hide-fraction",
+        "tone-zero-balance-short-flag-off",
+        "tone-zero-balance-short-flag-off-hide-fraction",
+        "tone-zero-balance-short-dot-comma-hide-fraction",
+        "tone-goal-zero-flag-on",
+        "tone-goal-zero-flag-on-hide-fraction",
+        "tone-goal-zero-flag-off",
+        "tone-goal-zero-flag-off-hide-fraction",
+        "tone-goal-zero-dot-comma-hide-fraction",
+        "tone-goal-negative-flag-on",
+        "tone-goal-negative-flag-on-hide-fraction",
+        "tone-goal-negative-flag-off",
+        "tone-goal-negative-flag-off-hide-fraction",
+        "tone-goal-negative-dot-comma-hide-fraction",
+        "tone-carry-in-covers-but-budget-short-flag-on",
+        "tone-carry-in-covers-but-budget-short-flag-on-hide-fraction",
+        "tone-carry-in-covers-but-budget-short-flag-off",
+        "tone-carry-in-covers-but-budget-short-flag-off-hide-fraction",
+        "tone-carry-in-covers-but-budget-short-dot-comma-hide-fraction",
+        "tone-long-goal-short-flag-on",
+        "tone-long-goal-short-flag-on-hide-fraction",
+        "tone-long-goal-short-flag-off",
+        "tone-long-goal-short-flag-off-hide-fraction",
+        "tone-long-goal-short-dot-comma-hide-fraction",
+        "tone-long-goal-met-flag-on",
+        "tone-long-goal-met-flag-on-hide-fraction",
+        "tone-long-goal-met-flag-off",
+        "tone-long-goal-met-flag-off-hide-fraction",
+        "tone-long-goal-met-dot-comma-hide-fraction",
+        "tone-long-goal-over-flag-on",
+        "tone-long-goal-over-flag-on-hide-fraction",
+        "tone-long-goal-over-flag-off",
+        "tone-long-goal-over-flag-off-hide-fraction",
+        "tone-long-goal-over-dot-comma-hide-fraction",
+        "tone-long-goal-overspent-flag-on",
+        "tone-long-goal-overspent-flag-on-hide-fraction",
+        "tone-long-goal-overspent-flag-off",
+        "tone-long-goal-overspent-flag-off-hide-fraction",
+        "tone-long-goal-overspent-dot-comma-hide-fraction",
+        "tone-long-goal-zero-is-template-flag-on",
+        "tone-long-goal-zero-is-template-flag-on-hide-fraction",
+        "tone-long-goal-zero-is-template-flag-off",
+        "tone-long-goal-zero-is-template-flag-off-hide-fraction",
+        "tone-long-goal-zero-is-template-dot-comma-hide-fraction",
+        "tone-long-goal-zero-short-flag-on",
+        "tone-long-goal-zero-short-flag-on-hide-fraction",
+        "tone-long-goal-zero-short-flag-off",
+        "tone-long-goal-zero-short-flag-off-hide-fraction",
+        "tone-long-goal-zero-short-dot-comma-hide-fraction",
+        "tone-sub-unit-short-flag-on",
+        "tone-sub-unit-short-flag-on-hide-fraction",
+        "tone-sub-unit-short-flag-off",
+        "tone-sub-unit-short-flag-off-hide-fraction",
+        "tone-sub-unit-short-dot-comma-hide-fraction",
+        "tone-half-unit-budget-flag-on",
+        "tone-half-unit-budget-flag-on-hide-fraction",
+        "tone-half-unit-budget-flag-off",
+        "tone-half-unit-budget-flag-off-hide-fraction",
+        "tone-half-unit-budget-dot-comma-hide-fraction",
+        "tone-minus-forty-cents-flag-on",
+        "tone-minus-forty-cents-flag-on-hide-fraction",
+        "tone-minus-forty-cents-flag-off",
+        "tone-minus-forty-cents-flag-off-hide-fraction",
+        "tone-minus-forty-cents-dot-comma-hide-fraction",
+        "tone-minus-half-unit-flag-on",
+        "tone-minus-half-unit-flag-on-hide-fraction",
+        "tone-minus-half-unit-flag-off",
+        "tone-minus-half-unit-flag-off-hide-fraction",
+        "tone-minus-half-unit-dot-comma-hide-fraction",
+        "tone-plus-forty-cents-flag-on",
+        "tone-plus-forty-cents-flag-on-hide-fraction",
+        "tone-plus-forty-cents-flag-off",
+        "tone-plus-forty-cents-flag-off-hide-fraction",
+        "tone-plus-forty-cents-dot-comma-hide-fraction",
+        "tone-minus-half-unit-with-goal-flag-on",
+        "tone-minus-half-unit-with-goal-flag-on-hide-fraction",
+        "tone-minus-half-unit-with-goal-flag-off",
+        "tone-minus-half-unit-with-goal-flag-off-hide-fraction",
+        "tone-minus-half-unit-with-goal-dot-comma-hide-fraction",
+        "tone-hundreds-of-minor-units-flag-on",
+        "tone-hundreds-of-minor-units-flag-on-hide-fraction",
+        "tone-hundreds-of-minor-units-flag-off",
+        "tone-hundreds-of-minor-units-flag-off-hide-fraction",
+        "tone-hundreds-of-minor-units-dot-comma-hide-fraction",
+        "tone-thousands-equal-after-rounding-flag-on",
+        "tone-thousands-equal-after-rounding-flag-on-hide-fraction",
+        "tone-thousands-equal-after-rounding-flag-off",
+        "tone-thousands-equal-after-rounding-flag-off-hide-fraction",
+        "tone-thousands-equal-after-rounding-dot-comma-hide-fraction",
+        "tone-large-short-flag-on",
+        "tone-large-short-flag-on-hide-fraction",
+        "tone-large-short-flag-off",
+        "tone-large-short-flag-off-hide-fraction",
+        "tone-large-short-dot-comma-hide-fraction",
+        "tone-income-met-flag-on",
+        "tone-income-met-flag-on-hide-fraction",
+        "tone-income-met-flag-off",
+        "tone-income-met-flag-off-hide-fraction",
+        "tone-income-met-dot-comma-hide-fraction",
+        "tone-income-nothing-received-flag-on",
+        "tone-income-nothing-received-flag-on-hide-fraction",
+        "tone-income-nothing-received-flag-off",
+        "tone-income-nothing-received-flag-off-hide-fraction",
+        "tone-income-nothing-received-dot-comma-hide-fraction",
+        "tone-income-long-goal-short-flag-on",
+        "tone-income-long-goal-short-flag-on-hide-fraction",
+        "tone-income-long-goal-short-flag-off",
+        "tone-income-long-goal-short-flag-off-hide-fraction",
+        "tone-income-long-goal-short-dot-comma-hide-fraction",
+        "tone-negative-no-goal-tracking",
+        "tone-zero-no-goal-tracking",
+        "tone-positive-no-goal-tracking",
+        "tone-negative-with-goal-tracking",
+        "tone-template-met-tracking",
+        "tone-template-short-positive-tracking",
+        "tone-template-over-tracking",
+        "tone-zero-balance-met-tracking",
+        "tone-zero-balance-short-tracking",
+        "tone-goal-zero-tracking",
+        "tone-goal-negative-tracking",
+        "tone-carry-in-covers-but-budget-short-tracking",
+        "tone-long-goal-short-tracking",
+        "tone-long-goal-met-tracking",
+        "tone-long-goal-over-tracking",
+        "tone-long-goal-overspent-tracking",
+        "tone-long-goal-zero-is-template-tracking",
+        "tone-long-goal-zero-short-tracking",
+        "tone-sub-unit-short-tracking",
+        "tone-half-unit-budget-tracking",
+        "tone-minus-forty-cents-tracking",
+        "tone-minus-half-unit-tracking",
+        "tone-plus-forty-cents-tracking",
+        "tone-minus-half-unit-with-goal-tracking",
+        "tone-hundreds-of-minor-units-tracking",
+        "tone-thousands-equal-after-rounding-tracking",
+        "tone-large-short-tracking",
+        "tone-income-met-tracking",
+        "tone-income-nothing-received-tracking",
+        "tone-income-long-goal-short-tracking"
+      ],
+      "sequenceCaseIDs": [
+        "refill-short",
+        "refill-short-no-carry-in",
+        "refill-priority-zero",
+        "fixed-short-priority",
+        "fixed-with-cap-short",
+        "manual-edit-after-apply",
+        "next-month-before-apply",
+        "never-applied",
+        "fill-empty-skips-budgeted",
+        "remainder-only",
+        "remainder-plus-template",
+        "long-goal",
+        "long-goal-with-funded-monthly",
+        "save-by-date-funded",
+        "save-by-date-short",
+        "tracking-income-template"
+      ]
+    }
+  ],
+  "oracleOnly": [],
+  "privacy": {
+    "syntheticOnly": true,
+    "containsServerCredentials": false,
+    "containsPersonalFinancialData": false
+  }
+}

@@ -3,10 +3,10 @@
 Oracle for how Actual colors a budget row's balance by the category's stored template goal: red
 when overspent, gray at zero, the normal color when there is no goal, green when the goal is met
 and orange when it is not. Generated from Actual's own code at the pinned release
-(`config/parity/oracle-pin.json`, v26.11.0).
+(`config/parity/oracle-pin.json`, v26.12.0).
 
 Domain: `budget-goal-status` in `config/parity/domains.json`. Fixture:
-`ActualistTests/Fixtures/ActualCore26_11_0/BudgetGoalStatus/` (`budget-goal-status-contract.json`,
+`ActualistTests/Fixtures/ActualCore26_12_0/BudgetGoalStatus/` (`budget-goal-status-contract.json`,
 `budget-goal-status-manifest.json`).
 
 ```sh

@@ -3,13 +3,13 @@
 `generate.mjs` runs Actual's pinned goal-template apply and overwrite handlers
 against seeded synthetic SQLite budgets and records what they wrote. It writes
 `template-apply-contract.json` and `template-apply-manifest.json` into
-`ActualistTests/Fixtures/ActualCore26_11_0/TemplateApply/`.
+`ActualistTests/Fixtures/ActualCore26_12_0/TemplateApply/`.
 
 `verify.mjs` checks the committed fixture without the oracle: manifest pin,
 generator, harness and helper hashes, upstream source hash list, fixture hash,
 case IDs and order, and family/funding coverage.
 
-Status: the fixture is committed and verified against Actual v26.11.0. The Swift
+Status: the fixture is committed and verified against Actual v26.12.0. The Swift
 replay runs every case (see "Swift replay"); its confirmed divergences are
 registered as OP-24 and OP-25 and are `intended`. `config/parity/domains.json`
 lists `apply-templates` as `covered`, with `TemplateApplyOracleReplayTests` as
@@ -43,8 +43,9 @@ committed contract is about 2 MB.
   expense). No sync server and no personal data.
 - Amounts are integer minor units in transactions, budgets and goals. Note and
   UI template amounts are display units, as Actual parses them.
-- The date seam is `global.currentMonth = '2026-10'`. Schedule targets use
-  `current_month`, so no clock mock is needed.
+- The date seams are `global.currentMonth = '2026-10'` and a mocked
+  `currentDay()` of 2026-10-15: Actual's schedule forecast reads today, which
+  its test setup otherwise pins to 2017-01-01.
 - Operation months are 2026-10 through 2027-01. Each case applies, overwrites
   or runs a subset apply (see "Excluding cases") in one of them.
 

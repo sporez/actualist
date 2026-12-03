@@ -1,7 +1,7 @@
 # Undo parity harness
 
 Generates the Undo fixture from Actual's own handlers and `undo()` at the pinned release
-(`config/parity/oracle-pin.json`, v26.11.0). This directory holds only the generator side.
+(`config/parity/oracle-pin.json`, v26.12.0). This directory holds only the generator side.
 `UndoOracleReplayTests` replays every case through the production store and History undo.
 
 - `generate.mjs`: runs the plan inside the oracle checkout under vitest and writes the fixture.
@@ -14,7 +14,7 @@ Generates the Undo fixture from Actual's own handlers and `undo()` at the pinned
 - `oracle-runner.template`: the vitest test copied into a git-ignored folder of the oracle's
   loot-core package for one run (`scripts/parity/lib/oracle-scratch.mjs`), with the package's
   vitest config widened to it, and removed afterwards.
-- Fixture: `ActualistTests/Fixtures/ActualCore26_11_0/Undo/` (`undo-contract.json`, `undo-manifest.json`).
+- Fixture: `ActualistTests/Fixtures/ActualCore26_12_0/Undo/` (`undo-contract.json`, `undo-manifest.json`).
 
 ```sh
 ACTUALIST_PARITY_ORACLE_ROOT=<clean checkout of the pinned tag> node scripts/undo-parity/generate.mjs [--check]

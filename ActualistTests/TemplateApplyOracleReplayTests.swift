@@ -233,10 +233,29 @@ struct TemplateApplyOracleReplayTests {
             withKnownIssue("OP-25: a stale note-managed definition refuses the whole apply; the oracle clears it and applies the rest") {
                 #expect(mismatches.isEmpty, Comment(rawValue: detail))
             }
+        } else if caseID == Self.zeroDecimalCaseID {
+            withKnownIssue("OP-177: template amounts in a currency without decimals are applied in whole units, where Actual applies two implied decimals") {
+                #expect(mismatches.isEmpty, Comment(rawValue: detail))
+            }
+        } else if Self.scheduleForecastCaseIDs.contains(caseID) {
+            withKnownIssue("OP-178: schedule templates are budgeted without Actual's forecast of unpaid and completed occurrences") {
+                #expect(mismatches.isEmpty, Comment(rawValue: detail))
+            }
         } else {
             #expect(mismatches.isEmpty, Comment(rawValue: detail))
         }
     }
+
+    /// OP-177: the yen budget.
+    private static let zeroDecimalCaseID = "tapply-named-jpy-currency"
+
+    /// OP-178: schedules Actual's forecast budgets differently.
+    private static let scheduleForecastCaseIDs: Set<String> = [
+        "tapply-named-ended-schedule",
+        "tapply-generated-schedule-above-1",
+        "tapply-generated-schedule-exact-2",
+        "tapply-generated-schedule-exact-3",
+    ]
 
     /// The case object and the fixture's `currentMonth`, which every case replays against.
     private static func fixtureCase(_ caseID: String) throws -> (entry: [String: Any], currentMonth: String) {

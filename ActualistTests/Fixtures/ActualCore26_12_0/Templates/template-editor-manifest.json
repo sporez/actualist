@@ -1,0 +1,48 @@
+{
+  "schemaVersion": 1,
+  "tag": "v26.12.0",
+  "commit": "50f3cd0c43cf728ea6d3902bc0b71db97b7cd237",
+  "packageVersion": "26.12.0",
+  "sourceFiles": [
+    {
+      "path": "packages/desktop-client/src/components/modals/BudgetAutomationsModal/migrateTemplatesToAutomations.ts",
+      "sha256": "cf63a29e3b3ab364d1882344d6e5b2fc5ddfe7a98fe661036fb5469d9a611fd9"
+    },
+    {
+      "path": "packages/desktop-client/src/components/budget/goals/reducer.ts",
+      "sha256": "f4237524f2fc14aa371931bf7586482445b27d3798b0c0fa091224ea085f4772"
+    },
+    {
+      "path": "packages/desktop-client/src/components/budget/goals/validateAutomation.ts",
+      "sha256": "167e064945614392cab155b9380aa064caf4cc605cff29b3288f8d82013ade92"
+    },
+    {
+      "path": "packages/loot-core/src/shared/templates.ts",
+      "sha256": "6869e0bea5b0e5abeff2b5ed528c6bea923ac42fd6f087f724b1486191434066"
+    },
+    {
+      "path": "packages/desktop-client/src/components/modals/BudgetAutomationsModal/AutomationEditorPane.tsx",
+      "sha256": "a03d3d9ca3d919c15615d7bc1f33783e409c7621d233d84f53c94f0ae6cf1472"
+    },
+    {
+      "path": "packages/loot-core/src/types/models/templates.ts",
+      "sha256": "d792e6b4ef8ab5082026586d9963c8d127d826cbc26c86b79df774676a76ab93"
+    },
+    {
+      "path": "packages/loot-core/src/server/budget/category-template-context.ts",
+      "sha256": "cbf06f543b4d90aed83af367552cd97ebdea8a548664a3b75021efc701215ba1"
+    }
+  ],
+  "generatorSHA256": "c262935af2e6a6e2ab355f67248afa41d16a9aebd6def29674f43a0301ae48ed",
+  "helpers": [
+    {
+      "path": "scripts/parity/lib/oracle-pin.mjs",
+      "sha256": "5aeccf9323ddaba953363071f5fa3f1f95c1546e3037f7d9ade94f55de470325"
+    }
+  ],
+  "seed": null,
+  "fixtureSHA256": "e20a60548abd23f885e5c3ab40e57a0b0ae41497174dc9a2a57f07d7c3b66fae",
+  "caseCount": 44,
+  "oracleScope": "Pinned unmodified reducer, migration and validation bodies. Synthetic UTC-noon calendar adapters; no schedule hydration or engine oracle execution. Note restoration follows AutomationEditorPane.dispatch. Preview/Apply and currency parity are tested separately through SQLite.",
+  "amountUnits": "JSON display units; previews and Apply integer minor units"
+}

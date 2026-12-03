@@ -35,7 +35,7 @@ const contractName = 'sync-merkle-contract.json';
 const manifestName = 'sync-merkle-manifest.json';
 const expectedSourceHashes = {
   'packages/loot-core/src/server/sync/index.ts':
-    'f597760aed699ff0f696b2ec433c1d59588e7f2dd53f4aa6518713dfd76c99b8',
+    '7aa475bf1c70cb01cd9e6c08ad3509071dc921988690ae85e8a712e45387b702',
   'packages/loot-core/src/server/sync/encoder.ts':
     '8ee36e5dd1002dcb0523cb4f8db03a4a7aacd8a757a1a3ddb43dc94614700076',
   'packages/loot-core/src/server/tests/mockSyncServer.ts':

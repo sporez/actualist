@@ -7,7 +7,7 @@ Actualist's counterpart is `RuleSQL.categoryLearningRuleMessages`, called by the
 editor, categorize, reconciliation and schedule-post writes.
 
 Domain: `category-learning` in `config/parity/domains.json`. Fixture:
-`ActualistTests/Fixtures/ActualCore26_11_0/CategoryLearning/`
+`ActualistTests/Fixtures/ActualCore26_12_0/CategoryLearning/`
 (`category-learning-contract.json`, `category-learning-manifest.json`).
 
 ```sh

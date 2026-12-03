@@ -35,6 +35,7 @@ const paths = {
   migration: 'packages/desktop-client/src/components/modals/BudgetAutomationsModal/migrateTemplatesToAutomations.ts',
   reducer: 'packages/desktop-client/src/components/budget/goals/reducer.ts',
   validation: 'packages/desktop-client/src/components/budget/goals/validateAutomation.ts',
+  expiry: 'packages/loot-core/src/shared/templates.ts',
 };
 const hash = value => createHash('sha256').update(value).digest('hex');
 const sources = Object.fromEntries(Object.entries(paths).map(([name, path]) => [name, execFileSync('git', ['show', `${commit}:${path}`], { cwd: oracleRoot, encoding: 'utf8' })]));
@@ -67,7 +68,8 @@ function load(source, symbols) {
 }
 const { migrateTemplatesToAutomations } = load(sources.migration, ['migrateTemplatesToAutomations']);
 const { getInitialState, templateReducer } = load(sources.reducer, ['getInitialState', 'templateReducer']);
-const { validateAutomation, validatePercentageAllocation, validateSchedulePriorities } = load(sources.validation, ['validateAutomation', 'validatePercentageAllocation', 'validateSchedulePriorities']);
+adapters.isTemplateExpired = load(sources.expiry, ['isTemplateExpired']).isTemplateExpired;
+const { validateAutomation, validatePercentageAllocation, validateSchedulePriorities, isBlockingAutomationError } = load(sources.validation, ['validateAutomation', 'validatePercentageAllocation', 'validateSchedulePriorities', 'isBlockingAutomationError']);
 const t = (type, properties = {}) => ({ directive: type === 'goal' ? 'goal' : 'template', type, ...properties });
 const cap = { amount: 100, hold: false, period: 'monthly' };
 const fixed = t('periodic', { amount: 400, period: { period: 'month', amount: 1 }, starting: '2026-09-01', priority: 3, description: '  Note\nsecond line — café #template 99  ' });
@@ -123,7 +125,8 @@ const validationInputs = [
 const validations = validationInputs.map(([id, input]) => {
   const errors = input.map(template => validateAutomation(template, getInitialState(template).displayType, input, schedules, new OracleDate(), validSources)).filter(Boolean);
   errors.push(...[validatePercentageAllocation(input), validateSchedulePriorities(input)].filter(Boolean));
-  return { id, sourceSymbol: 'validateAutomation/validatePercentageAllocation/validateSchedulePriorities', input: JSON.stringify(input), valid: errors.length === 0, errors };
+  // The web editor disables saving only for a blocking error (useBudgetAutomationsEditor).
+  return { id, sourceSymbol: 'validateAutomation/validatePercentageAllocation/validateSchedulePriorities/isBlockingAutomationError', input: JSON.stringify(input), valid: !errors.some(isBlockingAutomationError), errors };
 });
 const fixture = JSON.stringify({ today: '2026-09-04', normalizations, transitions, validations }, null, 2) + '\n';
 // Also pin the note-preserving wrapper, model contract, and money engine sources.

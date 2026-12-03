@@ -23,7 +23,7 @@ server really sends rather than against a hand-written response.
   committed fixture.
 - `verify.mjs`: checks the committed fixture against the manifest and the
   plan. Needs no oracle.
-- Fixture: `ActualistTests/Fixtures/ActualCore26_11_0/EnableBankingServer/`
+- Fixture: `ActualistTests/Fixtures/ActualCore26_12_0/EnableBankingServer/`
   (`enablebanking-server-contract.json`, `enablebanking-server-manifest.json`).
 
 ```sh

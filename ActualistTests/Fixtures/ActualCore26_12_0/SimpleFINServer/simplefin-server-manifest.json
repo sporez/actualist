@@ -1,0 +1,139 @@
+{
+  "schemaVersion": 1,
+  "actual": {
+    "tag": "v26.12.0",
+    "commit": "50f3cd0c43cf728ea6d3902bc0b71db97b7cd237",
+    "packageVersion": "26.12.0"
+  },
+  "generator": {
+    "path": "scripts/simplefin-server-parity/generate.mjs",
+    "sha256": "044447120f293ed2b3d2ff88f271ab23750515f7a42e34ac5f12e833e6369cf2"
+  },
+  "helpers": [
+    {
+      "path": "scripts/simplefin-server-parity/scenarios.mjs",
+      "sha256": "66f537da43ecdc34da42d826f435482f3dee067c1093f075d3c28fc1ecd7a89b"
+    },
+    {
+      "path": "scripts/simplefin-server-parity/shape.mjs",
+      "sha256": "6559676033796191ba2456eaf6099691fa05554cb9cbfdec9323f44d200dec63"
+    },
+    {
+      "path": "scripts/simplefin-server-parity/oracle-runner.template",
+      "sha256": "17a85fc54af96b610a2e4fd88d562e05a04b73f0c9d1a1de69929f6ca226c314"
+    },
+    {
+      "path": "scripts/parity/lib/oracle-pin.mjs",
+      "sha256": "5aeccf9323ddaba953363071f5fa3f1f95c1546e3037f7d9ade94f55de470325"
+    },
+    {
+      "path": "scripts/parity/lib/fixture-diff.mjs",
+      "sha256": "0e8657d4748ff09aa9b251f4bfb6557a4f2f3a99b2cc19bdf5665f3b2d05e1a3"
+    },
+    {
+      "path": "scripts/parity/lib/oracle-scratch.mjs",
+      "sha256": "8dc6ec90bab9042b81ddbb97169b857ded061c2cb5083193bd5061635c3ce33e"
+    }
+  ],
+  "sourceFiles": [
+    {
+      "path": "packages/sync-server/src/util/validate-budget-session.ts",
+      "sha256": "b7e3555788606124a454fbb183991c115cd8ec0bae128459af7ec6809ec5b8ba"
+    },
+    {
+      "path": "packages/sync-server/src/app-gocardless/utils.ts",
+      "sha256": "166d69ed9ae97ecb1ebabb68d3fbf57d15608d3dc935b73c8766354d50675b9c"
+    },
+    {
+      "path": "packages/sync-server/src/app-simplefin/app-simplefin.js",
+      "sha256": "a73ab6f28927afb2bd600e3d785e747ea63d751c073d2e031590e4731255a50e"
+    },
+    {
+      "path": "packages/sync-server/src/app-gocardless/util/handle-error.ts",
+      "sha256": "0f6a6428c65a15244ddc66ab0aac97731871ad5ea7f5e91263ce8a56813391cd"
+    },
+    {
+      "path": "packages/sync-server/src/util/paths.ts",
+      "sha256": "10164db201f27eec01883dd0ddf97eb2991fe2f46c2aa58ee0fa76edb3bf7462"
+    }
+  ],
+  "today": "2026-10-15",
+  "scenarioCount": 68,
+  "fixtures": [
+    {
+      "path": "ActualistTests/Fixtures/ActualCore26_12_0/SimpleFINServer/simplefin-server-contract.json",
+      "sha256": "a1a31d060b97b1e672edd39e4da517c35fe8d30e98333a9340be01fb2b6637a8",
+      "caseIDs": [
+        "booked-and-pending",
+        "pending-key-absent",
+        "posted-zero-without-pending-key",
+        "payee-missing",
+        "payee-with-spaces",
+        "extra-fields",
+        "start-date-filter",
+        "late-utc-hour",
+        "missing-account",
+        "needs-attention",
+        "errlist-entry",
+        "non-usd-account",
+        "numeric-amounts",
+        "balance-without-fraction",
+        "separate-pending-array",
+        "duplicate-ids",
+        "row-without-id",
+        "empty-download",
+        "access-key-missing",
+        "bridge-forbidden",
+        "bridge-not-json",
+        "bridge-payment-required",
+        "bridge-unreachable",
+        "accounts-with-access-key",
+        "accounts-claims-token",
+        "accounts-claim-forbidden",
+        "accounts-no-token",
+        "status-configured",
+        "status-not-configured",
+        "status-forbidden-token",
+        "status-per-budget",
+        "multi-account-start-dates",
+        "multi-account-mixed-outcomes",
+        "multi-account-request-order",
+        "same-account-twice",
+        "all-accounts-missing",
+        "range-warnings-demo-shape",
+        "errors-unrelated-only",
+        "balance-formats",
+        "available-balance-differs",
+        "string-balance-numeric-amounts",
+        "pending-edge-values",
+        "amount-formats",
+        "row-order",
+        "server-download-fields",
+        "non-usd-accounts",
+        "numeric-balance-string-amounts",
+        "booked-row-without-posted",
+        "pending-row-without-transacted-at",
+        "bridge-without-errors",
+        "account-without-org-no-notice",
+        "account-without-org",
+        "bridge-without-accounts",
+        "account-without-transactions",
+        "account-transactions-null",
+        "account-without-balance-date",
+        "bridge-500-json",
+        "bridge-402-json",
+        "bridge-500-text",
+        "access-key-malformed",
+        "access-key-forbidden",
+        "redirect-same-origin",
+        "redirect-cross-origin",
+        "accounts-numeric-balance-no-org",
+        "accounts-bridge-unreachable",
+        "accounts-claim-unreachable",
+        "accounts-claim-not-a-url",
+        "accounts-claim-returns-garbage"
+      ],
+      "caseCount": 68
+    }
+  ]
+}

@@ -35,13 +35,13 @@ const helperPaths = [
 // Pinned in the generator: a different Actual source fails before anything is written.
 const expectedSourceHashes = {
   'packages/loot-core/src/server/budget/app.ts':
-    'dad317c2af3723a7ebb10269c67585b9f81d607f1a43593645bd35d3a6c389d8',
+    'b0f5014bdb243cc153641c18b8512c5eb2cc44eb52bae74d2c2c30829e5b38f5',
   'packages/loot-core/src/server/budget/base.ts':
-    '0e55e0f309adb0cebb015ec92f56d95ebb385ce21093a8f32d3be0adc7e26f6e',
+    '6f56290497c7fb0a4b59247b9dbfc5bd7e37bb24740e2822afe53458f78eab91',
   'packages/loot-core/src/server/budget/actions.ts':
-    '5fa3915814c773ee998e6836e5fe7c5a562cad643b310a1ac74faad662ec3294',
+    '92fa792ba865ec7623af56b8bd5eccd006521571416684a31d6353627f629251',
   'packages/loot-core/src/server/db/index.ts':
-    '4e99b6c8e3b0bcd4c2dfbdd4aa7e93d00875558c1e150eab7d9c703617bafcd7',
+    '7a626d81b749ff00710bd95efc851d911291be3ca299636e4644f8509799c3b9',
   'packages/loot-core/src/server/db/sort.ts':
     '16a8c0e90d4c5d9ac5c9b47256e121f2be93f5beb31aa8685711307912435041',
   'packages/loot-core/src/server/db/mappings.ts':
@@ -49,13 +49,13 @@ const expectedSourceHashes = {
   'packages/loot-core/src/server/models.ts':
     '83ae5d25aeab9c52c72988360e77be2b11a83faa22ca40ee56c93bbf8d9b8cd0',
   'packages/loot-core/src/server/aql/schema/index.ts':
-    '0ca5282bb17655bbb27f876c5883a2af7f2fc2801e27ddae79606db833190366',
+    '2e460034ff87e0aa46cfe52a524e5bec27686e1e3dc028e9546af56ce58359cd',
   'packages/loot-core/src/server/undo.ts':
-    '2b664e329d843c8022f935d131b7a88a40f85b3e64904faed50f8aeffd5deafe',
+    '8f261ab1ed37f599685d4f7a21bb5dde55cfb56754722242a036e2b908b9d53e',
   'packages/desktop-client/src/budget/mutations.ts':
     'd0781dba39ddccd4de2cb5939d0559076741a91f272ad9c9921ca9507f1c01b9',
   'packages/desktop-client/src/budget/queries.ts':
-    '2f731199e57259667817f12b60f24df6b9c3cc3960dbb0f1dcf0c4d88c70ef10',
+    '8e47af4f052fc4570ea6a02a916e7b3230578ef1c2f5c64dd65d3924430343ec',
   'packages/desktop-client/src/hooks/useDeleteCategoryFlow.ts':
     '2458ad6402c005cd7e01c04a7508089241b62f83e37ce51a89fb9094223a8063',
 };

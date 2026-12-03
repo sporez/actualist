@@ -1,0 +1,85 @@
+{
+  "schemaVersion": 1,
+  "actual": {
+    "tag": "v26.12.0",
+    "commit": "50f3cd0c43cf728ea6d3902bc0b71db97b7cd237",
+    "packageVersion": "26.12.0"
+  },
+  "generator": {
+    "command": "ACTUALIST_PARITY_ORACLE_ROOT=<pinned-actual> node scripts/portable-archive-parity/generate.mjs",
+    "sha256": "87c18370a0c7564c2727648957e9a16a38d05b08f7d31b091356eabbf7be6fa3"
+  },
+  "helpers": [
+    {
+      "path": "scripts/portable-archive-parity/oracle-runner.template",
+      "sha256": "ef27e0825ef3167a798093bb151861fd4549418cdb1a8ed20c0168a8c17f7ff7"
+    },
+    {
+      "path": "scripts/portable-archive-parity/produce-actualist-export.sh",
+      "sha256": "a5dc105e58494354644e28c0a03be9200ad9ce116f069fe68e8cbde4c1e2da1f"
+    },
+    {
+      "path": "scripts/parity/lib/oracle-pin.mjs",
+      "sha256": "5aeccf9323ddaba953363071f5fa3f1f95c1546e3037f7d9ade94f55de470325"
+    },
+    {
+      "path": "scripts/parity/lib/fixture-diff.mjs",
+      "sha256": "0e8657d4748ff09aa9b251f4bfb6557a4f2f3a99b2cc19bdf5665f3b2d05e1a3"
+    },
+    {
+      "path": "scripts/parity/lib/table-digest.mjs",
+      "sha256": "9e70369dd7e325c79a210da2caef3b47559639830c72598e8f17ccf8b6ef6d30"
+    }
+  ],
+  "timeZone": "UTC",
+  "today": "2026-09-27",
+  "amountUnits": "integer minor units",
+  "execution": "Actual export-budget handler on a seeded budget in a real data directory with the clock frozen, then import-budget (type actual) of that ZIP and of the committed Actualist export; the imported databases are digested with sqlite3",
+  "scope": "synthetic local file behavior only; no server round trip",
+  "digest": "live rows of every table (tombstone = 0 where the column exists), all columns, order independent; messages_*, kvcache*, sqlite_* and actualist_* tables only counted",
+  "inputs": {
+    "actualExportZip": "472b3f36df5923f1169b441a084ee2342cc4c13bc2365ada4d07bc92e49f2173",
+    "actualistExportZip": "918aae44e63a442298fa8695ec028945e89a9e856168cc53faddd11d420d71e2"
+  },
+  "sourceFiles": [
+    {
+      "path": "packages/loot-core/src/server/cloud-storage.ts",
+      "sha256": "4a0e41f37fbdbb34b7d9fd6e2f79d2331b4d3662a0e52f5f716fb66ff1858942"
+    },
+    {
+      "path": "packages/loot-core/src/server/budgetfiles/app.ts",
+      "sha256": "6865313be04ca4caee6ade35945c98cf06cdf6f4dfcd14215d3480a56b7821f6"
+    },
+    {
+      "path": "packages/loot-core/src/server/importers/actual.ts",
+      "sha256": "c4cb45cbeca140b5219b1336438a425ff16401d8917c927364a19f1c911adaa6"
+    },
+    {
+      "path": "packages/loot-core/src/server/db/index.ts",
+      "sha256": "7a626d81b749ff00710bd95efc851d911291be3ca299636e4644f8509799c3b9"
+    },
+    {
+      "path": "packages/loot-core/src/server/schedules/app.ts",
+      "sha256": "5d34d3a2fd2bcfa74dc8fd21178a3975e7dcd6762b1bad77d087a16718d837fe"
+    }
+  ],
+  "fixtures": [
+    {
+      "path": "ActualistTests/Fixtures/ActualCore26_12_0/PortableArchive/actual-export.zip",
+      "sha256": "472b3f36df5923f1169b441a084ee2342cc4c13bc2365ada4d07bc92e49f2173"
+    },
+    {
+      "path": "ActualistTests/Fixtures/ActualCore26_12_0/PortableArchive/actual-export-digest.json",
+      "sha256": "05171015b1306d47cf46c48738333bd9080ef6d32ad8cc9f2ce9725b01bd327d"
+    },
+    {
+      "path": "ActualistTests/Fixtures/ActualCore26_12_0/PortableArchive/actualist-export-digest.json",
+      "sha256": "e077f2f1c90fb2583237afe66ef8c1fd763f501a669cf35e22fb6e6aac96caa9"
+    }
+  ],
+  "privacy": {
+    "syntheticOnly": true,
+    "containsServerCredentials": false,
+    "containsPersonalFinancialData": false
+  }
+}

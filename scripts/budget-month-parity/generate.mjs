@@ -35,11 +35,11 @@ const contractName = 'budget-month-contract.json';
 const manifestName = 'budget-month-manifest.json';
 const expectedSourceHashes = {
   'packages/loot-core/src/server/budget/actions.ts':
-    '5fa3915814c773ee998e6836e5fe7c5a562cad643b310a1ac74faad662ec3294',
+    '92fa792ba865ec7623af56b8bd5eccd006521571416684a31d6353627f629251',
   'packages/loot-core/src/server/budget/app.ts':
-    'dad317c2af3723a7ebb10269c67585b9f81d607f1a43593645bd35d3a6c389d8',
+    'b0f5014bdb243cc153641c18b8512c5eb2cc44eb52bae74d2c2c30829e5b38f5',
   'packages/loot-core/src/server/budget/base.ts':
-    '0e55e0f309adb0cebb015ec92f56d95ebb385ce21093a8f32d3be0adc7e26f6e',
+    '6f56290497c7fb0a4b59247b9dbfc5bd7e37bb24740e2822afe53458f78eab91',
   'packages/loot-core/src/server/budget/envelope.ts':
     'bbd07cf2a56f03b5c14d61a50f0cba764f08370895a4c5c2a9cea825626ccdcd',
   'packages/loot-core/src/server/budget/tracking.ts':
@@ -47,23 +47,23 @@ const expectedSourceHashes = {
   'packages/loot-core/src/server/budget/util.ts':
     '8c905d864f676d1ab1a5f16abdcc5da4f4e3f47d119906c65c84f0398c44f185',
   'packages/loot-core/src/server/db/index.ts':
-    '4e99b6c8e3b0bcd4c2dfbdd4aa7e93d00875558c1e150eab7d9c703617bafcd7',
+    '7a626d81b749ff00710bd95efc851d911291be3ca299636e4644f8509799c3b9',
   'packages/loot-core/src/server/mutators.ts':
-    'f24756558fd2aadc3cbff1fd23514b5908ef6b319c1ad7d8eefeb5ee649f538f',
+    '2b054d547133cbfc38eec503cd4f6f07e3ea5372f87723b362ad10867ba5566b',
   'packages/loot-core/src/server/sync/index.ts':
-    'f597760aed699ff0f696b2ec433c1d59588e7f2dd53f4aa6518713dfd76c99b8',
+    '7aa475bf1c70cb01cd9e6c08ad3509071dc921988690ae85e8a712e45387b702',
   'packages/loot-core/src/platform/server/sqlite/index.ts':
-    '5e24adcd3d27baad0753135d4437f17d61336684cf1003120f22169c095f26d0',
+    'a106c3ba2dc335857ad813352e6c2e46ebc061862aea35b1e04043fcc334bd0b',
   'packages/loot-core/src/platform/server/sqlite/index.electron.ts':
-    'a039a84e799f77d98a793b7556c7e5d737eeba71c865c759eaf9fc792fe7ae91',
+    'd902e5dabd07e1fcef382c3518556dd3c9852fcc77995722d3ce58910c09d9f4',
   'packages/loot-core/src/shared/months.ts':
-    '2bec8ac7beca3a9f4bae07d7da1e12ef140c239d481059bf4b9b97617a8fe0a3',
+    '7fb8010b085fb87c0dfcd09f24acc1d7d5ec958e7981b2a335917491328a2aa5',
   'packages/loot-core/src/mocks/setup.ts':
     '1deb435399c7871a57baea5668474ad2e8290d0925f472a1b971a1832ec18b70',
   'packages/desktop-client/src/components/budget/envelope/budgetsummary/ToBudgetMenu.tsx':
     '01d3b12acf55615c8ce674ddcc3744f76e8b4e64434c4e54d0ebf0f9649a90a2',
   'packages/desktop-client/src/components/budget/envelope/BalanceMenu.tsx':
-    '911661cf4dcb0deecc8a5810472e8ec97cd896428e024485c4852b40e965452a',
+    '8ed39e30c63c4486d4b61615e91063616ea9fd594928c4143e1da5ea46641c22',
   'packages/desktop-client/src/budget/mutations.ts':
     'd0781dba39ddccd4de2cb5939d0559076741a91f272ad9c9921ca9507f1c01b9',
 };

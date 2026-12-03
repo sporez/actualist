@@ -35,31 +35,31 @@ const helperPaths = [
 // Pinned in the generator: a different Actual source fails before anything is written.
 const expectedSourceHashes = {
   'packages/loot-core/src/server/payees/app.ts':
-    'a981c54f585e900db7897f3c5165f43125bb8498a79a02a5c83636260c398f7a',
+    '1a43aa76ea22fe96a2b10f9b93727d4ec7f1f80138dd2a4a776f5a4687507b76',
   'packages/loot-core/src/server/db/index.ts':
-    '4e99b6c8e3b0bcd4c2dfbdd4aa7e93d00875558c1e150eab7d9c703617bafcd7',
+    '7a626d81b749ff00710bd95efc851d911291be3ca299636e4644f8509799c3b9',
   'packages/loot-core/src/server/models.ts':
     '83ae5d25aeab9c52c72988360e77be2b11a83faa22ca40ee56c93bbf8d9b8cd0',
   'packages/loot-core/src/server/preferences/app.ts':
     'aa89bc608f81ee6a1498d5e5d89d6c7cc4c57d6ff02be78d29f8cecf43c68ce2',
   'packages/loot-core/src/server/undo.ts':
-    '2b664e329d843c8022f935d131b7a88a40f85b3e64904faed50f8aeffd5deafe',
+    '8f261ab1ed37f599685d4f7a21bb5dde55cfb56754722242a036e2b908b9d53e',
   'packages/loot-core/src/shared/normalisation.ts':
     'a3eb2322f8cce7ecf06a4c87aae444cf34ad4838140a76afd014af84dc047dfb',
   'packages/loot-core/src/server/schedules/app.ts':
-    'c7aaddb94d6293016a6dad16952a5b978abc6cb637b62909078ce92e03e04613',
+    '5d34d3a2fd2bcfa74dc8fd21178a3975e7dcd6762b1bad77d087a16718d837fe',
   'packages/loot-core/src/server/transactions/transaction-rules.ts':
-    '4a8cb6f400859e2614c3a74c2ccdd18835e0bf31f78b5e253a99567505497988',
+    'af11f6f36e17911a1549dbfa7fc16aad81490439be9fb1384182c23bf73d5515',
   'packages/desktop-client/src/payees/mutations.ts':
     'fc50e7abe312bdf6b9244feae3f9795c2482c724979f04eb7beb9b09d1157e87',
   'packages/desktop-client/src/components/autocomplete/PayeeAutocomplete.tsx':
-    '01aebf5063ede285d10712e8f3bbfb0641f46e09b6d38f164d39f556c373c63d',
+    'ffdf393b24163c41409bd26714f85855b63df9c256b4be76a682d8ca6c11ab9b',
   'packages/desktop-client/src/components/mobile/payees/MobilePayeeEditPage.tsx':
     '590302163c03890e35999b25ae8abb7689421c0398bd8b2cb8989da43c2213c9',
   'packages/desktop-client/src/components/mobile/payees/MobilePayeesPage.tsx':
     'af151f905c9db39f01fd49caa5421aaa3ac1572ee8834efc50cad7d8404b675e',
   'packages/desktop-client/src/components/payees/ManagePayees.tsx':
-    '8139b3f70745dcccc477095e53a8a01bee002ca088591740741c7134fde25ac3',
+    '68ae86d207b98bd4a1d96600de5d34e8437c9b5e9607f4276137c0837d47987e',
   'packages/desktop-client/src/components/payees/CategoryLearning.tsx':
     'cbac98e8e027c6f645244692a20e7546ecc39a5997b06b14866caa2d9fc2057a',
   'packages/desktop-client/src/prefs/prefsSlice.ts':

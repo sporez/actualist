@@ -302,7 +302,7 @@
         "Actualist/Features/Accounts/AccountReconciliationModels.swift",
         "Actualist/Shared/BudgetCurrency.swift"
       ],
-      "notes": "MoneyInputOracleReplayTests replays all 783 cases through BudgetMoneyInputFormat. Differences from Actual are the open findings OP-93 (hide-fraction edit text) and OP-94 (magnitude limit)."
+      "notes": "MoneyInputOracleReplayTests replays all 783 cases through BudgetMoneyInputFormat. Differences from Actual: OP-93 (hide-fraction edit text) and OP-94 (magnitude limit) are intended; OP-174 (Actual stores every currency with two decimals) and OP-175 (arithmetic without a finite result) are open."
     },
     {
       "id": "account-lifecycle",

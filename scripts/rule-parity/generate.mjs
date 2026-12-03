@@ -35,13 +35,13 @@ const contractName = 'rules-contract.json';
 const manifestName = 'rules-manifest.json';
 const expectedSourceHashes = {
   'packages/loot-core/src/server/transactions/transaction-rules.ts':
-    '4a8cb6f400859e2614c3a74c2ccdd18835e0bf31f78b5e253a99567505497988',
+    'af11f6f36e17911a1549dbfa7fc16aad81490439be9fb1384182c23bf73d5515',
   'packages/loot-core/src/server/rules/action.ts':
     '90c24d57f00d9360cc24b058c33403a7c328f6d8b4f15c22189f82dca197b253',
   'packages/loot-core/src/server/rules/balanceOfFormula.ts':
     '6b29e6ea1c872984ba2bcc024eb9f17deae6d6c101d0ebb5590692623306e073',
   'packages/loot-core/src/server/rules/condition.ts':
-    '18eb813e695d4d2312f6417cd134a966f8914d0954176a3329efae01ac55506f',
+    '38c65d0b69b189bd6ee11fd605ec9515041d9624d7d1da768db634a0ee2330b9',
   'packages/loot-core/src/server/rules/handlebars-helpers.ts':
     '894aee77943f57c03a865fc5919d09c4e38172b964d03cac858edb56842e30b1',
   'packages/loot-core/src/server/rules/index.ts':
@@ -49,23 +49,23 @@ const expectedSourceHashes = {
   'packages/loot-core/src/server/rules/rule-indexer.ts':
     '1383b98cc4221d1b7f30ec0c3fcd71541b5815a7d8cee90fdaf00ca493ae29b5',
   'packages/loot-core/src/server/rules/rule-utils.ts':
-    '975ac1ac4e1ef8a31a0e17bcd8f80b7af8ae4ece2a02583ee25dbab72bf64d6d',
+    '03b2ca26d6273dea911323ffa22e25291c5c8f2c8b07596df7b90dce0c377c31',
   'packages/loot-core/src/server/rules/rule.ts':
     '83aed782d93ce41dd406373668b182da05f4896750a0a12341aa8dcc647f44c7',
   'packages/loot-core/src/shared/rules.ts':
-    'c15da6a851c58e8d4578ceccd6dd121ef85de3c69e9b280c91b97d3d067232df',
+    '234a3d19fee7406c82039dff5d2c27f70771e99fd25a6f5dae83d9d903798465',
   'packages/loot-core/src/shared/months.ts':
-    '2bec8ac7beca3a9f4bae07d7da1e12ef140c239d481059bf4b9b97617a8fe0a3',
+    '7fb8010b085fb87c0dfcd09f24acc1d7d5ec958e7981b2a335917491328a2aa5',
   'packages/loot-core/src/shared/transactions.ts':
     '99563d32b2fcefa4a33e512fbdb4c3d9c5ba804e9fc9acd50054f2b58addd5c9',
   'packages/loot-core/src/shared/schedules.ts':
-    '7019c15bffddf1c2d510c135fb5b01ac3220922325a1522d2f398c1ad1f4d1e2',
+    '0784368dd3650d2bc0d7b90885ed6a610079588f34d9c9acef3cc5914ec80cfd',
   'packages/loot-core/src/shared/formulas/customFunctions.ts':
     '7ef1b4bff4d5efae961b96fcdf308f5e7745748339ca9d9a700d05d63bfa8558',
   'packages/loot-core/src/server/schedules/app.ts':
-    'c7aaddb94d6293016a6dad16952a5b978abc6cb637b62909078ce92e03e04613',
+    '5d34d3a2fd2bcfa74dc8fd21178a3975e7dcd6762b1bad77d087a16718d837fe',
   'packages/loot-core/src/server/db/index.ts':
-    '4e99b6c8e3b0bcd4c2dfbdd4aa7e93d00875558c1e150eab7d9c703617bafcd7',
+    '7a626d81b749ff00710bd95efc851d911291be3ca299636e4644f8509799c3b9',
   'packages/loot-core/src/server/formulas/bootstrap.ts':
     'bc7feb5b58602efac7778d286dd5972e6620112cd94ab6f20dbf60115d5daf59',
   'packages/loot-core/src/mocks/setup.ts':

@@ -1,0 +1,132 @@
+{
+  "schemaVersion": 1,
+  "actual": {
+    "tag": "v26.12.0",
+    "commit": "50f3cd0c43cf728ea6d3902bc0b71db97b7cd237",
+    "packageVersion": "26.12.0"
+  },
+  "generator": {
+    "command": "ACTUALIST_PARITY_ORACLE_ROOT=<pinned-actual> node scripts/account-group-parity/generate.mjs",
+    "sha256": "ef4d2b17e29eea5e1b985b344d3d9463af7c848a537fc20167822dd39063f964"
+  },
+  "helpers": [
+    {
+      "path": "scripts/account-group-parity/cases.mjs",
+      "sha256": "6e5d6ea75c0bfdf6239bdf917d02c07f2925d8e0384efd2161481dc403f87443"
+    },
+    {
+      "path": "scripts/account-group-parity/oracle-runner.template",
+      "sha256": "1d527acaf75912d7dd7b4c3bfe545cedfed310b64afb387cce7e84f8ee0bbde0"
+    },
+    {
+      "path": "scripts/account-group-parity/tree-runner.template",
+      "sha256": "7e347f6c0370b8403b1b90d3fd2dd9b35dc1d2199b8cadd61dc10c287ca5c0f9"
+    },
+    {
+      "path": "scripts/parity/lib/oracle-pin.mjs",
+      "sha256": "5aeccf9323ddaba953363071f5fa3f1f95c1546e3037f7d9ade94f55de470325"
+    },
+    {
+      "path": "scripts/parity/lib/fixture-diff.mjs",
+      "sha256": "0e8657d4748ff09aa9b251f4bfb6557a4f2f3a99b2cc19bdf5665f3b2d05e1a3"
+    }
+  ],
+  "seed": null,
+  "timeZone": "UTC",
+  "caseCount": 20,
+  "amountUnits": "integer minor units",
+  "execution": "Actual account group handlers (account-group-create, account-group-update, account-group-move, account-group-delete, account-update, account-groups-get, accounts-get) on an offline in-memory SQLite database, called as the desktop client calls them with the clock frozen, then one real undo; the sidebar tree comes from the desktop client selectors and buildAccountSide in a second vitest run",
+  "scope": "synthetic local handler behavior only; no server round trip",
+  "normalization": [
+    "ids Actual mints (id1, ... from the loot-core test uuid mock) are uuid-N by first appearance in the case; setup ids are explicit",
+    "writes are the net cell writes of messages: the last value per dataset, row and column, sorted",
+    "repeated CRDT messages are kept verbatim, in the order Actual wrote them",
+    "names, values and amounts are never normalized",
+    "undo is recorded and not replayed by AccountGroupOracleReplayTests"
+  ],
+  "sourceFiles": [
+    {
+      "path": "packages/loot-core/src/server/account-groups/app.ts",
+      "sha256": "5bb7c51820cd55adc4b23006ca4b912f2bcfc6d7663daa0cf899c57a66fd4ded"
+    },
+    {
+      "path": "packages/loot-core/src/server/db/index.ts",
+      "sha256": "7a626d81b749ff00710bd95efc851d911291be3ca299636e4644f8509799c3b9"
+    },
+    {
+      "path": "packages/loot-core/src/server/db/sort.ts",
+      "sha256": "16a8c0e90d4c5d9ac5c9b47256e121f2be93f5beb31aa8685711307912435041"
+    },
+    {
+      "path": "packages/loot-core/src/server/accounts/app.ts",
+      "sha256": "11d9c88775fb067397354d6c214b6841f4f4b88b44b8dba403638c9b1eb8cd87"
+    },
+    {
+      "path": "packages/loot-core/src/server/models.ts",
+      "sha256": "83ae5d25aeab9c52c72988360e77be2b11a83faa22ca40ee56c93bbf8d9b8cd0"
+    },
+    {
+      "path": "packages/loot-core/src/server/aql/schema/index.ts",
+      "sha256": "2e460034ff87e0aa46cfe52a524e5bec27686e1e3dc028e9546af56ce58359cd"
+    },
+    {
+      "path": "packages/desktop-client/src/account-groups/mutations.ts",
+      "sha256": "949ad938c72fbfda85fc43c65500b805c9de98bbda98bab1760bd84f835b7725"
+    },
+    {
+      "path": "packages/desktop-client/src/accounts/mutations.ts",
+      "sha256": "5beb4df24b74049e4bd66ce39252d01dd7feb6317dda6d9a60ee042cf6077b9b"
+    },
+    {
+      "path": "packages/desktop-client/src/accounts/queries.ts",
+      "sha256": "aa5c375948a3571e553a77cb90ab32991dbe487051ea461ec3a1a4d10d03490f"
+    },
+    {
+      "path": "packages/desktop-client/src/components/modals/AccountGroupsModal/AccountGroupsModal.tsx",
+      "sha256": "7733210b14ad5728851f9684caef7a57e886c5c47da324c7ee7e9ea05aac7c5a"
+    },
+    {
+      "path": "packages/desktop-client/src/components/modals/AccountGroupsModal/AccountGroupRow.tsx",
+      "sha256": "9ea35cd80c3968123cb4e6acd9b330f7c061ee6b5a5513ee186dd4c901a72084"
+    },
+    {
+      "path": "packages/desktop-client/src/components/sidebar/redesign/useSidebarAccountTree.ts",
+      "sha256": "8097e8ff45bfa23b106699ec4db9cf8a37e462f6ff64c507ee5be2df7c8e394a"
+    }
+  ],
+  "fixtures": [
+    {
+      "path": "ActualistTests/Fixtures/ActualCore26_12_0/AccountGroups/account-groups-contract.json",
+      "sha256": "62310551314732f0f56a208f48e81c6762c65438377a13698c4a6962fd149f63",
+      "caseCount": 20,
+      "caseIDs": [
+        "grp-create-plain",
+        "grp-create-trimmed",
+        "grp-create-duplicate",
+        "grp-rename-plain",
+        "grp-rename-trimmed",
+        "grp-rename-case-only",
+        "grp-rename-unchanged",
+        "grp-rename-empty",
+        "grp-rename-duplicate",
+        "grp-move-up",
+        "grp-move-down",
+        "grp-move-down-to-end",
+        "grp-delete-with-accounts",
+        "grp-delete-empty",
+        "acct-assign",
+        "acct-unassign",
+        "acct-assign-same",
+        "acct-assign-orphan",
+        "read-groups",
+        "read-tree"
+      ]
+    }
+  ],
+  "oracleOnly": [],
+  "privacy": {
+    "syntheticOnly": true,
+    "containsServerCredentials": false,
+    "containsPersonalFinancialData": false
+  }
+}

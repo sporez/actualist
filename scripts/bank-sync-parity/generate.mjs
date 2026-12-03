@@ -27,8 +27,8 @@ const helperPaths = [
   'scripts/parity/lib/oracle-pin.mjs',
   'scripts/parity/lib/fixture-diff.mjs',
   'scripts/parity/lib/oracle-scratch.mjs',
-  'ActualistTests/Fixtures/ActualCore26_11_0/EnableBankingServer/enablebanking-server-contract.json',
-  'ActualistTests/Fixtures/ActualCore26_11_0/SimpleFINServer/simplefin-server-contract.json',
+  'ActualistTests/Fixtures/ActualCore26_12_0/EnableBankingServer/enablebanking-server-contract.json',
+  'ActualistTests/Fixtures/ActualCore26_12_0/SimpleFINServer/simplefin-server-contract.json',
 ];
 const EXPECTED_TAG = oraclePin.tag;
 const EXPECTED_COMMIT = oraclePin.commit;
@@ -38,9 +38,9 @@ const contractName = 'bank-sync-contract.json';
 const manifestName = 'bank-sync-manifest.json';
 const expectedSourceHashes = {
   'packages/loot-core/src/server/accounts/app.ts':
-    'd2303dee45557d54ce21daa7ecfab49cba4440b334dd5abe1e1318ef5fb79e1d',
+    '11d9c88775fb067397354d6c214b6841f4f4b88b44b8dba403638c9b1eb8cd87',
   'packages/loot-core/src/server/accounts/sync.ts':
-    'e728b198a3abd8654e1bab7be20fc798e410f417729cbf36046dbbc41b430cc5',
+    'd69904d577789d25c273e3470607a8f73b095739cae04a580940f547e0aa11a9',
   'packages/loot-core/src/server/accounts/title/index.ts':
     '93c4b8ccfa180d9169229188b584f56928f828f40be166d6ff3a94cf87d0a568',
   'packages/loot-core/src/server/accounts/title/lower-case.ts':
@@ -54,19 +54,19 @@ const expectedSourceHashes = {
   'packages/loot-core/src/server/transactions/transfer.ts':
     '309ebae609b20dee6053bc0a84e80e310a0d53fd4aed7c284d7e4379c9305701',
   'packages/loot-core/src/server/transactions/transaction-rules.ts':
-    '4a8cb6f400859e2614c3a74c2ccdd18835e0bf31f78b5e253a99567505497988',
+    'af11f6f36e17911a1549dbfa7fc16aad81490439be9fb1384182c23bf73d5515',
   'packages/loot-core/src/server/util/custom-sync-mapping.ts':
     'a0b3da04d1c732c3299dbb386c90e73aa71a02dc6b5984775eded82fa6e3c235',
   'packages/loot-core/src/server/db/index.ts':
-    '4e99b6c8e3b0bcd4c2dfbdd4aa7e93d00875558c1e150eab7d9c703617bafcd7',
+    '7a626d81b749ff00710bd95efc851d911291be3ca299636e4644f8509799c3b9',
   'packages/loot-core/src/shared/transactions.ts':
     '99563d32b2fcefa4a33e512fbdb4c3d9c5ba804e9fc9acd50054f2b58addd5c9',
   'packages/loot-core/src/shared/util.ts':
-    '976e0d398a1074dfc7f4909e17be73754396ab189f961c7f1341eda19620bdbe',
+    '9ea3252854b0cc2f9f237cd9a2fa9b2e23fa856921ce5841cb0b44141a0a6dd1',
   'packages/loot-core/src/shared/months.ts':
-    '2bec8ac7beca3a9f4bae07d7da1e12ef140c239d481059bf4b9b97617a8fe0a3',
+    '7fb8010b085fb87c0dfcd09f24acc1d7d5ec958e7981b2a335917491328a2aa5',
   'packages/loot-core/src/server/schedules/app.ts':
-    'c7aaddb94d6293016a6dad16952a5b978abc6cb637b62909078ce92e03e04613',
+    '5d34d3a2fd2bcfa74dc8fd21178a3975e7dcd6762b1bad77d087a16718d837fe',
   'packages/loot-core/src/server/tests/mockSyncServer.ts':
     '4f51d99d9924d816a47b2bb1be9616ca41aa6ed694ea1928a90c45de08fae835',
   'packages/loot-core/src/mocks/setup.ts':

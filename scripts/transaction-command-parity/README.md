@@ -1,7 +1,7 @@
 # Transaction duplicate and merge parity harness
 
 Generates the transaction-command fixture from Actual's own handlers at the
-pinned release (`config/parity/oracle-pin.json`, v26.11.0). This directory holds
+pinned release (`config/parity/oracle-pin.json`, v26.12.0). This directory holds
 only the generator side. `TransactionCommandOracleReplayTests` replays every case
 through the database review, commit and undo path.
 
@@ -16,7 +16,7 @@ through the database review, commit and undo path.
 - `oracle-runner.template`: the vitest test copied into a git-ignored folder of the oracle's
   loot-core package for one run (`scripts/parity/lib/oracle-scratch.mjs`), with the package's
   vitest config widened to it, and removed afterwards. It also holds the 39 graph builders.
-- Fixture: `ActualistTests/Fixtures/ActualCore26_11_0/TransactionCommand/`
+- Fixture: `ActualistTests/Fixtures/ActualCore26_12_0/TransactionCommand/`
   (`transaction-command-contract.json`, `transaction-command-manifest.json`).
 
 ```sh

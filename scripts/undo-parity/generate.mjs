@@ -35,21 +35,21 @@ const helperPaths = [
 // Pinned in the generator: a different Actual source fails before anything is written.
 const expectedSourceHashes = {
   'packages/loot-core/src/server/undo.ts':
-    '2b664e329d843c8022f935d131b7a88a40f85b3e64904faed50f8aeffd5deafe',
+    '8f261ab1ed37f599685d4f7a21bb5dde55cfb56754722242a036e2b908b9d53e',
   'packages/loot-core/src/server/mutators.ts':
-    'f24756558fd2aadc3cbff1fd23514b5908ef6b319c1ad7d8eefeb5ee649f538f',
+    '2b054d547133cbfc38eec503cd4f6f07e3ea5372f87723b362ad10867ba5566b',
   'packages/loot-core/src/server/budget/actions.ts':
-    '5fa3915814c773ee998e6836e5fe7c5a562cad643b310a1ac74faad662ec3294',
+    '92fa792ba865ec7623af56b8bd5eccd006521571416684a31d6353627f629251',
   'packages/loot-core/src/server/budget/app.ts':
-    'dad317c2af3723a7ebb10269c67585b9f81d607f1a43593645bd35d3a6c389d8',
+    'b0f5014bdb243cc153641c18b8512c5eb2cc44eb52bae74d2c2c30829e5b38f5',
   'packages/loot-core/src/server/budget/base.ts':
-    '0e55e0f309adb0cebb015ec92f56d95ebb385ce21093a8f32d3be0adc7e26f6e',
+    '6f56290497c7fb0a4b59247b9dbfc5bd7e37bb24740e2822afe53458f78eab91',
   'packages/loot-core/src/server/budget/goal-template.ts':
-    '54121dc4e25e33439d5acfffef7a6a6405f17ef537dc3114afa7e49061eaef9d',
+    '446052b7e18f3c48cb6e0cc1d006d7b0bd92a60e4d10400de83b1bce4f112279',
   'packages/loot-core/src/server/budget/category-template-context.ts':
-    'f29d8cfd8ccde9075dd5429f7ec7e6af63e2f6db3d553a8bbc22777cf3b33966',
+    'cbf06f543b4d90aed83af367552cd97ebdea8a548664a3b75021efc701215ba1',
   'packages/loot-core/src/server/db/index.ts':
-    '4e99b6c8e3b0bcd4c2dfbdd4aa7e93d00875558c1e150eab7d9c703617bafcd7',
+    '7a626d81b749ff00710bd95efc851d911291be3ca299636e4644f8509799c3b9',
   'packages/loot-core/src/server/transactions/app.ts':
     '6fbfa6064e60e2817fa9870a8e1762a69ee10d1b87893f40ab49dd683cac767c',
   'packages/loot-core/src/server/transactions/index.ts':
@@ -57,17 +57,17 @@ const expectedSourceHashes = {
   'packages/loot-core/src/server/transactions/transfer.ts':
     '309ebae609b20dee6053bc0a84e80e310a0d53fd4aed7c284d7e4379c9305701',
   'packages/loot-core/src/server/payees/app.ts':
-    'a981c54f585e900db7897f3c5165f43125bb8498a79a02a5c83636260c398f7a',
+    '1a43aa76ea22fe96a2b10f9b93727d4ec7f1f80138dd2a4a776f5a4687507b76',
   'packages/loot-core/src/shared/transactions.ts':
     '99563d32b2fcefa4a33e512fbdb4c3d9c5ba804e9fc9acd50054f2b58addd5c9',
   'packages/loot-core/src/shared/util.ts':
-    '976e0d398a1074dfc7f4909e17be73754396ab189f961c7f1341eda19620bdbe',
+    '9ea3252854b0cc2f9f237cd9a2fa9b2e23fa856921ce5841cb0b44141a0a6dd1',
   'packages/desktop-client/src/budget/mutations.ts':
     'd0781dba39ddccd4de2cb5939d0559076741a91f272ad9c9921ca9507f1c01b9',
   'packages/desktop-client/src/payees/mutations.ts':
     'fc50e7abe312bdf6b9244feae3f9795c2482c724979f04eb7beb9b09d1157e87',
   'packages/desktop-client/src/components/autocomplete/PayeeAutocomplete.tsx':
-    '01aebf5063ede285d10712e8f3bbfb0641f46e09b6d38f164d39f556c373c63d',
+    'ffdf393b24163c41409bd26714f85855b63df9c256b4be76a682d8ca6c11ab9b',
   'packages/desktop-client/src/components/modals/EnvelopeBudgetMonthMenuModal.tsx':
     '419c0deb8e25ee061cff95772c41f3e7e09bef32a51af7dd3ec12ce0191390f5',
   'packages/desktop-client/src/components/mobile/budget/BudgetCell.tsx':
@@ -77,7 +77,7 @@ const expectedSourceHashes = {
   'packages/desktop-client/src/components/mobile/transactions/TransactionEdit.tsx':
     'cef43b37b9fa7a0195545354b90a155fc80cbfedbab41af59b512573dc676553',
   'packages/desktop-client/src/components/mobile/transactions/TransactionList.tsx':
-    'e45714eeb60a0c95744b03872f9fde1c1c5b15743b4d2313cea3ac0c22b8e6fc',
+    'b97a31a575115a2ffe4abe06a6cdeb553a4461b6ddae1a62743b456c200e31ea',
   'packages/desktop-client/src/hooks/useTransactionBatchActions.ts':
     'c29e148adeeb315e6cf6c14f64f2a267fb67d9198e1cd10da1689c05070895b5',
 };

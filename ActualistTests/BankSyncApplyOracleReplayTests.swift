@@ -73,7 +73,7 @@ struct BankSyncApplyOracleReplayTests {
         "sfs-first-sync-bal-integer", "sfs-first-sync-bal-negative", "sfs-first-sync-bal-one-decimal",
     ]
     private static let openingBalanceCases: Set<String> = [
-        "sfs-first-sync-bal-integer", "sfs-first-sync-bal-one-decimal", "sfs-first-sync-bal-thousands", "sfs-first-sync-bal-empty",
+        "sfs-first-sync-bal-thousands", "sfs-first-sync-bal-empty",
     ]
     private static let otherCurrencyCases: Set<String> = ["sfs-non-usd-account-eur-budget", "sfs-jpy-account-jpy-budget"]
     private static let trimmedPayeeCases: Set<String> = ["sfs-payee-with-spaces"]

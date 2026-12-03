@@ -328,7 +328,7 @@ export function buildScenarios() {
     },
     {
       id: 'balances-empty',
-      description: 'The bank lists no balance: the starting balance is 0.',
+      description: 'The bank lists no balance: the starting balance is null.',
       configured: true,
       request: transactionsRequest('eb-acct-checking', '2026-07-18', 'Synthetic Bank'),
       provider: {
@@ -443,28 +443,29 @@ export function buildScenarios() {
       request: transactionsRequest('eb-sandbox-mock-aspsp-account', '2026-09-02', 'Mock ASPSP'),
       provider: {
         balances: fail(422, { message: 'No account found matching provided id', code: 422, error: 'ACCOUNT_DOES_NOT_EXIST' }),
-        transactions: [],
+        transactions: [fail(422, { message: 'No account found matching provided id', code: 422, error: 'ACCOUNT_DOES_NOT_EXIST' })],
       },
     },
-    // Errors. The provider answers with an HTTP error; the server turns it into an HTTP 200 envelope.
+    // Errors. The provider answers both calls with the same failure: the server carries on without
+    // balances, and a failed transactions call becomes an HTTP 200 error envelope.
     {
       id: 'expired-session-unauthorized',
-      description: 'The balances call answers 401: the consent has expired.',
+      description: 'The bank answers 401: the consent has expired.',
       configured: true,
       request: transactionsRequest('eb-acct-checking', '2026-07-18', 'Synthetic Bank'),
       provider: {
         balances: fail(401, { message: 'Unauthorized', error: 'UNAUTHORIZED' }),
-        transactions: [],
+        transactions: [fail(401, { message: 'Unauthorized', error: 'UNAUTHORIZED' })],
       },
     },
     {
       id: 'expired-session-closed',
-      description: 'The balances call answers 400 with a closed session error.',
+      description: 'The bank answers 400 with a closed session error.',
       configured: true,
       request: transactionsRequest('eb-acct-checking', '2026-07-18', 'Synthetic Bank'),
       provider: {
         balances: fail(400, { message: 'Session is closed', error: 'CLOSED_SESSION' }),
-        transactions: [],
+        transactions: [fail(400, { message: 'Session is closed', error: 'CLOSED_SESSION' })],
       },
     },
     {
@@ -484,7 +485,7 @@ export function buildScenarios() {
       request: transactionsRequest('eb-acct-checking', '2026-07-18', 'Synthetic Bank'),
       provider: {
         balances: fail(429, { message: 'Too many requests', error: 'ASPSP_RATE_LIMIT_EXCEEDED' }),
-        transactions: [],
+        transactions: [fail(429, { message: 'Too many requests', error: 'ASPSP_RATE_LIMIT_EXCEEDED' })],
       },
     },
     {
@@ -494,7 +495,7 @@ export function buildScenarios() {
       request: transactionsRequest('eb-acct-unknown', '2026-07-18', 'Synthetic Bank'),
       provider: {
         balances: fail(404, { message: 'Account not found', error: 'NOT_FOUND' }),
-        transactions: [],
+        transactions: [fail(404, { message: 'Account not found', error: 'NOT_FOUND' })],
       },
     },
     {
@@ -514,7 +515,7 @@ export function buildScenarios() {
       request: transactionsRequest('eb-acct-checking', '2026-07-18', 'Synthetic Bank'),
       provider: {
         balances: { status: 502, text: '<html>Bad gateway</html>' },
-        transactions: [],
+        transactions: [{ status: 502, text: '<html>Bad gateway</html>' }],
       },
     },
     {
@@ -524,7 +525,7 @@ export function buildScenarios() {
       request: transactionsRequest('eb-acct-checking', '2026-07-18', 'Synthetic Bank'),
       provider: {
         balances: { abort: true },
-        transactions: [],
+        transactions: [{ abort: true }],
       },
     },
     {

@@ -44,13 +44,13 @@ const expectedSourceHashes = {
   'packages/loot-core/src/server/cloud-storage.ts':
     '4a0e41f37fbdbb34b7d9fd6e2f79d2331b4d3662a0e52f5f716fb66ff1858942',
   'packages/loot-core/src/server/budgetfiles/app.ts':
-    '5cf6a29a5c8a0f435cd30f70198cda8ff47cf26fe9f23d7a0c492506de93bed9',
+    '6865313be04ca4caee6ade35945c98cf06cdf6f4dfcd14215d3480a56b7821f6',
   'packages/loot-core/src/server/importers/actual.ts':
     'c4cb45cbeca140b5219b1336438a425ff16401d8917c927364a19f1c911adaa6',
   'packages/loot-core/src/server/db/index.ts':
-    '4e99b6c8e3b0bcd4c2dfbdd4aa7e93d00875558c1e150eab7d9c703617bafcd7',
+    '7a626d81b749ff00710bd95efc851d911291be3ca299636e4644f8509799c3b9',
   'packages/loot-core/src/server/schedules/app.ts':
-    'c7aaddb94d6293016a6dad16952a5b978abc6cb637b62909078ce92e03e04613',
+    '5d34d3a2fd2bcfa74dc8fd21178a3975e7dcd6762b1bad77d087a16718d837fe',
 };
 
 if (!hasOracleRoot()) {

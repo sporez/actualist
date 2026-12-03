@@ -375,6 +375,8 @@ function extendedScenarios() {
       account('acct-cad', { currency: 'CAD', balance: '10.50', transactions: [tx('cad-1', '2026-10-10', '-3.10', 'Coffee')] }),
     ]),
 
+    transactions('numeric-balance-string-amounts', 'A numeric balance with string amounts.', [{ ...plain, balance: 25.5 }]),
+
     // --- Answers outside the SimpleFIN spec that Actual's server fails on.
     failing(transactions('booked-row-without-posted', 'A booked row with no posted time.', [
       account('acct-1', { transactions: [without(tx('tx-1', '2026-10-10', '-2.00', 'Shop'), 'posted')] }),
@@ -395,7 +397,6 @@ function extendedScenarios() {
     failing(transactions('account-without-transactions', 'An account with no transactions key (a balances-only answer).', [without(plain, 'transactions')])),
     failing(transactions('account-transactions-null', 'An account whose transactions is null.', [{ ...plain, transactions: null }])),
     failing(transactions('account-without-balance-date', 'An account with no balance-date.', [without(plain, 'balance-date')])),
-    failing(transactions('numeric-balance-string-amounts', 'A numeric balance with string amounts.', [{ ...plain, balance: 25.5 }])),
 
     // --- Bridge HTTP answers and credentials.
     failing(transactions('bridge-500-json', 'The bridge answers 500 with a JSON body.', [], {

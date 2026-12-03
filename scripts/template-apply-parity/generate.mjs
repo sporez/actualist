@@ -54,6 +54,7 @@ const EXPECTED_VERSION = oraclePin.packageVersion;
 const SCHEMA_VERSION = 1;
 const SEED = 20261011;
 const CURRENT_MONTH = '2026-10';
+const TODAY = `${CURRENT_MONTH}-15`;
 const GENERATED_PER_COMBINATION = 3;
 const contractName = 'template-apply-contract.json';
 const manifestName = 'template-apply-manifest.json';
@@ -669,7 +670,7 @@ const started = Date.now();
 try {
   mkdirSync(dataDirectory, { recursive: true });
   writeFileSync(runnerPath, readFileSync(join(repositoryRoot, harnessPath)));
-  writeFileSync(specPath, JSON.stringify({ currentMonth: CURRENT_MONTH, cases }, null, 2) + '\n');
+  writeFileSync(specPath, JSON.stringify({ currentMonth: CURRENT_MONTH, today: TODAY, cases }, null, 2) + '\n');
   writeFileSync(configPath, [
     `import base from ${JSON.stringify(join(lootCore, 'vitest.config.ts'))};`,
     `export default { ...base, test: { ...base.test, include: [${JSON.stringify(`${scratch.packageRelative}/*.test.ts`)}] } };`,
@@ -708,6 +709,7 @@ const contract = {
     accountIDs: ['acc-checking'],
     categoryIDs: ['cat-salary', 'cat-rent', 'cat-groceries', 'cat-utilities', 'cat-fun', 'cat-savings'],
     currentMonth: CURRENT_MONTH,
+    today: TODAY,
   },
   cases: recorded.cases,
 };
@@ -736,6 +738,7 @@ const manifestText = JSON.stringify({
   seed: SEED,
   seedAlgorithm: 'mulberry32',
   currentMonth: CURRENT_MONTH,
+  today: TODAY,
   amountUnits: 'integer minor units; note and UI template amounts are display units',
   execution: 'Actual budget handlers through runHandler and the sheet, in a vitest run on the pinned checkout',
   scope: 'synthetic local SQLite only; no sync server',

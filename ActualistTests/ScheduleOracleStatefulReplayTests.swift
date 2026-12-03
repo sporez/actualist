@@ -23,11 +23,17 @@ struct ScheduleOracleStatefulReplayTests {
             return split.known
         }
         let op51 = take(Self.op51Paths)
+        let op180 = take(Self.op180Paths)
 
         #expect(remaining.isEmpty, Comment(rawValue: OracleComparison.report(caseID, remaining)))
         if let op51 {
             withKnownIssue("OP-51: skipping a one-time schedule is refused, where Actual leaves it unchanged") {
                 #expect(op51.isEmpty, Comment(rawValue: OracleComparison.report(caseID, op51)))
+            }
+        }
+        if let op180 {
+            withKnownIssue("OP-180: posting a schedule before its due date leaves the next date, where Actual moves it on") {
+                #expect(op180.isEmpty, Comment(rawValue: OracleComparison.report(caseID, op180)))
             }
         }
     }
@@ -58,6 +64,18 @@ struct ScheduleOracleStatefulReplayTests {
     /// OP-51: skip on a one-time schedule.
     private static let op51Paths: [String: Set<String>] = [
         "skip-one-time": ["step0(skip).completes"],
+    ]
+
+    /// OP-180: posting before the due date.
+    private static let op180Paths: [String: Set<String>] = [
+        "post-transaction-next-date": earlyPostPaths,
+        "post-transaction-today": earlyPostPaths,
+    ]
+
+    private static let earlyPostPaths: Set<String> = [
+        "step0(post).effective.schedule-s1.nextDate",
+        "step0(post).effective.schedule-s1.status",
+        "step0(post).nextDates.schedule-s1.local_next_date",
     ]
 
     /// OP-53: creating a schedule on a closed account.

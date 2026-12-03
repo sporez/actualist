@@ -29,8 +29,8 @@ const helperPaths = [
   'scripts/parity/lib/oracle-pin.mjs',
   'scripts/parity/lib/fixture-diff.mjs',
   'scripts/parity/lib/oracle-scratch.mjs',
-  'ActualistTests/Fixtures/ActualCore26_11_0/EnableBankingServer/enablebanking-server-contract.json',
-  'ActualistTests/Fixtures/ActualCore26_11_0/SimpleFINServer/simplefin-server-contract.json',
+  'ActualistTests/Fixtures/ActualCore26_12_0/EnableBankingServer/enablebanking-server-contract.json',
+  'ActualistTests/Fixtures/ActualCore26_12_0/SimpleFINServer/simplefin-server-contract.json',
 ];
 const INPUT_TABLES = ['rules', 'schedules', 'transactions'];
 const AFTER_TABLES = ['accounts', 'payees', 'transactions', 'rules'];

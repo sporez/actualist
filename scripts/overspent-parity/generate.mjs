@@ -41,13 +41,13 @@ const expectedSourceHashes = {
   'packages/desktop-client/src/hooks/useCategories.ts':
     '716402230674158509ee158ff6f8893aa21f8da92aa870e85d9a4af34ad55fc4',
   'packages/desktop-client/src/hooks/useSpreadsheet.tsx':
-    '53001bfef978cc8c6d7957673ab975e77e443caf6e459338ed46c60de8e8351f',
+    'c8aca4a907d1662acab44a4f1e8fb681c36a8dffc49fbfe314e2c38cdb9bcc65',
   'packages/desktop-client/src/hooks/useSyncedPref.ts':
     '2a0cd9246714328dc879e5e3e19191077058286c0b1dbc992cdf6c2fad0fbb1b',
   'packages/desktop-client/src/spreadsheet/bindings.ts':
     '369829fef24616bc76cf6a4b664ef5286ac53940aabdf2d5e6779f6dc593265f',
   'packages/desktop-client/src/budget/queries.ts':
-    '2f731199e57259667817f12b60f24df6b9c3cc3960dbb0f1dcf0c4d88c70ef10',
+    '8e47af4f052fc4570ea6a02a916e7b3230578ef1c2f5c64dd65d3924430343ec',
   'packages/desktop-client/src/mocks.tsx':
     '82d2bb21897a0d802268f4f9e717291e80389ede78afbe4eed8f264d1887baf6',
   'packages/desktop-client/src/mocks/connection.ts':
@@ -55,17 +55,17 @@ const expectedSourceHashes = {
   'packages/desktop-client/src/prefs/prefsSlice.ts':
     '1bd2bae3f44ed3883b020c183718ef1cd2e63c6989b8c51e6172e926edc38bd6',
   'packages/loot-core/src/server/budget/base.ts':
-    '0e55e0f309adb0cebb015ec92f56d95ebb385ce21093a8f32d3be0adc7e26f6e',
+    '6f56290497c7fb0a4b59247b9dbfc5bd7e37bb24740e2822afe53458f78eab91',
   'packages/loot-core/src/server/budget/app.ts':
-    'dad317c2af3723a7ebb10269c67585b9f81d607f1a43593645bd35d3a6c389d8',
+    'b0f5014bdb243cc153641c18b8512c5eb2cc44eb52bae74d2c2c30829e5b38f5',
   'packages/loot-core/src/server/db/index.ts':
-    '4e99b6c8e3b0bcd4c2dfbdd4aa7e93d00875558c1e150eab7d9c703617bafcd7',
+    '7a626d81b749ff00710bd95efc851d911291be3ca299636e4644f8509799c3b9',
   'packages/loot-core/src/server/spreadsheet/app.ts':
     '65c5515cb8514ada39feaabf9b79a32ea04ec7957303855f91ef7339592d422f',
   'packages/loot-core/src/server/sheet.ts':
-    'f88e57ff31d9f23bfc333cc9ce99e23d66e74f46b45b4fb1adf8f4bc6e749a08',
+    'c09b7ff8ce8737d22e0810c5e1b3d23f97b72e000e26e5b32010d7cf1d3f9555',
   'packages/loot-core/src/shared/months.ts':
-    '2bec8ac7beca3a9f4bae07d7da1e12ef140c239d481059bf4b9b97617a8fe0a3',
+    '7fb8010b085fb87c0dfcd09f24acc1d7d5ec958e7981b2a335917491328a2aa5',
 };
 
 if (!hasOracleRoot()) {

@@ -1,7 +1,7 @@
 # Bank Sync / import matching parity harness
 
 Generates the BankSync fixture from Actual's own reconcile path at the pinned
-release (`config/parity/oracle-pin.json`, v26.11.0). This directory holds only the generator side; the Swift replay
+release (`config/parity/oracle-pin.json`, v26.12.0). This directory holds only the generator side; the Swift replay
 is separate.
 
 - `generate.mjs`: runs the plan inside the oracle checkout under vitest and
@@ -13,7 +13,7 @@ is separate.
 - `oracle-runner.template`: the vitest test copied into a git-ignored folder of
   the oracle's loot-core package for one run, with the package's vitest config
   widened to it, and removed afterwards.
-- Fixture: `ActualistTests/Fixtures/ActualCore26_11_0/BankSync/`
+- Fixture: `ActualistTests/Fixtures/ActualCore26_12_0/BankSync/`
   (`bank-sync-contract.json`, `bank-sync-manifest.json`).
 
 ```sh
@@ -260,7 +260,7 @@ cases through the production import reconcile CSV import and Bank Sync share.
   How the bridge's raw answer becomes the server's download is the
   `simplefin-server` domain's.
 - **Divergences.** OP-58, OP-59, OP-60, OP-61, OP-62, OP-66, OP-68 and, for
-  Enable Banking, OP-123, OP-124 and OP-126, and for SimpleFIN in a non-USD
+  Enable Banking, OP-123, and for SimpleFIN in a non-USD
   budget, OP-139, for a first sync's opening balance, OP-140, and on the
   apply path, OP-148 (first-sync balance) and OP-149 (an account that cannot
   be imported)

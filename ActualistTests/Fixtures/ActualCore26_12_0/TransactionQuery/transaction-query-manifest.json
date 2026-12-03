@@ -1,0 +1,240 @@
+{
+  "schemaVersion": 1,
+  "actual": {
+    "tag": "v26.12.0",
+    "commit": "50f3cd0c43cf728ea6d3902bc0b71db97b7cd237",
+    "packageVersion": "26.12.0"
+  },
+  "generator": {
+    "command": "ACTUALIST_PARITY_ORACLE_ROOT=<pinned-actual> node scripts/transaction-query-parity/generate.mjs",
+    "sha256": "87aa2ca430a8a3eb42d5664742e67c2df9e25eacfb1713170d9df78b1a16e48f"
+  },
+  "helpers": [
+    {
+      "path": "scripts/transaction-query-parity/cases.mjs",
+      "sha256": "e0f1f1af7276aec582e6c161f898d0467ea616883afb8d2684ec5b31d4d32c1f"
+    },
+    {
+      "path": "scripts/transaction-query-parity/oracle-runner.template",
+      "sha256": "c6f716a3b622fa0e2d49e5230b15e26028e2aca50c3493ae649ebb4468d1e86f"
+    },
+    {
+      "path": "scripts/parity/lib/oracle-pin.mjs",
+      "sha256": "5aeccf9323ddaba953363071f5fa3f1f95c1546e3037f7d9ade94f55de470325"
+    },
+    {
+      "path": "scripts/parity/lib/fixture-diff.mjs",
+      "sha256": "0e8657d4748ff09aa9b251f4bfb6557a4f2f3a99b2cc19bdf5665f3b2d05e1a3"
+    }
+  ],
+  "seed": null,
+  "timeZone": "UTC",
+  "familyCounts": {
+    "condition": 37,
+    "family": 5,
+    "filter": 8,
+    "splitmodes": 5,
+    "display": 1
+  },
+  "caseCount": 56,
+  "amountUnits": "integer minor units; seeded dates are integer YYYYMMDD, conditions carry ISO day strings",
+  "execution": "Actual filter handlers (filter-create, make-filters-from-conditions) and aqlQuery over an offline in-memory SQLite budget seeded from the plan worlds, in a vitest run with TZ pinned",
+  "scope": "synthetic local data only; no server round trip",
+  "normalization": [
+    "filter ids minted by uuid v4 are mocked with a counter reset per case and renamed uuid-<n> by first appearance within a case",
+    "physical, grouped-root, displayed, context and unmatched id lists of the condition and family cases are sorted; the split-mode cases keep the executor order under an explicit desktop-client orderBy",
+    "CRDT messages keep insertion order and drop the clock; table dumps are ordered by id",
+    "amounts and dates are never normalized"
+  ],
+  "sourceFiles": [
+    {
+      "path": "packages/loot-core/src/server/filters/app.ts",
+      "sha256": "3d7eb3bb3e838016c7dfa4c977f2373475d530b14964c78e54602b350731f1cc"
+    },
+    {
+      "path": "packages/loot-core/src/server/rules/condition.ts",
+      "sha256": "38c65d0b69b189bd6ee11fd605ec9515041d9624d7d1da768db634a0ee2330b9"
+    },
+    {
+      "path": "packages/loot-core/src/server/transactions/transaction-rules.ts",
+      "sha256": "af11f6f36e17911a1549dbfa7fc16aad81490439be9fb1384182c23bf73d5515"
+    },
+    {
+      "path": "packages/loot-core/src/server/aql/schema/executors.ts",
+      "sha256": "f8869a70b722beec361f1309e7a92f9b982b480314ae63c3b97ae161be93d375"
+    },
+    {
+      "path": "packages/loot-core/src/server/aql/schema/index.ts",
+      "sha256": "2e460034ff87e0aa46cfe52a524e5bec27686e1e3dc028e9546af56ce58359cd"
+    },
+    {
+      "path": "packages/loot-core/src/server/db/mappings.ts",
+      "sha256": "6ec833744859b6e14f9a83a91cbfa99980bfe1b69750c567a146e7b2ff0573b9"
+    },
+    {
+      "path": "packages/loot-core/src/server/sync/serialization.ts",
+      "sha256": "0fef74e9f988e02a2d2098ba89f481f87d0717e53f20077399f2a90c62f339bf"
+    },
+    {
+      "path": "packages/loot-core/src/mocks/setup.ts",
+      "sha256": "1deb435399c7871a57baea5668474ad2e8290d0925f472a1b971a1832ec18b70"
+    },
+    {
+      "path": "packages/loot-core/vitest.config.ts",
+      "sha256": "6f2c9f05129e31e5177db80f835111ba59bccce02e4cf95e8254db771ec326a0"
+    },
+    {
+      "path": "packages/desktop-client/src/components/filters/FiltersMenu.tsx",
+      "sha256": "8b8ee198fc9d8a2286a24ef4396d01876ea9da8f8cb88007bf919b00aa619e89"
+    },
+    {
+      "path": "packages/desktop-client/src/components/filters/SavedFilterMenuButton.tsx",
+      "sha256": "4453bea5de864579101213d2c27df3567a52d1b0002c752641a538928390379e"
+    },
+    {
+      "path": "packages/desktop-client/src/queries/index.ts",
+      "sha256": "51c38694a72716e1f27b93540a7eb4d8843d96d082580a9835575bf3db94b6bc"
+    },
+    {
+      "path": "packages/desktop-client/src/components/accounts/Account.tsx",
+      "sha256": "706049305e62ef5bd75ff972f318eaa459aa1218960976cb8e15808a40d63345"
+    }
+  ],
+  "fixtures": [
+    {
+      "path": "ActualistTests/Fixtures/ActualCore26_12_0/TransactionQuery/transaction-query-contract.json",
+      "sha256": "32498e3a969fd867a337c91fc0133e8a14cf54ca5a56d8a77236ed9053b9f791",
+      "caseCount": 56,
+      "caseIDs": [
+        "q1-date-is-day",
+        "q1-date-isapprox-day",
+        "q1-date-gt-exclusive-lower",
+        "q1-date-gte-inclusive-lower",
+        "q1-date-lt-exclusive-upper",
+        "q1-date-lte-inclusive-upper",
+        "q1-date-month-option",
+        "q1-date-year-option",
+        "q1-account-is",
+        "q1-account-is-not",
+        "q1-account-one-of",
+        "q1-account-not-one-of",
+        "q1-account-contains-name",
+        "q1-account-matches-name",
+        "q1-account-does-not-contain-name",
+        "q1-account-on-budget",
+        "q1-account-off-budget",
+        "q1-payee-is-mapped-id",
+        "q1-payee-is-not-null",
+        "q1-payee-one-of",
+        "q1-payee-not-one-of",
+        "q1-payee-contains-name",
+        "q1-payee-matches-name",
+        "q1-payee-does-not-contain-name",
+        "q1-payee-is-null",
+        "q1-category-is-mapped-id",
+        "q1-category-is-not-null",
+        "q1-category-one-of",
+        "q1-category-not-one-of",
+        "q1-category-contains-name",
+        "q1-category-matches-name",
+        "q1-category-does-not-contain-name",
+        "q1-category-is-null-uncategorized",
+        "condition-dp-payee-is-deleted",
+        "condition-dp-payee-is-null",
+        "condition-dp-payee-isnot-live",
+        "condition-dp-payee-oneof",
+        "q3-date-family-grouping",
+        "q3-account-family-grouping",
+        "q3-payee-child-selects-family",
+        "q3-category-child-selects-family",
+        "q3-free-text-grouped-versus-physical",
+        "q2-exact-condition-equivalence",
+        "q2-reordered-condition-equivalence",
+        "q2-duplicate-condition-multiplicity",
+        "q2-number-versus-string-value",
+        "q2-options-key-order",
+        "q2-single-condition-and-versus-or",
+        "q2-multiple-condition-and-versus-or-control",
+        "q2-duplicate-live-name-precedes-condition-check",
+        "split-modes-two-child-family",
+        "child-note-search",
+        "dead-parent-excludes-orphan",
+        "flag-disagreement-parent-id-without-is-child",
+        "default-order",
+        "display-deleted-payee"
+      ]
+    },
+    {
+      "path": "ActualistTests/Fixtures/ActualCore26_12_0/Splits/grouped-query-cases.json",
+      "sha256": "e6a36695a292f01eefac928ba02bf97d4b2ff79434e2199276cee8e366b9a7d6",
+      "caseCount": 5,
+      "caseIDs": [
+        "split-modes-two-child-family",
+        "child-note-search",
+        "dead-parent-excludes-orphan",
+        "flag-disagreement-parent-id-without-is-child",
+        "default-order"
+      ]
+    }
+  ],
+  "oracleOnly": [
+    {
+      "id": "q1-date-month-option",
+      "reason": "feature gap: operator not supported by Actualist filters (user decision 2026-10-11)"
+    },
+    {
+      "id": "q1-date-year-option",
+      "reason": "feature gap: operator not supported by Actualist filters (user decision 2026-10-11)"
+    },
+    {
+      "id": "q1-account-contains-name",
+      "reason": "feature gap: operator not supported by Actualist filters (user decision 2026-10-11)"
+    },
+    {
+      "id": "q1-account-matches-name",
+      "reason": "feature gap: operator not supported by Actualist filters (user decision 2026-10-11)"
+    },
+    {
+      "id": "q1-account-does-not-contain-name",
+      "reason": "feature gap: operator not supported by Actualist filters (user decision 2026-10-11)"
+    },
+    {
+      "id": "q1-account-on-budget",
+      "reason": "feature gap: operator not supported by Actualist filters (user decision 2026-10-11)"
+    },
+    {
+      "id": "q1-account-off-budget",
+      "reason": "feature gap: operator not supported by Actualist filters (user decision 2026-10-11)"
+    },
+    {
+      "id": "q1-payee-contains-name",
+      "reason": "feature gap: operator not supported by Actualist filters (user decision 2026-10-11)"
+    },
+    {
+      "id": "q1-payee-matches-name",
+      "reason": "feature gap: operator not supported by Actualist filters (user decision 2026-10-11)"
+    },
+    {
+      "id": "q1-payee-does-not-contain-name",
+      "reason": "feature gap: operator not supported by Actualist filters (user decision 2026-10-11)"
+    },
+    {
+      "id": "q1-category-contains-name",
+      "reason": "feature gap: operator not supported by Actualist filters (user decision 2026-10-11)"
+    },
+    {
+      "id": "q1-category-matches-name",
+      "reason": "feature gap: operator not supported by Actualist filters (user decision 2026-10-11)"
+    },
+    {
+      "id": "q1-category-does-not-contain-name",
+      "reason": "feature gap: operator not supported by Actualist filters (user decision 2026-10-11)"
+    }
+  ],
+  "oracleOnlyFields": [],
+  "privacy": {
+    "syntheticOnly": true,
+    "containsServerCredentials": false,
+    "containsPersonalFinancialData": false
+  }
+}

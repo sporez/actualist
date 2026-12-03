@@ -4,7 +4,7 @@
 // The generator writes the case specs to ACTUALIST_TEMPLATE_APPLY_SPEC and reads
 // the recorded results from ACTUALIST_TEMPLATE_APPLY_OUTPUT.
 import { readFileSync, writeFileSync } from 'node:fs';
-import { test } from 'vitest';
+import { test, vi } from 'vitest';
 
 import { aqlQuery } from '#server/aql';
 import * as budget from '#server/budget/base';
@@ -36,6 +36,13 @@ const DUMP_TABLES = [
   'notes',
   'preferences',
 ];
+
+// Actual's test setup pins currentDay() to 2017-01-01. The schedule forecast reads it, so it has to
+// be a day of the pinned current month, as it is for a running app.
+vi.mock('#shared/months', async importOriginal => ({
+  ...(await importOriginal<typeof import('#shared/months')>()),
+  currentDay: () => JSON.parse(readFileSync(process.env.ACTUALIST_TEMPLATE_APPLY_SPEC, 'utf8')).today,
+}));
 
 const spec = JSON.parse(readFileSync(process.env.ACTUALIST_TEMPLATE_APPLY_SPEC, 'utf8'));
 const outputPath = process.env.ACTUALIST_TEMPLATE_APPLY_OUTPUT;

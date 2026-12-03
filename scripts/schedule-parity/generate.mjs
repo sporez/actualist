@@ -35,31 +35,31 @@ const contractName = 'schedules-contract.json';
 const manifestName = 'schedules-manifest.json';
 const expectedSourceHashes = {
   'packages/loot-core/src/shared/schedules.ts':
-    '7019c15bffddf1c2d510c135fb5b01ac3220922325a1522d2f398c1ad1f4d1e2',
+    '0784368dd3650d2bc0d7b90885ed6a610079588f34d9c9acef3cc5914ec80cfd',
   'packages/loot-core/src/shared/months.ts':
-    '2bec8ac7beca3a9f4bae07d7da1e12ef140c239d481059bf4b9b97617a8fe0a3',
+    '7fb8010b085fb87c0dfcd09f24acc1d7d5ec958e7981b2a335917491328a2aa5',
   'packages/loot-core/src/server/schedules/app.ts':
-    'c7aaddb94d6293016a6dad16952a5b978abc6cb637b62909078ce92e03e04613',
+    '5d34d3a2fd2bcfa74dc8fd21178a3975e7dcd6762b1bad77d087a16718d837fe',
   'packages/loot-core/src/server/rules/rule-utils.ts':
-    '975ac1ac4e1ef8a31a0e17bcd8f80b7af8ae4ece2a02583ee25dbab72bf64d6d',
+    '03b2ca26d6273dea911323ffa22e25291c5c8f2c8b07596df7b90dce0c377c31',
   'packages/loot-core/src/server/rules/condition.ts':
-    '18eb813e695d4d2312f6417cd134a966f8914d0954176a3329efae01ac55506f',
+    '38c65d0b69b189bd6ee11fd605ec9515041d9624d7d1da768db634a0ee2330b9',
   'packages/loot-core/src/server/util/rschedule.ts':
     'e60b670fc244ef9b48a039884ffad0330ffe28775ed2dcafd9c7ef50693761ca',
   'packages/loot-core/src/server/aql/schema/index.ts':
-    '0ca5282bb17655bbb27f876c5883a2af7f2fc2801e27ddae79606db833190366',
+    '2e460034ff87e0aa46cfe52a524e5bec27686e1e3dc028e9546af56ce58359cd',
   'packages/loot-core/src/mocks/setup.ts':
     '1deb435399c7871a57baea5668474ad2e8290d0925f472a1b971a1832ec18b70',
   'packages/loot-core/src/server/db/index.ts':
-    '4e99b6c8e3b0bcd4c2dfbdd4aa7e93d00875558c1e150eab7d9c703617bafcd7',
+    '7a626d81b749ff00710bd95efc851d911291be3ca299636e4644f8509799c3b9',
   'packages/loot-core/src/server/mutators.ts':
-    'f24756558fd2aadc3cbff1fd23514b5908ef6b319c1ad7d8eefeb5ee649f538f',
+    '2b054d547133cbfc38eec503cd4f6f07e3ea5372f87723b362ad10867ba5566b',
   'packages/loot-core/src/server/accounts/sync.ts':
-    'e728b198a3abd8654e1bab7be20fc798e410f417729cbf36046dbbc41b430cc5',
+    'd69904d577789d25c273e3470607a8f73b095739cae04a580940f547e0aa11a9',
   'packages/desktop-client/src/util/schedule-actions.ts':
     '79d402a19c38075a11a98467727820be4ae33b0fe90214adc2cd137cae91abd7',
   'packages/loot-core/vitest.config.ts':
-    '849cf638625cadad9b2b4c3b962eb19c58e398c4236198d94cdb1162921a77ed',
+    '6f2c9f05129e31e5177db80f835111ba59bccce02e4cf95e8254db771ec326a0',
 };
 
 if (!hasOracleRoot()) {

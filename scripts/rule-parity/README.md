@@ -1,7 +1,7 @@
 # Rules-engine parity harness
 
 Generates the rules fixture from Actual's own `runRules` at the pinned release
-(`config/parity/oracle-pin.json`, v26.11.0).
+(`config/parity/oracle-pin.json`, v26.12.0).
 This directory holds only the generator side; the Swift replay is separate.
 
 - `generate.mjs`: runs the plan inside the oracle checkout under vitest and
@@ -13,7 +13,7 @@ This directory holds only the generator side; the Swift replay is separate.
 - `oracle-runner.template`: the vitest test copied into a git-ignored folder of the oracle's
   loot-core package for one run (`scripts/parity/lib/oracle-scratch.mjs`), with the package's
   vitest config widened to it, and removed afterwards.
-- Fixture: `ActualistTests/Fixtures/ActualCore26_11_0/Rules/`
+- Fixture: `ActualistTests/Fixtures/ActualCore26_12_0/Rules/`
   (`rules-contract.json`, `rules-manifest.json`).
 
 ```sh

@@ -50,11 +50,11 @@ const expectedSourceHashes = {
   'packages/desktop-client/src/hooks/usePreviewTransactions.ts':
     '5eaaa355b3ca8f370f4a7fe4c71318a38d8d9a4f02a3000312620c54e9a21f01',
   'packages/desktop-client/src/hooks/useTransactionsSearch.ts':
-    '3930461e1e07754118b2c836290e0cb0a0dca9223e8f032ff7abf4a609dad962',
+    '7141f4dbadc4a8644f724d5e77f097f6e2f34c1530c15173cb2eb2c32ab16668',
   'packages/desktop-client/src/hooks/useSyncedPref.ts':
     '2a0cd9246714328dc879e5e3e19191077058286c0b1dbc992cdf6c2fad0fbb1b',
   'packages/desktop-client/src/hooks/useSpreadsheet.tsx':
-    '53001bfef978cc8c6d7957673ab975e77e443caf6e459338ed46c60de8e8351f',
+    'c8aca4a907d1662acab44a4f1e8fb681c36a8dffc49fbfe314e2c38cdb9bcc65',
   'packages/desktop-client/src/hooks/useSheetValue.ts':
     '14552bb0007fa99e49a5249fe43283c7e942d4543c7f8404a6a37439d3dceee8',
   'packages/desktop-client/src/prefs/prefsSlice.ts':

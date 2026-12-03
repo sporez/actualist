@@ -46,13 +46,13 @@ const expectedSourceHashes = {
   'packages/loot-core/src/server/filters/app.ts':
     '3d7eb3bb3e838016c7dfa4c977f2373475d530b14964c78e54602b350731f1cc',
   'packages/loot-core/src/server/rules/condition.ts':
-    '18eb813e695d4d2312f6417cd134a966f8914d0954176a3329efae01ac55506f',
+    '38c65d0b69b189bd6ee11fd605ec9515041d9624d7d1da768db634a0ee2330b9',
   'packages/loot-core/src/server/transactions/transaction-rules.ts':
-    '4a8cb6f400859e2614c3a74c2ccdd18835e0bf31f78b5e253a99567505497988',
+    'af11f6f36e17911a1549dbfa7fc16aad81490439be9fb1384182c23bf73d5515',
   'packages/loot-core/src/server/aql/schema/executors.ts':
     'f8869a70b722beec361f1309e7a92f9b982b480314ae63c3b97ae161be93d375',
   'packages/loot-core/src/server/aql/schema/index.ts':
-    '0ca5282bb17655bbb27f876c5883a2af7f2fc2801e27ddae79606db833190366',
+    '2e460034ff87e0aa46cfe52a524e5bec27686e1e3dc028e9546af56ce58359cd',
   'packages/loot-core/src/server/db/mappings.ts':
     '6ec833744859b6e14f9a83a91cbfa99980bfe1b69750c567a146e7b2ff0573b9',
   'packages/loot-core/src/server/sync/serialization.ts':
@@ -60,15 +60,15 @@ const expectedSourceHashes = {
   'packages/loot-core/src/mocks/setup.ts':
     '1deb435399c7871a57baea5668474ad2e8290d0925f472a1b971a1832ec18b70',
   'packages/loot-core/vitest.config.ts':
-    '849cf638625cadad9b2b4c3b962eb19c58e398c4236198d94cdb1162921a77ed',
+    '6f2c9f05129e31e5177db80f835111ba59bccce02e4cf95e8254db771ec326a0',
   'packages/desktop-client/src/components/filters/FiltersMenu.tsx':
-    '38e7a434ae7e400f933c4e4296838d6c51498861989e16a9c77e86dc4408ad66',
+    '8b8ee198fc9d8a2286a24ef4396d01876ea9da8f8cb88007bf919b00aa619e89',
   'packages/desktop-client/src/components/filters/SavedFilterMenuButton.tsx':
     '4453bea5de864579101213d2c27df3567a52d1b0002c752641a538928390379e',
   'packages/desktop-client/src/queries/index.ts':
-    'eff3ee339452006b13a4335848b7db0dc3364f5ad54776d8477340afa1b3c922',
+    '51c38694a72716e1f27b93540a7eb4d8843d96d082580a9835575bf3db94b6bc',
   'packages/desktop-client/src/components/accounts/Account.tsx':
-    'accd98b64c39f9cb3867a0bef8d4cfe21b5c39a88f89e880048f31de96a50bcc',
+    '706049305e62ef5bd75ff972f318eaa459aa1218960976cb8e15808a40d63345',
 };
 
 if (!hasOracleRoot()) {

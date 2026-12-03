@@ -4,7 +4,7 @@ Oracle harness for Actual's schedule engine: next date, occurrence lists,
 status, advancement after posting, and turning a future transaction into a
 one-time schedule. Expected values come only from running
 the pinned Actual release (see `config/parity/oracle-pin.json`). The committed
-fixture is `ActualistTests/Fixtures/ActualCore26_11_0/Schedules/`:
+fixture is `ActualistTests/Fixtures/ActualCore26_12_0/Schedules/`:
 
 - `schedules-contract.json`: one record per case.
 - `schedules-manifest.json`: oracle pin, sha256 of every oracle source file

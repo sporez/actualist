@@ -59,10 +59,10 @@ export const FROZEN_SOURCES = {
   'packages/loot-core/src/mocks/files/utf-8-bom.csv': '78d4d846138083677e3269b8b54ab208682c1b00077f872d7cddd4d14387c370',
   'packages/loot-core/src/mocks/files/utf-16be.csv': '40694c27e65fef069ce0c59d1f4b9dd10eec757b639d480aad5dd1679916f999',
   'packages/loot-core/src/mocks/files/utf-16le.csv': 'a01618ef337c254a2bd6019e4acdbba07ea56a6c2b8d0f9a7860116ae5342089',
-  [UTIL]: '976e0d398a1074dfc7f4909e17be73754396ab189f961c7f1341eda19620bdbe',
+  [UTIL]: '9ea3252854b0cc2f9f237cd9a2fa9b2e23fa856921ce5841cb0b44141a0a6dd1',
   [UTILS]: 'fba1908a04fe623ae0944275c368452151679f66137593b3018d7a068f7150f8',
-  [MODAL]: 'c8f82d687ae2711c06d905384c3f1519ed62d63d97875082155403780e2eec64',
-  [PARSE_FILE]: 'd42416f6611d5c210096fa1e48e21163c5847f9b8c6bbff672369a6e0d81c5a9',
+  [MODAL]: '117eaa957a7fcf7444ff48b0b686c8419ccdaa69e61fe5a57358fcac3e0bf976',
+  [PARSE_FILE]: '93bde02e2264b3ec9796b58b3120bfec615245bd52cc280e0e94c5ead9ff7f50',
   // csv-parse 7.0.3, which parseFile calls. Frozen because node_modules is not part of the
   // pinned commit; `parseCsvRecords` records its behavior on Actual's option set.
   [`${CSV_PARSE}/sync.js`]: '9ed8d621ef0dcbd64ba216e9ea60173a59ff9960af8194e15532feed1a365ec5',

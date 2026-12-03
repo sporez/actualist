@@ -26,7 +26,7 @@ directory is the generator side only. Each phase adds functions and cases.
   network access denied and every write below the checkout denied. Nothing is
   copied into, installed into or written to the Actual checkout. The Vite cache
   lives in a temporary directory.
-- Fixture: `ActualistTests/Fixtures/ActualCore26_11_0/FileImport/`
+- Fixture: `ActualistTests/Fixtures/ActualCore26_12_0/FileImport/`
   (`file-import-contract.json`, `file-import-manifest.json`).
 
 ```sh

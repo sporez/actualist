@@ -23,5 +23,5 @@ if (cases.length !== manifest.caseCount || cases.length < 44 || new Set(cases.ma
 for (const id of ['simple-zero-cap-plus-fixed', 'refill-with-limit', 'copy-inert-cap', 'spend-repeat', 'schedule-full-signed-fixed', 'average-signed-percent']) {
   if (!cases.some(c => c.id === id)) throw new Error(`Missing required template oracle: ${id}`);
 }
-if (manifest.sourceFiles.length !== 6 || manifest.sourceFiles.some(s => !/^[a-f0-9]{64}$/.test(s.sha256))) throw new Error('Template source provenance incomplete');
+if (manifest.sourceFiles.length !== 7 || manifest.sourceFiles.some(s => !/^[a-f0-9]{64}$/.test(s.sha256))) throw new Error('Template source provenance incomplete');
 console.log(`Template editor parity fixtures verified (${manifest.tag}, ${cases.length} cases).`);

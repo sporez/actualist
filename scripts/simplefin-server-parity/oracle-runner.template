@@ -43,6 +43,12 @@ vi.mock('#services/user-service', () => ({
   canAccessActiveFile: vi.fn(() => true),
 }));
 
+// The account database's session lookup. Actual's bank-sync session check (validate-budget-session)
+// and its credential selection run as shipped.
+vi.mock('#util/validate-user', () => ({
+  validateSession: vi.fn(() => ({ user_id: 'synthetic-user' })),
+}));
+
 vi.mock('#util/middlewares', () => ({
   requestLoggerMiddleware: (_req, _res, next) => next(),
   validateSessionMiddleware: (_req, res, next) => {

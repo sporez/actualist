@@ -31,14 +31,9 @@ struct PortableArchiveOracleReplayTests {
         )
     }
 
-    @Test func importedDatabaseMatchesActualsDigest() async throws {
-        let imported = try await importActualExport()
-        let problems = try PortableArchiveOracleReplay.digest(of: imported)
-            .differences(from: try actualDigest(), expectedName: "Actual", actualName: "Actualist")
-        #expect(problems.isEmpty, Comment(rawValue: problems.joined(separator: "\n")))
-    }
-
-    @Test func importedBalancesMatchActuals() async throws {
+    /// OP-182 covers every test that imports Actual's export,
+    /// "ActualistTests/Fixtures/ActualCore26_12_0/PortableArchive/actual-export.zip".
+    private func balanceProblems() async throws -> [String] {
         let imported = try await importActualExport()
         let file = try PortableArchiveOracleReplay.fixtureJSON("actual-export-digest.json")
         let expected = try #require(file["balances"] as? [[String: Any]])
@@ -50,7 +45,27 @@ struct PortableArchiveOracleReplayTests {
             if actual[id] != balance { problems.append("account \(id): Actual \(balance.map(String.init) ?? "nil"), Actualist \(actual[id].map(String.init) ?? "missing")") }
         }
         if actual.count != expected.count { problems.append("account count: Actual \(expected.count), Actualist \(actual.count)") }
-        #expect(problems.isEmpty, Comment(rawValue: problems.joined(separator: "\n")))
+        return problems
+    }
+
+    @Test func importedDatabaseMatchesActualsDigest() async throws {
+        try await withKnownIssue("OP-182: an export from Actual 26.12.0 is refused for its newer migration") {
+            let imported = try await importActualExport()
+            let problems = try PortableArchiveOracleReplay.digest(of: imported)
+                .differences(from: try actualDigest(), expectedName: "Actual", actualName: "Actualist")
+            #expect(problems.isEmpty, Comment(rawValue: problems.joined(separator: "\n")))
+        } matching: { issue in
+            issue.error is PortableBudgetArchiveError
+        }
+    }
+
+    @Test func importedBalancesMatchActuals() async throws {
+        try await withKnownIssue("OP-182: an export from Actual 26.12.0 is refused for its newer migration") {
+            let problems = try await balanceProblems()
+            #expect(problems.isEmpty, Comment(rawValue: problems.joined(separator: "\n")))
+        } matching: { issue in
+            issue.error is PortableBudgetArchiveError
+        }
     }
 
     /// B1: what Actual reads from the Actualist export equals what it read from its own export.
@@ -69,14 +84,18 @@ struct PortableArchiveOracleReplayTests {
     /// for the committed `actualist-export.zip`. Regenerate that input with
     /// `scripts/portable-archive-parity/produce-actualist-export.sh`, then `generate.mjs`.
     @Test func currentExporterReproducesTheCommittedExport() async throws {
-        let file = try PortableArchiveOracleReplay.fixtureJSON("actualist-export-digest.json")
-        let recorded = try PortableTableDigest(fixture: try OracleJSON.object(file["zip"], "zip"))
-        let imported = try await importActualExport()
-        let exported = try await PortableArchiveOracleReplay.export(imported)
-        let database = try PortableArchiveOracleReplay.databaseURL(inArchive: exported)
-        let problems = try PortableTableDigest(databaseAt: database)
-            .differences(from: recorded, expectedName: "committed export", actualName: "current export")
-        #expect(problems.isEmpty, Comment(rawValue: problems.joined(separator: "\n")))
+        try await withKnownIssue("OP-182: an export from Actual 26.12.0 is refused for its newer migration") {
+            let file = try PortableArchiveOracleReplay.fixtureJSON("actualist-export-digest.json")
+            let recorded = try PortableTableDigest(fixture: try OracleJSON.object(file["zip"], "zip"))
+            let imported = try await importActualExport()
+            let exported = try await PortableArchiveOracleReplay.export(imported)
+            let database = try PortableArchiveOracleReplay.databaseURL(inArchive: exported)
+            let problems = try PortableTableDigest(databaseAt: database)
+                .differences(from: recorded, expectedName: "committed export", actualName: "current export")
+            #expect(problems.isEmpty, Comment(rawValue: problems.joined(separator: "\n")))
+        } matching: { issue in
+            issue.error is PortableBudgetArchiveError
+        }
     }
 
     /// The producer step of `produce-actualist-export.sh`; does nothing in a normal run.

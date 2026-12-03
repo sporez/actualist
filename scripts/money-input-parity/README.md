@@ -3,7 +3,7 @@
 `generate.mjs` runs Actual's own amount-field code under vitest in the oracle
 checkout and records what a person's typing produces. It writes
 `money-input-contract.json` and `money-input-manifest.json` into
-`ActualistTests/Fixtures/ActualCore26_11_0/MoneyInput/`.
+`ActualistTests/Fixtures/ActualCore26_12_0/MoneyInput/`.
 
 What runs:
 

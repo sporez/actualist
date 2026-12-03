@@ -1,10 +1,10 @@
 # Running balance parity harness
 
 Oracle for the running balance column of an account and the preference that turns it on. Generated
-from Actual's own code at the pinned release (`config/parity/oracle-pin.json`, v26.11.0).
+from Actual's own code at the pinned release (`config/parity/oracle-pin.json`, v26.12.0).
 
 Domain: `running-balances` in `config/parity/domains.json`. Fixture:
-`ActualistTests/Fixtures/ActualCore26_11_0/RunningBalances/` (`running-balance-contract.json`,
+`ActualistTests/Fixtures/ActualCore26_12_0/RunningBalances/` (`running-balance-contract.json`,
 `running-balance-manifest.json`).
 
 ```sh

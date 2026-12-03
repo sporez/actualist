@@ -16,16 +16,18 @@ export const helperPaths = [
 
 // The upstream files whose behavior the fixture records.
 export const sourceHashes = {
+  'packages/sync-server/src/util/validate-budget-session.ts':
+    'b7e3555788606124a454fbb183991c115cd8ec0bae128459af7ec6809ec5b8ba',
   'packages/sync-server/src/app-enablebanking/app-enablebanking.ts':
-    'a549912977f3092b4c226426c1642da35f430cebae4c87c95068dfb8c5290677',
+    '6fd7f94b7130624d01b990535bcfbd53ad55bba7c1334934f19fff8f12b050fa',
   'packages/sync-server/src/app-enablebanking/services/enablebanking-service.ts':
-    '83b8ed373eee3b07b153460d52cccd8b4d1a50927498b1e914e99329769d3cde',
+    '99fe7b74ae60ecc9d1cb03925431fbe01356da0b9efbd5f0569edab26242c5a5',
   'packages/sync-server/src/app-enablebanking/utils/errors.ts':
-    'f9e1f26267e8f53fd33150896b842d3c946cedf4f64dcba86ebdb600d363623a',
+    '943edb7aba6446b3bd7abb6b8ec4713ed952426f364db686b498b4ed0e211914',
   'packages/sync-server/src/app-gocardless/util/handle-error.ts':
     '0f6a6428c65a15244ddc66ab0aac97731871ad5ea7f5e91263ce8a56813391cd',
   'packages/sync-server/src/util/ssrf.ts':
-    'efc03fb3bec5f36885de33aafa80e3c2a44663aee7eb254c656a896d609198cb',
+    '0e88269ff122bcbde01b16778fcb36752482b06add77813d58d0f0f34712f6e6',
 };
 
 const ERROR_SCENARIOS = new Set([
@@ -66,7 +68,9 @@ export function expectationFailures(record) {
   } else {
     if (!Array.isArray(data.transactions?.all)) failures.push('expected data.transactions.all');
     if (!Array.isArray(data.balances)) failures.push('expected data.balances');
-    if (typeof data.startingBalance !== 'number') failures.push('expected a numeric data.startingBalance');
+    const noBalance = record.id === 'balances-empty';
+    if (noBalance && data.startingBalance !== null) failures.push('expected a null data.startingBalance');
+    if (!noBalance && typeof data.startingBalance !== 'number') failures.push('expected a numeric data.startingBalance');
     if ('error_code' in data) failures.push('a download carries no error_code');
   }
   return failures;

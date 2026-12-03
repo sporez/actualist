@@ -33,6 +33,12 @@ vi.mock('#app-enablebanking/utils/jwt', () => ({
   getJWT: vi.fn(() => 'synthetic-jwt'),
 }));
 
+// The account database's session lookup. Actual's bank-sync session check (validate-budget-session)
+// and its credential selection run as shipped.
+vi.mock('#util/validate-user', () => ({
+  validateSession: vi.fn(() => ({ user_id: 'synthetic-user' })),
+}));
+
 vi.mock('#util/middlewares', () => ({
   requestLoggerMiddleware: (_req, _res, next) => next(),
   validateSessionMiddleware: (_req, _res, next) => next(),
@@ -51,7 +57,12 @@ vi.mock('undici', () => ({
     } else if (/\/transactions$/.test(parsed.pathname)) {
       answer = state.provider.transactions[state.transactionCalls++];
     }
-    if (!answer) throw new Error(`No synthetic provider answer for ${options?.method} ${parsed.pathname}`);
+    if (!answer) {
+      // Actual carries on after a failed balances call, so an unscripted call would otherwise pass
+      // as a provider failure.
+      state.unscripted.push(parsed.pathname);
+      throw new Error(`No synthetic provider answer for ${options?.method} ${parsed.pathname}`);
+    }
     if (answer.abort) {
       const error = new Error('This operation was aborted');
       error.name = 'AbortError';
@@ -87,10 +98,12 @@ test('enable banking server oracle contract', async () => {
       oracle.provider = scenario.provider;
       oracle.calls = [];
       oracle.transactionCalls = 0;
+      oracle.unscripted = [];
       const response = await request(server(scenario.mountRoutes !== false))
         .post(scenario.request.path)
         .set('X-ACTUAL-TOKEN', 'synthetic-token')
         .send(scenario.request.body);
+      expect({ id: scenario.id, unscripted: oracle.unscripted }).toEqual({ id: scenario.id, unscripted: [] });
       const contentType = String(response.headers['content-type'] ?? '').split(';')[0];
       records.push({
         id: scenario.id,

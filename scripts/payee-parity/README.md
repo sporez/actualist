@@ -1,7 +1,7 @@
 # Payee parity harness
 
 Generates the payee fixture from Actual's own handlers at the pinned release
-(`config/parity/oracle-pin.json`, v26.11.0). This directory holds only the generator
+(`config/parity/oracle-pin.json`, v26.12.0). This directory holds only the generator
 side. `PayeeOracleReplayTests` replays every case through the production store's payee
 commands.
 
@@ -15,7 +15,7 @@ commands.
 - `oracle-runner.template`: the vitest test copied into a git-ignored folder of the oracle's
   loot-core package for one run (`scripts/parity/lib/oracle-scratch.mjs`), with the package's
   vitest config widened to it, and removed afterwards.
-- Fixture: `ActualistTests/Fixtures/ActualCore26_11_0/Payees/`
+- Fixture: `ActualistTests/Fixtures/ActualCore26_12_0/Payees/`
   (`payees-contract.json`, `payees-manifest.json`).
 
 ```sh

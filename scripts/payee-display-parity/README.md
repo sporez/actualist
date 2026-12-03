@@ -3,11 +3,11 @@
 Oracle for the name Actual shows for a payee: which payees its screens are given at all, the name
 each carries, the desktop table's and mobile list's payee text per transaction (splits included),
 and the rules and schedules screens' text per payee. Generated from Actual's own code at the pinned
-release (`config/parity/oracle-pin.json`, v26.11.0). Actualist's counterparts are
+release (`config/parity/oracle-pin.json`, v26.12.0). Actualist's counterparts are
 `PayeeDisplayName`, the transaction name maps and read joins, and `TransactionRowSemantics`.
 
 Domain: `payee-display` in `config/parity/domains.json`. Fixture:
-`ActualistTests/Fixtures/ActualCore26_11_0/PayeeDisplay/` (`payee-display-contract.json`,
+`ActualistTests/Fixtures/ActualCore26_12_0/PayeeDisplay/` (`payee-display-contract.json`,
 `payee-display-manifest.json`).
 
 ```sh

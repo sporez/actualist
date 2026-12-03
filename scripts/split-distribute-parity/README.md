@@ -2,11 +2,11 @@
 
 Oracle for how Actual fills a split transaction's remainder when Distribute is pressed: which
 splits get the remainder and how the odd cents fall. Generated from Actual's own code at the pinned
-release (`config/parity/oracle-pin.json`, v26.11.0). Actualist's counterpart is Fill Remaining in
+release (`config/parity/oracle-pin.json`, v26.12.0). Actualist's counterpart is Fill Remaining in
 the split editor, `TransactionSplitEditorState.autoDistribute`.
 
 Domain: `split-distribute` in `config/parity/domains.json`. Fixture:
-`ActualistTests/Fixtures/ActualCore26_11_0/SplitDistribute/` (`split-distribute-contract.json`,
+`ActualistTests/Fixtures/ActualCore26_12_0/SplitDistribute/` (`split-distribute-contract.json`,
 `split-distribute-manifest.json`).
 
 ```sh

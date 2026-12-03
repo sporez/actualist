@@ -24,7 +24,7 @@ responses.
   committed fixture.
 - `verify.mjs`: checks the committed fixture against the manifest and the
   plan. Needs no oracle.
-- Fixture: `ActualistTests/Fixtures/ActualCore26_11_0/SimpleFINServer/`
+- Fixture: `ActualistTests/Fixtures/ActualCore26_12_0/SimpleFINServer/`
   (`simplefin-server-contract.json`, `simplefin-server-manifest.json`).
 
 ```sh
@@ -78,7 +78,7 @@ and missing ids, bridge failures, claims, account lists, status), they cover:
 - Balances: `-250.75`, `1234.5`, `10.125`, `0.00`, `1234567.89`, `+50.00`,
   `-0.5`, `""`, `1,234.56`, `100`, an `available-balance` that differs, and
   numeric amounts beside a string balance. Actual's `startingBalance` is
-  `parseInt(balance.replace('.', ''))`.
+  `amountToInteger(balance)`, `Math.round(Number(balance) * 100)`.
 - Rows: `pending` as `"false"`, `0`, `null`, `1`, `"true"`; `posted` as `"0"`;
   `transacted_at` as `0` and `"0"`; amounts with `+`, spaces, many decimals, no
   decimals, `-0.00` and a thousands separator; rows out of date order and on the
@@ -94,7 +94,7 @@ and missing ids, bridge failures, claims, account lists, status), they cover:
   booked row without `posted`, a pending row without `transacted_at`, no
   `errors`, an account without `org` beside a notice (without a notice it
   passes), no `accounts`, an account without `transactions` or with
-  `transactions: null`, no `balance-date`, a numeric balance.
+  `transactions: null`, no `balance-date`.
 - HTTP and credentials: 500 and 402 with JSON bodies, 500 with text, a stored
   key that is malformed or a Forbidden message, a redirect within the bridge's
   origin and one to another origin (Actual drops the credentials there), and

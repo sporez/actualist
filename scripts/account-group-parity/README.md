@@ -1,7 +1,7 @@
 # Account group parity harness
 
 Generates the account group fixture from Actual's own handlers at the pinned release
-(`config/parity/oracle-pin.json`, v26.11.0). This directory holds only the generator
+(`config/parity/oracle-pin.json`, v26.12.0). This directory holds only the generator
 side. `AccountGroupOracleReplayTests` replays every case through the production store's
 account group commands and the Accounts screen's grouped sections.
 
@@ -17,7 +17,7 @@ account group commands and the Accounts screen's grouped sections.
   package's vitest config widened to it, and removed afterwards.
 - `tree-runner.template`: the desktop-client vitest test for run 2 (the sidebar tree builder),
   copied the same way into the desktop-client package. Both folders are removed in a `finally`.
-- Fixture: `ActualistTests/Fixtures/ActualCore26_11_0/AccountGroups/`
+- Fixture: `ActualistTests/Fixtures/ActualCore26_12_0/AccountGroups/`
   (`account-groups-contract.json`, `account-groups-manifest.json`).
 
 ```sh

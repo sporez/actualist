@@ -1,6 +1,6 @@
 # Portable archive parity harness
 
-Round-trips the budget ZIP between the pinned Actual (v26.11.0, `config/parity/oracle-pin.json`)
+Round-trips the budget ZIP between the pinned Actual (v26.12.0, `config/parity/oracle-pin.json`)
 and Actualist's production portable code, without a server. `PortableArchiveOracleReplayTests`
 replays the fixture. The opt-in live-lab harness `scripts/parity/live-lab-file-interop/` stays for
 the server path (registration, sync, CSV).
@@ -14,7 +14,7 @@ the server path (registration, sync, CSV).
   loot-core package (`scripts/parity/lib/oracle-scratch.mjs`) with its vitest config and removed afterwards.
 - `produce-actualist-export.sh`: direction B's producer step (below).
 - Digest: `scripts/parity/lib/table-digest.mjs`, shared with the live-lab harness.
-- Fixture: `ActualistTests/Fixtures/ActualCore26_11_0/PortableArchive/`.
+- Fixture: `ActualistTests/Fixtures/ActualCore26_12_0/PortableArchive/`.
 
 ```sh
 ACTUALIST_PARITY_ORACLE_ROOT=<clean checkout of the pinned tag> node scripts/portable-archive-parity/generate.mjs [--check]

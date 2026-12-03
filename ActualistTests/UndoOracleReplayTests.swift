@@ -85,6 +85,10 @@ struct UndoOracleReplayTests {
                 withKnownIssue("OP-122: undoing a move clears no Reassigned note") {
                     #expect(known.isEmpty, report)
                 }
+            case "OP-181":
+                withKnownIssue("OP-181: undoing Apply Templates writes no cleared goal for a category without a template") {
+                    #expect(known.isEmpty, report)
+                }
             case "OP-128":
                 withKnownIssue("OP-128: Apply Templates creates no empty row for a category without a template or goal") {
                     #expect(known.isEmpty, report)
@@ -138,6 +142,7 @@ struct UndoOracleReplayTests {
         // length.
         "template-overwrite-month-without-rows": [
             OracleKnownDivergence(op: "OP-128", patterns: [#"^rowsAfter(Action|Undo)\.zero_budgets$"#]),
+            OracleKnownDivergence(op: "OP-181", patterns: [prefix("undoWrites")]),
         ],
     ]
 

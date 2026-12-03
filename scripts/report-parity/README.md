@@ -11,7 +11,7 @@ node scripts/report-parity/generate.mjs --check     # fresh generation equals th
 node scripts/report-parity/verify.mjs               # no oracle: manifest pins, hashes, case shape
 ```
 
-Fixture: `ActualistTests/Fixtures/ActualCore26_11_0/Reports/reports-{contract,manifest}.json`.
+Fixture: `ActualistTests/Fixtures/ActualCore26_12_0/Reports/reports-{contract,manifest}.json`.
 Replay: `ReportOracleReplayTests` (`ActualistTests/ReportOracleReplay*.swift`).
 
 ## How the oracle runs

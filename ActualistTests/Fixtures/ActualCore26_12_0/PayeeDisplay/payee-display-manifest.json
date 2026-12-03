@@ -1,0 +1,165 @@
+{
+  "schemaVersion": 1,
+  "actual": {
+    "tag": "v26.12.0",
+    "commit": "50f3cd0c43cf728ea6d3902bc0b71db97b7cd237",
+    "packageVersion": "26.12.0"
+  },
+  "generator": {
+    "command": "ACTUALIST_PARITY_ORACLE_ROOT=<pinned-actual> node scripts/payee-display-parity/generate.mjs",
+    "sha256": "abe34effe91f1b1b6fe7542cebf5903eda7cc96b13ea85ef36622c5a370a481e"
+  },
+  "helpers": [
+    {
+      "path": "scripts/payee-display-parity/cases.mjs",
+      "sha256": "21c0507e4e1c060f29056a474dea872af963bad904a6517b24a65dfda71fe309"
+    },
+    {
+      "path": "scripts/payee-display-parity/data-runner.template",
+      "sha256": "839478d9fb35f391f02ddd806b9844e50e62896ea0d1cf1bfaf3e518eb1b6784"
+    },
+    {
+      "path": "scripts/payee-display-parity/screen-runner.template",
+      "sha256": "e6bcc629eba91568a0f051ec35556b495e2e2702441d76626e91d69e5c441347"
+    },
+    {
+      "path": "scripts/parity/lib/oracle-pin.mjs",
+      "sha256": "5aeccf9323ddaba953363071f5fa3f1f95c1546e3037f7d9ade94f55de470325"
+    },
+    {
+      "path": "scripts/parity/lib/fixture-diff.mjs",
+      "sha256": "0e8657d4748ff09aa9b251f4bfb6557a4f2f3a99b2cc19bdf5665f3b2d05e1a3"
+    },
+    {
+      "path": "scripts/parity/lib/oracle-scratch.mjs",
+      "sha256": "8dc6ec90bab9042b81ddbb97169b857ded061c2cb5083193bd5061635c3ce33e"
+    }
+  ],
+  "seed": null,
+  "timeZone": "UTC",
+  "caseCount": 73,
+  "execution": "Actual's payees-get, accounts-get and transactions query on an offline in-memory SQLite database; then, under vitest, its useDisplayPayee hook inside DisplayPayeeProvider, the mobile TransactionListItem, the rules list's Value and the schedules table's DisplayId rendered on that data",
+  "scope": "synthetic local behavior only; no server round trip",
+  "sourceFiles": [
+    {
+      "path": "packages/loot-core/src/server/db/index.ts",
+      "sha256": "7a626d81b749ff00710bd95efc851d911291be3ca299636e4644f8509799c3b9"
+    },
+    {
+      "path": "packages/loot-core/src/server/aql/schema/index.ts",
+      "sha256": "2e460034ff87e0aa46cfe52a524e5bec27686e1e3dc028e9546af56ce58359cd"
+    },
+    {
+      "path": "packages/loot-core/src/server/aql/compiler.ts",
+      "sha256": "6448895f96f1d01bf861aad524d7828b6f751fe5f824b7d88ba2039860dcdfc3"
+    },
+    {
+      "path": "packages/desktop-client/src/hooks/useDisplayPayee.tsx",
+      "sha256": "861870c5a326841bef1eb5aa0907b0c934ee8e83a9ed294702723bfb07bca9d9"
+    },
+    {
+      "path": "packages/desktop-client/src/payees/queries.ts",
+      "sha256": "802a1bb055deafddaa622c87816e8227fb83733258649f8277464750787f8fb4"
+    },
+    {
+      "path": "packages/desktop-client/src/components/mobile/transactions/TransactionListItem.tsx",
+      "sha256": "6d4d0f56b48e626e1e080113c9a8c4e7d7fbdddb060bf5d08ed0908c2c716808"
+    },
+    {
+      "path": "packages/desktop-client/src/components/rules/Value.tsx",
+      "sha256": "73c1c36fa04fc5961566b8ba605455782e99e09f274d32b84f7e84a27b320443"
+    },
+    {
+      "path": "packages/desktop-client/src/components/util/DisplayId.tsx",
+      "sha256": "f49b2d9dca7192fcbca149c67de1ffa1e46ec3abc097cb8846bc95258e437253"
+    }
+  ],
+  "fixtures": [
+    {
+      "path": "ActualistTests/Fixtures/ActualCore26_12_0/PayeeDisplay/payee-display-contract.json",
+      "sha256": "972a57935f2cdfa32d34625934823b4e75ccefdc738c5c65cf44900c82fcd6a3",
+      "caseCount": 73,
+      "caseIDs": [
+        "payee:grocer",
+        "payee:padded",
+        "payee:nameless",
+        "payee:spaces",
+        "payee:null-name",
+        "payee:xfer-savings",
+        "payee:xfer-savings-named",
+        "payee:xfer-savings-spaces",
+        "payee:xfer-vacation",
+        "payee:xfer-gone",
+        "payee:xfer-gone-named",
+        "payee:xfer-missing",
+        "payee:xfer-blank-link",
+        "payee:deleted",
+        "payee:merged",
+        "payee:no-such-payee",
+        "transaction:t-grocer",
+        "transaction:t-padded",
+        "transaction:t-nameless",
+        "transaction:t-spaces",
+        "transaction:t-null-name",
+        "transaction:t-xfer-savings",
+        "transaction:t-xfer-savings-named",
+        "transaction:t-xfer-savings-spaces",
+        "transaction:t-xfer-vacation",
+        "transaction:t-xfer-gone",
+        "transaction:t-xfer-gone-named",
+        "transaction:t-xfer-missing",
+        "transaction:t-xfer-blank-link",
+        "transaction:t-deleted",
+        "transaction:t-merged",
+        "transaction:t-none",
+        "transaction:t-none-imported",
+        "transaction:t-unknown",
+        "transaction:t-gone-imported",
+        "transaction:s-no-payee",
+        "transaction:s-no-payee.1",
+        "transaction:s-no-payee.2",
+        "transaction:s-parent-payee-only",
+        "transaction:s-parent-payee-only.1",
+        "transaction:s-parent-payee-only.2",
+        "transaction:s-one-payee",
+        "transaction:s-one-payee.1",
+        "transaction:s-one-payee.2",
+        "transaction:s-two-payees",
+        "transaction:s-two-payees.1",
+        "transaction:s-two-payees.2",
+        "transaction:s-two-payees.3",
+        "transaction:s-tie",
+        "transaction:s-tie.1",
+        "transaction:s-tie.2",
+        "transaction:s-gone-most",
+        "transaction:s-gone-most.1",
+        "transaction:s-gone-most.2",
+        "transaction:s-gone-most.3",
+        "transaction:s-gone-fewest",
+        "transaction:s-gone-fewest.1",
+        "transaction:s-gone-fewest.2",
+        "transaction:s-gone-fewest.3",
+        "transaction:s-deleted-only",
+        "transaction:s-deleted-only.1",
+        "transaction:s-deleted-only.2",
+        "transaction:s-nameless-only",
+        "transaction:s-nameless-only.1",
+        "transaction:s-nameless-only.2",
+        "transaction:s-nameless-most",
+        "transaction:s-nameless-most.1",
+        "transaction:s-nameless-most.2",
+        "transaction:s-nameless-most.3",
+        "transaction:s-transfer-most",
+        "transaction:s-transfer-most.1",
+        "transaction:s-transfer-most.2",
+        "transaction:s-transfer-most.3"
+      ]
+    }
+  ],
+  "oracleOnly": [],
+  "privacy": {
+    "syntheticOnly": true,
+    "containsServerCredentials": false,
+    "containsPersonalFinancialData": false
+  }
+}

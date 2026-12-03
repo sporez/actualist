@@ -1,0 +1,95 @@
+{
+  "schemaVersion": 1,
+  "actual": {
+    "tag": "v26.12.0",
+    "commit": "50f3cd0c43cf728ea6d3902bc0b71db97b7cd237",
+    "packageVersion": "26.12.0"
+  },
+  "generator": {
+    "command": "ACTUALIST_PARITY_ORACLE_ROOT=<pinned-actual> node scripts/money-input-parity/generate.mjs",
+    "sha256": "361b8ab77433077bf1446ec720603edef23adca4d04538b397b1cd7e2634bc36"
+  },
+  "helpers": [
+    {
+      "path": "scripts/parity/lib/oracle-pin.mjs",
+      "sha256": "5aeccf9323ddaba953363071f5fa3f1f95c1546e3037f7d9ade94f55de470325"
+    }
+  ],
+  "seed": null,
+  "amountUnits": "integer minor units",
+  "sourceFiles": [
+    {
+      "path": "packages/desktop-client/src/hooks/useFormat.ts",
+      "sha256": "9d4634120e54d6fc18330b7f1a941974739d1d3ec033521de7e1affe6e1b7a20"
+    },
+    {
+      "path": "packages/desktop-client/src/components/util/AmountInput.tsx",
+      "sha256": "ea43e67778e57b1b6cd63628bffee488ef367fab456182e4f7a93695068b02b0"
+    },
+    {
+      "path": "packages/desktop-client/src/components/modals/HoldBufferModal.tsx",
+      "sha256": "38f6d251986e21836869e1c9571335705c70c30061d5f0b4ef0f13c2edf722fd"
+    },
+    {
+      "path": "packages/desktop-client/src/components/accounts/Reconcile.tsx",
+      "sha256": "946fce22dbd61c3daf5896d2ff610df2d126d7dcd238e698fc3a6c7bfeec4f4e"
+    },
+    {
+      "path": "packages/loot-core/src/shared/arithmetic.ts",
+      "sha256": "25d6d4918c994a0dad4d83652b50ad857883d3f9e94cd572c683e9ded32b4cf5"
+    },
+    {
+      "path": "packages/loot-core/src/shared/util.ts",
+      "sha256": "9ea3252854b0cc2f9f237cd9a2fa9b2e23fa856921ce5841cb0b44141a0a6dd1"
+    },
+    {
+      "path": "packages/loot-core/src/shared/currencies.ts",
+      "sha256": "a78e5a70ea0a576c3e3267d56dbdb3a55dfb649647c0f1dba16fc07536d2f985"
+    },
+    {
+      "path": "packages/loot-core/src/server/budget/actions.ts",
+      "sha256": "92fa792ba865ec7623af56b8bd5eccd006521571416684a31d6353627f629251"
+    }
+  ],
+  "dimensions": {
+    "currencies": 55,
+    "numberFormats": [
+      "comma-dot",
+      "dot-comma",
+      "space-comma",
+      "apostrophe-dot",
+      "comma-dot-in"
+    ],
+    "currencyScales": [
+      {
+        "code": "",
+        "decimalPlaces": 2
+      },
+      {
+        "code": "JPY",
+        "decimalPlaces": 0
+      }
+    ],
+    "typedInputs": 57,
+    "autoDecimalInputs": 13,
+    "hideFractionAmounts": 3
+  },
+  "fixture": {
+    "path": "ActualistTests/Fixtures/ActualCore26_12_0/MoneyInput/money-input-contract.json",
+    "sha256": "efb258c317dbf9f58f542a4856e266303dc3c534d23facfe5296ce26c5609e76",
+    "caseCount": 783
+  },
+  "caseCount": 783,
+  "casesWhereActualThrows": [
+    "auto-decimals-comma-dot-dp2-12",
+    "auto-decimals-comma-dot-dp0-12",
+    "auto-decimals-dot-comma-dp2-12",
+    "auto-decimals-dot-comma-dp0-12",
+    "auto-decimals-space-comma-dp2-12",
+    "auto-decimals-space-comma-dp0-12",
+    "auto-decimals-apostrophe-dot-dp2-12",
+    "auto-decimals-apostrophe-dot-dp0-12",
+    "auto-decimals-comma-dot-in-dp2-12",
+    "auto-decimals-comma-dot-in-dp0-12"
+  ]
+}

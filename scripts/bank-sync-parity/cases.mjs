@@ -163,7 +163,7 @@ function call(kind, transactions, options = {}, accountId = CHECKING) {
 }
 
 // The fixture whose recorded server responses the enablebanking cases download.
-export const ENABLE_BANKING_SERVER_CONTRACT = 'ActualistTests/Fixtures/ActualCore26_11_0/EnableBankingServer/enablebanking-server-contract.json';
+export const ENABLE_BANKING_SERVER_CONTRACT = 'ActualistTests/Fixtures/ActualCore26_12_0/EnableBankingServer/enablebanking-server-contract.json';
 let enableBankingServer = null;
 
 // The `data` Actual's sync server answered one scenario with.

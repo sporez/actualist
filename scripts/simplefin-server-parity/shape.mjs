@@ -16,8 +16,12 @@ export const helperPaths = [
 
 // The upstream files whose behavior the fixture records.
 export const sourceHashes = {
+  'packages/sync-server/src/util/validate-budget-session.ts':
+    'b7e3555788606124a454fbb183991c115cd8ec0bae128459af7ec6809ec5b8ba',
+  'packages/sync-server/src/app-gocardless/utils.ts':
+    '166d69ed9ae97ecb1ebabb68d3fbf57d15608d3dc935b73c8766354d50675b9c',
   'packages/sync-server/src/app-simplefin/app-simplefin.js':
-    '970f9a37e6877d1b31ba22658d8c97f0380fd1f06d887f13be05686e9fdf2c8e',
+    'a73ab6f28927afb2bd600e3d785e747ea63d751c073d2e031590e4731255a50e',
   'packages/sync-server/src/app-gocardless/util/handle-error.ts':
     '0f6a6428c65a15244ddc66ab0aac97731871ad5ea7f5e91263ce8a56813391cd',
   'packages/sync-server/src/util/paths.ts':
@@ -31,7 +35,6 @@ export const ERROR_SCENARIOS = new Set([
   'bridge-not-json',
   'bridge-payment-required',
   'bridge-unreachable',
-  'numeric-amounts',
   'accounts-claim-forbidden',
   'accounts-no-token',
 ]);
