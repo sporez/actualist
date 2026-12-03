@@ -8,7 +8,7 @@ struct AccountTransactionRowPresentation: Identifiable, Hashable {
     let scheduleConversionEntryPoint: TransactionScheduleConversionEntryPoint?
     /// Balance after this row; nil while running balances are not shown.
     var runningBalanceText: String?
-    var runningBalanceTone: AccountTransactionBalanceTone?
+    var runningBalanceTone: AmountTone?
 
     var id: String { transaction.rowID }
     var payeeName: String { semantics.payeeText }
@@ -30,7 +30,7 @@ struct AccountTransactionCategorySummaryPresentation: Hashable {
     let budgetedText: String
     let spentText: String
     let remainingText: String
-    let remainingTone: AccountTransactionBalanceTone
+    let remainingTone: AmountTone
 }
 
 struct AccountTransactionsDisplayState: Hashable {
@@ -50,12 +50,6 @@ struct AccountTransactionsDisplayState: Hashable {
     var transactionCount: Int {
         groups.reduce(into: 0) { $0 += $1.rows.count }
     }
-}
-
-enum AccountTransactionBalanceTone: Equatable {
-    case negative
-    case zero
-    case positive
 }
 
 struct AccountTransactionFeedProjection {
@@ -178,7 +172,7 @@ struct AccountTransactionFeedProjection {
                 supportsAuthoring: supportsScheduleAuthoring
             ),
             runningBalanceText: runningBalance.map { runningBalanceText($0, rowID: transaction.rowID) },
-            runningBalanceTone: runningBalance.map(balanceTone)
+            runningBalanceTone: runningBalance.map { AmountTone(signOf: $0) }
         )
     }
 
@@ -257,13 +251,13 @@ struct AccountTransactionFeedProjection {
             return AccountTransactionCategorySummaryPresentation(
                 budgetedText: currency.formatted(sample.budgeted),
                 spentText: currency.formatted(details.semantics.activityAmount(sample.spent)),
-                remainingText: currency.formatted(sample.balance), remainingTone: balanceTone(sample.balance))
+                remainingText: currency.formatted(sample.balance), remainingTone: AmountTone(signOf: sample.balance))
         }
         return AccountTransactionCategorySummaryPresentation(
             budgetedText: summaryAmountText(details.budgetedAmount, label: "Budgeted"),
             spentText: summaryAmountText(details.spentAmount, label: "Spent"),
             remainingText: summaryAmountText(details.remainingAmount, label: "Remaining"),
-            remainingTone: balanceTone(details.remainingAmount)
+            remainingTone: AmountTone(signOf: details.remainingAmount)
         )
     }
 
@@ -275,12 +269,6 @@ struct AccountTransactionFeedProjection {
             currency: currency,
             maximumDollars: 2_500
         )
-    }
-
-    private func balanceTone(_ amount: Int) -> AccountTransactionBalanceTone {
-        if amount < 0 { return .negative }
-        if amount == 0 { return .zero }
-        return .positive
     }
 
 }

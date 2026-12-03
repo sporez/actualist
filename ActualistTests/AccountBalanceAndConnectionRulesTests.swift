@@ -4,11 +4,13 @@ import Testing
 
 @MainActor
 struct AccountBalanceAndConnectionRulesTests {
-    @Test func balanceToneIsGreenPositiveGrayZeroOrUnknownAndRedNegative() {
-        #expect(AccountBalanceTone(minorUnits: 1) == .positive)
-        #expect(AccountBalanceTone(minorUnits: 0) == .neutral)
-        #expect(AccountBalanceTone(minorUnits: nil) == .neutral)
-        #expect(AccountBalanceTone(minorUnits: -1) == .negative)
+    @Test func aSignOnlyBalanceIsGreenPositiveGrayZeroAndRedNegative() {
+        #expect(AmountTone(signOf: 1) == .positive)
+        #expect(AmountTone(signOf: 0) == .zero)
+        #expect(AmountTone(signOf: -1) == .negative)
+        #expect(AmountTone.positive.pillBackground == ActualistTheme.positive)
+        #expect(AmountTone.zero.pillForeground == ActualistTheme.neutralForeground)
+        #expect(AmountTone.negative.pillBackground == ActualistTheme.danger)
     }
 
     @Test func sectionTotalIsTheMinorUnitSumOfEveryBucket() {

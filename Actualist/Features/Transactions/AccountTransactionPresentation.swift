@@ -82,7 +82,7 @@ struct TransactionRow: View {
     let isNew: Bool
     let showsBottomSeparator: Bool
     let runningBalanceText: String?
-    let runningBalanceTone: AccountTransactionBalanceTone?
+    let runningBalanceTone: AmountTone?
 
     init(
         transaction: ActualTransaction,
@@ -93,7 +93,7 @@ struct TransactionRow: View {
         isNew: Bool = false,
         showsBottomSeparator: Bool = true,
         runningBalanceText: String? = nil,
-        runningBalanceTone: AccountTransactionBalanceTone? = nil
+        runningBalanceTone: AmountTone? = nil
     ) {
         self.transaction = transaction
         self.semantics = semantics
@@ -205,7 +205,7 @@ struct TransactionRow: View {
         switch runningBalanceTone {
         case .positive: ActualistTheme.incomeTransactionAmount
         case .negative: ActualistTheme.danger
-        case .zero, nil: ActualistTheme.secondaryText
+        case .zero, .caution, nil: ActualistTheme.secondaryText
         }
     }
 

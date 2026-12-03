@@ -381,43 +381,20 @@ struct BudgetMoveMoneyView: View {
     private func counterpartyBadge(_ text: String, amount: Int) -> some View {
         Text(text)
             .font(ActualistTypography.rowBadge(for: amountLineDensity))
-            .foregroundStyle(counterpartyAvailableForeground(amount))
+            .foregroundStyle(AmountTone(signOf: amount).pillForeground)
             .lineLimit(1)
             .minimumScaleFactor(0.75)
             .padding(.horizontal, 11)
             .padding(.vertical, 5)
-            .background(counterpartyAvailableBackground(amount), in: Capsule())
-    }
-
-    private func counterpartyAvailableBackground(_ amount: Int) -> Color {
-        if amount < 0 {
-            return ActualistTheme.danger
-        }
-        if amount == 0 {
-            return ActualistTheme.neutral
-        }
-        return ActualistTheme.positive
-    }
-
-    private func counterpartyAvailableForeground(_ amount: Int) -> Color {
-        if amount < 0 {
-            return ActualistTheme.dangerForeground
-        }
-        if amount == 0 {
-            return ActualistTheme.neutralForeground
-        }
-        return ActualistTheme.positiveForeground
+            .background(AmountTone(signOf: amount).pillBackground, in: Capsule())
     }
 
     private var moveHeaderAmountForeground: Color {
-        let amount = viewModel.moveMoneyAvailableDisplayAmount
-        if amount < 0 {
-            return ActualistTheme.danger
+        switch AmountTone(signOf: viewModel.moveMoneyAvailableDisplayAmount) {
+        case .negative: ActualistTheme.danger
+        case .zero: BudgetMoveMoneyHeaderStyle.secondaryText
+        case .positive, .caution: BudgetMoveMoneyHeaderStyle.primaryText
         }
-        if amount == 0 {
-            return BudgetMoveMoneyHeaderStyle.secondaryText
-        }
-        return BudgetMoveMoneyHeaderStyle.primaryText
     }
 }
 
@@ -677,13 +654,7 @@ private struct BudgetMoveMoneyDestinationPicker: View {
         case .toBudget:
             ActualistTheme.positive
         case .category:
-            if option.amount < 0 {
-                ActualistTheme.danger
-            } else if option.amount == 0 {
-                ActualistTheme.neutral
-            } else {
-                ActualistTheme.positive
-            }
+            AmountTone(signOf: option.amount).pillBackground
         }
     }
 
@@ -692,13 +663,7 @@ private struct BudgetMoveMoneyDestinationPicker: View {
         case .toBudget:
             ActualistTheme.positiveForeground
         case .category:
-            if option.amount < 0 {
-                ActualistTheme.dangerForeground
-            } else if option.amount == 0 {
-                ActualistTheme.neutralForeground
-            } else {
-                ActualistTheme.positiveForeground
-            }
+            AmountTone(signOf: option.amount).pillForeground
         }
     }
 }

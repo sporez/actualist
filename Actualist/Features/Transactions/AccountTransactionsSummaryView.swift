@@ -197,11 +197,11 @@ struct AccountTransactionsSummaryView: View {
         .padding(.vertical, 10)
     }
 
-    private func remainingForeground(_ tone: AccountTransactionBalanceTone) -> Color {
+    private func remainingForeground(_ tone: AmountTone) -> Color {
         switch tone {
         case .negative: ActualistTheme.danger
         case .zero: ActualistTheme.secondaryText
-        case .positive: ActualistTheme.positive
+        case .positive, .caution: ActualistTheme.positive
         }
     }
 }

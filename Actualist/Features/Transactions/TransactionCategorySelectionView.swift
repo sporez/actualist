@@ -232,31 +232,12 @@ struct TransactionCategorySelectionView: View {
         .buttonStyle(.plain)
     }
 
+    /// A picker balance is colored by its sign alone.
     private func categoryValueBackground(_ option: TransactionEditorCategoryOption) -> Color {
-        guard let amount = option.amount else {
-            return Color.clear
-        }
-
-        if amount < 0 {
-            return ActualistTheme.danger
-        } else if amount == 0 {
-            return ActualistTheme.neutral
-        } else {
-            return ActualistTheme.positive
-        }
+        option.amount.map { AmountTone(signOf: $0).pillBackground } ?? Color.clear
     }
 
     private func categoryValueForeground(_ option: TransactionEditorCategoryOption) -> Color {
-        guard let amount = option.amount else {
-            return ActualistTheme.secondaryText
-        }
-
-        if amount < 0 {
-            return ActualistTheme.dangerForeground
-        } else if amount == 0 {
-            return ActualistTheme.neutralForeground
-        } else {
-            return ActualistTheme.positiveForeground
-        }
+        option.amount.map { AmountTone(signOf: $0).pillForeground } ?? ActualistTheme.secondaryText
     }
 }

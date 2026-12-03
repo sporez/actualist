@@ -569,9 +569,9 @@ struct AccountRow: View {
     }
 
     private var balanceColor: Color {
-        switch row.balanceTone {
-        case .positive: ActualistTheme.positive
-        case .neutral: ActualistTheme.secondaryText
+        switch AmountTone(signOf: row.balance ?? 0) {
+        case .positive, .caution: ActualistTheme.positive
+        case .zero: ActualistTheme.secondaryText
         case .negative: ActualistTheme.danger
         }
     }
