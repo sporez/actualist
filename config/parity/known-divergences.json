@@ -2604,6 +2604,88 @@
       "opened": "2026-12-03",
       "reviewBy": "2027-01-15",
       "status": "open"
+    },
+    {
+      "id": "OP-203",
+      "domain": "template-editor",
+      "cases": [
+        "BudgetTemplateEditorSetterOracleTests/editorSetterMatchesPinnedReducer"
+      ],
+      "fixtureCases": [
+        "fixed-period-amount-text-zero",
+        "fixed-period-amount-text-decimal",
+        "fixed-period-amount-text-empty",
+        "fixed-period-amount-text-negative",
+        "by-repeat-every-text-zero",
+        "by-repeat-every-text-decimal",
+        "copy-periods-text-decimal",
+        "average-periods-text-zero",
+        "average-periods-text-decimal"
+      ],
+      "summary": "Typing 0, nothing, a negative number or a decimal into a count field (a fixed amount's Every, a date target's Repeat every, Copy or Average months back) is committed by Actual 26.12.0 when the field loses focus, as the whole number truncated to at least 1; Actualist marks the field invalid, keeps the old value and blocks saving until it is corrected. Cause: BudgetTemplateEditorInputInterpreter.applying accepts only an integer text inside the Bounds range, so any other entry returns nil.",
+      "opened": "2026-12-03",
+      "reviewBy": "2027-01-15",
+      "status": "open"
+    },
+    {
+      "id": "OP-204",
+      "domain": "template-editor",
+      "cases": [
+        "BudgetTemplateEditorSetterOracleTests/editorSetterMatchesPinnedReducer"
+      ],
+      "fixtureCases": [
+        "copy-periods-text-zero"
+      ],
+      "summary": "Typing 0 into a Copy template's months-back field is committed as 1 by Actual 26.12.0 and kept as 0 by Actualist. Cause: BudgetTemplateEngine.Bounds.lookBack starts at 0, so BudgetTemplateEditorInputInterpreter.applying accepts it.",
+      "opened": "2026-12-03",
+      "reviewBy": "2027-01-15",
+      "status": "open"
+    },
+    {
+      "id": "OP-205",
+      "domain": "template-editor",
+      "cases": [
+        "BudgetTemplateEditorSetterOracleTests/editorSetterMatchesPinnedReducer"
+      ],
+      "fixtureCases": [
+        "remainder-weight-text-zero",
+        "remainder-weight-text-fraction",
+        "remainder-weight-text-decimal"
+      ],
+      "summary": "A Remainder weight of 0 or a fraction (0.5, 2.5) is committed by Actual 26.12.0 as a whole number of at least 1; Actualist keeps it as typed. Cause: BudgetTemplateEditorInputInterpreter.applying reads the weight with BudgetTemplateAmountInput.parseWeight and checks only BudgetTemplateEngine.Bounds.weight (0 to 1,000,000).",
+      "opened": "2026-12-03",
+      "reviewBy": "2027-01-15",
+      "status": "open"
+    },
+    {
+      "id": "OP-206",
+      "domain": "template-editor",
+      "cases": [
+        "BudgetTemplateEditorSetterOracleTests/editorSetterMatchesPinnedReducer"
+      ],
+      "fixtureCases": [
+        "priority-text-decimal",
+        "priority-text-negative",
+        "priority-text-large"
+      ],
+      "summary": "Actual 26.12.0 rounds a typed priority such as 4.6 to 5, floors a negative one at 0 and accepts any size such as 1500; Actualist refuses all three, keeps the old priority and blocks saving. Cause: BudgetTemplateEditorInputInterpreter.applying reads the priority as an integer inside BudgetTemplateEngine.Bounds.priority (0 to 1,000).",
+      "opened": "2026-12-03",
+      "reviewBy": "2027-01-15",
+      "status": "open"
+    },
+    {
+      "id": "OP-207",
+      "domain": "template-editor",
+      "cases": [
+        "BudgetTemplateEditorSetterOracleTests/editorSetterMatchesPinnedReducer"
+      ],
+      "fixtureCases": [
+        "average-adjustment-untyped-amount"
+      ],
+      "summary": "An average or schedule template with an adjustment number but no adjustmentType is edited as a percentage by Actual 26.12.0 (AmountAdjustment reads a missing type as 'percent'); Actualist cannot open it in the editor and leaves it view-only. Cause: BudgetTemplateEditorCodec.adjustment throws unsupportedType when the value has no type.",
+      "opened": "2026-12-03",
+      "reviewBy": "2027-01-15",
+      "status": "open"
     }
   ]
 }

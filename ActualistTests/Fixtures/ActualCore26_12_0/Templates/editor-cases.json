@@ -342,5 +342,2379 @@
         }
       ]
     }
+  ],
+  "setters": [
+    {
+      "id": "fixed-amount",
+      "sourceSymbol": "AutomationEditorPane.dispatch/setPriority/setDescription; templateReducer; editor/* updateTemplate payloads",
+      "input": "[{\"directive\":\"template\",\"type\":\"periodic\",\"amount\":400,\"period\":{\"period\":\"month\",\"amount\":1},\"starting\":\"2026-09-01\",\"priority\":3,\"description\":\"Keep note\"}]",
+      "active": 0,
+      "steps": [
+        {
+          "gesture": "fixed.amount",
+          "value": "250.5",
+          "dispatched": {
+            "action": "update-template",
+            "payload": "{\"type\":\"periodic\",\"amount\":250.5}"
+          }
+        }
+      ],
+      "expected": "[{\"directive\":\"template\",\"type\":\"periodic\",\"amount\":250.5,\"period\":{\"period\":\"month\",\"amount\":1},\"starting\":\"2026-09-01\",\"priority\":3,\"description\":\"Keep note\"}]",
+      "scope": "replay"
+    },
+    {
+      "id": "fixed-amount-negative",
+      "sourceSymbol": "AutomationEditorPane.dispatch/setPriority/setDescription; templateReducer; editor/* updateTemplate payloads",
+      "input": "[{\"directive\":\"template\",\"type\":\"periodic\",\"amount\":400,\"period\":{\"period\":\"month\",\"amount\":1},\"starting\":\"2026-09-01\",\"priority\":3,\"description\":\"Keep note\"}]",
+      "active": 0,
+      "steps": [
+        {
+          "gesture": "fixed.amount",
+          "value": "-50",
+          "dispatched": {
+            "action": "update-template",
+            "payload": "{\"type\":\"periodic\",\"amount\":-50}"
+          }
+        }
+      ],
+      "expected": "[{\"directive\":\"template\",\"type\":\"periodic\",\"amount\":-50,\"period\":{\"period\":\"month\",\"amount\":1},\"starting\":\"2026-09-01\",\"priority\":3,\"description\":\"Keep note\"}]",
+      "scope": "replay"
+    },
+    {
+      "id": "fixed-period-amount",
+      "sourceSymbol": "AutomationEditorPane.dispatch/setPriority/setDescription; templateReducer; editor/* updateTemplate payloads",
+      "input": "[{\"directive\":\"template\",\"type\":\"periodic\",\"amount\":400,\"period\":{\"period\":\"month\",\"amount\":1},\"starting\":\"2026-09-01\",\"priority\":3,\"description\":\"Keep note\"}]",
+      "active": 0,
+      "steps": [
+        {
+          "gesture": "fixed.periodAmount",
+          "value": "3",
+          "dispatched": {
+            "action": "update-template",
+            "payload": "{\"type\":\"periodic\",\"period\":{\"period\":\"month\",\"amount\":3}}"
+          }
+        }
+      ],
+      "expected": "[{\"directive\":\"template\",\"type\":\"periodic\",\"amount\":400,\"period\":{\"period\":\"month\",\"amount\":3},\"starting\":\"2026-09-01\",\"priority\":3,\"description\":\"Keep note\"}]",
+      "scope": "replay"
+    },
+    {
+      "id": "fixed-period-week-keeps-start",
+      "sourceSymbol": "AutomationEditorPane.dispatch/setPriority/setDescription; templateReducer; editor/* updateTemplate payloads",
+      "input": "[{\"directive\":\"template\",\"type\":\"periodic\",\"amount\":400,\"period\":{\"period\":\"month\",\"amount\":1},\"starting\":\"2026-09-01\",\"priority\":3,\"description\":\"Keep note\"}]",
+      "active": 0,
+      "steps": [
+        {
+          "gesture": "fixed.periodUnit",
+          "value": "\"week\"",
+          "dispatched": {
+            "action": "update-template",
+            "payload": "{\"type\":\"periodic\",\"period\":{\"period\":\"week\",\"amount\":1}}"
+          }
+        }
+      ],
+      "expected": "[{\"directive\":\"template\",\"type\":\"periodic\",\"amount\":400,\"period\":{\"period\":\"week\",\"amount\":1},\"starting\":\"2026-09-01\",\"priority\":3,\"description\":\"Keep note\"}]",
+      "scope": "replay"
+    },
+    {
+      "id": "fixed-period-year-keeps-amount",
+      "sourceSymbol": "AutomationEditorPane.dispatch/setPriority/setDescription; templateReducer; editor/* updateTemplate payloads",
+      "input": "[{\"directive\":\"template\",\"type\":\"periodic\",\"amount\":400,\"period\":{\"period\":\"month\",\"amount\":1},\"starting\":\"2026-09-01\",\"priority\":3,\"description\":\"Keep note\"}]",
+      "active": 0,
+      "steps": [
+        {
+          "gesture": "fixed.periodUnit",
+          "value": "\"year\"",
+          "dispatched": {
+            "action": "update-template",
+            "payload": "{\"type\":\"periodic\",\"period\":{\"period\":\"year\",\"amount\":1}}"
+          }
+        }
+      ],
+      "expected": "[{\"directive\":\"template\",\"type\":\"periodic\",\"amount\":400,\"period\":{\"period\":\"year\",\"amount\":1},\"starting\":\"2026-09-01\",\"priority\":3,\"description\":\"Keep note\"}]",
+      "scope": "replay"
+    },
+    {
+      "id": "fixed-period-day-then-amount",
+      "sourceSymbol": "AutomationEditorPane.dispatch/setPriority/setDescription; templateReducer; editor/* updateTemplate payloads",
+      "input": "[{\"directive\":\"template\",\"type\":\"periodic\",\"amount\":400,\"period\":{\"period\":\"month\",\"amount\":1},\"starting\":\"2026-09-01\",\"priority\":3,\"description\":\"Keep note\"}]",
+      "active": 0,
+      "steps": [
+        {
+          "gesture": "fixed.periodUnit",
+          "value": "\"day\"",
+          "dispatched": {
+            "action": "update-template",
+            "payload": "{\"type\":\"periodic\",\"period\":{\"period\":\"day\",\"amount\":1}}"
+          }
+        },
+        {
+          "gesture": "fixed.periodAmount",
+          "value": "10",
+          "dispatched": {
+            "action": "update-template",
+            "payload": "{\"type\":\"periodic\",\"period\":{\"period\":\"day\",\"amount\":10}}"
+          }
+        }
+      ],
+      "expected": "[{\"directive\":\"template\",\"type\":\"periodic\",\"amount\":400,\"period\":{\"period\":\"day\",\"amount\":10},\"starting\":\"2026-09-01\",\"priority\":3,\"description\":\"Keep note\"}]",
+      "scope": "replay"
+    },
+    {
+      "id": "fixed-starting",
+      "sourceSymbol": "AutomationEditorPane.dispatch/setPriority/setDescription; templateReducer; editor/* updateTemplate payloads",
+      "input": "[{\"directive\":\"template\",\"type\":\"periodic\",\"amount\":400,\"period\":{\"period\":\"month\",\"amount\":1},\"starting\":\"2026-09-01\",\"priority\":3,\"description\":\"Keep note\"}]",
+      "active": 0,
+      "steps": [
+        {
+          "gesture": "fixed.starting",
+          "value": "\"2026-11-15\"",
+          "dispatched": {
+            "action": "update-template",
+            "payload": "{\"type\":\"periodic\",\"starting\":\"2026-11-15\"}"
+          }
+        }
+      ],
+      "expected": "[{\"directive\":\"template\",\"type\":\"periodic\",\"amount\":400,\"period\":{\"period\":\"month\",\"amount\":1},\"starting\":\"2026-11-15\",\"priority\":3,\"description\":\"Keep note\"}]",
+      "scope": "replay"
+    },
+    {
+      "id": "fixed-priority",
+      "sourceSymbol": "AutomationEditorPane.dispatch/setPriority/setDescription; templateReducer; editor/* updateTemplate payloads",
+      "input": "[{\"directive\":\"template\",\"type\":\"periodic\",\"amount\":400,\"period\":{\"period\":\"month\",\"amount\":1},\"starting\":\"2026-09-01\",\"priority\":3,\"description\":\"Keep note\"}]",
+      "active": 0,
+      "steps": [
+        {
+          "gesture": "priority",
+          "value": "5",
+          "dispatched": {
+            "action": "setPriority",
+            "payload": 5
+          }
+        }
+      ],
+      "expected": "[{\"directive\":\"template\",\"type\":\"periodic\",\"amount\":400,\"period\":{\"period\":\"month\",\"amount\":1},\"starting\":\"2026-09-01\",\"priority\":5,\"description\":\"Keep note\"}]",
+      "scope": "replay"
+    },
+    {
+      "id": "fixed-priority-zero",
+      "sourceSymbol": "AutomationEditorPane.dispatch/setPriority/setDescription; templateReducer; editor/* updateTemplate payloads",
+      "input": "[{\"directive\":\"template\",\"type\":\"periodic\",\"amount\":400,\"period\":{\"period\":\"month\",\"amount\":1},\"starting\":\"2026-09-01\",\"priority\":3,\"description\":\"Keep note\"}]",
+      "active": 0,
+      "steps": [
+        {
+          "gesture": "priority",
+          "value": "0",
+          "dispatched": {
+            "action": "setPriority",
+            "payload": 0
+          }
+        }
+      ],
+      "expected": "[{\"directive\":\"template\",\"type\":\"periodic\",\"amount\":400,\"period\":{\"period\":\"month\",\"amount\":1},\"starting\":\"2026-09-01\",\"priority\":0,\"description\":\"Keep note\"}]",
+      "scope": "replay"
+    },
+    {
+      "id": "fixed-note-set",
+      "sourceSymbol": "AutomationEditorPane.dispatch/setPriority/setDescription; templateReducer; editor/* updateTemplate payloads",
+      "input": "[{\"directive\":\"template\",\"type\":\"periodic\",\"amount\":400,\"period\":{\"period\":\"month\",\"amount\":1},\"starting\":\"2026-09-01\",\"priority\":3,\"description\":\"Keep note\"}]",
+      "active": 0,
+      "steps": [
+        {
+          "gesture": "note",
+          "value": "\"Rent\\nsecond line\"",
+          "dispatched": {
+            "action": "setDescription",
+            "payload": "Rent\nsecond line"
+          }
+        }
+      ],
+      "expected": "[{\"directive\":\"template\",\"type\":\"periodic\",\"amount\":400,\"period\":{\"period\":\"month\",\"amount\":1},\"starting\":\"2026-09-01\",\"priority\":3,\"description\":\"Rent\\nsecond line\"}]",
+      "scope": "replay"
+    },
+    {
+      "id": "fixed-note-cleared",
+      "sourceSymbol": "AutomationEditorPane.dispatch/setPriority/setDescription; templateReducer; editor/* updateTemplate payloads",
+      "input": "[{\"directive\":\"template\",\"type\":\"periodic\",\"amount\":400,\"period\":{\"period\":\"month\",\"amount\":1},\"starting\":\"2026-09-01\",\"priority\":3,\"description\":\"Keep note\"}]",
+      "active": 0,
+      "steps": [
+        {
+          "gesture": "note",
+          "value": "\"   \"",
+          "dispatched": {
+            "action": "setDescription",
+            "payload": "   "
+          }
+        }
+      ],
+      "expected": "[{\"directive\":\"template\",\"type\":\"periodic\",\"amount\":400,\"period\":{\"period\":\"month\",\"amount\":1},\"starting\":\"2026-09-01\",\"priority\":3}]",
+      "scope": "replay"
+    },
+    {
+      "id": "fixed-every-field",
+      "sourceSymbol": "AutomationEditorPane.dispatch/setPriority/setDescription; templateReducer; editor/* updateTemplate payloads",
+      "input": "[{\"directive\":\"template\",\"type\":\"periodic\",\"amount\":400,\"period\":{\"period\":\"month\",\"amount\":1},\"starting\":\"2026-09-01\",\"priority\":3,\"description\":\"Keep note\"}]",
+      "active": 0,
+      "steps": [
+        {
+          "gesture": "fixed.amount",
+          "value": "75",
+          "dispatched": {
+            "action": "update-template",
+            "payload": "{\"type\":\"periodic\",\"amount\":75}"
+          }
+        },
+        {
+          "gesture": "fixed.periodUnit",
+          "value": "\"week\"",
+          "dispatched": {
+            "action": "update-template",
+            "payload": "{\"type\":\"periodic\",\"period\":{\"period\":\"week\",\"amount\":1}}"
+          }
+        },
+        {
+          "gesture": "fixed.periodAmount",
+          "value": "2",
+          "dispatched": {
+            "action": "update-template",
+            "payload": "{\"type\":\"periodic\",\"period\":{\"period\":\"week\",\"amount\":2}}"
+          }
+        },
+        {
+          "gesture": "fixed.starting",
+          "value": "\"2026-10-05\"",
+          "dispatched": {
+            "action": "update-template",
+            "payload": "{\"type\":\"periodic\",\"starting\":\"2026-10-05\"}"
+          }
+        },
+        {
+          "gesture": "priority",
+          "value": "6",
+          "dispatched": {
+            "action": "setPriority",
+            "payload": 6
+          }
+        },
+        {
+          "gesture": "note",
+          "value": "\"Biweekly\"",
+          "dispatched": {
+            "action": "setDescription",
+            "payload": "Biweekly"
+          }
+        }
+      ],
+      "expected": "[{\"directive\":\"template\",\"type\":\"periodic\",\"amount\":75,\"period\":{\"period\":\"week\",\"amount\":2},\"starting\":\"2026-10-05\",\"priority\":6,\"description\":\"Biweekly\"}]",
+      "scope": "replay"
+    },
+    {
+      "id": "simple-amount-converts",
+      "sourceSymbol": "AutomationEditorPane.dispatch/setPriority/setDescription; templateReducer; editor/* updateTemplate payloads",
+      "input": "[{\"directive\":\"template\",\"type\":\"simple\",\"monthly\":400,\"priority\":1,\"description\":\"Simple note\"}]",
+      "active": 0,
+      "steps": [
+        {
+          "gesture": "fixed.amount",
+          "value": "450",
+          "dispatched": {
+            "action": "update-template",
+            "payload": "{\"type\":\"periodic\",\"amount\":450}"
+          }
+        }
+      ],
+      "expected": "[{\"type\":\"periodic\",\"amount\":450,\"period\":{\"period\":\"month\",\"amount\":1},\"starting\":\"2026-09-01\",\"directive\":\"template\",\"priority\":1,\"description\":\"Simple note\"}]",
+      "scope": "replay"
+    },
+    {
+      "id": "simple-note-survives-priority",
+      "sourceSymbol": "AutomationEditorPane.dispatch/setPriority/setDescription; templateReducer; editor/* updateTemplate payloads",
+      "input": "[{\"directive\":\"template\",\"type\":\"simple\",\"monthly\":400,\"priority\":1,\"description\":\"Simple note\"}]",
+      "active": 0,
+      "steps": [
+        {
+          "gesture": "priority",
+          "value": "4",
+          "dispatched": {
+            "action": "setPriority",
+            "payload": 4
+          }
+        }
+      ],
+      "expected": "[{\"type\":\"periodic\",\"amount\":400,\"period\":{\"period\":\"month\",\"amount\":1},\"starting\":\"2026-09-01\",\"directive\":\"template\",\"priority\":4,\"description\":\"Simple note\"}]",
+      "scope": "replay"
+    },
+    {
+      "id": "by-amount",
+      "sourceSymbol": "AutomationEditorPane.dispatch/setPriority/setDescription; templateReducer; editor/* updateTemplate payloads",
+      "input": "[{\"directive\":\"template\",\"type\":\"by\",\"amount\":1200,\"month\":\"2027-09\",\"annual\":true,\"repeat\":1,\"priority\":2,\"description\":\"By note\"}]",
+      "active": 0,
+      "steps": [
+        {
+          "gesture": "by.amount",
+          "value": "900",
+          "dispatched": {
+            "action": "update-template",
+            "payload": "{\"type\":\"by\",\"amount\":900}"
+          }
+        }
+      ],
+      "expected": "[{\"directive\":\"template\",\"type\":\"by\",\"amount\":900,\"month\":\"2027-09\",\"annual\":true,\"repeat\":1,\"priority\":2,\"description\":\"By note\"}]",
+      "scope": "replay"
+    },
+    {
+      "id": "by-month",
+      "sourceSymbol": "AutomationEditorPane.dispatch/setPriority/setDescription; templateReducer; editor/* updateTemplate payloads",
+      "input": "[{\"directive\":\"template\",\"type\":\"by\",\"amount\":1200,\"month\":\"2027-09\",\"annual\":true,\"repeat\":1,\"priority\":2,\"description\":\"By note\"}]",
+      "active": 0,
+      "steps": [
+        {
+          "gesture": "by.month",
+          "value": "\"2028-01\"",
+          "dispatched": {
+            "action": "update-template",
+            "payload": "{\"type\":\"by\",\"month\":\"2028-01\"}"
+          }
+        }
+      ],
+      "expected": "[{\"directive\":\"template\",\"type\":\"by\",\"amount\":1200,\"month\":\"2028-01\",\"annual\":true,\"repeat\":1,\"priority\":2,\"description\":\"By note\"}]",
+      "scope": "replay"
+    },
+    {
+      "id": "by-repeats-off",
+      "sourceSymbol": "AutomationEditorPane.dispatch/setPriority/setDescription; templateReducer; editor/* updateTemplate payloads",
+      "input": "[{\"directive\":\"template\",\"type\":\"by\",\"amount\":1200,\"month\":\"2027-09\",\"annual\":true,\"repeat\":1,\"priority\":2,\"description\":\"By note\"}]",
+      "active": 0,
+      "steps": [
+        {
+          "gesture": "by.repeats",
+          "value": "false",
+          "dispatched": {
+            "action": "update-template",
+            "payload": "{\"type\":\"by\"}"
+          }
+        }
+      ],
+      "expected": "[{\"directive\":\"template\",\"type\":\"by\",\"amount\":1200,\"month\":\"2027-09\",\"priority\":2,\"description\":\"By note\"}]",
+      "scope": "replay"
+    },
+    {
+      "id": "by-repeats-on-from-once",
+      "sourceSymbol": "AutomationEditorPane.dispatch/setPriority/setDescription; templateReducer; editor/* updateTemplate payloads",
+      "input": "[{\"directive\":\"template\",\"type\":\"by\",\"amount\":1200,\"month\":\"2027-09\",\"priority\":2}]",
+      "active": 0,
+      "steps": [
+        {
+          "gesture": "by.repeats",
+          "value": "true",
+          "dispatched": {
+            "action": "update-template",
+            "payload": "{\"type\":\"by\",\"annual\":false,\"repeat\":1}"
+          }
+        }
+      ],
+      "expected": "[{\"directive\":\"template\",\"type\":\"by\",\"amount\":1200,\"month\":\"2027-09\",\"priority\":2,\"annual\":false,\"repeat\":1}]",
+      "scope": "replay"
+    },
+    {
+      "id": "by-repeat-every",
+      "sourceSymbol": "AutomationEditorPane.dispatch/setPriority/setDescription; templateReducer; editor/* updateTemplate payloads",
+      "input": "[{\"directive\":\"template\",\"type\":\"by\",\"amount\":1200,\"month\":\"2027-09\",\"annual\":true,\"repeat\":1,\"priority\":2,\"description\":\"By note\"}]",
+      "active": 0,
+      "steps": [
+        {
+          "gesture": "by.repeatEvery",
+          "value": "4",
+          "dispatched": {
+            "action": "update-template",
+            "payload": "{\"type\":\"by\",\"repeat\":4}"
+          }
+        }
+      ],
+      "expected": "[{\"directive\":\"template\",\"type\":\"by\",\"amount\":1200,\"month\":\"2027-09\",\"annual\":true,\"repeat\":4,\"priority\":2,\"description\":\"By note\"}]",
+      "scope": "replay"
+    },
+    {
+      "id": "by-repeat-unit-year",
+      "sourceSymbol": "AutomationEditorPane.dispatch/setPriority/setDescription; templateReducer; editor/* updateTemplate payloads",
+      "input": "[{\"directive\":\"template\",\"type\":\"by\",\"amount\":1200,\"month\":\"2027-09\",\"annual\":false,\"repeat\":2,\"priority\":2}]",
+      "active": 0,
+      "steps": [
+        {
+          "gesture": "by.repeatUnit",
+          "value": "\"year\"",
+          "dispatched": {
+            "action": "update-template",
+            "payload": "{\"type\":\"by\",\"annual\":true}"
+          }
+        }
+      ],
+      "expected": "[{\"directive\":\"template\",\"type\":\"by\",\"amount\":1200,\"month\":\"2027-09\",\"annual\":true,\"repeat\":2,\"priority\":2}]",
+      "scope": "replay"
+    },
+    {
+      "id": "by-repeat-unit-month",
+      "sourceSymbol": "AutomationEditorPane.dispatch/setPriority/setDescription; templateReducer; editor/* updateTemplate payloads",
+      "input": "[{\"directive\":\"template\",\"type\":\"by\",\"amount\":1200,\"month\":\"2027-09\",\"annual\":true,\"repeat\":1,\"priority\":2,\"description\":\"By note\"}]",
+      "active": 0,
+      "steps": [
+        {
+          "gesture": "by.repeatUnit",
+          "value": "\"month\"",
+          "dispatched": {
+            "action": "update-template",
+            "payload": "{\"type\":\"by\",\"annual\":false}"
+          }
+        }
+      ],
+      "expected": "[{\"directive\":\"template\",\"type\":\"by\",\"amount\":1200,\"month\":\"2027-09\",\"annual\":false,\"repeat\":1,\"priority\":2,\"description\":\"By note\"}]",
+      "scope": "replay"
+    },
+    {
+      "id": "by-spend-down-on",
+      "sourceSymbol": "AutomationEditorPane.dispatch/setPriority/setDescription; templateReducer; editor/* updateTemplate payloads",
+      "input": "[{\"directive\":\"template\",\"type\":\"by\",\"amount\":1200,\"month\":\"2027-09\",\"annual\":true,\"repeat\":1,\"priority\":2,\"description\":\"By note\"}]",
+      "active": 0,
+      "steps": [
+        {
+          "gesture": "by.spendDown",
+          "value": "true",
+          "dispatched": {
+            "action": "update-template",
+            "payload": "{\"type\":\"spend\",\"from\":\"2027-09\"}"
+          }
+        }
+      ],
+      "expected": "[{\"directive\":\"template\",\"type\":\"spend\",\"amount\":1200,\"month\":\"2027-09\",\"annual\":true,\"repeat\":1,\"priority\":2,\"description\":\"By note\",\"from\":\"2027-09\"}]",
+      "scope": "replay"
+    },
+    {
+      "id": "by-spend-down-on-then-month",
+      "sourceSymbol": "AutomationEditorPane.dispatch/setPriority/setDescription; templateReducer; editor/* updateTemplate payloads",
+      "input": "[{\"directive\":\"template\",\"type\":\"by\",\"amount\":1200,\"month\":\"2027-09\",\"annual\":true,\"repeat\":1,\"priority\":2,\"description\":\"By note\"}]",
+      "active": 0,
+      "steps": [
+        {
+          "gesture": "by.spendDown",
+          "value": "true",
+          "dispatched": {
+            "action": "update-template",
+            "payload": "{\"type\":\"spend\",\"from\":\"2027-09\"}"
+          }
+        },
+        {
+          "gesture": "by.month",
+          "value": "\"2028-01\"",
+          "dispatched": {
+            "action": "update-template",
+            "payload": "{\"type\":\"spend\",\"month\":\"2028-01\"}"
+          }
+        }
+      ],
+      "expected": "[{\"directive\":\"template\",\"type\":\"spend\",\"amount\":1200,\"month\":\"2028-01\",\"annual\":true,\"repeat\":1,\"priority\":2,\"description\":\"By note\",\"from\":\"2027-09\"}]",
+      "scope": "replay"
+    },
+    {
+      "id": "by-spend-down-off",
+      "sourceSymbol": "AutomationEditorPane.dispatch/setPriority/setDescription; templateReducer; editor/* updateTemplate payloads",
+      "input": "[{\"directive\":\"template\",\"type\":\"spend\",\"amount\":1200,\"month\":\"2027-09\",\"from\":\"2027-03\",\"annual\":false,\"repeat\":2,\"priority\":2}]",
+      "active": 0,
+      "steps": [
+        {
+          "gesture": "by.spendDown",
+          "value": "false",
+          "dispatched": {
+            "action": "update-template",
+            "payload": "{\"type\":\"by\"}"
+          }
+        }
+      ],
+      "expected": "[{\"directive\":\"template\",\"type\":\"by\",\"amount\":1200,\"month\":\"2027-09\",\"annual\":false,\"repeat\":2,\"priority\":2}]",
+      "scope": "replay"
+    },
+    {
+      "id": "by-spend-down-off-then-on",
+      "sourceSymbol": "AutomationEditorPane.dispatch/setPriority/setDescription; templateReducer; editor/* updateTemplate payloads",
+      "input": "[{\"directive\":\"template\",\"type\":\"spend\",\"amount\":1200,\"month\":\"2027-09\",\"from\":\"2027-03\",\"annual\":false,\"repeat\":2,\"priority\":2}]",
+      "active": 0,
+      "steps": [
+        {
+          "gesture": "by.spendDown",
+          "value": "false",
+          "dispatched": {
+            "action": "update-template",
+            "payload": "{\"type\":\"by\"}"
+          }
+        },
+        {
+          "gesture": "by.spendDown",
+          "value": "true",
+          "dispatched": {
+            "action": "update-template",
+            "payload": "{\"type\":\"spend\",\"from\":\"2027-09\"}"
+          }
+        }
+      ],
+      "expected": "[{\"directive\":\"template\",\"type\":\"spend\",\"amount\":1200,\"month\":\"2027-09\",\"annual\":false,\"repeat\":2,\"priority\":2,\"from\":\"2027-09\"}]",
+      "scope": "replay"
+    },
+    {
+      "id": "by-spend-from",
+      "sourceSymbol": "AutomationEditorPane.dispatch/setPriority/setDescription; templateReducer; editor/* updateTemplate payloads",
+      "input": "[{\"directive\":\"template\",\"type\":\"spend\",\"amount\":1200,\"month\":\"2027-09\",\"from\":\"2027-03\",\"annual\":false,\"repeat\":2,\"priority\":2}]",
+      "active": 0,
+      "steps": [
+        {
+          "gesture": "by.spendFrom",
+          "value": "\"2027-05\"",
+          "dispatched": {
+            "action": "update-template",
+            "payload": "{\"type\":\"spend\",\"from\":\"2027-05\"}"
+          }
+        }
+      ],
+      "expected": "[{\"directive\":\"template\",\"type\":\"spend\",\"amount\":1200,\"month\":\"2027-09\",\"from\":\"2027-05\",\"annual\":false,\"repeat\":2,\"priority\":2}]",
+      "scope": "replay"
+    },
+    {
+      "id": "spend-repeats-off-stays-spend",
+      "sourceSymbol": "AutomationEditorPane.dispatch/setPriority/setDescription; templateReducer; editor/* updateTemplate payloads",
+      "input": "[{\"directive\":\"template\",\"type\":\"spend\",\"amount\":1200,\"month\":\"2027-09\",\"from\":\"2027-03\",\"annual\":false,\"repeat\":2,\"priority\":2}]",
+      "active": 0,
+      "steps": [
+        {
+          "gesture": "by.repeats",
+          "value": "false",
+          "dispatched": {
+            "action": "update-template",
+            "payload": "{\"type\":\"spend\"}"
+          }
+        }
+      ],
+      "expected": "[{\"directive\":\"template\",\"type\":\"spend\",\"amount\":1200,\"month\":\"2027-09\",\"from\":\"2027-03\",\"priority\":2}]",
+      "scope": "replay"
+    },
+    {
+      "id": "spend-amount-keeps-from",
+      "sourceSymbol": "AutomationEditorPane.dispatch/setPriority/setDescription; templateReducer; editor/* updateTemplate payloads",
+      "input": "[{\"directive\":\"template\",\"type\":\"spend\",\"amount\":1200,\"month\":\"2027-09\",\"from\":\"2027-03\",\"annual\":false,\"repeat\":2,\"priority\":2}]",
+      "active": 0,
+      "steps": [
+        {
+          "gesture": "by.amount",
+          "value": "600",
+          "dispatched": {
+            "action": "update-template",
+            "payload": "{\"type\":\"spend\",\"amount\":600}"
+          }
+        }
+      ],
+      "expected": "[{\"directive\":\"template\",\"type\":\"spend\",\"amount\":600,\"month\":\"2027-09\",\"from\":\"2027-03\",\"annual\":false,\"repeat\":2,\"priority\":2}]",
+      "scope": "replay"
+    },
+    {
+      "id": "limit-amount",
+      "sourceSymbol": "AutomationEditorPane.dispatch/setPriority/setDescription; templateReducer; editor/* updateTemplate payloads",
+      "input": "[{\"directive\":\"template\",\"type\":\"limit\",\"amount\":500,\"period\":\"monthly\",\"hold\":false,\"priority\":null}]",
+      "active": 0,
+      "steps": [
+        {
+          "gesture": "limit.amount",
+          "value": "750",
+          "dispatched": {
+            "action": "update-template",
+            "payload": "{\"type\":\"limit\",\"amount\":750}"
+          }
+        }
+      ],
+      "expected": "[{\"directive\":\"template\",\"type\":\"limit\",\"amount\":750,\"period\":\"monthly\",\"hold\":false,\"priority\":null}]",
+      "scope": "replay"
+    },
+    {
+      "id": "limit-hold-on",
+      "sourceSymbol": "AutomationEditorPane.dispatch/setPriority/setDescription; templateReducer; editor/* updateTemplate payloads",
+      "input": "[{\"directive\":\"template\",\"type\":\"limit\",\"amount\":500,\"period\":\"monthly\",\"hold\":false,\"priority\":null}]",
+      "active": 0,
+      "steps": [
+        {
+          "gesture": "limit.hold",
+          "value": "true",
+          "dispatched": {
+            "action": "update-template",
+            "payload": "{\"type\":\"limit\",\"hold\":true}"
+          }
+        }
+      ],
+      "expected": "[{\"directive\":\"template\",\"type\":\"limit\",\"amount\":500,\"period\":\"monthly\",\"hold\":true,\"priority\":null}]",
+      "scope": "replay"
+    },
+    {
+      "id": "limit-hold-off",
+      "sourceSymbol": "AutomationEditorPane.dispatch/setPriority/setDescription; templateReducer; editor/* updateTemplate payloads",
+      "input": "[{\"directive\":\"template\",\"type\":\"limit\",\"amount\":500,\"period\":\"weekly\",\"start\":\"2026-09-07\",\"hold\":true,\"priority\":null}]",
+      "active": 0,
+      "steps": [
+        {
+          "gesture": "limit.hold",
+          "value": "false",
+          "dispatched": {
+            "action": "update-template",
+            "payload": "{\"type\":\"limit\",\"hold\":false}"
+          }
+        }
+      ],
+      "expected": "[{\"directive\":\"template\",\"type\":\"limit\",\"amount\":500,\"period\":\"weekly\",\"start\":\"2026-09-07\",\"hold\":false,\"priority\":null}]",
+      "scope": "replay"
+    },
+    {
+      "id": "limit-cadence-weekly-defaults-start",
+      "sourceSymbol": "AutomationEditorPane.dispatch/setPriority/setDescription; templateReducer; editor/* updateTemplate payloads",
+      "input": "[{\"directive\":\"template\",\"type\":\"limit\",\"amount\":500,\"period\":\"monthly\",\"hold\":false,\"priority\":null}]",
+      "active": 0,
+      "steps": [
+        {
+          "gesture": "limit.cadence",
+          "value": "\"weekly\"",
+          "dispatched": {
+            "action": "update-template",
+            "payload": "{\"type\":\"limit\",\"period\":\"weekly\",\"start\":\"2026-09-01\"}"
+          }
+        }
+      ],
+      "expected": "[{\"directive\":\"template\",\"type\":\"limit\",\"amount\":500,\"period\":\"weekly\",\"hold\":false,\"priority\":null,\"start\":\"2026-09-01\"}]",
+      "scope": "replay"
+    },
+    {
+      "id": "limit-cadence-weekly-start-from-other-automations",
+      "sourceSymbol": "AutomationEditorPane.dispatch/setPriority/setDescription; templateReducer; editor/* updateTemplate payloads",
+      "input": "[{\"directive\":\"template\",\"type\":\"periodic\",\"amount\":400,\"period\":{\"period\":\"month\",\"amount\":1},\"starting\":\"2026-09-01\",\"priority\":3,\"description\":\"Keep note\"},{\"directive\":\"template\",\"type\":\"by\",\"amount\":100,\"month\":\"2026-08\",\"priority\":1},{\"directive\":\"template\",\"type\":\"limit\",\"amount\":500,\"period\":\"monthly\",\"hold\":false,\"priority\":null}]",
+      "active": 2,
+      "steps": [
+        {
+          "gesture": "limit.cadence",
+          "value": "\"weekly\"",
+          "dispatched": {
+            "action": "update-template",
+            "payload": "{\"type\":\"limit\",\"period\":\"weekly\",\"start\":\"2026-08-01\"}"
+          }
+        }
+      ],
+      "expected": "[{\"directive\":\"template\",\"type\":\"periodic\",\"amount\":400,\"period\":{\"period\":\"month\",\"amount\":1},\"starting\":\"2026-09-01\",\"priority\":3,\"description\":\"Keep note\"},{\"directive\":\"template\",\"type\":\"by\",\"amount\":100,\"month\":\"2026-08\",\"priority\":1},{\"directive\":\"template\",\"type\":\"limit\",\"amount\":500,\"period\":\"weekly\",\"hold\":false,\"priority\":null,\"start\":\"2026-08-01\"}]",
+      "scope": "replay"
+    },
+    {
+      "id": "limit-cadence-weekly-keeps-start",
+      "sourceSymbol": "AutomationEditorPane.dispatch/setPriority/setDescription; templateReducer; editor/* updateTemplate payloads",
+      "input": "[{\"directive\":\"template\",\"type\":\"limit\",\"amount\":500,\"period\":\"daily\",\"start\":\"2026-09-09\",\"hold\":false,\"priority\":null}]",
+      "active": 0,
+      "steps": [
+        {
+          "gesture": "limit.cadence",
+          "value": "\"weekly\"",
+          "dispatched": {
+            "action": "update-template",
+            "payload": "{\"type\":\"limit\",\"period\":\"weekly\"}"
+          }
+        }
+      ],
+      "expected": "[{\"directive\":\"template\",\"type\":\"limit\",\"amount\":500,\"period\":\"weekly\",\"start\":\"2026-09-09\",\"hold\":false,\"priority\":null}]",
+      "scope": "replay"
+    },
+    {
+      "id": "limit-cadence-daily",
+      "sourceSymbol": "AutomationEditorPane.dispatch/setPriority/setDescription; templateReducer; editor/* updateTemplate payloads",
+      "input": "[{\"directive\":\"template\",\"type\":\"limit\",\"amount\":500,\"period\":\"monthly\",\"hold\":false,\"priority\":null}]",
+      "active": 0,
+      "steps": [
+        {
+          "gesture": "limit.cadence",
+          "value": "\"daily\"",
+          "dispatched": {
+            "action": "update-template",
+            "payload": "{\"type\":\"limit\",\"period\":\"daily\"}"
+          }
+        }
+      ],
+      "expected": "[{\"directive\":\"template\",\"type\":\"limit\",\"amount\":500,\"period\":\"daily\",\"hold\":false,\"priority\":null}]",
+      "scope": "replay"
+    },
+    {
+      "id": "limit-cadence-monthly-keeps-start",
+      "sourceSymbol": "AutomationEditorPane.dispatch/setPriority/setDescription; templateReducer; editor/* updateTemplate payloads",
+      "input": "[{\"directive\":\"template\",\"type\":\"limit\",\"amount\":500,\"period\":\"weekly\",\"start\":\"2026-09-07\",\"hold\":true,\"priority\":null}]",
+      "active": 0,
+      "steps": [
+        {
+          "gesture": "limit.cadence",
+          "value": "\"monthly\"",
+          "dispatched": {
+            "action": "update-template",
+            "payload": "{\"type\":\"limit\",\"period\":\"monthly\"}"
+          }
+        }
+      ],
+      "expected": "[{\"directive\":\"template\",\"type\":\"limit\",\"amount\":500,\"period\":\"monthly\",\"start\":\"2026-09-07\",\"hold\":true,\"priority\":null}]",
+      "scope": "replay"
+    },
+    {
+      "id": "limit-weekday-wednesday",
+      "sourceSymbol": "AutomationEditorPane.dispatch/setPriority/setDescription; templateReducer; editor/* updateTemplate payloads",
+      "input": "[{\"directive\":\"template\",\"type\":\"limit\",\"amount\":500,\"period\":\"weekly\",\"start\":\"2026-09-07\",\"hold\":true,\"priority\":null}]",
+      "active": 0,
+      "steps": [
+        {
+          "gesture": "limit.weekday",
+          "value": "3",
+          "dispatched": {
+            "action": "update-template",
+            "payload": "{\"type\":\"limit\",\"start\":\"2026-09-09\"}"
+          }
+        }
+      ],
+      "expected": "[{\"directive\":\"template\",\"type\":\"limit\",\"amount\":500,\"period\":\"weekly\",\"start\":\"2026-09-09\",\"hold\":true,\"priority\":null}]",
+      "scope": "replay"
+    },
+    {
+      "id": "limit-weekday-sunday",
+      "sourceSymbol": "AutomationEditorPane.dispatch/setPriority/setDescription; templateReducer; editor/* updateTemplate payloads",
+      "input": "[{\"directive\":\"template\",\"type\":\"limit\",\"amount\":500,\"period\":\"weekly\",\"start\":\"2026-09-07\",\"hold\":true,\"priority\":null}]",
+      "active": 0,
+      "steps": [
+        {
+          "gesture": "limit.weekday",
+          "value": "0",
+          "dispatched": {
+            "action": "update-template",
+            "payload": "{\"type\":\"limit\",\"start\":\"2026-09-06\"}"
+          }
+        }
+      ],
+      "expected": "[{\"directive\":\"template\",\"type\":\"limit\",\"amount\":500,\"period\":\"weekly\",\"start\":\"2026-09-06\",\"hold\":true,\"priority\":null}]",
+      "scope": "replay"
+    },
+    {
+      "id": "limit-weekday-saturday",
+      "sourceSymbol": "AutomationEditorPane.dispatch/setPriority/setDescription; templateReducer; editor/* updateTemplate payloads",
+      "input": "[{\"directive\":\"template\",\"type\":\"limit\",\"amount\":500,\"period\":\"weekly\",\"start\":\"2026-09-07\",\"hold\":true,\"priority\":null}]",
+      "active": 0,
+      "steps": [
+        {
+          "gesture": "limit.weekday",
+          "value": "6",
+          "dispatched": {
+            "action": "update-template",
+            "payload": "{\"type\":\"limit\",\"start\":\"2026-09-12\"}"
+          }
+        }
+      ],
+      "expected": "[{\"directive\":\"template\",\"type\":\"limit\",\"amount\":500,\"period\":\"weekly\",\"start\":\"2026-09-12\",\"hold\":true,\"priority\":null}]",
+      "scope": "replay"
+    },
+    {
+      "id": "limit-weekday-after-switching-to-weekly",
+      "sourceSymbol": "AutomationEditorPane.dispatch/setPriority/setDescription; templateReducer; editor/* updateTemplate payloads",
+      "input": "[{\"directive\":\"template\",\"type\":\"limit\",\"amount\":500,\"period\":\"monthly\",\"hold\":false,\"priority\":null}]",
+      "active": 0,
+      "steps": [
+        {
+          "gesture": "limit.cadence",
+          "value": "\"weekly\"",
+          "dispatched": {
+            "action": "update-template",
+            "payload": "{\"type\":\"limit\",\"period\":\"weekly\",\"start\":\"2026-09-01\"}"
+          }
+        },
+        {
+          "gesture": "limit.weekday",
+          "value": "5",
+          "dispatched": {
+            "action": "update-template",
+            "payload": "{\"type\":\"limit\",\"start\":\"2026-09-04\"}"
+          }
+        }
+      ],
+      "expected": "[{\"directive\":\"template\",\"type\":\"limit\",\"amount\":500,\"period\":\"weekly\",\"hold\":false,\"priority\":null,\"start\":\"2026-09-04\"}]",
+      "scope": "replay"
+    },
+    {
+      "id": "limit-priority-ignored",
+      "sourceSymbol": "AutomationEditorPane.dispatch/setPriority/setDescription; templateReducer; editor/* updateTemplate payloads",
+      "input": "[{\"directive\":\"template\",\"type\":\"limit\",\"amount\":500,\"period\":\"monthly\",\"hold\":false,\"priority\":null}]",
+      "active": 0,
+      "steps": [
+        {
+          "gesture": "priority",
+          "value": "4",
+          "dispatched": {
+            "action": "setPriority",
+            "payload": 4
+          }
+        }
+      ],
+      "expected": "[{\"directive\":\"template\",\"type\":\"limit\",\"amount\":500,\"period\":\"monthly\",\"hold\":false,\"priority\":null}]",
+      "scope": "replay"
+    },
+    {
+      "id": "percentage-source-income",
+      "sourceSymbol": "AutomationEditorPane.dispatch/setPriority/setDescription; templateReducer; editor/* updateTemplate payloads",
+      "input": "[{\"directive\":\"template\",\"type\":\"percentage\",\"percent\":15,\"category\":\"all income\",\"previous\":false,\"priority\":1,\"description\":\"Percent note\"}]",
+      "active": 0,
+      "steps": [
+        {
+          "gesture": "percentage.category",
+          "value": "\"income-1\"",
+          "dispatched": {
+            "action": "update-template",
+            "payload": "{\"type\":\"percentage\",\"category\":\"income-1\"}"
+          }
+        }
+      ],
+      "expected": "[{\"directive\":\"template\",\"type\":\"percentage\",\"percent\":15,\"category\":\"income-1\",\"previous\":false,\"priority\":1,\"description\":\"Percent note\"}]",
+      "scope": "replay"
+    },
+    {
+      "id": "percentage-source-all-income",
+      "sourceSymbol": "AutomationEditorPane.dispatch/setPriority/setDescription; templateReducer; editor/* updateTemplate payloads",
+      "input": "[{\"directive\":\"template\",\"type\":\"percentage\",\"percent\":15,\"category\":\"income-1\",\"previous\":false,\"priority\":1}]",
+      "active": 0,
+      "steps": [
+        {
+          "gesture": "percentage.category",
+          "value": "\"all income\"",
+          "dispatched": {
+            "action": "update-template",
+            "payload": "{\"type\":\"percentage\",\"category\":\"all income\"}"
+          }
+        }
+      ],
+      "expected": "[{\"directive\":\"template\",\"type\":\"percentage\",\"percent\":15,\"category\":\"all income\",\"previous\":false,\"priority\":1}]",
+      "scope": "replay"
+    },
+    {
+      "id": "percentage-source-available-funds",
+      "sourceSymbol": "AutomationEditorPane.dispatch/setPriority/setDescription; templateReducer; editor/* updateTemplate payloads",
+      "input": "[{\"directive\":\"template\",\"type\":\"percentage\",\"percent\":15,\"category\":\"all income\",\"previous\":false,\"priority\":1,\"description\":\"Percent note\"}]",
+      "active": 0,
+      "steps": [
+        {
+          "gesture": "percentage.category",
+          "value": "\"available funds\"",
+          "dispatched": {
+            "action": "update-template",
+            "payload": "{\"type\":\"percentage\",\"category\":\"available funds\"}"
+          }
+        }
+      ],
+      "expected": "[{\"directive\":\"template\",\"type\":\"percentage\",\"percent\":15,\"category\":\"available funds\",\"previous\":false,\"priority\":1,\"description\":\"Percent note\"}]",
+      "scope": "replay"
+    },
+    {
+      "id": "percentage-percent",
+      "sourceSymbol": "AutomationEditorPane.dispatch/setPriority/setDescription; templateReducer; editor/* updateTemplate payloads",
+      "input": "[{\"directive\":\"template\",\"type\":\"percentage\",\"percent\":15,\"category\":\"all income\",\"previous\":false,\"priority\":1,\"description\":\"Percent note\"}]",
+      "active": 0,
+      "steps": [
+        {
+          "gesture": "percentage.percent",
+          "value": "25",
+          "dispatched": {
+            "action": "update-template",
+            "payload": "{\"type\":\"percentage\",\"percent\":25}"
+          }
+        }
+      ],
+      "expected": "[{\"directive\":\"template\",\"type\":\"percentage\",\"percent\":25,\"category\":\"all income\",\"previous\":false,\"priority\":1,\"description\":\"Percent note\"}]",
+      "scope": "replay"
+    },
+    {
+      "id": "percentage-percent-fraction",
+      "sourceSymbol": "AutomationEditorPane.dispatch/setPriority/setDescription; templateReducer; editor/* updateTemplate payloads",
+      "input": "[{\"directive\":\"template\",\"type\":\"percentage\",\"percent\":15,\"category\":\"all income\",\"previous\":false,\"priority\":1,\"description\":\"Percent note\"}]",
+      "active": 0,
+      "steps": [
+        {
+          "gesture": "percentage.percent",
+          "value": "12.5",
+          "dispatched": {
+            "action": "update-template",
+            "payload": "{\"type\":\"percentage\",\"percent\":12.5}"
+          }
+        }
+      ],
+      "expected": "[{\"directive\":\"template\",\"type\":\"percentage\",\"percent\":12.5,\"category\":\"all income\",\"previous\":false,\"priority\":1,\"description\":\"Percent note\"}]",
+      "scope": "replay"
+    },
+    {
+      "id": "percentage-last-month-clears-available-funds",
+      "sourceSymbol": "AutomationEditorPane.dispatch/setPriority/setDescription; templateReducer; editor/* updateTemplate payloads",
+      "input": "[{\"directive\":\"template\",\"type\":\"percentage\",\"percent\":15,\"category\":\"available funds\",\"previous\":false,\"priority\":1}]",
+      "active": 0,
+      "steps": [
+        {
+          "gesture": "percentage.previous",
+          "value": "true",
+          "dispatched": {
+            "action": "update-template",
+            "payload": "{\"type\":\"percentage\",\"previous\":true,\"category\":\"\"}"
+          }
+        }
+      ],
+      "expected": "[{\"directive\":\"template\",\"type\":\"percentage\",\"percent\":15,\"category\":\"\",\"previous\":true,\"priority\":1}]",
+      "scope": "replay"
+    },
+    {
+      "id": "percentage-last-month-keeps-source",
+      "sourceSymbol": "AutomationEditorPane.dispatch/setPriority/setDescription; templateReducer; editor/* updateTemplate payloads",
+      "input": "[{\"directive\":\"template\",\"type\":\"percentage\",\"percent\":15,\"category\":\"income-1\",\"previous\":false,\"priority\":1}]",
+      "active": 0,
+      "steps": [
+        {
+          "gesture": "percentage.previous",
+          "value": "true",
+          "dispatched": {
+            "action": "update-template",
+            "payload": "{\"type\":\"percentage\",\"previous\":true}"
+          }
+        }
+      ],
+      "expected": "[{\"directive\":\"template\",\"type\":\"percentage\",\"percent\":15,\"category\":\"income-1\",\"previous\":true,\"priority\":1}]",
+      "scope": "replay"
+    },
+    {
+      "id": "percentage-this-month",
+      "sourceSymbol": "AutomationEditorPane.dispatch/setPriority/setDescription; templateReducer; editor/* updateTemplate payloads",
+      "input": "[{\"directive\":\"template\",\"type\":\"percentage\",\"percent\":15,\"category\":\"income-1\",\"previous\":true,\"priority\":1}]",
+      "active": 0,
+      "steps": [
+        {
+          "gesture": "percentage.previous",
+          "value": "false",
+          "dispatched": {
+            "action": "update-template",
+            "payload": "{\"type\":\"percentage\",\"previous\":false}"
+          }
+        }
+      ],
+      "expected": "[{\"directive\":\"template\",\"type\":\"percentage\",\"percent\":15,\"category\":\"income-1\",\"previous\":false,\"priority\":1}]",
+      "scope": "replay"
+    },
+    {
+      "id": "percentage-priority",
+      "sourceSymbol": "AutomationEditorPane.dispatch/setPriority/setDescription; templateReducer; editor/* updateTemplate payloads",
+      "input": "[{\"directive\":\"template\",\"type\":\"percentage\",\"percent\":15,\"category\":\"all income\",\"previous\":false,\"priority\":1,\"description\":\"Percent note\"}]",
+      "active": 0,
+      "steps": [
+        {
+          "gesture": "priority",
+          "value": "7",
+          "dispatched": {
+            "action": "setPriority",
+            "payload": 7
+          }
+        }
+      ],
+      "expected": "[{\"directive\":\"template\",\"type\":\"percentage\",\"percent\":15,\"category\":\"all income\",\"previous\":false,\"priority\":7,\"description\":\"Percent note\"}]",
+      "scope": "replay"
+    },
+    {
+      "id": "schedule-pick",
+      "sourceSymbol": "AutomationEditorPane.dispatch/setPriority/setDescription; templateReducer; editor/* updateTemplate payloads",
+      "input": "[{\"directive\":\"template\",\"type\":\"schedule\",\"scheduleId\":\"rent\",\"name\":\"Rent\",\"priority\":1,\"description\":\"Schedule note\"}]",
+      "active": 0,
+      "steps": [
+        {
+          "gesture": "schedule.pick",
+          "value": "{\"id\":\"utilities\",\"name\":\"Utilities\"}",
+          "dispatched": {
+            "action": "update-template",
+            "payload": "{\"type\":\"schedule\",\"scheduleId\":\"utilities\",\"name\":\"Utilities\"}"
+          }
+        }
+      ],
+      "expected": "[{\"directive\":\"template\",\"type\":\"schedule\",\"scheduleId\":\"utilities\",\"name\":\"Utilities\",\"priority\":1,\"description\":\"Schedule note\"}]",
+      "scope": "replay"
+    },
+    {
+      "id": "schedule-full-on",
+      "sourceSymbol": "AutomationEditorPane.dispatch/setPriority/setDescription; templateReducer; editor/* updateTemplate payloads",
+      "input": "[{\"directive\":\"template\",\"type\":\"schedule\",\"scheduleId\":\"rent\",\"name\":\"Rent\",\"priority\":1,\"description\":\"Schedule note\"}]",
+      "active": 0,
+      "steps": [
+        {
+          "gesture": "schedule.full",
+          "value": "true",
+          "dispatched": {
+            "action": "update-template",
+            "payload": "{\"type\":\"schedule\",\"full\":true}"
+          }
+        }
+      ],
+      "expected": "[{\"directive\":\"template\",\"type\":\"schedule\",\"scheduleId\":\"rent\",\"name\":\"Rent\",\"priority\":1,\"description\":\"Schedule note\",\"full\":true}]",
+      "scope": "replay"
+    },
+    {
+      "id": "schedule-full-off",
+      "sourceSymbol": "AutomationEditorPane.dispatch/setPriority/setDescription; templateReducer; editor/* updateTemplate payloads",
+      "input": "[{\"directive\":\"template\",\"type\":\"schedule\",\"scheduleId\":\"rent\",\"name\":\"Rent\",\"full\":true,\"priority\":1}]",
+      "active": 0,
+      "steps": [
+        {
+          "gesture": "schedule.full",
+          "value": "false",
+          "dispatched": {
+            "action": "update-template",
+            "payload": "{\"type\":\"schedule\",\"full\":false}"
+          }
+        }
+      ],
+      "expected": "[{\"directive\":\"template\",\"type\":\"schedule\",\"scheduleId\":\"rent\",\"name\":\"Rent\",\"full\":false,\"priority\":1}]",
+      "scope": "replay"
+    },
+    {
+      "id": "schedule-priority",
+      "sourceSymbol": "AutomationEditorPane.dispatch/setPriority/setDescription; templateReducer; editor/* updateTemplate payloads",
+      "input": "[{\"directive\":\"template\",\"type\":\"schedule\",\"scheduleId\":\"rent\",\"name\":\"Rent\",\"priority\":1,\"description\":\"Schedule note\"}]",
+      "active": 0,
+      "steps": [
+        {
+          "gesture": "priority",
+          "value": "3",
+          "dispatched": {
+            "action": "setPriority",
+            "payload": 3
+          }
+        }
+      ],
+      "expected": "[{\"directive\":\"template\",\"type\":\"schedule\",\"scheduleId\":\"rent\",\"name\":\"Rent\",\"priority\":3,\"description\":\"Schedule note\"}]",
+      "scope": "replay"
+    },
+    {
+      "id": "schedule-adjustment-percent-on",
+      "sourceSymbol": "AutomationEditorPane.dispatch/setPriority/setDescription; templateReducer; editor/* updateTemplate payloads",
+      "input": "[{\"directive\":\"template\",\"type\":\"schedule\",\"scheduleId\":\"rent\",\"name\":\"Rent\",\"priority\":1,\"description\":\"Schedule note\"}]",
+      "active": 0,
+      "steps": [
+        {
+          "gesture": "adjustment.unit",
+          "value": "\"percent\"",
+          "dispatched": {
+            "action": "update-template",
+            "payload": "{\"type\":\"schedule\",\"adjustment\":10,\"adjustmentType\":\"percent\"}"
+          }
+        }
+      ],
+      "expected": "[{\"directive\":\"template\",\"type\":\"schedule\",\"scheduleId\":\"rent\",\"name\":\"Rent\",\"priority\":1,\"description\":\"Schedule note\",\"adjustment\":10,\"adjustmentType\":\"percent\"}]",
+      "scope": "replay"
+    },
+    {
+      "id": "schedule-adjustment-fixed-on",
+      "sourceSymbol": "AutomationEditorPane.dispatch/setPriority/setDescription; templateReducer; editor/* updateTemplate payloads",
+      "input": "[{\"directive\":\"template\",\"type\":\"schedule\",\"scheduleId\":\"rent\",\"name\":\"Rent\",\"priority\":1,\"description\":\"Schedule note\"}]",
+      "active": 0,
+      "steps": [
+        {
+          "gesture": "adjustment.unit",
+          "value": "\"fixed\"",
+          "dispatched": {
+            "action": "update-template",
+            "payload": "{\"type\":\"schedule\",\"adjustment\":10,\"adjustmentType\":\"fixed\"}"
+          }
+        }
+      ],
+      "expected": "[{\"directive\":\"template\",\"type\":\"schedule\",\"scheduleId\":\"rent\",\"name\":\"Rent\",\"priority\":1,\"description\":\"Schedule note\",\"adjustment\":10,\"adjustmentType\":\"fixed\"}]",
+      "scope": "replay"
+    },
+    {
+      "id": "schedule-adjustment-off",
+      "sourceSymbol": "AutomationEditorPane.dispatch/setPriority/setDescription; templateReducer; editor/* updateTemplate payloads",
+      "input": "[{\"directive\":\"template\",\"type\":\"schedule\",\"scheduleId\":\"rent\",\"name\":\"Rent\",\"priority\":1,\"description\":\"Schedule note\",\"adjustment\":-25,\"adjustmentType\":\"percent\"}]",
+      "active": 0,
+      "steps": [
+        {
+          "gesture": "adjustment.unit",
+          "value": "\"none\"",
+          "dispatched": {
+            "action": "update-template",
+            "payload": "{\"type\":\"schedule\"}"
+          }
+        }
+      ],
+      "expected": "[{\"directive\":\"template\",\"type\":\"schedule\",\"scheduleId\":\"rent\",\"name\":\"Rent\",\"priority\":1,\"description\":\"Schedule note\"}]",
+      "scope": "replay"
+    },
+    {
+      "id": "schedule-adjustment-percent-to-fixed",
+      "sourceSymbol": "AutomationEditorPane.dispatch/setPriority/setDescription; templateReducer; editor/* updateTemplate payloads",
+      "input": "[{\"directive\":\"template\",\"type\":\"schedule\",\"scheduleId\":\"rent\",\"name\":\"Rent\",\"priority\":1,\"description\":\"Schedule note\",\"adjustment\":-25,\"adjustmentType\":\"percent\"}]",
+      "active": 0,
+      "steps": [
+        {
+          "gesture": "adjustment.unit",
+          "value": "\"fixed\"",
+          "dispatched": {
+            "action": "update-template",
+            "payload": "{\"type\":\"schedule\",\"adjustment\":-25,\"adjustmentType\":\"fixed\"}"
+          }
+        }
+      ],
+      "expected": "[{\"directive\":\"template\",\"type\":\"schedule\",\"scheduleId\":\"rent\",\"name\":\"Rent\",\"priority\":1,\"description\":\"Schedule note\",\"adjustment\":-25,\"adjustmentType\":\"fixed\"}]",
+      "scope": "replay"
+    },
+    {
+      "id": "schedule-adjustment-fixed-to-percent",
+      "sourceSymbol": "AutomationEditorPane.dispatch/setPriority/setDescription; templateReducer; editor/* updateTemplate payloads",
+      "input": "[{\"directive\":\"template\",\"type\":\"schedule\",\"scheduleId\":\"rent\",\"name\":\"Rent\",\"priority\":1,\"description\":\"Schedule note\",\"adjustment\":40,\"adjustmentType\":\"fixed\"}]",
+      "active": 0,
+      "steps": [
+        {
+          "gesture": "adjustment.unit",
+          "value": "\"percent\"",
+          "dispatched": {
+            "action": "update-template",
+            "payload": "{\"type\":\"schedule\",\"adjustment\":40,\"adjustmentType\":\"percent\"}"
+          }
+        }
+      ],
+      "expected": "[{\"directive\":\"template\",\"type\":\"schedule\",\"scheduleId\":\"rent\",\"name\":\"Rent\",\"priority\":1,\"description\":\"Schedule note\",\"adjustment\":40,\"adjustmentType\":\"percent\"}]",
+      "scope": "replay"
+    },
+    {
+      "id": "schedule-adjustment-decrease",
+      "sourceSymbol": "AutomationEditorPane.dispatch/setPriority/setDescription; templateReducer; editor/* updateTemplate payloads",
+      "input": "[{\"directive\":\"template\",\"type\":\"schedule\",\"scheduleId\":\"rent\",\"name\":\"Rent\",\"priority\":1,\"description\":\"Schedule note\",\"adjustment\":15,\"adjustmentType\":\"percent\"}]",
+      "active": 0,
+      "steps": [
+        {
+          "gesture": "adjustment.direction",
+          "value": "\"decrease\"",
+          "dispatched": {
+            "action": "update-template",
+            "payload": "{\"type\":\"schedule\",\"adjustment\":-15,\"adjustmentType\":\"percent\"}"
+          }
+        }
+      ],
+      "expected": "[{\"directive\":\"template\",\"type\":\"schedule\",\"scheduleId\":\"rent\",\"name\":\"Rent\",\"priority\":1,\"description\":\"Schedule note\",\"adjustment\":-15,\"adjustmentType\":\"percent\"}]",
+      "scope": "replay"
+    },
+    {
+      "id": "schedule-adjustment-increase",
+      "sourceSymbol": "AutomationEditorPane.dispatch/setPriority/setDescription; templateReducer; editor/* updateTemplate payloads",
+      "input": "[{\"directive\":\"template\",\"type\":\"schedule\",\"scheduleId\":\"rent\",\"name\":\"Rent\",\"priority\":1,\"description\":\"Schedule note\",\"adjustment\":-15,\"adjustmentType\":\"percent\"}]",
+      "active": 0,
+      "steps": [
+        {
+          "gesture": "adjustment.direction",
+          "value": "\"increase\"",
+          "dispatched": {
+            "action": "update-template",
+            "payload": "{\"type\":\"schedule\",\"adjustment\":15,\"adjustmentType\":\"percent\"}"
+          }
+        }
+      ],
+      "expected": "[{\"directive\":\"template\",\"type\":\"schedule\",\"scheduleId\":\"rent\",\"name\":\"Rent\",\"priority\":1,\"description\":\"Schedule note\",\"adjustment\":15,\"adjustmentType\":\"percent\"}]",
+      "scope": "replay"
+    },
+    {
+      "id": "schedule-adjustment-percent-keeps-sign",
+      "sourceSymbol": "AutomationEditorPane.dispatch/setPriority/setDescription; templateReducer; editor/* updateTemplate payloads",
+      "input": "[{\"directive\":\"template\",\"type\":\"schedule\",\"scheduleId\":\"rent\",\"name\":\"Rent\",\"priority\":1,\"description\":\"Schedule note\",\"adjustment\":-15,\"adjustmentType\":\"percent\"}]",
+      "active": 0,
+      "steps": [
+        {
+          "gesture": "adjustment.amount",
+          "value": "20",
+          "dispatched": {
+            "action": "update-template",
+            "payload": "{\"type\":\"schedule\",\"adjustment\":-20,\"adjustmentType\":\"percent\"}"
+          }
+        }
+      ],
+      "expected": "[{\"directive\":\"template\",\"type\":\"schedule\",\"scheduleId\":\"rent\",\"name\":\"Rent\",\"priority\":1,\"description\":\"Schedule note\",\"adjustment\":-20,\"adjustmentType\":\"percent\"}]",
+      "scope": "replay"
+    },
+    {
+      "id": "schedule-adjustment-fixed-signed",
+      "sourceSymbol": "AutomationEditorPane.dispatch/setPriority/setDescription; templateReducer; editor/* updateTemplate payloads",
+      "input": "[{\"directive\":\"template\",\"type\":\"schedule\",\"scheduleId\":\"rent\",\"name\":\"Rent\",\"priority\":1,\"description\":\"Schedule note\",\"adjustment\":10,\"adjustmentType\":\"fixed\"}]",
+      "active": 0,
+      "steps": [
+        {
+          "gesture": "adjustment.amount",
+          "value": "-30",
+          "dispatched": {
+            "action": "update-template",
+            "payload": "{\"type\":\"schedule\",\"adjustment\":-30,\"adjustmentType\":\"fixed\"}"
+          }
+        }
+      ],
+      "expected": "[{\"directive\":\"template\",\"type\":\"schedule\",\"scheduleId\":\"rent\",\"name\":\"Rent\",\"priority\":1,\"description\":\"Schedule note\",\"adjustment\":-30,\"adjustmentType\":\"fixed\"}]",
+      "scope": "replay"
+    },
+    {
+      "id": "schedule-adjustment-on-then-amount",
+      "sourceSymbol": "AutomationEditorPane.dispatch/setPriority/setDescription; templateReducer; editor/* updateTemplate payloads",
+      "input": "[{\"directive\":\"template\",\"type\":\"schedule\",\"scheduleId\":\"rent\",\"name\":\"Rent\",\"priority\":1,\"description\":\"Schedule note\"}]",
+      "active": 0,
+      "steps": [
+        {
+          "gesture": "adjustment.unit",
+          "value": "\"percent\"",
+          "dispatched": {
+            "action": "update-template",
+            "payload": "{\"type\":\"schedule\",\"adjustment\":10,\"adjustmentType\":\"percent\"}"
+          }
+        },
+        {
+          "gesture": "adjustment.direction",
+          "value": "\"decrease\"",
+          "dispatched": {
+            "action": "update-template",
+            "payload": "{\"type\":\"schedule\",\"adjustment\":-10,\"adjustmentType\":\"percent\"}"
+          }
+        },
+        {
+          "gesture": "adjustment.amount",
+          "value": "30",
+          "dispatched": {
+            "action": "update-template",
+            "payload": "{\"type\":\"schedule\",\"adjustment\":-30,\"adjustmentType\":\"percent\"}"
+          }
+        }
+      ],
+      "expected": "[{\"directive\":\"template\",\"type\":\"schedule\",\"scheduleId\":\"rent\",\"name\":\"Rent\",\"priority\":1,\"description\":\"Schedule note\",\"adjustment\":-30,\"adjustmentType\":\"percent\"}]",
+      "scope": "replay"
+    },
+    {
+      "id": "average-months",
+      "sourceSymbol": "AutomationEditorPane.dispatch/setPriority/setDescription; templateReducer; editor/* updateTemplate payloads",
+      "input": "[{\"directive\":\"template\",\"type\":\"average\",\"numMonths\":3,\"priority\":2,\"description\":\"Average note\"}]",
+      "active": 0,
+      "steps": [
+        {
+          "gesture": "historical.periods",
+          "value": "6",
+          "dispatched": {
+            "action": "update-template",
+            "payload": "{\"type\":\"average\",\"numMonths\":6}"
+          }
+        }
+      ],
+      "expected": "[{\"directive\":\"template\",\"type\":\"average\",\"numMonths\":6,\"priority\":2,\"description\":\"Average note\"}]",
+      "scope": "replay"
+    },
+    {
+      "id": "average-adjustment-percent-on",
+      "sourceSymbol": "AutomationEditorPane.dispatch/setPriority/setDescription; templateReducer; editor/* updateTemplate payloads",
+      "input": "[{\"directive\":\"template\",\"type\":\"average\",\"numMonths\":3,\"priority\":2,\"description\":\"Average note\"}]",
+      "active": 0,
+      "steps": [
+        {
+          "gesture": "adjustment.unit",
+          "value": "\"percent\"",
+          "dispatched": {
+            "action": "update-template",
+            "payload": "{\"type\":\"average\",\"adjustment\":10,\"adjustmentType\":\"percent\"}"
+          }
+        }
+      ],
+      "expected": "[{\"directive\":\"template\",\"type\":\"average\",\"numMonths\":3,\"priority\":2,\"description\":\"Average note\",\"adjustment\":10,\"adjustmentType\":\"percent\"}]",
+      "scope": "replay"
+    },
+    {
+      "id": "average-adjustment-off",
+      "sourceSymbol": "AutomationEditorPane.dispatch/setPriority/setDescription; templateReducer; editor/* updateTemplate payloads",
+      "input": "[{\"directive\":\"template\",\"type\":\"average\",\"numMonths\":3,\"priority\":2,\"description\":\"Average note\",\"adjustment\":15,\"adjustmentType\":\"fixed\"}]",
+      "active": 0,
+      "steps": [
+        {
+          "gesture": "adjustment.unit",
+          "value": "\"none\"",
+          "dispatched": {
+            "action": "update-template",
+            "payload": "{\"type\":\"average\"}"
+          }
+        }
+      ],
+      "expected": "[{\"directive\":\"template\",\"type\":\"average\",\"numMonths\":3,\"priority\":2,\"description\":\"Average note\"}]",
+      "scope": "replay"
+    },
+    {
+      "id": "average-adjustment-percent-to-fixed",
+      "sourceSymbol": "AutomationEditorPane.dispatch/setPriority/setDescription; templateReducer; editor/* updateTemplate payloads",
+      "input": "[{\"directive\":\"template\",\"type\":\"average\",\"numMonths\":3,\"priority\":2,\"description\":\"Average note\",\"adjustment\":20,\"adjustmentType\":\"percent\"}]",
+      "active": 0,
+      "steps": [
+        {
+          "gesture": "adjustment.unit",
+          "value": "\"fixed\"",
+          "dispatched": {
+            "action": "update-template",
+            "payload": "{\"type\":\"average\",\"adjustment\":20,\"adjustmentType\":\"fixed\"}"
+          }
+        }
+      ],
+      "expected": "[{\"directive\":\"template\",\"type\":\"average\",\"numMonths\":3,\"priority\":2,\"description\":\"Average note\",\"adjustment\":20,\"adjustmentType\":\"fixed\"}]",
+      "scope": "replay"
+    },
+    {
+      "id": "average-adjustment-untyped-amount",
+      "sourceSymbol": "AutomationEditorPane.dispatch/setPriority/setDescription; templateReducer; editor/* updateTemplate payloads",
+      "input": "[{\"directive\":\"template\",\"type\":\"average\",\"numMonths\":3,\"priority\":2,\"description\":\"Average note\",\"adjustment\":20}]",
+      "active": 0,
+      "steps": [
+        {
+          "gesture": "adjustment.amount",
+          "value": "35",
+          "dispatched": {
+            "action": "update-template",
+            "payload": "{\"type\":\"average\",\"adjustment\":35,\"adjustmentType\":\"percent\"}"
+          }
+        }
+      ],
+      "expected": "[{\"directive\":\"template\",\"type\":\"average\",\"numMonths\":3,\"priority\":2,\"description\":\"Average note\",\"adjustment\":35,\"adjustmentType\":\"percent\"}]",
+      "scope": "replay"
+    },
+    {
+      "id": "average-priority",
+      "sourceSymbol": "AutomationEditorPane.dispatch/setPriority/setDescription; templateReducer; editor/* updateTemplate payloads",
+      "input": "[{\"directive\":\"template\",\"type\":\"average\",\"numMonths\":3,\"priority\":2,\"description\":\"Average note\"}]",
+      "active": 0,
+      "steps": [
+        {
+          "gesture": "priority",
+          "value": "9",
+          "dispatched": {
+            "action": "setPriority",
+            "payload": 9
+          }
+        }
+      ],
+      "expected": "[{\"directive\":\"template\",\"type\":\"average\",\"numMonths\":3,\"priority\":9,\"description\":\"Average note\"}]",
+      "scope": "replay"
+    },
+    {
+      "id": "copy-lookback",
+      "sourceSymbol": "AutomationEditorPane.dispatch/setPriority/setDescription; templateReducer; editor/* updateTemplate payloads",
+      "input": "[{\"directive\":\"template\",\"type\":\"copy\",\"lookBack\":5,\"priority\":3,\"description\":\"Copy note\"}]",
+      "active": 0,
+      "steps": [
+        {
+          "gesture": "historical.periods",
+          "value": "2",
+          "dispatched": {
+            "action": "update-template",
+            "payload": "{\"type\":\"copy\",\"lookBack\":2}"
+          }
+        }
+      ],
+      "expected": "[{\"directive\":\"template\",\"type\":\"copy\",\"lookBack\":2,\"priority\":3,\"description\":\"Copy note\"}]",
+      "scope": "replay"
+    },
+    {
+      "id": "copy-priority",
+      "sourceSymbol": "AutomationEditorPane.dispatch/setPriority/setDescription; templateReducer; editor/* updateTemplate payloads",
+      "input": "[{\"directive\":\"template\",\"type\":\"copy\",\"lookBack\":5,\"priority\":3,\"description\":\"Copy note\"}]",
+      "active": 0,
+      "steps": [
+        {
+          "gesture": "priority",
+          "value": "1",
+          "dispatched": {
+            "action": "setPriority",
+            "payload": 1
+          }
+        }
+      ],
+      "expected": "[{\"directive\":\"template\",\"type\":\"copy\",\"lookBack\":5,\"priority\":1,\"description\":\"Copy note\"}]",
+      "scope": "replay"
+    },
+    {
+      "id": "copy-limit-survives-lookback",
+      "sourceSymbol": "AutomationEditorPane.dispatch/setPriority/setDescription; templateReducer; editor/* updateTemplate payloads",
+      "input": "[{\"directive\":\"template\",\"type\":\"copy\",\"lookBack\":5,\"priority\":3,\"limit\":{\"amount\":100,\"hold\":false,\"period\":\"monthly\"}}]",
+      "active": 0,
+      "steps": [
+        {
+          "gesture": "historical.periods",
+          "value": "2",
+          "dispatched": {
+            "action": "update-template",
+            "payload": "{\"type\":\"copy\",\"lookBack\":2}"
+          }
+        }
+      ],
+      "expected": "[{\"directive\":\"template\",\"type\":\"copy\",\"lookBack\":2,\"priority\":3,\"limit\":{\"amount\":100,\"hold\":false,\"period\":\"monthly\"}}]",
+      "scope": "replay"
+    },
+    {
+      "id": "mode-copy-to-average",
+      "sourceSymbol": "AutomationEditorPane.dispatch/setPriority/setDescription; templateReducer; editor/* updateTemplate payloads",
+      "input": "[{\"directive\":\"template\",\"type\":\"copy\",\"lookBack\":5,\"priority\":3,\"description\":\"Copy note\"}]",
+      "active": 0,
+      "steps": [
+        {
+          "gesture": "historical.mode",
+          "value": "\"average\"",
+          "dispatched": {
+            "action": "update-template",
+            "payload": "{\"type\":\"average\"}"
+          }
+        }
+      ],
+      "expected": "[{\"type\":\"average\",\"directive\":\"template\",\"numMonths\":5,\"priority\":3,\"description\":\"Copy note\"}]",
+      "scope": "replay"
+    },
+    {
+      "id": "mode-average-to-copy",
+      "sourceSymbol": "AutomationEditorPane.dispatch/setPriority/setDescription; templateReducer; editor/* updateTemplate payloads",
+      "input": "[{\"directive\":\"template\",\"type\":\"average\",\"numMonths\":3,\"priority\":2,\"description\":\"Average note\"}]",
+      "active": 0,
+      "steps": [
+        {
+          "gesture": "historical.mode",
+          "value": "\"copy\"",
+          "dispatched": {
+            "action": "update-template",
+            "payload": "{\"type\":\"copy\"}"
+          }
+        }
+      ],
+      "expected": "[{\"type\":\"copy\",\"directive\":\"template\",\"lookBack\":3,\"priority\":2,\"description\":\"Average note\"}]",
+      "scope": "replay"
+    },
+    {
+      "id": "mode-average-percent-to-copy-drops-adjustment",
+      "sourceSymbol": "AutomationEditorPane.dispatch/setPriority/setDescription; templateReducer; editor/* updateTemplate payloads",
+      "input": "[{\"directive\":\"template\",\"type\":\"average\",\"numMonths\":3,\"priority\":2,\"description\":\"Average note\",\"adjustment\":15,\"adjustmentType\":\"percent\"}]",
+      "active": 0,
+      "steps": [
+        {
+          "gesture": "historical.mode",
+          "value": "\"copy\"",
+          "dispatched": {
+            "action": "update-template",
+            "payload": "{\"type\":\"copy\"}"
+          }
+        }
+      ],
+      "expected": "[{\"type\":\"copy\",\"directive\":\"template\",\"lookBack\":3,\"priority\":2,\"description\":\"Average note\"}]",
+      "scope": "replay"
+    },
+    {
+      "id": "mode-copy-with-limit-to-average-drops-limit",
+      "sourceSymbol": "AutomationEditorPane.dispatch/setPriority/setDescription; templateReducer; editor/* updateTemplate payloads",
+      "input": "[{\"directive\":\"template\",\"type\":\"copy\",\"lookBack\":5,\"priority\":3,\"limit\":{\"amount\":100,\"hold\":false,\"period\":\"monthly\"},\"description\":\"Copy note\"}]",
+      "active": 0,
+      "steps": [
+        {
+          "gesture": "historical.mode",
+          "value": "\"average\"",
+          "dispatched": {
+            "action": "update-template",
+            "payload": "{\"type\":\"average\"}"
+          }
+        }
+      ],
+      "expected": "[{\"type\":\"average\",\"directive\":\"template\",\"numMonths\":5,\"priority\":3,\"description\":\"Copy note\"}]",
+      "scope": "replay"
+    },
+    {
+      "id": "mode-copy-average-copy-roundtrip",
+      "sourceSymbol": "AutomationEditorPane.dispatch/setPriority/setDescription; templateReducer; editor/* updateTemplate payloads",
+      "input": "[{\"directive\":\"template\",\"type\":\"copy\",\"lookBack\":5,\"priority\":3,\"description\":\"Copy note\"}]",
+      "active": 0,
+      "steps": [
+        {
+          "gesture": "historical.mode",
+          "value": "\"average\"",
+          "dispatched": {
+            "action": "update-template",
+            "payload": "{\"type\":\"average\"}"
+          }
+        },
+        {
+          "gesture": "historical.periods",
+          "value": "8",
+          "dispatched": {
+            "action": "update-template",
+            "payload": "{\"type\":\"average\",\"numMonths\":8}"
+          }
+        },
+        {
+          "gesture": "historical.mode",
+          "value": "\"copy\"",
+          "dispatched": {
+            "action": "update-template",
+            "payload": "{\"type\":\"copy\"}"
+          }
+        }
+      ],
+      "expected": "[{\"type\":\"copy\",\"directive\":\"template\",\"lookBack\":8,\"priority\":3,\"description\":\"Copy note\"}]",
+      "scope": "replay"
+    },
+    {
+      "id": "mode-priority-survives",
+      "sourceSymbol": "AutomationEditorPane.dispatch/setPriority/setDescription; templateReducer; editor/* updateTemplate payloads",
+      "input": "[{\"directive\":\"template\",\"type\":\"average\",\"numMonths\":4,\"priority\":7}]",
+      "active": 0,
+      "steps": [
+        {
+          "gesture": "historical.mode",
+          "value": "\"copy\"",
+          "dispatched": {
+            "action": "update-template",
+            "payload": "{\"type\":\"copy\"}"
+          }
+        },
+        {
+          "gesture": "historical.mode",
+          "value": "\"average\"",
+          "dispatched": {
+            "action": "update-template",
+            "payload": "{\"type\":\"average\"}"
+          }
+        }
+      ],
+      "expected": "[{\"type\":\"average\",\"directive\":\"template\",\"numMonths\":4,\"priority\":7}]",
+      "scope": "replay"
+    },
+    {
+      "id": "mode-average-percent-to-weekly-keeps-percent",
+      "sourceSymbol": "AutomationEditorPane.dispatch/setPriority/setDescription; templateReducer; editor/* updateTemplate payloads",
+      "input": "[{\"directive\":\"template\",\"type\":\"average\",\"numMonths\":3,\"priority\":2,\"description\":\"Average note\",\"adjustment\":15,\"adjustmentType\":\"percent\"}]",
+      "active": 0,
+      "steps": [
+        {
+          "gesture": "historical.mode",
+          "value": "\"weeklyAverage\"",
+          "dispatched": {
+            "action": "update-template",
+            "payload": "{\"type\":\"weeklyAverage\"}"
+          }
+        }
+      ],
+      "expected": "[{\"type\":\"weeklyAverage\",\"directive\":\"template\",\"numWeeks\":12,\"weekday\":\"monday\",\"adjustment\":15,\"adjustmentType\":\"percent\",\"priority\":2,\"description\":\"Average note\"}]",
+      "scope": "oracle-only",
+      "reason": "weeklyAverage is new in Actual 26.12 and Actualist has no weekly average template"
+    },
+    {
+      "id": "mode-average-fixed-to-weekly-drops-fixed",
+      "sourceSymbol": "AutomationEditorPane.dispatch/setPriority/setDescription; templateReducer; editor/* updateTemplate payloads",
+      "input": "[{\"directive\":\"template\",\"type\":\"average\",\"numMonths\":3,\"priority\":2,\"description\":\"Average note\",\"adjustment\":15,\"adjustmentType\":\"fixed\"}]",
+      "active": 0,
+      "steps": [
+        {
+          "gesture": "historical.mode",
+          "value": "\"weeklyAverage\"",
+          "dispatched": {
+            "action": "update-template",
+            "payload": "{\"type\":\"weeklyAverage\"}"
+          }
+        }
+      ],
+      "expected": "[{\"type\":\"weeklyAverage\",\"directive\":\"template\",\"numWeeks\":12,\"weekday\":\"monday\",\"priority\":2,\"description\":\"Average note\"}]",
+      "scope": "oracle-only",
+      "reason": "weeklyAverage is new in Actual 26.12 and Actualist has no weekly average template"
+    },
+    {
+      "id": "mode-copy-to-weekly",
+      "sourceSymbol": "AutomationEditorPane.dispatch/setPriority/setDescription; templateReducer; editor/* updateTemplate payloads",
+      "input": "[{\"directive\":\"template\",\"type\":\"copy\",\"lookBack\":5,\"priority\":3,\"description\":\"Copy note\"}]",
+      "active": 0,
+      "steps": [
+        {
+          "gesture": "historical.mode",
+          "value": "\"weeklyAverage\"",
+          "dispatched": {
+            "action": "update-template",
+            "payload": "{\"type\":\"weeklyAverage\"}"
+          }
+        }
+      ],
+      "expected": "[{\"type\":\"weeklyAverage\",\"directive\":\"template\",\"numWeeks\":12,\"weekday\":\"monday\",\"priority\":3,\"description\":\"Copy note\"}]",
+      "scope": "oracle-only",
+      "reason": "weeklyAverage is new in Actual 26.12 and Actualist has no weekly average template"
+    },
+    {
+      "id": "mode-weekly-percent-to-average-keeps-percent",
+      "sourceSymbol": "AutomationEditorPane.dispatch/setPriority/setDescription; templateReducer; editor/* updateTemplate payloads",
+      "input": "[{\"directive\":\"template\",\"type\":\"weeklyAverage\",\"numWeeks\":12,\"weekday\":\"monday\",\"priority\":2,\"description\":\"Weekly note\",\"adjustment\":15,\"adjustmentType\":\"percent\"}]",
+      "active": 0,
+      "steps": [
+        {
+          "gesture": "historical.mode",
+          "value": "\"average\"",
+          "dispatched": {
+            "action": "update-template",
+            "payload": "{\"type\":\"average\"}"
+          }
+        }
+      ],
+      "expected": "[{\"type\":\"average\",\"directive\":\"template\",\"numMonths\":3,\"adjustment\":15,\"adjustmentType\":\"percent\",\"priority\":2,\"description\":\"Weekly note\"}]",
+      "scope": "oracle-only",
+      "reason": "weeklyAverage is new in Actual 26.12 and Actualist has no weekly average template"
+    },
+    {
+      "id": "mode-weekly-fixed-to-average-drops-fixed",
+      "sourceSymbol": "AutomationEditorPane.dispatch/setPriority/setDescription; templateReducer; editor/* updateTemplate payloads",
+      "input": "[{\"directive\":\"template\",\"type\":\"weeklyAverage\",\"numWeeks\":12,\"weekday\":\"monday\",\"priority\":2,\"description\":\"Weekly note\",\"adjustment\":10,\"adjustmentType\":\"fixed\"}]",
+      "active": 0,
+      "steps": [
+        {
+          "gesture": "historical.mode",
+          "value": "\"average\"",
+          "dispatched": {
+            "action": "update-template",
+            "payload": "{\"type\":\"average\"}"
+          }
+        }
+      ],
+      "expected": "[{\"type\":\"average\",\"directive\":\"template\",\"numMonths\":3,\"priority\":2,\"description\":\"Weekly note\"}]",
+      "scope": "oracle-only",
+      "reason": "weeklyAverage is new in Actual 26.12 and Actualist has no weekly average template"
+    },
+    {
+      "id": "mode-weekly-to-copy",
+      "sourceSymbol": "AutomationEditorPane.dispatch/setPriority/setDescription; templateReducer; editor/* updateTemplate payloads",
+      "input": "[{\"directive\":\"template\",\"type\":\"weeklyAverage\",\"numWeeks\":12,\"weekday\":\"monday\",\"priority\":2,\"description\":\"Weekly note\",\"adjustment\":15,\"adjustmentType\":\"percent\"}]",
+      "active": 0,
+      "steps": [
+        {
+          "gesture": "historical.mode",
+          "value": "\"copy\"",
+          "dispatched": {
+            "action": "update-template",
+            "payload": "{\"type\":\"copy\"}"
+          }
+        }
+      ],
+      "expected": "[{\"type\":\"copy\",\"directive\":\"template\",\"lookBack\":1,\"priority\":2,\"description\":\"Weekly note\"}]",
+      "scope": "oracle-only",
+      "reason": "weeklyAverage is new in Actual 26.12 and Actualist has no weekly average template"
+    },
+    {
+      "id": "weekly-weeks",
+      "sourceSymbol": "AutomationEditorPane.dispatch/setPriority/setDescription; templateReducer; editor/* updateTemplate payloads",
+      "input": "[{\"directive\":\"template\",\"type\":\"weeklyAverage\",\"numWeeks\":12,\"weekday\":\"monday\",\"priority\":2,\"description\":\"Weekly note\"}]",
+      "active": 0,
+      "steps": [
+        {
+          "gesture": "historical.periods",
+          "value": "8",
+          "dispatched": {
+            "action": "update-template",
+            "payload": "{\"type\":\"weeklyAverage\",\"numWeeks\":8}"
+          }
+        }
+      ],
+      "expected": "[{\"directive\":\"template\",\"type\":\"weeklyAverage\",\"numWeeks\":8,\"weekday\":\"monday\",\"priority\":2,\"description\":\"Weekly note\"}]",
+      "scope": "oracle-only",
+      "reason": "weeklyAverage is new in Actual 26.12 and Actualist has no weekly average template"
+    },
+    {
+      "id": "weekly-weekday",
+      "sourceSymbol": "AutomationEditorPane.dispatch/setPriority/setDescription; templateReducer; editor/* updateTemplate payloads",
+      "input": "[{\"directive\":\"template\",\"type\":\"weeklyAverage\",\"numWeeks\":12,\"weekday\":\"monday\",\"priority\":2,\"description\":\"Weekly note\"}]",
+      "active": 0,
+      "steps": [
+        {
+          "gesture": "historical.weekday",
+          "value": "\"friday\"",
+          "dispatched": {
+            "action": "update-template",
+            "payload": "{\"type\":\"weeklyAverage\",\"weekday\":\"friday\"}"
+          }
+        }
+      ],
+      "expected": "[{\"directive\":\"template\",\"type\":\"weeklyAverage\",\"numWeeks\":12,\"weekday\":\"friday\",\"priority\":2,\"description\":\"Weekly note\"}]",
+      "scope": "oracle-only",
+      "reason": "weeklyAverage is new in Actual 26.12 and Actualist has no weekly average template"
+    },
+    {
+      "id": "weekly-adjustment-percent-on",
+      "sourceSymbol": "AutomationEditorPane.dispatch/setPriority/setDescription; templateReducer; editor/* updateTemplate payloads",
+      "input": "[{\"directive\":\"template\",\"type\":\"weeklyAverage\",\"numWeeks\":12,\"weekday\":\"monday\",\"priority\":2,\"description\":\"Weekly note\"}]",
+      "active": 0,
+      "steps": [
+        {
+          "gesture": "adjustment.unit",
+          "value": "\"percent\"",
+          "dispatched": {
+            "action": "update-template",
+            "payload": "{\"type\":\"weeklyAverage\",\"adjustment\":10,\"adjustmentType\":\"percent\"}"
+          }
+        }
+      ],
+      "expected": "[{\"directive\":\"template\",\"type\":\"weeklyAverage\",\"numWeeks\":12,\"weekday\":\"monday\",\"priority\":2,\"description\":\"Weekly note\",\"adjustment\":10,\"adjustmentType\":\"percent\"}]",
+      "scope": "oracle-only",
+      "reason": "weeklyAverage is new in Actual 26.12 and Actualist has no weekly average template"
+    },
+    {
+      "id": "weekly-adjustment-percent-to-fixed",
+      "sourceSymbol": "AutomationEditorPane.dispatch/setPriority/setDescription; templateReducer; editor/* updateTemplate payloads",
+      "input": "[{\"directive\":\"template\",\"type\":\"weeklyAverage\",\"numWeeks\":12,\"weekday\":\"monday\",\"priority\":2,\"description\":\"Weekly note\",\"adjustment\":15,\"adjustmentType\":\"percent\"}]",
+      "active": 0,
+      "steps": [
+        {
+          "gesture": "adjustment.unit",
+          "value": "\"fixed\"",
+          "dispatched": {
+            "action": "update-template",
+            "payload": "{\"type\":\"weeklyAverage\",\"adjustment\":15,\"adjustmentType\":\"fixed\"}"
+          }
+        }
+      ],
+      "expected": "[{\"directive\":\"template\",\"type\":\"weeklyAverage\",\"numWeeks\":12,\"weekday\":\"monday\",\"priority\":2,\"description\":\"Weekly note\",\"adjustment\":15,\"adjustmentType\":\"fixed\"}]",
+      "scope": "oracle-only",
+      "reason": "weeklyAverage is new in Actual 26.12 and Actualist has no weekly average template"
+    },
+    {
+      "id": "weekly-priority",
+      "sourceSymbol": "AutomationEditorPane.dispatch/setPriority/setDescription; templateReducer; editor/* updateTemplate payloads",
+      "input": "[{\"directive\":\"template\",\"type\":\"weeklyAverage\",\"numWeeks\":12,\"weekday\":\"monday\",\"priority\":2,\"description\":\"Weekly note\"}]",
+      "active": 0,
+      "steps": [
+        {
+          "gesture": "priority",
+          "value": "5",
+          "dispatched": {
+            "action": "setPriority",
+            "payload": 5
+          }
+        }
+      ],
+      "expected": "[{\"directive\":\"template\",\"type\":\"weeklyAverage\",\"numWeeks\":12,\"weekday\":\"monday\",\"priority\":5,\"description\":\"Weekly note\"}]",
+      "scope": "oracle-only",
+      "reason": "weeklyAverage is new in Actual 26.12 and Actualist has no weekly average template"
+    },
+    {
+      "id": "fixed-period-amount-text-zero",
+      "sourceSymbol": "AutomationEditorPane.dispatch/setPriority/setDescription; templateReducer; editor/* updateTemplate payloads",
+      "input": "[{\"directive\":\"template\",\"type\":\"periodic\",\"amount\":400,\"period\":{\"period\":\"week\",\"amount\":3},\"starting\":\"2026-09-01\",\"priority\":3}]",
+      "active": 0,
+      "steps": [
+        {
+          "gesture": "fixed.periodAmountText",
+          "value": "\"0\"",
+          "dispatched": {
+            "action": "update-template",
+            "payload": "{\"type\":\"periodic\",\"period\":{\"period\":\"week\",\"amount\":1}}"
+          }
+        }
+      ],
+      "expected": "[{\"directive\":\"template\",\"type\":\"periodic\",\"amount\":400,\"period\":{\"period\":\"week\",\"amount\":1},\"starting\":\"2026-09-01\",\"priority\":3}]",
+      "scope": "replay"
+    },
+    {
+      "id": "fixed-period-amount-text-decimal",
+      "sourceSymbol": "AutomationEditorPane.dispatch/setPriority/setDescription; templateReducer; editor/* updateTemplate payloads",
+      "input": "[{\"directive\":\"template\",\"type\":\"periodic\",\"amount\":400,\"period\":{\"period\":\"week\",\"amount\":3},\"starting\":\"2026-09-01\",\"priority\":3}]",
+      "active": 0,
+      "steps": [
+        {
+          "gesture": "fixed.periodAmountText",
+          "value": "\"2.7\"",
+          "dispatched": {
+            "action": "update-template",
+            "payload": "{\"type\":\"periodic\",\"period\":{\"period\":\"week\",\"amount\":2}}"
+          }
+        }
+      ],
+      "expected": "[{\"directive\":\"template\",\"type\":\"periodic\",\"amount\":400,\"period\":{\"period\":\"week\",\"amount\":2},\"starting\":\"2026-09-01\",\"priority\":3}]",
+      "scope": "replay"
+    },
+    {
+      "id": "fixed-period-amount-text-empty",
+      "sourceSymbol": "AutomationEditorPane.dispatch/setPriority/setDescription; templateReducer; editor/* updateTemplate payloads",
+      "input": "[{\"directive\":\"template\",\"type\":\"periodic\",\"amount\":400,\"period\":{\"period\":\"week\",\"amount\":3},\"starting\":\"2026-09-01\",\"priority\":3}]",
+      "active": 0,
+      "steps": [
+        {
+          "gesture": "fixed.periodAmountText",
+          "value": "\"\"",
+          "dispatched": {
+            "action": "update-template",
+            "payload": "{\"type\":\"periodic\",\"period\":{\"period\":\"week\",\"amount\":1}}"
+          }
+        }
+      ],
+      "expected": "[{\"directive\":\"template\",\"type\":\"periodic\",\"amount\":400,\"period\":{\"period\":\"week\",\"amount\":1},\"starting\":\"2026-09-01\",\"priority\":3}]",
+      "scope": "replay"
+    },
+    {
+      "id": "fixed-period-amount-text-negative",
+      "sourceSymbol": "AutomationEditorPane.dispatch/setPriority/setDescription; templateReducer; editor/* updateTemplate payloads",
+      "input": "[{\"directive\":\"template\",\"type\":\"periodic\",\"amount\":400,\"period\":{\"period\":\"week\",\"amount\":3},\"starting\":\"2026-09-01\",\"priority\":3}]",
+      "active": 0,
+      "steps": [
+        {
+          "gesture": "fixed.periodAmountText",
+          "value": "\"-4\"",
+          "dispatched": {
+            "action": "update-template",
+            "payload": "{\"type\":\"periodic\",\"period\":{\"period\":\"week\",\"amount\":1}}"
+          }
+        }
+      ],
+      "expected": "[{\"directive\":\"template\",\"type\":\"periodic\",\"amount\":400,\"period\":{\"period\":\"week\",\"amount\":1},\"starting\":\"2026-09-01\",\"priority\":3}]",
+      "scope": "replay"
+    },
+    {
+      "id": "by-repeat-every-text-zero",
+      "sourceSymbol": "AutomationEditorPane.dispatch/setPriority/setDescription; templateReducer; editor/* updateTemplate payloads",
+      "input": "[{\"directive\":\"template\",\"type\":\"by\",\"amount\":1200,\"month\":\"2027-09\",\"annual\":false,\"repeat\":3,\"priority\":2}]",
+      "active": 0,
+      "steps": [
+        {
+          "gesture": "by.repeatEveryText",
+          "value": "\"0\"",
+          "dispatched": {
+            "action": "update-template",
+            "payload": "{\"type\":\"by\",\"repeat\":1}"
+          }
+        }
+      ],
+      "expected": "[{\"directive\":\"template\",\"type\":\"by\",\"amount\":1200,\"month\":\"2027-09\",\"annual\":false,\"repeat\":1,\"priority\":2}]",
+      "scope": "replay"
+    },
+    {
+      "id": "by-repeat-every-text-decimal",
+      "sourceSymbol": "AutomationEditorPane.dispatch/setPriority/setDescription; templateReducer; editor/* updateTemplate payloads",
+      "input": "[{\"directive\":\"template\",\"type\":\"by\",\"amount\":1200,\"month\":\"2027-09\",\"annual\":false,\"repeat\":3,\"priority\":2}]",
+      "active": 0,
+      "steps": [
+        {
+          "gesture": "by.repeatEveryText",
+          "value": "\"2.5\"",
+          "dispatched": {
+            "action": "update-template",
+            "payload": "{\"type\":\"by\",\"repeat\":2}"
+          }
+        }
+      ],
+      "expected": "[{\"directive\":\"template\",\"type\":\"by\",\"amount\":1200,\"month\":\"2027-09\",\"annual\":false,\"repeat\":2,\"priority\":2}]",
+      "scope": "replay"
+    },
+    {
+      "id": "copy-periods-text-zero",
+      "sourceSymbol": "AutomationEditorPane.dispatch/setPriority/setDescription; templateReducer; editor/* updateTemplate payloads",
+      "input": "[{\"directive\":\"template\",\"type\":\"copy\",\"lookBack\":5,\"priority\":3,\"description\":\"Copy note\"}]",
+      "active": 0,
+      "steps": [
+        {
+          "gesture": "historical.periodsText",
+          "value": "\"0\"",
+          "dispatched": {
+            "action": "update-template",
+            "payload": "{\"type\":\"copy\",\"lookBack\":1}"
+          }
+        }
+      ],
+      "expected": "[{\"directive\":\"template\",\"type\":\"copy\",\"lookBack\":1,\"priority\":3,\"description\":\"Copy note\"}]",
+      "scope": "replay"
+    },
+    {
+      "id": "copy-periods-text-decimal",
+      "sourceSymbol": "AutomationEditorPane.dispatch/setPriority/setDescription; templateReducer; editor/* updateTemplate payloads",
+      "input": "[{\"directive\":\"template\",\"type\":\"copy\",\"lookBack\":5,\"priority\":3,\"description\":\"Copy note\"}]",
+      "active": 0,
+      "steps": [
+        {
+          "gesture": "historical.periodsText",
+          "value": "\"2.5\"",
+          "dispatched": {
+            "action": "update-template",
+            "payload": "{\"type\":\"copy\",\"lookBack\":2}"
+          }
+        }
+      ],
+      "expected": "[{\"directive\":\"template\",\"type\":\"copy\",\"lookBack\":2,\"priority\":3,\"description\":\"Copy note\"}]",
+      "scope": "replay"
+    },
+    {
+      "id": "average-periods-text-zero",
+      "sourceSymbol": "AutomationEditorPane.dispatch/setPriority/setDescription; templateReducer; editor/* updateTemplate payloads",
+      "input": "[{\"directive\":\"template\",\"type\":\"average\",\"numMonths\":3,\"priority\":2,\"description\":\"Average note\"}]",
+      "active": 0,
+      "steps": [
+        {
+          "gesture": "historical.periodsText",
+          "value": "\"0\"",
+          "dispatched": {
+            "action": "update-template",
+            "payload": "{\"type\":\"average\",\"numMonths\":1}"
+          }
+        }
+      ],
+      "expected": "[{\"directive\":\"template\",\"type\":\"average\",\"numMonths\":1,\"priority\":2,\"description\":\"Average note\"}]",
+      "scope": "replay"
+    },
+    {
+      "id": "average-periods-text-decimal",
+      "sourceSymbol": "AutomationEditorPane.dispatch/setPriority/setDescription; templateReducer; editor/* updateTemplate payloads",
+      "input": "[{\"directive\":\"template\",\"type\":\"average\",\"numMonths\":3,\"priority\":2,\"description\":\"Average note\"}]",
+      "active": 0,
+      "steps": [
+        {
+          "gesture": "historical.periodsText",
+          "value": "\"6.9\"",
+          "dispatched": {
+            "action": "update-template",
+            "payload": "{\"type\":\"average\",\"numMonths\":6}"
+          }
+        }
+      ],
+      "expected": "[{\"directive\":\"template\",\"type\":\"average\",\"numMonths\":6,\"priority\":2,\"description\":\"Average note\"}]",
+      "scope": "replay"
+    },
+    {
+      "id": "remainder-weight-text-zero",
+      "sourceSymbol": "AutomationEditorPane.dispatch/setPriority/setDescription; templateReducer; editor/* updateTemplate payloads",
+      "input": "[{\"directive\":\"template\",\"type\":\"remainder\",\"weight\":5,\"priority\":null}]",
+      "active": 0,
+      "steps": [
+        {
+          "gesture": "remainder.weightText",
+          "value": "\"0\"",
+          "dispatched": {
+            "action": "update-template",
+            "payload": "{\"type\":\"remainder\",\"weight\":1}"
+          }
+        }
+      ],
+      "expected": "[{\"directive\":\"template\",\"type\":\"remainder\",\"weight\":1,\"priority\":null}]",
+      "scope": "replay"
+    },
+    {
+      "id": "remainder-weight-text-fraction",
+      "sourceSymbol": "AutomationEditorPane.dispatch/setPriority/setDescription; templateReducer; editor/* updateTemplate payloads",
+      "input": "[{\"directive\":\"template\",\"type\":\"remainder\",\"weight\":5,\"priority\":null}]",
+      "active": 0,
+      "steps": [
+        {
+          "gesture": "remainder.weightText",
+          "value": "\"0.5\"",
+          "dispatched": {
+            "action": "update-template",
+            "payload": "{\"type\":\"remainder\",\"weight\":1}"
+          }
+        }
+      ],
+      "expected": "[{\"directive\":\"template\",\"type\":\"remainder\",\"weight\":1,\"priority\":null}]",
+      "scope": "replay"
+    },
+    {
+      "id": "remainder-weight-text-decimal",
+      "sourceSymbol": "AutomationEditorPane.dispatch/setPriority/setDescription; templateReducer; editor/* updateTemplate payloads",
+      "input": "[{\"directive\":\"template\",\"type\":\"remainder\",\"weight\":5,\"priority\":null}]",
+      "active": 0,
+      "steps": [
+        {
+          "gesture": "remainder.weightText",
+          "value": "\"2.5\"",
+          "dispatched": {
+            "action": "update-template",
+            "payload": "{\"type\":\"remainder\",\"weight\":2}"
+          }
+        }
+      ],
+      "expected": "[{\"directive\":\"template\",\"type\":\"remainder\",\"weight\":2,\"priority\":null}]",
+      "scope": "replay"
+    },
+    {
+      "id": "priority-text-decimal",
+      "sourceSymbol": "AutomationEditorPane.dispatch/setPriority/setDescription; templateReducer; editor/* updateTemplate payloads",
+      "input": "[{\"directive\":\"template\",\"type\":\"periodic\",\"amount\":400,\"period\":{\"period\":\"month\",\"amount\":1},\"starting\":\"2026-09-01\",\"priority\":3,\"description\":\"Keep note\"}]",
+      "active": 0,
+      "steps": [
+        {
+          "gesture": "priorityText",
+          "value": "\"4.6\"",
+          "dispatched": {
+            "action": "setPriority",
+            "payload": 5
+          }
+        }
+      ],
+      "expected": "[{\"directive\":\"template\",\"type\":\"periodic\",\"amount\":400,\"period\":{\"period\":\"month\",\"amount\":1},\"starting\":\"2026-09-01\",\"priority\":5,\"description\":\"Keep note\"}]",
+      "scope": "replay"
+    },
+    {
+      "id": "priority-text-negative",
+      "sourceSymbol": "AutomationEditorPane.dispatch/setPriority/setDescription; templateReducer; editor/* updateTemplate payloads",
+      "input": "[{\"directive\":\"template\",\"type\":\"periodic\",\"amount\":400,\"period\":{\"period\":\"month\",\"amount\":1},\"starting\":\"2026-09-01\",\"priority\":3,\"description\":\"Keep note\"}]",
+      "active": 0,
+      "steps": [
+        {
+          "gesture": "priorityText",
+          "value": "\"-3\"",
+          "dispatched": {
+            "action": "setPriority",
+            "payload": 0
+          }
+        }
+      ],
+      "expected": "[{\"directive\":\"template\",\"type\":\"periodic\",\"amount\":400,\"period\":{\"period\":\"month\",\"amount\":1},\"starting\":\"2026-09-01\",\"priority\":0,\"description\":\"Keep note\"}]",
+      "scope": "replay"
+    },
+    {
+      "id": "priority-text-large",
+      "sourceSymbol": "AutomationEditorPane.dispatch/setPriority/setDescription; templateReducer; editor/* updateTemplate payloads",
+      "input": "[{\"directive\":\"template\",\"type\":\"periodic\",\"amount\":400,\"period\":{\"period\":\"month\",\"amount\":1},\"starting\":\"2026-09-01\",\"priority\":3,\"description\":\"Keep note\"}]",
+      "active": 0,
+      "steps": [
+        {
+          "gesture": "priorityText",
+          "value": "\"1500\"",
+          "dispatched": {
+            "action": "setPriority",
+            "payload": 1500
+          }
+        }
+      ],
+      "expected": "[{\"directive\":\"template\",\"type\":\"periodic\",\"amount\":400,\"period\":{\"period\":\"month\",\"amount\":1},\"starting\":\"2026-09-01\",\"priority\":1500,\"description\":\"Keep note\"}]",
+      "scope": "replay"
+    },
+    {
+      "id": "priority-text-empty",
+      "sourceSymbol": "AutomationEditorPane.dispatch/setPriority/setDescription; templateReducer; editor/* updateTemplate payloads",
+      "input": "[{\"directive\":\"template\",\"type\":\"periodic\",\"amount\":400,\"period\":{\"period\":\"month\",\"amount\":1},\"starting\":\"2026-09-01\",\"priority\":3,\"description\":\"Keep note\"}]",
+      "active": 0,
+      "steps": [
+        {
+          "gesture": "priorityText",
+          "value": "\"\"",
+          "dispatched": {
+            "action": "none"
+          }
+        }
+      ],
+      "expected": "[{\"directive\":\"template\",\"type\":\"periodic\",\"amount\":400,\"period\":{\"period\":\"month\",\"amount\":1},\"starting\":\"2026-09-01\",\"priority\":3,\"description\":\"Keep note\"}]",
+      "scope": "replay"
+    },
+    {
+      "id": "remainder-weight",
+      "sourceSymbol": "AutomationEditorPane.dispatch/setPriority/setDescription; templateReducer; editor/* updateTemplate payloads",
+      "input": "[{\"directive\":\"template\",\"type\":\"remainder\",\"weight\":2,\"priority\":null,\"description\":\"Remainder note\"}]",
+      "active": 0,
+      "steps": [
+        {
+          "gesture": "remainder.weight",
+          "value": "5",
+          "dispatched": {
+            "action": "update-template",
+            "payload": "{\"type\":\"remainder\",\"weight\":5}"
+          }
+        }
+      ],
+      "expected": "[{\"directive\":\"template\",\"type\":\"remainder\",\"weight\":5,\"priority\":null,\"description\":\"Remainder note\"}]",
+      "scope": "replay"
+    },
+    {
+      "id": "remainder-priority-ignored",
+      "sourceSymbol": "AutomationEditorPane.dispatch/setPriority/setDescription; templateReducer; editor/* updateTemplate payloads",
+      "input": "[{\"directive\":\"template\",\"type\":\"remainder\",\"weight\":2,\"priority\":null,\"description\":\"Remainder note\"}]",
+      "active": 0,
+      "steps": [
+        {
+          "gesture": "priority",
+          "value": "4",
+          "dispatched": {
+            "action": "setPriority",
+            "payload": 4
+          }
+        }
+      ],
+      "expected": "[{\"directive\":\"template\",\"type\":\"remainder\",\"weight\":2,\"priority\":null,\"description\":\"Remainder note\"}]",
+      "scope": "replay"
+    },
+    {
+      "id": "goal-amount",
+      "sourceSymbol": "AutomationEditorPane.dispatch/setPriority/setDescription; templateReducer; editor/* updateTemplate payloads",
+      "input": "[{\"directive\":\"goal\",\"type\":\"goal\",\"amount\":1000,\"description\":\"Goal note\"}]",
+      "active": 0,
+      "steps": [
+        {
+          "gesture": "goal.amount",
+          "value": "2500",
+          "dispatched": {
+            "action": "update-template",
+            "payload": "{\"type\":\"goal\",\"amount\":2500}"
+          }
+        }
+      ],
+      "expected": "[{\"directive\":\"goal\",\"type\":\"goal\",\"amount\":2500,\"description\":\"Goal note\"}]",
+      "scope": "replay"
+    },
+    {
+      "id": "goal-priority-ignored",
+      "sourceSymbol": "AutomationEditorPane.dispatch/setPriority/setDescription; templateReducer; editor/* updateTemplate payloads",
+      "input": "[{\"directive\":\"goal\",\"type\":\"goal\",\"amount\":1000,\"description\":\"Goal note\"}]",
+      "active": 0,
+      "steps": [
+        {
+          "gesture": "priority",
+          "value": "4",
+          "dispatched": {
+            "action": "setPriority",
+            "payload": 4
+          }
+        }
+      ],
+      "expected": "[{\"directive\":\"goal\",\"type\":\"goal\",\"amount\":1000,\"description\":\"Goal note\"}]",
+      "scope": "replay"
+    },
+    {
+      "id": "goal-note-cleared",
+      "sourceSymbol": "AutomationEditorPane.dispatch/setPriority/setDescription; templateReducer; editor/* updateTemplate payloads",
+      "input": "[{\"directive\":\"goal\",\"type\":\"goal\",\"amount\":1000,\"description\":\"Goal note\"}]",
+      "active": 0,
+      "steps": [
+        {
+          "gesture": "note",
+          "value": "\"\"",
+          "dispatched": {
+            "action": "setDescription",
+            "payload": ""
+          }
+        }
+      ],
+      "expected": "[{\"directive\":\"goal\",\"type\":\"goal\",\"amount\":1000}]",
+      "scope": "replay"
+    },
+    {
+      "id": "refill-priority",
+      "sourceSymbol": "AutomationEditorPane.dispatch/setPriority/setDescription; templateReducer; editor/* updateTemplate payloads",
+      "input": "[{\"directive\":\"template\",\"type\":\"refill\",\"priority\":2}]",
+      "active": 0,
+      "steps": [
+        {
+          "gesture": "priority",
+          "value": "3",
+          "dispatched": {
+            "action": "setPriority",
+            "payload": 3
+          }
+        }
+      ],
+      "expected": "[{\"directive\":\"template\",\"type\":\"refill\",\"priority\":3}]",
+      "scope": "replay"
+    },
+    {
+      "id": "type-fixed-then-amount",
+      "sourceSymbol": "AutomationEditorPane.dispatch/setPriority/setDescription; templateReducer; editor/* updateTemplate payloads",
+      "input": "[{\"directive\":\"template\",\"type\":\"remainder\",\"weight\":2,\"priority\":null,\"description\":\"Remainder note\"}]",
+      "active": 0,
+      "steps": [
+        {
+          "gesture": "type",
+          "value": "\"fixed\"",
+          "dispatched": {
+            "action": "set-type",
+            "payload": "fixed"
+          }
+        },
+        {
+          "gesture": "fixed.amount",
+          "value": "250",
+          "dispatched": {
+            "action": "update-template",
+            "payload": "{\"type\":\"periodic\",\"amount\":250}"
+          }
+        }
+      ],
+      "expected": "[{\"directive\":\"template\",\"type\":\"periodic\",\"amount\":250,\"period\":{\"period\":\"month\",\"amount\":1},\"starting\":\"2026-09-01\",\"priority\":1,\"description\":\"Remainder note\"}]",
+      "scope": "replay"
+    },
+    {
+      "id": "type-by-then-repeats-off",
+      "sourceSymbol": "AutomationEditorPane.dispatch/setPriority/setDescription; templateReducer; editor/* updateTemplate payloads",
+      "input": "[{\"directive\":\"template\",\"type\":\"remainder\",\"weight\":2,\"priority\":null,\"description\":\"Remainder note\"}]",
+      "active": 0,
+      "steps": [
+        {
+          "gesture": "type",
+          "value": "\"by\"",
+          "dispatched": {
+            "action": "set-type",
+            "payload": "by"
+          }
+        },
+        {
+          "gesture": "by.repeats",
+          "value": "false",
+          "dispatched": {
+            "action": "update-template",
+            "payload": "{\"type\":\"by\"}"
+          }
+        }
+      ],
+      "expected": "[{\"directive\":\"template\",\"type\":\"by\",\"amount\":1200,\"month\":\"2027-09\",\"priority\":1,\"description\":\"Remainder note\"}]",
+      "scope": "replay"
+    },
+    {
+      "id": "type-percentage-then-last-month",
+      "sourceSymbol": "AutomationEditorPane.dispatch/setPriority/setDescription; templateReducer; editor/* updateTemplate payloads",
+      "input": "[{\"directive\":\"template\",\"type\":\"remainder\",\"weight\":2,\"priority\":null,\"description\":\"Remainder note\"}]",
+      "active": 0,
+      "steps": [
+        {
+          "gesture": "type",
+          "value": "\"percentage\"",
+          "dispatched": {
+            "action": "set-type",
+            "payload": "percentage"
+          }
+        },
+        {
+          "gesture": "percentage.previous",
+          "value": "true",
+          "dispatched": {
+            "action": "update-template",
+            "payload": "{\"type\":\"percentage\",\"previous\":true}"
+          }
+        }
+      ],
+      "expected": "[{\"directive\":\"template\",\"type\":\"percentage\",\"percent\":15,\"previous\":true,\"category\":\"all income\",\"priority\":1,\"description\":\"Remainder note\"}]",
+      "scope": "replay"
+    },
+    {
+      "id": "type-schedule-then-adjustment",
+      "sourceSymbol": "AutomationEditorPane.dispatch/setPriority/setDescription; templateReducer; editor/* updateTemplate payloads",
+      "input": "[{\"directive\":\"template\",\"type\":\"remainder\",\"weight\":2,\"priority\":null,\"description\":\"Remainder note\"}]",
+      "active": 0,
+      "steps": [
+        {
+          "gesture": "type",
+          "value": "\"schedule\"",
+          "dispatched": {
+            "action": "set-type",
+            "payload": "schedule"
+          }
+        },
+        {
+          "gesture": "schedule.pick",
+          "value": "{\"id\":\"rent\",\"name\":\"Rent\"}",
+          "dispatched": {
+            "action": "update-template",
+            "payload": "{\"type\":\"schedule\",\"scheduleId\":\"rent\",\"name\":\"Rent\"}"
+          }
+        },
+        {
+          "gesture": "adjustment.unit",
+          "value": "\"fixed\"",
+          "dispatched": {
+            "action": "update-template",
+            "payload": "{\"type\":\"schedule\",\"adjustment\":10,\"adjustmentType\":\"fixed\"}"
+          }
+        }
+      ],
+      "expected": "[{\"directive\":\"template\",\"type\":\"schedule\",\"name\":\"Rent\",\"priority\":1,\"description\":\"Remainder note\",\"scheduleId\":\"rent\",\"adjustment\":10,\"adjustmentType\":\"fixed\"}]",
+      "scope": "replay"
+    },
+    {
+      "id": "type-historical-then-months",
+      "sourceSymbol": "AutomationEditorPane.dispatch/setPriority/setDescription; templateReducer; editor/* updateTemplate payloads",
+      "input": "[{\"directive\":\"template\",\"type\":\"remainder\",\"weight\":2,\"priority\":null,\"description\":\"Remainder note\"}]",
+      "active": 0,
+      "steps": [
+        {
+          "gesture": "type",
+          "value": "\"historical\"",
+          "dispatched": {
+            "action": "set-type",
+            "payload": "historical"
+          }
+        },
+        {
+          "gesture": "historical.periods",
+          "value": "6",
+          "dispatched": {
+            "action": "update-template",
+            "payload": "{\"type\":\"average\",\"numMonths\":6}"
+          }
+        }
+      ],
+      "expected": "[{\"directive\":\"template\",\"type\":\"average\",\"numMonths\":6,\"priority\":1,\"description\":\"Remainder note\"}]",
+      "scope": "replay"
+    },
+    {
+      "id": "type-limit-then-weekly",
+      "sourceSymbol": "AutomationEditorPane.dispatch/setPriority/setDescription; templateReducer; editor/* updateTemplate payloads",
+      "input": "[{\"directive\":\"template\",\"type\":\"remainder\",\"weight\":2,\"priority\":null,\"description\":\"Remainder note\"}]",
+      "active": 0,
+      "steps": [
+        {
+          "gesture": "type",
+          "value": "\"limit\"",
+          "dispatched": {
+            "action": "set-type",
+            "payload": "limit"
+          }
+        },
+        {
+          "gesture": "limit.cadence",
+          "value": "\"weekly\"",
+          "dispatched": {
+            "action": "update-template",
+            "payload": "{\"type\":\"limit\",\"period\":\"weekly\",\"start\":\"2026-09-01\"}"
+          }
+        }
+      ],
+      "expected": "[{\"directive\":\"template\",\"type\":\"limit\",\"amount\":500,\"period\":\"weekly\",\"hold\":false,\"priority\":null,\"description\":\"Remainder note\",\"start\":\"2026-09-01\"}]",
+      "scope": "replay"
+    },
+    {
+      "id": "type-goal-then-amount",
+      "sourceSymbol": "AutomationEditorPane.dispatch/setPriority/setDescription; templateReducer; editor/* updateTemplate payloads",
+      "input": "[{\"directive\":\"template\",\"type\":\"remainder\",\"weight\":2,\"priority\":null,\"description\":\"Remainder note\"}]",
+      "active": 0,
+      "steps": [
+        {
+          "gesture": "type",
+          "value": "\"goal\"",
+          "dispatched": {
+            "action": "set-type",
+            "payload": "goal"
+          }
+        },
+        {
+          "gesture": "goal.amount",
+          "value": "3000",
+          "dispatched": {
+            "action": "update-template",
+            "payload": "{\"type\":\"goal\",\"amount\":3000}"
+          }
+        }
+      ],
+      "expected": "[{\"directive\":\"goal\",\"type\":\"goal\",\"amount\":3000,\"description\":\"Remainder note\"}]",
+      "scope": "replay"
+    },
+    {
+      "id": "type-remainder-then-weight",
+      "sourceSymbol": "AutomationEditorPane.dispatch/setPriority/setDescription; templateReducer; editor/* updateTemplate payloads",
+      "input": "[{\"directive\":\"template\",\"type\":\"periodic\",\"amount\":400,\"period\":{\"period\":\"month\",\"amount\":1},\"starting\":\"2026-09-01\",\"priority\":3,\"description\":\"Keep note\"}]",
+      "active": 0,
+      "steps": [
+        {
+          "gesture": "type",
+          "value": "\"remainder\"",
+          "dispatched": {
+            "action": "set-type",
+            "payload": "remainder"
+          }
+        },
+        {
+          "gesture": "remainder.weight",
+          "value": "4",
+          "dispatched": {
+            "action": "update-template",
+            "payload": "{\"type\":\"remainder\",\"weight\":4}"
+          }
+        }
+      ],
+      "expected": "[{\"directive\":\"template\",\"type\":\"remainder\",\"weight\":4,\"priority\":null,\"description\":\"Keep note\"}]",
+      "scope": "replay"
+    }
   ]
 }

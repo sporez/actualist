@@ -31,18 +31,58 @@
     {
       "path": "packages/loot-core/src/server/budget/category-template-context.ts",
       "sha256": "cbf06f543b4d90aed83af367552cd97ebdea8a548664a3b75021efc701215ba1"
+    },
+    {
+      "path": "packages/desktop-client/src/components/budget/goals/editor/FixedAutomation.tsx",
+      "sha256": "fc980cf49ba48dfc15834525b322878750de2fad58e9e2eb6ee8427f187c2609"
+    },
+    {
+      "path": "packages/desktop-client/src/components/budget/goals/editor/BySaveAutomation.tsx",
+      "sha256": "f5e63a6120b95e72846a56d11b5ee265832bdb6a18fbd6cf2e3efbec70450ca2"
+    },
+    {
+      "path": "packages/desktop-client/src/components/budget/goals/editor/LimitAutomation.tsx",
+      "sha256": "d37272332979a204a5478157d4abccf83f7c8097a91967cce5e63a76c40cab53"
+    },
+    {
+      "path": "packages/desktop-client/src/components/budget/goals/editor/PercentageAutomation.tsx",
+      "sha256": "0ea765dc21b3c05f334e9035cc6f97e02e1cd0ae1a214a3c1be04bfc1aa25756"
+    },
+    {
+      "path": "packages/desktop-client/src/components/budget/goals/editor/ScheduleAutomation.tsx",
+      "sha256": "3f7b84641b25bf1329d6b1a47e5f4d4f7740fe7b58437b2a928131b50b14680e"
+    },
+    {
+      "path": "packages/desktop-client/src/components/budget/goals/editor/HistoricalAutomation.tsx",
+      "sha256": "8a4c3627b10859c7d6bca2297ddb145322ad184af21f53b3c8f4f0d9ed844be1"
+    },
+    {
+      "path": "packages/desktop-client/src/components/budget/goals/editor/AmountAdjustment.tsx",
+      "sha256": "9a012d5b82b1b9bc91cf09c1efa52f1999ccc0f3b7d5da92121d133f57523a42"
+    },
+    {
+      "path": "packages/desktop-client/src/components/budget/goals/editor/RemainderAutomation.tsx",
+      "sha256": "d0d67805097e1d660804bf6026fd038e94dd2898a5d28b48dc5cafab0d9aafb4"
+    },
+    {
+      "path": "packages/desktop-client/src/components/budget/goals/editor/LongTermGoalAutomation.tsx",
+      "sha256": "c31d4b32d5fa2260f107c7b15c6078807ab68855d052202cccb14eed74a83b22"
     }
   ],
-  "generatorSHA256": "c262935af2e6a6e2ab355f67248afa41d16a9aebd6def29674f43a0301ae48ed",
+  "generatorSHA256": "13ffd7858237171078d890b007285b8f3ca7c4c5f144fae516e8d6b2f285b397",
   "helpers": [
     {
       "path": "scripts/parity/lib/oracle-pin.mjs",
       "sha256": "5aeccf9323ddaba953363071f5fa3f1f95c1546e3037f7d9ade94f55de470325"
+    },
+    {
+      "path": "scripts/template-parity/setters.mjs",
+      "sha256": "36bd2c3f6b87845282d37e1c4eed1458a4301ebbb382951876b36e08989bcfde"
     }
   ],
   "seed": null,
-  "fixtureSHA256": "e20a60548abd23f885e5c3ab40e57a0b0ae41497174dc9a2a57f07d7c3b66fae",
-  "caseCount": 44,
-  "oracleScope": "Pinned unmodified reducer, migration and validation bodies. Synthetic UTC-noon calendar adapters; no schedule hydration or engine oracle execution. Note restoration follows AutomationEditorPane.dispatch. Preview/Apply and currency parity are tested separately through SQLite.",
+  "fixtureSHA256": "ad4bbdb813a680bed61ccdc55882142080a0ba6613f410cd6a5e595d75c9ef66",
+  "caseCount": 165,
+  "oracleScope": "Pinned unmodified reducer, migration and validation bodies. Synthetic UTC-noon calendar adapters; no schedule hydration or engine oracle execution. Note restoration follows AutomationEditorPane.dispatch. Setter cases run the dispatch, setPriority and setDescription closures of AutomationEditorPane, read from the pinned source; the update payloads each editor control sends are mirrored in setters.mjs and pinned by the hashes of the control sources. Preview/Apply and currency parity are tested separately through SQLite.",
   "amountUnits": "JSON display units; previews and Apply integer minor units"
 }

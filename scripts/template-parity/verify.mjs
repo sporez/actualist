@@ -18,10 +18,10 @@ for (const helper of manifest.helpers ?? []) {
   if (hash(readFileSync(resolve(root, helper.path))) !== helper.sha256) throw new Error(`Template oracle helper changed without regeneration: ${helper.path}`);
 }
 if (!manifest.helpers?.length) throw new Error('Template oracle manifest does not record its helper script');
-const cases = [...fixture.normalizations, ...fixture.transitions, ...fixture.validations];
-if (cases.length !== manifest.caseCount || cases.length < 44 || new Set(cases.map(c => c.id)).size !== cases.length) throw new Error('Template oracle coverage is incomplete');
-for (const id of ['simple-zero-cap-plus-fixed', 'refill-with-limit', 'copy-inert-cap', 'spend-repeat', 'schedule-full-signed-fixed', 'average-signed-percent']) {
+const cases = [...fixture.normalizations, ...fixture.transitions, ...fixture.validations, ...fixture.setters];
+if (cases.length !== manifest.caseCount || cases.length < 130 || new Set(cases.map(c => c.id)).size !== cases.length) throw new Error('Template oracle coverage is incomplete');
+for (const id of ['simple-zero-cap-plus-fixed', 'refill-with-limit', 'copy-inert-cap', 'spend-repeat', 'schedule-full-signed-fixed', 'average-signed-percent', 'limit-cadence-weekly-defaults-start', 'mode-average-percent-to-weekly-keeps-percent', 'by-spend-down-off-then-on']) {
   if (!cases.some(c => c.id === id)) throw new Error(`Missing required template oracle: ${id}`);
 }
-if (manifest.sourceFiles.length !== 7 || manifest.sourceFiles.some(s => !/^[a-f0-9]{64}$/.test(s.sha256))) throw new Error('Template source provenance incomplete');
+if (manifest.sourceFiles.length !== 7 + 9 || manifest.sourceFiles.some(s => !/^[a-f0-9]{64}$/.test(s.sha256))) throw new Error('Template source provenance incomplete');
 console.log(`Template editor parity fixtures verified (${manifest.tag}, ${cases.length} cases).`);

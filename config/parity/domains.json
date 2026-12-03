@@ -79,7 +79,7 @@
     },
     {
       "id": "template-editor",
-      "title": "Template editor normalization, transitions and validation",
+      "title": "Template editor normalization, transitions, setters and validation",
       "status": "covered",
       "harness": {
         "dir": "scripts/template-parity",
@@ -89,7 +89,8 @@
       },
       "fixture": "Templates",
       "oracleSuites": [
-        "BudgetTemplateEditorOracleTests"
+        "BudgetTemplateEditorOracleTests",
+        "BudgetTemplateEditorSetterOracleTests"
       ],
       "paths": [
         "Actualist/Features/Templates/BudgetTemplateDefinition.swift",
@@ -99,7 +100,12 @@
         "Actualist/LocalFirst/Database/TemplateAuthoringSQL.swift",
         "Actualist/LocalFirst/Database/BudgetTemplateNoteParser.swift",
         "Actualist/LocalFirst/BudgetTemplateModels.swift",
-        "Actualist/Features/Templates/BudgetTemplateEditorEncoder.swift"
+        "Actualist/Features/Templates/BudgetTemplateEditorEncoder.swift",
+        "Actualist/Features/Templates/BudgetTemplateDraftEditor.swift",
+        "Actualist/Features/Templates/BudgetTemplateEditorInputState.swift",
+        "Actualist/Features/Templates/BudgetTemplateEditorCalendar.swift",
+        "Actualist/Features/Templates/BudgetTemplateAmountInput.swift",
+        "Actualist/Features/Templates/BudgetTemplateDoorPresentation.swift"
       ]
     },
     {

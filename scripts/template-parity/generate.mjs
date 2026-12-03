@@ -16,6 +16,7 @@ import {
   pinnedOracleRoot,
 } from '../parity/lib/oracle-pin.mjs';
 import { compareWithCommitted } from '../parity/lib/fixture-diff.mjs';
+import { buildSetters, editorComponentPaths } from './setters.mjs';
 
 const scriptPath = fileURLToPath(import.meta.url);
 const repositoryRoot = resolve(dirname(scriptPath), '..', '..');
@@ -128,13 +129,14 @@ const validations = validationInputs.map(([id, input]) => {
   // The web editor disables saving only for a blocking error (useBudgetAutomationsEditor).
   return { id, sourceSymbol: 'validateAutomation/validatePercentageAllocation/validateSchedulePriorities/isBlockingAutomationError', input: JSON.stringify(input), valid: !errors.some(isBlockingAutomationError), errors };
 });
-const fixture = JSON.stringify({ today: '2026-09-04', normalizations, transitions, validations }, null, 2) + '\n';
+const setters = await buildSetters({ oracleRoot, commit, adapters, getInitialState, templateReducer, migrateTemplatesToAutomations, t });
+const fixture = JSON.stringify({ today: '2026-09-04', normalizations, transitions, validations, setters }, null, 2) + '\n';
 // Also pin the note-preserving wrapper, model contract, and money engine sources.
-for (const path of ['packages/desktop-client/src/components/modals/BudgetAutomationsModal/AutomationEditorPane.tsx', 'packages/loot-core/src/types/models/templates.ts', 'packages/loot-core/src/server/budget/category-template-context.ts']) {
+for (const path of ['packages/desktop-client/src/components/modals/BudgetAutomationsModal/AutomationEditorPane.tsx', 'packages/loot-core/src/types/models/templates.ts', 'packages/loot-core/src/server/budget/category-template-context.ts', ...editorComponentPaths]) {
   sourceFiles.push({ path, sha256: hash(execFileSync('git', ['show', `${commit}:${path}`], { cwd: oracleRoot })) });
 }
-const caseCount = normalizations.length + transitions.length + validations.length;
-const manifest = JSON.stringify({ schemaVersion: 1, tag: oraclePin.tag, commit, packageVersion: oraclePin.packageVersion, sourceFiles, generatorSHA256: hash(readFileSync(scriptPath)), helpers: [{ path: 'scripts/parity/lib/oracle-pin.mjs', sha256: hash(readFileSync(helperPath)) }], seed: null, fixtureSHA256: hash(fixture), caseCount, oracleScope: 'Pinned unmodified reducer, migration and validation bodies. Synthetic UTC-noon calendar adapters; no schedule hydration or engine oracle execution. Note restoration follows AutomationEditorPane.dispatch. Preview/Apply and currency parity are tested separately through SQLite.', amountUnits: 'JSON display units; previews and Apply integer minor units' }, null, 2) + '\n';
+const caseCount = normalizations.length + transitions.length + validations.length + setters.length;
+const manifest = JSON.stringify({ schemaVersion: 1, tag: oraclePin.tag, commit, packageVersion: oraclePin.packageVersion, sourceFiles, generatorSHA256: hash(readFileSync(scriptPath)), helpers: [{ path: 'scripts/parity/lib/oracle-pin.mjs', sha256: hash(readFileSync(helperPath)) }, { path: 'scripts/template-parity/setters.mjs', sha256: hash(readFileSync(join(dirname(scriptPath), 'setters.mjs'))) }], seed: null, fixtureSHA256: hash(fixture), caseCount, oracleScope: 'Pinned unmodified reducer, migration and validation bodies. Synthetic UTC-noon calendar adapters; no schedule hydration or engine oracle execution. Note restoration follows AutomationEditorPane.dispatch. Setter cases run the dispatch, setPriority and setDescription closures of AutomationEditorPane, read from the pinned source; the update payloads each editor control sends are mirrored in setters.mjs and pinned by the hashes of the control sources. Preview/Apply and currency parity are tested separately through SQLite.', amountUnits: 'JSON display units; previews and Apply integer minor units' }, null, 2) + '\n';
 assertPinnedOracle(oracleRoot, 'after generating');
 const outputs = [['editor-cases.json', fixture], ['template-editor-manifest.json', manifest]];
 for (const [name, content] of outputs) writeFileSync(join(destination, name), content);

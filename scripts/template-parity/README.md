@@ -25,7 +25,16 @@ Verify the committed manifest and fixture without an oracle:
 node scripts/template-parity/verify.mjs
 ```
 
-Consumer suite: `BudgetTemplateEditorOracleTests`.
+Consumer suites: `BudgetTemplateEditorOracleTests` (normalization, type switches,
+validation) and `BudgetTemplateEditorSetterOracleTests` (the `setters` list).
+
+Setter cases (`setters.mjs`) replay editor gestures. The reducer and the
+`AutomationEditorPane` dispatch, `setPriority` and `setDescription` closures and
+`getDefaultWeeklyStart` run from the pinned source. The `updateTemplate` payload
+each control under `budget/goals/editor/` sends cannot run without React, so it
+is mirrored in `payloads`; the control sources are hashed in the manifest, so a
+changed control fails `--check` until the table is reviewed. Cases that need
+`weeklyAverage` are `oracle-only`, with a reason.
 
 Scope and conventions:
 

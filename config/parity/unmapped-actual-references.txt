@@ -16,7 +16,6 @@ Actualist/Features/Transactions/TransactionClearedSwipeCoordinator.swift  no ora
 Actualist/Features/Settings/RuleEditorDraftState.swift  no oracle yet: desktop-client RuleEditor and shared/rules.ts getValidOps, parse, unparse
 Actualist/Features/Settings/RuleValueEditor.swift  no oracle yet: desktop-client RuleEditor AmountInput text state
 Actualist/Features/Templates/BudgetTemplateCategoryLock.swift  no oracle yet: template_settings.source (ui or notes) lock in the goals editor
-Actualist/Features/Templates/BudgetTemplateEditorCalendar.swift  no oracle yet: desktop-client budget/goals reducer date handling
 Actualist/LocalFirst/ActualBudgetCrypto.swift  no oracle yet: loot-core encryption-internals (key derivation, AES-GCM envelope)
 Actualist/LocalFirst/ActualBudgetRegistrationKeys.swift  no oracle yet: loot-core encryption app keyMake, keyTest
 Actualist/LocalFirst/Sync/SyncTimestamp.swift  no oracle yet: crdt timestamp.ts parse and recv
