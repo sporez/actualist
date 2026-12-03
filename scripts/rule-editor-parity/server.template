@@ -1,0 +1,91 @@
+// @ts-strict-ignore
+// Written by scripts/rule-editor-parity/generate.mjs into a git-ignored scratch folder of the pinned
+// Actual checkout's loot-core package (scripts/parity/lib/oracle-scratch.mjs) and removed after the
+// run. It calls upstream's own rule code and decides no expected outcome.
+//
+// Mode `load`: each case's stored rule goes through ruleModel.toJS and the Rule constructor, which is
+// makeRule without its id migration (it needs the payee mappings table, which a synthetic budget has
+// no rows in), and Rule.serialize (what `rules-get` hands the editor). makeRule drops a rule whose
+// constructor throws a RuleError, so that rule is not loaded at all.
+// Mode `finish`: each rule the editor saved goes through the `rule-validate` handler (what `rule-add`
+// and `rule-update` run first), the message the editor shows for each error type, and the
+// serialization that is written to the budget file.
+import { readFileSync, writeFileSync } from 'node:fs';
+import { expect, test } from 'vitest';
+
+import { app } from '#server/rules/app';
+import { RuleError } from '#server/errors';
+import { Rule } from '#server/rules';
+import {
+  ruleModel,
+  serializeConditionsOrActions,
+} from '#server/transactions/transaction-rules';
+import { getFieldError } from '#shared/rules';
+
+const plan = JSON.parse(readFileSync(__PLAN_PATH__, 'utf8'));
+const outputPath = __OUTPUT_PATH__;
+const copy = value => JSON.parse(JSON.stringify(value));
+
+test('rule editor oracle', async () => {
+  const records = [];
+  if (plan.mode === 'load') {
+    for (const item of plan.cases) {
+      const row = {
+        id: 'rule-1',
+        stage: item.stage,
+        conditions_op: item.conditionsOp,
+        conditions: item.conditions,
+        actions: item.actions,
+      };
+      let rule = null;
+      let thrown = null;
+      try {
+        rule = new Rule(ruleModel.toJS(row));
+      } catch (error) {
+        thrown = error instanceof RuleError ? `${error.type}: ${error.message}` : String(error?.message ?? error);
+      }
+      records.push({
+        id: item.id,
+        loadable: rule !== null && thrown === null,
+        thrown,
+        rule: rule ? copy(rule.serialize()) : null,
+      });
+    }
+  } else {
+    for (const item of plan.cases) {
+      const saves = [];
+      for (const saved of item.saves) {
+        const { error } = await app.handlers['rule-validate'](copy(saved));
+        let rejected = null;
+        let stored = null;
+        if (!error) {
+          try {
+            ruleModel.validate(copy(saved), { update: true });
+            stored = {
+              stage: saved.stage,
+              conditionsOp: saved.conditionsOp,
+              conditions: JSON.parse(serializeConditionsOrActions(copy(saved.conditions))),
+              actions: JSON.parse(serializeConditionsOrActions(copy(saved.actions))),
+            };
+          } catch (thrown) {
+            rejected = String(thrown?.message ?? thrown);
+          }
+        }
+        saves.push({
+          error,
+          rejected,
+          messages: error
+            ? {
+                conditions: (error.conditionErrors ?? []).map(type => (type ? getFieldError(type) : null)),
+                actions: (error.actionErrors ?? []).map(type => (type ? getFieldError(type) : null)),
+              }
+            : null,
+          stored,
+        });
+      }
+      records.push({ id: item.id, saves });
+    }
+  }
+  writeFileSync(outputPath, JSON.stringify(records));
+  expect(records.length).toBe(plan.cases.length);
+});

@@ -597,6 +597,29 @@
       "notes": "RuleOracleReplayTests replays 247 of 271 cases through previewRules (America/New_York). 24 are oracle-only: Handlebars and non-split formula set actions, payee creation by name, reconciled and imported_payee writes, rule errors. Split actions are covered through the splits domain."
     },
     {
+      "id": "rule-editor",
+      "title": "Rule editor operators, field and action changes, stored shapes and save",
+      "status": "covered",
+      "harness": {
+        "dir": "scripts/rule-editor-parity",
+        "generate": "node scripts/rule-editor-parity/generate.mjs",
+        "verify": "node scripts/rule-editor-parity/verify.mjs",
+        "check": "node scripts/rule-editor-parity/generate.mjs --check"
+      },
+      "fixture": "RuleEditor",
+      "oracleSuites": [
+        "RuleEditorOracleReplayTests"
+      ],
+      "paths": [
+        "Actualist/Features/Settings/RuleEditorDraftState.swift",
+        "Actualist/Repositories/RuleRepository.swift",
+        "Actualist/Repositories/RulePresentation.swift",
+        "Actualist/LocalFirst/Database/RuleSQL.swift",
+        "Actualist/LocalFirst/Database/RuleStoredJSON.swift"
+      ],
+      "notes": "RuleEditorOracleReplayTests seeds each stored rule into a starter database, reads it through RuleSQL.fetchRules, takes the field, operator, action, stage and any/all steps the way the editor views do (RuleEditorDraftState) and saves through RuleSQL.updateRuleMessages, comparing the operators offered, the field and operator shown and the stored text with Actual's real RuleEditor. 10 cases are oracle-only (see the manifest). Not compared: the value inputs (the editor is driven through its selects and Save, not its value controls), the add-condition and add-action buttons, an action row's field and operator lists, value text on the rules page, and RuleValueEditor's amount text state."
+    },
+    {
       "id": "schedules",
       "title": "Schedule next date, occurrences, posting, advancement and conversion",
       "status": "covered",

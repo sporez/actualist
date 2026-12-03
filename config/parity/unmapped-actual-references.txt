@@ -13,7 +13,6 @@ Actualist/LocalFirst/Database/ImportedIDPreconditionSQL.swift  no oracle yet: im
 Actualist/Features/Transactions/TransactionClearedSwipeCoordinator.swift  no oracle yet: mobile onToggleTransactionCleared (cleared toggle write)
 
 # Ports with no oracle yet (Medium or lower)
-Actualist/Features/Settings/RuleEditorDraftState.swift  no oracle yet: desktop-client RuleEditor and shared/rules.ts getValidOps, parse, unparse
 Actualist/Features/Settings/RuleValueEditor.swift  no oracle yet: desktop-client RuleEditor AmountInput text state
 Actualist/Features/Templates/BudgetTemplateCategoryLock.swift  no oracle yet: template_settings.source (ui or notes) lock in the goals editor
 Actualist/LocalFirst/ActualBudgetCrypto.swift  no oracle yet: loot-core encryption-internals (key derivation, AES-GCM envelope)

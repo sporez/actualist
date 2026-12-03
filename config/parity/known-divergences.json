@@ -2686,6 +2686,369 @@
       "opened": "2026-12-03",
       "reviewBy": "2027-01-15",
       "status": "open"
+    },
+    {
+      "id": "OP-208",
+      "domain": "rule-editor",
+      "cases": [
+        "RuleEditorOracleReplayTests/replaysRuleEditorCase"
+      ],
+      "fixtureCases": [
+        "field-keep-op-string",
+        "op-imported-is-to-hastags",
+        "op-imported-is-to-oneof",
+        "op-imported-oneof-empty-to-is",
+        "op-imported-oneof-to-contains",
+        "ops-imported-payee",
+        "stored-string-notoneof-imported",
+        "stored-string-oneof-empty-item"
+      ],
+      "summary": "A rule with a condition on the imported payee opens view-only in Actualist and cannot be edited, where Actual edits it. Actual stores that condition's field as imported_description. Cause: RuleCondition.valueKind(for:) has no case for imported_description, so RuleCondition.operations(for:) is empty and RuleCondition.canRoundTripAndEvaluate is false.",
+      "opened": "2026-12-03",
+      "reviewBy": "2027-01-15",
+      "status": "open"
+    },
+    {
+      "id": "OP-209",
+      "domain": "rule-editor",
+      "cases": [
+        "RuleEditorOracleReplayTests/replaysRuleEditorCase"
+      ],
+      "fixtureCases": [
+        "action-link-schedule",
+        "action-link-schedule-typed",
+        "action-prepend-with-field",
+        "action-set-formula",
+        "action-set-payee-name",
+        "action-set-split-index-one",
+        "action-set-split-index-zero",
+        "action-set-template",
+        "action-set-transfer-field",
+        "action-split-fixed-amount",
+        "action-split-fixed-percent",
+        "action-split-fixed-percent-text",
+        "action-split-formula",
+        "action-split-no-method",
+        "action-split-remainder",
+        "action-split-unknown-method",
+        "action-split-with-fields"
+      ],
+      "summary": "A rule whose action Actualist's editor does not model opens view-only, where Actual edits it: a split allocation or split index, link-schedule, a formula or template, set payee_name or transfer, or a prepend or append notes action that names a field. Cause: RuleAction.canRoundTripAndEvaluate and RuleAction.targetsSplitTransaction.",
+      "opened": "2026-12-03",
+      "reviewBy": "2027-01-15",
+      "status": "open"
+    },
+    {
+      "id": "OP-210",
+      "domain": "rule-editor",
+      "cases": [
+        "RuleEditorOracleReplayTests/replaysRuleEditorCase"
+      ],
+      "fixtureCases": [
+        "action-append-number",
+        "action-set-amount-null",
+        "action-set-cleared-text",
+        "action-set-number-for-id",
+        "load-amount-between-inflow",
+        "rule-join-unknown",
+        "rule-stage-unknown",
+        "stored-empty-actions",
+        "stored-empty-both",
+        "stored-empty-conditions",
+        "stored-extra-key",
+        "stored-id-is-array",
+        "stored-id-number",
+        "stored-id-oneof-mixed",
+        "stored-id-oneof-null-item",
+        "stored-op-isbetween-inflow",
+        "stored-op-wrong-for-id",
+        "stored-options-both-directions",
+        "stored-options-non-boolean",
+        "stored-options-on-id",
+        "stored-options-unknown",
+        "stored-type-wrong",
+        "stored-type-wrong-amount"
+      ],
+      "summary": "A stored rule opens view-only in Actualist where Actual edits it when it has no conditions or no actions, a key, stage or match mode Actual does not define, a condition or action value that is not the field's type (a number or list for an id, a mixed list, a null amount or text flag, a number note), options Actualist does not model, or isbetween on an inflow or outflow amount. Cause: RuleDraft.canRoundTripAndEvaluate, RuleCondition.canRoundTripAndEvaluate, RuleAction.canRoundTripAndEvaluate and RuleSQL.fetchRules (known-key check).",
+      "opened": "2026-12-03",
+      "reviewBy": "2027-01-15",
+      "status": "open"
+    },
+    {
+      "id": "OP-211",
+      "domain": "rule-editor",
+      "cases": [
+        "RuleEditorOracleReplayTests/replaysRuleEditorCase"
+      ],
+      "fixtureCases": [
+        "action-set-amount-fraction",
+        "load-amount-between-fraction",
+        "load-amount-between-text",
+        "op-amount-text-to-between",
+        "stored-amount-fraction",
+        "stored-amount-large",
+        "stored-amount-text"
+      ],
+      "summary": "Actualist opens and can save a rule whose amount is numeric text, a fraction or an unsafe integer, or whose isbetween bounds are text or fractions. Actual's loader rejects numeric text (the rule is not loaded at all) and its editor throws while rendering a fractional or unsafe amount. Cause: RuleJSONValue.isNumberLike accepts numeric text and any Double in RuleCondition.canRoundTripAndEvaluate and RuleAction.canRoundTripAndEvaluate.",
+      "opened": "2026-12-03",
+      "reviewBy": "2027-01-15",
+      "status": "open"
+    },
+    {
+      "id": "OP-212",
+      "domain": "rule-editor",
+      "cases": [
+        "RuleEditorOracleReplayTests/replaysRuleEditorCase"
+      ],
+      "fixtureCases": [
+        "field-amount-between-to-date",
+        "field-amount-gt-to-date",
+        "field-cleared-is-to-date",
+        "field-date-is-to-date",
+        "field-notes-contains-to-date",
+        "field-payee-is-to-date"
+      ],
+      "summary": "Changing a condition to a date field, or choosing the date field again, gives Actualist's condition today's date with Save enabled; Actual clears the value and the server refuses the rule until a date is entered. Cause: RuleEditorDraftState.defaultValue(for:) returns the current day for a date, and RuleEditorDraftState.condition(afterFieldChange:from:) keeps the value when the field key is unchanged.",
+      "opened": "2026-12-03",
+      "reviewBy": "2027-01-15",
+      "status": "open"
+    },
+    {
+      "id": "OP-213",
+      "domain": "rule-editor",
+      "cases": [
+        "RuleEditorOracleReplayTests/replaysRuleEditorCase"
+      ],
+      "fixtureCases": [
+        "field-amount-between-to-date",
+        "field-amount-gt-to-date",
+        "field-cleared-is-to-date",
+        "field-date-is-to-account",
+        "field-date-is-to-amount",
+        "field-date-is-to-amount-inflow",
+        "field-date-is-to-amount-outflow",
+        "field-date-is-to-category",
+        "field-date-is-to-category-group",
+        "field-date-is-to-cleared",
+        "field-date-is-to-date",
+        "field-date-is-to-imported-payee",
+        "field-date-is-to-notes",
+        "field-date-is-to-payee",
+        "field-notes-contains-to-date",
+        "field-payee-is-to-date",
+        "load-date-between-reversed",
+        "op-date-between-to-is",
+        "op-date-gt-to-between",
+        "op-date-is-to-between",
+        "op-date-is-to-gt",
+        "op-date-is-to-isapprox",
+        "op-date-is-to-oneof",
+        "op-date-month-to-between",
+        "op-date-recurring-to-gt",
+        "op-date-recurring-to-isapprox",
+        "op-date-year-to-between",
+        "ops-date",
+        "ops-date-recurring",
+        "ops-date-recurring-approx",
+        "stored-date-day",
+        "stored-date-month",
+        "stored-date-recurring-weekly",
+        "stored-date-year"
+      ],
+      "summary": "Actualist's date condition offers is, is approximately, greater than, at least, less than and at most but not is between, and a date condition holding an isbetween range or a recurrence opens view-only; Actual offers isbetween (seeding both bounds from the date) and edits both. Cause: RuleCondition.operations(for:) for .date and RuleCondition.isSupportedDate.",
+      "opened": "2026-12-03",
+      "reviewBy": "2027-01-15",
+      "status": "open"
+    },
+    {
+      "id": "OP-214",
+      "domain": "rule-editor",
+      "cases": [
+        "RuleEditorOracleReplayTests/replaysRuleEditorCase"
+      ],
+      "fixtureCases": [
+        "field-choices",
+        "field-choices-legacy",
+        "field-choices-payee-name",
+        "op-payee-name-is-to-oneof",
+        "op-reconciled-is-to-isnot",
+        "ops-parent",
+        "ops-payee-name",
+        "ops-reconciled",
+        "ops-transfer",
+        "stored-parent-false",
+        "stored-reconciled-true",
+        "stored-transfer-true"
+      ],
+      "summary": "Actualist's field list offers Payee Name and Reconciled, and shows a stored payee_name, reconciled, transfer or parent condition by name; Actual's field select offers neither (imported payee, account, category, category group, date, payee, notes, amount, amount inflow, amount outflow, cleared) and shows a blank field for those conditions. Cause: RuleCondition.editableFields and RuleCondition.legacyFields.",
+      "opened": "2026-12-03",
+      "reviewBy": "2027-01-15",
+      "status": "open"
+    },
+    {
+      "id": "OP-215",
+      "domain": "rule-editor",
+      "cases": [
+        "RuleEditorOracleReplayTests/replaysRuleEditorCase"
+      ],
+      "fixtureCases": [
+        "field-amount-between-to-imported-payee",
+        "field-amount-gt-to-imported-payee",
+        "field-cleared-is-to-imported-payee",
+        "field-date-is-to-imported-payee",
+        "field-notes-contains-to-imported-payee",
+        "field-payee-is-to-imported-payee",
+        "field-same-field",
+        "stored-field-imported-payee-alias"
+      ],
+      "summary": "A condition on the imported payee chosen or kept in Actualist's editor is saved with the field name imported_payee; Actual saves imported_description. Cause: RuleCondition.serializedField(_:) has no mapping for imported_payee.",
+      "opened": "2026-12-03",
+      "reviewBy": "2027-01-15",
+      "status": "open"
+    },
+    {
+      "id": "OP-216",
+      "domain": "rule-editor",
+      "cases": [
+        "RuleEditorOracleReplayTests/replaysRuleEditorCase"
+      ],
+      "fixtureCases": [
+        "field-amount-between-to-amount",
+        "field-amount-gt-to-amount-inflow",
+        "field-amount-gt-to-amount-outflow",
+        "field-cleared-is-to-cleared",
+        "field-inflow-to-amount",
+        "field-inflow-to-outflow",
+        "field-keep-op-number-inflow",
+        "field-notes-contains-to-imported-payee",
+        "field-payee-is-to-payee"
+      ],
+      "summary": "When a condition's field changes, Actual keeps the operator and value if both fields are strings or both numbers and the operator is not isbetween, and otherwise clears them even when the same field is chosen again; Actualist keeps them only when the field key is unchanged. So amount to amount inflow or outflow, and notes to imported payee, reset in Actualist, while a payee, cleared or isbetween amount chosen again keeps its value. Cause: RuleEditorDraftState.condition(afterFieldChange:from:).",
+      "opened": "2026-12-03",
+      "reviewBy": "2027-01-15",
+      "status": "open"
+    },
+    {
+      "id": "OP-217",
+      "domain": "rule-editor",
+      "cases": [
+        "RuleEditorOracleReplayTests/replaysRuleEditorCase"
+      ],
+      "fixtureCases": [
+        "op-account-is-to-offbudget",
+        "op-account-is-to-onbudget",
+        "op-account-oneof-to-onbudget"
+      ],
+      "summary": "Changing an account condition to is on budget or is off budget makes Actualist store null as its value; Actual keeps the previous account id in the saved value. Cause: RuleEditorDraftState.valueForChangedOperation(currentValue:operation:field:) collapses onBudget and offBudget to null.",
+      "opened": "2026-12-03",
+      "reviewBy": "2027-01-15",
+      "status": "open"
+    },
+    {
+      "id": "OP-218",
+      "domain": "rule-editor",
+      "cases": [
+        "RuleEditorOracleReplayTests/replaysRuleEditorCase"
+      ],
+      "fixtureCases": [
+        "action-op-append-to-delete-transaction",
+        "action-op-append-to-prepend-notes",
+        "action-op-append-to-set",
+        "action-op-delete-to-append-notes",
+        "action-op-delete-to-prepend-notes",
+        "action-op-delete-to-set",
+        "action-op-prepend-to-append-notes",
+        "action-op-prepend-to-delete-transaction",
+        "action-op-prepend-to-set",
+        "action-op-set-amount-to-append-notes",
+        "action-op-set-amount-to-delete-transaction",
+        "action-op-set-amount-to-prepend-notes",
+        "action-op-set-category-to-append-notes",
+        "action-op-set-category-to-delete-transaction",
+        "action-op-set-category-to-prepend-notes",
+        "action-op-set-notes-to-append-notes",
+        "action-op-set-notes-to-delete-transaction",
+        "action-op-set-notes-to-prepend-notes",
+        "action-op-then-back",
+        "session-two-actions"
+      ],
+      "summary": "When an action's operation changes, Actual keeps its field and type, clears its value and saves an empty options object, so a prepend or append notes action keeps the old field, and a set action coming back from delete has no field and cannot be saved; Actualist clears the field, types the value as text, keeps or seeds a text value and starts a set action on category. Cause: RuleEditorDraftState.action(afterOperationChange:from:).",
+      "opened": "2026-12-03",
+      "reviewBy": "2027-01-15",
+      "status": "open"
+    },
+    {
+      "id": "OP-219",
+      "domain": "rule-editor",
+      "cases": [
+        "RuleEditorOracleReplayTests/replaysRuleEditorCase"
+      ],
+      "fixtureCases": [
+        "action-field-category-to-account",
+        "action-field-category-to-amount",
+        "action-field-category-to-cleared",
+        "action-field-category-to-date",
+        "action-field-category-to-notes",
+        "action-field-category-to-payee",
+        "action-field-internal-payee",
+        "action-field-notes-to-account",
+        "action-field-notes-to-amount",
+        "action-field-notes-to-category",
+        "action-field-notes-to-cleared",
+        "action-field-notes-to-date",
+        "action-field-notes-to-payee",
+        "action-field-same"
+      ],
+      "summary": "When a set action's field changes, Actual saves an empty options object and an empty value (null, or empty text for a date), clears the value when the same field is chosen again, and refuses a set account with no account; Actualist saves no options, starts an amount at 0 and a date at the current day, keeps the value for the same field and saves a set account with no account. Cause: RuleEditorDraftState.action(afterFieldChange:from:) and RuleEditorDraftState.defaultValue(for:).",
+      "opened": "2026-12-03",
+      "reviewBy": "2027-01-15",
+      "status": "open"
+    },
+    {
+      "id": "OP-220",
+      "domain": "rule-editor",
+      "cases": [
+        "RuleEditorOracleReplayTests/replaysRuleEditorCase"
+      ],
+      "fixtureCases": [
+        "action-append",
+        "action-append-null",
+        "action-delete",
+        "action-delete-typed",
+        "action-prepend",
+        "action-prepend-empty",
+        "action-set-account",
+        "action-set-no-type",
+        "action-set-notes-null",
+        "action-set-payee",
+        "action-set-wrong-type",
+        "action-two",
+        "stored-field-account-alias",
+        "stored-field-payee-alias",
+        "stored-type-missing",
+        "stored-type-missing-amount",
+        "stored-type-missing-id"
+      ],
+      "summary": "Saving a rule without editing it, Actual rewrites it to its normal form: a missing or wrong type becomes the field's type, a prepend or append notes action gains field notes and type id, a delete-transaction action loses its value and type, a null note becomes empty text, and the names payee and account become description and acct. Actualist saves exactly what was stored. Cause: RuleStoredJSON.text encodes the decoded RuleCondition and RuleAction values unchanged.",
+      "opened": "2026-12-03",
+      "reviewBy": "2027-01-15",
+      "status": "open"
+    },
+    {
+      "id": "OP-221",
+      "domain": "rule-editor",
+      "cases": [
+        "RuleEditorOracleReplayTests/replaysRuleEditorCase"
+      ],
+      "fixtureCases": [
+        "labels-actions",
+        "labels-fields",
+        "labels-ops"
+      ],
+      "summary": "Actualist's names for operators, fields and actions differ in wording from Actual's rule editor: is approximately for is approx, is at least and is at most for is greater or less than or equals, is one of and is not one of for one of and not one of, payee name for payee (name), prepend notes with and append notes with for prepend to notes and append to notes, link to schedule, set split amount for allocate; Actualist has no date wording (is after, is before). Cause: RulePresentation.operationName, fieldName and actionName.",
+      "opened": "2026-12-03",
+      "reviewBy": "2027-01-15",
+      "status": "open"
     }
   ]
 }

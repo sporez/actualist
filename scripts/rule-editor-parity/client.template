@@ -1,0 +1,299 @@
+// @ts-strict-ignore
+// Written by scripts/rule-editor-parity/generate.mjs into a git-ignored folder of the pinned Actual
+// checkout's desktop-client package (scripts/parity/lib/oracle-scratch.mjs) and removed after the run.
+// It drives Actual's own code and decides no expected outcome:
+//
+// - Each case renders the real `RuleEditor` (components/rules/RuleEditor.tsx, the component the desktop
+//   rule modal and the mobile rule page both use) with the rule `rules-get` hands it, and takes the
+//   steps through the editor's own controls: the field, operator, stage and any/all selects and the
+//   Save button. What the editor shows is read from its DOM, including each operator select's options.
+// - Only the connection is mocked, as upstream's own tests mock it; `rule-add` and `rule-update` record
+//   the rule the editor sends.
+// - Direct calls to the shared functions the editor imports (getValidOps, isValidOp, parse, unparse,
+//   makeValue, getFieldError, ...) and to its label tables are recorded once.
+import React from 'react';
+
+import { clearServer, initServer } from '@actual-app/core/platform/client/connection';
+import {
+  FIELD_TYPES,
+  deserializeField,
+  getFieldError,
+  getValidOps,
+  isValidOp,
+  makeValue,
+  parse,
+  sortNumbers,
+  unparse,
+} from '@actual-app/core/shared/rules';
+import { cleanup, render, screen, waitFor, within, act } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { readFileSync, writeFileSync } from 'node:fs';
+import { expect, test } from 'vitest';
+
+import { accountQueries } from '#accounts/queries';
+import { categoryQueries } from '#budget/queries';
+import { RuleEditor } from '#components/rules/RuleEditor';
+import { normalizeConditionRange, rangeForCondition } from '#components/util/betweenRange';
+import { configureTestAppStore, createTestQueryClient, TestProviders } from '#mocks';
+import { payeeQueries } from '#payees/queries';
+import { friendlyOp, getAllocationMethods, mapField } from '#util/rule';
+
+globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+Element.prototype.scrollIntoView = () => {};
+// jsdom has no matchMedia; the formula editor and the responsive hooks read it.
+window.matchMedia = query => ({
+  matches: false,
+  media: query,
+  onchange: null,
+  addEventListener: () => {},
+  removeEventListener: () => {},
+  addListener: () => {},
+  removeListener: () => {},
+  dispatchEvent: () => false,
+});
+
+// The one schedule a link-schedule action may point at.
+const SCHEDULE = {
+  id: 'schedule-1',
+  name: 'Rent',
+  rule: 'rule-schedule',
+  next_date: '2026-10-20',
+  completed: false,
+  posts_transaction: false,
+  tombstone: 0,
+  _payee: 'payee-1',
+  _account: 'account-1',
+  _amount: -1000,
+  _amountOp: 'is',
+  _date: { start: '2026-10-20', frequency: 'monthly', patterns: [], skipWeekend: false, weekendSolveMode: 'after', endMode: 'never', endOccurrences: 1, endDate: '2026-12-31', interval: 1 },
+  _conditions: [],
+  _actions: [],
+};
+
+const plan = JSON.parse(readFileSync(__PLAN_PATH__, 'utf8'));
+const outputPath = __OUTPUT_PATH__;
+const copy = value => JSON.parse(JSON.stringify(value));
+const text = element => element?.textContent?.trim() ?? null;
+
+const pause = (milliseconds = 20) =>
+  act(async () => {
+    await new Promise(done => setTimeout(done, milliseconds));
+  });
+
+// Label -> key tables built from the editor's own label functions.
+const ALL_FIELDS = [...plan.labelFields, 'saved', 'memo'];
+const fieldByLabel = new Map(ALL_FIELDS.map(field => [mapField(field), field]));
+const ALL_OPS = [...plan.labelOps, 'and', 'or', 'set', 'prepend-notes', 'append-notes', 'delete-transaction', 'link-schedule', 'set-split-amount', 'true', 'false'];
+const opLabels = op => [friendlyOp(op), friendlyOp(op, 'date')];
+const opByLabel = new Map(ALL_OPS.flatMap(op => opLabels(op).map(label => [label, op])));
+const methodLabels = getAllocationMethods(true);
+const methodByLabel = new Map(Object.entries(methodLabels).map(([key, label]) => [label, key]));
+// A field the select does not offer shows a blank label; that is recorded as no field.
+const fieldKey = label => (label === '' ? null : (fieldByLabel.get(label) ?? `?${label}`));
+const opKey = label => opByLabel.get(label) ?? `?${label}`;
+
+const unknownCalls = new Set();
+function mockServer(sends) {
+  const handlers = {
+    'make-filters-from-conditions': () => ({ filters: [] }),
+    query: query => ({ data: query?.table === 'schedules' ? [copy(SCHEDULE)] : [] }),
+    'rule-add': rule => {
+      sends.push(copy(rule));
+      return { id: 'rule-new' };
+    },
+    'rule-update': rule => {
+      sends.push(copy(rule));
+      return {};
+    },
+  };
+  initServer(
+    new Proxy(handlers, {
+      get(target, name) {
+        if (name in target) return target[name];
+        return () => {
+          unknownCalls.add(String(name));
+          return null;
+        };
+      },
+      has() {
+        return true;
+      },
+    }),
+  );
+}
+
+async function menuLabels(user, wrapper) {
+  await user.click(within(wrapper).getByRole('button'));
+  const menu = await screen.findByRole('menu');
+  return { menu, labels: Array.from(menu.querySelectorAll('button'), button => text(button)) };
+}
+
+async function closeMenu(user) {
+  if (!screen.queryByRole('menu')) return;
+  await user.keyboard('{Escape}');
+  await waitFor(() => expect(screen.queryByRole('menu')).toBeNull());
+}
+
+async function readMenu(user, wrapper) {
+  const { labels } = await menuLabels(user, wrapper);
+  await closeMenu(user);
+  return labels;
+}
+
+// Opens the select and presses the entry with one of the labels; false when it is not offered.
+async function pick(user, wrapper, candidates) {
+  const { menu, labels } = await menuLabels(user, wrapper);
+  const index = labels.findIndex(label => candidates.includes(label));
+  if (index === -1) {
+    await closeMenu(user);
+    return false;
+  }
+  await user.click(Array.from(menu.querySelectorAll('button'))[index]);
+  await waitFor(() => expect(screen.queryByRole('menu')).toBeNull());
+  await pause();
+  return true;
+}
+
+const conditionRows = () => {
+  const list = screen.queryByTestId('condition-list');
+  return list ? Array.from(list.querySelectorAll('[data-testid="editor-row"]')) : [];
+};
+const actionRows = () => {
+  const list = screen.queryByTestId('action-split-list');
+  return list ? Array.from(list.querySelectorAll('[data-testid="editor-row"]')) : [];
+};
+
+async function readState(user, item) {
+  const conditions = [];
+  for (const [index, row] of conditionRows().entries()) {
+    const fieldWrap = within(row).getByTestId('field-select');
+    const opWrap = within(row).getByTestId('op-select');
+    const entry = { field: fieldKey(text(fieldWrap)), op: opKey(text(opWrap)), ops: (await readMenu(user, opWrap)).map(opKey) };
+    if (item.choices === 'condition' && index === 0) entry.fieldChoices = (await readMenu(user, fieldWrap)).map(fieldKey);
+    conditions.push(entry);
+  }
+  const actions = [];
+  for (const row of actionRows()) {
+    const opWrap = within(row).queryByTestId('op-select');
+    const fieldWrap = within(row).queryByTestId('field-select');
+    const entry = {};
+    if (opWrap) {
+      entry.op = opKey(text(opWrap));
+      entry.field = fieldWrap ? fieldKey(text(fieldWrap)) : null;
+      if (item.choices === 'action') {
+        entry.opChoices = (await readMenu(user, opWrap)).map(opKey);
+        if (fieldWrap) entry.fieldChoices = (await readMenu(user, fieldWrap)).map(fieldKey);
+      }
+    } else if (text(row).includes(friendlyOp('set-split-amount'))) {
+      entry.op = 'set-split-amount';
+      entry.method = fieldWrap ? (methodByLabel.get(text(fieldWrap)) ?? `?${text(fieldWrap)}`) : null;
+    } else if (text(row).includes(friendlyOp('link-schedule'))) {
+      entry.op = 'link-schedule';
+    } else {
+      entry.op = `?${text(row)}`;
+    }
+    actions.push(entry);
+  }
+  return { conditions, actions };
+}
+
+// A rule the editor cannot render (it throws) is recorded as a crash, as the person using it would see
+// a broken page; the rest of the run goes on.
+async function runCase(item) {
+  try {
+    return await runCaseUnguarded(item);
+  } catch (error) {
+    cleanup();
+    await clearServer();
+    return { id: item.id, crashed: String(error?.message ?? error), states: [], saves: [], unavailable: [] };
+  }
+}
+
+async function runCaseUnguarded(item) {
+  const sends = [];
+  mockServer(sends);
+  const queryClient = createTestQueryClient();
+  // The pickers read these lists; the rule editor is not driven through them, so they are empty.
+  queryClient.setQueryData(accountQueries.list().queryKey, []);
+  queryClient.setQueryData(payeeQueries.list().queryKey, []);
+  queryClient.setQueryData(categoryQueries.list().queryKey, { grouped: [], list: [] });
+  const store = configureTestAppStore({ queryClient });
+  const user = userEvent.setup();
+  const states = [];
+  const saves = [];
+  const unavailable = [];
+  render(
+    <TestProviders queryClient={queryClient} store={store}>
+      <RuleEditor rule={copy(item.rule)} onSave={() => {}} onCancel={() => {}} />
+    </TestProviders>,
+  );
+  await pause();
+  states.push({ step: 'open', ...(await readState(user, item)) });
+  for (const [position, step] of item.steps.entries()) {
+    let offered = true;
+    if (step.op === 'save') {
+      const before = sends.length;
+      await user.click(screen.getByText('Save'));
+      await pause(40);
+      if (sends.length !== before + 1) throw new Error(`${item.id}: save sent ${sends.length - before} rules`);
+      saves.push({ step: position, rule: sends.at(-1) });
+    } else if (step.op === 'stage') {
+      await user.click(screen.getByText({ pre: 'Pre', post: 'Post' }[step.value] ?? 'Default'));
+      await pause();
+    } else if (step.op === 'conditionsOp') {
+      const [wrap] = screen.getAllByTestId('field-select');
+      offered = await pick(user, wrap, [step.value === 'or' ? 'any' : 'all']);
+    } else if (step.op === 'conditionField') {
+      const wrap = within(conditionRows()[step.index]).getByTestId('field-select');
+      offered = await pick(user, wrap, [mapField(step.field)]);
+    } else if (step.op === 'conditionOp') {
+      const wrap = within(conditionRows()[step.index]).getByTestId('op-select');
+      offered = await pick(user, wrap, opLabels(step.value));
+    } else if (step.op === 'actionOp') {
+      const wrap = within(actionRows()[step.index]).getByTestId('op-select');
+      offered = await pick(user, wrap, opLabels(step.value));
+    } else if (step.op === 'actionField') {
+      const wrap = within(actionRows()[step.index]).getByTestId('field-select');
+      offered = await pick(user, wrap, [mapField(step.field)]);
+    } else {
+      throw new Error(`unknown step ${step.op}`);
+    }
+    if (!offered) unavailable.push(position);
+    if (step.op !== 'save') states.push({ step: position, ...(await readState(user, item)) });
+  }
+  cleanup();
+  await clearServer();
+  return { id: item.id, states, saves, unavailable };
+}
+
+test('rule editor oracle', async () => {
+  const records = [];
+  for (const item of plan.cases) records.push(await runCase(item));
+
+  const copyOf = copy;
+  const shared = {
+    typeTable: plan.sharedFields.map(field => ({
+      field,
+      type: FIELD_TYPES.get(field) ?? null,
+      validOps: getValidOps(field),
+      isValid: Object.fromEntries(plan.sharedOps.map(op => [op, Boolean(isValidOp(field, op))])),
+    })),
+    parse: plan.parseItems.map(entry => ({ item: entry, parsed: parse(copyOf(entry)), unparsed: unparse(copyOf(entry)) })),
+    makeValue: plan.makeValueItems.map(([value, condition]) => ({ value, condition, result: makeValue(copyOf(value), copyOf(condition)) })),
+    fieldErrors: plan.fieldErrorTypes.map(type => ({ type, message: getFieldError(type) })),
+    sortNumbers: plan.sortNumbers.map(([a, b]) => ({ a, b, result: sortNumbers(a, b) })),
+    deserializeField: plan.deserializeFields.map(field => ({ field, result: deserializeField(field) })),
+    ranges: plan.rangeVectors.map(vector => {
+      const condition = { op: 'isbetween', ...vector };
+      return { vector, range: rangeForCondition(condition), normalized: normalizeConditionRange(condition) };
+    }),
+    labels: {
+      fields: plan.labelFields.map(field => ({ field, label: mapField(field) })),
+      ops: plan.labelOps.map(op => ({ op, label: friendlyOp(op), dateLabel: friendlyOp(op, 'date') })),
+      actions: plan.labelActions.map(op => ({ op, label: friendlyOp(op) })),
+    },
+    unknownCalls: Array.from(unknownCalls).sort(),
+  };
+  writeFileSync(outputPath, JSON.stringify({ cases: records, shared }));
+  expect(records.length).toBe(plan.cases.length);
+}, 3_600_000);
