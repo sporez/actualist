@@ -206,7 +206,7 @@ struct AccountTransactionFeedProjection {
         guard scope.showsAccountNames else { return nil }
         let name = activePage?.accountNames[transaction.account]?
             .trimmingCharacters(in: .whitespacesAndNewlines)
-        return name?.isEmpty == false ? name : "Unknown Account"
+        return name?.isEmpty == false ? name : AccountNameFallback.unknown
     }
 
     private func scheduleConversionAccountName(for transaction: ActualTransaction) -> String? {

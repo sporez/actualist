@@ -222,7 +222,7 @@ enum ReportInputSQL {
                 let rawName = SQLiteValueCoercion.lenientString(row["name"])?.trimmingCharacters(in: .whitespacesAndNewlines)
                 return ReportExplorerAccountFilterOption(
                     id: id,
-                    name: rawName.flatMap { $0.isEmpty ? nil : $0 } ?? "Unknown Account",
+                    name: rawName.flatMap { $0.isEmpty ? nil : $0 } ?? AccountNameFallback.unknown,
                     isOffBudget: SQLiteValueCoercion.lenientBool(row["offbudget"]),
                     isClosed: SQLiteValueCoercion.lenientBool(row["closed"])
                 )

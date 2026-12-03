@@ -38,7 +38,7 @@ struct TransactionScheduleConversionEntryPoint: Hashable, Sendable {
             asOfDayID: asOfDayID,
             source: transaction,
             names: TransactionScheduleConversionResolvedNames(
-                account: accountName ?? "Unknown Account",
+                account: accountName ?? AccountNameFallback.unknown,
                 payee: semantics.payeeText,
                 category: semantics.categoryText
             )

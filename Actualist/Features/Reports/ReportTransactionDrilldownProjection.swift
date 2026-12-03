@@ -109,6 +109,6 @@ struct ReportTransactionDrilldownProjection {
         }
         let name = snapshot.loaded.accountNames[transaction.account]?
             .trimmingCharacters(in: .whitespacesAndNewlines)
-        return name.flatMap { $0.isEmpty ? nil : $0 } ?? "Unknown Account"
+        return name.flatMap { $0.isEmpty ? nil : $0 } ?? AccountNameFallback.unknown
     }
 }
