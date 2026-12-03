@@ -50,37 +50,23 @@ struct SavedTransactionFiltersView: View {
             .toolbar(.hidden, for: .navigationBar)
             .reviewSheetBottomBar {
                 if coordinator.unavailableMessage == nil {
-                    Button(role: .cancel) {
+                    ReviewSheetSecondaryButton(title: "Done") {
                         dismiss()
-                    } label: {
-                        Text("Done")
-                            .font(.subheadline.weight(.semibold))
-                            .frame(minHeight: 32)
-                            .padding(.horizontal, 12)
                     }
-                    .buttonStyle(.glass)
 
-                    Button {
+                    ReviewSheetPrimaryButton {
                         Task { await coordinator.saveCurrentConditions() }
                     } label: {
                         Text(coordinator.isSaving ? "Saving…" : "Save Filter")
-                            .font(.subheadline.weight(.semibold))
-                            .frame(maxWidth: .infinity, minHeight: 32)
                     }
-                    .buttonStyle(.glassProminent)
-                    .tint(ActualistTheme.accent)
                     .disabled(!coordinator.canSaveCurrentConditions)
                     .accessibilityIdentifier("saved-transaction-filter-save")
                 } else {
-                    Button {
+                    ReviewSheetPrimaryButton {
                         dismiss()
                     } label: {
                         Text("Done")
-                            .font(.subheadline.weight(.semibold))
-                            .frame(maxWidth: .infinity, minHeight: 32)
                     }
-                    .buttonStyle(.glassProminent)
-                    .tint(ActualistTheme.accent)
                 }
             }
         }

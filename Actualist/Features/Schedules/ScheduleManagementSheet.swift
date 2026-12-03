@@ -91,16 +91,11 @@ struct ScheduleManagementSheet: View {
                 .fixedSize(horizontal: false, vertical: true)
         }
         .reviewSheetBottomBar {
-            Button {
+            ReviewSheetPrimaryButton {
                 close()
             } label: {
                 Text("Close")
-                    .font(.subheadline.weight(.semibold))
-                    .multilineTextAlignment(.center)
-                    .frame(maxWidth: .infinity, minHeight: 32)
             }
-            .buttonStyle(.glassProminent)
-            .tint(ActualistTheme.accent)
         }
     }
 

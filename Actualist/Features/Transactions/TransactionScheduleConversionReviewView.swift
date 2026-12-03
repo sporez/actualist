@@ -60,17 +60,11 @@ struct TransactionScheduleConversionReviewView: View {
         .reviewSheetBottomBar {
             ReviewSheetSecondaryButton { close() }
             .accessibilityIdentifier("transaction-schedule-conversion-cancel")
-            Button {
+            ReviewSheetPrimaryButton {
                 coordinator.confirm(repository: repository, onCommitted: onCommitted)
             } label: {
                 Label("Convert Transaction", systemImage: "calendar.badge.plus")
-                    .font(.subheadline.weight(.semibold))
-                    .multilineTextAlignment(.center)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .frame(maxWidth: .infinity, minHeight: 32)
             }
-            .buttonStyle(.glassProminent)
-            .tint(ActualistTheme.accent)
             .disabled(coordinator.state.isBusy)
             .accessibilityIdentifier("transaction-schedule-conversion-confirm")
         }
@@ -105,16 +99,11 @@ struct TransactionScheduleConversionReviewView: View {
                 .fixedSize(horizontal: false, vertical: true)
         }
         .reviewSheetBottomBar {
-            Button {
+            ReviewSheetPrimaryButton {
                 close()
             } label: {
                 Text("Close")
-                    .font(.subheadline.weight(.semibold))
-                    .multilineTextAlignment(.center)
-                    .frame(maxWidth: .infinity, minHeight: 32)
             }
-            .buttonStyle(.glassProminent)
-            .tint(ActualistTheme.accent)
         }
     }
 

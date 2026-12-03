@@ -157,13 +157,9 @@ struct TransactionCSVImportReviewView: View {
             .accessibilityIdentifier("transaction-csv-import-failed")
         }
         .reviewSheetBottomBar {
-            Button(action: onCancel) {
+            ReviewSheetPrimaryButton(action: onCancel) {
                 Text("Close")
-                    .font(.subheadline.weight(.semibold))
-                    .frame(maxWidth: .infinity, minHeight: 32)
             }
-            .buttonStyle(.glassProminent)
-            .tint(ActualistTheme.accent)
         }
         .background(ActualistTheme.background)
         .toolbarlessSheetDetents([.medium])

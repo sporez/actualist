@@ -125,18 +125,14 @@ struct SchedulePostingReviewView: View {
                 .padding(.top, 8)
         }
         .reviewSheetBottomBar {
-            Button(role: .cancel) {
+            ReviewSheetSecondaryButton(
+                title: coordinator.state.isSubmitting ? "Saving…" : "Cancel Sync",
+                fillsWidth: true
+            ) {
                 if coordinator.state.isSubmitting { return }
                 _ = coordinator.cancel()
                 dismiss()
-            } label: {
-                Text(coordinator.state.isSubmitting ? "Saving…" : "Cancel Sync")
-                    .font(.subheadline.weight(.semibold))
-                    .multilineTextAlignment(.center)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .frame(maxWidth: .infinity, minHeight: 32)
             }
-            .buttonStyle(.glass)
             .disabled(coordinator.state.isSubmitting)
         }
     }
@@ -155,16 +151,11 @@ struct SchedulePostingReviewView: View {
                 .fixedSize(horizontal: false, vertical: true)
         }
         .reviewSheetBottomBar {
-            Button {
+            ReviewSheetPrimaryButton {
                 close()
             } label: {
                 Text("Close")
-                    .font(.subheadline.weight(.semibold))
-                    .multilineTextAlignment(.center)
-                    .frame(maxWidth: .infinity, minHeight: 32)
             }
-            .buttonStyle(.glassProminent)
-            .tint(ActualistTheme.accent)
         }
     }
 

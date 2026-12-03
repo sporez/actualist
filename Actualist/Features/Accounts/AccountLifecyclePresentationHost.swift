@@ -162,24 +162,12 @@ struct AccountLifecyclePresentationHost: ViewModifier {
                         .actualistReviewCard()
                 }
                 .reviewSheetBottomBar {
-                    Button(role: .cancel) { coordinator.cancel() } label: {
-                        Text("Cancel")
-                            .font(.subheadline.weight(.semibold))
-                            .frame(minHeight: 32)
-                            .padding(.horizontal, 12)
-                    }
-                    .buttonStyle(.glass)
-                    Button {
+                    ReviewSheetSecondaryButton { coordinator.cancel() }
+                    ReviewSheetPrimaryButton {
                         coordinator.retry(repository: appState.localFirstStore.accountLifecycle)
                     } label: {
                         Text("Review Again")
-                            .font(.subheadline.weight(.semibold))
-                            .multilineTextAlignment(.center)
-                            .fixedSize(horizontal: false, vertical: true)
-                            .frame(maxWidth: .infinity, minHeight: 32)
                     }
-                    .buttonStyle(.glassProminent)
-                    .tint(ActualistTheme.accent)
                 }
                 .toolbar(.hidden, for: .navigationBar)
             }
@@ -196,13 +184,7 @@ struct AccountLifecyclePresentationHost: ViewModifier {
                         .actualistReviewCard(padding: 18)
                 }
                 .reviewSheetBottomBar {
-                    Button(role: .cancel) { coordinator.cancel() } label: {
-                        Text("Cancel")
-                            .font(.subheadline.weight(.semibold))
-                            .frame(minHeight: 32)
-                            .padding(.horizontal, 12)
-                    }
-                    .buttonStyle(.glass)
+                    ReviewSheetSecondaryButton { coordinator.cancel() }
                     Spacer(minLength: 0)
                 }
                 .toolbar(.hidden, for: .navigationBar)

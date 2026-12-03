@@ -87,10 +87,8 @@ struct TransactionCSVExportReviewView: View {
             preview: SharePreview(export.suggestedFilename, image: Image(systemName: "doc.text"))
         ) {
             Label("Share CSV…", systemImage: "square.and.arrow.up")
-                .font(.subheadline.weight(.semibold))
-                .frame(maxWidth: .infinity, minHeight: 32)
+                .reviewSheetActionLabel()
         }
-        .buttonStyle(.glassProminent)
-        .tint(ActualistTheme.accent)
+        .reviewSheetPrimaryStyle()
     }
 }

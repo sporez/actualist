@@ -113,16 +113,40 @@ struct ReviewSheetActions<Content: View>: View {
 struct ReviewSheetSecondaryButton: View {
     var title = "Cancel"
     var role: ButtonRole? = .cancel
+    /// A lone action that fills the bar, such as "Cancel Sync", wraps like the primary button.
+    var fillsWidth = false
     let action: () -> Void
 
     var body: some View {
         Button(role: role, action: action) {
-            Text(title)
-                .font(.subheadline.weight(.semibold))
-                .frame(minHeight: 32)
-                .padding(.horizontal, 12)
+            if fillsWidth {
+                Text(title)
+                    .reviewSheetActionLabel()
+            } else {
+                Text(title)
+                    .font(.subheadline.weight(.semibold))
+                    .frame(minHeight: 32)
+                    .padding(.horizontal, 12)
+            }
         }
         .buttonStyle(.glass)
+    }
+}
+
+extension View {
+    /// The label of a review sheet's full-width action: it wraps and centers
+    /// at accessibility text sizes instead of truncating.
+    func reviewSheetActionLabel() -> some View {
+        font(.subheadline.weight(.semibold))
+            .multilineTextAlignment(.center)
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, minHeight: 32)
+    }
+
+    /// The chrome of a review sheet's confirming action, for a control that is
+    /// not a `Button` (a `ShareLink`). A `Button` uses `ReviewSheetPrimaryButton`.
+    func reviewSheetPrimaryStyle(tint: Color = ActualistTheme.accent) -> some View {
+        buttonStyle(.glassProminent).tint(tint)
     }
 }
 
@@ -136,13 +160,9 @@ struct ReviewSheetPrimaryButton<Label: View>: View {
     var body: some View {
         Button(role: role, action: action) {
             label
-                .font(.subheadline.weight(.semibold))
-                .multilineTextAlignment(.center)
-                .fixedSize(horizontal: false, vertical: true)
-                .frame(maxWidth: .infinity, minHeight: 32)
+                .reviewSheetActionLabel()
         }
-        .buttonStyle(.glassProminent)
-        .tint(tint)
+        .reviewSheetPrimaryStyle(tint: tint)
     }
 }
 

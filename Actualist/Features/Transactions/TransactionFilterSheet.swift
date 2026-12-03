@@ -41,15 +41,11 @@ struct TransactionFilterSheet: View {
                 ReviewSheetSecondaryButton { dismiss() }
                 .accessibilityIdentifier("transaction-filter-cancel")
 
-                Button {
+                ReviewSheetPrimaryButton {
                     if workflow.apply() { dismiss() }
                 } label: {
                     Text("Apply")
-                        .font(.subheadline.weight(.semibold))
-                        .frame(maxWidth: .infinity, minHeight: 32)
                 }
-                .buttonStyle(.glassProminent)
-                .tint(ActualistTheme.accent)
                 .accessibilityIdentifier("transaction-filter-apply")
             }
         }

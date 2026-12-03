@@ -48,30 +48,17 @@ struct AccountRenameSheet: View {
                     .reviewSheetBottomBar {
                         ReviewSheetSecondaryButton(action: cancel)
                         if coordinator.errorMessage != nil {
-                            Button(action: onRetry) {
+                            ReviewSheetPrimaryButton(action: onRetry) {
                                 Text("Edit Again")
-                                    .font(.subheadline.weight(.semibold))
-                                    .multilineTextAlignment(.center)
-                                    .fixedSize(horizontal: false, vertical: true)
-                                    .frame(maxWidth: .infinity, minHeight: 32)
                             }
-                            .buttonStyle(.glassProminent)
-                            .tint(ActualistTheme.accent)
                         } else {
-                            Button(action: onSubmit) {
+                            ReviewSheetPrimaryButton(action: onSubmit) {
                                 if coordinator.isSubmitting {
                                     ProgressView()
-                                        .frame(maxWidth: .infinity, minHeight: 32)
                                 } else {
                                     Text("Rename Account")
-                                        .font(.subheadline.weight(.semibold))
-                                        .multilineTextAlignment(.center)
-                                        .fixedSize(horizontal: false, vertical: true)
-                                        .frame(maxWidth: .infinity, minHeight: 32)
                                 }
                             }
-                            .buttonStyle(.glassProminent)
-                            .tint(ActualistTheme.accent)
                             .disabled(!coordinator.canSubmitRename)
                             .accessibilityIdentifier("account-lifecycle-rename-button")
                         }
@@ -148,30 +135,17 @@ struct AccountReopenSheet: View {
                     .reviewSheetBottomBar {
                         ReviewSheetSecondaryButton(action: cancel)
                         if coordinator.errorMessage != nil {
-                            Button(action: onRetry) {
+                            ReviewSheetPrimaryButton(action: onRetry) {
                                 Text("Edit Again")
-                                    .font(.subheadline.weight(.semibold))
-                                    .multilineTextAlignment(.center)
-                                    .fixedSize(horizontal: false, vertical: true)
-                                    .frame(maxWidth: .infinity, minHeight: 32)
                             }
-                            .buttonStyle(.glassProminent)
-                            .tint(ActualistTheme.accent)
                         } else {
-                            Button(action: onConfirm) {
+                            ReviewSheetPrimaryButton(action: onConfirm) {
                                 if coordinator.isSubmitting {
                                     ProgressView()
-                                        .frame(maxWidth: .infinity, minHeight: 32)
                                 } else {
                                     Text("Reopen Account")
-                                        .font(.subheadline.weight(.semibold))
-                                        .multilineTextAlignment(.center)
-                                        .fixedSize(horizontal: false, vertical: true)
-                                        .frame(maxWidth: .infinity, minHeight: 32)
                                 }
                             }
-                            .buttonStyle(.glassProminent)
-                            .tint(ActualistTheme.accent)
                             .disabled(!coordinator.canConfirmReopen)
                             .accessibilityIdentifier("account-lifecycle-reopen-button")
                         }
@@ -276,20 +250,13 @@ struct AccountLifecycleReviewSheet: View {
                     .reviewSheetBottomBar {
                         ReviewSheetSecondaryButton(action: cancel)
                         if let actionTitle = presentation.actionTitle, let onConfirm {
-                            Button(role: .destructive, action: onConfirm) {
+                            ReviewSheetPrimaryButton(role: .destructive, tint: ActualistTheme.danger, action: onConfirm) {
                                 if isSubmitting {
                                     ProgressView()
-                                        .frame(maxWidth: .infinity, minHeight: 32)
                                 } else {
                                     Text(actionTitle)
-                                        .font(.subheadline.weight(.semibold))
-                                        .multilineTextAlignment(.center)
-                                        .fixedSize(horizontal: false, vertical: true)
-                                        .frame(maxWidth: .infinity, minHeight: 32)
                                 }
                             }
-                            .buttonStyle(.glassProminent)
-                            .tint(ActualistTheme.danger)
                             .disabled(!presentation.canConfirm || isSubmitting || isRefreshing)
                             .accessibilityIdentifier("account-lifecycle-close-button")
                         }

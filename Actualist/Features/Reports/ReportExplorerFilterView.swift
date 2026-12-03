@@ -59,22 +59,12 @@ struct ReportExplorerFilterView: View {
             }
             .toolbar(.hidden, for: .navigationBar)
             .reviewSheetBottomBar {
-                Button(role: .cancel) { dismiss() } label: {
-                    Text("Cancel")
-                        .font(.subheadline.weight(.semibold))
-                        .frame(minHeight: 32)
-                        .padding(.horizontal, 12)
-                }
-                .buttonStyle(.glass)
+                ReviewSheetSecondaryButton { dismiss() }
                 .accessibilityIdentifier("report-filter-cancel")
 
-                Button { applyDraft() } label: {
+                ReviewSheetPrimaryButton { applyDraft() } label: {
                     Text("Apply")
-                        .font(.subheadline.weight(.semibold))
-                        .frame(maxWidth: .infinity, minHeight: 32)
                 }
-                .buttonStyle(.glassProminent)
-                .tint(ActualistTheme.accent)
                 .accessibilityIdentifier("report-filter-apply")
             }
         }

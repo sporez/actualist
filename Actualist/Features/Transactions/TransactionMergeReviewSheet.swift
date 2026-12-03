@@ -107,15 +107,9 @@ struct TransactionMergeReviewSheet: View {
         .reviewSheetBottomBar {
             ReviewSheetSecondaryButton(action: onCancel)
 
-            Button(action: onConfirm) {
+            ReviewSheetPrimaryButton(action: onConfirm) {
                 Text(display.confirmationTitle)
-                    .font(.subheadline.weight(.semibold))
-                    .multilineTextAlignment(.center)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .frame(maxWidth: .infinity, minHeight: 32)
             }
-            .buttonStyle(.glassProminent)
-            .tint(ActualistTheme.accent)
             .disabled(!display.canSubmit)
             .accessibilityIdentifier("transaction-merge-confirm")
         }

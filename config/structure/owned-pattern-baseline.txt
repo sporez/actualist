@@ -19,8 +19,6 @@ column-alias-literal Actualist/LocalFirst/Database/RuleSplitActionExecutor.swift
 column-alias-literal Actualist/LocalFirst/Database/TemplateAuthoringSQL.swift 1
 column-alias-literal Actualist/LocalFirst/Database/TransactionCSVExportSQL.swift 1
 column-alias-literal Actualist/LocalFirst/Database/TransactionReadSQL.swift 3
-design-system-literal Actualist/Features/Accounts/AccountLifecyclePresentationHost.swift 3
-design-system-literal Actualist/Features/Accounts/AccountLifecycleViews.swift 8
 design-system-literal Actualist/Features/BankSync/BankSyncView.swift 1
 design-system-literal Actualist/Features/Budget/BudgetCategoryDeleteSheet.swift 1
 design-system-literal Actualist/Features/Budget/BudgetCategoryLifecycleSheet.swift 1
@@ -32,10 +30,6 @@ design-system-literal Actualist/Features/History/HistoryUndoReviewView.swift 1
 design-system-literal Actualist/Features/History/HistoryView.swift 1
 design-system-literal Actualist/Features/Notes/EntityNotesView.swift 1
 design-system-literal Actualist/Features/Onboarding/OnboardingView.swift 1
-design-system-literal Actualist/Features/Reports/ReportExplorerFilterView.swift 2
-design-system-literal Actualist/Features/Reports/ReportExplorerView.swift 2
-design-system-literal Actualist/Features/Schedules/ScheduleManagementSheet.swift 1
-design-system-literal Actualist/Features/Schedules/SchedulePostingReviewView.swift 2
 design-system-literal Actualist/Features/Settings/AppearanceSettingsView.swift 1
 design-system-literal Actualist/Features/Settings/BudgetDataSettingsView.swift 1
 design-system-literal Actualist/Features/Settings/BudgetRulesView.swift 1
@@ -51,12 +45,6 @@ design-system-literal Actualist/Features/Settings/SupportSettingsView.swift 1
 design-system-literal Actualist/Features/Templates/BudgetTemplateEditorInputViews.swift 1
 design-system-literal Actualist/Features/Templates/BudgetTemplatesBrowserView.swift 1
 design-system-literal Actualist/Features/Transactions/AccountTransactionsView.swift 1
-design-system-literal Actualist/Features/Transactions/SavedTransactionFiltersView.swift 3
-design-system-literal Actualist/Features/Transactions/TransactionCSVExportReviewView.swift 1
-design-system-literal Actualist/Features/Transactions/TransactionCSVImportReviewView.swift 1
-design-system-literal Actualist/Features/Transactions/TransactionFilterSheet.swift 1
-design-system-literal Actualist/Features/Transactions/TransactionMergeReviewSheet.swift 1
-design-system-literal Actualist/Features/Transactions/TransactionScheduleConversionReviewView.swift 2
 launch-arguments Actualist/App/ActualistApp.swift 3
 launch-arguments Actualist/Features/BankSync/BankSyncScreenPreview.swift 1
 launch-arguments Actualist/Features/Reports/ReportClock.swift 1
