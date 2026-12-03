@@ -36,12 +36,13 @@ struct AccountRenameSheet: View {
                         .actualistReviewCard(padding: 16)
 
                         if let message = validationMessage {
-                            Label(message, systemImage: "exclamationmark.triangle.fill")
-                                .font(ActualistTypography.rowTitle(for: density))
-                                .foregroundStyle(ActualistTheme.danger)
-                                .fixedSize(horizontal: false, vertical: true)
-                                .actualistReviewCard(padding: 14)
-                                .accessibilityIdentifier("account-lifecycle-rename-message")
+                            ReviewSheetNotice(
+                                message: message,
+                                symbol: "exclamationmark.triangle.fill",
+                                tone: .danger,
+                                font: ActualistTypography.rowTitle(for: density)
+                            )
+                            .accessibilityIdentifier("account-lifecycle-rename-message")
                         }
                     }
                     .scrollDismissesKeyboard(.interactively)
@@ -194,14 +195,12 @@ struct AccountLifecycleReviewSheet: View {
                         )
 
                         if didReplaceReview {
-                            Label(
-                                "This account changed while you were reviewing it. Check the updated details, then continue.",
-                                systemImage: "arrow.triangle.2.circlepath"
+                            ReviewSheetNotice(
+                                message: "This account changed while you were reviewing it. Check the updated details, then continue.",
+                                symbol: "arrow.triangle.2.circlepath",
+                                tone: .warning,
+                                font: ActualistTypography.rowTitle(for: density)
                             )
-                            .font(ActualistTypography.rowTitle(for: density))
-                            .foregroundStyle(ActualistTheme.warning)
-                            .fixedSize(horizontal: false, vertical: true)
-                            .actualistReviewCard()
                             .accessibilityIdentifier("account-lifecycle-review-changed")
                         }
 
@@ -240,11 +239,12 @@ struct AccountLifecycleReviewSheet: View {
                         }
 
                         ForEach(presentation.blockerMessages, id: \.self) { message in
-                            Label(message, systemImage: "exclamationmark.triangle.fill")
-                                .font(ActualistTypography.rowTitle(for: density))
-                                .foregroundStyle(ActualistTheme.danger)
-                                .fixedSize(horizontal: false, vertical: true)
-                                .actualistReviewCard(padding: 14)
+                            ReviewSheetNotice(
+                                message: message,
+                                symbol: "exclamationmark.triangle.fill",
+                                tone: .danger,
+                                font: ActualistTypography.rowTitle(for: density)
+                            )
                         }
                     }
                     .reviewSheetBottomBar {
@@ -328,10 +328,11 @@ private struct AccountLifecyclePrivacyUnavailableView: View {
     var body: some View {
         ReviewSheetContent {
             ReviewSheetHeader(title: "Sample Values")
-            Label("Turn off Sample Values to \(action).", systemImage: "eye.slash")
-                .foregroundStyle(ActualistTheme.secondaryText)
-                .fixedSize(horizontal: false, vertical: true)
-                .actualistReviewCard()
+            ReviewSheetNotice(
+                message: "Turn off Sample Values to \(action).",
+                symbol: "eye.slash",
+                font: .body
+            )
         }
         .reviewSheetBottomBar {
             ReviewSheetSecondaryButton(action: onCancel)

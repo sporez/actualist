@@ -30,10 +30,7 @@ struct AddAccountSheet: View {
                     }
                     .pickerStyle(.segmented)
                 }
-                Text(viewModel.kind.detail)
-                    .font(.footnote)
-                    .foregroundStyle(ActualistTheme.secondaryText)
-                    .fixedSize(horizontal: false, vertical: true)
+                ReviewSheetFootnote(viewModel.kind.detail)
             }
             if let errorMessage = viewModel.errorMessage {
                 Text(errorMessage)

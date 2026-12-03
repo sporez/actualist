@@ -146,10 +146,7 @@ struct TransactionFilterSheet: View {
             VStack(alignment: .leading, spacing: 8) {
                 compactHeading("Other conditions on this filter", symbol: "info.circle")
                 ForEach(Array(workflow.preservedConditionSummaries.enumerated()), id: \.offset) { _, summary in
-                    Text(summary)
-                        .font(.footnote)
-                        .foregroundStyle(ActualistTheme.secondaryText)
-                        .fixedSize(horizontal: false, vertical: true)
+                    ReviewSheetFootnote(summary)
                 }
             }
             .actualistReviewCard(padding: 12)

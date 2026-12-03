@@ -69,24 +69,14 @@ struct SchedulePostingReviewView: View {
             .actualistReviewCard(padding: 12)
 
             if let notice = review.earlyPostNotice {
-                Label(notice, systemImage: "info.circle")
-                    .font(.footnote)
-                    .foregroundStyle(ActualistTheme.secondaryText)
-                    .fixedSize(horizontal: false, vertical: true)
+                ReviewSheetFootnote(notice, symbol: "info.circle")
                     .accessibilityIdentifier("schedule-post-early-notice")
             }
             if let reason = review.unavailableReason {
-                Label(reason, systemImage: "exclamationmark.triangle.fill")
-                    .font(.subheadline)
-                    .foregroundStyle(ActualistTheme.warning)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .actualistReviewCard(padding: 12)
+                ReviewSheetNotice(message: reason, symbol: "exclamationmark.triangle.fill", tone: .warning, padding: 12)
                     .accessibilityIdentifier("schedule-post-unavailable-reason")
             }
-            Text("Your budget syncs first so the payment is not added twice.")
-                .font(.footnote)
-                .foregroundStyle(ActualistTheme.secondaryText)
-                .fixedSize(horizontal: false, vertical: true)
+            ReviewSheetFootnote("Your budget syncs first so the payment is not added twice.")
         }
         .accessibilityIdentifier("schedule-post-review")
         .reviewSheetBottomBar {
@@ -115,11 +105,7 @@ struct SchedulePostingReviewView: View {
     private func progressContent(title: String, message: String, symbol: String) -> some View {
         ReviewSheetContent {
             ReviewSheetHeader(title: title)
-            Label(message, systemImage: symbol)
-                .font(.subheadline)
-                .foregroundStyle(ActualistTheme.secondaryText)
-                .fixedSize(horizontal: false, vertical: true)
-                .actualistReviewCard()
+            ReviewSheetNotice(message: message, symbol: symbol)
             ProgressView()
                 .frame(maxWidth: .infinity)
                 .padding(.top, 8)
@@ -138,25 +124,12 @@ struct SchedulePostingReviewView: View {
     }
 
     private func failure(_ message: String) -> some View {
-        ReviewSheetContent {
-            ReviewSheetHeader(title: "Transaction Not Posted")
-            Label(message, systemImage: "xmark.circle.fill")
-                .font(.subheadline)
-                .foregroundStyle(ActualistTheme.danger)
-                .fixedSize(horizontal: false, vertical: true)
-                .actualistReviewCard()
-            Text("No transaction was posted. Review the latest schedule before trying again.")
-                .font(.footnote)
-                .foregroundStyle(ActualistTheme.secondaryText)
-                .fixedSize(horizontal: false, vertical: true)
-        }
-        .reviewSheetBottomBar {
-            ReviewSheetPrimaryButton {
-                close()
-            } label: {
-                Text("Close")
-            }
-        }
+        ReviewSheetFailure(
+            title: "Transaction Not Posted",
+            message: message,
+            footnote: "No transaction was posted. Review the latest schedule before trying again.",
+            onClose: close
+        )
     }
 
     private func close() {

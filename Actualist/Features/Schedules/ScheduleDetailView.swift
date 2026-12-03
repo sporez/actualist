@@ -164,10 +164,7 @@ struct ScheduleDetailView: View {
                 .font(.subheadline)
                 .fixedSize(horizontal: false, vertical: true)
                 .actualistReviewCard()
-                Text("Actualist cannot edit some of this schedule’s options, so they stay as they are.")
-                    .font(.footnote)
-                    .foregroundStyle(ActualistTheme.secondaryText)
-                    .fixedSize(horizontal: false, vertical: true)
+                ReviewSheetFootnote("Actualist cannot edit some of this schedule’s options, so they stay as they are.")
             }
         }
         .accessibilityIdentifier("schedule-detail-content")

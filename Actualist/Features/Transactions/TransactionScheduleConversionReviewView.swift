@@ -44,18 +44,13 @@ struct TransactionScheduleConversionReviewView: View {
                 ReviewSummaryRow(title: "Transaction", value: review.transactionTypeText, symbol: "arrow.left.arrow.right")
             }
             .actualistReviewCard(padding: 12)
-            Label(
-                "Saving replaces this transaction with a one-time schedule that posts automatically.",
-                systemImage: "exclamationmark.triangle.fill"
+            ReviewSheetNotice(
+                message: "Saving replaces this transaction with a one-time schedule that posts automatically.",
+                symbol: "exclamationmark.triangle.fill",
+                tone: .warning,
+                padding: 12
             )
-            .font(.subheadline)
-            .foregroundStyle(ActualistTheme.warning)
-            .fixedSize(horizontal: false, vertical: true)
-            .actualistReviewCard(padding: 12)
-            Text("Once your changes sync, this device adds the transaction when it is due. Until they sync, the schedule will not post.")
-                .font(.footnote)
-                .foregroundStyle(ActualistTheme.secondaryText)
-                .fixedSize(horizontal: false, vertical: true)
+            ReviewSheetFootnote("Once your changes sync, this device adds the transaction when it is due. Until they sync, the schedule will not post.")
         }
         .reviewSheetBottomBar {
             ReviewSheetSecondaryButton { close() }
@@ -73,38 +68,21 @@ struct TransactionScheduleConversionReviewView: View {
     private var progressContent: some View {
         ReviewSheetContent {
             ReviewSheetHeader(title: "Creating Schedule")
-            Label(
-                "Replacing this transaction with a schedule…",
-                systemImage: "arrow.triangle.2.circlepath"
+            ReviewSheetNotice(
+                message: "Replacing this transaction with a schedule…",
+                symbol: "arrow.triangle.2.circlepath"
             )
-            .font(.subheadline)
-            .foregroundStyle(ActualistTheme.secondaryText)
-            .fixedSize(horizontal: false, vertical: true)
-            .actualistReviewCard()
             ProgressView().frame(maxWidth: .infinity)
         }
     }
 
     private func failure(_ message: String) -> some View {
-        ReviewSheetContent {
-            ReviewSheetHeader(title: "Transaction Not Converted")
-            Label(message, systemImage: "xmark.circle.fill")
-                .font(.subheadline)
-                .foregroundStyle(ActualistTheme.danger)
-                .fixedSize(horizontal: false, vertical: true)
-                .actualistReviewCard()
-            Text("No schedule was created. Check the transaction, then try again.")
-                .font(.footnote)
-                .foregroundStyle(ActualistTheme.secondaryText)
-                .fixedSize(horizontal: false, vertical: true)
-        }
-        .reviewSheetBottomBar {
-            ReviewSheetPrimaryButton {
-                close()
-            } label: {
-                Text("Close")
-            }
-        }
+        ReviewSheetFailure(
+            title: "Transaction Not Converted",
+            message: message,
+            footnote: "No schedule was created. Check the transaction, then try again.",
+            onClose: close
+        )
     }
 
     private func close() {

@@ -28,10 +28,7 @@ struct EncryptedBudgetUnlockSheet: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
-            Text(LocalFirstRecoveryGuidance.encryptionPasswordNotice)
-                .font(.footnote)
-                .foregroundStyle(ActualistTheme.secondaryText)
-                .fixedSize(horizontal: false, vertical: true)
+            ReviewSheetFootnote(LocalFirstRecoveryGuidance.encryptionPasswordNotice)
                 .padding(.horizontal, 4)
         }
         .scrollDismissesKeyboard(.interactively)

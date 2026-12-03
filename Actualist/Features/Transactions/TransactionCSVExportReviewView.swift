@@ -73,10 +73,7 @@ struct TransactionCSVExportReviewView: View {
         VStack(alignment: .leading, spacing: 12) {
             ReviewSummaryRow(title: "Transactions", value: "\(export.exportedFamilyCount)", symbol: "rectangle.stack")
             ReviewSummaryRow(title: "CSV rows", value: "\(export.exportedRowCount)", symbol: "tablecells")
-            Text("A split transaction is counted once above but exported as one CSV row per part. This file contains your budget data, so share it only with people you trust.")
-                .font(.footnote)
-                .foregroundStyle(ActualistTheme.secondaryText)
-                .fixedSize(horizontal: false, vertical: true)
+            ReviewSheetFootnote("A split transaction is counted once above but exported as one CSV row per part. This file contains your budget data, so share it only with people you trust.")
         }
         .actualistReviewCard()
     }

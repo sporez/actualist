@@ -60,10 +60,7 @@ struct ScheduleManagementSheet: View {
                 ReviewSummaryRow(title: "Next date", value: SchedulePresentation.dateLabel(review.detail.effectiveNextDate), symbol: "calendar")
             }
             .actualistReviewCard(padding: 12)
-            Text(actionExplanation(review.action))
-                .font(.footnote)
-                .foregroundStyle(ActualistTheme.secondaryText)
-                .fixedSize(horizontal: false, vertical: true)
+            ReviewSheetFootnote(actionExplanation(review.action))
         }
         .accessibilityIdentifier("schedule-action-review")
         .reviewSheetBottomBar {
@@ -82,29 +79,12 @@ struct ScheduleManagementSheet: View {
     }
 
     private func failure(_ message: String) -> some View {
-        ReviewSheetContent {
-            ReviewSheetHeader(title: "Schedule Not Changed")
-            noticeCard(message)
-            Text("Nothing was saved. Reopen the schedule and try again.")
-                .font(.footnote)
-                .foregroundStyle(ActualistTheme.secondaryText)
-                .fixedSize(horizontal: false, vertical: true)
-        }
-        .reviewSheetBottomBar {
-            ReviewSheetPrimaryButton {
-                close()
-            } label: {
-                Text("Close")
-            }
-        }
-    }
-
-    private func noticeCard(_ message: String) -> some View {
-        Label(message, systemImage: "xmark.circle.fill")
-            .font(.subheadline)
-            .foregroundStyle(ActualistTheme.danger)
-            .fixedSize(horizontal: false, vertical: true)
-            .actualistReviewCard(padding: 12)
+        ReviewSheetFailure(
+            title: "Schedule Not Changed",
+            message: message,
+            footnote: "Nothing was saved. Reopen the schedule and try again.",
+            onClose: close
+        )
     }
 
     private func actionExplanation(_ action: ScheduleManagementAction) -> String {
@@ -436,12 +416,9 @@ struct ScheduleEditorView: View {
 
     private var monthlyPatternControls: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text(draft?.patterns.isEmpty == true
+            ReviewSheetFootnote(draft?.patterns.isEmpty == true
                 ? "By default, this repeats on the same day of the month as the start date."
                 : "Monthly date patterns")
-                .font(.footnote)
-                .foregroundStyle(ActualistTheme.secondaryText)
-                .fixedSize(horizontal: false, vertical: true)
             ForEach(Array((draft?.patterns ?? []).enumerated()), id: \.offset) { index, pattern in
                 monthlyPatternRow(pattern, at: index)
                     .padding(.vertical, 3)
@@ -533,10 +510,7 @@ struct ScheduleEditorView: View {
             ))
             .disabled(!isCreate && !session.capabilities.canEditMetadata)
             if draft?.postsTransaction == true {
-                Text("Transactions post automatically the next time your budget syncs.")
-                    .font(.footnote)
-                    .foregroundStyle(ActualistTheme.secondaryText)
-                    .fixedSize(horizontal: false, vertical: true)
+                ReviewSheetFootnote("Transactions post automatically the next time your budget syncs.")
             }
             formRow("Upcoming window") {
                 Picker("Upcoming window", selection: Binding(
@@ -633,11 +607,13 @@ struct ScheduleEditorView: View {
     }
 
     private func noticeCard(_ message: String) -> some View {
-        Label(message, systemImage: "exclamationmark.triangle.fill")
-            .font(.footnote)
-            .foregroundStyle(ActualistTheme.warning)
-            .fixedSize(horizontal: false, vertical: true)
-            .actualistReviewCard(padding: 12)
+        ReviewSheetNotice(
+            message: message,
+            symbol: "exclamationmark.triangle.fill",
+            tone: .warning,
+            font: .footnote,
+            padding: 12
+        )
     }
 }
 
