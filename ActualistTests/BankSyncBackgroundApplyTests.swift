@@ -295,6 +295,8 @@ extension LocalFirstActualStoreTests {
             try await bundle.store.bankSync.backgroundBankSyncApply(budgetID: "group-1")
         }
         #expect(try importedCells(bundle).last?.contains("bank_sync_status=NULL") == true)
+        #expect(try await bundle.store.bankSync.bankSyncLastRun(budgetID: "group-1")?.summary
+            == BankSyncRunTally.nothingSavedSummary)
     }
 
     @Test func backgroundApplyWithOnlyADeviceKeyAndNoLinksIsNotARefusal() async throws {

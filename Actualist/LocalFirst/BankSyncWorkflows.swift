@@ -257,8 +257,10 @@ final class BankSyncWorkflows {
 
     /// Actual fails a SimpleFIN account whose download it cannot import and
     /// stores `bank_sync_status` 'failed'. Records that status, and nothing
-    /// else, for each SimpleFIN plan with problems. Other providers keep their
-    /// stored status. The caller still refuses the plans.
+    /// else, for each SimpleFIN plan with problems, including a refusal Actual
+    /// does not make (a currency the budget cannot read, a rule that moves a
+    /// row to another account). Other providers keep their stored status. The
+    /// caller still refuses the plans.
     func recordUnreadableDownloads(_ plans: [BankSyncReview.AccountPlan], budgetID: String) async {
         guard let database = try? store.requireDatabase(for: budgetID) else { return }
         for plan in plans where !plan.problems.isEmpty
@@ -432,7 +434,10 @@ final class BankSyncWorkflows {
             throw error
         }
         // Nothing could serve SimpleFIN, and no other account was in the run.
-        guard !linked.isEmpty else { throw BankSyncStoreError.serverCannotBankSync }
+        guard !linked.isEmpty else {
+            await recordBackgroundBankSyncRun(BankSyncRunTally.nothingSavedSummary, in: database)
+            throw BankSyncStoreError.serverCannotBankSync
+        }
         let outcome = tally.completedOutcome(plans: run.plans, simpleFINFailed: run.simpleFINFailure != nil)
         await recordBackgroundBankSyncRun(outcome.summary, failure: outcome.failure, in: database)
         // The Enable Banking accounts are saved; the step still reports the SimpleFIN failure.
