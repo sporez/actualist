@@ -237,6 +237,7 @@ enum BankSyncCopy {
     static func backgroundSyncFooter(
         support: BankSyncServerSupport?,
         enableBanking: BankSyncServerSupport? = nil,
+        hasDeviceKey: Bool = false,
         phase: BankSyncViewModel.Phase,
         isDemoMode: Bool
     ) -> String {
@@ -246,10 +247,19 @@ enum BankSyncCopy {
         if phase == .idle || phase == .loading {
             return "Checking your server…"
         }
-        guard support == .configured || enableBanking == .configured else {
-            return "Works only when SimpleFIN or Enable Banking is set up on your Actual server."
+        guard support == .configured || enableBanking == .configured || hasDeviceKey else {
+            return "Works when SimpleFIN or Enable Banking is set up on your Actual server, or a SimpleFIN key is saved on this device."
         }
-        return "After a background sync, linked bank accounts download automatically. You will not get a notification."
+        let hours = Int(SimpleFINRequestLimits.minimumBackgroundInterval / 3_600)
+        let pacing: String
+        if support == .configured {
+            pacing = " SimpleFIN accounts download at most every \(hours) hours."
+        } else if hasDeviceKey {
+            pacing = " SimpleFIN uses the key saved on this device, at most every \(hours) hours."
+        } else {
+            pacing = ""
+        }
+        return "After a background sync, linked bank accounts download automatically.\(pacing) You will not get a notification."
     }
 
     /// "Sync All · 2h ago" / "Background sync · just now".

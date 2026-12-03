@@ -263,12 +263,18 @@ extension LocalFirstActualStoreTests {
             support: .unsupported,
             phase: .ready,
             isDemoMode: false
-        ).contains("Works only when SimpleFIN or Enable Banking is set up on your Actual server."))
+        ) == "Works when SimpleFIN or Enable Banking is set up on your Actual server, or a SimpleFIN key is saved on this device.")
         #expect(BankSyncCopy.backgroundSyncFooter(
             support: .configured,
             phase: .ready,
             isDemoMode: false
-        ).contains("download automatically"))
+        ) == "After a background sync, linked bank accounts download automatically. SimpleFIN accounts download at most every 4 hours. You will not get a notification.")
+        #expect(BankSyncCopy.backgroundSyncFooter(
+            support: .notConfigured,
+            hasDeviceKey: true,
+            phase: .ready,
+            isDemoMode: false
+        ) == "After a background sync, linked bank accounts download automatically. SimpleFIN uses the key saved on this device, at most every 4 hours. You will not get a notification.")
     }
 
     @MainActor
@@ -471,6 +477,17 @@ extension LocalFirstActualStoreTests {
             return
         }
         #expect(model.hasDeviceKey)
+    }
+
+    @MainActor
+    @Test func aDeviceKeyAloneAllowsBackgroundSync() async throws {
+        let bundle = try await makeBankSyncStore(transport: StubSimpleFINTransport(support: .notConfigured))
+        try bundle.keychain.saveSimpleFINAccessURL("https://user:secret@bridge.example.com/simplefin")
+
+        let model = BankSyncViewModel(store: bundle.store, budgetID: "group-1", currency: .usd)
+        await model.load()
+
+        #expect(model.canEnableBackgroundSync)
     }
 
     @Test func lastRunCaptionNamesTheTriggerAndAge() {

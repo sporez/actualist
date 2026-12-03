@@ -178,6 +178,7 @@ private struct BankSyncScreen: View {
             Text(BankSyncCopy.backgroundSyncFooter(
                 support: viewModel.serverSupport,
                 enableBanking: viewModel.enableBankingSupport,
+                hasDeviceKey: viewModel.hasDeviceKey,
                 phase: viewModel.phase,
                 isDemoMode: isDemoMode
             ))

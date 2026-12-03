@@ -145,6 +145,25 @@ extension LocalFirstActualStoreTests {
         }
     }
 
+    /// A background run reads the device's SimpleFIN key while the phone is locked.
+    @Test func theSimpleFINKeyIsReadableInTheBackgroundWheneverItWasSaved() throws {
+        for savedBeforePromotion in [true, false] {
+            let backend = FakeKeychainBackend()
+            let service = "com.sporez.actualist.tests"
+            let keychain = KeychainStore(service: service, account: "token", backend: backend)
+            try keychain.saveActualSyncToken("synthetic-token")
+            if savedBeforePromotion { try keychain.saveSimpleFINAccessURL("https://user:secret@bridge.example.com/simplefin") }
+
+            try keychain.promoteAllItemsForBackgroundRefresh()
+            if !savedBeforePromotion { try keychain.saveSimpleFINAccessURL("https://user:secret@bridge.example.com/simplefin") }
+
+            let accessibility = backend.storedItemAttributes(service: service)
+                .map { $0[kSecAttrAccessible as String] as? String }
+            #expect(accessibility.count == 2, "\(savedBeforePromotion)")
+            #expect(accessibility.allSatisfy { $0 == kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly as String }, "\(savedBeforePromotion)")
+        }
+    }
+
     @Test func readingCredentialsDoesNotPromoteTheirAccessibility() throws {
         let backend = FakeKeychainBackend()
         let service = "com.sporez.actualist.tests"

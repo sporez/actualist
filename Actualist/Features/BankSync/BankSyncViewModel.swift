@@ -119,9 +119,10 @@ final class BankSyncViewModel {
         simpleFINAvailable && !isSyncing && sessionIsCurrent
     }
 
-    /// Background bank sync runs only through the server.
+    /// Background bank sync downloads from the server's providers, or from
+    /// SimpleFIN with the key saved on this device.
     var canEnableBackgroundSync: Bool {
-        serverSupport == .configured || enableBankingSupport == .configured
+        simpleFINAvailable || enableBankingSupport == .configured
     }
 
     /// A SimpleFIN setup token can be entered whenever the server does not
