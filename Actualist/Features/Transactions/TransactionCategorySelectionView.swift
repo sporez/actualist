@@ -67,7 +67,7 @@ struct TransactionCategorySelectionView: View {
 
                 ScrollView {
                     VStack(alignment: .leading, spacing: 18) {
-                        searchField
+                        PickerSearchField(prompt: "Search Categories", text: $searchText, isFocused: $isSearchFocused)
 
                         if trimmedSearchText.isEmpty && showsUncategorizedOption {
                             uncategorizedButton
@@ -114,32 +114,6 @@ struct TransactionCategorySelectionView: View {
                 isSearchFocused = true
             }
         }
-    }
-
-    private var searchField: some View {
-        HStack(spacing: 10) {
-            Image(systemName: "magnifyingglass")
-                .foregroundStyle(ActualistTheme.secondaryText)
-
-            TextField("Search Categories", text: $searchText)
-                .textInputAutocapitalization(.words)
-                .font(ActualistTypography.rowTitle(for: density))
-                .foregroundStyle(ActualistTheme.primaryText)
-                .focused($isSearchFocused)
-
-            if !searchText.isEmpty {
-                Button {
-                    searchText = ""
-                } label: {
-                    Image(systemName: "xmark.circle.fill")
-                        .foregroundStyle(ActualistTheme.secondaryText)
-                }
-                .buttonStyle(.plain)
-            }
-        }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 12)
-        .background(ActualistTheme.control, in: Capsule())
     }
 
     private var uncategorizedButton: some View {

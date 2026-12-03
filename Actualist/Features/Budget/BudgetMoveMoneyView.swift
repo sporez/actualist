@@ -516,7 +516,7 @@ private struct BudgetMoveMoneyDestinationPicker: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
                 ReviewSheetHeader(title: viewModel.moveMoneyDraft?.direction == .intoFocusedCategory ? "Move from" : "Move to")
-                searchField
+                PickerSearchField(prompt: "Search Categories", text: $searchText)
                 toBudgetButton
                 destinationGroups
             }
@@ -546,31 +546,6 @@ private struct BudgetMoveMoneyDestinationPicker: View {
         .onAppear {
             isSplitMode = viewModel.moveMoneyDraft?.allocations.isEmpty == false
         }
-    }
-
-    private var searchField: some View {
-        HStack(spacing: 10) {
-            Image(systemName: "magnifyingglass")
-                .foregroundStyle(ActualistTheme.secondaryText)
-
-            TextField("Search Categories", text: $searchText)
-                .textInputAutocapitalization(.words)
-                .font(ActualistTypography.rowTitle(for: density))
-                .foregroundStyle(ActualistTheme.primaryText)
-
-            if !searchText.isEmpty {
-                Button {
-                    searchText = ""
-                } label: {
-                    Image(systemName: "xmark.circle.fill")
-                        .foregroundStyle(ActualistTheme.secondaryText)
-                }
-                .buttonStyle(.plain)
-            }
-        }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 12)
-        .background(ActualistTheme.control, in: Capsule())
     }
 
     @ViewBuilder

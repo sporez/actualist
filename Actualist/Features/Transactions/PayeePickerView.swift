@@ -107,7 +107,7 @@ struct PayeePickerView: View {
 
                 ScrollView {
                     VStack(alignment: .leading, spacing: 16) {
-                        searchField
+                        PickerSearchField(prompt: searchPrompt, text: $searchText, isFocused: $isSearchFocused)
                         customPayeeButton
                         clearButton
                         pickerContent
@@ -135,30 +135,6 @@ struct PayeePickerView: View {
         }
         .reviewSheetDetents([.large])
         .task { isSearchFocused = true }
-    }
-
-    private var searchField: some View {
-        HStack(spacing: 10) {
-            Image(systemName: "magnifyingglass")
-                .foregroundStyle(ActualistTheme.secondaryText)
-            TextField(searchPrompt, text: $searchText)
-                .textInputAutocapitalization(.words)
-                .font(ActualistTypography.rowTitle(for: density))
-                .foregroundStyle(ActualistTheme.primaryText)
-                .focused($isSearchFocused)
-            if !searchText.isEmpty {
-                Button {
-                    searchText = ""
-                } label: {
-                    Image(systemName: "xmark.circle.fill")
-                        .foregroundStyle(ActualistTheme.secondaryText)
-                }
-                .buttonStyle(.plain)
-            }
-        }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 12)
-        .background(ActualistTheme.control, in: Capsule())
     }
 
     @ViewBuilder
