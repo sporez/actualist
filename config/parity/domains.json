@@ -48,6 +48,36 @@
       "notes": "226 cases (26 named, 200 seeded) recorded by pressing Distribute in Actual's TransactionTable (onDistributeRemainder). SplitDistributeOracleReplayTests replays all of them through TransactionSplitEditorState.autoDistribute. Splits that cancel out with none empty never return in Actual; Fill Remaining puts the remainder on the last split there (intended OP-130). The target is the desktop Distribute: the mobile editor's \"Use remaining\" (FillRemainingButton, behind the mobileCalculator feature flag, off by default) fills only the focused split and is deliberately not compared."
     },
     {
+      "id": "split-editor",
+      "title": "Split editor add, remove, convert and delete actions",
+      "status": "covered",
+      "harness": {
+        "dir": "scripts/split-editor-parity",
+        "generate": "node scripts/split-editor-parity/generate.mjs",
+        "verify": "node scripts/split-editor-parity/verify.mjs",
+        "check": "node scripts/split-editor-parity/generate.mjs --check"
+      },
+      "fixture": "SplitEditor",
+      "oracleSuites": [
+        "SplitEditorOracleReplayTests"
+      ],
+      "paths": [
+        "Actualist/Features/Transactions/TransactionSplitEditorState.swift",
+        "Actualist/Features/Transactions/TransactionEditorViewModel.swift",
+        "Actualist/Features/Transactions/TransactionEditorViewModel+SplitRowIntents.swift",
+        "Actualist/Features/Transactions/TransactionDraftBuilder.swift",
+        "Actualist/Features/Transactions/TransactionEditorMutationCoordinator.swift",
+        "Actualist/Features/Transactions/TransactionEditorSubmissionCoordinator.swift",
+        "Actualist/Features/Transactions/SplitRemainingPresentation.swift",
+        "Actualist/LocalFirst/SplitTransactionFamily.swift",
+        "Actualist/LocalFirst/Database/SplitFamilySQL.swift",
+        "Actualist/LocalFirst/Database/TransactionEditSQL.swift",
+        "Actualist/LocalFirst/Database/TransactionCreationSQL.swift",
+        "Actualist/LocalFirst/Database/TransferSQL.swift"
+      ],
+      "notes": "SplitEditorOracleReplayTests drives TransactionEditorViewModel and the real store through the steps recorded from Actual's mobile TransactionEdit page (and, for the desktop cases, useTransactionBatchActions().onBatchDelete), comparing each editor state and the stored rows; 2 cases are oracle-only (see the manifest). Fill Remaining belongs to split-distribute and the shared/transactions vectors to splits. Not compared: the desktop table's own split, add and distribute controls (they call the same shared/transactions functions), its Unsplit menu (no Actualist counterpart), the split editor view, and rules run while editing."
+    },
+    {
       "id": "template-editor",
       "title": "Template editor normalization, transitions and validation",
       "status": "covered",

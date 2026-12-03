@@ -1,0 +1,108 @@
+// @ts-strict-ignore
+// Written by scripts/split-editor-parity/generate.mjs into a git-ignored folder of the pinned
+// Actual checkout's loot-core package (scripts/parity/lib/oracle-scratch.mjs) and removed after
+// the run. It runs twice on an offline database:
+//
+// - `seed`: builds the shared world and each case's rows with upstream's db functions (a split
+//   parent's error by upstream's recalculateSplit), then records the stored rows and what the
+//   client's own reads return (`get-categories`, `payees-get`, accounts and the grouped
+//   transaction query).
+// - `persist`: rebuilds each case the same way, sends the `transactions-batch-update` calls the
+//   client run recorded to the real handler, in order, and records the stored rows.
+//
+// Nothing here decides an expected outcome.
+import { readFileSync, writeFileSync } from 'node:fs';
+import { expect, test } from 'vitest';
+
+import { aqlQuery } from '#server/aql';
+import * as db from '#server/db';
+import { loadMappings } from '#server/db/mappings';
+import { handlers } from '#server/main';
+import { runHandler } from '#server/mutators';
+import { setSyncingMode } from '#server/sync';
+import { loadRules } from '#server/transactions/transaction-rules';
+import { q } from '#shared/query';
+import { recalculateSplit } from '#shared/transactions';
+
+const plan = JSON.parse(readFileSync(__PLAN_PATH__, 'utf8'));
+const outputPath = __OUTPUT_PATH__;
+
+async function seedWorld() {
+  for (const group of plan.world.categoryGroups) {
+    await db.insertCategoryGroup({ id: group.id, name: group.name, is_income: group.isIncome ? 1 : 0 });
+  }
+  for (const category of plan.world.categories) {
+    const group = plan.world.categoryGroups.find(item => item.id === category.group);
+    await db.insertCategory({ id: category.id, name: category.name, cat_group: category.group, is_income: group.isIncome ? 1 : 0 });
+  }
+  for (const account of plan.world.accounts) {
+    await db.insertAccount({ id: account.id, name: account.name, offbudget: account.offbudget ? 1 : 0 });
+  }
+  for (const payee of plan.world.payees) {
+    await db.insertPayee({
+      id: payee.id,
+      name: payee.name,
+      ...(payee.transferAccount ? { transfer_acct: payee.transferAccount } : {}),
+    });
+  }
+  await loadMappings();
+  await loadRules();
+}
+
+async function seedCase(item) {
+  await global.emptyDatabase()();
+  await seedWorld();
+  for (const row of item.rows) {
+    if (!row.is_parent) {
+      await db.insertTransaction(row);
+      continue;
+    }
+    const children = item.rows.filter(child => child.parent_id === row.id);
+    const { error } = recalculateSplit({ ...row, subtransactions: children });
+    await db.insertTransaction({ ...row, error });
+  }
+}
+
+const storedRows = () => db.all('SELECT * FROM transactions ORDER BY id');
+
+async function grouped(ids) {
+  const { data } = await aqlQuery(
+    q('transactions')
+      .filter({ id: { $oneof: ids } })
+      .select('*')
+      .options({ splits: 'grouped' }),
+  );
+  return data;
+}
+
+test(
+  `split editor oracle: ${plan.mode}`,
+  async () => {
+    setSyncingMode('offline');
+    const records = [];
+    for (const item of plan.cases) {
+      await seedCase(item);
+      const record: Record<string, unknown> = { id: item.id };
+      if (plan.mode === 'seed') {
+        record.rows = await storedRows();
+        const ids = item.rows.length === 0 ? [] : ['txn'];
+        record.grouped = ids.length ? await grouped(ids) : [];
+        // The register's batch delete queries the selected ids.
+        const selected = item.steps.flatMap(step => (step.op === 'batchDelete' ? step.ids : []));
+        record.selected = selected.length ? await grouped(selected) : [];
+        record.categories = await runHandler(handlers['get-categories']);
+        record.payees = await runHandler(handlers['payees-get']);
+        record.accounts = await db.getAccounts();
+      } else {
+        for (const args of item.sends) {
+          await runHandler(handlers['transactions-batch-update'], args);
+        }
+        record.rows = await storedRows();
+      }
+      records.push(record);
+    }
+    writeFileSync(outputPath, JSON.stringify(records));
+    expect(records.length).toBe(plan.cases.length);
+  },
+  600_000,
+);

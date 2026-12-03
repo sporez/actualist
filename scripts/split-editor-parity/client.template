@@ -1,0 +1,390 @@
+// @ts-strict-ignore
+// Written by scripts/split-editor-parity/generate.mjs into a git-ignored folder of the pinned
+// Actual checkout's desktop-client package (scripts/parity/lib/oracle-scratch.mjs) and removed
+// after the run. It drives Actual's own code and decides no expected outcome:
+//
+// - Mobile cases render the real mobile web transaction page, `TransactionEdit`
+//   (components/mobile/transactions/TransactionEdit.tsx), and press its own controls: Split, the
+//   footer's "Add new split", "Delete split", "Delete transaction", the split amount and note
+//   fields, the Cleared switch and the footer's save button. A picker opened by a tap (category,
+//   payee, account) and the confirmations are modals; the runner calls the callback the page put on
+//   the modal. What the page shows is read from its DOM after each step.
+// - Desktop cases call the register's real `useTransactionBatchActions().onBatchDelete`.
+//
+// Only the connection is mocked, as upstream's own tests mock it: reads answer with what the seed
+// run recorded from the real handlers, `rules-run` returns the transaction unchanged (no rules), and
+// every `transactions-batch-update` is recorded for the persist run.
+import React from 'react';
+
+import { clearServer, initServer } from '@actual-app/core/platform/client/connection';
+import { act, cleanup, fireEvent, render, renderHook, screen } from '@testing-library/react';
+import { readFileSync, writeFileSync } from 'node:fs';
+import { MemoryRouter, Route, Routes } from 'react-router';
+import { expect, test } from 'vitest';
+
+import { accountQueries } from '#accounts/queries';
+import { categoryQueries } from '#budget/queries';
+import { TransactionEdit } from '#components/mobile/transactions/TransactionEdit';
+import { useTransactionBatchActions } from '#hooks/useTransactionBatchActions';
+import { configureTestAppStore, createTestQueryClient, TestProviders } from '#mocks';
+import { popModal } from '#modals/modalsSlice';
+import { payeeQueries } from '#payees/queries';
+
+globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+Element.prototype.scrollIntoView = () => {};
+
+const plan = JSON.parse(readFileSync(__PLAN_PATH__, 'utf8'));
+const outputPath = __OUTPUT_PATH__;
+const copy = value => JSON.parse(JSON.stringify(value));
+
+const pause = (milliseconds = 30) =>
+  act(async () => {
+    await new Promise(done => setTimeout(done, milliseconds));
+  });
+
+function mockServer(item, seeded, sends, stepIndex) {
+  const reconciled = new Set(seeded.rows.filter(row => row.reconciled === 1).map(row => row.id));
+  initServer({
+    query: query => {
+      if (query.table !== 'transactions') return { data: [] };
+      const filter = Object.assign({}, ...(query.filterExpressions ?? []));
+      const ids = typeof filter.id === 'string' ? [filter.id] : (filter.id?.$oneof ?? []);
+      if (filter.reconciled === true) {
+        return { data: ids.filter(id => reconciled.has(id)).map(id => ({ id })) };
+      }
+      if (item.client === 'desktop') return { data: copy(seeded.selected) };
+      return { data: copy(seeded.grouped) };
+    },
+    'get-categories': () => copy(seeded.categories),
+    'accounts-get': () => copy(seeded.accounts),
+    'payees-get': () => copy(seeded.payees),
+    'common-payees-get': () => [],
+    'payees-get-nearby': () => [],
+    'tags-get': () => [],
+    'rules-run': ({ transaction }) => copy(transaction),
+    'preferences/save': () => null,
+    'transactions-batch-update': args => {
+      sends.push({ step: stepIndex.current, args: copy(args) });
+      return { added: [], updated: [], deleted: [] };
+    },
+  });
+}
+
+function makeProviders(seeded) {
+  const client = createTestQueryClient();
+  client.setQueryData(accountQueries.list().queryKey, copy(seeded.accounts));
+  client.setQueryData(payeeQueries.list().queryKey, copy(seeded.payees));
+  client.setQueryData(categoryQueries.list().queryKey, copy(seeded.categories));
+  const store = configureTestAppStore({ queryClient: client });
+  return { client, store };
+}
+
+const modals = store => store.getState().modals.modalStack;
+
+function takeModal(store, name) {
+  const top = modals(store).at(-1);
+  if (!top || top.name !== name) {
+    throw new Error(`expected the ${name} modal, found ${top?.name ?? 'none'}`);
+  }
+  act(() => {
+    store.dispatch(popModal());
+  });
+  return top;
+}
+
+// Confirms every confirmation the page or hook put up, in turn.
+async function confirmAll(store) {
+  const confirmed = [];
+  for (;;) {
+    const top = modals(store).at(-1);
+    if (!top || (top.name !== 'confirm-transaction-edit' && top.name !== 'confirm-delete')) return confirmed;
+    const modal = takeModal(store, top.name);
+    confirmed.push(modal.name === 'confirm-delete' ? 'delete' : modal.options.confirmReason);
+    await act(async () => {
+      await modal.options.onConfirm();
+    });
+    await pause();
+  }
+}
+
+const text = element => element?.textContent?.trim() ?? null;
+const form = () => screen.queryByTestId('transaction-form');
+const footer = () => screen.queryByTestId('transaction-form-footer');
+const splitIDs = () =>
+  Array.from(form().querySelectorAll('[data-testid^="category-field-"]'), element =>
+    element.getAttribute('data-testid').slice('category-field-'.length),
+  );
+
+function splitCard(id) {
+  let element = form().querySelector(`[data-testid="category-field-${id}"]`);
+  while (element && !(element.textContent.includes('Delete split') && element.querySelector(`[data-testid="payee-field-${id}"]`))) {
+    element = element.parentElement;
+  }
+  if (!element) throw new Error(`no card for split ${id}`);
+  return element;
+}
+
+function buttons(container, label) {
+  return Array.from(container.querySelectorAll('button')).filter(
+    button => !button.getAttribute('data-testid') && button.textContent.trim() === label,
+  );
+}
+
+function splitSign(card) {
+  const sign = card.querySelector('button[aria-label="Make positive"], button[aria-label="Make negative"]');
+  if (!sign) throw new Error('no sign button on the split card');
+  // The button offers the other sign.
+  return { button: sign, negative: sign.getAttribute('aria-label') === 'Make positive' };
+}
+
+function readState() {
+  if (!form()) return { closed: true };
+  const splits = splitIDs().map(id => {
+    const card = splitCard(id);
+    const inputs = card.querySelectorAll('input');
+    return {
+      amountText: inputs[0].value,
+      negative: splitSign(card).negative,
+      payee: text(card.querySelector(`[data-testid="payee-field-${id}"]`)),
+      category: text(card.querySelector(`[data-testid="category-field-${id}"]`)),
+      notes: inputs[1].value,
+    };
+  });
+  return {
+    closed: false,
+    splits,
+    parentPayee: text(form().querySelector('[data-testid="payee-field"]')),
+    parentCategory: text(form().querySelector('[data-testid="category-field"]')),
+    account: text(form().querySelector('[data-testid="account-field"]')),
+    footer: text(footer()),
+    offersSplit: buttons(form(), 'Split').length > 0,
+    offersDeleteTransaction: form().textContent.includes('Delete transaction'),
+  };
+}
+
+// A focused field blocks the page's other controls, so every step starts and ends unfocused.
+async function blur() {
+  const active = document.activeElement;
+  if (active && active.tagName === 'INPUT') {
+    await act(async () => {
+      active.blur();
+    });
+  }
+  await pause();
+}
+
+async function type(input, value) {
+  await act(async () => {
+    input.focus();
+  });
+  await pause(5);
+  await act(async () => {
+    fireEvent.change(input, { target: { value } });
+  });
+  await act(async () => {
+    input.blur();
+  });
+  await pause();
+}
+
+async function press(element, what) {
+  if (!element) throw new Error(`the page offers no ${what}`);
+  if (element.disabled || element.getAttribute('data-disabled') !== null) throw new Error(`${what} is disabled`);
+  await act(async () => {
+    fireEvent.click(element);
+  });
+  await pause();
+}
+
+function footerButton(pattern) {
+  return Array.from(footer().querySelectorAll('button')).find(button => pattern.test(button.textContent));
+}
+
+async function perform(step, store) {
+  const splitAt = index => {
+    const id = splitIDs()[index];
+    if (id === undefined) throw new Error(`the page shows no split ${index}`);
+    return { id, card: splitCard(id) };
+  };
+  const pick = async (element, modalName, value, what) => {
+    await press(element, what);
+    const modal = takeModal(store, modalName);
+    await act(async () => {
+      modal.options.onSelect(value);
+    });
+    await act(async () => {
+      modal.options.onClose?.();
+    });
+    await pause();
+  };
+
+  switch (step.op) {
+    case 'split':
+      await press(buttons(form(), 'Split')[0], 'Split button');
+      break;
+    case 'addSplit':
+      await press(footerButton(/Add new split/), `"Add new split" (footer: ${text(footer())})`);
+      break;
+    case 'childAmount': {
+      const { id } = splitAt(step.index);
+      await type(splitCard(id).querySelectorAll('input')[0], String(Math.abs(step.value)));
+      const sign = splitSign(splitCard(id));
+      if (step.value !== 0 && sign.negative !== step.value < 0) await press(sign.button, 'sign button');
+      break;
+    }
+    case 'childNotes': {
+      const { card } = splitAt(step.index);
+      await type(card.querySelectorAll('input')[1], step.value);
+      break;
+    }
+    case 'childCategory': {
+      const { id, card } = splitAt(step.index);
+      await pick(card.querySelector(`[data-testid="category-field-${id}"]`), 'category-autocomplete', step.value, 'split category');
+      break;
+    }
+    case 'childPayee': {
+      const { id, card } = splitAt(step.index);
+      await pick(card.querySelector(`[data-testid="payee-field-${id}"]`), 'payee-autocomplete', step.value, 'split payee');
+      break;
+    }
+    case 'deleteChild': {
+      const { card } = splitAt(step.index);
+      await press(Array.from(card.querySelectorAll('button')).find(button => button.textContent.trim() === 'Delete split'), 'Delete split');
+      return { confirmed: await confirmAll(store) };
+    }
+    case 'parentPayee':
+      await pick(form().querySelector('[data-testid="payee-field"]'), 'payee-autocomplete', step.value, 'payee');
+      break;
+    case 'account':
+      await pick(form().querySelector('[data-testid="account-field"]'), 'account-autocomplete', step.value, 'account');
+      break;
+    case 'parentNotes': {
+      const input = Array.from(form().querySelectorAll('input[placeholder="Add a note (optional)"]')).at(-1);
+      await act(async () => {
+        input.focus();
+      });
+      await act(async () => {
+        fireEvent.change(input, { target: { value: step.value } });
+      });
+      await act(async () => {
+        input.blur();
+      });
+      await pause();
+      break;
+    }
+    case 'cleared': {
+      const input = form().querySelector('input#cleared');
+      if (!input) throw new Error('the page shows no Cleared switch');
+      if (input.checked !== step.value) {
+        await act(async () => {
+          fireEvent.click(input);
+        });
+      }
+      await pause();
+      break;
+    }
+    case 'deleteTransaction': {
+      await press(
+        Array.from(form().querySelectorAll('button')).find(button => button.textContent.trim() === 'Delete transaction'),
+        'Delete transaction',
+      );
+      return { confirmed: await confirmAll(store) };
+    }
+    case 'save': {
+      const button = footerButton(/Save changes|Add transaction/);
+      if (!button) return { offered: false };
+      await press(button, 'save button');
+      return { offered: true, confirmed: await confirmAll(store) };
+    }
+    default:
+      throw new Error(`unknown step ${step.op}`);
+  }
+  return {};
+}
+
+function newURL(item) {
+  const entry = item.newTransaction;
+  const name = (list, id) => list.find(value => value.id === id)?.name;
+  const params = new URLSearchParams({ date: plan.date, account: name(plan.world.accounts, entry.account) });
+  // The page reads `amount` as an expense.
+  if (entry.amount !== 0) params.set('amount', String(-entry.amount / 100));
+  if (entry.payee) params.set('payee', name(plan.world.payees, entry.payee));
+  if (entry.category) params.set('category', name(plan.world.categories, entry.category));
+  if (entry.notes) params.set('notes', entry.notes);
+  return `/transactions/new?${params.toString()}`;
+}
+
+async function runMobile(item, seeded) {
+  const sends = [];
+  const stepIndex = { current: -1 };
+  mockServer(item, seeded, sends, stepIndex);
+  const { client, store } = makeProviders(seeded);
+  const url = item.newTransaction ? newURL(item) : '/transactions/txn';
+  const view = render(
+    <TestProviders queryClient={client} store={store}>
+      <MemoryRouter initialEntries={['/closed', url]} initialIndex={1}>
+        <Routes>
+          <Route path="/closed" element={null} />
+          <Route path="/transactions/:transactionId" element={<TransactionEdit />} />
+        </Routes>
+      </MemoryRouter>
+    </TestProviders>,
+  );
+  await pause(80);
+  await blur();
+  const records = [{ step: null, state: readState() }];
+  for (let index = 0; index < item.steps.length; index += 1) {
+    const step = item.steps[index];
+    stepIndex.current = index;
+    let outcome;
+    try {
+      await blur();
+      outcome = await perform(step, store);
+      await blur();
+    } catch (error) {
+      throw new Error(`${item.id} step ${index} (${step.op}): ${error.message}`);
+    }
+    records.push({ step, ...outcome, state: readState() });
+  }
+  view.unmount();
+  cleanup();
+  await clearServer();
+  return { id: item.id, steps: records, sends };
+}
+
+async function runDesktop(item, seeded) {
+  const sends = [];
+  const stepIndex = { current: 0 };
+  mockServer(item, seeded, sends, stepIndex);
+  const { client, store } = makeProviders(seeded);
+  const wrapper = ({ children }) => (
+    <TestProviders queryClient={client} store={store}>
+      <MemoryRouter>{children}</MemoryRouter>
+    </TestProviders>
+  );
+  const hook = renderHook(() => useTransactionBatchActions(), { wrapper });
+  await act(async () => {
+    await hook.result.current.onBatchDelete({ ids: item.steps[0].ids });
+  });
+  await pause();
+  const confirmed = await confirmAll(store);
+  hook.unmount();
+  cleanup();
+  await clearServer();
+  return { id: item.id, steps: [{ step: item.steps[0], confirmed }], sends };
+}
+
+test(
+  'records what the split editor shows and sends for every case',
+  async () => {
+    const results = [];
+    for (let index = 0; index < plan.cases.length; index += 1) {
+      const item = plan.cases[index];
+      const seeded = plan.seeded[index];
+      results.push(item.client === 'desktop' ? await runDesktop(item, seeded) : await runMobile(item, seeded));
+    }
+    writeFileSync(outputPath, JSON.stringify(results));
+    expect(results.length).toBe(plan.cases.length);
+  },
+  1_800_000,
+);

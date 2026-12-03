@@ -2231,6 +2231,197 @@
       "opened": "2026-12-03",
       "reviewBy": "2027-01-15",
       "status": "open"
+    },
+    {
+      "id": "OP-184",
+      "domain": "split-editor",
+      "cases": [
+        "SplitEditorOracleReplayTests/replaysSplitEditorCase"
+      ],
+      "fixtureCases": [
+        "delete-zero-child-of-two",
+        "delete-child-of-two-unbalanced",
+        "delete-child-of-two-then-rebalance",
+        "delete-child-after-convert",
+        "delete-both-children-after-convert",
+        "delete-all-three-children",
+        "delete-child-new-transaction",
+        "delete-transfer-child-of-two",
+        "desktop-delete-child-of-two",
+        "desktop-delete-child-of-reconciled-split"
+      ],
+      "summary": "Removing one of two splits unsplits the transaction in Actualist, which takes the surviving split's category and payee and the old total, and tombstones both splits. Actual (mobile page and register) keeps a split transaction with one split, with a split error when it no longer adds up, and unsplits only when the last split goes, leaving the transaction with its own payee and category (no payee for a split made in Actual). A removed transfer split's other leg is deleted in both. Cause: TransactionSplitEditorState.removeChild collapses when it removes from a pair.",
+      "opened": "2026-12-03",
+      "reviewBy": "2027-01-15",
+      "status": "open"
+    },
+    {
+      "id": "OP-185",
+      "domain": "split-editor",
+      "cases": [
+        "SplitEditorOracleReplayTests/replaysSplitEditorCase"
+      ],
+      "fixtureCases": [
+        "delete-child-new-transaction"
+      ],
+      "summary": "After a split is deleted while a transaction is being added, Actual's mobile page saves nothing: Add transaction closes the page and no row is written. Actualist adds the transaction. Cause: Actual's TransactionEdit onDelete sets isDeleted for any delete while adding; TransactionEditorViewModel.removeSplit only edits the draft.",
+      "opened": "2026-12-03",
+      "reviewBy": "2027-01-15",
+      "status": "open"
+    },
+    {
+      "id": "OP-186",
+      "domain": "split-editor",
+      "cases": [
+        "SplitEditorOracleReplayTests/replaysSplitEditorCase"
+      ],
+      "fixtureCases": [
+        "add-third-after-convert",
+        "add-third-new-transaction",
+        "add-to-stored-split",
+        "add-to-single-child-split",
+        "add-after-deleting-middle-child",
+        "add-to-reordered-split",
+        "add-after-child-without-payee",
+        "add-after-transfer-child",
+        "add-to-reconciled-split",
+        "parent-cleared-then-add"
+      ],
+      "summary": "Add Split makes a split with no payee. Actual gives the new split the last split's payee (the transaction's when that one has none), so after a transfer split it is another transfer and saving creates its other leg. Cause: TransactionSplitEditorState.addChild leaves payeeID nil.",
+      "opened": "2026-12-03",
+      "reviewBy": "2027-01-15",
+      "status": "open"
+    },
+    {
+      "id": "OP-187",
+      "domain": "split-editor",
+      "cases": [
+        "SplitEditorOracleReplayTests/replaysSplitEditorCase"
+      ],
+      "fixtureCases": [
+        "add-third-after-convert",
+        "add-third-new-transaction"
+      ],
+      "summary": "A split added in the same editing session that split the transaction has no category. Actual's page still holds the transaction's category from before the split and gives it to the new split; a split added to an already stored split has none in either. Cause: TransactionSplitEditorState.addChild takes no category and TransactionEditorViewModel.beginSplit clears the transaction's.",
+      "opened": "2026-12-03",
+      "reviewBy": "2027-01-15",
+      "status": "open"
+    },
+    {
+      "id": "OP-188",
+      "domain": "split-editor",
+      "cases": [
+        "SplitEditorOracleReplayTests/replaysSplitEditorCase"
+      ],
+      "fixtureCases": [
+        "add-after-deleting-middle-child",
+        "add-to-reordered-split"
+      ],
+      "summary": "A split added to a stored split gets a sort order from its position (-3 for a third), where Actual uses the last split's sort order minus one. After a split was deleted, or where the stored orders are not -1, -2, ..., the new split collides with or sorts above an existing one. Cause: TransactionSplitEditorState.splitDrafts numbers new splits by index.",
+      "opened": "2026-12-03",
+      "reviewBy": "2027-01-15",
+      "status": "open"
+    },
+    {
+      "id": "OP-189",
+      "domain": "split-editor",
+      "cases": [
+        "SplitEditorOracleReplayTests/replaysSplitEditorCase"
+      ],
+      "fixtureCases": [
+        "add-after-child-without-payee"
+      ],
+      "summary": "Saving a split transaction that has a payee gives every split without a payee that payee, though the payee was not edited. Actual leaves such a split empty unless the transaction itself is changed in the editor. Cause: SplitFamilySQL.splitFamilyUpdateMessages runs SplitTransactionFamilyOps.updateTransaction with the parent as the edited row on every save.",
+      "opened": "2026-12-03",
+      "reviewBy": "2027-01-15",
+      "status": "open"
+    },
+    {
+      "id": "OP-190",
+      "domain": "split-editor",
+      "cases": [
+        "SplitEditorOracleReplayTests/replaysSplitEditorCase"
+      ],
+      "fixtureCases": [
+        "parent-payee-change-fills-empty",
+        "parent-payee-change-inherited"
+      ],
+      "summary": "Choosing a payee on a split transaction leaves the split rows in the editor unchanged. Actual at once shows it on the splits that had the old payee or none. The stored rows after saving match. Cause: TransactionEditorViewModel.selectPayee does not update TransactionSplitEditorState; the propagation happens only in SplitFamilySQL.splitFamilyUpdateMessages.",
+      "opened": "2026-12-03",
+      "reviewBy": "2027-01-15",
+      "status": "open"
+    },
+    {
+      "id": "OP-191",
+      "domain": "split-editor",
+      "cases": [
+        "SplitEditorOracleReplayTests/replaysSplitEditorCase"
+      ],
+      "fixtureCases": [
+        "convert-off-budget",
+        "convert-transfer-on-budget"
+      ],
+      "summary": "Actualist offers no Split for a transfer between on-budget accounts or a transaction in an off-budget account. Actual's mobile page splits both (a split transfer's splits are each a transfer with their own other leg); its desktop register offers neither, as the category cell is read-only there. Cause: TransactionEditorViewModel.beginSplit and the split section of TransactionEditorView require isCategoryReadOnly to be false.",
+      "opened": "2026-12-03",
+      "reviewBy": "2027-01-15",
+      "status": "open"
+    },
+    {
+      "id": "OP-192",
+      "domain": "split-editor",
+      "cases": [
+        "SplitEditorOracleReplayTests/replaysSplitEditorCase"
+      ],
+      "fixtureCases": [
+        "off-budget-split-edit-notes",
+        "parent-account-to-off-budget"
+      ],
+      "summary": "A split transaction in an off-budget account opens in Actualist as an unsplit transaction, and saving (even a note edit) deletes its splits; moving a split to an off-budget account in the editor does the same. Actual keeps the splits and only clears their categories. Cause: TransactionEditorViewModel.normalizeCategoryForSelectedAccount calls TransactionSplitEditorState.discard for an off-budget account.",
+      "opened": "2026-12-03",
+      "reviewBy": "2027-01-15",
+      "status": "open"
+    },
+    {
+      "id": "OP-193",
+      "domain": "split-editor",
+      "cases": [
+        "SplitEditorOracleReplayTests/replaysSplitEditorCase"
+      ],
+      "fixtureCases": [
+        "parent-payee-to-transfer"
+      ],
+      "summary": "Choosing a transfer payee on a split transaction drops its splits in Actualist, which saves a plain transfer and its other leg and tombstones the splits. Actual keeps the split, stores the transfer payee on the parent and creates no other leg. Cause: TransactionEditorViewModel.selectPayee calls TransactionSplitEditorState.discard for a transfer payee.",
+      "opened": "2026-12-03",
+      "reviewBy": "2027-01-15",
+      "status": "open"
+    },
+    {
+      "id": "OP-194",
+      "domain": "split-editor",
+      "cases": [
+        "SplitEditorOracleReplayTests/replaysSplitEditorCase"
+      ],
+      "fixtureCases": [
+        "child-cross-budget-transfer"
+      ],
+      "summary": "Making a categorized split a transfer to an off-budget account clears its category in Actualist. Actual keeps it, as a cross-budget transfer needs one. Cause: TransactionSplitEditorState.setPayee clears the category for every transfer payee.",
+      "opened": "2026-12-03",
+      "reviewBy": "2027-01-15",
+      "status": "open"
+    },
+    {
+      "id": "OP-195",
+      "domain": "split-editor",
+      "cases": [
+        "SplitEditorOracleReplayTests/replaysSplitEditorCase"
+      ],
+      "fixtureCases": [
+        "convert-save-unbalanced"
+      ],
+      "summary": "Actualist saves a split whose splits do not add up, storing the split error. Actual's mobile page shows the split footer instead of a save button until they add up; its desktop register does store unbalanced splits. Cause: TransactionSplitEditorState.validate records the mismatch and still returns valid.",
+      "opened": "2026-12-03",
+      "reviewBy": "2027-01-15",
+      "status": "open"
     }
   ]
 }
