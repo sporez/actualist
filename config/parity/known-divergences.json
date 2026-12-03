@@ -1247,7 +1247,9 @@
       ],
       "summary": "In a zero-decimal budget (JPY), a bank amount of \"-500\" is stored as -500. loot-core's SimpleFIN import stores amountToInteger(amount), -50000, whatever the budget currency, so Actual's web app shows the two rows 100 times apart. Only the direct path reaches it today: on the server path the row's USD label is refused first (OP-139). Cause: BankSyncAmounts.minorUnits scales by the budget currency's decimal places.",
       "opened": "2026-12-01",
-      "reviewBy": "2027-01-15"
+      "status": "intended",
+      "decided": "2026-12-01",
+      "reason": "User decision 2026-12-01: keep the budget's own scale. An amount is stored in the budget's minor units; loot-core's fixed ×100 makes a ¥500 row ¥50,000."
     },
     {
       "id": "OP-147",
