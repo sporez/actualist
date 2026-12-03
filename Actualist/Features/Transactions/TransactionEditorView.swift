@@ -449,13 +449,9 @@ struct TransactionEditorView: View {
     }
 
     private var reconciledMutationReviewBinding: Binding<Bool> {
-        Binding(
-            get: { reconciledMutationPresentation != nil },
-            set: { isPresented in
-                if !isPresented {
-                    viewModel.mutationCoordinator.dismissReview()
-                }
-            }
+        .presented(
+            when: { reconciledMutationPresentation != nil },
+            onDismiss: { viewModel.mutationCoordinator.dismissReview() }
         )
     }
 
@@ -469,13 +465,10 @@ struct TransactionEditorView: View {
     }
 
     private var deleteReviewBinding: Binding<Bool> {
-        Binding {
-            viewModel.deleteReview.isReviewPresented
-        } set: { isPresented in
-            if !isPresented {
-                viewModel.deleteReview.dismissReview()
-            }
-        }
+        .presented(
+            when: { viewModel.deleteReview.isReviewPresented },
+            onDismiss: { viewModel.deleteReview.dismissReview() }
+        )
     }
 
     private var childPayeePickerItem: Binding<TransactionSplitEditorRow?> {

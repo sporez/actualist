@@ -318,9 +318,9 @@ struct BudgetView: View {
                     )
                     .appSwitcherPrivacyProtected(using: appState)
                 }
-                .sheet(item: Binding(
-                    get: { categoryLifecycleSheet },
-                    set: { if $0 == nil { dismissCategoryLifecycle() } }
+                .sheet(item: .presentedItem(
+                    { categoryLifecycleSheet },
+                    onDismiss: { dismissCategoryLifecycle() }
                 )) { sheet in
                     categoryLifecycleContent(sheet)
                         .appSwitcherPrivacyProtected(using: appState)
@@ -426,13 +426,10 @@ struct BudgetView: View {
     }
 
     private var moveMoneyPresentationBinding: Binding<Bool> {
-        Binding {
-            viewModel.isMoveMoneyPresented
-        } set: { isPresented in
-            if !isPresented {
-                viewModel.cancelMoveMoney()
-            }
-        }
+        .presented(
+            when: { viewModel.isMoveMoneyPresented },
+            onDismiss: { viewModel.cancelMoveMoney() }
+        )
     }
 
     @ViewBuilder

@@ -68,9 +68,9 @@ struct SavedTransactionFiltersPresentationHost: ViewModifier {
     }
 
     private var sheetBinding: Binding<Bool> {
-        Binding(
-            get: { presentation.isPresented },
-            set: { if !$0 { presentation.dismiss() } }
+        .presented(
+            when: { presentation.isPresented },
+            onDismiss: { presentation.dismiss() }
         )
     }
 }

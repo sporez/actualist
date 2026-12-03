@@ -29,9 +29,9 @@ struct TransactionBatchPresentationHost: ViewModifier {
     @Environment(AppState.self) private var appState
 
     private var sheetBinding: Binding<Bool> {
-        Binding(
-            get: { presentation.isSheetPresented },
-            set: { if !$0 { presentation.cancelSheet() } }
+        .presented(
+            when: { presentation.isSheetPresented },
+            onDismiss: { presentation.cancelSheet() }
         )
     }
 

@@ -15,9 +15,9 @@ struct SharedTransactionLinkStatus: ViewModifier {
             }
             .alert(
                 resolver.failure?.title ?? "",
-                isPresented: Binding(
-                    get: { resolver.failure != nil },
-                    set: { if !$0 { resolver.dismissFailure() } }
+                isPresented: .presented(
+                    when: { resolver.failure != nil },
+                    onDismiss: { resolver.dismissFailure() }
                 ),
                 presenting: resolver.failure
             ) { _ in

@@ -74,13 +74,9 @@ struct TransactionScheduleConversionPresentationHost: ViewModifier {
     }
 
     private var sheetBinding: Binding<Bool> {
-        Binding(
-            get: { coordinator.isPresented },
-            set: { isPresented in
-                if !isPresented {
-                    _ = coordinator.cancel()
-                }
-            }
+        .presented(
+            when: { coordinator.isPresented },
+            onDismiss: { _ = coordinator.cancel() }
         )
     }
 }

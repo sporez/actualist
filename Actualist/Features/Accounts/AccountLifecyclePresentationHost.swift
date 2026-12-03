@@ -83,9 +83,9 @@ struct AccountLifecyclePresentationHost: ViewModifier {
     }
 
     private var sheetBinding: Binding<Bool> {
-        Binding(
-            get: { AccountLifecyclePresentation.mutationSheet(for: coordinator.state) != nil },
-            set: { if !$0 { coordinator.cancel() } }
+        .presented(
+            when: { AccountLifecyclePresentation.mutationSheet(for: coordinator.state) != nil },
+            onDismiss: { coordinator.cancel() }
         )
     }
 

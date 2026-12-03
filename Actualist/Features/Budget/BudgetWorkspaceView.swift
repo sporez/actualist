@@ -83,9 +83,9 @@ struct BudgetWorkspaceView: View {
                 actions.updateIncludeCarryover(enabled)
             }
             .modifier(BudgetWorkspaceSheets(actions: actions, viewport: viewport))
-            .inspector(isPresented: Binding(
-                get: { viewport.selectedCategoryDetails != nil },
-                set: { if !$0 { viewport.closeInspector() } }
+            .inspector(isPresented: .presented(
+                when: { viewport.selectedCategoryDetails != nil },
+                onDismiss: { viewport.closeInspector() }
             )) {
                 if let details = viewport.selectedCategoryDetails {
                     CategoryMonthDetailsContent(

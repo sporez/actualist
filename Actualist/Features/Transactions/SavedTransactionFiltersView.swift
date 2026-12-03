@@ -155,20 +155,20 @@ struct SavedTransactionFiltersView: View {
 
     private func conditionSummary(_ filter: SavedTransactionFilter) -> String {
         let count = filter.queryConditions?.count ?? 0
-        return "\(count) condition\(count == 1 ? "" : "s") · \((filter.queryJoin ?? .and).rawValue.uppercased())"
+        return "\(CountedNoun.text(count, "condition")) · \((filter.queryJoin ?? .and).rawValue.uppercased())"
     }
 
     private var deleteConfirmationBinding: Binding<Bool> {
-        Binding(
-            get: { coordinator.filterBeingDeleted != nil },
-            set: { if !$0 { coordinator.cancelDelete() } }
+        .presented(
+            when: { coordinator.filterBeingDeleted != nil },
+            onDismiss: { coordinator.cancelDelete() }
         )
     }
 
     private var renameBinding: Binding<Bool> {
-        Binding(
-            get: { coordinator.filterBeingRenamed != nil },
-            set: { if !$0 { coordinator.cancelRename() } }
+        .presented(
+            when: { coordinator.filterBeingRenamed != nil },
+            onDismiss: { coordinator.cancelRename() }
         )
     }
 }

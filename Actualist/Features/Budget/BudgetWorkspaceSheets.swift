@@ -7,7 +7,7 @@ struct BudgetWorkspaceSheets: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .sheet(item: Binding(get: { actions.sheet }, set: { if $0 == nil { actions.dismissSheet() } }), onDismiss: {
+            .sheet(item: .presentedItem({ actions.sheet }, onDismiss: { actions.dismissSheet() }), onDismiss: {
                 Task { await viewport.refreshVisibleMonths() }
             }) { sheet in
                 sheetContent(sheet)

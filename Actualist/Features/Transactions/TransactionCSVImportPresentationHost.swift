@@ -40,13 +40,9 @@ struct TransactionCSVImportPresentationHost: ViewModifier {
     }
 
     private var reviewBinding: Binding<Bool> {
-        Binding(
-            get: { coordinator.isPresenting },
-            set: { presented in
-                if !presented {
-                    coordinator.reset()
-                }
-            }
+        .presented(
+            when: { coordinator.isPresenting },
+            onDismiss: { coordinator.reset() }
         )
     }
 

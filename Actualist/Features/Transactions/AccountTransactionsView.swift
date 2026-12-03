@@ -510,13 +510,9 @@ struct AccountTransactionsView: View {
     }
 
     private var reconciliationSheetBinding: Binding<Bool> {
-        Binding(
-            get: { reconciliationCoordinator.presentsTargetSheet },
-            set: { isPresented in
-                if !isPresented {
-                    reconciliationCoordinator.targetSheetDismissed()
-                }
-            }
+        .presented(
+            when: { reconciliationCoordinator.presentsTargetSheet },
+            onDismiss: { reconciliationCoordinator.targetSheetDismissed() }
         )
     }
 

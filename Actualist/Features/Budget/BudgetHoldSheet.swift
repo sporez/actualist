@@ -80,9 +80,9 @@ struct BudgetHoldSheet: View {
             model.invalidate()
             dismiss()
         }
-        .alert(model.releaseTitle + "?", isPresented: Binding(
-            get: { model.isReviewingRelease },
-            set: { if !$0 { model.cancelRelease() } }
+        .alert(model.releaseTitle + "?", isPresented: .presented(
+            when: { model.isReviewingRelease },
+            onDismiss: { model.cancelRelease() }
         )) {
             Button(model.releaseConfirmationTitle) {
                 Task {
