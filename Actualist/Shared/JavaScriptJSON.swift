@@ -14,7 +14,10 @@ enum JavaScriptJSONValue: Equatable, Sendable {
     /// whitespace (a leading BOM is an error), no trailing commas, and a
     /// repeated key keeps its last value. `JSONDecoder` differs on each.
     /// A `\u` escape for a lone surrogate, which a Swift string cannot hold,
-    /// becomes U+FFFD.
+    /// becomes U+FFFD. Nesting deeper than `maximumDepth` is also `nil`: the
+    /// parser recurses, and no Actual data comes near it.
+    static let maximumDepth = 256
+
     static func parse(_ text: String) -> JavaScriptJSONValue? {
         var parser = JavaScriptJSONParser(scalars: Array(text.unicodeScalars))
         return parser.parseText()
@@ -24,6 +27,7 @@ enum JavaScriptJSONValue: Equatable, Sendable {
 private struct JavaScriptJSONParser {
     let scalars: [Unicode.Scalar]
     var index = 0
+    var depth = 0
 
     init(scalars: [Unicode.Scalar]) {
         self.scalars = scalars
@@ -52,14 +56,23 @@ private struct JavaScriptJSONParser {
     private mutating func parseValue() -> JavaScriptJSONValue? {
         guard index < scalars.count else { return nil }
         switch scalars[index] {
-        case "{": return parseObject()
-        case "[": return parseArray()
+        case "{": return nested { $0.parseObject() }
+        case "[": return nested { $0.parseArray() }
         case "\"": return parseString().map(JavaScriptJSONValue.string)
         case "t": return consume("true") ? .bool(true) : nil
         case "f": return consume("false") ? .bool(false) : nil
         case "n": return consume("null") ? .null : nil
         default: return parseNumber()
         }
+    }
+
+    private mutating func nested(
+        _ parse: (inout Self) -> JavaScriptJSONValue?
+    ) -> JavaScriptJSONValue? {
+        guard depth < JavaScriptJSONValue.maximumDepth else { return nil }
+        depth += 1
+        defer { depth -= 1 }
+        return parse(&self)
     }
 
     private mutating func parseObject() -> JavaScriptJSONValue? {

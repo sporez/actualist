@@ -261,6 +261,14 @@ struct SimpleFINBridgeClientTests {
             .hasSuffix("account=a%2Bb+c%26d") == true)
     }
 
+    /// A broken bridge must not be able to overflow the stack.
+    @Test func aDeeplyNestedAnswerIsUnreadable() async throws {
+        let deep = String(repeating: "[", count: 200_000) + String(repeating: "]", count: 200_000)
+        let client = makeBridgeClient(body: #"{"errors": [], "accounts": "# + deep + "}")
+        let response = try await client.transactions(accountIDs: ["acct_1"], startDates: ["2024-02-01"])
+        #expect(response.errorCode == "SERVER_DOWN")
+    }
+
     @Test func missingAccountBecomesAccountMissingDownload() async throws {
         let client = makeBridgeClient(body: #"{"errors": [], "accounts": []}"#)
         let response = try await client.transactions(accountIDs: ["gone"], startDates: ["2024-02-01"])
