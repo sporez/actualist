@@ -1324,7 +1324,9 @@
       ],
       "summary": "On a SimpleFIN account's first sync, Actualist stores the bank's balance in balance_current. Actual's import writes no balance on a first sync (processBankSyncDownload's first-sync branch inserts the Starting Balance row and returns before updateAccountBalance), so balance_current stays empty until the next sync. Cause: BankSyncRunSQL.makeBankSyncCompletionMessages writes the balance whenever BankSyncBalancePlanning.disposition is set.",
       "opened": "2026-12-02",
-      "reviewBy": "2027-01-15"
+      "status": "intended",
+      "decided": "2026-12-02",
+      "reason": "User decision 2026-12-02: keep Actualist's behaviour. Actualist records the bank balance on the first sync so the account shows it immediately; Actual only fills balance_current from the second sync on."
     },
     {
       "id": "OP-149",
