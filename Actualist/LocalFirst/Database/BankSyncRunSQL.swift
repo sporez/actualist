@@ -173,6 +173,47 @@ enum BankSyncRunSQL {
         }
     }
 
+    /// The budget's synced `bank-sync-interval`, in minutes.
+    static func bankSyncIntervalPreference(in database: isolated BudgetDatabase) throws -> String? {
+        try database.queue.read { db in
+            try SyncedPreferences.value(.bankSyncInterval, in: database, db: db)
+        }
+    }
+
+    /// When a background run on this device last asked SimpleFIN for
+    /// transactions. Kept beside the last run in the budget's local database
+    /// and never synced.
+    static func simpleFINBackgroundAttempt(in database: isolated BudgetDatabase) throws -> Date? {
+        try database.queue.read { db in
+            guard try database.tableExists("actualist_simplefin_background_attempt", db: db) else { return nil }
+            return try Double.fetchOne(
+                db,
+                sql: "SELECT attempted_at FROM actualist_simplefin_background_attempt WHERE id = 1"
+            ).map(Date.init(timeIntervalSince1970:))
+        }
+    }
+
+    static func saveSimpleFINBackgroundAttempt(_ date: Date, in database: isolated BudgetDatabase) throws {
+        try database.queue.write { db in
+            try db.execute(sql: """
+                CREATE TABLE IF NOT EXISTS actualist_simplefin_background_attempt (
+                    id INTEGER PRIMARY KEY CHECK (id = 1),
+                    attempted_at REAL NOT NULL
+                )
+                """)
+            // Invalidate the cached miss. Caching true here would survive a transaction rollback.
+            database.tableExistsCache["actualist_simplefin_background_attempt"] = nil
+            try db.execute(
+                sql: """
+                    INSERT INTO actualist_simplefin_background_attempt (id, attempted_at)
+                    VALUES (1, ?)
+                    ON CONFLICT(id) DO UPDATE SET attempted_at = excluded.attempted_at
+                    """,
+                arguments: [date.timeIntervalSince1970]
+            )
+        }
+    }
+
     static func saveBankSyncLastRun(_ run: BankSyncLastRun, in database: isolated BudgetDatabase) throws {
         try database.queue.write { db in
             try db.execute(sql: """

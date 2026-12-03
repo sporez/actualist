@@ -74,7 +74,9 @@ struct BankSyncDeletedTransactionsTests {
         #expect(before == after)
         let messages = try support.storedCRDTMessages(at: bundle.fileManager.databaseURL(fileID: "file-1"))
         #expect(!messages.contains { $0.dataset == "transactions" && $0.row == "deleted" })
+        try support.allowAnotherBackgroundSimpleFINDownload(bundle)
         let repeatSync = try await bundle.store.bankSync.backgroundBankSyncApply(budgetID: "group-1")
+        #expect(repeatSync.accountCount == 1)
         #expect(repeatSync.insertedTransactionIDsByAccount["savings"]?.isEmpty != false)
         let total = try await queue.read { db in
             try Int.fetchOne(db, sql: "SELECT SUM(amount) FROM transactions WHERE acct = 'savings' AND IFNULL(tombstone, 0) = 0")
@@ -179,7 +181,9 @@ struct BankSyncDeletedTransactionsTests {
         #expect(repeatPlan.updates.isEmpty)
         #expect(repeatPlan.openingBalance == nil)
         _ = try await store.bankSync.applyBankSyncPlan(repeatPlan, budgetID: "group-1")
-        _ = try await store.bankSync.backgroundBankSyncApply(budgetID: "group-1")
+        try support.allowAnotherBackgroundSimpleFINDownload(bundle)
+        let background = try await store.bankSync.backgroundBankSyncApply(budgetID: "group-1")
+        #expect(background.accountCount == 1)
         #expect(try support.storedCRDTMessages(at: databaseURL)
             .filter { $0.dataset == "transactions" } == messagesAfterDelete)
         let rows = try await queue.read { db in

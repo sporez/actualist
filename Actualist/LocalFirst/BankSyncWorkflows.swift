@@ -322,7 +322,8 @@ final class BankSyncWorkflows {
     /// new-transaction notification pipeline (when the alerts toggle is also
     /// on).
     ///
-    /// SimpleFIN accounts are left out when neither the server nor a key on
+    /// SimpleFIN accounts are left out until a background download is due
+    /// (`SimpleFINRequestLimits`), and when neither the server nor a key on
     /// this device can serve them. Enable Banking accounts are skipped for this
     /// wake when `/enablebanking/status` does not say configured. Their requests stop
     /// `backgroundApplyReserve` before `request.timeLimit`; accounts not
@@ -368,6 +369,16 @@ final class BankSyncWorkflows {
             )
         }
 
+        let simpleFINAccounts = linked.filter { !isEnableBanking($0) }
+        if !simpleFINAccounts.isEmpty,
+           try await !isBackgroundSimpleFINDownloadDue(simpleFINAccounts, in: database) {
+            linked.removeAll { !isEnableBanking($0) }
+            // Paced, not refused: the previous run's record stays.
+            guard !linked.isEmpty else {
+                return BankSyncBackgroundApplyResult(accountCount: 0, insertedTransactionIDsByAccount: [:])
+            }
+        }
+
         var tally = BankSyncRunTally()
         var insertedTransactionIDsByAccount: [String: [String]] = [:]
         let run: BankSyncPlanWorkflows.DownloadRun
@@ -376,6 +387,9 @@ final class BankSyncWorkflows {
                 accountIDs: linked.map(\.id),
                 budgetID: budgetID,
                 omitsUnconfiguredSimpleFIN: true,
+                beforeSimpleFINRequest: {
+                    try await BankSyncRunSQL.saveSimpleFINBackgroundAttempt(Date(), in: database)
+                },
                 enableBankingDeadline: request.timeLimit.map {
                     ContinuousClock.now.advanced(by: $0 - Self.backgroundApplyReserve)
                 }
@@ -426,6 +440,20 @@ final class BankSyncWorkflows {
         return BankSyncBackgroundApplyResult(
             accountCount: linked.count,
             insertedTransactionIDsByAccount: insertedTransactionIDsByAccount
+        )
+    }
+
+    private func isBackgroundSimpleFINDownloadDue(
+        _ accounts: [BankSyncLinkSQL.BankSyncLinkedAccount],
+        in database: BudgetDatabase
+    ) async throws -> Bool {
+        SimpleFINRequestLimits.isBackgroundDownloadDue(
+            lastSyncEpochMilliseconds: accounts.map { $0.lastSync.flatMap { Int64($0) } },
+            lastAttempt: try await BankSyncRunSQL.simpleFINBackgroundAttempt(in: database),
+            interval: SimpleFINRequestLimits.backgroundInterval(
+                preference: try await BankSyncRunSQL.bankSyncIntervalPreference(in: database)
+            ),
+            now: Date()
         )
     }
 

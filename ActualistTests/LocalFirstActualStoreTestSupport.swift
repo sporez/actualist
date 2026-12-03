@@ -571,6 +571,20 @@ extension BudgetDatabase {
     }
 }
 
+extension LocalFirstActualStoreTests {
+    /// Lets the next background run ask SimpleFIN again, by forgetting each
+    /// account's `last_sync` and this device's last background request.
+    func allowAnotherBackgroundSimpleFINDownload(_ bundle: OpenedWritableStoreBundle) throws {
+        let url = try bundle.fileManager.databaseURL(fileID: "file-1")
+        try DatabaseQueue(path: url.path).write { db in
+            try db.execute(sql: "UPDATE accounts SET last_sync = NULL")
+            if try db.tableExists("actualist_simplefin_background_attempt") {
+                try db.execute(sql: "DELETE FROM actualist_simplefin_background_attempt")
+            }
+        }
+    }
+}
+
 extension BankSyncPlanWorkflows {
     /// The plans of a run, throwing a SimpleFIN failure even when Enable
     /// Banking accounts carried on, so planner tests see every failure.

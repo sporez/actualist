@@ -94,6 +94,30 @@ struct EnableBankingBackgroundApplyTests {
         #expect(try await EnableBankingTestSupport.storedStatus(store, accountID: "savings") == nil)
     }
 
+    @Test func aPacedRunSkipsSimpleFINAndStillSyncsEnableBanking() async throws {
+        let transport = simpleFIN(response: simpleFINDownload())
+        let store = try await store(
+            simpleFIN: transport,
+            enableBanking: StubEnableBankingTransport([
+                "eb-acct-checking": .success(try EnableBankingTestSupport.download("booked-and-pending")),
+            ])
+        )
+        let database = try store.requireDatabase(for: "group-1")
+        let now = Int64(Date().timeIntervalSince1970 * 1_000)
+        let queue = await database.queue
+        try await queue.write { db in
+            try db.execute(sql: "UPDATE accounts SET last_sync = ? WHERE id = 'savings'", arguments: [String(now)])
+        }
+
+        let result = try await store.bankSync.backgroundBankSyncApply(budgetID: "group-1")
+
+        #expect(result.accountCount == 1)
+        #expect(result.insertedTransactionIDsByAccount["credit"]?.isEmpty == false)
+        #expect(await transport.statusRequests == 0)
+        #expect(await transport.transactionsRequests.isEmpty)
+        #expect(try await BankSyncRunSQL.simpleFINBackgroundAttempt(in: database) == nil)
+    }
+
     @Test func enableBankingOnlyBudgetOnAServerWithoutItRefuses() async throws {
         let enableBanking = StubEnableBankingTransport(support: .success(.unsupported))
         let store = try await store(simpleFIN: simpleFIN(), enableBanking: enableBanking, linkSimpleFIN: false)

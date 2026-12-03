@@ -99,7 +99,9 @@ struct BankSyncNormalizationPreferenceTests {
         #expect(plan.problems.isEmpty)
         #expect(plan.openingBalance?.amountMinorUnits == 11_500)
         _ = try await bundle.store.bankSync.applyBankSyncPlan(plan, budgetID: "group-1")
+        try support.allowAnotherBackgroundSimpleFINDownload(bundle)
         let background = try await bundle.store.bankSync.backgroundBankSyncApply(budgetID: "group-1")
+        #expect(background.accountCount == 1)
         #expect(background.insertedTransactionIDsByAccount["savings"]?.isEmpty != false)
     }
 
@@ -119,7 +121,9 @@ struct BankSyncNormalizationPreferenceTests {
         let ids = try await storedFinancialIDs(in: bundle, accountID: "savings")
         #expect(ids.contains("booked-1"))
         #expect(!ids.contains("pending-1"))
+        try support.allowAnotherBackgroundSimpleFINDownload(bundle)
         let background = try await bundle.store.bankSync.backgroundBankSyncApply(budgetID: "group-1")
+        #expect(background.accountCount == 1)
         #expect(background.insertedTransactionIDsByAccount["savings"]?.isEmpty != false)
     }
 
@@ -183,7 +187,9 @@ struct BankSyncNormalizationPreferenceTests {
         #expect(plan.inserts.first?.notes == nil)
         _ = try await bundle.store.bankSync.applyBankSyncPlan(plan, budgetID: "group-1")
         #expect(try await storedImportedNotes(in: bundle, financialID: "note-1") == nil)
+        try support.allowAnotherBackgroundSimpleFINDownload(bundle)
         let background = try await bundle.store.bankSync.backgroundBankSyncApply(budgetID: "group-1")
+        #expect(background.accountCount == 1)
         #expect(background.insertedTransactionIDsByAccount["savings"]?.isEmpty != false)
     }
 

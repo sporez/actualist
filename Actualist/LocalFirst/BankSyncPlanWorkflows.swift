@@ -34,11 +34,14 @@ final class BankSyncPlanWorkflows {
     /// `enableBankingDeadline` bounds the Enable Banking requests of a
     /// background run (`EnableBankingWorkflows.downloads`). With
     /// `omitsUnconfiguredSimpleFIN`, SimpleFIN accounts that nothing can serve
-    /// are left out instead of failing the run.
+    /// are left out instead of failing the run. `beforeSimpleFINRequest` runs
+    /// once SimpleFIN has a source and before it is asked for transactions;
+    /// when it throws, SimpleFIN is not asked.
     func downloadBankSyncRun(
         accountIDs: [String],
         budgetID: String,
         omitsUnconfiguredSimpleFIN: Bool = false,
+        beforeSimpleFINRequest: (@MainActor () async throws -> Void)? = nil,
         enableBankingDeadline: ContinuousClock.Instant? = nil
     ) async throws -> DownloadRun {
         guard !accountIDs.isEmpty else { return DownloadRun(plans: []) }
@@ -95,7 +98,9 @@ final class BankSyncPlanWorkflows {
         var omittedSimpleFIN = false
         if !simpleFINIndices.isEmpty {
             do {
-                provider = try await store.simpleFIN.provider(budgetID: budgetID)
+                let resolved = try await store.simpleFIN.provider(budgetID: budgetID)
+                try await beforeSimpleFINRequest?()
+                provider = resolved
             } catch BankSyncWorkflows.BankSyncStoreError.notConfigured where omitsUnconfiguredSimpleFIN {
                 omittedSimpleFIN = true
             } catch {

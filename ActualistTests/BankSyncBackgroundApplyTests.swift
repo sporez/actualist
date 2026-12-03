@@ -4,7 +4,8 @@ import Testing
 @testable import Actualist
 
 /// The background bank-sync step with SimpleFIN accounts: linked accounts apply
-/// through the server or the device key and report inserted IDs.
+/// through the server or the device key and report inserted IDs, paced to
+/// SimpleFIN's request limits.
 extension LocalFirstActualStoreTests {
     private func backgroundTransport(
         support: BankSyncServerSupport = .configured,
@@ -77,6 +78,7 @@ extension LocalFirstActualStoreTests {
         #expect(firstRun.trigger == .background)
         #expect(firstRun.summary == "Added 1 transaction · Added 1 opening balance")
 
+        try allowAnotherBackgroundSimpleFINDownload(bundle)
         let second = try await bundle.store.bankSync.backgroundBankSyncApply(budgetID: "group-1")
         #expect(try await bundle.store.bankSync.bankSyncLastRun(budgetID: "group-1")?.summary == "Everything already matches.")
         #expect(second.accountCount == 1)
@@ -345,6 +347,76 @@ extension LocalFirstActualStoreTests {
 
         #expect(try importedCells(bundle) == before)
         #expect(try await bundle.store.bankSync.bankSyncLastRun(budgetID: "group-1") == nil)
+    }
+
+    // MARK: - Pacing
+
+    private func write(_ bundle: OpenedWritableStoreBundle, _ sql: String) throws {
+        let url = try bundle.fileManager.databaseURL(fileID: "file-1")
+        try DatabaseQueue(path: url.path).write { db in try db.execute(sql: sql) }
+    }
+
+    private func linkedServerStore(
+        _ transport: StubSimpleFINTransport,
+        lastSyncHoursAgo: Double?,
+        additionalFixtureSQL: String = ""
+    ) async throws -> OpenedWritableStoreBundle {
+        let bundle = try await makeBankSyncStore(transport: transport, additionalFixtureSQL: additionalFixtureSQL)
+        try await bundle.store.bankSync.linkBankAccount("savings", to: remoteAccount(), budgetID: "group-1")
+        if let lastSyncHoursAgo {
+            let milliseconds = Int64((Date().timeIntervalSince1970 - lastSyncHoursAgo * 3_600) * 1_000)
+            try write(bundle, "UPDATE accounts SET last_sync = '\(milliseconds)' WHERE id = 'savings'")
+        }
+        return bundle
+    }
+
+    @Test(arguments: [(1.0, false), (5.0, true)])
+    func backgroundApplyAsksSimpleFINOnlyFourHoursAfterTheLastSync(hoursAgo: Double, asks: Bool) async throws {
+        let transport = backgroundTransport()
+        let bundle = try await linkedServerStore(transport, lastSyncHoursAgo: hoursAgo)
+
+        let result = try await bundle.store.bankSync.backgroundBankSyncApply(budgetID: "group-1")
+
+        #expect(await transport.transactionsRequests.count == (asks ? 1 : 0))
+        #expect(result.accountCount == (asks ? 1 : 0))
+        let recorded = try await bundle.store.bankSync.bankSyncLastRun(budgetID: "group-1") != nil
+        #expect(recorded == asks)
+    }
+
+    @Test func aLongerSyncIntervalPreferenceDelaysTheBackgroundDownload() async throws {
+        let transport = backgroundTransport()
+        let bundle = try await linkedServerStore(transport, lastSyncHoursAgo: 5, additionalFixtureSQL: """
+            CREATE TABLE preferences (id TEXT PRIMARY KEY, value TEXT, tombstone INTEGER);
+            INSERT INTO preferences VALUES ('bank-sync-interval', '1440', 0);
+            """)
+
+        _ = try await bundle.store.bankSync.backgroundBankSyncApply(budgetID: "group-1")
+
+        #expect(await transport.transactionsRequests.isEmpty)
+    }
+
+    /// A failed download never stamps `last_sync`, so the device remembers that it asked.
+    @Test func aFailedBackgroundDownloadIsNotRetriedWithinTheInterval() async throws {
+        let transport = StubSimpleFINTransport(response: nil)
+        let bundle = try await linkedServerStore(transport, lastSyncHoursAgo: nil)
+
+        await #expect(throws: BankSyncWorkflows.BankSyncStoreError.notConfigured) {
+            try await bundle.store.bankSync.backgroundBankSyncApply(budgetID: "group-1")
+        }
+        let second = try await bundle.store.bankSync.backgroundBankSyncApply(budgetID: "group-1")
+
+        #expect(second.accountCount == 0)
+        #expect(await transport.transactionsRequests.count == 1)
+    }
+
+    /// Sync All is never paced.
+    @Test func syncAllDownloadsInsideTheBackgroundInterval() async throws {
+        let transport = backgroundTransport()
+        let bundle = try await linkedServerStore(transport, lastSyncHoursAgo: 0.1)
+
+        _ = try await bundle.store.downloadBankSyncPlan(accountID: "savings", budgetID: "group-1")
+
+        #expect(await transport.transactionsRequests.count == 1)
     }
 }
 
