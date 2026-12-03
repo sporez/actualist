@@ -390,6 +390,27 @@ extension LocalFirstActualStoreTests {
         }
     }
 
+    @Test func anUnreachablePrimaryUsesTheFallbackServerBeforeTheDeviceKey() async throws {
+        let primary = StubSimpleFINTransport(failure: .transport(.cannotConnectToHost))
+        let fallback = StubSimpleFINTransport()
+        let bundle = try await makeOpenedWritableStoreBundle(
+            simpleFINTransportFactory: { url in url.host == "sync.example" ? primary : fallback },
+            additionalFixtureSQL: Self.bankSyncColumnsSQL
+        )
+        bundle.store.openedServerURLString = "https://sync.example"
+        bundle.store.fallbackServerURLString = "https://fallback.example.com"
+        try bundle.keychain.saveActualSyncToken("test-sync-token")
+        try saveDeviceKey(bundle)
+
+        // The screen's probe and the provider take the same route.
+        #expect(try await bundle.store.simpleFIN.support(budgetID: "group-1") == .configured)
+        let provider = try await bundle.store.simpleFIN.provider(budgetID: "group-1")
+        #expect(!provider.isDevice)
+        _ = try await provider.transactions(accountIDs: ["sfin-1"], startDates: ["2026-06-01"])
+        #expect(await fallback.transactionsRequests.count == 1)
+        #expect(await primary.transactionsRequests.isEmpty)
+    }
+
     @Test func unreachableServerWithoutDeviceKeyThrows() async throws {
         let bundle = try await makeBankSyncStore(
             transport: StubSimpleFINTransport(failure: ActualAPIError.transport(URLError.Code.cannotFindHost))

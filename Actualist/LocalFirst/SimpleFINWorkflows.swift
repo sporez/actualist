@@ -37,11 +37,30 @@ final class SimpleFINWorkflows {
     func support(budgetID: String) async throws -> BankSyncServerSupport {
         let database = try store.requireDatabase(for: budgetID)
         let generation = store.budgetSessionGeneration
-        let context = try serverContext(budgetID: budgetID)
-        let support = try await context.transport.simpleFINStatus(fileID: context.fileID, token: context.token)
+        let support = try await probeServer(budgetID: budgetID).support
         try store.requireSyncSession(database: database, budgetID: budgetID, generation: generation)
         rememberSupport(support)
         return support
+    }
+
+    /// The server's SimpleFIN status, asked through the sync failover: the
+    /// primary URL and then, when it cannot be reached, the fallback. The
+    /// context is the endpoint that answered.
+    private func probeServer(
+        budgetID: String
+    ) async throws -> (support: BankSyncServerSupport, context: ServerContext) {
+        let endpoint = try store.bankSync.bankSyncServerEndpoint(budgetID: budgetID)
+        guard let serverURLString = store.openedServerURLString else {
+            throw LocalFirstError.missingServerURL
+        }
+        return try await store.withFailover(
+            serverURLString: serverURLString,
+            resolveTransport: store.transports.simpleFINTransport(for:role:),
+            onEndpoint: { _ in }
+        ) { transport in
+            let support = try await transport.simpleFINStatus(fileID: endpoint.fileID, token: endpoint.token)
+            return (support, ServerContext(transport: transport, fileID: endpoint.fileID, token: endpoint.token))
+        }
     }
 
     // MARK: - Provider
@@ -126,8 +145,7 @@ final class SimpleFINWorkflows {
         let database = try store.requireDatabase(for: budgetID)
         let generation = store.budgetSessionGeneration
         do {
-            let context = try serverContext(budgetID: budgetID)
-            let support = try await context.transport.simpleFINStatus(fileID: context.fileID, token: context.token)
+            let (support, context) = try await probeServer(budgetID: budgetID)
             try store.requireSyncSession(database: database, budgetID: budgetID, generation: generation)
             rememberSupport(support)
             return try resolvedProvider(

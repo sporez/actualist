@@ -581,7 +581,7 @@ extension LocalFirstActualStore {
         )
     }
 
-    private func withFailover<Transport, T>(
+    func withFailover<Transport, T>(
         serverURLString: String,
         resolveTransport: (URL, ActualServerEndpointRole) throws -> Transport,
         onEndpoint: (LocalFirstSyncDebugEvent.Endpoint) -> Void,
