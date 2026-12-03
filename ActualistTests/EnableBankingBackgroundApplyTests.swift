@@ -117,6 +117,34 @@ struct EnableBankingBackgroundApplyTests {
         #expect(try await EnableBankingTestSupport.storedStatus(bundle.store, accountID: "savings") == nil)
     }
 
+    /// The next wake paces SimpleFIN out and syncs Enable Banking only; the record still says
+    /// SimpleFIN failed, whether the failure came as an error code or was thrown.
+    @Test(arguments: [true, false])
+    func aPacedRunKeepsTheEarlierSimpleFINFailureInTheRecord(failureHasACode: Bool) async throws {
+        let transport = simpleFIN(response: failureHasACode
+            ? SimpleFINTransactionsResponse(downloads: [:], errorType: "SERVER_DOWN", errorCode: "SERVER_DOWN")
+            : nil)
+        let store = try await store(
+            simpleFIN: transport,
+            enableBanking: StubEnableBankingTransport([
+                "eb-acct-checking": .success(try EnableBankingTestSupport.download("booked-and-pending")),
+            ])
+        )
+        _ = try? await store.bankSync.backgroundBankSyncApply(budgetID: "group-1")
+        let failed = try #require(try await store.bankSync.bankSyncLastRun(budgetID: "group-1"))
+        #expect(failed.failure == (failureHasACode ? .serverDown : nil))
+        #expect(failed.summary.contains("SimpleFIN accounts were not synced"))
+
+        for _ in 1...2 {
+            let paced = try await store.bankSync.backgroundBankSyncApply(budgetID: "group-1")
+            #expect(paced.accountCount == 1)
+            let record = try #require(try await store.bankSync.bankSyncLastRun(budgetID: "group-1"))
+            #expect(record.failure == failed.failure)
+            #expect(record.summary == "Everything already matches. " + BankSyncRunTally.simpleFINNotSyncedNote)
+        }
+        #expect(await transport.transactionsRequests.count == 1)
+    }
+
     @Test func aPacedRunSkipsSimpleFINAndStillSyncsEnableBanking() async throws {
         let transport = simpleFIN(response: simpleFINDownload())
         let store = try await store(
@@ -139,6 +167,8 @@ struct EnableBankingBackgroundApplyTests {
         #expect(await transport.statusRequests == 0)
         #expect(await transport.transactionsRequests.isEmpty)
         #expect(try await BankSyncRunSQL.simpleFINBackgroundAttempt(in: database) == nil)
+        // With no earlier SimpleFIN failure, the record says nothing about SimpleFIN.
+        #expect(try await store.bankSync.bankSyncLastRun(budgetID: "group-1")?.summary.contains("SimpleFIN") == false)
     }
 
     @Test func enableBankingOnlyBudgetOnAServerWithoutItRefuses() async throws {

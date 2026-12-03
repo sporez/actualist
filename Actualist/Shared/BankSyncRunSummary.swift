@@ -74,6 +74,22 @@ struct BankSyncRunTally: Equatable, Sendable {
     /// Follows the summary when the SimpleFIN part of a mixed run failed.
     static let simpleFINNotSyncedNote = "SimpleFIN accounts were not synced."
 
+    /// The record of a run that left SimpleFIN out to pace it. Such a run
+    /// learns nothing new about SimpleFIN, so a failure the `previous` record
+    /// reported for it stays, with its cause.
+    static func keepingSimpleFINFailure(
+        of previous: BankSyncLastRun?,
+        in summary: String
+    ) -> (summary: String, failure: BankSyncWholeRequestFailure?) {
+        // A whole-request failure stores its cause; a thrown one beside other
+        // accounts left only the note in the summary.
+        let noteStem = String(simpleFINNotSyncedNote.dropLast())
+        guard let previous, previous.failure != nil || previous.summary.contains(noteStem) else {
+            return (summary, nil)
+        }
+        return ("\(summary) \(simpleFINNotSyncedNote)", previous.failure)
+    }
+
     /// Summary for a run that stopped early; nil when no account committed.
     func stoppedSummary(totalCount: Int) -> String? {
         guard completedCount > 0 else {

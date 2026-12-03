@@ -372,6 +372,7 @@ final class BankSyncWorkflows {
         }
 
         let simpleFINAccounts = linked.filter { !isEnableBanking($0) }
+        var recordBeforePacing: BankSyncLastRun?
         if !simpleFINAccounts.isEmpty,
            try await !isBackgroundSimpleFINDownloadDue(simpleFINAccounts, in: database) {
             linked.removeAll { !isEnableBanking($0) }
@@ -379,6 +380,8 @@ final class BankSyncWorkflows {
             guard !linked.isEmpty else {
                 return BankSyncBackgroundApplyResult(accountCount: 0, insertedTransactionIDsByAccount: [:])
             }
+            // The other accounts' result replaces that record; its SimpleFIN failure stays.
+            recordBeforePacing = try? await BankSyncRunSQL.bankSyncLastRun(in: database)
         }
 
         var tally = BankSyncRunTally()
@@ -429,6 +432,7 @@ final class BankSyncWorkflows {
             await recordBackgroundBankSyncRun(
                 tally.stoppedSummary(totalCount: linked.count)
                     ?? (error.isCancellation ? nil : BankSyncRunTally.nothingSavedSummary),
+                keepingSimpleFINFailureOf: recordBeforePacing,
                 in: database
             )
             throw error
@@ -439,7 +443,12 @@ final class BankSyncWorkflows {
             throw BankSyncStoreError.serverCannotBankSync
         }
         let outcome = tally.completedOutcome(plans: run.plans, simpleFINFailed: run.simpleFINFailure != nil)
-        await recordBackgroundBankSyncRun(outcome.summary, failure: outcome.failure, in: database)
+        await recordBackgroundBankSyncRun(
+            outcome.summary,
+            failure: outcome.failure,
+            keepingSimpleFINFailureOf: recordBeforePacing,
+            in: database
+        )
         // The Enable Banking accounts are saved; the step still reports the SimpleFIN failure.
         if let failure = run.simpleFINFailure { throw failure }
         return BankSyncBackgroundApplyResult(
@@ -478,14 +487,16 @@ final class BankSyncWorkflows {
     private func recordBackgroundBankSyncRun(
         _ summary: String?,
         failure: BankSyncWholeRequestFailure? = nil,
+        keepingSimpleFINFailureOf previous: BankSyncLastRun? = nil,
         in database: BudgetDatabase
     ) async {
         guard let summary else { return }
+        let kept = BankSyncRunTally.keepingSimpleFINFailure(of: previous, in: summary)
         try? await BankSyncRunSQL.saveBankSyncLastRun(BankSyncLastRun(
             finishedAt: Date(),
             trigger: .background,
-            summary: summary,
-            failure: failure
+            summary: kept.summary,
+            failure: failure ?? kept.failure
         ), in: database)
     }
 
