@@ -20,14 +20,19 @@ enum SimpleFINRequestLimits {
     /// and this device has not asked in the background within `interval`. The
     /// synced `last_sync` also counts Sync All and other devices; the device's
     /// own attempt covers a failed download, which stamps nothing.
+    ///
+    /// A time ahead of `now` was written under a wrong clock: a later attempt,
+    /// or a sync more than `interval` ahead, does not hold a download back, so
+    /// pacing recovers once the clock is right.
     static func isBackgroundDownloadDue(
         lastSyncEpochMilliseconds: [Int64?],
         lastAttempt: Date?,
         interval: TimeInterval,
         now: Date
     ) -> Bool {
-        if let lastAttempt, now.timeIntervalSince(lastAttempt) < interval { return false }
+        if let lastAttempt, (0..<interval).contains(now.timeIntervalSince(lastAttempt)) { return false }
         guard let oldest = lastSyncEpochMilliseconds.map({ $0 ?? 0 }).min() else { return false }
-        return now.timeIntervalSince1970 - TimeInterval(oldest) / 1_000 >= interval
+        let age = now.timeIntervalSince1970 - TimeInterval(oldest) / 1_000
+        return age >= interval || age < -interval
     }
 }

@@ -33,6 +33,17 @@ struct SimpleFINRequestLimitsTests {
         #expect(!isDue([milliseconds(hoursAgo: 30)], attemptHoursAgo: 1))
     }
 
+    /// Times written under a clock that ran ahead must not hold downloads back until it catches up.
+    @Test func timesFarAheadOfTheClockDoNotStallDownloads() {
+        #expect(isDue([nil], attemptHoursAgo: -1))
+        #expect(isDue([nil], attemptHoursAgo: -8_760))
+        #expect(isDue([milliseconds(hoursAgo: -5)]))
+        #expect(isDue([milliseconds(hoursAgo: -8_760)]))
+        // Another device's slightly fast clock still counts as a recent sync.
+        #expect(!isDue([milliseconds(hoursAgo: -0.5)]))
+        #expect(!isDue([milliseconds(hoursAgo: -5)], attemptHoursAgo: 1))
+    }
+
     @Test func thePreferenceOnlyLengthensTheInterval() {
         let minimum = SimpleFINRequestLimits.minimumBackgroundInterval
         for preference in [nil, "", "0", "15", "239", "-1440", "daily"] as [String?] {
