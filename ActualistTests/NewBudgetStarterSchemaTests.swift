@@ -33,7 +33,6 @@ struct NewBudgetStarterSchemaTests {
         return (database, url)
     }
 
-    /// OP-183: the fixture's `dashboard_pages` gains the column "sort_order".
     @Test func seededTableInfoEqualsPinnedUpstreamSchema() throws {
         let expected = try JSONDecoder().decode(
             [String: [ColumnInfo]].self,
@@ -50,13 +49,7 @@ struct NewBudgetStarterSchemaTests {
                         dflt_value: $0["dflt_value"], pk: $0["pk"]
                     )
                 }
-                if table == "dashboard_pages" {
-                    withKnownIssue("OP-183: the new-budget schema lacks Actual's dashboard page sort order") {
-                        #expect(actual == columns, "table_info differs for \(table)")
-                    }
-                } else {
-                    #expect(actual == columns, "table_info differs for \(table)")
-                }
+                #expect(actual == columns, "table_info differs for \(table)")
             }
         }
     }
@@ -70,10 +63,8 @@ struct NewBudgetStarterSchemaTests {
         let applied = try DatabaseQueue(path: url.path).read { db in
             try Int64.fetchAll(db, sql: "SELECT id FROM __migrations__ ORDER BY id")
         }
-        withKnownIssue("OP-183: the new-budget schema lacks Actual's dashboard page sort order migration") {
-            #expect(Set(listed) == PortableBudgetSchema.knownMigrationIDs)
-            #expect(applied == listed.sorted())
-        }
+        #expect(Set(listed) == PortableBudgetSchema.knownMigrationIDs)
+        #expect(applied == listed.sorted())
     }
 
     @Test func seedHoldsStarterRowsDashboardAndNoClockOrMeta() throws {
@@ -86,6 +77,9 @@ struct NewBudgetStarterSchemaTests {
             #expect(count("categories") == 7)
             #expect(count("category_mapping") == 7)
             #expect(count("dashboard_pages") == 1)
+            // Actual's migration numbers the page it seeded first: rowid 1 times
+            // its sort increment.
+            #expect(try Double.fetchOne(db, sql: "SELECT sort_order FROM dashboard_pages") == 16_384)
             #expect(count("dashboard") == 12)
             #expect(count("accounts") == 0)
             #expect(count("__meta__") == 0)
@@ -174,6 +168,39 @@ struct NewBudgetStarterSchemaTests {
         #expect(stored.0 == "Rent")
         #expect(stored.1 == "false")
         #expect(stored.2 == "Big")
+    }
+
+    /// Actualist adds no `sort_order` column to a budget made before Actual
+    /// 26.12.0, so a synced page order is stored there and not applied.
+    @Test(arguments: [true, false])
+    func syncedDashboardPageOrderAppliesWhereTheColumnExists(hasColumn: Bool) async throws {
+        let (_, url) = try makeSeed()
+        let pageID = try await DatabaseQueue(path: url.path).write { db in
+            if !hasColumn {
+                try db.execute(sql: "ALTER TABLE dashboard_pages DROP COLUMN sort_order")
+            }
+            return try #require(try String.fetchOne(db, sql: "SELECT id FROM dashboard_pages"))
+        }
+        let database = try BudgetDatabase(databaseURL: url, localNodeID: "newbudgetnode")
+
+        _ = try await database.applyRemoteSyncMessages([
+            ActualSyncDecodedMessage(
+                timestamp: "2026-07-04T12:34:56.789Z-0000-server", dataset: "dashboard_pages",
+                row: pageID, column: "sort_order", serializedValue: "N:32768"
+            ),
+            ActualSyncDecodedMessage(
+                timestamp: "2026-07-04T12:34:56.790Z-0000-server", dataset: "dashboard_pages",
+                row: pageID, column: "name", serializedValue: "S:Renamed"
+            )
+        ])
+
+        try await DatabaseQueue(path: url.path).read { db throws in
+            #expect(try String.fetchOne(db, sql: "SELECT name FROM dashboard_pages") == "Renamed")
+            #expect(try Int.fetchOne(db, sql: "SELECT COUNT(*) FROM messages_crdt") == 2)
+            if hasColumn {
+                #expect(try Double.fetchOne(db, sql: "SELECT sort_order FROM dashboard_pages") == 32_768)
+            }
+        }
     }
 
     /// Writes the seed to a fixed path so the upstream loader can be run on the

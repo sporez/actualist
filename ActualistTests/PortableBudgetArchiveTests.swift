@@ -60,6 +60,26 @@ import ZIPFoundation
         try assertNoPartialInstall(staging: suite.staging)
     }
 
+    @Test func acceptsAnActual2612Export() throws {
+        let seed = try Self.makeSeedDatabaseURL(migrationIDs: [1_788_468_782_000, 1_792_441_821_604])
+        try DatabaseQueue(path: seed.path).write { db in
+            try db.execute(sql: """
+                CREATE TABLE dashboard_pages (id TEXT PRIMARY KEY, name TEXT, tombstone INTEGER DEFAULT 0);
+                ALTER TABLE dashboard_pages ADD COLUMN sort_order REAL DEFAULT 1000000000;
+                INSERT INTO dashboard_pages (id, name, sort_order) VALUES ('page', 'Main', 16384);
+                """)
+        }
+        let suite = SuiteFixture(label: "actual-26-12")
+        let archiveURL = try suite.makeArchive(databaseURL: seed)
+
+        let validated = try suite.archive.validate(archiveAt: archiveURL, stagingDirectory: suite.staging)
+
+        let order = try DatabaseQueue(path: validated.databaseURL.path).read { db in
+            try Double.fetchOne(db, sql: "SELECT sort_order FROM dashboard_pages WHERE id = 'page'")
+        }
+        #expect(order == 16_384)
+    }
+
     // MARK: - Reject-before-install cases
 
     @Test func rejectsMissingDatabaseBeforeInstall() throws {

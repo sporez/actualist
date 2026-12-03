@@ -1,7 +1,7 @@
 import Foundation
 import GRDB
 
-/// Migration ids Actual 26.11.0 (`1766241e`) ships in
+/// Migration ids Actual 26.12.0 (`50f3cd0c`) ships in
 /// `packages/loot-core/migrations`. Mock migrations under `src/mocks` are not
 /// part of a real budget file and are omitted.
 ///
@@ -70,7 +70,8 @@ enum PortableBudgetSchema {
         1_780_606_215_001,
         1_783_004_650_757,
         AccountGroupSQL.accountGroupsMigrationID,
-        1_788_468_782_000
+        1_788_468_782_000,
+        1_792_441_821_604
     ]
 
     static func rejectUnknownMigrations(in db: Database) throws {

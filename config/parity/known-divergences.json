@@ -2202,37 +2202,6 @@
       "status": "open"
     },
     {
-      "id": "OP-182",
-      "domain": "portable-archive",
-      "cases": [
-        "PortableArchiveOracleReplayTests/importedDatabaseMatchesActualsDigest",
-        "PortableArchiveOracleReplayTests/importedBalancesMatchActuals",
-        "PortableArchiveOracleReplayTests/currentExporterReproducesTheCommittedExport"
-      ],
-      "fixtureCases": [
-        "ActualistTests/Fixtures/ActualCore26_12_0/PortableArchive/actual-export.zip"
-      ],
-      "summary": "A budget ZIP exported by Actual 26.12.0 carries the migration 1792441821604 (dashboard page sort order), and Actualist's portable import refuses it. Cause: PortableBudgetSchema.rejectUnknownMigrations does not know the migration.",
-      "opened": "2026-12-03",
-      "reviewBy": "2027-01-15",
-      "status": "open"
-    },
-    {
-      "id": "OP-183",
-      "domain": "new-budget-schema",
-      "cases": [
-        "NewBudgetStarterSchemaTests/seededTableInfoEqualsPinnedUpstreamSchema",
-        "NewBudgetStarterSchemaTests/migrationIDsEqualUpstreamListAndAreAllApplied"
-      ],
-      "fixtureCases": [
-        "sort_order"
-      ],
-      "summary": "A budget Actualist creates lacks the dashboard_pages sort_order column and the migration 1792441821604 that Actual 26.12.0's new budgets carry. Cause: ActualStarterSchema and PortableBudgetSchema.knownMigrationIDs predate that migration.",
-      "opened": "2026-12-03",
-      "reviewBy": "2027-01-15",
-      "status": "open"
-    },
-    {
       "id": "OP-184",
       "domain": "split-editor",
       "cases": [
