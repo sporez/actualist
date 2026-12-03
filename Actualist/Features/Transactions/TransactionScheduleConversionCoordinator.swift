@@ -47,8 +47,7 @@ final class TransactionScheduleConversionCoordinator {
     /// Bumped once per committed conversion; the presenting host plays the
     /// success haptic from it because the review sheet closes immediately.
     private(set) var commitFeedback = 0
-    @ObservationIgnored private var generation = OperationGeneration()
-    @ObservationIgnored private var operationTask: Task<Void, Never>?
+    @ObservationIgnored private var slot = OperationSlot()
 
     var isPresented: Bool {
         get { state != .idle }
@@ -64,23 +63,23 @@ final class TransactionScheduleConversionCoordinator {
         repository: any TransactionScheduleConversionRepositoryProtocol
     ) {
         guard !state.isBusy else { return }
-        let request = beginRequest()
+        let request = slot.begin()
         let context: ScheduleMutationSessionContext
         do {
             context = try repository.scheduleConversionSessionContext(budgetID: budgetID)
             guard context.budgetID == budgetID, context.generation == expectedGeneration else {
                 state = .failed("The selected budget changed. Reopen the transaction and try again.")
-                finish(request)
+                slot.finish(request)
                 return
             }
         } catch {
             state = .failed(message(for: error))
-            finish(request)
+            slot.finish(request)
             return
         }
 
         state = .loading
-        operationTask = Task { [weak self] in
+        slot.task = Task { [weak self] in
             guard let self else { return }
             do {
                 let review = try await repository.scheduleConversionReview(
@@ -89,14 +88,14 @@ final class TransactionScheduleConversionCoordinator {
                     asOfDayID: entryPoint.asOfDayID
                 )
                 try Task.checkCancellation()
-                guard isCurrent(request) else { return }
+                guard slot.isCurrent(request) else { return }
                 guard review.context == context,
                       review.sourceTransactionID == entryPoint.transactionID,
                       review.asOfDayID == entryPoint.asOfDayID,
                       let source = review.source,
                       source == entryPoint.source else {
                     state = .failed("The transaction changed while it was being reviewed. Open it and try again.")
-                    finish(request)
+                    slot.finish(request)
                     return
                 }
                 state = .review(TransactionScheduleConversionReviewContent(
@@ -115,11 +114,11 @@ final class TransactionScheduleConversionCoordinator {
                         ? "Split transaction · \(source.subtransactions.count) parts"
                         : "Single transaction"
                 ))
-                finish(request)
+                slot.finish(request)
             } catch {
-                guard isCurrent(request) else { return }
+                guard slot.isCurrent(request) else { return }
                 state = .failed(message(for: error))
-                finish(request)
+                slot.finish(request)
             }
         }
     }
@@ -133,24 +132,24 @@ final class TransactionScheduleConversionCoordinator {
               (try? repository.scheduleConversionSessionContext(
                   budgetID: content.review.context.budgetID
               )) == content.review.context else { return }
-        let request = beginRequest()
+        let request = slot.begin()
         state = .submitting(content)
-        operationTask = Task { [weak self] in
+        slot.task = Task { [weak self] in
             guard let self else { return }
             do {
                 let receipt = try await repository.convertFutureTransaction(review: content.review)
-                guard isCurrent(request) else { return }
+                guard slot.isCurrent(request) else { return }
                 state = .idle
                 commitFeedback &+= 1
-                finish(request)
+                slot.finish(request)
                 onCommitted(TransactionScheduleConversionOutcome(
                     context: content.review.context,
                     receipt: receipt
                 ))
             } catch {
-                guard isCurrent(request) else { return }
+                guard slot.isCurrent(request) else { return }
                 state = .failed(message(for: error))
-                finish(request)
+                slot.finish(request)
             }
         }
     }
@@ -158,10 +157,7 @@ final class TransactionScheduleConversionCoordinator {
     @discardableResult
     func cancel() -> Task<Void, Never>? {
         guard !state.isSubmitting else { return nil }
-        let canceled = operationTask
-        canceled?.cancel()
-        operationTask = nil
-        generation.begin()
+        let canceled = slot.cancel()
         state = .idle
         return canceled
     }
@@ -169,20 +165,6 @@ final class TransactionScheduleConversionCoordinator {
     func dismissFailure() {
         guard case .failed = state else { return }
         _ = cancel()
-    }
-
-    private func beginRequest() -> Int {
-        operationTask?.cancel()
-        return generation.begin()
-    }
-
-    private func finish(_ request: Int) {
-        guard generation.isCurrent(request, requiringNotCancelled: false) else { return }
-        operationTask = nil
-    }
-
-    private func isCurrent(_ request: Int) -> Bool {
-        generation.isCurrent(request, requiringNotCancelled: true)
     }
 
     private func message(for error: Error) -> String {

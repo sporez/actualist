@@ -65,8 +65,7 @@ final class ScheduleManagementCoordinator {
     /// `.idle`) by the time the commit lands.
     private(set) var contentRevision: UInt64 = 0
 
-    @ObservationIgnored private var generation = OperationGeneration()
-    @ObservationIgnored private var operationTask: Task<Void, Never>?
+    @ObservationIgnored private var slot = OperationSlot()
 
     var isPresented: Bool {
         get { state != .idle }
@@ -91,15 +90,15 @@ final class ScheduleManagementCoordinator {
             context = try mutationRepository.scheduleMutationSessionContext(budgetID: expectedBudgetID)
             guard contextMatches(context, budgetID: expectedBudgetID, generation: expectedGeneration) else {
                 state = .failed(ScheduleMutationUserNotice.budgetChanged)
-                finish(request)
+                slot.finish(request)
                 return
             }
         } catch {
             state = .failed(message(for: error))
-            finish(request)
+            slot.finish(request)
             return
         }
-        operationTask = Task { [weak self] in
+        slot.task = Task { [weak self] in
             guard let self else { return }
             do {
                 let options = try await transactionRepository.editorOptions(
@@ -107,7 +106,7 @@ final class ScheduleManagementCoordinator {
                     month: String(today.prefix(7))
                 )
                 try Task.checkCancellation()
-                guard isCurrent(request) else { return }
+                guard slot.isCurrent(request) else { return }
                 guard currentContextMatches(
                     context,
                     expectedBudgetID: expectedBudgetID,
@@ -115,7 +114,7 @@ final class ScheduleManagementCoordinator {
                     repository: mutationRepository
                 ) else {
                     state = .failed(ScheduleMutationUserNotice.budgetChanged)
-                    finish(request)
+                    slot.finish(request)
                     return
                 }
                 let draft = ScheduleEditorDraft(todayDayID: today)
@@ -135,11 +134,11 @@ final class ScheduleManagementCoordinator {
                     isPrivacyModeEnabled: isPrivacyModeEnabled,
                     draft: draft
                 ))
-                finish(request)
+                slot.finish(request)
             } catch {
-                guard isCurrent(request) else { return }
+                guard slot.isCurrent(request) else { return }
                 state = .failed(message(for: error))
-                finish(request)
+                slot.finish(request)
             }
         }
     }
@@ -162,15 +161,15 @@ final class ScheduleManagementCoordinator {
             context = try mutationRepository.scheduleMutationSessionContext(budgetID: expectedBudgetID)
             guard contextMatches(context, budgetID: expectedBudgetID, generation: expectedGeneration) else {
                 state = .failed(ScheduleMutationUserNotice.budgetChanged)
-                finish(request)
+                slot.finish(request)
                 return
             }
         } catch {
             state = .failed(message(for: error))
-            finish(request)
+            slot.finish(request)
             return
         }
-        operationTask = Task { [weak self] in
+        slot.task = Task { [weak self] in
             guard let self else { return }
             do {
                 let reviewed = try await mutationRepository.scheduleMutationReview(
@@ -178,13 +177,13 @@ final class ScheduleManagementCoordinator {
                     scheduleID: detail.id
                 )
                 try Task.checkCancellation()
-                guard isCurrent(request) else { return }
+                guard slot.isCurrent(request) else { return }
                 let options = try await transactionRepository.editorOptions(
                     budgetID: expectedBudgetID,
                     month: String(today.prefix(7))
                 )
                 try Task.checkCancellation()
-                guard isCurrent(request) else { return }
+                guard slot.isCurrent(request) else { return }
                 guard reviewed.context == context, currentContextMatches(
                         context,
                         expectedBudgetID: expectedBudgetID,
@@ -192,12 +191,12 @@ final class ScheduleManagementCoordinator {
                         repository: mutationRepository
                       ) else {
                     state = .failed(ScheduleMutationUserNotice.budgetChanged)
-                    finish(request)
+                    slot.finish(request)
                     return
                 }
                 let loaded = try await scheduleRepository.refreshSchedules(budgetID: expectedBudgetID, asOf: today)
                 try Task.checkCancellation()
-                guard isCurrent(request), loaded.budgetID == expectedBudgetID,
+                guard slot.isCurrent(request), loaded.budgetID == expectedBudgetID,
                       currentContextMatches(
                         context,
                         expectedBudgetID: expectedBudgetID,
@@ -206,7 +205,7 @@ final class ScheduleManagementCoordinator {
                       ),
                       let currentDetail = loaded.detail(id: detail.id) else {
                     state = .failed("This schedule no longer exists.")
-                    finish(request)
+                    slot.finish(request)
                     return
                 }
                 let draft = ScheduleEditorDraft(review: reviewed.revision, detail: currentDetail, currency: currency)
@@ -222,11 +221,11 @@ final class ScheduleManagementCoordinator {
                     isPrivacyModeEnabled: isPrivacyModeEnabled,
                     draft: draft
                 ))
-                finish(request)
+                slot.finish(request)
             } catch {
-                guard isCurrent(request) else { return }
+                guard slot.isCurrent(request) else { return }
                 state = .failed(message(for: error))
-                finish(request)
+                slot.finish(request)
             }
         }
     }
@@ -249,39 +248,39 @@ final class ScheduleManagementCoordinator {
             context = try mutationRepository.scheduleMutationSessionContext(budgetID: expectedBudgetID)
             guard contextMatches(context, budgetID: expectedBudgetID, generation: expectedGeneration) else {
                 state = .failed(ScheduleMutationUserNotice.budgetChanged)
-                finish(request)
+                slot.finish(request)
                 return
             }
         } catch {
             state = .failed(message(for: error))
-            finish(request)
+            slot.finish(request)
             return
         }
-        operationTask = Task { [weak self] in
+        slot.task = Task { [weak self] in
             guard let self else { return }
             do {
                 let reviewed = try await mutationRepository.scheduleMutationReview(
                     budgetID: expectedBudgetID,
                     scheduleID: detail.id
                 )
-                guard isCurrent(request) else { return }
+                guard slot.isCurrent(request) else { return }
                 guard reviewed.context == context else {
                     state = .failed(ScheduleMutationUserNotice.budgetChanged)
-                    finish(request)
+                    slot.finish(request)
                     return
                 }
                 let loaded = try await scheduleRepository.refreshSchedules(budgetID: expectedBudgetID, asOf: today)
                 try Task.checkCancellation()
-                guard isCurrent(request), currentContextMatches(
+                guard slot.isCurrent(request), currentContextMatches(
                     context,
                     expectedBudgetID: expectedBudgetID,
                     expectedGeneration: expectedGeneration,
                     repository: mutationRepository
                 ), loaded.budgetID == expectedBudgetID,
                    let currentDetail = loaded.detail(id: detail.id) else {
-                    guard isCurrent(request) else { return }
+                    guard slot.isCurrent(request) else { return }
                     state = .failed("This schedule no longer exists.")
-                    finish(request)
+                    slot.finish(request)
                     return
                 }
                 let allowed: Bool
@@ -292,7 +291,7 @@ final class ScheduleManagementCoordinator {
                 }
                 guard allowed else {
                     state = .failed("This action is not available for this schedule.")
-                    finish(request)
+                    slot.finish(request)
                     return
                 }
                 state = .reviewingAction(ScheduleActionReview(
@@ -302,11 +301,11 @@ final class ScheduleManagementCoordinator {
                     currency: currency,
                     isPrivacyModeEnabled: isPrivacyModeEnabled
                 ))
-                finish(request)
+                slot.finish(request)
             } catch {
-                guard isCurrent(request) else { return }
+                guard slot.isCurrent(request) else { return }
                 state = .failed(message(for: error))
-                finish(request)
+                slot.finish(request)
             }
         }
     }
@@ -416,14 +415,14 @@ final class ScheduleManagementCoordinator {
         let request = beginRequest(title: "Saving Schedule")
         let context = session.identity
         state = .submitting("Saving Schedule")
-        operationTask = Task { [weak self] in
+        slot.task = Task { [weak self] in
             guard let self else { return }
             do {
                 let result: ScheduleMutationOutcome
                 if let reviewed = session.originalReview {
                     guard let fields else {
                         state = .editing(session.withNotice("Enter a valid amount and date."))
-                        finish(request)
+                        slot.finish(request)
                         return
                     }
                     result = try await mutationRepository.updateSchedule(
@@ -436,7 +435,7 @@ final class ScheduleManagementCoordinator {
                     guard let identity = session.createIdentity,
                           let definition = session.draft.createDefinition(currency: session.currency) else {
                         state = .editing(session.withNotice("Enter a valid account, amount, and date."))
-                        finish(request)
+                        slot.finish(request)
                         return
                     }
                     let command = ScheduleCreateCommand(
@@ -452,7 +451,7 @@ final class ScheduleManagementCoordinator {
                 }
                 finishMutation(request, outcome: result)
             } catch {
-                guard isCurrent(request) else { return }
+                guard slot.isCurrent(request) else { return }
                 if let commandError = error as? ScheduleMutationCommandError {
                     switch commandError {
                     case .reviewChanged, .identityConflict:
@@ -463,7 +462,7 @@ final class ScheduleManagementCoordinator {
                 } else {
                     state = .editing(session.withNotice(message(for: error)))
                 }
-                finish(request)
+                slot.finish(request)
             }
         }
     }
@@ -484,7 +483,7 @@ final class ScheduleManagementCoordinator {
         }
         let request = beginRequest(title: review.action.title)
         state = .submitting(review.action.title)
-        operationTask = Task { [weak self] in
+        slot.task = Task { [weak self] in
             guard let self else { return }
             do {
                 let outcome: ScheduleMutationOutcome
@@ -498,9 +497,9 @@ final class ScheduleManagementCoordinator {
                 }
                 finishMutation(request, outcome: outcome)
             } catch {
-                guard isCurrent(request) else { return }
+                guard slot.isCurrent(request) else { return }
                 state = .failed(message(for: error))
-                finish(request)
+                slot.finish(request)
             }
         }
     }
@@ -508,10 +507,7 @@ final class ScheduleManagementCoordinator {
     @discardableResult
     func cancel() -> Task<Void, Never>? {
         guard !isSubmitting else { return nil }
-        let canceledOperation = operationTask
-        canceledOperation?.cancel()
-        operationTask = nil
-        generation.begin()
+        let canceledOperation = slot.cancel()
         state = .idle
         return canceledOperation
     }
@@ -522,15 +518,9 @@ final class ScheduleManagementCoordinator {
     }
 
     private func beginRequest(title: String) -> Int {
-        operationTask?.cancel()
-        let request = generation.begin()
+        let request = slot.begin()
         state = .loading(title)
         return request
-    }
-
-    private func finish(_ request: Int) {
-        guard generation.isCurrent(request, requiringNotCancelled: false) else { return }
-        operationTask = nil
     }
 
     private func finishMutation(_ request: Int, outcome: ScheduleMutationOutcome) {
@@ -538,11 +528,7 @@ final class ScheduleManagementCoordinator {
         // bumps the revision (reload and success haptic).
         state = .idle
         if outcome.receipt.kind != .unchanged { contentRevision &+= 1 }
-        finish(request)
-    }
-
-    private func isCurrent(_ request: Int) -> Bool {
-        generation.isCurrent(request, requiringNotCancelled: true)
+        slot.finish(request)
     }
 
     private func currentContextMatches(

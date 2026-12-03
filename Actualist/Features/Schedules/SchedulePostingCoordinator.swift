@@ -56,8 +56,7 @@ final class SchedulePostingCoordinator {
     /// plays the success haptic from this counter. A pending cache refresh needs
     /// no screen of its own; the host's reload covers it.
     private(set) var committedRevision: UInt64 = 0
-    @ObservationIgnored private var generation = OperationGeneration()
-    @ObservationIgnored private var operationTask: Task<Void, Never>?
+    @ObservationIgnored private var slot = OperationSlot()
 
     var isPresented: Bool {
         get { state != .idle }
@@ -75,18 +74,18 @@ final class SchedulePostingCoordinator {
         postingRepository: any SchedulePostingRepositoryProtocol
     ) {
         guard !state.isBusy else { return }
-        let request = beginRequest()
+        let request = slot.begin()
         state = .loading
         let availability: SchedulePostingAvailability
         do {
             availability = try postingRepository.schedulePostingAvailability(budgetID: expectedBudgetID)
         } catch {
             state = .failed(message(for: error))
-            finish(request)
+            slot.finish(request)
             return
         }
 
-        operationTask = Task { [weak self] in
+        slot.task = Task { [weak self] in
             guard let self else { return }
             do {
                 let review = try await postingRepository.schedulePostingReview(
@@ -94,20 +93,20 @@ final class SchedulePostingCoordinator {
                     scheduleID: scheduleID
                 )
                 try Task.checkCancellation()
-                guard isCurrent(request) else { return }
+                guard slot.isCurrent(request) else { return }
                 let schedules = try await scheduleRepository.refreshSchedules(
                     budgetID: expectedBudgetID,
                     asOf: today
                 )
                 try Task.checkCancellation()
-                guard isCurrent(request) else { return }
+                guard slot.isCurrent(request) else { return }
                 guard review.session.budgetID == expectedBudgetID,
                       review.session.generation == expectedGeneration,
                       review.mutation.scheduleID == scheduleID,
                       schedules.budgetID == expectedBudgetID,
                       let detail = schedules.detail(id: scheduleID) else {
                     state = .failed("You switched budgets or the schedule changed. Reopen the schedule and try again.")
-                    finish(request)
+                    slot.finish(request)
                     return
                 }
                 let context = SchedulesViewContext(
@@ -165,11 +164,11 @@ final class SchedulePostingCoordinator {
                     canSubmit: reason == nil,
                     unavailableReason: reason
                 ))
-                finish(request)
+                slot.finish(request)
             } catch {
-                guard isCurrent(request) else { return }
+                guard slot.isCurrent(request) else { return }
                 state = .failed(message(for: error))
-                finish(request)
+                slot.finish(request)
             }
         }
     }
@@ -183,30 +182,30 @@ final class SchedulePostingCoordinator {
         guard case .review(let content) = state, content.canSubmit,
               !state.isBusy,
               content.review.session.budgetID == content.review.mutation.budgetID else { return }
-        let request = beginRequest()
+        let request = slot.begin()
         state = .syncing(content)
-        operationTask = Task { [weak self] in
+        slot.task = Task { [weak self] in
             guard let self else { return }
             do {
                 _ = try await postingRepository.postSchedule(
                     review: content.review,
                     date: content.selectedDate,
                     onPhaseChange: { [weak self] phase in
-                        guard let self, isCurrent(request) else { return }
+                        guard let self, slot.isCurrent(request) else { return }
                         switch phase {
                         case .submitting:
                             state = .submitting(content)
                         }
                     }
                 )
-                guard isCurrent(request) else { return }
+                guard slot.isCurrent(request) else { return }
                 state = .idle
                 committedRevision &+= 1
-                finish(request)
+                slot.finish(request)
             } catch {
-                guard isCurrent(request) else { return }
+                guard slot.isCurrent(request) else { return }
                 state = .failed(message(for: error))
-                finish(request)
+                slot.finish(request)
             }
         }
     }
@@ -214,10 +213,7 @@ final class SchedulePostingCoordinator {
     @discardableResult
     func cancel() -> Task<Void, Never>? {
         guard !state.isSubmitting else { return nil }
-        let canceled = operationTask
-        canceled?.cancel()
-        operationTask = nil
-        generation.begin()
+        let canceled = slot.cancel()
         state = .idle
         return canceled
     }
@@ -225,20 +221,6 @@ final class SchedulePostingCoordinator {
     func dismissFailure() {
         guard case .failed = state else { return }
         _ = cancel()
-    }
-
-    private func beginRequest() -> Int {
-        operationTask?.cancel()
-        return generation.begin()
-    }
-
-    private func finish(_ request: Int) {
-        guard generation.isCurrent(request, requiringNotCancelled: false) else { return }
-        operationTask = nil
-    }
-
-    private func isCurrent(_ request: Int) -> Bool {
-        generation.isCurrent(request, requiringNotCancelled: true)
     }
 
     private func replacing(
