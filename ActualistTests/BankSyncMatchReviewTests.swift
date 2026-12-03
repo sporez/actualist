@@ -81,6 +81,33 @@ struct BankSyncMatchReviewTests {
             == "Bank payee: “Market” → None")
     }
 
+    /// A matched row is titled by its own payee, so a transfer reads as its account. The bank
+    /// payee titles it only when that payee has no name, such as a transfer to a deleted account.
+    @Test(arguments: [
+        (["xfer": "Checking"], "Checking"),
+        ([:], "Coffee Shop"),
+        (["xfer": ""], "Coffee Shop"),
+    ])
+    func aMatchedTransferIsTitledByItsAccountElseTheBankPayee(
+        payeeNames: [String: String],
+        title: String
+    ) throws {
+        let existing = BankSyncReconciliation.Existing(
+            id: "local-1", financialID: nil, dayID: "20261007", amountMinorUnits: -4_400,
+            payeeID: "xfer", categoryID: nil, notes: nil, cleared: false, reconciled: false,
+            importedPayee: nil, isParent: false, isChild: false, parentID: nil, transferID: "other"
+        )
+        let update = BankSyncReconciliation.MatchedUpdate(
+            existingID: "local-1", financialID: "bank-1", payeeID: "xfer", categoryID: nil,
+            importedPayee: "Coffee Shop", notes: nil, cleared: true, childIDs: []
+        )
+        let detail = try #require(BankSyncMatchReview.details(
+            updates: [update], existing: [existing], payeeNames: payeeNames, categoryNames: [:]
+        ).first)
+        #expect(detail.currentPayeeName == title)
+        #expect(detail.changes.contains(.init(field: .bankPayee, oldValue: nil, newValue: "Coffee Shop")))
+    }
+
     @Test func detailsListANewPayeeAndAMovedDate() throws {
         let existing = BankSyncReconciliation.Existing(
             id: "local-1", financialID: "bank-1", dayID: "20261007", amountMinorUnits: -1_500,
