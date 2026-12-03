@@ -457,6 +457,22 @@ extension LocalFirstActualStoreTests {
             == "SimpleFIN on this device")
     }
 
+    /// Sync All would not fall back to the key after this answer, so the screen reports it.
+    @MainActor
+    @Test func aServerErrorWithADeviceKeyIsReportedInsteadOfOfferingSync() async throws {
+        let bundle = try await makeBankSyncStore(transport: StubSimpleFINTransport(failure: .httpStatus(500)))
+        try bundle.keychain.saveSimpleFINAccessURL("https://user:secret@bridge.example/user")
+
+        let model = BankSyncViewModel(store: bundle.store, budgetID: "group-1", currency: .usd)
+        await model.load()
+
+        guard case .failed = model.phase else {
+            Issue.record("Expected the server error, got \(model.phase)")
+            return
+        }
+        #expect(model.hasDeviceKey)
+    }
+
     @Test func lastRunCaptionNamesTheTriggerAndAge() {
         let now = Date(timeIntervalSince1970: 1_800_000_000)
         let manual = BankSyncLastRun(finishedAt: now.addingTimeInterval(-10), trigger: .manual, summary: "")

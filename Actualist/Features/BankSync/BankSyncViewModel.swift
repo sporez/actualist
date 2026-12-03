@@ -215,9 +215,7 @@ final class BankSyncViewModel {
                 return
             }
             // Read the device key before probing the server: a claimed token
-            // must surface even when the server is unreachable or its
-            // answer is unreadable (the provider resolution falls back to
-            // the device key in exactly that case).
+            // must surface even when the probe fails.
             do {
                 hasDeviceKey = try store.simpleFIN.hasDeviceKey()
             } catch {
@@ -237,7 +235,7 @@ final class BankSyncViewModel {
                 phase = .ready
             } catch {
                 guard sessionIsCurrent, generation == loadGeneration else { return }
-                if hasDeviceKey {
+                if hasDeviceKey, SimpleFINWorkflows.usesDeviceKey(after: error) {
                     serverSupport = nil
                     applyCachedRemoteAccounts()
                     phase = .ready

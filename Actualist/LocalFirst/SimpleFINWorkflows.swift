@@ -95,10 +95,28 @@ final class SimpleFINWorkflows {
         }
     }
 
+    /// Whether a device-claimed key may take over after the server's status
+    /// probe failed: the server could not be reached, or only a gateway in
+    /// front of it answered. Any other failure is reported. The provider and
+    /// the Bank Sync screen both ask here.
+    static func usesDeviceKey(after error: any Error) -> Bool {
+        guard let apiError = error as? ActualAPIError, !apiError.isCancellation else { return false }
+        switch apiError {
+        case .transport, .localNetworkDenied:
+            return true
+        case .httpStatus(let status):
+            return LocalFirstActualStore.gatewayFailureStatuses.contains(status)
+        case .serverRejected(let status?, _):
+            return LocalFirstActualStore.gatewayFailureStatuses.contains(status)
+        default:
+            return false
+        }
+    }
+
     /// `makeBankSyncProvider`: server `configured == true` wins; otherwise a
-    /// device-claimed bridge key; otherwise a device-local configuration error. An unreachable server (a
-    /// connection-level transport failure on the status probe) falls back to
-    /// the device key when one exists and rethrows otherwise. The
+    /// device-claimed bridge key; otherwise a device-local configuration error.
+    /// A failed status probe falls back to the device key when one exists and
+    /// `usesDeviceKey(after:)` allows it, and rethrows otherwise. The
     /// background path passes `deviceFallback: false` — the Phase 5 device
     /// key is never used there.
     func provider(
@@ -119,7 +137,7 @@ final class SimpleFINWorkflows {
             )
         } catch let error as ActualAPIError {
             try store.requireSyncSession(database: database, budgetID: budgetID, generation: generation)
-            if deviceFallback, !error.isCancellation, case .transport = error,
+            if deviceFallback, Self.usesDeviceKey(after: error),
                let device = try deviceClientIfPresent() {
                 return .device(device)
             }

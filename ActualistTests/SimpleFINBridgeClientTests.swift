@@ -363,6 +363,33 @@ extension LocalFirstActualStoreTests {
         #expect(provider.isDevice)
     }
 
+    @Test func aServerThatCannotBeReachedUsesTheDeviceKey() async throws {
+        let failures: [ActualAPIError] = [
+            .localNetworkDenied, .httpStatus(502), .httpStatus(503), .httpStatus(504),
+            .serverRejected(status: 503, reason: .unknown),
+        ]
+        for failure in failures {
+            let bundle = try await makeBankSyncStore(transport: StubSimpleFINTransport(failure: failure))
+            try saveDeviceKey(bundle)
+            let provider = try? await bundle.store.simpleFIN.provider(budgetID: "group-1")
+            #expect(provider?.isDevice == true, "\(failure)")
+        }
+    }
+
+    @Test func aServerThatAnswersWithAnErrorDoesNotUseTheDeviceKey() async throws {
+        let failures: [ActualAPIError] = [
+            .httpStatus(401), .httpStatus(403), .httpStatus(500), .serverRejected(status: 500, reason: .unknown),
+            .decoding, .invalidResponse,
+        ]
+        for failure in failures {
+            let bundle = try await makeBankSyncStore(transport: StubSimpleFINTransport(failure: failure))
+            try saveDeviceKey(bundle)
+            await #expect(throws: ActualAPIError.self, "\(failure)") {
+                _ = try await bundle.store.simpleFIN.provider(budgetID: "group-1")
+            }
+        }
+    }
+
     @Test func unreachableServerWithoutDeviceKeyThrows() async throws {
         let bundle = try await makeBankSyncStore(
             transport: StubSimpleFINTransport(failure: ActualAPIError.transport(URLError.Code.cannotFindHost))
