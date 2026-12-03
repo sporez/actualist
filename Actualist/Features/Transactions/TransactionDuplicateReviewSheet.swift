@@ -113,39 +113,8 @@ struct TransactionDuplicateReviewSheet: View {
     }
 
     private func duplicateRow(_ row: TransactionDuplicateReviewDisplay.Row) -> some View {
-        ViewThatFits(in: .horizontal) {
-            HStack(alignment: .firstTextBaseline, spacing: 8) {
-                duplicateIdentity(row)
-                Spacer(minLength: 8)
-                duplicateAmount(row.amount)
-            }
-            VStack(alignment: .leading, spacing: 8) {
-                duplicateIdentity(row)
-                duplicateAmount(row.amount)
-            }
-        }
-        .accessibilityElement(children: .combine)
-        .accessibilityIdentifier("transaction-duplicate-row-\(row.id)")
-    }
-
-    private func duplicateIdentity(_ row: TransactionDuplicateReviewDisplay.Row) -> some View {
-        VStack(alignment: .leading, spacing: 3) {
-            Text(row.title)
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(ActualistTheme.primaryText)
-            Text(row.context)
-                .font(.caption)
-                .foregroundStyle(ActualistTheme.secondaryText)
-        }
-        .fixedSize(horizontal: false, vertical: true)
-    }
-
-    private func duplicateAmount(_ amount: String) -> some View {
-        Text(amount)
-            .font(.subheadline.weight(.semibold))
-            .monospacedDigit()
-            .foregroundStyle(ActualistTheme.primaryText)
-            .multilineTextAlignment(.trailing)
-            .fixedSize(horizontal: false, vertical: true)
+        ReviewTransactionLine(title: row.title, context: row.context, amount: row.amount)
+            .accessibilityElement(children: .combine)
+            .accessibilityIdentifier("transaction-duplicate-row-\(row.id)")
     }
 }

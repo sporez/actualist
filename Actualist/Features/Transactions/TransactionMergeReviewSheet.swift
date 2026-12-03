@@ -81,21 +81,23 @@ struct TransactionMergeReviewSheet: View {
             .actualistReviewCard()
 
             if let blocked = display.blockedMessage {
-                Label(blocked, systemImage: "exclamationmark.circle")
-                    .font(.subheadline.weight(.medium))
-                    .foregroundStyle(ActualistTheme.danger)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .actualistReviewCard()
-                    .accessibilityIdentifier("transaction-merge-blocked-reason")
+                ReviewSheetNotice(
+                    message: blocked,
+                    symbol: "exclamationmark.circle",
+                    tone: .danger,
+                    font: .subheadline.weight(.medium)
+                )
+                .accessibilityIdentifier("transaction-merge-blocked-reason")
             }
 
             if let warning = display.authorizationMessage {
-                Label(warning, systemImage: "lock.trianglebadge.exclamationmark")
-                    .font(.subheadline.weight(.medium))
-                    .foregroundStyle(ActualistTheme.warning)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .actualistReviewCard()
-                    .accessibilityIdentifier("transaction-merge-reconciled-warning")
+                ReviewSheetNotice(
+                    message: warning,
+                    symbol: "lock.trianglebadge.exclamationmark",
+                    tone: .warning,
+                    font: .subheadline.weight(.medium)
+                )
+                .accessibilityIdentifier("transaction-merge-reconciled-warning")
             }
 
             TransactionHistoryUndoHint()
@@ -140,17 +142,7 @@ struct TransactionMergeReviewSheet: View {
             .foregroundStyle(ActualistTheme.primaryText)
 
             if let title = input.title, let context = input.context, let amount = input.amount {
-                ViewThatFits(in: .horizontal) {
-                    HStack(alignment: .firstTextBaseline, spacing: 8) {
-                        mergeIdentity(title: title, context: context)
-                        Spacer(minLength: 8)
-                        mergeAmount(amount)
-                    }
-                    VStack(alignment: .leading, spacing: 8) {
-                        mergeIdentity(title: title, context: context)
-                        mergeAmount(amount)
-                    }
-                }
+                ReviewTransactionLine(title: title, context: context, amount: amount, titleStyle: .quiet)
                 if let note = input.note {
                     Text(note)
                         .font(.caption)
@@ -178,27 +170,6 @@ struct TransactionMergeReviewSheet: View {
         .actualistReviewCard()
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("transaction-merge-input-\(input.position)-\(input.id)")
-    }
-
-    private func mergeIdentity(title: String, context: String) -> some View {
-        VStack(alignment: .leading, spacing: 3) {
-            Text(title)
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(ActualistTheme.secondaryText)
-            Text(context)
-                .font(.caption)
-                .foregroundStyle(ActualistTheme.secondaryText)
-        }
-        .fixedSize(horizontal: false, vertical: true)
-    }
-
-    private func mergeAmount(_ amount: String) -> some View {
-        Text(amount)
-            .font(.subheadline.weight(.semibold))
-            .monospacedDigit()
-            .foregroundStyle(ActualistTheme.primaryText)
-            .multilineTextAlignment(.trailing)
-            .fixedSize(horizontal: false, vertical: true)
     }
 
     @ViewBuilder

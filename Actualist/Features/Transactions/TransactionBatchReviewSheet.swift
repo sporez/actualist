@@ -51,11 +51,12 @@ struct TransactionBatchReviewSheet: View {
             .actualistReviewCard()
 
             if let warning = display.authorizationMessage {
-                Label(warning, systemImage: "lock.trianglebadge.exclamationmark")
-                    .font(.subheadline.weight(.medium))
-                    .foregroundStyle(ActualistTheme.warning)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .actualistReviewCard()
+                ReviewSheetNotice(
+                    message: warning,
+                    symbol: "lock.trianglebadge.exclamationmark",
+                    tone: .warning,
+                    font: .subheadline.weight(.medium)
+                )
             }
 
             TransactionHistoryUndoHint()
@@ -130,55 +131,14 @@ struct TransactionBatchReviewSheet: View {
         status: String?,
         tone: TransactionBatchReviewDisplay.Tone
     ) -> some View {
-        ViewThatFits(in: .horizontal) {
-            HStack(alignment: .firstTextBaseline, spacing: 8) {
-                memberIdentity(member)
-                Spacer(minLength: 8)
-                amountAndStatus(member.amount, status: status, tone: tone, alignment: .trailing)
-            }
-            VStack(alignment: .leading, spacing: 8) {
-                memberIdentity(member)
-                amountAndStatus(member.amount, status: status, tone: tone, alignment: .leading)
-            }
-        }
-    }
-
-    private func memberIdentity(_ member: TransactionBatchReviewDisplay.Member) -> some View {
-        VStack(alignment: .leading, spacing: 3) {
-            Text(member.payee)
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(ActualistTheme.primaryText)
-            Text(member.context)
-                .font(.caption)
-                .foregroundStyle(ActualistTheme.secondaryText)
-            if let note = member.note {
-                Text(note)
-                    .font(.caption)
-                    .foregroundStyle(ActualistTheme.secondaryText)
-                    .lineLimit(2)
-            }
-        }
-        .fixedSize(horizontal: false, vertical: true)
-    }
-
-    private func amountAndStatus(
-        _ amount: String,
-        status: String?,
-        tone: TransactionBatchReviewDisplay.Tone,
-        alignment: HorizontalAlignment
-    ) -> some View {
-        VStack(alignment: alignment, spacing: 3) {
-            Text(amount)
-                .font(.subheadline.weight(.semibold))
-                .monospacedDigit()
-                .foregroundStyle(ActualistTheme.primaryText)
-            if let status {
-                Text(status)
-                    .font(.caption2.weight(.semibold))
-                    .foregroundStyle(toneColor(tone))
-            }
-        }
-        .fixedSize(horizontal: false, vertical: true)
+        ReviewTransactionLine(
+            title: member.payee,
+            context: member.context,
+            amount: member.amount,
+            note: member.note,
+            status: status,
+            statusColor: toneColor(tone)
+        )
     }
 
     @ViewBuilder
