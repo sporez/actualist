@@ -379,7 +379,7 @@ extension TransactionEditorViewModelTests {
         #expect(draft.isTransfer)
     }
 
-    @Test func offBudgetAccountDisablesAndDropsCategorySelection() async throws {
+    @Test func offBudgetAccountDisablesCategorySelectionAndClearsSplitCategories() async throws {
         let model = configuredModel()
         let tracking = ActualAccount(
             id: "tracking",
@@ -398,14 +398,17 @@ extension TransactionEditorViewModelTests {
         #expect(model.isCategoryReadOnly)
         #expect(model.selectedCategoryName == "Off budget")
         #expect(model.selectedCategoryID == nil)
-        #expect(model.splitRows.isEmpty)
+        #expect(model.isSplit)
+        #expect(model.splitRows.map(\.amountMinorUnits) == [-617, -617])
+        #expect(model.splitRows.map(\.categoryID) == [nil, nil])
 
         let repository = RecordingTransactionRepository()
         #expect(await model.submit(budgetID: "budget", repository: repository))
         let draft = try await repository.onlyDraft()
         #expect(draft.accountID == "tracking")
         #expect(draft.categoryID == nil)
-        #expect(draft.splits.isEmpty)
+        #expect(draft.splits.map(\.amountMinorUnits) == [-617, -617])
+        #expect(draft.splits.map(\.categoryID) == [nil, nil])
     }
 
     @Test func aCategoryNamedLikeABuiltInOneIsAnOrdinaryCategory() {

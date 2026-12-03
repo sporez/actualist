@@ -358,10 +358,6 @@ final class TransactionEditorViewModel {
     }
 
     func setSplitAmount(rowID: String, value: String) {
-        guard !isCategoryReadOnly else {
-            return
-        }
-
         splitState.setAmountDigits(id: rowID, value: value, defaultNegative: kind == .spend)
     }
 
@@ -370,18 +366,10 @@ final class TransactionEditorViewModel {
     }
 
     func removeSplit(rowID: String) {
-        guard !isCategoryReadOnly else {
-            return
-        }
-
         applyCollapse(splitState.removeChild(id: rowID))
     }
 
     func autoDistributeSplitMismatch() {
-        guard !isCategoryReadOnly else {
-            return
-        }
-
         do {
             try splitState.autoDistribute(parentSignedAmount: signedAmountCents)
         } catch {
@@ -775,7 +763,8 @@ final class TransactionEditorViewModel {
     private func normalizeCategoryForSelectedAccount() {
         if selectedAccountIsOffBudget && !transferAllowsCategory {
             clearCategory()
-            splitState.discard()
+            // Actual keeps a split's lines in an off-budget account and clears only their categories.
+            splitState.clearCategories()
         }
     }
 }

@@ -81,9 +81,6 @@ struct SplitEditorOracleReplayTests {
             #"^states\[\d\]\.(category|offersSplit|payee|remaining|split|splits)$"#, #"^unavailable$"#,
             #"^rows\.(new-\d|pair:new-\d)$"#, #"^rows\.txn-pair\.\w+$"#, #"^rows\.txn\.(isParent|payee|transfer)$"#,
         ])
-        let offBudget = take(Self.offBudgetCases, [
-            #"^states\[\d\]\.(category|split|splits)$"#, #"^rows\.kid-\d\.\w+$"#, #"^rows\.txn\.isParent$"#,
-        ])
         let transferParent = take(Self.transferParentCases, [
             #"^states\[1\]\.(category|split|splits)$"#, #"^rows\.kid-\d\.\w+$"#, #"^rows\.pair:txn$"#,
             #"^rows\.txn\.(isParent|transfer)$"#,
@@ -141,11 +138,6 @@ struct SplitEditorOracleReplayTests {
                 #expect(noSplit.isEmpty, Comment(rawValue: OracleComparison.report(caseID, noSplit)))
             }
         }
-        if let offBudget {
-            withKnownIssue("OP-192: a split in an off-budget account opens unsplit and saving deletes its splits") {
-                #expect(offBudget.isEmpty, Comment(rawValue: OracleComparison.report(caseID, offBudget)))
-            }
-        }
         if let transferParent {
             withKnownIssue("OP-193: a transfer payee on a split transaction deletes its splits and makes a transfer, where Actual keeps the split") {
                 #expect(transferParent.isEmpty, Comment(rawValue: OracleComparison.report(caseID, transferParent)))
@@ -182,7 +174,6 @@ struct SplitEditorOracleReplayTests {
     private static let filledPayeeCases: Set<String> = ["add-after-child-without-payee"]
     private static let hiddenPayeeCases: Set<String> = ["parent-payee-change-fills-empty", "parent-payee-change-inherited"]
     private static let noSplitCases: Set<String> = ["convert-off-budget", "convert-transfer-on-budget"]
-    private static let offBudgetCases: Set<String> = ["off-budget-split-edit-notes", "parent-account-to-off-budget"]
     private static let transferParentCases: Set<String> = ["parent-payee-to-transfer"]
     private static let transferCategoryCases: Set<String> = ["child-cross-budget-transfer"]
     private static let unbalancedSaveCases: Set<String> = ["convert-save-unbalanced"]

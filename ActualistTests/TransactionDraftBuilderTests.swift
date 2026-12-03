@@ -127,15 +127,18 @@ struct TransactionDraftBuilderTests {
         #expect(draft.categoryID == "groceries")
     }
 
-    @Test func readOnlyCategoryDraftNilsCategoryAndEmptiesSplits() throws {
-        let split = TransactionSplitDraft(id: nil, categoryID: "groceries", categoryName: "Groceries", amountMinorUnits: -1234)
+    @Test func readOnlyCategoryDraftNilsCategoryAndKeepsSplits() throws {
+        // An off-budget split keeps its lines; the editor has already cleared their categories.
+        let split = TransactionSplitDraft(id: "a", categoryID: nil, categoryName: nil, amountMinorUnits: -1234)
         let draft = try #require(TransactionDraftBuilder.makeSubmissionDraft(from: baseSubmissionInput(
             categoryID: "groceries",
             isCategoryReadOnly: true,
+            isSplit: true,
             splitDrafts: [split]
         )))
         #expect(draft.categoryID == nil)
-        #expect(draft.splits == [])
+        #expect(draft.isParent)
+        #expect(draft.splits == [split])
     }
 
     @Test func splitDraftNilsCategoryAndSetsParentFlagWithSignedSplits() throws {

@@ -30,6 +30,8 @@ extension TransactionEditorViewModel {
     }
 
     func setSplitCategory(rowID: String, categoryID: String?, name: String?) {
+        // An off-budget split's lines carry no category.
+        guard !isCategoryReadOnly else { return }
         splitState.setCategory(id: rowID, categoryID: categoryID, name: name)
     }
 }

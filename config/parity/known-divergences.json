@@ -2367,21 +2367,6 @@
       "status": "open"
     },
     {
-      "id": "OP-192",
-      "domain": "split-editor",
-      "cases": [
-        "SplitEditorOracleReplayTests/replaysSplitEditorCase"
-      ],
-      "fixtureCases": [
-        "off-budget-split-edit-notes",
-        "parent-account-to-off-budget"
-      ],
-      "summary": "A split transaction in an off-budget account opens in Actualist as an unsplit transaction, and saving (even a note edit) deletes its splits; moving a split to an off-budget account in the editor does the same. Actual keeps the splits and only clears their categories. Cause: TransactionEditorViewModel.normalizeCategoryForSelectedAccount calls TransactionSplitEditorState.discard for an off-budget account.",
-      "opened": "2026-12-03",
-      "reviewBy": "2027-01-15",
-      "status": "open"
-    },
-    {
       "id": "OP-193",
       "domain": "split-editor",
       "cases": [

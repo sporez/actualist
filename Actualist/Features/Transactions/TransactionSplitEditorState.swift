@@ -339,6 +339,15 @@ struct TransactionSplitEditorState: Equatable, Sendable {
         pendingMismatch = nil
     }
 
+    /// Clears each line's category and keeps the lines. A transfer line keeps its Account Transfer label.
+    mutating func clearCategories() {
+        for index in children.indices where !children[index].isTransfer {
+            children[index].categoryID = nil
+            children[index].categoryName = nil
+        }
+        pendingMismatch = nil
+    }
+
     mutating func discard() {
         children = []
         isActive = false
