@@ -125,7 +125,7 @@ enum RulePreviewSQL {
             if let categoryID = transaction.category {
                 categoryName = metadata.categoryNames[categoryID] ?? "Deleted category"
             } else {
-                categoryName = isTransfer ? "Account Transfer" : "Uncategorized"
+                categoryName = (isTransfer ? BuiltInCategoryLabel.accountTransfer : .uncategorized).text
             }
             return RuleTransactionMatch(
                 id: id,

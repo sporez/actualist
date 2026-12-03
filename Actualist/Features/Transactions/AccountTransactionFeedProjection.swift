@@ -96,10 +96,12 @@ struct AccountTransactionFeedProjection {
         } else {
             rawPayeeName = payeeName(for: transaction)
         }
+        let semantics = TransactionRowSemantics.project(transaction, lookup: lookup)
         return .edit(
             transaction,
             payeeName: rawPayeeName,
-            categoryName: categoryNames(for: transaction).first ?? "Uncategorized"
+            categoryName: semantics.categoryText,
+            categoryKind: semantics.categoryKind
         )
     }
 

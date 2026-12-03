@@ -42,7 +42,9 @@ final class TransactionEditorSession: Identifiable {
         model = TransactionEditorViewModel(
             editing: request.transaction,
             payeeName: prefill?.payeeName ?? request.payeeName,
-            categoryName: prefill?.categoryName ?? request.categoryName ?? categoryName
+            categoryName: prefill?.categoryName ?? request.categoryName ?? categoryName,
+            // A prefilled category is the user's own text, never a built-in one.
+            categoryKind: prefill?.categoryName == nil ? request.categoryKind : nil
         )
         if let prefill { model.applyShortcutPrefill(prefill) }
     }

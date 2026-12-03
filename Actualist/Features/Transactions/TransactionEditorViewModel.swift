@@ -45,14 +45,16 @@ final class TransactionEditorViewModel {
     init(
         editing transaction: ActualTransaction? = nil,
         payeeName fallbackPayeeName: String? = nil,
-        categoryName fallbackCategoryName: String? = nil
+        categoryName fallbackCategoryName: String? = nil,
+        categoryKind: TransactionCategoryKind? = nil
     ) {
         originalImportedPayee = transaction?.importedPayee
         originalIsParent = transaction?.isParent ?? false
         mutationCoordinator = TransactionEditorMutationCoordinator(transaction: transaction)
         categoryState = TransactionEditorCategoryState(
             categoryID: transaction?.isParent == true ? nil : transaction?.category,
-            fallbackName: transaction?.isParent == true ? nil : fallbackCategoryName
+            fallbackName: transaction?.isParent == true ? nil : fallbackCategoryName,
+            builtInLabel: transaction?.isParent == true ? nil : categoryKind?.builtInLabel
         )
 
         if let transaction {
@@ -140,7 +142,7 @@ final class TransactionEditorViewModel {
         if selectedPayeeIsTransfer {
             return !transferAllowsCategory
         }
-        return selectedAccountIsOffBudget || categoryState.selectedCategoryFallbackName == "Off budget"
+        return selectedAccountIsOffBudget || categoryState.builtInLabel == .offBudget
     }
 
     private var selectedAccountIsOffBudget: Bool {
@@ -167,9 +169,9 @@ final class TransactionEditorViewModel {
     }
 
     var selectedCategoryName: String {
-        if (selectedAccountIsOffBudget || categoryState.selectedCategoryFallbackName == "Off budget")
+        if (selectedAccountIsOffBudget || categoryState.builtInLabel == .offBudget)
             && !transferAllowsCategory {
-            return "Off budget"
+            return BuiltInCategoryLabel.offBudget.text
         }
 
         if isSplit {
@@ -179,16 +181,16 @@ final class TransactionEditorViewModel {
         guard let selectedCategoryID else {
             if selectedPayeeIsTransfer {
                 // Cross-budget transfers need a category on the budget side.
-                return isCategoryReadOnly ? "Account Transfer" : "Select Category"
+                return isCategoryReadOnly ? BuiltInCategoryLabel.accountTransfer.text : "Select Category"
             }
-            if categoryState.selectedCategoryFallbackName == "Account Transfer" {
-                return "Account Transfer"
+            if categoryState.builtInLabel == .accountTransfer {
+                return BuiltInCategoryLabel.accountTransfer.text
             }
             if let fallback = categoryState.selectedCategoryFallbackName?.trimmingCharacters(in: .whitespacesAndNewlines),
                !fallback.isEmpty {
                 return fallback.actualistCategoryNameParts.name
             }
-            return isEditing ? "Uncategorized" : "Select Category"
+            return isEditing ? BuiltInCategoryLabel.uncategorized.text : "Select Category"
         }
 
         guard let category = categories.first(where: { $0.id == selectedCategoryID }) else {

@@ -5,8 +5,6 @@
 # count above the recorded one, on a count below it until the number is
 # lowered, and on a listed file that no longer matches. The list only
 # shrinks; adding a line needs the maintainer's approval.
-category-label-literal Actualist/Features/Transactions/AccountTransactionPresentation.swift 1
-category-label-literal Actualist/Features/Transactions/TransactionEditorViewModel.swift 3
 column-alias-literal Actualist/LocalFirst/Database/AccountLifecycleReviewSQL.swift 2
 column-alias-literal Actualist/LocalFirst/Database/BudgetMonthSQL.swift 2
 column-alias-literal Actualist/LocalFirst/Database/CategoryDeletionSQL.swift 1

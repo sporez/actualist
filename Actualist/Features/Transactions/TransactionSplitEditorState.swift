@@ -36,12 +36,12 @@ struct TransactionSplitEditorRow: Identifiable, Hashable, Sendable {
 
     var displayCategoryName: String {
         if isTransfer {
-            return "Account Transfer"
+            return BuiltInCategoryLabel.accountTransfer.text
         }
         if let categoryName, !categoryName.isEmpty {
             return categoryName.actualistCategoryNameParts.name
         }
-        return "Uncategorized"
+        return BuiltInCategoryLabel.uncategorized.text
     }
 
     var displayNotes: String {
@@ -271,7 +271,7 @@ struct TransactionSplitEditorState: Equatable, Sendable {
         children[index].isTransfer = isTransfer
         if isTransfer {
             children[index].categoryID = nil
-            children[index].categoryName = "Account Transfer"
+            children[index].categoryName = BuiltInCategoryLabel.accountTransfer.text
         }
         pendingMismatch = nil
     }
@@ -299,7 +299,7 @@ struct TransactionSplitEditorState: Equatable, Sendable {
                     updated.payeeName = name
                 }
                 if updated.isTransfer {
-                    updated.categoryName = "Account Transfer"
+                    updated.categoryName = BuiltInCategoryLabel.accountTransfer.text
                 }
             }
             return updated

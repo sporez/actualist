@@ -37,6 +37,7 @@ struct TransactionRowSemantics: Equatable, Hashable, Sendable {
     let payeeKind: PayeeKind
     let payeeText: String
     let categoryText: String
+    let categoryKind: TransactionCategoryKind
     let isParent: Bool
     let isChild: Bool
     let status: Status
@@ -63,7 +64,7 @@ struct TransactionRowSemantics: Equatable, Hashable, Sendable {
         privacyEnabled: Bool = false
     ) -> TransactionRowSemantics {
         let payee = payeeProjection(for: transaction, lookup: lookup)
-        let category = categoryText(for: transaction, lookup: lookup)
+        let category = categoryProjection(for: transaction, lookup: lookup)
         let notes = trimmed(transaction.notes)
         let errorDifference = transaction.isParent ? transaction.error?.difference : nil
         let errorDisplayedCents: Int?
@@ -78,7 +79,8 @@ struct TransactionRowSemantics: Equatable, Hashable, Sendable {
         let semantics = TransactionRowSemantics(
             payeeKind: payee.kind,
             payeeText: payee.text,
-            categoryText: category,
+            categoryText: category.text,
+            categoryKind: category.kind,
             isParent: transaction.isParent,
             isChild: transaction.isChild,
             status: status(for: transaction),
@@ -102,6 +104,8 @@ struct TransactionRowSemantics: Equatable, Hashable, Sendable {
             categoryText: isParent
                 ? categoryText
                 : PrivacyDisplay.name(for: .category, seed: "category-\(transactionID)"),
+            // A sample name reads as a plain category, as it always has.
+            categoryKind: isParent ? .split : .named,
             isParent: isParent,
             isChild: isChild,
             status: status,
@@ -182,30 +186,30 @@ struct TransactionRowSemantics: Equatable, Hashable, Sendable {
         return (.noPayee, noPayeeText)
     }
 
-    private static func categoryText(
+    private static func categoryProjection(
         for transaction: ActualTransaction,
         lookup: TransactionRowLookup
-    ) -> String {
+    ) -> (kind: TransactionCategoryKind, text: String) {
+        func builtIn(_ label: BuiltInCategoryLabel) -> (kind: TransactionCategoryKind, text: String) {
+            (.builtIn(label), label.text)
+        }
+        func named(_ id: String) -> (kind: TransactionCategoryKind, text: String) {
+            lookup.categoryNames[id].map { (.named, $0) } ?? builtIn(.uncategorized)
+        }
         if lookup.offBudgetAccountIDs.contains(transaction.account) {
-            return "Off budget"
+            return builtIn(.offBudget)
         }
         if transaction.isParent {
-            return "Split"
+            return (.split, "Split")
         }
         if let payee = transaction.payee, lookup.transferPayeeIDs.contains(payee) {
             if let destinationAccountID = lookup.transferAccountIDsByPayeeID[payee],
                lookup.offBudgetAccountIDs.contains(destinationAccountID) {
-                if let category = transaction.category {
-                    return lookup.categoryNames[category] ?? "Uncategorized"
-                }
-                return "Uncategorized"
+                return transaction.category.map(named) ?? builtIn(.uncategorized)
             }
-            return "Account Transfer"
+            return builtIn(.accountTransfer)
         }
-        guard let category = transaction.category else {
-            return "Uncategorized"
-        }
-        return lookup.categoryNames[category] ?? "Uncategorized"
+        return transaction.category.map(named) ?? builtIn(.uncategorized)
     }
 
     private static func status(for transaction: ActualTransaction) -> Status {

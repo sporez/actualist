@@ -5,13 +5,17 @@ struct TransactionEditorPresentation: Identifiable, Hashable {
     let transaction: ActualTransaction?
     let payeeName: String?
     let categoryName: String?
+    /// What `categoryName` stands for, so the editor never infers a built-in
+    /// category from text a user category can share.
+    let categoryKind: TransactionCategoryKind?
 
     static var create: TransactionEditorPresentation {
         TransactionEditorPresentation(
             id: "create",
             transaction: nil,
             payeeName: nil,
-            categoryName: nil
+            categoryName: nil,
+            categoryKind: nil
         )
     }
 
@@ -21,20 +25,23 @@ struct TransactionEditorPresentation: Identifiable, Hashable {
             id: "edit-\(transaction.rowID)",
             transaction: transaction,
             payeeName: nil,
-            categoryName: nil
+            categoryName: nil,
+            categoryKind: nil
         )
     }
 
     static func edit(
         _ transaction: ActualTransaction,
         payeeName: String,
-        categoryName: String
+        categoryName: String,
+        categoryKind: TransactionCategoryKind? = nil
     ) -> TransactionEditorPresentation {
         TransactionEditorPresentation(
             id: "edit-\(transaction.rowID)",
             transaction: transaction,
             payeeName: payeeName,
-            categoryName: categoryName
+            categoryName: categoryName,
+            categoryKind: categoryKind
         )
     }
 }
@@ -251,7 +258,7 @@ struct TransactionRow: View {
             Text(parts.name)
                 .font(ActualistTypography.rowBadge(for: density))
                 .foregroundStyle(ActualistTheme.primaryText)
-                .italic(semantics.isParent || name == "Uncategorized" || name == "Account Transfer" || name == "Off budget")
+                .italic(semantics.categoryKind != .named)
                 .lineLimit(1)
                 .minimumScaleFactor(0.86)
         }

@@ -340,7 +340,7 @@ struct TransactionEditorViewModelTests {
         )
         let rowText = TransactionRowSemantics.project(transaction, lookup: TransactionRowLookup()).payeeText
         #expect(rowText == "SQ *COFFEE 1234")
-        let model = TransactionEditorViewModel(editing: transaction, payeeName: rowText, categoryName: "Uncategorized")
+        let model = TransactionEditorViewModel(editing: transaction, payeeName: rowText, categoryName: "Uncategorized", categoryKind: .builtIn(.uncategorized))
 
         #expect(model.payeeName.isEmpty)
         #expect(model.selectedPayeeID == nil)

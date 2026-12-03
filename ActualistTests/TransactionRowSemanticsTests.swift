@@ -46,6 +46,20 @@ struct TransactionRowSemanticsTests {
         #expect(unresolved.payeeText == "(No payee)")
     }
 
+    @Test func aCategoryNamedLikeABuiltInOneStaysNamed() {
+        let named = TransactionRowLookup(categoryNames: ["c1": "Uncategorized"])
+        let row = TransactionRowSemantics.project(
+            transaction(id: "t", payee: nil, payeeName: nil, category: "c1"), lookup: named
+        )
+        let bare = TransactionRowSemantics.project(
+            transaction(id: "u", payee: nil, payeeName: nil, category: nil), lookup: named
+        )
+
+        #expect(row.categoryText == "Uncategorized")
+        #expect(row.categoryKind == .named)
+        #expect(bare.categoryKind == .builtIn(.uncategorized))
+    }
+
     @Test func splitParentPayeeComesFromChildrenNotImportedSource() {
         let parent = transaction(
             id: "parent",

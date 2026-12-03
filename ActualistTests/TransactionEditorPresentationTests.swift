@@ -256,7 +256,8 @@ extension TransactionEditorViewModelTests {
                 cleared: .bool(false)
             ),
             payeeName: "Credit Card",
-            categoryName: "Account Transfer"
+            categoryName: "Account Transfer",
+            categoryKind: .builtIn(.accountTransfer)
         )
         #expect(model.payeeName == "Credit Card")
 
@@ -405,6 +406,19 @@ extension TransactionEditorViewModelTests {
         #expect(draft.accountID == "tracking")
         #expect(draft.categoryID == nil)
         #expect(draft.splits.isEmpty)
+    }
+
+    @Test func aCategoryNamedLikeABuiltInOneIsAnOrdinaryCategory() {
+        let transaction = ActualTransaction(
+            id: "t1", account: "checking", date: "2026-10-12", amount: -1_000, payee: nil, payeeName: nil,
+            importedPayee: nil, category: "user-category", notes: nil, cleared: .bool(false)
+        )
+        let model = TransactionEditorViewModel(
+            editing: transaction, categoryName: "Off budget", categoryKind: .named
+        )
+
+        #expect(!model.isCategoryReadOnly)
+        #expect(model.selectedCategoryName == "Off budget")
     }
 
     @Test func categoryMutationIsIgnoredForTransferPayees() {
