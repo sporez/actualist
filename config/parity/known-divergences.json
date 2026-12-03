@@ -1678,6 +1678,125 @@
       "summary": "A payee_name condition on a transfer payee stored without a name matches its account's name in Actualist. The pinned Actual compares the stored name, which is empty (prepareTransactionForRules: payee_name = getPayee(trans.payee).name), so the rule does not match. Actualist fills the account name when it evaluates a transfer's other side, a scheduled post, stored transactions in the rule editor's matches, and the editor's own draft. Cause: PayeeDisplayName.ruleInput through RulePreviewSQL.ruleEvaluationMetadata, and the account name the transaction editor puts in a transfer draft.",
       "opened": "2026-12-02",
       "reviewBy": "2027-01-15"
+    },
+    {
+      "id": "OP-170",
+      "domain": "running-balances",
+      "cases": [
+        "RunningBalancesOracleReplayTests/replaysRunningBalanceCase"
+      ],
+      "fixtureCases": [
+        "preference-global-garbage-legacy-true",
+        "preference-global-hidden-legacy-true",
+        "preference-global-shown",
+        "preference-global-shown-legacy-false",
+        "preference-view-and-global-and-legacy",
+        "preference-view-empty-array-legacy-true",
+        "preference-view-empty-global-hidden-legacy-true",
+        "preference-view-empty-global-shown",
+        "preference-view-garbage-legacy-true",
+        "preference-view-hidden-legacy-true",
+        "preference-view-only-balance-shown",
+        "preference-view-shown",
+        "preference-view-shown-global-hidden",
+        "preference-view-shown-legacy-false",
+        "preference-view-without-balance-legacy-true"
+      ],
+      "summary": "With a saved column layout that disagrees with show-balances-<accountId>, Actualist shows running balances by the layout, as Actual's desktop table does, while Actual's mobile web account page reads show-balances-<accountId> alone. Cause: RunningBalancePreference.isShown prefers the view or budget-wide layout, and the account feed has that one reading.",
+      "opened": "2026-12-03",
+      "reviewBy": "2027-01-15"
+    },
+    {
+      "id": "OP-171",
+      "domain": "running-balances",
+      "cases": [
+        "RunningBalancesOracleReplayTests/replaysRunningBalanceCase"
+      ],
+      "fixtureCases": [
+        "preference-both-empty-legacy-true",
+        "preference-global-garbage-legacy-true",
+        "preference-global-hidden",
+        "preference-global-hidden-legacy-true",
+        "preference-global-shown",
+        "preference-global-shown-legacy-false",
+        "preference-legacy-capitalised",
+        "preference-legacy-empty",
+        "preference-legacy-false",
+        "preference-legacy-other-text",
+        "preference-legacy-true",
+        "preference-nothing-stored",
+        "preference-view-and-global-and-legacy",
+        "preference-view-balance-hidden-by-string",
+        "preference-view-empty-array-legacy-true",
+        "preference-view-empty-global-hidden-legacy-true",
+        "preference-view-empty-global-shown",
+        "preference-view-garbage-legacy-true",
+        "preference-view-hidden",
+        "preference-view-hidden-global-shown",
+        "preference-view-hidden-legacy-false",
+        "preference-view-hidden-legacy-true",
+        "preference-view-only-balance-shown",
+        "preference-view-shown",
+        "preference-view-shown-global-hidden",
+        "preference-view-shown-legacy-false",
+        "preference-view-shown-legacy-true",
+        "preference-view-without-balance-legacy-true"
+      ],
+      "summary": "Toggling running balances in Actualist writes show-balances-<accountId>. Actual's desktop column save writes only the layout, so there a toggle leaves mobile web's setting unchanged. Cause: RunningBalancePreference.writes always includes show-balances.",
+      "opened": "2026-12-03",
+      "reviewBy": "2027-01-15"
+    },
+    {
+      "id": "OP-172",
+      "domain": "running-balances",
+      "cases": [
+        "RunningBalancesOracleReplayTests/replaysRunningBalanceCase"
+      ],
+      "fixtureCases": [
+        "preference-both-empty-legacy-true",
+        "preference-legacy-capitalised",
+        "preference-legacy-empty",
+        "preference-legacy-false",
+        "preference-legacy-other-text",
+        "preference-legacy-true",
+        "preference-nothing-stored"
+      ],
+      "summary": "With no saved column layout, toggling running balances in Actualist writes only show-balances-<accountId>. Actual's desktop column save creates transaction-table-columns-<accountId>. Desktop reads the same setting either way through its show-balances fallback. Cause: RunningBalancePreference.writes adds a layout only when one is already saved.",
+      "opened": "2026-12-03",
+      "reviewBy": "2027-01-15"
+    },
+    {
+      "id": "OP-173",
+      "domain": "running-balances",
+      "cases": [
+        "RunningBalancesOracleReplayTests/replaysRunningBalanceCase"
+      ],
+      "fixtureCases": [
+        "preference-global-garbage-legacy-true",
+        "preference-global-hidden",
+        "preference-global-hidden-legacy-true",
+        "preference-global-shown",
+        "preference-global-shown-legacy-false",
+        "preference-view-and-global-and-legacy",
+        "preference-view-balance-hidden-by-string",
+        "preference-view-empty-array-legacy-true",
+        "preference-view-empty-global-hidden-legacy-true",
+        "preference-view-empty-global-shown",
+        "preference-view-garbage-legacy-true",
+        "preference-view-hidden",
+        "preference-view-hidden-global-shown",
+        "preference-view-hidden-legacy-false",
+        "preference-view-hidden-legacy-true",
+        "preference-view-only-balance-shown",
+        "preference-view-shown",
+        "preference-view-shown-global-hidden",
+        "preference-view-shown-legacy-false",
+        "preference-view-shown-legacy-true",
+        "preference-view-without-balance-legacy-true"
+      ],
+      "summary": "With a saved column layout, toggling running balances in Actualist also writes transaction-table-columns-<accountId>, copying a budget-wide layout into the account's own key. Actual's mobile web toggle writes only show-balances-<accountId>, so there the desktop table does not change and the account keeps following the budget-wide layout. Cause: RunningBalancePreference.writes rewrites the saved layout's balance column.",
+      "opened": "2026-12-03",
+      "reviewBy": "2027-01-15"
     }
   ]
 }

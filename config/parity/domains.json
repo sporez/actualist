@@ -147,6 +147,29 @@
       "notes": "Actual's own useOverspentCategories runs under renderHook with the real SpreadsheetProvider, useCategories and synced preferences, fed by loot-core's get-categories payload and leftover and carryover cells recorded from a real budget sheet (68 cases over both budget types, rerendered through several months). OverspentCategoriesOracleReplayTests seeds the same world and compares the ids, amounts and total with each Actualist producer: the store alert, the widget needs-attention ids, Get Overspent Categories, the Budget screen's options, alert count and Cover list, and the month balances that stand for the sheet. The Budget screen's list and count honor the setting that includes rollover categories (off by default); the store alert, widget and Shortcuts producers do not (OP-165 to OP-167). Not compared: BudgetOverspentCategoriesView and BudgetMonthPrivacyProjection (presentation of the same options), WidgetFinancialSnapshotBuilder (copies the ids, empties them for Sample Values)."
     },
     {
+      "id": "running-balances",
+      "title": "Running balance column and its preference (Actual's mobile account page and desktop table columns)",
+      "status": "covered",
+      "harness": {
+        "dir": "scripts/running-balance-parity",
+        "generate": "node scripts/running-balance-parity/generate.mjs",
+        "verify": "node scripts/running-balance-parity/verify.mjs",
+        "check": "node scripts/running-balance-parity/generate.mjs --check"
+      },
+      "fixture": "RunningBalances",
+      "oracleSuites": [
+        "RunningBalancesOracleReplayTests"
+      ],
+      "paths": [
+        "Actualist/Features/Transactions/AccountRunningBalances.swift",
+        "Actualist/Features/Transactions/AccountTransactionFeedProjection.swift",
+        "Actualist/Shared/RunningBalancePreference.swift",
+        "Actualist/Repositories/TransactionRepository.swift",
+        "Actualist/LocalFirst/TransactionWorkflows.swift"
+      ],
+      "notes": "Actual's real mobile AccountTransactions page (useTransactions with calculateRunningBalancesTopDown, useSyncedPref, useSheetValue, the search hook) renders each of 59 account lists with only the connection mocked and its list component replaced by a recorder, so the balance each row gets, the starting balance, pagination and the search gate come from Actual. 58 layouts go through parseTransactionTableColumns, and 28 preference combinations through the real useTransactionTableColumns hook (reading, and saving the layout with the balance column flipped), the page's own reading of show-balances, and the real AccountMenuModal toggle row. RunningBalancesOracleReplayTests drives AccountRunningBalances, AccountTransactionFeedProjection, RunningBalancePreference (parseColumns, isShown, writes) and TransactionWorkflows.setShowsRunningBalance against a starter-schema budget. Actualist has one reading and one toggle for Actual's two web clients, which disagree about both (OP-170 to OP-173). Not compared: TransactionQuerySQL.fetchAccountTransactionQueryPage (reads the setting through RunningBalancePreference.isShown, which is compared directly), the column manager modal and desktop's apply-to-all save (Actualist has no column manager)."
+    },
+    {
       "id": "template-notes",
       "title": "Template note parsing for the stale-definition guard",
       "status": "covered",

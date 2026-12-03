@@ -1,0 +1,268 @@
+{
+  "schemaVersion": 1,
+  "actual": {
+    "tag": "v26.11.0",
+    "commit": "1766241e3f4b3c578e424c4fa15f1eb83c0da17d",
+    "packageVersion": "26.11.0"
+  },
+  "generator": {
+    "command": "ACTUALIST_PARITY_ORACLE_ROOT=<pinned-actual> node scripts/running-balance-parity/generate.mjs",
+    "sha256": "dd44bf8b2ea0f93b89bc609459fdc13283e28d3fabe1d5d2c1b6ccc80bf9a220"
+  },
+  "helpers": [
+    {
+      "path": "scripts/running-balance-parity/cases.mjs",
+      "sha256": "3420b02212d574a5f46cf9654afe9ca036edd98777963d2e26530c2d88030f31"
+    },
+    {
+      "path": "scripts/running-balance-parity/runner.template",
+      "sha256": "d8af3a0a53c4d8209c70b6340d272361ef7097a822837d175d0937fad53c9857"
+    },
+    {
+      "path": "scripts/parity/lib/oracle-pin.mjs",
+      "sha256": "5aeccf9323ddaba953363071f5fa3f1f95c1546e3037f7d9ade94f55de470325"
+    },
+    {
+      "path": "scripts/parity/lib/fixture-diff.mjs",
+      "sha256": "0e8657d4748ff09aa9b251f4bfb6557a4f2f3a99b2cc19bdf5665f3b2d05e1a3"
+    },
+    {
+      "path": "scripts/parity/lib/oracle-scratch.mjs",
+      "sha256": "8dc6ec90bab9042b81ddbb97169b857ded061c2cb5083193bd5061635c3ce33e"
+    }
+  ],
+  "seed": null,
+  "timeZone": "UTC",
+  "amountUnits": "integer minor units",
+  "execution": "One vitest file in packages/desktop-client. Balance cases: Actual's real mobile web AccountTransactions page (real useTransactions with calculateRunningBalancesTopDown, useSyncedPref, useSheetValue, SpreadsheetProvider and search hook) with only the connection mocked (the transactions query answers the case's rows a page at a time, get-cell answers the account balance) and the list component replaced by a recorder of the props the page gives it, read after the case's loadMore calls and search. Parse cases: parseTransactionTableColumns. Preference cases: the same page (its reading of show-balances-<id>), the real useTransactionTableColumns hook (its reading, and saveColumns for the view with the balance column flipped), and the real AccountMenuModal with its sheet chrome replaced by its children (the toggle row's save).",
+  "scope": "synthetic local behavior only; no server round trip",
+  "sourceFiles": [
+    {
+      "path": "packages/desktop-client/src/components/transactions/table/columns.ts",
+      "sha256": "8daab8488ab7cb40c72904e2378a2ddf54c0cdc3338a02e01bb213caf54e41b7"
+    },
+    {
+      "path": "packages/desktop-client/src/hooks/useTransactionTableColumns.ts",
+      "sha256": "13d4badd10311b6b4c18413c7e37bf6a81b5d9cf3a5a1f70575952b3aacc47a2"
+    },
+    {
+      "path": "packages/desktop-client/src/hooks/useTransactions.ts",
+      "sha256": "d5b0b374d3c67de28e358d482887bad1fc230faa0bd9821d4673b3be10bc5038"
+    },
+    {
+      "path": "packages/desktop-client/src/components/mobile/accounts/AccountTransactions.tsx",
+      "sha256": "18d0ffb5b47856bf6b4fb13b40af527e55b85e31dc80c4dce29cd353beb5b45e"
+    },
+    {
+      "path": "packages/desktop-client/src/components/modals/AccountMenuModal.tsx",
+      "sha256": "17b95b43e1d0c9fef04f5f6fa8712559377b093e787783f6c57c1f7879601f32"
+    },
+    {
+      "path": "packages/desktop-client/src/hooks/useAccountPreviewTransactions.ts",
+      "sha256": "90bd4a3aef2d465ba2a93cd738ff86c01131d5974c6f8d2934bc00c5696f3b95"
+    },
+    {
+      "path": "packages/desktop-client/src/hooks/usePreviewTransactions.ts",
+      "sha256": "5eaaa355b3ca8f370f4a7fe4c71318a38d8d9a4f02a3000312620c54e9a21f01"
+    },
+    {
+      "path": "packages/desktop-client/src/hooks/useTransactionsSearch.ts",
+      "sha256": "3930461e1e07754118b2c836290e0cb0a0dca9223e8f032ff7abf4a609dad962"
+    },
+    {
+      "path": "packages/desktop-client/src/hooks/useSyncedPref.ts",
+      "sha256": "2a0cd9246714328dc879e5e3e19191077058286c0b1dbc992cdf6c2fad0fbb1b"
+    },
+    {
+      "path": "packages/desktop-client/src/hooks/useSpreadsheet.tsx",
+      "sha256": "53001bfef978cc8c6d7957673ab975e77e443caf6e459338ed46c60de8e8351f"
+    },
+    {
+      "path": "packages/desktop-client/src/hooks/useSheetValue.ts",
+      "sha256": "14552bb0007fa99e49a5249fe43283c7e942d4543c7f8404a6a37439d3dceee8"
+    },
+    {
+      "path": "packages/desktop-client/src/prefs/prefsSlice.ts",
+      "sha256": "1bd2bae3f44ed3883b020c183718ef1cd2e63c6989b8c51e6172e926edc38bd6"
+    },
+    {
+      "path": "packages/desktop-client/src/mocks.tsx",
+      "sha256": "82d2bb21897a0d802268f4f9e717291e80389ede78afbe4eed8f264d1887baf6"
+    },
+    {
+      "path": "packages/desktop-client/src/mocks/connection.ts",
+      "sha256": "c3389c6f099f5ca508a5c036b75ec6fe285a571ccc44af13456e0cd6827188ef"
+    },
+    {
+      "path": "packages/desktop-client/src/transactions/queries.ts",
+      "sha256": "862091c42c8b485b3f5bb58e7c0dbb25c3cb2b341d9beb4fec58acb693c893a6"
+    },
+    {
+      "path": "packages/desktop-client/src/queries/aqlQuery.ts",
+      "sha256": "9cdf1f4e912635a535bdc8c3f537af2a2c8aa0aeca377faad9d42c68b58c7d17"
+    },
+    {
+      "path": "packages/desktop-client/src/spreadsheet/bindings.ts",
+      "sha256": "369829fef24616bc76cf6a4b664ef5286ac53940aabdf2d5e6779f6dc593265f"
+    }
+  ],
+  "fixtures": [
+    {
+      "path": "ActualistTests/Fixtures/ActualCore26_11_0/RunningBalances/running-balance-contract.json",
+      "sha256": "72d8ba2671e8a166e97038912542c47aafedb404ebf907ab4428c8390fc585e0",
+      "caseIDs": [
+        "balance-simple-list",
+        "balance-single-row",
+        "balance-empty-list",
+        "balance-starting-balance-zero",
+        "balance-starting-balance-unrelated",
+        "balance-starting-balance-negative",
+        "balance-balance-cell-missing",
+        "balance-ties-one-date",
+        "balance-ties-then-older",
+        "balance-oldest-first-input",
+        "balance-sorted-by-amount",
+        "balance-split-parent",
+        "balance-split-parent-first-and-last",
+        "balance-split-children-disagree",
+        "balance-split-consecutive",
+        "balance-transfers",
+        "balance-uncleared-and-pending",
+        "balance-reconciled-rows",
+        "balance-future-dated",
+        "balance-negative-zero-positive",
+        "balance-all-zero-amounts",
+        "balance-large-amounts",
+        "balance-one-cent-rows",
+        "balance-starting-balance-row",
+        "balance-starting-balance-row-and-split",
+        "balance-preference-false",
+        "balance-preference-unset",
+        "balance-preference-other-text",
+        "balance-preference-capitalised",
+        "balance-preference-empty",
+        "balance-search-active",
+        "balance-search-active-with-split",
+        "balance-pages-120-rows",
+        "balance-pages-first-page-only",
+        "balance-pages-exactly-one-page",
+        "balance-seeded-000",
+        "balance-seeded-001",
+        "balance-seeded-002",
+        "balance-seeded-003",
+        "balance-seeded-004",
+        "balance-seeded-005",
+        "balance-seeded-006",
+        "balance-seeded-007",
+        "balance-seeded-008",
+        "balance-seeded-009",
+        "balance-seeded-010",
+        "balance-seeded-011",
+        "balance-seeded-012",
+        "balance-seeded-013",
+        "balance-seeded-014",
+        "balance-seeded-015",
+        "balance-seeded-016",
+        "balance-seeded-017",
+        "balance-seeded-018",
+        "balance-seeded-019",
+        "balance-seeded-020",
+        "balance-seeded-021",
+        "balance-seeded-022",
+        "balance-seeded-023",
+        "parse-undefined",
+        "parse-empty-string",
+        "parse-default-layout",
+        "parse-balance-shown",
+        "parse-balance-hidden",
+        "parse-balance-missing",
+        "parse-balance-and-cleared-missing",
+        "parse-only-balance",
+        "parse-only-date",
+        "parse-empty-array",
+        "parse-empty-object",
+        "parse-null-text",
+        "parse-garbage-text",
+        "parse-truncated-json",
+        "parse-trailing-text",
+        "parse-leading-space",
+        "parse-string-json",
+        "parse-number-json",
+        "parse-array-of-numbers",
+        "parse-array-with-null",
+        "parse-array-of-arrays",
+        "parse-entry-without-id",
+        "parse-id-not-a-string",
+        "parse-unknown-id",
+        "parse-id-wrong-case",
+        "parse-id-padded",
+        "parse-hidden-missing",
+        "parse-hidden-text-true",
+        "parse-hidden-one",
+        "parse-hidden-null",
+        "parse-hidden-true-on-date",
+        "parse-payment-and-deposit-hidden",
+        "parse-payment-hidden-only",
+        "parse-payment-hidden-deposit-missing",
+        "parse-deposit-hidden-payment-missing",
+        "parse-amounts-hidden-reordered",
+        "parse-duplicate-first-wins",
+        "parse-duplicate-hidden-first",
+        "parse-duplicate-key-in-entry",
+        "parse-duplicate-hidden-key",
+        "parse-proto-key",
+        "parse-extra-fields",
+        "parse-reordered",
+        "parse-reversed-defaults",
+        "parse-missing-inserted-by-default-position",
+        "parse-missing-all-before-last",
+        "parse-missing-all-after-first",
+        "parse-group-shown",
+        "parse-everything-hidden",
+        "parse-everything-shown",
+        "parse-unicode-escape-id",
+        "parse-bom-prefix",
+        "parse-nan-literal",
+        "parse-single-quotes",
+        "parse-trailing-comma",
+        "parse-deeply-nested",
+        "parse-large-number-hidden",
+        "parse-long-list",
+        "preference-nothing-stored",
+        "preference-legacy-true",
+        "preference-legacy-false",
+        "preference-legacy-other-text",
+        "preference-legacy-capitalised",
+        "preference-legacy-empty",
+        "preference-view-shown",
+        "preference-view-hidden",
+        "preference-view-shown-legacy-false",
+        "preference-view-hidden-legacy-true",
+        "preference-view-shown-legacy-true",
+        "preference-view-hidden-legacy-false",
+        "preference-global-shown",
+        "preference-global-hidden",
+        "preference-global-shown-legacy-false",
+        "preference-global-hidden-legacy-true",
+        "preference-view-hidden-global-shown",
+        "preference-view-shown-global-hidden",
+        "preference-view-empty-global-shown",
+        "preference-view-empty-global-hidden-legacy-true",
+        "preference-both-empty-legacy-true",
+        "preference-view-garbage-legacy-true",
+        "preference-view-empty-array-legacy-true",
+        "preference-global-garbage-legacy-true",
+        "preference-view-without-balance-legacy-true",
+        "preference-view-only-balance-shown",
+        "preference-view-balance-hidden-by-string",
+        "preference-view-and-global-and-legacy"
+      ]
+    }
+  ],
+  "oracleOnly": [],
+  "privacy": {
+    "syntheticOnly": true,
+    "containsServerCredentials": false,
+    "containsPersonalFinancialData": false
+  }
+}

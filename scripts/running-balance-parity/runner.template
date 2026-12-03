@@ -1,0 +1,251 @@
+// @ts-strict-ignore
+// Written by scripts/running-balance-parity/generate.mjs into a git-ignored scratch folder of the pinned
+// Actual checkout (scripts/parity/lib/oracle-scratch.mjs) and removed after the run. It drives Actual's
+// own code and decides no expected outcome:
+//
+// - Balance and preference cases render the real mobile web account page, `AccountTransactions`
+//   (components/mobile/accounts/AccountTransactions.tsx), with the real `useTransactions` hook,
+//   `calculateRunningBalancesTopDown`, `useSyncedPref`, `useSheetValue`, the real spreadsheet provider and
+//   the real search hook. The connection is mocked, as upstream's own tests mock it: `query` answers
+//   the transactions query with the case's rows a page at a time, `get-cell` answers the account's
+//   balance, schedules, accounts and payees are empty. Only the list component the page hands its
+//   rows to is replaced by a recorder, so what the page decides (whether balances are shown, the
+//   starting balance, the rows it passes) is read from its props.
+// - Parse cases call the real `parseTransactionTableColumns`.
+// - Preference cases also run the real `useTransactionTableColumns` (the desktop table's reader and
+//   saver) and the real `AccountMenuModal` (mobile web's "Show/Hide running balance" row), recording
+//   every `preferences/save` each one sends.
+import { readFileSync, writeFileSync } from 'node:fs';
+
+import { clearServer, initServer } from '@actual-app/core/platform/client/connection';
+import { act, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react';
+import { MemoryRouter } from 'react-router';
+import { afterAll, expect, test, vi } from 'vitest';
+
+import { AccountTransactions } from '#components/mobile/accounts/AccountTransactions';
+import { AccountMenuModal } from '#components/modals/AccountMenuModal';
+import { parseTransactionTableColumns } from '#components/transactions/table/columns';
+import { SpreadsheetProvider } from '#hooks/useSpreadsheet';
+import { useTransactionTableColumns } from '#hooks/useTransactionTableColumns';
+import { configureTestAppStore, createTestQueryClient, TestProviders } from '#mocks';
+import { mergeSyncedPrefs } from '#prefs/prefsSlice';
+
+// The connection is replaced by upstream's own mock through the generator's vitest config alias.
+// The page's list is the one component replaced: it records the props the page gives it.
+vi.mock('#components/mobile/transactions/TransactionListWithBalances', () => ({
+  TransactionListWithBalances: props => {
+    globalThis.__listProps = props;
+    return null;
+  },
+}));
+// The sheet's chrome (a modal or a drawer) is replaced by its children; the rows are the real ones.
+vi.mock('#components/mobile/MobileSheet', () => ({
+  MobileSheet: ({ children }) =>
+    typeof children === 'function'
+      ? children({ close: () => {}, editTitle: () => {}, isEditingTitle: false })
+      : children,
+}));
+
+const plan = JSON.parse(readFileSync(__PLAN_PATH__, 'utf8'));
+const outputPath = __OUTPUT_PATH__;
+const accountID = plan.accountID;
+const result = { balances: [], parses: [], preferences: [] };
+
+const pause = milliseconds =>
+  act(async () => {
+    await new Promise(done => setTimeout(done, milliseconds));
+  });
+
+const account = {
+  id: accountID,
+  name: 'Checking',
+  offbudget: 0,
+  closed: 0,
+  sort_order: 1,
+  tombstone: 0,
+};
+
+function mockServer({ startingBalance, rows, requests, saves }) {
+  initServer({
+    query: query => {
+      if (query.table === 'transactions' && query.limit != null) {
+        const offset = query.offset ?? 0;
+        const limit = query.limit ?? rows.length;
+        requests.push([offset, limit]);
+        return { data: rows.slice(offset, offset + limit) };
+      }
+      return { data: [] };
+    },
+    'get-cell': ({ sheetName, name }) => ({
+      name: `${sheetName}!${name}`,
+      value: name === `balance-${accountID}` ? startingBalance : null,
+    }),
+    'create-query': () => null,
+    'accounts-get': () => [account],
+    'payees-get': () => [],
+    'preferences/save': ({ id, value }) => {
+      saves.push([id, value]);
+      return null;
+    },
+  });
+}
+
+function makeStore(prefs) {
+  const client = createTestQueryClient();
+  const store = configureTestAppStore({ queryClient: client });
+  const defined = Object.fromEntries(Object.entries(prefs).filter(([, value]) => value !== null && value !== undefined));
+  if (Object.keys(defined).length > 0) store.dispatch(mergeSyncedPrefs(defined));
+  const wrapper = ({ children }) => (
+    <TestProviders queryClient={client} store={store}>
+      <SpreadsheetProvider>
+        <MemoryRouter>{children}</MemoryRouter>
+      </SpreadsheetProvider>
+    </TestProviders>
+  );
+  return { wrapper, store, client };
+}
+
+const rowFor = row => ({
+  id: row.id,
+  account: accountID,
+  amount: row.amount,
+  date: row.date,
+  cleared: row.cleared,
+  reconciled: row.reconciled,
+  is_parent: row.is_parent ?? false,
+  is_child: row.is_child ?? false,
+  ...(row.parent_id ? { parent_id: row.parent_id } : {}),
+  ...(row.transfer ? { transfer_id: `${row.id}-other` } : {}),
+  ...(row.starting ? { starting_balance_flag: true } : {}),
+});
+
+async function readPage({ wrapper, loadMore, search }) {
+  globalThis.__listProps = undefined;
+  const view = render(<AccountTransactions account={account} />, { wrapper });
+  await waitFor(() => expect(globalThis.__listProps?.isLoading).toBe(false), { timeout: 20000 });
+  await pause(50);
+  for (let index = 0; index < loadMore; index += 1) {
+    await act(async () => {
+      globalThis.__listProps.onLoadMore();
+    });
+    await pause(80);
+  }
+  if (search) {
+    await act(async () => {
+      globalThis.__listProps.onSearch('payee');
+    });
+    await pause(500);
+    await waitFor(() => expect(globalThis.__listProps?.isLoading).toBe(false), { timeout: 20000 });
+    await pause(50);
+  }
+  const props = globalThis.__listProps;
+  const record = {
+    shown: props.showRunningBalances === true,
+    displayed: props.transactions.map(transaction => transaction.id),
+    balances: Array.from(props.runningBalances.entries()),
+  };
+  view.unmount();
+  return record;
+}
+
+test(
+  'records what the mobile account page shows for every balance case',
+  async () => {
+    for (const item of plan.balanceCases) {
+      const rows = item.transactions.map(rowFor);
+      const requests = [];
+      mockServer({ startingBalance: item.startingBalance, rows, requests, saves: [] });
+      const { wrapper } = makeStore({ [`show-balances-${accountID}`]: item.preference });
+      const page = await readPage({ wrapper, loadMore: item.loadMore, search: item.search });
+      await clearServer();
+      result.balances.push({ id: item.id, ...page, requests });
+    }
+    expect(result.balances.length).toBe(plan.balanceCases.length);
+  },
+  900_000,
+);
+
+test(
+  'records what parseTransactionTableColumns returns for every layout',
+  () => {
+    for (const item of plan.parseCases) {
+      const columns = parseTransactionTableColumns(item.raw === null ? undefined : item.raw);
+      result.parses.push({ id: item.id, columns });
+    }
+    expect(result.parses.length).toBe(plan.parseCases.length);
+  },
+  60_000,
+);
+
+test(
+  'records what both web clients read from the preferences and write when their toggle is used',
+  async () => {
+    for (const item of plan.preferenceCases) {
+      const prefs = {
+        [`transaction-table-columns-${accountID}`]: item.stored.view,
+        'transaction-table-columns': item.stored.global,
+        [`show-balances-${accountID}`]: item.stored.legacy,
+      };
+
+      // Mobile web: the page's own reading of the preferences.
+      mockServer({ startingBalance: 0, rows: [], requests: [], saves: [] });
+      const mobileStore = makeStore(prefs);
+      const mobile = await readPage({ wrapper: mobileStore.wrapper, loadMore: 0, search: false });
+      await clearServer();
+
+      // Mobile web: the account menu's toggle row.
+      const mobileSaves = [];
+      mockServer({ startingBalance: 0, rows: [], requests: [], saves: mobileSaves });
+      const menuStore = makeStore(prefs);
+      const menu = render(<AccountMenuModal accountId={accountID} onClose={() => {}} />, { wrapper: menuStore.wrapper });
+      const showLabel = 'Show running balance';
+      const hideLabel = 'Hide running balance';
+      await waitFor(() => expect(screen.queryByText(hideLabel) ?? screen.queryByText(showLabel)).not.toBeNull(), { timeout: 10000 });
+      const showing = screen.queryByText(hideLabel) !== null;
+      const row = screen.queryByText(showing ? hideLabel : showLabel);
+      if (!row) throw new Error(`${item.id}: the account menu has no running balance row`);
+      await act(async () => {
+        fireEvent.click(row);
+      });
+      await pause(100);
+      menu.unmount();
+      await clearServer();
+
+      // Desktop: the table's hook reads the layout and saves it.
+      const desktopSaves = [];
+      mockServer({ startingBalance: 0, rows: [], requests: [], saves: desktopSaves });
+      const desktopStore = makeStore(prefs);
+      const hook = renderHook(() => useTransactionTableColumns(accountID), { wrapper: desktopStore.wrapper });
+      await pause(50);
+      const desktop = hook.result.current;
+      const read = {
+        showBalances: desktop.showBalances,
+        columns: desktop.transactionColumns,
+        columnOrder: desktop.columnOrder,
+      };
+      // The account page's column manager lists the columns with the balance column as shown now,
+      // the modal flips the one the user taps, and the page saves the whole list for this view.
+      const flipped = desktop.transactionColumns.map(column =>
+        column.id === 'balance' ? { ...column, hidden: desktop.showBalances } : column,
+      );
+      await act(async () => {
+        desktop.saveColumns(flipped, false);
+      });
+      await pause(100);
+      hook.unmount();
+      await clearServer();
+
+      result.preferences.push({
+        id: item.id,
+        desktop: { ...read, toggledToShown: desktop.showBalances === false, saves: desktopSaves },
+        mobile: { showBalances: mobile.shown, toggledToShown: !showing, saves: mobileSaves },
+      });
+    }
+    expect(result.preferences.length).toBe(plan.preferenceCases.length);
+  },
+  900_000,
+);
+
+afterAll(() => {
+  writeFileSync(outputPath, JSON.stringify(result));
+});

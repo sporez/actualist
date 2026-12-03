@@ -11,9 +11,6 @@ Actualist/Shared/BankSyncSupport.swift  no oracle yet: loot-core getBankSyncStat
 Actualist/Shared/BankSyncReview.swift  no oracle yet: per-account status writes of accountsBankSync (Bank Sync apply)
 Actualist/LocalFirst/Database/ImportedIDPreconditionSQL.swift  no oracle yet: imported_id matching at commit (accounts/sync.ts); the Bank Sync replay commits without it
 Actualist/Features/Transactions/TransactionClearedSwipeCoordinator.swift  no oracle yet: mobile onToggleTransactionCleared (cleared toggle write)
-Actualist/Features/Transactions/AccountRunningBalances.swift  no oracle yet: desktop-client useTransactions calculateRunningBalancesTopDown
-Actualist/Shared/RunningBalancePreference.swift  no oracle yet: desktop-client parseTransactionTableColumns, useTransactionTableColumns
-Actualist/Repositories/TransactionRepository.swift  no oracle yet: running-balance setting it carries (RunningBalancePreference)
 
 # Ports with no oracle yet (Medium or lower)
 Actualist/Features/Settings/RuleEditorDraftState.swift  no oracle yet: desktop-client RuleEditor and shared/rules.ts getValidOps, parse, unparse
