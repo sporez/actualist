@@ -79,7 +79,7 @@ Compared, strictly: the stored rules (stage, join, conditions and actions as par
 tombstone), the effective rule writes (the last value per cell, only where it differs from the
 seeded cell), and the transaction rows (account, date, amount, payee, category, tombstone, parent
 and child flags). Differences are registered in `config/parity/known-divergences.json`
-(OP-155 to OP-164).
+(OP-156 to OP-164).
 
 ## Coverage of the upstream branches
 

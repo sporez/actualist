@@ -103,9 +103,6 @@ struct TransactionEditOracleReplayTests {
             $0.path.hasSuffix(".category") && $0.expected == "\"\"" && $0.actual == "null"
         }
         let editedLeg = take(Self.editedLegCases) { Self.editedLegPaths.contains($0.path) }
-        let ruleType = take(Self.learnedRuleCases) {
-            $0.path.hasPrefix("writes.rules.rule-new.") && $0.path.hasSuffix("[0].type") && $0.actual == "missing"
-        }
 
         #expect(remaining.isEmpty, Comment(rawValue: OracleComparison.report(caseID, remaining)))
         if let batchLearning {
@@ -128,11 +125,6 @@ struct TransactionEditOracleReplayTests {
                 #expect(editedLeg.isEmpty, Comment(rawValue: OracleComparison.report(caseID, editedLeg)))
             }
         }
-        if let ruleType {
-            withKnownIssue("OP-154: a learned category rule is stored without the type of its condition and action") {
-                #expect(ruleType.isEmpty, Comment(rawValue: OracleComparison.report(caseID, ruleType)))
-            }
-        }
     }
 
     // The cases each registered difference affects (config/parity/known-divergences.json).
@@ -148,5 +140,4 @@ struct TransactionEditOracleReplayTests {
     private static let editedLegPaths: Set<String> = Set(
         ["isChild", "isParent", "reconciled", "sort_order", "tombstone"].map { "writes.transactions.txn-paired.\($0)" }
     )
-    private static let learnedRuleCases: Set<String> = ["update-category-learns-rule"]
 }

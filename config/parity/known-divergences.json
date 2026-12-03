@@ -1075,59 +1075,6 @@
       "reviewBy": "2027-01-15"
     },
     {
-      "id": "OP-154",
-      "domain": "transactions",
-      "cases": [
-        "TransactionEditOracleReplayTests/replaysEditCase"
-      ],
-      "fixtureCases": [
-        "update-category-learns-rule"
-      ],
-      "summary": "A category rule learned from an edit is stored without the \"type\": \"id\" Actual writes on its condition and action. Actual derives the type from the field when it loads a rule, so the rule behaves the same. Cause: CategoryLearningSQL.categoryLearningRuleMessages builds its condition and action without a type.",
-      "opened": "2026-12-02",
-      "reviewBy": "2027-01-15"
-    },
-    {
-      "id": "OP-155",
-      "domain": "category-learning",
-      "cases": [
-        "CategoryLearningOracleReplayTests/replaysLearningCase"
-      ],
-      "fixtureCases": [
-        "add-learns-winner-not-added-category",
-        "add-third-match-learns",
-        "add-three-of-latest-five",
-        "categorize-cross-budget-transfer",
-        "categorize-single-row-learns",
-        "changed-row-merged-payee",
-        "global-learning-on-stored",
-        "history-merged-payee",
-        "history-off-budget-account",
-        "history-split-children",
-        "history-starting-balance-row",
-        "many-rows-payee-without-and-below-threshold",
-        "many-rows-two-payees-window-from-oldest",
-        "older-row-uncategorized",
-        "rule-deleted",
-        "rule-for-another-payee",
-        "rule-notes-then-category-actions",
-        "rule-one-of-other-category",
-        "rule-one-of-pre-stage",
-        "rule-one-of-without-payee",
-        "rule-sets-notes-only",
-        "rule-two-conditions",
-        "update-category-learns",
-        "update-fifth-newest-row-learns",
-        "update-payee-and-category-learns-new-payee",
-        "window-includes-180-days-after-today",
-        "window-includes-180-days-before",
-        "history-merged-category-wins"
-      ],
-      "summary": "A payee category rule learned from a transaction is stored without the \"type\": \"id\" Actual writes on its condition and action. Actual derives the type from the field when it loads a rule, so the rule behaves the same; this is the cause of OP-154 reached through every learning call. Cause: CategoryLearningSQL.categoryLearningRuleMessages builds its condition and action without a type.",
-      "opened": "2026-12-02",
-      "reviewBy": "2027-01-15"
-    },
-    {
       "id": "OP-156",
       "domain": "category-learning",
       "cases": [

@@ -94,7 +94,7 @@ Compared, strictly:
   `actions` compare as parsed JSON.
 
 Differences are registered in `config/parity/known-divergences.json` (OP-150 to
-OP-154).
+OP-153).
 
 `update-notes-null` is oracle-only: no Actualist path sends a null note for an
 edit.

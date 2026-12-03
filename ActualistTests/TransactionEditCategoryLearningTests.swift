@@ -102,6 +102,22 @@ struct TransactionEditCategoryLearningTests {
         #expect(result.rules.count == 1)
     }
 
+    @Test func undoingAnAddThatLearnedARuleRemovesTheRule() async throws {
+        let bundle = try await support.makeOpenedWritableStoreBundle(
+            additionalFixtureSQL: fixtureSQL(editCategory: "groceries")
+        )
+        let newDraft = try draft(category: "groceries", notes: nil, day: 6)
+        _ = try await bundle.store.transactions.createTransactionAndRefresh(newDraft, budgetID: "group-1") {}
+        #expect(try await outcome(of: bundle).rules.count == 1)
+        let actions = try await bundle.store.history.recentBudgetActions(budgetID: "group-1")
+        #expect(actions.count == 1)
+        let action = try #require(actions.first)
+
+        try await bundle.store.history.undoBudgetActionAndRefresh(actionID: action.id, budgetID: "group-1")
+
+        #expect(try await outcome(of: bundle).rules.isEmpty)
+    }
+
     @Test func addingATransactionWithoutACategoryWritesNoRule() async throws {
         let bundle = try await support.makeOpenedWritableStoreBundle(
             additionalFixtureSQL: fixtureSQL(editCategory: "groceries")

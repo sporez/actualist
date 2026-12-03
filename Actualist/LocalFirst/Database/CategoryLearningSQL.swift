@@ -103,12 +103,8 @@ enum CategoryLearningSQL {
                 return true
             }
             if setters.isEmpty {
-                let newDraft = RuleDraft(
-                    stage: .normal,
-                    conditionsJoin: .and,
-                    conditions: [RuleCondition(field: "description", operation: "is", value: .string(payeeID))],
-                    actions: [RuleAction(operation: "set", field: "category", value: .string(categoryID))]
-                )
+                var newDraft = RuleDraft.categoryRule(payeeID: payeeID)
+                newDraft.actions[0].value = .string(categoryID)
                 messages += try RuleSQL.ruleMessages(
                     ruleID: UUID().uuidString,
                     draft: newDraft,

@@ -114,7 +114,6 @@ struct CategoryLearningOracleReplayTests {
             remaining.removeAll(where: belongs)
             return known
         }
-        let ruleType = take(Self.learnedRuleCases) { $0.path.hasSuffix("].type") && $0.actual == "missing" }
         let existingRules = take(Self.existingRuleCases)
         let categoryFollowing = take(Self.categoryFollowingCases)
         let liveReferences = take(Self.liveReferenceCases)
@@ -126,11 +125,6 @@ struct CategoryLearningOracleReplayTests {
         let schedulePost = take(Self.schedulePostCases)
 
         #expect(remaining.isEmpty, Comment(rawValue: OracleComparison.report(caseID, remaining)))
-        if let ruleType {
-            withKnownIssue("OP-155: a learned category rule is stored without the type of its condition and action") {
-                #expect(ruleType.isEmpty, Comment(rawValue: OracleComparison.report(caseID, ruleType)))
-            }
-        }
         if let existingRules {
             withKnownIssue("OP-156: Actualist recognizes a different set of existing payee category rules than Actual") {
                 #expect(existingRules.isEmpty, Comment(rawValue: OracleComparison.report(caseID, existingRules)))
@@ -179,36 +173,6 @@ struct CategoryLearningOracleReplayTests {
     }
 
     // The cases each registered difference affects (config/parity/known-divergences.json).
-    private static let learnedRuleCases: Set<String> = [
-        "add-learns-winner-not-added-category",
-        "add-third-match-learns",
-        "add-three-of-latest-five",
-        "categorize-cross-budget-transfer",
-        "categorize-single-row-learns",
-        "changed-row-merged-payee",
-        "global-learning-on-stored",
-        "history-merged-payee",
-        "history-off-budget-account",
-        "history-split-children",
-        "history-starting-balance-row",
-        "many-rows-payee-without-and-below-threshold",
-        "many-rows-two-payees-window-from-oldest",
-        "older-row-uncategorized",
-        "rule-deleted",
-        "rule-for-another-payee",
-        "rule-notes-then-category-actions",
-        "rule-one-of-other-category",
-        "rule-one-of-pre-stage",
-        "rule-one-of-without-payee",
-        "rule-sets-notes-only",
-        "rule-two-conditions",
-        "update-category-learns",
-        "update-fifth-newest-row-learns",
-        "update-payee-and-category-learns-new-payee",
-        "window-includes-180-days-after-today",
-        "window-includes-180-days-before",
-        "history-merged-category-wins",
-    ]
     private static let existingRuleCases: Set<String> = [
         "rule-pre-stage", "rule-post-stage", "rule-category-then-notes-actions", "rule-is-not-payee",
         "rule-one-of-already-sets-winner",
