@@ -241,7 +241,7 @@ entry use), with the time zone fixed to `America/New_York`.
 - **No clock seam.** Rules read the wall clock only for the split-formula
   `today` variable (`RuleSplitActionExecutor.swift`, `today:` argument). No
   replayed case reads `today`, so the fixed fixture day is not injected.
-- **Divergences.** OP-156 (open): `replaysPayeeNameAsProductionFillsIt` fills the draft's payee name as production does (`RulePreviewSQL.rulePayeeName`), which gives a transfer payee stored without a name its account's name. Actual compares the stored name (empty), so a `payee_name` rule matches in Actualist only. The same two cases are also replayed with the stored name, and match.
+- **Divergences.** OP-169 (open): `replaysPayeeNameAsProductionFillsIt` fills the draft's payee name as production does (`RulePreviewSQL.rulePayeeName`), which gives a transfer payee stored without a name its account's name. Actual compares the stored name (empty), so a `payee_name` rule matches in Actualist only. The same two cases are also replayed with the stored name, and match.
 - **Shared pools.** Seeded condition, rank and join cases leave out the set-account,
   delete-transaction and set-notes-to-empty actions, which earlier had their own
   divergences, so each case has one cause. The `gen-action-*` cases and the named

@@ -302,7 +302,7 @@ struct RuleOracleReplayTests {
         let mismatches = result.runs.flatMap(\.mismatches)
         let report = Comment(rawValue: OracleComparison.report(caseID, mismatches))
         if caseID == "payee-name-condition-on-transfer-payee" {
-            withKnownIssue("OP-156: a rule reads a nameless transfer payee as its account's name") {
+            withKnownIssue("OP-169: a rule reads a nameless transfer payee as its account's name") {
                 #expect(mismatches.isEmpty, report)
             }
         } else {
