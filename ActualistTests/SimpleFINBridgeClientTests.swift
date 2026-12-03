@@ -179,63 +179,49 @@ struct SimpleFINBridgeClientTests {
         #expect(!query.contains("pending=1"))
     }
 
-    @Test func transactionsMergePostedAndPendingAndKeyByAccount() async throws {
-        let client = makeBridgeClient(body: """
-        {"accounts": [{
-            "id": "acct_1",
-            "name": "Checking",
-            "balance": "50.00",
-            "currency": "USD",
-            "transactions": [
-                {"id": "tx_1", "posted": 1709253000, "amount": "-12.50", "description": "Coffee",
-                 "extra": {"notes": "morning"}}
-            ],
-            "pending": [
-                {"id": "tx_2", "posted": 0, "transacted_at": 1709339400,
-                 "amount": "-3.25", "description": "Gas", "pending": true},
-                {"id": "tx_1", "posted": 1709253000, "amount": "-12.50",
-                 "description": "Duplicate Coffee", "pending": true}
-            ]
-        }]}
-        """)
+    /// One bridge account as the spec shapes it, with the fields Actual's server reads.
+    private static func bridgeAccount(_ id: String, transactions: String) -> String {
+        """
+        {"id": "\(id)", "name": "\(id)", "currency": "USD", "balance": "50.00", "balance-date": 1709337600,
+         "org": {"name": "First Bank", "id": "org_9"}, "transactions": [\(transactions)]}
+        """
+    }
+
+    private static func bridgeAnswer(_ accounts: [String]) -> String {
+        #"{"errors": [], "accounts": [\#(accounts.joined(separator: ","))]}"#
+    }
+
+    @Test func downloadIsWhatTheActualServerWouldSend() async throws {
+        let client = makeBridgeClient(body: Self.bridgeAnswer([Self.bridgeAccount("acct_1", transactions: """
+            {"id": "tx_1", "posted": 1709253000, "amount": "-12.50", "description": "Coffee", "payee": "Cafe",
+             "extra": {"notes": "morning"}},
+            {"id": "tx_2", "posted": 0, "transacted_at": 1709339400, "amount": "-3.25", "description": "Gas",
+             "payee": "Station", "pending": true}
+            """)]))
         let response = try await client.transactions(accountIDs: ["acct_1"], startDates: ["2024-02-01"])
-        let download = response.downloads["acct_1"]
-        #expect(download?.errorCode == nil)
-        #expect(download?.transactions.count == 2)
-        #expect(download?.transactions.first?.id == "tx_1")
-        #expect(download?.transactions.first?.notes == "morning")
-        #expect(download?.transactions.first?.payeeName == "Coffee")
-        #expect(download?.transactions.first?.currency == "USD")
-        #expect(download?.transactions.first?.rawFields["notes"]?.scalarString == "morning")
-        #expect(download?.transactions.first?.rawFields["description"]?.scalarString == "Coffee")
-        #expect(download?.transactions.last?.booked == false)
-        #expect(download?.transactions.last?.dateUnixSeconds == 1_709_339_400)
-        #expect(download?.currentBalance == BankSyncDecimalBalance(
-            amount: "50.00",
-            currency: "USD"
-        ))
+        let download = try #require(response.downloads["acct_1"])
+        #expect(download.errorCode == nil)
+        #expect(download.transactions.map(\.id) == ["tx_2", "tx_1"])
+        #expect(download.transactions.map(\.notes) == ["Gas", "Coffee"])
+        #expect(download.transactions.map(\.payeeName) == ["Station", "Cafe"])
+        #expect(download.transactions.map(\.booked) == [false, true])
+        #expect(download.transactions.map(\.currency) == ["USD", "USD"])
+        #expect(download.transactions.last?.rawFields["postedDate"]?.scalarString == "2024-03-01")
+        #expect(download.transactions.last?.rawFields["description"] == nil)
+        #expect(download.currentBalance == BankSyncDecimalBalance(amount: "50.00", currency: "USD"))
+        #expect(download.startingBalance == 5000)
     }
 
     @Test func batchedTransactionsUseEarliestRequestDateAndFilterEachAccountWindow() async throws {
-        let client = makeBridgeClient(body: """
-        {"accounts": [
-            {
-                "id": "older-window",
-                "name": "Older",
-                "transactions": [
-                    {"id": "old-jan", "posted": 1705320000, "amount": "-1.00", "description": "January"}
-                ]
-            },
-            {
-                "id": "newer-window",
-                "name": "Newer",
-                "transactions": [
-                    {"id": "new-jan", "posted": 1705320000, "amount": "-2.00", "description": "Too old"},
-                    {"id": "new-mar", "posted": 1709294400, "amount": "-3.00", "description": "March"}
-                ]
-            }
-        ]}
-        """)
+        let client = makeBridgeClient(body: Self.bridgeAnswer([
+            Self.bridgeAccount("older-window", transactions: """
+                {"id": "old-jan", "posted": 1705320000, "amount": "-1.00", "description": "January", "payee": "A"}
+                """),
+            Self.bridgeAccount("newer-window", transactions: """
+                {"id": "new-jan", "posted": 1705320000, "amount": "-2.00", "description": "Too old", "payee": "B"},
+                {"id": "new-mar", "posted": 1709294400, "amount": "-3.00", "description": "March", "payee": "C"}
+                """),
+        ]))
 
         let response = try await client.transactions(
             accountIDs: ["older-window", "newer-window"],
@@ -245,11 +231,13 @@ struct SimpleFINBridgeClientTests {
         #expect(response.downloads["older-window"]?.transactions.map(\.id) == ["old-jan"])
         #expect(response.downloads["newer-window"]?.transactions.map(\.id) == ["new-mar"])
         let query = try #require(endpoint.lastRequest?.url?.query)
-        #expect(query.contains("start-date=\(SimpleFINBridgeClient.unixSeconds(fromDay: "2024-01-01"))"))
+        // 2024-01-01T00:00:00Z, the earliest start date.
+        #expect(query.contains("start-date=1704067200"))
+        #expect(query.contains("account=older-window&account=newer-window"))
     }
 
     @Test func transactionsRequestSendsBasicAuthAndDateQuery() async throws {
-        let client = makeBridgeClient(body: #"{"accounts": []}"#)
+        let client = makeBridgeClient(body: #"{"errors": [], "accounts": []}"#)
         _ = try await client.transactions(accountIDs: ["acct_1"], startDates: ["2024-02-01"])
         let request = try #require(endpoint.lastRequest)
         #expect(request.url?.path.hasSuffix("/accounts") == true)
@@ -257,32 +245,42 @@ struct SimpleFINBridgeClientTests {
         #expect(query.contains("start-date="))
         #expect(query.contains("end-date="))
         #expect(query.contains("pending=1"))
+        #expect(query.contains("account=acct_1"))
         #expect(request.value(forHTTPHeaderField: "Authorization")?
             .hasPrefix("Basic ") == true)
     }
 
+    /// Actual's server writes its bridge request with `URLSearchParams`, so a `+` or a space in an
+    /// account ID reaches the bridge as itself.
+    @Test func accountIDsAreFormEncodedAsTheServerSendsThem() async throws {
+        let client = makeBridgeClient(body: #"{"errors": [], "accounts": []}"#)
+        _ = try await client.transactions(accountIDs: ["a+b c&d"], startDates: ["2024-02-01"])
+        let url = try #require(endpoint.lastRequest?.url)
+        #expect(URLComponents(url: url, resolvingAgainstBaseURL: false)?.percentEncodedQuery?
+            .hasSuffix("account=a%2Bb+c%26d") == true)
+    }
+
     @Test func missingAccountBecomesAccountMissingDownload() async throws {
-        let client = makeBridgeClient(body: #"{"accounts": []}"#)
+        let client = makeBridgeClient(body: #"{"errors": [], "accounts": []}"#)
         let response = try await client.transactions(accountIDs: ["gone"], startDates: ["2024-02-01"])
         #expect(response.downloads["gone"]?.errorCode == "ACCOUNT_MISSING")
     }
 
-    @Test func http402And403MapToPaymentAndRevoked() async throws {
-        do {
-            let client = makeBridgeClient(body: "{}")
-            endpoint.respond(statusCode: 402, body: "{}")
+    @Test func refusedKeyAndLapsedPaymentAnswerWithActualsCodes() async throws {
+        let client = makeBridgeClient(body: "")
+        endpoint.respond(statusCode: 403, body: "Forbidden")
+        let revoked = try await client.transactions(accountIDs: ["acct_1"], startDates: ["2024-02-01"])
+        #expect(revoked.errorCode == "INVALID_ACCESS_TOKEN")
+        #expect(revoked.wholeRequestFailure == .accessRejected)
+        await #expect(throws: SimpleFINBridgeError.accessRevoked) {
             _ = try await client.remoteAccounts()
-            Issue.record("expected paymentRequired")
-        } catch let error as SimpleFINBridgeError {
-            #expect(error == .paymentRequired)
         }
-        do {
-            let client = makeBridgeClient(body: "{}")
-            endpoint.respond(statusCode: 403, body: "{}")
+
+        endpoint.respond(statusCode: 402, body: "Payment Required")
+        let lapsed = try await client.transactions(accountIDs: ["acct_1"], startDates: ["2024-02-01"])
+        #expect(lapsed.errorCode == "SERVER_DOWN")
+        await #expect(throws: SimpleFINBridgeError.unexpectedStatus(402)) {
             _ = try await client.remoteAccounts()
-            Issue.record("expected accessRevoked")
-        } catch let error as SimpleFINBridgeError {
-            #expect(error == .accessRevoked)
         }
     }
 

@@ -127,9 +127,9 @@ final class BankSyncPlanWorkflows {
                 startDates: requestedStartDates
             )
             // Balance metadata improves first-sync opening-balance accuracy but is
-            // not allowed to discard an otherwise valid transaction batch. Server
-            // startingBalance remains the 2-decimal fallback; direct mode simply
-            // omits an opening balance if this optional request fails.
+            // not allowed to discard an otherwise valid transaction batch. The
+            // download's own balance, and its startingBalance on a two-decimal
+            // budget, remain the fallback.
             let needsBalanceMetadata = simpleFINIndices.contains { !accountHadLiveTransactions[$0] }
             async let accountsRequest: [SimpleFINRemoteAccount]? = needsBalanceMetadata
                 ? (try? await provider.remoteAccounts())

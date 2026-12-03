@@ -3,9 +3,10 @@ import GRDB
 import Testing
 @testable import Actualist
 
-/// The transactions a SimpleFIN key saved on this device has imported, and what the next sync of the
-/// same bank answer does to them. Each answer goes through the production `SimpleFINBridgeClient`;
-/// the download it builds goes through the store's planner and writer.
+/// What the first Bank Sync does to the transactions a SimpleFIN key saved on this device imported
+/// when the direct path had its own conversion. Those rows are seeded as it wrote them; each raw
+/// bridge answer then goes through the production `SimpleFINBridgeClient`, and its download through
+/// the store's planner and writer.
 @MainActor
 struct SimpleFINDirectPathTransitionTests {
     private let support = LocalFirstActualStoreTests()
@@ -41,6 +42,47 @@ struct SimpleFINDirectPathTransitionTests {
         """
     }
 
+    /// A row the old direct conversion left in the savings account.
+    private struct SeededRow {
+        let id: String
+        let importedID: String?
+        let dayID: Int
+        let amount: Int
+        let payeeID: String
+        let importedPayee: String?
+        var notes: String?
+        let cleared: Bool
+
+        var insert: String {
+            func quoted(_ text: String?) -> String { text.map { "'\($0)'" } ?? "NULL" }
+            return """
+                INSERT INTO transactions
+                    (id, acct, date, amount, tombstone, is_parent, isChild, description, notes, cleared,
+                     financial_id, imported_description, reconciled, starting_balance_flag)
+                VALUES ('\(id)', 'savings', \(dayID), \(amount), 0, 0, 0, '\(payeeID)', \(quoted(notes)), \(cleared ? 1 : 0),
+                    \(quoted(importedID)), \(quoted(importedPayee)), 0, \(importedID == nil ? 1 : 0));
+                """
+        }
+    }
+
+    private static let payeesSQL = """
+        INSERT INTO payees VALUES ('p-corner', 'Corner Market', NULL, 0);
+        INSERT INTO payees VALUES ('p-bakery', 'Bakery', NULL, 0);
+        INSERT INTO payees VALUES ('p-held', 'Held Shop', NULL, 0);
+        INSERT INTO payees VALUES ('p-parking', 'PARKING', NULL, 0);
+        INSERT INTO payee_mapping VALUES ('p-corner', 'p-corner'), ('p-bakery', 'p-bakery'),
+            ('p-held', 'p-held'), ('p-parking', 'p-parking');
+        """
+
+    private static func opening(_ amount: Int, dayID: Int) -> SeededRow {
+        SeededRow(id: "opening", importedID: nil, dayID: dayID, amount: amount, payeeID: "sb", importedPayee: nil, cleared: true)
+    }
+    private static let plain = SeededRow(id: "plain", importedID: "t-plain", dayID: 20261002, amount: -450, payeeID: "coffee", importedPayee: "Coffee Shop", cleared: false)
+    private static let extra = SeededRow(id: "extra", importedID: "t-extra", dayID: 20261003, amount: -800, payeeID: "p-corner", importedPayee: "Corner Market", notes: "from extra", cleared: true)
+    private static let duplicate = SeededRow(id: "dup", importedID: "t-dup", dayID: 20261004, amount: -300, payeeID: "p-bakery", importedPayee: "Bakery", cleared: true)
+    private static let held = SeededRow(id: "held", importedID: "t-held", dayID: 20261006, amount: -200, payeeID: "p-held", importedPayee: "Held Shop", cleared: false)
+    private static let parking = SeededRow(id: "parking", importedID: "t-parking", dayID: 20261002, amount: -600, payeeID: "p-parking", importedPayee: "PARKING", cleared: true)
+
     private struct StoredRow: Equatable, CustomStringConvertible {
         let importedID: String?
         let dayID: Int
@@ -66,23 +108,32 @@ struct SimpleFINDirectPathTransitionTests {
         return try await client.transactions(accountIDs: ["sfin-1"], startDates: ["2026-09-01"])
     }
 
-    /// A store whose savings account is linked to `sfin-1`, answering with the direct client's
-    /// download of `bridgeAnswer`.
+    /// A store whose savings account holds `rows` and is linked to `sfin-1`, answering with the
+    /// direct client's download of `bridgeAnswer`.
     private func linkedStore(
         _ bridgeAnswer: String,
+        rows: [SeededRow],
         additionalFixtureSQL: String = ""
     ) async throws -> LocalFirstActualStoreTests.OpenedWritableStoreBundle {
         let transport = LocalFirstActualStoreTests.StubSimpleFINTransport(
             remoteAccounts: [],
             response: try await directResponse(bridgeAnswer)
         )
-        let bundle = try await support.makeBankSyncStore(transport: transport, additionalFixtureSQL: additionalFixtureSQL)
+        let bundle = try await support.makeBankSyncStore(
+            transport: transport,
+            additionalFixtureSQL: additionalFixtureSQL,
+            seededRowsSQL: Self.payeesSQL + rows.map(\.insert).joined(separator: "\n")
+        )
         try await bundle.store.bankSync.linkBankAccount("savings", to: support.remoteAccount(), budgetID: "group-1")
         return bundle
     }
 
+    private func plan(_ bundle: LocalFirstActualStoreTests.OpenedWritableStoreBundle) async throws -> BankSyncReview.AccountPlan {
+        try await bundle.store.downloadBankSyncPlan(accountID: "savings", budgetID: "group-1")
+    }
+
     private func sync(_ bundle: LocalFirstActualStoreTests.OpenedWritableStoreBundle) async throws -> BankSyncReview.AccountPlan {
-        let plan = try await bundle.store.downloadBankSyncPlan(accountID: "savings", budgetID: "group-1")
+        let plan = try await plan(bundle)
         _ = try await bundle.store.bankSync.applyBankSyncPlan(plan, budgetID: "group-1")
         return plan
     }
@@ -109,55 +160,73 @@ struct SimpleFINDirectPathTransitionTests {
         }
     }
 
-    /// The first sync of `mixedAnswer`: no notes except `extra.notes`, the row without a `pending`
-    /// key left uncleared, the payee from `extra.payee`, one of the two rows with one ID, and the
-    /// separate pending row imported uncleared.
-    private static let firstSyncRows: [StoredRow] = [
-        StoredRow(importedID: nil, dayID: 20261002, amount: 11750, payee: "Starting Balance", importedPayee: nil, notes: nil, cleared: true),
-        StoredRow(importedID: "t-plain", dayID: 20261002, amount: -450, payee: "Coffee Shop", importedPayee: "Coffee Shop", notes: nil, cleared: false),
-        StoredRow(importedID: "t-extra", dayID: 20261003, amount: -800, payee: "Corner Market", importedPayee: "Corner Market", notes: "from extra", cleared: true),
-        StoredRow(importedID: "t-dup", dayID: 20261004, amount: -300, payee: "Bakery", importedPayee: "Bakery", notes: nil, cleared: true),
-        StoredRow(importedID: "t-held", dayID: 20261006, amount: -200, payee: "Held Shop", importedPayee: "Held Shop", notes: nil, cleared: false),
-    ]
+    private static let openingRow = StoredRow(importedID: nil, dayID: 20261002, amount: 11750, payee: "Starting Balance", importedPayee: nil, notes: nil, cleared: true)
+    private static let heldRow = StoredRow(importedID: "t-held", dayID: 20261006, amount: -200, payee: "Held Shop", importedPayee: "Held Shop", notes: nil, cleared: false)
 
-    @Test func theNextSyncOfTheSameAnswerLeavesImportedRowsAsTheyAre() async throws {
-        let bundle = try await linkedStore(Self.mixedAnswer)
-        _ = try await sync(bundle)
-        #expect(try storedRows(bundle) == Self.firstSyncRows)
+    /// The next sync fills empty notes with the bank's description (`#` escaped), books the row
+    /// imported without a `pending` key, takes the bank's `payee` as the imported payee while
+    /// keeping the stored payee and notes, matches both rows of one ID to the one stored row, and
+    /// leaves the row from the separate `pending` array as it was. Nothing is added or removed.
+    @Test func theFirstSyncUpdatesImportedRowsAsActualWouldAndAddsNothing() async throws {
+        let bundle = try await linkedStore(Self.mixedAnswer, rows: [
+            Self.opening(11750, dayID: 20261002), Self.plain, Self.extra, Self.duplicate, Self.held,
+        ])
+
+        let first = try await sync(bundle)
+        #expect(first.problems.isEmpty)
+        #expect(first.inserts.isEmpty)
+        #expect(first.openingBalance == nil)
+        let expected: [StoredRow] = [
+            Self.openingRow,
+            StoredRow(importedID: "t-plain", dayID: 20261002, amount: -450, payee: "Coffee Shop", importedPayee: "Coffee Shop", notes: "COFFEE SHOP ##12", cleared: true),
+            StoredRow(importedID: "t-extra", dayID: 20261003, amount: -800, payee: "Corner Market", importedPayee: "MKT 0042", notes: "from extra", cleared: true),
+            StoredRow(importedID: "t-dup", dayID: 20261004, amount: -300, payee: "Bakery", importedPayee: "Bakery", notes: "FIRST", cleared: true),
+            Self.heldRow,
+        ]
+        #expect(try storedRows(bundle) == expected)
 
         let second = try await sync(bundle)
-        #expect(second.problems.isEmpty)
         #expect(second.inserts.isEmpty)
         #expect(second.updates.isEmpty)
-        #expect(try storedRows(bundle) == Self.firstSyncRows)
+        #expect(try storedRows(bundle) == expected)
     }
 
-    /// With pending transactions not imported, the row without a `pending` key is skipped today.
-    @Test func aRowWithoutAPendingKeyIsSkippedWhenPendingRowsAreNotImported() async throws {
-        let bundle = try await linkedStore(Self.mixedAnswer, additionalFixtureSQL: """
-            CREATE TABLE preferences (id TEXT PRIMARY KEY, value TEXT, tombstone INTEGER);
-            INSERT INTO preferences VALUES ('sync-import-pending-savings', 'false', 0);
-            """)
-        _ = try await sync(bundle)
-        #expect(try storedRows(bundle).compactMap(\.importedID) == ["t-extra", "t-dup"])
+    /// With pending transactions not imported, the row the old conversion skipped (no `pending` key)
+    /// is now booked and imported.
+    @Test func aRowWithoutAPendingKeyIsImportedWhenPendingRowsAreNot() async throws {
+        let bundle = try await linkedStore(
+            Self.mixedAnswer,
+            rows: [Self.opening(11100, dayID: 20261003), Self.extra, Self.duplicate],
+            additionalFixtureSQL: """
+                CREATE TABLE preferences (id TEXT PRIMARY KEY, value TEXT, tombstone INTEGER);
+                INSERT INTO preferences VALUES ('sync-import-pending-savings', 'false', 0);
+                """
+        )
+
+        let first = try await sync(bundle)
+        #expect(first.inserts.map(\.financialID) == ["t-plain"])
+        #expect(try storedRows(bundle).compactMap(\.importedID) == ["t-plain", "t-extra", "t-dup"])
+        #expect(try storedRows(bundle).first { $0.importedID == "t-plain" }?.cleared == true)
 
         let second = try await sync(bundle)
         #expect(second.inserts.isEmpty)
-        #expect(try storedRows(bundle).compactMap(\.importedID) == ["t-extra", "t-dup"])
+        #expect(try storedRows(bundle).compactMap(\.importedID) == ["t-plain", "t-extra", "t-dup"])
     }
 
-    @Test func aRowWithoutAPayeeImportsWithTheDescriptionAsPayee() async throws {
-        let bundle = try await linkedStore(Self.rowWithoutPayeeAnswer)
-        _ = try await sync(bundle)
-        let rows = try storedRows(bundle)
-        #expect(rows.contains(
+    /// A row without a `payee` was imported with its description as payee; the download is now
+    /// unreadable, so nothing in it is saved and the stored row stays.
+    @Test func aRowWithoutAPayeeBlocksTheSyncAndKeepsTheStoredRow() async throws {
+        let bundle = try await linkedStore(Self.rowWithoutPayeeAnswer, rows: [Self.opening(10600, dayID: 20261002), Self.parking])
+        let before = try storedRows(bundle)
+        #expect(before.contains(
             StoredRow(importedID: "t-parking", dayID: 20261002, amount: -600, payee: "PARKING", importedPayee: "PARKING", notes: nil, cleared: true)
         ))
 
-        let second = try await sync(bundle)
-        #expect(second.problems.isEmpty)
-        #expect(second.inserts.isEmpty)
-        #expect(second.updates.isEmpty)
-        #expect(try storedRows(bundle) == rows)
+        let plan = try await plan(bundle)
+        #expect(plan.problems.map(\.message) == ["Missing payee"])
+        await #expect(throws: BankSyncWorkflows.BankSyncStoreError.unresolvedProblems) {
+            try await bundle.store.bankSync.applyBankSyncPlan(plan, budgetID: "group-1")
+        }
+        #expect(try storedRows(bundle) == before)
     }
 }

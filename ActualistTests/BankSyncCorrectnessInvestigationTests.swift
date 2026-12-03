@@ -347,7 +347,7 @@ private final class InvestigationWarningProtocol: URLProtocol {
     override class func canInit(with request: URLRequest) -> Bool { true }
     override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
     override func startLoading() {
-        let body = #"{"errors":["Connection to Synthetic Bank may need attention"],"errlist":[{"code":"ACCOUNT_NEEDS_ATTENTION","msg":"Needs attention","account_id":"old-link"}],"accounts":[{"id":"old-link","currency":"USD","org":{"name":"Synthetic Bank"},"transactions":[] }]}"#
+        let body = #"{"errors":["Connection to Synthetic Bank may need attention"],"errlist":[{"code":"ACCOUNT_NEEDS_ATTENTION","msg":"Needs attention","account_id":"old-link"}],"accounts":[{"id":"old-link","currency":"USD","balance":"10.00","balance-date":1767225600,"org":{"name":"Synthetic Bank"},"transactions":[] }]}"#
         let response = HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!
         client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
         client?.urlProtocol(self, didLoad: Data(body.utf8))

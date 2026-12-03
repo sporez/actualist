@@ -31,6 +31,25 @@ struct SimpleFINServerFixture {
             return String(decoding: data, as: UTF8.self)
         }
 
+        /// The bridge's last answer to the account-list request as status and text: a redirect
+        /// scenario lists the redirect first. Nil when the server never asked the bridge.
+        var bridgeAnswerText: (statusCode: Int, text: String)? {
+            let listed = bridge["accounts"]
+            guard let answer = ((listed as? [Any])?.last ?? listed) as? [String: Any],
+                  answer["throws"] == nil,
+                  bridgeCalls.contains(where: { $0["method"] as? String == "GET" }) else { return nil }
+            let text: String
+            if let written = answer["text"] as? String {
+                text = written
+            } else if let body = answer["body"],
+                      let data = try? JSONSerialization.data(withJSONObject: body, options: .fragmentsAllowed) {
+                text = String(decoding: data, as: UTF8.self)
+            } else {
+                return nil
+            }
+            return (OracleJSON.int(answer["status"]) ?? 0, text)
+        }
+
         /// The query of the first account-list request Actual's server sent the bridge, as
         /// `name → values in order`.
         var bridgeQuery: [String: [String]] {

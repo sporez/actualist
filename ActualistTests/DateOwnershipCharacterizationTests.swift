@@ -239,14 +239,22 @@ struct DateOwnershipCharacterizationTests {
         for (input, expected) in flexible {
             #expect(FlexibleUnixSeconds.unixSeconds(fromDay: input) == expected, "\(input)")
         }
-        let bridge: [(String, Int)] = [
-            ("2024-01-01", 1_704_067_200), ("2026-03-15", 1_773_532_800),
-            ("2026-02-31", 1_772_496_000), ("2026-13-01", 1_798_761_600),
-            ("", 0), ("2026-1-5", 0),
-            ("abcd-01-05", -62_135_424_000), ("-2026-1-05", -68_546_908_800),
+        // The bridge request starts at UTC midnight of a real day, as Actual's server's
+        // `new Date("YYYY-MM-DD")` does; anything else asks the bridge nothing.
+        let bridge: [(String, String?)] = [
+            ("2024-01-01", "1704067200"), ("2026-03-15", "1773532800"),
+            ("2026-02-31", nil), ("2026-13-01", nil), ("", nil), ("2026-1-5", nil),
+            ("abcd-01-05", nil), ("-2026-1-05", nil),
         ]
         for (input, expected) in bridge {
-            #expect(SimpleFINBridgeClient.unixSeconds(fromDay: input) == expected, "\(input)")
+            let request = SimpleFINServerConversion.transactionsRequest(
+                [.init(id: "account", startDate: input)], now: Date(timeIntervalSince1970: 1_773_532_800)
+            )
+            guard case .askBridge(let query) = request else {
+                #expect(expected == nil, "\(input)")
+                continue
+            }
+            #expect(query.first { $0.name == "start-date" }?.value == expected, "\(input)")
         }
     }
 

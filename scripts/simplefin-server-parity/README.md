@@ -135,24 +135,15 @@ answers), `bridgeCalls`, `storedSecrets` and `response`: `status`,
   rows (id, day, amount, payee, notes, booked, currency) as Actual's server
   wrote them. Account lists and status are compared too.
 - Direct path: `SimpleFINBridgeClient` is served the raw bridge answer the
-  server got. Its download must equal the server path's, since both feed the
-  same preparation step: payees compared as that step reads them (trimmed,
-  empty is none), booked as `booked == true`, plus the `start-date` and
-  `pending` the bridge was asked for. Where the server reports a bridge
-  failure, the direct client must fail too.
+  server got, including the failures (a refused key, text that is not JSON, a
+  500, an array). Its download must equal the server path's field for field:
+  every account's rows with their raw fields and order, balances, starting
+  balance and errors, the whole-request error code (Actual's exception text in
+  an `INTERNAL_ERROR` apart) and every query parameter of the bridge request
+  (`start-date`, `end-date`, `pending`, `account`), or no request where the
+  server answered without asking. The two redirects and the failures before
+  the bridge answers (stored key, connection) are server-path only.
 
-Row order and the raw fields custom mappings read are not compared.
-
-The direct path's differences from Actual's server are open divergences on
-`bridgeClientMatchesTheServerPath` (and, where they change an import, on
-`SimpleFINDirectImportOracleTests`), each with the cases it affects: a row
-without a `pending` key is not booked (OP-131); notes come from `extra.notes`,
-not the description (OP-132); the payee falls back to `extra.payee` and the
-description (OP-133); an `errlist` entry fails the account (OP-134); a separate
-`pending` array is imported (OP-135); a repeated id keeps only the first row
-(OP-136); rows carry the account currency, not USD (OP-137); a numeric balance
-is read where the server fails (OP-138); the request names no account and ends
-now (OP-141); rows keep the bridge order (OP-142); pending and posted edge
-values read differently (OP-143); answers the server fails on download
-(OP-144); an account requested twice keeps its first start date (OP-145); and a
-custom mapping naming server keys falls back (OP-147).
+The direct path has no known difference from Actual's server in these
+scenarios; `SimpleFINDirectImportOracleTests` carries only the import
+differences both paths share (OP-66, OP-140, OP-146).

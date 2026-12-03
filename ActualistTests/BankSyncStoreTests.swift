@@ -101,6 +101,8 @@ extension LocalFirstActualStoreTests {
         transport: StubSimpleFINTransport,
         enableBankingTransportFactory: (@Sendable (URL) -> any EnableBankingServerTransport)? = nil,
         additionalFixtureSQL: String = "",
+        // Rows that use the bank-sync columns, inserted after they exist.
+        seededRowsSQL: String = "",
         // Same fresh-fake default as makeOpenedWritableStoreBundle. Explicit
         // backends are forwarded unchanged.
         keychainBackend: any KeychainBackend = FakeKeychainBackend()
@@ -109,7 +111,7 @@ extension LocalFirstActualStoreTests {
             keychainBackend: keychainBackend,
             simpleFINTransportFactory: { _ in transport },
             enableBankingTransportFactory: enableBankingTransportFactory,
-            additionalFixtureSQL: additionalFixtureSQL + "\n" + Self.bankSyncColumnsSQL
+            additionalFixtureSQL: additionalFixtureSQL + "\n" + Self.bankSyncColumnsSQL + "\n" + seededRowsSQL
         )
         bundle.store.openedServerURLString = "https://sync.example"
         try bundle.keychain.saveActualSyncToken("test-sync-token")

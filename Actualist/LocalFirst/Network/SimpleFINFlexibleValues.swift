@@ -1,8 +1,9 @@
 import Foundation
 
-/// Defensive decoders shared by the SimpleFIN transports (server routes and
-/// the direct bridge). Bridge/server payloads ship numbers as strings,
-/// numbers, or nulls depending on version; these never guess into data.
+/// Defensive decoders for the SimpleFIN download and account list
+/// (`SimpleFINDownloadDecoder`) and the values custom field mappings read.
+/// Payloads ship numbers as strings, numbers, or nulls depending on version;
+/// these never guess into data.
 
 /// A value that may arrive as a JSON string or number; surfaced as text.
 struct FlexibleString: Decodable, Sendable {

@@ -221,8 +221,8 @@ cases through the production import reconcile CSV import and Bank Sync share.
   from the server, or an exception while importing), the replay compares only
   that nothing is imported and, for a server error entry, its code.
   `SimpleFINDirectImportOracleTests` replays the `sfs-` cases again with the
-  scenario's raw bridge answer read by the production `SimpleFINBridgeClient`;
-  candidates are then compared in any order. The opening balance of a
+  scenario's raw bridge answer read by the production `SimpleFINBridgeClient`.
+  The opening balance of a
   `simplefin` first sync comes from the production `BankSyncBalancePlanning`.
   A case with `serverAnswer` runs through Actual's `simplefin-batch-sync`
   handler (what the web app's Sync All calls), so the account's `last_sync`,
@@ -265,8 +265,9 @@ cases through the production import reconcile CSV import and Bank Sync share.
   OP-146, a first sync's opening balance, OP-140, and on the
   apply path, OP-148 (first-sync balance) and OP-149 (an account that cannot
   be imported)
-  (`config/parity/known-divergences.json`). The direct path's import differences
-  are registered on `SimpleFINDirectImportOracleTests`.
+  (`config/parity/known-divergences.json`). The direct client's replay of the
+  `sfs-` cases has the same OP-66, OP-140 and OP-146 differences, registered on
+  `SimpleFINDirectImportOracleTests`.
   Each is wrapped by exact field path; every other mismatch stays strict.
 
 ## Upstream facts worth knowing

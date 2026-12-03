@@ -1,13 +1,10 @@
 import Foundation
 
-/// Direct SimpleFIN bridge client (plan Phase 5, device-claim fallback).
-/// Used only when the Actual server does not host SimpleFIN and the user
-/// claimed a setup token on this device. Never used by background refresh.
-///
-/// The bridge API is `GET {access base}/accounts` with HTTP Basic auth,
-/// optionally `?start-date=<unix>&end-date=<unix>&pending=1`. Responses are
-/// decoded defensively into the same value types the server route path
-/// produces, so the reconciler and store pipeline stay shared.
+/// Direct SimpleFIN bridge client: the Actual server's SimpleFIN routes with the server left out.
+/// Used when the Actual server does not host SimpleFIN and the user claimed a setup token on this
+/// device. It fetches `GET {access base}/accounts` with HTTP Basic auth and hands the bridge's
+/// answer to `SimpleFINServerConversion`, which answers as Actual's server would, so both setups
+/// decode, review and import the same download.
 actor SimpleFINBridgeClient {
     /// Base URL without credentials (e.g. `https://bridge.example/user`).
     let baseURL: URL
@@ -93,101 +90,53 @@ actor SimpleFINBridgeClient {
         return (baseURL, credentials.username, credentials.password)
     }
 
-    /// All SimpleFIN-side accounts with their current balances. `balance` is
-    /// a raw decimal string; opening-balance math uses it via
-    /// `BankSyncAmounts`, never the server's `parseInt` trick.
+    /// All SimpleFIN-side accounts with their current balances, read the way Actual's server reads
+    /// them (`SimpleFINServerConversion`, then `SimpleFINDownloadDecoder`). An answer Actual's
+    /// route reports as an error fails here too, worded for the device.
     func remoteAccounts() async throws -> [SimpleFINRemoteAccount] {
-        let request = try self.accountsRequest(startDate: nil, endDate: nil)
-        let set = try await self.run(request)
-        return (set.accounts ?? []).map(\.remoteAccount)
+        let answer = try await fetch(query: SimpleFINServerConversion.accountsQuery)
+        let data = SimpleFINServerConversion.accountsData(answer)
+        if case .object(let fields) = data, fields["error_code"] != nil {
+            switch answer.statusCode {
+            case 200: throw SimpleFINBridgeError.invalidResponse
+            case 403: throw SimpleFINBridgeError.accessRevoked
+            default: throw SimpleFINBridgeError.unexpectedStatus(answer.statusCode)
+            }
+        }
+        return try SimpleFINDownloadDecoder.decodeAccounts(from: Self.envelope(data))
     }
 
-    /// Account-keyed downloads for the requested accounts, shaped like the
-    /// server route's response so the shared download → review → apply
-    /// pipeline is unchanged. An account absent from the bridge answer gets
-    /// an `ACCOUNT_MISSING` download entry.
+    /// Account-keyed downloads for the requested accounts, exactly what Actual's server would
+    /// answer for the bridge's answer, so the shared decoder, review and apply pipeline cannot tell
+    /// the two setups apart. `accountIDs` and `startDates` are positional.
     func transactions(
         accountIDs: [String],
         startDates: [String]
     ) async throws -> SimpleFINTransactionsResponse {
-        var startsByAccount: [String: Int] = [:]
-        for (index, accountID) in accountIDs.enumerated() where startsByAccount[accountID] == nil {
-            startsByAccount[accountID] = startDates.indices.contains(index)
-                ? Self.unixSeconds(fromDay: startDates[index])
-                : 0
+        guard accountIDs.count == startDates.count else {
+            throw ActualAPIError.invalidResponse
         }
-        let requestStart = startsByAccount.values.min() ?? 0
-        let request = try self.accountsRequest(
-            startDate: requestStart,
-            endDate: Int(now().timeIntervalSince1970)
-        )
-        let set = try await self.run(request)
-        var downloads: [String: BankSyncAccountDownload] = [:]
-        for accountID in accountIDs {
-            guard let account = set.accounts?.first(where: { $0.id == accountID }) else {
-                downloads[accountID] = BankSyncAccountDownload(
-                    transactions: [],
-                    startingBalance: nil,
-                    errorType: nil,
-                    errorCode: "ACCOUNT_MISSING"
-                )
-                continue
-            }
-            let accountError = set.errlist?.first { $0.accountID == accountID && $0.code != nil }
-            let needsAttention = account.org?.name.map { name in
-                set.errors?.contains { $0.hasPrefix("Connection to \(name) may need attention") } == true
-            } ?? false
-            let errorCode = accountError?.code
-                ?? (needsAttention ? "ACCOUNT_NEEDS_ATTENTION" : nil)
-                ?? (account.transactions == nil ? "ACCOUNT_MISSING" : nil)
-            var seenTransactionIDs = Set<String>()
-            let accountStart = startsByAccount[accountID] ?? requestStart
-            let transactions = ((account.transactions ?? []) + (account.pending ?? []))
-                .filter { transaction in
-                    guard let id = transaction.id else {
-                        return true
-                    }
-                    return seenTransactionIDs.insert(id).inserted
-                }
-                .map { $0.remoteTransaction(currency: account.currency) }
-                .filter { transaction in
-                    guard let seconds = transaction.dateUnixSeconds else {
-                        return true
-                    }
-                    return seconds >= Int64(accountStart)
-                }
-            downloads[accountID] = BankSyncAccountDownload(
-                transactions: transactions,
-                currentBalance: account.balance?.text.map {
-                    BankSyncDecimalBalance(amount: $0, currency: account.currency)
-                },
-                startingBalance: nil,
-                errorType: errorCode,
-                errorCode: errorCode
-            )
+        let accounts = zip(accountIDs, startDates).map {
+            SimpleFINServerConversion.RequestedAccount(id: $0, startDate: $1)
         }
-        return SimpleFINTransactionsResponse(
-            downloads: downloads,
-            errorType: nil,
-            errorCode: nil
-        )
+        let data: BankSyncRawValue
+        switch SimpleFINServerConversion.transactionsRequest(accounts, now: now()) {
+        case .answer(let answer):
+            data = answer
+        case .askBridge(let query):
+            data = SimpleFINServerConversion.transactionsData(try await fetch(query: query), accounts: accounts)
+        }
+        return try SimpleFINDownloadDecoder.decodeTransactionsResponse(from: Self.envelope(data))
     }
 
     // MARK: - Requests
 
-    private func accountsRequest(startDate: Int?, endDate: Int?) throws -> URLRequest {
+    private func accountsRequest(query: [URLQueryItem]) throws -> URLRequest {
         var components = URLComponents(url: baseURL, resolvingAgainstBaseURL: false)
         let basePath = components?.path.trimmingCharacters(in: CharacterSet(charactersIn: "/")) ?? ""
         components?.path = "/" + [basePath, "accounts"].joined(separator: "/")
-        var query: [URLQueryItem] = []
-        if let startDate {
-            query.append(URLQueryItem(name: "pending", value: "1"))
-            query.append(URLQueryItem(name: "start-date", value: String(startDate)))
-            query.append(URLQueryItem(name: "end-date", value: String(max(endDate ?? 0, startDate))))
-        } else {
-            query.append(URLQueryItem(name: "balances-only", value: "1"))
-        }
-        components?.queryItems = query
+        // Form encoding, as the server writes its bridge request: `+` in an account ID stays a `+`.
+        components?.percentEncodedQuery = Self.formEncoded(query)
         guard let url = components?.url else {
             throw SimpleFINBridgeError.invalidAccessURL
         }
@@ -201,7 +150,28 @@ actor SimpleFINBridgeClient {
         return request
     }
 
-    private func run(_ request: URLRequest) async throws -> BridgeAccountSet {
+    /// `URLSearchParams.toString()`: letters, digits and `*-._` as they are, a space as `+`,
+    /// every other byte as `%XX`.
+    private static func formEncoded(_ query: [URLQueryItem]) -> String {
+        func encode(_ text: String) -> String {
+            text.utf8.map { byte -> String in
+                switch byte {
+                case UInt8(ascii: "a")...UInt8(ascii: "z"), UInt8(ascii: "A")...UInt8(ascii: "Z"),
+                     UInt8(ascii: "0")...UInt8(ascii: "9"), UInt8(ascii: "*"), UInt8(ascii: "-"),
+                     UInt8(ascii: "."), UInt8(ascii: "_"):
+                    String(UnicodeScalar(byte))
+                case UInt8(ascii: " "):
+                    "+"
+                default:
+                    String(format: "%%%02X", byte)
+                }
+            }.joined()
+        }
+        return query.map { "\(encode($0.name))=\(encode($0.value ?? ""))" }.joined(separator: "&")
+    }
+
+    private func fetch(query: [URLQueryItem]) async throws -> SimpleFINServerConversion.BridgeAnswer {
+        let request = try accountsRequest(query: query)
         let data: Data
         let response: URLResponse
         do {
@@ -222,144 +192,11 @@ actor SimpleFINBridgeClient {
         guard let httpResponse = response as? HTTPURLResponse else {
             throw SimpleFINBridgeError.invalidResponse
         }
-        switch httpResponse.statusCode {
-        case 200:
-            do {
-                return try JSONDecoder().decode(BridgeAccountSet.self, from: data)
-            } catch {
-                throw SimpleFINBridgeError.invalidResponse
-            }
-        case 402:
-            throw SimpleFINBridgeError.paymentRequired
-        case 403:
-            throw SimpleFINBridgeError.accessRevoked
-        default:
-            throw SimpleFINBridgeError.unexpectedStatus(httpResponse.statusCode)
-        }
+        return SimpleFINServerConversion.BridgeAnswer(statusCode: httpResponse.statusCode, body: data)
     }
 
-    /// `YYYY-MM-DD` (the lookback start the shared pipeline already builds)
-    /// → UNIX seconds at UTC midnight for the bridge query, where Actual's
-    /// server asks the bridge from `new Date("YYYY-MM-DD")`
-    /// (sync-server `app-simplefin.js`), so the whole start day is included.
-    static func unixSeconds(fromDay day: String) -> Int {
-        let characters = Array(day)
-        guard characters.count == 10, day.split(separator: "-").count == 3 else {
-            return 0
-        }
-        var components = DateComponents()
-        components.timeZone = ActualDateOnly.utc
-        components.year = Int(day.prefix(4))
-        components.month = Int(day.dropFirst(5).prefix(2))
-        components.day = Int(day.suffix(2))
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = ActualDateOnly.utc
-        return Int(calendar.date(from: components)?.timeIntervalSince1970 ?? 0)
-    }
-}
-
-/// Bridge payload shapes (simplefin.org protocol). Optional/variant fields
-/// decode defensively because the bridge has shipped several shapes.
-private struct BridgeAccountSet: Decodable {
-    let errors: [String]?
-    let errlist: [BridgeErrorEntry]?
-    let accounts: [BridgeAccount]?
-}
-
-private struct BridgeErrorEntry: Decodable {
-    let code: String?
-    let message: String?
-    let accountID: String?
-
-    enum CodingKeys: String, CodingKey {
-        case code
-        case message = "msg"
-        case accountID = "account_id"
-    }
-}
-
-private struct BridgeAccount: Decodable {
-    let id: String
-    let name: String?
-    let balance: FlexibleString?
-    let currency: String?
-    let institution: String?
-    let org: BridgeOrg?
-    let transactions: [BridgeTransaction]?
-    let pending: [BridgeTransaction]?
-
-    var remoteAccount: SimpleFINRemoteAccount {
-        SimpleFINRemoteAccount(
-            accountID: id,
-            name: name ?? "",
-            balance: balance?.text,
-            currency: currency,
-            institution: institution,
-            orgName: org?.name,
-            orgDomain: org?.domain ?? org?.id,
-            orgID: org?.id
-        )
-    }
-}
-
-private struct BridgeOrg: Decodable {
-    let name: String?
-    let domain: String?
-    let id: String?
-}
-
-private struct BridgeTransaction: Decodable {
-    let id: String?
-    let posted: FlexibleUnixSeconds?
-    let transactedAt: FlexibleUnixSeconds?
-    let amount: FlexibleString?
-    let description: String?
-    let payee: String?
-    let pending: SimpleFINFlexibleBool?
-    let extra: BankSyncRawFields?
-
-    func remoteTransaction(currency: String?) -> BankSyncRemoteTransaction {
-        let extraPayee = extra?["payee"]?.scalarString
-        let extraNotes = extra?["notes"]?.scalarString
-        let payeeName = (extraPayee ?? payee ?? description)?
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-        let dateUnixSeconds: Int64?
-        if pending?.value == true || posted?.seconds == 0 {
-            dateUnixSeconds = transactedAt?.seconds ?? posted?.seconds
-        } else {
-            dateUnixSeconds = posted?.seconds ?? transactedAt?.seconds
-        }
-        var raw: [String: BankSyncRawValue] = extra?.values ?? [:]
-        if let id { raw["id"] = raw["id"] ?? .string(id) }
-        if let posted = posted?.seconds { raw["posted"] = raw["posted"] ?? .int(posted) }
-        if let transactedAt = transactedAt?.seconds {
-            raw["transacted_at"] = raw["transacted_at"] ?? .int(transactedAt)
-        }
-        if let amount = amount?.text { raw["amount"] = raw["amount"] ?? .string(amount) }
-        if let description { raw["description"] = raw["description"] ?? .string(description) }
-        if let payee { raw["payee"] = raw["payee"] ?? .string(payee) }
-        if let pending = pending?.value { raw["pending"] = raw["pending"] ?? .bool(pending) }
-        return BankSyncRemoteTransaction(
-            id: id,
-            dateUnixSeconds: dateUnixSeconds,
-            amount: amount?.text,
-            currency: currency,
-            payeeName: payeeName?.isEmpty == true ? nil : payeeName,
-            notes: extraNotes,
-            booked: pending?.value.map { !$0 },
-            accountID: nil,
-            rawFields: BankSyncRawFields(raw)
-        )
-    }
-
-    enum CodingKeys: String, CodingKey {
-        case id
-        case posted
-        case amount
-        case description
-        case payee
-        case pending
-        case extra
-        case transactedAt = "transacted_at"
+    /// The `{status, data}` envelope Actual's server wraps every answer in.
+    private static func envelope(_ data: BankSyncRawValue) throws -> Data {
+        try JSONEncoder().encode(["status": BankSyncRawValue.string("ok"), "data": data])
     }
 }

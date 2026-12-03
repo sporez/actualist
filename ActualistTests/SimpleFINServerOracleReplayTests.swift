@@ -9,10 +9,9 @@ import Testing
 /// - The server path: `ActualServerSimpleFINClient` gets each recorded response and must decode
 ///   what Actual's server wrote, field for field.
 /// - The direct path: `SimpleFINBridgeClient` gets the raw bridge answer the server got, and its
-///   download must equal the server path's, because both feed the same
-///   `BankSyncDownloadPreparation`. Payees are compared as that step reads them (trimmed, empty is
-///   none) and booked as `booked == true`. Row order and the custom-mapping raw fields are not
-///   compared.
+///   download must equal the server path's field for field (rows, raw fields, row order, balances,
+///   errors and the bridge request), because `SimpleFINServerConversion` ports what Actual's server
+///   does with that answer and `SimpleFINDownloadDecoder` reads both.
 ///
 /// The suite stays serialized; each test owns its endpoints.
 @Suite(.serialized)
@@ -39,25 +38,13 @@ struct SimpleFINServerOracleReplayTests {
         "bridge-500-text", "access-key-malformed", "access-key-forbidden", "missing-account-beside-account-without-org",
         "transactions-string", "errors-not-strings", "bridge-answer-array", "bridge-answer-null", "start-date-unreadable",
     ]
-    /// Bridge answers in JSON with status 200, served to the direct client as they are. Not here: the
-    /// two redirects (URLSession follows a redirect itself, so the stub cannot serve the pair; recorded
-    /// for the server path only), and the stored-key failures, which have no direct equivalent.
-    nonisolated static let directScenarios = transactionScenarios.filter {
-        !$0.hasPrefix("redirect-") && !converterOnlyScenarios.contains($0)
-    } + [
-        "booked-row-without-posted", "pending-row-without-transacted-at", "bridge-without-errors", "account-without-org",
-        "bridge-without-accounts", "account-without-transactions", "account-transactions-null",
-        "account-without-balance-date", "numeric-balance-string-amounts",
-    ]
-    /// Answers added to check the converter's port of Actual's types and shapes; compared on the
-    /// server path and by `SimpleFINConversionOracleReplayTests`.
-    nonisolated static let converterOnlyScenarios: Set<String> = [
-        "field-types", "transactions-empty-string", "attention-before-non-string-notice",
-    ]
-    /// Bridge failures the direct client can be served: it must fail where Actual's server reports an error.
-    nonisolated static let directFailureScenarios = [
-        "bridge-forbidden", "bridge-not-json", "bridge-payment-required", "bridge-500-json", "bridge-402-json", "bridge-500-text",
-    ]
+    /// Every scenario whose bridge answer the direct client can be served as it is. Not here: the
+    /// two redirects (URLSession follows a redirect itself, so the stub cannot serve the pair;
+    /// recorded for the server path only), and the stored-key failures and failed connections, which
+    /// have no bridge answer.
+    nonisolated static let directScenarios = (transactionScenarios + transactionErrorScenarios).filter {
+        !$0.hasPrefix("redirect-") && !["access-key-missing", "access-key-malformed", "access-key-forbidden", "bridge-unreachable"].contains($0)
+    }
     nonisolated static let accountScenarios = [
         "accounts-with-access-key", "accounts-claims-token", "accounts-claim-forbidden", "accounts-no-token",
         "accounts-numeric-balance-no-org", "accounts-bridge-unreachable", "accounts-claim-unreachable",
@@ -183,167 +170,25 @@ struct SimpleFINServerOracleReplayTests {
             accountIDs: scenario.accountIDs,
             startDates: scenario.startDates
         ))
-        bridge.respond(statusCode: 200, body: try #require(scenario.bridgeJSONText))
+        let answer = scenario.bridgeAnswerText
+        bridge.respond(statusCode: answer?.statusCode ?? 200, body: answer?.text ?? "")
         let direct = try await bridgeClient().transactions(accountIDs: scenario.accountIDs, startDates: scenario.startDates)
 
-        var expected = SimpleFINDownloadView.flatten(
-            error: viaServer.errorCode,
-            accounts: SimpleFINDownloadView.accounts(viaServer),
-            accountIDs: scenario.accountIDs,
-            includeStartingBalance: false,
-            payeeAsPrepared: true
-        )
-        var actual = SimpleFINDownloadView.flatten(
-            error: direct.errorCode,
-            accounts: SimpleFINDownloadView.accounts(direct),
-            accountIDs: scenario.accountIDs,
-            includeStartingBalance: false,
-            payeeAsPrepared: true
-        )
-        // The bridge request: every query parameter Actual's server sends, values in order.
-        let query = URLComponents(url: try #require(bridge.lastRequest?.url), resolvingAgainstBaseURL: false)?.queryItems ?? []
-        let serverQuery = scenario.bridgeQuery
-        for name in ["start-date", "end-date", "pending", "account"] {
-            expected["request/\(name)"] = serverQuery[name]?.joined(separator: ",") ?? "none"
-            let sent = query.filter { $0.name == name }.compactMap(\.value)
-            actual["request/\(name)"] = sent.isEmpty ? "none" : sent.joined(separator: ",")
+        #expect(direct.downloads == viaServer.downloads, Comment(rawValue: scenarioID))
+        #expect(direct.errorCode == viaServer.errorCode)
+        // Actual's exception text in an INTERNAL_ERROR is engine text, which no port reproduces.
+        if viaServer.errorCode != "INTERNAL_ERROR" {
+            #expect(direct.errorType == viaServer.errorType)
         }
 
-        // Each registered difference takes its own mismatches; whatever is left must match. A listed
-        // case always runs its known-issue block, so a difference that stops occurring fails until
-        // its marker and registry entry go.
-        var remaining = SimpleFINDownloadView.mismatches(expected: expected, actual: actual)
-        func take(_ cases: Set<String>, _ belongs: (ReplayMismatch) -> Bool) -> [ReplayMismatch]? {
-            guard cases.contains(scenarioID) else { return nil }
-            let known = remaining.filter(belongs)
-            remaining.removeAll(where: belongs)
-            return known
+        // The bridge request: every query parameter Actual's server sends, values in order; no
+        // request at all where the server answered without asking.
+        guard answer != nil else {
+            #expect(bridge.lastRequest == nil)
+            return
         }
-        // The request is compared on every case first; the differences below that take a whole case
-        // take only what the bridge answered.
-        let request = take(Self.requestCases) { $0.path.hasPrefix("request/account") || $0.path.hasPrefix("request/end-date") }
-        let numeric = take(Self.numericAmountCases) { _ in true }
-        let duplicates = take(Self.duplicateIDCases) { _ in true }
-        let malformed = take(Self.malformedAnswerCases) { _ in true }
-        let notes = take(Self.notesCases) { $0.path.hasSuffix("/notes") && $0.expected != "absent" && $0.actual != "absent" }
-        let repeatedAccount = take(Self.repeatedAccountCases) { _ in true }
-        let pendingArray = take(Self.pendingArrayCases) { $0.expected == "absent" || $0.path.hasSuffix("/order") }
-        let order = take(Self.orderCases) { $0.path.hasSuffix("/order") }
-        let booked = take(Self.bookedCases) { $0.path.hasSuffix("/booked") }
-        let payee = take(Self.payeeCases) { $0.path.hasSuffix("/payee") }
-        let errlist = take(Self.errlistCases) { $0.path.hasSuffix("/error") }
-        let currency = take(Self.currencyCases) { $0.path.hasSuffix("/currency") }
-        let edgeValues = take(Self.edgeValueCases) { _ in true }
-
-        #expect(remaining.isEmpty, Comment(rawValue: OracleComparison.report(scenarioID, remaining)))
-        if let booked {
-            withKnownIssue("OP-131: a direct SimpleFIN row without a pending key is pending, where Actual's server books it") {
-                #expect(booked.isEmpty, Comment(rawValue: OracleComparison.report(scenarioID, booked)))
-            }
-        }
-        if let notes {
-            withKnownIssue("OP-132: direct SimpleFIN notes come from extra.notes, where Actual's server uses the description") {
-                #expect(notes.isEmpty, Comment(rawValue: OracleComparison.report(scenarioID, notes)))
-            }
-        }
-        if let payee {
-            withKnownIssue("OP-133: a direct SimpleFIN payee falls back to extra.payee and the description, where Actual's server takes payee alone") {
-                #expect(payee.isEmpty, Comment(rawValue: OracleComparison.report(scenarioID, payee)))
-            }
-        }
-        if let errlist {
-            withKnownIssue("OP-134: a direct SimpleFIN errlist entry fails the account, where Actual's server ignores errlist") {
-                #expect(errlist.isEmpty, Comment(rawValue: OracleComparison.report(scenarioID, errlist)))
-            }
-        }
-        if let pendingArray {
-            withKnownIssue("OP-135: direct SimpleFIN imports rows from a separate pending array, where Actual's server reads only transactions") {
-                #expect(pendingArray.isEmpty, Comment(rawValue: OracleComparison.report(scenarioID, pendingArray)))
-            }
-        }
-        if let duplicates {
-            withKnownIssue("OP-136: direct SimpleFIN keeps the first of two rows with one id, where Actual's server keeps both") {
-                #expect(duplicates.isEmpty, Comment(rawValue: OracleComparison.report(scenarioID, duplicates)))
-            }
-        }
-        if let currency {
-            withKnownIssue("OP-137: direct SimpleFIN rows carry the account currency, where Actual's server labels every row USD") {
-                #expect(currency.isEmpty, Comment(rawValue: OracleComparison.report(scenarioID, currency)))
-            }
-        }
-        if let numeric {
-            withKnownIssue("OP-138: direct SimpleFIN reads a numeric balance, where Actual's server fails the request") {
-                #expect(numeric.isEmpty, Comment(rawValue: OracleComparison.report(scenarioID, numeric)))
-            }
-        }
-        if let request {
-            withKnownIssue("OP-141: the direct SimpleFIN request names no account and ends now, where Actual's server lists the accounts and ends at the next month") {
-                #expect(request.isEmpty, Comment(rawValue: OracleComparison.report(scenarioID, request)))
-            }
-        }
-        if let order {
-            withKnownIssue("OP-142: direct SimpleFIN keeps the bridge's row order, where Actual's server sorts newest first") {
-                #expect(order.isEmpty, Comment(rawValue: OracleComparison.report(scenarioID, order)))
-            }
-        }
-        if let edgeValues {
-            withKnownIssue("OP-143: direct SimpleFIN reads pending and posted edge values otherwise than Actual's server") {
-                #expect(edgeValues.isEmpty, Comment(rawValue: OracleComparison.report(scenarioID, edgeValues)))
-            }
-        }
-        if let malformed {
-            withKnownIssue("OP-144: direct SimpleFIN downloads an answer outside the spec that Actual's server fails on") {
-                #expect(malformed.isEmpty, Comment(rawValue: OracleComparison.report(scenarioID, malformed)))
-            }
-        }
-        if let repeatedAccount {
-            withKnownIssue("OP-145: an account requested twice keeps its first start date on the direct path, where Actual's server takes the last") {
-                #expect(repeatedAccount.isEmpty, Comment(rawValue: OracleComparison.report(scenarioID, repeatedAccount)))
-            }
-        }
-    }
-
-    // The cases each registered direct-path difference affects (config/parity/known-divergences.json).
-    nonisolated private static let bookedCases: Set<String> = ["pending-key-absent", "range-warnings-demo-shape"]
-    nonisolated private static let notesCases: Set<String> = [
-        "booked-and-pending", "pending-key-absent", "posted-zero-without-pending-key", "payee-missing",
-        "payee-with-spaces", "extra-fields", "start-date-filter", "late-utc-hour", "missing-account",
-        "needs-attention", "errlist-entry", "non-usd-account", "separate-pending-array", "row-without-id",
-        "account-without-org-no-notice", "amount-formats", "available-balance-differs", "balance-formats",
-        "errors-unrelated-only", "multi-account-mixed-outcomes", "multi-account-request-order",
-        "multi-account-start-dates", "non-usd-accounts", "pending-edge-values", "row-order", "same-account-twice",
-        "server-download-fields", "string-balance-numeric-amounts", "range-warnings-demo-shape",
-    ]
-    nonisolated private static let payeeCases: Set<String> = ["payee-missing", "extra-fields"]
-    nonisolated private static let errlistCases: Set<String> = ["errlist-entry"]
-    nonisolated private static let pendingArrayCases: Set<String> = ["separate-pending-array"]
-    nonisolated private static let duplicateIDCases: Set<String> = ["duplicate-ids"]
-    nonisolated private static let currencyCases: Set<String> = ["non-usd-account", "non-usd-accounts"]
-    nonisolated private static let numericAmountCases: Set<String> = ["numeric-amounts"]
-    nonisolated private static let requestCases = Set(directScenarios)
-    nonisolated private static let orderCases: Set<String> = [
-        "booked-and-pending", "multi-account-start-dates", "payee-missing", "pending-edge-values", "pending-key-absent",
-        "row-order", "server-download-fields", "start-date-filter", "string-balance-numeric-amounts", "range-warnings-demo-shape",
-    ]
-    nonisolated private static let edgeValueCases: Set<String> = ["pending-edge-values"]
-    nonisolated private static let malformedAnswerCases: Set<String> = [
-        "booked-row-without-posted", "pending-row-without-transacted-at", "bridge-without-errors", "account-without-org",
-        "bridge-without-accounts", "account-without-transactions", "account-transactions-null",
-        "account-without-balance-date", "numeric-balance-string-amounts",
-    ]
-    nonisolated private static let repeatedAccountCases: Set<String> = ["same-account-twice"]
-
-    /// Where Actual's server reports a bridge failure, the direct client fails too.
-    @Test(arguments: directFailureScenarios)
-    func bridgeClientFailsWhereTheServerReportsAnError(scenarioID: String) async throws {
-        let fixture = try SimpleFINServerFixture.load()
-        let scenario = try fixture.scenario(scenarioID)
-        #expect(scenario.data?["error_code"] is String)
-        let answer = try #require(scenario.bridgeAccounts)
-        bridge.respond(statusCode: OracleJSON.int(answer["status"]) ?? 0, body: answer["text"] as? String ?? "")
-        await #expect(throws: (any Error).self) {
-            _ = try await bridgeClient().transactions(accountIDs: scenario.accountIDs, startDates: scenario.startDates)
-        }
+        let sent = URLComponents(url: try #require(bridge.lastRequest?.url), resolvingAgainstBaseURL: false)?.queryItems ?? []
+        #expect(sent.map { [$0.name, $0.value ?? ""] } == scenario.bridgeCalls.first { $0["method"] as? String == "GET" }?["query"] as? [[String]])
     }
 
     /// The direct account list equals the server's for the same bridge answer.

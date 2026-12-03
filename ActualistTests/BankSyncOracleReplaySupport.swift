@@ -119,9 +119,7 @@ enum BankSyncOracleReplay {
             } else {
                 (candidates, candidateMismatches) = try await Self.prepare(
                     download, provider: .simpleFIN, accountID: accountID, currency: currency,
-                    recorded: recorded, database: database,
-                    // The direct client's row order is compared once, on its download.
-                    inAnyOrder: simpleFINSource == .direct
+                    recorded: recorded, database: database
                 )
                 problemCount = candidateMismatches.filter { $0.path == "problems" }.count
             }
@@ -229,8 +227,7 @@ enum BankSyncOracleReplay {
         accountID: String,
         currency: BudgetCurrency,
         recorded: [[String: Any]],
-        database: BudgetDatabase,
-        inAnyOrder: Bool = false
+        database: BudgetDatabase
     ) async throws -> ([BankSyncReconciliation.Candidate], [ReplayMismatch]) {
         let prepared = try BankSyncDownloadPreparation.prepare(
             download,
@@ -243,19 +240,7 @@ enum BankSyncOracleReplay {
         let problems = prepared.problems.map {
             ReplayMismatch(path: "problems", expected: "none", actual: $0.message)
         }
-        guard inAnyOrder else {
-            return (prepared.candidates, problems + Self.candidateMismatches(prepared.candidates, recorded: recorded))
-        }
-        let sortedCandidates = prepared.candidates.sorted {
-            ($0.financialID ?? "", $0.dayID, $0.amountMinorUnits) < ($1.financialID ?? "", $1.dayID, $1.amountMinorUnits)
-        }
-        let sortedRecorded = recorded.sorted { left, right in
-            func key(_ row: [String: Any]) -> (String, String, Int) {
-                (row["imported_id"] as? String ?? "", (row["date"] as? String ?? "").replacingOccurrences(of: "-", with: ""), OracleJSON.int(row["amount"]) ?? 0)
-            }
-            return key(left) < key(right)
-        }
-        return (prepared.candidates, problems + Self.candidateMismatches(sortedCandidates, recorded: sortedRecorded))
+        return (prepared.candidates, problems + Self.candidateMismatches(prepared.candidates, recorded: recorded))
     }
 
     // MARK: Enable Banking
