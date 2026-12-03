@@ -391,11 +391,14 @@ final class BankSyncViewModel {
                 return
             }
             guard plans.allSatisfy(\.problems.isEmpty) else {
+                await store.bankSync.recordUnreadableDownloads(plans, budgetID: budgetID)
+                guard sessionIsCurrent else { return }
                 resultLines = plans.map {
                     $0.toLine(accountNames: accountNames, currency: currency, applied: false)
                 }
                 await recordRun(BankSyncRunTally.nothingSavedSummary)
                 phase = .failed("Nothing was saved. Some bank transactions could not be read. See the details below.")
+                await refreshAccountRowsAfterRun()
                 return
             }
             phase = .applying
@@ -440,8 +443,13 @@ final class BankSyncViewModel {
                 .failed((applyingAccountName.map { "\($0): " } ?? "") + message)
             } ?? .ready
         }
-        // Refresh status without a new capability request or reopening the run.
-        // Keep the active phase until this read finishes to reject repeated taps.
+        await refreshAccountRowsAfterRun()
+    }
+
+    /// Refreshes account status without a new capability request or reopening
+    /// the run. Keeps an active phase until the read finishes to reject repeated
+    /// taps, then restores the run's outcome.
+    private func refreshAccountRowsAfterRun() async {
         let outcome = phase
         phase = .applying
         do {

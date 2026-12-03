@@ -108,6 +108,7 @@ final class BankSyncWorkflows {
             throw BankSyncStoreError.staleGeneration
         }
         guard plan.problems.isEmpty else {
+            await recordUnreadableDownloads([plan], budgetID: budgetID)
             throw BankSyncStoreError.unresolvedProblems
         }
         try Task.checkCancellation()
@@ -252,6 +253,61 @@ final class BankSyncWorkflows {
         return result
     }
 
+    // MARK: - Syncs that did not finish
+
+    /// Actual fails a SimpleFIN account whose download it cannot import and
+    /// stores `bank_sync_status` 'failed'. Records that status, and nothing
+    /// else, for each SimpleFIN plan with problems. Other providers keep their
+    /// stored status. The caller still refuses the plans.
+    func recordUnreadableDownloads(_ plans: [BankSyncReview.AccountPlan], budgetID: String) async {
+        guard let database = try? store.requireDatabase(for: budgetID) else { return }
+        for plan in plans where !plan.problems.isEmpty
+            && BankSyncProviderKind(syncSource: plan.link.syncSource) == .simpleFIN {
+            await recordSyncStatus(
+                .failed,
+                link: plan.link,
+                generation: plan.generation,
+                database: database,
+                budgetID: budgetID
+            )
+        }
+    }
+
+    /// A status-only write for a linked account whose sync did not finish: no
+    /// rows, balance or `last_sync`. Best effort: a cancelled run, a newer
+    /// download or a relinked account writes nothing, and the caller reports
+    /// its own error.
+    func recordSyncStatus(
+        _ status: ActualBankSyncDurableStatus,
+        link: BankSyncLinkIdentity,
+        generation: UUID?,
+        database: BudgetDatabase,
+        budgetID: String
+    ) async {
+        let ownsDownload = {
+            !Task.isCancelled && self.store.ownsSyncSession(database: database, budgetID: budgetID)
+                && self.store.bankSyncGenerationByAccount[link.accountID] == generation
+        }
+        guard ownsDownload() else { return }
+        var builder = LocalFirstSyncMessageBuilder()
+        do {
+            let messages = try await BankSyncRunSQL.makeBankSyncCompletionMessages(
+                accountID: link.accountID,
+                lastSyncEpochMilliseconds: nil,
+                status: status,
+                balanceDisposition: .preserve,
+                builder: &builder,
+                in: database
+            )
+            guard ownsDownload() else { return }
+            store.bankSyncGenerationByAccount[link.accountID] = nil
+            _ = try await BankSyncRunSQL.commitBankSyncMessages(messages, expectedLink: link, in: database)
+            try await store.finishCommittedAccountWrite(database: database, budgetID: budgetID)
+        } catch {
+            // Stale links and rolled-back status writes have no durable effects.
+        }
+    }
+
     // MARK: - Screen reads (Phase 4)
 
     /// Time kept back from a background run's limit for the work after the
@@ -327,6 +383,7 @@ final class BankSyncWorkflows {
             // Preflight every account before the first write. A malformed row in a
             // later account cannot leave earlier accounts applied from this wake.
             guard plans.allSatisfy(\.problems.isEmpty) else {
+                await recordUnreadableDownloads(plans, budgetID: budgetID)
                 throw BankSyncStoreError.unresolvedProblems
             }
 

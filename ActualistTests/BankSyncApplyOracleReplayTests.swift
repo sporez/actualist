@@ -38,7 +38,7 @@ struct BankSyncApplyOracleReplayTests {
         let openingBalance = take(Self.openingBalanceCases) { _ in true }
         let zeroDecimal = take(Self.zeroDecimalCases) { _ in true }
         let trimmedPayee = take(Self.trimmedPayeeCases) { _ in true }
-        let failedAccount = take(Self.failedAccountCases) { _ in true }
+        let failedImportPayees = take(Self.failedImportCases) { $0.path.hasPrefix("payees") }
 
         #expect(remaining.isEmpty, Comment(rawValue: OracleComparison.report(caseID, remaining)))
         if let firstSyncBalance {
@@ -61,9 +61,9 @@ struct BankSyncApplyOracleReplayTests {
                 #expect(trimmedPayee.isEmpty, Comment(rawValue: OracleComparison.report(caseID, trimmedPayee)))
             }
         }
-        if let failedAccount {
-            withKnownIssue("OP-149: an account whose download cannot be imported keeps its status, where the oracle marks it failed and keeps the payees it created") {
-                #expect(failedAccount.isEmpty, Comment(rawValue: OracleComparison.report(caseID, failedAccount)))
+        if let failedImportPayees {
+            withKnownIssue("OP-149: an account whose download cannot be imported gets no new payees, where the oracle keeps the ones it created before failing") {
+                #expect(failedImportPayees.isEmpty, Comment(rawValue: OracleComparison.report(caseID, failedImportPayees)))
             }
         }
     }
@@ -77,5 +77,5 @@ struct BankSyncApplyOracleReplayTests {
     ]
     private static let zeroDecimalCases: Set<String> = ["sfs-jpy-account-jpy-budget"]
     private static let trimmedPayeeCases: Set<String> = ["sfs-payee-with-spaces"]
-    private static let failedAccountCases: Set<String> = ["sfs-amount-formats", "sfs-payee-missing"]
+    private static let failedImportCases: Set<String> = ["sfs-amount-formats"]
 }

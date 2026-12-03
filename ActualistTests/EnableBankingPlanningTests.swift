@@ -475,6 +475,14 @@ struct EnableBankingPlanningTests {
         #expect(plan.problems.map(\.message) == ["Currency mismatch (GBP bank transaction, EUR budget)"])
         #expect(plan.balanceDisposition == .clear)
         #expect(plan.openingBalance == nil)
+
+        // Only a SimpleFIN account is marked failed by a refused download.
+        let databaseURL = try bundle.fileManager.databaseURL(fileID: "file-1")
+        let before = try support.storedCRDTMessages(at: databaseURL).count
+        await #expect(throws: BankSyncWorkflows.BankSyncStoreError.unresolvedProblems) {
+            _ = try await bundle.store.bankSync.applyBankSyncPlan(plan, budgetID: "group-1")
+        }
+        #expect(try support.storedCRDTMessages(at: databaseURL).count == before)
     }
 
     /// First sync of an empty account: the balance is the server's minor-unit

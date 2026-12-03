@@ -57,7 +57,7 @@ enum BankSyncApplyOracleReplay {
         switch path {
         case .review:
             // The Bank Sync screen: download, review, then apply each plan. A plan with a problem
-            // cannot be applied, so nothing is written for it.
+            // cannot be applied; only its account's status is written.
             let run = try await store.bankSyncPlans.downloadBankSyncRun(accountIDs: [accountID], budgetID: budgetID)
             for plan in run.plans {
                 do {
@@ -74,7 +74,7 @@ enum BankSyncApplyOracleReplay {
                     request: BankSyncBackgroundApplyRequest(budgetID: budgetID, notificationID: nil)
                 )
             } catch BankSyncWorkflows.BankSyncStoreError.unresolvedProblems {
-                // Refused before the first write.
+                // Refused before any row; the unreadable account's status is written.
             } catch is BankSyncCommittedRefreshError {
                 // Committed; only the reload after it failed.
             }

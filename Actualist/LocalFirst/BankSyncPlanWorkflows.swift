@@ -279,25 +279,13 @@ final class BankSyncPlanWorkflows {
         if case ActualAPIError.transport(.timedOut) = error { status = .timedOut }
         else { status = .failed }
         for link in links {
-            guard store.database === database, store.bankSyncGenerationByAccount[link.accountID] == generations[link.accountID] else { continue }
-            var builder = LocalFirstSyncMessageBuilder()
-            do {
-                let messages = try await BankSyncRunSQL.makeBankSyncCompletionMessages(
-                    accountID: link.accountID,
-                    lastSyncEpochMilliseconds: nil,
-                    status: status,
-                    balanceDisposition: .preserve,
-                    builder: &builder,
-                    in: database
-                )
-                guard store.database === database, store.bankSyncGenerationByAccount[link.accountID] == generations[link.accountID] else { continue }
-                store.bankSyncGenerationByAccount[link.accountID] = nil
-                _ = try await BankSyncRunSQL.commitBankSyncMessages(messages, expectedLink: link, in: database)
-                try await store.finishCommittedAccountWrite(database: database, budgetID: budgetID)
-            } catch {
-                // Stale links and rolled-back status writes have no durable effects.
-                // The caller still reports the original provider failure.
-            }
+            await store.bankSync.recordSyncStatus(
+                status,
+                link: link,
+                generation: generations[link.accountID],
+                database: database,
+                budgetID: budgetID
+            )
         }
     }
 

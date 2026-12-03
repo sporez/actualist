@@ -585,10 +585,57 @@ extension LocalFirstActualStoreTests {
         }
 
         let messages = try storedCRDTMessages(at: bundle.fileManager.databaseURL(fileID: "file-1"))
-        #expect(!messages.contains { $0.dataset == "transactions" && $0.column == "financial_id" })
-        #expect(!messages.contains {
-            $0.dataset == "accounts" && $0.row == "savings" && $0.column == "last_sync"
-        })
+        #expect(!messages.contains { $0.dataset == "transactions" })
+        #expect(!messages.contains { $0.dataset == "payees" })
+        // After the three link columns, the refused download writes its status and nothing else.
+        let accountWrites = linkedMessages(messages, row: "savings").dropFirst(3)
+        #expect(accountWrites.map(\.column) == ["bank_sync_status"])
+        #expect(accountWrites.map(\.serializedValue) == ["S:failed"])
+    }
+
+    /// Only the current download of the same link may mark its account failed.
+    @Test func anOlderCancelledOrRelinkedUnreadableDownloadWritesNothing() async throws {
+        let transport = StubSimpleFINTransport(
+            remoteAccounts: [remoteAccount(balance: "0.00")],
+            response: SimpleFINTransactionsResponse(
+                downloads: ["sfin-1": BankSyncAccountDownload(
+                    transactions: [remoteTransaction(id: " ", amount: "-10.00", dayID: "20260701", payeeName: "Coffee Shop")],
+                    startingBalance: nil, errorType: nil, errorCode: nil
+                )],
+                errorType: nil, errorCode: nil
+            )
+        )
+        let bundle = try await makeBankSyncStore(transport: transport)
+        let store = bundle.store
+        try await store.bankSync.linkBankAccount("savings", to: remoteAccount(), budgetID: "group-1")
+        let databaseURL = try bundle.fileManager.databaseURL(fileID: "file-1")
+        func statusWrites() throws -> [String] {
+            try storedCRDTMessages(at: databaseURL)
+                .filter { $0.dataset == "accounts" && $0.column == "bank_sync_status" }
+                .map(\.serializedValue)
+        }
+
+        let older = try await store.downloadBankSyncPlan(accountID: "savings", budgetID: "group-1")
+        let current = try await store.downloadBankSyncPlan(accountID: "savings", budgetID: "group-1")
+        #expect(!current.problems.isEmpty)
+        await store.bankSync.recordUnreadableDownloads([older], budgetID: "group-1")
+        let cancelled = Task { await store.bankSync.recordUnreadableDownloads([current], budgetID: "group-1") }
+        cancelled.cancel()
+        await cancelled.value
+        #expect(try statusWrites().isEmpty)
+
+        await store.bankSync.recordUnreadableDownloads([current], budgetID: "group-1")
+        #expect(try statusWrites() == ["S:failed"])
+
+        // An account that is already failed is marked again by its next unreadable download.
+        let next = try await store.downloadBankSyncPlan(accountID: "savings", budgetID: "group-1")
+        await store.bankSync.recordUnreadableDownloads([next], budgetID: "group-1")
+        #expect(try statusWrites() == ["S:failed", "S:failed"])
+
+        let beforeRelink = try await store.downloadBankSyncPlan(accountID: "savings", budgetID: "group-1")
+        try await store.bankSync.linkBankAccount("savings", to: remoteAccount(), budgetID: "group-1")
+        await store.bankSync.recordUnreadableDownloads([beforeRelink], budgetID: "group-1")
+        #expect(try statusWrites() == ["S:failed", "S:failed"])
     }
 
     @Test func staleGenerationDoesNotApply() async throws {

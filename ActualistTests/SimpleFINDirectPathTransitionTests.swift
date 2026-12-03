@@ -214,7 +214,7 @@ struct SimpleFINDirectPathTransitionTests {
     }
 
     /// A row without a `payee` was imported with its description as payee; the download is now
-    /// unreadable, so nothing in it is saved and the stored row stays.
+    /// unreadable, so no row in it is saved and the stored row stays.
     @Test func aRowWithoutAPayeeBlocksTheSyncAndKeepsTheStoredRow() async throws {
         let bundle = try await linkedStore(Self.rowWithoutPayeeAnswer, rows: [Self.opening(10600, dayID: 20261002), Self.parking])
         let before = try storedRows(bundle)

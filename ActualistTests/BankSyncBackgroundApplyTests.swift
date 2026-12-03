@@ -181,6 +181,11 @@ extension LocalFirstActualStoreTests {
         #expect(!messages.contains {
             $0.dataset == "transactions" && $0.column == "financial_id"
         })
+        // Only the account that could not be read is marked failed; neither is stamped as synced.
+        let syncWrites = messages.filter {
+            $0.dataset == "accounts" && ($0.column == "bank_sync_status" || $0.column == "last_sync")
+        }
+        #expect(syncWrites.map { "\($0.row) \($0.column) \($0.serializedValue)" } == ["credit bank_sync_status S:failed"])
         #expect((await transport.transactionsRequests).count == 1)
         let run = try await bundle.store.bankSync.bankSyncLastRun(budgetID: "group-1")
         #expect(run?.trigger == .background)

@@ -1010,12 +1010,13 @@
         "BankSyncApplyOracleReplayTests/compare"
       ],
       "fixtureCases": [
-        "sfs-amount-formats",
-        "sfs-payee-missing"
+        "sfs-amount-formats"
       ],
-      "summary": "When a SimpleFIN download has a row Actualist cannot read (an amount such as \"-1,234.56\" or a row without a payee), Actualist refuses the account's plan and writes nothing, so the account keeps its previous bank_sync_status. Actual fails the account while importing: the Sync All handler stores bank_sync_status 'failed', and the payees its import created before the failure stay. Cause: BankSyncWorkflows.applyBankSyncPlan and backgroundBankSyncApply refuse a plan with problems before any write, including the status.",
+      "summary": "When a SimpleFIN download has a row Actualist cannot read, such as an amount of \"-1,234.56\", Actualist stores the account's bank_sync_status 'failed' and writes nothing else, so no payee of the unfinished sync is created. Actual fails the account while importing, stores the same status and keeps the payees its import created before the failure. A download Actual fails before creating any payee, such as one with a row without a payee, ends the same on both. Cause: BankSyncWorkflows.recordUnreadableDownloads writes the status alone.",
       "opened": "2026-12-02",
-      "reviewBy": "2027-01-15"
+      "status": "intended",
+      "decided": "2026-12-02",
+      "reason": "User decision 2026-12-02: keep payees out of a sync that did not finish. They would be leftover data, and the next successful sync creates the same payees."
     },
     {
       "id": "OP-150",

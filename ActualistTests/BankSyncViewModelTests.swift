@@ -246,6 +246,7 @@ extension LocalFirstActualStoreTests {
         #expect(model.resultLines.first?.problemCount == 1)
         #expect(model.resultLines.first?.problemSummary == "1× Unreadable amount")
         #expect(model.resultLines.first?.addedCount == 0)
+        #expect(model.accountLines.first { $0.id == "savings" }?.statusText == "Failed")
         #expect(model.canSyncAll)
         let messages = try storedCRDTMessages(at: bundle.fileManager.databaseURL(fileID: "file-1"))
         #expect(!messages.contains { $0.dataset == "transactions" })
