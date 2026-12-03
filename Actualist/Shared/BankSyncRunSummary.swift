@@ -85,15 +85,13 @@ struct BankSyncRunTally: Equatable, Sendable {
     private var changesText: String {
         var parts: [String] = []
         if insertedCount > 0 {
-            parts.append(insertedCount == 1 ? "Added 1 transaction" : "Added \(insertedCount) transactions")
+            parts.append("Added \(CountedNoun.text(insertedCount, "transaction"))")
         }
         if updatedCount > 0 {
-            parts.append(updatedCount == 1 ? "Updated 1 match" : "Updated \(updatedCount) matches")
+            parts.append("Updated \(CountedNoun.text(updatedCount, "match", plural: "matches"))")
         }
         if openingBalanceCount > 0 {
-            parts.append(openingBalanceCount == 1
-                ? "Added 1 opening balance"
-                : "Added \(openingBalanceCount) opening balances")
+            parts.append("Added \(CountedNoun.text(openingBalanceCount, "opening balance"))")
         }
         return parts.isEmpty ? "Everything already matches." : parts.joined(separator: " · ")
     }

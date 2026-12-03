@@ -140,8 +140,8 @@ enum HistoryRowPresentation {
             guard !template.entries.isEmpty else {
                 return "Applied Templates (\(action)), goals only"
             }
-            let noun = template.entries.count == 1 ? "category" : "categories"
-            return "Applied Templates (\(action)) across \(template.entries.count) \(noun)"
+            let categories = CountedNoun.text(template.entries.count, "category", plural: "categories")
+            return "Applied Templates (\(action)) across \(categories)"
         case .createTransaction(let create):
             return transactionGesture(
                 verb: create.graph == .transfer ? "Transferred" : (create.graph == .split ? "Split" : "Added"),
@@ -170,13 +170,14 @@ enum HistoryRowPresentation {
                 privacyEnabled: privacyEnabled
             )
         case .categorize(let categorize):
-            let noun = categorize.itemCount == 1 ? "transaction" : "transactions"
-            return "Categorized \(categorize.itemCount) \(noun)"
+            return "Categorized \(CountedNoun.text(categorize.itemCount, "transaction"))"
         case .transactionBatch(let batch):
             return batchGestureSummary(batch, categoryNames: categoryNames, privacyEnabled: privacyEnabled)
         case .transactionDuplicate(let duplicate):
-            let entryNoun = duplicate.duplicateTransactionIDs.count == 1 ? "entry" : "entries"
-            return "Undo removes \(duplicate.duplicateTransactionIDs.count) duplicate \(entryNoun)"
+            let entries = CountedNoun.text(
+                duplicate.duplicateTransactionIDs.count, "duplicate entry", plural: "duplicate entries"
+            )
+            return "Undo removes \(entries)"
         case .transactionMerge(let merge):
             let linkedCount = max(0, merge.affectedGraphTransactionIDs.count - merge.orderedInputTransactionIDs.count)
             return linkedCount == 0
@@ -230,7 +231,7 @@ enum HistoryRowPresentation {
             }
             return ("\(verb) \(name)", account.offbudget ? "Off-budget account" : "Account")
         case .carryover(let carryover):
-            let noun = carryover.categoryCount == 1 ? "category" : "categories"
+            let noun = CountedNoun.noun(for: carryover.categoryCount, "category", plural: "categories")
             let countText = carryover.categoryCount == 0 ? "all expense categories" : noun
             return (
                 carryover.after ? "Turned on rollover" : "Turned off rollover",
@@ -459,9 +460,10 @@ enum HistoryRowPresentation {
 
         case .template(let template):
             title = template.mode == .overwrite ? "Applied Templates Overwrite" : "Applied Templates"
-            let noun = template.entries.count == 1 ? "category" : "categories"
             // An apply that changed only goals moved no money.
-            actionDetail = template.entries.isEmpty ? "Goals only" : "\(template.entries.count) \(noun)"
+            actionDetail = template.entries.isEmpty
+                ? "Goals only"
+                : CountedNoun.text(template.entries.count, "category", plural: "categories")
             visual = .template
 
         case .createTransaction(let create):
@@ -503,9 +505,8 @@ enum HistoryRowPresentation {
 
         case .categorize(let categorize):
             let name = displayName(for: categorize.categoryID, categoryNames: categoryNames, privacyEnabled: privacyEnabled)
-            let noun = categorize.itemCount == 1 ? "transaction" : "transactions"
             title = "Categorized as \(name)"
-            actionDetail = "\(categorize.itemCount) \(noun)"
+            actionDetail = CountedNoun.text(categorize.itemCount, "transaction")
             visual = .categorize
 
         case .transactionBatch(let batch):
@@ -524,8 +525,7 @@ enum HistoryRowPresentation {
 
         case .transactionDuplicate(let duplicate):
             let count = duplicate.duplicateTransactionIDs.count
-            let noun = count == 1 ? "entry" : "entries"
-            title = "Duplicated \(count) transaction \(noun)"
+            title = "Duplicated \(CountedNoun.text(count, "transaction entry", plural: "transaction entries"))"
             actionDetail = "Undo removes the duplicates"
             visual = .transactionDuplicate
 

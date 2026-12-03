@@ -26,7 +26,7 @@ final class SavedTransactionFiltersCoordinator {
 
     var currentConditionsSummary: String {
         guard let conditions else { return "Some conditions cannot be saved as a filter" }
-        return "\(conditions.count) condition\(conditions.count == 1 ? "" : "s") · \(join.rawValue.uppercased())"
+        return "\(CountedNoun.text(conditions.count, "condition")) · \(join.rawValue.uppercased())"
     }
 
     var canSaveCurrentConditions: Bool { conditions?.isEmpty == false && !isSaving }

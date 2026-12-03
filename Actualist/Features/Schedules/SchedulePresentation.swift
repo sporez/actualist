@@ -390,7 +390,7 @@ enum SchedulePresentation {
         case .never:
             return "No end date"
         case .afterOccurrences(let count):
-            return "After \(count) \(count == 1 ? "occurrence" : "occurrences")"
+            return "After \(CountedNoun.text(count, "occurrence"))"
         case .onDate(let dayID):
             return dateLabel(dayID)
         }
@@ -407,10 +407,9 @@ enum SchedulePresentation {
         default:
             let components = value.split(separator: "-", maxSplits: 1).map(String.init)
             if components.count == 2, let count = Int(components[0]) {
-                let unit = count == 1 ? components[1] : "\(components[1])s"
-                label = "\(count) \(unit)"
+                label = CountedNoun.text(count, components[1])
             } else if let days = Int(value) {
-                label = "\(days) \(days == 1 ? "day" : "days")"
+                label = CountedNoun.text(days, "day")
             } else {
                 label = "Custom window"
             }

@@ -140,7 +140,7 @@ extension LocalFirstActualStore {
             outcome: .queued,
             pendingBefore: pendingCount,
             pendingAfter: pendingCount,
-            message: pendingCount == 1 ? "Queued 1 local change" : "Queued \(pendingCount) local changes"
+            message: "Queued \(CountedNoun.text(pendingCount, "local change"))"
         )
         guard let serverURLString = openedServerURLString, !serverURLString.isEmpty else {
             return
@@ -419,7 +419,7 @@ extension LocalFirstActualStore {
                 uploadedCount: result.pushedMessageCount,
                 downloadedCount: result.appliedRemoteMessageCount,
                 pendingAfter: remainingCount,
-                message: "Server confirmed \(result.pushedMessageCount) uploaded sync message\(result.pushedMessageCount == 1 ? "" : "s")",
+                message: "Server confirmed \(CountedNoun.text(result.pushedMessageCount, "uploaded sync message"))",
                 endpoint: usedEndpoint
             )
             return result

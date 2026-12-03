@@ -70,8 +70,8 @@ enum BudgetTemplateNoteParser {
         // (real or error). A count mismatch means a directive was added or
         // removed since Actual generated goal_def.
         guard noteDirectives.count == goalDefEntries.count else {
-            let entryWord = goalDefEntries.count == 1 ? "entry" : "entries"
-            return "the category note has \(noteDirectives.count) #template/#goal directive(s) but the stored definition has \(goalDefEntries.count) \(entryWord)"
+            let entries = CountedNoun.text(goalDefEntries.count, "entry", plural: "entries")
+            return "the category note has \(noteDirectives.count) #template/#goal directive(s) but the stored definition has \(entries)"
         }
 
         for (noteDirective, goalEntry) in zip(noteDirectives, goalDefEntries) {

@@ -91,7 +91,7 @@ struct TransactionStructuredFilterIndicator: View {
     let onClear: () -> Void
 
     private var conditionSummary: String {
-        "\(conditionCount) \(conditionCount == 1 ? "condition" : "conditions")"
+        CountedNoun.text(conditionCount, "condition")
     }
 
     var body: some View {

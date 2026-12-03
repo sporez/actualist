@@ -168,7 +168,7 @@ struct ReportTransactionDrilldownView: View {
     private var transactionList: some View {
         ScrollView {
             LazyVStack(spacing: 0) {
-                Text("\(viewModel.contributingCount) transaction\(viewModel.contributingCount == 1 ? "" : "s") counted")
+                Text("\(CountedNoun.text(viewModel.contributingCount, "transaction")) counted")
                     .font(.footnote)
                     .foregroundStyle(ActualistTheme.secondaryText)
                     .frame(maxWidth: .infinity, alignment: .leading)

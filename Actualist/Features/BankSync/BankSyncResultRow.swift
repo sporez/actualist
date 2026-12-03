@@ -67,9 +67,7 @@ struct BankSyncResultRow: View {
                     }
                     .padding(.top, 8)
                 } label: {
-                    Text(line.matchLines.count == 1
-                          ? "Changes saved for 1 match"
-                          : "Changes saved for \(line.matchLines.count) matches")
+                    Text("Changes saved for \(CountedNoun.text(line.matchLines.count, "match", plural: "matches"))")
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(ActualistTheme.primaryText)
                 }

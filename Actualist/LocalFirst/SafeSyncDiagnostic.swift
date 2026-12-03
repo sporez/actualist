@@ -30,7 +30,7 @@ enum SafeSyncDiagnostic {
 
     /// Counts and timestamps only. Quarantined values and keys never appear.
     static func quarantineMessage(count: Int, earliest: String, latest: String) -> String {
-        "Skipped \(count) synced value\(count == 1 ? "" : "s") that could not be read (\(earliest) to \(latest))."
+        "Skipped \(CountedNoun.text(count, "synced value")) that could not be read (\(earliest) to \(latest))."
     }
 
     private static func isQuarantineMessage(_ text: String) -> Bool {

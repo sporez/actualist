@@ -56,11 +56,10 @@ struct BackgroundTransactionRefreshResult: Sendable {
             return "Synced budget; no new transactions"
         }
 
-        let transactionNoun = newTransactionCount == 1 ? "transaction" : "transactions"
-        let accountNoun = accountCount == 1 ? "account" : "accounts"
+        let transactionNoun = CountedNoun.noun(for: newTransactionCount, "transaction")
         return """
             Synced budget; found \(newTransactionCount) new \(transactionNoun) \
-            across \(accountCount) \(accountNoun)
+            across \(CountedNoun.text(accountCount, "account"))
             """
     }
 }

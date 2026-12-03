@@ -202,9 +202,7 @@ enum BankSyncCopy {
             return "Cleared: \(boolText(change.oldValue)) → \(boolText(change.newValue))"
         case .splitChildrenCleared:
             let count = Int(change.newValue ?? "") ?? 0
-            return count == 1
-                ? "Mark 1 split transaction cleared"
-                : "Mark \(count) split transactions cleared"
+            return "Mark \(CountedNoun.text(count, "split transaction")) cleared"
         }
     }
 

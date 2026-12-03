@@ -156,7 +156,7 @@ final class TransactionCSVImportCoordinator {
     var submitTitle: String {
         guard case .reviewing(let review) = state else { return "Import" }
         let count = review.rows.filter { isIncluded($0) }.count
-        return "Import \(count) Transaction\(count == 1 ? "" : "s")"
+        return "Import \(CountedNoun.text(count, "Transaction"))"
     }
 
     /// `onImported` runs once after a committed import, so the app can record

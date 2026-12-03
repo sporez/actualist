@@ -149,7 +149,7 @@ enum LocalFirstError: LocalizedError, Equatable {
         case .importedTransactionConflict:
             "Some of these transactions were already imported by another update. Nothing was saved. Try again."
         case .syncUploadNotConfirmed(let count):
-            "The Actual server did not confirm \(count) change\(count == 1 ? "" : "s"). The change\(count == 1 ? " is" : "s are") still saved on this device and will sync later."
+            "The Actual server did not confirm \(CountedNoun.text(count, "change")). The change\(count == 1 ? " is" : "s are") still saved on this device and will sync later."
         case .unauthenticatedPlaintextEnvelope:
             "The Actual server sent unprotected data for an encrypted budget. Actualist stopped syncing for your safety."
         case .clockDrift:

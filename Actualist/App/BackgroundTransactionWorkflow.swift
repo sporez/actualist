@@ -586,7 +586,7 @@ final class BackgroundTransactionWorkflow {
             let insertedCount = result.insertedTransactionIDsByAccount
                 .values
                 .reduce(0) { $0 + $1.count }
-            let suffix = "; bank sync: \(result.accountCount) account\(result.accountCount == 1 ? "" : "s")"
+            let suffix = "; bank sync: \(CountedNoun.text(result.accountCount, "account"))"
                 + (insertedCount > 0 ? ", \(insertedCount) added" : "")
                 + " in \(Self.elapsedText(since: startedAt))"
             return (suffix, .succeeded, result.accountCount, insertedCount,
