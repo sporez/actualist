@@ -414,7 +414,7 @@ struct ScheduleEditorDraftTests {
             amount: .exact(-4_500),
             dateRule: .oneTime(dayID: "2026-09-28", operation: "is"),
             account: ScheduleAccountReference(id: "checking", name: "Checking", availability: .available),
-            payee: SchedulePayeeReference(id: payeeID, name: "Coffee Shop", isMissing: false),
+            payee: SchedulePayeeReference(id: payeeID, name: "Coffee Shop", displayName: "Coffee Shop", isMissing: false),
             effectiveNextDate: "2026-09-28",
             status: .upcoming,
             completed: false,

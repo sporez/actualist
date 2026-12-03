@@ -571,20 +571,7 @@ enum TransactionBatchSQL {
         db: Database
     ) throws -> TransactionBatchReviewMetadata {
         let accountNames = try EntityNameMapSQL.names(table: "accounts", liveOnly: true, in: database, db: db)
-        var payeeNames = try EntityNameMapSQL.names(table: "payees", liveOnly: true, in: database, db: db)
-        if try database.tableExists("payees", db: db) {
-            let columns = try database.columnSet(for: "payees", db: db)
-            if columns.contains("id"), let transferColumn = AccountColumns.transferPayee(in: columns) {
-                for row in try Row.fetchAll(db, sql: "SELECT id, \(transferColumn) AS transfer_acct FROM payees") {
-                    guard let id = row["id"] as String?,
-                          let name = PayeeDisplayName.resolve(
-                              storedName: payeeNames[id, default: ""],
-                              transferAccountName: (row["transfer_acct"] as String?).flatMap { accountNames[$0] }
-                          ) else { continue }
-                    payeeNames[id] = name
-                }
-            }
-        }
+        var payeeNames = try PayeeSQL.listedPayeeNames(in: database, db: db)
         for mapping in try PayeeSQL.payeeMappingRows(in: database, db: db) {
             guard let targetName = nonemptyBatchName(payeeNames[mapping.target]) else { continue }
             payeeNames[mapping.id] = targetName

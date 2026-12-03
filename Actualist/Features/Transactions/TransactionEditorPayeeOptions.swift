@@ -61,34 +61,28 @@ struct TransactionEditorPayeeOptions {
         }
     }
 
+    /// Empty for a transfer whose account is not among `accounts`.
     func displayName(for payee: ActualPayee) -> String {
-        transferAccountName(for: payee) ?? payee.name
+        resolvedName(for: payee) ?? ""
     }
 
     private func option(for payee: ActualPayee) -> TransactionEditorPayeeOption? {
-        let transferAccountName = transferAccountName(for: payee)
-        let title = transferAccountName ?? payee.name
-        guard !title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+        guard let title = resolvedName(for: payee),
+              !title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
             return nil
         }
 
         return TransactionEditorPayeeOption(
             payee: payee,
-            transferAccountName: transferAccountName
+            transferAccountName: payee.transferAccount == nil ? nil : title
         )
     }
 
-    private func transferAccountName(for payee: ActualPayee) -> String? {
-        guard let transferAccountID = payee.transferAccount else {
-            return nil
-        }
-
-        if let accountName = accounts.first(where: { $0.id == transferAccountID })?.name,
-           !accountName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            return accountName
-        }
-
-        let fallbackName = payee.name.trimmingCharacters(in: .whitespacesAndNewlines)
-        return fallbackName.isEmpty ? nil : fallbackName
+    private func resolvedName(for payee: ActualPayee) -> String? {
+        PayeeDisplayName.resolve(
+            storedName: payee.name,
+            isTransfer: payee.transferAccount != nil,
+            liveAccountName: payee.transferAccount.flatMap { id in accounts.first { $0.id == id }?.name }
+        )
     }
 }

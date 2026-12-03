@@ -93,14 +93,10 @@ struct ManagedPayee: Identifiable, Hashable, Sendable {
     }
 
     var displayName: String {
-        if isTransfer {
-            let accountName = transferAccountName?
-                .trimmingCharacters(in: .whitespacesAndNewlines)
-            if let accountName, !accountName.isEmpty {
-                return accountName
-            }
-        }
-        return name.trimmingCharacters(in: .whitespacesAndNewlines)
+        let listed = PayeeDisplayName.resolve(
+            storedName: name, isTransfer: isTransfer, liveAccountName: transferAccountName
+        )
+        return (listed ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
     }
 }
 

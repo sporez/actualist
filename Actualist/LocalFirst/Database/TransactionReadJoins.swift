@@ -81,7 +81,17 @@ extension TransactionReadJoins {
             if includeNames {
                 if let transferAccount, try database.tableExists("accounts", db: db) {
                     payeeAccountJoin = "LEFT JOIN accounts pax ON pax.id = py.\(transferAccount)"
-                    payeeNameSelect = "COALESCE(NULLIF(py.name, ''), pax.name)"
+                    // As `PayeeDisplayName.resolve`: a transfer reads its
+                    // account's name, and nothing once that account is deleted.
+                    // The join itself keeps deleted accounts for classification.
+                    let accountColumns = try database.columnSet(for: "accounts", db: db)
+                    let liveAccount = database.predicateForLiveRows(columns: accountColumns, tableAlias: "pax")
+                    payeeNameSelect = """
+                        CASE WHEN py.\(transferAccount) IS NULL THEN py.name \
+                        WHEN \(liveAccount) THEN pax.name END
+                        """
+                } else if let transferAccount {
+                    payeeNameSelect = "CASE WHEN py.\(transferAccount) IS NULL THEN py.name END"
                 } else {
                     payeeNameSelect = "py.name"
                 }

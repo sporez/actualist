@@ -282,11 +282,12 @@ final class TransactionFilterWorkflow {
             accounts = accountByID.values.map { account in
                 TransactionFilterOption(id: account.id, title: account.closed ? "\(account.name) (Closed)" : account.name)
             }.sorted(by: optionOrder)
+            let payeeNames = TransactionEditorPayeeOptions(accounts: Array(accountByID.values), payees: options.payees)
             payees = options.payees.compactMap { payee in
-                guard let id = payee.id, !payee.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
-                    return nil
-                }
-                return TransactionFilterOption(id: id, title: payee.name)
+                guard let id = payee.id else { return nil }
+                let title = payeeNames.displayName(for: payee)
+                guard !title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
+                return TransactionFilterOption(id: id, title: title)
             }.sorted(by: optionOrder)
             categories = options.categories.compactMap { category in
                 guard let id = category.id,

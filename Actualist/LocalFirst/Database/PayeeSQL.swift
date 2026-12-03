@@ -177,44 +177,59 @@ enum PayeeSQL {
         }
     }
 
+    /// Every payee Actual's screens are given, by id, with the name each
+    /// carries (`PayeeDisplayName.resolve`). Deleted payees and transfers to a
+    /// deleted or missing account are absent.
+    static func listedPayeeNames(in database: isolated BudgetDatabase) throws -> [String: String] {
+        try database.queue.read { db in try listedPayeeNames(in: database, db: db) }
+    }
+
+    static func listedPayeeNames(
+        in database: isolated BudgetDatabase,
+        db: Database
+    ) throws -> [String: String] {
+        guard try database.tableExists("payees", db: db) else { return [:] }
+        let columns = try database.columnSet(for: "payees", db: db)
+        guard columns.contains("id"), columns.contains("name") else { return [:] }
+        let transfer = AccountColumns.transferPayee(in: columns) ?? "NULL"
+        let accountNames = try EntityNameMapSQL.names(table: "accounts", liveOnly: true, in: database, db: db)
+        let rows = try Row.fetchAll(
+            db,
+            sql: """
+                SELECT id, name, \(transfer) AS linked_account FROM payees
+                WHERE \(database.predicateForLiveRows(columns: columns))
+                """
+        )
+        var names: [String: String] = [:]
+        for row in rows {
+            guard let id = row["id"] as String? else { continue }
+            let transferAccountID = row["linked_account"] as String?
+            names[id] = PayeeDisplayName.resolve(
+                storedName: row["name"] ?? "",
+                isTransfer: transferAccountID != nil,
+                liveAccountName: transferAccountID.flatMap { accountNames[$0] }
+            )
+        }
+        return names
+    }
+
     /// Display names for review rows, read in the review's own transaction.
-    /// Follows the feed: a merged payee resolves through `payee_mapping`, and a
-    /// transfer payee with no name reads as its counterpart account. A missing
-    /// entry means the caller keeps its generic row title.
+    /// Follows the feed: a merged payee resolves through `payee_mapping`. A
+    /// missing entry (an unlisted or nameless payee) means the caller keeps
+    /// its generic row title.
     static func reviewPayeeNames(
         payeeIDs: some Sequence<String?>,
         in database: isolated BudgetDatabase,
         db: Database
     ) throws -> [String: String] {
         let ids = Set(payeeIDs.compactMap { $0 }.filter { !$0.isEmpty })
-        guard !ids.isEmpty, try database.tableExists("payees", db: db) else { return [:] }
-        let payeeColumns = try database.columnSet(for: "payees", db: db)
-        guard payeeColumns.contains("id"), payeeColumns.contains("name") else { return [:] }
-        let transferColumn = AccountColumns.transferPayee(in: payeeColumns)
-        var hasAccounts = false
-        if try database.tableExists("accounts", db: db) {
-            hasAccounts = try database.columnSet(for: "accounts", db: db).isSuperset(of: ["id", "name"])
-        }
+        guard !ids.isEmpty else { return [:] }
+        let listed = try listedPayeeNames(in: database, db: db)
         let targets = try payeeMappingTargets(in: database, db: db)
-        let transferSelect = transferColumn.map { ", \(database.quotedIdentifier($0)) AS transfer" } ?? ""
-
         var names: [String: String] = [:]
         for id in ids {
-            guard let row = try Row.fetchOne(
-                db,
-                sql: "SELECT name\(transferSelect) FROM payees WHERE id = ?",
-                arguments: [targets[id] ?? id]
-            ) else { continue }
-            if let name = (row["name"] as String?)?.trimmingCharacters(in: .whitespacesAndNewlines),
-               !name.isEmpty {
-                names[id] = name
-            } else if hasAccounts, transferColumn != nil,
-                      let accountID = row["transfer"] as String?, !accountID.isEmpty,
-                      let accountName = try String.fetchOne(
-                          db, sql: "SELECT name FROM accounts WHERE id = ?", arguments: [accountID]
-                      ), !accountName.isEmpty {
-                names[id] = accountName
-            }
+            guard let name = listed[targets[id] ?? id], !name.isEmpty else { continue }
+            names[id] = name
         }
         return names
     }

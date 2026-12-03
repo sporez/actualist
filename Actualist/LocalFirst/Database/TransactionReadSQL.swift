@@ -685,13 +685,17 @@ extension TransactionReadSQL {
         let payees = try await PayeeSQL.fetchPayees(orderedForPicker: false, in: database)
         let accountNames = Dictionary(uniqueKeysWithValues: accounts.map { ($0.id, $0.name) })
         let categoryNames = categories.namesByID
-        // Transfer payees display the linked account name.
+        // A payee Actual does not list has no entry.
         let payeeNames = Dictionary(uniqueKeysWithValues: payees.compactMap { payee -> (String, String)? in
-            guard let id = payee.id else {
+            guard let id = payee.id,
+                  let name = PayeeDisplayName.resolve(
+                      storedName: payee.name,
+                      isTransfer: payee.transferAccount != nil,
+                      liveAccountName: payee.transferAccount.flatMap { accountNames[$0] }
+                  ) else {
                 return nil
             }
-            let accountName = payee.transferAccount.flatMap { accountNames[$0] }
-            return (id, PayeeDisplayName.resolve(storedName: payee.name, transferAccountName: accountName) ?? payee.name)
+            return (id, name)
         })
         let transferPayeeIDs = Set(payees.compactMap { payee -> String? in
             payee.transferAccount != nil ? payee.id : nil

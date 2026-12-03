@@ -1,0 +1,100 @@
+// @ts-strict-ignore
+// Written by scripts/payee-display-parity/generate.mjs into a git-ignored folder of the pinned
+// Actual checkout's loot-core package (scripts/parity/lib/oracle-scratch.mjs) and removed after
+// the run. Seeds the synthetic budget, then records what Actual's own payees-get and accounts-get
+// handlers and its transactions query return: the data its screens name payees from.
+import { readFileSync, writeFileSync } from 'node:fs';
+import { expect, test } from 'vitest';
+
+import { aqlQuery } from '#server/aql';
+import * as db from '#server/db';
+import { loadMappings } from '#server/db/mappings';
+import { handlers } from '#server/main';
+import { q } from '#shared/query';
+
+const plan = JSON.parse(readFileSync(__PLAN_PATH__, 'utf8'));
+const outputPath = __OUTPUT_PATH__;
+
+const insert = (table, row) => {
+  const columns = Object.keys(row);
+  db.runQuery(
+    `INSERT INTO ${table} (${columns.join(', ')}) VALUES (${columns.map(() => '?').join(', ')})`,
+    columns.map(column => row[column]),
+  );
+};
+const dump = (table, columns) => db.all(`SELECT ${columns.join(', ')} FROM ${table} ORDER BY id`);
+
+test('payee display data', async () => {
+  await global.emptyDatabase()();
+  for (const [index, account] of plan.accounts.entries()) {
+    insert('accounts', {
+      id: account.id,
+      name: account.name,
+      offbudget: 0,
+      closed: account.closed ?? 0,
+      tombstone: account.tombstone ?? 0,
+      sort_order: index,
+    });
+  }
+  for (const payee of plan.payees) {
+    insert('payees', {
+      id: payee.id,
+      name: payee.name,
+      transfer_acct: payee.transfer_acct ?? null,
+      tombstone: payee.tombstone ?? 0,
+    });
+    insert('payee_mapping', { id: payee.id, targetId: payee.mapsTo ?? payee.id });
+  }
+  for (const [index, transaction] of plan.transactions.entries()) {
+    insert('transactions', {
+      id: transaction.id,
+      acct: 'checking',
+      date: 20261115,
+      amount: -1000,
+      description: transaction.payee,
+      imported_description: transaction.imported_payee ?? null,
+      isParent: transaction.is_parent ?? 0,
+      isChild: transaction.is_child ?? 0,
+      parent_id: transaction.parent_id ?? null,
+      sort_order: plan.transactions.length - index,
+      tombstone: 0,
+    });
+  }
+  await loadMappings();
+
+  const payees = await handlers['payees-get']();
+  const accounts = await handlers['accounts-get']();
+  const { data: rows } = await aqlQuery(q('transactions').select('*').options({ splits: 'all' }));
+  const byID = new Map(rows.map(row => [row.id, row]));
+  const transactions = plan.transactions.map(planned => {
+    const row = byID.get(planned.id);
+    if (!row) throw new Error(`transactions query dropped ${planned.id}`);
+    return {
+      id: row.id,
+      account: row.account,
+      date: row.date,
+      amount: row.amount,
+      payee: row.payee ?? null,
+      imported_payee: row.imported_payee ?? null,
+      is_parent: Boolean(row.is_parent),
+      is_child: Boolean(row.is_child),
+      parent_id: row.parent_id ?? null,
+    };
+  });
+
+  writeFileSync(outputPath, JSON.stringify({
+    world: {
+      accounts: await dump('accounts', ['id', 'name', 'closed', 'tombstone']),
+      payees: await dump('payees', ['id', 'name', 'transfer_acct', 'tombstone']),
+      payee_mapping: await dump('payee_mapping', ['id', 'targetId']),
+      transactions: await dump('transactions', [
+        'id', 'acct', 'date', 'amount', 'description', 'imported_description',
+        'isParent', 'isChild', 'parent_id', 'tombstone',
+      ]),
+    },
+    payees,
+    accounts,
+    transactions,
+  }));
+  expect(transactions).toHaveLength(plan.transactions.length);
+});

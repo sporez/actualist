@@ -34,16 +34,13 @@ enum RuleSQL {
             },
             categoryGroups: categoryGroups,
             payees: payees.compactMap { payee in
-                payee.id.map {
-                    RuleEditorChoice(
-                        id: $0,
-                        name: PayeeDisplayName.resolve(
-                            storedName: payee.name,
-                            transferAccountName: payee.transferAccount.flatMap { accountNames[$0] }
-                        ) ?? "Unknown payee",
-                        isTransfer: payee.transferAccount != nil
-                    )
-                }
+                guard let id = payee.id,
+                      let name = PayeeDisplayName.resolve(
+                          storedName: payee.name,
+                          isTransfer: payee.transferAccount != nil,
+                          liveAccountName: payee.transferAccount.flatMap { accountNames[$0] }
+                      ) else { return nil }
+                return RuleEditorChoice(id: id, name: name, isTransfer: payee.transferAccount != nil)
             }
         )
     }

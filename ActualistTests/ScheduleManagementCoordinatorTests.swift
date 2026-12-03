@@ -373,7 +373,7 @@ struct ScheduleManagementCoordinatorTests {
             amount: .exact(-1_000),
             dateRule: .oneTime(dayID: "2026-09-28", operation: "is"),
             account: ScheduleAccountReference(id: "checking", name: "Checking", availability: .available),
-            payee: SchedulePayeeReference(id: nil, name: nil, isMissing: false),
+            payee: SchedulePayeeReference(id: nil, name: nil, displayName: nil, isMissing: false),
             effectiveNextDate: "2026-09-28",
             status: .upcoming,
             completed: false,

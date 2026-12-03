@@ -297,6 +297,11 @@ enum ScheduleSQL {
         }
     }
 
+    private struct SchedulePayeeFact {
+        let name: String
+        let displayName: String?
+    }
+
     private struct ScheduleAccountFact {
         let name: String
         let isClosed: Bool
@@ -412,18 +417,35 @@ enum ScheduleSQL {
         })
     }
 
-    private static func schedulePayeeFacts(in database: isolated BudgetDatabase, db: Database) throws -> [String: String] {
+    private static func schedulePayeeFacts(
+        in database: isolated BudgetDatabase,
+        db: Database
+    ) throws -> [String: SchedulePayeeFact] {
         guard try database.tableExists("payees", db: db) else { return [:] }
         let columns = try database.columnSet(for: "payees", db: db)
         guard columns.contains("id") else { return [:] }
         let name = database.column("name", fallback: "id", columns: columns)
+        let transfer = AccountColumns.transferPayee(in: columns) ?? "NULL"
+        let accountNames = try EntityNameMapSQL.names(table: "accounts", liveOnly: true, in: database, db: db)
         let rows = try Row.fetchAll(
             db,
-            sql: "SELECT id, \(name) AS name FROM payees WHERE \(database.predicateForLiveRows(columns: columns))"
+            sql: """
+                SELECT id, \(name) AS name, \(transfer) AS linked_account FROM payees
+                WHERE \(database.predicateForLiveRows(columns: columns))
+                """
         )
         return Dictionary(uniqueKeysWithValues: rows.compactMap { row in
             guard let id = row["id"] as String? else { return nil }
-            return (id, row["name"] ?? id)
+            let storedName: String = row["name"] ?? id
+            let transferAccountID = row["linked_account"] as String?
+            return (id, SchedulePayeeFact(
+                name: storedName,
+                displayName: PayeeDisplayName.resolve(
+                    storedName: storedName,
+                    isTransfer: transferAccountID != nil,
+                    liveAccountName: transferAccountID.flatMap { accountNames[$0] }
+                )
+            ))
         })
     }
 
@@ -490,17 +512,18 @@ enum ScheduleSQL {
     private static func schedulePayeeReference(
         mappingID: String?,
         targets: [String: String],
-        facts: [String: String]
+        facts: [String: SchedulePayeeFact]
     ) -> SchedulePayeeReference {
         guard let mappingID else {
-            return SchedulePayeeReference(id: nil, name: nil, isMissing: false)
+            return SchedulePayeeReference(id: nil, name: nil, displayName: nil, isMissing: false)
         }
         guard let targetID = targets[mappingID] else {
-            return SchedulePayeeReference(id: mappingID, name: nil, isMissing: true)
+            return SchedulePayeeReference(id: mappingID, name: nil, displayName: nil, isMissing: true)
         }
         return SchedulePayeeReference(
             id: targetID,
-            name: facts[targetID],
+            name: facts[targetID]?.name,
+            displayName: facts[targetID]?.displayName,
             isMissing: facts[targetID] == nil
         )
     }

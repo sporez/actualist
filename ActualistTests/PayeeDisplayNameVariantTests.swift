@@ -3,61 +3,37 @@ import GRDB
 import Testing
 @testable import Actualist
 
-/// Where the readers of a payee's display name differ. All of them show a
-/// stored name and, for a transfer payee without one, its account's name
-/// (`PayeeDisplayName`); around that rule they disagree. These pin today's
-/// answers so a decision to align them shows each change.
+/// The names the payee oracle's budget does not cover: the one rules are
+/// evaluated with, which is not Actual's display name, and schedules.
 @MainActor
 struct PayeeDisplayNameVariantTests {
-    struct Names: Equatable {
-        /// `TransactionReadSQL.nameMaps`: feeds, Uncategorized, reports.
-        var feed: String?
-        /// `RuleSQL.fetchRuleEditorOptions`: the rule editor's payee choices.
-        var ruleEditor: String?
-        /// `PayeeSQL.reviewPayeeNames`: batch, duplicate and merge review rows.
-        var review: String?
+    @Test func ruleInputKeepsTheStoredNameThenAnyAccountName() {
+        #expect(PayeeDisplayName.ruleInput(storedName: "Nickname", transferAccountName: "Savings") == "Nickname")
+        #expect(PayeeDisplayName.ruleInput(storedName: "", transferAccountName: "Gone") == "Gone")
+        #expect(PayeeDisplayName.ruleInput(storedName: "", transferAccountName: nil) == "")
     }
 
-    @Test func readersDisagreeOnBlankSpacedAndDeletedAccountPayees() async throws {
-        let bundle = try await LocalFirstActualStoreTests().makeOpenedWritableStoreBundle(
-            additionalFixtureSQL: """
-                INSERT INTO accounts VALUES ('gone', 'Gone', 0, 0, 1, 9);
-                INSERT INTO payees VALUES ('blank', '', NULL, 0);
-                INSERT INTO payees VALUES ('spaced', '  ', 'savings', 0);
-                INSERT INTO payees VALUES ('xfer-gone', '', 'gone', 0);
-                INSERT INTO payee_mapping VALUES ('blank', 'blank');
-                INSERT INTO payee_mapping VALUES ('spaced', 'spaced');
-                INSERT INTO payee_mapping VALUES ('xfer-gone', 'xfer-gone');
-                """
+    @Test func schedulesShowTheListedNameAndKeepTheStoredOneForPosting() async throws {
+        let schedules = ScheduleAdvancementTests()
+        let fixture = try schedules.makeDatabase(
+            extraSQL: ScheduleAdvancementTests.schemaSQL + """
+                CREATE TABLE payee_mapping (id TEXT PRIMARY KEY, targetId TEXT);
+                INSERT INTO accounts VALUES ('savings', 'Savings', 0, 0, 0, 3);
+                INSERT INTO payees VALUES ('xfer', 'Nickname', 'savings', 0);
+                INSERT INTO payee_mapping VALUES ('xfer', 'xfer');
+                """ + schedules.scheduleInsertSQL(
+                    scheduleID: "move",
+                    conditions: #"[{"op":"is","field":"description","value":"xfer"},{"op":"is","field":"date","value":"2026-11-15"}]"#,
+                    actions: #"[{"op":"link-schedule","value":"move"}]"#,
+                    nextDayID: "2026-11-15"
+                )
         )
-        let database = try #require(bundle.store.database)
-        let ids = ["blank", "spaced", "xfer-gone"]
+        let loaded = try await ScheduleSQL.fetchSchedules(
+            budgetID: "budget", today: "2026-11-15", in: fixture.database
+        )
+        let payee = try #require(loaded.detail(id: "move")?.payee)
 
-        let feed = try await TransactionReadSQL.nameMaps(database).payeeNames
-        let editor = try await RuleSQL.fetchRuleEditorOptions(in: database).payees
-        let review = try await Self.reviewNames(ids, in: database)
-
-        let observed = Dictionary(uniqueKeysWithValues: ids.map { id in
-            (id, Names(
-                feed: feed[id],
-                ruleEditor: editor.first { $0.id == id }?.name,
-                review: review[id]
-            ))
-        })
-        #expect(observed == [
-            // No name and no account: an empty name, "Unknown payee", or no
-            // entry (the review keeps its generic row title).
-            "blank": Names(feed: "", ruleEditor: "Unknown payee", review: nil),
-            // A name of spaces: only the review trims it and falls back to
-            // the account.
-            "spaced": Names(feed: "  ", ruleEditor: "  ", review: "Savings"),
-            // A transfer payee whose account is deleted: only the review
-            // reads the deleted account's name.
-            "xfer-gone": Names(feed: "", ruleEditor: "Unknown payee", review: "Gone"),
-        ])
-    }
-
-    private static func reviewNames(_ ids: [String], in database: isolated BudgetDatabase) throws -> [String: String] {
-        try database.queue.read { db in try PayeeSQL.reviewPayeeNames(payeeIDs: ids, in: database, db: db) }
+        #expect(payee.displayName == "Savings")
+        #expect(payee.name == "Nickname")
     }
 }

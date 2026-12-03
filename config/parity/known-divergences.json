@@ -1652,6 +1652,19 @@
       "summary": "Get Overspent Categories returns an overspent category with rollover on, and its amount in the list's total. Actual's useOverspentCategories leaves out every category with carryover on. Cause: ShortcutsBudgetSession.overspentCategories filters only balance < 0 and isIncome after BudgetCategoryVisibility.overspentCategories and ignores BudgetMonthCategory.carryover, so it also disagrees with the Budget screen's list.",
       "opened": "2026-12-02",
       "reviewBy": "2027-01-15"
+    },
+    {
+      "id": "OP-168",
+      "domain": "payee-display",
+      "cases": [
+        "PayeeDisplayOracleReplayTests/rowShowsThePayeeActualShows"
+      ],
+      "fixtureCases": [
+        "t-none-imported"
+      ],
+      "summary": "A transaction with no payee but an imported payee shows the imported text as its payee. Actual's mobile row shows '(No payee)' and its desktop table leaves the payee blank. Cause: TransactionRowSemantics.ordinaryPayee falls back to importedPayee.",
+      "opened": "2026-12-02",
+      "reviewBy": "2027-01-15"
     }
   ]
 }

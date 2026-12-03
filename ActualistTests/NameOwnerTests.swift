@@ -5,10 +5,10 @@ import Testing
 
 /// `PayeeDisplayName` and `EntityNameMapSQL`, the shared name owners.
 struct NameOwnerTests {
-    @Test func aPayeeShowsItsNameElseItsTransferAccountsName() {
-        #expect(PayeeDisplayName.resolve(storedName: "Coffee", transferAccountName: "Savings") == "Coffee")
-        #expect(PayeeDisplayName.resolve(storedName: "", transferAccountName: "Savings") == "Savings")
-        #expect(PayeeDisplayName.resolve(storedName: "", transferAccountName: nil) == nil)
+    @Test func aTransferPayeeShowsItsAccountsNameAndIsUnlistedWithoutOne() {
+        #expect(PayeeDisplayName.resolve(storedName: "Coffee", isTransfer: false, liveAccountName: nil) == "Coffee")
+        #expect(PayeeDisplayName.resolve(storedName: "Old", isTransfer: true, liveAccountName: "Savings") == "Savings")
+        #expect(PayeeDisplayName.resolve(storedName: "Old", isTransfer: true, liveAccountName: nil) == nil)
     }
 
     @Test func nameMapsReadLiveOrAllRowsAndTolerateMissingColumns() async throws {

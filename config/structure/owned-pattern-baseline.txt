@@ -17,7 +17,6 @@ column-alias-literal Actualist/LocalFirst/Database/ReportInputSQL.swift 1
 column-alias-literal Actualist/LocalFirst/Database/RulePreviewSQL.swift 2
 column-alias-literal Actualist/LocalFirst/Database/RuleSplitActionExecutor.swift 2
 column-alias-literal Actualist/LocalFirst/Database/TemplateAuthoringSQL.swift 1
-column-alias-literal Actualist/LocalFirst/Database/TransactionBatchSQL.swift 1
 column-alias-literal Actualist/LocalFirst/Database/TransactionCSVExportSQL.swift 1
 column-alias-literal Actualist/LocalFirst/Database/TransactionReadSQL.swift 3
 design-system-literal Actualist/Features/Accounts/AccountLifecyclePresentationHost.swift 3

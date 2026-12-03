@@ -338,7 +338,7 @@ private final class SchedulePostingCoordinatorRepositoryFake: ScheduleRepository
             id: "rent", ruleID: "rent-rule", name: "Rent", amount: .exact(-10_000),
             dateRule: .oneTime(dayID: "2026-09-28", operation: "is"),
             account: ScheduleAccountReference(id: "checking", name: "Checking", availability: .available),
-            payee: SchedulePayeeReference(id: "landlord", name: "Landlord", isMissing: false),
+            payee: SchedulePayeeReference(id: "landlord", name: "Landlord", displayName: "Landlord", isMissing: false),
             effectiveNextDate: "2026-09-28", status: detailStatus, completed: false,
             postsTransaction: false, customUpcomingLength: nil, sortOrder: 1,
             rawConditionsJSON: nil, rawActionsJSON: nil,

@@ -116,7 +116,10 @@ struct ScheduleAccountReference: Hashable, Sendable {
 
 struct SchedulePayeeReference: Hashable, Sendable {
     let id: String?
+    /// The stored name, which posting rules read.
     let name: String?
+    /// The name Actual shows (`PayeeDisplayName.resolve`), nil when it lists none.
+    let displayName: String?
     let isMissing: Bool
 
     /// The payee id a posted transaction may carry. A missing payee (no mapping

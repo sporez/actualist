@@ -1,0 +1,108 @@
+// @ts-strict-ignore
+// Written by scripts/payee-display-parity/generate.mjs into a git-ignored folder of the pinned
+// Actual checkout's desktop-client package (scripts/parity/lib/oracle-scratch.mjs) and removed
+// after the run. It renders Actual's own components on the data the loot-core runner recorded:
+// useDisplayPayee inside DisplayPayeeProvider (the desktop table's payee text), the mobile
+// TransactionListItem (its payee line), and per payee the rules list's Value and the schedules
+// table's DisplayId.
+import React from 'react';
+
+import { initServer } from '@actual-app/core/platform/client/connection';
+import { cleanup, render, waitFor } from '@testing-library/react';
+import { readFileSync, writeFileSync } from 'node:fs';
+import { expect, test, vi } from 'vitest';
+
+import { accountQueries } from '#accounts';
+import { DisplayPayeeProvider, useDisplayPayee } from '#hooks/useDisplayPayee';
+import { createTestQueryClient, TestProviders } from '#mocks';
+import { payeeQueries } from '#payees';
+
+import { TransactionListItem } from '#components/mobile/transactions/TransactionListItem';
+import { Value } from '#components/rules/Value';
+import { DisplayId } from '#components/util/DisplayId';
+
+const plan = JSON.parse(readFileSync(__PLAN_PATH__, 'utf8'));
+const outputPath = __OUTPUT_PATH__;
+
+vi.mock('@actual-app/core/platform/client/connection', () => import('#mocks/connection'));
+vi.mock('#hooks/useSyncedPref', () => ({
+  useSyncedPref: vi.fn().mockReturnValue([undefined, vi.fn()]),
+}));
+vi.mock('#hooks/useCategories', () => ({
+  useCategories: () => ({ data: { list: [], grouped: [] } }),
+}));
+vi.mock('#hooks/useCachedSchedules', () => ({
+  useCachedSchedules: () => ({ schedules: [] }),
+}));
+
+// A marked span in place of the one-line text, so the mobile row's payee line (the row's first
+// one) can be read back.
+vi.mock('@actual-app/components/text-one-line', () => ({
+  TextOneLine: ({ children }) => <span data-one-line="">{children}</span>,
+}));
+
+initServer({
+  query: async query => ({ data: [], dependencies: [], table: query.table }),
+  'get-categories': async () => ({ grouped: [], list: [] }),
+  'tags-get': async () => [],
+});
+
+const queryClient = createTestQueryClient();
+queryClient.setQueryData(payeeQueries.list().queryKey, plan.payees);
+queryClient.setQueryData(accountQueries.list().queryKey, plan.accounts);
+
+const topLevel = plan.transactions.filter(transaction => !transaction.is_child);
+
+function Hook({ transaction }) {
+  const displayPayee = useDisplayPayee({ transaction });
+  return <span data-hook={transaction.id}>{displayPayee}</span>;
+}
+
+test('payee display screens', async () => {
+  const screens = render(
+    <TestProviders queryClient={queryClient}>
+      <DisplayPayeeProvider transactions={plan.transactions}>
+        {plan.transactions.map(transaction => (
+          <Hook key={transaction.id} transaction={transaction} />
+        ))}
+        {topLevel.map(transaction => (
+          <div key={transaction.id} data-row={transaction.id}>
+            <TransactionListItem
+              transaction={transaction}
+              isSelected={false}
+              onPress={() => {}}
+              onLongPress={() => {}}
+            />
+          </div>
+        ))}
+      </DisplayPayeeProvider>
+      {plan.payeeIDs.map(id => (
+        <div key={id}>
+          <div data-rule={id}><Value value={id} field="payee" /></div>
+          <div data-id={id}><DisplayId type="payees" id={id} /></div>
+        </div>
+      ))}
+    </TestProviders>,
+  );
+  const { container } = screens;
+  await waitFor(() => {
+    expect(container.querySelectorAll('[data-row] [data-one-line]').length).toBeGreaterThanOrEqual(
+      topLevel.length,
+    );
+  });
+
+  const text = selector => {
+    const element = container.querySelector(selector);
+    if (!element) throw new Error(`nothing rendered for ${selector}`);
+    return element.textContent;
+  };
+  writeFileSync(outputPath, JSON.stringify({
+    table: Object.fromEntries(plan.transactions.map(t => [t.id, text(`[data-hook="${t.id}"]`)])),
+    mobileRows: Object.fromEntries(
+      topLevel.map(t => [t.id, text(`[data-row="${t.id}"] [data-one-line]`)]),
+    ),
+    ruleValues: Object.fromEntries(plan.payeeIDs.map(id => [id, text(`[data-rule="${id}"]`)])),
+    displayIDs: Object.fromEntries(plan.payeeIDs.map(id => [id, text(`[data-id="${id}"]`)])),
+  }));
+  cleanup();
+});

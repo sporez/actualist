@@ -39,7 +39,7 @@ extension LocalFirstActualStoreTests {
         #expect(snapshot.supportsDelete)
     }
 
-    @Test func snapshotOmitsTransferPayeesWithoutAResolvableDisplayName() async throws {
+    @Test func snapshotOmitsTransferPayeesWithoutALiveAccount() async throws {
         let store = try await makeOpenedWritableStore(additionalFixtureSQL: """
             INSERT INTO payees VALUES ('orphaned-transfer', '', 'deleted-account', 0);
             INSERT INTO payee_mapping VALUES ('orphaned-transfer', 'orphaned-transfer');
@@ -50,8 +50,9 @@ extension LocalFirstActualStoreTests {
         try await store.payees.refreshPayeeManagementSnapshot(budgetID: "group-1")
         let snapshot = try #require(store.payees.cachedPayeeManagementSnapshot(budgetID: "group-1"))
 
+        // Actual lists no transfer whose account is missing, named or not.
         #expect(!snapshot.payees.contains { $0.id == "orphaned-transfer" })
-        #expect(snapshot.payees.first { $0.id == "legacy-transfer" }?.displayName == "Legacy Account")
+        #expect(!snapshot.payees.contains { $0.id == "legacy-transfer" })
         #expect(snapshot.payees.first { $0.id == "xfer-checking" }?.displayName == "Checking")
     }
 

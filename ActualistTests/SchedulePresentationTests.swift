@@ -52,6 +52,7 @@ struct SchedulePresentationTests {
             payee: SchedulePayeeReference(
                 id: "landlord",
                 name: "Private Landlord",
+                displayName: "Private Landlord",
                 isMissing: false
             ),
             effectiveNextDate: "2026-09-28",
@@ -78,7 +79,7 @@ struct SchedulePresentationTests {
                 name: "Closed Card",
                 availability: .closed
             ),
-            payee: SchedulePayeeReference(id: nil, name: nil, isMissing: false),
+            payee: SchedulePayeeReference(id: nil, name: nil, displayName: nil, isMissing: false),
             status: .missed,
             completed: false,
             postsTransaction: true,
@@ -118,6 +119,7 @@ struct SchedulePresentationTests {
             payee: SchedulePayeeReference(
                 id: "missing-payee",
                 name: nil,
+                displayName: nil,
                 isMissing: true
             ),
             effectiveNextDate: nil,
@@ -145,6 +147,7 @@ struct SchedulePresentationTests {
             payee: SchedulePayeeReference(
                 id: "missing-payee",
                 name: nil,
+                displayName: nil,
                 isMissing: true
             ),
             status: .completed,

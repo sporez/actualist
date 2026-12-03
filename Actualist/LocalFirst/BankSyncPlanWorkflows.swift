@@ -99,9 +99,7 @@ final class BankSyncPlanWorkflows {
         let payees = try await PayeeSQL.fetchPayees(in: database)
         let categories = try await CategorySQL.fetchCategories(in: database)
         let payeeIDsByName = BankSyncDownloadPreparation.payeeIDsByName(payees)
-        let payeeNames = Dictionary(uniqueKeysWithValues: payees.compactMap { payee in
-            payee.id.map { ($0, payee.name) }
-        })
+        let payeeNames = try await PayeeSQL.listedPayeeNames(in: database)
         let categoryNames = categories.namesByID
 
         var startDates: [String] = []

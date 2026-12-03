@@ -131,7 +131,6 @@ enum RulePreviewSQL {
                 id: id,
                 date: transaction.date,
                 payeeName: transaction.payeeName
-                    ?? transaction.payee.flatMap { metadata.payeeNames[$0] }
                     ?? transaction.importedPayee
                     ?? "Unknown payee",
                 categoryName: categoryName,
@@ -214,11 +213,10 @@ enum RulePreviewSQL {
                     guard let id = row["id"] as String? else { continue }
                     let transferAccountID = row["transfer_account"] as String?
                     if transferAccountID != nil { transferPayeeIDs.insert(id) }
-                    let rawName = row["name"] as String? ?? ""
-                    payeeNames[id] = PayeeDisplayName.resolve(
-                        storedName: rawName,
+                    payeeNames[id] = PayeeDisplayName.ruleInput(
+                        storedName: row["name"] as String? ?? "",
                         transferAccountName: transferAccountID.flatMap { accountNames[$0] }
-                    ) ?? ""
+                    )
                 }
             }
             return RuleEvaluationMetadata(
@@ -296,8 +294,8 @@ enum RulePreviewSQL {
             dateTimeZone: dateTimeZone,
             notes: transaction.notes,
             payeeID: transaction.payee,
-            payeeName: transaction.payeeName
-                ?? transaction.payee.flatMap { metadata.payeeNames[$0] }
+            payeeName: transaction.payee.flatMap { metadata.payeeNames[$0] }
+                ?? transaction.payeeName
                 ?? "",
             importedPayee: transaction.importedPayee,
             cleared: transaction.cleared?.boolValue == true,

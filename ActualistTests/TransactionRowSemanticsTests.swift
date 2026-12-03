@@ -43,7 +43,7 @@ struct TransactionRowSemanticsTests {
         #expect(noPayee.payeeKind == .noPayee)
         #expect(noPayee.payeeText == "(No payee)")
         #expect(unresolved.payeeKind == .unresolved)
-        #expect(unresolved.payeeText == "Unknown Payee")
+        #expect(unresolved.payeeText == "(No payee)")
     }
 
     @Test func splitParentPayeeComesFromChildrenNotImportedSource() {

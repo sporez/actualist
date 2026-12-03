@@ -9,7 +9,8 @@ struct TransactionRowLookup: Equatable, Sendable {
     var offBudgetAccountIDs: Set<String> = []
 }
 
-/// Pure Actual 26.8.1 row/family presentation. Views render this value; they
+/// Pure Actual row/family presentation. Payee text follows Actual's
+/// `useDisplayPayee` and mobile transaction row. Views render this value; they
 /// do not recompute payee fallbacks, split identity, or money.
 struct TransactionRowSemantics: Equatable, Hashable, Sendable {
     enum PayeeKind: Equatable, Hashable, Sendable {
@@ -18,6 +19,9 @@ struct TransactionRowSemantics: Equatable, Hashable, Sendable {
         case unresolved
         case splitNoPayee
     }
+
+    static let noPayeeText = "(No payee)"
+    private static let splitNoPayeeText = "Split (no payee)"
 
     enum Status: Equatable, Hashable, Sendable {
         case uncleared
@@ -128,7 +132,10 @@ struct TransactionRowSemantics: Equatable, Hashable, Sendable {
         var mostCommonChild: ActualTransaction?
         var maxCount = 0
         for child in transaction.subtransactions {
-            guard let payeeID = trimmed(child.payee) else { continue }
+            // Actual's query drops the id of a payee it does not list, so such
+            // a child counts for nothing.
+            guard let payeeID = trimmed(child.payee),
+                  child.payeeName != nil || lookup.payeeNames[payeeID] != nil else { continue }
             let next = (counts[payeeID] ?? 0) + 1
             counts[payeeID] = next
             if next > maxCount {
@@ -138,7 +145,7 @@ struct TransactionRowSemantics: Equatable, Hashable, Sendable {
         }
 
         guard let mostCommonChild else {
-            return (.splitNoPayee, "Split (no payee)")
+            return (.splitNoPayee, splitNoPayeeText)
         }
 
         let resolved = ordinaryPayee(
@@ -146,15 +153,14 @@ struct TransactionRowSemantics: Equatable, Hashable, Sendable {
             lookup: lookup,
             allowImportedFallback: false
         )
-        guard resolved.kind == .named else {
-            return (.splitNoPayee, "Split (no payee)")
-        }
-
-        let hiddenCount = max(0, counts.count - 1)
-        let text = hiddenCount > 0
-            ? "\(resolved.text) (+\(hiddenCount) more)"
-            : resolved.text
-        return (.named, text)
+        let hiddenCount = counts.count - 1
+        let text = [
+            resolved.kind == .named ? resolved.text : nil,
+            hiddenCount > 0 ? "(+\(hiddenCount) more)" : nil
+        ]
+        .compactMap { $0 }
+        .joined(separator: " ")
+        return text.isEmpty ? (.noPayee, noPayeeText) : (.named, text)
     }
 
     private static func ordinaryPayee(
@@ -166,15 +172,14 @@ struct TransactionRowSemantics: Equatable, Hashable, Sendable {
             return (.named, name)
         }
         if let payeeID = trimmed(transaction.payee) {
-            if let name = lookup.payeeNames[payeeID], let trimmedName = trimmed(name) {
-                return (.named, trimmedName)
-            }
-            return (.unresolved, "Unknown Payee")
+            guard let name = lookup.payeeNames[payeeID] else { return (.unresolved, noPayeeText) }
+            // A name of spaces is a name to Actual and shows as blank.
+            return name.isEmpty ? (.noPayee, noPayeeText) : (.named, trimmed(name) ?? name)
         }
         if allowImportedFallback, let imported = trimmed(transaction.importedPayee) {
             return (.named, imported)
         }
-        return (.noPayee, "(No payee)")
+        return (.noPayee, noPayeeText)
     }
 
     private static func categoryText(

@@ -365,14 +365,14 @@ enum SchedulePresentation {
         privacyEnabled: Bool
     ) -> String {
         if payee.isMissing { return "Unavailable payee" }
-        guard payee.id != nil || payee.name != nil else { return "No payee" }
+        guard payee.id != nil || payee.displayName != nil else { return "No payee" }
         if privacyEnabled {
             return PrivacyDisplay.name(
                 for: .payee,
                 seed: "schedule-payee-\(payee.id ?? scheduleID)"
             )
         }
-        return payee.name ?? "Unavailable payee"
+        return payee.displayName ?? "Unavailable payee"
     }
 
     private static func weekendLabel(_ rule: ScheduleDateRule) -> String? {

@@ -647,6 +647,27 @@
       "notes": "31 cases from Actual's payee handlers as the desktop client calls them (read, create, rename, merge, delete, favorite, learning, global learning). PayeeOracleReplayTests replays net writes and rows through the store's payee commands; the recorded undo is not replayed."
     },
     {
+      "id": "payee-display",
+      "title": "The payee name screens show: listed payees, transaction rows and splits",
+      "status": "covered",
+      "harness": {
+        "dir": "scripts/payee-display-parity",
+        "generate": "node scripts/payee-display-parity/generate.mjs",
+        "verify": "node scripts/payee-display-parity/verify.mjs",
+        "check": "node scripts/payee-display-parity/generate.mjs --check"
+      },
+      "fixture": "PayeeDisplay",
+      "oracleSuites": [
+        "PayeeDisplayOracleReplayTests"
+      ],
+      "paths": [
+        "Actualist/LocalFirst/Database/PayeeDisplayName.swift",
+        "Actualist/Features/Transactions/TransactionRowSemantics.swift",
+        "Actualist/Features/Transactions/TransactionEditorPayeeOptions.swift"
+      ],
+      "notes": "73 cases: 16 payees (named, nameless, spaced, transfers to open, closed, deleted and missing accounts, deleted and merged) and 57 transaction and split rows, recorded from Actual's payees-get, useDisplayPayee, the mobile transaction row and the rules list. PayeeDisplayOracleReplayTests replays the name maps, read joins, review names, rule editor choices, payee list, editor names and row text. Open OP-168: a row with no payee shows its imported payee text."
+    },
+    {
       "id": "categories",
       "title": "Category and group create, rename, hide, move and delete with transfer",
       "status": "covered",

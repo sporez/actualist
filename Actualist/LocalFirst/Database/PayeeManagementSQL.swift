@@ -332,7 +332,11 @@ enum PayeeManagementSQL {
                     ? true
                     : SQLiteValueCoercion.lenientBool(row["learn_categories"])
             )
-            guard !payee.isTransfer || !payee.displayName.isEmpty else {
+            guard PayeeDisplayName.resolve(
+                storedName: payee.name,
+                isTransfer: payee.isTransfer,
+                liveAccountName: payee.transferAccountName
+            ) != nil else {
                 return nil
             }
             return payee

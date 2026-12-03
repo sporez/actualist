@@ -702,7 +702,7 @@ final class TransactionEditorViewModel {
         if hasPayee,
            let fallbackPayeeName,
            !fallbackPayeeName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
-           fallbackPayeeName != "Unknown Payee" {
+           fallbackPayeeName != TransactionRowSemantics.noPayeeText {
             payeeName = fallbackPayeeName
         } else if let transactionPayeeName = transaction.payeeName,
                   !transactionPayeeName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
@@ -713,7 +713,10 @@ final class TransactionEditorViewModel {
     private func applyLoadedOptionNamesIfNeeded() {
         if let selectedPayeeID,
            let matchedPayee = payees.first(where: { $0.id == selectedPayeeID }) {
-            payeeName = payeeOptions.displayName(for: matchedPayee)
+            // Empty when the options carry no name, such as a closed account's
+            // transfer: keep the name the transaction was read with.
+            let name = payeeOptions.displayName(for: matchedPayee)
+            if !name.isEmpty { payeeName = name }
         }
 
         let categoryNames = categories.reduce(into: [String: String]()) { result, category in
@@ -723,7 +726,8 @@ final class TransactionEditorViewModel {
         categoryState.resolveNames(categoryNames)
         let payeeNames = payees.reduce(into: [String: String]()) { result, payee in
             guard let id = payee.id else { return }
-            result[id] = payeeOptions.displayName(for: payee)
+            let name = payeeOptions.displayName(for: payee)
+            if !name.isEmpty { result[id] = name }
         }
         let transferPayeeIDs = Set(payees.compactMap { payee -> String? in
             guard payee.transferAccount != nil else { return nil }
