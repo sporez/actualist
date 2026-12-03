@@ -15,7 +15,7 @@ final class OnboardingViewModel {
 
     typealias LoginMethodsLoader = @MainActor (AppState, String) async -> ActualLoginMethodsResponse?
     private let loginMethodsLoader: LoginMethodsLoader
-    private var loginMethodsGeneration = 0
+    @ObservationIgnored private var loginMethodsGeneration = OperationGeneration()
 
     init(loginMethodsLoader: @escaping LoginMethodsLoader = { appState, url in
         await appState.loadLocalFirstLoginMethods(serverURLString: url)
@@ -28,7 +28,7 @@ final class OnboardingViewModel {
     }
 
     func serverURLDidChange() {
-        loginMethodsGeneration += 1
+        loginMethodsGeneration.begin()
         isLoadingLoginMethods = false
         loginMethods = []
         hasLoadedLoginMethods = false
@@ -60,13 +60,12 @@ final class OnboardingViewModel {
     /// superseded request or an edited URL is dropped so it can never start
     /// OpenID against a server the user is no longer pointing at.
     private func loadLoginMethods(using appState: AppState) async -> Bool {
-        loginMethodsGeneration += 1
-        let generation = loginMethodsGeneration
+        let generation = loginMethodsGeneration.begin()
         let requestedURL = serverURLString
         isLoadingLoginMethods = true
         appState.lastErrorMessage = nil
         let response = await loginMethodsLoader(appState, requestedURL)
-        guard generation == loginMethodsGeneration else { return false }
+        guard loginMethodsGeneration.isCurrent(generation, requiringNotCancelled: false) else { return false }
         isLoadingLoginMethods = false
         guard serverURLString == requestedURL, let response else { return false }
         loginMethods = response.availableLoginMethods
@@ -187,7 +186,7 @@ final class BudgetPickerViewModel {
     private let openIdleTimeout: Duration
 
     private(set) var openTask: Task<Void, Never>?
-    private var openGeneration = 0
+    @ObservationIgnored private var openGeneration = OperationGeneration()
 
     var openingBudgetID: String? {
         if case .opening(let budgetID) = openState { return budgetID }
@@ -237,8 +236,7 @@ final class BudgetPickerViewModel {
 
     private func startOpen(_ budget: ActualBudget, password: String?, using appState: AppState) {
         openTask?.cancel()
-        openGeneration += 1
-        let generation = openGeneration
+        let generation = openGeneration.begin()
         openState = .opening(budgetID: budget.syncID)
         appState.lastErrorMessage = nil
 
@@ -292,7 +290,7 @@ final class BudgetPickerViewModel {
 
         // A newer open (or dismissal) should own the screen state; bail before
         // overwriting it with a stale result.
-        guard generation == openGeneration, !Task.isCancelled else { return }
+        guard openGeneration.isCurrent(generation, requiringNotCancelled: false), !Task.isCancelled else { return }
 
         if progress.didStall {
             let message = "Opening this budget is taking too long. Check your connection and try again."

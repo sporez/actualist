@@ -36,7 +36,7 @@ final class BudgetTemplatesBrowserViewModel {
     var isPrivacyModeEnabled = false
     var isHiddenSectionExpanded = false
 
-    private var loadGeneration = 0
+    @ObservationIgnored private var loadGeneration = OperationGeneration()
     private var hasBudget = false
 
     var hasTemplates: Bool {
@@ -94,8 +94,7 @@ final class BudgetTemplatesBrowserViewModel {
     }
 
     func load(repository: any BudgetTemplateRepositoryProtocol, budgetID: String?) async {
-        loadGeneration += 1
-        let requestGeneration = loadGeneration
+        let requestGeneration = loadGeneration.begin()
         guard let budgetID, !budgetID.isEmpty else {
             hasBudget = false
             snapshot = .empty
@@ -110,13 +109,13 @@ final class BudgetTemplatesBrowserViewModel {
         }
         do {
             let loaded = try await repository.categoryTemplateBrowserSnapshot(budgetID: budgetID)
-            guard requestGeneration == loadGeneration else {
+            guard loadGeneration.isCurrent(requestGeneration, requiringNotCancelled: false) else {
                 return
             }
             snapshot = loaded
             errorMessage = nil
         } catch {
-            guard requestGeneration == loadGeneration else {
+            guard loadGeneration.isCurrent(requestGeneration, requiringNotCancelled: false) else {
                 return
             }
             errorMessage = error.userFacingMessage

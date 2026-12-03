@@ -20,7 +20,7 @@ final class UncategorizedTransactionsViewModel {
     var isBulkCategorizing = false
     private(set) var hasLoadedSnapshot = false
     /// Only the newest `load` may publish, so an older one finishing last cannot win.
-    private var loadGeneration = 0
+    @ObservationIgnored private var loadGeneration = OperationGeneration()
     private(set) var reconciledCategorization: UncategorizedReconciledCategorization?
 
     init(cachedSnapshot: LoadedUncategorizedTransactions? = nil) {
@@ -133,18 +133,17 @@ final class UncategorizedTransactionsViewModel {
         month: String,
         repository: any TransactionRepositoryProtocol
     ) async {
-        loadGeneration += 1
-        let generation = loadGeneration
+        let generation = loadGeneration.begin()
         isLoading = true
         errorMessage = nil
 
         do {
             let loaded = try await repository.uncategorizedTransactions(budgetID: budgetID, month: month)
-            guard generation == loadGeneration else { return }
+            guard loadGeneration.isCurrent(generation, requiringNotCancelled: false) else { return }
             apply(loaded)
             hasLoadedSnapshot = true
         } catch {
-            guard generation == loadGeneration else { return }
+            guard loadGeneration.isCurrent(generation, requiringNotCancelled: false) else { return }
             errorMessage = error.userFacingMessage
         }
 

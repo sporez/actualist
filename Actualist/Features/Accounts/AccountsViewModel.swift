@@ -33,9 +33,9 @@ final class AccountsViewModel {
     var deleteReview: DeleteReview?
 
     private var budgetID: String?
-    private var submitGeneration = 0
+    @ObservationIgnored private var submitGeneration = OperationGeneration()
     /// Supersede token for `loadLocal`, separate from the write token above.
-    private var loadGeneration = 0
+    @ObservationIgnored private var loadGeneration = OperationGeneration()
     /// The write that owns the busy state. Cleared by that write when it ends,
     /// or by a budget change, which detaches the write without erasing busy
     /// state for a later one.
@@ -93,11 +93,10 @@ final class AccountsViewModel {
         hasCachedAccounts: Bool,
         repository: any AccountRepositoryProtocol
     ) async {
-        loadGeneration += 1
-        let generation = loadGeneration
+        let generation = loadGeneration.begin()
         if budgetID != self.budgetID {
             self.budgetID = budgetID
-            submitGeneration += 1
+            submitGeneration.begin()
             runningOperationID = nil
             groupEditor = nil
             groupEditorName = ""
@@ -116,10 +115,10 @@ final class AccountsViewModel {
         do {
             try await repository.refreshAccountsWithBalances(budgetID: budgetID)
         } catch {
-            guard generation == loadGeneration else { return }
+            guard loadGeneration.isCurrent(generation, requiringNotCancelled: false) else { return }
             errorMessage = hasCachedAccounts ? nil : error.userFacingMessage
         }
-        guard generation == loadGeneration else { return }
+        guard loadGeneration.isCurrent(generation, requiringNotCancelled: false) else { return }
         isLoading = false
         noteContentChange()
     }
@@ -199,7 +198,7 @@ final class AccountsViewModel {
                     name: name
                 )
             }
-            guard generation == submitGeneration else {
+            guard submitGeneration.isCurrent(generation, requiringNotCancelled: false) else {
                 return false
             }
             groupEditor = nil
@@ -207,7 +206,7 @@ final class AccountsViewModel {
             noteContentChange()
             return true
         } catch {
-            guard generation == submitGeneration else {
+            guard submitGeneration.isCurrent(generation, requiringNotCancelled: false) else {
                 return false
             }
             errorMessage = error.userFacingMessage
@@ -229,13 +228,13 @@ final class AccountsViewModel {
                 budgetID: budgetID,
                 groupID: review.group.id
             )
-            guard generation == submitGeneration else {
+            guard submitGeneration.isCurrent(generation, requiringNotCancelled: false) else {
                 return
             }
             deleteReview = nil
             noteContentChange()
         } catch {
-            guard generation == submitGeneration else {
+            guard submitGeneration.isCurrent(generation, requiringNotCancelled: false) else {
                 return
             }
             errorMessage = error.userFacingMessage
@@ -259,12 +258,12 @@ final class AccountsViewModel {
                 accountID: account.account.id,
                 groupID: groupID
             )
-            guard generation == submitGeneration else {
+            guard submitGeneration.isCurrent(generation, requiringNotCancelled: false) else {
                 return
             }
             noteContentChange()
         } catch {
-            guard generation == submitGeneration else {
+            guard submitGeneration.isCurrent(generation, requiringNotCancelled: false) else {
                 return
             }
             errorMessage = error.userFacingMessage
@@ -288,12 +287,12 @@ final class AccountsViewModel {
                 groupID: group.id,
                 beforeGroupID: beforeGroupID
             )
-            guard generation == submitGeneration else {
+            guard submitGeneration.isCurrent(generation, requiringNotCancelled: false) else {
                 return
             }
             noteContentChange()
         } catch {
-            guard generation == submitGeneration else {
+            guard submitGeneration.isCurrent(generation, requiringNotCancelled: false) else {
                 return
             }
             errorMessage = error.userFacingMessage
@@ -303,8 +302,7 @@ final class AccountsViewModel {
     private func beginOperation() -> (id: Int, generation: Int) {
         operationCounter += 1
         runningOperationID = operationCounter
-        submitGeneration += 1
-        return (operationCounter, submitGeneration)
+        return (operationCounter, submitGeneration.begin())
     }
 
     private func endOperation(_ id: Int) {

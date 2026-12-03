@@ -19,7 +19,7 @@ final class SettingsAccountOrderViewModel {
 
     private(set) var isLoading = false
     private(set) var errorMessage: String?
-    private var generation = 0
+    @ObservationIgnored private var generation = OperationGeneration()
 
     func buckets(using appState: AppState) -> [OrderBucket] {
         Self.buckets(from: sections(using: appState))
@@ -51,16 +51,16 @@ final class SettingsAccountOrderViewModel {
     }
 
     func load(budgetID: String?, repository: any AccountRepositoryProtocol) async {
-        generation += 1
-        let request = generation
+        let request = generation.begin()
         errorMessage = nil
         guard let budgetID else { isLoading = false; return }
         isLoading = repository.accountDisplays(budgetID: budgetID).isEmpty
-        defer { if generation == request { isLoading = false } }
+        defer { if generation.isCurrent(request, requiringNotCancelled: false) { isLoading = false } }
         do {
             try await repository.refreshAccountsWithBalances(budgetID: budgetID)
         } catch {
-            guard generation == request, let message = error.userFacingMessage else { return }
+            guard generation.isCurrent(request, requiringNotCancelled: false),
+                  let message = error.userFacingMessage else { return }
             errorMessage = repository.accountDisplays(budgetID: budgetID).isEmpty
                 ? message : "Could not update accounts. Showing the last saved list."
         }

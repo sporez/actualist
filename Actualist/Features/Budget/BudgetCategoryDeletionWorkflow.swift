@@ -62,7 +62,7 @@ final class BudgetCategoryDeletionWorkflow {
     private(set) var destinations: [Destination] = []
     private(set) var selectedDestinationID: String?
     private(set) var errorMessage: String?
-    private var generation = 0
+    @ObservationIgnored private var generation = OperationGeneration()
 
     var isBusy: Bool {
         state == .checking || state == .submitting
@@ -113,7 +113,7 @@ final class BudgetCategoryDeletionWorkflow {
     }
 
     func cancel() {
-        generation += 1
+        generation.begin()
         state = .idle
         target = nil
         destinations = []
@@ -135,8 +135,7 @@ final class BudgetCategoryDeletionWorkflow {
             errorMessage = "Choose a category to receive its transactions and balance."
             return nil
         }
-        generation += 1
-        let token = generation
+        let token = generation.begin()
         state = .submitting
         errorMessage = nil
         do {
@@ -153,11 +152,11 @@ final class BudgetCategoryDeletionWorkflow {
                     budgetID: budgetID, month: selectedMonth
                 )
             }
-            guard token == generation else { return nil }
+            guard generation.isCurrent(token, requiringNotCancelled: false) else { return nil }
             cancel()
             return loaded
         } catch {
-            guard token == generation else { return nil }
+            guard generation.isCurrent(token, requiringNotCancelled: false) else { return nil }
             state = .ready(requiresTransfer: requiresTransfer)
             errorMessage = error.userFacingMessage
             return nil
@@ -182,8 +181,7 @@ final class BudgetCategoryDeletionWorkflow {
             errorMessage = "Open a budget first."
             return
         }
-        generation += 1
-        let token = generation
+        let token = generation.begin()
         state = .checking
         self.target = target
         destinations = groups
@@ -202,10 +200,10 @@ final class BudgetCategoryDeletionWorkflow {
         errorMessage = nil
         do {
             let required = try await needsTransfer(budgetID)
-            guard token == generation else { return }
+            guard generation.isCurrent(token, requiringNotCancelled: false) else { return }
             state = .ready(requiresTransfer: required)
         } catch {
-            guard token == generation else { return }
+            guard generation.isCurrent(token, requiringNotCancelled: false) else { return }
             state = .idle
             self.target = nil
             destinations = []

@@ -18,18 +18,17 @@ enum TransactionRulePreviewOutcome: Equatable, Sendable {
 @Observable
 final class TransactionRulePreviewCoordinator {
     private(set) var isRunning = false
-    private var generation = 0
+    @ObservationIgnored private var generation = OperationGeneration()
 
     func preview(
         request: TransactionRulePreviewRequest,
         repository: any TransactionRepositoryProtocol,
         currentRequest: @escaping @MainActor @Sendable () -> TransactionRulePreviewRequest?
     ) async -> TransactionRulePreviewOutcome {
-        generation += 1
-        let requestGeneration = generation
+        let requestGeneration = generation.begin()
         isRunning = true
         defer {
-            if generation == requestGeneration {
+            if generation.isCurrent(requestGeneration, requiringNotCancelled: false) {
                 isRunning = false
             }
         }
@@ -40,14 +39,14 @@ final class TransactionRulePreviewCoordinator {
                 budgetID: request.budgetID
             )
             guard !Task.isCancelled,
-                  generation == requestGeneration,
+                  generation.isCurrent(requestGeneration, requiringNotCancelled: false),
                   currentRequest() == request else {
                 return .stale
             }
             return .applied(preview)
         } catch {
             guard let reason = error.userFacingMessage, !Task.isCancelled,
-                  generation == requestGeneration,
+                  generation.isCurrent(requestGeneration, requiringNotCancelled: false),
                   currentRequest() == request else {
                 return .stale
             }
@@ -60,7 +59,7 @@ final class TransactionRulePreviewCoordinator {
     }
 
     func cancel() {
-        generation += 1
+        generation.begin()
         isRunning = false
     }
 }

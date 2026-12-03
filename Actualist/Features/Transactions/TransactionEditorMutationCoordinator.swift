@@ -31,7 +31,7 @@ final class TransactionEditorMutationCoordinator {
     /// Lives as long as this coordinator, which the editor view model creates
     /// once per presentation, so every Save attempt of a create reuses it.
     private let newTransactionID: String
-    @ObservationIgnored private var generation = 0
+    @ObservationIgnored private var generation = OperationGeneration()
 
     init(transaction: ActualTransaction?, newTransactionID: String = UUID().uuidString) {
         self.newTransactionID = newTransactionID
@@ -152,15 +152,14 @@ final class TransactionEditorMutationCoordinator {
               let transactionID else {
             return isCleared
         }
-        generation &+= 1
-        let requestGeneration = generation
+        let requestGeneration = generation.begin()
         state = .loadingUnlock
         do {
             let review = try await repository.reconciledMutationReview(
                 budgetID: budgetID,
                 transactionID: transactionID
             )
-            guard generation == requestGeneration else { return true }
+            guard generation.isCurrent(requestGeneration, requiringNotCancelled: false) else { return true }
             guard let review, review.targetRequiresUnlock else {
                 isTransactionReconciled = false
                 state = .idle
@@ -169,7 +168,7 @@ final class TransactionEditorMutationCoordinator {
             present(review, intent: .unlock)
             return true
         } catch {
-            guard generation == requestGeneration else { return true }
+            guard generation.isCurrent(requestGeneration, requiringNotCancelled: false) else { return true }
             state = .idle
             throw error
         }
@@ -241,12 +240,12 @@ final class TransactionEditorMutationCoordinator {
 
     func dismissReview() {
         guard case .reviewing = state else { return }
-        generation &+= 1
+        generation.begin()
         state = .idle
     }
 
     func cancel() {
-        generation &+= 1
+        generation.begin()
         submission.cancel()
         state = .idle
     }

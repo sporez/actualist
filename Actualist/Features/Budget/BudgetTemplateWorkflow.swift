@@ -10,7 +10,7 @@ final class BudgetTemplateWorkflow {
     /// any `apply`) so a stale async template refresh that returns after the
     /// user navigated can be detected. The view model owns the current
     /// selection; this counter only tracks *whether* it changed.
-    private var selectionGeneration = 0
+    @ObservationIgnored private var selectionGeneration = OperationGeneration()
 
     var isApplying: Bool {
         submissionState.isSubmitting
@@ -30,7 +30,7 @@ final class BudgetTemplateWorkflow {
     /// changes (its single `apply` choke point). Bumps the generation so any
     /// in-flight template request is superseded by the new selection.
     func noteSelectionChange() {
-        selectionGeneration += 1
+        selectionGeneration.begin()
         submissionState = .draft
     }
 
@@ -47,7 +47,7 @@ final class BudgetTemplateWorkflow {
             budgetID: budgetID,
             month: month,
             modeIdentity: modeIdentity,
-            generation: selectionGeneration
+            generation: selectionGeneration.current
         )
     }
 
@@ -66,7 +66,7 @@ final class BudgetTemplateWorkflow {
         return isSameBudget
             && currentMonth == request.month
             && currentModeIdentity == request.modeIdentity
-            && selectionGeneration == request.generation
+            && selectionGeneration.isCurrent(request.generation, requiringNotCancelled: false)
     }
 
     func apply(
@@ -81,13 +81,13 @@ final class BudgetTemplateWorkflow {
             return .failure(BudgetTemplateWorkflowError.alreadyApplying)
         }
 
-        let generation = selectionGeneration
+        let generation = selectionGeneration.current
         submissionState = .submitting
 
         do {
             let didApply: @MainActor @Sendable () async -> Void = { [weak self] in
                 await MainActor.run {
-                    guard self?.selectionGeneration == generation else { return }
+                    guard self?.selectionGeneration.isCurrent(generation, requiringNotCancelled: false) == true else { return }
                     self?.submissionState = .refetching
                 }
             }
@@ -109,10 +109,10 @@ final class BudgetTemplateWorkflow {
                     didApply: didApply
                 )
             }
-            if selectionGeneration == generation { submissionState = .draft }
+            if selectionGeneration.isCurrent(generation, requiringNotCancelled: false) { submissionState = .draft }
             return .success(loadedMonth)
         } catch {
-            if selectionGeneration == generation { submissionState = error.userFacingMessage.map(BudgetAssignmentSubmissionState.failed) ?? .draft }
+            if selectionGeneration.isCurrent(generation, requiringNotCancelled: false) { submissionState = error.userFacingMessage.map(BudgetAssignmentSubmissionState.failed) ?? .draft }
             return .failure(error)
         }
     }

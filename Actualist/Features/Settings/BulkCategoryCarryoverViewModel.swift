@@ -67,7 +67,7 @@ final class BulkCategoryCarryoverViewModel {
     }
 
     private(set) var state: State = .loading(previous: nil)
-    private var generation = 0
+    @ObservationIgnored private var generation = OperationGeneration()
 
     var status: BulkCategoryCarryoverStatus? { state.status }
 
@@ -87,7 +87,7 @@ final class BulkCategoryCarryoverViewModel {
     }
 
     func reset() {
-        generation += 1
+        generation.begin()
         state = .loading(previous: nil)
     }
 
@@ -96,8 +96,7 @@ final class BulkCategoryCarryoverViewModel {
         preferredMonth: String,
         repository: any BudgetRepositoryProtocol
     ) async {
-        generation += 1
-        let requestGeneration = generation
+        let requestGeneration = generation.begin()
         state = .loading(previous: state.status)
 
         do {
@@ -105,10 +104,10 @@ final class BulkCategoryCarryoverViewModel {
                 budgetID: budgetID,
                 preferredMonth: preferredMonth
             )
-            guard requestGeneration == generation else { return }
+            guard generation.isCurrent(requestGeneration, requiringNotCancelled: false) else { return }
             state = .ready(BulkCategoryCarryoverStatus(loadedMonth: loaded))
         } catch {
-            guard requestGeneration == generation else { return }
+            guard generation.isCurrent(requestGeneration, requiringNotCancelled: false) else { return }
             state = error.userFacingMessage.map { .failed(previous: state.status, message: $0) }
                 ?? state.status.map(State.ready) ?? .idle
         }
@@ -125,8 +124,7 @@ final class BulkCategoryCarryoverViewModel {
             return
         }
 
-        generation += 1
-        let requestGeneration = generation
+        let requestGeneration = generation.begin()
         state = .applying(currentStatus, carryover: carryover)
 
         do {
@@ -135,7 +133,7 @@ final class BulkCategoryCarryoverViewModel {
                 budgetID: budgetID,
                 startMonth: currentStatus.month
             )
-            guard requestGeneration == generation else { return }
+            guard generation.isCurrent(requestGeneration, requiringNotCancelled: false) else { return }
             guard loaded.modeIdentity == currentStatus.modeIdentity else {
                 state = .failed(
                     previous: currentStatus,
@@ -145,7 +143,7 @@ final class BulkCategoryCarryoverViewModel {
             }
             state = .ready(BulkCategoryCarryoverStatus(loadedMonth: loaded))
         } catch {
-            guard requestGeneration == generation else { return }
+            guard generation.isCurrent(requestGeneration, requiringNotCancelled: false) else { return }
             state = error.userFacingMessage.map { .failed(previous: currentStatus, message: $0) } ?? .ready(currentStatus)
         }
     }

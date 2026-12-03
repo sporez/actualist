@@ -18,7 +18,7 @@ final class EntityNotesViewModel {
     var text = ""
     private(set) var phase: Phase
 
-    private var generation = 0
+    @ObservationIgnored private var generation = OperationGeneration()
 
     init(
         target: ActualNoteTarget,
@@ -52,18 +52,17 @@ final class EntityNotesViewModel {
         guard !isPrivacyModeEnabled, phase == .idle else {
             return
         }
-        generation += 1
-        let requestGeneration = generation
+        let requestGeneration = generation.begin()
         phase = .loading
         do {
             let body = try await repository.entityNote(target: target, budgetID: budgetID)
-            guard requestGeneration == generation else {
+            guard generation.isCurrent(requestGeneration, requiringNotCancelled: false) else {
                 return
             }
             text = body.userBody
             phase = .editing(errorMessage: nil)
         } catch {
-            guard requestGeneration == generation else {
+            guard generation.isCurrent(requestGeneration, requiringNotCancelled: false) else {
                 return
             }
             phase = error.isCancellation ? .idle : .editing(errorMessage: error.userFacingMessage)
@@ -74,8 +73,7 @@ final class EntityNotesViewModel {
         guard !isPrivacyModeEnabled, canSave else {
             return false
         }
-        generation += 1
-        let requestGeneration = generation
+        let requestGeneration = generation.begin()
         phase = .saving
         do {
             try await repository.setEntityNoteAndRefresh(
@@ -84,13 +82,13 @@ final class EntityNotesViewModel {
                 budgetID: budgetID
             )
             // The note is committed even if the sheet was cancelled meanwhile.
-            guard requestGeneration == generation else {
+            guard generation.isCurrent(requestGeneration, requiringNotCancelled: false) else {
                 return true
             }
             phase = .editing(errorMessage: nil)
             return true
         } catch {
-            guard requestGeneration == generation else {
+            guard generation.isCurrent(requestGeneration, requiringNotCancelled: false) else {
                 return false
             }
             phase = .editing(errorMessage: error.userFacingMessage)
@@ -99,7 +97,7 @@ final class EntityNotesViewModel {
     }
 
     func cancel() {
-        generation += 1
+        generation.begin()
         text = ""
         phase = isPrivacyModeEnabled ? .privacy : .idle
     }

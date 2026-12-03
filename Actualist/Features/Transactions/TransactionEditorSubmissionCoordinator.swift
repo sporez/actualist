@@ -28,7 +28,7 @@ final class TransactionEditorSubmissionCoordinator {
     /// Late `willRefetch`/`complete`/`fail` callbacks carrying a stale token
     /// are ignored so a superseded submit cannot mutate the current state.
     @ObservationIgnored
-    private var generation = 0
+    private var generation = OperationGeneration()
 
     var isSubmitting: Bool {
         switch submissionState {
@@ -119,8 +119,7 @@ final class TransactionEditorSubmissionCoordinator {
         reconciliationAuthorization: ReconciledTransactionMutationAuthorization? = nil,
         repository: any TransactionRepositoryProtocol
     ) async -> Outcome {
-        generation += 1
-        let token = generation
+        let token = generation.begin()
         submissionState = .submitting
 
         do {
@@ -151,11 +150,11 @@ final class TransactionEditorSubmissionCoordinator {
                     }
                 }
             }
-            guard token == generation else { return .cancelled }
+            guard generation.isCurrent(token, requiringNotCancelled: false) else { return .cancelled }
             complete(token: token)
             return .succeeded(result)
         } catch {
-            guard token == generation else { return .cancelled }
+            guard generation.isCurrent(token, requiringNotCancelled: false) else { return .cancelled }
             if case .confirmationRequired(let review) = error as? ReconciledTransactionMutationError {
                 submissionState = .draft
                 return .requiresReconciledReview(review)
@@ -172,28 +171,28 @@ final class TransactionEditorSubmissionCoordinator {
     /// Cancels any in-flight submission: bumps the generation so late callbacks
     /// are ignored and resets to `.draft`. Used on budget switch / dismissal.
     func cancel() {
-        generation += 1
+        generation.begin()
         submissionState = .draft
     }
 
     /// Resets to `.draft` (e.g. when preparing the editor for a new transaction).
     func reset() {
-        generation += 1
+        generation.begin()
         submissionState = .draft
     }
 
     private func transitionToRefetching(token: Int) {
-        guard token == generation else { return }
+        guard generation.isCurrent(token, requiringNotCancelled: false) else { return }
         submissionState = .refetching
     }
 
     private func complete(token: Int) {
-        guard token == generation else { return }
+        guard generation.isCurrent(token, requiringNotCancelled: false) else { return }
         submissionState = .clean
     }
 
     private func fail(token: Int, message: String) {
-        guard token == generation else { return }
+        guard generation.isCurrent(token, requiringNotCancelled: false) else { return }
         submissionState = .failed(message)
     }
 }

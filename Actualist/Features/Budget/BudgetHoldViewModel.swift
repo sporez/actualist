@@ -23,7 +23,7 @@ final class BudgetHoldViewModel {
 
     let target: BudgetHoldTarget
     private let locale: Locale
-    private var generation = 0
+    @ObservationIgnored private var generation = OperationGeneration()
     private(set) var state: State = .idle
 
     init(target: BudgetHoldTarget, locale: Locale = .current) {
@@ -184,7 +184,7 @@ final class BudgetHoldViewModel {
     }
 
     func invalidate() {
-        generation += 1
+        generation.begin()
         state = .invalidated
     }
 
@@ -200,13 +200,12 @@ final class BudgetHoldViewModel {
 
     func load(repository: any BudgetHoldRepositoryProtocol) async {
         guard !isSaving else { return }
-        generation += 1
-        let request = generation
+        let request = generation.begin()
         let previousText = draft?.text
         state = .loading
         do {
             let review = try await repository.budgetHoldReview(budgetID: target.budgetID, month: target.month)
-            guard request == generation else { return }
+            guard generation.isCurrent(request, requiringNotCancelled: false) else { return }
             try Task.checkCancellation()
             guard review.month == target.month, review.modeIdentity == target.modeIdentity else {
                 state = .failed(BudgetModeWriteError.budgetChanged.localizedDescription)
@@ -219,7 +218,7 @@ final class BudgetHoldViewModel {
                 )
             ))
         } catch {
-            guard request == generation else { return }
+            guard generation.isCurrent(request, requiringNotCancelled: false) else { return }
             state = error.userFacingMessage.map(State.failed) ?? .idle
         }
     }
@@ -272,7 +271,7 @@ final class BudgetHoldViewModel {
 
     private func submit(_ command: BudgetHoldCommand, repository: any BudgetHoldRepositoryProtocol) async -> SubmitOutcome {
         guard var draft else { return .failed }
-        let request = generation
+        let request = generation.current
         state = .saving(draft)
         do {
             let loaded = try await repository.applyBudgetHoldAndRefresh(
@@ -280,7 +279,7 @@ final class BudgetHoldViewModel {
             )
             // The repository already committed. Invalidation only means the sheet
             // no longer owns the result, so callers must still publish it.
-            guard request == generation else { return .committedButInvalidated }
+            guard generation.isCurrent(request, requiringNotCancelled: false) else { return .committedButInvalidated }
             // Committed with the month not yet read back: the caller's
             // local-data mutation publish refreshes the screen.
             if let loaded, loaded.selectedMonth != target.month || loaded.modeIdentity != target.modeIdentity {
@@ -290,7 +289,7 @@ final class BudgetHoldViewModel {
             state = .completed
             return .completed
         } catch {
-            guard request == generation else { return .failed }
+            guard generation.isCurrent(request, requiringNotCancelled: false) else { return .failed }
             draft.error = error.userFacingMessage
             state = .editing(draft)
             return .failed

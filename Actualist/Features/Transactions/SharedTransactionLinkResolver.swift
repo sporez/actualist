@@ -68,7 +68,7 @@ final class SharedTransactionLinkResolver {
     }
 
     private(set) var state: State = .idle
-    private var generation = 0
+    @ObservationIgnored private var generation = OperationGeneration()
 
     var failure: Failure? {
         if case .failed(let failure) = state { return failure }
@@ -82,8 +82,7 @@ final class SharedTransactionLinkResolver {
         budgetID: String,
         source: some SharedTransactionLinkSource
     ) async -> ActualTransaction? {
-        generation &+= 1
-        let current = generation
+        let current = generation.begin()
         state = .lookingUp
 
         let first: SharedTransactionLookup
@@ -92,7 +91,7 @@ final class SharedTransactionLinkResolver {
         } catch {
             return finish(current, with: .unreadable)
         }
-        guard current == generation else { return nil }
+        guard generation.isCurrent(current, requiringNotCancelled: false) else { return nil }
         switch first {
         case .found(let transaction): return finish(current, with: transaction)
         case .deleted: return finish(current, with: .deleted)
@@ -101,7 +100,7 @@ final class SharedTransactionLinkResolver {
 
         state = .syncing
         let synced = await source.syncForSharedTransaction(budgetID: budgetID)
-        guard current == generation else { return nil }
+        guard generation.isCurrent(current, requiringNotCancelled: false) else { return nil }
 
         let second: SharedTransactionLookup
         do {
@@ -118,7 +117,7 @@ final class SharedTransactionLinkResolver {
 
     /// Drops an in-flight resolve (user cancel, budget switch, sign-out).
     func cancel() {
-        generation &+= 1
+        generation.begin()
         state = .idle
     }
 
@@ -127,13 +126,13 @@ final class SharedTransactionLinkResolver {
     }
 
     private func finish(_ current: Int, with transaction: ActualTransaction) -> ActualTransaction? {
-        guard current == generation else { return nil }
+        guard generation.isCurrent(current, requiringNotCancelled: false) else { return nil }
         state = .idle
         return transaction
     }
 
     private func finish(_ current: Int, with failure: Failure) -> ActualTransaction? {
-        guard current == generation else { return nil }
+        guard generation.isCurrent(current, requiringNotCancelled: false) else { return nil }
         state = .failed(failure)
         return nil
     }

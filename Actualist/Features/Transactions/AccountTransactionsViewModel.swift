@@ -39,8 +39,8 @@ final class AccountTransactionsViewModel {
     private(set) var deleteSuccessFeedback = 0
     private(set) var isUpdatingRunningBalance = false
 
-    @ObservationIgnored private var deleteRequestGeneration = 0
-    @ObservationIgnored private var runningBalanceGeneration = 0
+    @ObservationIgnored private var deleteRequestGeneration = OperationGeneration()
+    @ObservationIgnored private var runningBalanceGeneration = OperationGeneration()
     @ObservationIgnored private var displayMemo = AccountTransactionDisplayMemo()
     var displayProjectionCount: Int { displayMemo.projectionCount }
 
@@ -159,8 +159,7 @@ final class AccountTransactionsViewModel {
         }
 
         deleteIntentFeedback += 1
-        deleteRequestGeneration &+= 1
-        let requestGeneration = deleteRequestGeneration
+        let requestGeneration = deleteRequestGeneration.begin()
         do {
             let review: ReconciledTransactionMutationReview? = if let budgetID {
                 try await repository.reconciledMutationReview(
@@ -170,14 +169,14 @@ final class AccountTransactionsViewModel {
             } else {
                 nil
             }
-            guard requestGeneration == deleteRequestGeneration else { return }
+            guard deleteRequestGeneration.isCurrent(requestGeneration, requiringNotCancelled: false) else { return }
             deletePresentation = projection(
                 budgetID: budgetID,
                 repository: repository
             ).deletePresentation(for: transaction, reconciliationReview: review)
             errorMessage = nil
         } catch {
-            guard requestGeneration == deleteRequestGeneration else { return }
+            guard deleteRequestGeneration.isCurrent(requestGeneration, requiringNotCancelled: false) else { return }
             errorMessage = error.userFacingMessage
         }
     }
@@ -245,17 +244,16 @@ final class AccountTransactionsViewModel {
         repository: any TransactionRepositoryProtocol
     ) async {
         guard let budgetID, let accountID = scope.account?.id, !isUpdatingRunningBalance else { return }
-        runningBalanceGeneration &+= 1
-        let generation = runningBalanceGeneration
+        let generation = runningBalanceGeneration.begin()
         isUpdatingRunningBalance = true
         errorMessage = nil
         do {
             try await repository.setShowsRunningBalance(
                 budgetID: budgetID, accountID: accountID, enabled: enabled
             )
-            if generation == runningBalanceGeneration { isUpdatingRunningBalance = false }
+            if runningBalanceGeneration.isCurrent(generation, requiringNotCancelled: false) { isUpdatingRunningBalance = false }
         } catch {
-            guard generation == runningBalanceGeneration else { return }
+            guard runningBalanceGeneration.isCurrent(generation, requiringNotCancelled: false) else { return }
             isUpdatingRunningBalance = false
             errorMessage = error.userFacingMessage
         }
@@ -319,7 +317,7 @@ final class AccountTransactionsViewModel {
         searchText = ""
         let identity = readSession.resetBudget(to: budgetID, scope: scope.queryScope)
         errorMessage = nil
-        runningBalanceGeneration &+= 1
+        runningBalanceGeneration.begin()
         isUpdatingRunningBalance = false
         await loadLocal(identity, repository: repository)
     }

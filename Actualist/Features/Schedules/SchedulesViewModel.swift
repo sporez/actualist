@@ -14,7 +14,7 @@ final class SchedulesViewModel {
     var searchText = ""
     var showsCompleted = false
 
-    @ObservationIgnored private var loadGeneration = 0
+    @ObservationIgnored private var loadGeneration = OperationGeneration()
 
     init(context: SchedulesViewContext) {
         self.context = context
@@ -101,8 +101,7 @@ final class SchedulesViewModel {
         repository: any ScheduleRepositoryProtocol
     ) async {
         guard !Task.isCancelled else { return }
-        loadGeneration &+= 1
-        let generation = loadGeneration
+        let generation = loadGeneration.begin()
         let previousIdentity = loadedIdentity
         let identityChanged = previousIdentity != context.identity
         let sessionChangedForBudget = previousIdentity?.budgetID == context.identity.budgetID
@@ -136,7 +135,7 @@ final class SchedulesViewModel {
                 asOf: context.asOfDayID
             )
             try Task.checkCancellation()
-            guard generation == loadGeneration,
+            guard loadGeneration.isCurrent(generation, requiringNotCancelled: false),
                   self.context == context,
                   loadedIdentity == context.identity,
                   refreshed.budgetID == budgetID else { return }
@@ -145,11 +144,11 @@ final class SchedulesViewModel {
             isLoading = false
             isRefreshing = false
         } catch is CancellationError {
-            guard generation == loadGeneration else { return }
+            guard loadGeneration.isCurrent(generation, requiringNotCancelled: false) else { return }
             isLoading = false
             isRefreshing = false
         } catch {
-            guard generation == loadGeneration,
+            guard loadGeneration.isCurrent(generation, requiringNotCancelled: false),
                   self.context == context,
                   loadedIdentity == context.identity else { return }
             guard !Task.isCancelled else {
@@ -164,7 +163,7 @@ final class SchedulesViewModel {
     }
 
     func cancelLoad() {
-        loadGeneration &+= 1
+        loadGeneration.begin()
         isLoading = false
         isRefreshing = false
     }

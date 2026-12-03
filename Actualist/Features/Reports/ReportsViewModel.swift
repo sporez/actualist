@@ -21,7 +21,7 @@ final class ReportsViewModel {
     private(set) var errorMessage: String?
     private(set) var isPrivacyModeEnabled = false
     private(set) var currency: BudgetCurrency = .usd
-    private var loadGeneration = 0
+    @ObservationIgnored private var loadGeneration = OperationGeneration()
     private var refreshToken = 0
 
     func load(using appState: AppState, now: Date = ReportClock.now) async {
@@ -71,8 +71,7 @@ final class ReportsViewModel {
         currency: BudgetCurrency = .usd,
         now: Date
     ) async {
-        loadGeneration += 1
-        let request = loadGeneration
+        let request = loadGeneration.begin()
         if snapshotBudgetID != budgetID {
             // Never show another budget's numbers while this one loads.
             snapshot = nil
@@ -92,10 +91,10 @@ final class ReportsViewModel {
         isLoading = snapshot == nil
         do {
             let fresh = try await repository.refreshReportsDashboard(budgetID: budgetID, range: requestedRange)
-            guard request == loadGeneration else { return }
+            guard loadGeneration.isCurrent(request, requiringNotCancelled: false) else { return }
             apply(fresh, budgetID: budgetID)
         } catch {
-            guard request == loadGeneration else { return }
+            guard loadGeneration.isCurrent(request, requiringNotCancelled: false) else { return }
             if snapshot == nil {
                 errorMessage = error.userFacingMessage
             }

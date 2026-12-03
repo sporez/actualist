@@ -11,7 +11,7 @@ final class BudgetViewModel {
     private var loadedBudgetAlerts: [BudgetAlert] = []
     var expandedGroupIDs: Set<String> = []
     private let expansionStore: (any BudgetGroupExpansionStore)?
-    private var loadGeneration = 0
+    @ObservationIgnored private var loadGeneration = OperationGeneration()
     let refreshCoalescer = BudgetRefreshCoalescer()
     var isLoading = true
     var errorMessage: String?
@@ -294,18 +294,17 @@ final class BudgetViewModel {
         budgetID: String, showsLoading: Bool,
         read: () async throws -> LoadedBudgetMonth
     ) async {
-        loadGeneration += 1
-        let generation = loadGeneration
+        let generation = loadGeneration.begin()
         isLoading = showsLoading
         errorMessage = nil
-        defer { if generation == loadGeneration { isLoading = false } }
+        defer { if loadGeneration.isCurrent(generation, requiringNotCancelled: false) { isLoading = false } }
         do {
             let loaded = try await read()
             try Task.checkCancellation()
-            guard generation == loadGeneration else { return }
+            guard loadGeneration.isCurrent(generation, requiringNotCancelled: false) else { return }
             apply(loaded, budgetID: budgetID)
         } catch {
-            guard generation == loadGeneration else { return }
+            guard loadGeneration.isCurrent(generation, requiringNotCancelled: false) else { return }
             errorMessage = error.userFacingMessage
         }
     }

@@ -22,7 +22,7 @@ final class SavedTransactionFiltersCoordinator {
     private let conditions: [RuleCondition]?
     private let join: RuleConditionJoin
     private let onApply: ApplyHandler
-    @ObservationIgnored private var generation = 0
+    @ObservationIgnored private var generation = OperationGeneration()
 
     var currentConditionsSummary: String {
         guard let conditions else { return "Some conditions cannot be saved as a filter" }
@@ -47,17 +47,16 @@ final class SavedTransactionFiltersCoordinator {
     }
 
     func load() async {
-        generation &+= 1
-        let request = generation
+        let request = generation.begin()
         isLoading = true
         errorMessage = nil
         statusMessage = nil
         defer {
-            if generation == request { isLoading = false }
+            if generation.isCurrent(request, requiringNotCancelled: false) { isLoading = false }
         }
         do {
             let result = try await repository.refreshSavedTransactionFilters(budgetID: mutationContext.budgetID)
-            guard generation == request, !Task.isCancelled else { return }
+            guard generation.isCurrent(request, requiringNotCancelled: false), !Task.isCancelled else { return }
             switch result {
             case .available(let filters):
                 self.filters = filters.filter { !$0.tombstone }
@@ -69,13 +68,13 @@ final class SavedTransactionFiltersCoordinator {
         } catch is CancellationError {
             return
         } catch {
-            guard generation == request, let reason = error.userFacingMessage else { return }
+            guard generation.isCurrent(request, requiringNotCancelled: false), let reason = error.userFacingMessage else { return }
             errorMessage = reason
         }
     }
 
     func cancel() {
-        generation &+= 1
+        generation.begin()
         isLoading = false
     }
 
@@ -88,8 +87,7 @@ final class SavedTransactionFiltersCoordinator {
 
     func saveCurrentConditions() async {
         guard !isSaving, let conditions, !conditions.isEmpty else { return }
-        generation &+= 1
-        let request = generation
+        let request = generation.begin()
         isLoading = false
         isSaving = true
         errorMessage = nil
@@ -103,13 +101,13 @@ final class SavedTransactionFiltersCoordinator {
                     join: join
                 )
             )
-            guard generation == request, result.sessionCurrent else { return }
+            guard generation.isCurrent(request, requiringNotCancelled: false), result.sessionCurrent else { return }
             acceptMutationResult(result)
             nameDraft = ""
         } catch is CancellationError {
             return
         } catch {
-            guard generation == request, !error.isCancellation else { return }
+            guard generation.isCurrent(request, requiringNotCancelled: false), !error.isCancellation else { return }
             errorMessage = error.sanitizedMessage(fallback: "The filter was not saved. Try again.")
         }
     }
@@ -128,8 +126,7 @@ final class SavedTransactionFiltersCoordinator {
 
     func confirmRename() async {
         guard let filter = filterBeingRenamed, !isSaving else { return }
-        generation &+= 1
-        let request = generation
+        let request = generation.begin()
         isLoading = false
         isSaving = true
         errorMessage = nil
@@ -144,13 +141,13 @@ final class SavedTransactionFiltersCoordinator {
                     join: nil
                 )
             )
-            guard generation == request, result.sessionCurrent else { return }
+            guard generation.isCurrent(request, requiringNotCancelled: false), result.sessionCurrent else { return }
             acceptMutationResult(result)
             filterBeingRenamed = nil
         } catch is CancellationError {
             return
         } catch {
-            guard generation == request, !error.isCancellation else { return }
+            guard generation.isCurrent(request, requiringNotCancelled: false), !error.isCancellation else { return }
             errorMessage = error.sanitizedMessage(fallback: "The filter was not renamed. Try again.")
             filterBeingRenamed = filter
         }
@@ -167,8 +164,7 @@ final class SavedTransactionFiltersCoordinator {
     func confirmDelete() async {
         guard let filter = filterBeingDeleted, !isSaving else { return }
         filterBeingDeleted = nil
-        generation &+= 1
-        let request = generation
+        let request = generation.begin()
         isLoading = false
         isSaving = true
         errorMessage = nil
@@ -178,12 +174,12 @@ final class SavedTransactionFiltersCoordinator {
                 context: mutationContext,
                 filterID: filter.id
             )
-            guard generation == request, result.sessionCurrent else { return }
+            guard generation.isCurrent(request, requiringNotCancelled: false), result.sessionCurrent else { return }
             acceptMutationResult(result)
         } catch is CancellationError {
             return
         } catch {
-            guard generation == request, !error.isCancellation else { return }
+            guard generation.isCurrent(request, requiringNotCancelled: false), !error.isCancellation else { return }
             errorMessage = error.sanitizedMessage(fallback: "The filter was not deleted. Try again.")
         }
     }

@@ -35,8 +35,8 @@ final class HistoryViewModel {
     private var currency: BudgetCurrency = .usd
     private var currentModeIdentity: BudgetModeIdentity?
     private var privacyEnabled = false
-    private var preparationGeneration = 0
-    private var loadGeneration = 0
+    @ObservationIgnored private var preparationGeneration = OperationGeneration()
+    @ObservationIgnored private var loadGeneration = OperationGeneration()
 
     var isPreparingUndoForRowID: String? {
         if case .preparing(let actionID) = undoState {
@@ -88,8 +88,7 @@ final class HistoryViewModel {
         history: any BudgetHistoryRepositoryProtocol,
         budget: any BudgetRepositoryProtocol
     ) async {
-        loadGeneration += 1
-        let request = loadGeneration
+        let request = loadGeneration.begin()
         if rows.isEmpty {
             loadState = .loading
         }
@@ -101,7 +100,7 @@ final class HistoryViewModel {
             let loadedNames = try await fetchedNames
             let identity = try await fetchedModeIdentity
             // A newer load owns the screen; an older response must not replace it.
-            guard request == loadGeneration else { return }
+            guard loadGeneration.isCurrent(request, requiringNotCancelled: false) else { return }
             records = loadedRecords
             categoryNames = loadedNames
             if let previousModeIdentity = currentModeIdentity,
@@ -110,7 +109,7 @@ final class HistoryViewModel {
                 // database remains authoritative, but this prevents a stale
                 // sheet or delayed prepare/commit from acting on old mode
                 // context.
-                preparationGeneration += 1
+                preparationGeneration.begin()
                 switch undoState {
                 case .preparing, .reviewing, .committing:
                     undoState = .idle
@@ -122,7 +121,7 @@ final class HistoryViewModel {
             rebuildRows()
             loadState = .loaded
         } catch {
-            guard request == loadGeneration else { return }
+            guard loadGeneration.isCurrent(request, requiringNotCancelled: false) else { return }
             loadState = error.isCancellation ? (rows.isEmpty ? .idle : .loaded) : .failed(Self.loadFailureMessage(for: error))
         }
     }
@@ -151,15 +150,15 @@ final class HistoryViewModel {
               let budgetID = appState.settings.selectedBudgetID else {
             return
         }
-        preparationGeneration += 1
-        let generation = preparationGeneration
+        let generation = preparationGeneration.begin()
         undoState = .preparing(actionID: row.id)
         do {
             let preview = try await appState.localFirstStore.history.budgetActionUndoPreview(
                 actionID: row.id,
                 budgetID: budgetID
             )
-            guard generation == preparationGeneration, undoState == .preparing(actionID: row.id) else {
+            guard preparationGeneration.isCurrent(generation, requiringNotCancelled: false),
+                  undoState == .preparing(actionID: row.id) else {
                 return
             }
             undoState = .reviewing(HistoryRowPresentation.undoReview(
@@ -171,7 +170,7 @@ final class HistoryViewModel {
                 privacyEnabled: privacyEnabled
             ))
         } catch {
-            guard generation == preparationGeneration else {
+            guard preparationGeneration.isCurrent(generation, requiringNotCancelled: false) else {
                 return
             }
             undoState = error.isCancellation ? .idle : .failed(actionID: row.id, message: Self.undoFailureMessage(for: error))
@@ -181,7 +180,7 @@ final class HistoryViewModel {
     func cancelUndo() {
         switch undoState {
         case .preparing, .reviewing:
-            preparationGeneration += 1
+            preparationGeneration.begin()
             undoState = .idle
         case .idle, .committing, .failed:
             break
@@ -197,7 +196,7 @@ final class HistoryViewModel {
               let budgetID = appState.settings.selectedBudgetID else {
             return false
         }
-        let generation = preparationGeneration
+        let generation = preparationGeneration.current
         undoState = .committing(presentation)
         do {
             try await appState.localFirstStore.history.undoBudgetActionAndRefresh(
@@ -205,7 +204,7 @@ final class HistoryViewModel {
                 budgetID: budgetID
             )
             appState.recordLocalDataMutation()
-            guard generation == preparationGeneration,
+            guard preparationGeneration.isCurrent(generation, requiringNotCancelled: false),
                   undoState == .committing(presentation) else {
                 return false
             }
@@ -217,7 +216,7 @@ final class HistoryViewModel {
             )
             return true
         } catch {
-            guard generation == preparationGeneration,
+            guard preparationGeneration.isCurrent(generation, requiringNotCancelled: false),
                   undoState == .committing(presentation) else {
                 return false
             }

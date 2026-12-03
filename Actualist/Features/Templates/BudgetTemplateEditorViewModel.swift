@@ -23,7 +23,7 @@ final class BudgetTemplateEditorViewModel {
     var isPrivacyModeEnabled = false
     private var didLoadSuccessfully = false
 
-    private var loadGeneration = 0
+    @ObservationIgnored private var loadGeneration = OperationGeneration()
     @ObservationIgnored private var previewCoordinator = BudgetTemplateEditorPreviewCoordinator()
     @ObservationIgnored private var session: Session?
 
@@ -255,8 +255,7 @@ final class BudgetTemplateEditorViewModel {
     }
 
     func load(repository: any BudgetTemplateRepositoryProtocol, budgetID: String?) async {
-        loadGeneration += 1
-        let requestGeneration = loadGeneration
+        let requestGeneration = loadGeneration.begin()
         cancelDryRun()
         activeInput = nil
         session = nil
@@ -277,7 +276,7 @@ final class BudgetTemplateEditorViewModel {
                 categoryID: target.categoryID,
                 budgetID: budgetID
             )
-            guard requestGeneration == loadGeneration else {
+            guard loadGeneration.isCurrent(requestGeneration, requiringNotCancelled: false) else {
                 return
             }
             lock = snapshot.lock
@@ -286,7 +285,7 @@ final class BudgetTemplateEditorViewModel {
             phase = .ready
             scheduleDryRun()
         } catch {
-            guard requestGeneration == loadGeneration else {
+            guard loadGeneration.isCurrent(requestGeneration, requiringNotCancelled: false) else {
                 return
             }
             errorMessage = error.userFacingMessage
@@ -299,8 +298,7 @@ final class BudgetTemplateEditorViewModel {
         guard canSave, let session else {
             return false
         }
-        loadGeneration += 1
-        let requestGeneration = loadGeneration
+        let requestGeneration = loadGeneration.begin()
         cancelDryRun()
         activeInput = nil
         phase = .saving
@@ -312,13 +310,13 @@ final class BudgetTemplateEditorViewModel {
                 budgetID: session.budgetID,
                 month: target.month
             )
-            guard requestGeneration == loadGeneration else {
+            guard loadGeneration.isCurrent(requestGeneration, requiringNotCancelled: false) else {
                 return false
             }
             phase = .ready
             return true
         } catch {
-            guard requestGeneration == loadGeneration else {
+            guard loadGeneration.isCurrent(requestGeneration, requiringNotCancelled: false) else {
                 return false
             }
             errorMessage = error.userFacingMessage
@@ -332,7 +330,7 @@ final class BudgetTemplateEditorViewModel {
         guard phase != .saving else {
             return
         }
-        loadGeneration += 1
+        loadGeneration.begin()
         activeInput = nil
         session = nil
         didLoadSuccessfully = false

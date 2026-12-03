@@ -23,7 +23,7 @@ final class ReportExplorerViewModel {
     private(set) var requestIdentity = UUID()
     private(set) var currency: BudgetCurrency = .usd
     private(set) var isPrivacyModeEnabled = false
-    private var requestGeneration = 0
+    @ObservationIgnored private var requestGeneration = OperationGeneration()
     private var activeSessionIdentity: ReportExplorerSessionIdentity?
 
     init(
@@ -136,7 +136,7 @@ final class ReportExplorerViewModel {
     }
 
     func reload() {
-        requestGeneration &+= 1
+        requestGeneration.begin()
         requestIdentity = UUID()
     }
 
@@ -192,8 +192,7 @@ final class ReportExplorerViewModel {
             return
         }
 
-        requestGeneration &+= 1
-        let generation = requestGeneration
+        let generation = requestGeneration.begin()
         let requestedQuery = query
         let requestedSessionIdentity = sessionIdentity
         self.currency = currency
@@ -205,7 +204,7 @@ final class ReportExplorerViewModel {
                 budgetID: budgetID,
                 query: requestedQuery
             )
-            guard requestGeneration == generation,
+            guard requestGeneration.isCurrent(generation, requiringNotCancelled: false),
                   query == requestedQuery,
                   activeSessionIdentity == requestedSessionIdentity,
                   repository.reportExplorerSessionIdentity(budgetID: budgetID) == requestedSessionIdentity,
@@ -216,7 +215,7 @@ final class ReportExplorerViewModel {
             displaySnapshot = sanitized(loaded)
             loadState = .loaded
         } catch {
-            guard requestGeneration == generation,
+            guard requestGeneration.isCurrent(generation, requiringNotCancelled: false),
                   query == requestedQuery,
                   activeSessionIdentity == requestedSessionIdentity,
                   repository.reportExplorerSessionIdentity(budgetID: budgetID) == requestedSessionIdentity else {
@@ -291,7 +290,7 @@ final class ReportExplorerViewModel {
             filters: filters ?? query.filters
         )
         guard updated != query else { return }
-        requestGeneration &+= 1
+        requestGeneration.begin()
         query = updated
         snapshot = nil
         displaySnapshot = nil
@@ -442,7 +441,7 @@ final class ReportExplorerViewModel {
 
     private func bind(to sessionIdentity: ReportExplorerSessionIdentity?) {
         guard activeSessionIdentity != sessionIdentity else { return }
-        requestGeneration &+= 1
+        requestGeneration.begin()
         activeSessionIdentity = sessionIdentity
         snapshot = nil
         displaySnapshot = nil

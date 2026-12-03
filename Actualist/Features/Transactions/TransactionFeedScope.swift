@@ -36,10 +36,10 @@ final class CategoryMonthDetailsViewModel {
     private(set) var templateDoor: BudgetTemplateDoorRow?
     private(set) var isTrackingBudget = false
 
-    private var detailsRefreshGeneration = 0
-    private var carryoverGeneration = 0
-    private var noteLoadGeneration = 0
-    private var templateDoorGeneration = 0
+    @ObservationIgnored private var detailsRefreshGeneration = OperationGeneration()
+    @ObservationIgnored private var carryoverGeneration = OperationGeneration()
+    @ObservationIgnored private var noteLoadGeneration = OperationGeneration()
+    @ObservationIgnored private var templateDoorGeneration = OperationGeneration()
 
     init(details: CategoryMonthDetails) {
         self.details = details
@@ -78,8 +78,7 @@ final class CategoryMonthDetailsViewModel {
         currency: BudgetCurrency,
         repository: any BudgetTemplateRepositoryProtocol
     ) async {
-        templateDoorGeneration += 1
-        let requestGeneration = templateDoorGeneration
+        let requestGeneration = templateDoorGeneration.begin()
         if details.category.isIncome && !isTrackingBudget {
             templateDoor = nil
             return
@@ -90,7 +89,7 @@ final class CategoryMonthDetailsViewModel {
                 categoryID: details.category.id,
                 budgetID: budgetID
             )
-            guard requestGeneration == templateDoorGeneration,
+            guard templateDoorGeneration.isCurrent(requestGeneration, requiringNotCancelled: false),
                   details.category.id == snapshot.categoryID else {
                 return
             }
@@ -100,7 +99,7 @@ final class CategoryMonthDetailsViewModel {
                 randomized: isPrivacyModeEnabled
             )
         } catch {
-            guard requestGeneration == templateDoorGeneration else {
+            guard templateDoorGeneration.isCurrent(requestGeneration, requiringNotCancelled: false) else {
                 return
             }
             templateDoor = .placeholder(hasDefinition: details.category.hasTemplateDefinition)
@@ -124,8 +123,7 @@ final class CategoryMonthDetailsViewModel {
         isPrivacyModeEnabled: Bool,
         repository: any EntityNotesRepositoryProtocol
     ) async {
-        noteLoadGeneration += 1
-        let requestGeneration = noteLoadGeneration
+        let requestGeneration = noteLoadGeneration.begin()
         let categoryID = details.category.id
 
         guard !isPrivacyModeEnabled,
@@ -140,13 +138,13 @@ final class CategoryMonthDetailsViewModel {
 
         do {
             let note = try await repository.entityNote(target: target, budgetID: budgetID)
-            guard requestGeneration == noteLoadGeneration,
+            guard noteLoadGeneration.isCurrent(requestGeneration, requiringNotCancelled: false),
                   details.category.id == categoryID else {
                 return
             }
             categoryNotePresentation = ActualNotePresentation(userBody: note.displayText)
         } catch {
-            guard requestGeneration == noteLoadGeneration else {
+            guard noteLoadGeneration.isCurrent(requestGeneration, requiringNotCancelled: false) else {
                 return
             }
             categoryNotePresentation = nil
@@ -157,14 +155,13 @@ final class CategoryMonthDetailsViewModel {
         budgetID: String,
         repository: any BudgetRepositoryProtocol
     ) async {
-        detailsRefreshGeneration += 1
-        let requestGeneration = detailsRefreshGeneration
+        let requestGeneration = detailsRefreshGeneration.begin()
         do {
             let loaded = try await repository.budgetMonth(
                 budgetID: budgetID,
                 selectedMonth: details.month
             )
-            guard requestGeneration == detailsRefreshGeneration else { return }
+            guard detailsRefreshGeneration.isCurrent(requestGeneration, requiringNotCancelled: false) else { return }
             apply(loaded)
         } catch {
             // Keep showing the cached summary.
@@ -197,8 +194,7 @@ final class CategoryMonthDetailsViewModel {
         }
 
         let previousValue = isCarryoverEnabled
-        carryoverGeneration += 1
-        let requestGeneration = carryoverGeneration
+        let requestGeneration = carryoverGeneration.begin()
         let expectedMode = details.modeIdentity
         isCarryoverEnabled = enabled
         isUpdatingCarryover = true
@@ -212,7 +208,7 @@ final class CategoryMonthDetailsViewModel {
                 budgetID: budgetID,
                 startMonth: details.month
             ) {}
-            guard requestGeneration == carryoverGeneration,
+            guard carryoverGeneration.isCurrent(requestGeneration, requiringNotCancelled: false),
                   details.modeIdentity == expectedMode else { return }
             guard loaded.modeIdentity == expectedMode else {
                 isCarryoverEnabled = previousValue
@@ -221,7 +217,7 @@ final class CategoryMonthDetailsViewModel {
             }
             apply(loaded)
         } catch {
-            guard requestGeneration == carryoverGeneration,
+            guard carryoverGeneration.isCurrent(requestGeneration, requiringNotCancelled: false),
                   details.modeIdentity == expectedMode else {
                 return
             }

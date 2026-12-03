@@ -17,7 +17,7 @@ final class BudgetMoveMoneyWorkflow {
     private var capturedContext: Context?
     private var sliderDetent = BudgetMoveMoneySliderDetent()
     private var coverIntroTarget: Int?
-    private var coverIntroGeneration = 0
+    @ObservationIgnored private var coverIntroGeneration = OperationGeneration()
 
     var context: Context? { draft == nil ? nil : capturedContext }
     func invalidate() {
@@ -150,7 +150,7 @@ final class BudgetMoveMoneyWorkflow {
         }
 
         coverIntroTarget = nil
-        let generation = coverIntroGeneration
+        let generation = coverIntroGeneration.current
         // A cancelled sleep returns at once; Task.isCancelled after each wait
         // stops the intro instead of running the remaining steps instantly.
         let sleep = sleep ?? { nanoseconds in
@@ -158,7 +158,7 @@ final class BudgetMoveMoneyWorkflow {
         }
 
         await sleep(BudgetMoveMoneyCoverIntro.startDelayNanoseconds)
-        guard !Task.isCancelled, generation == coverIntroGeneration, draft != nil else {
+        guard !Task.isCancelled, coverIntroGeneration.isCurrent(generation, requiringNotCancelled: false), draft != nil else {
             return
         }
 
@@ -168,7 +168,7 @@ final class BudgetMoveMoneyWorkflow {
                     / UInt64(BudgetMoveMoneyCoverIntro.stepCount)
             )
             guard !Task.isCancelled,
-                  generation == coverIntroGeneration,
+                  coverIntroGeneration.isCurrent(generation, requiringNotCancelled: false),
                   var draft = editableDraft else {
                 return
             }
@@ -182,14 +182,14 @@ final class BudgetMoveMoneyWorkflow {
             self.draft = draft
         }
 
-        guard !Task.isCancelled, generation == coverIntroGeneration else {
+        guard !Task.isCancelled, coverIntroGeneration.isCurrent(generation, requiringNotCancelled: false) else {
             return
         }
         sliderDetent.registerLandingBump()
     }
 
     private func cancelCoverIntro() {
-        coverIntroGeneration += 1
+        coverIntroGeneration.begin()
         coverIntroTarget = nil
     }
 

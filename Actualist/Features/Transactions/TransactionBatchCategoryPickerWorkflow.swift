@@ -11,7 +11,7 @@ final class TransactionBatchCategoryPickerWorkflow {
 
     private let budgetID: String
     private let repository: any TransactionRepositoryProtocol
-    @ObservationIgnored private var generation: UInt64 = 0
+    @ObservationIgnored private var generation = OperationGeneration()
 
     init(budgetID: String, repository: any TransactionRepositoryProtocol) {
         self.budgetID = budgetID
@@ -23,30 +23,29 @@ final class TransactionBatchCategoryPickerWorkflow {
     }
 
     func load() async {
-        generation &+= 1
-        let requestGeneration = generation
+        let requestGeneration = generation.begin()
         isLoading = true
         errorMessage = nil
         defer {
-            if generation == requestGeneration { isLoading = false }
+            if generation.isCurrent(requestGeneration, requiringNotCancelled: false) { isLoading = false }
         }
         do {
             let options = try await repository.editorOptions(
                 budgetID: budgetID,
                 month: YearMonth(date: Date()).rawValue
             )
-            guard generation == requestGeneration, !Task.isCancelled else { return }
+            guard generation.isCurrent(requestGeneration, requiringNotCancelled: false), !Task.isCancelled else { return }
             groups = options.categoryGroups.isEmpty
                 ? TransactionEditorCategoryOptions.fallbackGroups(categories: options.categories)
                 : options.categoryGroups
         } catch {
-            guard generation == requestGeneration, !Task.isCancelled, !error.isCancellation else { return }
+            guard generation.isCurrent(requestGeneration, requiringNotCancelled: false), !Task.isCancelled, !error.isCancellation else { return }
             errorMessage = error.userFacingMessage
         }
     }
 
     func cancel() {
-        generation &+= 1
+        generation.begin()
         isLoading = false
     }
 }

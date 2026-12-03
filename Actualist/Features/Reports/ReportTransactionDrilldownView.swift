@@ -16,7 +16,7 @@ final class ReportTransactionDrilldownViewModel {
     private(set) var isPrivacyModeEnabled = false
     private(set) var currency: BudgetCurrency = .usd
     private(set) var requestIdentity = UUID()
-    private var loadGeneration = 0
+    @ObservationIgnored private var loadGeneration = OperationGeneration()
     private var activeLoad: LoadContext?
 
     private struct LoadContext {
@@ -76,9 +76,8 @@ final class ReportTransactionDrilldownViewModel {
     ) async {
         guard !Task.isCancelled else { return }
         let sessionIdentity = repository.reportExplorerSessionIdentity(budgetID: budgetID)
-        loadGeneration &+= 1
         let context = LoadContext(
-            generation: loadGeneration,
+            generation: loadGeneration.begin(),
             budgetID: budgetID,
             sessionIdentity: sessionIdentity,
             request: request
@@ -112,7 +111,7 @@ final class ReportTransactionDrilldownViewModel {
         repository: any ReportsRepositoryProtocol
     ) -> Bool {
         guard let activeLoad else { return false }
-        return loadGeneration == context.generation
+        return loadGeneration.isCurrent(context.generation, requiringNotCancelled: false)
             && activeLoad.generation == context.generation
             && activeLoad.budgetID == context.budgetID
             && activeLoad.request == context.request
@@ -122,7 +121,7 @@ final class ReportTransactionDrilldownViewModel {
     }
 
     private func invalidateActiveLoad() {
-        loadGeneration &+= 1
+        loadGeneration.begin()
         activeLoad = nil
     }
 }

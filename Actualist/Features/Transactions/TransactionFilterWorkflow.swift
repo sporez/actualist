@@ -67,7 +67,7 @@ final class TransactionFilterWorkflow {
     var optionSearchText = ""
 
     private var preservedConditions: [TransactionQueryCondition] = []
-    @ObservationIgnored private var loadGeneration = 0
+    @ObservationIgnored private var loadGeneration = OperationGeneration()
     @ObservationIgnored private var optionLoadTask: Task<Void, Never>?
     @ObservationIgnored private var onApply: ApplyHandler = { _, _ in }
 
@@ -119,8 +119,7 @@ final class TransactionFilterWorkflow {
     ) -> Task<Void, Never> {
         guard !Task.isCancelled else { return Task {} }
         optionLoadTask?.cancel()
-        loadGeneration &+= 1
-        let generation = loadGeneration
+        let generation = loadGeneration.begin()
         isLoading = true
         errorMessage = nil
         let task = Task { [weak self] in
@@ -137,7 +136,7 @@ final class TransactionFilterWorkflow {
     }
 
     func cancelLoading() {
-        loadGeneration &+= 1
+        loadGeneration.begin()
         optionLoadTask?.cancel()
         optionLoadTask = nil
         isLoading = false
@@ -266,7 +265,7 @@ final class TransactionFilterWorkflow {
         availableAccounts: [ActualAccount]?
     ) async {
         defer {
-            if generation == loadGeneration {
+            if loadGeneration.isCurrent(generation, requiringNotCancelled: false) {
                 isLoading = false
                 optionLoadTask = nil
             }
@@ -276,7 +275,7 @@ final class TransactionFilterWorkflow {
                 budgetID: budgetID,
                 month: YearMonth(date: Date()).rawValue
             )
-            guard generation == loadGeneration, !Task.isCancelled else { return }
+            guard loadGeneration.isCurrent(generation, requiringNotCancelled: false), !Task.isCancelled else { return }
             var accountByID = Dictionary(uniqueKeysWithValues: options.accounts.map { ($0.id, $0) })
             for account in availableAccounts ?? [] { accountByID[account.id] = account }
             accounts = accountByID.values.map { account in
@@ -295,7 +294,7 @@ final class TransactionFilterWorkflow {
                 return TransactionFilterOption(id: id, title: category.name.actualistCategoryNameParts.name)
             }.sorted(by: optionOrder)
         } catch {
-            guard generation == loadGeneration, !Task.isCancelled, !error.isCancellation else { return }
+            guard loadGeneration.isCurrent(generation, requiringNotCancelled: false), !Task.isCancelled, !error.isCancellation else { return }
             errorMessage = error.userFacingMessage
         }
     }

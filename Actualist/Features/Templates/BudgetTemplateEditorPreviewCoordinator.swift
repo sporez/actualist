@@ -11,7 +11,7 @@ final class BudgetTemplateEditorPreviewCoordinator {
     /// The debounce wait. Injectable so tests control the delay instead of sleeping.
     typealias Sleep = @Sendable (Duration) async throws -> Void
 
-    private var generation = 0
+    private var generation = OperationGeneration()
     private var task: Task<Void, Never>?
     private let sleep: Sleep
 
@@ -25,8 +25,7 @@ final class BudgetTemplateEditorPreviewCoordinator {
         load: @escaping Loader,
         completion: @escaping Completion
     ) {
-        generation += 1
-        let requestGeneration = generation
+        let requestGeneration = generation.begin()
         task?.cancel()
         let sleep = self.sleep
         task = Task { [weak self] in
@@ -39,17 +38,19 @@ final class BudgetTemplateEditorPreviewCoordinator {
             }
             guard let self,
                   !Task.isCancelled,
-                  self.generation == requestGeneration else {
+                  self.generation.isCurrent(requestGeneration, requiringNotCancelled: false) else {
                 return
             }
             do {
                 let preview = try await load(drafts)
-                guard !Task.isCancelled, self.generation == requestGeneration else {
+                guard !Task.isCancelled,
+                      self.generation.isCurrent(requestGeneration, requiringNotCancelled: false) else {
                     return
                 }
                 completion(.success(preview))
             } catch {
-                guard !Task.isCancelled, self.generation == requestGeneration else {
+                guard !Task.isCancelled,
+                      self.generation.isCurrent(requestGeneration, requiringNotCancelled: false) else {
                     return
                 }
                 completion(.failure(error))
@@ -58,7 +59,7 @@ final class BudgetTemplateEditorPreviewCoordinator {
     }
 
     func cancel() {
-        generation += 1
+        generation.begin()
         task?.cancel()
         task = nil
     }

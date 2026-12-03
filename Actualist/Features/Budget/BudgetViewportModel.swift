@@ -25,8 +25,8 @@ final class BudgetViewportModel {
     private(set) var isLoading = false
     private(set) var errorMessage: String?
     private(set) var monthErrors: [String: String] = [:]
-    private var generation = 0
-    private var budgetGeneration = 0
+    @ObservationIgnored private var generation = OperationGeneration()
+    @ObservationIgnored private var budgetGeneration = OperationGeneration()
     private var hardwareInputText = ""
     private var expansionInitializedBudgetID: String?
 
@@ -145,13 +145,12 @@ final class BudgetViewportModel {
             assignmentWorkflow.invalidate()
         }
         assignmentWorkflow.reconcile(budgetID: budgetID)
-        generation += 1
-        let requestGeneration = generation
+        let requestGeneration = generation.begin()
         let previousBudgetID = self.budgetID
         self.budgetID = budgetID
         self.anchorMonth = anchorMonth
         if previousBudgetID != budgetID {
-            budgetGeneration += 1
+            budgetGeneration.begin()
             monthSnapshots = [:]
             expandedGroupIDs = []
             inspectedCell = nil
@@ -178,20 +177,20 @@ final class BudgetViewportModel {
                 )
             }
             try Task.checkCancellation()
-            guard requestGeneration == generation, self.budgetID == budgetID else { return }
+            guard generation.isCurrent(requestGeneration, requiringNotCancelled: false), self.budgetID == budgetID else { return }
             self.anchorMonth = first.month.month
             try await loadVisibleMonths(
                 generation: requestGeneration,
                 seeds: seeds.merging([first.month.month: first]) { _, replacement in replacement }
             )
         } catch where error.isCancellation {
-            if requestGeneration == generation { isLoading = false }
+            if generation.isCurrent(requestGeneration, requiringNotCancelled: false) { isLoading = false }
             return
         } catch {
-            guard requestGeneration == generation else { return }
+            guard generation.isCurrent(requestGeneration, requiringNotCancelled: false) else { return }
             errorMessage = error.userFacingMessage
         }
-        if requestGeneration == generation { isLoading = false }
+        if generation.isCurrent(requestGeneration, requiringNotCancelled: false) { isLoading = false }
     }
 
     func moveAnchor(by offset: Int) async {
@@ -317,7 +316,7 @@ final class BudgetViewportModel {
     @discardableResult
     func traverseAssignment(backward: Bool) async -> Bool {
         guard let selectedCell else { return false }
-        let context = budgetGeneration
+        let context = budgetGeneration.current
         let cells = editableCells()
         guard let index = cells.firstIndex(of: selectedCell), cells.count > 1 else { return false }
         let nextIndex = (index + (backward ? -1 : 1) + cells.count) % cells.count
@@ -326,7 +325,7 @@ final class BudgetViewportModel {
         } else {
             assignmentWorkflow.cancel()
         }
-        guard context == budgetGeneration else { return false }
+        guard budgetGeneration.isCurrent(context, requiringNotCancelled: false) else { return false }
         beginAssignmentEditing(categoryID: cells[nextIndex].categoryID, month: cells[nextIndex].month)
         return true
     }
@@ -334,13 +333,13 @@ final class BudgetViewportModel {
     func submitAssignment() async -> Bool {
         guard let budgetID, let selectedCell,
               !assignmentWorkflow.isSubmitting else { return false }
-        let context = budgetGeneration
+        let context = budgetGeneration.current
         guard await assignmentWorkflow.submit(
                   selectedMonth: selectedCell.month,
                   budgetID: budgetID,
                   repository: repository
               ) != nil else { return false }
-        guard context == budgetGeneration else { return false }
+        guard budgetGeneration.isCurrent(context, requiringNotCancelled: false) else { return false }
         hardwareInputText = ""
         // Publish all displayed months together, including balances carried
         // forward by the assignment, without changing the navigation anchor.
@@ -453,11 +452,10 @@ final class BudgetViewportModel {
             ? retainedMonths.filter { monthSnapshots[$0] == nil }
             : retainedMonths
         guard !months.isEmpty else { return true }
-        generation += 1
-        let requestGeneration = generation
+        let requestGeneration = generation.begin()
         isLoading = true
         errorMessage = nil
-        defer { if requestGeneration == generation { isLoading = false } }
+        defer { if generation.isCurrent(requestGeneration, requiringNotCancelled: false) { isLoading = false } }
         do {
             try await loadVisibleMonths(
                 generation: requestGeneration,
@@ -466,13 +464,13 @@ final class BudgetViewportModel {
                 seeds: preservingLoadedMonths ? monthSnapshots : [:]
             )
         } catch where error.isCancellation {
-            if requestGeneration == generation { isLoading = false }
+            if generation.isCurrent(requestGeneration, requiringNotCancelled: false) { isLoading = false }
             return false
         } catch {
-            if requestGeneration == generation { errorMessage = error.userFacingMessage }
+            if generation.isCurrent(requestGeneration, requiringNotCancelled: false) { errorMessage = error.userFacingMessage }
             return false
         }
-        guard requestGeneration == generation else { return false }
+        guard generation.isCurrent(requestGeneration, requiringNotCancelled: false) else { return false }
         return visibleMonths.allSatisfy { monthErrors[$0] == nil }
     }
 
@@ -504,11 +502,11 @@ final class BudgetViewportModel {
             } catch {
                 stagedErrors[month] = error.userFacingMessage ?? UserFacingErrorText.genericFailure
             }
-            guard requestGeneration == generation, self.budgetID == id else { return }
+            guard generation.isCurrent(requestGeneration, requiringNotCancelled: false), self.budgetID == id else { return }
         }
-        guard requestGeneration == generation, self.budgetID == id else { return }
+        guard generation.isCurrent(requestGeneration, requiringNotCancelled: false), self.budgetID == id else { return }
         let currentIdentity = try await repository.budgetModeIdentity(budgetID: id) ?? latestIdentity
-        guard requestGeneration == generation, self.budgetID == id else { return }
+        guard generation.isCurrent(requestGeneration, requiringNotCancelled: false), self.budgetID == id else { return }
         let staleMonths = Set(monthSnapshots.keys.filter { monthSnapshots[$0]?.modeIdentity != currentIdentity })
             .union(staged.keys.filter { staged[$0]?.modeIdentity != currentIdentity })
         if !staleMonths.isEmpty {

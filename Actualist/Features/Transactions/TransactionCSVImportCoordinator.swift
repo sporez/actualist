@@ -24,7 +24,7 @@ final class TransactionCSVImportCoordinator {
     /// fixed-excluded; new and update rows start included. Observed: the
     /// review list re-renders from it.
     private var excludedRowIDs: Set<String> = []
-    @ObservationIgnored private var generation = 0
+    @ObservationIgnored private var generation = OperationGeneration()
     @ObservationIgnored private var loadedAccountID: String?
     @ObservationIgnored private var loadedBudgetID: String?
 
@@ -65,8 +65,7 @@ final class TransactionCSVImportCoordinator {
         repository: any TransactionCSVImportRepositoryProtocol
     ) async {
         guard canStartWorkflow else { return }
-        generation &+= 1
-        let loadGeneration = generation
+        let loadGeneration = generation.begin()
         excludedRowIDs = []
         loadedAccountID = accountID
         loadedBudgetID = budgetID
@@ -83,10 +82,10 @@ final class TransactionCSVImportCoordinator {
                     fileName: url.lastPathComponent
                 )
             )
-            guard loadGeneration == generation, !Task.isCancelled else { return }
+            guard generation.isCurrent(loadGeneration, requiringNotCancelled: false), !Task.isCancelled else { return }
             state = .reviewing(review)
         } catch {
-            guard loadGeneration == generation, !Task.isCancelled, !error.isCancellation else { return }
+            guard generation.isCurrent(loadGeneration, requiringNotCancelled: false), !Task.isCancelled, !error.isCancellation else { return }
             state = .failed(Self.failureMessage(for: error))
         }
     }
@@ -170,8 +169,7 @@ final class TransactionCSVImportCoordinator {
               let accountID = loadedAccountID, let budgetID = loadedBudgetID else {
             return
         }
-        generation &+= 1
-        let submitGeneration = generation
+        let submitGeneration = generation.begin()
         let selections = review.rows.filter { isIncluded($0) }
         state = .submitting(review)
         do {
@@ -186,11 +184,11 @@ final class TransactionCSVImportCoordinator {
             // The commit already happened, so record it even when the sheet
             // was dismissed while the apply was in flight.
             onImported()
-            guard submitGeneration == generation, !Task.isCancelled else { return }
+            guard generation.isCurrent(submitGeneration, requiringNotCancelled: false), !Task.isCancelled else { return }
             if result.insertedCount + result.updatedCount > 0 { importFeedback &+= 1 }
             clearWorkflow()
         } catch {
-            guard submitGeneration == generation, !Task.isCancelled, !error.isCancellation else { return }
+            guard generation.isCurrent(submitGeneration, requiringNotCancelled: false), !Task.isCancelled, !error.isCancellation else { return }
             state = .failed(Self.failureMessage(for: error))
         }
     }
@@ -201,7 +199,7 @@ final class TransactionCSVImportCoordinator {
     }
 
     private func clearWorkflow() {
-        generation &+= 1
+        generation.begin()
         state = .idle
         excludedRowIDs = []
         loadedAccountID = nil
