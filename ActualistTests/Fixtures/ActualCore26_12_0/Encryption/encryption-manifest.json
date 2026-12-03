@@ -1,0 +1,279 @@
+{
+  "schemaVersion": 1,
+  "actual": {
+    "tag": "v26.12.0",
+    "commit": "50f3cd0c43cf728ea6d3902bc0b71db97b7cd237",
+    "packageVersion": "26.12.0"
+  },
+  "generator": {
+    "command": "ACTUALIST_PARITY_ORACLE_ROOT=<pinned-actual> node scripts/encryption-parity/generate.mjs",
+    "sha256": "5e3615bf768d224a26cc2f2c4357bae8670451aa2836ae5c1d0bf573d2238db5"
+  },
+  "helpers": [
+    {
+      "path": "scripts/encryption-parity/cases.mjs",
+      "sha256": "0ff28a21431109b81b67a2f13448d31e5170ebeb27e6b75b394fb5efcfd6c09b"
+    },
+    {
+      "path": "scripts/encryption-parity/runner.template",
+      "sha256": "51b5c97b29b3e5710d272deb572a63be5c177baf8b8566cb44c35cf710e855ab"
+    },
+    {
+      "path": "scripts/parity/lib/oracle-pin.mjs",
+      "sha256": "5aeccf9323ddaba953363071f5fa3f1f95c1546e3037f7d9ade94f55de470325"
+    },
+    {
+      "path": "scripts/parity/lib/fixture-diff.mjs",
+      "sha256": "0e8657d4748ff09aa9b251f4bfb6557a4f2f3a99b2cc19bdf5665f3b2d05e1a3"
+    },
+    {
+      "path": "scripts/parity/lib/oracle-scratch.mjs",
+      "sha256": "8dc6ec90bab9042b81ddbb97169b857ded061c2cb5083193bd5061635c3ce33e"
+    }
+  ],
+  "seed": "actualist-encryption",
+  "runtime": {
+    "node": "v24.21.0"
+  },
+  "execution": "One vitest file in packages/loot-core. Keys, blobs and changed blobs: createKey, loadKey, encrypt and decrypt of server/encryption/index.ts over the node implementation (encryption-internals.electron.ts, node:crypto), which the desktop app and API use; the web implementation (encryption-internals.ts, WebCrypto) runs the same inputs and is recorded as `web`. Sync: encode and decode of server/sync/encoder.ts with the preference's encryptKeyId set. Key make and key test: the real key-make and key-test handlers of server/encryption/app.ts with the server's reply, the stored keys, the preferences and resetSync replaced by recorders. Every random byte (IV, salt, test message) comes from a SHA-256 stream seeded by the case, through a mock of node:crypto's randomBytes and of crypto.getRandomValues. A few inputs Actual's own encrypt never produces (a 16 byte IV, a shorter tag) are sealed by node:crypto createCipheriv and then read by Actual's decrypt.",
+  "scope": "synthetic local behavior only; no server round trip",
+  "sourceFiles": [
+    {
+      "path": "packages/loot-core/src/server/encryption/index.ts",
+      "sha256": "c7cfce6016a2f77cb569445f4885597c0688f3dec779876f393f2330fd57e506"
+    },
+    {
+      "path": "packages/loot-core/src/server/encryption/encryption-internals.ts",
+      "sha256": "22acc0f35a8c046787ad2ceb7fd577dcdf790e1908e256e81f2857558a706f68"
+    },
+    {
+      "path": "packages/loot-core/src/server/encryption/encryption-internals.electron.ts",
+      "sha256": "dce5441d39e0caba120a5c7cee8d98d99bac186bfd4ddf2d9f377a94c6bc706b"
+    },
+    {
+      "path": "packages/loot-core/src/server/encryption/encryption-internals.api.ts",
+      "sha256": "c75b71a70aa1a1b1292c672e2fd7d9fd6ce9aa94a9bc472241c8c88080b4e560"
+    },
+    {
+      "path": "packages/loot-core/src/server/encryption/app.ts",
+      "sha256": "fa3e2a749b6a75bf77139674fe744010a4ed8a709c19b4db30ed3ec98aa9fd8d"
+    },
+    {
+      "path": "packages/loot-core/src/server/sync/encoder.ts",
+      "sha256": "8ee36e5dd1002dcb0523cb4f8db03a4a7aacd8a757a1a3ddb43dc94614700076"
+    },
+    {
+      "path": "packages/loot-core/src/server/sync/make-test-message.ts",
+      "sha256": "3c6322f2c1b6ee0de44d40ecda91656a0c2547286106a1a04fc90b3aa215df22"
+    },
+    {
+      "path": "packages/loot-core/src/server/cloud-storage.ts",
+      "sha256": "4a0e41f37fbdbb34b7d9fd6e2f79d2331b4d3662a0e52f5f716fb66ff1858942"
+    },
+    {
+      "path": "packages/crdt/src/proto/sync.proto",
+      "sha256": "a32aa72552b449ef380fc1a5e8aad44664488d0a481289713b7c7417dfe30dc7"
+    },
+    {
+      "path": "packages/loot-core/src/mocks/setup.ts",
+      "sha256": "1deb435399c7871a57baea5668474ad2e8290d0925f472a1b971a1832ec18b70"
+    }
+  ],
+  "fixtures": [
+    {
+      "path": "ActualistTests/Fixtures/ActualCore26_12_0/Encryption/encryption-contract.json",
+      "sha256": "5ade76c3aa269e377eced1f416a019aff83762c650c10d9e2dda4ee295301a24",
+      "caseIDs": [
+        "key-ascii",
+        "key-base64-salt-44",
+        "key-password-one-char",
+        "key-password-spaces",
+        "key-password-padded",
+        "key-password-newline",
+        "key-password-tab",
+        "key-password-numeric",
+        "key-password-latin",
+        "key-password-cjk",
+        "key-password-emoji",
+        "key-password-nfc",
+        "key-password-nfd",
+        "key-password-quote-backslash",
+        "key-password-nul",
+        "key-password-127",
+        "key-password-128",
+        "key-password-129",
+        "key-password-1000",
+        "key-salt-one-char",
+        "key-salt-spaces",
+        "key-salt-unicode",
+        "key-salt-numeric",
+        "key-salt-200",
+        "key-password-equals-salt",
+        "key-password-empty",
+        "key-salt-empty",
+        "key-password-lone-surrogate",
+        "blob-empty",
+        "blob-one-byte",
+        "blob-short-ascii",
+        "blob-block-16",
+        "blob-block-17",
+        "blob-block-32",
+        "blob-utf8-text",
+        "blob-every-byte",
+        "blob-zeros-64",
+        "blob-sync-message",
+        "blob-ramp-1000",
+        "blob-ramp-4096",
+        "blob-ramp-131072",
+        "blob-urlsafe-iv",
+        "blob-key-id-uuid",
+        "blob-key-id-long",
+        "blob-key-unicode-password",
+        "blob-key-other",
+        "decrypt-untouched",
+        "decrypt-untouched-empty",
+        "decrypt-ciphertext-first-bit",
+        "decrypt-ciphertext-last-bit",
+        "decrypt-ciphertext-flip-large",
+        "decrypt-tag-first-bit",
+        "decrypt-tag-last-bit",
+        "decrypt-tag-flip-empty-plaintext",
+        "decrypt-iv-first-bit",
+        "decrypt-iv-last-bit",
+        "decrypt-ciphertext-truncated-1",
+        "decrypt-ciphertext-extended-1",
+        "decrypt-ciphertext-emptied",
+        "decrypt-ciphertext-added-to-empty",
+        "decrypt-ciphertext-of-another-blob",
+        "decrypt-tag-of-another-blob",
+        "decrypt-tag-empty",
+        "decrypt-tag-all-zero",
+        "decrypt-tag-truncated-15",
+        "decrypt-tag-truncated-12",
+        "decrypt-tag-truncated-8",
+        "decrypt-tag-extended-17",
+        "decrypt-tag-sealed-12-bytes",
+        "decrypt-iv-empty",
+        "decrypt-iv-8-bytes",
+        "decrypt-iv-11-bytes",
+        "decrypt-iv-13-bytes",
+        "decrypt-iv-sealed-16-bytes",
+        "decrypt-iv-sealed-8-bytes",
+        "decrypt-wrong-key",
+        "decrypt-wrong-key-bit",
+        "decrypt-key-16-bytes",
+        "decrypt-key-31-bytes",
+        "decrypt-algorithm-uppercase",
+        "decrypt-algorithm-cbc",
+        "decrypt-algorithm-128-gcm",
+        "decrypt-algorithm-unknown",
+        "decrypt-algorithm-missing",
+        "decrypt-algorithm-null",
+        "decrypt-iv-missing",
+        "decrypt-iv-null",
+        "decrypt-iv-number",
+        "decrypt-iv-empty-text",
+        "decrypt-iv-not-base64",
+        "decrypt-iv-urlsafe",
+        "decrypt-tag-missing",
+        "decrypt-tag-null",
+        "decrypt-tag-unpadded",
+        "decrypt-tag-trailing-newline",
+        "decrypt-tag-spaces",
+        "decrypt-meta-extra-fields",
+        "decrypt-meta-key-id-unknown",
+        "decrypt-meta-key-id-missing",
+        "sync-encode-single",
+        "sync-encode-three",
+        "sync-encode-no-messages",
+        "sync-encode-unicode",
+        "sync-encode-empty-value",
+        "sync-encode-large-value",
+        "sync-encode-numeric-value",
+        "sync-encode-plaintext",
+        "sync-encode-key-loaded-not-selected",
+        "sync-encode-key-named-not-loaded",
+        "sync-decode-one-encrypted",
+        "sync-decode-three-encrypted",
+        "sync-decode-empty-response",
+        "sync-decode-unicode",
+        "sync-decode-plaintext-no-key",
+        "sync-decode-plaintext-in-encrypted-budget",
+        "sync-decode-mixed",
+        "sync-decode-wrong-key",
+        "sync-decode-key-not-loaded",
+        "sync-decode-no-key-id",
+        "sync-decode-tampered-data",
+        "sync-decode-tampered-tag",
+        "sync-decode-tampered-iv",
+        "sync-decode-one-bad-among-good",
+        "sync-decode-content-garbage",
+        "sync-decode-content-empty",
+        "sync-decode-iv-16-bytes",
+        "sync-decode-iv-empty",
+        "sync-decode-tag-truncated-8",
+        "sync-decode-decrypts-to-garbage",
+        "sync-decode-plaintext-invalid-utf8",
+        "sync-decode-plaintext-garbage",
+        "key-test-good-password",
+        "key-test-good-password-unicode",
+        "key-test-wrong-password",
+        "key-test-password-case",
+        "key-test-password-trailing-space",
+        "key-test-password-nfd",
+        "key-test-password-empty",
+        "key-test-wrong-salt",
+        "key-test-test-missing",
+        "key-test-test-empty-text",
+        "key-test-test-not-json",
+        "key-test-test-json-null",
+        "key-test-test-json-array",
+        "key-test-test-json-empty-object",
+        "key-test-test-value-missing",
+        "key-test-test-value-not-base64",
+        "key-test-test-value-tampered",
+        "key-test-test-meta-missing",
+        "key-test-test-meta-key-id-differs",
+        "key-test-test-meta-key-id-missing",
+        "key-test-test-meta-algorithm-uppercase",
+        "key-test-test-meta-algorithm-other",
+        "key-test-test-meta-algorithm-missing",
+        "key-test-test-meta-iv-missing",
+        "key-test-test-meta-tag-missing",
+        "key-test-test-meta-tag-truncated",
+        "key-test-test-meta-iv-16-bytes",
+        "key-test-test-extra-fields",
+        "key-test-record-id-differs",
+        "key-make-make-base",
+        "key-make-make-unicode"
+      ]
+    }
+  ],
+  "oracleOnly": [
+    {
+      "id": "key-password-empty",
+      "reason": "Actual's node implementation (createKeyBuffer) replaces an empty secret with random bytes, so the key is not reproducible; the web implementation derives from the empty password (recorded as web). Actualist's key-make refuses an empty password."
+    },
+    {
+      "id": "key-salt-empty",
+      "reason": "Actual's node implementation replaces an empty salt with random bytes, so the key is not reproducible; the web implementation derives from the empty salt (recorded as web)."
+    },
+    {
+      "id": "key-password-lone-surrogate",
+      "reason": "A Swift String cannot hold a lone surrogate, so the password cannot be built; Actual derives the key from its U+FFFD replacement."
+    },
+    {
+      "id": "decrypt-meta-key-id-unknown",
+      "reason": "Actual picks the key by the meta's key ID inside decrypt (missing-key). Actualist's primitive takes the key bytes; the key is chosen from the file's key ID by the store before any decrypt, which needs a keychain and a server transport."
+    },
+    {
+      "id": "decrypt-meta-key-id-missing",
+      "reason": "Actual picks the key by the meta's key ID inside decrypt (missing-key). Actualist's primitive takes the key bytes; the key is chosen from the file's key ID by the store before any decrypt."
+    }
+  ],
+  "privacy": {
+    "syntheticOnly": true,
+    "containsServerCredentials": false,
+    "containsPersonalFinancialData": false
+  }
+}

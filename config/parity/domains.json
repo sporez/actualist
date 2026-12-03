@@ -925,6 +925,30 @@
         "Actualist/LocalFirst/Database/TransactionUndoCellDiff.swift"
       ],
       "notes": "10 cases (assign, move, create, edit, delete x3, categorize, batch delete and categorize) compare Actualist's History undo with loot-core undo(); the Payees fixture's recorded undo is replayed through the one-step payee undo. Duplicate and merge are covered by TransactionCommandOracleReplayTests; the template action and categories/account groups have no comparison."
+    },
+    {
+      "id": "encryption",
+      "title": "Budget encryption: key derivation, AES-GCM blobs, sync envelopes, key test and key make",
+      "status": "covered",
+      "harness": {
+        "dir": "scripts/encryption-parity",
+        "generate": "node scripts/encryption-parity/generate.mjs",
+        "verify": "node scripts/encryption-parity/verify.mjs",
+        "check": "node scripts/encryption-parity/generate.mjs --check"
+      },
+      "fixture": "Encryption",
+      "oracleSuites": [
+        "EncryptionOracleReplayTests"
+      ],
+      "paths": [
+        "Actualist/LocalFirst/ActualBudgetCrypto.swift",
+        "Actualist/LocalFirst/ActualBudgetRegistrationKeys.swift",
+        "Actualist/LocalFirst/ActualServerModels.swift",
+        "Actualist/LocalFirst/Database/BudgetFileManager.swift",
+        "Actualist/LocalFirst/Sync/LocalFirstSyncMessageBuilder.swift",
+        "Actualist/LocalFirst/Sync/SyncClient.swift"
+      ],
+      "notes": "EncryptionOracleReplayTests runs each recorded case through ActualBudgetCrypto (key derivation, the AES-GCM open, the key test), BudgetFileManager.decryptStagedDownload (a downloaded budget), SyncClient.pushAndPull and pullAndApply (the sync request and response envelopes) and ActualBudgetRegistrationKeySet (what Actualist sends when it registers an encrypted budget), against the pinned node implementation of loot-core's encryption (the desktop app and API's; the web build's WebCrypto answers are recorded beside it). 5 cases are oracle-only (see the manifest). Not compared: the bytes of what Actualist seals (its IV comes from SecRandomCopyBytes with no seam, so its output is checked for shape and for opening with its own decrypt, and the test message and archive it makes are checked for shape; Actual's decrypt of them is not run), importKey/exportKey (Actualist keeps the key as bytes), the server's /user-get-key and upload endpoints, and the key ID's role in choosing the key (store and keychain)."
     }
   ]
 }

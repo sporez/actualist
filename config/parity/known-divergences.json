@@ -3049,6 +3049,103 @@
       "opened": "2026-12-03",
       "reviewBy": "2027-01-15",
       "status": "open"
+    },
+    {
+      "id": "OP-222",
+      "domain": "encryption",
+      "cases": [
+        "EncryptionOracleReplayTests/replaysEncryptionCase"
+      ],
+      "fixtureCases": [
+        "decrypt-iv-sealed-16-bytes",
+        "decrypt-iv-sealed-8-bytes",
+        "key-test-test-meta-iv-16-bytes",
+        "sync-decode-iv-16-bytes"
+      ],
+      "summary": "Actual's node implementation opens a blob, a key test message and a sync message sealed with a 16 or 8 byte IV (AES-GCM allows any IV length; its WebCrypto build opens the 16 byte one), while Actualist refuses any IV that is not 12 bytes. Actual itself always seals with 12 bytes, so only a blob made by another client differs. Cause: ActualBudgetCrypto.decrypt checks ActualBudgetCrypto.nonceByteCount.",
+      "opened": "2026-12-03",
+      "reviewBy": "2027-01-15",
+      "status": "open"
+    },
+    {
+      "id": "OP-223",
+      "domain": "encryption",
+      "cases": [
+        "EncryptionOracleReplayTests/replaysEncryptionCase"
+      ],
+      "fixtureCases": [
+        "decrypt-tag-sealed-12-bytes",
+        "decrypt-tag-truncated-12",
+        "decrypt-tag-truncated-15",
+        "decrypt-tag-truncated-8",
+        "key-test-test-meta-tag-truncated",
+        "sync-decode-tag-truncated-8"
+      ],
+      "summary": "Actual's node implementation opens a blob, a key test message and a sync message whose tag was cut to 8, 12 or 15 bytes (so it checks fewer bits than a full tag), while Actualist refuses any tag that is not 16 bytes; its WebCrypto build refuses them too. Actual itself always writes 16 bytes. Cause: ActualBudgetCrypto.decrypt checks ActualBudgetCrypto.authTagByteCount.",
+      "opened": "2026-12-03",
+      "reviewBy": "2027-01-15",
+      "status": "open"
+    },
+    {
+      "id": "OP-224",
+      "domain": "encryption",
+      "cases": [
+        "EncryptionOracleReplayTests/replaysEncryptionCase"
+      ],
+      "fixtureCases": [
+        "decrypt-iv-urlsafe",
+        "decrypt-tag-spaces",
+        "decrypt-tag-trailing-newline",
+        "decrypt-tag-unpadded"
+      ],
+      "summary": "Actual reads an IV or tag written in the URL-safe base64 alphabet, without padding, or with a space or newline in it (Node's base64 reader is lenient), while Actualist refuses the text. Actual itself writes standard padded base64. Cause: ActualEncryptedMetadata.encryptedData reads iv and authTag with Data(base64Encoded:).",
+      "opened": "2026-12-03",
+      "reviewBy": "2027-01-15",
+      "status": "open"
+    },
+    {
+      "id": "OP-225",
+      "domain": "encryption",
+      "cases": [
+        "EncryptionOracleReplayTests/replaysEncryptionCase"
+      ],
+      "fixtureCases": [
+        "decrypt-algorithm-uppercase",
+        "key-test-test-meta-algorithm-uppercase"
+      ],
+      "summary": "Actual's node implementation opens a blob whose meta names the algorithm AES-256-GCM in capitals (OpenSSL names are case-insensitive; its WebCrypto build refuses it), while Actualist accepts only aes-256-gcm. Actual itself writes lower case. Cause: ActualEncryptedMetadata.encryptedData compares the name with ActualBudgetCrypto.algorithm exactly.",
+      "opened": "2026-12-03",
+      "reviewBy": "2027-01-15",
+      "status": "open"
+    },
+    {
+      "id": "OP-226",
+      "domain": "encryption",
+      "cases": [
+        "EncryptionOracleReplayTests/replaysEncryptionCase"
+      ],
+      "fixtureCases": [
+        "key-test-record-id-differs",
+        "key-test-test-meta-key-id-differs"
+      ],
+      "summary": "When the key ID in the server's key test message differs from the key's own ID, Actual's key test refuses to unlock (it decrypts with the key named in the message's meta and that key is not loaded), while Actualist unlocks and reports the record's ID. Actual itself writes the same ID in both. Cause: ActualBudgetCrypto.validateUserKeyResponse never reads the test message's meta key ID.",
+      "opened": "2026-12-03",
+      "reviewBy": "2027-01-15",
+      "status": "open"
+    },
+    {
+      "id": "OP-227",
+      "domain": "encryption",
+      "cases": [
+        "EncryptionOracleReplayTests/replaysEncryptionCase"
+      ],
+      "fixtureCases": [
+        "sync-encode-key-named-not-loaded"
+      ],
+      "summary": "A sync client that is told the budget's key ID but has no key makes Actual's encoder throw (encrypt-failure, missing key), while Actualist's SyncClient.pushAndPull sends plaintext envelopes under that key ID. Not reachable in the app today: the store sets the key ID and the key from one optional. Cause: LocalFirstSyncMessageBuilder.envelopes encrypts only when it is given a context, and LocalFirstSyncConfiguration holds the key ID and the context separately.",
+      "opened": "2026-12-03",
+      "reviewBy": "2027-01-15",
+      "status": "open"
     }
   ]
 }

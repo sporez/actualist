@@ -15,13 +15,10 @@ Actualist/Features/Transactions/TransactionClearedSwipeCoordinator.swift  no ora
 # Ports with no oracle yet (Medium or lower)
 Actualist/Features/Settings/RuleValueEditor.swift  no oracle yet: desktop-client RuleEditor AmountInput text state
 Actualist/Features/Templates/BudgetTemplateCategoryLock.swift  no oracle yet: template_settings.source (ui or notes) lock in the goals editor
-Actualist/LocalFirst/ActualBudgetCrypto.swift  no oracle yet: loot-core encryption-internals (key derivation, AES-GCM envelope)
-Actualist/LocalFirst/ActualBudgetRegistrationKeys.swift  no oracle yet: loot-core encryption app keyMake, keyTest
 Actualist/LocalFirst/Sync/SyncTimestamp.swift  no oracle yet: crdt timestamp.ts parse and recv
 Actualist/LocalFirst/Network/ActualServerSyncClient.swift  no oracle yet: sync-server app-sync request and error handling
 Actualist/LocalFirst/Network/ActualServerErrorCategory.swift  no oracle yet: Actual server error strings mapped by exact match
 Actualist/LocalFirst/Network/ActualServerFileRegistrationClient.swift  no oracle yet: sync-server upload-user-file, delete-user-file
-Actualist/LocalFirst/Database/BudgetFileManager.swift  no oracle yet: loot-core cloud-storage.ts download import (archive layout)
 Actualist/LocalFirst/Database/BudgetDatabase+CompatibilityMigrationIDs.swift  no oracle yet: upstream migration ids recorded with compatibility DDL
 Actualist/LocalFirst/Database/BudgetDatabase+SchemaValidation.swift  no oracle yet: portable import schema checks (importers/actual.ts)
 Actualist/LocalFirst/Database/BudgetDatabase+UntrustedSanitization.swift  no oracle yet: objects upstream never creates (triggers, non-v_ views) removed on import

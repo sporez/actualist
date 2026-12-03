@@ -1,0 +1,636 @@
+// @ts-strict-ignore
+// Written by scripts/encryption-parity/generate.mjs into a git-ignored scratch folder of the pinned
+// Actual checkout (scripts/parity/lib/oracle-scratch.mjs) and removed after the run. It drives Actual's
+// own encryption code and decides no expected outcome:
+//
+// - Keys, blobs and tampered blobs: `createKey`, `loadKey`, `encrypt` and `decrypt` of
+//   server/encryption/index.ts, which call `encryption-internals.electron.ts` (node:crypto), the
+//   implementation the desktop app and the API use. The web build's `encryption-internals.ts`
+//   (WebCrypto) runs the same inputs and is recorded beside it as `web`.
+// - Sync: `encode` and `decode` of server/sync/encoder.ts, with the preferences' `encryptKeyId` set as the case says.
+// - Key test and key make: the real `key-test` and `key-make` handlers of server/encryption/app.ts. The
+//   server's reply is the case's record (through upstream's own mock sync server), the stored key is
+//   read from the calls the handler makes on the setup file's automocked asyncStorage, the
+//   preferences are the real module's, and `resetSync` is replaced by a recorder of what key-make
+//   would send.
+//
+// Random bytes: every call that Actual makes for an IV, a salt or a test message comes from
+// `randomBytes` of node:crypto (node implementation) or `crypto.getRandomValues` (web). Both read one
+// stream seeded by the case, so a regenerated fixture is byte-identical. The stream is the SHA-256
+// of "<prefix>:<seed>:<counter>". The only calls that make a blob by another route are `reencrypt`
+// ops, which seal the case's plaintext with node:crypto's createCipheriv to build an input Actual's
+// own encrypt never produces (a 16 byte IV, a 12 byte tag); Actual's decrypt then reads it.
+import nodeCrypto, { createCipheriv, createHash } from 'node:crypto';
+import { readFileSync, writeFileSync } from 'node:fs';
+
+import {
+  create,
+  EncryptedDataSchema,
+  fromBinary,
+  MessageEnvelopeSchema,
+  SyncRequestSchema,
+  SyncResponseSchema,
+  toBinary,
+} from '@actual-app/crdt';
+import { afterAll, expect, test, vi } from 'vitest';
+
+// The setup file's vi.mock replaces asyncStorage with automocked functions, which return nothing and
+// keep no state: key-test's write of the key is read from the calls the handler made.
+import * as asyncStorage from '#platform/server/asyncStorage';
+import * as prefs from '#server/prefs';
+import { handlers as serverHandlers } from '#server/tests/mockSyncServer';
+
+import { app as encryptionApp } from '../../src/server/encryption/app';
+import * as encryption from '../../src/server/encryption/index';
+import * as webInternals from '../../src/server/encryption/encryption-internals';
+import * as encoder from '../../src/server/sync/encoder';
+
+vi.mock('#server/sync', async importOriginal => {
+  const actual = await importOriginal();
+  return {
+    ...actual,
+    resetSync: async args => {
+      globalThis.__resetSyncArgs = args;
+      return {};
+    },
+  };
+});
+
+const plan = JSON.parse(readFileSync(__PLAN_PATH__, 'utf8'));
+const outputPath = __OUTPUT_PATH__;
+const result = { keys: [], encrypts: [], decrypts: [], syncEncodes: [], syncDecodes: [], keyMakes: [], keyTests: [] };
+
+// ---- the seeded random stream -------------------------------------------------------------------
+let rngSeed = 'init';
+let rngCounter = 0;
+globalThis.__draw = n => {
+  const blocks = [];
+  let have = 0;
+  while (have < n) {
+    const block = createHash('sha256').update(`${plan.seedPrefix}:${rngSeed}:${rngCounter}`).digest();
+    rngCounter += 1;
+    blocks.push(block);
+    have += block.length;
+  }
+  return Buffer.concat(blocks).subarray(0, n);
+};
+const reseed = seed => {
+  rngSeed = seed;
+  rngCounter = 0;
+};
+// The node implementation calls `crypto.randomBytes` on the module object at call time; the stream
+// answers it. (A vi.mock of 'crypto' would not reach modules the setup file already loaded.)
+vi.spyOn(nodeCrypto, 'randomBytes').mockImplementation(n => globalThis.__draw(n));
+// The web implementation reads crypto.getRandomValues.
+vi.spyOn(globalThis.crypto, 'getRandomValues').mockImplementation(array => {
+  array.set(globalThis.__draw(array.length));
+  return array;
+});
+
+// The preferences are the real module's (the test environment's default prefs object); a case sets
+// the fields it needs. The server's reply to /user-get-key is the case's record, through upstream's
+// own mock sync server.
+globalThis.__postReply = null;
+serverHandlers['/sync/user-get-key'] = () => {
+  if (globalThis.__postReply instanceof Error) throw globalThis.__postReply;
+  return globalThis.__postReply;
+};
+const setPrefs = async values => {
+  await prefs.loadPrefs();
+  const current = prefs.getPrefs();
+  for (const key of Object.keys(current)) delete current[key];
+  Object.assign(current, values);
+};
+
+// ---- helpers ------------------------------------------------------------------------------------
+const b64 = bytes => Buffer.from(bytes).toString('base64');
+const fromB64 = text => Buffer.from(text, 'base64');
+const sha256 = bytes => createHash('sha256').update(bytes).digest('hex');
+const plaintextBytes = spec => {
+  if ('hex' in spec) return Buffer.from(spec.hex, 'hex');
+  if ('utf8' in spec) return Buffer.from(spec.utf8, 'utf8');
+  return Buffer.from(Array.from({ length: spec.ramp }, (_, index) => (index * 31 + 7) & 255));
+};
+const outcome = bytes => ({
+  ok: true,
+  length: bytes.length,
+  sha256: sha256(bytes),
+  ...(bytes.length <= 64 ? { base64: b64(bytes) } : {}),
+});
+// What an Actual call that threw is recorded as. The message is not recorded: it names the runtime's
+// own wording, not Actual's behaviour.
+const failure = error => ({ ok: false, reason: error?.message === 'missing-key' ? 'missing-key' : 'failed' });
+const attempt = async work => {
+  try {
+    return outcome(Buffer.from(await work()));
+  } catch (error) {
+    return failure(error);
+  }
+};
+
+// A web implementation key and the object `encrypt` / `decrypt` of that file read it from.
+const webKeyFrom = async (id, base64) => {
+  const value = await webInternals.importKey(base64);
+  return { getId: () => id, getValue: () => value };
+};
+const webKeyFromPassword = async (id, password, salt) => {
+  const value = await webInternals.createKey({ secret: password, salt });
+  return { getId: () => id, getValue: () => value };
+};
+
+const loadFresh = async ({ id, password, salt }) => {
+  encryption.unloadAllKeys();
+  const key = await encryption.createKey({ id, password, salt });
+  await encryption.loadKey(key);
+  return key;
+};
+
+// ---- keys -----------------------------------------------------------------------------------------
+test(
+  'records the key Actual derives for every password and salt',
+  async () => {
+    for (const item of plan.keyCases) {
+      const record = { id: item.id };
+      try {
+        reseed(`${item.id}:a`);
+        const key = await encryption.createKey({ id: 'k', password: item.password, salt: item.salt });
+        record.electron = { base64: key.getValue().base64 };
+        // The same call again, from a different point of the stream: an empty password or salt makes
+        // the node implementation draw random bytes, so the two keys differ.
+        reseed(`${item.id}:b`);
+        const again = await encryption.createKey({ id: 'k', password: item.password, salt: item.salt });
+        record.electron.reproducible = again.getValue().base64 === record.electron.base64;
+        // importKey and exportKey: the base64 comes back unchanged.
+        const imported = await encryption.createKey({ id: 'k', password: 'unused', salt: 'unused' });
+        await imported.createFromBase64(record.electron.base64);
+        record.electron.serialized = imported.serialize();
+      } catch (error) {
+        record.electron = { error: String(error?.message ?? error) };
+      }
+      try {
+        const web = await webInternals.createKey({ secret: item.password, salt: item.salt });
+        record.web = { base64: web.base64 };
+      } catch (error) {
+        record.web = { error: String(error?.message ?? error) };
+      }
+      result.keys.push(record);
+    }
+    expect(result.keys.length).toBe(plan.keyCases.length);
+  },
+  900_000,
+);
+
+// ---- blobs ----------------------------------------------------------------------------------------
+const sealed = new Map();
+
+test(
+  'records the blob Actual seals for every plaintext',
+  async () => {
+    for (const item of plan.encryptCases) {
+      const plaintext = plaintextBytes(item.plaintext);
+      const seed = item.seed ?? item.id;
+      const key = await loadFresh(item.key);
+      reseed(seed);
+      const encrypted = await encryption.encrypt(plaintext, item.key.id);
+      const meta = JSON.parse(JSON.stringify(encrypted.meta));
+      const keyBase64 = key.getValue().base64;
+      const opened = await attempt(() => encryption.decrypt(encrypted.value, encrypted.meta));
+
+      // The web implementation, from the same point of the stream.
+      reseed(seed);
+      const webKey = await webKeyFromPassword(item.key.id, item.key.password, item.key.salt);
+      const webSealed = await webInternals.encrypt(webKey, plaintext);
+      const webOpened = await attempt(() => webInternals.decrypt(webKey, webSealed.value, webSealed.meta));
+      const nodeOpensWeb = await attempt(() => encryption.decrypt(Buffer.from(webSealed.value), webSealed.meta));
+      const webOpensNode = await attempt(() => webInternals.decrypt(webKey, encrypted.value, encrypted.meta));
+
+      sealed.set(item.id, { keyBase64, keyId: item.key.id, value: Buffer.from(encrypted.value), meta, plaintext });
+      result.encrypts.push({
+        id: item.id,
+        keyBase64,
+        value: b64(encrypted.value),
+        meta,
+        header: JSON.stringify(encrypted.meta),
+        plaintext: outcome(plaintext),
+        roundTrip: opened,
+        web: {
+          sameValue: Buffer.from(webSealed.value).equals(Buffer.from(encrypted.value)),
+          sameMeta: JSON.stringify(webSealed.meta) === JSON.stringify(encrypted.meta),
+          opensItsOwn: webOpened,
+          nodeOpensWeb,
+          webOpensNode,
+        },
+      });
+    }
+    expect(result.encrypts.length).toBe(plan.encryptCases.length);
+  },
+  900_000,
+);
+
+const flipBit = (bytes, index, bit) => {
+  const copy = Buffer.from(bytes);
+  copy[index === 'last' ? copy.length - 1 : index] ^= 1 << bit;
+  return copy;
+};
+
+// Applies one case's ops to a source blob and returns the blob and key Actual is asked to open.
+function mutate(item) {
+  const source = sealed.get(item.of);
+  const state = {
+    keyBase64: source.keyBase64,
+    keyId: source.keyId,
+    bytes: { value: Buffer.from(source.value), iv: fromB64(source.meta.iv), authTag: fromB64(source.meta.authTag) },
+    meta: { ...source.meta },
+    metaOverride: {},
+    dropped: new Set(),
+    extra: {},
+    style: {},
+  };
+  for (const step of item.ops) {
+    if (step.op === 'flip') state.bytes[step.field] = flipBit(state.bytes[step.field], step.index, step.bit);
+    else if (step.op === 'keep') state.bytes[step.field] = state.bytes[step.field].subarray(0, step.length);
+    else if (step.op === 'append') state.bytes[step.field] = Buffer.concat([state.bytes[step.field], Buffer.from(step.hex, 'hex')]);
+    else if (step.op === 'set') state.bytes[step.field] = Buffer.from(step.hex, 'hex');
+    else if (step.op === 'raw') state.metaOverride[step.field] = step.value;
+    else if (step.op === 'drop') state.dropped.add(step.field);
+    else if (step.op === 'extra') Object.assign(state.extra, step.fields);
+    else if (step.op === 'swapTag') state.bytes.authTag = fromB64(sealed.get(step.from).meta.authTag);
+    else if (step.op === 'swapValue') state.bytes.value = Buffer.from(sealed.get(step.from).value);
+    else if (step.op === 'otherKey') state.keyBase64 = sealed.get(step.from).keyBase64;
+    else if (step.op === 'keyBytes') state.keyBase64 = b64(fromB64(state.keyBase64).subarray(0, step.length));
+    else if (step.op === 'keyFlip') state.keyBase64 = b64(flipBit(fromB64(state.keyBase64), step.index, step.bit));
+    else if (step.op === 'encodeTag') state.style.authTag = step.style;
+    else if (step.op === 'encodeIV') state.style.iv = step.style;
+    else if (step.op === 'reencrypt') {
+      reseed(`${item.id}:reencrypt`);
+      const iv = globalThis.__draw(step.ivBytes ?? 12);
+      const cipher = createCipheriv('aes-256-gcm', fromB64(state.keyBase64), iv, { authTagLength: step.authTagBytes ?? 16 });
+      const value = Buffer.concat([cipher.update(source.plaintext), cipher.final()]);
+      state.bytes = { value, iv, authTag: cipher.getAuthTag() };
+    } else throw new Error(`unknown op ${step.op}`);
+  }
+  const text = { iv: b64(state.bytes.iv), authTag: b64(state.bytes.authTag) };
+  if (state.style.authTag === 'unpadded') text.authTag = text.authTag.replace(/=+$/, '');
+  if (state.style.authTag === 'newline') text.authTag = `${text.authTag}\n`;
+  if (state.style.authTag === 'spaces') text.authTag = `${text.authTag.slice(0, 8)} ${text.authTag.slice(8)}`;
+  if (state.style.iv === 'urlsafe') text.iv = text.iv.replace(/\+/g, '-').replace(/\//g, '_');
+  const meta = { keyId: state.keyId, algorithm: 'aes-256-gcm', iv: text.iv, authTag: text.authTag };
+  Object.assign(meta, state.metaOverride, state.extra);
+  for (const field of state.dropped) delete meta[field];
+  return {
+    keyBase64: state.keyBase64,
+    keyId: state.keyId,
+    value: state.bytes.value,
+    // Through JSON, as the meta travels in a header or a stored key record.
+    meta: JSON.parse(JSON.stringify(meta)),
+  };
+}
+
+test(
+  'records what Actual does with every changed blob',
+  async () => {
+    for (const item of plan.decryptCases) {
+      const input = mutate(item);
+      encryption.unloadAllKeys();
+      await encryption.loadKey({ id: input.keyId, base64: input.keyBase64 });
+      const node = await attempt(() => encryption.decrypt(input.value, input.meta));
+      let web;
+      try {
+        const webKey = await webKeyFrom(input.keyId, input.keyBase64);
+        web = await attempt(() => webInternals.decrypt(webKey, input.value, input.meta));
+      } catch (error) {
+        web = failure(error);
+      }
+      result.decrypts.push({
+        id: item.id,
+        keyBase64: input.keyBase64,
+        keyId: input.keyId,
+        value: b64(input.value),
+        meta: input.meta,
+        node,
+        web,
+      });
+    }
+    expect(result.decrypts.length).toBe(plan.decryptCases.length);
+  },
+  900_000,
+);
+
+// ---- sync -----------------------------------------------------------------------------------------
+const toEnvelopeRecord = envelope => ({
+  timestamp: envelope.timestamp,
+  isEncrypted: envelope.isEncrypted,
+  content: b64(envelope.content),
+});
+const messageOf = item => ({ ...item });
+const sinceOf = '2026-12-01T00:00:00.000Z-0000-0000000000000000';
+const syncFailure = error => ({
+  ok: false,
+  reason: error?.reason ?? 'thrown',
+  isMissingKey: error?.meta?.isMissingKey ?? null,
+});
+
+test(
+  'records the request Actual encodes for every set of messages',
+  async () => {
+    for (const item of plan.syncEncodeCases) {
+      encryption.unloadAllKeys();
+      if (item.key) await loadFresh(item.key);
+      await setPrefs({ encryptKeyId: item.usesKey ? (item.key?.id ?? item.loadedKeyID) : null });
+      reseed(`sync-encode-${item.id}`);
+      const record = { id: item.id };
+      try {
+        const bytes = await encoder.encode('group-1', 'file-1', sinceOf, item.messages.map(messageOf));
+        const request = fromBinary(SyncRequestSchema, bytes);
+        record.request = {
+          groupId: request.groupId,
+          fileId: request.fileId,
+          keyId: request.keyId,
+          since: request.since,
+          envelopes: request.messages.map(toEnvelopeRecord),
+        };
+        // The plaintext inside each envelope: the message bytes Actual sealed.
+        record.plaintexts = [];
+        for (const envelope of request.messages) {
+          if (!envelope.isEncrypted) {
+            record.plaintexts.push(b64(envelope.content));
+            continue;
+          }
+          const data = fromBinary(EncryptedDataSchema, envelope.content);
+          const opened = await encryption.decrypt(Buffer.from(data.data), {
+            keyId: item.key.id,
+            algorithm: 'aes-256-gcm',
+            iv: Buffer.from(data.iv),
+            authTag: Buffer.from(data.authTag),
+          });
+          record.plaintexts.push(b64(opened));
+        }
+        // And back through Actual's own decoder.
+        const response = toBinary(
+          SyncResponseSchema,
+          create(SyncResponseSchema, { messages: request.messages, merkle: '{}' }),
+        );
+        const decoded = await encoder.decode(response);
+        record.decoded = decoded.messages.map(message => ({
+          timestamp: message.timestamp.toString(),
+          dataset: message.dataset,
+          row: message.row,
+          column: message.column,
+          value: message.value,
+        }));
+        record.ok = true;
+      } catch (error) {
+        Object.assign(record, syncFailure(error));
+      }
+      result.syncEncodes.push(record);
+    }
+    expect(result.syncEncodes.length).toBe(plan.syncEncodeCases.length);
+  },
+  900_000,
+);
+
+async function buildEnvelope(item, spec, index) {
+  const sealing = item.sealedWith ?? item.key;
+  const message = spec.message;
+  if (spec.kind === 'plaintext-bytes') {
+    return create(MessageEnvelopeSchema, { timestamp: message.timestamp, isEncrypted: false, content: Buffer.from(spec.hex, 'hex') });
+  }
+  if (spec.kind === 'sealed-bytes') {
+    await loadFresh(sealing);
+    reseed(`sync-decode-${item.id}-${index}`);
+    const encrypted = await encryption.encrypt(Buffer.from(spec.hex, 'hex'), sealing.id);
+    return create(MessageEnvelopeSchema, {
+      timestamp: message.timestamp,
+      isEncrypted: true,
+      content: toBinary(
+        EncryptedDataSchema,
+        create(EncryptedDataSchema, {
+          data: encrypted.value,
+          iv: fromB64(encrypted.meta.iv),
+          authTag: fromB64(encrypted.meta.authTag),
+        }),
+      ),
+    });
+  }
+  // A real envelope from Actual's own encoder.
+  encryption.unloadAllKeys();
+  if (spec.kind === 'encrypted') await loadFresh(sealing);
+  await setPrefs({ encryptKeyId: spec.kind === 'encrypted' ? sealing.id : null });
+  reseed(`sync-decode-${item.id}-${index}`);
+  const request = fromBinary(SyncRequestSchema, await encoder.encode('group-1', 'file-1', sinceOf, [messageOf(message)]));
+  let envelope = request.messages[0];
+  const change = spec.mutate;
+  if (change) {
+    if (change.op === 'content') {
+      envelope = create(MessageEnvelopeSchema, { ...envelope, content: Buffer.from(change.hex, 'hex') });
+    } else {
+      const data = fromBinary(EncryptedDataSchema, envelope.content);
+      let parts = { iv: Buffer.from(data.iv), authTag: Buffer.from(data.authTag), data: Buffer.from(data.data) };
+      if (change.op === 'flip') parts[change.part] = flipBit(parts[change.part], change.index, change.bit);
+      else if (change.op === 'keep') parts[change.part] = parts[change.part].subarray(0, change.length);
+      else if (change.op === 'set') parts[change.part] = Buffer.from(change.hex, 'hex');
+      else if (change.op === 'reencrypt') {
+        const opened = await encryption.decrypt(parts.data, {
+          keyId: sealing.id,
+          algorithm: 'aes-256-gcm',
+          iv: parts.iv,
+          authTag: parts.authTag,
+        });
+        reseed(`sync-decode-${item.id}-${index}-reencrypt`);
+        const iv = globalThis.__draw(change.ivBytes);
+        const cipher = createCipheriv('aes-256-gcm', fromB64(encryption.getKey(sealing.id).getValue().base64), iv);
+        const value = Buffer.concat([cipher.update(opened), cipher.final()]);
+        parts = { iv, authTag: cipher.getAuthTag(), data: value };
+      } else throw new Error(`unknown sync mutation ${change.op}`);
+      envelope = create(MessageEnvelopeSchema, {
+        ...envelope,
+        content: toBinary(EncryptedDataSchema, create(EncryptedDataSchema, parts)),
+      });
+    }
+  }
+  return envelope;
+}
+
+test(
+  'records what Actual decodes from every response',
+  async () => {
+    for (const item of plan.syncDecodeCases) {
+      const envelopes = [];
+      for (const [index, spec] of item.envelopes.entries()) envelopes.push(await buildEnvelope(item, spec, index));
+      // The state the decoder runs in: the key the budget has loaded, and the key ID in its preferences.
+      encryption.unloadAllKeys();
+      let loadedKey = null;
+      if (item.loaded) {
+        const key = await loadFresh(item.key);
+        loadedKey = { id: key.getId(), base64: key.getValue().base64 };
+      }
+      await setPrefs({ encryptKeyId: item.prefsKeyID });
+      const response = toBinary(SyncResponseSchema, create(SyncResponseSchema, { messages: envelopes, merkle: '{}' }));
+      const record = {
+        id: item.id,
+        envelopes: envelopes.map(toEnvelopeRecord),
+        prefsKeyID: item.prefsKeyID,
+        loadedKey,
+        // The key a client that has not loaded it would derive from the budget's password: Actualist is handed it.
+        budgetKey: item.key
+          ? { id: item.key.id, base64: (await encryption.createKey(item.key)).getValue().base64 }
+          : null,
+      };
+      try {
+        const decoded = await encoder.decode(response);
+        record.ok = true;
+        record.messages = decoded.messages.map(message => ({
+          timestamp: message.timestamp.toString(),
+          dataset: message.dataset,
+          row: message.row,
+          column: message.column,
+          value: message.value,
+        }));
+      } catch (error) {
+        Object.assign(record, syncFailure(error));
+      }
+      result.syncDecodes.push(record);
+    }
+    expect(result.syncDecodes.length).toBe(plan.syncDecodeCases.length);
+  },
+  900_000,
+);
+
+// ---- key make and key test ------------------------------------------------------------------------
+const handler = name => encryptionApp.handlers[name];
+const made = new Map();
+
+test(
+  'records what key-make creates for every password',
+  async () => {
+    for (const item of plan.keyMakeCases) {
+      encryption.unloadAllKeys();
+      globalThis.resetRandomId();
+      await setPrefs({ id: 'budget-1' });
+      globalThis.__resetSyncArgs = null;
+      reseed(`key-make-${item.maker}`);
+      const password = plan.makers[item.maker].password;
+      await handler('key-make')({ password });
+      const args = globalThis.__resetSyncArgs;
+      const testContent = JSON.parse(args.testContent);
+      const keyBase64 = args.key.getValue().base64;
+      const keyId = args.key.getId();
+      made.set(item.maker, { keyId, salt: args.salt, testText: args.testContent, keyBase64, password });
+      // An upload as cloud-storage makes it: the archive's bytes sealed with the budget key and the
+      // meta sent in the X-ACTUAL-ENCRYPT-META header.
+      const archive = sealed.get(plan.uploadShape.archive);
+      encryption.unloadAllKeys();
+      await encryption.loadKey({ id: keyId, base64: keyBase64 });
+      reseed(`upload-${item.maker}`);
+      const upload = await encryption.encrypt(archive.plaintext, keyId);
+      result.keyMakes.push({
+        id: item.id,
+        password,
+        keyId,
+        salt: args.salt,
+        saltBytes: fromB64(args.salt).length,
+        keyBase64,
+        test: args.testContent,
+        testShape: {
+          keys: Object.keys(testContent),
+          metaKeys: Object.keys(testContent.meta),
+          algorithm: testContent.meta.algorithm,
+          keyIdMatches: testContent.meta.keyId === keyId,
+          ivBytes: fromB64(testContent.meta.iv).length,
+          authTagBytes: fromB64(testContent.meta.authTag).length,
+          valueIsBase64: b64(fromB64(testContent.value)) === testContent.value,
+        },
+        upload: {
+          archiveBytes: archive.plaintext.length,
+          sealedBytes: upload.value.length,
+          header: JSON.stringify(upload.meta),
+          headerKeys: Object.keys(upload.meta),
+          ivBytes: fromB64(upload.meta.iv).length,
+          authTagBytes: fromB64(upload.meta.authTag).length,
+          algorithm: upload.meta.algorithm,
+        },
+      });
+    }
+    expect(result.keyMakes.length).toBe(plan.keyMakeCases.length);
+  },
+  900_000,
+);
+
+function testRecord(item) {
+  const base = made.get(item.maker);
+  const record = { id: base.keyId, salt: base.salt, test: base.testText };
+  const changes = item.record ?? {};
+  if ('id' in changes) record.id = changes.id;
+  if ('salt' in changes) record.salt = changes.salt;
+  if ('test' in changes) {
+    const change = changes.test;
+    if (change === null || typeof change === 'string') record.test = change;
+    else {
+      const parsed = JSON.parse(base.testText);
+      if (change.op === 'rawText') record.test = change.text;
+      else {
+        if (change.op === 'meta') parsed.meta[change.field] = change.value;
+        else if (change.op === 'dropMeta') delete parsed.meta[change.field];
+        else if (change.op === 'dropTop') delete parsed[change.field];
+        else if (change.op === 'topLevel') parsed[change.field] = change.value;
+        else if (change.op === 'value') parsed.value = change.value;
+        else if (change.op === 'flipValue') parsed.value = b64(flipBit(fromB64(parsed.value), change.index, change.bit));
+        else if (change.op === 'tagKeep') parsed.meta.authTag = b64(fromB64(parsed.meta.authTag).subarray(0, change.length));
+        else if (change.op === 'extraFields') {
+          parsed.note = 'ignored';
+          parsed.meta.version = 2;
+        } else if (change.op === 'ivSealed') {
+          encryption.unloadAllKeys();
+          reseed(`${item.id}:ivSealed`);
+          const iv = globalThis.__draw(change.ivBytes);
+          const cipher = createCipheriv('aes-256-gcm', fromB64(base.keyBase64), iv);
+          const plain = Buffer.from('key test with a 16 byte iv');
+          parsed.value = b64(Buffer.concat([cipher.update(plain), cipher.final()]));
+          parsed.meta.iv = b64(iv);
+          parsed.meta.authTag = b64(cipher.getAuthTag());
+        } else throw new Error(`unknown key test change ${change.op}`);
+        record.test = JSON.stringify(parsed);
+      }
+    }
+  }
+  return record;
+}
+
+test(
+  'records what key-test answers for every server record',
+  async () => {
+    for (const item of plan.keyTestCases) {
+      const serverRecord = testRecord(item);
+      encryption.unloadAllKeys();
+      vi.mocked(asyncStorage.setItem).mockClear();
+      await setPrefs({ cloudFileId: 'file-1' });
+      globalThis.__postReply = serverRecord;
+      reseed(`key-test-${item.id}`);
+      const record = { id: item.id, serverRecord, password: item.password };
+      try {
+        const reply = await handler('key-test')({ cloudFileId: 'file-1', password: item.password });
+        if (reply?.error) {
+          record.unlocked = false;
+          record.reason = reply.error.reason;
+        } else {
+          record.unlocked = true;
+          const writes = vi.mocked(asyncStorage.setItem).mock.calls.filter(call => call[0] === 'encrypt-keys');
+          const stored = JSON.parse(writes.at(-1)[1]);
+          record.keyId = stored['file-1'].id;
+          record.keyBase64 = stored['file-1'].base64;
+          record.savedPrefs = { encryptKeyId: prefs.getPrefs().encryptKeyId ?? null };
+        }
+      } catch (error) {
+        record.unlocked = false;
+        record.reason = 'thrown';
+      }
+      result.keyTests.push(record);
+    }
+    expect(result.keyTests.length).toBe(plan.keyTestCases.length);
+  },
+  900_000,
+);
+
+afterAll(() => {
+  writeFileSync(outputPath, JSON.stringify(result));
+});
