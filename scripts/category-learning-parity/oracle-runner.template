@@ -1,0 +1,265 @@
+// @ts-strict-ignore
+// Written by scripts/category-learning-parity/generate.mjs into a git-ignored scratch folder of the
+// pinned Actual checkout (scripts/parity/lib/oracle-scratch.mjs) and removed after the run. For each
+// case it seeds rows and rules through upstream's own functions, makes the call a client makes, and
+// records the stored state before, the rules messages the call wrote, and the rows afterwards.
+// Nothing here decides an expected outcome.
+import { readFileSync, writeFileSync } from 'node:fs';
+import { expect, test } from 'vitest';
+
+import * as db from '#server/db';
+import { loadMappings } from '#server/db/mappings';
+import { handlers } from '#server/main';
+import { runHandler } from '#server/mutators';
+import { Rule } from '#server/rules';
+import { app as schedulesApp, createSchedule } from '#server/schedules/app';
+import { setSyncingMode } from '#server/sync';
+import { deserializeValue } from '#server/sync/serialization';
+import { deleteRule, insertRule, loadRules } from '#server/transactions/transaction-rules';
+import * as monthUtils from '#shared/months';
+import { makeChild, splitTransaction } from '#shared/transactions';
+
+const plan = JSON.parse(readFileSync(__PLAN_PATH__, 'utf8'));
+const outputPath = __OUTPUT_PATH__;
+
+const SEEDED_TABLES = {
+  accounts: 'id',
+  category_groups: 'id',
+  categories: 'id',
+  category_mapping: 'id',
+  payees: 'id',
+  payee_mapping: 'id',
+  transactions: 'id',
+  rules: 'id',
+  preferences: 'id',
+  schedules: 'id',
+  schedules_next_date: 'id',
+  schedules_json_paths: 'schedule_id',
+};
+
+async function crdtMarker(): Promise<number> {
+  const row = await db.first<{ maximum: number | null }>(
+    'SELECT MAX(id) AS maximum FROM messages_crdt',
+  );
+  return row?.maximum ?? 0;
+}
+
+async function ruleMessagesSince(marker: number) {
+  const rows = await db.all<Record<string, string>>(
+    `SELECT id, dataset, row, column, CAST(value AS TEXT) AS serialized_value
+       FROM messages_crdt
+      WHERE id > ? AND dataset = 'rules'
+      ORDER BY id`,
+    [marker],
+  );
+  return rows.map(row => ({
+    dataset: row.dataset,
+    row: row.row,
+    column: row.column,
+    value: deserializeValue(row.serialized_value),
+  }));
+}
+
+async function seedWorld(): Promise<void> {
+  await db.insertCategoryGroup({ id: 'group-spend', name: 'Spending', is_income: 0 });
+  for (const [id, name] of [
+    ['category-food', 'Food'],
+    ['category-fun', 'Fun'],
+    ['category-misc', 'Misc'],
+    ['category-merged', 'Merged'],
+    ['category-dead', 'Dead'],
+  ]) {
+    await db.insertCategory({ id, name, cat_group: 'group-spend', is_income: 0 });
+  }
+  await db.insertCategoryGroup({ id: 'group-income', name: 'Income', is_income: 1 });
+  await db.insertCategory({ id: 'category-income', name: 'Income', cat_group: 'group-income', is_income: 1 });
+  await db.insertAccount({ id: 'acct-main', name: 'Main' });
+  await db.insertAccount({ id: 'acct-target', name: 'Target' });
+  await db.insertAccount({ id: 'acct-off', name: 'Off budget', offbudget: 1 });
+  await db.insertAccount({ id: 'acct-closed', name: 'Closed', closed: 1 });
+  await db.insertAccount({ id: 'acct-gone', name: 'Gone' });
+  await db.insertPayee({ id: 'payee-cafe', name: 'Cafe' });
+  await db.insertPayee({ id: 'payee-shop', name: 'Shop' });
+  await db.insertPayee({ id: 'payee-quiet', name: 'Quiet', learn_categories: 0 });
+  await db.insertPayee({ id: 'payee-old', name: 'Old cafe' });
+  await db.insertPayee({ id: 'payee-gone', name: 'Gone payee' });
+  await db.insertPayee({ id: 'payee-to-main', name: 'Transfer to Main', transfer_acct: 'acct-main' });
+  await db.insertPayee({ id: 'payee-to-target', name: 'Transfer to Target', transfer_acct: 'acct-target' });
+  await db.insertPayee({ id: 'payee-to-off', name: 'Transfer to Off', transfer_acct: 'acct-off' });
+  await loadMappings();
+  await loadRules();
+}
+
+// Rows go in through upstream's insertTransaction; a transfer goes through the `added` handler so
+// Actual makes the second leg, whose minted id is reported for the generator to name.
+async function seedRows(rows, roles): Promise<void> {
+  for (const { transfer, ...row } of rows) {
+    if (!transfer) {
+      await db.insertTransaction(row);
+      continue;
+    }
+    await runHandler(handlers['transactions-batch-update'], { added: [row] });
+    const main = await db.first<{ transferred_id: string }>(
+      'SELECT transferred_id FROM transactions WHERE id = ?',
+      [row.id],
+    );
+    roles[main.transferred_id] = `${row.id}-pair`;
+  }
+}
+
+async function seedCase(seed, roles): Promise<void> {
+  await db.update('accounts', { id: 'acct-gone', tombstone: 1 });
+  await seedRows(seed.rows, roles);
+  // The stored form is what the rule editor stores: the serialized Rule.
+  for (const spec of seed.rules ?? []) await insertRule(new Rule(spec).serialize());
+  if (seed.schedules) {
+    schedulesApp.startServices();
+    await loadRules();
+    for (const spec of seed.schedules) {
+      await createSchedule({ schedule: { id: spec.id, posts_transaction: false }, conditions: spec.conditions });
+      const schedule = await db.first<{ rule: string }>('SELECT rule FROM schedules WHERE id = ?', [spec.id]);
+      roles[schedule.rule] = `rule-${spec.id}`;
+      const next = await db.first<{ id: string }>('SELECT id FROM schedules_next_date WHERE schedule_id = ?', [spec.id]);
+      roles[next.id] = `${spec.id}-next`;
+    }
+  }
+  await loadMappings();
+  await loadRules();
+  for (const id of seed.deleteRules ?? []) await deleteRule(id);
+  for (const { id, transfer } of seed.deleteCategories ?? []) await db.deleteCategory({ id }, transfer);
+  for (const id of seed.deletePayees ?? []) await db.deletePayee({ id });
+  for (const { target, ids } of seed.mergePayees ?? []) await db.mergePayees(target, ids);
+  for (const [id, value] of Object.entries(seed.preferences ?? {})) {
+    await db.update('preferences', { id, value });
+  }
+  await loadMappings();
+  await loadRules();
+}
+
+async function seededState() {
+  const state = {};
+  for (const [table, key] of Object.entries(SEEDED_TABLES)) {
+    state[table] = await db.all(`SELECT * FROM ${table} ORDER BY ${key}`);
+  }
+  return state;
+}
+
+async function rowsAfter() {
+  return {
+    transactions: await db.all(
+      `SELECT id, acct, date, amount, description, category,
+              COALESCE(tombstone, 0) AS tombstone, COALESCE(isParent, 0) AS isParent,
+              COALESCE(isChild, 0) AS isChild
+         FROM transactions ORDER BY id`,
+    ),
+    rules: await db.all('SELECT * FROM rules ORDER BY id'),
+  };
+}
+
+// TransactionList.tsx and the mobile TransactionEdit.tsx: the global preference, on by default.
+async function clientLearns(): Promise<boolean> {
+  const row = await db.first<{ value: string }>("SELECT value FROM preferences WHERE id = 'learn-categories'");
+  return String(row?.value ?? 'true') === 'true';
+}
+
+async function batchUpdate(changes) {
+  await runHandler(handlers['transactions-batch-update'], changes);
+}
+
+async function runCall(call) {
+  const learnCategories = await clientLearns();
+  switch (call.kind) {
+    case 'add':
+      await batchUpdate({ added: [{ id: 'txn-new', cleared: false, ...call.add }], learnCategories });
+      break;
+    case 'update':
+      await batchUpdate({ updated: [{ id: call.target, ...call.changes }], learnCategories });
+      break;
+    case 'categorize':
+    case 'split-child':
+      await batchUpdate({ updated: [{ id: call.target, category: call.category }], learnCategories });
+      break;
+    case 'categorize-many':
+      await batchUpdate({ updated: call.targets.map(id => ({ id, category: call.category })), learnCategories });
+      break;
+    case 'delete':
+      await batchUpdate({ deleted: call.targets.map(id => ({ id })), learnCategories });
+      break;
+    case 'split-add': {
+      // The client splits the entered row with shared/transactions, which clears the parent's payee
+      // and gives each child the row's account, date and payee, then adds the whole family.
+      const entered = {
+        id: 'txn-new',
+        account: call.account,
+        date: call.date,
+        payee: call.payee,
+        amount: call.children.reduce((sum, child) => sum + child.amount, 0),
+        cleared: false,
+      };
+      const { data } = splitTransaction([entered], 'txn-new', parent =>
+        call.children.map(child => makeChild(parent, { ...child, id: `txn-new-child-${Math.abs(child.amount)}` })),
+      );
+      // The children add up to the entered amount, so the family carries no split error.
+      const added = data.map(({ error: _error, subtransactions: _subtransactions, ...row }) => row);
+      await batchUpdate({ added: added.map(row => (row.is_parent ? { ...row, payee: null } : { ...row, payee: call.payee })), learnCategories });
+      break;
+    }
+    case 'reconcile-adjustment': {
+      // accounts/reconciliation.ts createReconciliationTransaction: the rules run, then the batch
+      // update is sent without learnCategories.
+      const ruled = await runHandler(handlers['rules-run'], {
+        transaction: {
+          id: 'txn-new',
+          account: call.account,
+          cleared: true,
+          reconciled: false,
+          amount: call.difference,
+          date: monthUtils.currentDay(),
+          notes: 'Reconciliation balance adjustment',
+        },
+      });
+      await batchUpdate({ added: ruled.tombstone ? [] : [ruled], deleted: ruled.tombstone ? [ruled] : [] });
+      break;
+    }
+    case 'schedule-post':
+      await runHandler(handlers['schedule/post-transaction'], { id: call.schedule }, { name: 'schedule/post-transaction' });
+      break;
+    default:
+      throw new Error(`unknown call ${call.kind}`);
+  }
+}
+
+const normalizeError = (error: unknown) =>
+  error instanceof Error ? `${error.name}: ${error.message}` : String(error);
+
+test(
+  'captures category learning from Actual handlers',
+  async () => {
+    const records = [];
+    setSyncingMode('offline');
+    for (const item of plan.cases) {
+      await global.emptyDatabase()();
+      global.resetRandomId();
+      await seedWorld();
+      const roles: Record<string, string> = {};
+      const record: Record<string, unknown> = { id: item.id, error: null, today: monthUtils.currentDay() };
+      let marker = 0;
+      try {
+        await seedCase(item.seed, roles);
+        record.seeded = await seededState();
+        marker = await crdtMarker();
+        await runCall(item.call);
+      } catch (error) {
+        record.error = normalizeError(error);
+      }
+      record.seedRoles = roles;
+      record.messages = await ruleMessagesSince(marker);
+      record.rows = await rowsAfter();
+      records.push(record);
+      if (item.seed.schedules) await schedulesApp.stopServices();
+    }
+    writeFileSync(outputPath, JSON.stringify(records));
+    expect(records.length).toBe(plan.cases.length);
+  },
+  300_000,
+);

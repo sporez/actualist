@@ -428,6 +428,33 @@
       "notes": "Creation: manual single and transfer creates, an imported (CSV / Bank Sync) new row, and the Starting Balance row, replayed through the shared simple-row and transfer writers and compared as exact CRDT cell multisets. Edits: single updates through the editor view model, transfer transitions, deletes, and batch categorize, cleared and delete through the production store, compared as stored transaction and payee rows plus effective writes. Split families belong to the splits domain, schedule posts to the schedules domain. The editor's defaults for a new transaction, duplicate, merge and Wallet import are not replayed here."
     },
     {
+      "id": "category-learning",
+      "title": "Payee category learning (Actual's updateCategoryRules and getProbableCategory)",
+      "status": "covered",
+      "harness": {
+        "dir": "scripts/category-learning-parity",
+        "generate": "node scripts/category-learning-parity/generate.mjs",
+        "verify": "node scripts/category-learning-parity/verify.mjs",
+        "check": "node scripts/category-learning-parity/generate.mjs --check"
+      },
+      "fixture": "CategoryLearning",
+      "oracleSuites": [
+        "CategoryLearningOracleReplayTests"
+      ],
+      "paths": [
+        "Actualist/LocalFirst/Database/RuleSQL.swift",
+        "Actualist/LocalFirst/Database/TransactionEditSQL.swift",
+        "Actualist/LocalFirst/Database/TransactionBatchSQL.swift",
+        "Actualist/LocalFirst/Database/ReconciliationSQL.swift",
+        "Actualist/LocalFirst/Database/SchedulePostingSQL.swift",
+        "Actualist/LocalFirst/Database/ActionLogSQL.swift",
+        "Actualist/LocalFirst/Database/BudgetDatabase+UserActionPlan.swift",
+        "Actualist/LocalFirst/TransactionWorkflows.swift",
+        "Actualist/LocalFirst/RuleWorkflows.swift"
+      ],
+      "notes": "72 cases from Actual's real handlers (transactions-batch-update with learnCategories as the client derives it from the learn-categories preference; the reconciliation adjustment and schedule post, which send none). CategoryLearningOracleReplayTests replays all of them through the editor view model, the store's categorize and delete commands, the reconciliation adjustment and the schedule post, comparing the stored rules, the effective rule writes and the transaction rows. The multi-row categorize case sends learnCategories as the API and importers do, not as the desktop batch menu does (OP-150)."
+    },
+    {
       "id": "rules",
       "title": "Rules engine: conditions, actions, ranking, formulas",
       "status": "covered",

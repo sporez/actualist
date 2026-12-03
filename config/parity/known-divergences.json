@@ -1410,6 +1410,173 @@
       "summary": "A category rule learned from an edit is stored without the \"type\": \"id\" Actual writes on its condition and action. Actual derives the type from the field when it loads a rule, so the rule behaves the same. Cause: RuleSQL.categoryLearningRuleMessages builds its condition and action without a type.",
       "opened": "2026-12-02",
       "reviewBy": "2027-01-15"
+    },
+    {
+      "id": "OP-155",
+      "domain": "category-learning",
+      "cases": [
+        "CategoryLearningOracleReplayTests/replaysLearningCase"
+      ],
+      "fixtureCases": [
+        "add-learns-winner-not-added-category",
+        "add-third-match-learns",
+        "add-three-of-latest-five",
+        "categorize-cross-budget-transfer",
+        "categorize-single-row-learns",
+        "changed-row-merged-payee",
+        "global-learning-on-stored",
+        "history-merged-payee",
+        "history-off-budget-account",
+        "history-split-children",
+        "history-starting-balance-row",
+        "many-rows-payee-without-and-below-threshold",
+        "many-rows-two-payees-window-from-oldest",
+        "older-row-uncategorized",
+        "rule-deleted",
+        "rule-for-another-payee",
+        "rule-notes-then-category-actions",
+        "rule-one-of-other-category",
+        "rule-one-of-pre-stage",
+        "rule-one-of-without-payee",
+        "rule-sets-notes-only",
+        "rule-two-conditions",
+        "update-category-learns",
+        "update-fifth-newest-row-learns",
+        "update-payee-and-category-learns-new-payee",
+        "window-includes-180-days-after-today",
+        "window-includes-180-days-before",
+        "history-merged-category-wins"
+      ],
+      "summary": "A payee category rule learned from a transaction is stored without the \"type\": \"id\" Actual writes on its condition and action. Actual derives the type from the field when it loads a rule, so the rule behaves the same; this is the cause of OP-154 reached through every learning call. Cause: RuleSQL.categoryLearningRuleMessages builds its condition and action without a type.",
+      "opened": "2026-12-02",
+      "reviewBy": "2027-01-15"
+    },
+    {
+      "id": "OP-156",
+      "domain": "category-learning",
+      "cases": [
+        "CategoryLearningOracleReplayTests/replaysLearningCase"
+      ],
+      "fixtureCases": [
+        "rule-pre-stage",
+        "rule-post-stage",
+        "rule-category-then-notes-actions",
+        "rule-is-not-payee",
+        "rule-one-of-already-sets-winner"
+      ],
+      "summary": "Actualist picks a different set of existing rules to update than Actual's getIsSetterRules. Actual ignores a rule in the pre or post stage and makes a new one, ignores a rule with more than one action, treats a payee \"is not\" rule as one it can rewrite, and writes nothing when a \"one of\" rule already sets the winning category for the payee. Actualist rewrites a pre or post rule and a rule whose first action sets the category, skips an \"is not\" rule and adds a second rule beside a \"one of\" rule. Cause: the setters filter in RuleSQL.categoryLearningRuleMessages checks neither the stage nor the action count, requires \"is\", and has no \"one of\" branch.",
+      "opened": "2026-12-02",
+      "reviewBy": "2027-01-15"
+    },
+    {
+      "id": "OP-157",
+      "domain": "category-learning",
+      "cases": [
+        "CategoryLearningOracleReplayTests/replaysLearningCase"
+      ],
+      "fixtureCases": [
+        "history-deleted-category",
+        "history-merged-category-completes-three",
+        "history-merged-category-wins",
+        "rule-sets-merged-category"
+      ],
+      "summary": "Learning does not follow a category that was deleted or merged into another. Actual reads each row's category through category_mapping and treats a deleted category as none, so rows of a merged category count for the category they were merged into, rows of a deleted category count for nothing, and a rule that sets a merged category already sets the winner. Actualist counts the raw stored category id, so it learns the dead category, misses the merged total, and rewrites the rule. Cause: RuleSQL.categoryLearningRuleMessages reads t.category directly and compares a rule's action value without the category mapping.",
+      "opened": "2026-12-02",
+      "reviewBy": "2027-01-15"
+    },
+    {
+      "id": "OP-158",
+      "domain": "category-learning",
+      "cases": [
+        "CategoryLearningOracleReplayTests/replaysLearningCase"
+      ],
+      "fixtureCases": [
+        "history-deleted-account",
+        "payee-deleted",
+        "history-split-child-of-deleted-parent"
+      ],
+      "summary": "Learning counts rows Actual's view of transactions hides: live rows of a deleted account, rows of a deleted payee, and a child whose parent was deleted. Actual counts none of them, so it learns nothing where Actualist creates a rule. Cause: RuleSQL.categoryLearningRuleMessages filters only the transaction row's own tombstone and the account's closed flag, and joins payees without checking the payee or the account is live.",
+      "opened": "2026-12-02",
+      "reviewBy": "2027-01-15"
+    },
+    {
+      "id": "OP-159",
+      "domain": "category-learning",
+      "cases": [
+        "CategoryLearningOracleReplayTests/replaysLearningCase"
+      ],
+      "fixtureCases": [
+        "newest-row-uncategorized"
+      ],
+      "summary": "When the newest of a payee's latest five transactions has no category, Actual's getProbableCategory learns nothing, because its winner starts as an undefined score that no count compares greater than. Actualist skips uncategorized rows and learns the category the other four share. Cause: RuleSQL.categoryLearningRuleMessages takes the first category with three rows among the categorized rows of the latest five.",
+      "opened": "2026-12-02",
+      "reviewBy": "2027-01-15"
+    },
+    {
+      "id": "OP-160",
+      "domain": "category-learning",
+      "cases": [
+        "CategoryLearningOracleReplayTests/replaysLearningCase"
+      ],
+      "fixtureCases": [
+        "same-date-changed-row-sorts-first"
+      ],
+      "summary": "Rows on the same date are ranked by sort order, newest first, in Actual's view of transactions; Actualist ranks them only by date, so tied rows come back in scan order and a changed row can fall out of the latest five. Cause: the ORDER BY of RuleSQL.categoryLearningRuleMessages has no tie-breakers.",
+      "opened": "2026-12-02",
+      "reviewBy": "2027-01-15"
+    },
+    {
+      "id": "OP-161",
+      "domain": "category-learning",
+      "cases": [
+        "CategoryLearningOracleReplayTests/replaysLearningCase"
+      ],
+      "fixtureCases": [
+        "add-cross-budget-transfer",
+        "add-split-with-categories"
+      ],
+      "summary": "A new transaction to a transfer payee, or a new split transaction, teaches no rule. Actual learns from both: a transfer like any row with the payee, a split from its children, which carry the payee. Cause: TransactionWorkflows.createTransactionAndRefresh leaves a transfer or split draft out of the learning set.",
+      "opened": "2026-12-02",
+      "reviewBy": "2027-01-15"
+    },
+    {
+      "id": "OP-162",
+      "domain": "category-learning",
+      "cases": [
+        "CategoryLearningOracleReplayTests/replaysLearningCase"
+      ],
+      "fixtureCases": [
+        "categorize-split-child"
+      ],
+      "summary": "Setting the category of a split child on an edit teaches no rule. Actual learns from the child, whose update carries the category. Cause: TransactionWorkflows.updateTransactionAndRefresh passes only the edited row's own id to TransactionWriteResult.categoryAssignedIDs, so a category written to a child row is never considered.",
+      "opened": "2026-12-02",
+      "reviewBy": "2027-01-15"
+    },
+    {
+      "id": "OP-163",
+      "domain": "category-learning",
+      "cases": [
+        "CategoryLearningOracleReplayTests/replaysLearningCase"
+      ],
+      "fixtureCases": [
+        "reconciliation-adjustment"
+      ],
+      "summary": "A reconciliation adjustment that a rule categorizes teaches a payee category rule. Actual adds the adjustment (createReconciliationTransaction) without learnCategories and learns nothing. Cause: ReconciliationSQL.createReconciliationAdjustment commits with learningTransactionIDs for a categorized adjustment.",
+      "opened": "2026-12-02",
+      "reviewBy": "2027-01-15"
+    },
+    {
+      "id": "OP-164",
+      "domain": "category-learning",
+      "cases": [
+        "CategoryLearningOracleReplayTests/replaysLearningCase"
+      ],
+      "fixtureCases": [
+        "schedule-post"
+      ],
+      "summary": "Posting a schedule by hand teaches a payee category rule when a rule categorizes the post. Actual posts through addTransactions without learnCategories and learns nothing; the automatic post already learns nothing in both. Cause: SchedulePostingSQL.schedulePostingPlan sets learningTransactionIDs for every post whose source is not automatic.",
+      "opened": "2026-12-02",
+      "reviewBy": "2027-01-15"
     }
   ]
 }
