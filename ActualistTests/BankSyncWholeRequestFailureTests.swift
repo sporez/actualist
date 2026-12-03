@@ -38,16 +38,16 @@ struct BankSyncWholeRequestFailureTests {
         {"status": "ok", "data": {"error_type": "SERVER_DOWN", "error_code": "SERVER_DOWN",
          "reason": "synthetic-reason-qq7 from 10.0.0.9"}}
         """
-        let response = try ActualServerSimpleFINClient.decodeTransactionsResponse(from: Data(body.utf8))
+        let response = try SimpleFINDownloadDecoder.decodeTransactionsResponse(from: Data(body.utf8))
         #expect(response.wholeRequestFailure == .serverDown)
         #expect(!String(describing: response).contains("synthetic-reason-qq7"))
 
-        let flat = try ActualServerSimpleFINClient.decodeTransactionsResponse(
+        let flat = try SimpleFINDownloadDecoder.decodeTransactionsResponse(
             from: Data(#"{"error_type": "SimplefinError", "error_code": "INVALID_ACCESS_TOKEN"}"#.utf8)
         )
         #expect(flat.wholeRequestFailure == .accessRejected)
 
-        let perAccountOnly = try ActualServerSimpleFINClient.decodeTransactionsResponse(
+        let perAccountOnly = try SimpleFINDownloadDecoder.decodeTransactionsResponse(
             from: Data(#"{"errors": {"acct_1": [{"error_type": "SimplefinError", "error_code": "TIMED_OUT"}]}}"#.utf8)
         )
         #expect(perAccountOnly.wholeRequestFailure == nil)

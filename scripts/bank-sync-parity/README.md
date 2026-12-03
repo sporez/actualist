@@ -210,7 +210,7 @@ cases through the production import reconcile CSV import and Bank Sync share.
   (a non-SimpleFIN provider, which Actualist does not have). `simplefin`:
   `call.transactions` wrapped as the sync server answers
   `/simplefin/transactions`, decoded by the production
-  `ActualServerSimpleFINClient`, mapped by the production
+  `SimpleFINDownloadDecoder`, mapped by the production
   `BankSyncDownloadPreparation` (`.simpleFIN`) with the seeded preferences,
   currency and payees, and compared with the oracle's post-mapping
   transactions; a mapping problem is itself a mismatch. Options are

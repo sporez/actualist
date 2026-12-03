@@ -137,7 +137,7 @@ struct BankSyncCorrectnessInvestigationTests {
     }
 
     @Test func incompleteAccountMustNotMasqueradeAsEmptySuccess() async throws {
-        let decoded = try ActualServerSimpleFINClient.decodeTransactionsResponse(
+        let decoded = try SimpleFINDownloadDecoder.decodeTransactionsResponse(
             from: Data(#"{"status":"ok","data":{"old-link":{}}}"#.utf8))
         let bundle = try await fixture(Provider(response: decoded))
         let plan = try await bundle.store.downloadBankSyncPlan(accountID: "savings", budgetID: "group-1")

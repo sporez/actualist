@@ -35,7 +35,7 @@ enum SimpleFINReplayDownloads {
             ]
         }
         let wrapped = try JSONSerialization.data(withJSONObject: ["status": "ok", "data": data])
-        let response = try ActualServerSimpleFINClient.decodeTransactionsResponse(from: wrapped)
+        let response = try SimpleFINDownloadDecoder.decodeTransactionsResponse(from: wrapped)
         guard let download = response.downloads[accountID] else {
             // loot-core reads an account the server sent nothing for as ACCOUNT_MISSING.
             return BankSyncAccountDownload(transactions: [], startingBalance: nil, errorType: "ACCOUNT_MISSING", errorCode: "ACCOUNT_MISSING")

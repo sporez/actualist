@@ -290,7 +290,7 @@ struct SimpleFINClientTests {
           }
         }
         """
-        let response = try ActualServerSimpleFINClient.decodeTransactionsResponse(
+        let response = try SimpleFINDownloadDecoder.decodeTransactionsResponse(
             from: Data(body.utf8)
         )
         #expect(response.downloads["acct_1"]?.transactions.count == 1)
@@ -328,7 +328,7 @@ struct SimpleFINClientTests {
           }
         }
         """
-        let response = try ActualServerSimpleFINClient.decodeTransactionsResponse(
+        let response = try SimpleFINDownloadDecoder.decodeTransactionsResponse(
             from: Data(body.utf8)
         )
         #expect(response.downloads.count == 2)
@@ -354,7 +354,7 @@ struct SimpleFINClientTests {
 
     @Test func transactionsNullAccountEntryIsAbsentNotAnError() async throws {
         let body = #"{"acct_1": null, "acct_2": {"transactions": {"all": []}}}"#
-        let response = try ActualServerSimpleFINClient.decodeTransactionsResponse(
+        let response = try SimpleFINDownloadDecoder.decodeTransactionsResponse(
             from: Data(body.utf8)
         )
         #expect(response.downloads["acct_1"] == nil)
@@ -370,7 +370,7 @@ struct SimpleFINClientTests {
                                   "error_code": "INVALID_ACCESS_TOKEN"}]}
         }
         """
-        let response = try ActualServerSimpleFINClient.decodeTransactionsResponse(
+        let response = try SimpleFINDownloadDecoder.decodeTransactionsResponse(
             from: Data(body.utf8)
         )
         #expect(response.downloads["acct_1"]?.hasError == false)
@@ -382,7 +382,7 @@ struct SimpleFINClientTests {
         let body = """
         {"error_type": "SimplefinError", "error_code": "INVALID_ACCESS_TOKEN"}
         """
-        let response = try ActualServerSimpleFINClient.decodeTransactionsResponse(
+        let response = try SimpleFINDownloadDecoder.decodeTransactionsResponse(
             from: Data(body.utf8)
         )
         #expect(response.downloads.isEmpty)
@@ -396,7 +396,7 @@ struct SimpleFINClientTests {
         {"errors": {"acct_1": [{"error_type": "SimplefinError",
                                  "error_code": "TIMED_OUT"}]}}
         """
-        let response = try ActualServerSimpleFINClient.decodeTransactionsResponse(
+        let response = try SimpleFINDownloadDecoder.decodeTransactionsResponse(
             from: Data(body.utf8)
         )
         #expect(response.downloads["acct_1"]?.transactions.isEmpty == true)
@@ -405,7 +405,7 @@ struct SimpleFINClientTests {
 
     @Test func transactionsNonJSONThrowsDecoding() throws {
         #expect(throws: ActualAPIError.self) {
-            _ = try ActualServerSimpleFINClient.decodeTransactionsResponse(
+            _ = try SimpleFINDownloadDecoder.decodeTransactionsResponse(
                 from: Data("[]".utf8)
             )
         }
