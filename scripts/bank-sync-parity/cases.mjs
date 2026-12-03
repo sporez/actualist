@@ -1593,6 +1593,20 @@ function simpleFINServerCases() {
     call: simpleFINServerCall('non-usd-accounts', 'acct-jpy'),
     tags: ['currency'],
   });
+  add({
+    id: 'sfs-foreign-account-usd-budget-first-sync',
+    description: 'A GBP bridge account first synced into a USD budget',
+    setup: world({ prefs: { defaultCurrencyCode: 'USD' } }),
+    call: simpleFINServerCall('non-usd-accounts', 'acct-gbp'),
+    tags: ['currency', 'opening-balance', 'first-sync'],
+  });
+  add({
+    id: 'sfs-foreign-account-usd-budget',
+    description: 'A GBP bridge account synced into a USD budget account that already has a row',
+    setup: world({ prefs: { defaultCurrencyCode: 'USD' } }),
+    call: simpleFINServerCall('non-usd-accounts', 'acct-gbp'),
+    tags: ['currency'],
+  });
   for (const id of ['bal-integer', 'bal-one-decimal', 'bal-negative', 'bal-thousands', 'bal-empty']) {
     add({
       id: `sfs-first-sync-${id}`,

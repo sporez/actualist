@@ -3493,6 +3493,23 @@
       "opened": "2026-12-04",
       "reviewBy": "2027-01-15",
       "status": "open"
+    },
+    {
+      "id": "OP-236",
+      "domain": "bank-sync-matching",
+      "cases": [
+        "BankSyncOracleReplayTests/replaysBankSyncCase",
+        "SimpleFINDirectImportOracleTests/importsThroughTheDirectClient",
+        "BankSyncApplyOracleReplayTests/compare"
+      ],
+      "fixtureCases": [
+        "sfs-foreign-account-usd-budget-first-sync",
+        "sfs-foreign-account-usd-budget"
+      ],
+      "summary": "A SimpleFIN account in another currency than the budget's, whose rows carry the budget's currency label (Actual's sync server labels every row USD), imports into a USD budget, but Actualist clears its bank balance: a first sync writes no Starting Balance row and a later sync stores no balance_current. Actual reads the foreign balance as budget units, adds the Starting Balance row and stores the balance. Cause: BankSyncBalancePlanning.disposition clears a balance whose currency BudgetCurrency.accepts rejects.",
+      "opened": "2026-12-04",
+      "reviewBy": "2027-01-15",
+      "status": "open"
     }
   ]
 }

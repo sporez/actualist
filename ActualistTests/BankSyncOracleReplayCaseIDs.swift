@@ -557,6 +557,8 @@ enum BankSyncOracleCaseIDs {
         "sfs-non-usd-account",
         "sfs-non-usd-account-eur-budget",
         "sfs-jpy-account-jpy-budget",
+        "sfs-foreign-account-usd-budget-first-sync",
+        "sfs-foreign-account-usd-budget",
         "sfs-first-sync-bal-integer",
         "sfs-first-sync-bal-one-decimal",
         "sfs-first-sync-bal-negative",
