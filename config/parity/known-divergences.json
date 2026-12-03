@@ -1083,7 +1083,7 @@
       "fixtureCases": [
         "update-category-learns-rule"
       ],
-      "summary": "A category rule learned from an edit is stored without the \"type\": \"id\" Actual writes on its condition and action. Actual derives the type from the field when it loads a rule, so the rule behaves the same. Cause: RuleSQL.categoryLearningRuleMessages builds its condition and action without a type.",
+      "summary": "A category rule learned from an edit is stored without the \"type\": \"id\" Actual writes on its condition and action. Actual derives the type from the field when it loads a rule, so the rule behaves the same. Cause: CategoryLearningSQL.categoryLearningRuleMessages builds its condition and action without a type.",
       "opened": "2026-12-02",
       "reviewBy": "2027-01-15"
     },
@@ -1123,7 +1123,7 @@
         "window-includes-180-days-before",
         "history-merged-category-wins"
       ],
-      "summary": "A payee category rule learned from a transaction is stored without the \"type\": \"id\" Actual writes on its condition and action. Actual derives the type from the field when it loads a rule, so the rule behaves the same; this is the cause of OP-154 reached through every learning call. Cause: RuleSQL.categoryLearningRuleMessages builds its condition and action without a type.",
+      "summary": "A payee category rule learned from a transaction is stored without the \"type\": \"id\" Actual writes on its condition and action. Actual derives the type from the field when it loads a rule, so the rule behaves the same; this is the cause of OP-154 reached through every learning call. Cause: CategoryLearningSQL.categoryLearningRuleMessages builds its condition and action without a type.",
       "opened": "2026-12-02",
       "reviewBy": "2027-01-15"
     },
@@ -1140,7 +1140,7 @@
         "rule-is-not-payee",
         "rule-one-of-already-sets-winner"
       ],
-      "summary": "Actualist picks a different set of existing rules to update than Actual's getIsSetterRules. Actual ignores a rule in the pre or post stage and makes a new one, ignores a rule with more than one action, treats a payee \"is not\" rule as one it can rewrite, and writes nothing when a \"one of\" rule already sets the winning category for the payee. Actualist rewrites a pre or post rule and a rule whose first action sets the category, skips an \"is not\" rule and adds a second rule beside a \"one of\" rule. Cause: the setters filter in RuleSQL.categoryLearningRuleMessages checks neither the stage nor the action count, requires \"is\", and has no \"one of\" branch.",
+      "summary": "Actualist picks a different set of existing rules to update than Actual's getIsSetterRules. Actual ignores a rule in the pre or post stage and makes a new one, ignores a rule with more than one action, treats a payee \"is not\" rule as one it can rewrite, and writes nothing when a \"one of\" rule already sets the winning category for the payee. Actualist rewrites a pre or post rule and a rule whose first action sets the category, skips an \"is not\" rule and adds a second rule beside a \"one of\" rule. Cause: the setters filter in CategoryLearningSQL.categoryLearningRuleMessages checks neither the stage nor the action count, requires \"is\", and has no \"one of\" branch.",
       "opened": "2026-12-02",
       "reviewBy": "2027-01-15"
     },
@@ -1156,7 +1156,7 @@
         "history-merged-category-wins",
         "rule-sets-merged-category"
       ],
-      "summary": "Learning does not follow a category that was deleted or merged into another. Actual reads each row's category through category_mapping and treats a deleted category as none, so rows of a merged category count for the category they were merged into, rows of a deleted category count for nothing, and a rule that sets a merged category already sets the winner. Actualist counts the raw stored category id, so it learns the dead category, misses the merged total, and rewrites the rule. Cause: RuleSQL.categoryLearningRuleMessages reads t.category directly and compares a rule's action value without the category mapping.",
+      "summary": "Learning does not follow a category that was deleted or merged into another. Actual reads each row's category through category_mapping and treats a deleted category as none, so rows of a merged category count for the category they were merged into, rows of a deleted category count for nothing, and a rule that sets a merged category already sets the winner. Actualist counts the raw stored category id, so it learns the dead category, misses the merged total, and rewrites the rule. Cause: CategoryLearningSQL.categoryLearningRuleMessages reads t.category directly and compares a rule's action value without the category mapping.",
       "opened": "2026-12-02",
       "reviewBy": "2027-01-15"
     },
@@ -1171,7 +1171,7 @@
         "payee-deleted",
         "history-split-child-of-deleted-parent"
       ],
-      "summary": "Learning counts rows Actual's view of transactions hides: live rows of a deleted account, rows of a deleted payee, and a child whose parent was deleted. Actual counts none of them, so it learns nothing where Actualist creates a rule. Cause: RuleSQL.categoryLearningRuleMessages filters only the transaction row's own tombstone and the account's closed flag, and joins payees without checking the payee or the account is live.",
+      "summary": "Learning counts rows Actual's view of transactions hides: live rows of a deleted account, rows of a deleted payee, and a child whose parent was deleted. Actual counts none of them, so it learns nothing where Actualist creates a rule. Cause: CategoryLearningSQL.categoryLearningRuleMessages filters only the transaction row's own tombstone and the account's closed flag, and joins payees without checking the payee or the account is live.",
       "opened": "2026-12-02",
       "reviewBy": "2027-01-15"
     },
@@ -1184,7 +1184,7 @@
       "fixtureCases": [
         "newest-row-uncategorized"
       ],
-      "summary": "When the newest of a payee's latest five transactions has no category, Actual's getProbableCategory learns nothing, because its winner starts as an undefined score that no count compares greater than. Actualist skips uncategorized rows and learns the category the other four share. Cause: RuleSQL.categoryLearningRuleMessages takes the first category with three rows among the categorized rows of the latest five.",
+      "summary": "When the newest of a payee's latest five transactions has no category, Actual's getProbableCategory learns nothing, because its winner starts as an undefined score that no count compares greater than. Actualist skips uncategorized rows and learns the category the other four share. Cause: CategoryLearningSQL.categoryLearningRuleMessages takes the first category with three rows among the categorized rows of the latest five.",
       "opened": "2026-12-02",
       "reviewBy": "2027-01-15"
     },
@@ -1197,7 +1197,7 @@
       "fixtureCases": [
         "same-date-changed-row-sorts-first"
       ],
-      "summary": "Rows on the same date are ranked by sort order, newest first, in Actual's view of transactions; Actualist ranks them only by date, so tied rows come back in scan order and a changed row can fall out of the latest five. Cause: the ORDER BY of RuleSQL.categoryLearningRuleMessages has no tie-breakers.",
+      "summary": "Rows on the same date are ranked by sort order, newest first, in Actual's view of transactions; Actualist ranks them only by date, so tied rows come back in scan order and a changed row can fall out of the latest five. Cause: the ORDER BY of CategoryLearningSQL.categoryLearningRuleMessages has no tie-breakers.",
       "opened": "2026-12-02",
       "reviewBy": "2027-01-15"
     },

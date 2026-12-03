@@ -552,6 +552,7 @@
         "CategoryLearningOracleReplayTests"
       ],
       "paths": [
+        "Actualist/LocalFirst/Database/CategoryLearningSQL.swift",
         "Actualist/LocalFirst/Database/RuleSQL.swift",
         "Actualist/LocalFirst/Database/TransactionEditSQL.swift",
         "Actualist/LocalFirst/Database/TransactionBatchSQL.swift",

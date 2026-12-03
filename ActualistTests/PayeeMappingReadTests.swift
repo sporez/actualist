@@ -227,7 +227,7 @@ struct PayeeMappingReadTests {
         return collected
     }
 
-    /// The detection `RuleSQL.categoryLearningRuleMessages` and `PayeeSQL.recentCommonPayeeRanks` ran inline.
+    /// The detection `CategoryLearningSQL.categoryLearningRuleMessages` and `PayeeSQL.recentCommonPayeeRanks` ran inline.
     private static func joinTargetDeletedCopy(in database: isolated BudgetDatabase, db: Database) throws -> String? {
         if try database.tableExists("payee_mapping", db: db) {
             let mappingColumns = try database.columnSet(for: "payee_mapping", db: db)

@@ -70,7 +70,7 @@ enum ActionLogSQL {
         if !commit.learningTransactionIDs.isEmpty {
             var learningBuilder = LocalFirstSyncMessageBuilder()
             let rulesBefore = try RuleSQL.fetchRules(in: database, db: db)
-            let learning = try RuleSQL.categoryLearningRuleMessages(
+            let learning = try CategoryLearningSQL.categoryLearningRuleMessages(
                 changedTransactionIDs: commit.learningTransactionIDs,
                 builder: &learningBuilder,
                 in: database,

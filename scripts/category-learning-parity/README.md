@@ -3,7 +3,7 @@
 Compares the payee category rules Actualist learns after a transaction write with what the pinned
 Actual (`config/parity/oracle-pin.json`) learns for the same call: `updateCategoryRules` and
 `getProbableCategory` in `transaction-rules.ts`, reached through `batchUpdateTransactions`.
-Actualist's counterpart is `RuleSQL.categoryLearningRuleMessages`, called by the commit tail of the
+Actualist's counterpart is `CategoryLearningSQL.categoryLearningRuleMessages`, called by the commit tail of the
 editor, categorize, reconciliation and schedule-post writes.
 
 Domain: `category-learning` in `config/parity/domains.json`. Fixture:

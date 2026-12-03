@@ -66,7 +66,7 @@ struct ParentColumnAliasTests {
         true
     }
 
-    /// `RuleSQL.categoryLearningRuleMessages` learns a payee's category from its
+    /// `CategoryLearningSQL.categoryLearningRuleMessages` learns a payee's category from its
     /// latest rows but skips split parents. Three `coffee` rows share a
     /// category; when `isParent` marks one of them (and `is_parent` does not),
     /// only two count, so nothing is learned.
@@ -98,7 +98,7 @@ struct ParentColumnAliasTests {
     ) throws -> [ActualSyncDecodedMessage] {
         try database.queue.read { db in
             var builder = LocalFirstSyncMessageBuilder()
-            return try RuleSQL.categoryLearningRuleMessages(
+            return try CategoryLearningSQL.categoryLearningRuleMessages(
                 changedTransactionIDs: changed, builder: &builder, in: database, db: db
             )
         }
