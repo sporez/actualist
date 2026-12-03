@@ -96,7 +96,7 @@ enum HistoryRowPresentation {
             return "To Budget"
         }
         guard !privacyEnabled else {
-            return PrivacyDisplay.name(for: .category, seed: categoryID)
+            return PrivacyDisplay.sampleName(for: .category, id: categoryID)
         }
         let name = categoryNames[categoryID]?.trimmingCharacters(in: .whitespacesAndNewlines)
         return name?.isEmpty == false ? name! : "Deleted category"
@@ -201,7 +201,7 @@ enum HistoryRowPresentation {
         switch summary {
         case .payee(let payee):
             let name = payee.names.first.flatMap {
-                displayPayee($0, seed: recordID, privacyEnabled: privacyEnabled)
+                displayPayee($0, fallbackID: recordID, privacyEnabled: privacyEnabled)
             }
             switch payee.operation {
             case .create: return (name.map { "Added payee · \($0)" } ?? "Added a payee", "Payee")
@@ -218,7 +218,7 @@ enum HistoryRowPresentation {
             }
         case .account(let account):
             let name = privacyEnabled
-                ? PrivacyDisplay.name(for: .account, seed: recordID)
+                ? PrivacyDisplay.sampleName(for: .account, id: account.name)
                 : account.name
             let verb: String
             switch account.operation {
@@ -239,7 +239,7 @@ enum HistoryRowPresentation {
         case .learningPref(let learning):
             return (learning.after ? "Turned on category learning" : "Turned off category learning", "Payees")
         case .transactionMetadata(let metadata):
-            let payee = displayPayee(metadata.payeeName, seed: recordID, privacyEnabled: privacyEnabled)
+            let payee = displayPayee(metadata.payeeName, fallbackID: recordID, privacyEnabled: privacyEnabled)
             if metadata.notesChanged && metadata.clearedChanged {
                 return (payee.map { "Updated note and marked cleared · \($0)" } ?? "Updated note and marked cleared", "Transaction")
             }
@@ -263,7 +263,7 @@ enum HistoryRowPresentation {
         privacyEnabled: Bool
     ) -> String {
         let amountText = moneyText(amount, seed: "\(recordID)-txn", currency: currency, privacyEnabled: privacyEnabled)
-        let payee = displayPayee(payeeName, seed: recordID, privacyEnabled: privacyEnabled)
+        let payee = displayPayee(payeeName, fallbackID: recordID, privacyEnabled: privacyEnabled)
         if let payee {
             return "\(verb) \(amountText) · \(payee)"
         }
@@ -297,7 +297,7 @@ enum HistoryRowPresentation {
         }
         if entries.isEmpty {
             entries = preview.transactionLines.map { line in
-                let name = displayPayee(line.payeeName, seed: line.id, privacyEnabled: privacyEnabled)
+                let name = displayPayee(line.payeeName, fallbackID: line.id, privacyEnabled: privacyEnabled)
                     ?? defaultTransactionLineName(for: line)
                 let amountSeed = "\(preview.actionID)-txn-\(line.id)"
                 let current: String
@@ -366,16 +366,20 @@ enum HistoryRowPresentation {
         }
     }
 
+    /// History records carry a payee's name but not its ID, so the recorded
+    /// name is the identity of the sample name. A record with no name falls
+    /// back to `fallbackID`.
     static func displayPayee(
         _ name: String?,
-        seed: String,
+        fallbackID: String,
         privacyEnabled: Bool
     ) -> String? {
-        if privacyEnabled {
-            return PrivacyDisplay.name(for: .payee, seed: seed)
-        }
         let trimmed = name?.trimmingCharacters(in: .whitespacesAndNewlines)
-        return trimmed?.isEmpty == false ? trimmed : nil
+        let recordedName = trimmed?.isEmpty == false ? trimmed : nil
+        if privacyEnabled {
+            return PrivacyDisplay.sampleName(for: .payee, id: recordedName ?? fallbackID)
+        }
+        return recordedName
     }
 
     private static func batchGestureSummary(
@@ -462,7 +466,7 @@ enum HistoryRowPresentation {
 
         case .createTransaction(let create):
             let amount = moneyText(create.amount, seed: "\(record.id)-txn", currency: currency, privacyEnabled: privacyEnabled)
-            let payee = displayPayee(create.payeeName, seed: record.id, privacyEnabled: privacyEnabled)
+            let payee = displayPayee(create.payeeName, fallbackID: record.id, privacyEnabled: privacyEnabled)
             switch create.graph {
             case .transfer:
                 title = "Transferred \(amount)"
@@ -478,7 +482,7 @@ enum HistoryRowPresentation {
 
         case .editTransaction(let edit):
             let amount = moneyText(edit.amountAfter, seed: "\(record.id)-txn", currency: currency, privacyEnabled: privacyEnabled)
-            let payee = displayPayee(edit.payeeName, seed: record.id, privacyEnabled: privacyEnabled)
+            let payee = displayPayee(edit.payeeName, fallbackID: record.id, privacyEnabled: privacyEnabled)
             title = payee.map { "Edited \(amount) · \($0)" } ?? "Edited \(amount)"
             if edit.unsafeGraph {
                 actionDetail = "Cannot undo"
@@ -492,7 +496,7 @@ enum HistoryRowPresentation {
 
         case .deleteTransaction(let delete):
             let amount = moneyText(delete.amount, seed: "\(record.id)-txn", currency: currency, privacyEnabled: privacyEnabled)
-            let payee = displayPayee(delete.payeeName, seed: record.id, privacyEnabled: privacyEnabled)
+            let payee = displayPayee(delete.payeeName, fallbackID: record.id, privacyEnabled: privacyEnabled)
             title = payee.map { "Deleted \(amount) · \($0)" } ?? "Deleted \(amount)"
             actionDetail = "Transaction"
             visual = .deleteTransaction

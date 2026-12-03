@@ -561,7 +561,7 @@ struct AccountRow: View {
             return row.account.name
         }
 
-        return PrivacyDisplay.name(for: .account, seed: row.account.id)
+        return PrivacyDisplay.sampleName(for: .account, id: row.account.id)
     }
 
     private var balanceText: String {

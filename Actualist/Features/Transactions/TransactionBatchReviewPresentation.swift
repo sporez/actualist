@@ -216,13 +216,13 @@ private struct MemberFactory {
 
     private func accountName(_ id: String?) -> String {
         guard let id else { return "Account unavailable" }
-        if isPrivacyModeEnabled { return PrivacyDisplay.name(for: .account, seed: "batch-account-\(id)") }
+        if isPrivacyModeEnabled { return PrivacyDisplay.sampleName(for: .account, id: id) }
         return nonempty(review.metadata.accountNames[id]) ?? "Account unavailable"
     }
 
     private func payeeName(_ id: String?, imported: String?) -> String {
         if isPrivacyModeEnabled {
-            return PrivacyDisplay.name(for: .payee, seed: "batch-payee-\(id ?? imported ?? "unavailable")")
+            return PrivacyDisplay.sampleName(for: .payee, id: id ?? imported ?? "unavailable")
         }
         return nonempty(id.flatMap { review.metadata.payeeNames[$0] })
             ?? nonempty(imported)
@@ -231,7 +231,7 @@ private struct MemberFactory {
 
     private func categoryName(_ id: String?) -> String {
         guard let id else { return isPrivacyModeEnabled ? "Category hidden" : "Uncategorized" }
-        if isPrivacyModeEnabled { return PrivacyDisplay.name(for: .category, seed: "batch-category-\(id)") }
+        if isPrivacyModeEnabled { return PrivacyDisplay.sampleName(for: .category, id: id) }
         return nonempty(review.metadata.categoryNames[id]) ?? "Category unavailable"
     }
 

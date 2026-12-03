@@ -26,16 +26,18 @@ enum TransactionCommandReviewFormatting {
 
     /// Row title: the payee (or transfer counterpart account) when known,
     /// otherwise the generic role. Sample-values mode masks it like the feed.
+    /// `entityID` is the payee's ID (the transfer counterpart account's ID for
+    /// a transfer when known); without one the visible name stands for itself.
     static func rowTitle(
         payeeName: String?,
         isTransfer: Bool,
         role: String,
-        seed: String,
+        entityID: String?,
         isPrivacyModeEnabled: Bool
     ) -> String {
         guard let payeeName, !payeeName.isEmpty else { return role }
         guard isPrivacyModeEnabled else { return payeeName }
-        return PrivacyDisplay.name(for: isTransfer ? .account : .payee, seed: seed)
+        return PrivacyDisplay.sampleName(for: isTransfer ? .account : .payee, id: entityID ?? payeeName)
     }
 
     static func note(_ value: String?, isPrivacyModeEnabled: Bool) -> String? {

@@ -144,7 +144,7 @@ struct BudgetGroupSection: View {
             return group.name
         }
 
-        return PrivacyDisplay.name(for: .categoryGroup, seed: group.id)
+        return PrivacyDisplay.sampleName(for: .categoryGroup, id: group.id)
     }
 
     private var groupBudgetedText: String {
@@ -414,7 +414,7 @@ struct BudgetCategoryRow: View {
             return nameParts.name
         }
 
-        return PrivacyDisplay.name(for: .category, seed: category.id)
+        return PrivacyDisplay.sampleName(for: .category, id: category.id)
     }
 
     @ViewBuilder

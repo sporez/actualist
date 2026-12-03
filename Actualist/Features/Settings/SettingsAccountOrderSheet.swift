@@ -114,6 +114,6 @@ private struct SettingsAccountOrderRow: View {
             return account.name
         }
 
-        return PrivacyDisplay.name(for: .account, seed: account.id)
+        return PrivacyDisplay.sampleName(for: .account, id: account.id)
     }
 }

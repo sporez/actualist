@@ -21,7 +21,7 @@ enum WidgetSnapshotBuilder {
         var categories: [WidgetCategorySnapshot] = []
         for group in month.categoryGroups where !group.isIncome {
             let displayGroupName = privacyEnabled
-                ? PrivacyDisplay.name(for: .categoryGroup, seed: group.id)
+                ? PrivacyDisplay.sampleName(for: .categoryGroup, id: group.id)
                 : group.name
             for category in group.categories where !category.isIncome {
                 let projected = projectedCategories[category.id] ?? category
@@ -29,7 +29,7 @@ enum WidgetSnapshotBuilder {
                 let spent = -projected.spent
                 let total = spent + available
                 let displayName = privacyEnabled
-                    ? PrivacyDisplay.name(for: .category, seed: category.id)
+                    ? PrivacyDisplay.sampleName(for: .category, id: category.id)
                     : category.name
                 categories.append(
                     WidgetCategorySnapshot(
@@ -56,7 +56,7 @@ enum WidgetSnapshotBuilder {
             schemaVersion: WidgetSnapshot.currentSchemaVersion,
             budgetID: budgetID,
             budgetName: privacyEnabled
-                ? PrivacyDisplay.name(for: .budget, seed: budgetID)
+                ? PrivacyDisplay.sampleName(for: .budget, id: budgetID)
                 : budgetName,
             month: month.month,
             privacyEnabled: privacyEnabled,

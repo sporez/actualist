@@ -199,6 +199,7 @@ struct BudgetMoveMoneyDestinationGroup: Identifiable, Equatable {
 
 struct BudgetOverspentCategoryOption: Identifiable, Equatable {
     let id: String
+    let groupID: String
     let groupName: String
     let category: BudgetMonthCategory
 

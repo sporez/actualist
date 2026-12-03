@@ -142,7 +142,7 @@ struct TransactionCommandPresentationTests {
     }
 
     @Test func reviewRowsUsePayeeNameAsTitleAndMaskItInSampleValuesMode() {
-        var named = mergePresentationRow(id: "child", amount: -500)
+        var named = mergePresentationRow(id: "child", amount: -500, payeeID: "globex")
         named.payeeName = "Globex Payroll"
         let rows = [named, mergePresentationRow(id: "other", amount: -500)]
         let plain = blockedMergeDisplay(.accountMismatch, inputRows: rows)
@@ -174,7 +174,7 @@ struct TransactionCommandPresentationTests {
             locale: Locale(identifier: "en_US"),
             isPrivacyModeEnabled: true
         )
-        #expect(masked.inputs.first?.title == PrivacyDisplay.name(for: .payee, seed: "merge-review-payee-child"))
+        #expect(masked.inputs.first?.title == PrivacyDisplay.sampleName(for: .payee, id: "globex"))
         #expect(masked.inputs.first?.title != "Globex Payroll")
         #expect(masked.inputs.last?.title == "Transaction")
     }
@@ -330,13 +330,13 @@ private func duplicateRow(
     )
 }
 
-private func mergePresentationRow(id: String, amount: Int, notes: String? = nil) -> TransactionMergeReviewRow {
+private func mergePresentationRow(id: String, amount: Int, notes: String? = nil, payeeID: String? = nil) -> TransactionMergeReviewRow {
     TransactionMergeReviewRow(
         transactionID: id,
         accountID: "checking",
         date: "2026-08-15",
         amountMinorUnits: amount,
-        payeeID: nil,
+        payeeID: payeeID,
         categoryID: nil,
         notes: notes,
         cleared: false,

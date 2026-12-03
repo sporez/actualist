@@ -12,7 +12,7 @@ enum BudgetOverspendingPresentation {
             BudgetCategoryVisibility.overspentCategories(in: group, isTrackingBudget: isTrackingBudget)
                 .compactMap { category in
                     guard category.balance < 0, includeCarryover || !category.carryover else { return nil }
-                    return BudgetOverspentCategoryOption(id: category.id, groupName: group.name, category: category)
+                    return BudgetOverspentCategoryOption(id: category.id, groupID: group.id, groupName: group.name, category: category)
                 }
         }
     }

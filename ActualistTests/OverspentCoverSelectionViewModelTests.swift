@@ -100,7 +100,7 @@ struct OverspentCoverSelectionViewModelTests {
         )
         let model = BudgetViewModel(initialMonth: loaded, initialBudgetID: "budget")
         let category = try #require(month.categoryGroups.flatMap(\.categories).first)
-        let option = BudgetOverspentCategoryOption(id: category.id, groupName: "Group", category: category)
+        let option = BudgetOverspentCategoryOption(id: category.id, groupID: "group", groupName: "Group", category: category)
 
         let outcome = model.handleOverspentCategoryTap(option)
 

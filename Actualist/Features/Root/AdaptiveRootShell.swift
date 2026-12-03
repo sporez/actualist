@@ -15,7 +15,7 @@ enum AdaptiveRootDestination: Hashable {
         case .reports: "Reports"
         case .accounts: "All Accounts"
         case .account(let account):
-            privacyEnabled ? PrivacyDisplay.name(for: .account, seed: account.id) : account.name
+            PrivacyDisplay.name(account.name, enabled: privacyEnabled, kind: .account, id: account.id)
         case .settings: "Settings"
         }
     }

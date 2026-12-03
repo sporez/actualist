@@ -356,10 +356,10 @@ private struct PayeeManagementRow: View {
         guard isPrivacyModeEnabled else {
             return payee.displayName
         }
-        return PrivacyDisplay.name(
-            for: payee.isTransfer ? .account : .payee,
-            seed: "managed-payee-\(payee.id)"
-        )
+        if let accountID = payee.transferAccountID {
+            return PrivacyDisplay.sampleName(for: .account, id: accountID)
+        }
+        return PrivacyDisplay.sampleName(for: .payee, id: payee.id)
     }
 }
 

@@ -179,12 +179,12 @@ enum BudgetMonthPrivacyProjection {
 
     static func overspentCategoryName(_ option: BudgetOverspentCategoryOption, isEnabled: Bool) -> String {
         guard isEnabled else { return option.categoryName }
-        return PrivacyDisplay.name(for: .category, seed: option.id)
+        return PrivacyDisplay.sampleName(for: .category, id: option.id)
     }
 
     static func overspentGroupName(_ option: BudgetOverspentCategoryOption, isEnabled: Bool) -> String {
         guard isEnabled else { return option.groupName }
-        return PrivacyDisplay.name(for: .categoryGroup, seed: option.groupName)
+        return PrivacyDisplay.sampleName(for: .categoryGroup, id: option.groupID)
     }
 
     /// Tracking budgets already show projected balances, so only envelope

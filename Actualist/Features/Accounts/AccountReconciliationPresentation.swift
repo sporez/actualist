@@ -66,7 +66,7 @@ enum AccountReconciliationPresentation {
         }
         return AccountReconciliationTargetPresentation(
             accountName: privacyModeEnabled
-                ? PrivacyDisplay.name(for: .account, seed: entry.identity.accountID)
+                ? PrivacyDisplay.sampleName(for: .account, id: entry.identity.accountID)
                 : entry.snapshot.accountName,
             amountText: privacyModeEnabled
                 ? amountText(

@@ -87,7 +87,7 @@ final class AdaptiveRootPresentationModeTests: XCTestCase {
         let account = ActualAccount(id: "account", name: "Private Account Name", offbudget: false, closed: false)
         let destination = AdaptiveRootDestination.account(account)
         XCTAssertEqual(destination.title(privacyEnabled: false), account.name)
-        XCTAssertEqual(destination.title(privacyEnabled: true), PrivacyDisplay.name(for: .account, seed: account.id))
+        XCTAssertEqual(destination.title(privacyEnabled: true), PrivacyDisplay.sampleName(for: .account, id: account.id))
         XCTAssertNotEqual(destination.title(privacyEnabled: true), account.name)
         XCTAssertEqual(AdaptiveRootDestination.budget.title(privacyEnabled: true), "Budget")
     }

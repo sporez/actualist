@@ -172,6 +172,26 @@ struct TransactionRowSemanticsTests {
         #expect(semantics.isParent)
     }
 
+    @Test func sampleValuesNameAnEntityTheSameOnEveryRow() {
+        let first = TransactionRowSemantics.project(
+            transaction(id: "t1"), lookup: lookup, privacyEnabled: true
+        )
+        let second = TransactionRowSemantics.project(
+            transaction(id: "t2"), lookup: lookup, privacyEnabled: true
+        )
+        let transfer = TransactionRowSemantics.project(
+            transaction(id: "t3", payee: "transfer-savings", payeeName: nil, category: nil),
+            lookup: lookup, privacyEnabled: true
+        )
+
+        #expect(first.payeeText == PrivacyDisplay.sampleName(for: .payee, id: "store"))
+        #expect(first.payeeText == second.payeeText)
+        #expect(first.categoryText == PrivacyDisplay.sampleName(for: .category, id: "groceries"))
+        #expect(first.categoryText == second.categoryText)
+        // A transfer reads as its account's sample name, as on the Accounts screen.
+        #expect(transfer.payeeText == PrivacyDisplay.sampleName(for: .account, id: "savings"))
+    }
+
     private var lookup: TransactionRowLookup {
         TransactionRowLookup(
             payeeNames: ["store": "Corner Store", "transfer-savings": "Savings"],

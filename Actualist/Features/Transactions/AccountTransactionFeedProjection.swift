@@ -163,7 +163,7 @@ struct AccountTransactionFeedProjection {
             transaction: transaction,
             semantics: semantics,
             accountName: privacyModeEnabled && scope.showsAccountNames
-                ? PrivacyDisplay.name(for: .account, seed: transaction.account)
+                ? PrivacyDisplay.sampleName(for: .account, id: transaction.account)
                 : accountName(for: transaction),
             isNew: transaction.id.map { pendingNewTransactionIDs.contains($0) } ?? false,
             scheduleConversionEntryPoint: TransactionScheduleConversionEntryPoint.project(
@@ -228,14 +228,14 @@ struct AccountTransactionFeedProjection {
         switch scope {
         case .account(let account):
             if privacyModeEnabled {
-                return PrivacyDisplay.name(for: .account, seed: account.id)
+                return PrivacyDisplay.sampleName(for: .account, id: account.id)
             }
             return loaded?.accountNames[account.id] ?? activePage?.accountNames[account.id] ?? account.name
         case .spending:
             return scope.title
         case .category(let details):
             return privacyModeEnabled
-                ? PrivacyDisplay.name(for: .category, seed: details.category.id) : scope.title
+                ? PrivacyDisplay.sampleName(for: .category, id: details.category.id) : scope.title
         }
     }
 

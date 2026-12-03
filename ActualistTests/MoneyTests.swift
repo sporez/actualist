@@ -16,7 +16,7 @@ struct MoneyTests {
     }
 
     @Test func privacyDisplayUsesStableGenericMoneyAndNames() {
-        #expect(PrivacyDisplay.name(for: .account, seed: "checking") == PrivacyDisplay.name(for: .account, seed: "checking"))
+        #expect(PrivacyDisplay.sampleName(for: .account, id: "checking") == PrivacyDisplay.sampleName(for: .account, id: "checking"))
         #expect(PrivacyDisplay.amount(-12_345, seed: "transaction") < 0)
         #expect(PrivacyDisplay.amount(12_345, seed: "transaction") > 0)
         #expect(PrivacyDisplay.money(12_345, seed: "transaction").contains("$"))
@@ -25,10 +25,10 @@ struct MoneyTests {
     /// Expected values are hard-coded from the FNV-based generator so a change
     /// to the seed hashing or ranges cannot hide behind a same-function check.
     @Test func privacyDisplayNamesMatchGoldenValues() {
-        #expect(PrivacyDisplay.name(for: .account, seed: "acct-1") == "Cash 82")
-        #expect(PrivacyDisplay.name(for: .category, seed: "cat-1") == "Dining")
-        #expect(PrivacyDisplay.name(for: .payee, seed: "payee-1") == "Vendor")
-        #expect(PrivacyDisplay.name(for: .budget, seed: "b-1") == "Sample Budget 56")
+        #expect(PrivacyDisplay.sampleName(for: .account, id: "acct-1") == "Cash 82")
+        #expect(PrivacyDisplay.sampleName(for: .category, id: "cat-1") == "Dining")
+        #expect(PrivacyDisplay.sampleName(for: .payee, id: "payee-1") == "Vendor")
+        #expect(PrivacyDisplay.sampleName(for: .budget, id: "b-1") == "Sample Budget 56")
     }
 
     @Test func privacyDisplayAmountsMatchGoldenValues() {

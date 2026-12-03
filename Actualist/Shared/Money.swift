@@ -43,11 +43,26 @@ enum PrivacyDisplay {
         guard randomized else {
             return name
         }
-        return PrivacyDisplay.name(for: .budget, seed: id ?? name)
+        return sampleName(for: .budget, id: id ?? name)
     }
 
-    static func name(for kind: PrivacyDisplayKind, seed: String) -> String {
-        let value = stableHash(seed)
+    /// The name an entity shows: its real name, or, with Sample Values on, the
+    /// one sample name its kind and ID give it. Every screen uses this, so an
+    /// account, payee, category or budget reads the same everywhere. An entity
+    /// with no ID (typed payee text) passes its text as the ID.
+    static func name(_ realName: String, enabled: Bool, kind: PrivacyDisplayKind, id: String) -> String {
+        enabled ? sampleName(for: kind, id: id) : realName
+    }
+
+    /// A sample note for a transaction. A note belongs to no entity, so it is
+    /// keyed by its transaction.
+    static func sampleNote(transactionID: String) -> String {
+        sampleName(for: .payee, id: "notes-\(transactionID)")
+    }
+
+    /// The sample name alone, for a site that has already decided to mask.
+    static func sampleName(for kind: PrivacyDisplayKind, id: String) -> String {
+        let value = stableHash(id)
         let index = Int(value % UInt64(names(for: kind).count))
         let suffix = Int((value / 17) % 90) + 10
 

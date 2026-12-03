@@ -87,11 +87,11 @@ struct BudgetGridPresentation {
         groups = BudgetCategoryVisibility.displayedGroups(from: hierarchy?.month.categoryGroups ?? [], showHidden: showHidden, isTrackingBudget: hierarchy?.isTrackingBudget == true).map { group in
             Group(
                 source: group,
-                title: privacyEnabled ? PrivacyDisplay.name(for: .categoryGroup, seed: group.id) : group.name,
+                title: PrivacyDisplay.name(group.name, enabled: privacyEnabled, kind: .categoryGroup, id: group.id),
                 categories: BudgetCategoryVisibility.displayedCategories(in: group, showHidden: showHidden).map { category in
                     Category(
                         source: category,
-                        title: privacyEnabled ? PrivacyDisplay.name(for: .category, seed: category.id) : category.name.actualistCategoryNameParts.name,
+                        title: PrivacyDisplay.name(category.name.actualistCategoryNameParts.name, enabled: privacyEnabled, kind: .category, id: category.id),
                         emoji: privacyEnabled ? nil : category.name.actualistCategoryNameParts.emoji
                     )
                 }

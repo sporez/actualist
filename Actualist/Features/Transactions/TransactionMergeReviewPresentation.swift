@@ -91,7 +91,7 @@ struct TransactionMergeReviewDisplay: Equatable {
                             isChild: $0.isChild,
                             isTransfer: $0.isTransfer
                         ),
-                        seed: "merge-review-payee-\(transactionID)",
+                        entityID: $0.payeeID,
                         isPrivacyModeEnabled: isPrivacyModeEnabled
                     )
                 },

@@ -34,7 +34,7 @@ struct LocalFirstActualStoreAccountLifecycleTests {
         #expect(feed.displayState(
             budgetID: "group-1", repository: store.transactions,
             pendingNewTransactionIDs: [], privacyModeEnabled: true
-        ).title == PrivacyDisplay.name(for: .account, seed: "checking"))
+        ).title == PrivacyDisplay.sampleName(for: .account, id: "checking"))
     }
 
     @Test func reopenRefreshesClosedAccountMembershipBeforeReturning() async throws {

@@ -47,6 +47,16 @@ struct TransactionRowSemantics: Equatable, Hashable, Sendable {
     /// negative is over. Nil when there is no visible mismatch.
     let errorDisplayedCents: Int?
     let transferDirection: TransferDirection?
+    /// The entity Sample Values names for the payee text: the payee, or the
+    /// account of a transfer, which shows an account name.
+    fileprivate let payeeSample: SampleIdentity
+    /// The category's own ID, or its visible text when the row has none.
+    fileprivate let categorySampleID: String
+
+    fileprivate struct SampleIdentity: Equatable, Hashable, Sendable {
+        let kind: PrivacyDisplayKind
+        let id: String
+    }
 
     var isSplitFamily: Bool { isParent || isChild }
     var isPlaceholderPayee: Bool {
@@ -65,6 +75,7 @@ struct TransactionRowSemantics: Equatable, Hashable, Sendable {
     ) -> TransactionRowSemantics {
         let payee = payeeProjection(for: transaction, lookup: lookup)
         let category = categoryProjection(for: transaction, lookup: lookup)
+        let categoryID = nonEmpty(transaction.category) ?? category.text
         let notes = trimmed(transaction.notes)
         let errorDifference = transaction.isParent ? transaction.error?.difference : nil
         let errorDisplayedCents: Int?
@@ -87,7 +98,9 @@ struct TransactionRowSemantics: Equatable, Hashable, Sendable {
             notes: notes,
             errorDifference: errorDifference,
             errorDisplayedCents: errorDisplayedCents,
-            transferDirection: transferDirection(for: transaction, lookup: lookup)
+            transferDirection: transferDirection(for: transaction, lookup: lookup),
+            payeeSample: payee.sample,
+            categorySampleID: categoryID
         )
         guard privacyEnabled else {
             return semantics
@@ -100,28 +113,31 @@ struct TransactionRowSemantics: Equatable, Hashable, Sendable {
             payeeKind: payeeKind,
             payeeText: isPlaceholderPayee
                 ? payeeText
-                : PrivacyDisplay.name(for: .payee, seed: "payee-\(transactionID)"),
+                : PrivacyDisplay.sampleName(for: payeeSample.kind, id: payeeSample.id),
             categoryText: isParent
                 ? categoryText
-                : PrivacyDisplay.name(for: .category, seed: "category-\(transactionID)"),
+                : PrivacyDisplay.sampleName(for: .category, id: categorySampleID),
             // A sample name reads as a plain category, as it always has.
             categoryKind: isParent ? .split : .named,
             isParent: isParent,
             isChild: isChild,
             status: status,
+            // Notes are not an entity, so their sample text keys on the row.
             notes: notes.map { _ in
-                PrivacyDisplay.name(for: .payee, seed: "notes-\(transactionID)")
+                PrivacyDisplay.sampleNote(transactionID: transactionID)
             },
             errorDifference: errorDifference,
             errorDisplayedCents: errorDisplayedCents,
-            transferDirection: transferDirection
+            transferDirection: transferDirection,
+            payeeSample: payeeSample,
+            categorySampleID: categorySampleID
         )
     }
 
     private static func payeeProjection(
         for transaction: ActualTransaction,
         lookup: TransactionRowLookup
-    ) -> (kind: PayeeKind, text: String) {
+    ) -> (kind: PayeeKind, text: String, sample: SampleIdentity) {
         if transaction.isParent {
             return splitParentPayee(for: transaction, lookup: lookup)
         }
@@ -131,7 +147,7 @@ struct TransactionRowSemantics: Equatable, Hashable, Sendable {
     private static func splitParentPayee(
         for transaction: ActualTransaction,
         lookup: TransactionRowLookup
-    ) -> (kind: PayeeKind, text: String) {
+    ) -> (kind: PayeeKind, text: String, sample: SampleIdentity) {
         var counts: [String: Int] = [:]
         var mostCommonChild: ActualTransaction?
         var maxCount = 0
@@ -149,7 +165,7 @@ struct TransactionRowSemantics: Equatable, Hashable, Sendable {
         }
 
         guard let mostCommonChild else {
-            return (.splitNoPayee, splitNoPayeeText)
+            return (.splitNoPayee, splitNoPayeeText, SampleIdentity(kind: .payee, id: splitNoPayeeText))
         }
 
         let resolved = ordinaryPayee(
@@ -164,26 +180,47 @@ struct TransactionRowSemantics: Equatable, Hashable, Sendable {
         ]
         .compactMap { $0 }
         .joined(separator: " ")
-        return text.isEmpty ? (.noPayee, noPayeeText) : (.named, text)
+        return text.isEmpty
+            ? (.noPayee, noPayeeText, SampleIdentity(kind: .payee, id: noPayeeText))
+            : (.named, text, resolved.sample)
     }
 
     private static func ordinaryPayee(
         for transaction: ActualTransaction,
         lookup: TransactionRowLookup,
         allowImportedFallback: Bool
-    ) -> (kind: PayeeKind, text: String) {
+    ) -> (kind: PayeeKind, text: String, sample: SampleIdentity) {
+        let placeholder = SampleIdentity(kind: .payee, id: noPayeeText)
         if let name = trimmed(transaction.payeeName) {
-            return (.named, name)
+            return (.named, name, sampleIdentity(forPayee: transaction.payee, text: name, lookup: lookup))
         }
         if let payeeID = trimmed(transaction.payee) {
-            guard let name = lookup.payeeNames[payeeID] else { return (.unresolved, noPayeeText) }
+            guard let name = lookup.payeeNames[payeeID] else { return (.unresolved, noPayeeText, placeholder) }
             // A name of spaces is a name to Actual and shows as blank.
-            return name.isEmpty ? (.noPayee, noPayeeText) : (.named, trimmed(name) ?? name)
+            return name.isEmpty
+                ? (.noPayee, noPayeeText, placeholder)
+                : (.named, trimmed(name) ?? name, sampleIdentity(forPayee: transaction.payee, text: name, lookup: lookup))
         }
         if allowImportedFallback, let imported = trimmed(transaction.importedPayee) {
-            return (.named, imported)
+            return (.named, imported, SampleIdentity(kind: .payee, id: imported))
         }
-        return (.noPayee, noPayeeText)
+        return (.noPayee, noPayeeText, placeholder)
+    }
+
+    /// A transfer payee shows its account's name, so Sample Values names the
+    /// account. Any other payee keeps its own ID; typed text has none and
+    /// stands for itself.
+    private static func sampleIdentity(
+        forPayee payeeID: String?,
+        text: String,
+        lookup: TransactionRowLookup
+    ) -> SampleIdentity {
+        guard let payeeID = nonEmpty(payeeID) else { return SampleIdentity(kind: .payee, id: text) }
+        if lookup.transferPayeeIDs.contains(payeeID),
+           let accountID = lookup.transferAccountIDsByPayeeID[payeeID] {
+            return SampleIdentity(kind: .account, id: accountID)
+        }
+        return SampleIdentity(kind: .payee, id: payeeID)
     }
 
     private static func categoryProjection(
@@ -230,6 +267,11 @@ struct TransactionRowSemantics: Equatable, Hashable, Sendable {
             return nil
         }
         return (transaction.amount ?? 0) > 0 ? .inflow : .outflow
+    }
+
+    private static func nonEmpty(_ value: String?) -> String? {
+        guard let value, !value.isEmpty else { return nil }
+        return value
     }
 
     private static func trimmed(_ value: String?) -> String? {

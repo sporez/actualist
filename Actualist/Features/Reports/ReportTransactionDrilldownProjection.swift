@@ -105,7 +105,7 @@ struct ReportTransactionDrilldownProjection {
 
     private func accountName(for transaction: ActualTransaction) -> String {
         if privacyModeEnabled {
-            return PrivacyDisplay.name(for: .account, seed: transaction.account)
+            return PrivacyDisplay.sampleName(for: .account, id: transaction.account)
         }
         let name = snapshot.loaded.accountNames[transaction.account]?
             .trimmingCharacters(in: .whitespacesAndNewlines)

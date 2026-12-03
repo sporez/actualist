@@ -92,6 +92,12 @@ paths = ["Actualist"]
 owners = []
 message = "Compare a built-in category by its kind, not by its display text; a user category can have the same name."
 
+[rules.sample-name-seed]
+patterns = ['sampleName\(for: [^)]*id: "', 'PrivacyDisplay\.name\(for:']
+paths = ["Actualist"]
+owners = ["Actualist/Shared/Money.swift"]
+message = "Mask an entity with PrivacyDisplay.name(_:enabled:kind:id:) or sampleName(for:id:), passing the entity's own ID, so it shows one sample name on every screen."
+
 [rules.transport-error-mapping]
 patterns = ['ActualAPIError\.transport\(error\.code\)']
 paths = ["Actualist"]

@@ -419,7 +419,7 @@ final class ReportExplorerViewModel {
             accounts: catalog.accounts.map { option in
                 ReportExplorerAccountFilterOption(
                     id: option.id,
-                    name: PrivacyDisplay.name(for: .account, seed: option.id),
+                    name: PrivacyDisplay.sampleName(for: .account, id: option.id),
                     isOffBudget: option.isOffBudget,
                     isClosed: option.isClosed
                 )
@@ -427,10 +427,10 @@ final class ReportExplorerViewModel {
             categories: catalog.categories.map { option in
                 ReportExplorerCategoryFilterOption(
                     id: option.id,
-                    name: PrivacyDisplay.name(for: .category, seed: option.id),
+                    name: PrivacyDisplay.sampleName(for: .category, id: option.id),
                     groupID: option.groupID,
                     groupName: option.groupID.map {
-                        PrivacyDisplay.name(for: .categoryGroup, seed: $0)
+                        PrivacyDisplay.sampleName(for: .categoryGroup, id: $0)
                     } ?? "Categories",
                     isIncome: option.isIncome,
                     isHidden: option.isHidden

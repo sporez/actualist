@@ -90,7 +90,7 @@ struct ScheduleEditorChoices: Hashable, Sendable {
                 ScheduleEditorAccountChoice(
                     id: account.id,
                     title: privacyEnabled
-                        ? PrivacyDisplay.name(for: .account, seed: "schedule-account-\(account.id)")
+                        ? PrivacyDisplay.sampleName(for: .account, id: account.id)
                         : account.name
                 )
             }
@@ -100,13 +100,21 @@ struct ScheduleEditorChoices: Hashable, Sendable {
             guard let id = payee.id, !id.isEmpty else { return nil }
             let rawTitle = payeeNames.displayName(for: payee).trimmingCharacters(in: .whitespacesAndNewlines)
             let title = privacyEnabled
-                ? PrivacyDisplay.name(for: .payee, seed: "schedule-payee-\(id)")
+                ? Self.sampleTitle(forPayee: payee, id: id)
                 : rawTitle
             guard !title.isEmpty else { return nil }
             return ScheduleEditorPayeeChoice(id: id, title: title, isTransfer: payee.transferAccount != nil)
         }
         .sorted { $0.title.localizedCaseInsensitiveCompare($1.title) == .orderedAscending }
         return ScheduleEditorChoices(accounts: accounts, payees: payees)
+    }
+
+    /// A transfer payee shows its account's name, so it reads as that account.
+    private static func sampleTitle(forPayee payee: ActualPayee, id: String) -> String {
+        if let accountID = payee.transferAccount {
+            return PrivacyDisplay.sampleName(for: .account, id: accountID)
+        }
+        return PrivacyDisplay.sampleName(for: .payee, id: id)
     }
 }
 

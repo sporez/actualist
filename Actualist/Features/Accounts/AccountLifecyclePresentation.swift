@@ -50,7 +50,7 @@ enum AccountLifecyclePresentation {
         privacyModeEnabled: Bool
     ) -> AccountLifecycleReviewPresentation {
         let accountName = privacyModeEnabled
-            ? PrivacyDisplay.name(for: .account, seed: review.account.id)
+            ? PrivacyDisplay.sampleName(for: .account, id: review.account.id)
             : review.account.name
         let balanceText = PrivacyDisplay.text(
             review.liveBalance,
@@ -70,7 +70,7 @@ enum AccountLifecyclePresentation {
         if let destinationID = review.identity.destinationFacts?.account.id,
            let destination = review.eligibleDestinations.first(where: { $0.id == destinationID }) {
             let name = privacyModeEnabled
-                ? PrivacyDisplay.name(for: .account, seed: destination.id)
+                ? PrivacyDisplay.sampleName(for: .account, id: destination.id)
                 : destination.name
             rows.append(AccountLifecycleConsequenceRow(
                 id: "destination", label: "Transfer to", value: name
@@ -78,7 +78,7 @@ enum AccountLifecyclePresentation {
         }
         if let category = review.identity.categoryFacts?.category {
             let name = privacyModeEnabled
-                ? PrivacyDisplay.name(for: .category, seed: category.id)
+                ? PrivacyDisplay.sampleName(for: .category, id: category.id)
                 : category.name
             rows.append(AccountLifecycleConsequenceRow(
                 id: "category", label: "Category", value: name

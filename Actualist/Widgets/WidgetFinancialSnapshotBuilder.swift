@@ -45,7 +45,7 @@ enum WidgetFinancialSnapshotBuilder {
         snapshot.accounts = source.accounts?.map { display in
             WidgetAccountSnapshot(
                 id: display.id,
-                name: privacyEnabled ? PrivacyDisplay.name(for: .account, seed: display.id) : display.account.name,
+                name: privacyEnabled ? PrivacyDisplay.sampleName(for: .account, id: display.id) : display.account.name,
                 group: display.account.offbudget ? "Off budget" : "On budget",
                 isClosed: display.account.closed,
                 balance: amount(display.balance, seed: "account-\(display.id)")

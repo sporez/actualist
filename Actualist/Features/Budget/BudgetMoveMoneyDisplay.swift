@@ -10,7 +10,7 @@ struct BudgetMoveMoneyDisplay {
         guard isPrivacyModeEnabled else {
             return draft.focusedCategoryName.actualistCategoryNameParts.name
         }
-        return PrivacyDisplay.name(for: .category, seed: draft.focusedCategoryID)
+        return PrivacyDisplay.sampleName(for: .category, id: draft.focusedCategoryID)
     }
 
     func headerAmountText(_ draft: BudgetMoveMoneyDraft, amount: Int) -> String {
@@ -54,7 +54,7 @@ struct BudgetMoveMoneyDisplay {
         guard isPrivacyModeEnabled else {
             return group.name
         }
-        return PrivacyDisplay.name(for: .categoryGroup, seed: group.id)
+        return PrivacyDisplay.sampleName(for: .categoryGroup, id: group.id)
     }
 
     func optionTitle(_ option: BudgetMoveMoneyDestinationOption) -> String {
@@ -79,7 +79,7 @@ struct BudgetMoveMoneyDisplay {
         case .toBudget:
             return "To Budget"
         case .category(let id, _):
-            return PrivacyDisplay.name(for: .category, seed: id)
+            return PrivacyDisplay.sampleName(for: .category, id: id)
         }
     }
 

@@ -68,7 +68,7 @@ struct TransactionDuplicateReviewDisplay: Equatable {
                             payeeName: row.payeeName,
                             isTransfer: row.transferDuplicateTransactionID != nil,
                             role: role,
-                            seed: "duplicate-review-payee-\(row.duplicateTransactionID)",
+                            entityID: row.payeeID,
                             isPrivacyModeEnabled: isPrivacyModeEnabled
                         ),
                         context: TransactionCommandReviewFormatting.dateText(row.date, locale: locale),

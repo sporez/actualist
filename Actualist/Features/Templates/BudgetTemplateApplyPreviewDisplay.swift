@@ -167,7 +167,7 @@ struct BudgetTemplateApplyPreviewDisplay: Equatable, Sendable {
             Category(
                 id: blocked.categoryID,
                 name: randomized
-                    ? PrivacyDisplay.name(for: .category, seed: "template-apply-category-\(blocked.categoryID)")
+                    ? PrivacyDisplay.sampleName(for: .category, id: blocked.categoryID)
                     : blocked.name.actualistCategoryNameParts.name,
                 state: .blocked,
                 budgetedChangeText: "",
@@ -237,7 +237,7 @@ struct BudgetTemplateApplyPreviewDisplay: Equatable, Sendable {
         randomized: Bool
     ) -> String {
         randomized
-            ? PrivacyDisplay.name(for: .category, seed: "template-apply-category-\(category.categoryID)")
+            ? PrivacyDisplay.sampleName(for: .category, id: category.categoryID)
             : category.name.actualistCategoryNameParts.name
     }
 

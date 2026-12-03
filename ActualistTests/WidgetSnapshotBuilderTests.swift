@@ -175,9 +175,9 @@ struct WidgetSnapshotBuilderTests {
         )
         let groceries = try #require(snapshot.categories.first { $0.id == "groceries" })
 
-        #expect(snapshot.budgetName == PrivacyDisplay.name(for: .budget, seed: "budget"))
-        #expect(groceries.displayName == PrivacyDisplay.name(for: .category, seed: "groceries"))
-        #expect(groceries.group == PrivacyDisplay.name(for: .categoryGroup, seed: "everyday"))
+        #expect(snapshot.budgetName == PrivacyDisplay.sampleName(for: .budget, id: "budget"))
+        #expect(groceries.displayName == PrivacyDisplay.sampleName(for: .category, id: "groceries"))
+        #expect(groceries.group == PrivacyDisplay.sampleName(for: .categoryGroup, id: "everyday"))
         #expect(groceries.availableMinorUnits == expectedGroceries.balance)
         #expect(groceries.displayName != "🛒 Groceries")
         #expect(groceries.group != "Everyday")

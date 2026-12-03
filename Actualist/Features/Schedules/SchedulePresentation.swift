@@ -349,9 +349,9 @@ enum SchedulePresentation {
         guard account.availability != .missing else { return "Unavailable account" }
         let name: String
         if privacyEnabled {
-            name = PrivacyDisplay.name(
+            name = PrivacyDisplay.sampleName(
                 for: .account,
-                seed: "schedule-account-\(account.id ?? scheduleID)"
+                id: account.id ?? account.name ?? scheduleID
             )
         } else {
             name = account.name ?? "Unavailable account"
@@ -367,9 +367,9 @@ enum SchedulePresentation {
         if payee.isMissing { return "Unavailable payee" }
         guard payee.id != nil || payee.displayName != nil else { return "No payee" }
         if privacyEnabled {
-            return PrivacyDisplay.name(
+            return PrivacyDisplay.sampleName(
                 for: .payee,
-                seed: "schedule-payee-\(payee.id ?? scheduleID)"
+                id: payee.id ?? payee.displayName ?? scheduleID
             )
         }
         return payee.displayName ?? "Unavailable payee"

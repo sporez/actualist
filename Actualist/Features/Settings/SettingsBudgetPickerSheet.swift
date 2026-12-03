@@ -116,6 +116,6 @@ struct SettingsBudgetPickerSheet: View {
             return budget.name
         }
 
-        return PrivacyDisplay.name(for: .budget, seed: budget.syncID)
+        return PrivacyDisplay.sampleName(for: .budget, id: budget.syncID)
     }
 }
