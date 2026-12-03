@@ -106,6 +106,8 @@ enum BankSyncReview {
         /// Set on every plan of a run whose whole request failed. The durable
         /// status above is still written per account, as Actual clients do.
         var wholeRequestFailure: BankSyncWholeRequestFailure?
+        /// Where the failed download came from; only meaningful with `wholeRequestFailure`.
+        var wholeRequestRoute: BankSyncWholeRequestFailure.Route = .server
     }
 
     struct ApplyResult: Equatable, Sendable {

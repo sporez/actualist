@@ -199,6 +199,7 @@ struct SimpleFINBridgeClientTests {
              "payee": "Station", "pending": true}
             """)]))
         let response = try await client.transactions(accountIDs: ["acct_1"], startDates: ["2024-02-01"])
+        #expect(response.route == .device)
         let download = try #require(response.downloads["acct_1"])
         #expect(download.errorCode == nil)
         #expect(download.transactions.map(\.id) == ["tx_2", "tx_1"])
@@ -279,6 +280,7 @@ struct SimpleFINBridgeClientTests {
         endpoint.respond(statusCode: 402, body: "Payment Required")
         let lapsed = try await client.transactions(accountIDs: ["acct_1"], startDates: ["2024-02-01"])
         #expect(lapsed.errorCode == "SERVER_DOWN")
+        #expect(lapsed.route == .device)
         await #expect(throws: SimpleFINBridgeError.unexpectedStatus(402)) {
             _ = try await client.remoteAccounts()
         }

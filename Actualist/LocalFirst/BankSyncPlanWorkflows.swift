@@ -256,6 +256,7 @@ final class BankSyncPlanWorkflows {
             )
             // A whole-request failure belongs to the SimpleFIN batch only.
             plan.wholeRequestFailure = kinds[index] == .simpleFIN ? simpleFINResponse?.wholeRequestFailure : nil
+            plan.wholeRequestRoute = simpleFINResponse?.route ?? .server
             plans.append(plan)
         }
         return DownloadRun(plans: plans, simpleFINFailure: simpleFINFailure)
@@ -276,7 +277,6 @@ final class BankSyncPlanWorkflows {
         if case ActualAPIError.localNetworkDenied = error { return }
         let status: ActualBankSyncDurableStatus
         if case ActualAPIError.transport(.timedOut) = error { status = .timedOut }
-        else if case SimpleFINBridgeError.accessRevoked = error { status = .reauthRequired }
         else { status = .failed }
         for link in links {
             guard store.database === database, store.bankSyncGenerationByAccount[link.accountID] == generations[link.accountID] else { continue }

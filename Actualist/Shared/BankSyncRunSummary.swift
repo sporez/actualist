@@ -55,13 +55,15 @@ struct BankSyncRunTally: Equatable, Sendable {
         plans: [BankSyncReview.AccountPlan],
         simpleFINFailed: Bool
     ) -> (summary: String, failure: BankSyncWholeRequestFailure?) {
-        let failure = plans.lazy.compactMap(\.wholeRequestFailure).first
+        let failedPlan = plans.first { $0.wholeRequestFailure != nil }
+        let failure = failedPlan?.wholeRequestFailure
+        let route = failedPlan?.wholeRequestRoute ?? .server
         if let failure, plans.allSatisfy({ $0.wholeRequestFailure != nil }) {
-            return (failure.summary, failure)
+            return (failure.summary(on: route), failure)
         }
         var summary = completedSummary(plannedCount: plans.count)
         if let failure {
-            summary += " \(failure.otherAccountsNote)"
+            summary += " \(failure.otherAccountsNote(on: route))"
         }
         if simpleFINFailed {
             summary += " \(Self.simpleFINNotSyncedNote)"

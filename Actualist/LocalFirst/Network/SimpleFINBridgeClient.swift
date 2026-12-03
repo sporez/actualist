@@ -126,7 +126,9 @@ actor SimpleFINBridgeClient {
         case .askBridge(let query):
             data = SimpleFINServerConversion.transactionsData(try await fetch(query: query), accounts: accounts)
         }
-        return try SimpleFINDownloadDecoder.decodeTransactionsResponse(from: Self.envelope(data))
+        var response = try SimpleFINDownloadDecoder.decodeTransactionsResponse(from: Self.envelope(data))
+        response.route = .device
+        return response
     }
 
     // MARK: - Requests

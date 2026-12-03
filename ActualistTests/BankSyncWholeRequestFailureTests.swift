@@ -19,18 +19,34 @@ struct BankSyncWholeRequestFailureTests {
     }
 
     @Test func everyCauseHasItsOwnPlainSummary() {
-        #expect(BankSyncWholeRequestFailure.serverDown.summary
+        #expect(BankSyncWholeRequestFailure.serverDown.summary(on: .server)
             == "Bank Sync could not run. Your Actual server could not reach SimpleFIN. Try again later.")
-        #expect(BankSyncWholeRequestFailure.accessRejected.summary
+        #expect(BankSyncWholeRequestFailure.accessRejected.summary(on: .server)
             == "Bank Sync could not run. SimpleFIN no longer accepts the saved access. Set up SimpleFIN again, then relink your accounts.")
-        #expect(BankSyncWholeRequestFailure.timedOut.summary
+        #expect(BankSyncWholeRequestFailure.timedOut.summary(on: .server)
             == "Bank Sync could not run. SimpleFIN took too long to answer. Try again later.")
-        #expect(BankSyncWholeRequestFailure.rateLimited.summary
+        #expect(BankSyncWholeRequestFailure.rateLimited.summary(on: .server)
             == "Bank Sync could not run. SimpleFIN is limiting requests. Try again later.")
-        #expect(BankSyncWholeRequestFailure.other.summary
+        #expect(BankSyncWholeRequestFailure.other.summary(on: .server)
             == "Bank Sync failed on your Actual server. Try again later.")
-        #expect(Set(BankSyncWholeRequestFailure.allCases.map(\.summary)).count
+        #expect(Set(BankSyncWholeRequestFailure.allCases.map { $0.summary(on: .server) }).count
             == BankSyncWholeRequestFailure.allCases.count)
+    }
+
+    /// A key saved on this device produces the same codes, and the copy says which side failed.
+    @Test func deviceRouteCopyNamesThisDevice() {
+        #expect(BankSyncWholeRequestFailure.serverDown.summary(on: .device)
+            == "Bank Sync could not run. This device could not reach SimpleFIN. Try again later.")
+        #expect(BankSyncWholeRequestFailure.accessRejected.summary(on: .device)
+            == "Bank Sync could not run. SimpleFIN no longer accepts the key saved on this device. Enter a new setup token.")
+        #expect(BankSyncWholeRequestFailure.other.summary(on: .device)
+            == "Bank Sync failed. SimpleFIN sent an answer this device could not use. Try again later.")
+        for failure in BankSyncWholeRequestFailure.allCases {
+            for text in [failure.summary(on: .device), failure.otherAccountsNote(on: .device)] {
+                #expect(!text.contains("Actual server"), "\(failure)")
+                #expect(!text.contains("iPhone"), "\(failure)")
+            }
+        }
     }
 
     @Test func transportClassifiesWholeRequestErrorAndDropsServerReason() throws {
@@ -124,7 +140,7 @@ extension LocalFirstActualStoreTests {
             await model.syncAll()
 
             #expect(model.resultLines.isEmpty)
-            #expect(model.lastRun?.summary == failure.summary)
+            #expect(model.lastRun?.summary == failure.summary(on: .server))
             #expect(model.lastRun?.failure == failure)
             #expect(model.phase == .ready)
             #expect(model.accountLines.first { $0.id == "savings" }?.statusText == rowText)
@@ -164,7 +180,21 @@ extension LocalFirstActualStoreTests {
         let run = try #require(try await bundle.store.bankSync.bankSyncLastRun(budgetID: "group-1"))
         #expect(run.trigger == .background)
         #expect(run.failure == .serverDown)
-        #expect(run.summary == BankSyncWholeRequestFailure.serverDown.summary)
+        #expect(run.summary == BankSyncWholeRequestFailure.serverDown.summary(on: .server))
+    }
+
+    @Test func deviceDownloadFailureReachesTheRunSummary() async throws {
+        let transport = StubSimpleFINTransport(
+            remoteAccounts: [remoteAccount()],
+            response: SimpleFINTransactionsResponse(
+                downloads: [:], errorType: "INVALID_ACCESS_TOKEN", errorCode: "INVALID_ACCESS_TOKEN", route: .device
+            )
+        )
+        let bundle = try await linkedStore(transport)
+        _ = try await bundle.store.bankSync.backgroundBankSyncApply(budgetID: "group-1")
+        let run = try #require(try await bundle.store.bankSync.bankSyncLastRun(budgetID: "group-1"))
+        #expect(run.failure == .accessRejected)
+        #expect(run.summary == BankSyncWholeRequestFailure.accessRejected.summary(on: .device))
     }
 
     @Test func diagnosticSnapshotHoldsStatusTimeAndCauseWithoutNamesOrIDs() async throws {

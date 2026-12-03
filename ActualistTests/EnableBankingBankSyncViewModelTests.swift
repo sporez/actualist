@@ -68,7 +68,7 @@ struct EnableBankingBankSyncViewModelTests {
         let run = try #require(model.lastRun)
         #expect(run.failure == .serverDown)
         #expect(run.summary.hasPrefix("Synced 1 of 2 accounts."))
-        #expect(run.summary.hasSuffix(BankSyncWholeRequestFailure.serverDown.otherAccountsNote))
+        #expect(run.summary.hasSuffix(BankSyncWholeRequestFailure.serverDown.otherAccountsNote(on: .server)))
         #expect(model.accountLines.first { $0.id == "savings" }?.statusText == "Not synced")
     }
 
@@ -80,7 +80,7 @@ struct EnableBankingBankSyncViewModelTests {
         )
         await model.syncAll()
         #expect(model.resultLines.isEmpty)
-        #expect(model.lastRun?.summary == BankSyncWholeRequestFailure.serverDown.summary)
+        #expect(model.lastRun?.summary == BankSyncWholeRequestFailure.serverDown.summary(on: .server))
     }
 
     @Test func thrownSimpleFINFailureStillSyncsTheEnableBankingAccounts() async throws {

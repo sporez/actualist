@@ -9,7 +9,6 @@ enum SimpleFINBridgeError: LocalizedError, Equatable {
     case invalidAccessURL
     case invalidResponse
     case unexpectedStatus(Int)
-    case paymentRequired
     case accessRevoked
     case responseTooLarge
 
@@ -27,8 +26,6 @@ enum SimpleFINBridgeError: LocalizedError, Equatable {
             return "SimpleFIN sent data Actualist could not read. Try again later."
         case .unexpectedStatus:
             return "SimpleFIN sent an unexpected reply. Try again later."
-        case .paymentRequired:
-            return "SimpleFIN says this connection needs a payment."
         case .accessRevoked:
             return "SimpleFIN access was denied. The connection may have been revoked."
         case .responseTooLarge:

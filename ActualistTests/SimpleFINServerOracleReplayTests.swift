@@ -174,6 +174,7 @@ struct SimpleFINServerOracleReplayTests {
         bridge.respond(statusCode: answer?.statusCode ?? 200, body: answer?.text ?? "")
         let direct = try await bridgeClient().transactions(accountIDs: scenario.accountIDs, startDates: scenario.startDates)
 
+        #expect(direct.route == .device)
         #expect(direct.downloads == viaServer.downloads, Comment(rawValue: scenarioID))
         #expect(direct.errorCode == viaServer.errorCode)
         // Actual's exception text in an INTERNAL_ERROR is engine text, which no port reproduces.
