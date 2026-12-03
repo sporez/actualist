@@ -125,13 +125,12 @@ enum BankSyncCopy {
         support: BankSyncServerSupport?,
         hasDeviceKey: Bool,
         enableBanking: BankSyncServerSupport? = nil,
-        showsSimpleFINToken: Bool = true,
         isDemoMode: Bool
     ) -> String? {
         if isDemoMode {
             return "Demo budgets never contact a server, so Bank Sync is unavailable."
         }
-        if enableBanking == .configured, support == .configured || !showsSimpleFINToken {
+        if enableBanking == .configured, support == .configured {
             return "This app and the Actual web app share the same server connection. Link Enable Banking accounts in the Actual web app."
         }
         switch support {

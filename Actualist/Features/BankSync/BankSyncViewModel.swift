@@ -124,14 +124,10 @@ final class BankSyncViewModel {
         serverSupport == .configured || enableBankingSupport == .configured
     }
 
-    /// The SimpleFIN setup-token section is for budgets that use SimpleFIN:
-    /// hidden when the server serves Enable Banking and nothing here uses
-    /// SimpleFIN.
+    /// A SimpleFIN setup token can be entered whenever the server does not
+    /// serve SimpleFIN, also beside Enable Banking.
     var showsSimpleFINTokenSection: Bool {
-        guard serverSupport != .configured else { return false }
-        return hasDeviceKey
-            || enableBankingSupport != .configured
-            || accountLines.contains { $0.provider == .simpleFIN }
+        serverSupport != .configured
     }
 
     var canClaimDeviceToken: Bool {

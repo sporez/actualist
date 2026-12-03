@@ -158,7 +158,6 @@ private struct BankSyncScreen: View {
                 support: viewModel.serverSupport,
                 hasDeviceKey: viewModel.hasDeviceKey,
                 enableBanking: viewModel.enableBankingSupport,
-                showsSimpleFINToken: viewModel.showsSimpleFINTokenSection,
                 isDemoMode: isDemoMode
             ) {
                 Text(footer)

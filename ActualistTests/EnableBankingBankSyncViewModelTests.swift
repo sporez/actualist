@@ -114,7 +114,8 @@ struct EnableBankingBankSyncViewModelTests {
         #expect(model.canSyncAll)
         #expect(!model.canLinkAccounts)
         #expect(model.canEnableBackgroundSync)
-        #expect(!model.showsSimpleFINTokenSection)
+        // SimpleFIN can still be set up on this device beside Enable Banking.
+        #expect(model.showsSimpleFINTokenSection)
         let credit = try #require(model.accountLines.first { $0.id == "credit" })
         #expect(credit.provider == .enableBanking)
         #expect(credit.isSyncable)
