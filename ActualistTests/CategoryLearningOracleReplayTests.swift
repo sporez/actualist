@@ -22,6 +22,7 @@ struct CategoryLearningOracleReplayTests {
         "update-fifth-newest-row-learns",
         "newest-row-uncategorized",
         "older-row-uncategorized",
+        "newest-category-outscored",
         "window-includes-180-days-before",
         "window-excludes-181-days-before",
         "window-includes-180-days-after-today",
@@ -48,6 +49,7 @@ struct CategoryLearningOracleReplayTests {
         "history-starting-balance-row",
         "history-split-children",
         "history-split-child-of-deleted-parent",
+        "history-split-children-of-live-and-deleted-parents",
         "history-deleted-account",
         "history-deleted-category",
         "payee-deleted",
@@ -57,6 +59,7 @@ struct CategoryLearningOracleReplayTests {
         "history-merged-category-wins",
         "same-date-changed-row-sorts-sixth",
         "same-date-changed-row-sorts-first",
+        "same-date-same-sort-order-lower-id-is-fifth",
         "rule-updated-to-new-category",
         "rule-already-has-category",
         "rule-user-made-or-join-updated",
@@ -116,9 +119,6 @@ struct CategoryLearningOracleReplayTests {
         }
         let existingRules = take(Self.existingRuleCases)
         let categoryFollowing = take(Self.categoryFollowingCases)
-        let liveReferences = take(Self.liveReferenceCases)
-        let newestUncategorized = take(Self.newestUncategorizedCases)
-        let sameDayOrder = take(Self.sameDayOrderCases)
         let transferOrSplitAdd = take(Self.transferOrSplitAddCases)
         let splitChild = take(Self.splitChildCases)
         let reconciliation = take(Self.reconciliationCases)
@@ -131,23 +131,8 @@ struct CategoryLearningOracleReplayTests {
             }
         }
         if let categoryFollowing {
-            withKnownIssue("OP-157: learning does not follow a deleted or merged category") {
+            withKnownIssue("OP-157: learning rewrites a rule that sets a category merged into the winner") {
                 #expect(categoryFollowing.isEmpty, Comment(rawValue: OracleComparison.report(caseID, categoryFollowing)))
-            }
-        }
-        if let liveReferences {
-            withKnownIssue("OP-158: learning counts rows of a deleted account or payee and children of a deleted parent") {
-                #expect(liveReferences.isEmpty, Comment(rawValue: OracleComparison.report(caseID, liveReferences)))
-            }
-        }
-        if let newestUncategorized {
-            withKnownIssue("OP-159: an uncategorized newest row stops Actual learning, Actualist skips it") {
-                #expect(newestUncategorized.isEmpty, Comment(rawValue: OracleComparison.report(caseID, newestUncategorized)))
-            }
-        }
-        if let sameDayOrder {
-            withKnownIssue("OP-160: rows on one date are ordered by scan order, where Actual orders them by sort order") {
-                #expect(sameDayOrder.isEmpty, Comment(rawValue: OracleComparison.report(caseID, sameDayOrder)))
             }
         }
         if let transferOrSplitAdd {
@@ -177,15 +162,7 @@ struct CategoryLearningOracleReplayTests {
         "rule-pre-stage", "rule-post-stage", "rule-category-then-notes-actions", "rule-is-not-payee",
         "rule-one-of-already-sets-winner",
     ]
-    private static let categoryFollowingCases: Set<String> = [
-        "history-deleted-category", "history-merged-category-completes-three", "history-merged-category-wins",
-        "rule-sets-merged-category",
-    ]
-    private static let liveReferenceCases: Set<String> = [
-        "history-deleted-account", "payee-deleted", "history-split-child-of-deleted-parent",
-    ]
-    private static let newestUncategorizedCases: Set<String> = ["newest-row-uncategorized"]
-    private static let sameDayOrderCases: Set<String> = ["same-date-changed-row-sorts-first"]
+    private static let categoryFollowingCases: Set<String> = ["rule-sets-merged-category"]
     private static let transferOrSplitAddCases: Set<String> = ["add-cross-budget-transfer", "add-split-with-categories"]
     private static let splitChildCases: Set<String> = ["categorize-split-child"]
     private static let reconciliationCases: Set<String> = ["reconciliation-adjustment"]

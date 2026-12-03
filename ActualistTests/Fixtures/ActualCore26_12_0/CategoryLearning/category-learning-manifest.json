@@ -12,7 +12,7 @@
   "helpers": [
     {
       "path": "scripts/category-learning-parity/cases.mjs",
-      "sha256": "43d310f17ec19afff9f88cbaa578ea4c80b82f13ed994ef2020135120cfa194a"
+      "sha256": "1fea45b2fe9e3ac436cb9b63aabaeb4e306d018210340b43ae6967027da8153f"
     },
     {
       "path": "scripts/category-learning-parity/oracle-runner.template",
@@ -30,7 +30,7 @@
   "seed": null,
   "timeZone": "UTC",
   "today": "2017-01-01",
-  "caseCount": 72,
+  "caseCount": 75,
   "amountUnits": "integer minor units",
   "execution": "Actual transactions-batch-update (with learnCategories as the client derives it from the preference), rules-run plus batch update for a reconciliation adjustment, and schedule/post-transaction on an offline in-memory SQLite database; the stored state before each call, the rules messages it wrote and the rows afterwards",
   "scope": "synthetic local handler behavior only; no server round trip",
@@ -104,8 +104,8 @@
   "fixtures": [
     {
       "path": "ActualistTests/Fixtures/ActualCore26_12_0/CategoryLearning/category-learning-contract.json",
-      "sha256": "e428367aefd3dc7b64cef4192cbb2d9a8384c07b60752465ece063f4042b20ac",
-      "caseCount": 72,
+      "sha256": "0251eab542489953a7a3c182cea2b7e5ef10e1a5dd2c70245ddf001dfa298294",
+      "caseCount": 75,
       "caseIDs": [
         "add-third-match-learns",
         "add-second-match-below-threshold",
@@ -117,6 +117,7 @@
         "update-fifth-newest-row-learns",
         "newest-row-uncategorized",
         "older-row-uncategorized",
+        "newest-category-outscored",
         "window-includes-180-days-before",
         "window-excludes-181-days-before",
         "window-includes-180-days-after-today",
@@ -143,6 +144,7 @@
         "history-starting-balance-row",
         "history-split-children",
         "history-split-child-of-deleted-parent",
+        "history-split-children-of-live-and-deleted-parents",
         "history-deleted-account",
         "history-deleted-category",
         "payee-deleted",
@@ -152,6 +154,7 @@
         "history-merged-category-wins",
         "same-date-changed-row-sorts-sixth",
         "same-date-changed-row-sorts-first",
+        "same-date-same-sort-order-lower-id-is-fifth",
         "rule-updated-to-new-category",
         "rule-already-has-category",
         "rule-user-made-or-join-updated",

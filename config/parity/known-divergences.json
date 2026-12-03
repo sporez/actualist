@@ -1098,53 +1098,9 @@
         "CategoryLearningOracleReplayTests/replaysLearningCase"
       ],
       "fixtureCases": [
-        "history-deleted-category",
-        "history-merged-category-completes-three",
-        "history-merged-category-wins",
         "rule-sets-merged-category"
       ],
-      "summary": "Learning does not follow a category that was deleted or merged into another. Actual reads each row's category through category_mapping and treats a deleted category as none, so rows of a merged category count for the category they were merged into, rows of a deleted category count for nothing, and a rule that sets a merged category already sets the winner. Actualist counts the raw stored category id, so it learns the dead category, misses the merged total, and rewrites the rule. Cause: CategoryLearningSQL.categoryLearningRuleMessages reads t.category directly and compares a rule's action value without the category mapping.",
-      "opened": "2026-12-02",
-      "reviewBy": "2027-01-15"
-    },
-    {
-      "id": "OP-158",
-      "domain": "category-learning",
-      "cases": [
-        "CategoryLearningOracleReplayTests/replaysLearningCase"
-      ],
-      "fixtureCases": [
-        "history-deleted-account",
-        "payee-deleted",
-        "history-split-child-of-deleted-parent"
-      ],
-      "summary": "Learning counts rows Actual's view of transactions hides: live rows of a deleted account, rows of a deleted payee, and a child whose parent was deleted. Actual counts none of them, so it learns nothing where Actualist creates a rule. Cause: CategoryLearningSQL.categoryLearningRuleMessages filters only the transaction row's own tombstone and the account's closed flag, and joins payees without checking the payee or the account is live.",
-      "opened": "2026-12-02",
-      "reviewBy": "2027-01-15"
-    },
-    {
-      "id": "OP-159",
-      "domain": "category-learning",
-      "cases": [
-        "CategoryLearningOracleReplayTests/replaysLearningCase"
-      ],
-      "fixtureCases": [
-        "newest-row-uncategorized"
-      ],
-      "summary": "When the newest of a payee's latest five transactions has no category, Actual's getProbableCategory learns nothing, because its winner starts as an undefined score that no count compares greater than. Actualist skips uncategorized rows and learns the category the other four share. Cause: CategoryLearningSQL.categoryLearningRuleMessages takes the first category with three rows among the categorized rows of the latest five.",
-      "opened": "2026-12-02",
-      "reviewBy": "2027-01-15"
-    },
-    {
-      "id": "OP-160",
-      "domain": "category-learning",
-      "cases": [
-        "CategoryLearningOracleReplayTests/replaysLearningCase"
-      ],
-      "fixtureCases": [
-        "same-date-changed-row-sorts-first"
-      ],
-      "summary": "Rows on the same date are ranked by sort order, newest first, in Actual's view of transactions; Actualist ranks them only by date, so tied rows come back in scan order and a changed row can fall out of the latest five. Cause: the ORDER BY of CategoryLearningSQL.categoryLearningRuleMessages has no tie-breakers.",
+      "summary": "Learning rewrites a rule that sets a merged category. A payee rule still stores the category that was merged into the winner: Actual maps the rule's value through category_mapping, finds it already sets the winner and writes nothing, and Actualist writes the winning category into the rule. Cause: CategoryLearningSQL.categoryLearningRuleMessages compares a rule's stored action value without the category mapping.",
       "opened": "2026-12-02",
       "reviewBy": "2027-01-15"
     },

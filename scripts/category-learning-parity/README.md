@@ -75,11 +75,14 @@ budget with exactly the rows, rules and preferences Actual held before the call,
 | `reconcile-adjustment` | `ReconciliationWorkflows.createReconciliationAdjustmentAndRefresh` |
 | `schedule-post` | `SchedulePostingSQL.postScheduleOccurrence` with the draft the schedule workflow builds, as a manual post (the workflow itself needs a server sync first) or, with `automatic`, as the daily run |
 
+Transactions are seeded in the case's own order, as Actual inserted them (the fixture lists them by
+id), so a read that left rows tied on date and sort order in scan order would not match Actual.
+
 Compared, strictly: the stored rules (stage, join, conditions and actions as parsed JSON,
 tombstone), the effective rule writes (the last value per cell, only where it differs from the
 seeded cell), and the transaction rows (account, date, amount, payee, category, tombstone, parent
 and child flags). Differences are registered in `config/parity/known-divergences.json`
-(OP-156 to OP-164).
+(OP-156, OP-157 and OP-161 to OP-164).
 
 ## Coverage of the upstream branches
 

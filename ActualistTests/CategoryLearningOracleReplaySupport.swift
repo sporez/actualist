@@ -77,7 +77,10 @@ enum CategoryLearningOracleReplay {
         let database = try await OracleReplayDatabase.starter(
             at: directory.appending(path: "db.sqlite"), localNodeID: "node1"
         )
-        try await seed(database, tables: seededJSON, offset: offset)
+        let insertionOrder = try OracleJSON.objects(
+            OracleJSON.object(input["seed"], "input.seed")["rows"], "input.seed.rows"
+        ).map { try OracleJSON.string($0, "id") }
+        try await seed(database, tables: seededJSON, insertionOrder: insertionOrder, offset: offset)
 
         let store = LocalFirstActualStore(
             keychain: KeychainStore(service: UUID().uuidString, account: "token", backend: FakeKeychainBackend())
@@ -469,11 +472,26 @@ enum CategoryLearningOracleReplay {
         let values: [DatabaseValue]
     }
 
-    /// Exactly the rows Actual held before the call, replacing the starter budget's own.
-    private static func seed(_ database: BudgetDatabase, tables: [String: Any], offset: Int) async throws {
+    /// Exactly the rows Actual held before the call, replacing the starter budget's own. The fixture
+    /// lists rows by id, so transactions are put back in the case's order, which Actual inserted them
+    /// in: a read that left tied rows in scan order must not pass by meeting them already sorted.
+    private static func seed(
+        _ database: BudgetDatabase,
+        tables: [String: Any],
+        insertionOrder: [String],
+        offset: Int
+    ) async throws {
         var insertions: [SeedRow] = []
         for table in seededTables {
-            for var row in try OracleJSON.objects(tables[table], table) {
+            var rows = try OracleJSON.objects(tables[table], table)
+            if table == "transactions" {
+                // A transfer's second leg is not in the case's rows and goes in last.
+                let position = { (row: [String: Any]) in
+                    (row["id"] as? String).flatMap(insertionOrder.firstIndex(of:)) ?? insertionOrder.count
+                }
+                rows.sort { position($0) < position($1) }
+            }
+            for var row in rows {
                 if table == "transactions", offset != 0, let date = OracleJSON.int(row["date"]) {
                     row["date"] = PackedDate.packed(fromISO: try shifted(PackedDate.iso(date), by: offset))
                 }

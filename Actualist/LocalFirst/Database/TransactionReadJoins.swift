@@ -17,6 +17,11 @@ struct TransactionReadJoins {
 }
 
 extension TransactionReadJoins {
+    /// The alias `sql` joins the live payee row under, for a reader that filters
+    /// on more of that row's columns. The row is joined when the budget has a
+    /// `payees` table and the transactions a payee column.
+    static let payeeAlias = "py"
+
     /// The joins and expressions that read Actual's public transaction fields
     /// over `split`'s table. `includeNames` also joins the payee and category
     /// names.
@@ -69,31 +74,31 @@ extension TransactionReadJoins {
             let payeeColumns = try database.columnSet(for: "payees", db: db)
             let transferAccount = AccountColumns.transferPayee(in: payeeColumns)
             if hasTransactionPayee || includeNames {
-                let livePredicate = database.predicateForLiveRows(columns: payeeColumns, tableAlias: "py")
-                payeeJoin = "LEFT JOIN payees py ON py.id = \(mappedPayee) AND \(livePredicate)"
-                livePayee = "py.id"
+                let livePredicate = database.predicateForLiveRows(columns: payeeColumns, tableAlias: payeeAlias)
+                payeeJoin = "LEFT JOIN payees \(payeeAlias) ON \(payeeAlias).id = \(mappedPayee) AND \(livePredicate)"
+                livePayee = "\(payeeAlias).id"
             }
             if hasTransactionPayee, let transferAccount {
-                let payeePredicate = "(py.\(transferAccount) IS NOT NULL AND py.\(transferAccount) != '')"
+                let payeePredicate = "(\(payeeAlias).\(transferAccount) IS NOT NULL AND \(payeeAlias).\(transferAccount) != '')"
                 transferPredicates.append(payeePredicate)
                 transferPayeePredicate = payeePredicate
             }
             if includeNames {
                 if let transferAccount, try database.tableExists("accounts", db: db) {
-                    payeeAccountJoin = "LEFT JOIN accounts pax ON pax.id = py.\(transferAccount)"
+                    payeeAccountJoin = "LEFT JOIN accounts pax ON pax.id = \(payeeAlias).\(transferAccount)"
                     // As `PayeeDisplayName.resolve`: a transfer reads its
                     // account's name, and nothing once that account is deleted.
                     // The join itself keeps deleted accounts for classification.
                     let accountColumns = try database.columnSet(for: "accounts", db: db)
                     let liveAccount = database.predicateForLiveRows(columns: accountColumns, tableAlias: "pax")
                     payeeNameSelect = """
-                        CASE WHEN py.\(transferAccount) IS NULL THEN py.name \
+                        CASE WHEN \(payeeAlias).\(transferAccount) IS NULL THEN \(payeeAlias).name \
                         WHEN \(liveAccount) THEN pax.name END
                         """
                 } else if let transferAccount {
-                    payeeNameSelect = "CASE WHEN py.\(transferAccount) IS NULL THEN py.name END"
+                    payeeNameSelect = "CASE WHEN \(payeeAlias).\(transferAccount) IS NULL THEN \(payeeAlias).name END"
                 } else {
-                    payeeNameSelect = "py.name"
+                    payeeNameSelect = "\(payeeAlias).name"
                 }
             }
         }

@@ -105,6 +105,10 @@ export const cases = [
   learningCase('older-row-uncategorized', 'an uncategorized row below the newest', add(FOOD), {
     rows: [row('middle', '2016-12-25', null), ...twoFood()],
   }),
+  // The added row's category is also on the sixth row, which would tie the other if it counted.
+  learningCase('newest-category-outscored', 'the newest category holds two of the latest five and another three', add(FUN), {
+    rows: history([FOOD, FUN, FOOD, FOOD, FUN]),
+  }),
 
   // the date window
   learningCase('window-includes-180-days-before', 'a row 180 days before the changed one', add(FOOD), {
@@ -201,6 +205,16 @@ export const cases = [
       { id: 'orphan', account: MAIN, date: '2016-12-03', amount: -300, payee: CAFE, category: FOOD, is_child: true, parent_id: 'gone-parent' },
     ],
   }),
+  learningCase('history-split-children-of-live-and-deleted-parents', 'each child counts only when its own parent is live', add(FOOD), {
+    rows: [
+      ...splitFamily('kept', '2016-12-02', [{ id: 'kept-child', amount: -300, category: FOOD }]),
+      row('plain', '2016-12-01', FOOD),
+      { id: 'gone-parent', account: MAIN, date: '2016-12-31', amount: -900, is_parent: true, tombstone: true },
+      ...['orphan-a', 'orphan-b', 'orphan-c'].map(id => (
+        { id, account: MAIN, date: '2016-12-31', amount: -300, payee: CAFE, category: FUN, is_child: true, parent_id: 'gone-parent' }
+      )),
+    ],
+  }),
   learningCase('history-deleted-account', 'live rows of a deleted account', add(FOOD), {
     rows: [row('open', '2016-12-02', FOOD), row('gone-a', '2016-12-04', FOOD, { account: 'acct-gone' }), row('gone-b', '2016-12-03', FOOD, { account: 'acct-gone' })],
   }),
@@ -235,6 +249,10 @@ export const cases = [
   }),
   learningCase('same-date-changed-row-sorts-first', 'the changed row has the highest sort_order of six', update('tie-target', { category: FOOD }), {
     rows: [...tieFillers(), sameDay('tie-target', null, 6000)],
+  }),
+  // The fifth place is shared by two rows with one sort_order; the changed one is seeded last.
+  learningCase('same-date-same-sort-order-lower-id-is-fifth', 'rows tied on date and sort_order are ordered by id', update('tie-last-a', { category: FOOD }), {
+    rows: [...tieFillers().slice(0, 4), sameDay('tie-last-b', FUN, 1000), sameDay('tie-last-a', null, 1000)],
   }),
 
   // existing rules

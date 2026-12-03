@@ -15,6 +15,7 @@ enum CategoryLearningSQL {
         guard try globalCategoryLearningEnabled(in: database, db: db),
               try database.tableExists("transactions", db: db),
               try database.tableExists("payees", db: db),
+              try database.tableExists("accounts", db: db),
               try database.tableExists("rules", db: db) else { return [] }
         let rules = try RuleSQL.fetchRules(in: database, db: db)
         let transactionColumns = try database.columnSet(for: "transactions", db: db)
@@ -38,48 +39,13 @@ enum CategoryLearningSQL {
         })
         guard !changedPayeeIDs.isEmpty else { return [] }
         let oldestDate = changedRows.compactMap { normalizedDateString($0["date"]) }.min() ?? "1970-01-01"
-        let (lowerBound, upperBound) = Self.categoryLearningWindow(oldestDate: oldestDate)
-        let payeePlaceholders = Array(repeating: "?", count: changedPayeeIDs.count).joined(separator: ",")
-        let parentPredicate = TransactionRowColumns.isParent(in: transactionColumns)
-            .map { "AND (t.\($0) = 0 OR t.\($0) IS NULL)" } ?? ""
-        let rawPayee = "t.\(database.quotedIdentifier(payeeColumn))"
-        var resolvedPayee = rawPayee
-        var mappingJoin = ""
-        if let mapping = try PayeeSQL.usablePayeeMappingColumns(in: database, db: db) {
-            mappingJoin = "LEFT JOIN payee_mapping pm ON pm.id = \(rawPayee)"
-            resolvedPayee = "COALESCE(pm.\(database.quotedIdentifier(mapping.target)), \(rawPayee))"
-        }
-        var accountJoin = ""
-        var openAccountPredicate = ""
-        if let accountColumn = TransactionRowColumns.account(in: transactionColumns),
-           try database.tableExists("accounts", db: db) {
-            let accountColumns = try database.columnSet(for: "accounts", db: db)
-            if accountColumns.contains("id"), accountColumns.contains("closed") {
-                accountJoin = "LEFT JOIN accounts a ON a.id = t.\(database.quotedIdentifier(accountColumn))"
-                openAccountPredicate = "AND (a.closed = 0 OR a.closed IS NULL)"
-            }
-        }
-        let rows = try Row.fetchAll(
-            db,
-            sql: """
-                SELECT t.id, \(database.normalizedDateExpression("t.date")) AS date, t.category,
-                       \(resolvedPayee) AS payee_id
-                FROM transactions t
-                \(mappingJoin)
-                \(accountJoin)
-                JOIN payees p ON p.id = \(resolvedPayee)
-                WHERE \(database.predicateForLiveRows(columns: transactionColumns, tableAlias: "t"))
-                  AND \(database.normalizedDateExpression("t.date")) >= ?
-                  AND \(database.normalizedDateExpression("t.date")) <= ?
-                  AND \(resolvedPayee) IN (\(payeePlaceholders))
-                  AND p.learn_categories = 1
-                  \(openAccountPredicate)
-                  \(parentPredicate)
-                ORDER BY \(database.normalizedDateExpression("t.date")) DESC
-                """,
-            arguments: StatementArguments([lowerBound, upperBound] + Array(changedPayeeIDs))
+        let rows = try historyRows(
+            payeeIDs: changedPayeeIDs,
+            window: categoryLearningWindow(oldestDate: oldestDate),
+            transactionColumns: transactionColumns,
+            in: database,
+            db: db
         )
-        let changedIDSet = changedTransactionIDs
         let grouped = Dictionary(grouping: rows) { $0["payee_id"] as String? ?? "" }
         let ruleColumns = try database.columnSet(for: "rules", db: db)
         var messages: [ActualSyncDecodedMessage] = []
@@ -87,11 +53,9 @@ enum CategoryLearningSQL {
         for (payeeID, allRows) in grouped where !payeeID.isEmpty {
             let latest = Array(allRows.prefix(5))
             guard latest.contains(where: { row in
-                (row["id"] as String?).map(changedIDSet.contains) == true
+                (row["id"] as String?).map(changedTransactionIDs.contains) == true
             }) else { continue }
-            let categories = latest.compactMap { $0["category"] as String? }
-            let counts = Dictionary(grouping: categories, by: { $0 }).mapValues(\.count)
-            guard let categoryID = categories.first(where: { counts[$0, default: 0] >= 3 }) else { continue }
+            guard let categoryID = probableCategory(in: latest.map { $0["category"] as String? }) else { continue }
             let setters = rules.filter { rule in
                 guard let draft = rule.draft,
                       draft.conditions.count == 1,
@@ -126,6 +90,73 @@ enum CategoryLearningSQL {
             }
         }
         return messages
+    }
+
+    /// The payees' transactions inside the window, as Actual's `updateCategoryRules`
+    /// reads them from `v_transactions`: live rows that are not split parents,
+    /// with the mapped payee and category (NULL once deleted), in a live open
+    /// account, for payees that learn. Rows come in the view's order.
+    private static func historyRows(
+        payeeIDs: Set<String>,
+        window: (lower: String, upper: String),
+        transactionColumns: Set<String>,
+        in database: isolated BudgetDatabase,
+        db: Database
+    ) throws -> [Row] {
+        let split = TransactionSplitQueryExpressions(columns: transactionColumns)
+        let joins = try TransactionReadJoins.resolve(
+            split: split,
+            transactionColumns: transactionColumns,
+            includeNames: false,
+            in: database,
+            db: db
+        )
+        let accountColumns = try database.columnSet(for: "accounts", db: db)
+        // A schema without `closed` has no closed accounts to leave out.
+        let openAccountPredicate = accountColumns.contains("closed") ? "AND a.closed = 0" : ""
+        let normalizedDate = database.normalizedDateExpression(split.qualifiedDate)
+        let placeholders = Array(repeating: "?", count: payeeIDs.count).joined(separator: ",")
+        return try Row.fetchAll(
+            db,
+            sql: """
+                SELECT t.id, \(split.effectiveCategory(category: joins.liveCategory)) AS category,
+                       \(joins.livePayee) AS payee_id
+                FROM transactions t
+                \(joins.sql)
+                \(split.parentJoin())
+                JOIN accounts a ON a.id = \(split.qualifiedAccount)
+                  AND \(database.predicateForLiveRows(columns: accountColumns, tableAlias: "a"))
+                WHERE \(split.liveInlinePredicate())
+                  AND \(normalizedDate) >= ?
+                  AND \(normalizedDate) <= ?
+                  AND \(joins.livePayee) IN (\(placeholders))
+                  AND \(TransactionReadJoins.payeeAlias).learn_categories = 1
+                  \(openAccountPredicate)
+                ORDER BY \(split.defaultOrder(normalizedDate: normalizedDate))
+                """,
+            arguments: StatementArguments([window.lower, window.upper] + Array(payeeIDs))
+        )
+    }
+
+    /// Actual's `getProbableCategory` over a payee's latest categories, newest
+    /// first. The newest row seeds the winner and only a strictly higher count
+    /// replaces it; the winner needs three. An uncategorized newest row seeds
+    /// no count for a later one to exceed, so nothing is learned however many
+    /// older rows agree.
+    static func probableCategory(in newestFirst: [String?]) -> String? {
+        var scores: [String: Int] = [:]
+        for case let category? in newestFirst where !category.isEmpty {
+            scores[category, default: 0] += 1
+        }
+        guard let newest = newestFirst.first else { return nil }
+        var winner = (category: newest, score: newest.flatMap { scores[$0] })
+        for category in newestFirst.dropFirst() {
+            if let score = category.flatMap({ scores[$0] }), let best = winner.score, score > best {
+                winner = (category, score)
+            }
+        }
+        guard let score = winner.score, score >= 3 else { return nil }
+        return winner.category
     }
 
     private static func globalCategoryLearningEnabled(in database: isolated BudgetDatabase, db: Database) throws -> Bool {
