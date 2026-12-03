@@ -149,6 +149,8 @@ final class LocalFirstActualStore {
         enableBankingTransportFactory: (@Sendable (URL) -> any EnableBankingServerTransport)? = nil,
         // Session injection exercises the production endpoint/header construction in tests.
         transportSession: URLSession? = nil,
+        // Tests answer for the SimpleFIN bridge here, so none reaches a real one.
+        simpleFINBridgeSession: URLSession? = nil,
         syncDebugRecorder: @escaping @MainActor (LocalFirstSyncDebugEvent) -> Void = { _ in },
         pendingLocalMessageFlushRetryDelays: [Duration] = [.zero, .seconds(2), .seconds(8), .seconds(30)],
         endpointHealth: ServerEndpointHealth? = nil,
@@ -159,6 +161,7 @@ final class LocalFirstActualStore {
         transports = ServerTransportCache(
             keychain: keychain,
             session: transportSession,
+            simpleFINBridgeSession: simpleFINBridgeSession,
             factories: .init(
                 sync: syncTransportFactory,
                 connection: connectionTransportFactory,

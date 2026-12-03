@@ -26,14 +26,19 @@ final class BankSyncPlanWorkflows {
         /// same run. Those accounts' statuses are already recorded and they
         /// have no plan. A run with only SimpleFIN accounts throws instead.
         var simpleFINFailure: (any Error)?
+        /// Neither the server nor this device can serve SimpleFIN, and the
+        /// caller asked for its accounts to be left out.
+        var omittedSimpleFIN = false
     }
 
     /// `enableBankingDeadline` bounds the Enable Banking requests of a
-    /// background run (`EnableBankingWorkflows.downloads`).
+    /// background run (`EnableBankingWorkflows.downloads`). With
+    /// `omitsUnconfiguredSimpleFIN`, SimpleFIN accounts that nothing can serve
+    /// are left out instead of failing the run.
     func downloadBankSyncRun(
         accountIDs: [String],
         budgetID: String,
-        deviceFallback: Bool = true,
+        omitsUnconfiguredSimpleFIN: Bool = false,
         enableBankingDeadline: ContinuousClock.Instant? = nil
     ) async throws -> DownloadRun {
         guard !accountIDs.isEmpty else { return DownloadRun(plans: []) }
@@ -87,9 +92,12 @@ final class BankSyncPlanWorkflows {
             simpleFINFailure = error
         }
         var provider: SimpleFINWorkflows.Provider?
+        var omittedSimpleFIN = false
         if !simpleFINIndices.isEmpty {
             do {
-                provider = try await store.simpleFIN.provider(budgetID: budgetID, deviceFallback: deviceFallback)
+                provider = try await store.simpleFIN.provider(budgetID: budgetID)
+            } catch BankSyncWorkflows.BankSyncStoreError.notConfigured where omitsUnconfiguredSimpleFIN {
+                omittedSimpleFIN = true
             } catch {
                 try await failSimpleFIN(error)
             }
@@ -259,7 +267,7 @@ final class BankSyncPlanWorkflows {
             plan.wholeRequestRoute = simpleFINResponse?.route ?? .server
             plans.append(plan)
         }
-        return DownloadRun(plans: plans, simpleFINFailure: simpleFINFailure)
+        return DownloadRun(plans: plans, simpleFINFailure: simpleFINFailure, omittedSimpleFIN: omittedSimpleFIN)
     }
 
     /// Provider failures are shared status, but local setup and cancellation

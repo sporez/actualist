@@ -283,6 +283,7 @@ extension LocalFirstActualStoreTests {
             ActualServerSimpleFINClient(baseURL: $0)
         },
         enableBankingTransportFactory: (@Sendable (URL) -> any EnableBankingServerTransport)? = nil,
+        simpleFINBridgeSession: URLSession? = nil,
         pendingLocalMessageFlushRetryDelays: [Duration] = [.zero, .seconds(2), .seconds(8), .seconds(30)],
         additionalFixtureSQL: String = "",
         reimportFailureCheckpoint: BudgetReimportCheckpoint? = nil,
@@ -367,6 +368,7 @@ extension LocalFirstActualStoreTests {
             connectionTransportFactory: connectionTransportFactory,
             simpleFINTransportFactory: simpleFINTransportFactory,
             enableBankingTransportFactory: enableBankingTransportFactory,
+            simpleFINBridgeSession: simpleFINBridgeSession,
             pendingLocalMessageFlushRetryDelays: pendingLocalMessageFlushRetryDelays,
             backgroundExecution: backgroundExecution
         )
@@ -574,10 +576,9 @@ extension BankSyncPlanWorkflows {
     /// Banking accounts carried on, so planner tests see every failure.
     func downloadBankSyncPlans(
         accountIDs: [String],
-        budgetID: String,
-        deviceFallback: Bool = true
+        budgetID: String
     ) async throws -> [BankSyncReview.AccountPlan] {
-        let run = try await downloadBankSyncRun(accountIDs: accountIDs, budgetID: budgetID, deviceFallback: deviceFallback)
+        let run = try await downloadBankSyncRun(accountIDs: accountIDs, budgetID: budgetID)
         if let failure = run.simpleFINFailure { throw failure }
         return run.plans
     }
@@ -587,13 +588,11 @@ extension LocalFirstActualStore {
     /// One account's download plan through the batched planner.
     func downloadBankSyncPlan(
         accountID: String,
-        budgetID: String,
-        deviceFallback: Bool = true
+        budgetID: String
     ) async throws -> BankSyncReview.AccountPlan {
         guard let plan = try await bankSyncPlans.downloadBankSyncPlans(
             accountIDs: [accountID],
-            budgetID: budgetID,
-            deviceFallback: deviceFallback
+            budgetID: budgetID
         ).first else {
             throw LocalFirstError.invalidLocalWrite("missing bank sync plan")
         }

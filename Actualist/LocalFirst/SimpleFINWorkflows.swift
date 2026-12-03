@@ -135,27 +135,19 @@ final class SimpleFINWorkflows {
     /// `makeBankSyncProvider`: server `configured == true` wins; otherwise a
     /// device-claimed bridge key; otherwise a device-local configuration error.
     /// A failed status probe falls back to the device key when one exists and
-    /// `usesDeviceKey(after:)` allows it, and rethrows otherwise. The
-    /// background path passes `deviceFallback: false` — the Phase 5 device
-    /// key is never used there.
-    func provider(
-        budgetID: String,
-        deviceFallback: Bool = true
-    ) async throws -> Provider {
+    /// `usesDeviceKey(after:)` allows it, and rethrows otherwise. Sync All and
+    /// background runs resolve it the same way.
+    func provider(budgetID: String) async throws -> Provider {
         let database = try store.requireDatabase(for: budgetID)
         let generation = store.budgetSessionGeneration
         do {
             let (support, context) = try await probeServer(budgetID: budgetID)
             try store.requireSyncSession(database: database, budgetID: budgetID, generation: generation)
             rememberSupport(support)
-            return try resolvedProvider(
-                support: support,
-                context: context,
-                deviceFallback: deviceFallback
-            )
+            return try resolvedProvider(support: support, context: context)
         } catch let error as ActualAPIError {
             try store.requireSyncSession(database: database, budgetID: budgetID, generation: generation)
-            if deviceFallback, Self.usesDeviceKey(after: error),
+            if Self.usesDeviceKey(after: error),
                let device = try deviceClientIfPresent() {
                 return .device(device)
             }
@@ -167,14 +159,10 @@ final class SimpleFINWorkflows {
     /// repeat the capability probe from the same open.
     private func resolvedProvider(
         support: BankSyncServerSupport,
-        context: ServerContext,
-        deviceFallback: Bool
+        context: ServerContext
     ) throws -> Provider {
         if support == .configured {
             return .server(context)
-        }
-        if !deviceFallback {
-            throw BankSyncWorkflows.BankSyncStoreError.serverCannotBankSync
         }
         if let device = try deviceClientIfPresent() {
             return .device(device)
@@ -216,7 +204,8 @@ final class SimpleFINWorkflows {
         return SimpleFINBridgeClient(
             baseURL: baseURL,
             username: credentials.username,
-            password: credentials.password
+            password: credentials.password,
+            session: store.transports.simpleFINBridgeSession
         )
     }
 
@@ -230,11 +219,7 @@ final class SimpleFINWorkflows {
         let context = try serverContext(budgetID: budgetID)
         let provider: Provider
         if let cached = cachedSupport() {
-            provider = try resolvedProvider(
-                support: cached,
-                context: context,
-                deviceFallback: true
-            )
+            provider = try resolvedProvider(support: cached, context: context)
         } else {
             provider = try await self.provider(budgetID: budgetID)
         }

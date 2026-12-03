@@ -40,7 +40,7 @@ final class BankSyncWorkflows {
             case .notConfigured:
                 return "Connect SimpleFIN on your server or add a setup token on this device."
             case .serverCannotBankSync:
-                return "Your server does not have SimpleFIN or Enable Banking set up, so Bank Sync cannot run in the background."
+                return "Bank Sync cannot run in the background without SimpleFIN or Enable Banking on your server, or a SimpleFIN key on this device."
             }
         }
     }
@@ -315,15 +315,16 @@ final class BankSyncWorkflows {
     static let backgroundApplyReserve: Duration = .seconds(3)
 
     /// Background bank-sync step: download and auto-apply every open
-    /// account linked to SimpleFIN or Enable Banking, through the SERVER
-    /// connection only. Runs after a successful background `/sync/sync`; the
-    /// toggle is consent to apply without a review sheet. Returns the
-    /// inserted transaction IDs per local account so the workflow can feed
-    /// the new-transaction notification pipeline (when the alerts toggle is
-    /// also on).
+    /// account linked to SimpleFIN or Enable Banking, from the same sources as
+    /// Sync All. Runs after a successful background `/sync/sync`; the toggle
+    /// is consent to apply without a review sheet. Returns the inserted
+    /// transaction IDs per local account so the workflow can feed the
+    /// new-transaction notification pipeline (when the alerts toggle is also
+    /// on).
     ///
-    /// Enable Banking accounts are skipped for this wake when
-    /// `/enablebanking/status` does not say configured. Their requests stop
+    /// SimpleFIN accounts are left out when neither the server nor a key on
+    /// this device can serve them. Enable Banking accounts are skipped for this
+    /// wake when `/enablebanking/status` does not say configured. Their requests stop
     /// `backgroundApplyReserve` before `request.timeLimit`; accounts not
     /// reached are left for the next run with nothing stored.
     func backgroundBankSyncApply(
@@ -331,9 +332,6 @@ final class BankSyncWorkflows {
     ) async throws -> BankSyncBackgroundApplyResult {
         let budgetID = request.budgetID
         let database = try store.requireDatabase(for: budgetID)
-        // Server connections only; the device key is never read here. The
-        // planner's provider resolution enforces configured SimpleFIN
-        // support once for the entire run.
         let openAccountIDs = try await AccountSQL.fetchAccounts(in: database)
             .filter { !$0.closed }
             .map(\.id)
@@ -353,8 +351,11 @@ final class BankSyncWorkflows {
             }
         }
         if linked.isEmpty {
-            // Nothing to sync; still say whether the server could.
+            // Nothing to sync; still say whether anything could.
             var configured = try await store.simpleFIN.support(budgetID: budgetID) == .configured
+            if !configured {
+                configured = try store.simpleFIN.hasDeviceKey()
+            }
             if !configured {
                 configured = try await enableBankingIsConfigured(budgetID: budgetID)
             }
@@ -374,11 +375,14 @@ final class BankSyncWorkflows {
             run = try await store.bankSyncPlans.downloadBankSyncRun(
                 accountIDs: linked.map(\.id),
                 budgetID: budgetID,
-                deviceFallback: false,
+                omitsUnconfiguredSimpleFIN: true,
                 enableBankingDeadline: request.timeLimit.map {
                     ContinuousClock.now.advanced(by: $0 - Self.backgroundApplyReserve)
                 }
             )
+            if run.omittedSimpleFIN {
+                linked.removeAll { !isEnableBanking($0) }
+            }
             let plans = run.plans
             // Preflight every account before the first write. A malformed row in a
             // later account cannot leave earlier accounts applied from this wake.
@@ -413,6 +417,8 @@ final class BankSyncWorkflows {
             )
             throw error
         }
+        // Nothing could serve SimpleFIN, and no other account was in the run.
+        guard !linked.isEmpty else { throw BankSyncStoreError.serverCannotBankSync }
         let outcome = tally.completedOutcome(plans: run.plans, simpleFINFailed: run.simpleFINFailure != nil)
         await recordBackgroundBankSyncRun(outcome.summary, failure: outcome.failure, in: database)
         // The Enable Banking accounts are saved; the step still reports the SimpleFIN failure.

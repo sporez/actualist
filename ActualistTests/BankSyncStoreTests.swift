@@ -100,6 +100,7 @@ extension LocalFirstActualStoreTests {
     func makeBankSyncStore(
         transport: StubSimpleFINTransport,
         enableBankingTransportFactory: (@Sendable (URL) -> any EnableBankingServerTransport)? = nil,
+        simpleFINBridgeSession: URLSession? = nil,
         additionalFixtureSQL: String = "",
         // Rows that use the bank-sync columns, inserted after they exist.
         seededRowsSQL: String = "",
@@ -111,6 +112,7 @@ extension LocalFirstActualStoreTests {
             keychainBackend: keychainBackend,
             simpleFINTransportFactory: { _ in transport },
             enableBankingTransportFactory: enableBankingTransportFactory,
+            simpleFINBridgeSession: simpleFINBridgeSession,
             additionalFixtureSQL: additionalFixtureSQL + "\n" + Self.bankSyncColumnsSQL + "\n" + seededRowsSQL
         )
         bundle.store.openedServerURLString = "https://sync.example"

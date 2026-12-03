@@ -1,9 +1,10 @@
 import Foundation
+import GRDB
 import Testing
 @testable import Actualist
 
-/// Phase 6 store tests: the background SimpleFIN step applies linked
-/// accounts through the server connection only and reports inserted IDs.
+/// The background bank-sync step with SimpleFIN accounts: linked accounts apply
+/// through the server or the device key and report inserted IDs.
 extension LocalFirstActualStoreTests {
     private func backgroundTransport(
         support: BankSyncServerSupport = .configured,
@@ -199,16 +200,160 @@ extension LocalFirstActualStoreTests {
         #expect(result.insertedTransactionIDsByAccount.isEmpty)
     }
 
-    @Test func backgroundApplyRefusesWhenServerCannotServeAndNeverReadsDeviceKey() async throws {
-        let bundle = try await makeBankSyncStore(
-            transport: backgroundTransport(support: .notConfigured)
+    // MARK: - Device key
+
+    /// A raw bridge answer dated around today, so the direct conversion's start date keeps its rows.
+    private func bridgeAnswer(now: Date = Date()) -> String {
+        let today = Int(now.timeIntervalSince1970)
+        let day = 86_400
+        return """
+            {"errors": [], "accounts": [{
+                "org": {"domain": "bank.example.com", "name": "Example Bank", "id": "org-1"},
+                "id": "sfin-1", "name": "Checking", "currency": "USD", "balance": "100.00", "balance-date": \(today),
+                "transactions": [
+                    {"id": "bg-posted", "posted": \(today - 2 * day), "amount": "-10.00", "description": "COFFEE #1", "payee": "Coffee Shop"},
+                    {"id": "bg-pending", "posted": 0, "transacted_at": \(today - day), "pending": true, "amount": "-2.50", "description": "HELD", "payee": "Held Shop"}
+                ]
+            }]}
+            """
+    }
+
+    private func bridgeClient(_ endpoint: StubHTTPEndpoint) -> SimpleFINBridgeClient {
+        SimpleFINBridgeClient(
+            baseURL: URL(string: "https://bridge.example.com/simplefin")!,
+            username: "synthetic-user",
+            password: "synthetic-pass",
+            session: endpoint.makeSession()
         )
-        // A stored Phase 5 device key must NOT be promoted to background use.
-        try bundle.keychain.saveSimpleFINAccessURL("https://user:secret@bridge.example/user")
-        #expect(try bundle.store.simpleFIN.hasDeviceKey())
+    }
+
+    /// A store whose savings account is linked, on a server without SimpleFIN,
+    /// with a device key and a stubbed bridge.
+    private func deviceKeyStore(
+        _ bridge: URLSession,
+        keychainBackend: any KeychainBackend = FakeKeychainBackend()
+    ) async throws -> OpenedWritableStoreBundle {
+        let bundle = try await makeBankSyncStore(
+            transport: StubSimpleFINTransport(support: .notConfigured),
+            simpleFINBridgeSession: bridge,
+            keychainBackend: keychainBackend
+        )
+        try await bundle.store.bankSync.linkBankAccount("savings", to: remoteAccount(), budgetID: "group-1")
+        try bundle.keychain.saveSimpleFINAccessURL("https://user:secret@bridge.example.com/simplefin")
+        return bundle
+    }
+
+    private func importedCells(_ bundle: OpenedWritableStoreBundle) throws -> [String] {
+        let queue = try DatabaseQueue(path: bundle.fileManager.databaseURL(fileID: "file-1").path)
+        return try queue.readSync { db in
+            let rows = try Row.fetchAll(db, sql: """
+                SELECT t.financial_id, t.date, t.amount, p.name AS payee, t.imported_description, t.notes, t.cleared
+                FROM transactions t LEFT JOIN payees p ON p.id = t.description
+                WHERE t.acct = 'savings' AND IFNULL(t.tombstone, 0) = 0
+                ORDER BY t.date, t.amount
+                """)
+            let account = try Row.fetchOne(db, sql: """
+                SELECT bank_sync_status, balance_current, last_sync IS NOT NULL AS stamped FROM accounts WHERE id = 'savings'
+                """)
+            return rows.map { row in row.map { "\($0.0)=\($0.1)" }.joined(separator: " ") }
+                + [account.map { row in row.map { "\($0.0)=\($0.1)" }.joined(separator: " ") } ?? "no account"]
+        }
+    }
+
+    @Test func backgroundApplyWithADeviceKeyWritesWhatTheServerPathWrites() async throws {
+        let answer = bridgeAnswer()
+        let download = StubHTTPEndpoint(statusCode: 200, body: answer)
+        let direct = bridgeClient(download)
+        let startDate = BankSyncAmounts.lookbackStartDate(oldestLiveTransactionDayID: nil)
+        let response = try await direct.transactions(accountIDs: ["sfin-1"], startDates: [startDate])
+        let remotes = try await direct.remoteAccounts()
+        let server = try await makeBankSyncStore(
+            transport: StubSimpleFINTransport(remoteAccounts: remotes, response: response)
+        )
+        try await server.store.bankSync.linkBankAccount("savings", to: remoteAccount(), budgetID: "group-1")
+
+        let bridge = StubHTTPEndpoint(statusCode: 200, body: answer)
+        let device = try await deviceKeyStore(bridge.makeSession())
+
+        let viaServer = try await server.store.bankSync.backgroundBankSyncApply(budgetID: "group-1")
+        let viaDevice = try await device.store.bankSync.backgroundBankSyncApply(budgetID: "group-1")
+
+        #expect(viaDevice.accountCount == viaServer.accountCount)
+        #expect(try importedCells(device) == importedCells(server))
+        #expect(try importedCells(device).count == 4)
+        #expect(try await device.store.bankSync.bankSyncLastRun(budgetID: "group-1")?.summary
+            == server.store.bankSync.bankSyncLastRun(budgetID: "group-1")?.summary)
+    }
+
+    @Test func backgroundApplyWithoutServerSimpleFINOrADeviceKeyRefuses() async throws {
+        let bundle = try await makeBankSyncStore(transport: backgroundTransport(support: .notConfigured))
+        try await bundle.store.bankSync.linkBankAccount("savings", to: remoteAccount(), budgetID: "group-1")
 
         await #expect(throws: BankSyncWorkflows.BankSyncStoreError.serverCannotBankSync) {
             try await bundle.store.bankSync.backgroundBankSyncApply(budgetID: "group-1")
         }
+        #expect(try importedCells(bundle).last?.contains("bank_sync_status=NULL") == true)
     }
+
+    @Test func backgroundApplyWithOnlyADeviceKeyAndNoLinksIsNotARefusal() async throws {
+        let bundle = try await makeBankSyncStore(transport: backgroundTransport(support: .notConfigured))
+        try bundle.keychain.saveSimpleFINAccessURL("https://user:secret@bridge.example.com/simplefin")
+        let result = try await bundle.store.bankSync.backgroundBankSyncApply(budgetID: "group-1")
+        #expect(result.accountCount == 0)
+    }
+
+    @Test func backgroundApplyWithAnUnreadableDeviceKeyWritesNoStatus() async throws {
+        let backend = FakeKeychainBackend()
+        let bridge = StubHTTPEndpoint(statusCode: 200, body: bridgeAnswer())
+        let bundle = try await deviceKeyStore(bridge.makeSession(), keychainBackend: backend)
+        backend.copyFailureAccountStatuses[bundle.keychain.simplefinAccessKeyAccount] = errSecInteractionNotAllowed
+
+        await #expect(throws: KeychainReadError.unavailable(errSecInteractionNotAllowed)) {
+            try await bundle.store.bankSync.backgroundBankSyncApply(budgetID: "group-1")
+        }
+        #expect(bridge.lastRequest == nil)
+        #expect(try importedCells(bundle).last?.contains("bank_sync_status=NULL") == true)
+        #expect(try await bundle.store.bankSync.bankSyncLastRun(budgetID: "group-1")?.summary
+            == BankSyncRunTally.nothingSavedSummary)
+    }
+
+    @Test func backgroundApplyRecordsADeviceKeyTheBridgeRefuses() async throws {
+        let bridge = StubHTTPEndpoint(statusCode: 403, body: "Forbidden")
+        let bundle = try await deviceKeyStore(bridge.makeSession())
+
+        _ = try await bundle.store.bankSync.backgroundBankSyncApply(budgetID: "group-1")
+
+        #expect(try importedCells(bundle).last?.contains("bank_sync_status=\"reauth-required\"") == true)
+        let run = try #require(try await bundle.store.bankSync.bankSyncLastRun(budgetID: "group-1"))
+        #expect(run.trigger == .background)
+        #expect(run.failure == .accessRejected)
+        #expect(run.summary == BankSyncWholeRequestFailure.accessRejected.summary(on: .device))
+    }
+
+    /// The workflow's deadline cancels a step whose bridge never answers.
+    @Test func cancellingABackgroundApplyWithAStalledBridgeWritesNothing() async throws {
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [StalledBridgeURLProtocol.self]
+        let bundle = try await deviceKeyStore(URLSession(configuration: configuration))
+        let before = try importedCells(bundle)
+
+        let store = bundle.store
+        let run = Task { try await store.bankSync.backgroundBankSyncApply(budgetID: "group-1") }
+        #expect(await StalledBridgeURLProtocol.started.wait(timeout: .seconds(10)))
+        run.cancel()
+        await #expect(throws: CancellationError.self) { _ = try await run.value }
+
+        #expect(try importedCells(bundle) == before)
+        #expect(try await bundle.store.bankSync.bankSyncLastRun(budgetID: "group-1") == nil)
+    }
+}
+
+/// A bridge that accepts the request and never answers.
+private final class StalledBridgeURLProtocol: URLProtocol {
+    static let started = TestLatch()
+
+    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+    override func startLoading() { Self.started.trip() }
+    override func stopLoading() {}
 }

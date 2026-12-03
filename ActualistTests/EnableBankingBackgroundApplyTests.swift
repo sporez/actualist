@@ -77,6 +77,23 @@ struct EnableBankingBackgroundApplyTests {
         #expect(try await EnableBankingTestSupport.storedStatus(store, accountID: "credit") == nil)
     }
 
+    @Test func withoutServerSimpleFINOrADeviceKeyOnlyTheEnableBankingAccountsSync() async throws {
+        let transport = simpleFIN(response: simpleFINDownload(), support: .notConfigured)
+        let store = try await store(
+            simpleFIN: transport,
+            enableBanking: StubEnableBankingTransport([
+                "eb-acct-checking": .success(try EnableBankingTestSupport.download("booked-and-pending")),
+            ])
+        )
+
+        let result = try await store.bankSync.backgroundBankSyncApply(budgetID: "group-1")
+
+        #expect(result.accountCount == 1)
+        #expect(result.insertedTransactionIDsByAccount["credit"]?.isEmpty == false)
+        #expect(await transport.transactionsRequests.isEmpty)
+        #expect(try await EnableBankingTestSupport.storedStatus(store, accountID: "savings") == nil)
+    }
+
     @Test func enableBankingOnlyBudgetOnAServerWithoutItRefuses() async throws {
         let enableBanking = StubEnableBankingTransport(support: .success(.unsupported))
         let store = try await store(simpleFIN: simpleFIN(), enableBanking: enableBanking, linkSimpleFIN: false)

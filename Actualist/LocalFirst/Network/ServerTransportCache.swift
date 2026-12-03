@@ -29,6 +29,10 @@ final class ServerTransportCache {
     /// The URL session every production client uses; nil gives each client
     /// its own secure session. Tests inject one to record requests.
     let session: URLSession?
+    /// The URL session of the direct SimpleFIN bridge client; nil gives it its
+    /// own secure session. The bridge is not an Actual server: its client is
+    /// built from the key in the Keychain on each use and is not cached here.
+    let simpleFINBridgeSession: URLSession?
     private let keychain: KeychainStore
     private let factories: Factories
 
@@ -42,9 +46,10 @@ final class ServerTransportCache {
     private var simpleFINTransports: [Key: any SimpleFINServerTransport] = [:]
     private var enableBankingTransports: [Key: any EnableBankingServerTransport] = [:]
 
-    init(keychain: KeychainStore, session: URLSession?, factories: Factories) {
+    init(keychain: KeychainStore, session: URLSession?, simpleFINBridgeSession: URLSession?, factories: Factories) {
         self.keychain = keychain
         self.session = session
+        self.simpleFINBridgeSession = simpleFINBridgeSession
         self.factories = factories
     }
 
