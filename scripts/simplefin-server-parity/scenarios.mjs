@@ -469,6 +469,51 @@ function extendedScenarios() {
   ];
 }
 
+// Scenarios for the JavaScript behaviour of the route body that the converter ports: types and
+// shapes outside the SimpleFIN spec, and the /accounts route's bridge failures.
+function conversionScenarios() {
+  const plain = account('acct-1', { transactions: [tx('tx-1', '2026-10-10', '-2.00', 'Shop')] });
+  return [
+    failing(transactions('missing-account-beside-account-without-org', 'A requested account is missing while a listed account has no org, which the log line reads.', [without(plain, 'org')], {
+      accountIds: ['acct-1', 'acct-gone'],
+    })),
+    transactions('field-types', 'A numeric account id, a posted time as a string beside transacted_at "0", null payee and description, a null amount and a numeric id.', [
+      account('acct-1', { transactions: [
+        tx('t-string-posted', '2026-10-10', '-1.00', 'String Posted', { posted: String(at('2026-10-10T12:00:00Z')), transacted_at: '0' }),
+        tx('t-nulls', '2026-10-11', '-2.00', 'Nulls', { payee: null, description: null }),
+        tx(7, '2026-10-12', null, 'Numeric Id'),
+      ] }),
+      { ...plain, id: 42 },
+    ], { accountIds: ['acct-1', '42'] }),
+    transactions('transactions-empty-string', 'An account whose transactions is an empty string.', [{ ...plain, transactions: '' }]),
+    failing(transactions('transactions-string', 'An account whose transactions is a string.', [{ ...plain, transactions: 'abc' }])),
+    failing(transactions('errors-not-strings', 'A bridge notice that is not a string.', [plain], { extra: { errors: [5] } })),
+    transactions('attention-before-non-string-notice', 'A notice that is not a string after the matching attention notice.', [plain], {
+      extra: { errors: ['Connection to Example Bank may need attention.', 5] },
+    }),
+    failing(transactions('bridge-answer-array', 'The bridge answers with a JSON array.', [], { accountIds: ['acct-1'], bridge: { accounts: { status: 200, text: '[]' } } })),
+    failing(transactions('bridge-answer-null', 'The bridge answers with the JSON value null.', [], { accountIds: ['acct-1'], bridge: { accounts: { status: 200, text: 'null' } } })),
+    failing({ ...transactions('start-date-unreadable', 'The earliest start date is not a date.', [plain]), body: transactionsRequest(['acct-1'], ['not-a-date']) }),
+    failing({
+      id: 'accounts-bridge-forbidden',
+      description: 'Account list while the bridge answers 403.',
+      route: '/accounts',
+      secrets: { accessKey: ACCESS_KEY, token: SETUP_TOKEN },
+      body: {},
+      bridge: { accounts: { status: 403, text: 'Forbidden' } },
+    }),
+    {
+      id: 'accounts-bridge-without-accounts',
+      description: 'Account list while the bridge answer lists no accounts key.',
+      expectNoAccounts: true,
+      route: '/accounts',
+      secrets: { accessKey: ACCESS_KEY, token: SETUP_TOKEN },
+      body: {},
+      bridge: { accounts: { status: 200, body: { errors: [] } } },
+    },
+  ];
+}
+
 export function buildScenarios() {
-  return [...baseScenarios(), ...extendedScenarios()];
+  return [...baseScenarios(), ...extendedScenarios(), ...conversionScenarios()];
 }

@@ -29,22 +29,30 @@ struct SimpleFINServerOracleReplayTests {
         "all-accounts-missing", "errors-unrelated-only", "balance-formats", "available-balance-differs",
         "string-balance-numeric-amounts", "pending-edge-values", "amount-formats", "row-order", "server-download-fields",
         "non-usd-accounts", "account-without-org-no-notice", "range-warnings-demo-shape", "redirect-same-origin",
-        "redirect-cross-origin",
+        "redirect-cross-origin", "field-types", "transactions-empty-string", "attention-before-non-string-notice",
     ]
     nonisolated static let transactionErrorScenarios = [
         "access-key-missing", "bridge-forbidden", "bridge-not-json", "bridge-payment-required", "bridge-unreachable",
         "booked-row-without-posted", "pending-row-without-transacted-at", "bridge-without-errors", "account-without-org",
         "bridge-without-accounts", "account-without-transactions", "account-transactions-null",
         "account-without-balance-date", "numeric-balance-string-amounts", "bridge-500-json", "bridge-402-json",
-        "bridge-500-text", "access-key-malformed", "access-key-forbidden",
+        "bridge-500-text", "access-key-malformed", "access-key-forbidden", "missing-account-beside-account-without-org",
+        "transactions-string", "errors-not-strings", "bridge-answer-array", "bridge-answer-null", "start-date-unreadable",
     ]
     /// Bridge answers in JSON with status 200, served to the direct client as they are. Not here: the
     /// two redirects (URLSession follows a redirect itself, so the stub cannot serve the pair; recorded
     /// for the server path only), and the stored-key failures, which have no direct equivalent.
-    nonisolated static let directScenarios = transactionScenarios.filter { !$0.hasPrefix("redirect-") } + [
+    nonisolated static let directScenarios = transactionScenarios.filter {
+        !$0.hasPrefix("redirect-") && !converterOnlyScenarios.contains($0)
+    } + [
         "booked-row-without-posted", "pending-row-without-transacted-at", "bridge-without-errors", "account-without-org",
         "bridge-without-accounts", "account-without-transactions", "account-transactions-null",
         "account-without-balance-date", "numeric-balance-string-amounts",
+    ]
+    /// Answers added to check the converter's port of Actual's types and shapes; compared on the
+    /// server path and by `SimpleFINConversionOracleReplayTests`.
+    nonisolated static let converterOnlyScenarios: Set<String> = [
+        "field-types", "transactions-empty-string", "attention-before-non-string-notice",
     ]
     /// Bridge failures the direct client can be served: it must fail where Actual's server reports an error.
     nonisolated static let directFailureScenarios = [
@@ -53,7 +61,8 @@ struct SimpleFINServerOracleReplayTests {
     nonisolated static let accountScenarios = [
         "accounts-with-access-key", "accounts-claims-token", "accounts-claim-forbidden", "accounts-no-token",
         "accounts-numeric-balance-no-org", "accounts-bridge-unreachable", "accounts-claim-unreachable",
-        "accounts-claim-not-a-url", "accounts-claim-returns-garbage",
+        "accounts-claim-not-a-url", "accounts-claim-returns-garbage", "accounts-bridge-forbidden",
+        "accounts-bridge-without-accounts",
     ]
     nonisolated static let statusScenarios = [
         "status-configured", "status-not-configured", "status-forbidden-token", "status-per-budget",
@@ -140,12 +149,14 @@ struct SimpleFINServerOracleReplayTests {
         let scenario = try fixture.scenario(scenarioID)
         let data = try #require(scenario.data)
         let client = serverClient(scenario)
-        guard let accounts = data["accounts"] as? [[String: Any]] else {
+        guard !(data["error_code"] is String) else {
             await #expect(throws: ActualAPIError.self) {
                 _ = try await client.simpleFINAccounts(fileID: fixture.fileID, token: Self.token)
             }
             return
         }
+        // An answer with no account list reads as none.
+        let accounts = data["accounts"] as? [[String: Any]] ?? []
         let decoded = try #require(try await client.simpleFINAccounts(fileID: fixture.fileID, token: Self.token))
         #expect(decoded == accounts.map(Self.remoteAccount))
     }

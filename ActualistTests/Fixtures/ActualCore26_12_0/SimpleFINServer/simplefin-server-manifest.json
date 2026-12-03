@@ -12,11 +12,11 @@
   "helpers": [
     {
       "path": "scripts/simplefin-server-parity/scenarios.mjs",
-      "sha256": "66f537da43ecdc34da42d826f435482f3dee067c1093f075d3c28fc1ecd7a89b"
+      "sha256": "1260b84da01d484928856cd6a82a5ca6d31c6e54645d892f4c9114400d4fe133"
     },
     {
       "path": "scripts/simplefin-server-parity/shape.mjs",
-      "sha256": "6559676033796191ba2456eaf6099691fa05554cb9cbfdec9323f44d200dec63"
+      "sha256": "0822e4acebd6a19440b8756a13c205e1fcbdead36088dc466ae9d20564afaf64"
     },
     {
       "path": "scripts/simplefin-server-parity/oracle-runner.template",
@@ -58,11 +58,11 @@
     }
   ],
   "today": "2026-10-15",
-  "scenarioCount": 68,
+  "scenarioCount": 79,
   "fixtures": [
     {
       "path": "ActualistTests/Fixtures/ActualCore26_12_0/SimpleFINServer/simplefin-server-contract.json",
-      "sha256": "a1a31d060b97b1e672edd39e4da517c35fe8d30e98333a9340be01fb2b6637a8",
+      "sha256": "c3e70b075a6024d64f0e529f685093d9211def55fda159344d08baf02ed08d9a",
       "caseIDs": [
         "booked-and-pending",
         "pending-key-absent",
@@ -131,9 +131,20 @@
         "accounts-bridge-unreachable",
         "accounts-claim-unreachable",
         "accounts-claim-not-a-url",
-        "accounts-claim-returns-garbage"
+        "accounts-claim-returns-garbage",
+        "missing-account-beside-account-without-org",
+        "field-types",
+        "transactions-empty-string",
+        "transactions-string",
+        "errors-not-strings",
+        "attention-before-non-string-notice",
+        "bridge-answer-array",
+        "bridge-answer-null",
+        "start-date-unreadable",
+        "accounts-bridge-forbidden",
+        "accounts-bridge-without-accounts"
       ],
-      "caseCount": 68
+      "caseCount": 79
     }
   ]
 }

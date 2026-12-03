@@ -40,6 +40,8 @@ export const ERROR_SCENARIOS = new Set([
 ]);
 
 const plannedErrors = new Set(buildScenarios().filter(scenario => scenario.expectError).map(scenario => scenario.id));
+// Account-list scenarios whose answer carries no list at all.
+const plannedWithoutAccounts = new Set(buildScenarios().filter(scenario => scenario.expectNoAccounts).map(scenario => scenario.id));
 
 export function expectationFailures(record) {
   const failures = [];
@@ -54,7 +56,9 @@ export function expectationFailures(record) {
   } else if (record.route === '/transactions') {
     if (typeof data.error_code === 'string') failures.push(`unexpected error ${data.error_code}`);
   } else if (record.route === '/accounts') {
-    if (!Array.isArray(data.accounts)) failures.push('expected an account list');
+    if (plannedWithoutAccounts.has(record.id)) {
+      if ('accounts' in data) failures.push('expected no account list');
+    } else if (!Array.isArray(data.accounts)) failures.push('expected an account list');
   } else if (typeof data.configured !== 'boolean') {
     failures.push('expected a configured flag');
   }

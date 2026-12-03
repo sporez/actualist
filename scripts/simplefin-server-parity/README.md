@@ -64,7 +64,7 @@ Every request carries `X-Actual-File-Id: budget-file-1`, as Actualist sends.
 
 ## Scenarios
 
-`scenarios.mjs` holds 68. Beside single-account basics (booked and pending
+`scenarios.mjs` holds 79. Beside single-account basics (booked and pending
 rows, payees, extra fields, start-date filtering, missing accounts, connections
 needing attention, errlist, non-USD, numeric amounts, a pending array, repeated
 and missing ids, bridge failures, claims, account lists, status), they cover:
@@ -75,6 +75,11 @@ and missing ids, bridge failures, claims, account lists, status), they cover:
   answer listing no account; a notice that is not about attention.
 - Request parameters: every bridge call records its `start-date`, `end-date`,
   `pending` and `account` parameters, so the replay compares all of them.
+- Conversion types and shapes: a missing account beside a listed account
+  without `org`, numeric ids, a numeric `posted` string beside `transacted_at`
+  `"0"`, null payee, description and amount, `transactions` as a string,
+  notices that are not strings, a JSON array or `null` answer, an unreadable
+  start date, and `/accounts` answers with a 403 or no `accounts` key.
 - Balances: `-250.75`, `1234.5`, `10.125`, `0.00`, `1234567.89`, `+50.00`,
   `-0.5`, `""`, `1,234.56`, `100`, an `available-balance` that differs, and
   numeric amounts beside a string balance. Actual's `startingBalance` is
@@ -118,6 +123,12 @@ answers), `bridgeCalls`, `storedSecrets` and `response`: `status`,
 ## Swift replay
 
 `SimpleFINServerOracleReplayTests`:
+- Conversion: `SimpleFINConversionOracleReplayTests` feeds each raw bridge
+  answer to `SimpleFINServerConversion` and compares the bridge request, the
+  `data` value for value (booleans distinct from numbers; only the engine text
+  in `INTERNAL_ERROR` is skipped) and the download `SimpleFINDownloadDecoder`
+  reads from it. Scenarios whose request never reaches the bridge (stored
+  credentials, the claim, a failed connection) are listed there.
 - Server path: `ActualServerSimpleFINClient` is served each recorded
   response. It must send the request the oracle answered (path, body, token,
   file ID) and decode every account's error, balance, starting balance and
