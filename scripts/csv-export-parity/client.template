@@ -1,0 +1,38 @@
+// @ts-strict-ignore
+// Written by scripts/csv-export-parity/generate.mjs into a git-ignored folder of the pinned Actual
+// checkout's desktop-client package (scripts/parity/lib/oracle-scratch.mjs) and removed after the run.
+// It builds, for each case, the query the account page sends to `transactions-export-query`:
+// the page's own `queries.transactions` and `queries.transactionsSearch`, with the filters the
+// server run recorded and the sort the page adds, then `serialize()` as `Account.onExport` does.
+// It decides no expected outcome.
+import { readFileSync, writeFileSync } from 'node:fs';
+
+import { expect, test } from 'vitest';
+
+import { transactions, transactionsSearch } from '#queries';
+
+const plan = JSON.parse(readFileSync(__PLAN_PATH__, 'utf8'));
+const outputPath = __OUTPUT_PATH__;
+
+test('csv export oracle: queries', () => {
+  const queries = plan.cases.map(item => {
+    const spec = item.export;
+    if (spec.kind === 'api') return { id: item.id, query: null };
+    let query = transactions(spec.kind === 'view' ? spec.view : spec.account);
+    // Account.applyFilters: the conditions' filters joined by the chosen operator on the root query.
+    if (spec.filters && spec.filters.length > 0) {
+      query = query.filter({ [spec.conditionsOp === 'or' ? '$or' : '$and']: spec.filters });
+    }
+    // Account.applySort: the clicked column, then sort_order as the tiebreaker.
+    if (spec.sort) {
+      query = query.orderBy({ [spec.sort.field]: spec.sort.dir }).orderBy({ sort_order: spec.sort.dir });
+    }
+    // Account.applySearch, with the web client's defaults for the date format and currency symbol.
+    if (spec.search) {
+      query = transactionsSearch(query, spec.search, 'yyyy-MM-dd', '$');
+    }
+    return { id: item.id, query: query.serialize() };
+  });
+  writeFileSync(outputPath, JSON.stringify(queries));
+  expect(queries.length).toBe(plan.cases.length);
+});

@@ -404,7 +404,7 @@
     },
     {
       "id": "csv-import-export",
-      "title": "Transaction CSV parse, import mapping and export",
+      "title": "Transaction CSV parse and import mapping",
       "status": "partial",
       "harness": {
         "dir": "scripts/parity/csv-export-interop"
@@ -414,13 +414,38 @@
         "TransactionCSVImporterInteropTests"
       ],
       "paths": [
-        "Actualist/Shared/TransactionCSV*.swift",
-        "Actualist/LocalFirst/Database/TransactionCSVExportSQL.swift",
+        "Actualist/Shared/TransactionCSVImport.swift",
+        "Actualist/Shared/TransactionCSVImportCandidates.swift",
+        "Actualist/Shared/TransactionCSVImportPipeline.swift",
+        "Actualist/Shared/TransactionCSVParser.swift",
         "Actualist/LocalFirst/Database/TransactionImportSQL.swift",
         "Actualist/LocalFirst/TransactionImportEngine.swift",
         "Actualist/LocalFirst/TransactionCSVWorkflows.swift"
       ],
-      "notes": "The interop suite is opt-in and skips without its environment. The opt-in live-lab harness scripts/parity/live-lab-file-interop/ also compares exported CSVs and imports in both directions (LiveLabFileInteropTests)."
+      "notes": "The interop suite is opt-in and skips without its environment and its harness is frozen at v26.11.0 (it feeds Actualist's exported CSV to Actual's parser). File import, the pinned parser and mapping oracle, is the file-import domain; export is the csv-export domain. The opt-in live-lab harness scripts/parity/live-lab-file-interop/ also compares exported CSVs and imports in both directions (LiveLabFileInteropTests)."
+    },
+    {
+      "id": "csv-export",
+      "title": "Account CSV export against Actual's transactions-export-query",
+      "status": "covered",
+      "harness": {
+        "dir": "scripts/csv-export-parity",
+        "generate": "node scripts/csv-export-parity/generate.mjs",
+        "verify": "node scripts/csv-export-parity/verify.mjs",
+        "check": "node scripts/csv-export-parity/generate.mjs --check"
+      },
+      "fixture": "CSVExport",
+      "oracleSuites": [
+        "CSVExportOracleReplayTests"
+      ],
+      "paths": [
+        "Actualist/Shared/TransactionCSVEncoder.swift",
+        "Actualist/LocalFirst/Database/TransactionCSVExportSQL.swift",
+        "Actualist/LocalFirst/TransactionCSVWorkflows.swift",
+        "Actualist/Repositories/TransactionCSVExport.swift",
+        "Actualist/Features/Transactions/TransactionCSVExportWorkflow.swift"
+      ],
+      "notes": "77 of 91 cases replay through the Export CSV sheet's workflow and the store against the file Actual's real transactions-export-query handler writes, given the query the account page's own code builds; the 14 oracle-only cases are exports Actualist cannot make (all, on-budget, off-budget and closed accounts, search, filters, sorting, the API's transactions-export). Compared: byte order mark, header, every cell of every row in file order, which cells are quoted, record separators and the final newline. The expected rows are what Actual's csv-parse reads from its file."
     },
     {
       "id": "transaction-commands",

@@ -2422,6 +2422,188 @@
       "opened": "2026-12-03",
       "reviewBy": "2027-01-15",
       "status": "open"
+    },
+    {
+      "id": "OP-196",
+      "domain": "csv-export",
+      "cases": [
+        "CSVExportOracleReplayTests/replaysCSVExportCase"
+      ],
+      "fixtureCases": [
+        "plain-single",
+        "plain-same-day-sort-order",
+        "plain-dates-descending",
+        "amounts-signs-and-places",
+        "amounts-large",
+        "amounts-near-js-limit",
+        "amounts-null",
+        "cleared-states",
+        "notes-null-and-empty",
+        "notes-quoting",
+        "notes-formula-triggers",
+        "notes-unicode",
+        "notes-long",
+        "payee-plain",
+        "payee-formula-triggers",
+        "payee-quoting-and-unicode",
+        "payee-deleted-and-missing",
+        "payee-merged",
+        "payee-imported-only",
+        "category-plain",
+        "category-formula-triggers",
+        "category-quoting-and-unicode",
+        "category-deleted-with-transfer",
+        "category-deleted-without-transfer",
+        "category-in-deleted-group",
+        "category-hidden",
+        "split-two-children",
+        "split-three-children",
+        "split-null-notes",
+        "split-formula-notes",
+        "split-unbalanced",
+        "split-transfer-child",
+        "split-reconciled-and-cleared",
+        "split-single-child",
+        "split-two-families",
+        "split-children-order-by-sort-order",
+        "split-children-tied-sort-order",
+        "split-child-between-other-rows",
+        "split-child-before-parent",
+        "split-parent-stored-category",
+        "split-parent-no-children",
+        "split-deleted-child",
+        "split-orphan-child-of-deleted-parent",
+        "split-child-without-parent-id",
+        "split-child-other-date",
+        "transfer-between-accounts",
+        "transfer-from-other-account",
+        "transfer-to-off-budget",
+        "transfer-to-deleted-account",
+        "transfer-leg-with-category",
+        "account-off-budget",
+        "account-closed",
+        "account-formula-name",
+        "account-unicode-name",
+        "account-quoting-name",
+        "account-other-rows-excluded",
+        "account-empty",
+        "account-only-deleted-rows",
+        "account-deleted-rows-excluded",
+        "dates-edge-days",
+        "order-starting-balance-flag",
+        "order-null-and-fractional-sort-order",
+        "order-id-ties",
+        "order-seeded-00",
+        "order-seeded-01",
+        "order-seeded-02",
+        "order-seeded-03",
+        "order-seeded-04",
+        "order-seeded-05",
+        "order-seeded-06",
+        "order-seeded-07",
+        "order-seeded-08",
+        "order-seeded-09",
+        "schedule-linked",
+        "currency-zero-decimal",
+        "preferences-format-ignored",
+        "realistic-month"
+      ],
+      "summary": "Actualist's CSV export starts with no UTF-8 byte order mark; Actual 26.12 starts its export with one so that Excel on Windows reads accented and non-Latin text as UTF-8, and without it such text opens garbled there. Cause: TransactionCSVEncoder.encode writes the bytes without one (its comment pins Actual 26.9.0, which had none).",
+      "opened": "2026-12-03",
+      "reviewBy": "2027-01-15",
+      "status": "open"
+    },
+    {
+      "id": "OP-197",
+      "domain": "csv-export",
+      "cases": [
+        "CSVExportOracleReplayTests/replaysCSVExportCase"
+      ],
+      "fixtureCases": [
+        "account-empty",
+        "account-only-deleted-rows",
+        "split-child-without-parent-id"
+      ],
+      "summary": "An export with no rows holds only the header line in Actualist and nothing at all (only the byte order mark) in Actual. Cause: TransactionCSVEncoder.encode always writes the header.",
+      "opened": "2026-12-03",
+      "reviewBy": "2027-01-15",
+      "status": "open"
+    },
+    {
+      "id": "OP-198",
+      "domain": "csv-export",
+      "cases": [
+        "CSVExportOracleReplayTests/replaysCSVExportCase"
+      ],
+      "fixtureCases": [
+        "amounts-near-js-limit"
+      ],
+      "summary": "An amount of about 9e15 minor units (90 trillion) or more loses its last cent in Actual's file (9007199254740991 is written as 90071992547409.9) because Actual's integerToAmount divides in a JavaScript double; Actualist writes every digit. Cause: TransactionCSVEncoder.actualAmount divides as a Decimal, so its text is exact where Actual's is rounded.",
+      "opened": "2026-12-03",
+      "reviewBy": "2027-01-15",
+      "status": "open"
+    },
+    {
+      "id": "OP-199",
+      "domain": "csv-export",
+      "cases": [
+        "CSVExportOracleReplayTests/replaysCSVExportCase"
+      ],
+      "fixtureCases": [
+        "category-in-deleted-group"
+      ],
+      "summary": "A live category in a deleted category group is exported with that group's name in Actualist and with an empty group in Actual, whose join only reads live groups. Cause: TransactionCSVExportSQL.transactionCSVCategoryNames takes group names from transactionCSVNameMap, which reads every category_groups row including deleted ones.",
+      "opened": "2026-12-03",
+      "reviewBy": "2027-01-15",
+      "status": "open"
+    },
+    {
+      "id": "OP-200",
+      "domain": "csv-export",
+      "cases": [
+        "CSVExportOracleReplayTests/replaysCSVExportCase"
+      ],
+      "fixtureCases": [
+        "split-child-before-parent",
+        "split-child-between-other-rows",
+        "split-two-families",
+        "order-seeded-00",
+        "order-seeded-04",
+        "order-seeded-06",
+        "order-seeded-08"
+      ],
+      "summary": "Actualist lists a split parent and its children together, in that order; Actual lists every row by its own date, sort_order and id, so a plain row or another split's row can fall between a parent and its children and a child can come before its parent. The rows and the (SPLIT x OF y) notes are the same. Cause: TransactionCSVExportSQL.fetchTransactionCSVExportRows flattens each grouped parent with its subtransactions, where Actual's exportQueryToCSV reads splits as 'all'.",
+      "opened": "2026-12-03",
+      "reviewBy": "2027-01-15",
+      "status": "open"
+    },
+    {
+      "id": "OP-201",
+      "domain": "csv-export",
+      "cases": [
+        "CSVExportOracleReplayTests/replaysCSVExportCase"
+      ],
+      "fixtureCases": [
+        "split-orphan-child-of-deleted-parent"
+      ],
+      "summary": "A live split child whose parent is deleted is exported by Actual as '(SPLIT 1 OF 1)' and left out of Actualist's file. Cause: TransactionCSVExportSQL.fetchTransactionCSVExportRows reads the grouped query (TransactionQuerySQL.withTransactionQuerySnapshot), which lists children only under a live parent, where Actual's flat 'all' query keeps them.",
+      "opened": "2026-12-03",
+      "reviewBy": "2027-01-15",
+      "status": "open"
+    },
+    {
+      "id": "OP-202",
+      "domain": "csv-export",
+      "cases": [
+        "CSVExportOracleReplayTests/replaysCSVExportCase"
+      ],
+      "fixtureCases": [
+        "split-parent-no-children"
+      ],
+      "summary": "A split parent with no children is exported as '(SPLIT INTO 0)' by Actualist and as '(SPLIT INTO undefined)' by Actual, whose child count is missing from its map. Cause: TransactionCSVEncoder.encode counts the parent's children from its sibling rows, which is zero.",
+      "opened": "2026-12-03",
+      "reviewBy": "2027-01-15",
+      "status": "open"
     }
   ]
 }

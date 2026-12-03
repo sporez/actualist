@@ -1,0 +1,174 @@
+// @ts-strict-ignore
+// Written by scripts/csv-export-parity/generate.mjs into a git-ignored folder of the pinned Actual
+// checkout's loot-core package (scripts/parity/lib/oracle-scratch.mjs) and removed after the run.
+// It runs twice on an offline database:
+//
+// - `seed`: builds the shared world and each case's rows with upstream's own db functions (a split
+//   parent's error by upstream's recalculateSplit), then records the stored tables, and for a case
+//   with filter conditions the query filters upstream's `make-filters-from-conditions` makes.
+// - `export`: rebuilds each case the same way and runs upstream's real `transactions-export-query`
+//   handler with the query the desktop client built for it (the API case runs
+//   `transactions-export`), recording the CSV and what upstream's own csv-parse reads from it.
+//
+// Nothing here decides an expected outcome.
+import { readFileSync, writeFileSync } from 'node:fs';
+
+import { parse as csvParse } from 'csv-parse/sync';
+import { expect, test } from 'vitest';
+
+import { aqlQuery } from '#server/aql';
+import * as db from '#server/db';
+import { loadMappings } from '#server/db/mappings';
+import { handlers } from '#server/main';
+import { runHandler } from '#server/mutators';
+import { setSyncingMode } from '#server/sync';
+import { loadRules } from '#server/transactions/transaction-rules';
+import { q } from '#shared/query';
+import { recalculateSplit } from '#shared/transactions';
+
+const plan = JSON.parse(readFileSync(__PLAN_PATH__, 'utf8'));
+const outputPath = __OUTPUT_PATH__;
+
+async function seedWorld() {
+  const world = plan.world;
+  for (const group of world.categoryGroups) {
+    await db.insertCategoryGroup({
+      id: group.id,
+      name: group.name,
+      is_income: group.isIncome ? 1 : 0,
+      ...(group.hidden ? { hidden: 1 } : {}),
+    });
+  }
+  for (const category of world.categories) {
+    const group = world.categoryGroups.find(item => item.id === category.group);
+    await db.insertCategory({
+      id: category.id,
+      name: category.name,
+      cat_group: category.group,
+      is_income: group.isIncome ? 1 : 0,
+      ...(category.hidden ? { hidden: 1 } : {}),
+    });
+  }
+  for (const account of world.accounts) {
+    await db.insertAccount({
+      id: account.id,
+      name: account.name,
+      offbudget: account.offbudget ? 1 : 0,
+      closed: account.closed ? 1 : 0,
+    });
+  }
+  for (const payee of world.payees) {
+    await db.insertPayee({
+      id: payee.id,
+      name: payee.name,
+      ...(payee.transferAccount ? { transfer_acct: payee.transferAccount } : {}),
+    });
+  }
+  await loadMappings();
+  await loadRules();
+  for (const payee of world.payees) {
+    if (payee.mergedInto) await db.mergePayees(payee.mergedInto, [payee.id]);
+  }
+  for (const payee of world.payees) {
+    if (payee.deleted) await db.deletePayee({ id: payee.id });
+  }
+  for (const category of world.categories) {
+    if (category.deleted) await db.deleteCategory({ id: category.id }, category.transferTo ?? null);
+  }
+  for (const group of world.categoryGroups) {
+    if (group.deleted) await db.delete_('category_groups', group.id);
+  }
+  for (const account of world.accounts) {
+    if (account.deleted) await db.deleteAccount({ id: account.id });
+  }
+  await loadMappings();
+}
+
+async function seedCase(item) {
+  await global.emptyDatabase()();
+  await seedWorld();
+  for (const stored of item.rows) {
+    const { deleted, ...fields } = stored;
+    if (fields.is_parent) {
+      const children = item.rows.filter(child => child.parent_id === fields.id);
+      const { error } = recalculateSplit({ ...fields, subtransactions: children });
+      await db.insertTransaction({ ...fields, error });
+    } else {
+      await db.insertTransaction(fields);
+    }
+    // Upstream's insert gives these columns their schema default for a null. A budget file can
+    // still hold NULL there (older or imported data), so the case writes it directly.
+    for (const column of ['cleared', 'reconciled', 'amount', 'sort_order']) {
+      if (fields[column] === null) {
+        await db.run(`UPDATE transactions SET ${column} = NULL WHERE id = ?`, [fields.id]);
+      }
+    }
+    if (deleted) await db.deleteTransaction({ id: fields.id });
+  }
+  for (const preference of item.prefs) {
+    await db.insert('preferences', preference);
+  }
+}
+
+const dump = table => db.all(`SELECT * FROM ${table} ORDER BY id`);
+
+function csvRecords(text) {
+  return text === '' ? [] : csvParse(text, { columns: true });
+}
+
+test(
+  `csv export oracle: ${plan.mode}`,
+  async () => {
+    setSyncingMode('offline');
+    const records = [];
+    if (plan.mode === 'seed') {
+      await global.emptyDatabase()();
+      await seedWorld();
+      const tables = {};
+      for (const table of ['accounts', 'category_groups', 'categories', 'category_mapping', 'payees', 'payee_mapping']) {
+        tables[table] = await dump(table);
+      }
+      records.push({ id: 'world', tables });
+    }
+    for (const item of plan.cases) {
+      await seedCase(item);
+      const record: Record<string, unknown> = { id: item.id };
+      if (plan.mode === 'seed') {
+        record.transactions = await dump('transactions');
+        record.preferences = await dump('preferences');
+        if (item.export.conditions) {
+          const { filters } = await runHandler(handlers['make-filters-from-conditions'], {
+            conditions: item.export.conditions,
+          });
+          record.filters = filters;
+        }
+      } else {
+        let csv;
+        if (item.export.kind === 'api') {
+          const { data: transactions } = await aqlQuery(
+            q('transactions').filter({ account: item.export.account }).select('*'),
+          );
+          const categories = await runHandler(handlers['get-categories']);
+          csv = await runHandler(handlers['transactions-export'], {
+            transactions,
+            accounts: await db.getAccounts(),
+            categoryGroups: categories.grouped,
+            payees: await runHandler(handlers['payees-get']),
+          });
+        } else {
+          csv = await runHandler(handlers['transactions-export-query'], { query: item.query });
+        }
+        if (typeof csv !== 'string') throw new Error(`${item.id}: the export is not a string`);
+        const bom = csv.startsWith('﻿');
+        const text = bom ? csv.slice(1) : csv;
+        record.bom = bom;
+        record.csv = text;
+        record.records = csvRecords(text);
+      }
+      records.push(record);
+    }
+    writeFileSync(outputPath, JSON.stringify(records));
+    expect(records.length).toBeGreaterThan(0);
+  },
+  600_000,
+);
