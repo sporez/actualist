@@ -94,6 +94,29 @@ struct EnableBankingBackgroundApplyTests {
         #expect(try await EnableBankingTestSupport.storedStatus(store, accountID: "savings") == nil)
     }
 
+    @Test func anUnreadableDeviceKeyStillLetsTheEnableBankingAccountsSync() async throws {
+        let backend = FakeKeychainBackend()
+        let enableBanking = StubEnableBankingTransport([
+            "eb-acct-checking": .success(try EnableBankingTestSupport.download("booked-and-pending")),
+        ])
+        let bundle = try await support.makeBankSyncStore(
+            transport: simpleFIN(response: simpleFINDownload(), support: .notConfigured),
+            enableBankingTransportFactory: { _ in enableBanking },
+            keychainBackend: backend
+        )
+        try await bundle.store.bankSync.linkBankAccount("savings", to: support.remoteAccount(), budgetID: "group-1")
+        try await EnableBankingTestSupport.link(bundle.store, accountID: "credit", remoteAccountID: "eb-acct-checking", bankName: nil)
+        try bundle.keychain.saveSimpleFINAccessURL("https://user:secret@bridge.example.com/simplefin")
+        backend.copyFailureAccountStatuses[bundle.keychain.simplefinAccessKeyAccount] = errSecInteractionNotAllowed
+
+        await #expect(throws: KeychainReadError.unavailable(errSecInteractionNotAllowed)) {
+            try await bundle.store.bankSync.backgroundBankSyncApply(budgetID: "group-1")
+        }
+
+        #expect(try await EnableBankingTestSupport.storedStatus(bundle.store, accountID: "credit") == "ok")
+        #expect(try await EnableBankingTestSupport.storedStatus(bundle.store, accountID: "savings") == nil)
+    }
+
     @Test func aPacedRunSkipsSimpleFINAndStillSyncsEnableBanking() async throws {
         let transport = simpleFIN(response: simpleFINDownload())
         let store = try await store(
