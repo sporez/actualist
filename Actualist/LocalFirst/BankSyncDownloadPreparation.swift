@@ -51,6 +51,14 @@ enum BankSyncDownloadPreparation {
         } else {
             mappings = .defaults
         }
+        // Actual's sync server labels every SimpleFIN row USD whatever the account's currency, and
+        // loot-core never reads a row's currency. A SimpleFIN row therefore imports when the budget
+        // accepts either the row's label or the account's own currency, which rides with its balance.
+        // Enable Banking rows carry their real currency and are checked on it alone.
+        let accountCurrency = provider == .simpleFIN
+            ? BankSyncAmounts.normalizedCurrencyCode(download.currentBalance?.currency)
+            : nil
+        let accountCurrencyIsAccepted = accountCurrency.map(currency.accepts) ?? false
         for transaction in download.transactions {
             try Task.checkCancellation()
             // Actual skips uncleared downloads when import-pending is false,
@@ -82,11 +90,11 @@ enum BankSyncDownloadPreparation {
                 ))
                 continue
             }
-            guard currency.accepts(transactionCurrency) else {
+            guard currency.accepts(transactionCurrency) || accountCurrencyIsAccepted else {
                 let budgetLabel = currency.code.isEmpty ? "none" : currency.code.uppercased()
                 prepared.problems.append(.init(
                     remoteTransactionID: problemID,
-                    message: "Currency mismatch (\(transactionCurrency) bank transaction, \(budgetLabel) budget)"
+                    message: "Currency mismatch (\(accountCurrency ?? transactionCurrency) bank transaction, \(budgetLabel) budget)"
                 ))
                 continue
             }

@@ -36,7 +36,7 @@ struct BankSyncApplyOracleReplayTests {
         }
         let firstSyncBalance = take(Self.firstSyncBalanceCases) { $0.path == "account.balance_current" }
         let openingBalance = take(Self.openingBalanceCases) { _ in true }
-        let otherCurrency = take(Self.otherCurrencyCases) { _ in true }
+        let zeroDecimal = take(Self.zeroDecimalCases) { _ in true }
         let trimmedPayee = take(Self.trimmedPayeeCases) { _ in true }
         let failedAccount = take(Self.failedAccountCases) { _ in true }
 
@@ -51,9 +51,9 @@ struct BankSyncApplyOracleReplayTests {
                 #expect(openingBalance.isEmpty, Comment(rawValue: OracleComparison.report(caseID, openingBalance)))
             }
         }
-        if let otherCurrency {
-            withKnownIssue("OP-139: a SimpleFIN row labelled USD is refused in a budget of another currency, where the oracle imports it") {
-                #expect(otherCurrency.isEmpty, Comment(rawValue: OracleComparison.report(caseID, otherCurrency)))
+        if let zeroDecimal {
+            withKnownIssue("OP-146: a bank amount in a zero-decimal budget is stored in whole units, where the oracle stores it times 100") {
+                #expect(zeroDecimal.isEmpty, Comment(rawValue: OracleComparison.report(caseID, zeroDecimal)))
             }
         }
         if let trimmedPayee {
@@ -75,7 +75,7 @@ struct BankSyncApplyOracleReplayTests {
     private static let openingBalanceCases: Set<String> = [
         "sfs-first-sync-bal-thousands", "sfs-first-sync-bal-empty",
     ]
-    private static let otherCurrencyCases: Set<String> = ["sfs-non-usd-account-eur-budget", "sfs-jpy-account-jpy-budget"]
+    private static let zeroDecimalCases: Set<String> = ["sfs-jpy-account-jpy-budget"]
     private static let trimmedPayeeCases: Set<String> = ["sfs-payee-with-spaces"]
     private static let failedAccountCases: Set<String> = ["sfs-amount-formats", "sfs-payee-missing"]
 }

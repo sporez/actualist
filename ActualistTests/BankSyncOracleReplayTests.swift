@@ -70,6 +70,7 @@ struct BankSyncOracleReplayTests {
         let op123 = take(Self.op123Paths)
         let op139 = take(Self.op139Paths)
         let op140 = take(Self.op140Paths)
+        let op146 = take(Self.op146Paths)
 
         #expect(remaining.isEmpty, Comment(rawValue: OracleComparison.report(caseID, remaining)))
         if let op58 {
@@ -112,8 +113,13 @@ struct BankSyncOracleReplayTests {
                 #expect(op123.isEmpty, Comment(rawValue: OracleComparison.report(caseID, op123)))
             }
         }
+        if let op146 {
+            withKnownIssue("OP-146: a bank amount in a zero-decimal budget is stored in whole units, where the oracle stores it times 100") {
+                #expect(op146.isEmpty, Comment(rawValue: OracleComparison.report(caseID, op146)))
+            }
+        }
         if let op139 {
-            withKnownIssue("OP-139: a SimpleFIN row labelled USD is refused in a budget of another currency, where the oracle imports it") {
+            withKnownIssue("OP-139: a SimpleFIN row is refused when neither its account's currency nor its USD label is the budget's, where the oracle imports it") {
                 #expect(op139.isEmpty, Comment(rawValue: OracleComparison.report(caseID, op139)))
             }
         }
@@ -173,8 +179,10 @@ struct BankSyncOracleReplayTests {
 
     private static let op139Paths: [String: Set<String>] = [
         "named-non-usd-budget-simplefin": ["problems", "candidates", "result.addedCount", "transactions.new-1", "transactions.new-2"],
-        "sfs-non-usd-account-eur-budget": ["problems", "candidates", "payees.new-payee:Cafe", "result.addedCount", "transactions.new-1"],
-        "sfs-jpy-account-jpy-budget": ["problems", "candidates", "payees.new-payee:Konbini", "result.addedCount", "transactions.new-1"],
+    ]
+
+    private static let op146Paths: [String: Set<String>] = [
+        "sfs-jpy-account-jpy-budget": ["candidate[0].amount", "transactions.new-1.amount"],
     ]
 
     private static let op140Paths: [String: Set<String>] = [

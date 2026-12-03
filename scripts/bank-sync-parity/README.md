@@ -260,8 +260,9 @@ cases through the production import reconcile CSV import and Bank Sync share.
   How the bridge's raw answer becomes the server's download is the
   `simplefin-server` domain's.
 - **Divergences.** OP-58, OP-59, OP-60, OP-61, OP-62, OP-66, OP-68 and, for
-  Enable Banking, OP-123, and for SimpleFIN in a non-USD
-  budget, OP-139, for a first sync's opening balance, OP-140, and on the
+  Enable Banking, OP-123, for SimpleFIN a row whose account and USD label are
+  both another currency than the budget's, OP-139, a zero-decimal budget,
+  OP-146, a first sync's opening balance, OP-140, and on the
   apply path, OP-148 (first-sync balance) and OP-149 (an account that cannot
   be imported)
   (`config/parity/known-divergences.json`). The direct path's import differences

@@ -1081,17 +1081,16 @@
       "id": "OP-139",
       "domain": "bank-sync-matching",
       "cases": [
-        "BankSyncOracleReplayTests/replaysBankSyncCase",
-        "BankSyncApplyOracleReplayTests/compare"
+        "BankSyncOracleReplayTests/replaysBankSyncCase"
       ],
       "fixtureCases": [
-        "named-non-usd-budget-simplefin",
-        "sfs-non-usd-account-eur-budget",
-        "sfs-jpy-account-jpy-budget"
+        "named-non-usd-budget-simplefin"
       ],
-      "summary": "In a budget whose currency is not USD (defaultCurrencyCode EUR), Bank Sync through the Actual server imports no SimpleFIN row: each is refused with \"Currency mismatch (USD bank transaction, EUR budget)\" and the account's plan cannot be applied. Actual imports them, because its sync server labels every SimpleFIN row USD (getAccountResponse) and loot-core never reads a row's currency. Cause: BankSyncDownloadPreparation.prepare refuses a row whose currency BudgetCurrency.accepts rejects, and ActualServerSimpleFINClient keeps the server's USD label. The raw-bridge cases show the same for a EUR and a JPY budget.",
+      "summary": "A SimpleFIN row is refused when the budget's currency is neither the account's currency nor the row's USD label, and the account's plan cannot be applied: a download with no account currency whose rows are labelled USD (Actual's sync server labels every row USD), or a USD account, in a EUR budget is refused with \"Currency mismatch (USD bank transaction, EUR budget)\". Actual imports such rows, because loot-core never reads a row's currency. A row imports when the budget accepts either the account's currency or the row's label (BankSyncDownloadPreparation.prepare), so a EUR account in a EUR budget, or in a USD budget, imports.",
       "opened": "2026-12-01",
-      "reviewBy": "2027-01-15"
+      "status": "intended",
+      "decided": "2026-12-03",
+      "reason": "User decision 2026-12-03: a SimpleFIN row imports when the budget's currency matches the account's or the row's label, and is refused otherwise, as an Enable Banking row in another currency is (OP-123). An amount in a currency the budget does not use cannot be read in the budget's units."
     },
     {
       "id": "OP-140",
@@ -1240,12 +1239,14 @@
       "id": "OP-146",
       "domain": "bank-sync-matching",
       "cases": [
-        "SimpleFINDirectImportOracleTests/importsThroughTheDirectClient"
+        "SimpleFINDirectImportOracleTests/importsThroughTheDirectClient",
+        "BankSyncOracleReplayTests/replaysBankSyncCase",
+        "BankSyncApplyOracleReplayTests/compare"
       ],
       "fixtureCases": [
         "sfs-jpy-account-jpy-budget"
       ],
-      "summary": "In a zero-decimal budget (JPY), a bank amount of \"-500\" is stored as -500. loot-core's SimpleFIN import stores amountToInteger(amount), -50000, whatever the budget currency, so Actual's web app shows the two rows 100 times apart. Only the direct path reaches it today: on the server path the row's USD label is refused first (OP-139). Cause: BankSyncAmounts.minorUnits scales by the budget currency's decimal places.",
+      "summary": "In a zero-decimal budget (JPY), a bank amount of \"-500\" is stored as -500. loot-core's SimpleFIN import stores amountToInteger(amount), -50000, whatever the budget currency, so Actual's web app shows the two rows 100 times apart. It shows on the server path too, where the account's currency is the budget's. Cause: BankSyncAmounts.minorUnits scales by the budget currency's decimal places.",
       "opened": "2026-12-01",
       "status": "intended",
       "decided": "2026-12-01",
