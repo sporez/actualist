@@ -1,0 +1,162 @@
+// @ts-strict-ignore
+// Written by scripts/overspent-parity/generate.mjs into a git-ignored scratch folder of the pinned
+// Actual checkout (scripts/parity/lib/oracle-scratch.mjs) and removed after the run. For each case it
+// seeds a synthetic budget through upstream's own db functions, builds the budget sheets with
+// loot-core, and records what Actual's server answers the budget screen with: the `get-categories`
+// handler's payload and, for every category and queried month, the `leftover` and `carryover` cells
+// the overspent categories hook binds (the same node lookup as the `get-cell` handler). Nothing here
+// decides an expected outcome.
+import { readFileSync, writeFileSync } from 'node:fs';
+import { expect, test, vi } from 'vitest';
+
+import * as budget from '#server/budget/base';
+import * as db from '#server/db';
+import { loadMappings } from '#server/db/mappings';
+import { handlers } from '#server/main';
+import { runHandler } from '#server/mutators';
+import * as sheet from '#server/sheet';
+import { setSyncingMode } from '#server/sync';
+import * as monthUtils from '#shared/months';
+
+const plan = JSON.parse(readFileSync(__PLAN_PATH__, 'utf8'));
+const outputPath = __OUTPUT_PATH__;
+
+const DUMP_TABLES = [
+  'accounts',
+  'category_groups',
+  'categories',
+  'category_mapping',
+  'transactions',
+  'zero_budgets',
+  'reflect_budgets',
+  'zero_budget_months',
+  'preferences',
+];
+const DUMP_EXCLUDED_COLUMNS = /_ts$/;
+const dbMonth = month => parseInt(month.replace('-', ''));
+
+async function dumpTables() {
+  const dumped = {};
+  for (const table of DUMP_TABLES) {
+    const info = await db.all(`PRAGMA table_info(${table})`);
+    if (info.length === 0) throw new Error(`Missing table ${table}`);
+    const columns = info.map(column => column.name).filter(name => !DUMP_EXCLUDED_COLUMNS.test(name));
+    const keys = info.filter(column => column.pk > 0).sort((a, b) => a.pk - b.pk).map(column => column.name);
+    const rows = await db.all(`SELECT ${columns.join(', ')} FROM ${table}`);
+    const sortValue = row => keys.map(key => String(row[key] ?? '')).join('\u0000');
+    rows.sort((a, b) => (sortValue(a) < sortValue(b) ? -1 : sortValue(a) > sortValue(b) ? 1 : 0));
+    dumped[table] = rows.map(row => Object.fromEntries(columns.map(column => [column, row[column] ?? null])));
+  }
+  return dumped;
+}
+
+async function resetDatabase() {
+  if (sheet.get()) {
+    await sheet.waitOnSpreadsheet();
+    sheet.unloadSpreadsheet();
+  }
+  setSyncingMode('disabled');
+  await global.emptyDatabase()();
+  await loadMappings();
+}
+
+async function seedCase(item) {
+  await resetDatabase();
+  const tracking = item.budgetType === 'tracking';
+  if (tracking) {
+    db.runQuery("INSERT OR REPLACE INTO preferences (id, value) VALUES ('budgetType', 'tracking')");
+  }
+  await db.insertAccount({ id: 'acct-checking', name: 'Checking' });
+  for (const group of item.groups) {
+    await db.insertCategoryGroup({ id: group.id, name: group.name, is_income: group.isIncome ? 1 : 0 });
+  }
+  for (const entry of item.categories) {
+    const group = item.groups.find(candidate => candidate.id === entry.group);
+    await db.insertCategory(
+      { id: entry.id, name: entry.id.replace('cat-', 'Category '), cat_group: entry.group, is_income: group.isIncome ? 1 : 0 },
+      { atEnd: true },
+    );
+  }
+  for (const group of item.groups) {
+    if (group.hidden) await db.update('category_groups', { id: group.id, hidden: 1 });
+  }
+  for (const entry of item.categories) {
+    if (entry.hidden) await db.update('categories', { id: entry.id, hidden: 1 });
+  }
+  await loadMappings();
+  const table = tracking ? 'reflect_budgets' : 'zero_budgets';
+  for (const [month, categoryID, amount, carryover] of item.budgets) {
+    await db.insert(table, { id: `${dbMonth(month)}-${categoryID}`, month: dbMonth(month), category: categoryID, amount, carryover });
+  }
+  let index = 0;
+  for (const [date, categoryID, amount] of item.transactions) {
+    index += 1;
+    await db.insertTransaction({
+      id: `txn-${index}`,
+      account: 'acct-checking',
+      date,
+      amount,
+      category: categoryID,
+      cleared: true,
+    });
+  }
+  // A deleted row keeps its budget rows and transactions; only its tombstone flag changes.
+  for (const group of item.groups) {
+    if (group.tombstone) await db.update('category_groups', { id: group.id, tombstone: 1 });
+  }
+  for (const entry of item.categories) {
+    if (entry.tombstone) await db.update('categories', { id: entry.id, tombstone: 1 });
+  }
+  await sheet.loadSpreadsheet(db);
+  // Upstream's budget load reads the type into the sheet meta; createBudget builds that type's cells.
+  if (tracking) sheet.get().meta().budgetType = 'tracking';
+  await budget.createBudget(plan.sheetMonths);
+  await sheet.waitOnSpreadsheet();
+  db.runQuery('DELETE FROM messages_crdt');
+  setSyncingMode('offline');
+}
+
+// What the hook's bindings read, as the server's get-cell handler answers it: the node's value,
+// null for a cell that was never built.
+function cell(month, name) {
+  const value = sheet.getCell(monthUtils.sheetForMonth(month), name).value;
+  return value === undefined ? null : value;
+}
+
+async function readStep(item, month) {
+  const categories = await runHandler(handlers['get-categories'], undefined, { name: 'get-categories' });
+  return {
+    month,
+    categories: JSON.parse(JSON.stringify(categories)),
+    cells: Object.fromEntries(item.categories.map(entry => [entry.id, {
+      leftover: cell(month, `leftover-${entry.id}`),
+      carryover: cell(month, `carryover-${entry.id}`),
+    }])),
+  };
+}
+
+test(
+  'records the cells and category payloads the overspent categories hook reads',
+  async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date(`${plan.today}T12:00:00.000Z`));
+    // Under IS_TESTING, monthUtils.currentMonth() reads this hook instead of the clock.
+    global.currentMonth = plan.currentMonth;
+    const records = [];
+    try {
+      for (const item of plan.cases) {
+        if (typeof global.resetRandomId === 'function') global.resetRandomId();
+        await seedCase(item);
+        const record = { id: item.id, world: await dumpTables(), steps: [] };
+        for (const month of item.steps) record.steps.push(await readStep(item, month));
+        records.push(record);
+      }
+    } finally {
+      vi.useRealTimers();
+      setSyncingMode('disabled');
+    }
+    writeFileSync(outputPath, JSON.stringify(records));
+    expect(records.length).toBe(plan.cases.length);
+  },
+  600_000,
+);

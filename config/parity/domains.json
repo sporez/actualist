@@ -121,6 +121,32 @@
       "notes": "Tone cases record makeBalanceAmountStyle as Actual's BalanceWithCarryover calls it (flag, Hide decimal places, number format, long goals, income rows); BudgetGoalStatusOracleReplayTests compares BudgetGoalFundingStatus with each one, the flag-off cases with their flag-on twin (intended OP-129). Sequence cases apply stored editor templates and edit budgets through Actual's handlers; the replay runs them through the production writes and month read and compares each state's budget, goal, long goal, displayed value and state."
     },
     {
+      "id": "overspent-categories",
+      "title": "Overspent categories (Actual's useOverspentCategories)",
+      "status": "covered",
+      "harness": {
+        "dir": "scripts/overspent-parity",
+        "generate": "node scripts/overspent-parity/generate.mjs",
+        "verify": "node scripts/overspent-parity/verify.mjs",
+        "check": "node scripts/overspent-parity/generate.mjs --check"
+      },
+      "fixture": "Overspent",
+      "oracleSuites": [
+        "OverspentCategoriesOracleReplayTests"
+      ],
+      "paths": [
+        "Actualist/Features/Budget/BudgetCategoryVisibility.swift",
+        "Actualist/Features/Budget/BudgetOverspendingPresentation.swift",
+        "Actualist/Features/Budget/BudgetAlert.swift",
+        "Actualist/Features/Budget/OverspentCoverSelectionWorkflow.swift",
+        "Actualist/Features/Shortcuts/ShortcutsBudgetSession+Reads.swift",
+        "Actualist/LocalFirst/LocalFirstActualStore+Reads.swift",
+        "Actualist/LocalFirst/WidgetSourceWorkflows.swift",
+        "Actualist/Repositories/BudgetRepository.swift"
+      ],
+      "notes": "Actual's own useOverspentCategories runs under renderHook with the real SpreadsheetProvider, useCategories and synced preferences, fed by loot-core's get-categories payload and leftover and carryover cells recorded from a real budget sheet (68 cases over both budget types, rerendered through several months). OverspentCategoriesOracleReplayTests seeds the same world and compares the ids, amounts and total with each Actualist producer: the store alert, the widget needs-attention ids, Get Overspent Categories, the Budget screen's options, alert count and Cover list, and the month balances that stand for the sheet. The Budget screen's list and count honor the setting that includes rollover categories (off by default); the store alert, widget and Shortcuts producers do not (OP-165 to OP-167). Not compared: BudgetOverspentCategoriesView and BudgetMonthPrivacyProjection (presentation of the same options), WidgetFinancialSnapshotBuilder (copies the ids, empties them for Sample Values)."
+    },
+    {
       "id": "template-notes",
       "title": "Template note parsing for the stale-definition guard",
       "status": "covered",

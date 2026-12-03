@@ -14,8 +14,6 @@ Actualist/Features/Transactions/TransactionClearedSwipeCoordinator.swift  no ora
 Actualist/Features/Transactions/AccountRunningBalances.swift  no oracle yet: desktop-client useTransactions calculateRunningBalancesTopDown
 Actualist/Shared/RunningBalancePreference.swift  no oracle yet: desktop-client parseTransactionTableColumns, useTransactionTableColumns
 Actualist/Repositories/TransactionRepository.swift  no oracle yet: running-balance setting it carries (RunningBalancePreference)
-Actualist/Features/Budget/BudgetCategoryVisibility.swift  no oracle yet: hidden flags in desktop-client useOverspentCategories and the budget list
-Actualist/Repositories/BudgetRepository.swift  no oracle yet: hidden overspent categories by budget type (useOverspentCategories)
 
 # Ports with no oracle yet (Medium or lower)
 Actualist/Features/Settings/RuleEditorDraftState.swift  no oracle yet: desktop-client RuleEditor and shared/rules.ts getValidOps, parse, unparse
@@ -38,7 +36,6 @@ Actualist/Features/Transactions/TransactionFilterWorkflow.swift  no oracle yet: 
 Actualist/Shared/ActualDateParsing.swift  no oracle yet: shared/months.ts parseDate (noon in the device zone)
 Actualist/Shared/PackedDate.swift  shared date primitive used by replayed SQL; no oracle compares it on its own
 Actualist/Models/ActualModels.swift  shared models file; the goal cells it holds are compared by budget-goal-status through BudgetCategoryGoalSQL
-Actualist/LocalFirst/LocalFirstActualStore+Reads.swift  no oracle yet: To Budget source row in move-money pickers (budget model)
 Actualist/Features/Budget/BudgetAssignmentHardwareInput.swift  no oracle yet: arithmetic in the budget cell (fromEdit); typed text is covered by money-input
 Actualist/Features/Budget/BudgetGroupExpansion.swift  no oracle yet: per-budget budget.collapsed local preference (display only)
 

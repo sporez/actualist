@@ -1577,6 +1577,81 @@
       "summary": "Posting a schedule by hand teaches a payee category rule when a rule categorizes the post. Actual posts through addTransactions without learnCategories and learns nothing; the automatic post already learns nothing in both. Cause: SchedulePostingSQL.schedulePostingPlan sets learningTransactionIDs for every post whose source is not automatic.",
       "opened": "2026-12-02",
       "reviewBy": "2027-01-15"
+    },
+    {
+      "id": "OP-165",
+      "domain": "overspent-categories",
+      "cases": [
+        "OverspentCategoriesOracleReplayTests/replaysOverspentCase"
+      ],
+      "fixtureCases": [
+        "carry-in-still-negative-envelope",
+        "carry-in-still-negative-tracking",
+        "carryover-mixed-envelope",
+        "carryover-mixed-tracking",
+        "carryover-on-negative-envelope",
+        "carryover-on-negative-tracking",
+        "carryover-this-month-only-envelope",
+        "carryover-this-month-only-tracking",
+        "hidden-with-carryover-envelope",
+        "month-changes-envelope",
+        "month-changes-tracking",
+        "overspending-not-carried-envelope",
+        "overspending-not-carried-tracking"
+      ],
+      "summary": "An overspent category whose rollover (carryover) flag is on is counted in the store's overspending alert, so Shortcuts' Get Budget Alerts and the loaded month's alert include it. Actual's useOverspentCategories leaves out every category with carryover on. The Budget screen recomputes its own count with the Include rollover categories setting (off by default), which matches Actual. Cause: LocalFirstActualStore.overspendingAlert filters only balance < 0 after BudgetCategoryVisibility.overspentCategories, which knows nothing about BudgetMonthCategory.carryover.",
+      "opened": "2026-12-02",
+      "reviewBy": "2027-01-15"
+    },
+    {
+      "id": "OP-166",
+      "domain": "overspent-categories",
+      "cases": [
+        "OverspentCategoriesOracleReplayTests/replaysOverspentCase"
+      ],
+      "fixtureCases": [
+        "carry-in-still-negative-envelope",
+        "carry-in-still-negative-tracking",
+        "carryover-mixed-envelope",
+        "carryover-mixed-tracking",
+        "carryover-on-negative-envelope",
+        "carryover-on-negative-tracking",
+        "carryover-this-month-only-envelope",
+        "carryover-this-month-only-tracking",
+        "hidden-with-carryover-envelope",
+        "month-changes-envelope",
+        "month-changes-tracking",
+        "overspending-not-carried-envelope",
+        "overspending-not-carried-tracking"
+      ],
+      "summary": "An overspent category with rollover on is listed in the Needs Attention widget's overspent ids and counted in its issue count. Actual's useOverspentCategories leaves out every category with carryover on. Cause: WidgetSourceWorkflows.fetchWidgetSource filters only balance < 0 after BudgetCategoryVisibility.overspentCategories and ignores BudgetMonthCategory.carryover, and the widget has no Include rollover categories setting.",
+      "opened": "2026-12-02",
+      "reviewBy": "2027-01-15"
+    },
+    {
+      "id": "OP-167",
+      "domain": "overspent-categories",
+      "cases": [
+        "OverspentCategoriesOracleReplayTests/replaysOverspentCase"
+      ],
+      "fixtureCases": [
+        "carry-in-still-negative-envelope",
+        "carry-in-still-negative-tracking",
+        "carryover-mixed-envelope",
+        "carryover-mixed-tracking",
+        "carryover-on-negative-envelope",
+        "carryover-on-negative-tracking",
+        "carryover-this-month-only-envelope",
+        "carryover-this-month-only-tracking",
+        "hidden-with-carryover-envelope",
+        "month-changes-envelope",
+        "month-changes-tracking",
+        "overspending-not-carried-envelope",
+        "overspending-not-carried-tracking"
+      ],
+      "summary": "Get Overspent Categories returns an overspent category with rollover on, and its amount in the list's total. Actual's useOverspentCategories leaves out every category with carryover on. Cause: ShortcutsBudgetSession.overspentCategories filters only balance < 0 and isIncome after BudgetCategoryVisibility.overspentCategories and ignores BudgetMonthCategory.carryover, so it also disagrees with the Budget screen's list.",
+      "opened": "2026-12-02",
+      "reviewBy": "2027-01-15"
     }
   ]
 }

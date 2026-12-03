@@ -1,0 +1,99 @@
+// @ts-strict-ignore
+// Written by scripts/overspent-parity/generate.mjs into a git-ignored scratch folder of the pinned
+// Actual checkout (scripts/parity/lib/oracle-scratch.mjs) and removed after the run. Runs Actual's own
+// useOverspentCategories under renderHook with the real SpreadsheetProvider, the real useCategories
+// (react-query) and the real synced-preference store. Only the connection is mocked, as upstream's
+// hook tests do: the mock server answers `get-categories` and `get-cell` with what the budget runner
+// recorded from loot-core, and `create-query` with nothing. The hook is asked for each case's months
+// in turn through rerender, so its reset on a month change is exercised. Nothing here decides an
+// expected outcome.
+import { readFileSync, writeFileSync } from 'node:fs';
+
+import { clearServer, initServer } from '@actual-app/core/platform/client/connection';
+import { act, renderHook, waitFor } from '@testing-library/react';
+import { afterAll, expect, test, vi } from 'vitest';
+
+import { useOverspentCategories } from '#hooks/useOverspentCategories';
+import { SpreadsheetProvider } from '#hooks/useSpreadsheet';
+import { configureTestAppStore, createTestQueryClient, TestProviders } from '#mocks';
+import { mergeSyncedPrefs } from '#prefs/prefsSlice';
+
+vi.mock('@actual-app/core/platform/client/connection', () => import('#mocks/connection'));
+
+const plan = JSON.parse(readFileSync(__PLAN_PATH__, 'utf8'));
+const outputPath = __OUTPUT_PATH__;
+const records = [];
+
+const sheetName = month => `budget${month.replace('-', '')}`;
+
+test(
+  'records what useOverspentCategories returns for every case and month',
+  async () => {
+    for (const item of plan.cases) {
+      const cells = {};
+      for (const step of item.steps) {
+        cells[sheetName(step.month)] = Object.fromEntries(
+          Object.entries(step.cells).flatMap(([id, values]) => [
+            [`leftover-${id}`, values.leftover],
+            [`carryover-${id}`, values.carryover],
+          ]),
+        );
+      }
+      let resolved = 0;
+      let categoriesSent = 0;
+      initServer({
+        'get-categories': () => {
+          categoriesSent += 1;
+          return item.steps[0].categories;
+        },
+        'get-cell': ({ sheetName: sheet, name }) => {
+          resolved += 1;
+          const value = cells[sheet]?.[name];
+          return { name: `${sheet}!${name}`, value: value === undefined ? null : value };
+        },
+        'create-query': () => null,
+      });
+
+      const client = createTestQueryClient();
+      const store = configureTestAppStore({ queryClient: client });
+      if (item.budgetType === 'tracking') store.dispatch(mergeSyncedPrefs({ budgetType: 'tracking' }));
+      const wrapper = ({ children }) => (
+        <TestProviders queryClient={client} store={store}>
+          <SpreadsheetProvider>{children}</SpreadsheetProvider>
+        </TestProviders>
+      );
+      const listed = item.steps[0].categories.list.length;
+      const results = [];
+      const { result, rerender, unmount } = renderHook(({ month }) => useOverspentCategories({ month }), {
+        wrapper,
+        initialProps: { month: item.steps[0].month },
+      });
+      for (const [index, step] of item.steps.entries()) {
+        resolved = 0;
+        if (index > 0) rerender({ month: step.month });
+        // The categories load first, then every category binds its leftover and carryover cell.
+        await waitFor(() => expect(resolved).toBeGreaterThanOrEqual(2 * listed));
+        await act(async () => {
+          await new Promise(done => setTimeout(done, 30));
+        });
+        const value = result.current;
+        results.push({
+          month: step.month,
+          categories: value.categories.map(entry => entry.id),
+          amounts: Array.from(value.amountsByCategory.entries()),
+          total: value.totalAmount,
+        });
+      }
+      if (categoriesSent === 0) throw new Error(`${item.id}: the hook never asked for the categories`);
+      unmount();
+      await clearServer();
+      records.push({ id: item.id, steps: results });
+    }
+    expect(records.length).toBe(plan.cases.length);
+  },
+  600_000,
+);
+
+afterAll(() => {
+  writeFileSync(outputPath, JSON.stringify(records));
+});
