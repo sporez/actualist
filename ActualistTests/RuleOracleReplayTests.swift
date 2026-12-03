@@ -50,6 +50,8 @@ struct RuleOracleReplayTests {
         "set-account-and-date-and-amount",
         "split-fixed-and-remainder-interaction",
         "split-amount-formula-literal-and-balance-of",
+        "payee-name-condition-on-transfer-payee",
+        "payee-name-condition-on-named-payee",
         "gen-cond-payee-is-1",
         "gen-cond-payee-is-2",
         "gen-cond-payee-isnot-1",
@@ -284,8 +286,27 @@ struct RuleOracleReplayTests {
         let result = try await RuleOracleReplay.replay(try cases.entry(caseID))
         #expect(!result.runs.isEmpty, "\(caseID) replayed no runs")
 
-        // A mismatch fails the case; there are no registered rules divergences left to split off.
+        // A mismatch fails the case. `replaysPayeeNameAsProductionFillsIt` holds the one registered divergence.
         let mismatches = result.runs.flatMap(\.mismatches)
         #expect(mismatches.isEmpty, Comment(rawValue: OracleComparison.report(caseID, mismatches)))
+    }
+
+    /// The same payee_name cases, with each draft's payee name filled as production fills a
+    /// transfer's other side and a scheduled post (`RulePreviewSQL.rulePayeeName`), not copied
+    /// from the stored row.
+    @Test(arguments: ["payee-name-condition-on-transfer-payee", "payee-name-condition-on-named-payee"])
+    func replaysPayeeNameAsProductionFillsIt(caseID: String) async throws {
+        let cases = try OracleFixtureCases(domain: "Rules", fileName: Self.fileName, outputKey: "runs")
+        let result = try await RuleOracleReplay.replay(try cases.entry(caseID), payeeNames: .production)
+        #expect(!result.runs.isEmpty, "\(caseID) replayed no runs")
+        let mismatches = result.runs.flatMap(\.mismatches)
+        let report = Comment(rawValue: OracleComparison.report(caseID, mismatches))
+        if caseID == "payee-name-condition-on-transfer-payee" {
+            withKnownIssue("OP-156: a rule reads a nameless transfer payee as its account's name") {
+                #expect(mismatches.isEmpty, report)
+            }
+        } else {
+            #expect(mismatches.isEmpty, report)
+        }
     }
 }

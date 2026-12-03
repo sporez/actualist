@@ -510,7 +510,7 @@
         "Actualist/LocalFirst/Database/RuleCandidateIndex.swift",
         "Actualist/Shared/ActualDateOnly.swift"
       ],
-      "notes": "RuleOracleReplayTests replays 245 of 269 cases through previewRules (America/New_York). 24 are oracle-only: Handlebars and non-split formula set actions, payee creation by name, reconciled and imported_payee writes, rule errors. Split actions are covered through the splits domain."
+      "notes": "RuleOracleReplayTests replays 247 of 271 cases through previewRules (America/New_York). 24 are oracle-only: Handlebars and non-split formula set actions, payee creation by name, reconciled and imported_payee writes, rule errors. Split actions are covered through the splits domain."
     },
     {
       "id": "schedules",

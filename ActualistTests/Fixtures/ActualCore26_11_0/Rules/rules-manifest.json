@@ -12,7 +12,7 @@
   "helpers": [
     {
       "path": "scripts/rule-parity/cases.mjs",
-      "sha256": "08e453563c5c2be8f8260de19703ccd9321aa6ec36c0d2adfd6b7799ebae01a5"
+      "sha256": "a33ce1b3962b755b6cdaf508af406b37bbe4faa1c8ca16c4ecd369128f515f8b"
     },
     {
       "path": "scripts/rule-parity/oracle-runner.template",
@@ -31,8 +31,8 @@
   "today": "2026-10-15",
   "timeZone": "America/New_York",
   "generatedCaseCount": 224,
-  "namedCaseCount": 45,
-  "caseCount": 269,
+  "namedCaseCount": 47,
+  "caseCount": 271,
   "amountUnits": "integer minor units",
   "execution": "Actual transaction-rules runRules on an offline in-memory SQLite database; rules are inserted with insertRule and loaded with loadRules; schedules are created with createSchedule",
   "scope": "synthetic local rule evaluation only; no server round trip",
@@ -119,8 +119,8 @@
   "fixtures": [
     {
       "path": "ActualistTests/Fixtures/ActualCore26_11_0/Rules/rules-contract.json",
-      "sha256": "8b4dbaf07466297825bffe4b53d4179ac8bdec1db3afc1b08c094739fae1bbe8",
-      "caseCount": 269,
+      "sha256": "2fb4807ffcce74e01c0e2aa29a43540782c115170fc1165b38e965eba619ffb3",
+      "caseCount": 271,
       "caseIDs": [
         "control-no-rules",
         "control-non-matching",
@@ -167,6 +167,8 @@
         "split-fixed-and-remainder-interaction",
         "split-amount-formula-literal-and-balance-of",
         "split-parent-fields-in-formula",
+        "payee-name-condition-on-transfer-payee",
+        "payee-name-condition-on-named-payee",
         "gen-cond-payee-is-1",
         "gen-cond-payee-is-2",
         "gen-cond-payee-isnot-1",

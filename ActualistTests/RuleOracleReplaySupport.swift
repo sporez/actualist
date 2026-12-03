@@ -36,7 +36,15 @@ enum RuleOracleReplay {
         let skippedRuns: [String]
     }
 
-    static func replay(_ entry: [String: Any]) async throws -> CaseResult {
+    /// Where a draft's payee name comes from.
+    enum PayeeNameSource {
+        /// The stored payee row, as the oracle's inputs describe it.
+        case stored
+        /// `RulePreviewSQL.rulePayeeName`.
+        case production
+    }
+
+    static func replay(_ entry: [String: Any], payeeNames source: PayeeNameSource = .stored) async throws -> CaseResult {
         let permit = await OracleReplayGate.shared.acquire()
         defer { permit.release() }
         let input = try OracleJSON.object(entry["input"], "input")
@@ -65,7 +73,14 @@ enum RuleOracleReplay {
                 skipped.append(label)
                 continue
             }
-            let draft = try makeDraft(transaction, payees: payees)
+            var draft = try makeDraft(transaction, payees: payees)
+            if source == .production {
+                draft = try makeDraft(
+                    transaction,
+                    payees: payees,
+                    payeeName: try await productionPayeeName(draft.payeeID, in: database)
+                )
+            }
             let previews = try await RulePreviewSQL.previewRules(for: [draft], dateTimeZone: timeZone, in: database)
             guard let preview = previews.first else {
                 throw OracleReplayError.malformedFixture("no preview for \(label)")
@@ -92,7 +107,17 @@ enum RuleOracleReplay {
 
     // MARK: Drafts
 
-    private static func makeDraft(_ transaction: [String: Any], payees: [String: [String: Any]]) throws -> TransactionDraft {
+    private static func productionPayeeName(_ payeeID: String?, in database: isolated BudgetDatabase) throws -> String? {
+        try database.queue.read { db in
+            try RulePreviewSQL.rulePayeeName(for: payeeID, in: database, db: db)
+        }
+    }
+
+    private static func makeDraft(
+        _ transaction: [String: Any],
+        payees: [String: [String: Any]],
+        payeeName: String? = nil
+    ) throws -> TransactionDraft {
         let day = try OracleJSON.string(transaction, "date")
         guard let date = ActualDateOnly.date(from: day, timeZone: timeZone) else {
             throw OracleReplayError.malformedFixture("bad date \(day)")
@@ -104,7 +129,7 @@ enum RuleOracleReplay {
             date: date,
             amountMinorUnits: OracleJSON.int(transaction["amount"]) ?? 0,
             payeeID: payeeID,
-            payeeName: payee?["name"] as? String ?? "",
+            payeeName: payeeName ?? payee?["name"] as? String ?? "",
             categoryID: transaction["category"] as? String,
             notes: transaction["notes"] as? String,
             cleared: (transaction["cleared"] as? Bool) ?? false,

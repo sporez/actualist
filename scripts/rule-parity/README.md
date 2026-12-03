@@ -162,6 +162,8 @@ Fixed ids that survive a seed change. Rules and Inputs are counts.
 | `split-fixed-and-remainder-interaction` | 1 | 2 | Interaction check only (split math is covered by split-parity): fixed-amount and remainder splits from one rule. |
 | `split-amount-formula-literal-and-balance-of` | 1 | 2 | Interaction check: set-split-amount with method formula, a literal and a BALANCE_OF value, with a remainder split. |
 | `split-parent-fields-in-formula` | 1 | 1 | Interaction check: a split child formula reads the parent_* variables added in 26.10. **Oracle-only:** production fail-closes formula set actions: a rule with one is not evaluated. |
+| `payee-name-condition-on-transfer-payee` | 1 | 1 | A `payee_name` condition on a transfer payee stored without a name compares the stored name (empty), not the account's name, so it does not match. |
+| `payee-name-condition-on-named-payee` | 1 | 2 | Control: the same condition on a payee with a stored name matches that name. |
 
 ## Upstream behavior worth knowing
 
@@ -239,7 +241,7 @@ entry use), with the time zone fixed to `America/New_York`.
 - **No clock seam.** Rules read the wall clock only for the split-formula
   `today` variable (`RuleSplitActionExecutor.swift`, `today:` argument). No
   replayed case reads `today`, so the fixed fixture day is not injected.
-- **Divergences.** No divergences are registered for the rules domain.
+- **Divergences.** OP-156 (open): `replaysPayeeNameAsProductionFillsIt` fills the draft's payee name as production does (`RulePreviewSQL.rulePayeeName`), which gives a transfer payee stored without a name its account's name. Actual compares the stored name (empty), so a `payee_name` rule matches in Actualist only. The same two cases are also replayed with the stored name, and match.
 - **Shared pools.** Seeded condition, rank and join cases leave out the set-account,
   delete-transaction and set-notes-to-empty actions, which earlier had their own
   divergences, so each case has one cause. The `gen-action-*` cases and the named

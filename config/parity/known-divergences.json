@@ -1665,6 +1665,19 @@
       "summary": "A transaction with no payee but an imported payee shows the imported text as its payee. Actual's mobile row shows '(No payee)' and its desktop table leaves the payee blank. Cause: TransactionRowSemantics.ordinaryPayee falls back to importedPayee.",
       "opened": "2026-12-02",
       "reviewBy": "2027-01-15"
+    },
+    {
+      "id": "OP-156",
+      "domain": "rules",
+      "cases": [
+        "RuleOracleReplayTests/replaysPayeeNameAsProductionFillsIt"
+      ],
+      "fixtureCases": [
+        "payee-name-condition-on-transfer-payee"
+      ],
+      "summary": "A payee_name condition on a transfer payee stored without a name matches its account's name in Actualist. The pinned Actual compares the stored name, which is empty (prepareTransactionForRules: payee_name = getPayee(trans.payee).name), so the rule does not match. Actualist fills the account name when it evaluates a transfer's other side, a scheduled post, stored transactions in the rule editor's matches, and the editor's own draft. Cause: PayeeDisplayName.ruleInput through RulePreviewSQL.ruleEvaluationMetadata, and the account name the transaction editor puts in a transfer draft.",
+      "opened": "2026-12-02",
+      "reviewBy": "2027-01-15"
     }
   ]
 }

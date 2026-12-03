@@ -887,6 +887,19 @@ function namedCases() {
     ])],
     inputs: [input('base')],
   });
+  add({
+    id: 'payee-name-condition-on-transfer-payee',
+    description: 'A payee_name condition on a transfer payee stored without a name: the text compared is the payee row\'s stored name, not the transfer account\'s.',
+    mustApply: false,
+    rules: [rule('rule-01', null, AND, [condition('payee_name', 'contains', 'savings')], [set('notes', 'matched by payee_name')])],
+    inputs: [input('transfer-savings', { payee: 'pay-xfer-savings' })],
+  });
+  add({
+    id: 'payee-name-condition-on-named-payee',
+    description: 'Control for the transfer case: a payee_name condition on a payee with a stored name.',
+    rules: [rule('rule-01', null, AND, [condition('payee_name', 'contains', 'market')], [set('notes', 'matched by payee_name')])],
+    inputs: [input('market'), input('cafe', { payee: 'pay-cafe' })],
+  });
 
   return named;
 }
