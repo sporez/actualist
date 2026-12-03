@@ -90,13 +90,7 @@ struct BudgetCategoryReorderSheet: View {
 
             categoryEndDropArea(groupID: group.id)
         }
-        .background(
-            ActualistTheme.surface,
-            in: RoundedRectangle(cornerRadius: ActualistTheme.Radius.card, style: .continuous)
-        )
-        .overlay(RoundedRectangle(cornerRadius: ActualistTheme.Radius.card, style: .continuous)
-            .strokeBorder(ActualistTheme.separator, lineWidth: 1))
-        .clipShape(RoundedRectangle(cornerRadius: ActualistTheme.Radius.card, style: .continuous))
+        .actualistCardSurface(clipsContent: true)
         .onDrop(
             of: [UTType.text],
             delegate: GroupCardDropDelegate(

@@ -145,11 +145,9 @@ struct UncategorizedTransactionsView: View {
     }
 
     private var reconciledCategorizationBinding: Binding<Bool> {
-        Binding(
-            get: { viewModel.reconciledCategorization != nil },
-            set: { presented in
-                if !presented { viewModel.dismissReconciledCategorization() }
-            }
+        .presented(
+            when: { viewModel.reconciledCategorization != nil },
+            onDismiss: { viewModel.dismissReconciledCategorization() }
         )
     }
 
@@ -223,10 +221,7 @@ struct UncategorizedTransactionsView: View {
                                     )
                                 }
                             }
-                            .background(ActualistTheme.surface, in: RoundedRectangle(cornerRadius: ActualistTheme.Radius.card, style: .continuous))
-                            .overlay(RoundedRectangle(cornerRadius: ActualistTheme.Radius.card, style: .continuous)
-                                .strokeBorder(ActualistTheme.separator, lineWidth: 1))
-                            .clipShape(RoundedRectangle(cornerRadius: ActualistTheme.Radius.card, style: .continuous))
+                            .actualistCardSurface(clipsContent: true)
                         }
                     }
                 }

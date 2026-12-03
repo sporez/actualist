@@ -7,9 +7,7 @@ extension View {
         self
             .padding(padding)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(ActualistTheme.surface, in: RoundedRectangle(cornerRadius: ActualistTheme.Radius.card, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: ActualistTheme.Radius.card, style: .continuous)
-                .strokeBorder(ActualistTheme.separator, lineWidth: 1))
+            .actualistCardSurface()
     }
 }
 

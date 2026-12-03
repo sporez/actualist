@@ -230,7 +230,7 @@ private struct ReportExplorerRangeSummary: View {
             .pickerStyle(.segmented)
         }
         .padding(16)
-        .background(ActualistTheme.surface, in: RoundedRectangle(cornerRadius: ActualistTheme.Radius.card, style: .continuous))
+        .actualistCardSurface(bordered: false)
     }
 
     private var intervalBinding: Binding<ReportInterval> {
@@ -275,7 +275,7 @@ private struct ReportExplorerTotalsView: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(16)
-        .background(ActualistTheme.surface, in: RoundedRectangle(cornerRadius: ActualistTheme.Radius.card, style: .continuous))
+        .actualistCardSurface(bordered: false)
     }
 }
 
@@ -387,7 +387,7 @@ private struct ReportExplorerChart: View {
         }
         .frame(height: dynamicTypeSize.isAccessibilitySize ? 360 : 280)
         .padding(16)
-        .background(ActualistTheme.surface, in: RoundedRectangle(cornerRadius: ActualistTheme.Radius.card, style: .continuous))
+        .actualistCardSurface(bordered: false)
         .accessibilityElement(children: .contain)
         .accessibilityLabel("\(viewModel.title), \(viewModel.rangeTitle)")
         .accessibilityIdentifier("report-explorer-chart")

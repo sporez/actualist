@@ -192,8 +192,7 @@ private struct ReportCard<Content: View>: View {
             content
         }
         .padding(16)
-        .background(ActualistTheme.surface, in: RoundedRectangle(cornerRadius: ActualistTheme.Radius.card, style: .continuous))
-        .clipShape(RoundedRectangle(cornerRadius: ActualistTheme.Radius.card, style: .continuous))
+        .actualistCardSurface(bordered: false, clipsContent: true)
     }
 }
 

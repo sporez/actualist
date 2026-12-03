@@ -116,9 +116,9 @@ struct BudgetOverspentCategoriesView: View {
             .appSwitcherPrivacyProtected(using: appState)
         }
         .sheet(
-            isPresented: Binding(
-                get: { viewModel.isMoveMoneyPresented },
-                set: { if !$0 { viewModel.cancelMoveMoney() } }
+            isPresented: .presented(
+                when: { viewModel.isMoveMoneyPresented },
+                onDismiss: { viewModel.cancelMoveMoney() }
             )
         ) {
             BudgetMoveMoneyView(
@@ -161,9 +161,7 @@ struct BudgetOverspentCategoriesView: View {
                     }
                 }
             }
-            .background(ActualistTheme.surface, in: RoundedRectangle(cornerRadius: ActualistTheme.Radius.card, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: ActualistTheme.Radius.card, style: .continuous)
-                .strokeBorder(ActualistTheme.separator, lineWidth: 1))
+            .actualistCardSurface()
         }
     }
 

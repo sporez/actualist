@@ -62,24 +62,16 @@ struct HistoryView: View {
     }
 
     private var reviewBinding: Binding<HistoryUndoReviewPresentation?> {
-        Binding(
-            get: { viewModel.activeReview },
-            set: { isPresented in
-                if isPresented == nil {
-                    viewModel.cancelUndo()
-                }
-            }
+        .presentedItem(
+            { viewModel.activeReview },
+            onDismiss: { viewModel.cancelUndo() }
         )
     }
 
     private var undoFailureBinding: Binding<Bool> {
-        Binding(
-            get: { viewModel.undoFailureMessage != nil },
-            set: { isPresented in
-                if !isPresented {
-                    viewModel.dismissUndoFailure()
-                }
-            }
+        .presented(
+            when: { viewModel.undoFailureMessage != nil },
+            onDismiss: { viewModel.dismissUndoFailure() }
         )
     }
 
@@ -205,9 +197,7 @@ private struct HistoryRowView: View {
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 12)
-        .background(ActualistTheme.surface, in: RoundedRectangle(cornerRadius: ActualistTheme.Radius.card, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: ActualistTheme.Radius.card, style: .continuous)
-            .strokeBorder(ActualistTheme.separator, lineWidth: 1))
+        .actualistCardSurface()
         .accessibilityElement(children: .combine)
     }
 
