@@ -47,15 +47,15 @@ struct AccountTransactionsSummaryView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.bottom, 8)
 
-            summaryRow(label: "Budgeted", value: presentation.budgetedText)
+            LabeledValueRow(label: "Budgeted", value: presentation.budgetedText)
             Divider().overlay(ActualistTheme.separator)
-            summaryRow(label: details.semantics.activityLabel, value: presentation.spentText)
+            LabeledValueRow(label: details.semantics.activityLabel, value: presentation.spentText)
             if details.semantics.showsBalance {
                 Divider().overlay(ActualistTheme.separator)
-                summaryRow(
+                LabeledValueRow(
                     label: details.semantics.isTracking ? "Balance" : "Remaining",
                     value: presentation.remainingText,
-                    foreground: remainingForeground(presentation.remainingTone)
+                    valueColor: remainingForeground(presentation.remainingTone)
                 )
             }
 
@@ -84,7 +84,7 @@ struct AccountTransactionsSummaryView: View {
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 14)
-        .background(ActualistTheme.surface, in: RoundedRectangle(cornerRadius: ActualistTheme.Radius.card, style: .continuous))
+        .actualistCardSurface(bordered: false)
     }
 
     private func categoryCarryoverRow(isEnabled: Bool, semantics: BudgetModePresentation) -> some View {
@@ -178,23 +178,6 @@ struct AccountTransactionsSummaryView: View {
         }
         .padding(.vertical, 10)
         .accessibilityElement(children: .combine)
-    }
-
-    private func summaryRow(
-        label: String,
-        value: String,
-        foreground: Color = ActualistTheme.primaryText
-    ) -> some View {
-        HStack(spacing: 12) {
-            Text(label)
-                .font(ActualistTypography.body(for: density))
-                .foregroundStyle(ActualistTheme.secondaryText)
-            Spacer()
-            Text(value)
-                .font(ActualistTypography.rowValue(for: density))
-                .foregroundStyle(foreground)
-        }
-        .padding(.vertical, 10)
     }
 
     private func remainingForeground(_ tone: AmountTone) -> Color {

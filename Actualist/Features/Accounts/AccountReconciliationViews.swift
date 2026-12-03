@@ -126,12 +126,7 @@ struct AccountReconciliationTargetSheet: View {
             detailRow(label: "Last reconciled", value: presentation.lastReconciledText)
         }
         .padding(.horizontal, 14)
-        .background(
-            ActualistTheme.surface,
-            in: RoundedRectangle(cornerRadius: ActualistTheme.Radius.card, style: .continuous)
-        )
-        .overlay(RoundedRectangle(cornerRadius: ActualistTheme.Radius.card, style: .continuous)
-            .strokeBorder(ActualistTheme.separator, lineWidth: 1))
+        .actualistCardSurface()
 
         if let validationMessage = presentation.validationMessage {
             Text(validationMessage)
@@ -242,14 +237,14 @@ struct AccountReconciliationPanel: View {
             }
             .padding(.bottom, 8)
 
-            amountRow(label: "Target", value: presentation.targetText)
+            LabeledValueRow(label: "Target", value: presentation.targetText)
             Divider().overlay(ActualistTheme.separator)
-            amountRow(label: "Cleared", value: presentation.clearedBalanceText)
+            LabeledValueRow(label: "Cleared", value: presentation.clearedBalanceText)
             Divider().overlay(ActualistTheme.separator)
-            amountRow(
+            LabeledValueRow(
                 label: "Difference",
                 value: presentation.differenceText,
-                foreground: differenceForeground
+                valueColor: differenceForeground
             )
 
             if let errorMessage = presentation.errorMessage {
@@ -286,10 +281,7 @@ struct AccountReconciliationPanel: View {
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 14)
-        .background(
-            ActualistTheme.surface,
-            in: RoundedRectangle(cornerRadius: ActualistTheme.Radius.card, style: .continuous)
-        )
+        .actualistCardSurface(bordered: false)
     }
 
     @ViewBuilder
@@ -331,23 +323,6 @@ struct AccountReconciliationPanel: View {
             .font(ActualistTypography.control(for: density))
             .frame(maxWidth: .infinity)
             .padding(.vertical, 9)
-    }
-
-    private func amountRow(
-        label: String,
-        value: String,
-        foreground: Color = ActualistTheme.primaryText
-    ) -> some View {
-        HStack(spacing: 12) {
-            Text(label)
-                .font(ActualistTypography.body(for: density))
-                .foregroundStyle(ActualistTheme.secondaryText)
-            Spacer()
-            Text(value)
-                .font(ActualistTypography.rowValue(for: density))
-                .foregroundStyle(foreground)
-        }
-        .padding(.vertical, 10)
     }
 
     private var differenceForeground: Color {
