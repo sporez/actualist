@@ -6,7 +6,7 @@ import Foundation
 /// Pure; checked value for value against Actual's own output (`scripts/simplefin-server-parity/`).
 ///
 /// JavaScript semantics are ported where they decide the answer: truthiness, `??` and `=== 0`,
-/// `Number()` coercion, `parseInt`, the `Date` range and `toISOString`, a stable newest-first sort,
+/// `Number()` coercion, `Math.round`, the `Date` range and `toISOString`, a stable newest-first sort,
 /// an `undefined` field omitted where `null` is kept, and strict `===` on account IDs. An exception
 /// in Actual's conversion fails the whole request with `INTERNAL_ERROR`; its engine text is not
 /// reproduced.
@@ -175,11 +175,13 @@ enum SimpleFINServerConversion {
             ))
         }
 
-        guard case .string(let balance)? = property(account, "balance") else { throw ConversionException() }
-        let startingBalance = parseInt(removingFirstPoint(balance))
+        // `amountToInteger(balance)`: `Math.round(Number(balance) * 100)`, whatever the balance is.
+        let balance = property(account, "balance")
+        let startingBalance = JavaScriptText.round(number(balance) * 100)
         let balanceDay = try day(milliseconds: number(property(account, "balance-date")) * 1_000)
         let balances = ["expected", "interimAvailable"].map { type -> BankSyncRawValue in
-            var amount: [String: BankSyncRawValue] = ["amount": .string(balance)]
+            var amount: [String: BankSyncRawValue] = [:]
+            amount["amount"] = balance.map(raw)
             amount["currency"] = property(account, "currency").map(raw)
             return .object([
                 "balanceAmount": .object(amount),
@@ -191,7 +193,7 @@ enum SimpleFINServerConversion {
         let rows = try transactionRows(property(account, "transactions"), start: start)
         return .object([
             "balances": .array(balances),
-            "startingBalance": startingBalance.map { .int(Int64($0)) } ?? .null,
+            "startingBalance": raw(.number(startingBalance)),
             "transactions": .object([
                 "all": .array(newestFirst(rows)),
                 "booked": .array(newestFirst(rows.filter(\.booked))),
@@ -408,30 +410,6 @@ enum SimpleFINServerConversion {
         case .array(let elements): elements.map { $0 == .null ? "" : string($0) }.joined(separator: ",")
         case .object: "[object Object]"
         }
-    }
-
-    /// `balance.replace('.', '')`: only the first point.
-    private static func removingFirstPoint(_ text: String) -> String {
-        guard let point = text.unicodeScalars.firstIndex(of: ".") else { return text }
-        var scalars = text.unicodeScalars
-        scalars.remove(at: point)
-        return String(scalars)
-    }
-
-    /// `parseInt(text)` without a radix: a `0x` prefix reads base 16, else base 10.
-    private static func parseInt(_ text: String) -> Int? {
-        var body = Substring(text).unicodeScalars.drop(while: JavaScriptText.isWhitespace)[...]
-        var negative = false
-        if let sign = body.first, sign == "-" || sign == "+" {
-            negative = sign == "-"
-            body = body.dropFirst()
-        }
-        guard body.starts(with: "0x".unicodeScalars) || body.starts(with: "0X".unicodeScalars) else {
-            return JavaScriptText.parseInt(text)
-        }
-        let digits = body.dropFirst(2).prefix { Character($0).isHexDigit && $0.isASCII }
-        guard let value = Int(JavaScriptText.string(digits), radix: 16) else { return nil }
-        return negative ? -value : value
     }
 
     /// The value as `JSON.stringify` writes it back.

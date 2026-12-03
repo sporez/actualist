@@ -81,8 +81,9 @@ and missing ids, bridge failures, claims, account lists, status), they cover:
   notices that are not strings, a JSON array or `null` answer, an unreadable
   start date, and `/accounts` answers with a 403 or no `accounts` key.
 - Balances: `-250.75`, `1234.5`, `10.125`, `0.00`, `1234567.89`, `+50.00`,
-  `-0.5`, `""`, `1,234.56`, `100`, an `available-balance` that differs, and
-  numeric amounts beside a string balance. Actual's `startingBalance` is
+  `-0.5`, `""`, `1,234.56`, `100`, an `available-balance` that differs,
+  numeric amounts beside a string balance, a numeric balance, and a missing,
+  null or non-numeric balance. Actual's `startingBalance` is
   `amountToInteger(balance)`, `Math.round(Number(balance) * 100)`.
 - Rows: `pending` as `"false"`, `0`, `null`, `1`, `"true"`; `posted` as `"0"`;
   `transacted_at` as `0` and `"0"`; amounts with `+`, spaces, many decimals, no

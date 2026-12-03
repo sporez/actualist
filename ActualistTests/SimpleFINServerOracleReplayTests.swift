@@ -27,14 +27,15 @@ struct SimpleFINServerOracleReplayTests {
         "multi-account-start-dates", "multi-account-mixed-outcomes", "multi-account-request-order", "same-account-twice",
         "all-accounts-missing", "errors-unrelated-only", "balance-formats", "available-balance-differs",
         "string-balance-numeric-amounts", "pending-edge-values", "amount-formats", "row-order", "server-download-fields",
-        "non-usd-accounts", "account-without-org-no-notice", "range-warnings-demo-shape", "redirect-same-origin",
+        "non-usd-accounts", "numeric-balance-string-amounts", "balance-missing-null-and-text",
+        "account-without-org-no-notice", "range-warnings-demo-shape", "redirect-same-origin",
         "redirect-cross-origin", "field-types", "transactions-empty-string", "attention-before-non-string-notice",
     ]
     nonisolated static let transactionErrorScenarios = [
         "access-key-missing", "bridge-forbidden", "bridge-not-json", "bridge-payment-required", "bridge-unreachable",
         "booked-row-without-posted", "pending-row-without-transacted-at", "bridge-without-errors", "account-without-org",
         "bridge-without-accounts", "account-without-transactions", "account-transactions-null",
-        "account-without-balance-date", "numeric-balance-string-amounts", "bridge-500-json", "bridge-402-json",
+        "account-without-balance-date", "bridge-500-json", "bridge-402-json",
         "bridge-500-text", "access-key-malformed", "access-key-forbidden", "missing-account-beside-account-without-org",
         "transactions-string", "errors-not-strings", "bridge-answer-array", "bridge-answer-null", "start-date-unreadable",
     ]

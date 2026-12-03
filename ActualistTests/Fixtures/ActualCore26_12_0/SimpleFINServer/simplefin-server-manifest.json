@@ -12,7 +12,7 @@
   "helpers": [
     {
       "path": "scripts/simplefin-server-parity/scenarios.mjs",
-      "sha256": "1260b84da01d484928856cd6a82a5ca6d31c6e54645d892f4c9114400d4fe133"
+      "sha256": "17c5d1690c93ed8d83a86dbb8ca6335c4f8eb9656fa2f9b392deea3d33b6324d"
     },
     {
       "path": "scripts/simplefin-server-parity/shape.mjs",
@@ -58,11 +58,11 @@
     }
   ],
   "today": "2026-10-15",
-  "scenarioCount": 79,
+  "scenarioCount": 80,
   "fixtures": [
     {
       "path": "ActualistTests/Fixtures/ActualCore26_12_0/SimpleFINServer/simplefin-server-contract.json",
-      "sha256": "c3e70b075a6024d64f0e529f685093d9211def55fda159344d08baf02ed08d9a",
+      "sha256": "abe306865d8a21ceb7237784ec887f423d9471d2b0d08b2a68fa6b5cdf3f9e13",
       "caseIDs": [
         "booked-and-pending",
         "pending-key-absent",
@@ -133,6 +133,7 @@
         "accounts-claim-not-a-url",
         "accounts-claim-returns-garbage",
         "missing-account-beside-account-without-org",
+        "balance-missing-null-and-text",
         "field-types",
         "transactions-empty-string",
         "transactions-string",
@@ -144,7 +145,7 @@
         "accounts-bridge-forbidden",
         "accounts-bridge-without-accounts"
       ],
-      "caseCount": 79
+      "caseCount": 80
     }
   ]
 }

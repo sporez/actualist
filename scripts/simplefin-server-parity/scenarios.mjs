@@ -477,6 +477,11 @@ function conversionScenarios() {
     failing(transactions('missing-account-beside-account-without-org', 'A requested account is missing while a listed account has no org, which the log line reads.', [without(plain, 'org')], {
       accountIds: ['acct-1', 'acct-gone'],
     })),
+    transactions('balance-missing-null-and-text', 'Accounts with no balance, a null balance and a balance that is not a number.', [
+      without(account('acct-none', { transactions: [tx('none-1', '2026-10-10', '-1.00', 'None')] }), 'balance'),
+      { ...account('acct-null', { transactions: [tx('null-1', '2026-10-10', '-2.00', 'Null')] }), balance: null },
+      account('acct-text', { balance: 'n/a', transactions: [tx('text-1', '2026-10-10', '-3.00', 'Text')] }),
+    ]),
     transactions('field-types', 'A numeric account id, a posted time as a string beside transacted_at "0", null payee and description, a null amount and a numeric id.', [
       account('acct-1', { transactions: [
         tx('t-string-posted', '2026-10-10', '-1.00', 'String Posted', { posted: String(at('2026-10-10T12:00:00Z')), transacted_at: '0' }),
