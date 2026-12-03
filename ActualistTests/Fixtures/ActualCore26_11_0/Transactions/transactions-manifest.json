@@ -7,16 +7,16 @@
   },
   "generator": {
     "command": "ACTUALIST_PARITY_ORACLE_ROOT=<pinned-actual> node scripts/transactions-parity/generate.mjs",
-    "sha256": "ef1759e1956471b6e85926979a955a09490f3f487a9b92ba4c10de15fec4b409"
+    "sha256": "1cc605008599326546c296a27c0b446c32219fba7ef1d11c8dd11a9a16d00b1e"
   },
   "helpers": [
     {
       "path": "scripts/transactions-parity/matrix.json",
-      "sha256": "e4337207e983ccffa3aeee2a88b11fa7f58e254368bf2c04f265983592cb5b92"
+      "sha256": "44d81e95ba3a2fbac0a0c5d0316f7edefcc56023c9d0724cebce7f1a2fdacaa0"
     },
     {
       "path": "scripts/transactions-parity/oracle-runner.template",
-      "sha256": "365124b6bb75b615d5677fac78aac27aabd97ef18aec5a659403988cdd23d292"
+      "sha256": "c732a53a274f7a2a8a22a0cc202a913aac04ec7106378dbb16da06be178240fb"
     },
     {
       "path": "scripts/parity/lib/oracle-pin.mjs",
@@ -29,15 +29,17 @@
   ],
   "seed": null,
   "timeZone": "UTC",
-  "caseCount": 21,
+  "caseCount": 77,
   "amountUnits": "integer minor units",
-  "execution": "Actual payee-create + transactions-batch-update (added), transactions-import and account-create (with a starting balance) handlers on an offline in-memory SQLite database; the CRDT messages each wrote, in write order",
+  "execution": "Actual payee-create + transactions-batch-update (added, updated, deleted), transactions-import and account-create (with a starting balance) handlers on an offline in-memory SQLite database; the CRDT messages each wrote, in write order, and for the edit cases the stored rows before and after",
   "scope": "synthetic local handler behavior only; no server round trip",
   "normalization": [
     "sort_order is recorded as <sort-order> when Actual writes it: its value is the frozen Date.now() 123456789, and Actualist orders rows with its own base; only the cell's presence is compared",
     "the new transaction in a manual or transfer case is the explicit id txn-new; every other minted id is named by its role (txn-paired, txn-new, payee-new)",
     "starting-balance cases drop the account row and its transfer payee (account-lifecycle owns them) and keep the Starting Balance payee and the opening transaction",
     "CRDT messages are kept verbatim, in the order Actual wrote them; the replay compares them as a multiset",
+    "edit cases name a seeded transfer's second leg <row id>-pair and ids the call mints txn-paired, payee-new and rule-new",
+    "edit cases record transaction and payee rows before the call (with sort_order, the frozen clock) and after it (without sort_order)",
     "amounts and dates are never normalized"
   ],
   "sourceFiles": [
@@ -78,8 +80,36 @@
       "sha256": "f24756558fd2aadc3cbff1fd23514b5908ef6b319c1ad7d8eefeb5ee649f538f"
     },
     {
+      "path": "packages/loot-core/src/server/transactions/transaction-rules.ts",
+      "sha256": "4a8cb6f400859e2614c3a74c2ccdd18835e0bf31f78b5e253a99567505497988"
+    },
+    {
+      "path": "packages/loot-core/src/shared/transactions.ts",
+      "sha256": "99563d32b2fcefa4a33e512fbdb4c3d9c5ba804e9fc9acd50054f2b58addd5c9"
+    },
+    {
+      "path": "packages/loot-core/src/shared/util.ts",
+      "sha256": "976e0d398a1074dfc7f4909e17be73754396ab189f961c7f1341eda19620bdbe"
+    },
+    {
+      "path": "packages/loot-core/src/shared/months.ts",
+      "sha256": "2bec8ac7beca3a9f4bae07d7da1e12ef140c239d481059bf4b9b97617a8fe0a3"
+    },
+    {
       "path": "packages/loot-core/src/mocks/setup.ts",
       "sha256": "1deb435399c7871a57baea5668474ad2e8290d0925f472a1b971a1832ec18b70"
+    },
+    {
+      "path": "packages/desktop-client/src/hooks/useTransactionBatchActions.ts",
+      "sha256": "c29e148adeeb315e6cf6c14f64f2a267fb67d9198e1cd10da1689c05070895b5"
+    },
+    {
+      "path": "packages/desktop-client/src/components/transactions/TransactionList.tsx",
+      "sha256": "38c29c4dff22ba8e0edf6ea6fe1d03b89bcd15a0956154442777577554248967"
+    },
+    {
+      "path": "packages/desktop-client/src/components/mobile/transactions/TransactionEdit.tsx",
+      "sha256": "cef43b37b9fa7a0195545354b90a155fc80cbfedbab41af59b512573dc676553"
     }
   ],
   "fixtures": [
@@ -109,6 +139,76 @@
         "import-new-row-off-budget-account",
         "starting-balance-on-budget",
         "starting-balance-off-budget"
+      ],
+      "oracleOnly": []
+    },
+    {
+      "path": "ActualistTests/Fixtures/ActualCore26_11_0/Transactions/transactions-edit-contract.json",
+      "sha256": "e66fa4b10fa831f88a79a935ca5950f91b699a0bdeabda5f8d344e2d06f1fab9",
+      "caseCount": 56,
+      "caseIDs": [
+        "update-amount",
+        "update-date",
+        "update-payee-other",
+        "update-payee-none",
+        "update-payee-new",
+        "update-category-other",
+        "update-category-none",
+        "update-notes-text",
+        "update-notes-empty",
+        "update-notes-null",
+        "update-cleared-on",
+        "update-cleared-off",
+        "update-account-on-budget",
+        "update-account-off-budget",
+        "update-account-to-on-budget",
+        "update-reconciled-amount",
+        "update-reconciled-notes",
+        "update-imported-row-without-payee",
+        "update-category-learns-rule",
+        "transfer-from-normal",
+        "transfer-from-normal-no-notes",
+        "transfer-from-normal-off-budget",
+        "transfer-from-off-budget-row",
+        "transfer-to-normal-payee",
+        "transfer-to-no-payee",
+        "transfer-retarget-off-budget",
+        "transfer-retarget-on-budget",
+        "transfer-amount",
+        "transfer-date",
+        "transfer-notes",
+        "transfer-notes-empty",
+        "transfer-cleared",
+        "transfer-cross-category",
+        "transfer-cross-amount",
+        "transfer-other-leg-amount",
+        "transfer-other-leg-notes",
+        "transfer-off-budget-leg-amount",
+        "transfer-move-account-off-budget",
+        "transfer-move-account-on-budget",
+        "transfer-reconciled-pair-amount",
+        "delete-normal",
+        "delete-transfer-leg",
+        "delete-transfer-other-leg",
+        "delete-reconciled",
+        "delete-transfer-reconciled-pair",
+        "batch-categorize",
+        "batch-categorize-uncategorized",
+        "batch-categorize-reconciled",
+        "batch-uncategorize",
+        "batch-categorize-same-payee",
+        "batch-categorize-uncategorized-same-payee",
+        "batch-set-cleared",
+        "batch-set-uncleared",
+        "batch-delete",
+        "batch-delete-both-transfer-legs",
+        "batch-delete-reconciled"
+      ],
+      "oracleOnly": [
+        {
+          "id": "update-notes-null",
+          "reason": "No Actualist path sends a null note for an edit: the editor sends an emptied field as '' and Shortcuts keeps the stored note when none is given"
+        }
       ]
     }
   ],

@@ -3,7 +3,9 @@
 // pinned Actual checkout (scripts/parity/lib/oracle-scratch.mjs) and removed after the run. Seeds
 // one shared world through upstream's own db functions, then drives the handlers the clients call to
 // CREATE transactions (payee-create + transactions-batch-update, transactions-import,
-// account-create) and records the CRDT messages Actual writes. Nothing here decides an expected outcome.
+// account-create) and to EDIT them (transactions-batch-update `updated` and `deleted`) and records
+// the CRDT messages Actual writes, plus, for an edit, the rows before and after. Nothing here
+// decides an expected outcome.
 import { readFileSync, writeFileSync } from 'node:fs';
 import { expect, test } from 'vitest';
 
@@ -13,7 +15,10 @@ import { handlers } from '#server/main';
 import { runHandler } from '#server/mutators';
 import { setSyncingMode } from '#server/sync';
 import { deserializeValue } from '#server/sync/serialization';
+import { loadRules } from '#server/transactions/transaction-rules';
 import * as monthUtils from '#shared/months';
+import { deleteTransaction, updateTransaction } from '#shared/transactions';
+import { applyChanges } from '#shared/util';
 
 const plan = JSON.parse(readFileSync(__PLAN_PATH__, 'utf8'));
 const outputPath = __OUTPUT_PATH__;
@@ -62,8 +67,102 @@ async function seedWorld(): Promise<void> {
 const normalizeError = (error: unknown) =>
   error instanceof Error ? `${error.name}: ${error.message}` : String(error);
 
+// Extra rows only the edit cases use, so the creation cases' world is unchanged.
+async function seedEditWorld(): Promise<void> {
+  await db.insertCategory({ id: 'category-fun', name: 'Fun', cat_group: 'group-oracle', is_income: 0 });
+  await db.insertPayee({ id: 'payee-second', name: 'Grocer' });
+  await loadMappings();
+  await loadRules();
+}
+
+// Inserts a case's rows. A transfer goes through the `added` handler so that Actual itself makes
+// the paired leg; its minted id is reported so the generator can name it `<row id>-pair`.
+async function seedRows(rows): Promise<Record<string, string>> {
+  const pairs: Record<string, string> = {};
+  for (const { transfer, pairReconciled, ...row } of rows) {
+    if (!transfer) {
+      await db.insertTransaction(row);
+      continue;
+    }
+    await runHandler(handlers['transactions-batch-update'], { added: [row] });
+    const main = await db.first<{ transferred_id: string }>(
+      'SELECT transferred_id FROM transactions WHERE id = ?',
+      [row.id],
+    );
+    pairs[main.transferred_id] = `${row.id}-pair`;
+    if (pairReconciled) {
+      await db.updateTransaction({ id: main.transferred_id, cleared: true, reconciled: true });
+    }
+  }
+  return pairs;
+}
+
+async function storedRows(includeSortOrder: boolean) {
+  const sortOrder = includeSortOrder ? ', sort_order' : '';
+  return {
+    transactions: await db.all(
+      `SELECT id, acct, date, amount, description, category, notes, cleared, reconciled,
+              transferred_id, tombstone, isParent, isChild, starting_balance_flag, imported_description${sortOrder}
+         FROM transactions ORDER BY id`,
+    ),
+    payees: await db.all('SELECT id, name, transfer_acct, tombstone FROM payees ORDER BY id'),
+  };
+}
+
+// desktop-client useTransactionBatchActions: onBatchEdit and onBatchDelete build one diff from the
+// selected rows with shared/transactions and send it without learnCategories.
+async function batchChanges(item, ids: string[]) {
+  let rows = [];
+  for (const id of ids) rows.push(await db.getTransaction(id));
+  const changes = { added: [], deleted: [], updated: [] };
+  // "Clear them if any are uncleared, otherwise unclear them"; reconciled rows are skipped.
+  const cleared = !!rows.find(row => !row.cleared);
+  for (const id of ids) {
+    const row = rows.find(candidate => candidate.id === id);
+    if (!row) continue;
+    let diff;
+    if (item.operation === 'delete') {
+      diff = deleteTransaction(rows, id).diff;
+    } else if (item.operation === 'clear') {
+      if (row.reconciled) continue;
+      diff = updateTransaction(rows, { ...row, cleared }).diff;
+    } else {
+      const category = item.category === null ? '' : item.category;
+      diff = updateTransaction(rows, { ...row, category }).diff;
+    }
+    rows = applyChanges(diff, rows);
+    changes.added = changes.added.concat(diff.added);
+    changes.deleted = changes.deleted.concat(diff.deleted);
+    changes.updated = changes.updated.concat(diff.updated);
+  }
+  return changes;
+}
+
+async function runEdit(item, realID: (id: string) => string) {
+  if (item.kind === 'update') {
+    const changes = { ...item.changes };
+    if (item.newPayeeName) {
+      changes.payee = await runHandler(handlers['payee-create'], { name: item.newPayeeName });
+    }
+    // The desktop table and the mobile editor send the changed fields and the global
+    // learn-categories preference, which is on by default.
+    await runHandler(handlers['transactions-batch-update'], {
+      updated: [{ id: realID(item.target), ...changes }],
+      learnCategories: true,
+    });
+  } else if (item.kind === 'delete') {
+    await runHandler(handlers['transactions-batch-update'], {
+      deleted: item.targets.map(id => ({ id: realID(id) })),
+    });
+  } else if (item.kind === 'batch') {
+    await runHandler(handlers['transactions-batch-update'], await batchChanges(item, item.select.map(realID)));
+  } else {
+    throw new Error(`unknown edit kind ${item.kind}`);
+  }
+}
+
 test(
-  'captures transaction creation from Actual handlers',
+  'captures transaction creation and edits from Actual handlers',
   async () => {
     const records = [];
     setSyncingMode('offline');
@@ -114,8 +213,31 @@ test(
       record.messages = await crdtMessagesSince(marker);
       records.push(record);
     }
-    writeFileSync(outputPath, JSON.stringify(records));
+    const edits = [];
+    for (const item of plan.editCases) {
+      await global.emptyDatabase()();
+      await seedWorld();
+      await seedEditWorld();
+      const record: Record<string, unknown> = { id: item.id, kind: item.kind, error: null };
+      let pairs: Record<string, string> = {};
+      let marker = 0;
+      try {
+        pairs = await seedRows(item.seed);
+        const minted = new Map(Object.entries(pairs).map(([id, role]) => [role, id]));
+        record.seeded = await storedRows(true);
+        marker = await crdtMarker();
+        await runEdit(item, id => minted.get(id) ?? id);
+      } catch (error) {
+        record.error = normalizeError(error);
+      }
+      record.seedRoles = pairs;
+      record.messages = await crdtMessagesSince(marker);
+      record.rows = await storedRows(false);
+      edits.push(record);
+    }
+    writeFileSync(outputPath, JSON.stringify({ creates: records, edits }));
     expect(records.length).toBe(plan.cases.length);
+    expect(edits.length).toBe(plan.editCases.length);
   },
   300_000,
 );

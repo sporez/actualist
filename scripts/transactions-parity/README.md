@@ -1,8 +1,8 @@
-# Transactions parity harness (creation)
+# Transactions parity harness (creation and edits)
 
-Compares the exact CRDT cells Actualist writes when it **creates** a transaction
-with the cells the pinned Actual (`config/parity/oracle-pin.json`) writes for the
-same action. Update, delete, batch update and categorization are not covered.
+Compares what Actualist writes when it **creates**, **updates** or **deletes** a
+transaction with what the pinned Actual (`config/parity/oracle-pin.json`) writes
+for the same action. Split families belong to the splits domain.
 
 ## What runs upstream
 
@@ -22,6 +22,24 @@ accounts, their transfer payees, expense and income categories including
 
 The messages are read back from `messages_crdt`, in write order.
 
+### Edit cases (`editCases`)
+
+Each edit case adds one category (`category-fun`) and one payee (`payee-second`)
+to the world, then inserts its `seed` rows: a plain row through upstream's
+`insertTransaction`, a `transfer` row through `transactions-batch-update` `added`
+so Actual makes the second leg (`pairReconciled` then reconciles it). It records
+the rows, makes the call, and records the messages and the rows again.
+
+| Kind | Call |
+| --- | --- |
+| `update` | `transactions-batch-update` `updated: [{id, ...changed fields}]` with `learnCategories: true`, as the desktop table and mobile editor send with the default preference; `payee-create` first for a new payee |
+| `delete` | `transactions-batch-update` `deleted: [{id}]` |
+| `batch` | The diff `useTransactionBatchActions` builds from the selected rows with `shared/transactions`: `categorize` (None is sent as `''`), `clear` (clears all if any is uncleared, skipping reconciled rows) or `delete`. No `learnCategories`, as the hook sends none |
+
+The two clients' rules are mirrored in the runner; the manifest hashes the client
+sources so a re-pin shows when they change. Learning cases use 2016 dates, because
+Actual's test clock is 2017-01-01 and its learning window ends 180 days later.
+
 ## Normalization
 
 - Minted ids (`id1`, `id2`, ...) are renamed by role: `txn-paired`, `txn-new`,
@@ -30,6 +48,8 @@ The messages are read back from `messages_crdt`, in write order.
 - `sort_order` is `<sort-order>` when Actual writes it (its value is the frozen
   clock); only presence is compared.
 - Amounts, dates and every other value are never normalized.
+- Edit cases: a seeded transfer's second leg is `<row id>-pair`; what the call
+  mints is `txn-paired`, `payee-new` or `rule-new`.
 
 ## Swift side
 
@@ -45,6 +65,43 @@ fail strictly.
 The editor rule that an off-budget account carries no category is applied before
 the writer, because the editor owns it.
 
+## Swift side, edits
+
+`TransactionEditOracleReplayTests` (replaying through `TransactionEditOracleReplay`)
+seeds the world with exactly the payees and transactions Actual held before the
+call, opens a `LocalFirstActualStore` on it and runs the production paths:
+
+| Case | Production path |
+| --- | --- |
+| `update` | `TransactionEditorViewModel`: load the stored row, apply each changed field (a payee change also runs the rule preview), `submit`, and `confirmReconciledMutation` when the save asks for it; it saves through `updateTransactionAndRefresh` |
+| `delete` | `deleteTransactionAndRefresh`, with the reconciled review's authorization |
+| `batch`, `path: uncategorized` | `categorizeTransactionsAndRefresh` (the Uncategorized list) |
+| `batch`, otherwise | `reviewTransactionBatch` and `commitTransactionBatch` (a selection) |
+
+Compared, strictly:
+
+- **Rows** after the call: every transaction (account, date, amount, payee,
+  category, notes, cleared, reconciled, transfer link, tombstone, parent and child
+  flags, starting balance flag, imported payee text) and every payee (name,
+  transfer account, tombstone). This is the state a user sees. `sort_order` is not
+  a row field here: Actual's is its frozen clock.
+- **Effective writes**: the last value per cell, kept only where it differs from
+  the seeded cell; every cell of a row the call creates starts null. Actual's
+  handlers rewrite unchanged cells (`updateTransfer` writes the whole other leg),
+  and Actualist writes only what changed, so raw messages are not compared. This
+  still catches a missing or extra change, and shows rules and payee mappings the
+  call adds. `sort_order` compares by presence, and a rule's `conditions` and
+  `actions` compare as parsed JSON.
+
+Differences are registered in `config/parity/known-divergences.json` (OP-150 to
+OP-154).
+
+`update-notes-null` is oracle-only: no Actualist path sends a null note for an
+edit.
+
+Not compared: History records, undo, messages that rewrite an unchanged value,
+and the order of writes.
+
 ## Not in the fixture
 
 - **Schedule posts** (`schedule/post-transaction`): the harness could not make
@@ -54,7 +111,9 @@ the writer, because the editor owns it.
 - **Bank Sync opening balance with a first download**: replayed through the
   `starting-balance` cases (same `insertTransaction` cells as `account-create`);
   the download-derived amount and date belong to bank-sync-parity.
-- **Rule-learning writes** (`learnCategories`): not requested, so no rule cells.
+- **Rule-learning writes on create**: creation cases request no `learnCategories`;
+  the edit cases cover learning from an update.
+- **Split families**: the splits domain.
 
 ## Commands
 
@@ -63,5 +122,5 @@ set -a; . scripts/lib/lab.env; set +a
 node scripts/transactions-parity/generate.mjs           # regenerate the fixture
 node scripts/transactions-parity/generate.mjs --check   # fail on drift
 node scripts/transactions-parity/verify.mjs             # no oracle needed
-scripts/test.sh unit TransactionCreateOracleReplayTests
+scripts/test.sh unit TransactionCreateOracleReplayTests TransactionEditOracleReplayTests
 ```

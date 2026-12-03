@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 
-// Generates the transaction creation fixture (the CRDT messages Actual writes
-// when it creates transactions) from Actual's own handlers at the pinned release. Usage and flow: README.md.
+// Generates the transaction creation and edit fixtures (the CRDT messages Actual writes when it
+// creates, updates and deletes transactions) from Actual's own handlers at the pinned release.
+// Usage and flow: README.md.
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -28,6 +29,7 @@ const TIME_ZONE = 'UTC';
 // Actual gives a row that carries none.
 const FROZEN_NOW = 123456789;
 const contractName = 'transactions-contract.json';
+const editContractName = 'transactions-edit-contract.json';
 const manifestName = 'transactions-manifest.json';
 const helperPaths = [
   'scripts/transactions-parity/matrix.json',
@@ -46,7 +48,15 @@ const sourceFiles = [
   'packages/loot-core/src/server/payees/app.ts',
   'packages/loot-core/src/server/db/index.ts',
   'packages/loot-core/src/server/mutators.ts',
+  'packages/loot-core/src/server/transactions/transaction-rules.ts',
+  'packages/loot-core/src/shared/transactions.ts',
+  'packages/loot-core/src/shared/util.ts',
+  'packages/loot-core/src/shared/months.ts',
   'packages/loot-core/src/mocks/setup.ts',
+  // The client calls the edit cases mirror.
+  'packages/desktop-client/src/hooks/useTransactionBatchActions.ts',
+  'packages/desktop-client/src/components/transactions/TransactionList.tsx',
+  'packages/desktop-client/src/components/mobile/transactions/TransactionEdit.tsx',
 ];
 const MINTED_ID = /^id\d+$/;
 const SORT_ORDER_TOKEN = '<sort-order>';
@@ -136,12 +146,16 @@ try {
 assertPinnedOracle(checkout, 'after generating');
 const oracleSeconds = ((Date.now() - started) / 1000).toFixed(1);
 
-if (!Array.isArray(raw) || raw.length !== matrix.cases.length) {
-  throw new Error(`Oracle returned ${raw?.length} cases; the matrix has ${matrix.cases.length}`);
+function assertCaseOrder(recorded, planned, name) {
+  if (!Array.isArray(recorded) || recorded.length !== planned.length) {
+    throw new Error(`Oracle returned ${recorded?.length} ${name} cases; the matrix has ${planned.length}`);
+  }
+  recorded.forEach((record, index) => {
+    if (record.id !== planned[index].id) throw new Error(`Case order mismatch at ${index}: ${record.id}`);
+  });
 }
-raw.forEach((record, index) => {
-  if (record.id !== matrix.cases[index].id) throw new Error(`Case order mismatch at ${index}: ${record.id}`);
-});
+assertCaseOrder(raw?.creates, matrix.cases, 'creation');
+assertCaseOrder(raw?.edits, matrix.editCases, 'edit');
 
 // Actual's test setup mints ids as id1, id2, ... and restarts the counter per
 // case. Each minted id is renamed by the role it plays in the case, so the fixture
@@ -195,28 +209,80 @@ function normalizeRecord(record) {
   return output;
 }
 
-const matrixByID = new Map(matrix.cases.map(item => [item.id, item]));
-const records = raw.map(record => {
+// An edit case's minted ids are named by role: a seeded transfer's second leg `<row id>-pair`
+// (reported by the runner), and what the call itself mints by the table it lands in. Ids are
+// renamed in the messages and in both row sets.
+function normalizeEditRecord(record) {
+  const roles = new Map(Object.entries(record.seedRoles));
+  const mintedRole = { transactions: 'txn-paired', payees: 'payee-new', payee_mapping: 'payee-new', rules: 'rule-new' };
+  for (const message of record.messages) {
+    if (!MINTED_ID.test(message.row) || roles.has(message.row)) continue;
+    const role = mintedRole[message.dataset];
+    if (!role) throw new Error(`${record.id}: minted id in unexpected dataset ${message.dataset}`);
+    if ([...roles.values()].includes(role)) throw new Error(`${record.id}: two minted ids want the role ${role}`);
+    roles.set(message.row, role);
+  }
+  const rename = value => {
+    if (typeof value !== 'string') return value;
+    if (roles.has(value)) return roles.get(value);
+    if (/\bid\d+\b/.test(value)) throw new Error(`${record.id}: un-renamed minted id: ${value}`);
+    return value;
+  };
+  const renameRows = tables => Object.fromEntries(Object.entries(tables).map(([table, rows]) => [
+    table,
+    rows
+      .map(row => Object.fromEntries(Object.entries(row).map(([column, value]) => [column, rename(value)])))
+      .sort((left, right) => (left.id < right.id ? -1 : 1)),
+  ]));
+  return {
+    id: record.id,
+    kind: record.kind,
+    input: editByID.get(record.id),
+    seeded: renameRows(record.seeded),
+    expected: record.messages.map(message => ({
+      dataset: message.dataset,
+      row: rename(message.row),
+      column: message.column,
+      value: message.column === 'sort_order' && message.value !== null ? SORT_ORDER_TOKEN : rename(message.value),
+    })),
+    rows: renameRows(record.rows),
+  };
+}
+
+function accepted(record) {
   if (record.error !== null) throw new Error(`${record.id}: Actual refused: ${record.error}`);
   if (record.messages.length === 0) throw new Error(`${record.id}: Actual wrote no messages`);
-  return normalizeRecord(record);
-});
+  return record;
+}
 
-const caseIDs = records.map(record => record.id);
-const contractText = [
-  '{',
-  `  "schemaVersion": ${SCHEMA_VERSION},`,
-  `  "oracle": ${JSON.stringify({ tag: oraclePin.tag, commit: oraclePin.commit, packageVersion: oraclePin.packageVersion })},`,
-  `  "syntheticData": ${JSON.stringify({ only: true })},`,
-  `  "environment": ${JSON.stringify({ timeZone: TIME_ZONE, frozenNow: FROZEN_NOW, sortOrderToken: SORT_ORDER_TOKEN })},`,
-  '  "cases": [',
-  records.map(record => `    ${JSON.stringify(record)}`).join(',\n'),
-  '  ]',
-  '}',
-].join('\n') + '\n';
-const contractData = Buffer.from(contractText, 'utf8');
+const matrixByID = new Map(matrix.cases.map(item => [item.id, item]));
+const editByID = new Map(matrix.editCases.map(item => [item.id, item]));
+const records = raw.creates.map(record => normalizeRecord(accepted(record)));
+const editRecords = raw.edits.map(record => normalizeEditRecord(accepted(record)));
+
+function contractBuffer(cases) {
+  return Buffer.from([
+    '{',
+    `  "schemaVersion": ${SCHEMA_VERSION},`,
+    `  "oracle": ${JSON.stringify({ tag: oraclePin.tag, commit: oraclePin.commit, packageVersion: oraclePin.packageVersion })},`,
+    `  "syntheticData": ${JSON.stringify({ only: true })},`,
+    `  "environment": ${JSON.stringify({ timeZone: TIME_ZONE, frozenNow: FROZEN_NOW, sortOrderToken: SORT_ORDER_TOKEN })},`,
+    '  "cases": [',
+    cases.map(record => `    ${JSON.stringify(record)}`).join(',\n'),
+    '  ]',
+    '}',
+  ].join('\n') + '\n', 'utf8');
+}
+const contracts = [
+  { name: contractName, records, data: contractBuffer(records) },
+  { name: editContractName, records: editRecords, data: contractBuffer(editRecords) },
+];
+const oracleOnly = matrix.editCases
+  .filter(item => item.oracleOnly)
+  .map(item => ({ id: item.id, reason: item.oracleOnly }));
+const caseCount = records.length + editRecords.length;
 mkdirSync(outputRoot, { recursive: true });
-writeFileSync(join(outputRoot, contractName), contractData);
+for (const contract of contracts) writeFileSync(join(outputRoot, contract.name), contract.data);
 
 // Manifest paths name the pinned fixture location, never the temporary --check directory.
 const logicalPath = name => relative(repositoryRoot, join(fixtureDirectory, name));
@@ -230,24 +296,27 @@ const manifestText = JSON.stringify({
   helpers: helperPaths.map(path => ({ path, sha256: sha256(readFileSync(join(repositoryRoot, path))) })),
   seed: null,
   timeZone: TIME_ZONE,
-  caseCount: records.length,
+  caseCount,
   amountUnits: 'integer minor units',
-  execution: 'Actual payee-create + transactions-batch-update (added), transactions-import and account-create (with a starting balance) handlers on an offline in-memory SQLite database; the CRDT messages each wrote, in write order',
+  execution: 'Actual payee-create + transactions-batch-update (added, updated, deleted), transactions-import and account-create (with a starting balance) handlers on an offline in-memory SQLite database; the CRDT messages each wrote, in write order, and for the edit cases the stored rows before and after',
   scope: 'synthetic local handler behavior only; no server round trip',
   normalization: [
     `sort_order is recorded as ${SORT_ORDER_TOKEN} when Actual writes it: its value is the frozen Date.now() ${FROZEN_NOW}, and Actualist orders rows with its own base; only the cell's presence is compared`,
     'the new transaction in a manual or transfer case is the explicit id txn-new; every other minted id is named by its role (txn-paired, txn-new, payee-new)',
     'starting-balance cases drop the account row and its transfer payee (account-lifecycle owns them) and keep the Starting Balance payee and the opening transaction',
     'CRDT messages are kept verbatim, in the order Actual wrote them; the replay compares them as a multiset',
+    'edit cases name a seeded transfer\'s second leg <row id>-pair and ids the call mints txn-paired, payee-new and rule-new',
+    'edit cases record transaction and payee rows before the call (with sort_order, the frozen clock) and after it (without sort_order)',
     'amounts and dates are never normalized',
   ],
   sourceFiles: sourceFiles.map(path => ({ path, sha256: sha256(readFileSync(join(checkout, path))) })),
-  fixtures: [{
-    path: logicalPath(contractName),
-    sha256: sha256(contractData),
-    caseCount: records.length,
-    caseIDs,
-  }],
+  fixtures: contracts.map(contract => ({
+    path: logicalPath(contract.name),
+    sha256: sha256(contract.data),
+    caseCount: contract.records.length,
+    caseIDs: contract.records.map(record => record.id),
+    oracleOnly: contract.name === editContractName ? oracleOnly : [],
+  })),
   oracleOnly: [],
   privacy: {
     syntheticOnly: true,
@@ -258,13 +327,13 @@ const manifestText = JSON.stringify({
 writeFileSync(join(outputRoot, manifestName), manifestText);
 
 if (checking) {
-  const drift = compareWithCommitted(fixtureDirectory, outputRoot, [contractName, manifestName]);
+  const drift = compareWithCommitted(fixtureDirectory, outputRoot, [contractName, editContractName, manifestName]);
   rmSync(outputRoot, { recursive: true, force: true });
   if (drift.length > 0) {
     for (const difference of drift) console.error(`transactions parity drift: ${difference}`);
     process.exit(1);
   }
-  console.log(`Transactions parity fixtures match a fresh generation (${records.length} cases).`);
+  console.log(`Transactions parity fixtures match a fresh generation (${records.length} creation, ${editRecords.length} edit cases).`);
 } else {
-  console.log(`Generated transactions parity fixture (${oraclePin.tag}, ${records.length} cases, oracle ${oracleSeconds}s).`);
+  console.log(`Generated transactions parity fixtures (${oraclePin.tag}, ${records.length} creation, ${editRecords.length} edit cases, oracle ${oracleSeconds}s).`);
 }

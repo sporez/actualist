@@ -226,5 +226,543 @@
       "offBudget": true,
       "balance": -250.5
     }
+  ],
+  "editCases": [
+    {
+      "id": "update-amount",
+      "kind": "update",
+      "seed": [
+        {"id": "txn-a", "account": "acct-main", "date": "2026-10-05", "amount": -4599, "payee": "payee-regular", "category": "category-food", "notes": null, "cleared": false, "reconciled": false}
+      ],
+      "target": "txn-a",
+      "changes": {"amount": -5100}
+    },
+    {
+      "id": "update-date",
+      "kind": "update",
+      "seed": [
+        {"id": "txn-a", "account": "acct-main", "date": "2026-10-05", "amount": -4599, "payee": "payee-regular", "category": "category-food", "notes": "Weekly shop", "cleared": false, "reconciled": false}
+      ],
+      "target": "txn-a",
+      "changes": {"date": "2026-11-02"}
+    },
+    {
+      "id": "update-payee-other",
+      "kind": "update",
+      "seed": [
+        {"id": "txn-a", "account": "acct-main", "date": "2026-10-05", "amount": -4599, "payee": "payee-regular", "category": "category-food", "notes": "Weekly shop", "cleared": false, "reconciled": false}
+      ],
+      "target": "txn-a",
+      "changes": {"payee": "payee-second"}
+    },
+    {
+      "id": "update-payee-none",
+      "kind": "update",
+      "seed": [
+        {"id": "txn-a", "account": "acct-main", "date": "2026-10-05", "amount": -4599, "payee": "payee-regular", "category": "category-food", "notes": "Weekly shop", "cleared": false, "reconciled": false}
+      ],
+      "target": "txn-a",
+      "changes": {"payee": null}
+    },
+    {
+      "id": "update-payee-new",
+      "kind": "update",
+      "seed": [
+        {"id": "txn-a", "account": "acct-main", "date": "2026-10-05", "amount": -4599, "payee": "payee-regular", "category": "category-food", "notes": "Weekly shop", "cleared": false, "reconciled": false}
+      ],
+      "target": "txn-a",
+      "changes": {},
+      "newPayeeName": "Corner Cafe"
+    },
+    {
+      "id": "update-category-other",
+      "kind": "update",
+      "seed": [
+        {"id": "txn-a", "account": "acct-main", "date": "2026-10-05", "amount": -4599, "payee": "payee-regular", "category": "category-food", "notes": "Weekly shop", "cleared": false, "reconciled": false}
+      ],
+      "target": "txn-a",
+      "changes": {"category": "category-fun"}
+    },
+    {
+      "id": "update-category-none",
+      "kind": "update",
+      "seed": [
+        {"id": "txn-a", "account": "acct-main", "date": "2026-10-05", "amount": -4599, "payee": "payee-regular", "category": "category-food", "notes": "Weekly shop", "cleared": false, "reconciled": false}
+      ],
+      "target": "txn-a",
+      "changes": {"category": null}
+    },
+    {
+      "id": "update-notes-text",
+      "kind": "update",
+      "seed": [
+        {"id": "txn-a", "account": "acct-main", "date": "2026-10-05", "amount": -4599, "payee": "payee-regular", "category": "category-food", "notes": "Weekly shop", "cleared": false, "reconciled": false}
+      ],
+      "target": "txn-a",
+      "changes": {"notes": "Big shop"}
+    },
+    {
+      "id": "update-notes-empty",
+      "kind": "update",
+      "seed": [
+        {"id": "txn-a", "account": "acct-main", "date": "2026-10-05", "amount": -4599, "payee": "payee-regular", "category": "category-food", "notes": "Weekly shop", "cleared": false, "reconciled": false}
+      ],
+      "target": "txn-a",
+      "changes": {"notes": ""}
+    },
+    {
+      "id": "update-notes-null",
+      "kind": "update",
+      "seed": [
+        {"id": "txn-a", "account": "acct-main", "date": "2026-10-05", "amount": -4599, "payee": "payee-regular", "category": "category-food", "notes": "Weekly shop", "cleared": false, "reconciled": false}
+      ],
+      "target": "txn-a",
+      "changes": {"notes": null},
+      "oracleOnly": "No Actualist path sends a null note for an edit: the editor sends an emptied field as '' and Shortcuts keeps the stored note when none is given"
+    },
+    {
+      "id": "update-cleared-on",
+      "kind": "update",
+      "seed": [
+        {"id": "txn-a", "account": "acct-main", "date": "2026-10-05", "amount": -4599, "payee": "payee-regular", "category": "category-food", "notes": "Weekly shop", "cleared": false, "reconciled": false}
+      ],
+      "target": "txn-a",
+      "changes": {"cleared": true}
+    },
+    {
+      "id": "update-cleared-off",
+      "kind": "update",
+      "seed": [
+        {"id": "txn-a", "account": "acct-main", "date": "2026-10-05", "amount": -4599, "payee": "payee-regular", "category": "category-food", "notes": "Weekly shop", "cleared": true, "reconciled": false}
+      ],
+      "target": "txn-a",
+      "changes": {"cleared": false}
+    },
+    {
+      "id": "update-account-on-budget",
+      "kind": "update",
+      "seed": [
+        {"id": "txn-a", "account": "acct-main", "date": "2026-10-05", "amount": -4599, "payee": "payee-regular", "category": "category-food", "notes": "Weekly shop", "cleared": false, "reconciled": false}
+      ],
+      "target": "txn-a",
+      "changes": {"account": "acct-target"}
+    },
+    {
+      "id": "update-account-off-budget",
+      "kind": "update",
+      "seed": [
+        {"id": "txn-a", "account": "acct-main", "date": "2026-10-05", "amount": -4599, "payee": "payee-regular", "category": "category-food", "notes": "Weekly shop", "cleared": false, "reconciled": false}
+      ],
+      "target": "txn-a",
+      "changes": {"account": "acct-off-a"}
+    },
+    {
+      "id": "update-account-to-on-budget",
+      "kind": "update",
+      "seed": [
+        {"id": "txn-a", "account": "acct-off-a", "date": "2026-10-05", "amount": -4599, "payee": "payee-regular", "category": null, "notes": "Weekly shop", "cleared": false, "reconciled": false}
+      ],
+      "target": "txn-a",
+      "changes": {"account": "acct-main"}
+    },
+    {
+      "id": "update-reconciled-amount",
+      "kind": "update",
+      "seed": [
+        {"id": "txn-a", "account": "acct-main", "date": "2026-10-05", "amount": -4599, "payee": "payee-regular", "category": "category-food", "notes": "Weekly shop", "cleared": true, "reconciled": true}
+      ],
+      "target": "txn-a",
+      "changes": {"amount": -5100}
+    },
+    {
+      "id": "update-reconciled-notes",
+      "kind": "update",
+      "seed": [
+        {"id": "txn-a", "account": "acct-main", "date": "2026-10-05", "amount": -4599, "payee": "payee-regular", "category": "category-food", "notes": "Weekly shop", "cleared": true, "reconciled": true}
+      ],
+      "target": "txn-a",
+      "changes": {"notes": "Checked"}
+    },
+    {
+      "id": "update-imported-row-without-payee",
+      "kind": "update",
+      "seed": [
+        {"id": "txn-a", "account": "acct-main", "date": "2026-10-05", "amount": -4599, "payee": null, "category": "category-food", "notes": null, "cleared": false, "reconciled": false, "imported_payee": "HARDWARE STORE #12"}
+      ],
+      "target": "txn-a",
+      "changes": {"amount": -5100}
+    },
+    {
+      "id": "update-category-learns-rule",
+      "kind": "update",
+      "seed": [
+        {"id": "txn-a", "account": "acct-main", "date": "2016-12-01", "amount": -1001, "payee": "payee-regular", "category": "category-food", "notes": null, "cleared": false, "reconciled": false},
+        {"id": "txn-b", "account": "acct-main", "date": "2016-12-02", "amount": -1002, "payee": "payee-regular", "category": "category-food", "notes": null, "cleared": false, "reconciled": false},
+        {"id": "txn-c", "account": "acct-main", "date": "2016-12-03", "amount": -1003, "payee": "payee-regular", "category": null, "notes": null, "cleared": false, "reconciled": false}
+      ],
+      "target": "txn-c",
+      "changes": {"category": "category-food"}
+    },
+    {
+      "id": "transfer-from-normal",
+      "kind": "update",
+      "seed": [
+        {"id": "txn-a", "account": "acct-main", "date": "2026-10-05", "amount": -4599, "payee": "payee-regular", "category": "category-food", "notes": "Weekly shop", "cleared": false, "reconciled": false}
+      ],
+      "target": "txn-a",
+      "changes": {"payee": "payee-to-target"}
+    },
+    {
+      "id": "transfer-from-normal-no-notes",
+      "kind": "update",
+      "seed": [
+        {"id": "txn-a", "account": "acct-main", "date": "2026-10-05", "amount": -4599, "payee": "payee-regular", "category": "category-food", "notes": null, "cleared": false, "reconciled": false}
+      ],
+      "target": "txn-a",
+      "changes": {"payee": "payee-to-target"}
+    },
+    {
+      "id": "transfer-from-normal-off-budget",
+      "kind": "update",
+      "seed": [
+        {"id": "txn-a", "account": "acct-main", "date": "2026-10-05", "amount": -4599, "payee": "payee-regular", "category": "category-food", "notes": "Weekly shop", "cleared": false, "reconciled": false}
+      ],
+      "target": "txn-a",
+      "changes": {"payee": "payee-to-off-a"}
+    },
+    {
+      "id": "transfer-from-off-budget-row",
+      "kind": "update",
+      "seed": [
+        {"id": "txn-a", "account": "acct-off-a", "date": "2026-10-05", "amount": 7000, "payee": "payee-regular", "category": null, "notes": "Weekly shop", "cleared": false, "reconciled": false}
+      ],
+      "target": "txn-a",
+      "changes": {"payee": "payee-to-main"}
+    },
+    {
+      "id": "transfer-to-normal-payee",
+      "kind": "update",
+      "seed": [
+        {"id": "txn-x", "account": "acct-main", "date": "2026-10-09", "amount": -10000, "payee": "payee-to-target", "category": null, "notes": "Savings", "cleared": false, "reconciled": false, "transfer": true}
+      ],
+      "target": "txn-x",
+      "changes": {"payee": "payee-regular"}
+    },
+    {
+      "id": "transfer-to-no-payee",
+      "kind": "update",
+      "seed": [
+        {"id": "txn-x", "account": "acct-main", "date": "2026-10-09", "amount": -10000, "payee": "payee-to-target", "category": null, "notes": "Savings", "cleared": false, "reconciled": false, "transfer": true}
+      ],
+      "target": "txn-x",
+      "changes": {"payee": null}
+    },
+    {
+      "id": "transfer-retarget-off-budget",
+      "kind": "update",
+      "seed": [
+        {"id": "txn-x", "account": "acct-main", "date": "2026-10-09", "amount": -10000, "payee": "payee-to-target", "category": null, "notes": "Savings", "cleared": false, "reconciled": false, "transfer": true}
+      ],
+      "target": "txn-x",
+      "changes": {"payee": "payee-to-off-a"}
+    },
+    {
+      "id": "transfer-retarget-on-budget",
+      "kind": "update",
+      "seed": [
+        {"id": "txn-x", "account": "acct-main", "date": "2026-10-09", "amount": -10000, "payee": "payee-to-off-a", "category": "category-food", "notes": null, "cleared": false, "reconciled": false, "transfer": true}
+      ],
+      "target": "txn-x",
+      "changes": {"payee": "payee-to-target"}
+    },
+    {
+      "id": "transfer-amount",
+      "kind": "update",
+      "seed": [
+        {"id": "txn-x", "account": "acct-main", "date": "2026-10-09", "amount": -10000, "payee": "payee-to-target", "category": null, "notes": "Savings", "cleared": false, "reconciled": false, "transfer": true}
+      ],
+      "target": "txn-x",
+      "changes": {"amount": -12500}
+    },
+    {
+      "id": "transfer-date",
+      "kind": "update",
+      "seed": [
+        {"id": "txn-x", "account": "acct-main", "date": "2026-10-09", "amount": -10000, "payee": "payee-to-target", "category": null, "notes": "Savings", "cleared": false, "reconciled": false, "transfer": true}
+      ],
+      "target": "txn-x",
+      "changes": {"date": "2026-11-03"}
+    },
+    {
+      "id": "transfer-notes",
+      "kind": "update",
+      "seed": [
+        {"id": "txn-x", "account": "acct-main", "date": "2026-10-09", "amount": -10000, "payee": "payee-to-target", "category": null, "notes": "Savings", "cleared": false, "reconciled": false, "transfer": true}
+      ],
+      "target": "txn-x",
+      "changes": {"notes": "Rainy day"}
+    },
+    {
+      "id": "transfer-notes-empty",
+      "kind": "update",
+      "seed": [
+        {"id": "txn-x", "account": "acct-main", "date": "2026-10-09", "amount": -10000, "payee": "payee-to-target", "category": null, "notes": "Savings", "cleared": false, "reconciled": false, "transfer": true}
+      ],
+      "target": "txn-x",
+      "changes": {"notes": ""}
+    },
+    {
+      "id": "transfer-cleared",
+      "kind": "update",
+      "seed": [
+        {"id": "txn-x", "account": "acct-main", "date": "2026-10-09", "amount": -10000, "payee": "payee-to-target", "category": null, "notes": "Savings", "cleared": false, "reconciled": false, "transfer": true}
+      ],
+      "target": "txn-x",
+      "changes": {"cleared": true}
+    },
+    {
+      "id": "transfer-cross-category",
+      "kind": "update",
+      "seed": [
+        {"id": "txn-x", "account": "acct-main", "date": "2026-10-09", "amount": -10000, "payee": "payee-to-off-a", "category": "category-food", "notes": null, "cleared": false, "reconciled": false, "transfer": true}
+      ],
+      "target": "txn-x",
+      "changes": {"category": "category-fun"}
+    },
+    {
+      "id": "transfer-cross-amount",
+      "kind": "update",
+      "seed": [
+        {"id": "txn-x", "account": "acct-main", "date": "2026-10-09", "amount": -10000, "payee": "payee-to-off-a", "category": "category-food", "notes": null, "cleared": false, "reconciled": false, "transfer": true}
+      ],
+      "target": "txn-x",
+      "changes": {"amount": -12500}
+    },
+    {
+      "id": "transfer-other-leg-amount",
+      "kind": "update",
+      "seed": [
+        {"id": "txn-x", "account": "acct-main", "date": "2026-10-09", "amount": -10000, "payee": "payee-to-target", "category": null, "notes": "Savings", "cleared": false, "reconciled": false, "transfer": true}
+      ],
+      "target": "txn-x-pair",
+      "changes": {"amount": 12500}
+    },
+    {
+      "id": "transfer-other-leg-notes",
+      "kind": "update",
+      "seed": [
+        {"id": "txn-x", "account": "acct-main", "date": "2026-10-09", "amount": -10000, "payee": "payee-to-target", "category": null, "notes": "Savings", "cleared": false, "reconciled": false, "transfer": true}
+      ],
+      "target": "txn-x-pair",
+      "changes": {"notes": "Received"}
+    },
+    {
+      "id": "transfer-off-budget-leg-amount",
+      "kind": "update",
+      "seed": [
+        {"id": "txn-x", "account": "acct-main", "date": "2026-10-09", "amount": -10000, "payee": "payee-to-off-a", "category": "category-food", "notes": null, "cleared": false, "reconciled": false, "transfer": true}
+      ],
+      "target": "txn-x-pair",
+      "changes": {"amount": 12500}
+    },
+    {
+      "id": "transfer-move-account-off-budget",
+      "kind": "update",
+      "seed": [
+        {"id": "txn-x", "account": "acct-main", "date": "2026-10-09", "amount": -10000, "payee": "payee-to-target", "category": null, "notes": "Savings", "cleared": false, "reconciled": false, "transfer": true}
+      ],
+      "target": "txn-x",
+      "changes": {"account": "acct-off-a"}
+    },
+    {
+      "id": "transfer-move-account-on-budget",
+      "kind": "update",
+      "seed": [
+        {"id": "txn-x", "account": "acct-main", "date": "2026-10-09", "amount": -10000, "payee": "payee-to-off-a", "category": "category-food", "notes": null, "cleared": false, "reconciled": false, "transfer": true}
+      ],
+      "target": "txn-x",
+      "changes": {"account": "acct-target"}
+    },
+    {
+      "id": "transfer-reconciled-pair-amount",
+      "kind": "update",
+      "seed": [
+        {"id": "txn-x", "account": "acct-main", "date": "2026-10-09", "amount": -10000, "payee": "payee-to-target", "category": null, "notes": "Savings", "cleared": false, "reconciled": false, "transfer": true, "pairReconciled": true}
+      ],
+      "target": "txn-x",
+      "changes": {"amount": -12500}
+    },
+    {
+      "id": "delete-normal",
+      "kind": "delete",
+      "seed": [
+        {"id": "txn-a", "account": "acct-main", "date": "2026-10-05", "amount": -4599, "payee": "payee-regular", "category": "category-food", "notes": "Weekly shop", "cleared": false, "reconciled": false},
+        {"id": "txn-b", "account": "acct-main", "date": "2026-10-06", "amount": -1250, "payee": "payee-second", "category": null, "notes": null, "cleared": false, "reconciled": false}
+      ],
+      "targets": ["txn-a"]
+    },
+    {
+      "id": "delete-transfer-leg",
+      "kind": "delete",
+      "seed": [
+        {"id": "txn-x", "account": "acct-main", "date": "2026-10-09", "amount": -10000, "payee": "payee-to-target", "category": null, "notes": "Savings", "cleared": false, "reconciled": false, "transfer": true}
+      ],
+      "targets": ["txn-x"]
+    },
+    {
+      "id": "delete-transfer-other-leg",
+      "kind": "delete",
+      "seed": [
+        {"id": "txn-x", "account": "acct-main", "date": "2026-10-09", "amount": -10000, "payee": "payee-to-target", "category": null, "notes": "Savings", "cleared": false, "reconciled": false, "transfer": true}
+      ],
+      "targets": ["txn-x-pair"]
+    },
+    {
+      "id": "delete-reconciled",
+      "kind": "delete",
+      "seed": [
+        {"id": "txn-a", "account": "acct-main", "date": "2026-10-05", "amount": -4599, "payee": "payee-regular", "category": "category-food", "notes": "Weekly shop", "cleared": true, "reconciled": true}
+      ],
+      "targets": ["txn-a"]
+    },
+    {
+      "id": "delete-transfer-reconciled-pair",
+      "kind": "delete",
+      "seed": [
+        {"id": "txn-x", "account": "acct-main", "date": "2026-10-09", "amount": -10000, "payee": "payee-to-target", "category": null, "notes": "Savings", "cleared": false, "reconciled": false, "transfer": true, "pairReconciled": true}
+      ],
+      "targets": ["txn-x"]
+    },
+    {
+      "id": "batch-categorize",
+      "kind": "batch",
+      "seed": [
+        {"id": "txn-a", "account": "acct-main", "date": "2026-10-05", "amount": -4599, "payee": "payee-regular", "category": null, "notes": "Weekly shop", "cleared": false, "reconciled": false},
+        {"id": "txn-b", "account": "acct-main", "date": "2026-10-06", "amount": -1250, "payee": "payee-second", "category": "category-food", "notes": null, "cleared": false, "reconciled": false},
+        {"id": "txn-c", "account": "acct-main", "date": "2026-10-07", "amount": -300, "payee": null, "category": "category-fun", "notes": null, "cleared": false, "reconciled": false},
+        {"id": "txn-x", "account": "acct-main", "date": "2026-10-09", "amount": -10000, "payee": "payee-to-off-a", "category": "category-food", "notes": null, "cleared": false, "reconciled": false, "transfer": true}
+      ],
+      "operation": "categorize",
+      "select": ["txn-a", "txn-b", "txn-c", "txn-x"],
+      "category": "category-fun",
+      "path": "selection"
+    },
+    {
+      "id": "batch-categorize-uncategorized",
+      "kind": "batch",
+      "seed": [
+        {"id": "txn-a", "account": "acct-main", "date": "2026-10-05", "amount": -4599, "payee": "payee-regular", "category": null, "notes": "Weekly shop", "cleared": false, "reconciled": false},
+        {"id": "txn-b", "account": "acct-main", "date": "2026-10-06", "amount": -1250, "payee": "payee-second", "category": null, "notes": null, "cleared": false, "reconciled": false}
+      ],
+      "operation": "categorize",
+      "select": ["txn-a", "txn-b"],
+      "category": "category-fun",
+      "path": "uncategorized"
+    },
+    {
+      "id": "batch-categorize-reconciled",
+      "kind": "batch",
+      "seed": [
+        {"id": "txn-a", "account": "acct-main", "date": "2026-10-05", "amount": -4599, "payee": "payee-regular", "category": null, "notes": "Weekly shop", "cleared": true, "reconciled": true},
+        {"id": "txn-b", "account": "acct-main", "date": "2026-10-06", "amount": -1250, "payee": "payee-second", "category": null, "notes": null, "cleared": false, "reconciled": false}
+      ],
+      "operation": "categorize",
+      "select": ["txn-a", "txn-b"],
+      "category": "category-fun",
+      "path": "selection"
+    },
+    {
+      "id": "batch-uncategorize",
+      "kind": "batch",
+      "seed": [
+        {"id": "txn-a", "account": "acct-main", "date": "2026-10-05", "amount": -4599, "payee": "payee-regular", "category": "category-food", "notes": "Weekly shop", "cleared": false, "reconciled": false},
+        {"id": "txn-b", "account": "acct-main", "date": "2026-10-06", "amount": -1250, "payee": "payee-second", "category": "category-fun", "notes": null, "cleared": false, "reconciled": false}
+      ],
+      "operation": "categorize",
+      "select": ["txn-a", "txn-b"],
+      "category": null,
+      "path": "selection"
+    },
+    {
+      "id": "batch-categorize-same-payee",
+      "kind": "batch",
+      "seed": [
+        {"id": "txn-a", "account": "acct-main", "date": "2016-12-01", "amount": -1001, "payee": "payee-regular", "category": null, "notes": null, "cleared": false, "reconciled": false},
+        {"id": "txn-b", "account": "acct-main", "date": "2016-12-02", "amount": -1002, "payee": "payee-regular", "category": null, "notes": null, "cleared": false, "reconciled": false},
+        {"id": "txn-c", "account": "acct-main", "date": "2016-12-03", "amount": -1003, "payee": "payee-regular", "category": null, "notes": null, "cleared": false, "reconciled": false}
+      ],
+      "operation": "categorize",
+      "select": ["txn-a", "txn-b", "txn-c"],
+      "category": "category-food",
+      "path": "selection"
+    },
+    {
+      "id": "batch-categorize-uncategorized-same-payee",
+      "kind": "batch",
+      "seed": [
+        {"id": "txn-a", "account": "acct-main", "date": "2016-12-01", "amount": -1001, "payee": "payee-regular", "category": null, "notes": null, "cleared": false, "reconciled": false},
+        {"id": "txn-b", "account": "acct-main", "date": "2016-12-02", "amount": -1002, "payee": "payee-regular", "category": null, "notes": null, "cleared": false, "reconciled": false},
+        {"id": "txn-c", "account": "acct-main", "date": "2016-12-03", "amount": -1003, "payee": "payee-regular", "category": null, "notes": null, "cleared": false, "reconciled": false}
+      ],
+      "operation": "categorize",
+      "select": ["txn-a", "txn-b", "txn-c"],
+      "category": "category-food",
+      "path": "uncategorized"
+    },
+    {
+      "id": "batch-set-cleared",
+      "kind": "batch",
+      "seed": [
+        {"id": "txn-a", "account": "acct-main", "date": "2026-10-05", "amount": -4599, "payee": "payee-regular", "category": "category-food", "notes": "Weekly shop", "cleared": false, "reconciled": false},
+        {"id": "txn-b", "account": "acct-main", "date": "2026-10-06", "amount": -1250, "payee": "payee-second", "category": null, "notes": null, "cleared": true, "reconciled": false},
+        {"id": "txn-r", "account": "acct-main", "date": "2026-10-07", "amount": -900, "payee": "payee-regular", "category": "category-food", "notes": "Weekly shop", "cleared": true, "reconciled": true},
+        {"id": "txn-x", "account": "acct-main", "date": "2026-10-09", "amount": -10000, "payee": "payee-to-target", "category": null, "notes": "Savings", "cleared": false, "reconciled": false, "transfer": true}
+      ],
+      "operation": "clear",
+      "select": ["txn-a", "txn-b", "txn-r", "txn-x"]
+    },
+    {
+      "id": "batch-set-uncleared",
+      "kind": "batch",
+      "seed": [
+        {"id": "txn-a", "account": "acct-main", "date": "2026-10-05", "amount": -4599, "payee": "payee-regular", "category": "category-food", "notes": "Weekly shop", "cleared": true, "reconciled": false},
+        {"id": "txn-b", "account": "acct-main", "date": "2026-10-06", "amount": -1250, "payee": "payee-second", "category": null, "notes": null, "cleared": true, "reconciled": false},
+        {"id": "txn-r", "account": "acct-main", "date": "2026-10-07", "amount": -900, "payee": "payee-regular", "category": "category-food", "notes": "Weekly shop", "cleared": true, "reconciled": true}
+      ],
+      "operation": "clear",
+      "select": ["txn-a", "txn-b", "txn-r"]
+    },
+    {
+      "id": "batch-delete",
+      "kind": "batch",
+      "seed": [
+        {"id": "txn-a", "account": "acct-main", "date": "2026-10-05", "amount": -4599, "payee": "payee-regular", "category": "category-food", "notes": "Weekly shop", "cleared": false, "reconciled": false},
+        {"id": "txn-b", "account": "acct-main", "date": "2026-10-06", "amount": -1250, "payee": "payee-second", "category": null, "notes": null, "cleared": false, "reconciled": false},
+        {"id": "txn-c", "account": "acct-main", "date": "2026-10-07", "amount": -300, "payee": "payee-regular", "category": "category-food", "notes": "Weekly shop", "cleared": false, "reconciled": false},
+        {"id": "txn-x", "account": "acct-main", "date": "2026-10-09", "amount": -10000, "payee": "payee-to-target", "category": null, "notes": "Savings", "cleared": false, "reconciled": false, "transfer": true}
+      ],
+      "operation": "delete",
+      "select": ["txn-a", "txn-b", "txn-x"]
+    },
+    {
+      "id": "batch-delete-both-transfer-legs",
+      "kind": "batch",
+      "seed": [
+        {"id": "txn-x", "account": "acct-main", "date": "2026-10-09", "amount": -10000, "payee": "payee-to-target", "category": null, "notes": "Savings", "cleared": false, "reconciled": false, "transfer": true},
+        {"id": "txn-b", "account": "acct-main", "date": "2026-10-06", "amount": -1250, "payee": "payee-second", "category": null, "notes": null, "cleared": false, "reconciled": false}
+      ],
+      "operation": "delete",
+      "select": ["txn-x", "txn-x-pair"]
+    },
+    {
+      "id": "batch-delete-reconciled",
+      "kind": "batch",
+      "seed": [
+        {"id": "txn-a", "account": "acct-main", "date": "2026-10-05", "amount": -4599, "payee": "payee-regular", "category": "category-food", "notes": "Weekly shop", "cleared": true, "reconciled": true},
+        {"id": "txn-b", "account": "acct-main", "date": "2026-10-06", "amount": -1250, "payee": "payee-second", "category": null, "notes": null, "cleared": false, "reconciled": false}
+      ],
+      "operation": "delete",
+      "select": ["txn-a", "txn-b"]
+    }
   ]
 }

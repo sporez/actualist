@@ -405,7 +405,8 @@
       },
       "fixture": "Transactions",
       "oracleSuites": [
-        "TransactionCreateOracleReplayTests"
+        "TransactionCreateOracleReplayTests",
+        "TransactionEditOracleReplayTests"
       ],
       "paths": [
         "Actualist/LocalFirst/Database/TransactionCreationSQL.swift",
@@ -414,9 +415,17 @@
         "Actualist/LocalFirst/Database/TransactionBatchSQL.swift",
         "Actualist/LocalFirst/Database/TransactionBatchDeleteSQL.swift",
         "Actualist/LocalFirst/Database/TransactionBatchSnapshotSQL.swift",
-        "Actualist/LocalFirst/Database/TransactionRowColumns.swift"
+        "Actualist/LocalFirst/Database/TransactionRowColumns.swift",
+        "Actualist/LocalFirst/TransactionWorkflows.swift",
+        "Actualist/LocalFirst/TransactionCommandWorkflows.swift",
+        "Actualist/Repositories/TransactionModels.swift",
+        "Actualist/Repositories/TransactionBatchModels.swift",
+        "Actualist/Features/Transactions/TransactionDraftBuilder.swift",
+        "Actualist/Features/Transactions/TransactionEditorViewModel.swift",
+        "Actualist/Features/Transactions/TransactionEditorMutationCoordinator.swift",
+        "Actualist/Features/Transactions/TransactionEditorSubmissionCoordinator.swift"
       ],
-      "notes": "Covers creation only: manual single and transfer creates, an imported (CSV / Bank Sync) new row, and the Starting Balance row, replayed through the shared simple-row and transfer writers and compared as exact CRDT cell multisets. Update, delete, batch update and categorization are not covered. Schedule posts are covered by the schedules domain."
+      "notes": "Creation: manual single and transfer creates, an imported (CSV / Bank Sync) new row, and the Starting Balance row, replayed through the shared simple-row and transfer writers and compared as exact CRDT cell multisets. Edits: single updates through the editor view model, transfer transitions, deletes, and batch categorize, cleared and delete through the production store, compared as stored transaction and payee rows plus effective writes. Split families belong to the splits domain, schedule posts to the schedules domain. The editor's defaults for a new transaction, duplicate, merge and Wallet import are not replayed here."
     },
     {
       "id": "rules",

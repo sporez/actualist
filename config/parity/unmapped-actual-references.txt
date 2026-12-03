@@ -10,8 +10,6 @@
 Actualist/Shared/BankSyncSupport.swift  no oracle yet: loot-core getBankSyncStatusFromError, getAccountSyncStartDate
 Actualist/Shared/BankSyncReview.swift  no oracle yet: per-account status writes of accountsBankSync (Bank Sync apply)
 Actualist/LocalFirst/Database/ImportedIDPreconditionSQL.swift  no oracle yet: imported_id matching at commit (accounts/sync.ts); the Bank Sync replay commits without it
-Actualist/LocalFirst/TransactionWorkflows.swift  no oracle yet: category learning on update (transaction-rules.ts updateCategoryRules) and batch updates
-Actualist/Repositories/TransactionModels.swift  no oracle yet: addTransfer notes for an updated transfer (transfer.ts); creation is replayed through TransferSQL
 Actualist/Features/Transactions/TransactionClearedSwipeCoordinator.swift  no oracle yet: mobile onToggleTransactionCleared (cleared toggle write)
 Actualist/Features/Transactions/AccountRunningBalances.swift  no oracle yet: desktop-client useTransactions calculateRunningBalancesTopDown
 Actualist/Shared/RunningBalancePreference.swift  no oracle yet: desktop-client parseTransactionTableColumns, useTransactionTableColumns
@@ -36,8 +34,6 @@ Actualist/LocalFirst/Database/BudgetDatabase+SchemaValidation.swift  no oracle y
 Actualist/LocalFirst/Database/BudgetDatabase+UntrustedSanitization.swift  no oracle yet: objects upstream never creates (triggers, non-v_ views) removed on import
 Actualist/LocalFirst/ScheduleWorkflows.swift  no oracle yet: advanceSchedulesService after sync (schedules app.ts); the schedule SQL is replayed
 Actualist/Repositories/TransactionCSVImportRepository.swift  no oracle yet: ImportTransactionsModal separator default for .tsv files
-Actualist/Features/Transactions/TransactionDraftBuilder.swift  no oracle yet: mobile TransactionEdit new-transaction defaults (notes '')
-Actualist/Features/Transactions/TransactionEditorViewModel.swift  no oracle yet: mobile TransactionEdit keeps a payee-less imported row payee-less
 Actualist/Features/Transactions/TransactionFilterWorkflow.swift  no oracle yet: filter date entry through shared/months.ts parseDate
 Actualist/Shared/ActualDateParsing.swift  no oracle yet: shared/months.ts parseDate (noon in the device zone)
 Actualist/Shared/PackedDate.swift  shared date primitive used by replayed SQL; no oracle compares it on its own

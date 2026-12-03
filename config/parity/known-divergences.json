@@ -1341,6 +1341,75 @@
       "summary": "When a SimpleFIN download has a row Actualist cannot read (an amount such as \"-1,234.56\" or a row without a payee), Actualist refuses the account's plan and writes nothing, so the account keeps its previous bank_sync_status. Actual fails the account while importing: the Sync All handler stores bank_sync_status 'failed', and the payees its import created before the failure stay. Cause: BankSyncWorkflows.applyBankSyncPlan and backgroundBankSyncApply refuse a plan with problems before any write, including the status.",
       "opened": "2026-12-02",
       "reviewBy": "2027-01-15"
+    },
+    {
+      "id": "OP-150",
+      "domain": "transactions",
+      "cases": [
+        "TransactionEditOracleReplayTests/replaysEditCase"
+      ],
+      "fixtureCases": [
+        "batch-categorize-same-payee",
+        "batch-categorize-uncategorized-same-payee"
+      ],
+      "summary": "Categorizing several rows of one payee at once, from a selection or from the Uncategorized list, creates or updates that payee's learned category rule. Actual's batch edit (useTransactionBatchActions.onBatchEdit) sends no learnCategories, so it learns nothing. The rows end the same; Actualist's budget gains a rule that categorizes later transactions. Cause: TransactionBatchSQL.transactionBatchPlan and TransactionWorkflows.categorizeTransactionsAndRefresh mark the categorized rows for learning.",
+      "opened": "2026-12-02",
+      "reviewBy": "2027-01-15"
+    },
+    {
+      "id": "OP-151",
+      "domain": "transactions",
+      "cases": [
+        "TransactionEditOracleReplayTests/replaysEditCase"
+      ],
+      "fixtureCases": [
+        "batch-delete-both-transfer-legs"
+      ],
+      "summary": "Deleting both legs of a transfer in one batch tombstones both but clears transferred_id only on the first selected leg; the other deleted row keeps its link. Actual's removeTransfer clears both. Only deleted rows differ. Cause: TransactionBatchDeleteSQL.batchDeleteWrite writes nothing for a row an earlier selection already tombstoned.",
+      "opened": "2026-12-02",
+      "reviewBy": "2027-01-15"
+    },
+    {
+      "id": "OP-152",
+      "domain": "transactions",
+      "cases": [
+        "TransactionEditOracleReplayTests/replaysEditCase"
+      ],
+      "fixtureCases": [
+        "batch-uncategorize"
+      ],
+      "summary": "Choosing Uncategorized for a selection stores a null category. Actual's batch edit stores an empty string (useTransactionBatchActions.onBatchEdit turns the None choice into ''). Actual's views resolve both to no category. Cause: TransactionBatchSQL.transactionBatchPlan writes null for a nil category.",
+      "opened": "2026-12-02",
+      "reviewBy": "2027-01-15"
+    },
+    {
+      "id": "OP-153",
+      "domain": "transactions",
+      "cases": [
+        "TransactionEditOracleReplayTests/replaysEditCase"
+      ],
+      "fixtureCases": [
+        "transfer-from-normal",
+        "transfer-from-normal-no-notes",
+        "transfer-from-normal-off-budget",
+        "transfer-from-off-budget-row"
+      ],
+      "summary": "When an edit turns a row into a transfer, the new leg gets no sort_order, so both apps list it below the other transactions of its day, where Actual's leg carries the creation time. It also writes no reconciled cell and writes isParent, isChild and tombstone 0, which Actual leaves to the column defaults; those cells do not change the stored row. Cause: TransactionEditSQL.transferTransitionMessages builds the leg with TransactionRowColumns.rowMessages, snapshot cells and a nil sort order.",
+      "opened": "2026-12-02",
+      "reviewBy": "2027-01-15"
+    },
+    {
+      "id": "OP-154",
+      "domain": "transactions",
+      "cases": [
+        "TransactionEditOracleReplayTests/replaysEditCase"
+      ],
+      "fixtureCases": [
+        "update-category-learns-rule"
+      ],
+      "summary": "A category rule learned from an edit is stored without the \"type\": \"id\" Actual writes on its condition and action. Actual derives the type from the field when it loads a rule, so the rule behaves the same. Cause: RuleSQL.categoryLearningRuleMessages builds its condition and action without a type.",
+      "opened": "2026-12-02",
+      "reviewBy": "2027-01-15"
     }
   ]
 }

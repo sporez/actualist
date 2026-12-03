@@ -66,7 +66,8 @@ enum TransactionCreateOracleReplay {
     private static let sortOrderToken = "<sort-order>"
     private static let transactionID = "txn-new"
 
-    private static let worldSQL = """
+    /// Also the base world of `TransactionEditOracleReplay`.
+    static let worldSQL = """
         DELETE FROM transactions; DELETE FROM payee_mapping; DELETE FROM payees;
         DELETE FROM category_mapping; DELETE FROM categories; DELETE FROM category_groups;
         DELETE FROM accounts;
