@@ -87,17 +87,11 @@ struct BudgetTemplateEditorView: View {
                 }
 
                 if let dryRunErrorMessage = viewModel.dryRunErrorMessage {
-                    Text(dryRunErrorMessage)
-                        .font(.footnote)
-                        .foregroundStyle(ActualistTheme.danger)
-                        .settingsRowChrome()
+                    SettingsErrorText(message: dryRunErrorMessage)
                 }
 
                 if let errorMessage = viewModel.errorMessage {
-                    Text(errorMessage)
-                        .font(.footnote)
-                        .foregroundStyle(ActualistTheme.danger)
-                        .settingsRowChrome()
+                    SettingsErrorText(message: errorMessage)
                 }
             }
         }

@@ -13,7 +13,7 @@ struct PayeeRulesView: View {
     var body: some View {
         List {
             if let errorMessage = viewModel.errorMessage {
-                RulesListErrorText(message: errorMessage)
+                SettingsErrorText(message: errorMessage)
             }
 
             Section {

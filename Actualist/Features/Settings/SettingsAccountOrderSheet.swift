@@ -21,10 +21,7 @@ struct SettingsAccountOrderSheet: View {
             }
 
             if let errorMessage = model.errorMessage {
-                Text(errorMessage)
-                    .font(ActualistTypography.rowTitle(for: density))
-                    .foregroundStyle(ActualistTheme.danger)
-                    .settingsRowChrome()
+                SettingsErrorText(message: errorMessage, font: ActualistTypography.rowTitle(for: density))
             }
 
             if appState.settings.selectedBudgetID == nil {

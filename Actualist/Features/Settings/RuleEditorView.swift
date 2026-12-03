@@ -101,10 +101,7 @@ struct RuleEditorView: View {
             }
 
             if let errorMessage {
-                Text(errorMessage)
-                    .font(.footnote)
-                    .foregroundStyle(ActualistTheme.danger)
-                    .settingsRowChrome()
+                SettingsErrorText(message: errorMessage)
             }
         }
         .scrollDismissesKeyboard(.interactively)
@@ -149,9 +146,7 @@ struct RuleEditorView: View {
             if viewModel.isLoadingMatches && viewModel.matchPreview == nil {
                 ProgressView("Finding matching transactions")
             } else if let matchErrorMessage = viewModel.matchErrorMessage {
-                Text(matchErrorMessage)
-                    .font(.footnote)
-                    .foregroundStyle(ActualistTheme.danger)
+                SettingsErrorText(message: matchErrorMessage)
             } else if viewModel.matchPreview?.totalCount == 0 {
                 ContentUnavailableView(
                     "No Matching Transactions",

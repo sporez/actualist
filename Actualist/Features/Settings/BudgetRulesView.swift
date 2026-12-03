@@ -11,7 +11,7 @@ struct BudgetRulesView: View {
         @Bindable var viewModel = viewModel
         List {
             if let errorMessage = viewModel.errorMessage {
-                RulesListErrorText(message: errorMessage)
+                SettingsErrorText(message: errorMessage)
             }
 
             if viewModel.isLoading && viewModel.rules.isEmpty {

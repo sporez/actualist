@@ -18,10 +18,7 @@ struct SettingsBudgetPickerSheet: View {
             }
 
             if let message = appState.lastErrorMessage {
-                Text(message)
-                    .font(ActualistTypography.rowTitle(for: density))
-                    .foregroundStyle(ActualistTheme.danger)
-                    .settingsRowChrome()
+                SettingsErrorText(message: message, font: ActualistTypography.rowTitle(for: density))
             }
 
             if !appState.budgets.isEmpty {

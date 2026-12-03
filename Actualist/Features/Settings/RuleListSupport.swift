@@ -30,17 +30,6 @@ struct RuleRowLabel: View {
     }
 }
 
-struct RulesListErrorText: View {
-    let message: String
-
-    var body: some View {
-        Text(message)
-            .font(.footnote)
-            .foregroundStyle(ActualistTheme.danger)
-            .settingsRowChrome()
-    }
-}
-
 private struct RuleEditorSheetModifier: ViewModifier {
     @Environment(AppState.self) private var appState
     @Binding var target: RuleEditorTarget?

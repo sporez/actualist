@@ -88,9 +88,7 @@ struct BudgetDataSettingsView: View {
                 }
 
                 if let errorMessage = carryoverViewModel.errorMessage {
-                    Text(errorMessage)
-                        .font(.footnote)
-                        .foregroundStyle(ActualistTheme.danger)
+                    SettingsErrorText(message: errorMessage)
                 }
             } header: {
                 Text("Budget")
@@ -272,9 +270,7 @@ struct BudgetDataSettingsView: View {
                     .accessibilityIdentifier("budget-export-share")
             }
             if case .failed(let message) = exportWorkflow.state {
-                Text(message)
-                    .font(.footnote)
-                    .foregroundStyle(ActualistTheme.danger)
+                SettingsErrorText(message: message)
                 Button("Try Again") { prepareExport() }
                     .accessibilityIdentifier("budget-export-retry")
             }

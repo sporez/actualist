@@ -10,10 +10,7 @@ struct BudgetTemplatesBrowserView: View {
     var body: some View {
         List {
             if let errorMessage = viewModel.errorMessage {
-                Text(errorMessage)
-                    .font(.footnote)
-                    .foregroundStyle(ActualistTheme.danger)
-                    .settingsRowChrome()
+                SettingsErrorText(message: errorMessage)
             }
 
             if viewModel.isLoading && !viewModel.hasTemplates {

@@ -26,10 +26,7 @@ struct PayeesView: View {
             }
 
             if let errorMessage = viewModel.errorMessage {
-                Text(errorMessage)
-                    .font(.footnote)
-                    .foregroundStyle(ActualistTheme.danger)
-                    .settingsRowChrome()
+                SettingsErrorText(message: errorMessage)
             }
 
             if viewModel.unusedPayeeCount > 0 {
@@ -342,12 +339,10 @@ private struct PayeeManagementRow: View {
         var parts = [
             payee.isUnused
                 ? "Unused"
-                : "\(payee.transactionCount) \(payee.transactionCount == 1 ? "transaction" : "transactions")"
+                : CountedNoun.text(payee.transactionCount, "transaction")
         ]
         if payee.ruleReferenceCount > 0 {
-            parts.append(
-                "\(payee.ruleReferenceCount) \(payee.ruleReferenceCount == 1 ? "rule" : "rules")"
-            )
+            parts.append(CountedNoun.text(payee.ruleReferenceCount, "rule"))
         }
         return parts.joined(separator: " • ")
     }
@@ -426,10 +421,7 @@ private struct PayeeDetailView: View {
             }
 
             if let errorMessage = viewModel.errorMessage {
-                Text(errorMessage)
-                    .font(.footnote)
-                    .foregroundStyle(ActualistTheme.danger)
-                    .settingsRowChrome()
+                SettingsErrorText(message: errorMessage)
             }
 
             if let payee {

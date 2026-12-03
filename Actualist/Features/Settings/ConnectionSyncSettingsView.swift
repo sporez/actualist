@@ -98,7 +98,7 @@ struct ConnectionSyncSettingsView: View {
         if count == 0 {
             return "Nothing"
         }
-        return count == 1 ? "1 change" : "\(count) changes"
+        return CountedNoun.text(count, "change")
     }
 
     private var pendingSyncForeground: Color {
@@ -154,9 +154,7 @@ struct ConnectionSyncSettingsView: View {
             )
 
             if let error = viewModel.fallbackServerURLError {
-                Text(error)
-                    .font(.footnote)
-                    .foregroundStyle(ActualistTheme.danger)
+                SettingsErrorText(message: error)
             }
 
             Text("Actualist uses the fallback server when it cannot reach the main server, such as a Tailscale address when you are away from home.")
@@ -222,16 +220,12 @@ struct ConnectionSyncSettingsView: View {
             }
 
             if let message = appState.lastErrorMessage {
-                Text(message)
-                    .font(.footnote)
-                    .foregroundStyle(ActualistTheme.danger)
+                SettingsErrorText(message: message)
             }
 
             if let error = appState.localFirstSyncStatus?.lastError,
                error != appState.lastErrorMessage {
-                Text(SafeSyncDiagnostic.storedError(error))
-                    .font(.footnote)
-                    .foregroundStyle(ActualistTheme.danger)
+                SettingsErrorText(message: SafeSyncDiagnostic.storedError(error))
             }
         }
         .settingsSectionChrome()
