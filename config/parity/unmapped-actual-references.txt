@@ -15,7 +15,6 @@ Actualist/Features/Transactions/TransactionClearedSwipeCoordinator.swift  no ora
 # Ports with no oracle yet (Medium or lower)
 Actualist/Features/Settings/RuleValueEditor.swift  no oracle yet: desktop-client RuleEditor AmountInput text state
 Actualist/Features/Templates/BudgetTemplateCategoryLock.swift  no oracle yet: template_settings.source (ui or notes) lock in the goals editor
-Actualist/LocalFirst/Sync/SyncTimestamp.swift  no oracle yet: crdt timestamp.ts parse and recv
 Actualist/LocalFirst/Network/ActualServerSyncClient.swift  no oracle yet: sync-server app-sync request and error handling
 Actualist/LocalFirst/Network/ActualServerErrorCategory.swift  no oracle yet: Actual server error strings mapped by exact match
 Actualist/LocalFirst/Network/ActualServerFileRegistrationClient.swift  no oracle yet: sync-server upload-user-file, delete-user-file

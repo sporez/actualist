@@ -3146,6 +3146,179 @@
       "opened": "2026-12-03",
       "reviewBy": "2027-01-15",
       "status": "open"
+    },
+    {
+      "id": "OP-228",
+      "domain": "sync-timestamp",
+      "cases": [
+        "SyncTimestampOracleReplayTests/replaysParseCase",
+        "SyncTimestampOracleReplayTests/replaysClockCase",
+        "SyncTimestampOracleReplayTests/replaysServerCase"
+      ],
+      "fixtureCases": [
+        "parse-node-empty",
+        "parse-node-underscore",
+        "parse-node-space",
+        "parse-node-leading-space",
+        "parse-node-dot",
+        "parse-node-colon",
+        "parse-node-accented",
+        "parse-node-emoji",
+        "parse-node-newline",
+        "parse-node-sixteen-punctuation",
+        "clock-recv-text-node-with-underscore",
+        "server-lenient-node-underscore",
+        "server-lenient-node-empty"
+      ],
+      "summary": "Actual parses a timestamp whose node is any text of at most 16 characters (empty, spaces, punctuation, accented letters), while Actualist refuses a node that is empty or has anything but ASCII letters and digits, so it rejects a whole remote batch that holds one. Actual's own clients write 16 hex digits. Cause: SyncTimestamp.parse checks the node with isASCII and isLetter or isNumber, where Timestamp.parse checks only its length.",
+      "opened": "2026-12-03",
+      "reviewBy": "2027-01-15",
+      "status": "open"
+    },
+    {
+      "id": "OP-229",
+      "domain": "sync-timestamp",
+      "cases": [
+        "SyncTimestampOracleReplayTests/replaysParseCase",
+        "SyncTimestampOracleReplayTests/replaysClockCase",
+        "SyncTimestampOracleReplayTests/replaysServerCase"
+      ],
+      "fixtureCases": [
+        "parse-counter-one-digit",
+        "parse-counter-two-digits",
+        "parse-counter-three-digits",
+        "parse-counter-five-digits-in-range",
+        "parse-counter-trailing-junk",
+        "parse-counter-hex-prefix",
+        "parse-counter-plus-sign",
+        "parse-counter-leading-space",
+        "parse-counter-trailing-space",
+        "clock-recv-text-short-counter",
+        "server-lenient-short-counter"
+      ],
+      "summary": "Actual reads a timestamp's counter with parseInt(text, 16), so 1, FF, 0FF, 0000F, 0x01, +001, text with leading or trailing spaces and 00zz (read as 0) all parse and print back as four digits; Actualist refuses any counter that is not exactly four hex digits and rejects the remote batch. Actual's own clients write four digits. Cause: SyncTimestamp.parse requires parts[3].count == 4 and isHexDigit.",
+      "opened": "2026-12-03",
+      "reviewBy": "2027-01-15",
+      "status": "open"
+    },
+    {
+      "id": "OP-230",
+      "domain": "sync-timestamp",
+      "cases": [
+        "SyncTimestampOracleReplayTests/replaysParseCase",
+        "SyncTimestampOracleReplayTests/replaysClockCase",
+        "SyncTimestampOracleReplayTests/replaysServerCase"
+      ],
+      "fixtureCases": [
+        "parse-wall-no-millis",
+        "parse-wall-two-digit-millis",
+        "parse-wall-one-digit-millis",
+        "parse-wall-four-digit-millis",
+        "parse-wall-no-zone-letter",
+        "parse-wall-lowercase-zone-letter",
+        "parse-wall-lowercase-t",
+        "parse-wall-space-separator",
+        "parse-wall-date-only",
+        "parse-wall-offset-compact",
+        "parse-wall-offset-colon",
+        "parse-wall-no-seconds",
+        "parse-year-extended-positive",
+        "clock-recv-text-date-only-wall-time",
+        "server-lenient-date-only",
+        "server-lenient-no-millis"
+      ],
+      "summary": "Actual reads the wall time with Date.parse, so a time without milliseconds, with one, two or four digits of milliseconds, without Z, with a lower-case t or z, with a space for T, without seconds, date only, with a +01:00 or +0100 offset, or with a six-digit +010000 year parses and prints back in the canonical form; Actualist refuses any other spelling than yyyy-MM-ddTHH:mm:ss.SSSZ and rejects the remote batch. Actual's own clients write the canonical form. Cause: SyncTimestamp.parse requires wallTimeLength characters and a wallTimeString round trip, where Timestamp.parse only needs Date.parse to read it.",
+      "opened": "2026-12-03",
+      "reviewBy": "2027-01-15",
+      "status": "open"
+    },
+    {
+      "id": "OP-231",
+      "domain": "sync-timestamp",
+      "cases": [
+        "SyncTimestampOracleReplayTests/replaysParseCase"
+      ],
+      "fixtureCases": [
+        "parse-april-31",
+        "parse-february-30",
+        "parse-february-29-common-year",
+        "parse-february-29-century-common-year",
+        "parse-hour-24-midnight"
+      ],
+      "summary": "Actual's Date.parse rolls a date that does not exist forward (2026-02-30 becomes 2026-03-02, 2026-04-31 becomes 2026-05-01, T24:00 becomes the next day) and parses the timestamp, while Actualist refuses it. Actual's own clients never write one. Cause: SyncTimestamp.parse requires wallTimeString(for:) to give back the input text, which a rolled-forward date never does.",
+      "opened": "2026-12-03",
+      "reviewBy": "2027-01-15",
+      "status": "open"
+    },
+    {
+      "id": "OP-232",
+      "domain": "sync-timestamp",
+      "cases": [
+        "SyncTimestampOracleReplayTests/replaysClockCase"
+      ],
+      "fixtureCases": [
+        "clock-node-uppercase",
+        "clock-node-short",
+        "clock-node-one-character",
+        "clock-node-empty"
+      ],
+      "summary": "A clock told an upper-case node writes timestamps with it in lower case (abcdef... for ABCDEF...), where Actual keeps the node's case. Not reachable in the app: the node is makeClientID's lower-case hex. Cause: HybridLogicalClock.normalizedNodeID lower-cases the node.",
+      "opened": "2026-12-03",
+      "reviewBy": "2027-01-15",
+      "status": "open"
+    },
+    {
+      "id": "OP-233",
+      "domain": "sync-timestamp",
+      "cases": [
+        "SyncTimestampOracleReplayTests/replaysClockCase"
+      ],
+      "fixtureCases": [
+        "clock-node-short",
+        "clock-node-one-character",
+        "clock-node-empty"
+      ],
+      "summary": "A clock told a node shorter than 16 characters (abc, 7, or none) writes timestamps with that short node, where Actual's Timestamp.init pads it with zeros to 16 so every timestamp is 46 characters. Not reachable in the app: the node is makeClientID's 16 hex digits. Cause: HybridLogicalClock.next writes nodeID as normalizedNodeID returns it, which never pads.",
+      "opened": "2026-12-03",
+      "reviewBy": "2027-01-15",
+      "status": "open"
+    },
+    {
+      "id": "OP-234",
+      "domain": "sync-timestamp",
+      "cases": [
+        "SyncTimestampOracleReplayTests/replaysClockCase"
+      ],
+      "fixtureCases": [
+        "clock-recv-counter-ffff-in-the-future",
+        "clock-recv-counter-ffff-at-wall-clock",
+        "clock-recv-batch-counter-ffff-latest",
+        "clock-recv-overflow-leaves-clock-unchanged"
+      ],
+      "summary": "A remote message whose counter would pass FFFF once received (FFFF at the wall clock or newer) is refused by Actual's recv with an overflow error that rolls the batch back; Actualist accepts the batch, keeps that timestamp as its newest, and the next local write fails with hybridLogicalClockOverflow. Only a peer already at the counter limit sends one. Cause: SyncTimestamp.validateRemoteBatch and HybridLogicalClock.observe never advance or check the counter.",
+      "opened": "2026-12-03",
+      "reviewBy": "2027-01-15",
+      "status": "open"
+    },
+    {
+      "id": "OP-235",
+      "domain": "sync-timestamp",
+      "cases": [
+        "SyncTimestampOracleReplayTests/replaysClockCase"
+      ],
+      "fixtureCases": [
+        "clock-recv-then-send-future-message",
+        "clock-recv-then-send-older-message",
+        "clock-recv-then-send-equal-millis-higher-counter",
+        "clock-recv-then-send-equal-millis-lower-counter",
+        "clock-recv-then-send-message-older-than-clock",
+        "clock-recv-then-send-local-clock-ahead",
+        "clock-recv-then-send-twice"
+      ],
+      "summary": "After receiving a remote message Actual's clock has already moved (to the message's millisecond with its counter plus one, or to the wall time with the counter reset), so the next local write has a counter higher than Actualist's by one for each message received, because Actualist adopts the newest timestamp and only then counts. Both stay above every timestamp seen and unique per node, so nothing visible differs. Cause: HybridLogicalClock.observe copies the newest timestamp without Timestamp.recv's increment.",
+      "opened": "2026-12-03",
+      "reviewBy": "2027-01-15",
+      "status": "open"
     }
   ]
 }

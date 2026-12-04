@@ -1,0 +1,43 @@
+// @ts-strict-ignore
+// Written by scripts/sync-timestamp-parity/generate.mjs into a git-ignored folder of the pinned
+// Actual checkout's sync-server package (scripts/parity/lib/oracle-scratch.mjs) and removed after the
+// run. Posts batches to the server's own message store (src/sync-simple.js `sync`, the function
+// behind POST /sync/sync) on a fresh group database per case, with Date.now set to each step's
+// clock, and records its answer: the merkle-free outcome, `{ error }` for a refused batch, and the
+// timestamps stored afterwards.
+import { readFileSync, writeFileSync } from 'node:fs';
+import { expect, test } from 'vitest';
+
+import { sync } from __SYNC_SIMPLE_MODULE__;
+
+const plan = JSON.parse(readFileSync(__PLAN_PATH__, 'utf8'));
+const outputPath = __OUTPUT_PATH__;
+const realNow = Date.now;
+
+function post(groupID, step) {
+  Date.now = () => step.now;
+  try {
+    const messages = step.timestamps.map(timestamp => ({
+      timestamp,
+      isEncrypted: false,
+      content: new Uint8Array([1, 2, 3]),
+    }));
+    const answer = sync(messages, step.since, groupID);
+    return answer.error ? { error: answer.error } : { ok: true };
+  } finally {
+    Date.now = realNow;
+  }
+}
+
+test('sync server timestamp validation', () => {
+  const servers = plan.servers.map((entry, index) => {
+    const groupID = `timestamp-case-${index}`;
+    const results = entry.steps.map(step => post(groupID, step));
+    // Everything the server kept, in its own order.
+    const stored = sync([], '', groupID);
+    const storedTimestamps = (stored.newMessages ?? []).map(message => message.timestamp);
+    return { id: entry.id, steps: entry.steps, results, stored: storedTimestamps };
+  });
+  writeFileSync(outputPath, JSON.stringify({ servers }));
+  expect(servers).toHaveLength(plan.servers.length);
+});

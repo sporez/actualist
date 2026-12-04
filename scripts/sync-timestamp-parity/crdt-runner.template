@@ -1,0 +1,159 @@
+// @ts-strict-ignore
+// Written by scripts/sync-timestamp-parity/generate.mjs into a git-ignored folder of the pinned
+// Actual checkout's crdt package (scripts/parity/lib/oracle-scratch.mjs) and removed after the run.
+// Calls the real Timestamp class (packages/crdt/src/crdt/timestamp.ts): parse, toString, hash,
+// send, recv, since, init and makeClientId. Date.now is replaced by each case's wall clock; uuid's
+// v4 is replaced by each client id case's fixed value.
+import { readFileSync, writeFileSync } from 'node:fs';
+import { expect, test, vi } from 'vitest';
+
+import {
+  makeClientId,
+  makeClock,
+  setClock,
+  Timestamp,
+} from __TIMESTAMP_MODULE__;
+
+vi.mock('uuid', () => ({ v4: () => globalThis.__actualistUUID }));
+
+const plan = JSON.parse(readFileSync(__PLAN_PATH__, 'utf8'));
+const outputPath = __OUTPUT_PATH__;
+const realNow = Date.now;
+
+function describeTimestamp(timestamp) {
+  if (timestamp === null) return null;
+  return {
+    millis: timestamp.millis(),
+    counter: timestamp.counter(),
+    node: timestamp.node(),
+    text: timestamp.toString(),
+    hash: timestamp.hash(),
+  };
+}
+
+function classify(error) {
+  if (error instanceof Timestamp.ClockDriftError) return 'drift';
+  if (error instanceof Timestamp.OverflowError) return 'overflow';
+  return `other:${error?.name}`;
+}
+
+function nonStringInput(kind) {
+  switch (kind) {
+    case 'null': return null;
+    case 'undefined': return undefined;
+    case 'number': return 42;
+    case 'object': return {};
+    case 'array': return [];
+    case 'instance': return new Timestamp(1000, 2, 'abc');
+    default: throw new Error(`unknown input kind ${kind}`);
+  }
+}
+
+function runOp(op) {
+  Date.now = () => op.now;
+  try {
+    if (op.op === 'send') {
+      let ok = 0;
+      let first = null;
+      let last = null;
+      let error = null;
+      for (let index = 0; index < op.repeat; index += 1) {
+        try {
+          const text = Timestamp.send().toString();
+          ok += 1;
+          first ??= text;
+          last = text;
+        } catch (caught) {
+          error = classify(caught);
+          break;
+        }
+      }
+      return op.repeat === 1
+        ? (error ? { error } : { ok: true, ts: last })
+        : { repeat: op.repeat, ok, first, last, error };
+    }
+    let message;
+    if (op.op === 'recv') {
+      message = Timestamp.parse(op.ts);
+    } else if (op.op === 'recvText') {
+      message = Timestamp.parse(op.text);
+    } else if (op.op === 'recvBatch') {
+      // receiveInTransaction (loot-core sync/index.ts): the batch's latest timestamp is the one received.
+      const parsed = op.texts.map(text => Timestamp.parse(text));
+      if (parsed.some(entry => entry === null)) return { error: 'invalid' };
+      message = null;
+      for (const timestamp of parsed) {
+        if (message === null
+          || timestamp.millis() > message.millis()
+          || (timestamp.millis() === message.millis() && timestamp.counter() > message.counter())) {
+          message = timestamp;
+        }
+      }
+      if (message === null) return { ok: true, ts: null };
+    } else {
+      throw new Error(`unknown op ${op.op}`);
+    }
+    if (message === null) return { error: 'invalid' };
+    try {
+      return { ok: true, ts: Timestamp.recv(message).toString() };
+    } catch (caught) {
+      return { error: classify(caught) };
+    }
+  } finally {
+    Date.now = realNow;
+  }
+}
+
+test('timestamp oracle', () => {
+  const parse = plan.parse.map(entry => ({
+    id: entry.id,
+    input: entry.input,
+    parsed: describeTimestamp(Timestamp.parse(entry.input)),
+  }));
+  const nonString = plan.nonString.map(entry => {
+    const input = nonStringInput(entry.kind);
+    const parsed = Timestamp.parse(input);
+    return { id: entry.id, kind: entry.kind, parsed: describeTimestamp(parsed), isSameInstance: parsed === input };
+  });
+  const order = plan.order.map(entry => {
+    const left = Timestamp.parse(entry.left);
+    const right = Timestamp.parse(entry.right);
+    if (left === null || right === null) throw new Error(`order case ${entry.id} has an unparseable side`);
+    return {
+      id: entry.id,
+      left: entry.left,
+      right: entry.right,
+      leftText: left.toString(),
+      rightText: right.toString(),
+      result: left < right ? 'less' : left > right ? 'greater' : 'equal',
+    };
+  });
+  const since = plan.since.map(entry => ({ ...entry, result: Timestamp.since(entry.iso) }));
+  const clientIDs = plan.clientIDs.map(entry => {
+    globalThis.__actualistUUID = entry.uuid;
+    return { id: entry.id, uuid: entry.uuid, result: makeClientId() };
+  });
+  const clocks = plan.clocks.map(entry => {
+    if (entry.initial === null) {
+      Timestamp.init({ node: entry.node });
+    } else {
+      const initial = Timestamp.parse(entry.initial);
+      if (initial === null) throw new Error(`clock case ${entry.id} has an unparseable initial timestamp`);
+      setClock(makeClock(initial));
+    }
+    return { id: entry.id, node: entry.node, initial: entry.initial, ops: entry.ops, results: entry.ops.map(runOp) };
+  });
+  writeFileSync(outputPath, JSON.stringify({
+    constants: {
+      zero: Timestamp.zero.toString(),
+      max: Timestamp.max.toString(),
+    },
+    parse,
+    nonString,
+    order,
+    since,
+    clientIDs,
+    clocks,
+  }));
+  expect(clocks).toHaveLength(plan.clocks.length);
+});

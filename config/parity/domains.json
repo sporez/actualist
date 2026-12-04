@@ -949,6 +949,27 @@
         "Actualist/LocalFirst/Sync/SyncClient.swift"
       ],
       "notes": "EncryptionOracleReplayTests runs each recorded case through ActualBudgetCrypto (key derivation, the AES-GCM open, the key test), BudgetFileManager.decryptStagedDownload (a downloaded budget), SyncClient.pushAndPull and pullAndApply (the sync request and response envelopes) and ActualBudgetRegistrationKeySet (what Actualist sends when it registers an encrypted budget), against the pinned node implementation of loot-core's encryption (the desktop app and API's; the web build's WebCrypto answers are recorded beside it). 5 cases are oracle-only (see the manifest). Not compared: the bytes of what Actualist seals (its IV comes from SecRandomCopyBytes with no seam, so its output is checked for shape and for opening with its own decrypt, and the test message and archive it makes are checked for shape; Actual's decrypt of them is not run), importKey/exportKey (Actualist keeps the key as bytes), the server's /user-get-key and upload endpoints, and the key ID's role in choosing the key (store and keychain)."
+    },
+    {
+      "id": "sync-timestamp",
+      "title": "Sync timestamps: parse and validation, the hybrid logical clock, and the server's timestamp check",
+      "status": "covered",
+      "harness": {
+        "dir": "scripts/sync-timestamp-parity",
+        "generate": "node scripts/sync-timestamp-parity/generate.mjs",
+        "verify": "node scripts/sync-timestamp-parity/verify.mjs",
+        "check": "node scripts/sync-timestamp-parity/generate.mjs --check"
+      },
+      "fixture": "SyncTimestamp",
+      "oracleSuites": [
+        "SyncTimestampOracleReplayTests"
+      ],
+      "paths": [
+        "Actualist/LocalFirst/Sync/SyncTimestamp.swift",
+        "Actualist/LocalFirst/Sync/LocalFirstSyncMessageBuilder.swift",
+        "Actualist/LocalFirst/Sync/MerkleTrie.swift"
+      ],
+      "notes": "SyncTimestampOracleReplayTests replays 202 cases against Actual's own Timestamp class and sync server message store: SyncTimestamp.parse with MerkleHash.canonical and hash, timestamp order, the since clamp, HybridLogicalClock.makeClientID and next (Timestamp.send), the receive path (SyncTimestamp.validateRemoteBatch and observe against Timestamp.recv; only the outcome and the next write are compared, because Actualist has no counterpart for what recv returns), and the server's invalid-timestamp and clock-drift verdicts. 7 cases are oracle-only (see the manifest). Not compared: a batch the server already stores (it skips validation), the rolled-back batch, and the merkle itself (sync-merkle)."
     }
   ]
 }
