@@ -71,7 +71,7 @@ enum BankSyncStatusOracleReplay {
             return .failure(try apiError(try OracleJSON.string(failure, "actualist")))
         }
         do {
-            return .success(try ActualServerSimpleFINClient.decodeTransactionsResponse(
+            return .success(try SimpleFINDownloadDecoder.decodeTransactionsResponse(
                 from: try envelope(step["response"] ?? [:])
             ))
         } catch {
@@ -158,7 +158,10 @@ enum BankSyncStatusOracleReplay {
                     budgetID: budgetID
                 )
             default:
-                try await sync(step, accounts: accounts, store: store, simpleFIN: simpleFIN, enableBanking: enableBanking, path: path)
+                try await sync(
+                    step, accounts: accounts, store: store, simpleFIN: simpleFIN, enableBanking: enableBanking,
+                    database: database, seededLastSync: seededLastSync, path: path
+                )
             }
             results.append(try await read(database, accounts: accounts, lastSync: seededLastSync))
         }
@@ -178,6 +181,8 @@ enum BankSyncStatusOracleReplay {
         store: LocalFirstActualStore,
         simpleFIN: SimpleFINStub,
         enableBanking: EnableBankingTestSupport.StubTransport,
+        database: BudgetDatabase,
+        seededLastSync: String,
         path: Path
     ) async throws {
         await simpleFIN.setAnswer(try simpleFINAnswer(step))
@@ -207,6 +212,9 @@ enum BankSyncStatusOracleReplay {
                 // The run failed; the statuses it recorded, if any, are read back.
             }
         case .background:
+            // Actual's server does not pace SimpleFIN, so every step must be able to download:
+            // forget this device's last background request and age the stamps an earlier step wrote.
+            try await allowBackgroundDownload(database, seededLastSync: seededLastSync)
             do {
                 _ = try await store.bankSync.backgroundBankSyncApply(
                     request: BankSyncBackgroundApplyRequest(budgetID: budgetID, notificationID: nil)
@@ -214,6 +222,21 @@ enum BankSyncStatusOracleReplay {
             } catch {
                 // As above.
             }
+        }
+    }
+
+    /// Makes the next background run due: forgets this device's last SimpleFIN request and ages every
+    /// `last_sync` an earlier step stamped, which still reads as stamped, not kept.
+    private static func allowBackgroundDownload(_ database: BudgetDatabase, seededLastSync: String) async throws {
+        let queue = await database.queue
+        try await queue.write { db in
+            if try db.tableExists("actualist_simplefin_background_attempt") {
+                try db.execute(sql: "DELETE FROM actualist_simplefin_background_attempt")
+            }
+            try db.execute(
+                sql: "UPDATE accounts SET last_sync = '1000000000000' WHERE last_sync IS NOT NULL AND last_sync != ?",
+                arguments: [seededLastSync]
+            )
         }
     }
 
