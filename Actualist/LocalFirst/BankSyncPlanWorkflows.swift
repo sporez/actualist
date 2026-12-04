@@ -286,6 +286,7 @@ final class BankSyncPlanWorkflows {
         if case ActualAPIError.localNetworkDenied = error { return }
         let status: ActualBankSyncDurableStatus
         if case ActualAPIError.transport(.timedOut) = error { status = .timedOut }
+        else if case SimpleFINBridgeError.unreachable(.timedOut) = error { status = .timedOut }
         else { status = .failed }
         for link in links {
             await store.bankSync.recordSyncStatus(

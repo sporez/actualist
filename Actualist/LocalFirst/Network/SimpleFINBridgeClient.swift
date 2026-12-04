@@ -62,12 +62,8 @@ actor SimpleFINBridgeClient {
             )
         } catch LimitedResponseReader.ReadError.limitExceeded {
             throw SimpleFINBridgeError.responseTooLarge
-        } catch where error.isCancellation {
-            throw CancellationError()
-        } catch let error as URLError {
-            throw ActualAPIError.transport(error.code)
         } catch {
-            throw ActualAPIError.transport(nil)
+            throw Self.bridgeTransportError(error)
         }
         guard let httpResponse = response as? HTTPURLResponse else {
             throw SimpleFINBridgeError.invalidResponse
@@ -131,6 +127,16 @@ actor SimpleFINBridgeClient {
         return response
     }
 
+    /// A failed transfer, classified as for an Actual server (`ActualServerResponse.transportError`)
+    /// and worded for the bridge, so the message names SimpleFIN Bridge and not the user's server.
+    private static func bridgeTransportError(_ error: any Error) -> any Error {
+        let classified = ActualServerResponse.transportError(error)
+        if case ActualAPIError.transport(let code) = classified {
+            return SimpleFINBridgeError.unreachable(code)
+        }
+        return classified
+    }
+
     // MARK: - Requests
 
     private func accountsRequest(query: [URLQueryItem]) throws -> URLRequest {
@@ -184,12 +190,8 @@ actor SimpleFINBridgeClient {
             )
         } catch LimitedResponseReader.ReadError.limitExceeded {
             throw SimpleFINBridgeError.responseTooLarge
-        } catch where error.isCancellation {
-            throw CancellationError()
-        } catch let error as URLError {
-            throw ActualAPIError.transport(error.code)
         } catch {
-            throw ActualAPIError.transport(nil)
+            throw Self.bridgeTransportError(error)
         }
         guard let httpResponse = response as? HTTPURLResponse else {
             throw SimpleFINBridgeError.invalidResponse

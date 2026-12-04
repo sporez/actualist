@@ -294,6 +294,46 @@ struct SimpleFINBridgeClientTests {
         }
     }
 
+    // MARK: - Unreachable bridge
+
+    @Test func silentBridgeFailsNamingSimpleFINBridge() async throws {
+        let client = makeBridgeClient(body: "")
+        endpoint.fail(with: .timedOut)
+        let error = try await #require(throws: SimpleFINBridgeError.self) {
+            _ = try await client.remoteAccounts()
+        }
+        #expect(error == .unreachable(.timedOut))
+        let message = try #require(error.userFacingMessage)
+        #expect(message.contains("SimpleFIN Bridge"))
+        #expect(!message.contains("Actual server"))
+    }
+
+    @Test func transactionsAndClaimFailNamingSimpleFINBridge() async throws {
+        let client = makeBridgeClient(body: "")
+        endpoint.fail(with: .cannotConnectToHost)
+        await #expect(throws: SimpleFINBridgeError.unreachable(.cannotConnectToHost)) {
+            _ = try await client.transactions(accountIDs: ["acct_1"], startDates: ["2024-02-01"])
+        }
+        await #expect(throws: SimpleFINBridgeError.unreachable(.cannotConnectToHost)) {
+            try await SimpleFINBridgeClient.claim(
+                setupToken: httpsURLString("https://bridge.example/auth/link"),
+                session: endpoint.makeSession()
+            )
+        }
+        #expect(SimpleFINBridgeError.unreachable(.cannotConnectToHost).userFacingMessage
+            == "Actualist could not reach SimpleFIN Bridge.")
+        #expect(SimpleFINBridgeError.unreachable(.notConnectedToInternet).userFacingMessage
+            == "This device is not connected to a network.")
+    }
+
+    @Test func cancelledBridgeRequestStaysCancellation() async {
+        let client = makeBridgeClient(body: "")
+        endpoint.fail(with: .cancelled)
+        await #expect(throws: CancellationError.self) {
+            _ = try await client.remoteAccounts()
+        }
+    }
+
     private static func makeChunkedSession() -> URLSession {
         let configuration = URLSessionConfiguration.ephemeral
         configuration.protocolClasses = [ChunkedStubURLProtocol.self]

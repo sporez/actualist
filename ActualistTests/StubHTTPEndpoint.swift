@@ -13,6 +13,7 @@ final class StubHTTPEndpoint: Sendable {
         var body: String
         var lastRequest: URLRequest?
         var lastRequestBody: Data?
+        var failure: URLError.Code?
     }
 
     private let token = UUID().uuidString
@@ -31,6 +32,13 @@ final class StubHTTPEndpoint: Sendable {
             $0.body = body
         }
     }
+
+    /// Fails every request with this URL error, as an unreachable or silent host does.
+    func fail(with code: URLError.Code?) {
+        state.withLock { $0.failure = code }
+    }
+
+    fileprivate var failure: URLError.Code? { state.withLock { $0.failure } }
 
     var lastRequest: URLRequest? { state.withLock { $0.lastRequest } }
     var lastRequestBody: Data? { state.withLock { $0.lastRequestBody } }
@@ -80,6 +88,10 @@ final class StubHTTPProtocol: URLProtocol {
         let token = request.value(forHTTPHeaderField: Self.tokenHeader)
         guard let token, let endpoint = Self.endpoints.withLock({ $0[token]?.endpoint }) else {
             client?.urlProtocol(self, didFailWithError: URLError(.cannotConnectToHost))
+            return
+        }
+        if let failure = endpoint.failure {
+            client?.urlProtocol(self, didFailWithError: URLError(failure))
             return
         }
         let (statusCode, body) = endpoint.handle(request)

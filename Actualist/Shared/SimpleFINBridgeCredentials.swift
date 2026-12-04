@@ -11,6 +11,8 @@ enum SimpleFINBridgeError: LocalizedError, Equatable {
     case unexpectedStatus(Int)
     case accessRevoked
     case responseTooLarge
+    /// The transfer to or from the bridge failed before any reply; the code is the URL failure's.
+    case unreachable(URLError.Code?)
 
     var errorDescription: String? {
         switch self {
@@ -30,6 +32,15 @@ enum SimpleFINBridgeError: LocalizedError, Equatable {
             return "SimpleFIN access was denied. The connection may have been revoked."
         case .responseTooLarge:
             return "SimpleFIN sent more data than Actualist can handle, so nothing was imported."
+        case .unreachable(let code):
+            // The bridge, not the Actual server, failed to answer.
+            if code == .timedOut {
+                return "SimpleFIN Bridge did not respond. Check this device's connection and try again."
+            }
+            if code == .notConnectedToInternet {
+                return "This device is not connected to a network."
+            }
+            return "Actualist could not reach SimpleFIN Bridge."
         }
     }
 }
