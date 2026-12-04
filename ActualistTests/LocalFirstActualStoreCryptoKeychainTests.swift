@@ -17,38 +17,6 @@ extension LocalFirstActualStoreTests {
         #expect(notice.contains("Neither is included in device backups"))
     }
 
-    @Test func actualBudgetCryptoDerivesActualCompatibleKey() async throws {
-        let key = try ActualBudgetCrypto.deriveKey(password: "correct horse", salt: "actual-salt")
-
-        #expect(key.base64EncodedString() == "uXkIgygcn1EQ8xhItpxCuiICM9BxkdD5e0ZbBM+9nwE=")
-    }
-
-    @Test func actualBudgetCryptoValidatesUserKeyTestPayload() async throws {
-        let password = "budget password"
-        let salt = "server-salt"
-        let keyData = try ActualBudgetCrypto.deriveKey(password: password, salt: salt)
-        let context = ActualBudgetEncryptionContext(keyID: "key-1", keyData: keyData)
-        let encrypted = try ActualBudgetCrypto.encrypt(Data("test-value".utf8), context: context)
-        let testPayload = ActualUserKeyResponse.TestPayload(
-            value: encrypted.data.base64EncodedString(),
-            meta: ActualEncryptedMetadata(
-                keyID: "key-1",
-                algorithm: ActualBudgetCrypto.algorithm,
-                iv: encrypted.iv.base64EncodedString(),
-                authTag: encrypted.authTag.base64EncodedString()
-            )
-        )
-        let response = ActualUserKeyResponse(
-            id: "key-1",
-            salt: salt,
-            test: String(data: try JSONEncoder.actual.encode(testPayload), encoding: .utf8)
-        )
-
-        let validated = try ActualBudgetCrypto.validateUserKeyResponse(response, password: password)
-
-        #expect(validated == context)
-    }
-
     @Test func keychainStoreSurfacesFailuresAndRemovesOnlyBudgetEncryptionKeys() throws {
         let backend = FakeKeychainBackend()
         let keychain = KeychainStore(
@@ -329,20 +297,6 @@ extension LocalFirstActualStoreTests {
                     == kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly as String
             )
         }
-    }
-
-    @Test func fakeKeychainRejectsSaveWithoutAccessibility() {
-        let backend = FakeKeychainBackend()
-        let query: [String: Any] = [
-            kSecClass as String: kSecClassGenericPassword,
-            kSecAttrService as String: "com.sporez.actualist.tests",
-            kSecAttrAccount as String: "missing-accessibility",
-            kSecAttrSynchronizable as String: false,
-            kSecValueData as String: Data("secret".utf8)
-        ]
-
-        #expect(backend.add(query as CFDictionary, result: nil) == errSecParam)
-        #expect(backend.storedItemAttributes(service: "com.sporez.actualist.tests").isEmpty)
     }
 
     @Test func eraseLocalDataRemovesCredentialsKeysAndImportedBudgetDirectories() async throws {

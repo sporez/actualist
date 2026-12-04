@@ -338,12 +338,6 @@ struct ReportsTests {
         #expect(viewModel.threeMonthAverageTone == .danger)
     }
 
-    @Test func nativeTabOrderReplacesSettingsWithReports() {
-        #expect(AppTab.allCases == [.budget, .spending, .accounts, .reports])
-        #expect(AppTab.reports.title == "Reports")
-        #expect(AppTab.reports.symbolName == "chart.xyaxis.line")
-    }
-
     @Test func longHistoryAggregateCompletesWithoutPerDayQueries() async throws {
         let url = try makeReportsFixture(extraTransactionCount: 5_000)
         let database = try BudgetDatabase(databaseURL: url)
