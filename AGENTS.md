@@ -1132,6 +1132,14 @@ harness and Swift oracle suites. `config/parity/oracle-pin.json` names the
 pinned Actual release. `scripts/parity.sh touched` lists the domains a working
 tree or range touches.
 
+Match Actual unless there is a good reason to deviate. Where Actual has the
+behavior, Actualist copies it: no extra in-app notices, prompts or safety
+checks Actual lacks, so a budget looks and behaves the same in both apps. A
+good reason is concrete, such as Actual's behavior being a bug or losing data.
+A kept difference is a registered divergence with that reason (see below).
+When a plan or report offers a choice about a difference, the match-Actual
+option comes first and is the recommendation unless such a reason exists.
+
 - A change matching a domain's paths requires
   `scripts/parity.sh verify <domain>`. A hand-written test is not a substitute.
   The verify run counts toward the verification budget like any focused run.
