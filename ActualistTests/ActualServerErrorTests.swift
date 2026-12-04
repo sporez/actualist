@@ -3,12 +3,6 @@ import Testing
 @testable import Actualist
 
 extension LocalFirstActualStoreTests {
-    @Test func invalidPasswordResponseUsesCredentialMessage() async throws {
-        let message = await loginErrorMessage(using: InvalidPasswordURLProtocol.self)
-
-        #expect(message == "The server password is incorrect.")
-    }
-
     @Test func syncCatchUpTooLargeNamesARecoveryThatIsNotCircular() {
         let message = ActualAPIError.syncCatchUpTooLarge.localizedDescription
 
@@ -41,42 +35,47 @@ extension LocalFirstActualStoreTests {
         #expect(SafeSyncDiagnostic.storedError("\(generic) unlabeled-token-qq7") == SafeSyncDiagnostic.previousFailure)
     }
 
-    @Test func knownStructuredErrorUsesAppOwnedDescription() async throws {
-        let message = await loginErrorMessage(using: DetailedErrorURLProtocol.self)
+    /// A login response shape and the app-owned message it must produce.
+    enum LoginErrorCase: CaseIterable, Sendable, CustomTestStringConvertible {
+        case invalidPassword, knownStructuredError, successfulHTTPEnvelope, nonJSONProxyError
+        case structuredUnauthorized, legacyUnauthorized
 
-        #expect(message == "Password sign-in is turned off on this Actual server.")
+        var protocolClass: AnyClass {
+            switch self {
+            case .invalidPassword: InvalidPasswordURLProtocol.self
+            case .knownStructuredError: DetailedErrorURLProtocol.self
+            case .successfulHTTPEnvelope: SuccessfulErrorURLProtocol.self
+            case .nonJSONProxyError: ProxyErrorURLProtocol.self
+            case .structuredUnauthorized: StructuredUnauthorizedURLProtocol.self
+            case .legacyUnauthorized: LegacyUnauthorizedURLProtocol.self
+            }
+        }
+
+        var message: String {
+            switch self {
+            case .invalidPassword: "The server password is incorrect."
+            case .knownStructuredError: "Password sign-in is turned off on this Actual server."
+            case .successfulHTTPEnvelope: "The Actual server rejected a custom header. Check your custom headers."
+            case .nonJSONProxyError: "The server had a problem. Try again later."
+            case .structuredUnauthorized, .legacyUnauthorized: "Your sign-in has expired. Sign in again to resume syncing."
+            }
+        }
+
+        var requiresReauthentication: Bool {
+            self == .structuredUnauthorized || self == .legacyUnauthorized
+        }
+
+        var testDescription: String { String(describing: self) }
     }
 
-    @Test func successfulHTTPErrorEnvelopeIsStillSurfaced() async throws {
-        let message = await loginErrorMessage(using: SuccessfulErrorURLProtocol.self)
+    @Test(arguments: LoginErrorCase.allCases)
+    func loginErrorUsesTheAppOwnedMessage(_ testCase: LoginErrorCase) async throws {
+        let error = await loginError(using: testCase.protocolClass)
 
-        #expect(message == "The Actual server rejected a custom header. Check your custom headers.")
-    }
-
-    @Test func nonJSONErrorFallsBackToHTTPStatus() async throws {
-        let message = await loginErrorMessage(using: ProxyErrorURLProtocol.self)
-
-        #expect(message == "The server had a problem. Try again later.")
-    }
-
-    @Test func structuredUnauthorizedResponseRequiresReauthentication() async throws {
-        let error = await loginError(using: StructuredUnauthorizedURLProtocol.self)
-
-        #expect(error?.isAuthenticationFailure == true)
-        #expect(
-            error?.localizedDescription
-                == "Your sign-in has expired. Sign in again to resume syncing."
-        )
-    }
-
-    @Test func legacyUnauthorizedResponseRequiresReauthentication() async throws {
-        let error = await loginError(using: LegacyUnauthorizedURLProtocol.self)
-
-        #expect(error?.isAuthenticationFailure == true)
-        #expect(
-            error?.localizedDescription
-                == "Your sign-in has expired. Sign in again to resume syncing."
-        )
+        #expect(error?.localizedDescription == testCase.message)
+        if testCase.requiresReauthentication {
+            #expect(error?.isAuthenticationFailure == true)
+        }
     }
 
     @Test func hostileServerFieldsNeverBecomeErrorPayloads() async throws {

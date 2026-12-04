@@ -82,10 +82,15 @@ extension LocalFirstActualStoreTests {
         return actual == reason
     }
 
-    @Test func openedUnencryptedBudgetRemoteEncryptionBecomesEncryptionChanged() async throws {
+    @Test("A reset refusal becomes an encryption change when the remote key differs from the opened budget", arguments: [
+        (false, true as Bool),  // opened unencrypted, remote now encrypted
+        (true, true),           // opened encrypted, remote key replaced
+        (true, false),          // opened encrypted, remote encryption removed
+    ])
+    func resetRefusalBecomesEncryptionChanged(openedEncrypted: Bool, remoteEncrypted: Bool) async throws {
         let bundle = try await makeEncryptionChangeBundle(
-            openedEncryptionContext: nil,
-            remoteFile: remoteFile(encryptKeyID: Self.remoteKeyID),
+            openedEncryptionContext: openedEncrypted ? localEncryptionContext : nil,
+            remoteFile: remoteFile(encryptKeyID: remoteEncrypted ? Self.remoteKeyID : nil),
             syncError: .syncRejected(status: 400, reason: .fileHasReset)
         )
 
@@ -94,26 +99,6 @@ extension LocalFirstActualStoreTests {
             bundle.store.syncStatus(budgetID: "group-1")?.lastError
                 == LocalFirstError.budgetEncryptionChanged.localizedDescription
         )
-    }
-
-    @Test func openedEncryptedBudgetRemoteKeyChangesEncryptionChanged() async throws {
-        let bundle = try await makeEncryptionChangeBundle(
-            openedEncryptionContext: localEncryptionContext,
-            remoteFile: remoteFile(encryptKeyID: Self.remoteKeyID),
-            syncError: .syncRejected(status: 400, reason: .fileHasReset)
-        )
-
-        #expect(isEncryptionChanged(await refresh(bundle.store)))
-    }
-
-    @Test func openedEncryptedBudgetRemoteEncryptionRemovedEncryptionChanged() async throws {
-        let bundle = try await makeEncryptionChangeBundle(
-            openedEncryptionContext: localEncryptionContext,
-            remoteFile: remoteFile(encryptKeyID: nil),
-            syncError: .syncRejected(status: 400, reason: .fileHasReset)
-        )
-
-        #expect(isEncryptionChanged(await refresh(bundle.store)))
     }
 
     @Test func newKeyReasonIsEncryptionChangedWithoutMetadataLookup() async throws {
