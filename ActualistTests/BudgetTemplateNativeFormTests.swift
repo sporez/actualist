@@ -22,7 +22,8 @@ struct BudgetTemplateNativeFormTests {
         guard case .dateTarget(let saved) = await repository.savedDrafts().last?.first else {
             Issue.record("Expected date target"); return
         }
-        #expect(saved.amount == (currency == .jpy ? 1235 : 1234.56))
+        // Actual's amount field keeps the typed fraction in every currency.
+        #expect(saved.amount == 1234.56)
         #expect(saved.description == "Keep note")
         #expect(saved.month == "2027-09")
     }

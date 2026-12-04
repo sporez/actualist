@@ -514,7 +514,7 @@ struct BudgetTemplatePreviewTests {
         #expect(groceries.isGoalOnlyUpdate)
         #expect(groceries.priorityLevels.isEmpty)
         #expect(groceries.goalBefore == nil)
-        #expect(groceries.goalAfter == 600)
+        #expect(groceries.goalAfter == 60_000)
         #expect(groceries.metric.kind == .available)
         #expect(groceries.metric.before == groceries.metric.after)
     }

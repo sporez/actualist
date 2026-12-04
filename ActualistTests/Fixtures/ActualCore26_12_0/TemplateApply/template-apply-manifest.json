@@ -7,11 +7,11 @@
   },
   "generator": {
     "command": "ACTUALIST_PARITY_ORACLE_ROOT=<pinned-actual> node scripts/template-apply-parity/generate.mjs",
-    "sha256": "c6514acbf2ceb9bd014accba1af784018f9971b35e73c81911a97c19d9466085"
+    "sha256": "39ba509e589b207a6a00a3c0a69071b407d5eb4ad5677c77f57fd02c14a6cc73"
   },
   "harness": {
     "path": "scripts/template-apply-parity/harness/template-apply-parity.test.ts",
-    "sha256": "191d7386bcd511b8eaa7c855cfa59af529a8317c492e91db2b449681582f562c"
+    "sha256": "ee38c6ef8861e1525547d48e812b48d4b92994b28b8ca5b5efd1006f9f9701f7"
   },
   "helpers": [
     {
@@ -70,6 +70,10 @@
       "tapply-named-stale-note-goal-def",
       "tapply-named-tracking-budget",
       "tapply-named-jpy-currency",
+      "tapply-named-jpy-schedule-adjusted",
+      "tapply-named-jpy-goal-by-weekly",
+      "tapply-named-jpy-limit-average",
+      "tapply-named-jpy-hide-fraction-remainder",
       "tapply-named-leap-year-periodic",
       "tapply-named-year-boundary-by",
       "tapply-named-overwrite-existing-budget",
@@ -79,7 +83,7 @@
       "tapply-named-tracking-income-applied"
     ],
     "generatedCaseCount": 120,
-    "namedCaseCount": 16,
+    "namedCaseCount": 20,
     "excludingFamilies": [
       "fixed",
       "priority",
@@ -123,7 +127,7 @@
       "tapply-generated-excluding-percent-negative-1"
     ]
   },
-  "caseCount": 167,
+  "caseCount": 171,
   "upstreamSources": [
     {
       "path": "packages/loot-core/src/server/budget/goal-template.ts",
@@ -229,8 +233,8 @@
   "fixtures": [
     {
       "path": "ActualistTests/Fixtures/ActualCore26_12_0/TemplateApply/template-apply-contract.json",
-      "sha256": "e79ca9c4a3e4465d7f9624e40c05b1473ee49c9bc91edf73221deb426eb1e50d",
-      "caseCount": 167,
+      "sha256": "139e0fed224e673c88b40b8e7214d86b6716195364810ee6f3637e73cfca6d4e",
+      "caseCount": 171,
       "caseIDs": [
         "tapply-named-ended-schedule",
         "tapply-named-deleted-category",
@@ -241,6 +245,10 @@
         "tapply-named-stale-note-goal-def",
         "tapply-named-tracking-budget",
         "tapply-named-jpy-currency",
+        "tapply-named-jpy-schedule-adjusted",
+        "tapply-named-jpy-goal-by-weekly",
+        "tapply-named-jpy-limit-average",
+        "tapply-named-jpy-hide-fraction-remainder",
         "tapply-named-leap-year-periodic",
         "tapply-named-year-boundary-by",
         "tapply-named-overwrite-existing-budget",

@@ -203,7 +203,7 @@ struct BudgetTemplateEngineTests {
         #expect(clamped.map(\.amount) == [1_250])
     }
 
-    @Test func hideFractionDoesNotRescaleZeroDecimalCurrencies() throws {
+    @Test func hideFractionRoundsAYenTemplateToWholeUnitsAtTwoImpliedDecimals() throws {
         let engine = BudgetTemplateEngine(
             currency: BudgetCurrency.catalog(code: "JPY", hideFraction: true)
         )
@@ -230,7 +230,7 @@ struct BudgetTemplateEngineTests {
             monthValue: 202607,
             availableBudget: 100_000
         )
-        #expect(writes.map(\.amount) == [1_234])
+        #expect(writes.map(\.amount) == [123_400])
     }
 
     @Test func remainderSplitsLeftoverAvailableByWeight() throws {

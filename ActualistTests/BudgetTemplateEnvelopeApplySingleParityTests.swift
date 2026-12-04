@@ -77,45 +77,6 @@ extension LocalFirstActualStoreTests {
             case .orphanGoal: BudgetTemplateApplySingleStoredRow(amount: 0)
             }
         }
-
-        var expectedJPYSingle: BudgetTemplateApplySingleStoredRow {
-            switch self {
-            case .mode: BudgetTemplateApplySingleStoredRow(amount: 99, goal: 99)
-            case .simple: BudgetTemplateApplySingleStoredRow(amount: 100, goal: 100)
-            case .copy: BudgetTemplateApplySingleStoredRow(amount: 73, goal: 73)
-            case .periodic: BudgetTemplateApplySingleStoredRow(amount: 50, goal: 50)
-            case .by: BudgetTemplateApplySingleStoredRow(amount: 200, goal: 200)
-            case .monthlyLimit: BudgetTemplateApplySingleStoredRow(amount: 60, goal: 60)
-            case .dailyLimit: BudgetTemplateApplySingleStoredRow(amount: 93, goal: 93)
-            case .weeklyLimit: BudgetTemplateApplySingleStoredRow(amount: 100, goal: 100)
-            case .refill: BudgetTemplateApplySingleStoredRow(amount: 60, goal: 60)
-            case .average: BudgetTemplateApplySingleStoredRow(amount: 90, goal: 90)
-            case .adjustedAverage: BudgetTemplateApplySingleStoredRow(amount: 110, goal: 110)
-            case .currentIncomePercent: BudgetTemplateApplySingleStoredRow(amount: 1_000, goal: 1_000)
-            case .previousIncomePercent: BudgetTemplateApplySingleStoredRow(amount: 250, goal: 250)
-            case .availablePercent: BudgetTemplateApplySingleStoredRow(amount: 498, goal: 498)
-            case .spend: BudgetTemplateApplySingleStoredRow(amount: 300, goal: 300)
-            case .monthlySchedule: BudgetTemplateApplySingleStoredRow(amount: 125, goal: 125)
-            case .annualSchedule: BudgetTemplateApplySingleStoredRow(amount: 171, goal: 171)
-            case .priorityOne: BudgetTemplateApplySingleStoredRow(amount: 111, goal: 111)
-            case .remainderCapped: BudgetTemplateApplySingleStoredRow(amount: 500)
-            case .remainderOpen: BudgetTemplateApplySingleStoredRow(amount: 9_968)
-            case .goalOnly: BudgetTemplateApplySingleStoredRow(amount: 25, goal: 500, longGoal: 1)
-            case .mixedGoal: BudgetTemplateApplySingleStoredRow(amount: 80, goal: 1_000, longGoal: 1)
-            case .orphanGoal: BudgetTemplateApplySingleStoredRow(amount: 0)
-            }
-        }
-
-        var expectedJPYWhole: BudgetTemplateApplySingleStoredRow {
-            switch self {
-            case .availablePercent:
-                BudgetTemplateApplySingleStoredRow(amount: 499, goal: 499)
-            case .remainderOpen:
-                BudgetTemplateApplySingleStoredRow(amount: 5_904)
-            default:
-                expectedJPYSingle
-            }
-        }
     }
 
     @Test(arguments: EnvelopeApplySingleCase.allCases)
@@ -158,12 +119,12 @@ extension LocalFirstActualStoreTests {
     }
 
     @Test(arguments: EnvelopeApplySingleCase.allCases)
-    func budgetTemplateJPYEnvelopeApplySingleMatchesActual2681(
+    func budgetTemplateJPYEnvelopeApplySingleStoresTwoImpliedDecimals(
         testCase: EnvelopeApplySingleCase
     ) async throws {
         let fixtureURL = try makeJPYEnvelopeFixture()
         let database = try BudgetDatabase(databaseURL: fixtureURL, localNodeID: "node1")
-        #expect(try await BudgetMonthSQL.fetchBudgetMonth(month: "2026-07", in: database).toBudget == 9_968)
+        #expect(try await BudgetMonthSQL.fetchBudgetMonth(month: "2026-07", in: database).toBudget == 996_800)
         let baseline = try budgetTemplateApplySingleRows(
             table: "zero_budgets",
             month: 202607,
@@ -184,50 +145,45 @@ extension LocalFirstActualStoreTests {
             month: 202607,
             at: fixtureURL
         )
-        #expect(after[testCase.categoryID] == testCase.expectedJPYSingle)
+        // Amounts have two implied decimals in every currency, so a yen budget with the same
+        // stored integers applies exactly as the two-decimal one does.
+        #expect(after[testCase.categoryID] == testCase.expected)
         for (categoryID, row) in baseline where categoryID != testCase.categoryID {
             #expect(after[categoryID] == row)
         }
         #expect(try envelopeReflectRowCount(at: fixtureURL) == 0)
     }
 
-    @Test func budgetTemplateJPYEnvelopeOverwriteMatchesActual2681() async throws {
-        let fixtureURL = try makeJPYEnvelopeFixture()
-        let database = try BudgetDatabase(databaseURL: fixtureURL, localNodeID: "node1")
-        var builder = LocalFirstSyncMessageBuilder()
-        let messages = try await TemplateApplySQL.budgetTemplateApply(
-            command: .overwrite,
-            month: "2026-07",
-            currentMonth: "2026-08",
-            builder: &builder,
-            in: database
-        ).messages
-        #expect(!messages.contains { $0.dataset == "reflect_budgets" })
-        _ = try await database.commitLocalSyncMessagesAndEnqueue(messages)
-        let after = try budgetTemplateApplySingleRows(
-            table: "zero_budgets",
-            month: 202607,
-            at: fixtureURL
-        )
-        for testCase in EnvelopeApplySingleCase.allCases {
-            #expect(after[testCase.categoryID] == testCase.expectedJPYWhole)
+    @Test func budgetTemplateJPYEnvelopeOverwriteMatchesTheTwoDecimalBudget() async throws {
+        func overwrite(_ fixtureURL: URL) async throws -> [String: BudgetTemplateApplySingleStoredRow] {
+            let database = try BudgetDatabase(databaseURL: fixtureURL, localNodeID: "node1")
+            var builder = LocalFirstSyncMessageBuilder()
+            let messages = try await TemplateApplySQL.budgetTemplateApply(
+                command: .overwrite,
+                month: "2026-07",
+                currentMonth: "2026-08",
+                builder: &builder,
+                in: database
+            ).messages
+            #expect(!messages.contains { $0.dataset == "reflect_budgets" })
+            _ = try await database.commitLocalSyncMessagesAndEnqueue(messages)
+            #expect(try envelopeReflectRowCount(at: fixtureURL) == 0)
+            return try budgetTemplateApplySingleRows(table: "zero_budgets", month: 202607, at: fixtureURL)
         }
-        #expect(try envelopeReflectRowCount(at: fixtureURL) == 0)
+        let yen = try await overwrite(try makeJPYEnvelopeFixture())
+        let dollars = try await overwrite(try makeEnvelopeApplySingleFixture())
+        for testCase in EnvelopeApplySingleCase.allCases {
+            #expect(yen[testCase.categoryID] == dollars[testCase.categoryID])
+        }
     }
 
+    /// The two-decimal fixture with only the currency preference changed: a yen budget stores the
+    /// same integers.
     private func makeJPYEnvelopeFixture() throws -> URL {
         let fixtureURL = try makeEnvelopeApplySingleFixture()
         let queue = try DatabaseQueue(path: fixtureURL.path)
         try queue.write { db in
-            try db.execute(sql: """
-                UPDATE preferences SET value = 'JPY' WHERE id = 'defaultCurrencyCode';
-                UPDATE zero_budgets
-                SET amount = CAST(ROUND(amount / 100.0) AS INTEGER),
-                    goal = CASE WHEN goal IS NULL THEN NULL ELSE CAST(ROUND(goal / 100.0) AS INTEGER) END;
-                UPDATE transactions SET amount = CAST(ROUND(amount / 100.0) AS INTEGER);
-                UPDATE rules
-                SET conditions = REPLACE(REPLACE(conditions, '-12500', '-125'), '-120000', '-1200');
-                """)
+            try db.execute(sql: "UPDATE preferences SET value = 'JPY' WHERE id = 'defaultCurrencyCode';")
         }
         return fixtureURL
     }

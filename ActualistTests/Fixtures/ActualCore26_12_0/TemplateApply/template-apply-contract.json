@@ -3706,6 +3706,1773 @@
       }
     },
     {
+      "id": "tapply-named-jpy-schedule-adjusted",
+      "description": "A schedule template with a fixed adjustment in a zero-decimal currency.",
+      "family": "schedule",
+      "operation": {
+        "kind": "apply",
+        "month": "2026-11"
+      },
+      "funding": {
+        "state": "exact",
+        "demand": 9650000,
+        "probe": 0,
+        "target": 9650000,
+        "neededIncome": 9650000
+      },
+      "input": {
+        "category_groups": [
+          {
+            "id": "grp-expenses",
+            "name": "Synthetic Expenses",
+            "is_income": 0,
+            "sort_order": 32768,
+            "tombstone": 0,
+            "hidden": 0
+          },
+          {
+            "id": "grp-income",
+            "name": "Synthetic Income",
+            "is_income": 1,
+            "sort_order": 16384,
+            "tombstone": 0,
+            "hidden": 0
+          }
+        ],
+        "categories": [
+          {
+            "id": "cat-fun",
+            "name": "Synthetic Fun",
+            "is_income": 0,
+            "cat_group": "grp-expenses",
+            "sort_order": 2048,
+            "tombstone": 0,
+            "hidden": 0,
+            "goal_def": null,
+            "template_settings": "{\"source\": \"notes\"}",
+            "cleanup_def": null
+          },
+          {
+            "id": "cat-groceries",
+            "name": "Synthetic Groceries",
+            "is_income": 0,
+            "cat_group": "grp-expenses",
+            "sort_order": 8192,
+            "tombstone": 0,
+            "hidden": 0,
+            "goal_def": null,
+            "template_settings": "{\"source\": \"notes\"}",
+            "cleanup_def": null
+          },
+          {
+            "id": "cat-rent",
+            "name": "Synthetic Rent",
+            "is_income": 0,
+            "cat_group": "grp-expenses",
+            "sort_order": 16384,
+            "tombstone": 0,
+            "hidden": 0,
+            "goal_def": "[{\"type\":\"schedule\",\"name\":\"Rent\",\"scheduleId\":\"sch-rent\",\"priority\":1,\"directive\":\"template\",\"full\":false,\"adjustment\":1500,\"adjustmentType\":\"fixed\"}]",
+            "template_settings": "{\"source\":\"ui\"}",
+            "cleanup_def": null
+          },
+          {
+            "id": "cat-salary",
+            "name": "Synthetic Salary",
+            "is_income": 1,
+            "cat_group": "grp-income",
+            "sort_order": 16384,
+            "tombstone": 0,
+            "hidden": 0,
+            "goal_def": null,
+            "template_settings": "{\"source\": \"notes\"}",
+            "cleanup_def": null
+          },
+          {
+            "id": "cat-savings",
+            "name": "Synthetic Savings",
+            "is_income": 0,
+            "cat_group": "grp-expenses",
+            "sort_order": 1024,
+            "tombstone": 0,
+            "hidden": 0,
+            "goal_def": null,
+            "template_settings": "{\"source\": \"notes\"}",
+            "cleanup_def": null
+          },
+          {
+            "id": "cat-utilities",
+            "name": "Synthetic Utilities",
+            "is_income": 0,
+            "cat_group": "grp-expenses",
+            "sort_order": 4096,
+            "tombstone": 0,
+            "hidden": 0,
+            "goal_def": null,
+            "template_settings": "{\"source\": \"notes\"}",
+            "cleanup_def": null
+          }
+        ],
+        "category_mapping": [
+          {
+            "id": "cat-fun",
+            "transferId": "cat-fun"
+          },
+          {
+            "id": "cat-groceries",
+            "transferId": "cat-groceries"
+          },
+          {
+            "id": "cat-rent",
+            "transferId": "cat-rent"
+          },
+          {
+            "id": "cat-salary",
+            "transferId": "cat-salary"
+          },
+          {
+            "id": "cat-savings",
+            "transferId": "cat-savings"
+          },
+          {
+            "id": "cat-utilities",
+            "transferId": "cat-utilities"
+          }
+        ],
+        "transactions": [
+          {
+            "id": "txn-funding",
+            "isParent": 0,
+            "isChild": 0,
+            "acct": "acc-checking",
+            "category": "cat-salary",
+            "amount": 9650000,
+            "description": null,
+            "notes": null,
+            "date": 20261115,
+            "financial_id": null,
+            "type": null,
+            "location": null,
+            "error": null,
+            "imported_description": null,
+            "starting_balance_flag": 0,
+            "transferred_id": null,
+            "sort_order": 123456789,
+            "tombstone": 0,
+            "cleared": 1,
+            "pending": 0,
+            "parent_id": null,
+            "schedule": null,
+            "reconciled": 0,
+            "raw_synced_data": null
+          }
+        ],
+        "accounts": [
+          {
+            "id": "acc-checking",
+            "account_id": null,
+            "name": "Synthetic Checking",
+            "balance_current": null,
+            "balance_available": null,
+            "balance_limit": null,
+            "mask": null,
+            "official_name": null,
+            "subtype": null,
+            "bank": null,
+            "offbudget": 0,
+            "closed": 0,
+            "tombstone": 0,
+            "sort_order": 16384,
+            "type": null,
+            "account_sync_source": null,
+            "last_sync": null,
+            "last_reconciled": null,
+            "bank_sync_status": null,
+            "account_group_id": null
+          }
+        ],
+        "payees": [],
+        "schedules": [
+          {
+            "id": "sch-rent",
+            "rule": "uuid-1",
+            "active": 0,
+            "completed": 0,
+            "posts_transaction": 0,
+            "tombstone": 0,
+            "name": "Rent",
+            "custom_upcoming_length": null,
+            "sort_order": 0
+          }
+        ],
+        "rules": [
+          {
+            "id": "uuid-1",
+            "stage": null,
+            "conditions": "[{\"op\":\"isapprox\",\"field\":\"date\",\"value\":{\"start\":\"2026-01-01\",\"frequency\":\"monthly\",\"interval\":1}},{\"op\":\"isapprox\",\"field\":\"amount\",\"value\":-9500000}]",
+            "actions": "[{\"op\":\"link-schedule\",\"value\":\"sch-rent\"}]",
+            "tombstone": 0,
+            "conditions_op": "and"
+          }
+        ],
+        "schedules_next_date": [
+          {
+            "id": "uuid-2",
+            "schedule_id": "sch-rent",
+            "local_next_date": 20261101,
+            "base_next_date": 20261101,
+            "tombstone": 0
+          }
+        ],
+        "zero_budgets": [],
+        "reflect_budgets": [],
+        "zero_budget_months": [],
+        "notes": [],
+        "preferences": [
+          {
+            "id": "defaultCurrencyCode",
+            "value": "JPY"
+          }
+        ]
+      },
+      "before": {
+        "balance": 9650000,
+        "categories": [
+          {
+            "category": "cat-rent",
+            "budget": 0,
+            "goal": null,
+            "longGoal": null,
+            "balance": 0
+          },
+          {
+            "category": "cat-groceries",
+            "budget": 0,
+            "goal": null,
+            "longGoal": null,
+            "balance": 0
+          },
+          {
+            "category": "cat-utilities",
+            "budget": 0,
+            "goal": null,
+            "longGoal": null,
+            "balance": 0
+          },
+          {
+            "category": "cat-fun",
+            "budget": 0,
+            "goal": null,
+            "longGoal": null,
+            "balance": 0
+          },
+          {
+            "category": "cat-savings",
+            "budget": 0,
+            "goal": null,
+            "longGoal": null,
+            "balance": 0
+          }
+        ]
+      },
+      "expected": {
+        "notification": {
+          "type": "message",
+          "message": "templates-applied",
+          "count": 1
+        },
+        "error": null,
+        "balance": 0,
+        "categories": [
+          {
+            "category": "cat-rent",
+            "budget": 9650000,
+            "goal": 9650000,
+            "longGoal": null,
+            "balance": 9650000
+          },
+          {
+            "category": "cat-groceries",
+            "budget": 0,
+            "goal": null,
+            "longGoal": null,
+            "balance": 0
+          },
+          {
+            "category": "cat-utilities",
+            "budget": 0,
+            "goal": null,
+            "longGoal": null,
+            "balance": 0
+          },
+          {
+            "category": "cat-fun",
+            "budget": 0,
+            "goal": null,
+            "longGoal": null,
+            "balance": 0
+          },
+          {
+            "category": "cat-savings",
+            "budget": 0,
+            "goal": null,
+            "longGoal": null,
+            "balance": 0
+          }
+        ],
+        "persistedBudgets": [
+          {
+            "id": "202611-cat-fun",
+            "month": 202611,
+            "category": "cat-fun",
+            "amount": 0,
+            "carryover": 0,
+            "goal": null,
+            "long_goal": null
+          },
+          {
+            "id": "202611-cat-groceries",
+            "month": 202611,
+            "category": "cat-groceries",
+            "amount": 0,
+            "carryover": 0,
+            "goal": null,
+            "long_goal": null
+          },
+          {
+            "id": "202611-cat-rent",
+            "month": 202611,
+            "category": "cat-rent",
+            "amount": 9650000,
+            "carryover": 0,
+            "goal": 9650000,
+            "long_goal": null
+          },
+          {
+            "id": "202611-cat-savings",
+            "month": 202611,
+            "category": "cat-savings",
+            "amount": 0,
+            "carryover": 0,
+            "goal": null,
+            "long_goal": null
+          },
+          {
+            "id": "202611-cat-utilities",
+            "month": 202611,
+            "category": "cat-utilities",
+            "amount": 0,
+            "carryover": 0,
+            "goal": null,
+            "long_goal": null
+          }
+        ],
+        "goalDefinitions": [
+          {
+            "id": "cat-fun",
+            "goalDef": null,
+            "templateSettings": {
+              "source": "notes"
+            }
+          },
+          {
+            "id": "cat-groceries",
+            "goalDef": null,
+            "templateSettings": {
+              "source": "notes"
+            }
+          },
+          {
+            "id": "cat-rent",
+            "goalDef": [
+              {
+                "type": "schedule",
+                "name": "Rent",
+                "scheduleId": "sch-rent",
+                "priority": 1,
+                "directive": "template",
+                "full": false,
+                "adjustment": 1500,
+                "adjustmentType": "fixed"
+              }
+            ],
+            "templateSettings": {
+              "source": "ui"
+            }
+          },
+          {
+            "id": "cat-salary",
+            "goalDef": null,
+            "templateSettings": {
+              "source": "notes"
+            }
+          },
+          {
+            "id": "cat-savings",
+            "goalDef": null,
+            "templateSettings": {
+              "source": "notes"
+            }
+          },
+          {
+            "id": "cat-utilities",
+            "goalDef": null,
+            "templateSettings": {
+              "source": "notes"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "tapply-named-jpy-goal-by-weekly",
+      "description": "By-date, weekly and goal templates in a zero-decimal currency.",
+      "family": "goal-by",
+      "operation": {
+        "kind": "apply",
+        "month": "2026-11"
+      },
+      "funding": {
+        "state": "exact",
+        "demand": 2000000,
+        "probe": 0,
+        "target": 2000000,
+        "neededIncome": 2000000
+      },
+      "input": {
+        "category_groups": [
+          {
+            "id": "grp-expenses",
+            "name": "Synthetic Expenses",
+            "is_income": 0,
+            "sort_order": 32768,
+            "tombstone": 0,
+            "hidden": 0
+          },
+          {
+            "id": "grp-income",
+            "name": "Synthetic Income",
+            "is_income": 1,
+            "sort_order": 16384,
+            "tombstone": 0,
+            "hidden": 0
+          }
+        ],
+        "categories": [
+          {
+            "id": "cat-fun",
+            "name": "Synthetic Fun",
+            "is_income": 0,
+            "cat_group": "grp-expenses",
+            "sort_order": 2048,
+            "tombstone": 0,
+            "hidden": 0,
+            "goal_def": null,
+            "template_settings": "{\"source\": \"notes\"}",
+            "cleanup_def": null
+          },
+          {
+            "id": "cat-groceries",
+            "name": "Synthetic Groceries",
+            "is_income": 0,
+            "cat_group": "grp-expenses",
+            "sort_order": 8192,
+            "tombstone": 0,
+            "hidden": 0,
+            "goal_def": null,
+            "template_settings": "{\"source\": \"notes\"}",
+            "cleanup_def": null
+          },
+          {
+            "id": "cat-rent",
+            "name": "Synthetic Rent",
+            "is_income": 0,
+            "cat_group": "grp-expenses",
+            "sort_order": 16384,
+            "tombstone": 0,
+            "hidden": 0,
+            "goal_def": null,
+            "template_settings": "{\"source\": \"notes\"}",
+            "cleanup_def": null
+          },
+          {
+            "id": "cat-salary",
+            "name": "Synthetic Salary",
+            "is_income": 1,
+            "cat_group": "grp-income",
+            "sort_order": 16384,
+            "tombstone": 0,
+            "hidden": 0,
+            "goal_def": null,
+            "template_settings": "{\"source\": \"notes\"}",
+            "cleanup_def": null
+          },
+          {
+            "id": "cat-savings",
+            "name": "Synthetic Savings",
+            "is_income": 0,
+            "cat_group": "grp-expenses",
+            "sort_order": 1024,
+            "tombstone": 0,
+            "hidden": 0,
+            "goal_def": null,
+            "template_settings": "{\"source\": \"notes\"}",
+            "cleanup_def": null
+          },
+          {
+            "id": "cat-utilities",
+            "name": "Synthetic Utilities",
+            "is_income": 0,
+            "cat_group": "grp-expenses",
+            "sort_order": 4096,
+            "tombstone": 0,
+            "hidden": 0,
+            "goal_def": null,
+            "template_settings": "{\"source\": \"notes\"}",
+            "cleanup_def": null
+          }
+        ],
+        "category_mapping": [
+          {
+            "id": "cat-fun",
+            "transferId": "cat-fun"
+          },
+          {
+            "id": "cat-groceries",
+            "transferId": "cat-groceries"
+          },
+          {
+            "id": "cat-rent",
+            "transferId": "cat-rent"
+          },
+          {
+            "id": "cat-salary",
+            "transferId": "cat-salary"
+          },
+          {
+            "id": "cat-savings",
+            "transferId": "cat-savings"
+          },
+          {
+            "id": "cat-utilities",
+            "transferId": "cat-utilities"
+          }
+        ],
+        "transactions": [
+          {
+            "id": "txn-funding",
+            "isParent": 0,
+            "isChild": 0,
+            "acct": "acc-checking",
+            "category": "cat-salary",
+            "amount": 2000000,
+            "description": null,
+            "notes": null,
+            "date": 20261115,
+            "financial_id": null,
+            "type": null,
+            "location": null,
+            "error": null,
+            "imported_description": null,
+            "starting_balance_flag": 0,
+            "transferred_id": null,
+            "sort_order": 123456789,
+            "tombstone": 0,
+            "cleared": 1,
+            "pending": 0,
+            "parent_id": null,
+            "schedule": null,
+            "reconciled": 0,
+            "raw_synced_data": null
+          }
+        ],
+        "accounts": [
+          {
+            "id": "acc-checking",
+            "account_id": null,
+            "name": "Synthetic Checking",
+            "balance_current": null,
+            "balance_available": null,
+            "balance_limit": null,
+            "mask": null,
+            "official_name": null,
+            "subtype": null,
+            "bank": null,
+            "offbudget": 0,
+            "closed": 0,
+            "tombstone": 0,
+            "sort_order": 16384,
+            "type": null,
+            "account_sync_source": null,
+            "last_sync": null,
+            "last_reconciled": null,
+            "bank_sync_status": null,
+            "account_group_id": null
+          }
+        ],
+        "payees": [],
+        "schedules": [],
+        "rules": [],
+        "schedules_next_date": [],
+        "zero_budgets": [],
+        "reflect_budgets": [],
+        "zero_budget_months": [],
+        "notes": [
+          {
+            "id": "cat-fun",
+            "note": "#goal 50000"
+          },
+          {
+            "id": "cat-groceries",
+            "note": "#template 1500 repeat every week starting 2026-11-02"
+          },
+          {
+            "id": "cat-rent",
+            "note": "#template 100000 by 2027-06"
+          }
+        ],
+        "preferences": [
+          {
+            "id": "defaultCurrencyCode",
+            "value": "JPY"
+          }
+        ]
+      },
+      "before": {
+        "balance": 2000000,
+        "categories": [
+          {
+            "category": "cat-rent",
+            "budget": 0,
+            "goal": null,
+            "longGoal": null,
+            "balance": 0
+          },
+          {
+            "category": "cat-groceries",
+            "budget": 0,
+            "goal": null,
+            "longGoal": null,
+            "balance": 0
+          },
+          {
+            "category": "cat-utilities",
+            "budget": 0,
+            "goal": null,
+            "longGoal": null,
+            "balance": 0
+          },
+          {
+            "category": "cat-fun",
+            "budget": 0,
+            "goal": null,
+            "longGoal": null,
+            "balance": 0
+          },
+          {
+            "category": "cat-savings",
+            "budget": 0,
+            "goal": null,
+            "longGoal": null,
+            "balance": 0
+          }
+        ]
+      },
+      "expected": {
+        "notification": {
+          "type": "message",
+          "message": "templates-applied",
+          "count": 3
+        },
+        "error": null,
+        "balance": 0,
+        "categories": [
+          {
+            "category": "cat-rent",
+            "budget": 1250000,
+            "goal": 1250000,
+            "longGoal": null,
+            "balance": 1250000
+          },
+          {
+            "category": "cat-groceries",
+            "budget": 750000,
+            "goal": 750000,
+            "longGoal": null,
+            "balance": 750000
+          },
+          {
+            "category": "cat-utilities",
+            "budget": 0,
+            "goal": null,
+            "longGoal": null,
+            "balance": 0
+          },
+          {
+            "category": "cat-fun",
+            "budget": 0,
+            "goal": 5000000,
+            "longGoal": 1,
+            "balance": 0
+          },
+          {
+            "category": "cat-savings",
+            "budget": 0,
+            "goal": null,
+            "longGoal": null,
+            "balance": 0
+          }
+        ],
+        "persistedBudgets": [
+          {
+            "id": "202611-cat-fun",
+            "month": 202611,
+            "category": "cat-fun",
+            "amount": 0,
+            "carryover": 0,
+            "goal": 5000000,
+            "long_goal": 1
+          },
+          {
+            "id": "202611-cat-groceries",
+            "month": 202611,
+            "category": "cat-groceries",
+            "amount": 750000,
+            "carryover": 0,
+            "goal": 750000,
+            "long_goal": null
+          },
+          {
+            "id": "202611-cat-rent",
+            "month": 202611,
+            "category": "cat-rent",
+            "amount": 1250000,
+            "carryover": 0,
+            "goal": 1250000,
+            "long_goal": null
+          },
+          {
+            "id": "202611-cat-savings",
+            "month": 202611,
+            "category": "cat-savings",
+            "amount": 0,
+            "carryover": 0,
+            "goal": null,
+            "long_goal": null
+          },
+          {
+            "id": "202611-cat-utilities",
+            "month": 202611,
+            "category": "cat-utilities",
+            "amount": 0,
+            "carryover": 0,
+            "goal": null,
+            "long_goal": null
+          }
+        ],
+        "goalDefinitions": [
+          {
+            "id": "cat-fun",
+            "goalDef": [
+              {
+                "type": "goal",
+                "amount": 50000,
+                "priority": null,
+                "directive": "goal"
+              }
+            ],
+            "templateSettings": {
+              "source": "notes"
+            }
+          },
+          {
+            "id": "cat-groceries",
+            "goalDef": [
+              {
+                "type": "periodic",
+                "amount": 1500,
+                "period": {
+                  "period": "week",
+                  "amount": 1
+                },
+                "starting": "2026-11-02",
+                "limit": null,
+                "priority": 0,
+                "directive": "template"
+              }
+            ],
+            "templateSettings": {
+              "source": "notes"
+            }
+          },
+          {
+            "id": "cat-rent",
+            "goalDef": [
+              {
+                "type": "by",
+                "amount": 100000,
+                "month": "2027-06",
+                "from": null,
+                "priority": 0,
+                "directive": "template"
+              }
+            ],
+            "templateSettings": {
+              "source": "notes"
+            }
+          },
+          {
+            "id": "cat-salary",
+            "goalDef": null,
+            "templateSettings": {
+              "source": "notes"
+            }
+          },
+          {
+            "id": "cat-savings",
+            "goalDef": null,
+            "templateSettings": {
+              "source": "notes"
+            }
+          },
+          {
+            "id": "cat-utilities",
+            "goalDef": null,
+            "templateSettings": {
+              "source": "notes"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "tapply-named-jpy-limit-average",
+      "description": "A limit with refill and an adjusted average in a zero-decimal currency.",
+      "family": "limit-refill",
+      "operation": {
+        "kind": "apply",
+        "month": "2026-11"
+      },
+      "funding": {
+        "state": "exact",
+        "demand": 3400000,
+        "probe": -3700050,
+        "target": 3400000,
+        "neededIncome": 7100050
+      },
+      "input": {
+        "category_groups": [
+          {
+            "id": "grp-expenses",
+            "name": "Synthetic Expenses",
+            "is_income": 0,
+            "sort_order": 32768,
+            "tombstone": 0,
+            "hidden": 0
+          },
+          {
+            "id": "grp-income",
+            "name": "Synthetic Income",
+            "is_income": 1,
+            "sort_order": 16384,
+            "tombstone": 0,
+            "hidden": 0
+          }
+        ],
+        "categories": [
+          {
+            "id": "cat-fun",
+            "name": "Synthetic Fun",
+            "is_income": 0,
+            "cat_group": "grp-expenses",
+            "sort_order": 2048,
+            "tombstone": 0,
+            "hidden": 0,
+            "goal_def": null,
+            "template_settings": "{\"source\": \"notes\"}",
+            "cleanup_def": null
+          },
+          {
+            "id": "cat-groceries",
+            "name": "Synthetic Groceries",
+            "is_income": 0,
+            "cat_group": "grp-expenses",
+            "sort_order": 8192,
+            "tombstone": 0,
+            "hidden": 0,
+            "goal_def": "[{\"type\":\"average\",\"numMonths\":3,\"adjustment\":500,\"adjustmentType\":\"fixed\",\"priority\":1,\"directive\":\"template\"}]",
+            "template_settings": "{\"source\":\"ui\"}",
+            "cleanup_def": null
+          },
+          {
+            "id": "cat-rent",
+            "name": "Synthetic Rent",
+            "is_income": 0,
+            "cat_group": "grp-expenses",
+            "sort_order": 16384,
+            "tombstone": 0,
+            "hidden": 0,
+            "goal_def": null,
+            "template_settings": "{\"source\": \"notes\"}",
+            "cleanup_def": null
+          },
+          {
+            "id": "cat-salary",
+            "name": "Synthetic Salary",
+            "is_income": 1,
+            "cat_group": "grp-income",
+            "sort_order": 16384,
+            "tombstone": 0,
+            "hidden": 0,
+            "goal_def": null,
+            "template_settings": "{\"source\": \"notes\"}",
+            "cleanup_def": null
+          },
+          {
+            "id": "cat-savings",
+            "name": "Synthetic Savings",
+            "is_income": 0,
+            "cat_group": "grp-expenses",
+            "sort_order": 1024,
+            "tombstone": 0,
+            "hidden": 0,
+            "goal_def": null,
+            "template_settings": "{\"source\": \"notes\"}",
+            "cleanup_def": null
+          },
+          {
+            "id": "cat-utilities",
+            "name": "Synthetic Utilities",
+            "is_income": 0,
+            "cat_group": "grp-expenses",
+            "sort_order": 4096,
+            "tombstone": 0,
+            "hidden": 0,
+            "goal_def": "[{\"type\":\"limit\",\"amount\":20000,\"hold\":false,\"period\":\"monthly\",\"directive\":\"template\",\"priority\":null},{\"type\":\"refill\",\"priority\":1,\"directive\":\"template\"}]",
+            "template_settings": "{\"source\":\"ui\"}",
+            "cleanup_def": null
+          }
+        ],
+        "category_mapping": [
+          {
+            "id": "cat-fun",
+            "transferId": "cat-fun"
+          },
+          {
+            "id": "cat-groceries",
+            "transferId": "cat-groceries"
+          },
+          {
+            "id": "cat-rent",
+            "transferId": "cat-rent"
+          },
+          {
+            "id": "cat-salary",
+            "transferId": "cat-salary"
+          },
+          {
+            "id": "cat-savings",
+            "transferId": "cat-savings"
+          },
+          {
+            "id": "cat-utilities",
+            "transferId": "cat-utilities"
+          }
+        ],
+        "transactions": [
+          {
+            "id": "txn-funding",
+            "isParent": 0,
+            "isChild": 0,
+            "acct": "acc-checking",
+            "category": "cat-salary",
+            "amount": 7100050,
+            "description": null,
+            "notes": null,
+            "date": 20261115,
+            "financial_id": null,
+            "type": null,
+            "location": null,
+            "error": null,
+            "imported_description": null,
+            "starting_balance_flag": 0,
+            "transferred_id": null,
+            "sort_order": 123456789,
+            "tombstone": 0,
+            "cleared": 1,
+            "pending": 0,
+            "parent_id": null,
+            "schedule": null,
+            "reconciled": 0,
+            "raw_synced_data": null
+          },
+          {
+            "id": "txn-spend-cat-groceries-2026-08",
+            "isParent": 0,
+            "isChild": 0,
+            "acct": "acc-checking",
+            "category": "cat-groceries",
+            "amount": -1200000,
+            "description": null,
+            "notes": null,
+            "date": 20260810,
+            "financial_id": null,
+            "type": null,
+            "location": null,
+            "error": null,
+            "imported_description": null,
+            "starting_balance_flag": 0,
+            "transferred_id": null,
+            "sort_order": 123456789,
+            "tombstone": 0,
+            "cleared": 1,
+            "pending": 0,
+            "parent_id": null,
+            "schedule": null,
+            "reconciled": 0,
+            "raw_synced_data": null
+          },
+          {
+            "id": "txn-spend-cat-groceries-2026-09",
+            "isParent": 0,
+            "isChild": 0,
+            "acct": "acc-checking",
+            "category": "cat-groceries",
+            "amount": -1500000,
+            "description": null,
+            "notes": null,
+            "date": 20260910,
+            "financial_id": null,
+            "type": null,
+            "location": null,
+            "error": null,
+            "imported_description": null,
+            "starting_balance_flag": 0,
+            "transferred_id": null,
+            "sort_order": 123456789,
+            "tombstone": 0,
+            "cleared": 1,
+            "pending": 0,
+            "parent_id": null,
+            "schedule": null,
+            "reconciled": 0,
+            "raw_synced_data": null
+          },
+          {
+            "id": "txn-spend-cat-groceries-2026-10",
+            "isParent": 0,
+            "isChild": 0,
+            "acct": "acc-checking",
+            "category": "cat-groceries",
+            "amount": -1000050,
+            "description": null,
+            "notes": null,
+            "date": 20261010,
+            "financial_id": null,
+            "type": null,
+            "location": null,
+            "error": null,
+            "imported_description": null,
+            "starting_balance_flag": 0,
+            "transferred_id": null,
+            "sort_order": 123456789,
+            "tombstone": 0,
+            "cleared": 1,
+            "pending": 0,
+            "parent_id": null,
+            "schedule": null,
+            "reconciled": 0,
+            "raw_synced_data": null
+          }
+        ],
+        "accounts": [
+          {
+            "id": "acc-checking",
+            "account_id": null,
+            "name": "Synthetic Checking",
+            "balance_current": null,
+            "balance_available": null,
+            "balance_limit": null,
+            "mask": null,
+            "official_name": null,
+            "subtype": null,
+            "bank": null,
+            "offbudget": 0,
+            "closed": 0,
+            "tombstone": 0,
+            "sort_order": 16384,
+            "type": null,
+            "account_sync_source": null,
+            "last_sync": null,
+            "last_reconciled": null,
+            "bank_sync_status": null,
+            "account_group_id": null
+          }
+        ],
+        "payees": [],
+        "schedules": [],
+        "rules": [],
+        "schedules_next_date": [],
+        "zero_budgets": [],
+        "reflect_budgets": [],
+        "zero_budget_months": [],
+        "notes": [],
+        "preferences": [
+          {
+            "id": "defaultCurrencyCode",
+            "value": "JPY"
+          }
+        ]
+      },
+      "before": {
+        "balance": 3400000,
+        "categories": [
+          {
+            "category": "cat-rent",
+            "budget": 0,
+            "goal": null,
+            "longGoal": null,
+            "balance": 0
+          },
+          {
+            "category": "cat-groceries",
+            "budget": 0,
+            "goal": null,
+            "longGoal": null,
+            "balance": 0
+          },
+          {
+            "category": "cat-utilities",
+            "budget": 0,
+            "goal": null,
+            "longGoal": null,
+            "balance": 0
+          },
+          {
+            "category": "cat-fun",
+            "budget": 0,
+            "goal": null,
+            "longGoal": null,
+            "balance": 0
+          },
+          {
+            "category": "cat-savings",
+            "budget": 0,
+            "goal": null,
+            "longGoal": null,
+            "balance": 0
+          }
+        ]
+      },
+      "expected": {
+        "notification": {
+          "type": "message",
+          "message": "templates-applied",
+          "count": 2
+        },
+        "error": null,
+        "balance": 0,
+        "categories": [
+          {
+            "category": "cat-rent",
+            "budget": 0,
+            "goal": null,
+            "longGoal": null,
+            "balance": 0
+          },
+          {
+            "category": "cat-groceries",
+            "budget": 1400000,
+            "goal": 1400000,
+            "longGoal": null,
+            "balance": 1400000
+          },
+          {
+            "category": "cat-utilities",
+            "budget": 2000000,
+            "goal": 2000000,
+            "longGoal": null,
+            "balance": 2000000
+          },
+          {
+            "category": "cat-fun",
+            "budget": 0,
+            "goal": null,
+            "longGoal": null,
+            "balance": 0
+          },
+          {
+            "category": "cat-savings",
+            "budget": 0,
+            "goal": null,
+            "longGoal": null,
+            "balance": 0
+          }
+        ],
+        "persistedBudgets": [
+          {
+            "id": "202611-cat-fun",
+            "month": 202611,
+            "category": "cat-fun",
+            "amount": 0,
+            "carryover": 0,
+            "goal": null,
+            "long_goal": null
+          },
+          {
+            "id": "202611-cat-groceries",
+            "month": 202611,
+            "category": "cat-groceries",
+            "amount": 1400000,
+            "carryover": 0,
+            "goal": 1400000,
+            "long_goal": null
+          },
+          {
+            "id": "202611-cat-rent",
+            "month": 202611,
+            "category": "cat-rent",
+            "amount": 0,
+            "carryover": 0,
+            "goal": null,
+            "long_goal": null
+          },
+          {
+            "id": "202611-cat-savings",
+            "month": 202611,
+            "category": "cat-savings",
+            "amount": 0,
+            "carryover": 0,
+            "goal": null,
+            "long_goal": null
+          },
+          {
+            "id": "202611-cat-utilities",
+            "month": 202611,
+            "category": "cat-utilities",
+            "amount": 2000000,
+            "carryover": 0,
+            "goal": 2000000,
+            "long_goal": null
+          }
+        ],
+        "goalDefinitions": [
+          {
+            "id": "cat-fun",
+            "goalDef": null,
+            "templateSettings": {
+              "source": "notes"
+            }
+          },
+          {
+            "id": "cat-groceries",
+            "goalDef": [
+              {
+                "type": "average",
+                "numMonths": 3,
+                "adjustment": 500,
+                "adjustmentType": "fixed",
+                "priority": 1,
+                "directive": "template"
+              }
+            ],
+            "templateSettings": {
+              "source": "ui"
+            }
+          },
+          {
+            "id": "cat-rent",
+            "goalDef": null,
+            "templateSettings": {
+              "source": "notes"
+            }
+          },
+          {
+            "id": "cat-salary",
+            "goalDef": null,
+            "templateSettings": {
+              "source": "notes"
+            }
+          },
+          {
+            "id": "cat-savings",
+            "goalDef": null,
+            "templateSettings": {
+              "source": "notes"
+            }
+          },
+          {
+            "id": "cat-utilities",
+            "goalDef": [
+              {
+                "type": "limit",
+                "amount": 20000,
+                "hold": false,
+                "period": "monthly",
+                "directive": "template",
+                "priority": null
+              },
+              {
+                "type": "refill",
+                "priority": 1,
+                "directive": "template"
+              }
+            ],
+            "templateSettings": {
+              "source": "ui"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "tapply-named-jpy-hide-fraction-remainder",
+      "description": "Percentages and remainders round to whole yen with Hide decimal places.",
+      "family": "remainder",
+      "operation": {
+        "kind": "apply",
+        "month": "2026-11"
+      },
+      "funding": {
+        "state": "above",
+        "demand": 9900000,
+        "probe": 30000050,
+        "target": 10000050,
+        "neededIncome": -20000000
+      },
+      "input": {
+        "category_groups": [
+          {
+            "id": "grp-expenses",
+            "name": "Synthetic Expenses",
+            "is_income": 0,
+            "sort_order": 32768,
+            "tombstone": 0,
+            "hidden": 0
+          },
+          {
+            "id": "grp-income",
+            "name": "Synthetic Income",
+            "is_income": 1,
+            "sort_order": 16384,
+            "tombstone": 0,
+            "hidden": 0
+          }
+        ],
+        "categories": [
+          {
+            "id": "cat-fun",
+            "name": "Synthetic Fun",
+            "is_income": 0,
+            "cat_group": "grp-expenses",
+            "sort_order": 2048,
+            "tombstone": 0,
+            "hidden": 0,
+            "goal_def": null,
+            "template_settings": "{\"source\": \"notes\"}",
+            "cleanup_def": null
+          },
+          {
+            "id": "cat-groceries",
+            "name": "Synthetic Groceries",
+            "is_income": 0,
+            "cat_group": "grp-expenses",
+            "sort_order": 8192,
+            "tombstone": 0,
+            "hidden": 0,
+            "goal_def": null,
+            "template_settings": "{\"source\": \"notes\"}",
+            "cleanup_def": null
+          },
+          {
+            "id": "cat-rent",
+            "name": "Synthetic Rent",
+            "is_income": 0,
+            "cat_group": "grp-expenses",
+            "sort_order": 16384,
+            "tombstone": 0,
+            "hidden": 0,
+            "goal_def": null,
+            "template_settings": "{\"source\": \"notes\"}",
+            "cleanup_def": null
+          },
+          {
+            "id": "cat-salary",
+            "name": "Synthetic Salary",
+            "is_income": 1,
+            "cat_group": "grp-income",
+            "sort_order": 16384,
+            "tombstone": 0,
+            "hidden": 0,
+            "goal_def": null,
+            "template_settings": "{\"source\": \"notes\"}",
+            "cleanup_def": null
+          },
+          {
+            "id": "cat-savings",
+            "name": "Synthetic Savings",
+            "is_income": 0,
+            "cat_group": "grp-expenses",
+            "sort_order": 1024,
+            "tombstone": 0,
+            "hidden": 0,
+            "goal_def": null,
+            "template_settings": "{\"source\": \"notes\"}",
+            "cleanup_def": null
+          },
+          {
+            "id": "cat-utilities",
+            "name": "Synthetic Utilities",
+            "is_income": 0,
+            "cat_group": "grp-expenses",
+            "sort_order": 4096,
+            "tombstone": 0,
+            "hidden": 0,
+            "goal_def": null,
+            "template_settings": "{\"source\": \"notes\"}",
+            "cleanup_def": null
+          }
+        ],
+        "category_mapping": [
+          {
+            "id": "cat-fun",
+            "transferId": "cat-fun"
+          },
+          {
+            "id": "cat-groceries",
+            "transferId": "cat-groceries"
+          },
+          {
+            "id": "cat-rent",
+            "transferId": "cat-rent"
+          },
+          {
+            "id": "cat-salary",
+            "transferId": "cat-salary"
+          },
+          {
+            "id": "cat-savings",
+            "transferId": "cat-savings"
+          },
+          {
+            "id": "cat-utilities",
+            "transferId": "cat-utilities"
+          }
+        ],
+        "transactions": [
+          {
+            "id": "txn-funding",
+            "isParent": 0,
+            "isChild": 0,
+            "acct": "acc-checking",
+            "category": "cat-salary",
+            "amount": -20000000,
+            "description": null,
+            "notes": null,
+            "date": 20261115,
+            "financial_id": null,
+            "type": null,
+            "location": null,
+            "error": null,
+            "imported_description": null,
+            "starting_balance_flag": 0,
+            "transferred_id": null,
+            "sort_order": 123456789,
+            "tombstone": 0,
+            "cleared": 1,
+            "pending": 0,
+            "parent_id": null,
+            "schedule": null,
+            "reconciled": 0,
+            "raw_synced_data": null
+          },
+          {
+            "id": "txn-income-2026-10",
+            "isParent": 0,
+            "isChild": 0,
+            "acct": "acc-checking",
+            "category": "cat-salary",
+            "amount": 30000050,
+            "description": null,
+            "notes": null,
+            "date": 20261001,
+            "financial_id": null,
+            "type": null,
+            "location": null,
+            "error": null,
+            "imported_description": null,
+            "starting_balance_flag": 0,
+            "transferred_id": null,
+            "sort_order": 123456789,
+            "tombstone": 0,
+            "cleared": 1,
+            "pending": 0,
+            "parent_id": null,
+            "schedule": null,
+            "reconciled": 0,
+            "raw_synced_data": null
+          }
+        ],
+        "accounts": [
+          {
+            "id": "acc-checking",
+            "account_id": null,
+            "name": "Synthetic Checking",
+            "balance_current": null,
+            "balance_available": null,
+            "balance_limit": null,
+            "mask": null,
+            "official_name": null,
+            "subtype": null,
+            "bank": null,
+            "offbudget": 0,
+            "closed": 0,
+            "tombstone": 0,
+            "sort_order": 16384,
+            "type": null,
+            "account_sync_source": null,
+            "last_sync": null,
+            "last_reconciled": null,
+            "bank_sync_status": null,
+            "account_group_id": null
+          }
+        ],
+        "payees": [],
+        "schedules": [],
+        "rules": [],
+        "schedules_next_date": [],
+        "zero_budgets": [],
+        "reflect_budgets": [],
+        "zero_budget_months": [],
+        "notes": [
+          {
+            "id": "cat-fun",
+            "note": "#template remainder 1"
+          },
+          {
+            "id": "cat-savings",
+            "note": "#template 33% of previous Synthetic Salary"
+          },
+          {
+            "id": "cat-utilities",
+            "note": "#template remainder 2"
+          }
+        ],
+        "preferences": [
+          {
+            "id": "defaultCurrencyCode",
+            "value": "JPY"
+          },
+          {
+            "id": "hideFraction",
+            "value": "true"
+          }
+        ]
+      },
+      "before": {
+        "balance": 10000050,
+        "categories": [
+          {
+            "category": "cat-rent",
+            "budget": 0,
+            "goal": null,
+            "longGoal": null,
+            "balance": 0
+          },
+          {
+            "category": "cat-groceries",
+            "budget": 0,
+            "goal": null,
+            "longGoal": null,
+            "balance": 0
+          },
+          {
+            "category": "cat-utilities",
+            "budget": 0,
+            "goal": null,
+            "longGoal": null,
+            "balance": 0
+          },
+          {
+            "category": "cat-fun",
+            "budget": 0,
+            "goal": null,
+            "longGoal": null,
+            "balance": 0
+          },
+          {
+            "category": "cat-savings",
+            "budget": 0,
+            "goal": null,
+            "longGoal": null,
+            "balance": 0
+          }
+        ]
+      },
+      "expected": {
+        "notification": {
+          "type": "message",
+          "message": "templates-applied",
+          "count": 3
+        },
+        "error": null,
+        "balance": 0,
+        "categories": [
+          {
+            "category": "cat-rent",
+            "budget": 0,
+            "goal": null,
+            "longGoal": null,
+            "balance": 0
+          },
+          {
+            "category": "cat-groceries",
+            "budget": 0,
+            "goal": null,
+            "longGoal": null,
+            "balance": 0
+          },
+          {
+            "category": "cat-utilities",
+            "budget": 66650,
+            "goal": null,
+            "longGoal": null,
+            "balance": 66650
+          },
+          {
+            "category": "cat-fun",
+            "budget": 33400,
+            "goal": null,
+            "longGoal": null,
+            "balance": 33400
+          },
+          {
+            "category": "cat-savings",
+            "budget": 9900000,
+            "goal": 9900000,
+            "longGoal": null,
+            "balance": 9900000
+          }
+        ],
+        "persistedBudgets": [
+          {
+            "id": "202611-cat-fun",
+            "month": 202611,
+            "category": "cat-fun",
+            "amount": 33400,
+            "carryover": 0,
+            "goal": null,
+            "long_goal": null
+          },
+          {
+            "id": "202611-cat-groceries",
+            "month": 202611,
+            "category": "cat-groceries",
+            "amount": 0,
+            "carryover": 0,
+            "goal": null,
+            "long_goal": null
+          },
+          {
+            "id": "202611-cat-rent",
+            "month": 202611,
+            "category": "cat-rent",
+            "amount": 0,
+            "carryover": 0,
+            "goal": null,
+            "long_goal": null
+          },
+          {
+            "id": "202611-cat-savings",
+            "month": 202611,
+            "category": "cat-savings",
+            "amount": 9900000,
+            "carryover": 0,
+            "goal": 9900000,
+            "long_goal": null
+          },
+          {
+            "id": "202611-cat-utilities",
+            "month": 202611,
+            "category": "cat-utilities",
+            "amount": 66650,
+            "carryover": 0,
+            "goal": null,
+            "long_goal": null
+          }
+        ],
+        "goalDefinitions": [
+          {
+            "id": "cat-fun",
+            "goalDef": [
+              {
+                "type": "remainder",
+                "priority": null,
+                "directive": "template",
+                "weight": 1,
+                "limit": null
+              }
+            ],
+            "templateSettings": {
+              "source": "notes"
+            }
+          },
+          {
+            "id": "cat-groceries",
+            "goalDef": null,
+            "templateSettings": {
+              "source": "notes"
+            }
+          },
+          {
+            "id": "cat-rent",
+            "goalDef": null,
+            "templateSettings": {
+              "source": "notes"
+            }
+          },
+          {
+            "id": "cat-salary",
+            "goalDef": null,
+            "templateSettings": {
+              "source": "notes"
+            }
+          },
+          {
+            "id": "cat-savings",
+            "goalDef": [
+              {
+                "type": "percentage",
+                "percent": 33,
+                "previous": true,
+                "category": "Synthetic Salary",
+                "priority": 0,
+                "directive": "template"
+              }
+            ],
+            "templateSettings": {
+              "source": "notes"
+            }
+          },
+          {
+            "id": "cat-utilities",
+            "goalDef": [
+              {
+                "type": "remainder",
+                "priority": null,
+                "directive": "template",
+                "weight": 2,
+                "limit": null
+              }
+            ],
+            "templateSettings": {
+              "source": "notes"
+            }
+          }
+        ]
+      }
+    },
+    {
       "id": "tapply-named-leap-year-periodic",
       "description": "A monthly periodic template across the February 2028 leap day.",
       "family": "goal-by",

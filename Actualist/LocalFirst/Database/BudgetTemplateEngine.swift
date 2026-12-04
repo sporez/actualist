@@ -216,14 +216,13 @@ struct BudgetTemplateEngine {
     }
 
     func amountToMinorUnits(_ amount: Double) throws -> Int {
-        // Actual uses Math.round(amount * 10**decimalPlaces). JS Math.round
-        // ties toward +Infinity; do not use BudgetCurrency's Decimal .plain
-        // rounding, which disagrees on negative halves.
+        // Actual uses Math.round(amount * 100) (`amountToInteger`, two implied decimals
+        // whatever the currency). JS Math.round ties toward +Infinity; do not use
+        // BudgetCurrency's Decimal .plain rounding, which disagrees on negative halves.
         guard amount.isFinite, Bounds.signedTemplateAmount.contains(amount) else {
             throw LocalFirstError.numericValueOutOfRange
         }
-        let scale = try Self.decimalScale(currency.displayDecimalPlaces)
-        let scaled = amount * scale
+        let scaled = amount * Double(BudgetCurrency.storageScale)
         guard scaled.isFinite else {
             throw LocalFirstError.numericValueOutOfRange
         }
@@ -231,10 +230,10 @@ struct BudgetTemplateEngine {
     }
 
     func removeFractionLikeActual(_ minorUnits: Int) throws -> Int {
-        guard currency.hideFraction, currency.displayDecimalPlaces > 0 else {
+        guard currency.hideFraction else {
             return minorUnits
         }
-        let integerScale = try Self.integerScale(currency.displayDecimalPlaces)
+        let integerScale = BudgetCurrency.storageScale
         let display = Double(minorUnits) / Double(integerScale)
         let roundedDisplay = try Self.actualRound(display)
         return try Self.checkedMultiply(roundedDisplay, integerScale)
@@ -564,28 +563,6 @@ struct BudgetTemplateEngine {
             throw LocalFirstError.numericValueOutOfRange
         }
         return abs(value)
-    }
-
-    static func decimalScale(_ decimalPlaces: Int) throws -> Double {
-        guard (0...15).contains(decimalPlaces) else {
-            throw LocalFirstError.numericValueOutOfRange
-        }
-        let scale = pow(10.0, Double(decimalPlaces))
-        guard scale.isFinite, scale > 0 else {
-            throw LocalFirstError.numericValueOutOfRange
-        }
-        return scale
-    }
-
-    static func integerScale(_ decimalPlaces: Int) throws -> Int {
-        guard decimalPlaces >= 0 else {
-            throw LocalFirstError.numericValueOutOfRange
-        }
-        var scale = 1
-        for _ in 0..<decimalPlaces {
-            scale = try checkedMultiply(scale, 10)
-        }
-        return scale
     }
 
     private static func codingPath(_ context: DecodingError.Context) -> String {

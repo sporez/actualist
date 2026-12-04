@@ -127,13 +127,16 @@ function windowFor(operationMonth) {
   return months;
 }
 
-function baseCase({ id, description, family, operation, funding, budgetType = 'envelope', currency = 'USD' }) {
+function baseCase({
+  id, description, family, operation, funding, budgetType = 'envelope', currency = 'USD', hideFraction = false,
+}) {
   return {
     id,
     description,
     family,
     budgetType,
     currency,
+    ...(hideFraction ? { hideFraction } : {}),
     operation,
     funding,
     months: windowFor(operation.month),
@@ -356,6 +359,65 @@ function namedCases() {
   }, c => {
     note(c, 'cat-rent', '#template 150000');
     note(c, 'cat-groceries', '#template 42000');
+  });
+
+  // Template amounts are display units; stored amounts have two implied decimals in every currency.
+  named('jpy-schedule-adjusted', 'A schedule template with a fixed adjustment in a zero-decimal currency.', {
+    family: 'schedule', operation: apply('2026-11'), funding: exactFunding, currency: 'JPY',
+  }, c => {
+    c.schedules.push({
+      id: 'sch-rent', name: 'Rent', completed: false,
+      recur: { start: '2026-01-01', frequency: 'monthly', interval: 1 }, amount: -9500000,
+    });
+    c.storedGoals.push({
+      category: 'cat-rent',
+      source: 'ui',
+      templates: [{
+        type: 'schedule', name: 'Rent', scheduleId: 'sch-rent', priority: 1, directive: 'template', full: false,
+        adjustment: 1500, adjustmentType: 'fixed',
+      }],
+    });
+  });
+
+  named('jpy-goal-by-weekly', 'By-date, weekly and goal templates in a zero-decimal currency.', {
+    family: 'goal-by', operation: apply('2026-11'), funding: exactFunding, currency: 'JPY',
+  }, c => {
+    note(c, 'cat-rent', '#template 100000 by 2027-06');
+    note(c, 'cat-groceries', '#template 1500 repeat every week starting 2026-11-02');
+    note(c, 'cat-fun', '#goal 50000');
+  });
+
+  named('jpy-limit-average', 'A limit with refill and an adjusted average in a zero-decimal currency.', {
+    family: 'limit-refill', operation: apply('2026-11'), funding: exactFunding, currency: 'JPY',
+  }, c => {
+    c.storedGoals.push({
+      category: 'cat-utilities',
+      source: 'ui',
+      templates: [
+        { type: 'limit', amount: 20000, hold: false, period: 'monthly', directive: 'template', priority: null },
+        { type: 'refill', priority: 1, directive: 'template' },
+      ],
+    });
+    c.storedGoals.push({
+      category: 'cat-groceries',
+      source: 'ui',
+      templates: [{
+        type: 'average', numMonths: 3, adjustment: 500, adjustmentType: 'fixed', priority: 1, directive: 'template',
+      }],
+    });
+    addSpend(c, 'cat-groceries', '2026-08', 1200000);
+    addSpend(c, 'cat-groceries', '2026-09', 1500000);
+    addSpend(c, 'cat-groceries', '2026-10', 1000050);
+  });
+
+  named('jpy-hide-fraction-remainder', 'Percentages and remainders round to whole yen with Hide decimal places.', {
+    family: 'remainder', operation: apply('2026-11'), funding: { state: 'above', delta: 100050 },
+    currency: 'JPY', hideFraction: true,
+  }, c => {
+    note(c, 'cat-savings', '#template 33% of previous Synthetic Salary');
+    note(c, 'cat-fun', '#template remainder 1');
+    note(c, 'cat-utilities', '#template remainder 2');
+    addPreviousIncome(c, '2026-11', 30000050);
   });
 
   named('leap-year-periodic', 'A monthly periodic template across the February 2028 leap day.', {

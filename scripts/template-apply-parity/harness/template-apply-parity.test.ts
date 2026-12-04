@@ -73,6 +73,9 @@ async function seedCase(testCase) {
       [testCase.currency],
     );
   }
+  if (testCase.hideFraction) {
+    db.runQuery("INSERT OR REPLACE INTO preferences (id, value) VALUES ('hideFraction', 'true')");
+  }
   for (const account of testCase.accounts) {
     await db.insertAccount(account);
   }

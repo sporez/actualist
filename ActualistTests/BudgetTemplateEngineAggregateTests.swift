@@ -206,7 +206,7 @@ struct BudgetTemplateEngineAggregateTests {
         #expect(percent["food"] == 74)
     }
 
-    @Test func averageFixedAdjustmentUsesCurrencyMinorUnits() throws {
+    @Test func averageFixedAdjustmentUsesTwoImpliedDecimalsInEveryCurrency() throws {
         // Actual amountToInteger(11, 2) = 1100 added after the flipped mean.
         let usd = try writeAmounts(
             categories: [
@@ -230,7 +230,8 @@ struct BudgetTemplateEngineAggregateTests {
             ]
         )
         #expect(usd["food"] == 11_100)
-        #expect(jpy["food"] == 10_011)
+        // The fixed adjustment is `amountToInteger(11)` in every currency.
+        #expect(jpy["food"] == 11_100)
     }
 
     @Test func percentageOfAllIncomeUsesCurrentOrPreviousMonthTotals() throws {

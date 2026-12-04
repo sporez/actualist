@@ -34,7 +34,7 @@ committed files through `scripts/parity/lib/fixture-diff.mjs`. Without the oracl
 it exits non-zero. `verify.mjs` needs no oracle. Any edit to `generate.mjs` or
 the harness changes its hash, so regenerate, then run `--check` and `verify.mjs`.
 
-The oracle run takes about 6 seconds for 167 cases on the pinned checkout. The
+The oracle run takes about 6 seconds for 171 cases on the pinned checkout. The
 committed contract is about 2 MB.
 
 ## Scope
@@ -51,7 +51,7 @@ committed contract is about 2 MB.
 
 ## Cases
 
-167 cases: 136 whole-month cases (120 generated and 16 named), followed by 31
+171 cases: 140 whole-month cases (120 generated and 20 named), followed by 31
 excluding cases (see "Excluding cases").
 
 Generated cases cover 8 families (`fixed`, `priority`, `schedule`,
@@ -75,6 +75,10 @@ Named cases are fixed:
 | `tapply-named-stale-note-goal-def` | A notes-sourced goal definition with no matching template note is cleared |
 | `tapply-named-tracking-budget` | Templates in a tracking budget fund from total saved |
 | `tapply-named-jpy-currency` | Templates in a zero-decimal currency |
+| `tapply-named-jpy-schedule-adjusted` | A schedule template with a fixed adjustment in a yen budget: two implied decimals |
+| `tapply-named-jpy-goal-by-weekly` | By-date, weekly and goal templates in a yen budget |
+| `tapply-named-jpy-limit-average` | A limit with refill and an adjusted average in a yen budget |
+| `tapply-named-jpy-hide-fraction-remainder` | Percentage and remainder templates in a yen budget with Hide decimal places |
 | `tapply-named-leap-year-periodic` | A monthly periodic template across the February 2028 leap day |
 | `tapply-named-year-boundary-by` | A by-date spend template evaluated in January, across the year boundary |
 | `tapply-named-overwrite-existing-budget` | Overwrite replaces a category that already has a budget |
@@ -194,7 +198,7 @@ Values are not rounded or converted, and amounts are compared exactly.
 
 ## Swift replay
 
-`ActualistTests/TemplateApplyOracleReplayTests.swift` replays all 167 cases
+`ActualistTests/TemplateApplyOracleReplayTests.swift` replays all 171 cases
 through the production apply path. The support is in
 `TemplateApplyOracleReplaySupport.swift`. Each case seeds the starter schema
 from `input`, then runs `budgetTemplateApply(command:month:currentMonth:db:builder:)`
@@ -212,7 +216,7 @@ messages. `notification` and `error` are not compared. Actualist does not
 produce the upstream message strings (`templates-applied`,
 `templates-up-to-date`, `template-errors`), so they stay oracle-only until the
 product decides whether to surface them. A partition test checks that the
-replayed IDs and the manifest's oracle-only IDs cover all 167 cases.
+replayed IDs and the manifest's oracle-only IDs cover all 171 cases.
 
 ### Two replays
 

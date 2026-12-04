@@ -1328,20 +1328,6 @@
       "status": "open"
     },
     {
-      "id": "OP-177",
-      "domain": "apply-templates",
-      "cases": [
-        "TemplateApplyOracleReplayTests/replaysTemplateEngineWithStoredDefinitions"
-      ],
-      "fixtureCases": [
-        "tapply-named-jpy-currency"
-      ],
-      "summary": "In a yen budget Actual 26.12.0 applies template amounts with two implied decimals (150000 stored for 1,500), where Actualist applies whole units. Cause: BudgetTemplateEngine scales template amounts by BudgetCurrency.decimalPlaces.",
-      "opened": "2026-12-03",
-      "reviewBy": "2027-01-15",
-      "status": "open"
-    },
-    {
       "id": "OP-178",
       "domain": "apply-templates",
       "cases": [

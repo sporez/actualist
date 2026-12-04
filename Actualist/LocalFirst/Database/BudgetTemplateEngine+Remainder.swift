@@ -165,9 +165,6 @@ extension BudgetTemplateEngine {
     }
 
     private var remainderSmallestUnit: Int {
-        guard currency.hideFraction, currency.displayDecimalPlaces > 0 else {
-            return 1
-        }
-        return BudgetCurrency.storageScale
+        currency.hideFraction ? BudgetCurrency.storageScale : 1
     }
 }
