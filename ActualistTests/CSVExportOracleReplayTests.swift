@@ -60,9 +60,6 @@ struct CSVExportOracleReplayTests {
     }
 
     // Cases each registered difference takes. Read by the `@Test(arguments:)` macro's isolation, so nonisolated.
-    nonisolated private static let emptyFileCases: Set<String> = [
-        "account-empty", "account-only-deleted-rows", "split-child-without-parent-id",
-    ]
     nonisolated private static let reorderedSplitCases: Set<String> = [
         "split-child-before-parent", "split-child-between-other-rows", "split-two-families", "order-seeded-00",
         "order-seeded-04", "order-seeded-06", "order-seeded-08",
@@ -87,11 +84,15 @@ struct CSVExportOracleReplayTests {
             remaining.removeAll { divergence.covers($0.path) }
             return known
         }
-        let emptyFile = take(Self.emptyFileCases, [#"^header$"#, #"^recordSeparator$"#, #"^endsWithNewline$"#])
         let precision = take(["amounts-near-js-limit"], [#"^rows\[\d+\]\.Amount$"#])
         let deletedGroup = take(["category-in-deleted-group"], [#"^rows\[0\]\.Category_Group$"#])
         let reordered = take(Self.reorderedSplitCases, [#"^rows\[\d+\]\.\w+$"#, #"^quotedColumns\[\d+\](\[\d+\])?$"#])
-        let orphan = take(["split-orphan-child-of-deleted-parent"], [#"^rows$"#, #"^quotedColumns$"#])
+        // Actual's file holds the orphan's row, so it also has the header and record separator that an
+        // export of no rows lacks.
+        let orphan = take(
+            ["split-orphan-child-of-deleted-parent"],
+            [#"^rows$"#, #"^quotedColumns$"#, #"^header$"#, #"^recordSeparator$"#, #"^endsWithNewline$"#]
+        )
         let noChildren = take(["split-parent-no-children"], [#"^rows\[0\]\.Notes$"#])
 
         #expect(remaining.isEmpty, Comment(rawValue: OracleComparison.report(caseID, remaining)))
@@ -99,11 +100,6 @@ struct CSVExportOracleReplayTests {
             // A reordering moves rows; it must not change, add or lose one, or a quoted cell.
             let expectedRows = try CSVExportOracleReplay.expectedUnorderedRows(entry)
             #expect(replayed.unorderedRows == expectedRows, "\(caseID): the rows differ beyond their order")
-        }
-        if let emptyFile {
-            withKnownIssue("OP-197: an export with no rows holds the header line, where Actual's holds nothing but the byte order mark") {
-                #expect(emptyFile.isEmpty, Comment(rawValue: OracleComparison.report(caseID, emptyFile)))
-            }
         }
         if let precision {
             withKnownIssue("OP-198: an amount near 90 trillion keeps every cent, where Actual rounds it through a JavaScript number") {

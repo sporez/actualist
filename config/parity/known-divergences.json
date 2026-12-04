@@ -1521,22 +1521,6 @@
       "status": "open"
     },
     {
-      "id": "OP-197",
-      "domain": "csv-export",
-      "cases": [
-        "CSVExportOracleReplayTests/replaysCSVExportCase"
-      ],
-      "fixtureCases": [
-        "account-empty",
-        "account-only-deleted-rows",
-        "split-child-without-parent-id"
-      ],
-      "summary": "An export with no rows holds only the header line in Actualist and nothing at all (only the byte order mark) in Actual. Cause: TransactionCSVEncoder.encode always writes the header.",
-      "opened": "2026-12-03",
-      "reviewBy": "2027-01-15",
-      "status": "open"
-    },
-    {
       "id": "OP-198",
       "domain": "csv-export",
       "cases": [
@@ -1593,7 +1577,7 @@
       "fixtureCases": [
         "split-orphan-child-of-deleted-parent"
       ],
-      "summary": "A live split child whose parent is deleted is exported by Actual as '(SPLIT 1 OF 1)' and left out of Actualist's file. Cause: TransactionCSVExportSQL.fetchTransactionCSVExportRows reads the grouped query (TransactionQuerySQL.withTransactionQuerySnapshot), which lists children only under a live parent, where Actual's flat 'all' query keeps them.",
+      "summary": "A live split child whose parent is deleted is exported by Actual as '(SPLIT 1 OF 1)' and left out of Actualist's file, so a file whose only row is such a child holds the byte order mark alone in Actualist and a header and that row in Actual. Cause: TransactionCSVExportSQL.fetchTransactionCSVExportRows reads the grouped query (TransactionQuerySQL.withTransactionQuerySnapshot), which lists children only under a live parent, where Actual's flat 'all' query keeps them.",
       "opened": "2026-12-03",
       "reviewBy": "2027-01-15",
       "status": "open"

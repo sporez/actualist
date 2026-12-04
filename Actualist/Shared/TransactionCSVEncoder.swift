@@ -46,8 +46,9 @@ struct TransactionCSVEncoder {
 
         // csv-stringify defaults: LF records and a final LF. Actual 26.12's `exportQueryToCSV` also
         // starts the file with a UTF-8 byte order mark (`bom: true`), so Excel on Windows does not
-        // read accented text as the system code page.
-        let csv = "\u{FEFF}" + output.joined(separator: "\n") + "\n"
+        // read accented text as the system code page. Without rows csv-stringify writes no header
+        // either, so such a file holds only the mark.
+        let csv = rows.isEmpty ? "\u{FEFF}" : "\u{FEFF}" + output.joined(separator: "\n") + "\n"
         let parts = calendar.dateComponents([.year, .month, .day, .hour, .minute, .second], from: generatedAt)
         let filename = String(
             format: "Transactions-%04d%02d%02d-%02d%02d%02d.csv",

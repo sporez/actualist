@@ -28,9 +28,10 @@ struct TransactionCSVEncoderTests {
         #expect(text.contains(",\(payee),"))
     }
 
-    @Test func exportWithoutRowsStillStartsWithTheByteOrderMark() async {
+    @Test func exportWithoutRowsHoldsOnlyTheByteOrderMark() async {
         let export = await TransactionCSVEncoder().encode([])
         #expect(Self.byteOrderMark(export.data))
+        #expect(export.data.count == 3)
     }
 
     /// Import reads the file Actualist exports: the mark is not part of the first header, and
