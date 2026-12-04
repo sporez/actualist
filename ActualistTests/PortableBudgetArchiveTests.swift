@@ -16,12 +16,47 @@ import ZIPFoundation
 
     // MARK: - Accept cases (root-co-located-pair, nested-co-located-pair)
 
-    @Test func acceptsRootCoLocatedPair() throws {
-        try assertAcceptsPair(layout: .root)
+    @Test(arguments: [PairLayout.root, PairLayout.nested])
+    func acceptsCoLocatedPair(layout: PairLayout) throws {
+        try assertAcceptsPair(layout: layout)
     }
 
-    @Test func acceptsNestedCoLocatedPair() throws {
-        try assertAcceptsPair(layout: .nested)
+    @Test(arguments: [
+        ("missing-database", ["metadata.json"], .missingDatabase),
+        ("missing-metadata", ["db.sqlite"], .missingMetadata),
+        ("split-directory-pair", ["one/db.sqlite", "two/metadata.json"], .splitDirectories),
+        ("duplicate-database-candidates", ["db.sqlite", "metadata.json", "other/db.sqlite"], .ambiguous),
+        ("duplicate-root-pair", ["db.sqlite", "metadata.json", "copy/db.sqlite", "copy/metadata.json"], .ambiguous),
+    ] as [(String, [String], PortableBudgetArchiveError.Reason)])
+    func rejectsUnusablePairBeforeInstall(caseID: String, paths: [String], reason: PortableBudgetArchiveError.Reason) throws {
+        let seed = try Data(contentsOf: Self.makeSeedDatabaseURL())
+        let metadata = try Self.metadataJSON()
+        try assertRejectBeforeInstall(
+            caseID: caseID,
+            files: paths.map { ($0, $0.hasSuffix("db.sqlite") ? seed : metadata) },
+            expected: PortableBudgetArchiveError(stage: .beforeInstall, reason: reason)
+        )
+    }
+
+    @Test(arguments: [
+        ("parent-traversal-entry", "../outside.txt", nil, .unsafePath),
+        ("absolute-entry", "/outside.txt", nil, .unsafePath),
+        ("backslash-traversal-entry", "..\\outside.txt", nil, .unsafePath),
+        ("symbolic-link-entry", nil, "/etc/passwd", .symbolicLink),
+    ] as [(String, String?, String?, PortableBudgetArchiveError.Reason)])
+    func rejectsUnsafeEntryBeforeExtraction(
+        caseID: String,
+        entry: String?,
+        linkTarget: String?,
+        reason: PortableBudgetArchiveError.Reason
+    ) throws {
+        try assertRejectBeforeExtraction(
+            caseID: caseID,
+            files: [],
+            symlinks: linkTarget.map { [("bundle/link", $0)] } ?? [],
+            extraFiles: entry.map { [($0, Data("escape".utf8))] } ?? [],
+            expected: PortableBudgetArchiveError(stage: .beforeExtraction, reason: reason)
+        )
     }
 
     @Test func acceptedPairDiscardsUnrelatedArchiveFiles() throws {
@@ -81,62 +116,6 @@ import ZIPFoundation
     }
 
     // MARK: - Reject-before-install cases
-
-    @Test func rejectsMissingDatabaseBeforeInstall() throws {
-        try assertRejectBeforeInstall(
-            caseID: "missing-database",
-            files: [("metadata.json", try Self.metadataJSON())],
-            expected: PortableBudgetArchiveError(stage: .beforeInstall, reason: .missingDatabase)
-        )
-    }
-
-    @Test func rejectsMissingMetadataBeforeInstall() throws {
-        let seed = try Self.makeSeedDatabaseURL()
-        try assertRejectBeforeInstall(
-            caseID: "missing-metadata",
-            files: [("db.sqlite", try Data(contentsOf: seed))],
-            expected: PortableBudgetArchiveError(stage: .beforeInstall, reason: .missingMetadata)
-        )
-    }
-
-    @Test func rejectsSplitDirectoryPairBeforeInstall() throws {
-        let seed = try Self.makeSeedDatabaseURL()
-        try assertRejectBeforeInstall(
-            caseID: "split-directory-pair",
-            files: [
-                ("one/db.sqlite", try Data(contentsOf: seed)),
-                ("two/metadata.json", try Self.metadataJSON())
-            ],
-            expected: PortableBudgetArchiveError(stage: .beforeInstall, reason: .splitDirectories)
-        )
-    }
-
-    @Test func rejectsDuplicateDatabaseCandidatesBeforeInstall() throws {
-        let seed = try Self.makeSeedDatabaseURL()
-        try assertRejectBeforeInstall(
-            caseID: "duplicate-database-candidates",
-            files: [
-                ("db.sqlite", try Data(contentsOf: seed)),
-                ("metadata.json", try Self.metadataJSON()),
-                ("other/db.sqlite", try Data(contentsOf: seed))
-            ],
-            expected: PortableBudgetArchiveError(stage: .beforeInstall, reason: .ambiguous)
-        )
-    }
-
-    @Test func rejectsDuplicateRootPairBeforeInstall() throws {
-        let seed = try Self.makeSeedDatabaseURL()
-        try assertRejectBeforeInstall(
-            caseID: "duplicate-root-pair",
-            files: [
-                ("db.sqlite", try Data(contentsOf: seed)),
-                ("metadata.json", try Self.metadataJSON()),
-                ("copy/db.sqlite", try Data(contentsOf: seed)),
-                ("copy/metadata.json", try Self.metadataJSON())
-            ],
-            expected: PortableBudgetArchiveError(stage: .beforeInstall, reason: .ambiguous)
-        )
-    }
 
     @Test func rejectsTruncatedArchiveBeforeInstall() throws {
         let seed = try Self.makeSeedDatabaseURL()
@@ -198,46 +177,6 @@ import ZIPFoundation
     }
 
     // MARK: - Reject-before-extraction cases
-
-    @Test func rejectsParentTraversalEntryBeforeExtraction() throws {
-        try assertRejectBeforeExtraction(
-            caseID: "parent-traversal-entry",
-            files: [],
-            symlinks: [],
-            extraFiles: [("../outside.txt", Data("escape".utf8))],
-            expected: PortableBudgetArchiveError(stage: .beforeExtraction, reason: .unsafePath)
-        )
-    }
-
-    @Test func rejectsAbsoluteEntryBeforeExtraction() throws {
-        try assertRejectBeforeExtraction(
-            caseID: "absolute-entry",
-            files: [],
-            symlinks: [],
-            extraFiles: [("/outside.txt", Data("escape".utf8))],
-            expected: PortableBudgetArchiveError(stage: .beforeExtraction, reason: .unsafePath)
-        )
-    }
-
-    @Test func rejectsBackslashTraversalEntryBeforeExtraction() throws {
-        try assertRejectBeforeExtraction(
-            caseID: "backslash-traversal-entry",
-            files: [],
-            symlinks: [],
-            extraFiles: [("..\\outside.txt", Data("escape".utf8))],
-            expected: PortableBudgetArchiveError(stage: .beforeExtraction, reason: .unsafePath)
-        )
-    }
-
-    @Test func rejectsSymbolicLinkEntryBeforeExtraction() throws {
-        try assertRejectBeforeExtraction(
-            caseID: "symbolic-link-entry",
-            files: [],
-            symlinks: [("bundle/link", "/etc/passwd")],
-            extraFiles: [],
-            expected: PortableBudgetArchiveError(stage: .beforeExtraction, reason: .symbolicLink)
-        )
-    }
 
     // MARK: - Resource limits
 
@@ -449,7 +388,7 @@ import ZIPFoundation
 
     // MARK: - Fixtures
 
-    private enum PairLayout {
+    enum PairLayout {
         case root
         case nested
     }
