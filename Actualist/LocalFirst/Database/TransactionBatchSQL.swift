@@ -10,7 +10,6 @@ enum TransactionBatchSQL {
         let affectedAccountIDs: [String]
         let affectedMonthIDs: [String]
         let affectedTransactionIDs: [String]
-        let learningTransactionIDs: Set<String>
     }
 
     static func reviewTransactionBatch(
@@ -65,8 +64,7 @@ enum TransactionBatchSQL {
             let action = ActionLogCommit(
                 descriptor: .transactionBatch(plan.descriptor),
                 source: .ui,
-                actionID: review.id,
-                learningTransactionIDs: plan.learningTransactionIDs
+                actionID: review.id
             )
             return BudgetDatabase.LocalCommitPlan(
                 drafts: plan.messages,
@@ -161,7 +159,6 @@ enum TransactionBatchSQL {
         var monthIDs = Set<String>()
         var requiredTargetReconciled = Set<String>()
         var requiredPairedReconciled = Set<String>()
-        var learningIDs = Set<String>()
         var familyOverlay = BatchFamilyOverlay()
         var builder = LocalFirstSyncMessageBuilder()
 
@@ -268,7 +265,6 @@ enum TransactionBatchSQL {
                             value: categoryID.map(LocalFirstSyncValue.string) ?? .null
                         ))
                         affectedIDs.insert(selection.transactionID)
-                        learningIDs.insert(selection.transactionID)
                     }
                     if let account = row.accountID { accountIDs.insert(account) }
                     if let month = PackedDate.monthID(ofDate: row.dateValue) { monthIDs.insert(month) }
@@ -388,8 +384,7 @@ enum TransactionBatchSQL {
             descriptor: descriptor,
             affectedAccountIDs: accountIDs.filter { !$0.isEmpty }.sorted(),
             affectedMonthIDs: monthIDs.sorted(),
-            affectedTransactionIDs: affectedIDs.sorted(),
-            learningTransactionIDs: learningIDs
+            affectedTransactionIDs: affectedIDs.sorted()
         )
     }
 

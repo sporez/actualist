@@ -526,6 +526,7 @@
         "Actualist/LocalFirst/Database/TransactionBatchDeleteSQL.swift",
         "Actualist/LocalFirst/Database/TransactionBatchSnapshotSQL.swift",
         "Actualist/LocalFirst/Database/TransactionRowColumns.swift",
+        "Actualist/LocalFirst/CategorizeSelection.swift",
         "Actualist/LocalFirst/TransactionWorkflows.swift",
         "Actualist/LocalFirst/TransactionCommandWorkflows.swift",
         "Actualist/Repositories/TransactionModels.swift",
@@ -562,10 +563,11 @@
         "Actualist/LocalFirst/Database/SchedulePostingSQL.swift",
         "Actualist/LocalFirst/Database/ActionLogSQL.swift",
         "Actualist/LocalFirst/Database/BudgetDatabase+UserActionPlan.swift",
+        "Actualist/LocalFirst/CategorizeSelection.swift",
         "Actualist/LocalFirst/TransactionWorkflows.swift",
         "Actualist/LocalFirst/RuleWorkflows.swift"
       ],
-      "notes": "77 cases from Actual's real handlers (transactions-batch-update with learnCategories as the client derives it from the learn-categories preference; the reconciliation adjustment and schedule post, which send none). CategoryLearningOracleReplayTests replays all of them through the editor view model, the store's categorize and delete commands, the reconciliation adjustment and the schedule post, comparing the stored rules, the effective rule writes and the transaction rows. The multi-row categorize case sends learnCategories as the API and importers do, not as the desktop batch menu does (OP-150)."
+      "notes": "77 cases from Actual's real handlers (transactions-batch-update with learnCategories as the client derives it from the learn-categories preference; the reconciliation adjustment and schedule post, which send none). CategoryLearningOracleReplayTests replays all of them through the editor view model, the store's categorize and delete commands, the reconciliation adjustment and the schedule post, comparing the stored rules, the effective rule writes and the transaction rows. The multi-row categorize cases send learnCategories as the API and importers do; no screen does, so they are replayed through the write core with every row named."
     },
     {
       "id": "rules",

@@ -35,8 +35,8 @@ the transaction and rule rows after.
 preference, true when unset (`TransactionList.tsx`, `TransactionEdit.tsx`). A case may store the
 preference as `false`. The reconciliation adjustment (`reconciliation.ts`) and the schedule post
 (`postTransactionForSchedule`) send none. The `categorize-many` case sends the preference for
-several rows, as the API and the importers do; the desktop batch menu sends none for any row, which
-is OP-150 in the transactions domain.
+several rows, as the API and the importers do; the desktop batch menu sends none for any row, and
+the transactions domain checks that Actualist's batch categorize learns nothing.
 
 | Call | Handlers |
 | --- | --- |
@@ -70,7 +70,7 @@ budget with exactly the rows, rules and preferences Actual held before the call,
 | `add`, `split-add` | `TransactionEditorViewModel` as the Add Transaction sheet drives it (a payee pick runs the rule preview, a split goes through `beginSplit` and the split rows), saved with `createTransactionAndRefresh` |
 | `update`, `split-child` | the same view model on the stored row, saved with `updateTransactionAndRefresh` |
 | `categorize` | `categorizeTransactionAndRefresh` (the Uncategorized list) |
-| `categorize-many` | `categorizeTransactionsAndRefresh` |
+| `categorize-many` | no screen learns from several rows; the rows are named to the write core (`commitUserActionPlan`) every learning write goes through |
 | `delete` | `deleteTransactionAndRefresh` |
 | `reconcile-adjustment` | `ReconciliationWorkflows.createReconciliationAdjustmentAndRefresh` |
 | `schedule-post` | `SchedulePostingSQL.postScheduleOccurrence` with the draft the schedule workflow builds, as a manual post (the workflow itself needs a server sync first) or, with `automatic`, as the daily run |

@@ -62,6 +62,7 @@ struct TransactionEditOracleReplayTests {
         "batch-uncategorize",
         "batch-categorize-same-payee",
         "batch-categorize-uncategorized-same-payee",
+        "batch-categorize-one-row-payee-history",
         "batch-set-cleared",
         "batch-set-uncleared",
         "batch-delete",
@@ -97,7 +98,6 @@ struct TransactionEditOracleReplayTests {
             remaining.removeAll(where: belongs)
             return known
         }
-        let batchLearning = take(Self.batchLearningCases) { $0.path.hasPrefix("writes.rules.rule-new.") }
         let deletedPairLink = take(Self.deletedPairLinkCases) { $0.path.hasSuffix(".txn-x-pair.transferred_id") }
         let uncategorize = take(Self.batchUncategorizeCases) {
             $0.path.hasSuffix(".category") && $0.expected == "\"\"" && $0.actual == "null"
@@ -105,11 +105,6 @@ struct TransactionEditOracleReplayTests {
         let editedLeg = take(Self.editedLegCases) { Self.editedLegPaths.contains($0.path) }
 
         #expect(remaining.isEmpty, Comment(rawValue: OracleComparison.report(caseID, remaining)))
-        if let batchLearning {
-            withKnownIssue("OP-150: categorizing several rows learns a payee rule, where Actual's batch edit learns none") {
-                #expect(batchLearning.isEmpty, Comment(rawValue: OracleComparison.report(caseID, batchLearning)))
-            }
-        }
         if let deletedPairLink {
             withKnownIssue("OP-151: deleting both legs of a transfer in one batch leaves the second leg's transfer link, where Actual clears both") {
                 #expect(deletedPairLink.isEmpty, Comment(rawValue: OracleComparison.report(caseID, deletedPairLink)))
@@ -128,9 +123,6 @@ struct TransactionEditOracleReplayTests {
     }
 
     // The cases each registered difference affects (config/parity/known-divergences.json).
-    private static let batchLearningCases: Set<String> = [
-        "batch-categorize-same-payee", "batch-categorize-uncategorized-same-payee",
-    ]
     private static let deletedPairLinkCases: Set<String> = ["batch-delete-both-transfer-legs"]
     private static let batchUncategorizeCases: Set<String> = ["batch-uncategorize"]
     private static let editedLegCases: Set<String> = [

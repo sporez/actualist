@@ -53,9 +53,6 @@ final class TransactionCommandWorkflows {
                 try store.requireSyncSession(database: database, budgetID: review.context.budgetID, generation: generation)
             },
             reload: { [self] in
-                if case .categorize = review.intent {
-                    try await store.rules.refreshRulesCache(database: database, budgetID: review.context.budgetID)
-                }
                 try store.requireSyncSession(database: database, budgetID: review.context.budgetID, generation: generation)
                 try await store.reloadAfterTransactionMutation(
                     database: database,

@@ -610,13 +610,9 @@ final class TransactionWorkflows {
         actionSource: BudgetActionSource = .ui,
         didUpdate: @escaping @MainActor @Sendable () async -> Void
     ) async throws -> TransactionMutationResult {
-        try await categorizeTransactionsAndRefresh(
-            [transaction],
-            categoryID: categoryID,
-            budgetID: budgetID,
-            reconciliationAuthorizations: reconciliationAuthorizations,
-            actionSource: actionSource,
-            didUpdate: didUpdate
+        try await categorize(
+            [transaction], categoryID: categoryID, budgetID: budgetID, learnsCategory: true,
+            reconciliationAuthorizations: reconciliationAuthorizations, actionSource: actionSource, didUpdate: didUpdate
         )
     }
 
@@ -628,49 +624,33 @@ final class TransactionWorkflows {
         actionSource: BudgetActionSource = .ui,
         didUpdate: @escaping @MainActor @Sendable () async -> Void
     ) async throws -> TransactionMutationResult {
-        guard !transactions.isEmpty else {
-            throw LocalFirstError.invalidLocalWrite("missing transactions")
-        }
+        try await categorize(
+            transactions, categoryID: categoryID, budgetID: budgetID, learnsCategory: false,
+            reconciliationAuthorizations: reconciliationAuthorizations, actionSource: actionSource, didUpdate: didUpdate
+        )
+    }
 
+    /// Actual learns a payee's category from an edit of one row and nothing from a batch edit.
+    private func categorize(
+        _ transactions: [ActualTransaction],
+        categoryID: String,
+        budgetID: String,
+        learnsCategory: Bool,
+        reconciliationAuthorizations: [String: ReconciledTransactionMutationAuthorization],
+        actionSource: BudgetActionSource,
+        didUpdate: @escaping @MainActor @Sendable () async -> Void
+    ) async throws -> TransactionMutationResult {
+        let selection = try CategorizeSelection(transactions, categoryID: categoryID)
         let database = try store.requireDatabase(for: budgetID)
         let generation = store.budgetSessionGeneration
-        var transactionIDs = Set<String>()
-        var accountIDs = Set<String>()
-        var monthIDs = Set<String>()
-        var items: [BudgetCategorizeFact] = []
-
-        for transaction in transactions {
-            guard let transactionID = transaction.id,
-                  !transactionID.isEmpty,
-                  transactionIDs.insert(transactionID).inserted else {
-                throw LocalFirstError.invalidLocalWrite("invalid transaction selection")
-            }
-            guard let monthID = transaction.date.actualYearMonth else {
-                throw LocalFirstError.invalidLocalWrite("invalid transaction date")
-            }
-            accountIDs.insert(transaction.account)
-            monthIDs.insert(monthID)
-            items.append(BudgetCategorizeFact(
-                transactionID: transactionID,
-                beforeCategoryID: transaction.category,
-                afterCategoryID: categoryID
-            ))
-        }
-
-        let representativeMonth = monthIDs.sorted().first ?? ""
-        let descriptor = BudgetActionDescriptor.categorize(CategorizeTransactionDescriptor(
-            month: representativeMonth,
-            categoryID: categoryID,
-            items: items
-        ))
-        let orderedIDs = items.map(\.transactionID)
+        let learningIDs: Set<String> = learnsCategory ? Set(selection.transactionIDs) : []
         #if DEBUG
         await store.testSeams?.userActionBeforeCommitHook?()
         #endif
         _ = try await database.commitUserActionPlan(source: actionSource) { database, db in
             var builder = LocalFirstSyncMessageBuilder()
             var messages: [ActualSyncDecodedMessage] = []
-            for transactionID in orderedIDs {
+            for transactionID in selection.transactionIDs {
                 messages += try TransactionEditSQL.categorizeTransactionMessages(
                     transactionID: transactionID,
                     categoryID: categoryID,
@@ -682,28 +662,25 @@ final class TransactionWorkflows {
             }
             return UserActionPlan(
                 drafts: messages,
-                descriptor: descriptor,
-                learningTransactionIDs: Set(orderedIDs),
+                descriptor: selection.descriptor,
+                learningTransactionIDs: learningIDs,
                 outcome: ()
             )
         }
         await didUpdate()
-        let changedAccounts = accountIDs.sorted()
-        let changedMonths = monthIDs.sorted()
-        let changedTransactions = transactionIDs.sorted()
         let tail = await store.finishDurableTransactionWrite(
             database: database,
             budgetID: budgetID,
             generation: generation,
-            accountIDs: changedAccounts,
-            learningIDs: transactionIDs
+            accountIDs: selection.accountIDs,
+            learningIDs: learningIDs
         )
         return TransactionMutationResult(
             ok: true,
             changed: ChangedResources(
-                accounts: changedAccounts,
-                months: changedMonths,
-                transactions: changedTransactions
+                accounts: selection.accountIDs,
+                months: selection.monthIDs,
+                transactions: selection.transactionIDs.sorted()
             ),
             refreshPending: tail.refreshPending
         )

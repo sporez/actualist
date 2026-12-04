@@ -710,6 +710,19 @@
       "path": "uncategorized"
     },
     {
+      "id": "batch-categorize-one-row-payee-history",
+      "kind": "batch",
+      "seed": [
+        {"id": "txn-a", "account": "acct-main", "date": "2016-12-01", "amount": -1001, "payee": "payee-regular", "category": "category-food", "notes": null, "cleared": false, "reconciled": false},
+        {"id": "txn-b", "account": "acct-main", "date": "2016-12-02", "amount": -1002, "payee": "payee-regular", "category": "category-food", "notes": null, "cleared": false, "reconciled": false},
+        {"id": "txn-c", "account": "acct-main", "date": "2016-12-03", "amount": -1003, "payee": "payee-regular", "category": null, "notes": null, "cleared": false, "reconciled": false}
+      ],
+      "operation": "categorize",
+      "select": ["txn-c"],
+      "category": "category-food",
+      "path": "selection"
+    },
+    {
       "id": "batch-set-cleared",
       "kind": "batch",
       "seed": [

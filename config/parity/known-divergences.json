@@ -1019,20 +1019,6 @@
       "reason": "User decision 2026-12-02: keep payees out of a sync that did not finish. They would be leftover data, and the next successful sync creates the same payees."
     },
     {
-      "id": "OP-150",
-      "domain": "transactions",
-      "cases": [
-        "TransactionEditOracleReplayTests/replaysEditCase"
-      ],
-      "fixtureCases": [
-        "batch-categorize-same-payee",
-        "batch-categorize-uncategorized-same-payee"
-      ],
-      "summary": "Categorizing several rows of one payee at once, from a selection or from the Uncategorized list, creates or updates that payee's learned category rule. Actual's batch edit (useTransactionBatchActions.onBatchEdit) sends no learnCategories, so it learns nothing. The rows end the same; Actualist's budget gains a rule that categorizes later transactions. Cause: TransactionBatchSQL.transactionBatchPlan and TransactionWorkflows.categorizeTransactionsAndRefresh mark the categorized rows for learning.",
-      "opened": "2026-12-02",
-      "reviewBy": "2027-01-15"
-    },
-    {
       "id": "OP-151",
       "domain": "transactions",
       "cases": [

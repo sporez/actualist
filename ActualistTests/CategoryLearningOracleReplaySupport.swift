@@ -152,16 +152,7 @@ enum CategoryLearningOracleReplay {
                 didUpdate: {}
             )
         case "categorize-many":
-            var selected: [ActualTransaction] = []
-            for id in try strings(call, "targets") {
-                selected.append(try await storedTransaction(id, store: store))
-            }
-            _ = try await repository.categorizeTransactionsAndRefresh(
-                selected,
-                categoryID: try OracleJSON.string(call, "category"),
-                budgetID: budgetID,
-                didUpdate: {}
-            )
+            try await categorizeManyLearning(call, store: store, database: database)
         case "delete":
             for id in try strings(call, "targets") {
                 _ = try await repository.deleteTransactionAndRefresh(
@@ -181,6 +172,37 @@ enum CategoryLearningOracleReplay {
             )
         case let kind:
             throw OracleReplayError.malformedFixture("unknown call \(kind)")
+        }
+    }
+
+    /// Several rows learned from in one call, as the API and the importers send them. No screen does
+    /// (Actual's batch edit learns nothing), so the rows are named to the write core every learning
+    /// write goes through, which is what a split's lines reach it as.
+    private static func categorizeManyLearning(
+        _ call: [String: Any],
+        store: LocalFirstActualStore,
+        database: BudgetDatabase
+    ) async throws {
+        var selected: [ActualTransaction] = []
+        for id in try strings(call, "targets") {
+            selected.append(try await storedTransaction(id, store: store))
+        }
+        let categoryID = try OracleJSON.string(call, "category")
+        let selection = try CategorizeSelection(selected, categoryID: categoryID)
+        _ = try await database.commitUserActionPlan(source: .ui) { database, db in
+            var builder = LocalFirstSyncMessageBuilder()
+            var messages: [ActualSyncDecodedMessage] = []
+            for id in selection.transactionIDs {
+                messages += try TransactionEditSQL.categorizeTransactionMessages(
+                    transactionID: id, categoryID: categoryID, builder: &builder, in: database, db: db
+                )
+            }
+            return UserActionPlan(
+                drafts: messages,
+                descriptor: selection.descriptor,
+                learningTransactionIDs: Set(selection.transactionIDs),
+                outcome: ()
+            )
         }
     }
 
