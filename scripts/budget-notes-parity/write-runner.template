@@ -1,0 +1,111 @@
+// @ts-strict-ignore
+// Written by scripts/budget-notes-parity/generate.mjs into a git-ignored scratch folder of the pinned
+// Actual checkout's loot-core package (scripts/parity/lib/oracle-scratch.mjs) and removed after the
+// run. Seeds a small synthetic budget through upstream's own db functions, then for each case sends
+// what Actual's notes modal sends to the real `notes-save` handler (nothing when the text is
+// unchanged) and records the CRDT messages and the stored notes rows. For a read case it records
+// the note the AQL read `useNotes` runs returns and what `notes-get` answers. Nothing here decides an
+// expected outcome.
+import { readFileSync, writeFileSync } from 'node:fs';
+import { expect, test } from 'vitest';
+
+import { aqlQuery } from '#server/aql';
+import * as db from '#server/db';
+import { loadMappings } from '#server/db/mappings';
+import { handlers } from '#server/main';
+import { runHandler } from '#server/mutators';
+import { setSyncingMode } from '#server/sync';
+import { deserializeValue } from '#server/sync/serialization';
+import { q } from '#shared/query';
+
+const plan = JSON.parse(readFileSync(__PLAN_PATH__, 'utf8'));
+const outputPath = __OUTPUT_PATH__;
+const DUMP_TABLES = ['accounts', 'category_groups', 'categories', 'category_mapping', 'notes'];
+const DUMP_EXCLUDED_COLUMNS = /_ts$/;
+
+async function dumpTables() {
+  const dumped = {};
+  for (const table of DUMP_TABLES) {
+    const info = await db.all(`PRAGMA table_info(${table})`);
+    if (info.length === 0) throw new Error(`Missing table ${table}`);
+    const columns = info.map(column => column.name).filter(name => !DUMP_EXCLUDED_COLUMNS.test(name));
+    const keys = info.filter(column => column.pk > 0).sort((a, b) => a.pk - b.pk).map(column => column.name);
+    const rows = await db.all(`SELECT ${columns.join(', ')} FROM ${table}`);
+    const sortValue = row => keys.map(key => String(row[key] ?? '')).join('\u0000');
+    rows.sort((a, b) => (sortValue(a) < sortValue(b) ? -1 : sortValue(a) > sortValue(b) ? 1 : 0));
+    dumped[table] = rows.map(row => Object.fromEntries(columns.map(column => [column, row[column] ?? null])));
+  }
+  return dumped;
+}
+
+async function crdtMarker() {
+  const row = await db.first('SELECT MAX(id) AS maximum FROM messages_crdt');
+  return row?.maximum ?? 0;
+}
+
+async function crdtMessagesSince(marker) {
+  const rows = await db.all(
+    `SELECT dataset, row, column, CAST(value AS TEXT) AS serialized_value FROM messages_crdt WHERE id > ? ORDER BY id`,
+    [marker],
+  );
+  return rows.map(row => ({
+    dataset: row.dataset,
+    row: row.row,
+    column: row.column,
+    value: deserializeValue(row.serialized_value),
+  }));
+}
+
+async function seedWorld() {
+  await global.emptyDatabase()();
+  for (const account of plan.world.accounts) await db.insertAccount({ id: account.id, name: account.name });
+  for (const group of plan.world.groups) await db.insertCategoryGroup({ id: group.id, name: group.name, is_income: 0 });
+  for (const category of plan.world.categories) {
+    await db.insertCategory({ id: category.id, name: category.name, cat_group: category.group, is_income: 0 });
+  }
+  await loadMappings();
+  for (const category of plan.world.categories) {
+    if (category.deleted) await db.deleteCategory({ id: category.id }, null);
+  }
+  await loadMappings();
+}
+
+test(
+  'records what the notes handlers and reads do for every case',
+  async () => {
+    const records = [];
+    for (const item of plan.cases) {
+      await seedWorld();
+      const { target, stored, typed } = item.input;
+      if (stored !== null) await db.insert('notes', { id: target.noteID, note: stored });
+      const before = await dumpTables();
+      const record = { id: item.id, before };
+      // Offline mode records each local change as a CRDT message, as a budget file does between syncs.
+      setSyncingMode('offline');
+      if (item.kind === 'write') {
+        // NotesModal: onSave runs only when the edited text differs from the stored note (null without a row).
+        const call = typed !== stored ? { method: 'notes-save', payload: { id: target.noteID, note: typed } } : null;
+        const marker = await crdtMarker();
+        record.handlerCall = call;
+        if (call) {
+          try {
+            record.handlerResult = (await runHandler(handlers[call.method], call.payload, { name: call.method })) ?? null;
+          } catch (error) {
+            record.handlerError = String(error);
+          }
+        }
+        record.messages = await crdtMessagesSince(marker);
+        record.after = await dumpTables();
+      } else {
+        const aql = await aqlQuery(q('notes').filter({ id: target.noteID }).select('*'));
+        record.aqlRows = aql.data;
+        record.notesGet = (await runHandler(handlers['notes-get'], { id: target.noteID }, { name: 'notes-get' })) ?? null;
+      }
+      setSyncingMode('disabled');
+      records.push(record);
+    }
+    writeFileSync(outputPath, JSON.stringify(records));
+    expect(records.length).toBe(plan.cases.length);
+  },
+  600_000,
+);

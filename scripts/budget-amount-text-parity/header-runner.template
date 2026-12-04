@@ -1,0 +1,89 @@
+// @ts-strict-ignore
+// Written by scripts/budget-amount-text-parity/generate.mjs into a git-ignored scratch folder of the
+// pinned Actual checkout's desktop-client package (scripts/parity/lib/oracle-scratch.mjs) and removed
+// after the run. Renders Actual's own mobile BudgetTable, whose header holds the To Budget (envelope)
+// or Saved (tracking) summary, with the sheet values of one case, the number format and Hide decimal
+// places preferences of the case, and records the header's text. Only the sheet-value hook is
+// replaced: it answers each binding by name, as the upstream balance-cell tests do. The decisions,
+// which label to show and how to format the amount, are the real components'. Nothing here decides an
+// expected outcome.
+import { readFileSync, writeFileSync } from 'node:fs';
+
+import { setNumberFormat } from '@actual-app/core/shared/util';
+import * as monthUtils from '@actual-app/core/shared/months';
+import { cleanup, render, screen } from '@testing-library/react';
+import { afterAll, expect, test, vi } from 'vitest';
+
+import { BudgetTable } from '#components/mobile/budget/BudgetTable';
+import { configureTestAppStore, createTestQueryClient, TestProviders } from '#mocks';
+import { mergeSyncedPrefs } from '#prefs/prefsSlice';
+import { envelopeBudget, trackingBudget } from '#spreadsheet/bindings';
+
+const plan = JSON.parse(readFileSync(__PLAN_PATH__, 'utf8'));
+const outputPath = __OUTPUT_PATH__;
+
+let sheetValues = {};
+vi.mock('@actual-app/core/platform/client/connection', () => import('#mocks/connection'));
+vi.mock('#hooks/useSheetValue', () => ({
+  useSheetValue: binding => {
+    const name = typeof binding === 'string' ? binding : binding.name;
+    return sheetValues[name] ?? null;
+  },
+}));
+
+const records = [];
+const noop = () => {};
+
+test(
+  'records the budget header text of every case',
+  () => {
+    const current = monthUtils.currentMonth();
+    for (const item of plan.cases) {
+      const month = monthUtils.addMonths(current, item.input.offset);
+      sheetValues =
+        item.kind === 'envelope'
+          ? { [envelopeBudget.toBudget]: item.input.toBudget }
+          : { [trackingBudget.totalBudgetedSaved]: item.input.amount, [trackingBudget.totalSaved]: item.input.amount };
+      setNumberFormat({ format: item.input.numberFormat, hideFraction: item.input.hideFraction });
+      const client = createTestQueryClient();
+      const store = configureTestAppStore({ queryClient: client });
+      store.dispatch(
+        mergeSyncedPrefs({
+          budgetType: item.input.budgetType,
+          numberFormat: item.input.numberFormat,
+          hideFraction: String(item.input.hideFraction),
+        }),
+      );
+      render(
+        <TestProviders queryClient={client} store={store}>
+          <BudgetTable
+            categoryGroups={[]}
+            month={month}
+            onShowBudgetSummary={noop}
+            onBudgetAction={noop}
+            onRefresh={async () => {}}
+            onEditCategoryGroup={noop}
+            onEditCategory={noop}
+          />
+        </TestProviders>,
+      );
+      const header = screen.getByTestId('budget-table-header');
+      // The first button of the header is the summary: its label above its amount.
+      const summary = header.querySelector('button');
+      records.push({
+        id: item.id,
+        month,
+        currentMonth: current,
+        summaryText: summary?.textContent?.trim() ?? null,
+        headerText: header.textContent.trim(),
+      });
+      cleanup();
+    }
+    expect(records.length).toBe(plan.cases.length);
+  },
+  600_000,
+);
+
+afterAll(() => {
+  writeFileSync(outputPath, JSON.stringify(records));
+});

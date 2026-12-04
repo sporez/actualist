@@ -1,0 +1,117 @@
+// @ts-strict-ignore
+// Written by scripts/common-payees-parity/generate.mjs into a git-ignored scratch folder of the pinned
+// Actual checkout's loot-core package (scripts/parity/lib/oracle-scratch.mjs) and removed after the
+// run. For each case it seeds the case's payees and transactions through upstream's own db functions
+// on an offline in-memory SQLite database, then calls the real `common-payees-get` handler (what the
+// desktop client's payee autocomplete sends) and `payees-get`, and records both lists and the stored
+// rows. Under IS_TESTING Actual's clock is the fixed day in the plan. Nothing here decides an
+// expected outcome.
+import { readFileSync, writeFileSync } from 'node:fs';
+import { expect, test } from 'vitest';
+
+import * as db from '#server/db';
+import { loadMappings } from '#server/db/mappings';
+import { handlers } from '#server/main';
+import { runHandler } from '#server/mutators';
+
+const plan = JSON.parse(readFileSync(__PLAN_PATH__, 'utf8'));
+const outputPath = __OUTPUT_PATH__;
+
+const DUMP_TABLES = ['accounts', 'payees', 'payee_mapping', 'transactions'];
+const DUMP_EXCLUDED_COLUMNS = /_ts$/;
+
+async function dumpTables() {
+  const dumped = {};
+  for (const table of DUMP_TABLES) {
+    const info = await db.all(`PRAGMA table_info(${table})`);
+    if (info.length === 0) throw new Error(`Missing table ${table}`);
+    const columns = info.map(column => column.name).filter(name => !DUMP_EXCLUDED_COLUMNS.test(name));
+    const keys = info.filter(column => column.pk > 0).sort((a, b) => a.pk - b.pk).map(column => column.name);
+    const rows = await db.all(`SELECT ${columns.join(', ')} FROM ${table}`);
+    const sortValue = row => keys.map(key => String(row[key] ?? '')).join('\u0000');
+    rows.sort((a, b) => (sortValue(a) < sortValue(b) ? -1 : sortValue(a) > sortValue(b) ? 1 : 0));
+    dumped[table] = rows.map(row => Object.fromEntries(columns.map(column => [column, row[column] ?? null])));
+  }
+  return dumped;
+}
+
+// A day offset from the plan's day, as the date string Actual stores.
+function dayAt(offset) {
+  const date = new Date(`${plan.today}T00:00:00.000Z`);
+  date.setUTCDate(date.getUTCDate() + offset);
+  return date.toISOString().slice(0, 10);
+}
+
+async function seedCase(item) {
+  await global.emptyDatabase()();
+  const input = item.input;
+  for (const account of input.accounts) {
+    await db.insertAccount({ id: account.id, name: account.name, offbudget: account.offbudget ? 1 : 0, closed: account.closed ? 1 : 0 });
+  }
+  for (const entry of input.payees) {
+    await db.insertPayee({
+      id: entry.id,
+      name: entry.name,
+      ...(entry.transferAccount ? { transfer_acct: entry.transferAccount } : {}),
+      ...(entry.favorite ? { favorite: 1 } : {}),
+    });
+  }
+  await loadMappings();
+  let serial = 0;
+  const offsets = {};
+  const insert = async (payee, account, offset, extra = {}) => {
+    serial += 1;
+    const id = `t-${String(serial).padStart(3, '0')}`;
+    offsets[id] = offset;
+    await db.insertTransaction({ id, account, date: dayAt(offset), amount: -100, payee, category: null, ...extra });
+    return id;
+  };
+  for (const [payee, list] of Object.entries(input.uses)) {
+    for (const offset of list) await insert(payee, 'acct-on', offset);
+  }
+  const deleteLater = [];
+  for (const extra of input.extras) {
+    if (extra.op === 'transactions') {
+      for (const offset of extra.offsets) await insert(extra.payee, extra.account, offset);
+    } else if (extra.op === 'split') {
+      const parent = await insert(extra.parent, 'acct-on', extra.offset, { is_parent: 1, amount: -200 });
+      for (const child of extra.children) {
+        await insert(child, 'acct-on', extra.offset, { is_child: 1, parent_id: parent, amount: -100 });
+      }
+    } else if (extra.op === 'delete-transactions') {
+      const rows = await db.all('SELECT id FROM transactions WHERE description = ? ORDER BY id', [extra.payee]);
+      deleteLater.push(...rows.slice(0, extra.count).map(row => row.id));
+    }
+  }
+  for (const id of deleteLater) await db.deleteTransaction({ id });
+  for (const entry of input.payees) {
+    if (entry.mergedInto) await db.mergePayees(entry.mergedInto, [entry.id]);
+  }
+  for (const entry of input.payees) {
+    if (entry.deleted) await db.deletePayee({ id: entry.id });
+  }
+  await loadMappings();
+  return offsets;
+}
+
+test(
+  'records what common-payees-get returns for every case',
+  async () => {
+    const records = [];
+    for (const item of plan.cases) {
+      const offsets = await seedCase(item);
+      const common = (await runHandler(handlers['common-payees-get'], undefined, { name: 'common-payees-get' })) ?? [];
+      const listed = (await runHandler(handlers['payees-get'], undefined, { name: 'payees-get' })) ?? [];
+      records.push({
+        id: item.id,
+        common: common.map(entry => ({ id: entry.id, name: entry.name })),
+        listed: listed.map(entry => entry.id),
+        offsets,
+        world: await dumpTables(),
+      });
+    }
+    writeFileSync(outputPath, JSON.stringify(records));
+    expect(records.length).toBe(plan.cases.length);
+  },
+  600_000,
+);

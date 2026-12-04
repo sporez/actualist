@@ -1,0 +1,82 @@
+// @ts-strict-ignore
+// Written by scripts/cleanup-groups-parity/generate.mjs into a git-ignored scratch folder of the pinned
+// Actual checkout's loot-core package (scripts/parity/lib/oracle-scratch.mjs) and removed after the
+// run. Seeds the synthetic cleanup groups and categories through upstream's own db functions, stores
+// each case's cleanup definitions, then calls Actual's real tombstoneOrphanCleanupGroups (the
+// function storeTemplates and storeNoteTemplates call after they change a definition) or, for a
+// resolve case, createCleanupGroup (the budget/create-cleanup-group handler's function), and records
+// the cleanup_groups rows. A thrown error is an observation. Nothing here decides an expected outcome.
+import { readFileSync, writeFileSync } from 'node:fs';
+import { expect, test } from 'vitest';
+
+import { createCleanupGroup, tombstoneOrphanCleanupGroups } from '#server/budget/cleanup-groups';
+import * as db from '#server/db';
+import { loadMappings } from '#server/db/mappings';
+
+const plan = JSON.parse(readFileSync(__PLAN_PATH__, 'utf8'));
+const outputPath = __OUTPUT_PATH__;
+const DUMP_TABLES = ['category_groups', 'categories', 'category_mapping', 'cleanup_groups'];
+const DUMP_EXCLUDED_COLUMNS = /_ts$/;
+
+async function dumpTables() {
+  const dumped = {};
+  for (const table of DUMP_TABLES) {
+    const info = await db.all(`PRAGMA table_info(${table})`);
+    if (info.length === 0) throw new Error(`Missing table ${table}`);
+    const columns = info.map(column => column.name).filter(name => !DUMP_EXCLUDED_COLUMNS.test(name));
+    const keys = info.filter(column => column.pk > 0).sort((a, b) => a.pk - b.pk).map(column => column.name);
+    const rows = await db.all(`SELECT ${columns.join(', ')} FROM ${table}`);
+    const sortValue = row => keys.map(key => String(row[key] ?? '')).join('\u0000');
+    rows.sort((a, b) => (sortValue(a) < sortValue(b) ? -1 : sortValue(a) > sortValue(b) ? 1 : 0));
+    dumped[table] = rows.map(row => Object.fromEntries(columns.map(column => [column, row[column] ?? null])));
+  }
+  return dumped;
+}
+
+async function seedWorld(defs) {
+  await global.emptyDatabase()();
+  const world = plan.world;
+  for (const group of world.categoryGroups) {
+    await db.insertCategoryGroup({ id: group.id, name: group.name, is_income: 0 });
+  }
+  for (const category of world.categories) {
+    await db.insertCategory({ id: category.id, name: category.name, cat_group: category.group, is_income: 0 });
+  }
+  await loadMappings();
+  for (const category of world.categories) {
+    if (category.deleted) await db.deleteCategory({ id: category.id }, null);
+  }
+  for (const group of world.cleanupGroups) {
+    await db.insertWithSchema('cleanup_groups', { id: group.id, name: group.name, tombstone: group.tombstone });
+  }
+  for (const [categoryID, definition] of Object.entries(defs)) {
+    await db.run('UPDATE categories SET cleanup_def = ? WHERE id = ?', [definition, categoryID]);
+  }
+}
+
+test(
+  'records what the cleanup group functions do for every case',
+  async () => {
+    const records = [];
+    for (const item of plan.cases) {
+      const defs = item.kind === 'orphan' ? item.input.defs : {};
+      await seedWorld(defs);
+      const before = await dumpTables();
+      const record = { id: item.id, before };
+      try {
+        if (item.kind === 'orphan') {
+          await tombstoneOrphanCleanupGroups();
+        } else {
+          record.result = await createCleanupGroup({ name: item.input.name });
+        }
+      } catch (error) {
+        record.error = error instanceof Error ? `${error.name}: ${error.message}` : String(error);
+      }
+      record.after = await dumpTables();
+      records.push(record);
+    }
+    writeFileSync(outputPath, JSON.stringify(records));
+    expect(records.length).toBe(plan.cases.length);
+  },
+  600_000,
+);

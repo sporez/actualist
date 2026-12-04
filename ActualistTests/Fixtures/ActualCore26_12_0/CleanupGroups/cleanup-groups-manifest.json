@@ -1,0 +1,116 @@
+{
+  "schemaVersion": 1,
+  "actual": {
+    "tag": "v26.12.0",
+    "commit": "50f3cd0c43cf728ea6d3902bc0b71db97b7cd237",
+    "packageVersion": "26.12.0"
+  },
+  "generator": {
+    "command": "ACTUALIST_PARITY_ORACLE_ROOT=<pinned-actual> node scripts/cleanup-groups-parity/generate.mjs",
+    "sha256": "7e587df761602d1eac34bb70be34d5ed401d64fbc15ad4300ba92fff933f638f"
+  },
+  "helpers": [
+    {
+      "path": "scripts/cleanup-groups-parity/cases.mjs",
+      "sha256": "16ec8052087072e15922bae25f810eb0b947e5dd426fbaca264fc05fc90664ad"
+    },
+    {
+      "path": "scripts/cleanup-groups-parity/oracle-runner.template",
+      "sha256": "f48ebd3b90a71ffb4d7f50efda5f10235dcc8e7491a38036b7c1bdc8903210f9"
+    },
+    {
+      "path": "scripts/parity/lib/oracle-pin.mjs",
+      "sha256": "5aeccf9323ddaba953363071f5fa3f1f95c1546e3037f7d9ade94f55de470325"
+    },
+    {
+      "path": "scripts/parity/lib/fixture-diff.mjs",
+      "sha256": "0e8657d4748ff09aa9b251f4bfb6557a4f2f3a99b2cc19bdf5665f3b2d05e1a3"
+    },
+    {
+      "path": "scripts/parity/lib/oracle-harness.mjs",
+      "sha256": "e453f690371653d59c38ab0a0f5888f7f516b56935aa907ae4eda4ddf21cd462"
+    }
+  ],
+  "seed": null,
+  "timeZone": "UTC",
+  "caseCount": 22,
+  "execution": "A synthetic budget seeded through loot-core's db functions on an offline in-memory SQLite database, each case's cleanup definitions stored, then Actual's real tombstoneOrphanCleanupGroups (orphan cases) or createCleanupGroup (resolve cases) called, recording the cleanup_groups rows before and after and any thrown error.",
+  "scope": "synthetic local behavior only; no server round trip",
+  "normalization": [
+    "ids Actual mints (id1, ... from the loot-core test uuid mock) are uuid-N by first appearance in the case; setup ids are explicit",
+    "an orphan case records the stored rows before and after and the error the function threw, if any; Actual's function writes with plain SQL, so it records no sync messages",
+    "names and values are never normalized"
+  ],
+  "sourceFiles": [
+    {
+      "path": "packages/loot-core/src/server/budget/cleanup-groups.ts",
+      "sha256": "04c2c3818684fb8e749da476a2efa6e4bcabf620131137321bd29ed5be2253ec"
+    },
+    {
+      "path": "packages/loot-core/src/server/budget/goal-template.ts",
+      "sha256": "446052b7e18f3c48cb6e0cc1d006d7b0bd92a60e4d10400de83b1bce4f112279"
+    },
+    {
+      "path": "packages/loot-core/src/server/budget/cleanup-template-notes.ts",
+      "sha256": "bc51c8d2a429df43dc8ba0241601f2481525286c2b66ec27109ae05e52014c8d"
+    },
+    {
+      "path": "packages/loot-core/src/server/db/index.ts",
+      "sha256": "7a626d81b749ff00710bd95efc851d911291be3ca299636e4644f8509799c3b9"
+    }
+  ],
+  "fixtures": [
+    {
+      "path": "ActualistTests/Fixtures/ActualCore26_12_0/CleanupGroups/cleanup-groups-contract.json",
+      "sha256": "0c32278ec8c3ae4c01d3a61cc3a9984163857248b5561ec6c03f22299a72b3d7",
+      "caseCount": 22,
+      "caseIDs": [
+        "none-defined",
+        "referenced-by-live",
+        "referenced-by-two",
+        "shared-reference",
+        "one-category-two-groups",
+        "referenced-by-deleted-category",
+        "deleted-and-live-reference",
+        "tombstoned-group-referenced",
+        "unknown-group-referenced",
+        "entry-without-group",
+        "empty-group-id",
+        "null-group-id",
+        "empty-array",
+        "invalid-json",
+        "empty-text",
+        "invalid-json-with-other-reference",
+        "invalid-json-on-deleted-category",
+        "json-object-not-list",
+        "resolve-new-name",
+        "resolve-trimmed-existing",
+        "resolve-revives-deleted",
+        "resolve-empty-name"
+      ]
+    }
+  ],
+  "oracleOnly": [
+    {
+      "id": "resolve-new-name",
+      "reason": "Actualist never creates or renames cleanup groups (it only tombstones orphaned ones when a template is applied), so Actual's createCleanupGroup has no counterpart."
+    },
+    {
+      "id": "resolve-trimmed-existing",
+      "reason": "Actualist never creates or renames cleanup groups (it only tombstones orphaned ones when a template is applied), so Actual's createCleanupGroup has no counterpart."
+    },
+    {
+      "id": "resolve-revives-deleted",
+      "reason": "Actualist never creates or renames cleanup groups (it only tombstones orphaned ones when a template is applied), so Actual's createCleanupGroup has no counterpart."
+    },
+    {
+      "id": "resolve-empty-name",
+      "reason": "Actualist never creates or renames cleanup groups (it only tombstones orphaned ones when a template is applied), so Actual's createCleanupGroup has no counterpart."
+    }
+  ],
+  "privacy": {
+    "syntheticOnly": true,
+    "containsServerCredentials": false,
+    "containsPersonalFinancialData": false
+  }
+}

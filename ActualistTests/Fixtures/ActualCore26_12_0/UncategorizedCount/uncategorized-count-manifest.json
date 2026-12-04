@@ -1,0 +1,139 @@
+{
+  "schemaVersion": 1,
+  "actual": {
+    "tag": "v26.12.0",
+    "commit": "50f3cd0c43cf728ea6d3902bc0b71db97b7cd237",
+    "packageVersion": "26.12.0"
+  },
+  "generator": {
+    "command": "ACTUALIST_PARITY_ORACLE_ROOT=<pinned-actual> node scripts/uncategorized-count-parity/generate.mjs",
+    "sha256": "b3ee8909df29591bebba175815f121144d7c48efdc59909126a4a71aadd3f4d3"
+  },
+  "helpers": [
+    {
+      "path": "scripts/uncategorized-count-parity/cases.mjs",
+      "sha256": "32a557b8541daaf3ad5bdeaa84a366959ad2ca9739818e71872138c94ca9d11b"
+    },
+    {
+      "path": "scripts/uncategorized-count-parity/queries-runner.template",
+      "sha256": "55b2c4c70c07580e75722977959a79373913bec786a65356536d619899597183"
+    },
+    {
+      "path": "scripts/uncategorized-count-parity/count-runner.template",
+      "sha256": "ab5e58f8ae331c9f8ea49ce769e99db7fdfcb508a84f0adc61bf3c63482fa6e6"
+    },
+    {
+      "path": "scripts/parity/lib/oracle-pin.mjs",
+      "sha256": "5aeccf9323ddaba953363071f5fa3f1f95c1546e3037f7d9ade94f55de470325"
+    },
+    {
+      "path": "scripts/parity/lib/fixture-diff.mjs",
+      "sha256": "0e8657d4748ff09aa9b251f4bfb6557a4f2f3a99b2cc19bdf5665f3b2d05e1a3"
+    },
+    {
+      "path": "scripts/parity/lib/oracle-harness.mjs",
+      "sha256": "e453f690371653d59c38ab0a0f5888f7f516b56935aa907ae4eda4ddf21cd462"
+    }
+  ],
+  "seed": null,
+  "timeZone": "UTC",
+  "caseCount": 29,
+  "execution": "Desktop-client runner: the serialized queries Actual's own code builds (bindings.uncategorizedCount and uncategorizedBalance, UncategorizedTransactions' list query, queries.transactions('uncategorized')). Loot-core runner: the world seeded through db.insert* on an offline in-memory SQLite database, then each query run with aqlQuery as the spreadsheet runs the title bar's count; per transaction the count query narrowed to that row's id.",
+  "scope": "synthetic local query behavior only; no server round trip",
+  "normalization": [
+    "a transaction case records counted (the title bar count query restricted to the row, 1 or 0), listedMobile and listedDesktop (membership in the two list queries) and the stored category and payee the seed left",
+    "total cases record the whole world: the count, the sum and the two lists as sorted id lists",
+    "names, values and amounts are never normalized"
+  ],
+  "sourceFiles": [
+    {
+      "path": "packages/desktop-client/src/queries/index.ts",
+      "sha256": "51c38694a72716e1f27b93540a7eb4d8843d96d082580a9835575bf3db94b6bc"
+    },
+    {
+      "path": "packages/desktop-client/src/spreadsheet/bindings.ts",
+      "sha256": "369829fef24616bc76cf6a4b664ef5286ac53940aabdf2d5e6779f6dc593265f"
+    },
+    {
+      "path": "packages/desktop-client/src/components/Titlebar.tsx",
+      "sha256": "be10a1660e4af451d9f885ed848d543ab63a2fd56983f44dc2467f9d660a91f7"
+    },
+    {
+      "path": "packages/desktop-client/src/components/mobile/budget/UncategorizedTransactions.tsx",
+      "sha256": "8c42414dc6a45016005835ad31c851e03bf1fc47acc42ab8bd0e7aa6266fc39e"
+    },
+    {
+      "path": "packages/loot-core/src/server/aql/compiler.ts",
+      "sha256": "6448895f96f1d01bf861aad524d7828b6f751fe5f824b7d88ba2039860dcdfc3"
+    },
+    {
+      "path": "packages/loot-core/src/server/aql/schema/index.ts",
+      "sha256": "2e460034ff87e0aa46cfe52a524e5bec27686e1e3dc028e9546af56ce58359cd"
+    },
+    {
+      "path": "packages/loot-core/src/server/aql/views.ts",
+      "sha256": "8eaef3aa83330cee6eab6a7d53bb0f4c0b54976aaf98a995344d8a32e35f2663"
+    },
+    {
+      "path": "packages/loot-core/src/server/db/index.ts",
+      "sha256": "7a626d81b749ff00710bd95efc851d911291be3ca299636e4644f8509799c3b9"
+    },
+    {
+      "path": "packages/loot-core/src/server/db/mappings.ts",
+      "sha256": "6ec833744859b6e14f9a83a91cbfa99980bfe1b69750c567a146e7b2ff0573b9"
+    },
+    {
+      "path": "packages/loot-core/src/shared/query.ts",
+      "sha256": "e4b93dea21ab9d73af8eeffcee818935c00c9a10427549a643ac133be0dfc685"
+    }
+  ],
+  "fixtures": [
+    {
+      "path": "ActualistTests/Fixtures/ActualCore26_12_0/UncategorizedCount/uncategorized-count-contract.json",
+      "sha256": "d3c3080e9376c86174564f42e278767422c18af96d4b4ce2a184ae59fefa8c01",
+      "caseCount": 29,
+      "caseIDs": [
+        "uncategorized-plain",
+        "uncategorized-with-payee",
+        "categorized",
+        "category-deleted-with-transfer",
+        "category-deleted-no-transfer",
+        "category-empty-text",
+        "offbudget-account",
+        "transfer-to-onbudget",
+        "transfer-to-offbudget",
+        "transfer-to-closed-account",
+        "transfer-to-deleted-account",
+        "transfer-via-merged-payee",
+        "offbudget-to-onbudget-transfer",
+        "closed-account",
+        "deleted-transaction",
+        "future-dated",
+        "starting-balance",
+        "reconciled",
+        "zero-amount",
+        "split-parent",
+        "split-child-uncategorized",
+        "split-child-categorized",
+        "split-child-deleted",
+        "split-parent-deleted",
+        "split-child-of-deleted-parent",
+        "offbudget-split-child",
+        "offbudget-split-parent",
+        "total-count",
+        "total-balance"
+      ]
+    }
+  ],
+  "oracleOnly": [
+    {
+      "id": "total-balance",
+      "reason": "Actualist's Uncategorized sheet and Budget alert show no total amount, so the sum Actual's mobile list header shows has no Actualist counterpart."
+    }
+  ],
+  "privacy": {
+    "syntheticOnly": true,
+    "containsServerCredentials": false,
+    "containsPersonalFinancialData": false
+  }
+}

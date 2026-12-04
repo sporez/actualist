@@ -3581,6 +3581,224 @@
       "opened": "2026-12-04",
       "reviewBy": "2027-01-15",
       "status": "open"
+    },
+    {
+      "id": "OP-252",
+      "domain": "uncategorized-count",
+      "cases": [
+        "UncategorizedCountOracleReplayTests/replaysUncategorizedCase"
+      ],
+      "fixtureCases": [
+        "transfer-to-deleted-account",
+        "total-count"
+      ],
+      "summary": "A transaction whose payee is a transfer to a deleted account is not counted as uncategorized by Actualist, where Actual's uncategorized query counts it, so the Budget count and the Uncategorized list are one row shorter. Actual's query joins the payee's account and keeps the row unless that account is a live on-budget one. Cause: TransactionWorkflows.isUncategorized reads any payee in NameMaps.transferAccountIDsByPayeeID as an on-budget transfer unless its account is in offBudgetAccountIDs, and NameMaps lists only live accounts, so a deleted account reads as on-budget; the count SQL (TransactionReadSQL.fetchUncategorizedTransactionCount) gives the same answer.",
+      "opened": "2026-12-04",
+      "reviewBy": "2027-01-15",
+      "status": "open"
+    },
+    {
+      "id": "OP-253",
+      "domain": "common-payees",
+      "cases": [
+        "CommonPayeesOracleReplayTests/replaysCommonPayeesCase"
+      ],
+      "fixtureCases": [
+        "tie-by-name",
+        "tie-id-against-name",
+        "limit-tie-at-edge"
+      ],
+      "summary": "Payees with the same number of recent transactions are ordered by payee id in the picker's recent group, and the tenth place among equal counts goes by id. Actual's getCommonPayees orders them by name (case-insensitive). Cause: PayeeSQL.recentCommonPayeeRanks orders by usage_count DESC, payee_id.",
+      "opened": "2026-12-04",
+      "reviewBy": "2027-01-15",
+      "status": "open"
+    },
+    {
+      "id": "OP-254",
+      "domain": "common-payees",
+      "cases": [
+        "CommonPayeesOracleReplayTests/replaysCommonPayeesCase"
+      ],
+      "fixtureCases": [
+        "transfer-payee"
+      ],
+      "summary": "A transfer payee is listed after every other payee in the picker, even one used recently. Actual ranks a transfer payee among the common payees by its recent use, so one used more than an ordinary payee comes first. Cause: the comparator in PayeeSQL.fetchPayees puts payees with a transferAccount last before it looks at the recent ranks.",
+      "opened": "2026-12-04",
+      "reviewBy": "2027-01-15",
+      "status": "open"
+    },
+    {
+      "id": "OP-255",
+      "domain": "budget-notes",
+      "cases": [
+        "BudgetNotesOracleReplayTests/replaysBudgetNotesCase"
+      ],
+      "fixtureCases": [
+        "write-clear-to-empty",
+        "write-whitespace-only",
+        "write-empty-without-row"
+      ],
+      "summary": "Clearing a note, or saving only spaces, stores NULL in Actualist (and writes nothing when there was no note), where Actual's notes-save stores the text typed, the empty string or the spaces, even when there was no note before. Actual's notes modal also sends the empty string for a note that never existed once the user typed and erased text. Cause: ActualNoteBody.persistedNote returns nil for a blank body without template lines.",
+      "opened": "2026-12-04",
+      "reviewBy": "2027-01-15",
+      "status": "open"
+    },
+    {
+      "id": "OP-256",
+      "domain": "budget-notes",
+      "cases": [
+        "BudgetNotesOracleReplayTests/replaysBudgetNotesCase"
+      ],
+      "fixtureCases": [
+        "write-template-edit",
+        "write-goal-and-cleanup-kept"
+      ],
+      "summary": "Saving a note moves its #template, #goal and #cleanup lines to the end of the note, after the text. Actual's editor shows and saves the whole text, so the lines stay where they were. Cause: ActualNoteBody.persistedNote appends reservedLines after the user body.",
+      "opened": "2026-12-04",
+      "reviewBy": "2027-01-15",
+      "status": "open"
+    },
+    {
+      "id": "OP-257",
+      "domain": "budget-notes",
+      "cases": [
+        "BudgetNotesOracleReplayTests/replaysBudgetNotesCase"
+      ],
+      "fixtureCases": [
+        "write-template-line-removed",
+        "write-template-only-clear"
+      ],
+      "summary": "A #template line cannot be removed or cleared in Actualist's note editor, which hides these lines and writes them back. Actual's editor shows them, and deleting the line or all text stores the shorter text or ''. Cause: ActualNoteBody.init splits reservedLines out of the user body and ActualNoteBody.persistedNote re-appends them.",
+      "opened": "2026-12-04",
+      "reviewBy": "2027-01-15",
+      "status": "open"
+    },
+    {
+      "id": "OP-258",
+      "domain": "budget-notes",
+      "cases": [
+        "BudgetNotesOracleReplayTests/replaysBudgetNotesCase"
+      ],
+      "fixtureCases": [
+        "write-deleted-category",
+        "write-missing-category"
+      ],
+      "summary": "Saving a note for a deleted or missing category is refused in Actualist (missing note target). Actual's notes-save writes the notes row for any id. The Actualist notes sheet is only offered for a live entity. Cause: EntityNoteSQL.validateEntityNoteTarget requires a live row in the target's table.",
+      "opened": "2026-12-04",
+      "reviewBy": "2027-01-15",
+      "status": "open"
+    },
+    {
+      "id": "OP-259",
+      "domain": "budget-notes",
+      "cases": [
+        "BudgetNotesOracleReplayTests/replaysBudgetNotesCase"
+      ],
+      "fixtureCases": [
+        "read-whitespace",
+        "read-newlines"
+      ],
+      "summary": "A stored note of only spaces or blank lines counts as no note in Actualist, where Actual's notes button treats any non-empty text as a note. Cause: ActualNoteBody.displayText trims whitespace before ActualNoteBody.hasUserNote tests it.",
+      "opened": "2026-12-04",
+      "reviewBy": "2027-01-15",
+      "status": "open"
+    },
+    {
+      "id": "OP-260",
+      "domain": "budget-notes",
+      "cases": [
+        "BudgetNotesOracleReplayTests/replaysBudgetNotesCase"
+      ],
+      "fixtureCases": [
+        "read-template-only"
+      ],
+      "summary": "A stored note that holds only a #template line counts as no note in Actualist, where Actual's notes button shows it as a note. Cause: ActualNoteBody.hasUserNote ignores the reservedLines.",
+      "opened": "2026-12-04",
+      "reviewBy": "2027-01-15",
+      "status": "open"
+    },
+    {
+      "id": "OP-261",
+      "domain": "budget-amount-text",
+      "cases": [
+        "BudgetAmountTextOracleReplayTests/replaysBudgetAmountTextCase"
+      ],
+      "fixtureCases": [
+        "envelope-negative",
+        "envelope-minus-one-cent",
+        "envelope-large-negative",
+        "envelope-hide-fraction-small-negative"
+      ],
+      "summary": "The envelope budget header keeps the label To Budget when the amount is negative. Actual's mobile budget header says Overbudgeted for a negative amount (the amount is negative before Hide decimal places rounds it). Cause: BudgetGridPresentation.Month.summary builds the title To Budget for every envelope amount.",
+      "opened": "2026-12-04",
+      "reviewBy": "2027-01-15",
+      "status": "open"
+    },
+    {
+      "id": "OP-262",
+      "domain": "budget-amount-text",
+      "cases": [
+        "BudgetAmountTextOracleReplayTests/replaysBudgetAmountTextCase"
+      ],
+      "fixtureCases": [
+        "envelope-dot-comma",
+        "envelope-space-comma",
+        "envelope-apostrophe-dot",
+        "envelope-indian-grouping"
+      ],
+      "summary": "Header amounts are written in the device's number format, so a budget set to dot-comma, space-comma, apostrophe-dot or comma-dot-in still shows 1,234.56 on an English device. Actual formats with the budget's synced number format setting. Cause: Money.formatted(using:) formats with BudgetCurrency.numberDisplayFormat, which ignores BudgetCurrency.numberFormat.",
+      "opened": "2026-12-04",
+      "reviewBy": "2027-01-15",
+      "status": "open"
+    },
+    {
+      "id": "OP-263",
+      "domain": "budget-amount-text",
+      "cases": [
+        "BudgetAmountTextOracleReplayTests/replaysBudgetAmountTextCase"
+      ],
+      "fixtureCases": [
+        "envelope-hide-fraction-small-negative",
+        "tracking-overspent-hide-fraction-small"
+      ],
+      "summary": "With Hide decimal places a negative amount under one unit shows -0, where Actual shows 0. Cause: Money.formatted(using:) rounds with BudgetCurrency.displayAmount and formats the negative zero it leaves.",
+      "opened": "2026-12-04",
+      "reviewBy": "2027-01-15",
+      "status": "open"
+    },
+    {
+      "id": "OP-264",
+      "domain": "budget-amount-text",
+      "cases": [
+        "BudgetAmountTextOracleReplayTests/replaysBudgetAmountTextCase"
+      ],
+      "fixtureCases": [
+        "tracking-projected-positive",
+        "tracking-projected-negative",
+        "tracking-projected-zero",
+        "tracking-future-projected",
+        "tracking-projected-hide-fraction"
+      ],
+      "summary": "The tracking budget headline for the current and later months reads Projected Savings, where Actual's mobile header reads Projected savings. The amount and the Saved and Overspent labels match. Cause: TrackingBudgetSummary.Kind.title.",
+      "opened": "2026-12-04",
+      "reviewBy": "2027-01-15",
+      "status": "open"
+    },
+    {
+      "id": "OP-265",
+      "domain": "cleanup-groups",
+      "cases": [
+        "CleanupGroupsOracleReplayTests/replaysCleanupGroupsCase"
+      ],
+      "fixtureCases": [
+        "invalid-json",
+        "empty-text",
+        "invalid-json-with-other-reference"
+      ],
+      "summary": "When a live category stores a cleanup definition that is not valid JSON (text, or the empty string), Actual's tombstoneOrphanCleanupGroups fails with a malformed JSON error, so the step that stored templates errors and every cleanup group stays as it was. Actualist applies the template without an error and also keeps every group, so the stored rows end the same. Cause: TemplateApplySQL.tombstoneOrphanCleanupGroupMessages returns no messages when any live definition fails json_valid.",
+      "opened": "2026-12-04",
+      "reviewBy": "2027-01-15",
+      "status": "open"
     }
   ]
 }

@@ -1,0 +1,104 @@
+// @ts-strict-ignore
+// Written by scripts/uncategorized-count-parity/generate.mjs into a git-ignored scratch folder of the
+// pinned Actual checkout's loot-core package (scripts/parity/lib/oracle-scratch.mjs) and removed
+// after the run. Seeds the synthetic world through upstream's own db functions, then runs Actual's
+// own uncategorized queries (serialized by the desktop-client runner) with `aqlQuery`, the way the
+// spreadsheet runs the title bar's count: the count and the sum over the whole world, the two lists,
+// and for every transaction the count restricted to that row. Nothing here decides an expected
+// outcome.
+import { readFileSync, writeFileSync } from 'node:fs';
+import { expect, test } from 'vitest';
+
+import { aqlQuery } from '#server/aql';
+import * as db from '#server/db';
+import { loadMappings } from '#server/db/mappings';
+import { Query } from '#shared/query';
+
+const plan = JSON.parse(readFileSync(__PLAN_PATH__, 'utf8'));
+const outputPath = __OUTPUT_PATH__;
+
+async function seedWorld() {
+  const world = plan.world;
+  for (const group of world.categoryGroups) {
+    await db.insertCategoryGroup({ id: group.id, name: group.name, is_income: 0 });
+  }
+  for (const category of world.categories) {
+    await db.insertCategory({ id: category.id, name: category.name, cat_group: category.group, is_income: 0 });
+  }
+  for (const account of world.accounts) {
+    await db.insertAccount({ id: account.id, name: account.name, offbudget: account.offbudget ? 1 : 0, closed: account.closed ? 1 : 0 });
+  }
+  for (const payee of world.payees) {
+    await db.insertPayee({
+      id: payee.id,
+      name: payee.name,
+      ...(payee.transferAccount ? { transfer_acct: payee.transferAccount } : {}),
+    });
+  }
+  await loadMappings();
+  for (const payee of world.payees) {
+    // mergePayees refuses a transfer target, so this is the pair of writes a merge made on another
+    // device leaves: the mapping row points at the target and the merged payee is deleted.
+    if (payee.mergedInto) {
+      await db.update('payee_mapping', { id: payee.id, targetId: payee.mergedInto });
+      await db.delete_('payees', payee.id);
+    }
+  }
+  for (const category of world.categories) {
+    if (category.deleted) await db.deleteCategory({ id: category.id }, category.transferTo ?? null);
+  }
+  for (const account of world.accounts) {
+    if (account.deleted) await db.deleteAccount({ id: account.id });
+  }
+  await loadMappings();
+}
+
+async function seedTransactions() {
+  for (const stored of plan.transactions) {
+    const { deleted, forceCategory, ...fields } = stored;
+    await db.insertTransaction(fields);
+    if (forceCategory !== undefined) {
+      await db.run('UPDATE transactions SET category = ? WHERE id = ?', [forceCategory, fields.id]);
+    }
+    if (deleted) await db.deleteTransaction({ id: fields.id });
+  }
+}
+
+const DUMP_TABLES = ['accounts', 'payees', 'payee_mapping', 'category_groups', 'categories', 'category_mapping', 'transactions'];
+const DUMP_EXCLUDED_COLUMNS = /_ts$/;
+
+async function dumpTables() {
+  const dumped = {};
+  for (const table of DUMP_TABLES) {
+    const info = await db.all(`PRAGMA table_info(${table})`);
+    if (info.length === 0) throw new Error(`Missing table ${table}`);
+    const columns = info.map(column => column.name).filter(name => !DUMP_EXCLUDED_COLUMNS.test(name));
+    const keys = info.filter(column => column.pk > 0).sort((a, b) => a.pk - b.pk).map(column => column.name);
+    const rows = await db.all(`SELECT ${columns.join(', ')} FROM ${table}`);
+    const sortValue = row => keys.map(key => String(row[key] ?? '')).join('\u0000');
+    rows.sort((a, b) => (sortValue(a) < sortValue(b) ? -1 : sortValue(a) > sortValue(b) ? 1 : 0));
+    dumped[table] = rows.map(row => Object.fromEntries(columns.map(column => [column, row[column] ?? null])));
+  }
+  return dumped;
+}
+
+const ids = result => result.data.map(item => item.id);
+
+test('records what the uncategorized queries answer', async () => {
+  await global.emptyDatabase()();
+  await seedWorld();
+  await seedTransactions();
+
+  const count = (await aqlQuery(plan.queries.count)).data;
+  const balance = (await aqlQuery(plan.queries.balance)).data;
+  const mobileList = ids(await aqlQuery(plan.queries.mobileList));
+  const desktopList = ids(await aqlQuery(plan.queries.desktopList));
+  const perTransaction = {};
+  for (const stored of plan.transactions) {
+    const restricted = new Query(plan.queries.count).filter({ id: stored.id });
+    perTransaction[stored.id] = (await aqlQuery(restricted)).data;
+  }
+  const stored = await db.all('SELECT id, acct AS account, category, description AS payee, tombstone FROM transactions ORDER BY id');
+  writeFileSync(outputPath, JSON.stringify({ count, balance, mobileList, desktopList, perTransaction, stored, world: await dumpTables() }));
+  expect(Array.isArray(mobileList)).toBe(true);
+});

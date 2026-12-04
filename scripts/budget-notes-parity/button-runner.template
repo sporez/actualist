@@ -1,0 +1,43 @@
+// @ts-strict-ignore
+// Written by scripts/budget-notes-parity/generate.mjs into a git-ignored scratch folder of the pinned
+// Actual checkout's desktop-client package (scripts/parity/lib/oracle-scratch.mjs) and removed after
+// the run. Renders Actual's own NotesButton, the notes icon beside a category or group, with the
+// rows its notes read returned for each case. Only the query hook's data source is replaced: the real
+// useNotes picks the note out of those rows and the real button decides whether the case counts as
+// having notes, which it shows by leaving the button always visible (without the `hover-visible`
+// class). Nothing here decides an expected outcome.
+import { readFileSync, writeFileSync } from 'node:fs';
+
+import { cleanup, render, screen } from '@testing-library/react';
+import { afterAll, expect, test, vi } from 'vitest';
+
+import { NotesButton } from '#components/NotesButton';
+import { TestProviders } from '#mocks';
+
+const plan = JSON.parse(readFileSync(__PLAN_PATH__, 'utf8'));
+const outputPath = __OUTPUT_PATH__;
+
+let rows = [];
+vi.mock('@actual-app/core/platform/client/connection', () => import('#mocks/connection'));
+vi.mock('#hooks/useQuery', () => ({ useQuery: () => ({ data: rows }) }));
+
+const records = [];
+
+test('records whether the notes button treats each stored note as notes', () => {
+  for (const item of plan.cases) {
+    rows = item.aqlRows;
+    render(
+      <TestProviders>
+        <NotesButton id={item.noteID} />
+      </TestProviders>,
+    );
+    const button = screen.getByRole('button', { name: 'View notes' });
+    records.push({ id: item.id, hasNotes: !button.className.split(/\s+/).includes('hover-visible') });
+    cleanup();
+  }
+  expect(records.length).toBe(plan.cases.length);
+});
+
+afterAll(() => {
+  writeFileSync(outputPath, JSON.stringify(records));
+});

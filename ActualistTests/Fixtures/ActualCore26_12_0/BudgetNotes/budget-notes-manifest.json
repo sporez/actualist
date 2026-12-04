@@ -1,0 +1,123 @@
+{
+  "schemaVersion": 1,
+  "actual": {
+    "tag": "v26.12.0",
+    "commit": "50f3cd0c43cf728ea6d3902bc0b71db97b7cd237",
+    "packageVersion": "26.12.0"
+  },
+  "generator": {
+    "command": "ACTUALIST_PARITY_ORACLE_ROOT=<pinned-actual> node scripts/budget-notes-parity/generate.mjs",
+    "sha256": "61411558c67221c630fd3efd4d669ea208b3d976dd89c27e6a8774a798f7cbe2"
+  },
+  "helpers": [
+    {
+      "path": "scripts/budget-notes-parity/cases.mjs",
+      "sha256": "3e5054f8f0fd6eb783be53db778e8f357fc46a07026e56caa3fd19c7474e49bc"
+    },
+    {
+      "path": "scripts/budget-notes-parity/write-runner.template",
+      "sha256": "62ea9bed2da74a33417b547451e7308ea2125d2899423118c0bc14399344b875"
+    },
+    {
+      "path": "scripts/budget-notes-parity/button-runner.template",
+      "sha256": "1757543483f9bd2f557d6544d7e02ff9eb7c02ae5b7c19a82259e5aacc7c4ca7"
+    },
+    {
+      "path": "scripts/parity/lib/oracle-pin.mjs",
+      "sha256": "5aeccf9323ddaba953363071f5fa3f1f95c1546e3037f7d9ade94f55de470325"
+    },
+    {
+      "path": "scripts/parity/lib/fixture-diff.mjs",
+      "sha256": "0e8657d4748ff09aa9b251f4bfb6557a4f2f3a99b2cc19bdf5665f3b2d05e1a3"
+    },
+    {
+      "path": "scripts/parity/lib/oracle-harness.mjs",
+      "sha256": "e453f690371653d59c38ab0a0f5888f7f516b56935aa907ae4eda4ddf21cd462"
+    }
+  ],
+  "seed": null,
+  "timeZone": "UTC",
+  "caseCount": 26,
+  "execution": "Loot-core runner: a synthetic budget seeded through db functions on an offline in-memory SQLite database; a write case sends notes-save as the notes modal does (nothing when the text is unchanged) and records the CRDT messages and the notes rows; a read case records the AQL read useNotes runs and notes-get. Desktop-client runner: Actual's own NotesButton rendered with the read case's rows as its query data, recording whether it shows the note as present.",
+  "scope": "synthetic local behavior only; no server round trip",
+  "normalization": [
+    "write cases record handlerCall (null when the modal sends nothing), messages (every CRDT message in order), writes (the net cell writes) and the notes rows after",
+    "read cases record the stored note, the rows of the AQL read, the notes-get answer and hasNotes as the rendered NotesButton shows it",
+    "names, values and text are never normalized"
+  ],
+  "sourceFiles": [
+    {
+      "path": "packages/loot-core/src/server/notes/app.ts",
+      "sha256": "1e3685565bc2adf0f310ba0fa689709f145e8ae7318e772dc2932c540a513256"
+    },
+    {
+      "path": "packages/loot-core/src/server/db/index.ts",
+      "sha256": "7a626d81b749ff00710bd95efc851d911291be3ca299636e4644f8509799c3b9"
+    },
+    {
+      "path": "packages/loot-core/src/server/db/mappings.ts",
+      "sha256": "6ec833744859b6e14f9a83a91cbfa99980bfe1b69750c567a146e7b2ff0573b9"
+    },
+    {
+      "path": "packages/desktop-client/src/components/NotesButton.tsx",
+      "sha256": "67257035fa65d9c7a11e9c9ab155f635206558fa50896fd91ae5235591cf59e8"
+    },
+    {
+      "path": "packages/desktop-client/src/hooks/useNotes.ts",
+      "sha256": "4ca0591ea6722f7d6bd299d0cd30430c8b53558cf5dcd4ea2372b03aa6da60b3"
+    },
+    {
+      "path": "packages/desktop-client/src/components/modals/NotesModal.tsx",
+      "sha256": "0bd6aece679d017d434668c1c4d99eba628e7bc0070d051b1aefca3044303a24"
+    },
+    {
+      "path": "packages/desktop-client/src/components/mobile/budget/BudgetPage.tsx",
+      "sha256": "a4c33e2d7d3674a40f2dbcbbc992e13c0587acb3153a2830d6a08b461344dcf1"
+    },
+    {
+      "path": "packages/desktop-client/src/components/mobile/accounts/AccountPage.tsx",
+      "sha256": "037560ecf9dcaef1ade6217f02c6ce0bf20b6063feeb71371eb7c30ba9d42e14"
+    }
+  ],
+  "fixtures": [
+    {
+      "path": "ActualistTests/Fixtures/ActualCore26_12_0/BudgetNotes/budget-notes-contract.json",
+      "sha256": "a1166f8231ae3b70661c714e7ae1c9d7cc77ce4ff02de7f50cc6df7f2c254e35",
+      "caseCount": 26,
+      "caseIDs": [
+        "write-category-new",
+        "write-category-replace",
+        "write-group-new",
+        "write-account-new",
+        "write-month-new",
+        "write-clear-to-empty",
+        "write-whitespace-only",
+        "write-empty-without-row",
+        "write-trailing-newline",
+        "write-padded",
+        "write-crlf",
+        "write-unchanged",
+        "write-template-edit",
+        "write-template-only-clear",
+        "write-template-line-removed",
+        "write-goal-and-cleanup-kept",
+        "write-template-typed",
+        "write-deleted-category",
+        "write-missing-category",
+        "read-no-row",
+        "read-empty-text",
+        "read-whitespace",
+        "read-newlines",
+        "read-text",
+        "read-template-only",
+        "read-text-and-template"
+      ]
+    }
+  ],
+  "oracleOnly": [],
+  "privacy": {
+    "syntheticOnly": true,
+    "containsServerCredentials": false,
+    "containsPersonalFinancialData": false
+  }
+}

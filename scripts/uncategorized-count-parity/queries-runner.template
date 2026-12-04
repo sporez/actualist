@@ -1,0 +1,29 @@
+// @ts-strict-ignore
+// Written by scripts/uncategorized-count-parity/generate.mjs into a git-ignored scratch folder of the
+// pinned Actual checkout's desktop-client package (scripts/parity/lib/oracle-scratch.mjs) and removed
+// after the run. Records the serialized queries Actual's own code builds for the uncategorized
+// transactions: the count the title bar binds (Titlebar's UncategorizedButton), the sum the mobile
+// list shows, the mobile list (UncategorizedTransactions) and the desktop list
+// (`/categories/uncategorized`, queries.transactions('uncategorized')). Nothing here decides an
+// expected outcome.
+import { readFileSync, writeFileSync } from 'node:fs';
+
+import { expect, test } from 'vitest';
+
+import { transactions, uncategorizedTransactions } from '#queries';
+import * as bindings from '#spreadsheet/bindings';
+
+readFileSync(__PLAN_PATH__, 'utf8');
+const outputPath = __OUTPUT_PATH__;
+
+test('records the serialized uncategorized queries', () => {
+  const queries = {
+    count: bindings.uncategorizedCount().query.serialize(),
+    balance: bindings.uncategorizedBalance().query.serialize(),
+    mobileList: uncategorizedTransactions().options({ splits: 'inline' }).select('*').serialize(),
+    desktopList: transactions('uncategorized').select('*').serialize(),
+    countBinding: bindings.uncategorizedCount().name,
+  };
+  writeFileSync(outputPath, JSON.stringify(queries));
+  expect(queries.count.calculation).toBe(true);
+});

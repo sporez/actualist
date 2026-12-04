@@ -80,3 +80,26 @@ struct OracleKnownDivergence {
         patterns.isEmpty || patterns.contains { path.range(of: $0, options: .regularExpression) != nil }
     }
 }
+
+/// One replayed case's mismatches, from which each registered difference takes its own. Whatever is left
+/// must be empty, so a new difference in a marked case still fails.
+struct OracleMismatchPool {
+    let caseID: String
+    private(set) var remaining: [ReplayMismatch]
+
+    init(caseID: String, mismatches: [ReplayMismatch]) {
+        self.caseID = caseID
+        self.remaining = mismatches
+    }
+
+    /// The mismatches `patterns` cover when this case is one of `cases`, removed from the pool; nil when it
+    /// is not. A listed case always gets its known-issue block, so a difference that stops occurring fails
+    /// until its marker and registry entry go.
+    mutating func take(_ cases: Set<String>, _ patterns: [String]) -> [ReplayMismatch]? {
+        guard cases.contains(caseID) else { return nil }
+        let divergence = OracleKnownDivergence(op: caseID, patterns: patterns)
+        let known = remaining.filter { divergence.covers($0.path) }
+        remaining.removeAll { divergence.covers($0.path) }
+        return known
+    }
+}

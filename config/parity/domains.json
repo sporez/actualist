@@ -995,6 +995,106 @@
         "Actualist/LocalFirst/Database/BankSyncLinkSQL.swift"
       ],
       "notes": "193 cases through Actual's own simplefin-batch-sync, accounts-bank-sync, simplefin-accounts-link and account-unlink handlers (loot-core accounts/app.ts) over a mocked provider, and the desktop client's isAccountFailedSync and getFailedSyncError (accounts/syncStatus.ts). 168 sync cases: every (error type, error code) pair with a rule in getBankSyncStatusFromError, pairs that match only by type or only by code, unknown and lower-case codes, delivered as a SimpleFIN per-account error, a SimpleFIN whole-request error and an Enable Banking error; requests that fail (timeout, offline, HTTP 500 and 401, unreadable and rejected answers); and lifecycles (failed then good, failed twice, a different code, a stored status Actual never writes, two accounts in one request, an account without a link, unlink and relink). 19 display cases read a stored status. BankSyncStatusOracleReplayTests replays 187 through the store's Bank Sync path, reviewed (downloadBankSyncRun then applyBankSyncPlan) and background (backgroundBankSyncApply), with the sync routes answering the recorded provider answer through the production clients, and compares each account's bank_sync_status and whether last_sync was kept or replaced after every step; display cases compare whether the account is flagged and the reason shown (a reason class both sides share). 6 cases (GoCardless, Pluggy.ai, Akahu) are oracle-only (see the manifest). Not compared: the handler's error messages, the wording of Actualist's status text (BankSyncCopy.statusText and ActualAccount.bankSyncState are read, not mapped), and the stamp itself. Rows imported, balances and the first sync are bank-sync-matching's."
+    },
+    {
+      "id": "uncategorized-count",
+      "title": "Uncategorized transactions: the title bar count and the Uncategorized list (Actual's uncategorizedTransactions query)",
+      "status": "covered",
+      "harness": {
+        "dir": "scripts/uncategorized-count-parity",
+        "generate": "node scripts/uncategorized-count-parity/generate.mjs",
+        "verify": "node scripts/uncategorized-count-parity/verify.mjs",
+        "check": "node scripts/uncategorized-count-parity/generate.mjs --check"
+      },
+      "fixture": "UncategorizedCount",
+      "oracleSuites": [
+        "UncategorizedCountOracleReplayTests"
+      ],
+      "paths": [
+        "Actualist/LocalFirst/Database/TransactionReadSQL.swift",
+        "Actualist/LocalFirst/TransactionWorkflows.swift"
+      ],
+      "notes": "27 transaction cases and two totals from Actual's own uncategorized queries (the title bar count binding and the mobile and desktop list queries) run with aqlQuery over a synthetic world: off-budget, closed and deleted accounts, transfers to on-budget, off-budget, closed and deleted accounts and through a merged payee, deleted categories with and without a transfer, an empty-text category, split parents and children, deleted rows, future, starting-balance and reconciled rows. UncategorizedCountOracleReplayTests replays 28 against the Uncategorized sheet's list and the Budget count SQL; total-balance is oracle-only (Actualist shows no total). Difference from Actual: OP-252."
+    },
+    {
+      "id": "common-payees",
+      "title": "Common payees: which payees Actual's common-payees-get ranks first and in what order",
+      "status": "covered",
+      "harness": {
+        "dir": "scripts/common-payees-parity",
+        "generate": "node scripts/common-payees-parity/generate.mjs",
+        "verify": "node scripts/common-payees-parity/verify.mjs",
+        "check": "node scripts/common-payees-parity/generate.mjs --check"
+      },
+      "fixture": "CommonPayees",
+      "oracleSuites": [
+        "CommonPayeesOracleReplayTests"
+      ],
+      "paths": [
+        "Actualist/LocalFirst/Database/PayeeSQL.swift"
+      ],
+      "notes": "19 cases from Actual's real common-payees-get and payees-get handlers: frequency order, ties, the 12-week window edge, the limit of ten, a transfer payee, merged, deleted and split rows, off-budget and closed accounts. CommonPayeesOracleReplayTests replays 18 through PayeeSQL.fetchPayees, dated from the real day by the recorded offsets, comparing the picker order with Actual's common payees then the rest of payees-get; favorite-ignored is oracle-only (the favorites-first rule is client code). Not compared: the autocomplete's 5-suggestion cap. Differences from Actual: OP-253, OP-254."
+    },
+    {
+      "id": "budget-notes",
+      "title": "Category, group, account and month notes: saving a note and whether a note counts as present",
+      "status": "covered",
+      "harness": {
+        "dir": "scripts/budget-notes-parity",
+        "generate": "node scripts/budget-notes-parity/generate.mjs",
+        "verify": "node scripts/budget-notes-parity/verify.mjs",
+        "check": "node scripts/budget-notes-parity/generate.mjs --check"
+      },
+      "fixture": "BudgetNotes",
+      "oracleSuites": [
+        "BudgetNotesOracleReplayTests"
+      ],
+      "paths": [
+        "Actualist/LocalFirst/Database/EntityNoteSQL.swift",
+        "Actualist/LocalFirst/EntityNoteWorkflows.swift",
+        "Actualist/Shared/ActualNote.swift"
+      ],
+      "notes": "26 cases: 19 note saves as Actual's notes modal sends them to the real notes-save handler (category, group, account and month notes, clearing, whitespace, newlines, template, goal and cleanup lines, deleted and missing targets, unchanged text) and 7 reads, with whether Actual's real NotesButton treats the note as present. BudgetNotesOracleReplayTests replays all 26 through EntityNoteWorkflows and compares the net CRDT writes, the notes rows and the refusal, or ActualNoteBody.hasUserNote. Differences from Actual: OP-255 to OP-260."
+    },
+    {
+      "id": "cleanup-groups",
+      "title": "Cleanup groups: tombstoning orphaned groups (Actual's tombstoneOrphanCleanupGroups)",
+      "status": "covered",
+      "harness": {
+        "dir": "scripts/cleanup-groups-parity",
+        "generate": "node scripts/cleanup-groups-parity/generate.mjs",
+        "verify": "node scripts/cleanup-groups-parity/verify.mjs",
+        "check": "node scripts/cleanup-groups-parity/generate.mjs --check"
+      },
+      "fixture": "CleanupGroups",
+      "oracleSuites": [
+        "CleanupGroupsOracleReplayTests"
+      ],
+      "paths": [
+        "Actualist/LocalFirst/Database/TemplateApplySQL.swift"
+      ],
+      "notes": "22 cases around Actual's real tombstoneOrphanCleanupGroups (18 orphan cases: live, deleted, shared and unknown references, entries without a group id, definitions that are not JSON) and createCleanupGroup (4 resolve cases, oracle-only: Actualist never creates cleanup groups). CleanupGroupsOracleReplayTests replays the 18 orphan cases through TemplateApplySQL.budgetTemplateApply and compares the cleanup_groups rows and whether the step failed. Difference from Actual: OP-265."
+    },
+    {
+      "id": "budget-amount-text",
+      "title": "Budget month header: the To Budget and Saved label and amount text (Actual's mobile BudgetTable header)",
+      "status": "covered",
+      "harness": {
+        "dir": "scripts/budget-amount-text-parity",
+        "generate": "node scripts/budget-amount-text-parity/generate.mjs",
+        "verify": "node scripts/budget-amount-text-parity/verify.mjs",
+        "check": "node scripts/budget-amount-text-parity/generate.mjs --check"
+      },
+      "fixture": "BudgetAmountText",
+      "oracleSuites": [
+        "BudgetAmountTextOracleReplayTests"
+      ],
+      "paths": [
+        "Actualist/Features/Budget/BudgetGridPresentation.swift",
+        "Actualist/Features/Budget/BudgetModePresentation.swift",
+        "Actualist/Models/TrackingBudgetSummary.swift"
+      ],
+      "notes": "29 cases rendering Actual's real mobile BudgetTable header: envelope To Budget and Overbudgeted, tracking Projected savings, Saved and Overspent, Hide decimal places and each number format. BudgetAmountTextOracleReplayTests replays all 29 through BudgetGridPresentation.Month.summary in a currency-neutral budget, assuming an English (United States) device. Differences from Actual: OP-261 to OP-264."
     }
   ]
 }
