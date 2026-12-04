@@ -67,7 +67,55 @@ extension LocalFirstActualStoreTests {
         }.count == 1)
     }
 
-    @Test func importWalletTransactionsAppliesMatchingPayeeRule() async throws {
+    /// One imported Wallet purchase run through one stored rule, and what the feed shows afterwards.
+    struct WalletRuleImportCase: Sendable, CustomTestStringConvertible {
+        let name: String
+        let conditions: String
+        let actions: String
+        let merchant: String
+        let amount: String
+        let accountID: String
+        var expectedCategory: String?
+        var expectedAmount: Int?
+        var expectedPayee: String?
+        var expectedPayeeName: String?
+
+        var testDescription: String { name }
+    }
+
+    nonisolated static let walletRuleImportCases: [WalletRuleImportCase] = [
+        WalletRuleImportCase(
+            name: "payee name rule sets a category",
+            conditions: #"[{"field":"payee_name","op":"is","value":"Rule Cafe"}]"#,
+            actions: #"[{"field":"category","op":"set","value":"groceries"}]"#,
+            merchant: "Rule Cafe", amount: "6.25", accountID: "checking",
+            expectedCategory: "groceries", expectedAmount: -625
+        ),
+        WalletRuleImportCase(
+            name: "category from a rule is dropped on an off-budget account",
+            conditions: #"[{"field":"payee_name","op":"is","value":"Rule Cafe"}]"#,
+            actions: #"[{"field":"category","op":"set","value":"groceries"}]"#,
+            merchant: "Rule Cafe", amount: "6.25", accountID: "tracking",
+            expectedCategory: nil, expectedAmount: -625
+        ),
+        WalletRuleImportCase(
+            name: "payee ID rule matches an existing payee",
+            conditions: #"[{"field":"payee","op":"is","value":"coffee","type":"id"}]"#,
+            actions: #"[{"field":"category","op":"set","value":"groceries","type":"id"}]"#,
+            merchant: "Coffee Shop", amount: "3.50", accountID: "checking",
+            expectedCategory: "groceries", expectedPayee: "coffee"
+        ),
+        WalletRuleImportCase(
+            name: "imported payee rule sees the raw merchant text",
+            conditions: #"[{"field":"imported_payee","op":"is","value":"SQ * RAW WALLET CAFE #123","type":"string"}]"#,
+            actions: #"[{"field":"category","op":"set","value":"groceries","type":"id"}]"#,
+            merchant: "SQ * RAW WALLET CAFE #123", amount: "7.25", accountID: "checking",
+            expectedCategory: "groceries", expectedPayeeName: "Raw Wallet Cafe"
+        ),
+    ]
+
+    @Test(arguments: walletRuleImportCases)
+    func importWalletTransactionsRunsTheRuleEngine(_ testCase: WalletRuleImportCase) async throws {
         let store = try await makeOpenedWritableStore(
             additionalFixtureSQL: """
             \(Self.walletImportColumnsSQL)
@@ -78,9 +126,9 @@ extension LocalFirstActualStoreTests {
                 tombstone INTEGER
             );
             INSERT INTO rules VALUES (
-                'wallet-cafe-rule',
-                '[{"field":"payee_name","op":"is","value":"Rule Cafe"}]',
-                '[{"field":"category","op":"set","value":"groceries"}]',
+                'wallet-rule',
+                '\(testCase.conditions)',
+                '\(testCase.actions)',
                 0
             );
             """
@@ -89,10 +137,10 @@ extension LocalFirstActualStoreTests {
             WalletTransactionMapper.map(
                 WalletTransactionFields(
                     id: UUID(uuidString: "99999999-8888-7777-6666-555555555555")!,
-                    amount: Decimal(string: "6.25")!,
+                    amount: try #require(Decimal(string: testCase.amount)),
                     creditDebitIndicator: .debit,
-                    merchantName: "Rule Cafe",
-                    transactionDescription: "Rule Cafe",
+                    merchantName: testCase.merchant,
+                    transactionDescription: testCase.merchant,
                     transactionDate: try makeDate(year: 2026, month: 7, day: 19),
                     status: .booked
                 )
@@ -101,60 +149,19 @@ extension LocalFirstActualStoreTests {
 
         let result = try await store.transactions.importWalletTransactions(
             [candidate],
-            intoAccountID: "checking",
+            intoAccountID: testCase.accountID,
             budgetID: "group-1"
         )
-        let loaded = try #require(store.transactions.cachedTransactions(budgetID: "group-1", scope: .account("checking"), query: TransactionFeedQuery()))
-        let imported = try #require(loaded.transactions.first { $0.importedPayee == "Rule Cafe" })
+        let loaded = try #require(
+            store.transactions.cachedTransactions(budgetID: "group-1", scope: .account(testCase.accountID), query: TransactionFeedQuery())
+        )
+        let imported = try #require(loaded.transactions.first { $0.importedPayee == testCase.merchant })
 
         #expect(result.addedCount == 1)
-        #expect(imported.category == "groceries")
-        #expect(imported.amount == -625)
-    }
-
-    @Test func importWalletTransactionsDropsCategoryOnOffBudgetAccount() async throws {
-        let store = try await makeOpenedWritableStore(
-            additionalFixtureSQL: """
-            \(Self.walletImportColumnsSQL)
-            CREATE TABLE rules (
-                id TEXT PRIMARY KEY,
-                conditions TEXT,
-                actions TEXT,
-                tombstone INTEGER
-            );
-            INSERT INTO rules VALUES (
-                'wallet-offbudget-rule',
-                '[{"field":"payee_name","op":"is","value":"Rule Cafe"}]',
-                '[{"field":"category","op":"set","value":"groceries"}]',
-                0
-            );
-            """
-        )
-        let candidate = try #require(
-            WalletTransactionMapper.map(
-                WalletTransactionFields(
-                    id: UUID(uuidString: "12121212-3434-5656-7878-909090909090")!,
-                    amount: Decimal(string: "6.25")!,
-                    creditDebitIndicator: .debit,
-                    merchantName: "Rule Cafe",
-                    transactionDescription: "Rule Cafe",
-                    transactionDate: try makeDate(year: 2026, month: 7, day: 19),
-                    status: .booked
-                )
-            )
-        )
-
-        let result = try await store.transactions.importWalletTransactions(
-            [candidate],
-            intoAccountID: "tracking",
-            budgetID: "group-1"
-        )
-        let loaded = try #require(store.transactions.cachedTransactions(budgetID: "group-1", scope: .account("tracking"), query: TransactionFeedQuery()))
-        let imported = try #require(loaded.transactions.first { $0.importedPayee == "Rule Cafe" })
-
-        #expect(result.addedCount == 1)
-        #expect(imported.category == nil)
-        #expect(imported.amount == -625)
+        #expect(imported.category == testCase.expectedCategory)
+        if let amount = testCase.expectedAmount { #expect(imported.amount == amount) }
+        if let payee = testCase.expectedPayee { #expect(imported.payee == payee) }
+        if let name = testCase.expectedPayeeName { #expect(imported.payeeName == name) }
     }
 
     @Test func importWalletTransactionsCreatesTransferWhenRuleSetsAccountPayee() async throws {
@@ -204,100 +211,6 @@ extension LocalFirstActualStoreTests {
         #expect(source.amount == -1_000)
         #expect(destination.payee == "xfer-checking")
         #expect(destination.account == "savings")
-    }
-
-    @Test func importWalletTransactionsAppliesExistingPayeeIDRule() async throws {
-        let store = try await makeOpenedWritableStore(
-            additionalFixtureSQL: """
-            \(Self.walletImportColumnsSQL)
-            CREATE TABLE rules (
-                id TEXT PRIMARY KEY,
-                conditions TEXT,
-                actions TEXT,
-                tombstone INTEGER
-            );
-            INSERT INTO rules VALUES (
-                'wallet-payee-id-rule',
-                '[{"field":"payee","op":"is","value":"coffee","type":"id"}]',
-                '[{"field":"category","op":"set","value":"groceries","type":"id"}]',
-                0
-            );
-            """
-        )
-        let candidate = try #require(
-            WalletTransactionMapper.map(
-                WalletTransactionFields(
-                    id: UUID(uuidString: "44444444-5555-6666-7777-888888888888")!,
-                    amount: Decimal(string: "3.50")!,
-                    creditDebitIndicator: .debit,
-                    merchantName: "Coffee Shop",
-                    transactionDescription: "Coffee Shop",
-                    transactionDate: try makeDate(year: 2026, month: 7, day: 22),
-                    status: .booked
-                )
-            )
-        )
-
-        let result = try await store.transactions.importWalletTransactions(
-            [candidate],
-            intoAccountID: "checking",
-            budgetID: "group-1"
-        )
-        let loaded = try #require(store.transactions.cachedTransactions(budgetID: "group-1", scope: .account("checking"), query: TransactionFeedQuery()))
-        let imported = try #require(loaded.transactions.first { $0.importedPayee == "Coffee Shop" })
-
-        #expect(result.addedCount == 1)
-        #expect(imported.payee == "coffee")
-        #expect(imported.category == "groceries")
-    }
-
-    @Test func importWalletTransactionsKeepsRawImportedPayeeForRules() async throws {
-        let rawPayee = "SQ * RAW WALLET CAFE #123"
-        let store = try await makeOpenedWritableStore(
-            additionalFixtureSQL: """
-            \(Self.walletImportColumnsSQL)
-            CREATE TABLE rules (
-                id TEXT PRIMARY KEY,
-                conditions TEXT,
-                actions TEXT,
-                tombstone INTEGER
-            );
-            INSERT INTO rules VALUES (
-                'wallet-raw-payee-rule',
-                '[{"field":"imported_payee","op":"is","value":"\(rawPayee)","type":"string"}]',
-                '[{"field":"category","op":"set","value":"groceries","type":"id"}]',
-                0
-            );
-            """
-        )
-        let candidate = try #require(
-            WalletTransactionMapper.map(
-                WalletTransactionFields(
-                    id: UUID(uuidString: "22222222-3333-4444-5555-666666666666")!,
-                    amount: Decimal(string: "7.25")!,
-                    creditDebitIndicator: .debit,
-                    merchantName: rawPayee,
-                    transactionDescription: rawPayee,
-                    transactionDate: try makeDate(year: 2026, month: 7, day: 20),
-                    status: .booked
-                )
-            )
-        )
-
-        _ = try await store.transactions.importWalletTransactions(
-            [candidate],
-            intoAccountID: "checking",
-            budgetID: "group-1"
-        )
-
-        let loaded = try #require(
-            store.transactions.cachedTransactions(budgetID: "group-1", scope: .account("checking"), query: TransactionFeedQuery())
-        )
-        let imported = try #require(loaded.transactions.first {
-            $0.importedPayee == rawPayee
-        })
-        #expect(imported.payeeName == "Raw Wallet Cafe")
-        #expect(imported.category == "groceries")
     }
 
     @Test func walletRemoveNotesRuleProducesFinalEmptyNotes() async throws {
