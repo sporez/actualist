@@ -729,33 +729,19 @@ extension LocalFirstActualStoreTests {
         return try #require(plan.inserts.first).cleared
     }
 
-    // MARK: - Explicit currency mismatch
+    // MARK: - Currency
 
-    @Test func mismatchedTransactionCurrencyBlocksReviewAndApply() async throws {
+    /// Bank Sync never reads a currency, as in Actual.
+    @Test(arguments: [("CAD", "USD"), ("JPY", nil), (nil, nil)] as [(String?, String?)])
+    func rowsInAnyCurrencyImport(row: String?, budget: String?) async throws {
         let (bundle, _) = try await makeLinkedCorrectnessStore(
-            transaction: correctnessTransaction(currency: "CAD"),
-            additionalFixtureSQL: """
-            CREATE TABLE preferences (id TEXT PRIMARY KEY, value TEXT);
-            INSERT INTO preferences VALUES ('defaultCurrencyCode', 'USD');
-            """
-        )
-
-        let plan = try await bundle.store.downloadBankSyncPlan(
-            accountID: "savings",
-            budgetID: "group-1"
-        )
-
-        #expect(plan.inserts.isEmpty)
-        #expect(plan.problems.count == 1)
-        #expect(plan.problems.first?.message == "Currency mismatch (CAD bank transaction, USD budget)")
-        await #expect(throws: BankSyncWorkflows.BankSyncStoreError.unresolvedProblems) {
-            try await bundle.store.bankSync.applyBankSyncPlan(plan, budgetID: "group-1")
-        }
-    }
-
-    @Test func currencyNeutralBudgetAcceptsSameScaleBankCurrency() async throws {
-        let (bundle, _) = try await makeLinkedCorrectnessStore(
-            transaction: correctnessTransaction(currency: "CAD")
+            transaction: correctnessTransaction(currency: row),
+            additionalFixtureSQL: budget.map {
+                """
+                CREATE TABLE preferences (id TEXT PRIMARY KEY, value TEXT);
+                INSERT INTO preferences VALUES ('defaultCurrencyCode', '\($0)');
+                """
+            } ?? ""
         )
 
         let plan = try await bundle.store.downloadBankSyncPlan(
@@ -765,36 +751,5 @@ extension LocalFirstActualStoreTests {
 
         #expect(plan.problems.isEmpty)
         #expect(plan.inserts.count == 1)
-    }
-
-    @Test func currencyNeutralBudgetRejectsZeroDecimalBankCurrency() async throws {
-        let (bundle, _) = try await makeLinkedCorrectnessStore(
-            transaction: correctnessTransaction(currency: "JPY")
-        )
-
-        let plan = try await bundle.store.downloadBankSyncPlan(
-            accountID: "savings",
-            budgetID: "group-1"
-        )
-
-        #expect(plan.inserts.isEmpty)
-        #expect(plan.problems.first?.message == "Currency mismatch (JPY bank transaction, none budget)")
-    }
-
-    @Test func missingTransactionCurrencyAlsoBlocksReviewAndApply() async throws {
-        let (bundle, _) = try await makeLinkedCorrectnessStore(
-            transaction: correctnessTransaction(currency: nil)
-        )
-
-        let plan = try await bundle.store.downloadBankSyncPlan(
-            accountID: "savings",
-            budgetID: "group-1"
-        )
-
-        #expect(plan.inserts.isEmpty)
-        #expect(plan.problems.first?.message == "Missing transaction currency")
-        await #expect(throws: BankSyncWorkflows.BankSyncStoreError.unresolvedProblems) {
-            try await bundle.store.bankSync.applyBankSyncPlan(plan, budgetID: "group-1")
-        }
     }
 }

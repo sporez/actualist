@@ -258,8 +258,7 @@ final class BankSyncWorkflows {
     /// Actual fails a SimpleFIN account whose download it cannot import and
     /// stores `bank_sync_status` 'failed'. Records that status, and nothing
     /// else, for each SimpleFIN plan with problems, including a refusal Actual
-    /// does not make (a currency the budget cannot read, a rule that moves a
-    /// row to another account). Other providers keep their stored status. The
+    /// does not make (a rule that moves a row to another account). Other providers keep their stored status. The
     /// caller still refuses the plans.
     func recordUnreadableDownloads(_ plans: [BankSyncReview.AccountPlan], budgetID: String) async {
         guard let database = try? store.requireDatabase(for: budgetID) else { return }

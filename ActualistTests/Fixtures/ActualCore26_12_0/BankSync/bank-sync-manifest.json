@@ -12,7 +12,7 @@
   "helpers": [
     {
       "path": "scripts/bank-sync-parity/cases.mjs",
-      "sha256": "15da060774f8e4706566afee829661268e9239550e04930e3bb04380ab199126"
+      "sha256": "cc58cdc11e7978acba55a5f15e56383a926a0c043bae78662fceb9e0bb216397"
     },
     {
       "path": "scripts/bank-sync-parity/oracle-runner.template",
@@ -43,8 +43,8 @@
   "today": "2026-10-15",
   "timeZone": "America/New_York",
   "generatedCaseCount": 380,
-  "namedCaseCount": 155,
-  "caseCount": 535,
+  "namedCaseCount": 160,
+  "caseCount": 540,
   "amountUnits": "integer minor units in reconcile calls and recorded rows; provider downloads carry SimpleFIN decimal strings",
   "execution": "Actual reconcileTransactions (isBankSyncAccount false for file imports, true for a direct provider call) and simpleFinBatchSync over a mocked provider response (the full bank-sync path including the first-sync Starting Balance row), on an offline in-memory SQLite database; rules are inserted with insertRule and loaded with loadRules; schedules are created with createSchedule",
   "scope": "synthetic local reconcile only; no server round trip",
@@ -146,8 +146,8 @@
   "fixtures": [
     {
       "path": "ActualistTests/Fixtures/ActualCore26_12_0/BankSync/bank-sync-contract.json",
-      "sha256": "d095c88b8900dd999fbb0c0729aad33eb59dbd0b8c6516521cc589b7975791d9",
-      "caseCount": 535,
+      "sha256": "7dd001611c5dc8fa4e4d86c90ba2f119320ea55ce51918dc75cb0bda32c75bac",
+      "caseCount": 540,
       "caseIDs": [
         "named-rule-moves-account-csv",
         "named-rule-moves-account-simplefin",
@@ -207,6 +207,7 @@
         "named-custom-mapping",
         "named-custom-mapping-server-fields",
         "named-non-usd-budget-simplefin",
+        "named-simplefin-row-without-currency",
         "named-provider-category-valid",
         "named-provider-zero-amount",
         "named-provider-missing-payee-name",
@@ -645,6 +646,8 @@
         "named-enablebanking-opening-balance",
         "named-enablebanking-pending-later-booked",
         "named-enablebanking-currency-mismatch",
+        "named-enablebanking-foreign-first-sync",
+        "named-enablebanking-currency-yen-budget",
         "named-enablebanking-empty-balances",
         "named-enablebanking-no-bank-name",
         "named-enablebanking-sandbox-capture",
@@ -677,6 +680,8 @@
         "sfs-jpy-account-jpy-budget",
         "sfs-foreign-account-usd-budget-first-sync",
         "sfs-foreign-account-usd-budget",
+        "sfs-foreign-account-eur-budget-first-sync",
+        "sfs-foreign-account-jpy-budget",
         "sfs-first-sync-bal-integer",
         "sfs-first-sync-bal-one-decimal",
         "sfs-first-sync-bal-negative",

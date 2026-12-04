@@ -1,9 +1,10 @@
 import Foundation
 
 /// The provider-side mapping of one account's download into reconcile
-/// candidates: the import-pending filter, the ID, currency, amount, date and
-/// payee checks, custom field mappings and note escaping (loot-core
-/// `normalizeBankSyncTransactions`). Pure; the planner runs it for every
+/// candidates: the import-pending filter, the ID, amount, date and payee
+/// checks, custom field mappings and note escaping (loot-core
+/// `normalizeBankSyncTransactions`). A row's currency is never read, as in
+/// Actual: every amount imports in the budget's units. Pure; the planner runs it for every
 /// account and the Enable Banking oracle replay runs it on Actual's own
 /// server output.
 enum BankSyncDownloadPreparation {
@@ -35,7 +36,6 @@ enum BankSyncDownloadPreparation {
         _ download: BankSyncAccountDownload,
         provider: BankSyncProviderKind,
         accountID: String,
-        currency: BudgetCurrency,
         payeeIDsByName: [String: String],
         preferences: BankSyncLinkSQL.BankSyncImportPreferences
     ) throws -> Prepared {
@@ -51,14 +51,6 @@ enum BankSyncDownloadPreparation {
         } else {
             mappings = .defaults
         }
-        // Actual's sync server labels every SimpleFIN row USD whatever the account's currency, and
-        // loot-core never reads a row's currency. A SimpleFIN row therefore imports when the budget
-        // accepts either the row's label or the account's own currency, which rides with its balance.
-        // Enable Banking rows carry their real currency and are checked on it alone.
-        let accountCurrency = provider == .simpleFIN
-            ? BankSyncAmounts.normalizedCurrencyCode(download.currentBalance?.currency)
-            : nil
-        let accountCurrencyIsAccepted = accountCurrency.map(currency.accepts) ?? false
         for transaction in download.transactions {
             try Task.checkCancellation()
             // Actual skips uncleared downloads when import-pending is false,
@@ -81,27 +73,7 @@ enum BankSyncDownloadPreparation {
                 continue
             }
             let problemID = financialID
-            guard let transactionCurrency = BankSyncAmounts.normalizedCurrencyCode(
-                transaction.currency
-            ) else {
-                prepared.problems.append(.init(
-                    remoteTransactionID: problemID,
-                    message: "Missing transaction currency"
-                ))
-                continue
-            }
-            guard currency.accepts(transactionCurrency) || accountCurrencyIsAccepted else {
-                let budgetLabel = currency.code.isEmpty ? "none" : currency.code.uppercased()
-                prepared.problems.append(.init(
-                    remoteTransactionID: problemID,
-                    message: "Currency mismatch (\(accountCurrency ?? transactionCurrency) bank transaction, \(budgetLabel) budget)"
-                ))
-                continue
-            }
-            guard let amount = BankSyncAmounts.minorUnits(
-                fromDecimal: transaction.amount,
-                currency: currency
-            ) else {
+            guard let amount = BankSyncAmounts.minorUnits(fromDecimal: transaction.amount) else {
                 prepared.problems.append(.init(
                     remoteTransactionID: problemID,
                     message: "Unreadable amount"

@@ -108,7 +108,6 @@ final class BankSyncPlanWorkflows {
             }
         }
 
-        let currency = try await bankSyncCurrency(database: database, budgetID: budgetID)
         let payees = try await PayeeSQL.fetchPayees(in: database)
         let categories = try await CategorySQL.fetchCategories(in: database)
         let payeeIDsByName = BankSyncDownloadPreparation.payeeIDsByName(payees)
@@ -207,7 +206,6 @@ final class BankSyncPlanWorkflows {
                     download,
                     provider: kinds[index],
                     accountID: account.id,
-                    currency: currency,
                     payeeIDsByName: payeeIDsByName,
                     preferences: try await BankSyncLinkSQL.bankSyncImportPreferences(
                         accountID: account.id,
@@ -261,7 +259,6 @@ final class BankSyncPlanWorkflows {
                 generation: generation,
                 prepared: prepared[position],
                 remote: remoteByID[account.remoteAccountID],
-                currency: currency,
                 payeeNames: payeeNames,
                 categoryNames: categoryNames,
                 accountHadLiveTransactions: accountHadLiveTransactions[index],
@@ -308,7 +305,6 @@ final class BankSyncPlanWorkflows {
         generation: UUID,
         prepared: BankSyncDownloadPreparation.Prepared,
         remote: SimpleFINRemoteAccount?,
-        currency: BudgetCurrency,
         payeeNames: [String: String],
         categoryNames: [String: String],
         accountHadLiveTransactions: Bool,
@@ -330,8 +326,7 @@ final class BankSyncPlanWorkflows {
         let inserts = reconciliation.inserts
         let balanceDisposition = BankSyncBalancePlanning.disposition(
             download: prepared.download,
-            fallbackRemote: remote,
-            currency: currency
+            fallbackRemote: remote
         )
         let openingBalance: BankSyncReconciliation.OpeningBalance?
         if prepared.problems.isEmpty,
@@ -408,16 +403,6 @@ final class BankSyncPlanWorkflows {
             errorType: nil,
             errorCode: "ACCOUNT_MISSING"
         )
-    }
-
-    private func bankSyncCurrency(
-        database: BudgetDatabase,
-        budgetID: String
-    ) async throws -> BudgetCurrency {
-        if let cached = store.currencyByBudget[budgetID] {
-            return cached
-        }
-        return try await BudgetCurrencySQL.fetchBudgetCurrency(in: database)
     }
 
     /// Calendar-based read window around downloaded days. The reconciler owns

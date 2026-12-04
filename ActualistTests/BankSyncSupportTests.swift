@@ -3,94 +3,73 @@ import GRDB
 import Testing
 @testable import Actualist
 
-/// Phase 1 tests for the currency-safe bank-sync amount helper and the
-/// open-time bank-sync schema backfill.
+/// Tests for the bank-sync amount helper and the open-time bank-sync schema backfill.
 struct BankSyncSupportTests {
-    private let usd = BudgetCurrency.usd
-    private let jpy = BudgetCurrency.jpy
 
     // MARK: - Decimal strings → minor units
 
-    @Test func twoDecimalCurrency() {
-        #expect(BankSyncAmounts.minorUnits(fromDecimal: "12.34", currency: usd) == 1234)
-        #expect(BankSyncAmounts.minorUnits(fromDecimal: "-12.34", currency: usd) == -1234)
-        #expect(BankSyncAmounts.minorUnits(fromDecimal: "+0.05", currency: usd) == 5)
-        #expect(BankSyncAmounts.minorUnits(fromDecimal: "0", currency: usd) == 0)
-        #expect(BankSyncAmounts.minorUnits(fromDecimal: "1234.00", currency: usd) == 123_400)
-        #expect(BankSyncAmounts.minorUnits(fromDecimal: " 88.10 ", currency: usd) == 8810)
-    }
-
     /// Actual's `amountToInteger` has two implied decimals whatever the currency.
-    @Test func zeroDecimalCurrencyStoresTwoImpliedDecimals() {
-        #expect(BankSyncAmounts.minorUnits(fromDecimal: "1234.56", currency: jpy) == 123_456)
-        #expect(BankSyncAmounts.minorUnits(fromDecimal: "1234", currency: jpy) == 123_400)
-        #expect(BankSyncAmounts.minorUnits(fromDecimal: "-0.4", currency: jpy) == -40)
+    @Test func decimalStringsBecomeTwoImpliedDecimals() {
+        #expect(BankSyncAmounts.minorUnits(fromDecimal: "12.34") == 1234)
+        #expect(BankSyncAmounts.minorUnits(fromDecimal: "-12.34") == -1234)
+        #expect(BankSyncAmounts.minorUnits(fromDecimal: "+0.05") == 5)
+        #expect(BankSyncAmounts.minorUnits(fromDecimal: "0") == 0)
+        #expect(BankSyncAmounts.minorUnits(fromDecimal: "1234") == 123_400)
+        #expect(BankSyncAmounts.minorUnits(fromDecimal: "1234.567") == 123_457)
+        #expect(BankSyncAmounts.minorUnits(fromDecimal: " 88.10 ") == 8810)
     }
 
     @Test func junkIsRejectedNotGuessed() {
-        #expect(BankSyncAmounts.minorUnits(fromDecimal: nil, currency: usd) == nil)
-        #expect(BankSyncAmounts.minorUnits(fromDecimal: "", currency: usd) == nil)
-        #expect(BankSyncAmounts.minorUnits(fromDecimal: "  ", currency: usd) == nil)
-        #expect(BankSyncAmounts.minorUnits(fromDecimal: "12abc", currency: usd) == nil)
-        #expect(BankSyncAmounts.minorUnits(fromDecimal: "1.2.3", currency: usd) == nil)
-        #expect(BankSyncAmounts.minorUnits(fromDecimal: "1,234.56", currency: usd) == nil)
-        #expect(BankSyncAmounts.minorUnits(fromDecimal: "1e5", currency: usd) == nil)
-        #expect(BankSyncAmounts.minorUnits(fromDecimal: "-", currency: usd) == nil)
-        #expect(BankSyncAmounts.minorUnits(fromDecimal: ".50", currency: usd) == nil)
+        #expect(BankSyncAmounts.minorUnits(fromDecimal: nil) == nil)
+        #expect(BankSyncAmounts.minorUnits(fromDecimal: "") == nil)
+        #expect(BankSyncAmounts.minorUnits(fromDecimal: "  ") == nil)
+        #expect(BankSyncAmounts.minorUnits(fromDecimal: "12abc") == nil)
+        #expect(BankSyncAmounts.minorUnits(fromDecimal: "1.2.3") == nil)
+        #expect(BankSyncAmounts.minorUnits(fromDecimal: "1,234.56") == nil)
+        #expect(BankSyncAmounts.minorUnits(fromDecimal: "1e5") == nil)
+        #expect(BankSyncAmounts.minorUnits(fromDecimal: "-") == nil)
+        #expect(BankSyncAmounts.minorUnits(fromDecimal: ".50") == nil)
     }
 
     // MARK: - Download balance evidence
 
     @Test func balanceDispositionConvertsProviderDecimalsAndPreservesDebtSign() {
-        let jpyDownload = download(balance: "1234.56", currency: "JPY")
-
         #expect(BankSyncBalancePlanning.disposition(
             download: download(balance: "-7495.11", currency: "USD"),
-            fallbackRemote: nil,
-            currency: usd
+            fallbackRemote: nil
         ) == .set(-749_511))
+        // The balance's currency is never read, as in Actual.
         #expect(BankSyncBalancePlanning.disposition(
-            download: jpyDownload,
-            fallbackRemote: nil,
-            currency: jpy
+            download: download(balance: "1234.56", currency: "JPY"),
+            fallbackRemote: nil
         ) == .set(123_456))
+        #expect(BankSyncBalancePlanning.disposition(
+            download: download(balance: "12.34", currency: nil),
+            fallbackRemote: nil
+        ) == .set(1_234))
     }
 
-    /// A server-scaled balance has two implied decimals, so it is right for every budget.
-    @Test func balanceDispositionUsesServerScaledBalancesInEveryCurrency() {
+    @Test func balanceDispositionUsesServerScaledBalances() {
         let legacy = BankSyncAccountDownload(
             transactions: [],
             startingBalance: 12_345,
             errorType: nil,
             errorCode: nil
         )
-
-        #expect(BankSyncBalancePlanning.disposition(
-            download: legacy,
-            fallbackRemote: nil,
-            currency: usd
-        ) == .set(12_345))
-        #expect(BankSyncBalancePlanning.disposition(
-            download: legacy,
-            fallbackRemote: nil,
-            currency: jpy
-        ) == .set(12_345))
+        #expect(BankSyncBalancePlanning.disposition(download: legacy, fallbackRemote: nil) == .set(12_345))
         #expect(BankSyncBalancePlanning.disposition(
             download: BankSyncAccountDownload(
                 transactions: [],
                 startingBalance: nil,
-                minorUnitBalance: BankSyncMinorUnitBalance(amount: 150_000, currency: "JPY"),
+                minorUnitBalance: BankSyncMinorUnitBalance(amount: 150_000, currency: "GBP"),
                 errorType: nil,
                 errorCode: nil
             ),
-            fallbackRemote: nil,
-            currency: jpy
+            fallbackRemote: nil
         ) == .set(150_000))
     }
 
     @Test func balanceDispositionClearsBadSuccessAndPreservesFailure() {
-        let invalid = download(balance: "not-money", currency: "USD")
-        let mismatch = download(balance: "12.34", currency: "EUR")
         let failed = BankSyncAccountDownload(
             transactions: [],
             currentBalance: BankSyncDecimalBalance(amount: "12.34", currency: "USD"),
@@ -98,22 +77,11 @@ struct BankSyncSupportTests {
             errorType: "provider_error",
             errorCode: "TIMED_OUT"
         )
-
         #expect(BankSyncBalancePlanning.disposition(
-            download: invalid,
-            fallbackRemote: nil,
-            currency: usd
+            download: download(balance: "not-money", currency: "USD"),
+            fallbackRemote: nil
         ) == .clear)
-        #expect(BankSyncBalancePlanning.disposition(
-            download: mismatch,
-            fallbackRemote: nil,
-            currency: usd
-        ) == .clear)
-        #expect(BankSyncBalancePlanning.disposition(
-            download: failed,
-            fallbackRemote: nil,
-            currency: usd
-        ) == .preserve)
+        #expect(BankSyncBalancePlanning.disposition(download: failed, fallbackRemote: nil) == .preserve)
     }
 
     // MARK: - UTC day from UNIX seconds
@@ -284,7 +252,7 @@ struct BankSyncSupportTests {
         return try queue.read { db in try Int.fetchOne(db, sql: "SELECT COUNT(*) FROM banks") ?? 0 }
     }
 
-    private func download(balance: String, currency: String) -> BankSyncAccountDownload {
+    private func download(balance: String, currency: String?) -> BankSyncAccountDownload {
         BankSyncAccountDownload(
             transactions: [],
             currentBalance: BankSyncDecimalBalance(amount: balance, currency: currency),

@@ -458,7 +458,7 @@ struct EnableBankingPlanningTests {
         #expect(booked.updates.first?.cleared == true)
     }
 
-    @Test func currencyOtherThanTheBudgetsIsABlockingProblem() async throws {
+    @Test func rowsAndBalanceInAnotherCurrencyImport() async throws {
         let enableBanking = StubEnableBankingTransport([
             "eb-acct-gbp": .success(try enableBankingDownload("non-eur-account")),
         ])
@@ -472,17 +472,9 @@ struct EnableBankingPlanningTests {
         try await linkEnableBanking(bundle.store, accountID: "credit", remoteAccountID: "eb-acct-gbp", bankName: nil)
 
         let plan = try await bundle.store.downloadBankSyncPlan(accountID: "credit", budgetID: "group-1")
-        #expect(plan.problems.map(\.message) == ["Currency mismatch (GBP bank transaction, EUR budget)"])
-        #expect(plan.balanceDisposition == .clear)
-        #expect(plan.openingBalance == nil)
-
-        // Only a SimpleFIN account is marked failed by a refused download.
-        let databaseURL = try bundle.fileManager.databaseURL(fileID: "file-1")
-        let before = try support.storedCRDTMessages(at: databaseURL).count
-        await #expect(throws: BankSyncWorkflows.BankSyncStoreError.unresolvedProblems) {
-            _ = try await bundle.store.bankSync.applyBankSyncPlan(plan, budgetID: "group-1")
-        }
-        #expect(try support.storedCRDTMessages(at: databaseURL).count == before)
+        #expect(plan.problems.isEmpty)
+        #expect(plan.inserts.map(\.amountMinorUnits) == [-1_999])
+        #expect(plan.balanceDisposition == .set(98_055))
     }
 
     /// First sync of an empty account: the balance is the server's minor-unit
@@ -502,18 +494,15 @@ struct EnableBankingPlanningTests {
 
     // MARK: - Balance rule
 
-    @Test func minorUnitBalanceIsSetOnlyInTheBudgetsCurrency() throws {
-        let download = try enableBankingDownload("booked-and-pending")
-        let balance = try #require(download.minorUnitBalance)
-        func disposition(_ download: BankSyncAccountDownload, _ code: String) -> BankSyncReview.BalanceDisposition {
-            BankSyncBalancePlanning.disposition(download: download, fallbackRemote: nil, currency: BudgetCurrency.catalog(code: code))
+    @Test func minorUnitBalanceIsSetWhateverItsCurrency() throws {
+        func disposition(_ download: BankSyncAccountDownload) -> BankSyncReview.BalanceDisposition {
+            BankSyncBalancePlanning.disposition(download: download, fallbackRemote: nil)
         }
-        #expect(disposition(download, "") == .set(balance.amount))
-        #expect(disposition(download, "EUR") == .set(balance.amount))
-        #expect(disposition(download, "USD") == .clear)
-        let yen = try enableBankingDownload("zero-decimal-currency")
-        #expect(disposition(yen, "JPY") == .set(try #require(yen.minorUnitBalance).amount))
-        #expect(disposition(try enableBankingDownload("balances-empty"), "EUR") == .clear)
-        #expect(disposition(try enableBankingDownload("rate-limited"), "EUR") == .preserve)
+        for name in ["booked-and-pending", "non-eur-account", "zero-decimal-currency"] {
+            let download = try enableBankingDownload(name)
+            #expect(disposition(download) == .set(try #require(download.minorUnitBalance).amount))
+        }
+        #expect(disposition(try enableBankingDownload("balances-empty")) == .clear)
+        #expect(disposition(try enableBankingDownload("rate-limited")) == .preserve)
     }
 }

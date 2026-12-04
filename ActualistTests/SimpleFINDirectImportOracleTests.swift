@@ -27,18 +27,12 @@ struct SimpleFINDirectImportOracleTests {
             return known
         }
         let openingBalance = take(Self.openingBalanceCases) { _ in true }
-        let foreignBalance = take(Self.foreignBalanceCases) { _ in true }
         let trimmedPayee = take(Self.trimmedPayeeCases) { _ in true }
 
         #expect(remaining.isEmpty, Comment(rawValue: OracleComparison.report(caseID, remaining)))
         if let openingBalance {
             withKnownIssue("OP-140: a first SimpleFIN sync opens at the decimal bank balance, where the oracle opens at the server's startingBalance") {
                 #expect(openingBalance.isEmpty, Comment(rawValue: OracleComparison.report(caseID, openingBalance)))
-            }
-        }
-        if let foreignBalance {
-            withKnownIssue("OP-236: a bank balance in another currency than the budget's is cleared, so a first sync writes no Starting Balance, where the oracle writes it") {
-                #expect(foreignBalance.isEmpty, Comment(rawValue: OracleComparison.report(caseID, foreignBalance)))
             }
         }
         if let trimmedPayee {
@@ -52,6 +46,5 @@ struct SimpleFINDirectImportOracleTests {
     private static let openingBalanceCases: Set<String> = [
         "sfs-first-sync-bal-thousands", "sfs-first-sync-bal-empty",
     ]
-    private static let foreignBalanceCases: Set<String> = ["sfs-foreign-account-usd-budget-first-sync"]
     private static let trimmedPayeeCases: Set<String> = ["sfs-payee-with-spaces"]
 }

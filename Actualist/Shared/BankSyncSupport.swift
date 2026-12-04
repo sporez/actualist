@@ -60,20 +60,11 @@ enum ActualBankSyncDurableStatus: String, Sendable {
 /// Conversions for bank-sync downloads. Provider decimals become stored amounts through
 /// `BudgetCurrency`, with two implied decimals like Actual's `amountToInteger`.
 enum BankSyncAmounts {
-    /// Canonical ISO-style code when the provider supplied one. Missing or
-    /// mismatched currency is a blocking normalization problem because amount
-    /// units cannot otherwise be interpreted safely.
-    static func normalizedCurrencyCode(_ raw: String?) -> String? {
-        guard let raw else { return nil }
-        let code = raw.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
-        return code.isEmpty ? nil : code
-    }
-
     /// Parses a raw decimal string from the SimpleFIN bridge into integer
     /// minor units. Returns `nil` for junk
     /// rather than guessing: only an optional sign, digits, and at most one
     /// `.` separator are accepted.
-    static func minorUnits(fromDecimal raw: String?, currency: BudgetCurrency) -> Int? {
+    static func minorUnits(fromDecimal raw: String?) -> Int? {
         guard let raw else {
             return nil
         }
@@ -115,7 +106,7 @@ enum BankSyncAmounts {
         guard let decimal = Decimal(string: String(body), locale: Locale(identifier: "en_US_POSIX")) else {
             return nil
         }
-        guard let minorUnits = currency.minorUnits(fromDisplay: decimal) else {
+        guard let minorUnits = BudgetCurrency.storedAmount(fromDisplay: decimal) else {
             return nil
         }
         return sign * minorUnits
@@ -170,36 +161,22 @@ enum BankSyncAmounts {
 }
 
 /// Pure conversion from provider evidence to the explicit account-balance
-/// effect carried by a Bank Sync review plan.
+/// effect carried by a Bank Sync review plan. A balance's currency is never
+/// read, as in Actual: it is stored in the budget's units.
 enum BankSyncBalancePlanning {
     static func disposition(
         download: BankSyncAccountDownload,
-        fallbackRemote: SimpleFINRemoteAccount?,
-        currency: BudgetCurrency
+        fallbackRemote: SimpleFINRemoteAccount?
     ) -> BankSyncReview.BalanceDisposition {
         guard !download.hasError else { return .preserve }
 
-        // Already in minor units at Actual's fixed ×100, and only in the budget's currency.
+        // Already in minor units at Actual's fixed ×100.
         if let balance = download.minorUnitBalance {
-            guard let code = BankSyncAmounts.normalizedCurrencyCode(balance.currency),
-                  currency.accepts(code) else {
-                return .clear
-            }
             return .set(balance.amount)
         }
 
-        let evidence = download.currentBalance ?? fallbackRemote?.balance.map {
-            BankSyncDecimalBalance(amount: $0, currency: fallbackRemote?.currency)
-        }
-        if let evidence {
-            guard let balanceCurrency = BankSyncAmounts.normalizedCurrencyCode(
-                evidence.currency
-            ),
-            currency.accepts(balanceCurrency),
-            let minorUnits = BankSyncAmounts.minorUnits(
-                fromDecimal: evidence.amount,
-                currency: currency
-            ) else {
+        if let evidence = download.currentBalance?.amount ?? fallbackRemote?.balance {
+            guard let minorUnits = BankSyncAmounts.minorUnits(fromDecimal: evidence) else {
                 return .clear
             }
             return .set(minorUnits)

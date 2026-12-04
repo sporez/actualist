@@ -44,7 +44,7 @@ struct BudgetCurrency: Hashable, Sendable {
         )
     }
 
-    /// Bank and Shortcut amounts may carry an ISO code even when the open
+    /// Wallet and Shortcut amounts may carry an ISO code even when the open
     /// budget is currency-neutral. Neutral budgets keep Actual's two-decimal
     /// scale and accept only same-scale codes; explicit codes still require
     /// an exact match.
@@ -76,11 +76,17 @@ struct BudgetCurrency: Hashable, Sendable {
 
     /// Display units → integer minor units. `nil` for non-finite or unrepresentable values.
     func minorUnits(fromDisplay amount: Decimal) -> Int? {
+        Self.storedAmount(fromDisplay: amount)
+    }
+
+    /// `minorUnits(fromDisplay:)` for a caller with no currency at hand: the stored form is the
+    /// same for every one.
+    static func storedAmount(fromDisplay amount: Decimal) -> Int? {
         guard amount.isFinite else {
             return nil
         }
 
-        var scaled = amount * storageScaleDecimal
+        var scaled = amount * Decimal(storageScale)
         var rounded = Decimal()
         NSDecimalRound(&rounded, &scaled, 0, .plain)
         let number = NSDecimalNumber(decimal: rounded)

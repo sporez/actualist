@@ -26,8 +26,8 @@ struct BankSyncRemoteTransaction: Equatable, Sendable {
     let dateUnixSeconds: Int64?
     /// Raw decimal string; converted with `BankSyncAmounts`.
     let amount: String?
-    /// Currency attached to the normalized transaction, when supplied.
-    /// Explicit mismatches fail closed before amount conversion.
+    /// Currency attached to the normalized transaction, when supplied. Decoded
+    /// as the server sends it; the import never reads it.
     let currency: String?
     let payeeName: String?
     let notes: String?
@@ -62,9 +62,8 @@ struct BankSyncRemoteTransaction: Equatable, Sendable {
     }
 }
 
-/// Current balance evidence returned with an account download. The provider's
-/// decimal string and currency stay together until the budget-currency owner
-/// converts them to minor units.
+/// Current balance evidence returned with an account download: the provider's
+/// decimal string, and its currency as decoded, which the import never reads.
 struct BankSyncDecimalBalance: Equatable, Sendable {
     let amount: String
     let currency: String?

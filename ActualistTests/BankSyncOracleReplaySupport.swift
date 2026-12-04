@@ -86,15 +86,13 @@ enum BankSyncOracleReplay {
         var simpleFINOpeningBalance: Int?
         if let enableBankingDownload {
             // The production provider-side mapping, on what Actual's server sent.
-            let currency = try await BudgetCurrencySQL.fetchBudgetCurrency(in: database)
             (candidates, candidateMismatches) = try await Self.prepare(
-                enableBankingDownload, provider: .enableBanking, accountID: accountID, currency: currency,
+                enableBankingDownload, provider: .enableBanking, accountID: accountID,
                 recorded: recorded, database: database
             )
             balanceDisposition = BankSyncBalancePlanning.disposition(
                 download: enableBankingDownload,
-                fallbackRemote: nil,
-                currency: currency
+                fallbackRemote: nil
             )
         } else if kind == "csv" {
             let transactions = try OracleJSON.objects(call["transactions"], "transactions")
@@ -112,13 +110,12 @@ enum BankSyncOracleReplay {
             let download = simpleFINSource == .direct
                 ? try await SimpleFINReplayDownloads.direct(call)
                 : try SimpleFINReplayDownloads.server(call, accountID: accountID)
-            let currency = try await BudgetCurrencySQL.fetchBudgetCurrency(in: database)
             let problemCount: Int
             if download.hasError {
                 (candidates, problemCount) = ([], 0)
             } else {
                 (candidates, candidateMismatches) = try await Self.prepare(
-                    download, provider: .simpleFIN, accountID: accountID, currency: currency,
+                    download, provider: .simpleFIN, accountID: accountID,
                     recorded: recorded, database: database
                 )
                 problemCount = candidateMismatches.filter { $0.path == "problems" }.count
@@ -128,7 +125,7 @@ enum BankSyncOracleReplay {
                     accountError, call: call, download: download, problemCount: problemCount
                 )
             }
-            if case .set(let amount) = BankSyncBalancePlanning.disposition(download: download, fallbackRemote: nil, currency: currency) {
+            if case .set(let amount) = BankSyncBalancePlanning.disposition(download: download, fallbackRemote: nil) {
                 simpleFINOpeningBalance = amount
             }
         } else {
@@ -225,7 +222,6 @@ enum BankSyncOracleReplay {
         _ download: BankSyncAccountDownload,
         provider: BankSyncProviderKind,
         accountID: String,
-        currency: BudgetCurrency,
         recorded: [[String: Any]],
         database: BudgetDatabase
     ) async throws -> ([BankSyncReconciliation.Candidate], [ReplayMismatch]) {
@@ -233,7 +229,6 @@ enum BankSyncOracleReplay {
             download,
             provider: provider,
             accountID: accountID,
-            currency: currency,
             payeeIDsByName: BankSyncDownloadPreparation.payeeIDsByName(try await PayeeSQL.fetchPayees(in: database)),
             preferences: try await BankSyncLinkSQL.bankSyncImportPreferences(accountID: accountID, in: database)
         )

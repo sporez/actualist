@@ -36,8 +36,6 @@ struct BankSyncApplyOracleReplayTests {
         }
         let firstSyncBalance = take(Self.firstSyncBalanceCases) { $0.path == "account.balance_current" }
         let openingBalance = take(Self.openingBalanceCases) { _ in true }
-        let foreignOpening = take(Self.foreignFirstSyncCases) { _ in true }
-        let foreignBalance = take(Self.foreignResyncCases) { $0.path == "account.balance_current" }
         let trimmedPayee = take(Self.trimmedPayeeCases) { _ in true }
         let failedImportPayees = take(Self.failedImportCases) { $0.path.hasPrefix("payees") }
 
@@ -50,16 +48,6 @@ struct BankSyncApplyOracleReplayTests {
         if let openingBalance {
             withKnownIssue("OP-140: a first SimpleFIN sync opens at the decimal bank balance, where the oracle opens at the server's startingBalance") {
                 #expect(openingBalance.isEmpty, Comment(rawValue: OracleComparison.report(caseID, openingBalance)))
-            }
-        }
-        if let foreignOpening {
-            withKnownIssue("OP-236: a bank balance in another currency than the budget's is cleared, so a first sync writes no Starting Balance, where the oracle writes it") {
-                #expect(foreignOpening.isEmpty, Comment(rawValue: OracleComparison.report(caseID, foreignOpening)))
-            }
-        }
-        if let foreignBalance {
-            withKnownIssue("OP-236: a bank balance in another currency than the budget's is cleared, where the oracle stores it") {
-                #expect(foreignBalance.isEmpty, Comment(rawValue: OracleComparison.report(caseID, foreignBalance)))
             }
         }
         if let trimmedPayee {
@@ -77,12 +65,11 @@ struct BankSyncApplyOracleReplayTests {
     // The cases each registered difference affects (config/parity/known-divergences.json).
     private static let firstSyncBalanceCases: Set<String> = [
         "sfs-first-sync-bal-integer", "sfs-first-sync-bal-negative", "sfs-first-sync-bal-one-decimal",
+        "sfs-foreign-account-usd-budget-first-sync", "sfs-foreign-account-eur-budget-first-sync",
     ]
     private static let openingBalanceCases: Set<String> = [
         "sfs-first-sync-bal-thousands", "sfs-first-sync-bal-empty",
     ]
-    private static let foreignFirstSyncCases: Set<String> = ["sfs-foreign-account-usd-budget-first-sync"]
-    private static let foreignResyncCases: Set<String> = ["sfs-foreign-account-usd-budget"]
     private static let trimmedPayeeCases: Set<String> = ["sfs-payee-with-spaces"]
     private static let failedImportCases: Set<String> = ["sfs-amount-formats"]
 }

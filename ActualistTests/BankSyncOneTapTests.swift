@@ -26,7 +26,7 @@ extension LocalFirstActualStoreTests {
                         amount: nil
                     ),
                     oneTapTransaction(
-                        id: "wrong-currency-sibling",
+                        id: "foreign-currency-sibling",
                         remoteAccountID: secondRemote.accountID,
                         amount: "-7.00",
                         currency: "EUR"
@@ -53,9 +53,9 @@ extension LocalFirstActualStoreTests {
         #expect(validLine.statusText == "Not saved")
         let blockedLine = try #require(model.resultLines.first { $0.id == "savings" })
         #expect(blockedLine.addedCount == 0)
-        #expect(blockedLine.problemCount == 2)
+        // A row in another currency is not a problem, as in Actual.
+        #expect(blockedLine.problemCount == 1)
         #expect(blockedLine.problemSummary?.contains("Unreadable amount") == true)
-        #expect(blockedLine.problemSummary?.contains("Currency mismatch") == true)
         #expect(model.lastRun?.summary == BankSyncRunTally.nothingSavedSummary)
         #expect(try financialIDs(in: bundle).isEmpty)
         #expect((await transport.transactionsRequests).count == 1)

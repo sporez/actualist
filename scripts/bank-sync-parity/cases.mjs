@@ -718,6 +718,15 @@ function namedCases() {
     tags: ['currency'],
   });
   add({
+    id: 'named-simplefin-row-without-currency',
+    description: 'A SimpleFIN row with no currency label imports: loot-core never reads a currency',
+    setup: world({ prefs: { defaultCurrencyCode: 'EUR' } }),
+    call: call('simplefin', [
+      bankTx('2026-10-10', -1500, 'Synthetic Market', 'sf-1', { transactionAmount: { amount: decimal(-1500), currency: undefined } }),
+    ], {}),
+    tags: ['currency'],
+  });
+  add({
     id: 'named-provider-category-valid',
     description: 'A provider category that exists is kept; an unknown one is dropped',
     call: call('simplefin', [
@@ -1183,6 +1192,20 @@ function enableBankingCases() {
     tags: ['enablebanking', 'currency'],
   });
   add({
+    id: 'named-enablebanking-foreign-first-sync',
+    description: 'First sync of GBP rows and a GBP balance into a USD budget: Actual reads both as budget units',
+    setup: world({ prefs: { defaultCurrencyCode: 'USD' } }),
+    call: enableBankingCall('non-eur-account', SAVINGS, 'Synthetic UK Bank'),
+    tags: ['enablebanking', 'currency', 'opening-balance', 'first-sync'],
+  });
+  add({
+    id: 'named-enablebanking-currency-yen-budget',
+    description: 'GBP rows into a JPY budget: Actual imports them at two implied decimals',
+    setup: world({ prefs: { defaultCurrencyCode: 'JPY' } }),
+    call: enableBankingCall('non-eur-account', CHECKING, 'Synthetic UK Bank'),
+    tags: ['enablebanking', 'currency'],
+  });
+  add({
     id: 'named-enablebanking-empty-balances',
     description: 'The bank lists no balance: the server sends 0',
     call: enableBankingCall('balances-empty'),
@@ -1605,6 +1628,20 @@ function simpleFINServerCases() {
     description: 'A GBP bridge account synced into a USD budget account that already has a row',
     setup: world({ prefs: { defaultCurrencyCode: 'USD' } }),
     call: simpleFINServerCall('non-usd-accounts', 'acct-gbp'),
+    tags: ['currency'],
+  });
+  add({
+    id: 'sfs-foreign-account-eur-budget-first-sync',
+    description: 'A GBP bridge account first synced into a EUR budget, which neither it nor its USD row labels match',
+    setup: world({ prefs: { defaultCurrencyCode: 'EUR' } }),
+    call: simpleFINServerCall('non-usd-accounts', 'acct-gbp'),
+    tags: ['currency', 'opening-balance', 'first-sync'],
+  });
+  add({
+    id: 'sfs-foreign-account-jpy-budget',
+    description: 'A EUR bridge account synced into a JPY budget account that already has a row',
+    setup: world({ prefs: { defaultCurrencyCode: 'JPY' } }),
+    call: simpleFINServerCall('non-usd-accounts', 'acct-eur'),
     tags: ['currency'],
   });
   for (const id of ['bal-integer', 'bal-one-decimal', 'bal-negative', 'bal-thousands', 'bal-empty']) {

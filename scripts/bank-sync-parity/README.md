@@ -146,12 +146,13 @@ One synthetic budget, optional rules, and one reconcile call.
   - Splits: parent match cascading cleared and date, match by imported id,
     child-amount collisions, split inserts.
   - Preview vs commit pair, force-add, errors, payee creation and resolution.
-  - Enable Banking (20): booked and pending rows, rows without any ID (new,
+  - Enable Banking (22): booked and pending rows, rows without any ID (new,
     matching earlier imports, and matching a row that has an imported ID), a
     captured sandbox download synced and then synced again, the `value_date` / `transaction_date` fallback,
     payees from remittance lines and a row with no payee, the first-sync
     opening balance with and without import-pending, a pending row booked later
-    under a new ID, a currency other than the budget's, no balance, no bank
+    under a new ID, a currency other than the budget's (also on a first sync and
+    in a yen budget), no balance, no bank
     name, and six server error envelopes with the status each one stores
     (one is the live answer for a revoked sandbox session).
 - **Generated (380)** with `mulberry32(20261011 + n)`:
@@ -259,12 +260,9 @@ cases through the production import reconcile CSV import and Bank Sync share.
   candidate is the oracle's own). The CSV parser (rows start as parsed rows).
   How the bridge's raw answer becomes the server's download is the
   `simplefin-server` domain's.
-- **Divergences.** OP-58, OP-59, OP-60, OP-61, OP-62, OP-66, OP-68 and, for
-  Enable Banking, OP-123, for SimpleFIN a row whose account and USD label are
-  both another currency than the budget's, OP-139, a balance in another currency than the budget's, OP-236, a first
-  sync's opening balance, OP-140, and on the
-  apply path, OP-148 (first-sync balance) and OP-149 (payees of an account that
-  cannot be imported)
+- **Divergences.** OP-58, OP-59, OP-60, OP-61, OP-62, OP-66, OP-68, a first
+  sync's opening balance, OP-140, and on the apply path, OP-148 (first-sync
+  balance) and OP-149 (payees of an account that cannot be imported)
   (`config/parity/known-divergences.json`). The direct client's replay of the
   `sfs-` cases has the same OP-66 and OP-140 differences, registered on
   `SimpleFINDirectImportOracleTests`.

@@ -67,10 +67,7 @@ struct BankSyncOracleReplayTests {
         let op62 = take(Self.op62Paths)
         let op66 = take(Self.op66Paths)
         let op68 = take(Self.op68Paths)
-        let op123 = take(Self.op123Paths)
-        let op139 = take(Self.op139Paths)
         let op140 = take(Self.op140Paths)
-        let op184 = take(Self.op184Paths)
 
         #expect(remaining.isEmpty, Comment(rawValue: OracleComparison.report(caseID, remaining)))
         if let op58 {
@@ -106,21 +103,6 @@ struct BankSyncOracleReplayTests {
         if let op68 {
             withKnownIssue("OP-68: a duplicated provider ID matches a different row than the oracle's") {
                 #expect(op68.isEmpty, Comment(rawValue: OracleComparison.report(caseID, op68)))
-            }
-        }
-        if let op123 {
-            withKnownIssue("OP-123: an Enable Banking row in another currency blocks the account, where the oracle imports it") {
-                #expect(op123.isEmpty, Comment(rawValue: OracleComparison.report(caseID, op123)))
-            }
-        }
-        if let op184 {
-            withKnownIssue("OP-236: a bank balance in another currency than the budget's is cleared, so a first sync writes no Starting Balance, where the oracle writes it") {
-                #expect(op184.isEmpty, Comment(rawValue: OracleComparison.report(caseID, op184)))
-            }
-        }
-        if let op139 {
-            withKnownIssue("OP-139: a SimpleFIN row is refused when neither its account's currency nor its USD label is the budget's, where the oracle imports it") {
-                #expect(op139.isEmpty, Comment(rawValue: OracleComparison.report(caseID, op139)))
             }
         }
         if let op140 {
@@ -168,22 +150,6 @@ struct BankSyncOracleReplayTests {
         "gen-payee-name-009": ["transactions.new-1.payee", "transactions.new-2.payee", "payees.new-payee:  padded name  ", "payees.new-payee:padded name"],
         "named-rule-imported-payee-simplefin": ["transactions.new-1.payee", "payees.new-payee:  WHOLE FOODS #123  ", "payees.new-payee:WHOLE FOODS #123"],
         "sfs-payee-with-spaces": ["transactions.new-1.payee", "payees.new-payee:  Gas Station  ", "payees.new-payee:Gas Station"],
-    ]
-
-    private static let op123Paths: [String: Set<String>] = [
-        "named-enablebanking-currency-mismatch": [
-            "problems", "candidates", "balance_current", "result.addedCount", "transactions.new-1",
-            "payees.new-payee:Synthetic London Shop",
-        ],
-    ]
-
-    private static let op139Paths: [String: Set<String>] = [
-        "named-non-usd-budget-simplefin": ["problems", "candidates", "result.addedCount", "transactions.new-1", "transactions.new-2"],
-    ]
-
-
-    private static let op184Paths: [String: Set<String>] = [
-        "sfs-foreign-account-usd-budget-first-sync": ["payees.new-payee:Starting Balance", "transactions.new-2"],
     ]
 
     private static let op140Paths: [String: Set<String>] = [
