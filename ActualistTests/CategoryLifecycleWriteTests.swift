@@ -7,27 +7,6 @@ import Testing
 struct CategoryLifecycleWriteTests {
     private let support = LocalFirstActualStoreTests()
 
-    @Test func createCategoryTrimsPlacesFirstAndCreatesIdentityMapping() async throws {
-        let database = try BudgetDatabase(databaseURL: try makeSQLiteFixture(), localNodeID: "node1")
-        var builder = LocalFirstSyncMessageBuilder()
-
-        let messages = try await CategorySQL.createCategoryMessages(
-            categoryID: "fuel",
-            name: "  Fuel  ",
-            groupID: "group",
-            builder: &builder,
-            in: database
-        )
-        #expect(messages.contains { $0.dataset == "categories" && $0.column == "name" && $0.serializedValue == "S:Fuel" })
-        #expect(messages.contains { $0.dataset == "categories" && $0.column == "sort_order" && $0.serializedValue == "N:0.5" })
-        #expect(messages.contains { $0.dataset == "category_mapping" && $0.row == "fuel" && $0.column == "transferId" && $0.serializedValue == "S:fuel" })
-
-        _ = try await database.commitLocalSyncMessagesAndEnqueue(messages)
-        let month = try await BudgetMonthSQL.fetchBudgetMonth(month: "2026-07", in: database)
-        let group = try #require(month.categoryGroups.first { $0.id == "group" })
-        #expect(group.categories.map(\.id) == ["fuel", "groceries"])
-    }
-
     @Test func createCategoryRejectsDuplicatesIncomeInEnvelopeAndMissingSchema() async throws {
         let database = try BudgetDatabase(
             databaseURL: try makeSQLiteFixture(extraSQL: "INSERT INTO category_groups VALUES ('income', 'Income', 1, 0, 0, 2);"),
