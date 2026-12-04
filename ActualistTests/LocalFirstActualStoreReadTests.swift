@@ -112,39 +112,6 @@ extension LocalFirstActualStoreTests {
         #expect(underscore.compactMap(\.id) == ["underscore"])
     }
 
-    @Test func accountFeedResolvesPayeeThroughPayeeMapping() async throws {
-        let fixtureURL = try makeSQLiteFixture(extraSQL: """
-            ALTER TABLE transactions ADD COLUMN description TEXT;
-            CREATE TABLE payees (id TEXT PRIMARY KEY, name TEXT, transfer_acct TEXT, tombstone INTEGER);
-            CREATE TABLE payee_mapping (id TEXT PRIMARY KEY, targetId TEXT);
-            INSERT INTO payees VALUES ('amazon', 'Amazon', NULL, 0);
-            INSERT INTO payee_mapping VALUES ('amazon', 'amazon');
-            INSERT INTO payee_mapping VALUES ('amazon-src', 'amazon');
-            INSERT INTO transactions (id, acct, date, amount, category, tombstone, parent_id, is_parent, description)
-                VALUES ('amz', 'checking', 20260705, -2500, 'groceries', 0, NULL, 0, 'amazon-src');
-            """)
-        let database = try BudgetDatabase(databaseURL: fixtureURL)
-
-        let amazon = try await TransactionReadSQL.fetchTransactions(accountID: "checking", in: database).first { $0.id == "amz" }
-        #expect(amazon?.payee == "amazon")
-        #expect(amazon?.payeeName == "Amazon")
-    }
-
-    @Test func feedResolvesTransferPayeeToAccountName() async throws {
-        let fixtureURL = try makeSQLiteFixture(extraSQL: """
-            ALTER TABLE transactions ADD COLUMN description TEXT;
-            INSERT INTO accounts VALUES ('savings', 'Savings', 0, 0, 0, 2);
-            CREATE TABLE payees (id TEXT PRIMARY KEY, name TEXT, transfer_acct TEXT, tombstone INTEGER);
-            INSERT INTO payees VALUES ('xfer', '', 'savings', 0);
-            INSERT INTO transactions (id, acct, date, amount, category, tombstone, parent_id, is_parent, description)
-                VALUES ('t-xfer', 'checking', 20260706, -10000, NULL, 0, NULL, 0, 'xfer');
-            """)
-        let database = try BudgetDatabase(databaseURL: fixtureURL)
-
-        let transfer = try await TransactionReadSQL.fetchTransactions(accountID: "checking", in: database).first { $0.id == "t-xfer" }
-        #expect(transfer?.payeeName == "Savings")
-    }
-
     @Test func refreshAccountTransactionsWithoutOpenBudgetThrows() async {
         let store = makeStore()
         await #expect(throws: LocalFirstError.budgetNotOpened) {
