@@ -2,7 +2,7 @@
 # Mechanical pre-handoff gate. Cheap on purpose: whitespace, Liquid Glass,
 # owned patterns, concurrency escape hatches, private identifiers, TestFlight notes, internal IDs in unpushed commit messages, parity fixture hashes, unmapped Actual ports and
 # known divergences, pbxproj membership, file-size signals, and reference-doc link integrity.
-# Reports touched parity domains without failing on them. Does not build, test, or archive.
+# Reports touched parity domains and test growth without failing on them. Does not build, test, or archive.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -114,6 +114,9 @@ if git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
 else
   echo "skip: not a git work tree"
 fi
+
+section "Test growth (report only)"
+"$ROOT/scripts/lint-test-growth.sh" || true
 
 section "Xcode synchronized groups"
 # Sources are auto-registered: Actualist/, ActualistTests/, and

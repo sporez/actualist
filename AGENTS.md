@@ -24,7 +24,7 @@ Glass-aware, and optimized for repeated budget review.
   messages, parity fixture hashes, the
   known-divergence registry, Actual ports outside every parity domain,
   synchronized-group integrity, and file-size
-  signals. It also reports touched parity domains without failing on them.
+  signals. It also reports touched parity domains and test growth (net @Test and test lines, store or database fixtures added) without failing on them.
   It does not replace tests.
 - Parity oracles: `scripts/parity.sh` and `config/parity/domains.json`; see
   Parity Oracles under Testing Scope And Reuse.
