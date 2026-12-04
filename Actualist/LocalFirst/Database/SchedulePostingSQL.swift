@@ -200,12 +200,7 @@ enum SchedulePostingSQL {
             action: ActionLogCommit(
                 descriptor: .createTransaction(descriptor),
                 source: source,
-                actionID: transactionID,
-                // An automatic post is not a user categorization, so it teaches nothing.
-                learningTransactionIDs: source != .automatic
-                    && !finalDraft.isTransfer && !finalDraft.isSplit && finalDraft.categoryID != nil
-                    ? [transactionID]
-                    : []
+                actionID: transactionID
             ),
             outcome: receipt
         )

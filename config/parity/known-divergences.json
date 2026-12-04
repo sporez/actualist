@@ -1076,19 +1076,6 @@
       "reason": "User decision 2026-12-03: the learner assumes a single-payee rule assigns that payee's category, but an isNot rule assigns every other payee, so rewriting it changes their categories."
     },
     {
-      "id": "OP-164",
-      "domain": "category-learning",
-      "cases": [
-        "CategoryLearningOracleReplayTests/replaysLearningCase"
-      ],
-      "fixtureCases": [
-        "schedule-post"
-      ],
-      "summary": "Posting a schedule by hand teaches a payee category rule when a rule categorizes the post. Actual posts through addTransactions without learnCategories and learns nothing; the automatic post already learns nothing in both. Cause: SchedulePostingSQL.schedulePostingPlan sets learningTransactionIDs for every post whose source is not automatic.",
-      "opened": "2026-12-02",
-      "reviewBy": "2027-01-15"
-    },
-    {
       "id": "OP-165",
       "domain": "overspent-categories",
       "cases": [
