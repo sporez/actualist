@@ -113,7 +113,7 @@ extension IPadAssignmentHandoffTests {
         #expect(await viewport.handleHardwareInput("+"))
         #expect(await viewport.handleHardwareInput("1"))
         #expect(await viewport.handleHardwareInput("2"))
-        #expect(workflow.draft?.finalBudgeted == 1012)
+        #expect(workflow.draft?.finalBudgeted == 1000 + 1200)
         await repository.blockAssignment()
         let write = Task { await viewport.submitAssignment() }
         await repository.waitUntilAssignmentBlocked()
@@ -122,7 +122,7 @@ extension IPadAssignmentHandoffTests {
         #expect(await compact.submitAssignment(budgetID: "budget", repository: repository) == false)
         await repository.releaseAssignment()
         #expect(await write.value)
-        #expect(try await repository.budgetMonth(budgetID: "budget", selectedMonth: "2026-07").month.totalBudgeted == 1012)
+        #expect(try await repository.budgetMonth(budgetID: "budget", selectedMonth: "2026-07").month.totalBudgeted == 1000 + 1200)
     }
 
     @Test func escapeCancelsTheSharedDraftWithoutWriting() async throws {

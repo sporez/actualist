@@ -6,7 +6,7 @@ import Testing
 /// `fromEdit`, `forEdit` and a mounted auto-decimals `AmountInput` under every number
 /// format and both currency scales; the shared parser must give the same minor units and
 /// `editText` the same text. Every difference is a registered finding (OP-93, OP-94,
-/// OP-174, OP-175); all other cases are compared exactly.
+/// OP-175); all other cases are compared exactly.
 @Suite("Money input oracle replay")
 struct MoneyInputOracleReplayTests {
     private static let cases = Result { try MoneyInputOracleFixture.load().cases }
@@ -86,80 +86,6 @@ struct MoneyInputOracleReplayTests {
         "auto-decimals-comma-dot-in-dp0-12"
     ]
 
-    /// OP-174: typed text under a currency without decimals.
-    private static let zeroDecimalTypedCaseIDs: Set<String> = [
-        "from-edit-comma-dot-dp0-0", "from-edit-comma-dot-dp0-1", "from-edit-comma-dot-dp0-2", "from-edit-comma-dot-dp0-5", "from-edit-comma-dot-dp0-6",
-        "from-edit-comma-dot-dp0-7", "from-edit-comma-dot-dp0-8", "from-edit-comma-dot-dp0-9", "from-edit-comma-dot-dp0-10", "from-edit-comma-dot-dp0-11",
-        "from-edit-comma-dot-dp0-12", "from-edit-comma-dot-dp0-13", "from-edit-comma-dot-dp0-14", "from-edit-comma-dot-dp0-15", "from-edit-comma-dot-dp0-19",
-        "from-edit-comma-dot-dp0-20", "from-edit-comma-dot-dp0-21", "from-edit-comma-dot-dp0-22", "from-edit-comma-dot-dp0-23", "from-edit-comma-dot-dp0-24",
-        "from-edit-comma-dot-dp0-25", "from-edit-comma-dot-dp0-26", "from-edit-comma-dot-dp0-27", "from-edit-comma-dot-dp0-28", "from-edit-comma-dot-dp0-29",
-        "from-edit-comma-dot-dp0-30", "from-edit-comma-dot-dp0-31", "from-edit-comma-dot-dp0-32", "from-edit-comma-dot-dp0-33", "from-edit-comma-dot-dp0-34",
-        "from-edit-comma-dot-dp0-35", "from-edit-comma-dot-dp0-36", "from-edit-comma-dot-dp0-37", "from-edit-comma-dot-dp0-38", "from-edit-comma-dot-dp0-39",
-        "from-edit-comma-dot-dp0-40", "from-edit-comma-dot-dp0-41", "from-edit-comma-dot-dp0-42", "from-edit-comma-dot-dp0-43", "from-edit-comma-dot-dp0-44",
-        "from-edit-comma-dot-dp0-45", "from-edit-comma-dot-dp0-47", "from-edit-comma-dot-dp0-51", "from-edit-comma-dot-dp0-52", "from-edit-comma-dot-dp0-53",
-        "from-edit-dot-comma-dp0-0", "from-edit-dot-comma-dp0-1", "from-edit-dot-comma-dp0-2", "from-edit-dot-comma-dp0-5", "from-edit-dot-comma-dp0-6",
-        "from-edit-dot-comma-dp0-7", "from-edit-dot-comma-dp0-8", "from-edit-dot-comma-dp0-9", "from-edit-dot-comma-dp0-10", "from-edit-dot-comma-dp0-11",
-        "from-edit-dot-comma-dp0-12", "from-edit-dot-comma-dp0-13", "from-edit-dot-comma-dp0-14", "from-edit-dot-comma-dp0-15", "from-edit-dot-comma-dp0-19",
-        "from-edit-dot-comma-dp0-20", "from-edit-dot-comma-dp0-21", "from-edit-dot-comma-dp0-22", "from-edit-dot-comma-dp0-23", "from-edit-dot-comma-dp0-24",
-        "from-edit-dot-comma-dp0-25", "from-edit-dot-comma-dp0-26", "from-edit-dot-comma-dp0-27", "from-edit-dot-comma-dp0-28", "from-edit-dot-comma-dp0-29",
-        "from-edit-dot-comma-dp0-30", "from-edit-dot-comma-dp0-31", "from-edit-dot-comma-dp0-32", "from-edit-dot-comma-dp0-33", "from-edit-dot-comma-dp0-34",
-        "from-edit-dot-comma-dp0-35", "from-edit-dot-comma-dp0-36", "from-edit-dot-comma-dp0-37", "from-edit-dot-comma-dp0-38", "from-edit-dot-comma-dp0-39",
-        "from-edit-dot-comma-dp0-40", "from-edit-dot-comma-dp0-41", "from-edit-dot-comma-dp0-42", "from-edit-dot-comma-dp0-43", "from-edit-dot-comma-dp0-44",
-        "from-edit-dot-comma-dp0-45", "from-edit-dot-comma-dp0-47", "from-edit-dot-comma-dp0-51", "from-edit-dot-comma-dp0-52", "from-edit-dot-comma-dp0-53",
-        "from-edit-space-comma-dp0-0", "from-edit-space-comma-dp0-1", "from-edit-space-comma-dp0-2", "from-edit-space-comma-dp0-5", "from-edit-space-comma-dp0-6",
-        "from-edit-space-comma-dp0-7", "from-edit-space-comma-dp0-8", "from-edit-space-comma-dp0-9", "from-edit-space-comma-dp0-10", "from-edit-space-comma-dp0-11",
-        "from-edit-space-comma-dp0-12", "from-edit-space-comma-dp0-13", "from-edit-space-comma-dp0-14", "from-edit-space-comma-dp0-15", "from-edit-space-comma-dp0-19",
-        "from-edit-space-comma-dp0-20", "from-edit-space-comma-dp0-21", "from-edit-space-comma-dp0-22", "from-edit-space-comma-dp0-23", "from-edit-space-comma-dp0-24",
-        "from-edit-space-comma-dp0-25", "from-edit-space-comma-dp0-26", "from-edit-space-comma-dp0-27", "from-edit-space-comma-dp0-28", "from-edit-space-comma-dp0-29",
-        "from-edit-space-comma-dp0-30", "from-edit-space-comma-dp0-31", "from-edit-space-comma-dp0-32", "from-edit-space-comma-dp0-33", "from-edit-space-comma-dp0-34",
-        "from-edit-space-comma-dp0-35", "from-edit-space-comma-dp0-36", "from-edit-space-comma-dp0-37", "from-edit-space-comma-dp0-38", "from-edit-space-comma-dp0-39",
-        "from-edit-space-comma-dp0-40", "from-edit-space-comma-dp0-41", "from-edit-space-comma-dp0-42", "from-edit-space-comma-dp0-43", "from-edit-space-comma-dp0-44",
-        "from-edit-space-comma-dp0-45", "from-edit-space-comma-dp0-47", "from-edit-space-comma-dp0-51", "from-edit-space-comma-dp0-52", "from-edit-space-comma-dp0-53",
-        "from-edit-apostrophe-dot-dp0-0", "from-edit-apostrophe-dot-dp0-1", "from-edit-apostrophe-dot-dp0-2", "from-edit-apostrophe-dot-dp0-5", "from-edit-apostrophe-dot-dp0-6",
-        "from-edit-apostrophe-dot-dp0-7", "from-edit-apostrophe-dot-dp0-8", "from-edit-apostrophe-dot-dp0-9", "from-edit-apostrophe-dot-dp0-10", "from-edit-apostrophe-dot-dp0-11",
-        "from-edit-apostrophe-dot-dp0-12", "from-edit-apostrophe-dot-dp0-13", "from-edit-apostrophe-dot-dp0-14", "from-edit-apostrophe-dot-dp0-15", "from-edit-apostrophe-dot-dp0-19",
-        "from-edit-apostrophe-dot-dp0-20", "from-edit-apostrophe-dot-dp0-21", "from-edit-apostrophe-dot-dp0-22", "from-edit-apostrophe-dot-dp0-23", "from-edit-apostrophe-dot-dp0-24",
-        "from-edit-apostrophe-dot-dp0-25", "from-edit-apostrophe-dot-dp0-26", "from-edit-apostrophe-dot-dp0-27", "from-edit-apostrophe-dot-dp0-28", "from-edit-apostrophe-dot-dp0-29",
-        "from-edit-apostrophe-dot-dp0-30", "from-edit-apostrophe-dot-dp0-31", "from-edit-apostrophe-dot-dp0-32", "from-edit-apostrophe-dot-dp0-33", "from-edit-apostrophe-dot-dp0-34",
-        "from-edit-apostrophe-dot-dp0-35", "from-edit-apostrophe-dot-dp0-36", "from-edit-apostrophe-dot-dp0-37", "from-edit-apostrophe-dot-dp0-38", "from-edit-apostrophe-dot-dp0-39",
-        "from-edit-apostrophe-dot-dp0-40", "from-edit-apostrophe-dot-dp0-41", "from-edit-apostrophe-dot-dp0-42", "from-edit-apostrophe-dot-dp0-43", "from-edit-apostrophe-dot-dp0-44",
-        "from-edit-apostrophe-dot-dp0-45", "from-edit-apostrophe-dot-dp0-47", "from-edit-apostrophe-dot-dp0-51", "from-edit-apostrophe-dot-dp0-52", "from-edit-apostrophe-dot-dp0-53",
-        "from-edit-comma-dot-in-dp0-0", "from-edit-comma-dot-in-dp0-1", "from-edit-comma-dot-in-dp0-2", "from-edit-comma-dot-in-dp0-5", "from-edit-comma-dot-in-dp0-6",
-        "from-edit-comma-dot-in-dp0-7", "from-edit-comma-dot-in-dp0-8", "from-edit-comma-dot-in-dp0-9", "from-edit-comma-dot-in-dp0-10", "from-edit-comma-dot-in-dp0-11",
-        "from-edit-comma-dot-in-dp0-12", "from-edit-comma-dot-in-dp0-13", "from-edit-comma-dot-in-dp0-14", "from-edit-comma-dot-in-dp0-15", "from-edit-comma-dot-in-dp0-19",
-        "from-edit-comma-dot-in-dp0-20", "from-edit-comma-dot-in-dp0-21", "from-edit-comma-dot-in-dp0-22", "from-edit-comma-dot-in-dp0-23", "from-edit-comma-dot-in-dp0-24",
-        "from-edit-comma-dot-in-dp0-25", "from-edit-comma-dot-in-dp0-26", "from-edit-comma-dot-in-dp0-27", "from-edit-comma-dot-in-dp0-28", "from-edit-comma-dot-in-dp0-29",
-        "from-edit-comma-dot-in-dp0-30", "from-edit-comma-dot-in-dp0-31", "from-edit-comma-dot-in-dp0-32", "from-edit-comma-dot-in-dp0-33", "from-edit-comma-dot-in-dp0-34",
-        "from-edit-comma-dot-in-dp0-35", "from-edit-comma-dot-in-dp0-36", "from-edit-comma-dot-in-dp0-37", "from-edit-comma-dot-in-dp0-38", "from-edit-comma-dot-in-dp0-39",
-        "from-edit-comma-dot-in-dp0-40", "from-edit-comma-dot-in-dp0-41", "from-edit-comma-dot-in-dp0-42", "from-edit-comma-dot-in-dp0-43", "from-edit-comma-dot-in-dp0-44",
-        "from-edit-comma-dot-in-dp0-45", "from-edit-comma-dot-in-dp0-47", "from-edit-comma-dot-in-dp0-51", "from-edit-comma-dot-in-dp0-52", "from-edit-comma-dot-in-dp0-53",
-    ]
-
-    /// OP-174: edit text under a currency without decimals.
-    private static let zeroDecimalEditTextCaseIDs: Set<String> = [
-        "for-edit-comma-dot-dp0-1", "for-edit-comma-dot-dp0-2", "for-edit-comma-dot-dp0-3", "for-edit-comma-dot-dp0-4", "for-edit-comma-dot-dp0-5",
-        "for-edit-comma-dot-dp0-6", "for-edit-comma-dot-dp0-7", "for-edit-dot-comma-dp0-1", "for-edit-dot-comma-dp0-2", "for-edit-dot-comma-dp0-3",
-        "for-edit-dot-comma-dp0-4", "for-edit-dot-comma-dp0-5", "for-edit-dot-comma-dp0-6", "for-edit-dot-comma-dp0-7", "for-edit-space-comma-dp0-1",
-        "for-edit-space-comma-dp0-2", "for-edit-space-comma-dp0-3", "for-edit-space-comma-dp0-4", "for-edit-space-comma-dp0-5", "for-edit-space-comma-dp0-6",
-        "for-edit-space-comma-dp0-7", "for-edit-apostrophe-dot-dp0-1", "for-edit-apostrophe-dot-dp0-2", "for-edit-apostrophe-dot-dp0-3", "for-edit-apostrophe-dot-dp0-4",
-        "for-edit-apostrophe-dot-dp0-5", "for-edit-apostrophe-dot-dp0-6", "for-edit-apostrophe-dot-dp0-7", "for-edit-comma-dot-in-dp0-1", "for-edit-comma-dot-in-dp0-2",
-        "for-edit-comma-dot-in-dp0-3", "for-edit-comma-dot-in-dp0-4", "for-edit-comma-dot-in-dp0-5", "for-edit-comma-dot-in-dp0-6", "for-edit-comma-dot-in-dp0-7",
-    ]
-
-    /// OP-174: the Hold field under a currency without decimals.
-    private static let zeroDecimalAutoDecimalsCaseIDs: Set<String> = [
-        "auto-decimals-comma-dot-dp0-0", "auto-decimals-comma-dot-dp0-1", "auto-decimals-comma-dot-dp0-2", "auto-decimals-comma-dot-dp0-3",
-        "auto-decimals-comma-dot-dp0-8", "auto-decimals-comma-dot-dp0-9", "auto-decimals-comma-dot-dp0-10", "auto-decimals-comma-dot-dp0-11",
-        "auto-decimals-dot-comma-dp0-0", "auto-decimals-dot-comma-dp0-1", "auto-decimals-dot-comma-dp0-2", "auto-decimals-dot-comma-dp0-3",
-        "auto-decimals-dot-comma-dp0-8", "auto-decimals-dot-comma-dp0-9", "auto-decimals-dot-comma-dp0-10", "auto-decimals-dot-comma-dp0-11",
-        "auto-decimals-space-comma-dp0-0", "auto-decimals-space-comma-dp0-1", "auto-decimals-space-comma-dp0-2", "auto-decimals-space-comma-dp0-3",
-        "auto-decimals-space-comma-dp0-8", "auto-decimals-space-comma-dp0-9", "auto-decimals-space-comma-dp0-10", "auto-decimals-space-comma-dp0-11",
-        "auto-decimals-apostrophe-dot-dp0-0", "auto-decimals-apostrophe-dot-dp0-1", "auto-decimals-apostrophe-dot-dp0-2", "auto-decimals-apostrophe-dot-dp0-3",
-        "auto-decimals-apostrophe-dot-dp0-8", "auto-decimals-apostrophe-dot-dp0-9", "auto-decimals-apostrophe-dot-dp0-10", "auto-decimals-apostrophe-dot-dp0-11",
-        "auto-decimals-comma-dot-in-dp0-0", "auto-decimals-comma-dot-in-dp0-1", "auto-decimals-comma-dot-in-dp0-2", "auto-decimals-comma-dot-in-dp0-3",
-        "auto-decimals-comma-dot-in-dp0-8", "auto-decimals-comma-dot-in-dp0-9", "auto-decimals-comma-dot-in-dp0-10", "auto-decimals-comma-dot-in-dp0-11",
-    ]
-
     /// OP-175: arithmetic whose result is not finite (`1/0`, `2^1024`).
     private static let nonFiniteArithmeticCaseIDs: Set<String> = [
         "from-edit-comma-dot-dp2-48", "from-edit-comma-dot-dp2-50", "from-edit-comma-dot-dp0-48", "from-edit-comma-dot-dp0-50",
@@ -179,9 +105,6 @@ struct MoneyInputOracleReplayTests {
         let ids = Set(cases.map(\.id))
         #expect(Self.hideFractionEditCaseIDs.isSubset(of: ids))
         #expect(Self.beyondLimitCaseIDs.isSubset(of: ids))
-        #expect(Self.zeroDecimalTypedCaseIDs.isSubset(of: ids))
-        #expect(Self.zeroDecimalEditTextCaseIDs.isSubset(of: ids))
-        #expect(Self.zeroDecimalAutoDecimalsCaseIDs.isSubset(of: ids))
         #expect(Self.nonFiniteArithmeticCaseIDs.isSubset(of: ids))
     }
 
@@ -196,10 +119,6 @@ struct MoneyInputOracleReplayTests {
             let label = "\(testCase.id) \(text.debugDescription): \(problem ?? "")"
             if Self.beyondLimitCaseIDs.contains(testCase.id) {
                 withKnownIssue("OP-94: an amount beyond the maximum is out of range where Actual returns it") {
-                    #expect(problem == nil, Comment(rawValue: label))
-                }
-            } else if Self.zeroDecimalTypedCaseIDs.contains(testCase.id) {
-                withKnownIssue("OP-174: a currency without decimals is stored in whole units, where Actual stores two implied decimals") {
                     #expect(problem == nil, Comment(rawValue: label))
                 }
             } else if Self.nonFiniteArithmeticCaseIDs.contains(testCase.id) {
@@ -226,8 +145,7 @@ struct MoneyInputOracleReplayTests {
             let currency = Self.currency(testCase.input)
             let readBack = Self.mismatch(BudgetMoneyInputFormat.minorUnits(text, currency: currency), expected: parsedBack)
                 .map { "\(testCase.id) Actual text \(text.debugDescription): \($0)" }
-            let isZeroDecimal = Self.zeroDecimalEditTextCaseIDs.contains(testCase.id)
-            if let readBack, !isZeroDecimal {
+            if let readBack {
                 failures.append(readBack)
             }
             let written = BudgetMoneyInputFormat.editText(minorUnits: minorUnits, currency: currency)
@@ -238,10 +156,6 @@ struct MoneyInputOracleReplayTests {
             if Self.hideFractionEditCaseIDs.contains(testCase.id) {
                 withKnownIssue("OP-93: with hide-fraction on, Actual's edit text drops the cents; Actualist keeps them") {
                     #expect(written == text, Comment(rawValue: label))
-                }
-            } else if isZeroDecimal {
-                withKnownIssue("OP-174: a currency without decimals is stored in whole units, where Actual stores two implied decimals") {
-                    #expect(readBack == nil && written == text, Comment(rawValue: label))
                 }
             } else if written != text {
                 failures.append(label)
@@ -268,10 +182,6 @@ struct MoneyInputOracleReplayTests {
             let label = "\(testCase.id) \(typed.debugDescription): \(problems.joined(separator: "; "))"
             if Self.beyondLimitCaseIDs.contains(testCase.id) {
                 withKnownIssue("OP-94: an amount beyond the maximum is out of range, and its text keeps every digit, where Actual rounds through a Double") {
-                    #expect(problems.isEmpty, Comment(rawValue: label))
-                }
-            } else if Self.zeroDecimalAutoDecimalsCaseIDs.contains(testCase.id) {
-                withKnownIssue("OP-174: a currency without decimals is stored in whole units, where Actual stores two implied decimals") {
                     #expect(problems.isEmpty, Comment(rawValue: label))
                 }
             } else if !problems.isEmpty {

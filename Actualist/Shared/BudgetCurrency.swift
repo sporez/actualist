@@ -61,6 +61,15 @@ struct BudgetCurrency: Hashable, Sendable {
         return incoming == code.uppercased()
     }
 
+    /// Stored minor units per unit typed into a digit-shifting field: Actual takes typed digits as
+    /// "the currency's smallest unit (cents, whole yen)", so 1 for a two-decimal currency and 100
+    /// for a zero-decimal one.
+    var minorUnitsPerTypedDigit: Int {
+        var scale = Self.storageScale
+        for _ in 0..<min(displayDecimalPlaces, 2) { scale /= 10 }
+        return scale
+    }
+
     private var storageScaleDecimal: Decimal {
         Decimal(Self.storageScale)
     }

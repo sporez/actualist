@@ -274,7 +274,8 @@ final class BudgetViewportModel {
             for: category,
             budgetID: budgetID,
             month: month,
-            modeIdentity: monthSnapshots[month]?.modeIdentity
+            modeIdentity: monthSnapshots[month]?.modeIdentity,
+            currency: monthSnapshots[month]?.currency ?? .usd
         )
         hardwareInputText = ""
     }

@@ -123,4 +123,19 @@ struct BudgetCurrencyTests {
         #expect(BudgetCurrency.usd.editableAmountText(fromMinorUnits: 150_050) == "1500.50")
         #expect(BudgetCurrency.usd.editableAmountText(fromMinorUnits: 150_000) == "1500.00")
     }
+
+    /// Digits typed into a digit-shifting field are the currency's smallest displayed unit.
+    @MainActor @Test func typedDigitsAreInTheSmallestDisplayedUnit() throws {
+        #expect(BudgetCurrency.usd.minorUnitsPerTypedDigit == 1)
+        #expect(BudgetCurrency.none.minorUnitsPerTypedDigit == 1)
+        #expect(BudgetCurrency.jpy.minorUnitsPerTypedDigit == 100)
+        #expect(BudgetCurrency.krw.minorUnitsPerTypedDigit == 100)
+
+        let workflow = BudgetAssignmentWorkflow()
+        let category = try BudgetViewModelFixtures.decodeCategory(budgeted: 0)
+        workflow.begin(for: category, budgetID: "budget", month: "2026-07", currency: .jpy)
+        for digit in [1, 5, 0, 0] { workflow.appendDigit(digit) }
+        #expect(workflow.draft?.inputAmount == 150_000)
+        #expect(workflow.draft?.finalBudgeted == 150_000)
+    }
 }

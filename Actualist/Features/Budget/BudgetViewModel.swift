@@ -477,7 +477,8 @@ final class BudgetViewModel {
             for: category,
             budgetID: loadedBudgetID,
             month: selectedMonth,
-            modeIdentity: modeIdentity
+            modeIdentity: modeIdentity,
+            currency: currency
         )
     }
 

@@ -27,6 +27,8 @@ struct BudgetAssignmentDraft: Equatable {
     let originalBudgeted: Int
     var inputDigits: String
     var inputMode: BudgetAssignmentInputMode
+    /// Stored minor units per typed digit unit (`BudgetCurrency.minorUnitsPerTypedDigit`).
+    var minorUnitsPerTypedDigit = 1
     var submissionState: BudgetAssignmentSubmissionState = .draft
 
     var isSubmitting: Bool {
@@ -34,7 +36,7 @@ struct BudgetAssignmentDraft: Equatable {
     }
 
     var inputAmount: Int {
-        Int(inputDigits) ?? 0
+        (Int(inputDigits) ?? 0) * minorUnitsPerTypedDigit
     }
 
     var finalBudgeted: Int {

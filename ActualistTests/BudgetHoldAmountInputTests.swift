@@ -16,7 +16,7 @@ struct BudgetHoldAmountInputTests {
 
     @Test func partialAmountsUseTheBudgetsNumberFormat() {
         #expect(BudgetHoldAmountInput.amount(from: "12.34", available: 10_000, currency: .usd) == 1_234)
-        #expect(BudgetHoldAmountInput.amount(from: "1234", available: 10_000, currency: .jpy) == 1_234)
+        #expect(BudgetHoldAmountInput.amount(from: "1234", available: 1_000_000, currency: .jpy) == 123_400)
         let german = BudgetCurrency.catalog(code: "EUR", numberFormat: .dotComma)
         #expect(BudgetHoldAmountInput.text(amount: 1_234, currency: german) == "12,34")
         #expect(BudgetHoldAmountInput.amount(from: "12,34", available: 2_000, currency: german) == 1_234)

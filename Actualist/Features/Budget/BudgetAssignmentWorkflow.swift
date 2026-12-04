@@ -76,7 +76,8 @@ final class BudgetAssignmentWorkflow {
         for category: BudgetMonthCategory,
         budgetID: String?,
         month: String?,
-        modeIdentity: BudgetModeIdentity? = nil
+        modeIdentity: BudgetModeIdentity? = nil,
+        currency: BudgetCurrency = .usd
     ) {
         guard draft?.isSubmitting != true else {
             return
@@ -96,7 +97,8 @@ final class BudgetAssignmentWorkflow {
             categoryID: category.id,
             originalBudgeted: category.budgeted,
             inputDigits: "",
-            inputMode: .direct
+            inputMode: .direct,
+            minorUnitsPerTypedDigit: currency.minorUnitsPerTypedDigit
         )
     }
 
@@ -187,7 +189,8 @@ final class BudgetAssignmentWorkflow {
 
         let displayDraft = randomized ? BudgetAssignmentDraft(
             categoryID: draft.categoryID, originalBudgeted: category.budgeted,
-            inputDigits: draft.inputDigits, inputMode: draft.inputMode
+            inputDigits: draft.inputDigits, inputMode: draft.inputMode,
+            minorUnitsPerTypedDigit: draft.minorUnitsPerTypedDigit
         ) : draft
         switch displayDraft.inputMode {
         case .direct:
