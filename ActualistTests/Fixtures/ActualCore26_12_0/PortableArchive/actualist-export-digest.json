@@ -19,8 +19,8 @@
     ]
    },
    "__migrations__": {
-    "count": 60,
-    "hash": "f73f7b8ed3bd19bd8964f0cfae9c6954f2f9688de96c59f9d6d172ba0e6d79b1",
+    "count": 61,
+    "hash": "59032af064c39afa48f1a7e1e87fb6bb991d11abbf02e9314834a1cbae998f6c",
     "lines": [
      "[[\"id\",1548957970627]]",
      "[[\"id\",1550601598648]]",
@@ -81,7 +81,8 @@
      "[[\"id\",1780606215001]]",
      "[[\"id\",1783004650757]]",
      "[[\"id\",1787013118115]]",
-     "[[\"id\",1788468782000]]"
+     "[[\"id\",1788468782000]]",
+     "[[\"id\",1792441821604]]"
     ]
    },
    "account_groups": {
@@ -190,9 +191,9 @@
    },
    "dashboard_pages": {
     "count": 1,
-    "hash": "1a6c18aae116aaccfe051ac253e841ee977427c4a9c2b0eb9b6284b790d2615a",
+    "hash": "d3260862feaaf23bcb2268d33a86324319f1d85feeae130c7363e283aaf38d87",
     "lines": [
-     "[[\"id\",\"id100000012\"],[\"name\",\"Main\"],[\"tombstone\",0]]"
+     "[[\"id\",\"id100000012\"],[\"name\",\"Main\"],[\"sort_order\",16384],[\"tombstone\",0]]"
     ]
    },
    "notes": {

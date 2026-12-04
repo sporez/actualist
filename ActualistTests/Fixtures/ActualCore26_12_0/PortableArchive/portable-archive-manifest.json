@@ -39,7 +39,7 @@
   "digest": "live rows of every table (tombstone = 0 where the column exists), all columns, order independent; messages_*, kvcache*, sqlite_* and actualist_* tables only counted",
   "inputs": {
     "actualExportZip": "472b3f36df5923f1169b441a084ee2342cc4c13bc2365ada4d07bc92e49f2173",
-    "actualistExportZip": "918aae44e63a442298fa8695ec028945e89a9e856168cc53faddd11d420d71e2"
+    "actualistExportZip": "7060bc0ba1b69ffdcdb405a4a68eeaec1f0f23fcc742a045bb058593bde0de6b"
   },
   "sourceFiles": [
     {
@@ -74,7 +74,7 @@
     },
     {
       "path": "ActualistTests/Fixtures/ActualCore26_12_0/PortableArchive/actualist-export-digest.json",
-      "sha256": "e077f2f1c90fb2583237afe66ef8c1fd763f501a669cf35e22fb6e6aac96caa9"
+      "sha256": "96d13f32fc541a9685216a95e5acc3cf21ae1c931fbce72228747ab000b8dfdf"
     }
   ],
   "privacy": {

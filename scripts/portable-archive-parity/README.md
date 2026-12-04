@@ -33,7 +33,7 @@ created by `create-budget`: two on-budget accounts, one off-budget, one closed, 
 groups; category groups and categories (a hidden group and a hidden category); payees, one merged;
 transactions (plain, a split, a transfer pair, a tombstoned row); a rule; a schedule (`schedule/create`);
 envelope budget amounts for 2026-09 and 2026-10; a category note; two synced preferences. Actual's
-own starter rows (default groups and categories, dashboard widgets, 60 migrations) come with it.
+own starter rows (default groups and categories, dashboard widgets, 61 migrations) come with it.
 
 ## Direction A, Actual to Actualist
 
