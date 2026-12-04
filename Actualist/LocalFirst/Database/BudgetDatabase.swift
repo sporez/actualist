@@ -165,6 +165,9 @@ actor BudgetDatabase {
         let messages: [ActualSyncDecodedMessage]
         let affectedAccountIDs: [String]
         let affectedTransactionIDs: [String]
+        /// The rows the write itself adds or edits, never the other leg a transfer makes or
+        /// follows. Category learning considers only these.
+        var editedTransactionIDs: Set<String> = []
     }
 
     struct TransactionFetchResult: Sendable {

@@ -83,6 +83,7 @@ struct CategoryLearningOracleReplayTests {
         "rule-action-options-kept",
         "rule-one-of-merged-payee-and-category",
         "add-cross-budget-transfer",
+        "add-cross-budget-transfer-from-off-budget",
         "categorize-cross-budget-transfer",
         "add-split-with-categories",
         "categorize-split-child",
@@ -122,7 +123,7 @@ struct CategoryLearningOracleReplayTests {
         let isNotRule = take(Self.isNotRuleCases) {
             $0.path.hasPrefix("rules.") || $0.path.hasPrefix("ruleWrites.")
         }
-        let transferOrSplitAdd = take(Self.transferOrSplitAddCases)
+        let offBudgetTransfer = take(Self.offBudgetTransferCases) { $0.path == "transactions.txn-paired.category" }
         let splitChild = take(Self.splitChildCases)
         let reconciliation = take(Self.reconciliationCases)
         let schedulePost = take(Self.schedulePostCases)
@@ -133,9 +134,9 @@ struct CategoryLearningOracleReplayTests {
                 #expect(isNotRule.isEmpty, Comment(rawValue: OracleComparison.report(caseID, isNotRule)))
             }
         }
-        if let transferOrSplitAdd {
-            withKnownIssue("OP-161: a new transfer or split transaction teaches no rule, where Actual learns from it") {
-                #expect(transferOrSplitAdd.isEmpty, Comment(rawValue: OracleComparison.report(caseID, transferOrSplitAdd)))
+        if let offBudgetTransfer {
+            withKnownIssue("OP-266: a category on a transfer added from the off-budget side stays on the on-budget leg") {
+                #expect(offBudgetTransfer.isEmpty, Comment(rawValue: OracleComparison.report(caseID, offBudgetTransfer)))
             }
         }
         if let splitChild {
@@ -157,7 +158,7 @@ struct CategoryLearningOracleReplayTests {
 
     // The cases each registered difference affects (config/parity/known-divergences.json).
     private static let isNotRuleCases: Set<String> = ["rule-is-not-payee"]
-    private static let transferOrSplitAddCases: Set<String> = ["add-cross-budget-transfer", "add-split-with-categories"]
+    private static let offBudgetTransferCases: Set<String> = ["add-cross-budget-transfer-from-off-budget"]
     private static let splitChildCases: Set<String> = ["categorize-split-child"]
     private static let reconciliationCases: Set<String> = ["reconciliation-adjustment"]
     private static let schedulePostCases: Set<String> = ["schedule-post"]

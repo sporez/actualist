@@ -12,7 +12,7 @@
   "helpers": [
     {
       "path": "scripts/category-learning-parity/cases.mjs",
-      "sha256": "e7da0392112ed4c92c2e5c973a550cd972c3bfdaec31eb00e414a5b743d509c9"
+      "sha256": "c670dfee0c1a1e94111022f226ea6d8c8e7cfa1dfc37a1f952fab9649ebc5e8d"
     },
     {
       "path": "scripts/category-learning-parity/oracle-runner.template",
@@ -30,7 +30,7 @@
   "seed": null,
   "timeZone": "UTC",
   "today": "2017-01-01",
-  "caseCount": 77,
+  "caseCount": 78,
   "amountUnits": "integer minor units",
   "execution": "Actual transactions-batch-update (with learnCategories as the client derives it from the preference), rules-run plus batch update for a reconciliation adjustment, and schedule/post-transaction on an offline in-memory SQLite database; the stored state before each call, the rules messages it wrote and the rows afterwards",
   "scope": "synthetic local handler behavior only; no server round trip",
@@ -104,8 +104,8 @@
   "fixtures": [
     {
       "path": "ActualistTests/Fixtures/ActualCore26_12_0/CategoryLearning/category-learning-contract.json",
-      "sha256": "fb501ab1efd1d2202652f139b92114d077c0e19d4e2242d726afe54018975444",
-      "caseCount": 77,
+      "sha256": "ad43134be7361d6e78c0518934f113a30051d67c2ad5cf46308e0a072ec29fa7",
+      "caseCount": 78,
       "caseIDs": [
         "add-third-match-learns",
         "add-second-match-below-threshold",
@@ -178,6 +178,7 @@
         "rule-action-options-kept",
         "rule-one-of-merged-payee-and-category",
         "add-cross-budget-transfer",
+        "add-cross-budget-transfer-from-off-budget",
         "categorize-cross-budget-transfer",
         "add-split-with-categories",
         "categorize-split-child",

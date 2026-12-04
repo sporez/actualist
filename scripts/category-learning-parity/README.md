@@ -82,7 +82,7 @@ Compared, strictly: the stored rules (stage, join, conditions and actions as par
 tombstone), the effective rule writes (the last value per cell, only where it differs from the
 seeded cell), and the transaction rows (account, date, amount, payee, category, tombstone, parent
 and child flags). Differences are registered in `config/parity/known-divergences.json`
-(OP-156 and OP-161 to OP-164). OP-156 is intended: learning never counts a payee "is not" rule,
+(OP-156, OP-162 to OP-164 and OP-266). OP-156 is intended: learning never counts a payee "is not" rule,
 which Actual rewrites. A rule Actualist cannot round-trip, such as one whose action carries split
 options, is no setter either; no case seeds one.
 

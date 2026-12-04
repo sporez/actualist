@@ -1076,20 +1076,6 @@
       "reason": "User decision 2026-12-03: the learner assumes a single-payee rule assigns that payee's category, but an isNot rule assigns every other payee, so rewriting it changes their categories."
     },
     {
-      "id": "OP-161",
-      "domain": "category-learning",
-      "cases": [
-        "CategoryLearningOracleReplayTests/replaysLearningCase"
-      ],
-      "fixtureCases": [
-        "add-cross-budget-transfer",
-        "add-split-with-categories"
-      ],
-      "summary": "A new transaction to a transfer payee, or a new split transaction, teaches no rule. Actual learns from both: a transfer like any row with the payee, a split from its children, which carry the payee. Cause: TransactionWorkflows.createTransactionAndRefresh leaves a transfer or split draft out of the learning set.",
-      "opened": "2026-12-02",
-      "reviewBy": "2027-01-15"
-    },
-    {
       "id": "OP-162",
       "domain": "category-learning",
       "cases": [
@@ -3384,6 +3370,21 @@
       "opened": "2026-12-04",
       "reviewBy": "2027-01-15",
       "status": "open"
+    },
+    {
+      "id": "OP-266",
+      "domain": "category-learning",
+      "status": "intended",
+      "cases": [
+        "CategoryLearningOracleReplayTests/replaysLearningCase"
+      ],
+      "fixtureCases": [
+        "add-cross-budget-transfer-from-off-budget"
+      ],
+      "summary": "A category chosen on a transfer added from the off-budget side stays on the on-budget leg Actualist creates; Actual's add clears the off-budget row's category and gives the other leg none. Neither app learns a rule from the add. Follows intended OP-86.",
+      "opened": "2026-12-04",
+      "decided": "2026-10-12",
+      "reason": "User decision 2026-10-12 (OP-86): keep the category chosen on an off-budget to on-budget transfer on the on-budget leg. Actual's off-budget register shows no category field, so its users categorize the deposit afterwards; Actualist reaches that end state in one step."
     }
   ]
 }

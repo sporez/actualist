@@ -356,6 +356,7 @@ final class TransactionWorkflows {
         var changedAccounts = [draft.accountID]
         var affectedTransactionIDs = [transactionID]
         var graph: BudgetTransactionGraph = .simple
+        var editedIDs: Set = [transactionID]
         if draft.isTransfer {
             guard let payeeID = payeeResolution.payeeID else {
                 throw LocalFirstError.invalidLocalWrite("missing payee")
@@ -382,6 +383,7 @@ final class TransactionWorkflows {
             transactionMessages = split.messages
             changedAccounts.append(contentsOf: split.affectedAccountIDs)
             affectedTransactionIDs = split.affectedTransactionIDs
+            editedIDs = split.editedTransactionIDs
             let childIDs = split.affectedTransactionIDs.filter { $0 != transactionID }
             graph = .split(childIDs: childIDs)
         } else {
@@ -394,9 +396,7 @@ final class TransactionWorkflows {
             )
         }
 
-        let learningIDs: Set<String> = !draft.isTransfer && !draft.isSplit && draft.categoryID != nil
-            ? [transactionID]
-            : []
+        let learningIDs = transactionMessages.categoryAssignedIDs(among: editedIDs)
         let typedPayeeName = trimmedPayeeName(draft.payeeName)
         let creation: PendingPayeeCreation? = if !payeeResolution.messages.isEmpty,
             let createdID = payeeResolution.payeeID,
@@ -570,7 +570,7 @@ final class TransactionWorkflows {
                 descriptor = nil
             }
             // loot-core learns only from an update whose diff carries a category.
-            let learningIDs = update.categoryAssignedIDs(among: [transactionID])
+            let learningIDs = update.messages.categoryAssignedIDs(among: [transactionID])
             return UserActionPlan(
                 drafts: settled.creationMessages + update.messages,
                 descriptor: descriptor,

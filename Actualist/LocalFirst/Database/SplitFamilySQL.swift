@@ -84,7 +84,8 @@ enum SplitFamilySQL {
         return BudgetDatabase.TransactionWriteResult(
             messages: messages,
             affectedAccountIDs: result.affectedAccountIDs,
-            affectedTransactionIDs: result.affectedTransactionIDs
+            affectedTransactionIDs: result.affectedTransactionIDs,
+            editedTransactionIDs: result.editedTransactionIDs
         )
     }
 
@@ -389,7 +390,8 @@ enum SplitFamilySQL {
         return BudgetDatabase.TransactionWriteResult(
             messages: messages,
             affectedAccountIDs: Array(affectedAccounts),
-            affectedTransactionIDs: Array(affectedTransactions)
+            affectedTransactionIDs: Array(affectedTransactions),
+            editedTransactionIDs: addedIDs.union(updatedIDs)
         )
     }
 

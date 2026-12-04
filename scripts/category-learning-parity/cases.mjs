@@ -17,6 +17,7 @@ const SHOP = 'payee-shop';
 const QUIET = 'payee-quiet';
 const OLD = 'payee-old';
 const GONE = 'payee-gone';
+const TO_MAIN = 'payee-to-main';
 const TO_OFF = 'payee-to-off';
 const FOOD = 'category-food';
 const FUN = 'category-fun';
@@ -294,6 +295,15 @@ export const cases = [
     rows: [
       row('moved-a', '2016-12-02', FOOD, { payee: TO_OFF, transfer: true }),
       row('moved-b', '2016-12-01', FOOD, { payee: TO_OFF, transfer: true }),
+    ],
+  }),
+  // The category lands on the new budget-side leg or nowhere; neither is a row the add names.
+  learningCase('add-cross-budget-transfer-from-off-budget', 'a transfer added from the off-budget side', add(FOOD, { account: 'acct-off', payee: TO_MAIN }), {
+    rows: [
+      row('into-main-a', '2016-12-02', FOOD, { account: 'acct-off', payee: TO_MAIN }),
+      row('into-main-b', '2016-12-01', FOOD, { account: 'acct-off', payee: TO_MAIN }),
+      row('into-off-a', '2016-12-02', FOOD, { payee: TO_OFF }),
+      row('into-off-b', '2016-12-01', FOOD, { payee: TO_OFF }),
     ],
   }),
   learningCase('categorize-cross-budget-transfer', 'a category set on an existing transfer', update('target', { category: FOOD }), {
