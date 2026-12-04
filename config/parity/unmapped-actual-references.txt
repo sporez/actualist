@@ -7,8 +7,6 @@
 # longer names Actual behaviour.
 
 # Ports with no oracle yet (High drift risk)
-Actualist/Shared/BankSyncSupport.swift  no oracle yet: loot-core getBankSyncStatusFromError, getAccountSyncStartDate
-Actualist/Shared/BankSyncReview.swift  no oracle yet: per-account status writes of accountsBankSync (Bank Sync apply)
 Actualist/LocalFirst/Database/ImportedIDPreconditionSQL.swift  no oracle yet: imported_id matching at commit (accounts/sync.ts); the Bank Sync replay commits without it
 Actualist/Features/Transactions/TransactionClearedSwipeCoordinator.swift  no oracle yet: mobile onToggleTransactionCleared (cleared toggle write)
 

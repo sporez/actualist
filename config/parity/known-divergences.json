@@ -3319,6 +3319,283 @@
       "opened": "2026-12-03",
       "reviewBy": "2027-01-15",
       "status": "open"
+    },
+    {
+      "id": "OP-237",
+      "domain": "bank-sync-status",
+      "cases": [
+        "BankSyncStatusOracleReplayTests/compare"
+      ],
+      "fixtureCases": [
+        "map-sfin-account-login-required-other-type",
+        "map-sfin-whole-login-required-other-type",
+        "map-eb-login-required-other-type",
+        "map-sfin-account-invalid-token-other-type",
+        "map-sfin-whole-invalid-token-other-type",
+        "map-eb-invalid-token-other-type",
+        "map-sfin-account-needs-attention-code-only",
+        "map-sfin-whole-needs-attention-code-only",
+        "map-eb-needs-attention-code-only",
+        "map-sfin-account-rate-limit-code-only",
+        "map-sfin-whole-rate-limit-code-only",
+        "map-eb-rate-limit-code-only",
+        "map-sfin-account-timed-out-code-only",
+        "map-sfin-whole-timed-out-code-only",
+        "map-eb-timed-out-code-only",
+        "map-sfin-account-account-missing-code-only",
+        "map-sfin-whole-account-missing-code-only",
+        "map-eb-account-missing-code-only"
+      ],
+      "summary": "When the error code is one Actualist knows (ITEM_LOGIN_REQUIRED, INVALID_ACCESS_TOKEN, ACCOUNT_NEEDS_ATTENTION, RATE_LIMIT_EXCEEDED, TIMED_OUT, ACCOUNT_MISSING) and the error type is not the one Actual maps it from, Actualist stores the status of the code and Actual stores failed. Real servers send matching pairs. Cause: ActualBankSyncDurableStatus.from(errorCode:) reads only the error code, upper-cased, where getBankSyncStatusFromError reads the error type and takes only ITEM_LOGIN_REQUIRED with ITEM_ERROR, INVALID_ACCESS_TOKEN with INVALID_INPUT and NOT_CONFIGURED or GOCARDLESS_NOT_CONFIGURED from the code.",
+      "opened": "2026-12-04",
+      "reviewBy": "2027-01-15",
+      "status": "open"
+    },
+    {
+      "id": "OP-238",
+      "domain": "bank-sync-status",
+      "cases": [
+        "BankSyncStatusOracleReplayTests/compare"
+      ],
+      "fixtureCases": [
+        "map-sfin-account-invalid-token-type-only",
+        "map-sfin-whole-invalid-token-type-only",
+        "map-eb-invalid-token-type-only",
+        "map-sfin-account-needs-attention-type-only",
+        "map-sfin-whole-needs-attention-type-only",
+        "map-eb-needs-attention-type-only",
+        "map-sfin-account-rate-limit-type-only",
+        "map-sfin-whole-rate-limit-type-only",
+        "map-eb-rate-limit-type-only",
+        "map-sfin-account-timed-out-type-only",
+        "map-sfin-whole-timed-out-type-only",
+        "map-eb-timed-out-type-only",
+        "map-sfin-account-account-missing-type-only",
+        "map-sfin-whole-account-missing-type-only",
+        "map-eb-account-missing-type-only",
+        "map-sfin-account-not-configured-type-only",
+        "map-sfin-whole-not-configured-type-only",
+        "map-eb-not-configured-type-only"
+      ],
+      "summary": "When the error type is one Actual maps (INVALID_ACCESS_TOKEN, ACCOUNT_NEEDS_ATTENTION, RATE_LIMIT_EXCEEDED, TIMED_OUT, ACCOUNT_MISSING, NOT_CONFIGURED) and the code is another word, Actual stores the type's status and Actualist stores failed. Either way the account is flagged; only the reason shown differs. Cause: ActualBankSyncDurableStatus.from(errorCode:) reads only the error code, upper-cased, where getBankSyncStatusFromError reads the error type and takes only ITEM_LOGIN_REQUIRED with ITEM_ERROR, INVALID_ACCESS_TOKEN with INVALID_INPUT and NOT_CONFIGURED or GOCARDLESS_NOT_CONFIGURED from the code.",
+      "opened": "2026-12-04",
+      "reviewBy": "2027-01-15",
+      "status": "open"
+    },
+    {
+      "id": "OP-239",
+      "domain": "bank-sync-status",
+      "cases": [
+        "BankSyncStatusOracleReplayTests/compare"
+      ],
+      "fixtureCases": [
+        "map-sfin-account-server-down",
+        "map-sfin-whole-server-down",
+        "map-eb-server-down"
+      ],
+      "summary": "A SERVER_DOWN error stores server-down in Actual and failed in Actualist, so the account row says Failed where Actual says the server could not be reached. Cause: ActualBankSyncDurableStatus has no server-down case and from(errorCode:) maps SERVER_DOWN to failed.",
+      "opened": "2026-12-04",
+      "reviewBy": "2027-01-15",
+      "status": "open"
+    },
+    {
+      "id": "OP-240",
+      "domain": "bank-sync-status",
+      "cases": [
+        "BankSyncStatusOracleReplayTests/compare"
+      ],
+      "fixtureCases": [
+        "map-sfin-account-gocardless-not-configured",
+        "map-sfin-whole-gocardless-not-configured",
+        "map-eb-gocardless-not-configured",
+        "map-sfin-account-gocardless-not-configured-code-only",
+        "map-sfin-whole-gocardless-not-configured-code-only",
+        "map-eb-gocardless-not-configured-code-only",
+        "map-sfin-account-gocardless-not-configured-type-only",
+        "map-sfin-whole-gocardless-not-configured-type-only",
+        "map-eb-gocardless-not-configured-type-only"
+      ],
+      "summary": "GOCARDLESS_NOT_CONFIGURED, as the error type or the code, stores not-configured in Actual and failed in Actualist. An Actual server sends it only for GoCardless, which Actualist does not sync. Cause: ActualBankSyncDurableStatus.from(errorCode:) knows NOT_CONFIGURED only.",
+      "opened": "2026-12-04",
+      "reviewBy": "2027-01-15",
+      "status": "open"
+    },
+    {
+      "id": "OP-241",
+      "domain": "bank-sync-status",
+      "cases": [
+        "BankSyncStatusOracleReplayTests/compare"
+      ],
+      "fixtureCases": [
+        "map-sfin-account-unauthorized-code",
+        "map-sfin-whole-unauthorized-code",
+        "map-eb-unauthorized-code",
+        "map-sfin-account-invalid-credentials-code",
+        "map-sfin-whole-invalid-credentials-code",
+        "map-eb-invalid-credentials-code"
+      ],
+      "summary": "An UNAUTHORIZED or INVALID_CREDENTIALS error code stores reauth-required in Actualist and failed in Actual, so Actualist asks for a reconnect where Actual shows a plain failure. Actual's sync server sends neither code. Cause: ActualBankSyncDurableStatus.from(errorCode:) lists them beside the codes that mean reauth.",
+      "opened": "2026-12-04",
+      "reviewBy": "2027-01-15",
+      "status": "open"
+    },
+    {
+      "id": "OP-242",
+      "domain": "bank-sync-status",
+      "cases": [
+        "BankSyncStatusOracleReplayTests/compare"
+      ],
+      "fixtureCases": [
+        "map-sfin-account-lowercase-timed-out",
+        "map-sfin-whole-lowercase-timed-out",
+        "map-eb-lowercase-timed-out",
+        "map-sfin-account-lowercase-login-required",
+        "map-sfin-whole-lowercase-login-required",
+        "map-eb-lowercase-login-required",
+        "map-sfin-account-lowercase-rate-limit",
+        "map-sfin-whole-lowercase-rate-limit",
+        "map-eb-lowercase-rate-limit"
+      ],
+      "summary": "An error type and code in lower case (timed_out, item_login_required, rate_limit_exceeded) store the matching status in Actualist and failed in Actual, which compares exactly. Actual's sync server sends upper case. Cause: ActualBankSyncDurableStatus.from(errorCode:) upper-cases the code.",
+      "opened": "2026-12-04",
+      "reviewBy": "2027-01-15",
+      "status": "open"
+    },
+    {
+      "id": "OP-243",
+      "domain": "bank-sync-status",
+      "cases": [
+        "BankSyncStatusOracleReplayTests/compare"
+      ],
+      "fixtureCases": [
+        "map-sfin-throw-http-401",
+        "map-sfin-throw-http-500",
+        "map-sfin-throw-offline",
+        "map-sfin-throw-parse-json",
+        "map-sfin-throw-rejected"
+      ],
+      "summary": "When the SimpleFIN request itself fails other than by timeout (a refused or unreachable connection, HTTP 500 or 401, an unreadable or rejected answer), Actual stores timed-out on every SimpleFIN account because downloadSimpleFinTransactions turns any thrown error into TIMED_OUT, and Actualist stores failed. Cause: BankSyncPlanWorkflows.recordBankSyncFailure stores timed-out only for a timeout and reauth-required for a revoked token.",
+      "opened": "2026-12-04",
+      "reviewBy": "2027-01-15",
+      "status": "open"
+    },
+    {
+      "id": "OP-244",
+      "domain": "bank-sync-status",
+      "cases": [
+        "BankSyncStatusOracleReplayTests/compare"
+      ],
+      "fixtureCases": [
+        "map-eb-throw-timeout",
+        "life-eb-failure-then-ok"
+      ],
+      "summary": "When an Enable Banking request times out, Actualist stores timed-out and Actual stores failed, because Actual's post reports every transfer failure, a timeout too, as a PostError that maps to failed. Cause: EnableBankingWorkflows.accountFailureCode maps a timeout to TIMED_OUT.",
+      "opened": "2026-12-04",
+      "reviewBy": "2027-01-15",
+      "status": "open"
+    },
+    {
+      "id": "OP-245",
+      "domain": "bank-sync-status",
+      "cases": [
+        "BankSyncStatusOracleReplayTests/compare"
+      ],
+      "fixtureCases": [
+        "map-eb-throw-http-401"
+      ],
+      "summary": "When the Actual server refuses an Enable Banking request for the sign-in (HTTP 401), Actual stores failed on the account and Actualist stores nothing: the run ends and asks for a new sign-in, so an account that was ok stays ok. Cause: EnableBankingWorkflows.accountFailureCode returns nil for an authentication failure, which BankSyncPlanWorkflows.downloadBankSyncRun rethrows without recording a status.",
+      "opened": "2026-12-04",
+      "reviewBy": "2027-01-15",
+      "status": "open"
+    },
+    {
+      "id": "OP-246",
+      "domain": "bank-sync-status",
+      "cases": [
+        "BankSyncStatusOracleReplayTests/compare"
+      ],
+      "fixtureCases": [
+        "life-sfin-empty-error-code",
+        "life-eb-empty-error-code"
+      ],
+      "summary": "An answer whose error code is an empty string is a good download in Actual (the handlers test the code for truthiness): the account is stored ok and last_sync is stamped. Actualist treats any present code as an error and stores failed. Real servers never send an empty code. Cause: BankSyncAccountDownload.hasError tests the code for nil.",
+      "opened": "2026-12-04",
+      "reviewBy": "2027-01-15",
+      "status": "open"
+    },
+    {
+      "id": "OP-247",
+      "domain": "bank-sync-status",
+      "cases": [
+        "BankSyncStatusOracleReplayTests/compare"
+      ],
+      "fixtureCases": [
+        "life-sfin-no-data",
+        "life-sfin-no-data-then-ok"
+      ],
+      "summary": "An empty SimpleFIN answer (no account entries and no error) stores failed in Actual, which reports it as NO_DATA, and account-missing in Actualist. Real servers do not send an empty answer. Cause: BankSyncPlanWorkflows.resolvedDownload gives an account without an entry ACCOUNT_MISSING whatever the rest of the answer holds.",
+      "opened": "2026-12-04",
+      "reviewBy": "2027-01-15",
+      "status": "open"
+    },
+    {
+      "id": "OP-248",
+      "domain": "bank-sync-status",
+      "cases": [
+        "BankSyncStatusOracleReplayTests/compare"
+      ],
+      "fixtureCases": [
+        "life-sfin-relink-after-failed",
+        "life-sfin-relink-after-reauth-required",
+        "life-sfin-relink-after-attention-required"
+      ],
+      "summary": "Relinking an account that stored a failure keeps that status and its last sync in Actualist, until the next Sync; Actual downloads while it links, stores ok and stamps last_sync, so the needs-attention flag clears at once. Deliberate in Actualist: link first, sync explicitly. Cause: BankSyncWorkflows.linkBankAccount writes only the link columns.",
+      "opened": "2026-12-04",
+      "reviewBy": "2027-01-15",
+      "status": "open"
+    },
+    {
+      "id": "OP-249",
+      "domain": "bank-sync-status",
+      "cases": [
+        "BankSyncStatusOracleReplayTests/compareDisplay"
+      ],
+      "fixtureCases": [
+        "display-server-down"
+      ],
+      "summary": "A stored server-down status shows as Failed on the Bank Sync screen, where Actual's account shows that the server could not be reached. Both flag the account. Cause: BankSyncCopy.statusText has no case for server-down.",
+      "opened": "2026-12-04",
+      "reviewBy": "2027-01-15",
+      "status": "open"
+    },
+    {
+      "id": "OP-250",
+      "domain": "bank-sync-status",
+      "cases": [
+        "BankSyncStatusOracleReplayTests/compareDisplay"
+      ],
+      "fixtureCases": [
+        "display-pending",
+        "display-sync-requested"
+      ],
+      "summary": "A stored pending or sync-requested status shows as Failed on the Bank Sync screen, though ActualAccount.bankSyncState reads it as pending and Actual shows no failure. Actual's loot-core never writes either value. Cause: BankSyncCopy.statusText falls through to Failed for any status it has no case for.",
+      "opened": "2026-12-04",
+      "reviewBy": "2027-01-15",
+      "status": "open"
+    },
+    {
+      "id": "OP-251",
+      "domain": "bank-sync-status",
+      "cases": [
+        "BankSyncStatusOracleReplayTests/compareDisplay"
+      ],
+      "fixtureCases": [
+        "display-failed-unlinked"
+      ],
+      "summary": "A stored failure on an account without a link is not shown by Actualist, where Actual's isAccountFailedSync flags it. Unlinking clears the status in both, so only hand-edited data reaches it. Cause: ActualAccount.bankSyncState returns nil for an account that is not bank-sync linked.",
+      "opened": "2026-12-04",
+      "reviewBy": "2027-01-15",
+      "status": "open"
     }
   ]
 }

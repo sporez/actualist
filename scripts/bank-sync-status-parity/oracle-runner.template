@@ -1,0 +1,155 @@
+// @ts-strict-ignore
+// Written by scripts/bank-sync-status-parity/generate.mjs into a git-ignored folder of the pinned
+// Actual checkout's loot-core package (scripts/parity/lib/oracle-scratch.mjs) and removed after the
+// run. Each sync case seeds a few accounts (linked the way the web app links them, with a stored
+// bank_sync_status), runs upstream's own handlers over a mocked provider (simplefin-batch-sync for
+// SimpleFIN, accounts-bank-sync for every other provider, simplefin-accounts-link, account-unlink)
+// and reads bank_sync_status and last_sync back after every step. The status mapping itself
+// (getBankSyncStatusFromError) is not exported, so every status here is what the handler wrote.
+// A display case calls the desktop client's own isAccountFailedSync and getFailedSyncError.
+import { readFileSync, writeFileSync } from 'node:fs';
+import { expect, test } from 'vitest';
+
+import * as asyncStorage from '#platform/server/asyncStorage';
+import { app as accountsApp } from '#server/accounts/app';
+import * as db from '#server/db';
+import { PostError } from '#server/errors';
+import { setSyncingMode } from '#server/sync';
+import { handlers } from '#server/tests/mockSyncServer';
+
+const plan = JSON.parse(readFileSync(__PLAN_PATH__, 'utf8'));
+const contractPath = __CONTRACT_PATH__;
+const syncStatusModule = __SYNC_STATUS_MODULE__;
+
+const clone = value => JSON.parse(JSON.stringify(value));
+// The routes each provider's download posts to (getServer() is the mock server's origin).
+const PROVIDER_ROUTES = {
+  enableBanking: '/enablebanking/transactions',
+  goCardless: '/gocardless/transactions',
+  pluggyai: '/pluggyai/transactions',
+  akahu: '/akahu/transactions',
+};
+
+async function mockUserToken() {
+  if (typeof asyncStorage.getItem.mockResolvedValue === 'function') {
+    asyncStorage.getItem.mockResolvedValue('test-token');
+  } else {
+    await asyncStorage.setItem('user-token', 'test-token');
+  }
+  if (typeof asyncStorage.multiGet.mockResolvedValue === 'function') {
+    asyncStorage.multiGet.mockResolvedValue({ 'user-id': 'test-user', 'user-key': 'test-key' });
+  }
+}
+
+async function seedCase(planned) {
+  setSyncingMode('disabled');
+  await global.emptyDatabase()();
+  for (const item of planned.accounts) {
+    await db.insertAccount({ id: item.id, name: `Synthetic ${item.id}`, offbudget: 0, closed: 0 });
+    const columns = { id: item.id, last_sync: plan.seededLastSync };
+    if (item.linked) {
+      const bankID = `bank-${item.id}`;
+      db.runQuery('INSERT INTO banks (id, bank_id, name, tombstone) VALUES (?, ?, ?, 0)', [bankID, item.remoteID, 'Synthetic Bank']);
+      Object.assign(columns, { account_id: item.remoteID, bank: bankID, account_sync_source: item.source });
+      // An old row, so a download is never the account's first sync.
+      await db.insertTransaction({ id: `anchor-${item.id}`, account: item.id, date: '2020-01-01', amount: 100, cleared: true });
+    }
+    if (item.status !== null) columns.bank_sync_status = item.status;
+    await db.update('accounts', columns);
+  }
+}
+
+function postFailure(failure) {
+  return new PostError(failure.postError);
+}
+
+async function runSync(planned, step) {
+  const linkedSimpleFin = planned.accounts.filter(item => item.linked && item.source === 'simpleFin');
+  if (step.response !== undefined || step.failure !== undefined) {
+    handlers['/simplefin/transactions'] = () => {
+      if (step.failure) throw postFailure(step.failure);
+      return clone(step.response);
+    };
+    try {
+      return await accountsApp.handlers['simplefin-batch-sync']({ ids: linkedSimpleFin.map(item => item.id) });
+    } finally {
+      delete handlers['/simplefin/transactions'];
+    }
+  }
+  // Every other provider is synced one account at a time by accounts-bank-sync, which also visits
+  // (and skips) an account without a link.
+  const installed = [];
+  for (const item of planned.accounts) {
+    const route = PROVIDER_ROUTES[item.source];
+    const answer = step.answers?.[item.id];
+    if (!route || !answer) continue;
+    installed.push(route);
+    handlers[route] = () => {
+      if (answer.failure) throw postFailure(answer.failure);
+      return clone(answer.response);
+    };
+  }
+  try {
+    return await accountsApp.handlers['accounts-bank-sync']({ ids: planned.accounts.map(item => item.id) });
+  } finally {
+    for (const route of installed) delete handlers[route];
+  }
+}
+
+async function runStep(planned, step) {
+  if (step.op === 'unlink') return accountsApp.handlers['account-unlink']({ id: step.account });
+  if (step.op === 'relink') {
+    handlers['/simplefin/transactions'] = () => {
+      if (step.failure) throw postFailure(step.failure);
+      return clone(step.response);
+    };
+    try {
+      return await accountsApp.handlers['simplefin-accounts-link']({
+        externalAccount: clone(step.remote), upgradingId: step.account, offBudget: false,
+      });
+    } finally {
+      delete handlers['/simplefin/transactions'];
+    }
+  }
+  return runSync(planned, step);
+}
+
+async function readAccounts(planned) {
+  const rows = await db.all('SELECT id, bank_sync_status, last_sync FROM accounts');
+  const status = {};
+  const lastSync = {};
+  for (const item of planned.accounts) {
+    const row = rows.find(candidate => candidate.id === item.id);
+    status[item.id] = row?.bank_sync_status ?? null;
+    lastSync[item.id] = row?.last_sync === plan.seededLastSync ? 'kept' : row?.last_sync == null ? 'none' : 'stamped';
+  }
+  return { status, lastSync };
+}
+
+test('bank sync status parity oracle contract', async () => {
+  await mockUserToken();
+  const { isAccountFailedSync, getFailedSyncError } = await import(/* @vite-ignore */ syncStatusModule);
+  const records = [];
+  for (const planned of plan.cases) {
+    if (planned.kind === 'display') {
+      const account = { bank_sync_status: planned.status, account_sync_source: planned.source };
+      records.push({ ...planned, failed: isAccountFailedSync(account), reason: getFailedSyncError(account) });
+      continue;
+    }
+    await seedCase(planned);
+    const results = [];
+    for (const step of planned.steps) {
+      let threw = null;
+      try {
+        await runStep(planned, step);
+      } catch (caught) {
+        // A BankSyncError is a plain object; the others are Errors.
+        threw = caught instanceof Error ? caught.message : JSON.stringify(caught);
+      }
+      results.push({ ...(await readAccounts(planned)), threw });
+    }
+    records.push({ ...planned, results });
+  }
+  expect(records.length).toBe(plan.cases.length);
+  writeFileSync(contractPath, JSON.stringify({ records }));
+}, 1800000);

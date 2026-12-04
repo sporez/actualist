@@ -970,6 +970,31 @@
         "Actualist/LocalFirst/Sync/MerkleTrie.swift"
       ],
       "notes": "SyncTimestampOracleReplayTests replays 202 cases against Actual's own Timestamp class and sync server message store: SyncTimestamp.parse with MerkleHash.canonical and hash, timestamp order, the since clamp, HybridLogicalClock.makeClientID and next (Timestamp.send), the receive path (SyncTimestamp.validateRemoteBatch and observe against Timestamp.recv; only the outcome and the next write are compared, because Actualist has no counterpart for what recv returns), and the server's invalid-timestamp and clock-drift verdicts. 7 cases are oracle-only (see the manifest). Not compared: a batch the server already stores (it skips validation), the rolled-back batch, and the merkle itself (sync-merkle)."
+    },
+    {
+      "id": "bank-sync-status",
+      "title": "Bank Sync durable status: the error mapping, its lifecycle and how a stored status reads",
+      "status": "covered",
+      "harness": {
+        "dir": "scripts/bank-sync-status-parity",
+        "generate": "node scripts/bank-sync-status-parity/generate.mjs",
+        "verify": "node scripts/bank-sync-status-parity/verify.mjs",
+        "check": "node scripts/bank-sync-status-parity/generate.mjs --check"
+      },
+      "fixture": "BankSyncStatus",
+      "oracleSuites": [
+        "BankSyncStatusOracleReplayTests"
+      ],
+      "paths": [
+        "Actualist/Shared/BankSyncSupport.swift",
+        "Actualist/Shared/BankSyncReview.swift",
+        "Actualist/LocalFirst/BankSyncPlanWorkflows.swift",
+        "Actualist/LocalFirst/BankSyncWorkflows.swift",
+        "Actualist/LocalFirst/EnableBankingWorkflows.swift",
+        "Actualist/LocalFirst/Database/BankSyncRunSQL.swift",
+        "Actualist/LocalFirst/Database/BankSyncLinkSQL.swift"
+      ],
+      "notes": "193 cases through Actual's own simplefin-batch-sync, accounts-bank-sync, simplefin-accounts-link and account-unlink handlers (loot-core accounts/app.ts) over a mocked provider, and the desktop client's isAccountFailedSync and getFailedSyncError (accounts/syncStatus.ts). 168 sync cases: every (error type, error code) pair with a rule in getBankSyncStatusFromError, pairs that match only by type or only by code, unknown and lower-case codes, delivered as a SimpleFIN per-account error, a SimpleFIN whole-request error and an Enable Banking error; requests that fail (timeout, offline, HTTP 500 and 401, unreadable and rejected answers); and lifecycles (failed then good, failed twice, a different code, a stored status Actual never writes, two accounts in one request, an account without a link, unlink and relink). 19 display cases read a stored status. BankSyncStatusOracleReplayTests replays 187 through the store's Bank Sync path, reviewed (downloadBankSyncRun then applyBankSyncPlan) and background (backgroundBankSyncApply), with the sync routes answering the recorded provider answer through the production clients, and compares each account's bank_sync_status and whether last_sync was kept or replaced after every step; display cases compare whether the account is flagged and the reason shown (a reason class both sides share). 6 cases (GoCardless, Pluggy.ai, Akahu) are oracle-only (see the manifest). Not compared: the handler's error messages, the wording of Actualist's status text (BankSyncCopy.statusText and ActualAccount.bankSyncState are read, not mapped), and the stamp itself. Rows imported, balances and the first sync are bank-sync-matching's."
     }
   ]
 }

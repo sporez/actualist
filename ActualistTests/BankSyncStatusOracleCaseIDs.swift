@@ -1,0 +1,85 @@
+import Foundation
+
+/// Case ids of the BankSyncStatus fixture that the replay runs. Written out so a new fixture case fails the
+/// partition test until it is replayed or listed oracle-only in the manifest
+/// (`scripts/bank-sync-status-parity/README.md`).
+enum BankSyncStatusOracleCaseIDs {
+    /// Mapping and lifecycle cases: stored statuses after each step of a sync, relink or unlink.
+    nonisolated static let sync: [String] = [
+        "map-sfin-account-login-required", "map-sfin-whole-login-required", "map-eb-login-required",
+        "map-sfin-account-login-required-other-type", "map-sfin-whole-login-required-other-type",
+        "map-eb-login-required-other-type", "map-sfin-account-invalid-token", "map-sfin-whole-invalid-token",
+        "map-eb-invalid-token", "map-sfin-account-invalid-token-other-type",
+        "map-sfin-whole-invalid-token-other-type", "map-eb-invalid-token-other-type",
+        "map-sfin-account-invalid-token-type-and-code", "map-sfin-whole-invalid-token-type-and-code",
+        "map-eb-invalid-token-type-and-code", "map-sfin-account-invalid-token-type-only",
+        "map-sfin-whole-invalid-token-type-only", "map-eb-invalid-token-type-only",
+        "map-sfin-account-unauthorized-code", "map-sfin-whole-unauthorized-code", "map-eb-unauthorized-code",
+        "map-sfin-account-invalid-credentials-code", "map-sfin-whole-invalid-credentials-code",
+        "map-eb-invalid-credentials-code", "map-sfin-account-needs-attention", "map-sfin-whole-needs-attention",
+        "map-eb-needs-attention", "map-sfin-account-needs-attention-code-only",
+        "map-sfin-whole-needs-attention-code-only", "map-eb-needs-attention-code-only",
+        "map-sfin-account-needs-attention-type-only", "map-sfin-whole-needs-attention-type-only",
+        "map-eb-needs-attention-type-only", "map-sfin-account-rate-limit", "map-sfin-whole-rate-limit",
+        "map-eb-rate-limit", "map-sfin-account-rate-limit-code-only", "map-sfin-whole-rate-limit-code-only",
+        "map-eb-rate-limit-code-only", "map-sfin-account-rate-limit-type-only",
+        "map-sfin-whole-rate-limit-type-only", "map-eb-rate-limit-type-only", "map-sfin-account-timed-out",
+        "map-sfin-whole-timed-out", "map-eb-timed-out", "map-sfin-account-timed-out-code-only",
+        "map-sfin-whole-timed-out-code-only", "map-eb-timed-out-code-only", "map-sfin-account-timed-out-type-only",
+        "map-sfin-whole-timed-out-type-only", "map-eb-timed-out-type-only", "map-sfin-account-server-down",
+        "map-sfin-whole-server-down", "map-eb-server-down", "map-sfin-account-server-down-code-only",
+        "map-sfin-whole-server-down-code-only", "map-eb-server-down-code-only", "map-sfin-account-account-missing",
+        "map-sfin-whole-account-missing", "map-eb-account-missing", "map-sfin-account-account-missing-code-only",
+        "map-sfin-whole-account-missing-code-only", "map-eb-account-missing-code-only",
+        "map-sfin-account-account-missing-type-only", "map-sfin-whole-account-missing-type-only",
+        "map-eb-account-missing-type-only", "map-sfin-account-not-configured", "map-sfin-whole-not-configured",
+        "map-eb-not-configured", "map-sfin-account-not-configured-code-only",
+        "map-sfin-whole-not-configured-code-only", "map-eb-not-configured-code-only",
+        "map-sfin-account-not-configured-type-only", "map-sfin-whole-not-configured-type-only",
+        "map-eb-not-configured-type-only", "map-sfin-account-gocardless-not-configured",
+        "map-sfin-whole-gocardless-not-configured", "map-eb-gocardless-not-configured",
+        "map-sfin-account-gocardless-not-configured-code-only", "map-sfin-whole-gocardless-not-configured-code-only",
+        "map-eb-gocardless-not-configured-code-only", "map-sfin-account-gocardless-not-configured-type-only",
+        "map-sfin-whole-gocardless-not-configured-type-only", "map-eb-gocardless-not-configured-type-only",
+        "map-sfin-account-nordigen-error", "map-sfin-whole-nordigen-error", "map-eb-nordigen-error",
+        "map-sfin-account-account-locked", "map-sfin-whole-account-locked", "map-eb-account-locked",
+        "map-sfin-account-internal-error", "map-sfin-whole-internal-error", "map-eb-internal-error",
+        "map-sfin-account-invalid-input", "map-sfin-whole-invalid-input", "map-eb-invalid-input",
+        "map-sfin-account-not-found", "map-sfin-whole-not-found", "map-eb-not-found", "map-sfin-account-unknown",
+        "map-sfin-whole-unknown", "map-eb-unknown", "map-sfin-account-lowercase-timed-out",
+        "map-sfin-whole-lowercase-timed-out", "map-eb-lowercase-timed-out",
+        "map-sfin-account-lowercase-login-required", "map-sfin-whole-lowercase-login-required",
+        "map-eb-lowercase-login-required", "map-sfin-account-lowercase-rate-limit",
+        "map-sfin-whole-lowercase-rate-limit", "map-eb-lowercase-rate-limit", "map-sfin-throw-timeout",
+        "map-eb-throw-timeout", "map-sfin-throw-offline", "map-eb-throw-offline", "map-sfin-throw-http-500",
+        "map-eb-throw-http-500", "map-sfin-throw-http-401", "map-eb-throw-http-401", "map-sfin-throw-parse-json",
+        "map-eb-throw-parse-json", "map-sfin-throw-rejected", "map-eb-throw-rejected", "life-sfin-fail-then-ok",
+        "life-eb-fail-then-ok", "life-sfin-ok-then-fail", "life-sfin-fail-twice-same",
+        "life-sfin-fail-twice-different", "life-sfin-fail-ordinary-then-reauth", "life-eb-fail-twice-different",
+        "life-eb-ok-fail-ok", "life-sfin-stored-reauth-required-then-ok",
+        "life-sfin-stored-attention-required-then-ok", "life-sfin-stored-timed-out-then-ok",
+        "life-sfin-stored-server-down-then-ok", "life-sfin-stored-account-missing-then-ok",
+        "life-sfin-stored-not-configured-then-ok", "life-eb-stored-reauth-then-ok",
+        "life-sfin-stored-unknown-then-ok", "life-sfin-stored-unknown-then-fail", "life-sfin-stored-pending-then-ok",
+        "life-sfin-stored-sync-requested-then-fail", "life-sfin-stored-empty-then-ok", "life-batch-one-fails",
+        "life-batch-whole-failure", "life-batch-whole-failure-then-ok", "life-batch-both-fail-differently",
+        "life-batch-first-error-wins", "life-sfin-error-with-rows", "life-sfin-account-absent",
+        "life-sfin-account-absent-then-ok", "life-sfin-entry-without-rows", "life-sfin-no-data",
+        "life-sfin-no-data-then-ok", "life-sfin-failure-then-ok", "life-eb-failure-then-ok",
+        "life-eb-error-type-only", "life-eb-empty-error-code", "life-sfin-error-type-only",
+        "life-sfin-empty-error-code", "life-sfin-unlinked-untouched", "life-eb-unlinked-untouched",
+        "life-sfin-unlink-after-failure", "life-sfin-sync-after-unlink", "life-sfin-relink-after-failed",
+        "life-sfin-relink-after-reauth-required", "life-sfin-relink-after-attention-required",
+        "life-sfin-relink-download-fails"
+    ]
+
+    /// A stored status read as the desktop client reads it and as the account row and Bank Sync screen show it.
+    nonisolated static let display: [String] = [
+        "display-null", "display-ok", "display-pending", "display-sync-requested", "display-failed",
+        "display-reauth-required-simpleFin", "display-reauth-required-enableBanking",
+        "display-reauth-required-goCardless", "display-attention-required", "display-rate-limit-exceeded",
+        "display-timed-out", "display-server-down", "display-account-missing", "display-not-configured-simpleFin",
+        "display-not-configured-enableBanking", "display-not-configured-goCardless", "display-quantum-flux",
+        "display-empty", "display-failed-unlinked"
+    ]
+}
