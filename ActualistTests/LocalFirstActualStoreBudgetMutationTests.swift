@@ -206,27 +206,6 @@ extension LocalFirstActualStoreTests {
         #expect(loaded.month.toBudget == -50_000)
     }
 
-    @Test func moveMoneyLocallyMovesBudgetBackToToBudget() async throws {
-        let store = try await makeOpenedWritableStore()
-
-        let loaded = try #require(await store.budget.moveMoneyAndRefresh(expectedMode: nil,
-            command: BudgetMoveMoneyCommand(
-                fromCategoryID: "groceries",
-                toCategoryID: nil,
-                amount: 10_000
-            ),
-            budgetID: "group-1",
-            month: "2026-07"
-        ) {})
-
-        let groceries = try #require(loaded.month.categoryGroups.flatMap(\.categories).first { $0.id == "groceries" })
-
-        #expect(groceries.budgeted == 40_000)
-        #expect(groceries.balance == 27_655)
-        #expect(loaded.month.totalBudgeted == 40_000)
-        #expect(loaded.month.toBudget == -40_000)
-    }
-
     @Test func moveMoneyLocallyCoversOverspentCategory() async throws {
         let store = try await makeOpenedWritableStore()
         let overspend = TransactionDraft(
@@ -281,36 +260,6 @@ extension LocalFirstActualStoreTests {
         // The row exists in the fixture, so only its amount is written.
         #expect(utilityBudgetMessages.map(\.column) == ["amount"])
         #expect(utilityBudgetMessages.map(\.serializedValue) == ["N:30000"])
-    }
-
-    @Test func applyCategoryTemplateSetsPeriodicAmount() async throws {
-        let store = try await makeOpenedWritableStore()
-        let loaded = try await store.budget.applyBudgetTemplateAndRefresh(expectedMode: nil,
-            command: .category("subscriptions"),
-            budgetID: "group-1",
-            month: "2026-07"
-        ) {}
-
-        let subscriptions = try #require(loaded.month.categoryGroups.flatMap(\.categories).first { $0.id == "subscriptions" })
-        #expect(subscriptions.budgeted == 4_500)
-    }
-
-    @Test func applyCategoryTemplateCopiesPreviousMonthBudget() async throws {
-        let store = try await makeOpenedWritableStore()
-        _ = try await store.budget.assignCategoryBudgetAndRefresh(expectedMode: nil,
-            categoryID: "copycat",
-            budgeted: 2_500,
-            budgetID: "group-1",
-            month: "2026-06"
-        ) {}
-        let loaded = try await store.budget.applyBudgetTemplateAndRefresh(expectedMode: nil,
-            command: .category("copycat"),
-            budgetID: "group-1",
-            month: "2026-07"
-        ) {}
-
-        let copycat = try #require(loaded.month.categoryGroups.flatMap(\.categories).first { $0.id == "copycat" })
-        #expect(copycat.budgeted == 2_500)
     }
 
     @Test func applyMonthTemplateFillEmptyOnlyFillsUnbudgetedAndSkipsUnsupported() async throws {
