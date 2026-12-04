@@ -180,9 +180,6 @@ enum ReconciliationSQL {
         }
         let affectedAccounts = Set(write.affectedAccountIDs + [snapshot.accountID, draft.accountID])
         let affectedTransactions = Set(write.affectedTransactionIDs + [transactionID])
-        let learningIDs: Set<String> = !draft.isSplit && draft.categoryID != nil
-            ? [transactionID]
-            : []
         _ = try database.commitUserAction(
             write.messages,
             descriptor: .createTransaction(CreateTransactionDescriptor(
@@ -196,7 +193,6 @@ enum ReconciliationSQL {
                 createdPayeeID: nil
             )),
             source: .ui,
-            learningTransactionIDs: learningIDs,
             now: now
         )
         return AccountReconciliationDatabaseWrite(

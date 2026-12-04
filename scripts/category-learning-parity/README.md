@@ -4,7 +4,7 @@ Compares the payee category rules Actualist learns after a transaction write wit
 Actual (`config/parity/oracle-pin.json`) learns for the same call: `updateCategoryRules` and
 `getProbableCategory` in `transaction-rules.ts`, reached through `batchUpdateTransactions`.
 Actualist's counterpart is `CategoryLearningSQL.categoryLearningRuleMessages`, called by the commit tail of the
-editor, categorize, reconciliation and schedule-post writes.
+editor, categorize and schedule-post writes.
 
 Domain: `category-learning` in `config/parity/domains.json`. Fixture:
 `ActualistTests/Fixtures/ActualCore26_12_0/CategoryLearning/`
@@ -84,7 +84,7 @@ Compared, strictly: the stored rules (stage, join, conditions and actions as par
 tombstone), the effective rule writes (the last value per cell, only where it differs from the
 seeded cell), and the transaction rows (account, date, amount, payee, category, tombstone, parent
 and child flags). Differences are registered in `config/parity/known-divergences.json`
-(OP-156, OP-163, OP-164 and OP-266). OP-156 is intended: learning never counts a payee "is not" rule,
+(OP-156, OP-164 and OP-266). OP-156 is intended: learning never counts a payee "is not" rule,
 which Actual rewrites. A rule Actualist cannot round-trip, such as one whose action carries split
 options, is no setter either; no case seeds one.
 

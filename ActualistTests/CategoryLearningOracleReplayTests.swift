@@ -127,7 +127,6 @@ struct CategoryLearningOracleReplayTests {
             $0.path.hasPrefix("rules.") || $0.path.hasPrefix("ruleWrites.")
         }
         let offBudgetTransfer = take(Self.offBudgetTransferCases) { $0.path == "transactions.txn-paired.category" }
-        let reconciliation = take(Self.reconciliationCases)
         let schedulePost = take(Self.schedulePostCases)
 
         #expect(remaining.isEmpty, Comment(rawValue: OracleComparison.report(caseID, remaining)))
@@ -141,11 +140,6 @@ struct CategoryLearningOracleReplayTests {
                 #expect(offBudgetTransfer.isEmpty, Comment(rawValue: OracleComparison.report(caseID, offBudgetTransfer)))
             }
         }
-        if let reconciliation {
-            withKnownIssue("OP-163: a categorized reconciliation adjustment teaches a rule, where Actual learns nothing") {
-                #expect(reconciliation.isEmpty, Comment(rawValue: OracleComparison.report(caseID, reconciliation)))
-            }
-        }
         if let schedulePost {
             withKnownIssue("OP-164: posting a schedule by hand teaches a rule, where Actual learns nothing") {
                 #expect(schedulePost.isEmpty, Comment(rawValue: OracleComparison.report(caseID, schedulePost)))
@@ -156,6 +150,5 @@ struct CategoryLearningOracleReplayTests {
     // The cases each registered difference affects (config/parity/known-divergences.json).
     private static let isNotRuleCases: Set<String> = ["rule-is-not-payee"]
     private static let offBudgetTransferCases: Set<String> = ["add-cross-budget-transfer-from-off-budget"]
-    private static let reconciliationCases: Set<String> = ["reconciliation-adjustment"]
     private static let schedulePostCases: Set<String> = ["schedule-post"]
 }

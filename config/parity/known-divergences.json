@@ -1076,19 +1076,6 @@
       "reason": "User decision 2026-12-03: the learner assumes a single-payee rule assigns that payee's category, but an isNot rule assigns every other payee, so rewriting it changes their categories."
     },
     {
-      "id": "OP-163",
-      "domain": "category-learning",
-      "cases": [
-        "CategoryLearningOracleReplayTests/replaysLearningCase"
-      ],
-      "fixtureCases": [
-        "reconciliation-adjustment"
-      ],
-      "summary": "A reconciliation adjustment that a rule categorizes teaches a payee category rule. Actual adds the adjustment (createReconciliationTransaction) without learnCategories and learns nothing. Cause: ReconciliationSQL.createReconciliationAdjustment commits with learningTransactionIDs for a categorized adjustment.",
-      "opened": "2026-12-02",
-      "reviewBy": "2027-01-15"
-    },
-    {
       "id": "OP-164",
       "domain": "category-learning",
       "cases": [
