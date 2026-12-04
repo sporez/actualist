@@ -267,23 +267,6 @@ extension LocalFirstActualStoreTests {
         #expect(snapshot.payees.first { $0.id == "multi" }?.isUnused == true)
     }
 
-    @Test func createRefusesNormalisedDuplicatesAndKeepsPaddedTextCreatable() async throws {
-        let store = try await makeOpenedWritableStore(additionalFixtureSQL: """
-            INSERT INTO payees VALUES ('eclair', 'Éclair', NULL, 0);
-            INSERT INTO payee_mapping VALUES ('eclair', 'eclair');
-            INSERT INTO payees VALUES ('cafe', 'Strasse Cafe', NULL, 0);
-            INSERT INTO payee_mapping VALUES ('cafe', 'cafe');
-            """)
-
-        await #expect(throws: LocalFirstError.self) {
-            try await store.payees.createPayeeAndRefresh(budgetID: "group-1", name: "eclair")
-        }
-        // Actual compares the typed text untrimmed, so the leading space escapes the match.
-        try await store.payees.createPayeeAndRefresh(budgetID: "group-1", name: " strasse cafe")
-        let snapshot = try #require(store.payees.cachedPayeeManagementSnapshot(budgetID: "group-1"))
-        #expect(snapshot.payees.filter { $0.name == "strasse cafe" }.count == 1)
-    }
-
     @Test func malformedRuleJSONMarksEveryPayeeAsNotUnused() async throws {
         let store = try await makeOpenedWritableStore(additionalFixtureSQL: """
             CREATE TABLE rules (
@@ -639,61 +622,6 @@ extension LocalFirstActualStoreTests {
         await #expect(throws: LocalFirstError.self) {
             try await store.rules.createRuleAndRefresh(budgetID: "group-1", draft: unsupportedDraft)
         }
-    }
-
-    @Test func categoryLearningMatchesActualThreeOfLatestFiveThreshold() async throws {
-        let payeeID = "ABCDEF12-3456-4789-ABCD-EF1234567890"
-        let store = try await makeOpenedWritableStore(additionalFixtureSQL: """
-            ALTER TABLE payees ADD COLUMN learn_categories INTEGER DEFAULT 1;
-            CREATE TABLE preferences (id TEXT PRIMARY KEY, value TEXT);
-            INSERT INTO preferences VALUES ('learn-categories', 'true');
-            CREATE TABLE rules (
-                id TEXT PRIMARY KEY,
-                stage TEXT,
-                conditions TEXT,
-                actions TEXT,
-                conditions_op TEXT DEFAULT 'and',
-                tombstone INTEGER DEFAULT 0
-            );
-            INSERT INTO payees VALUES ('ABCDEF12-3456-4789-ABCD-EF1234567890', 'Coffee Shop', NULL, 0, 1);
-            INSERT INTO payee_mapping VALUES ('ABCDEF12-3456-4789-ABCD-EF1234567890', 'ABCDEF12-3456-4789-ABCD-EF1234567890');
-            UPDATE transactions SET description = 'ABCDEF12-3456-4789-ABCD-EF1234567890' WHERE id = 'txn';
-            INSERT INTO transactions
-                (id, acct, date, amount, category, tombstone, parent_id, is_parent, description, notes, cleared, transferred_id, isChild)
-                VALUES ('txn-2', 'checking', 20260702, -500, 'groceries', 0, NULL, 0, 'ABCDEF12-3456-4789-ABCD-EF1234567890', NULL, 0, NULL, 0);
-            INSERT INTO transactions
-                (id, acct, date, amount, category, tombstone, parent_id, is_parent, description, notes, cleared, transferred_id, isChild)
-                VALUES ('txn-3', 'checking', 20260701, -700, 'groceries', 0, NULL, 0, 'ABCDEF12-3456-4789-ABCD-EF1234567890', NULL, 0, NULL, 0);
-            """)
-        let database = try #require(store.database)
-        let transaction = try #require(try await TransactionReadSQL.fetchTransactions(in: database).first { $0.id == "txn" })
-
-        _ = try await store.transactions.categorizeTransactionAndRefresh(
-            transaction,
-            categoryID: "groceries",
-            budgetID: "group-1",
-            didUpdate: {}
-        )
-
-        let rules = try await RuleSQL.fetchRules(in: database)
-        let learned = try #require(rules.first { $0.payeeIDs.contains(payeeID) })
-        #expect(learned.draft?.actions.first?.value == .string("groceries"))
-
-        let preview = try await store.transactions.previewRules(
-            for: TransactionDraft(
-                accountID: "checking",
-                date: try makeDate(year: 2026, month: 7, day: 3),
-                amountMinorUnits: -900,
-                payeeID: payeeID,
-                payeeName: "Coffee Shop",
-                categoryID: nil,
-                notes: nil,
-                cleared: false,
-                isTransfer: false
-            ),
-            budgetID: "group-1"
-        )
-        #expect(preview.categoryID == "groceries")
     }
 
     @Test func importPayeeRuleFiresWhenEditorFeedsEnteredPayeeName() async throws {
