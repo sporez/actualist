@@ -86,8 +86,9 @@ enum PrivacyDisplay {
         let value = stableHash(seed)
         let unitSpan = max(maximumDollars - minimumDollars, 1)
         let units = minimumDollars + Int(value % UInt64(unitSpan + 1))
-        let scale = NSDecimalNumber(decimal: currency.scale).intValue
-        let fraction = currency.decimalPlaces == 0
+        let scale = BudgetCurrency.storageScale
+        // A zero-decimal currency shows whole units, so a sample amount carries no fraction.
+        let fraction = currency.displayDecimalPlaces == 0
             ? 0
             : Int((value / 97) % UInt64(scale))
         let sign = (original ?? 0) < 0 ? -1 : 1

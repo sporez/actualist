@@ -39,9 +39,9 @@ struct MoneyTests {
         #expect(PrivacyDisplay.amount(500, seed: "seed-b", maximumDollars: 15_000) == 979_554)
         #expect(PrivacyDisplay.amount(-500, seed: "seed-b", maximumDollars: 275) == -10_354)
         #expect(PrivacyDisplay.amount(7, seed: "seed-c", maximumDollars: 5) == 429)
-        #expect(PrivacyDisplay.amount(12_345, seed: "seed-a", currency: .jpy) == 244)
-        #expect(PrivacyDisplay.amount(-12_345, seed: "seed-a", currency: .jpy) == -244)
-        #expect(PrivacyDisplay.amount(500, seed: "seed-b", currency: .jpy, maximumDollars: 15_000) == 9_795)
+        #expect(PrivacyDisplay.amount(12_345, seed: "seed-a", currency: .jpy) == 24_400)
+        #expect(PrivacyDisplay.amount(-12_345, seed: "seed-a", currency: .jpy) == -24_400)
+        #expect(PrivacyDisplay.amount(500, seed: "seed-b", currency: .jpy, maximumDollars: 15_000) == 979_500)
     }
 
     @Test func privacyDisplayMoneyMatchesGoldenStrings() {
@@ -61,7 +61,7 @@ struct MoneyTests {
         #expect(PrivacyDisplay.text(12_345, enabled: false, seed: "seed-a", currency: .usd) == "$123.45")
         #expect(PrivacyDisplay.text(-500, enabled: true, seed: "seed-b", currency: .usd, maximumDollars: 275) == "-$103.54")
         #expect(PrivacyDisplay.text(500, enabled: true, seed: "seed-b", currency: .jpy, maximumDollars: 15_000) == "¥9,795")
-        #expect(PrivacyDisplay.text(500, enabled: false, seed: "seed-b", currency: .jpy) == "¥500")
+        #expect(PrivacyDisplay.text(500, enabled: false, seed: "seed-b", currency: .jpy) == "¥5")
     }
 
     @Test func privacyDisplayTextHandlesNilAmounts() {

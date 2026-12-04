@@ -95,7 +95,7 @@ struct BudgetTemplateEditorPersistenceTests {
         let database = try BudgetDatabase(databaseURL: url, localNodeID: "template-acceptance")
         let preview = try await TemplatePreviewSQL.previewBudgetTemplate(command: command, month: "2026-07", currentMonth: "2026-07", now: now, in: database)
         #expect(preview.isTrackingBudget == tracking)
-        #expect(preview.currency.decimalPlaces == (code == "JPY" ? 0 : 2))
+        #expect(preview.currency.displayDecimalPlaces == (code == "JPY" ? 0 : 2))
         var builder = LocalFirstSyncMessageBuilder()
         let applied = try await TemplateApplySQL.budgetTemplateApply(command: command, month: "2026-07", currentMonth: "2026-07", builder: &builder, in: database)
         #expect(preview.categories.map(\.proposed) == applied.assignments.map(\.amount))

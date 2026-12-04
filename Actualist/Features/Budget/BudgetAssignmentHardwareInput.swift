@@ -31,7 +31,7 @@ enum BudgetAssignmentHardwareInput {
 
     /// Converts the human-entered operand to Actual's integer minor units.
     static func minorDigits(for text: String, currency: BudgetCurrency) -> String? {
-        guard !text.isEmpty, currency.decimalPlaces >= 0 else { return nil }
+        guard !text.isEmpty, currency.displayDecimalPlaces >= 0 else { return nil }
         let pieces = text.split(separator: ".", omittingEmptySubsequences: false)
         guard pieces.count <= 2,
               let whole = pieces.first,
@@ -40,8 +40,8 @@ enum BudgetAssignmentHardwareInput {
               whole != "-" else { return nil }
         let fraction = pieces.count == 2 ? String(pieces[1]) : ""
         guard fraction.allSatisfy({ $0.isASCII && $0.isNumber }),
-              fraction.count <= currency.decimalPlaces else { return nil }
-        let scaled = String(whole) + fraction + String(repeating: "0", count: currency.decimalPlaces - fraction.count)
+              fraction.count <= currency.displayDecimalPlaces else { return nil }
+        let scaled = String(whole) + fraction + String(repeating: "0", count: currency.displayDecimalPlaces - fraction.count)
         let normalized = scaled.drop(while: { $0 == "0" })
         let digits = normalized.isEmpty ? "0" : String(normalized)
         guard digits.count <= BudgetAssignmentWorkflow.maxInputDigits,

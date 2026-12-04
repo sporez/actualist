@@ -222,7 +222,7 @@ struct BudgetTemplateEngine {
         guard amount.isFinite, Bounds.signedTemplateAmount.contains(amount) else {
             throw LocalFirstError.numericValueOutOfRange
         }
-        let scale = try Self.decimalScale(currency.decimalPlaces)
+        let scale = try Self.decimalScale(currency.displayDecimalPlaces)
         let scaled = amount * scale
         guard scaled.isFinite else {
             throw LocalFirstError.numericValueOutOfRange
@@ -231,10 +231,10 @@ struct BudgetTemplateEngine {
     }
 
     func removeFractionLikeActual(_ minorUnits: Int) throws -> Int {
-        guard currency.hideFraction, currency.decimalPlaces > 0 else {
+        guard currency.hideFraction, currency.displayDecimalPlaces > 0 else {
             return minorUnits
         }
-        let integerScale = try Self.integerScale(currency.decimalPlaces)
+        let integerScale = try Self.integerScale(currency.displayDecimalPlaces)
         let display = Double(minorUnits) / Double(integerScale)
         let roundedDisplay = try Self.actualRound(display)
         return try Self.checkedMultiply(roundedDisplay, integerScale)

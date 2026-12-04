@@ -132,7 +132,7 @@ struct ScheduleEditorDraftTests {
     }
 
     @Test func editDraftsRetainCurrencyPrecisionWhenDisplayHidesFractions() {
-        let hiddenFractionUSD = BudgetCurrency(code: "USD", decimalPlaces: 2, hideFraction: true)
+        let hiddenFractionUSD = BudgetCurrency(code: "USD", displayDecimalPlaces: 2, hideFraction: true)
 
         let positiveExact = ScheduleEditorDraft(
             review: review(payeeID: "coffee", amountValue: "12345"),

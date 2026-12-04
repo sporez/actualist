@@ -165,9 +165,9 @@ extension BudgetTemplateEngine {
     }
 
     private var remainderSmallestUnit: Int {
-        guard currency.hideFraction, currency.decimalPlaces > 0 else {
+        guard currency.hideFraction, currency.displayDecimalPlaces > 0 else {
             return 1
         }
-        return NSDecimalNumber(decimal: currency.scale).intValue
+        return BudgetCurrency.storageScale
     }
 }

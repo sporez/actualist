@@ -14,7 +14,7 @@ struct MoneyInputOracleReplayTests {
     private static func currency(_ input: MoneyInputOracleFixture.Input) -> BudgetCurrency {
         BudgetCurrency(
             code: input.currencyCode,
-            decimalPlaces: input.decimalPlaces,
+            displayDecimalPlaces: input.decimalPlaces,
             hideFraction: input.hideFraction ?? false,
             numberFormat: ActualNumberFormat(preference: input.numberFormat)
         )
@@ -287,11 +287,11 @@ struct MoneyInputOracleReplayTests {
         #expect(currencies.count > 50)
         for currency in currencies {
             #expect(
-                BudgetCurrency.catalog(code: currency.code).decimalPlaces == currency.decimalPlaces,
+                BudgetCurrency.catalog(code: currency.code).displayDecimalPlaces == currency.decimalPlaces,
                 "\(currency.code)"
             )
         }
         // Actual's getCurrency falls back to its first entry (two decimals) for an unknown code.
-        #expect(BudgetCurrency.catalog(code: "ZZZ").decimalPlaces == 2)
+        #expect(BudgetCurrency.catalog(code: "ZZZ").displayDecimalPlaces == 2)
     }
 }

@@ -20,7 +20,7 @@ struct BudgetCurrencyPreferenceTests {
         let database = try BudgetDatabase(databaseURL: fixtureURL)
         let currency = try await BudgetCurrencySQL.fetchBudgetCurrency(in: database)
         #expect(currency.code == "JPY")
-        #expect(currency.decimalPlaces == 0)
+        #expect(currency.displayDecimalPlaces == 0)
         #expect(currency.hideFraction)
     }
 
@@ -80,9 +80,9 @@ struct BudgetCurrencyPreferenceTests {
     }
 
     @Test func shortcutMoneyUsesBudgetScaleNotDeviceLocale() throws {
-        #expect(try ShortcutMoney.minorUnits(from: Decimal(1_234), currency: .jpy) == 1_234)
+        #expect(try ShortcutMoney.minorUnits(from: Decimal(1_234), currency: .jpy) == 123_400)
         #expect(try ShortcutMoney.minorUnits(from: Decimal(string: "12.34")!, currency: .usd) == 1_234)
-        let yen = ShortcutMoney.intentAmount(minorUnits: 1_234, currency: .jpy)
+        let yen = ShortcutMoney.intentAmount(minorUnits: 123_400, currency: .jpy)
         #expect(yen.amount == Decimal(1_234))
         #expect(yen.currencyCode == "JPY")
     }
@@ -90,7 +90,9 @@ struct BudgetCurrencyPreferenceTests {
     @Test func privacySamplesFollowCurrencyScale() {
         let yen = PrivacyDisplay.amount(1, seed: "transaction", currency: .jpy)
         #expect(yen == PrivacyDisplay.amount(1, seed: "transaction", currency: .jpy))
-        #expect((4...900).contains(abs(yen)))
+        // Stored with two implied decimals, shown as whole yen.
+        #expect((400...90_000).contains(abs(yen)))
+        #expect(abs(yen) % 100 == 0)
 
         let dollars = PrivacyDisplay.amount(1, seed: "transaction", currency: .usd)
         #expect(abs(dollars) >= 400)

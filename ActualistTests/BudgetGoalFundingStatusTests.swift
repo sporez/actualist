@@ -7,7 +7,7 @@ import Testing
 struct BudgetGoalFundingStatusTests {
     private typealias State = BudgetGoalFundingStatus.State
     private static let usd = BudgetCurrency.usd
-    private static let wholeUnits = BudgetCurrency(code: "USD", decimalPlaces: 2, hideFraction: true)
+    private static let wholeUnits = BudgetCurrency(code: "USD", displayDecimalPlaces: 2, hideFraction: true)
 
     private func state(
         _ displayed: Int, budgeted: Int = 0, goal: Int? = nil, longGoal: Bool = false,

@@ -15,7 +15,7 @@ enum BudgetMoneyInputFormat {
         guard let amount = ActualAmountText.fromEdit(text, numberFormat: currency.numberFormat) else {
             return .failure(.invalid)
         }
-        let rounded = ActualAmountText.javaScriptRound(amount * pow(10, Double(currency.decimalPlaces)))
+        let rounded = ActualAmountText.javaScriptRound(amount * pow(10, Double(currency.displayDecimalPlaces)))
         guard rounded.isFinite, abs(rounded) <= Double(Money.maximumUserAmountMinorUnits) else {
             return .failure(.outOfRange)
         }
@@ -41,7 +41,7 @@ enum BudgetMoneyInputFormat {
     }
 
     private static func decimalText(magnitudeDigits: String, negative: Bool, currency: BudgetCurrency) -> String {
-        let places = currency.decimalPlaces
+        let places = currency.displayDecimalPlaces
         let trimmed = magnitudeDigits.drop { $0 == "0" }
         let padded = String(repeating: "0", count: max(0, places + 1 - trimmed.count)) + trimmed
         let sign = negative ? "-" : ""

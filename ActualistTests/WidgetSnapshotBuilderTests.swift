@@ -138,7 +138,7 @@ struct WidgetSnapshotBuilderTests {
     }
 
     @Test func hideDecimalPlacesRoundsTheToneLikeThePill() throws {
-        let wholeUnits = BudgetCurrency(code: "USD", decimalPlaces: 2, hideFraction: true)
+        let wholeUnits = BudgetCurrency(code: "USD", displayDecimalPlaces: 2, hideFraction: true)
         let snapshot = WidgetSnapshotBuilder.make(
             budgetID: "budget", budgetName: "Household", month: makeMonth(balance: -40), currency: wholeUnits,
             privacyEnabled: false, now: Date(timeIntervalSince1970: 1_700_000_000)

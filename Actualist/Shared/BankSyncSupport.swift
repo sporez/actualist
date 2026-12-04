@@ -182,7 +182,7 @@ enum BankSyncBalancePlanning {
         // Already in minor units at Actual's fixed ×100, so it is right only
         // for a two-decimal budget, and only in the budget's currency.
         if let balance = download.minorUnitBalance {
-            guard currency.decimalPlaces == 2,
+            guard currency.displayDecimalPlaces == 2,
                   let code = BankSyncAmounts.normalizedCurrencyCode(balance.currency),
                   currency.accepts(code) else {
                 return .clear
@@ -207,7 +207,7 @@ enum BankSyncBalancePlanning {
             return .set(minorUnits)
         }
 
-        if currency.decimalPlaces == 2, let startingBalance = download.startingBalance {
+        if currency.displayDecimalPlaces == 2, let startingBalance = download.startingBalance {
             return .set(startingBalance)
         }
         return .clear

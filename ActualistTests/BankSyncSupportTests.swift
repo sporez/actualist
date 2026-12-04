@@ -8,7 +8,7 @@ import Testing
 struct BankSyncSupportTests {
     private let usd = BudgetCurrency.usd
     private let jpy = BudgetCurrency.jpy
-    private let three = BudgetCurrency(code: "XXX", decimalPlaces: 3, hideFraction: false)
+    private let three = BudgetCurrency(code: "XXX", displayDecimalPlaces: 3, hideFraction: false)
 
     // MARK: - Decimal strings → minor units
 

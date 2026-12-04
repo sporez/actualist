@@ -53,7 +53,7 @@ struct TrackingBudgetPresentationTests {
     }
 
     @Test func privacySamplesShareTrackingTotalsAndDetailsAcrossCurrencies() throws {
-        for currency in [BudgetCurrency.usd, .none, BudgetCurrency(code: "JPY", decimalPlaces: 0, hideFraction: false)] {
+        for currency in [BudgetCurrency.usd, .none, BudgetCurrency(code: "JPY", displayDecimalPlaces: 0, hideFraction: false)] {
             let month = try Self.month()
             let sample = BudgetMonthPrivacyProjection.project(month, currency: currency)
             let totals = try BudgetFinancialCalculation.totals(groups: sample.categoryGroups, table: .tracking)

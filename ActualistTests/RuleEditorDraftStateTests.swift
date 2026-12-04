@@ -328,7 +328,7 @@ struct RuleEditorDraftStateTests {
     }
 
     private var dotComma: BudgetCurrency {
-        BudgetCurrency(code: "EUR", decimalPlaces: 2, hideFraction: false, numberFormat: .dotComma)
+        BudgetCurrency(code: "EUR", displayDecimalPlaces: 2, hideFraction: false, numberFormat: .dotComma)
     }
 
     @Test(arguments: [

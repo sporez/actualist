@@ -289,7 +289,7 @@ final class BudgetViewportModel {
         case .digit(let digit):
             return replaceHardwareInput(hardwareInputText + String(digit))
         case .decimalPoint:
-            guard currencyForSelectedCell?.decimalPlaces != 0,
+            guard currencyForSelectedCell?.displayDecimalPlaces != 0,
                   !hardwareInputText.contains(".") else { return false }
             return replaceHardwareInput(hardwareInputText.isEmpty ? "0." : hardwareInputText + ".")
         case .addition, .subtraction:
@@ -416,10 +416,10 @@ final class BudgetViewportModel {
             hardwareInputText = ""
             return
         }
-        let padded = String(repeating: "0", count: max(0, currency.decimalPlaces + 1 - digits.count)) + digits
-        if currency.decimalPlaces == 0 { hardwareInputText = padded }
+        let padded = String(repeating: "0", count: max(0, currency.displayDecimalPlaces + 1 - digits.count)) + digits
+        if currency.displayDecimalPlaces == 0 { hardwareInputText = padded }
         else {
-            let split = padded.index(padded.endIndex, offsetBy: -currency.decimalPlaces)
+            let split = padded.index(padded.endIndex, offsetBy: -currency.displayDecimalPlaces)
             hardwareInputText = String(padded[..<split]) + "." + padded[split...]
         }
     }

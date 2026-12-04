@@ -79,7 +79,7 @@ struct BudgetMonthPrivacyProjectionTests {
                 expenseActivity: 0, plannedSavings: 0, actualSavings: 0
             )
         )
-        let currency = BudgetCurrency(code: "XXX", decimalPlaces: 15, hideFraction: false)
+        let currency = BudgetCurrency(code: "XXX", displayDecimalPlaces: 15, hideFraction: false)
 
         let projected = BudgetMonthPrivacyProjection.project(tracking, currency: currency)
 

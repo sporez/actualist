@@ -25,7 +25,7 @@ struct BudgetAssignmentHardwareInputTests {
     @Test func scalesSupportedCurrencyPrecisionsWithoutRounding() {
         #expect(BudgetAssignmentHardwareInput.minorDigits(for: "12.34", currency: .usd) == "1234")
         #expect(BudgetAssignmentHardwareInput.minorDigits(for: "12", currency: .jpy) == "12")
-        #expect(BudgetAssignmentHardwareInput.minorDigits(for: "12.345", currency: BudgetCurrency(code: "KWD", decimalPlaces: 3, hideFraction: false)) == "12345")
-        #expect(BudgetAssignmentHardwareInput.minorDigits(for: "12.3456", currency: BudgetCurrency(code: "KWD", decimalPlaces: 3, hideFraction: false)) == nil)
+        #expect(BudgetAssignmentHardwareInput.minorDigits(for: "12.345", currency: BudgetCurrency(code: "KWD", displayDecimalPlaces: 3, hideFraction: false)) == "12345")
+        #expect(BudgetAssignmentHardwareInput.minorDigits(for: "12.3456", currency: BudgetCurrency(code: "KWD", displayDecimalPlaces: 3, hideFraction: false)) == nil)
     }
 }

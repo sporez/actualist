@@ -22,7 +22,7 @@ struct BudgetSecondValuePresentationTests {
     }
 
     @Test func secondValueToneFormattingAndRolloverFollowDisplayedValue() {
-        for currency in [BudgetCurrency.usd, .none, BudgetCurrency(code: "JPY", decimalPlaces: 0, hideFraction: false)] {
+        for currency in [BudgetCurrency.usd, .none, BudgetCurrency(code: "JPY", displayDecimalPlaces: 0, hideFraction: false)] {
             for semantics in [BudgetModePresentation(), .init(isTracking: true), .init(isTracking: true, isIncome: true)] {
                 for amount in [-1_234_567, 0, 1_234_567] {
                     let income = semantics.isIncome
@@ -58,7 +58,7 @@ struct BudgetSecondValuePresentationTests {
 
     /// Group totals pass no goal; with Hide decimal places their tone follows the rounded amount.
     @Test func groupTotalsRoundBeforeTheirSign() {
-        let wholeUnits = BudgetCurrency(code: "USD", decimalPlaces: 2, hideFraction: true)
+        let wholeUnits = BudgetCurrency(code: "USD", displayDecimalPlaces: 2, hideFraction: true)
         #expect(BudgetModePresentation().secondValue(balance: -40, activity: 0, currency: wholeUnits).tone == .zero)
         #expect(BudgetModePresentation().secondValue(balance: -40, activity: 0, currency: .usd).tone == .negative)
     }

@@ -33,7 +33,7 @@ struct BudgetLaunchSnapshot: Codable, Equatable, Sendable {
 
         init(_ currency: BudgetCurrency) {
             code = currency.code
-            decimalPlaces = currency.decimalPlaces
+            decimalPlaces = currency.displayDecimalPlaces
             hideFraction = currency.hideFraction
             numberFormat = currency.numberFormat.rawValue
         }
@@ -41,7 +41,7 @@ struct BudgetLaunchSnapshot: Codable, Equatable, Sendable {
         var budgetCurrency: BudgetCurrency {
             BudgetCurrency(
                 code: code,
-                decimalPlaces: decimalPlaces,
+                displayDecimalPlaces: decimalPlaces,
                 hideFraction: hideFraction,
                 numberFormat: ActualNumberFormat(preference: numberFormat)
             )

@@ -7,20 +7,20 @@ struct BudgetCurrencyTests {
         #expect(BudgetCurrency.catalog(code: "") == .none)
         #expect(BudgetCurrency.catalog(code: "  ") == .none)
         #expect(BudgetCurrency.catalog(code: "usd").code == "USD")
-        #expect(BudgetCurrency.catalog(code: "usd").decimalPlaces == 2)
+        #expect(BudgetCurrency.catalog(code: "usd").displayDecimalPlaces == 2)
     }
 
     @Test func catalogUsesZeroDecimalsForYenAndWon() {
         #expect(BudgetCurrency.catalog(code: "JPY") == .jpy)
         #expect(BudgetCurrency.catalog(code: "krw") == .krw)
-        #expect(BudgetCurrency.catalog(code: "GBP").decimalPlaces == 2)
+        #expect(BudgetCurrency.catalog(code: "GBP").displayDecimalPlaces == 2)
         #expect(BudgetCurrency.catalog(code: "GBP").code == "GBP")
     }
 
     @Test func catalogKeepsUnknownCodesAtTwoDecimals() {
         let currency = BudgetCurrency.catalog(code: "XXX")
         #expect(currency.code == "XXX")
-        #expect(currency.decimalPlaces == 2)
+        #expect(currency.displayDecimalPlaces == 2)
     }
 
     @Test func catalogPreservesHideFraction() {
@@ -51,17 +51,20 @@ struct BudgetCurrencyTests {
         #expect(BudgetCurrency.usd.displayAmount(fromMinorUnits: -50) == Decimal(string: "-0.5"))
     }
 
-    @Test func convertsZeroDecimalDisplayAmountsWithoutRescaling() {
-        #expect(BudgetCurrency.jpy.minorUnits(fromDisplay: Decimal(1_234)) == 1_234)
-        #expect(BudgetCurrency.jpy.minorUnits(fromDisplay: Decimal(string: "1234.4")!) == 1_234)
-        #expect(BudgetCurrency.jpy.minorUnits(fromDisplay: Decimal(string: "1234.5")!) == 1_235)
-        #expect(BudgetCurrency.jpy.displayAmount(fromMinorUnits: 1_234) == Decimal(1_234))
+    /// Actual 26.12 stores every currency with two implied decimals: ¥1,500 is 150000.
+    @Test func convertsZeroDecimalDisplayAmountsAtTwoImpliedDecimals() {
+        #expect(BudgetCurrency.jpy.minorUnits(fromDisplay: Decimal(1_234)) == 123_400)
+        #expect(BudgetCurrency.jpy.minorUnits(fromDisplay: Decimal(string: "1234.4")!) == 123_440)
+        #expect(BudgetCurrency.jpy.minorUnits(fromDisplay: Decimal(string: "1234.5")!) == 123_450)
+        #expect(BudgetCurrency.krw.minorUnits(fromDisplay: Decimal(string: "-1500")!) == -150_000)
+        #expect(BudgetCurrency.jpy.displayAmount(fromMinorUnits: 123_400) == Decimal(1_234))
+        #expect(BudgetCurrency.jpy.displayAmount(fromMinorUnits: 150_050) == Decimal(string: "1500.5"))
     }
 
-    @Test func convertsArbitraryDecimalPlaces() {
-        let dinar = BudgetCurrency(code: "KWD", decimalPlaces: 3, hideFraction: false)
-        #expect(dinar.minorUnits(fromDisplay: Decimal(string: "1.234")!) == 1_234)
-        #expect(dinar.displayAmount(fromMinorUnits: 1_234) == Decimal(string: "1.234"))
+    @Test func storageScaleIsTwoImpliedDecimalsForEveryCurrency() {
+        for currency in [BudgetCurrency.none, .usd, .jpy, .krw, .catalog(code: "IRR"), .catalog(code: "EUR")] {
+            #expect(currency.minorUnits(fromDisplay: Decimal(7)) == 700)
+        }
     }
 
     @Test func roundsHalfAwayFromZero() {
@@ -81,23 +84,43 @@ struct BudgetCurrencyTests {
         #expect(BudgetCurrency.usd.removingFraction(fromMinorUnits: 12_345) == 12_300)
         #expect(BudgetCurrency.usd.removingFraction(fromMinorUnits: 12_350) == 12_400)
         #expect(BudgetCurrency.usd.removingFraction(fromMinorUnits: -12_350) == -12_400)
-        #expect(BudgetCurrency.jpy.removingFraction(fromMinorUnits: 1_234) == 1_234)
+        // Actual's removeFraction is `amountToInteger(Math.round(integerToAmount(n)))` at two decimals.
+        #expect(BudgetCurrency.jpy.removingFraction(fromMinorUnits: 123_400) == 123_400)
+        #expect(BudgetCurrency.jpy.removingFraction(fromMinorUnits: 150_050) == 150_100)
+        #expect(BudgetCurrency.jpy.removingFraction(fromMinorUnits: 150_049) == 150_000)
     }
 
     @Test func moneyOverloadsUseBudgetScaleAndCode() {
         #expect(Money(minorUnits: 1_234).decimalValue(using: .usd) == Decimal(string: "12.34"))
-        #expect(Money(minorUnits: 1_234).decimalValue(using: .jpy) == Decimal(1_234))
+        #expect(Money(minorUnits: 123_400).decimalValue(using: .jpy) == Decimal(1_234))
 
         let neutral = Money(minorUnits: 1_234).formatted(using: .none)
         #expect(!neutral.contains("$"))
         #expect(!neutral.localizedCaseInsensitiveContains("USD"))
 
-        let yen = Money(minorUnits: 1_234).formatted(using: .jpy)
+        let yen = Money(minorUnits: 123_400).formatted(using: .jpy)
         #expect(!yen.contains("."))
         #expect(yen.contains("1,234") || yen.contains("1234"))
 
         let pounds = Money(minorUnits: 1_234).formatted(using: BudgetCurrency.catalog(code: "GBP"))
         #expect(!pounds.contains("$"))
         #expect(pounds.contains("12.34"))
+    }
+
+    /// A stored fraction of a yen shows rounded to whole yen, half away from zero, as
+    /// `Intl.NumberFormat` does for Actual (150050 reads ¥1,501), not half to even.
+    @Test func zeroDecimalDisplayRoundsAStoredFractionHalfAwayFromZero() {
+        #expect(Money(minorUnits: 150_050).formatted(using: .jpy).contains("1,501"))
+        #expect(Money(minorUnits: 150_150).formatted(using: .jpy).contains("1,502"))
+        #expect(Money(minorUnits: -150_050).formatted(using: .jpy).contains("1,501"))
+        #expect(Money(minorUnits: 150_049).formatted(using: .jpy).contains("1,500"))
+    }
+
+    /// Actual's `forEdit` shows two digits for a stored fraction and the currency's digits otherwise.
+    @Test func editableTextShowsAStoredFractionOfAYen() {
+        #expect(BudgetCurrency.jpy.editableAmountText(fromMinorUnits: 150_000) == "1500")
+        #expect(BudgetCurrency.jpy.editableAmountText(fromMinorUnits: 150_050) == "1500.50")
+        #expect(BudgetCurrency.usd.editableAmountText(fromMinorUnits: 150_050) == "1500.50")
+        #expect(BudgetCurrency.usd.editableAmountText(fromMinorUnits: 150_000) == "1500.00")
     }
 }

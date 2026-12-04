@@ -7,7 +7,7 @@ struct BudgetTemplateAmountInputTests {
     @Test(arguments: [BudgetCurrency.usd, .jpy, .none, .catalog(code: "USD", hideFraction: true)])
     func templateAmountTextKeepsEditingPrecision(currency: BudgetCurrency) {
         #expect(BudgetTemplateAmountInput.formatAmount(-1400.25, currency: currency)
-            == (currency.decimalPlaces == 0 ? "-1,400" : "-1,400.25"))
+            == (currency.displayDecimalPlaces == 0 ? "-1,400" : "-1,400.25"))
         #expect(BudgetTemplateAmountInput.parseAmount("NaN", currency: currency) == nil)
     }
 

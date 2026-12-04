@@ -1,26 +1,32 @@
 import Foundation
 import SwiftUI
 
-/// The open budget's currency: ISO code, minor-unit scale, and hide-fraction.
+/// The open budget's currency: ISO code, displayed digits, and hide-fraction.
 ///
-/// Actual stores integer minor units and converts with
-/// `round(amount * 10^decimalPlaces)`. This value is the only scale the
-/// display / parse / template / intent boundaries should use.
+/// Actual 26.12 stores every amount as an integer with two implied decimals, whatever the
+/// currency: ¥1,500 is 150000 (`IntegerAmount` in `loot-core/src/shared/util.ts`). The currency
+/// decides only how many digits are shown (`displayDecimalPlaces`, 0 for IRR, JPY and KRW).
+/// `storageScale` is the one conversion factor the display / parse / template / intent
+/// boundaries use between a displayed amount and stored minor units.
 struct BudgetCurrency: Hashable, Sendable {
+    /// Implied decimals of every stored amount (`amountToInteger` / `integerToAmount` default).
+    static let storageScale = 100
+
     var code: String
-    var decimalPlaces: Int
+    /// Digits the currency shows: 0 for the zero-decimal currencies, otherwise 2.
+    var displayDecimalPlaces: Int
     var hideFraction: Bool
     /// How typed amounts group and separate digits. Display formatting still follows the device.
     var numberFormat: ActualNumberFormat = .commaDot
 
-    static let none = BudgetCurrency(code: "", decimalPlaces: 2, hideFraction: false)
-    static let usd = BudgetCurrency(code: "USD", decimalPlaces: 2, hideFraction: false)
-    static let jpy = BudgetCurrency(code: "JPY", decimalPlaces: 0, hideFraction: false)
-    static let krw = BudgetCurrency(code: "KRW", decimalPlaces: 0, hideFraction: false)
+    static let none = BudgetCurrency(code: "", displayDecimalPlaces: 2, hideFraction: false)
+    static let usd = BudgetCurrency(code: "USD", displayDecimalPlaces: 2, hideFraction: false)
+    static let jpy = BudgetCurrency(code: "JPY", displayDecimalPlaces: 0, hideFraction: false)
+    static let krw = BudgetCurrency(code: "KRW", displayDecimalPlaces: 0, hideFraction: false)
 
     /// Actual's bundled catalog uses the empty code for currency-neutral display.
-    /// Known zero-decimal currencies use a scale of 1; unknown non-empty codes
-    /// keep their ISO identifier and default to 2 decimal places.
+    /// Known zero-decimal currencies show no decimals; unknown non-empty codes
+    /// keep their ISO identifier and show 2 decimal places.
     static func catalog(
         code: String,
         hideFraction: Bool = false,
@@ -32,7 +38,7 @@ struct BudgetCurrency: Hashable, Sendable {
         let places = zeroDecimalCodes.contains(resolved) ? 0 : 2
         return BudgetCurrency(
             code: resolved,
-            decimalPlaces: places,
+            displayDecimalPlaces: places,
             hideFraction: hideFraction,
             numberFormat: numberFormat
         )
@@ -50,13 +56,13 @@ struct BudgetCurrency: Hashable, Sendable {
             return false
         }
         if code.isEmpty {
-            return Self.catalog(code: incoming).decimalPlaces == decimalPlaces
+            return Self.catalog(code: incoming).displayDecimalPlaces == displayDecimalPlaces
         }
         return incoming == code.uppercased()
     }
 
-    var scale: Decimal {
-        pow(Decimal(10), decimalPlaces)
+    private var storageScaleDecimal: Decimal {
+        Decimal(Self.storageScale)
     }
 
     /// Display units → integer minor units. `nil` for non-finite or unrepresentable values.
@@ -65,7 +71,7 @@ struct BudgetCurrency: Hashable, Sendable {
             return nil
         }
 
-        var scaled = amount * scale
+        var scaled = amount * storageScaleDecimal
         var rounded = Decimal()
         NSDecimalRound(&rounded, &scaled, 0, .plain)
         let number = NSDecimalNumber(decimal: rounded)
@@ -84,7 +90,7 @@ struct BudgetCurrency: Hashable, Sendable {
     }
 
     func displayAmount(fromMinorUnits value: Int) -> Decimal {
-        Decimal(value) / scale
+        Decimal(value) / storageScaleDecimal
     }
 
     func displayUnits(fromMinorUnits value: Int) -> Double {
@@ -92,7 +98,7 @@ struct BudgetCurrency: Hashable, Sendable {
     }
 
     var displayedFractionDigits: Int {
-        hideFraction ? 0 : decimalPlaces
+        hideFraction ? 0 : displayDecimalPlaces
     }
 
     func formatted(_ minorUnits: Int) -> String {
@@ -105,21 +111,23 @@ struct BudgetCurrency: Hashable, Sendable {
         minorUnits > 0 ? "+\(formatted(minorUnits))" : formatted(minorUnits)
     }
 
+    /// Actual's `forEdit`: the currency's digits, two when the stored amount has a fraction of a
+    /// whole unit (`value % 100 != 0`), none with Hide decimal places.
     func editableAmountText(fromMinorUnits value: Int) -> String {
+        let digits = hideFraction
+            ? 0
+            : (value % Self.storageScale != 0 ? 2 : displayDecimalPlaces)
         let style = Decimal.FormatStyle
             .number
-            .precision(.fractionLength(displayedFractionDigits...displayedFractionDigits))
+            .precision(.fractionLength(digits...digits))
             .locale(Locale(identifier: "en_US_POSIX"))
         return displayAmount(fromMinorUnits: value).formatted(style)
     }
 
     /// Whole-currency rounding used by template `removeFraction`.
-    /// USD `12345` → `12300`; zero-decimal currencies are unchanged.
+    /// USD `12345` → `12300`; JPY `150050` → `150100`.
     func removingFraction(fromMinorUnits value: Int) -> Int {
-        guard decimalPlaces > 0 else {
-            return value
-        }
-        return minorUnits(fromDisplay: displayAmount(fromMinorUnits: value).rounded(to: 0)) ?? value
+        minorUnits(fromDisplay: displayAmount(fromMinorUnits: value).rounded(to: 0)) ?? value
     }
 }
 
@@ -141,11 +149,15 @@ private extension BudgetCurrency {
     static let zeroDecimalCodes: Set<String> = ["IRR", "JPY", "KRW"]
 
     var numberDisplayFormat: Decimal.FormatStyle {
-        .number.precision(.fractionLength(displayedFractionDigits...displayedFractionDigits))
+        .number
+            .precision(.fractionLength(displayedFractionDigits...displayedFractionDigits))
+            .rounded(rule: .toNearestOrAwayFromZero)
     }
 
     var currencyDisplayFormat: Decimal.FormatStyle.Currency {
-        .init(code: code).precision(.fractionLength(displayedFractionDigits...displayedFractionDigits))
+        .init(code: code)
+            .precision(.fractionLength(displayedFractionDigits...displayedFractionDigits))
+            .rounded(rule: .toNearestOrAwayFromZero)
     }
 }
 

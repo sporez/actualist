@@ -52,7 +52,7 @@ enum BudgetGoalStatusOracleReplay {
     /// number format is not an input: Actual's rounding gives the same amounts in every format.
     static func state(ofToneCase entry: [String: Any]) -> String {
         let goal = BudgetGoalCells(goal: OracleJSON.int(entry["goal"]), longGoal: OracleJSON.int(entry["longGoal"]))
-        let currency = BudgetCurrency(code: "USD", decimalPlaces: 2, hideFraction: entry["hideFraction"] as? Bool ?? false)
+        let currency = BudgetCurrency(code: "USD", displayDecimalPlaces: 2, hideFraction: entry["hideFraction"] as? Bool ?? false)
         return name(BudgetGoalFundingStatus.state(
             displayed: OracleJSON.int(entry["balance"]) ?? 0,
             budgeted: OracleJSON.int(entry["budgeted"]) ?? 0,
