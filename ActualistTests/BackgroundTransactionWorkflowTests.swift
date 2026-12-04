@@ -557,31 +557,40 @@ struct BackgroundTransactionWorkflowTests {
         #expect(run.message == skipMessage)
     }
 
-    @Test func performRefreshCancelledDuringSyncMapsToCancelledOutcome() async throws {
-        let runner = FakeBackgroundTransactionRefreshRunner(result: .failure(CancellationError()))
-        let (workflow, _) = makeWorkflow(runner: runner)
-        let settings = AppSettings(backgroundTransactionRefreshEnabled: true)
+    /// What the runner throws and the outcome and recorded message the workflow maps it to.
+    enum RefreshFailure: CaseIterable, Sendable, CustomTestStringConvertible {
+        case cancelled, timeLimitExceeded, syncError
 
-        let output = await workflow.performRefresh(
-            timeLimit: .seconds(25),
-            isDemoMode: false,
-            settings: settings,
-            selectedBudget: nil,
-            budgets: [],
-            hasSyncCredentials: true,
-            store: makeThrowawayStore()
-        )
+        var error: any Error {
+            switch self {
+            case .cancelled: CancellationError()
+            case .timeLimitExceeded: BackgroundTransactionRefreshRunnerError.timeLimitExceeded
+            case .syncError: FakeRefreshError(message: "Sync transport unreachable")
+            }
+        }
 
-        #expect(output.outcome == .cancelled)
-        let run = try #require(output.settings.backgroundRefreshDebug.recentRuns.first)
-        #expect(run.succeeded == false)
-        #expect(run.message == "Cancelled")
+        var outcome: BackgroundTransactionWorkflow.RefreshOutcome {
+            switch self {
+            case .cancelled: .cancelled
+            case .timeLimitExceeded: .timedOut
+            case .syncError: .failed(SafeSyncDiagnostic.genericFailure)
+            }
+        }
+
+        var recordedMessage: String {
+            switch self {
+            case .cancelled: "Cancelled"
+            case .timeLimitExceeded: "Timed out"
+            case .syncError: SafeSyncDiagnostic.genericFailure
+            }
+        }
+
+        var testDescription: String { String(describing: self) }
     }
 
-    @Test func performRefreshExceedingTimeLimitMapsToTimedOutOutcome() async throws {
-        let runner = FakeBackgroundTransactionRefreshRunner(
-            result: .failure(BackgroundTransactionRefreshRunnerError.timeLimitExceeded)
-        )
+    @Test(arguments: RefreshFailure.allCases)
+    func performRefreshMapsARunnerFailureToItsOutcome(_ failure: RefreshFailure) async throws {
+        let runner = FakeBackgroundTransactionRefreshRunner(result: .failure(failure.error))
         let (workflow, _) = makeWorkflow(runner: runner)
         let settings = AppSettings(backgroundTransactionRefreshEnabled: true)
 
@@ -595,33 +604,10 @@ struct BackgroundTransactionWorkflowTests {
             store: makeThrowawayStore()
         )
 
-        #expect(output.outcome == .timedOut)
+        #expect(output.outcome == failure.outcome)
         let run = try #require(output.settings.backgroundRefreshDebug.recentRuns.first)
         #expect(run.succeeded == false)
-        #expect(run.message == "Timed out")
-    }
-
-    @Test func performRefreshThrowingSyncErrorMapsToFailedOutcomeWithMessage() async throws {
-        let runner = FakeBackgroundTransactionRefreshRunner(
-            result: .failure(FakeRefreshError(message: "Sync transport unreachable"))
-        )
-        let (workflow, _) = makeWorkflow(runner: runner)
-        let settings = AppSettings(backgroundTransactionRefreshEnabled: true)
-
-        let output = await workflow.performRefresh(
-            timeLimit: .seconds(25),
-            isDemoMode: false,
-            settings: settings,
-            selectedBudget: nil,
-            budgets: [],
-            hasSyncCredentials: true,
-            store: makeThrowawayStore()
-        )
-
-        #expect(output.outcome == .failed(SafeSyncDiagnostic.genericFailure))
-        let run = try #require(output.settings.backgroundRefreshDebug.recentRuns.first)
-        #expect(run.succeeded == false)
-        #expect(run.message == SafeSyncDiagnostic.genericFailure)
+        #expect(run.message == failure.recordedMessage)
     }
 
     @Test func unavailableBackgroundCredentialSkipsWithoutClearingPreferences() async throws {
