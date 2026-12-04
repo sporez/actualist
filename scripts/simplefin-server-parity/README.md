@@ -64,7 +64,7 @@ Every request carries `X-Actual-File-Id: budget-file-1`, as Actualist sends.
 
 ## Scenarios
 
-`scenarios.mjs` holds 79. Beside single-account basics (booked and pending
+`scenarios.mjs` holds 85. Beside single-account basics (booked and pending
 rows, payees, extra fields, start-date filtering, missing accounts, connections
 needing attention, errlist, non-USD, numeric amounts, a pending array, repeated
 and missing ids, bridge failures, claims, account lists, status), they cover:
@@ -103,8 +103,9 @@ and missing ids, bridge failures, claims, account lists, status), they cover:
   `transactions: null`, no `balance-date`.
 - HTTP and credentials: 500 and 402 with JSON bodies, 500 with text, a stored
   key that is malformed or a Forbidden message, a redirect within the bridge's
-  origin and one to another origin (Actual drops the credentials there), and
-  for the account list: a numeric balance and an account without `org`, the
+  origin, one to another origin (Actual drops the credentials there) and back
+  (they stay dropped), the default port written out, five redirects followed
+  and a sixth failing, a 3xx with no `Location`, and for the account list: a numeric balance and an account without `org`, the
   bridge unreachable, a claim that cannot connect, a token that is not a URL,
   and a claim answering text that is not a key.
 
@@ -142,8 +143,11 @@ answers), `bridgeCalls`, `storedSecrets` and `response`: `status`,
   balance and errors, the whole-request error code (Actual's exception text in
   an `INTERNAL_ERROR` apart) and every query parameter of the bridge request
   (`start-date`, `end-date`, `pending`, `account`), or no request where the
-  server answered without asking. The two redirects and the failures before
-  the bridge answers (stored key, connection) are server-path only.
+  server answered without asking. The failures before the bridge answers
+  (stored key, connection) are server-path only. The redirect scenarios are
+  served to the client in order: each hop's origin, path and whether the
+  sign-in went along must equal what Actual's server sent, and the download
+  (or, for the sixth redirect, the refusal) follows.
 
 The direct path has no known difference from Actual's server in these
 scenarios; `SimpleFINDirectImportOracleTests` carries only the import

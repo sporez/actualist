@@ -28,7 +28,8 @@ struct SimpleFINConversionOracleReplayTests {
         let fixture = try SimpleFINServerFixture.load()
         let converted = Self.transactionScenarios + Self.transactionErrorScenarios + Self.accountScenarios
         let status = SimpleFINServerOracleReplayTests.statusScenarios
-        #expect(Set(converted).union(status).union(Self.notConverted) == Set(fixture.ids))
+        let limit = SimpleFINServerOracleReplayTests.redirectLimitScenarios
+        #expect(Set(converted).union(status).union(limit).union(Self.notConverted) == Set(fixture.ids))
         for id in Self.notConverted {
             let scenario = try fixture.scenario(id)
             let reached = scenario.bridgeCalls.contains { $0["method"] as? String == "GET" }

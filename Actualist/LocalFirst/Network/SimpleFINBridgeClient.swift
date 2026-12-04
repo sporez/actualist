@@ -55,9 +55,11 @@ actor SimpleFINBridgeClient {
         let data: Data
         let response: URLResponse
         do {
+            // Actual's claim uses `redirect: 'manual'`, so a 3xx answer fails the claim.
             (data, response) = try await LimitedResponseReader.data(
                 for: request,
                 session: usedSession,
+                followsRedirects: false,
                 maximumBytes: maximumClaimResponseBytes
             )
         } catch LimitedResponseReader.ReadError.limitExceeded {
@@ -178,14 +180,37 @@ actor SimpleFINBridgeClient {
         return query.map { "\(encode($0.name))=\(encode($0.value ?? ""))" }.joined(separator: "&")
     }
 
+    /// Actual's server follows at most this many redirects (`MAX_REDIRECTS` in `app-simplefin.js`).
+    static let maximumRedirects = 5
+
+    /// The account-list request, following redirects one hop at a time as Actual's server does
+    /// (`getAccounts`): a 3xx answer with a `Location` goes to that address, resolved against the
+    /// current one; a sixth redirect fails; a hop to another origin (scheme, host or port) sends no
+    /// sign-in from then on, even on a later hop back to the first origin.
     private func fetch(query: [URLQueryItem]) async throws -> SimpleFINServerConversion.BridgeAnswer {
-        let request = try accountsRequest(query: query)
+        var request = try accountsRequest(query: query)
+        var redirectsFollowed = 0
+        while true {
+            let (data, response) = try await send(request)
+            guard let location = Self.redirectLocation(of: response) else {
+                return SimpleFINServerConversion.BridgeAnswer(statusCode: response.statusCode, body: data)
+            }
+            guard redirectsFollowed < Self.maximumRedirects else {
+                throw SimpleFINBridgeError.tooManyRedirects
+            }
+            request = try Self.redirected(request, to: location)
+            redirectsFollowed += 1
+        }
+    }
+
+    private func send(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
         let data: Data
         let response: URLResponse
         do {
             (data, response) = try await LimitedResponseReader.data(
                 for: request,
                 session: session,
+                followsRedirects: false,
                 maximumBytes: Self.maximumResponseBytes
             )
         } catch LimitedResponseReader.ReadError.limitExceeded {
@@ -196,7 +221,33 @@ actor SimpleFINBridgeClient {
         guard let httpResponse = response as? HTTPURLResponse else {
             throw SimpleFINBridgeError.invalidResponse
         }
-        return SimpleFINServerConversion.BridgeAnswer(statusCode: httpResponse.statusCode, body: data)
+        return (data, httpResponse)
+    }
+
+    /// The `Location` of a redirect, as Actual reads it: any 3xx status with a non-empty header.
+    /// Any other answer, a 3xx with no `Location` included, is the final one.
+    private static func redirectLocation(of response: HTTPURLResponse) -> String? {
+        guard (300..<400).contains(response.statusCode),
+              let location = response.value(forHTTPHeaderField: "Location"), !location.isEmpty else { return nil }
+        return location
+    }
+
+    /// The request for the next hop: a GET for `location` resolved against the current address, which
+    /// must be an http(s) URL without credentials (Actual's `assertUrlAllowed` refuses other
+    /// schemes). `Authorization` is removed for good once the origin changes.
+    private static func redirected(_ request: URLRequest, to location: String) throws -> URLRequest {
+        guard let current = request.url,
+              let next = URL(string: location, relativeTo: current)?.absoluteURL,
+              let currentOrigin = try? HTTPOrigin(url: current),
+              let nextOrigin = try? HTTPOrigin(url: next) else {
+            throw SimpleFINBridgeError.redirectRefused
+        }
+        var followed = request
+        followed.url = next
+        if nextOrigin != currentOrigin {
+            followed.setValue(nil, forHTTPHeaderField: "Authorization")
+        }
+        return followed
     }
 
     /// The `{status, data}` envelope Actual's server wraps every answer in.

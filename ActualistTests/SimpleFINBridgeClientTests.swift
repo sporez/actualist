@@ -334,6 +334,98 @@ struct SimpleFINBridgeClientTests {
         }
     }
 
+    // MARK: - Redirects (Actual's `getAccounts` follows them by hand, hop by hop)
+
+    private func redirectingClient(_ answers: [StubHTTPEndpoint.Answer]) -> SimpleFINBridgeClient {
+        endpoint.respond(sequence: answers)
+        return SimpleFINBridgeClient(
+            baseURL: URL(string: "https://bridge.example/user")!,
+            username: "user",
+            password: "secret",
+            session: endpoint.makeSession()
+        )
+    }
+
+    private static let emptyAccounts = StubHTTPEndpoint.Answer(statusCode: 200, body: #"{"errors": [], "accounts": []}"#)
+
+    @Test(arguments: [
+        "ftp://mirror.example/accounts", "file:///etc/passwd", "https://user:pass@mirror.example/accounts",
+        "https://", "javascript:void(0)",
+    ])
+    func redirectToAnUnusableAddressIsRefusedBeforeAnyRequest(location: String) async throws {
+        // Actual's `assertUrlAllowed` refuses a scheme other than http or https for every hop.
+        let client = redirectingClient([.init(statusCode: 302, location: location), Self.emptyAccounts])
+        await #expect(throws: SimpleFINBridgeError.redirectRefused) {
+            _ = try await client.remoteAccounts()
+        }
+        #expect(endpoint.requests.count == 1)
+    }
+
+    @Test func redirectWithinTheOriginKeepsTheSignInAndResolvesRelativeAddresses() async throws {
+        let client = redirectingClient([
+            .init(statusCode: 301, location: "/other/accounts"),
+            .init(statusCode: 307, location: "https://bridge.example:443/third?balances-only=1"),
+            Self.emptyAccounts,
+        ])
+        _ = try await client.remoteAccounts()
+        let requests = endpoint.requests
+        #expect(requests.map { $0.url?.path } == ["/user/accounts", "/other/accounts", "/third"])
+        #expect(requests.map { $0.httpMethod } == ["GET", "GET", "GET"])
+        #expect(requests.allSatisfy { $0.value(forHTTPHeaderField: "Authorization")?.hasPrefix("Basic ") == true })
+    }
+
+    @Test(arguments: [
+        "https://mirror.example/accounts", "http://bridge.example/accounts", "https://bridge.example:8443/accounts",
+    ])
+    func redirectToAnotherOriginDropsTheSignInForGood(location: String) async throws {
+        // A different host, scheme or port is another origin; coming back does not restore it.
+        let client = redirectingClient([
+            .init(statusCode: 302, location: location),
+            .init(statusCode: 302, location: "https://bridge.example/user/accounts"),
+            Self.emptyAccounts,
+        ])
+        _ = try await client.remoteAccounts()
+        #expect(endpoint.requests.map { $0.value(forHTTPHeaderField: "Authorization") != nil } == [true, false, false])
+    }
+
+    @Test func redirectWithoutALocationIsTheFinalAnswer() async throws {
+        for location in [nil, ""] as [String?] {
+            let client = redirectingClient([.init(statusCode: 302, location: location)])
+            await #expect(throws: SimpleFINBridgeError.unexpectedStatus(302)) {
+                _ = try await client.remoteAccounts()
+            }
+            #expect(endpoint.requests.count == 1)
+        }
+    }
+
+    @Test func sixthRedirectFailsButFiveFollow() async throws {
+        let hops = (1...6).map { StubHTTPEndpoint.Answer(statusCode: 302, location: "/hop-\($0)") }
+        let five = redirectingClient(Array(hops.prefix(5)) + [Self.emptyAccounts])
+        _ = try await five.remoteAccounts()
+        #expect(endpoint.requests.count == 6)
+
+        let six = redirectingClient(hops + [Self.emptyAccounts])
+        await #expect(throws: SimpleFINBridgeError.tooManyRedirects) {
+            _ = try await six.remoteAccounts()
+        }
+        #expect(endpoint.requests.count == 6)
+        #expect(SimpleFINBridgeError.tooManyRedirects.userFacingMessage?.contains("SimpleFIN Bridge") == true)
+        #expect(SimpleFINBridgeError.redirectRefused.userFacingMessage?.contains("SimpleFIN Bridge") == true)
+    }
+
+    /// Actual's claim uses `redirect: 'manual'`, so a redirect fails the claim.
+    @Test(arguments: [301, 302, 307])
+    func claimDoesNotFollowARedirect(status: Int) async throws {
+        endpoint.respond(sequence: [.init(statusCode: status, location: "https://mirror.example/claim"), .init(statusCode: 200, body: Self.accessURLBody)])
+        await #expect(throws: SimpleFINBridgeError.unexpectedStatus(status)) {
+            try await SimpleFINBridgeClient.claim(
+                setupToken: httpsURLString("https://bridge.example/auth/link"),
+                session: endpoint.makeSession()
+            )
+        }
+        #expect(endpoint.requests.count == 1)
+    }
+
     private static func makeChunkedSession() -> URLSession {
         let configuration = URLSessionConfiguration.ephemeral
         configuration.protocolClasses = [ChunkedStubURLProtocol.self]

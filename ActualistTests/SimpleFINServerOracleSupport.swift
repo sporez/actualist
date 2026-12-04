@@ -50,6 +50,41 @@ struct SimpleFINServerFixture {
             return (OracleJSON.int(answer["status"]) ?? 0, text)
         }
 
+        /// The bridge's account-list answers in the order they were served: a redirect scenario
+        /// lists each redirect before the page it points to.
+        var bridgeAnswers: [StubHTTPEndpoint.Answer] {
+            let listed = bridge["accounts"]
+            let answers = (listed as? [[String: Any]]) ?? (listed as? [String: Any]).map { [$0] } ?? []
+            return answers.map { answer in
+                let text: String
+                if let written = answer["text"] as? String {
+                    text = written
+                } else if let body = answer["body"],
+                          let data = try? JSONSerialization.data(withJSONObject: body, options: .fragmentsAllowed) {
+                    text = String(decoding: data, as: UTF8.self)
+                } else {
+                    text = ""
+                }
+                return StubHTTPEndpoint.Answer(
+                    statusCode: OracleJSON.int(answer["status"]) ?? 0,
+                    body: text,
+                    location: answer["location"] as? String
+                )
+            }
+        }
+
+        /// Each account-list request Actual's server sent the bridge: where it went and whether the
+        /// bridge's sign-in went along.
+        var bridgeHops: [BridgeHop] {
+            bridgeCalls.filter { $0["method"] as? String == "GET" }.map {
+                BridgeHop(
+                    origin: $0["origin"] as? String ?? "",
+                    path: $0["path"] as? String ?? "",
+                    signedIn: $0["authorization"] as? Bool ?? false
+                )
+            }
+        }
+
         /// The query of the first account-list request Actual's server sent the bridge, as
         /// `name → values in order`.
         var bridgeQuery: [String: [String]] {
@@ -59,6 +94,33 @@ struct SimpleFINServerFixture {
                 values[pair[0], default: []].append(pair[1])
             }
             return values
+        }
+    }
+
+    struct BridgeHop: Equatable, CustomStringConvertible {
+        let origin: String
+        let path: String
+        let signedIn: Bool
+
+        var description: String { "\(origin)\(path) signedIn=\(signedIn)" }
+
+        /// A request the direct client sent, in the form the oracle records (a JavaScript
+        /// `URL.origin`: the port only when it is not the scheme's default).
+        init(_ request: URLRequest) {
+            let url = request.url
+            let scheme = url?.scheme ?? ""
+            let port = url?.port.flatMap { $0 == (scheme == "https" ? 443 : 80) ? nil : ":\($0)" } ?? ""
+            self.init(
+                origin: "\(scheme)://\(url?.host ?? "")\(port)",
+                path: url?.path ?? "",
+                signedIn: request.value(forHTTPHeaderField: "Authorization") != nil
+            )
+        }
+
+        init(origin: String, path: String, signedIn: Bool) {
+            self.origin = origin
+            self.path = path
+            self.signedIn = signedIn
         }
     }
 

@@ -13,6 +13,10 @@ enum SimpleFINBridgeError: LocalizedError, Equatable {
     case responseTooLarge
     /// The transfer to or from the bridge failed before any reply; the code is the URL failure's.
     case unreachable(URLError.Code?)
+    /// The bridge answered with more redirects than the client follows.
+    case tooManyRedirects
+    /// A redirect to an address the client will not fetch (not http or https, or unreadable).
+    case redirectRefused
 
     var errorDescription: String? {
         switch self {
@@ -32,8 +36,12 @@ enum SimpleFINBridgeError: LocalizedError, Equatable {
             return "SimpleFIN access was denied. The connection may have been revoked."
         case .responseTooLarge:
             return "SimpleFIN sent more data than Actualist can handle, so nothing was imported."
+        case .tooManyRedirects:
+            return "SimpleFIN Bridge sent Actualist to too many other addresses. Try again later."
+        case .redirectRefused:
+            return "SimpleFIN Bridge sent Actualist to an address it cannot use. Try again later."
         case .unreachable(let code):
-            // The bridge, not the Actual server, failed to answer.
+            // The bridge itself failed to answer, so the text names it.
             if code == .timedOut {
                 return "SimpleFIN Bridge did not respond. Check this device's connection and try again."
             }

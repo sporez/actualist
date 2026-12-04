@@ -8,9 +8,18 @@ import Synchronization
 /// without seeing each other's response or recorded request. The token header
 /// is stripped from the recorded request.
 final class StubHTTPEndpoint: Sendable {
+    /// One scripted answer, for an endpoint that answers a redirect and then the page it points to.
+    struct Answer: Sendable {
+        var statusCode: Int
+        var body = ""
+        var location: String?
+    }
+
     private struct State {
         var statusCode: Int
         var body: String
+        var sequence: [Answer] = []
+        var requests: [URLRequest] = []
         var lastRequest: URLRequest?
         var lastRequestBody: Data?
         var failure: URLError.Code?
@@ -30,8 +39,20 @@ final class StubHTTPEndpoint: Sendable {
         state.withLock {
             $0.statusCode = statusCode
             $0.body = body
+            $0.sequence = []
         }
     }
+
+    /// Answers each request with the next of these in order; the last one answers any further request.
+    func respond(sequence: [Answer]) {
+        state.withLock {
+            $0.sequence = sequence
+            $0.requests = []
+        }
+    }
+
+    /// Every request received since `respond(sequence:)`, in order.
+    var requests: [URLRequest] { state.withLock { $0.requests } }
 
     /// Fails every request with this URL error, as an unreachable or silent host does.
     func fail(with code: URLError.Code?) {
@@ -52,14 +73,18 @@ final class StubHTTPEndpoint: Sendable {
 
     func makeSession() -> URLSession { URLSession(configuration: makeConfiguration()) }
 
-    fileprivate func handle(_ request: URLRequest) -> (statusCode: Int, body: String) {
+    fileprivate func handle(_ request: URLRequest) -> Answer {
         var recorded = request
         recorded.setValue(nil, forHTTPHeaderField: StubHTTPProtocol.tokenHeader)
         let body = request.httpBodyStream.flatMap(StubHTTPProtocol.read(stream:)) ?? request.httpBody
         return state.withLock {
             $0.lastRequest = recorded
             $0.lastRequestBody = body
-            return ($0.statusCode, $0.body)
+            if !$0.sequence.isEmpty {
+                $0.requests.append(recorded)
+                return $0.sequence[min($0.requests.count - 1, $0.sequence.count - 1)]
+            }
+            return Answer(statusCode: $0.statusCode, body: $0.body)
         }
     }
 }
@@ -94,15 +119,17 @@ final class StubHTTPProtocol: URLProtocol {
             client?.urlProtocol(self, didFailWithError: URLError(failure))
             return
         }
-        let (statusCode, body) = endpoint.handle(request)
+        let answer = endpoint.handle(request)
+        var headers = ["Content-Type": "application/json"]
+        if let location = answer.location { headers["Location"] = location }
         let response = HTTPURLResponse(
             url: request.url!,
-            statusCode: statusCode,
+            statusCode: answer.statusCode,
             httpVersion: "HTTP/1.1",
-            headerFields: ["Content-Type": "application/json"]
+            headerFields: headers
         )!
         client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
-        client?.urlProtocol(self, didLoad: Data(body.utf8))
+        client?.urlProtocol(self, didLoad: Data(answer.body.utf8))
         client?.urlProtocolDidFinishLoading(self)
     }
 

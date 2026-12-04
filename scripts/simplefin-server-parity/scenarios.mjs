@@ -425,6 +425,42 @@ function extendedScenarios() {
       ] },
     }),
 
+    // Actual follows at most five redirects (MAX_REDIRECTS), re-checks every hop's origin and,
+    // once a hop leaves the first origin, never sends the Authorization header again.
+    transactions('redirect-five-hops', 'The bridge redirects five times within its own origin, then answers.', [], {
+      accountIds: ['acct-1'],
+      bridge: { accounts: [
+        ...[1, 2, 3, 4, 5].map(hop => ({ status: 302, location: `/simplefin/accounts-hop-${hop}`, text: '' })),
+        { status: 200, body: { errors: [], accounts: [plain] } },
+      ] },
+    }),
+    failing(transactions('redirect-six-hops', 'The bridge redirects six times; the sixth redirect is one too many.', [], {
+      accountIds: ['acct-1'],
+      bridge: { accounts: [
+        ...[1, 2, 3, 4, 5, 6].map(hop => ({ status: 302, location: `/simplefin/accounts-hop-${hop}`, text: '' })),
+        { status: 200, body: { errors: [], accounts: [plain] } },
+      ] },
+    })),
+    transactions('redirect-back-to-origin', 'The bridge redirects to another origin, which redirects back; the sign-in stays dropped.', [], {
+      accountIds: ['acct-1'],
+      bridge: { accounts: [
+        { status: 302, location: 'https://mirror.example.net/simplefin/accounts', text: '' },
+        { status: 307, location: 'https://bridge.example.com/simplefin/accounts-back', text: '' },
+        { status: 200, body: { errors: [], accounts: [plain] } },
+      ] },
+    }),
+    transactions('redirect-default-port-same-origin', 'The bridge redirects to its own address written with the default port.', [], {
+      accountIds: ['acct-1'],
+      bridge: { accounts: [
+        { status: 302, location: 'https://bridge.example.com:443/simplefin/accounts-v3', text: '' },
+        { status: 200, body: { errors: [], accounts: [plain] } },
+      ] },
+    }),
+    failing(transactions('redirect-without-location', 'The bridge answers a 302 with no Location, which is the final answer.', [], {
+      accountIds: ['acct-1'],
+      bridge: { accounts: { status: 302, text: '' } },
+    })),
+
     // --- Account list and claims.
     {
       id: 'accounts-numeric-balance-no-org',

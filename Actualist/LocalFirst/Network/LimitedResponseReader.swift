@@ -27,6 +27,7 @@ enum LimitedResponseReader {
         for request: URLRequest,
         session: URLSession,
         redirects: CustomHTTPHeaderRedirectDelegate? = nil,
+        followsRedirects: Bool = true,
         maximumBytes: Int,
         onResponse: @escaping @Sendable (URLResponse) throws -> Void = { _ in }
     ) async throws -> (Data, URLResponse) {
@@ -35,6 +36,7 @@ enum LimitedResponseReader {
             for: request,
             session: session,
             redirects: redirects,
+            followsRedirects: followsRedirects,
             onResponse: { response in
                 try onResponse(response)
                 return BodyPlan(maximumBytes: UInt64(max(0, maximumBytes)))
@@ -47,16 +49,26 @@ enum LimitedResponseReader {
     /// Streams the body to `onChunk`. A declared length above the plan is
     /// refused before any body is read. `onChunk` runs on the session's serial
     /// delegate queue and may throw to abort the transfer.
+    ///
+    /// `followsRedirects: false` hands back the 3xx response itself, so the
+    /// caller decides each hop (the SimpleFIN bridge client re-checks every
+    /// one). It takes the place of `redirects`.
     static func stream(
         for request: URLRequest,
         session: URLSession,
         redirects: CustomHTTPHeaderRedirectDelegate? = nil,
+        followsRedirects: Bool = true,
         onResponse: @escaping @Sendable (URLResponse) throws -> BodyPlan,
         onChunk: @escaping @Sendable (Data) throws -> Void
     ) async throws -> URLResponse {
         try Task.checkCancellation()
         let task = session.dataTask(with: request)
-        let collector = ChunkCollector(redirects: redirects, onResponse: onResponse, onChunk: onChunk)
+        let collector = ChunkCollector(
+            redirects: redirects,
+            followsRedirects: followsRedirects,
+            onResponse: onResponse,
+            onChunk: onChunk
+        )
         task.delegate = collector
         return try await withTaskCancellationHandler {
             try await withCheckedThrowingContinuation { continuation in
@@ -81,15 +93,18 @@ private final class ChunkCollector: NSObject, URLSessionDataDelegate, Sendable {
 
     private let state = Mutex(State())
     private let redirects: CustomHTTPHeaderRedirectDelegate?
+    private let followsRedirects: Bool
     private let onResponse: @Sendable (URLResponse) throws -> LimitedResponseReader.BodyPlan
     private let onChunk: @Sendable (Data) throws -> Void
 
     init(
         redirects: CustomHTTPHeaderRedirectDelegate?,
+        followsRedirects: Bool,
         onResponse: @escaping @Sendable (URLResponse) throws -> LimitedResponseReader.BodyPlan,
         onChunk: @escaping @Sendable (Data) throws -> Void
     ) {
         self.redirects = redirects
+        self.followsRedirects = followsRedirects
         self.onResponse = onResponse
         self.onChunk = onChunk
     }
@@ -109,6 +124,10 @@ private final class ChunkCollector: NSObject, URLSessionDataDelegate, Sendable {
         newRequest request: URLRequest,
         completionHandler: @escaping @Sendable (URLRequest?) -> Void
     ) {
+        guard followsRedirects else {
+            completionHandler(nil)
+            return
+        }
         guard let redirects else {
             completionHandler(request)
             return

@@ -12,7 +12,7 @@
   "helpers": [
     {
       "path": "scripts/simplefin-server-parity/scenarios.mjs",
-      "sha256": "17c5d1690c93ed8d83a86dbb8ca6335c4f8eb9656fa2f9b392deea3d33b6324d"
+      "sha256": "a2ccebf8ab6e5e6afcaf1f0a4d37e611c5c3f1e34f9ebce1802c3333a510af3b"
     },
     {
       "path": "scripts/simplefin-server-parity/shape.mjs",
@@ -58,11 +58,11 @@
     }
   ],
   "today": "2026-10-15",
-  "scenarioCount": 80,
+  "scenarioCount": 85,
   "fixtures": [
     {
       "path": "ActualistTests/Fixtures/ActualCore26_12_0/SimpleFINServer/simplefin-server-contract.json",
-      "sha256": "abe306865d8a21ceb7237784ec887f423d9471d2b0d08b2a68fa6b5cdf3f9e13",
+      "sha256": "8d52845460067b91fe525a73ee96f91a8bafd7b67c6d7d016351bf5e9e92e446",
       "caseIDs": [
         "booked-and-pending",
         "pending-key-absent",
@@ -127,6 +127,11 @@
         "access-key-forbidden",
         "redirect-same-origin",
         "redirect-cross-origin",
+        "redirect-five-hops",
+        "redirect-six-hops",
+        "redirect-back-to-origin",
+        "redirect-default-port-same-origin",
+        "redirect-without-location",
         "accounts-numeric-balance-no-org",
         "accounts-bridge-unreachable",
         "accounts-claim-unreachable",
@@ -145,7 +150,7 @@
         "accounts-bridge-forbidden",
         "accounts-bridge-without-accounts"
       ],
-      "caseCount": 80
+      "caseCount": 85
     }
   ]
 }

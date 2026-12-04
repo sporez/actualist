@@ -29,7 +29,8 @@ struct SimpleFINServerOracleReplayTests {
         "string-balance-numeric-amounts", "pending-edge-values", "amount-formats", "row-order", "server-download-fields",
         "non-usd-accounts", "numeric-balance-string-amounts", "balance-missing-null-and-text",
         "account-without-org-no-notice", "range-warnings-demo-shape", "redirect-same-origin",
-        "redirect-cross-origin", "field-types", "transactions-empty-string", "attention-before-non-string-notice",
+        "redirect-cross-origin", "redirect-five-hops", "redirect-back-to-origin", "redirect-default-port-same-origin",
+        "field-types", "transactions-empty-string", "attention-before-non-string-notice",
     ]
     nonisolated static let transactionErrorScenarios = [
         "access-key-missing", "bridge-forbidden", "bridge-not-json", "bridge-payment-required", "bridge-unreachable",
@@ -38,11 +39,17 @@ struct SimpleFINServerOracleReplayTests {
         "account-without-balance-date", "bridge-500-json", "bridge-402-json",
         "bridge-500-text", "access-key-malformed", "access-key-forbidden", "missing-account-beside-account-without-org",
         "transactions-string", "errors-not-strings", "bridge-answer-array", "bridge-answer-null", "start-date-unreadable",
+        "redirect-without-location",
     ]
+    /// The server follows five redirects and fails on a sixth; its last listed answer is never read,
+    /// so only the server path and the direct client's hops are compared.
+    nonisolated static let redirectLimitScenarios = ["redirect-six-hops"]
+    /// Every scenario where the bridge redirects, which the direct client follows hop by hop.
+    nonisolated static let redirectScenarios = ((transactionScenarios + transactionErrorScenarios)
+        .filter { $0.hasPrefix("redirect-") }) + redirectLimitScenarios
     /// Every scenario whose bridge answer the direct client can be served as it is. Not here: the
-    /// two redirects (URLSession follows a redirect itself, so the stub cannot serve the pair;
-    /// recorded for the server path only), and the stored-key failures and failed connections, which
-    /// have no bridge answer.
+    /// redirects (served in order by `bridgeClientFollowsRedirectsAsTheServerDoes`), and the
+    /// stored-key failures and failed connections, which have no bridge answer.
     nonisolated static let directScenarios = (transactionScenarios + transactionErrorScenarios).filter {
         !$0.hasPrefix("redirect-") && !["access-key-missing", "access-key-malformed", "access-key-forbidden", "bridge-unreachable"].contains($0)
     }
@@ -86,14 +93,15 @@ struct SimpleFINServerOracleReplayTests {
     }
 
     @Test func everyScenarioIsReplayed() throws {
-        let listed = Self.transactionScenarios + Self.transactionErrorScenarios + Self.accountScenarios + Self.statusScenarios
+        let listed = Self.transactionScenarios + Self.transactionErrorScenarios + Self.redirectLimitScenarios
+            + Self.accountScenarios + Self.statusScenarios
         #expect(Set(listed).count == listed.count)
         #expect(Set(listed) == Set(try SimpleFINServerFixture.load().ids))
     }
 
     // MARK: - Server path
 
-    @Test(arguments: transactionScenarios + transactionErrorScenarios)
+    @Test(arguments: transactionScenarios + transactionErrorScenarios + redirectLimitScenarios)
     func serverClientDecodesTheTransactionsAnswer(scenarioID: String) async throws {
         let fixture = try SimpleFINServerFixture.load()
         let scenario = try fixture.scenario(scenarioID)
@@ -191,6 +199,35 @@ struct SimpleFINServerOracleReplayTests {
         }
         let sent = URLComponents(url: try #require(bridge.lastRequest?.url), resolvingAgainstBaseURL: false)?.queryItems ?? []
         #expect(sent.map { [$0.name, $0.value ?? ""] } == scenario.bridgeCalls.first { $0["method"] as? String == "GET" }?["query"] as? [[String]])
+    }
+
+    /// The direct client follows a redirect as Actual's server does: the same hops, the sign-in
+    /// dropped from the first hop to another origin on, at most five redirects. A redirect that
+    /// ends in an answer gives the server path's download.
+    @Test(arguments: redirectScenarios)
+    func bridgeClientFollowsRedirectsAsTheServerDoes(scenarioID: String) async throws {
+        let fixture = try SimpleFINServerFixture.load()
+        let scenario = try fixture.scenario(scenarioID)
+        let viaServer = try #require(try await serverClient(scenario).simpleFINTransactions(
+            fileID: fixture.fileID,
+            token: Self.token,
+            accountIDs: scenario.accountIDs,
+            startDates: scenario.startDates
+        ))
+        bridge.respond(sequence: scenario.bridgeAnswers)
+        let client = bridgeClient()
+        if Self.redirectLimitScenarios.contains(scenarioID) {
+            #expect(viaServer.errorCode == "SERVER_DOWN")
+            await #expect(throws: SimpleFINBridgeError.tooManyRedirects) {
+                _ = try await client.transactions(accountIDs: scenario.accountIDs, startDates: scenario.startDates)
+            }
+        } else {
+            let direct = try await client.transactions(accountIDs: scenario.accountIDs, startDates: scenario.startDates)
+            #expect(direct.downloads == viaServer.downloads, Comment(rawValue: scenarioID))
+            #expect(direct.errorCode == viaServer.errorCode)
+        }
+        let sent = bridge.requests.map { SimpleFINServerFixture.BridgeHop($0) }
+        #expect(sent == scenario.bridgeHops, Comment(rawValue: scenarioID))
     }
 
     /// The direct account list equals the server's for the same bridge answer.
