@@ -100,12 +100,12 @@ final class BudgetHoldEntryPointUITests: XCTestCase {
         let calendar = Calendar(identifier: .gregorian)
         let followingDate = try XCTUnwrap(calendar.date(byAdding: .month, value: 1, to: Date()))
         let followingTitle = Self.monthTitle(for: followingDate)
-        let monthPicker = app.navigationBars.buttons.matching(
-            NSPredicate(format: "label CONTAINS %@", String(calendar.component(.year, from: Date())))
-        ).firstMatch
-        XCTAssertTrue(monthPicker.waitForExistence(timeout: 15))
-        monthPicker.tap()
-        app.buttons[Self.monthSymbol(for: followingDate)].tap()
+        // The picker shows one year at a time; in December the following month is in the next year.
+        selectCompactBudgetMonth(
+            year: calendar.component(.year, from: followingDate),
+            abbreviation: Self.monthSymbol(for: followingDate),
+            in: app
+        )
         XCTAssertTrue(app.navigationBars.buttons.matching(
             NSPredicate(format: "label CONTAINS %@", followingTitle)
         ).firstMatch.waitForExistence(timeout: 10))
