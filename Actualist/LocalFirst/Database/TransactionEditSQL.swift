@@ -172,7 +172,8 @@ enum TransactionEditSQL {
         return BudgetDatabase.TransactionWriteResult(
             messages: messages,
             affectedAccountIDs: Array(affectedAccounts),
-            affectedTransactionIDs: Array(affectedTransactions)
+            affectedTransactionIDs: Array(affectedTransactions),
+            editedTransactionIDs: [trimmedTransactionID]
         )
     }
 

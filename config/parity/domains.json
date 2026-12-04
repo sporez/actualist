@@ -567,7 +567,7 @@
         "Actualist/LocalFirst/TransactionWorkflows.swift",
         "Actualist/LocalFirst/RuleWorkflows.swift"
       ],
-      "notes": "78 cases from Actual's real handlers (transactions-batch-update with learnCategories as the client derives it from the learn-categories preference; the reconciliation adjustment and schedule post, which send none). CategoryLearningOracleReplayTests replays all of them through the editor view model, the store's categorize and delete commands, the reconciliation adjustment and the schedule post, comparing the stored rules, the effective rule writes and the transaction rows. The multi-row categorize cases send learnCategories as the API and importers do; no screen does, so they are replayed through the write core with every row named."
+      "notes": "81 cases from Actual's real handlers (transactions-batch-update with learnCategories as the client derives it from the learn-categories preference; the reconciliation adjustment and schedule post, which send none). CategoryLearningOracleReplayTests replays all of them through the editor view model, the store's categorize and delete commands, the reconciliation adjustment and the schedule post, comparing the stored rules, the effective rule writes and the transaction rows. The multi-row categorize cases send learnCategories as the API and importers do; no screen does, so they are replayed through the write core with every row named."
     },
     {
       "id": "rules",

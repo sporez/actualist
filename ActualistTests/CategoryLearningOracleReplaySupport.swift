@@ -144,6 +144,8 @@ enum CategoryLearningOracleReplay {
             )
         case "split-child":
             try await categorizeSplitChild(call, store: store)
+        case "split-edit":
+            try await editSplit(call, store: store)
         case "categorize":
             _ = try await repository.categorizeTransactionAndRefresh(
                 try await storedTransaction(try OracleJSON.string(call, "target"), store: store),
@@ -291,6 +293,34 @@ enum CategoryLearningOracleReplay {
         let categoryID = try OracleJSON.string(call, "category")
         let row = try require(model.splitRows.first { $0.transactionID == target }, target)
         model.setSplitCategory(rowID: row.id, categoryID: categoryID, name: categoryID)
+        try await submit(model, store: store)
+    }
+
+    /// The edit sheet on a stored split: change line amounts, add a line or change the parent's
+    /// payee, and save.
+    private static func editSplit(_ call: [String: Any], store: LocalFirstActualStore) async throws {
+        let parent = try await storedTransaction(try OracleJSON.string(call, "parent"), store: store)
+        let model = try await editor(
+            TransactionEditorViewModel(editing: parent, payeeName: parent.payeeName), day: nil, store: store
+        )
+        if let payeeID = call["payee"] as? String {
+            model.selectPayee(try require(model.payees.first { $0.id == payeeID }, payeeID))
+        }
+        if let total = OracleJSON.int(call["total"]) {
+            model.setAmountInput(String(abs(total)))
+        }
+        for (lineID, value) in call["amounts"] as? [String: Any] ?? [:] {
+            let row = try require(model.splitRows.first { $0.transactionID == lineID }, lineID)
+            model.setSplitAmount(rowID: row.id, value: String(abs(try require(OracleJSON.int(value), lineID))))
+        }
+        if let line = call["add"] as? [String: Any] {
+            model.addSplit()
+            let row = try require(model.splitRows.last, "added line")
+            let categoryID = try OracleJSON.string(line, "category")
+            model.selectSplitPayee(rowID: row.id, payeeID: try OracleJSON.string(line, "payee"))
+            model.setSplitAmount(rowID: row.id, value: String(abs(try require(OracleJSON.int(line["amount"]), "amount"))))
+            model.setSplitCategory(rowID: row.id, categoryID: categoryID, name: categoryID)
+        }
         try await submit(model, store: store)
     }
 

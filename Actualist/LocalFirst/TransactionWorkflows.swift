@@ -570,7 +570,7 @@ final class TransactionWorkflows {
                 descriptor = nil
             }
             // loot-core learns only from an update whose diff carries a category.
-            let learningIDs = update.messages.categoryAssignedIDs(among: [transactionID])
+            let learningIDs = update.messages.categoryAssignedIDs(among: update.editedTransactionIDs)
             return UserActionPlan(
                 drafts: settled.creationMessages + update.messages,
                 descriptor: descriptor,

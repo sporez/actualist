@@ -1076,19 +1076,6 @@
       "reason": "User decision 2026-12-03: the learner assumes a single-payee rule assigns that payee's category, but an isNot rule assigns every other payee, so rewriting it changes their categories."
     },
     {
-      "id": "OP-162",
-      "domain": "category-learning",
-      "cases": [
-        "CategoryLearningOracleReplayTests/replaysLearningCase"
-      ],
-      "fixtureCases": [
-        "categorize-split-child"
-      ],
-      "summary": "Setting the category of a split child on an edit teaches no rule. Actual learns from the child, whose update carries the category. Cause: TransactionWorkflows.updateTransactionAndRefresh passes only the edited row's own id to TransactionWriteResult.categoryAssignedIDs, so a category written to a child row is never considered.",
-      "opened": "2026-12-02",
-      "reviewBy": "2027-01-15"
-    },
-    {
       "id": "OP-163",
       "domain": "category-learning",
       "cases": [

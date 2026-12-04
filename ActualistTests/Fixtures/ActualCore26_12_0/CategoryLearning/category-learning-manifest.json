@@ -12,11 +12,11 @@
   "helpers": [
     {
       "path": "scripts/category-learning-parity/cases.mjs",
-      "sha256": "c670dfee0c1a1e94111022f226ea6d8c8e7cfa1dfc37a1f952fab9649ebc5e8d"
+      "sha256": "a1698e751f5de9159fa77495b8b46186ee6dda75f17408b598070c41c688b522"
     },
     {
       "path": "scripts/category-learning-parity/oracle-runner.template",
-      "sha256": "a21c1a41076c6e34a71b728ac4b9980348d816a8dcd8421caeb9d369e3bcb9fd"
+      "sha256": "988b8d02c245cb8d61e3402a4655356a29319ff78a5cdaed618139ff6c5a5937"
     },
     {
       "path": "scripts/parity/lib/oracle-pin.mjs",
@@ -30,7 +30,7 @@
   "seed": null,
   "timeZone": "UTC",
   "today": "2017-01-01",
-  "caseCount": 78,
+  "caseCount": 81,
   "amountUnits": "integer minor units",
   "execution": "Actual transactions-batch-update (with learnCategories as the client derives it from the preference), rules-run plus batch update for a reconciliation adjustment, and schedule/post-transaction on an offline in-memory SQLite database; the stored state before each call, the rules messages it wrote and the rows afterwards",
   "scope": "synthetic local handler behavior only; no server round trip",
@@ -104,8 +104,8 @@
   "fixtures": [
     {
       "path": "ActualistTests/Fixtures/ActualCore26_12_0/CategoryLearning/category-learning-contract.json",
-      "sha256": "ad43134be7361d6e78c0518934f113a30051d67c2ad5cf46308e0a072ec29fa7",
-      "caseCount": 78,
+      "sha256": "8aea99d704c60a2775f00c4f084baacc05ecd8e00aea56fc9f9a7dd8febd5d0f",
+      "caseCount": 81,
       "caseIDs": [
         "add-third-match-learns",
         "add-second-match-below-threshold",
@@ -181,6 +181,9 @@
         "add-cross-budget-transfer-from-off-budget",
         "categorize-cross-budget-transfer",
         "add-split-with-categories",
+        "edit-split-line-amounts",
+        "edit-split-adds-categorized-line",
+        "edit-split-parent-payee",
         "categorize-split-child",
         "reconciliation-adjustment",
         "schedule-post",

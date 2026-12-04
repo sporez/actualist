@@ -317,6 +317,15 @@ export const cases = [
     kind: 'split-add', account: MAIN, date: DAY, payee: CAFE,
     children: [{ amount: -300, category: FOOD }, { amount: -200, category: FUN }],
   }, { rows: twoFood() }),
+  learningCase('edit-split-line-amounts', 'amounts changed on lines that already have a category', {
+    kind: 'split-edit', parent: 'family', amounts: { 'family-a': -250, 'family-b': -250 },
+  }, { rows: [...splitFamily('family', DAY, [{ id: 'family-a', amount: -300, category: FOOD }, { id: 'family-b', amount: -200, category: FOOD }]), ...twoFood()] }),
+  learningCase('edit-split-adds-categorized-line', 'a categorized line added to a stored split', {
+    kind: 'split-edit', parent: 'family', account: MAIN, date: DAY, total: -600, add: { amount: -100, category: FOOD, payee: CAFE },
+  }, { rows: splitFamily('family', DAY, [{ id: 'family-a', amount: -300, category: FOOD }, { id: 'family-b', amount: -200, category: FOOD }]) }),
+  learningCase('edit-split-parent-payee', 'the payee of a split changed, its lines untouched', {
+    kind: 'split-edit', parent: 'family', payee: SHOP,
+  }, { rows: [...splitFamily('family', DAY, [{ id: 'family-a', amount: -300, category: FOOD }, { id: 'family-b', amount: -200, category: FOOD }]), ...twoFood()] }),
   learningCase('categorize-split-child', 'a category set on an existing split child', { kind: 'split-child', parent: 'family', target: 'family-a', category: FOOD }, {
     rows: [
       ...splitFamily('family', DAY, [{ id: 'family-a', amount: -300, category: null }, { id: 'family-b', amount: -200, category: FUN }]),

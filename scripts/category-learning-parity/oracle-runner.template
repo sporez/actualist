@@ -204,6 +204,21 @@ async function runCall(call) {
       await batchUpdate({ added: added.map(row => (row.is_parent ? { ...row, payee: null } : { ...row, payee: call.payee })), learnCategories });
       break;
     }
+    case 'split-edit': {
+      // The diff the client saves after editing a stored split family: only the changed fields of
+      // the rows touched, and any line added to it.
+      const updated = [
+        ...(call.total == null ? [] : [{ id: call.parent, amount: call.total }]),
+        ...(call.payee == null ? [] : [{ id: call.parent, payee: call.payee }]),
+        ...Object.entries(call.amounts ?? {}).map(([id, amount]) => ({ id, amount })),
+      ];
+      const added = call.add == null ? [] : [{
+        id: `txn-new-child-${Math.abs(call.add.amount)}`, account: call.account, date: call.date,
+        is_child: true, parent_id: call.parent, ...call.add,
+      }];
+      await batchUpdate({ updated, added, learnCategories });
+      break;
+    }
     case 'reconcile-adjustment': {
       // accounts/reconciliation.ts createReconciliationTransaction: the rules run, then the batch
       // update is sent without learnCategories.

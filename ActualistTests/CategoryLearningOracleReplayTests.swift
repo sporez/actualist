@@ -86,6 +86,9 @@ struct CategoryLearningOracleReplayTests {
         "add-cross-budget-transfer-from-off-budget",
         "categorize-cross-budget-transfer",
         "add-split-with-categories",
+        "edit-split-line-amounts",
+        "edit-split-adds-categorized-line",
+        "edit-split-parent-payee",
         "categorize-split-child",
         "reconciliation-adjustment",
         "schedule-post",
@@ -124,7 +127,6 @@ struct CategoryLearningOracleReplayTests {
             $0.path.hasPrefix("rules.") || $0.path.hasPrefix("ruleWrites.")
         }
         let offBudgetTransfer = take(Self.offBudgetTransferCases) { $0.path == "transactions.txn-paired.category" }
-        let splitChild = take(Self.splitChildCases)
         let reconciliation = take(Self.reconciliationCases)
         let schedulePost = take(Self.schedulePostCases)
 
@@ -137,11 +139,6 @@ struct CategoryLearningOracleReplayTests {
         if let offBudgetTransfer {
             withKnownIssue("OP-266: a category on a transfer added from the off-budget side stays on the on-budget leg") {
                 #expect(offBudgetTransfer.isEmpty, Comment(rawValue: OracleComparison.report(caseID, offBudgetTransfer)))
-            }
-        }
-        if let splitChild {
-            withKnownIssue("OP-162: categorizing a split child teaches no rule, where Actual learns from it") {
-                #expect(splitChild.isEmpty, Comment(rawValue: OracleComparison.report(caseID, splitChild)))
             }
         }
         if let reconciliation {
@@ -159,7 +156,6 @@ struct CategoryLearningOracleReplayTests {
     // The cases each registered difference affects (config/parity/known-divergences.json).
     private static let isNotRuleCases: Set<String> = ["rule-is-not-payee"]
     private static let offBudgetTransferCases: Set<String> = ["add-cross-budget-transfer-from-off-budget"]
-    private static let splitChildCases: Set<String> = ["categorize-split-child"]
     private static let reconciliationCases: Set<String> = ["reconciliation-adjustment"]
     private static let schedulePostCases: Set<String> = ["schedule-post"]
 }
