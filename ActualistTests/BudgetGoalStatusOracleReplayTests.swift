@@ -39,6 +39,7 @@ struct BudgetGoalStatusOracleReplayTests {
     ]
     nonisolated private static let toneSettings = [
         "flag-on", "flag-on-hide-fraction", "flag-off", "flag-off-hide-fraction", "dot-comma-hide-fraction",
+        "flag-on-yen",
     ]
     /// Every value under every setting, then each value on a tracking row, as `cases.mjs` orders them.
     nonisolated private static let toneCaseIDs =

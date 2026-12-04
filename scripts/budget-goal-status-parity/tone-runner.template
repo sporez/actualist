@@ -70,6 +70,7 @@ test(
         budgetType: item.budgetType,
         numberFormat: item.numberFormat,
         hideFraction: String(item.hideFraction),
+        ...(item.currency ? { defaultCurrencyCode: item.currency } : {}),
         ...(item.flag ? { 'flags.goalTemplatesEnabled': 'true' } : {}),
       };
       // prefsSlice's loader sets the global number format makeBalanceAmountStyle reads before the

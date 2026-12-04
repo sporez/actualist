@@ -37,26 +37,27 @@ enum BudgetGoalFundingStatus {
         goal: BudgetCategoryGoal?,
         currency: BudgetCurrency
     ) -> State {
-        let hidesFraction = currency.hideFraction
-        let shown = displayedPrecision(displayed, hidesFraction: hidesFraction)
+        let wholeUnits = currency.hideFraction || currency.displayDecimalPlaces == 0
+        let shown = displayedPrecision(displayed, wholeUnits: wholeUnits)
         if shown < 0 {
             return .negative
         }
         guard let goal else {
             return shown == 0 ? .zero : .noGoalPositive
         }
-        let compared = goal.isLongGoal ? shown : displayedPrecision(budgeted, hidesFraction: hidesFraction)
-        return compared < displayedPrecision(goal.amount, hidesFraction: hidesFraction) ? .underfunded : .funded
+        let compared = goal.isLongGoal ? shown : displayedPrecision(budgeted, wholeUnits: wholeUnits)
+        return compared < displayedPrecision(goal.amount, wholeUnits: wholeUnits) ? .underfunded : .funded
     }
 
     /// Actual's `currencyToAmount(integerToCurrency(value))`: the value divided
     /// by 100 whatever the currency, rounded half away from zero to two decimals,
-    /// or to a whole number with Hide decimal places, and "-0" read as 0. In
+    /// or to a whole number with Hide decimal places or in a currency without
+    /// decimals, and "-0" read as 0. In
     /// hundredths, or in whole units. A whole number of minor units divided by
     /// 100 is never off by a rounding step, halves included, so integer
     /// arithmetic gives the same result.
-    private static func displayedPrecision(_ minorUnits: Int, hidesFraction: Bool) -> Int {
-        guard hidesFraction else {
+    private static func displayedPrecision(_ minorUnits: Int, wholeUnits: Bool) -> Int {
+        guard wholeUnits else {
             return minorUnits
         }
         let units = Int((minorUnits.magnitude + 50) / 100)

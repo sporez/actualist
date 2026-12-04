@@ -52,9 +52,10 @@ temporary runners and their vitest configs and are removed afterwards. Synthetic
 
 ## Tone cases
 
-30 value tuples (the displayed balance, the budgeted amount, the goal, the long goal) under five
-settings (flag on and off, each with and without Hide decimal places, and dot-comma with Hide
-decimal places), and once more on a tracking row: 180 cases. The tuples cover a negative, zero and
+30 value tuples (the displayed balance, the budgeted amount, the goal, the long goal) under six
+settings (flag on and off, each with and without Hide decimal places, dot-comma with Hide
+decimal places, and a yen budget, whose amounts round to whole yen), and once more on a tracking
+row: 210 cases. The tuples cover a negative, zero and
 positive balance with and without a goal; a goal met, short and over; a zero balance with a goal met
 and short; a goal of 0 and a negative goal; a carried-in balance large enough to cover the goal while
 the budgeted amount is short; long goals short, met, over and overspent; `long_goal = 0` (cleanup)

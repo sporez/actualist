@@ -75,7 +75,7 @@ if (contract.syntheticData?.only !== true) note('contract is not marked syntheti
 if (!sameJSON(contract.states, STATES)) note('contract state names do not match cases.mjs');
 const stateNames = new Set(Object.values(STATES));
 
-const toneInputKeys = ['id', 'budgetType', 'isIncome', 'flag', 'hideFraction', 'numberFormat', 'balance', 'budgeted', 'goal', 'longGoal'];
+const toneInputKeys = ['id', 'budgetType', 'isIncome', 'flag', 'hideFraction', 'numberFormat', 'currency', 'balance', 'budgeted', 'goal', 'longGoal'];
 if (!Array.isArray(contract.toneCases) || contract.toneCases.length !== TONE_CASES.length) {
   note(`contract has ${contract.toneCases?.length} tone cases, cases.mjs has ${TONE_CASES.length}`);
 } else {

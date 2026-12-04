@@ -59,6 +59,7 @@ const SETTINGS = [
   { name: 'flag-off', flag: false, hideFraction: false, numberFormat: 'comma-dot' },
   { name: 'flag-off-hide-fraction', flag: false, hideFraction: true, numberFormat: 'comma-dot' },
   { name: 'dot-comma-hide-fraction', flag: true, hideFraction: true, numberFormat: 'dot-comma' },
+  { name: 'flag-on-yen', flag: true, hideFraction: false, numberFormat: 'comma-dot', currency: 'JPY' },
 ];
 
 // Every value tuple under every setting, for an envelope expense row, plus each tuple once on a
@@ -72,6 +73,7 @@ export const TONE_CASES = [
       flag: setting.flag,
       hideFraction: setting.hideFraction,
       numberFormat: setting.numberFormat,
+      ...(setting.currency ? { currency: setting.currency } : {}),
       balance,
       budgeted,
       goal,
