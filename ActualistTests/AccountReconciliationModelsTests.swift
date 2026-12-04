@@ -30,9 +30,9 @@ struct AccountReconciliationModelsTests {
         #expect(!calculation.canLockTransactions)
     }
 
-    @Test func inputParsesSignedTwoAndZeroDecimalCurrencies() {
+    @Test func inputParsesSignedAmountsAtTwoImpliedDecimals() {
         #expect(AccountReconciliationAmountInput(text: "+123.45").minorUnits(currency: .usd) == .success(12_345))
-        #expect(AccountReconciliationAmountInput(text: "-123").minorUnits(currency: .jpy) == .success(-123))
+        #expect(AccountReconciliationAmountInput(text: "-123").minorUnits(currency: .jpy) == .success(-12_300))
     }
 
     @Test func inputReadsTypedBalancesLikeActual() {
@@ -42,7 +42,7 @@ struct AccountReconciliationModelsTests {
         for (text, expected) in cases {
             #expect(AccountReconciliationAmountInput(text: text).minorUnits(currency: .usd) == .success(expected), "\(text)")
         }
-        #expect(AccountReconciliationAmountInput(text: "1.5").minorUnits(currency: .jpy) == .success(2))
+        #expect(AccountReconciliationAmountInput(text: "1.5").minorUnits(currency: .jpy) == .success(150))
     }
 
     @Test func inputFollowsTheBudgetsNumberFormatNotTheDeviceLocale() {

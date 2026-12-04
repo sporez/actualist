@@ -142,7 +142,7 @@ struct TrackingBudgetReadTests {
             let currency = try await BudgetCurrencySQL.fetchBudgetCurrency(in: database)
             #expect(month.totalBudgeted == 500)
             #expect(month.trackingSummary?.plannedSavings == -500)
-            #expect(currency.displayUnits(fromMinorUnits: 500) == (code == "JPY" ? 500 : 5))
+            #expect(currency.displayUnits(fromMinorUnits: 500) == 5)
         }
     }
 

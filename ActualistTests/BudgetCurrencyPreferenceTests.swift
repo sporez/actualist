@@ -64,16 +64,16 @@ struct BudgetCurrencyPreferenceTests {
         #expect(try await BudgetCurrencySQL.fetchBudgetCurrency(in: database) == .none)
     }
 
-    @Test func templateEngineScalesYenGoalAmountsWithoutTimesOneHundred() throws {
+    @Test func templateEngineStoresYenAmountsWithTwoImpliedDecimals() throws {
         let engine = BudgetTemplateEngine(currency: .jpy)
-        #expect(try engine.amountToMinorUnits(1_234) == 1_234)
-        #expect(try engine.amountToMinorUnits(12.34) == 12)
+        #expect(try engine.amountToMinorUnits(1_234) == 123_400)
+        #expect(try engine.amountToMinorUnits(12.34) == 1_234)
     }
 
     @Test func ruleAmountRoundTripsYenAndDollars() throws {
         let yen = try #require(RuleEditorDraftState.amountValue(fromText: "1234", currency: .jpy))
         #expect(RuleEditorDraftState.amountEditText(yen, currency: .jpy) == "1,234")
-        #expect(RuleEditorDraftState.minorUnits(in: yen) == 1_234)
+        #expect(RuleEditorDraftState.minorUnits(in: yen) == 123_400)
 
         let dollars = try #require(RuleEditorDraftState.amountValue(fromText: "12.34", currency: .usd))
         #expect(RuleEditorDraftState.minorUnits(in: dollars) == 1_234)
