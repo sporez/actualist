@@ -919,6 +919,33 @@ mechanism is necessary before examining the actual failure.
 
 ## Testing Scope And Reuse
 
+### Test Economy
+
+A test earns its place by catching a regression no other test catches. Test
+code already outweighs app code, and every test costs run time, fixture load
+and upkeep. Write the fewest tests that pin the behavior.
+
+- One test per behavior. Cases that share a path and differ only in values
+  are one parameterized test, not several near-copies.
+- Never hand-write a test that repeats an oracle case. Where a parity domain
+  covers a behavior, the oracle is its test. Add a hand-written test only for
+  what the oracle cannot see, such as Actualist's side of a known divergence,
+  sync messages the replay does not compare, or a UI state, and say which in
+  a one-line comment.
+- Test behavior through the seam production uses. No tests of fakes or test
+  helpers, and none of implementation details a refactor could change without
+  changing behavior.
+- Pure logic gets a pure test. Build a database or store fixture only when the
+  behavior needs one.
+- When a change makes a test redundant, because an oracle case now covers it
+  or the behavior moved or was retired, delete or merge it in the same commit.
+  Removing a test is part of the change, not a later cleanup.
+- Red-first means one failing test for the change, not one per branch of the
+  implementation. List the edge cases in the plan, and test those that can
+  fail differently.
+- A handoff reports the net tests added and removed. A change that adds more
+  than about ten tests explains why fewer would not do.
+
 ### Supported Commands And Execution Policy
 
 `scripts/test.sh` is the executable source of truth for test selection and
