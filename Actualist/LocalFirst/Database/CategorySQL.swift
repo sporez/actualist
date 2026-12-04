@@ -2,6 +2,23 @@ import Foundation
 import GRDB
 
 enum CategorySQL {
+    /// Category id → the category `category_mapping` reads it as; a merged
+    /// category maps to the one it was merged into.
+    static func mergedCategoryTargets(
+        in database: isolated BudgetDatabase,
+        db: Database
+    ) throws -> [String: String] {
+        guard let transferColumn = try database.categoryMappingTransferColumn(db: db) else { return [:] }
+        let rows = try Row.fetchAll(
+            db,
+            sql: "SELECT id, \(database.quotedIdentifier(transferColumn)) AS target_id FROM category_mapping"
+        )
+        return rows.reduce(into: [:]) { targets, row in
+            guard let id = row["id"] as String?, let target = row["target_id"] as String? else { return }
+            targets[id] = target
+        }
+    }
+
     static func fetchCategories(in database: isolated BudgetDatabase) throws -> [ActualCategory] {
         try database.queue.read { db in
             guard try database.tableExists("categories", db: db) else {

@@ -118,6 +118,42 @@ struct TransactionEditCategoryLearningTests {
         #expect(try await outcome(of: bundle).rules.isEmpty)
     }
 
+    /// The editor reads a line of a merged category as the category it was merged into, so saving
+    /// the split rewrites the stored id without the line having been recategorized.
+    @Test func notesOnlyEditOfASplitWithMergedCategoryLinesWritesNoRule() async throws {
+        let bundle = try await support.makeOpenedWritableStoreBundle(
+            additionalFixtureSQL: fixtureSQL(editCategory: "groceries") + """
+
+            INSERT INTO category_mapping VALUES ('old-groceries', 'groceries');
+            INSERT INTO transactions
+                (id, acct, date, amount, category, tombstone, parent_id, description, is_parent, isChild)
+            VALUES ('split', 'savings', 20260305, -500, NULL, 0, NULL, NULL, 1, 0),
+                   ('line-a', 'savings', 20260305, -300, 'old-groceries', 0, 'split', 'coffee', 0, 1),
+                   ('line-b', 'savings', 20260305, -200, 'old-groceries', 0, 'split', 'coffee', 0, 1);
+            """
+        )
+        let splitDraft = TransactionDraft(
+            accountID: "savings",
+            date: try support.makeDate(year: 2026, month: 3, day: 5),
+            amountMinorUnits: -500,
+            payeeID: nil,
+            payeeName: "",
+            categoryID: nil,
+            notes: "added note",
+            cleared: false,
+            isTransfer: false,
+            splits: [("line-a", -300), ("line-b", -200)].map { id, amount in
+                TransactionSplitDraft(id: id, categoryID: "groceries", categoryName: nil, amountMinorUnits: amount)
+            }
+        )
+
+        _ = try await bundle.store.transactions.updateTransactionAndRefresh(
+            "split", with: splitDraft, budgetID: "group-1", originalAccountID: "savings", originalMonth: "2026-03"
+        ) {}
+
+        #expect(try await outcome(of: bundle).ruleMessages.isEmpty)
+    }
+
     @Test func addingATransactionWithoutACategoryWritesNoRule() async throws {
         let bundle = try await support.makeOpenedWritableStoreBundle(
             additionalFixtureSQL: fixtureSQL(editCategory: "groceries")

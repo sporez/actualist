@@ -387,11 +387,18 @@ enum SplitFamilySQL {
             affectedTransactions.formUnion(transfer.transactions)
         }
 
+        // The editor reads a merged category as the one it was merged into, so a line whose
+        // stored id only moves there was not recategorized.
+        let categoryTargets = try CategorySQL.mergedCategoryTargets(in: database, db: db)
+        let restatedIDs = updatedIDs.filter { id in
+            guard let old = oldByID[id]?.category, let new = newByID[id]?.category else { return false }
+            return old != new && categoryTargets[old] == new
+        }
         return BudgetDatabase.TransactionWriteResult(
             messages: messages,
             affectedAccountIDs: Array(affectedAccounts),
             affectedTransactionIDs: Array(affectedTransactions),
-            editedTransactionIDs: addedIDs.union(updatedIDs)
+            editedTransactionIDs: addedIDs.union(updatedIDs.subtracting(restatedIDs))
         )
     }
 

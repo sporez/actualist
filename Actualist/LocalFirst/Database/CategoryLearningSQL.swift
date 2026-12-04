@@ -47,7 +47,7 @@ enum CategoryLearningSQL {
             db: db
         )
         let grouped = Dictionary(grouping: rows) { $0["payee_id"] as String? ?? "" }
-        let categoryTargets = try categoryMappingTargets(in: database, db: db)
+        let categoryTargets = try CategorySQL.mergedCategoryTargets(in: database, db: db)
         let ruleColumns = try database.columnSet(for: "rules", db: db)
         var messages: [ActualSyncDecodedMessage] = []
 
@@ -143,22 +143,6 @@ enum CategoryLearningSQL {
         updated.actions[0].type = RuleCondition.ValueKind.id.rawValue
         updated.actions[0].value = .string(categoryID)
         return updated
-    }
-
-    /// Merged category id → the category it was merged into.
-    private static func categoryMappingTargets(
-        in database: isolated BudgetDatabase,
-        db: Database
-    ) throws -> [String: String] {
-        guard let transferColumn = try database.categoryMappingTransferColumn(db: db) else { return [:] }
-        let rows = try Row.fetchAll(
-            db,
-            sql: "SELECT id, \(database.quotedIdentifier(transferColumn)) AS target_id FROM category_mapping"
-        )
-        return rows.reduce(into: [:]) { targets, row in
-            guard let id = row["id"] as String?, let target = row["target_id"] as String? else { return }
-            targets[id] = target
-        }
     }
 
     /// The payees' transactions inside the window, as Actual's `updateCategoryRules`
