@@ -37,6 +37,27 @@ enum BudgetMoneyInputFormat {
         )
     }
 
+    /// What a number pad that shifts digits holds for a stored amount: the digits of Actual's edit
+    /// text, so whole yen for a whole amount in a currency without decimals and cents elsewhere.
+    static func digitFieldText(minorUnits: Int, currency: BudgetCurrency) -> String {
+        let magnitude = minorUnits.magnitude
+        let perDigit = magnitude % UInt(BudgetCurrency.storageScale) == 0
+            ? UInt(currency.minorUnitsPerTypedDigit)
+            : 1
+        return String(magnitude / perDigit)
+    }
+
+    /// The stored magnitude for the digits in such a field: Actual takes typed digits as the
+    /// currency's smallest displayed unit. Nil for an amount too large to store.
+    static func digitFieldMinorUnits(_ digits: String, currency: BudgetCurrency) -> Int? {
+        guard !digits.isEmpty else { return 0 }
+        guard let typed = Int(digits) else { return nil }
+        let perDigit = currency.minorUnitsPerTypedDigit
+        let (amount, overflow) = typed.multipliedReportingOverflow(by: perDigit)
+        guard !overflow, perDigit == 1 || amount <= Money.maximumUserAmountMinorUnits else { return nil }
+        return amount
+    }
+
     /// The text for a stored amount in an editable field, as Actual's `forEdit` writes it: the
     /// currency's digits, or two when the amount has a fraction of a whole unit, with the budget's
     /// thousands and decimal separators. `minorUnits` reads it back.

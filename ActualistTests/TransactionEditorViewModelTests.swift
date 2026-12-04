@@ -407,7 +407,7 @@ struct TransactionEditorViewModelTests {
 
         #expect(model.isSplit)
         #expect(model.splitRows.map(\.transactionID) == ["child-1", "child-2"])
-        #expect(model.splitRows.map(\.amountDigits) == ["2500", "2500"])
+        #expect(model.splitRows.map { $0.amountFieldDigits(currency: .usd) } == ["2500", "2500"])
     }
 
     @Test func splitTransactionDecodesParentAndChildren() throws {

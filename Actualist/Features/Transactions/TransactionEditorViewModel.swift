@@ -234,9 +234,18 @@ final class TransactionEditorViewModel {
         TransactionEditorPayeeOptions(accounts: accounts, payees: payees)
     }
 
+    /// What the amount's number pad holds: typed digits, while `amountDigits` is stored minor units.
+    var amountFieldDigits: String {
+        amountDigits.isEmpty ? "" : BudgetMoneyInputFormat.digitFieldText(minorUnits: amountCents, currency: currency)
+    }
+
     func setAmountInput(_ value: String) {
-        amountDigits = TransactionSplitEditorState.sanitizedAmountDigits(value)
         splitState.clearMismatch()
+        let digits = TransactionSplitEditorState.sanitizedAmountDigits(value)
+        // An unchanged field keeps the exact stored amount, including a fraction of a whole yen.
+        guard digits != amountFieldDigits,
+              let amount = BudgetMoneyInputFormat.digitFieldMinorUnits(digits, currency: currency) else { return }
+        amountDigits = digits.isEmpty ? "" : String(amount)
     }
 
     func categorySelectionGroups(matching searchText: String) -> [TransactionEditorCategoryGroup] {
@@ -358,7 +367,7 @@ final class TransactionEditorViewModel {
     }
 
     func setSplitAmount(rowID: String, value: String) {
-        splitState.setAmountDigits(id: rowID, value: value, defaultNegative: kind == .spend)
+        splitState.setAmountDigits(id: rowID, value: value, defaultNegative: kind == .spend, currency: currency)
     }
 
     func formattedSplitAmount(rowID: String) -> String {

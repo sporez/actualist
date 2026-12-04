@@ -522,11 +522,11 @@ final class BudgetViewModel {
     }
 
     func appendMoveMoneyDigit(_ digit: Int) {
-        moveMoneyWorkflow.appendDigit(digit)
+        moveMoneyWorkflow.appendDigit(digit, currency: currency)
     }
 
     func deleteMoveMoneyDigit() {
-        moveMoneyWorkflow.deleteDigit()
+        moveMoneyWorkflow.deleteDigit(currency: currency)
     }
 
     func clearMoveMoneyAmount() {

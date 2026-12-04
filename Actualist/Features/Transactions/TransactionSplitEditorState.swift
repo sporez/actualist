@@ -11,9 +11,9 @@ struct TransactionSplitEditorRow: Identifiable, Hashable, Sendable {
     var notes: String?
     var isTransfer: Bool
 
-    var amountDigits: String {
-        let magnitude = abs(amountMinorUnits)
-        return magnitude == 0 ? "" : String(magnitude)
+    /// What the line's number pad holds: typed digits, not stored minor units.
+    func amountFieldDigits(currency: BudgetCurrency) -> String {
+        amountMinorUnits == 0 ? "" : BudgetMoneyInputFormat.digitFieldText(minorUnits: amountMinorUnits, currency: currency)
     }
 
     var isInflow: Bool {
@@ -235,10 +235,13 @@ struct TransactionSplitEditorState: Equatable, Sendable {
         return nil
     }
 
-    mutating func setAmountDigits(id: String, value: String, defaultNegative: Bool) {
+    mutating func setAmountDigits(id: String, value: String, defaultNegative: Bool, currency: BudgetCurrency) {
         guard let index = children.firstIndex(where: { $0.id == id }) else { return }
+        pendingMismatch = nil
         let digits = Self.sanitizedAmountDigits(value)
-        let magnitude = Int(digits) ?? 0
+        // An unchanged field keeps the exact stored amount.
+        guard digits != children[index].amountFieldDigits(currency: currency),
+              let magnitude = BudgetMoneyInputFormat.digitFieldMinorUnits(digits, currency: currency) else { return }
         let existing = children[index].amountMinorUnits
         let negative: Bool
         if existing == 0 {
@@ -247,7 +250,6 @@ struct TransactionSplitEditorState: Equatable, Sendable {
             negative = existing < 0
         }
         children[index].amountMinorUnits = negative ? -magnitude : magnitude
-        pendingMismatch = nil
     }
 
     mutating func toggleAmountSign(id: String) {

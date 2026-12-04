@@ -82,7 +82,7 @@ struct TransactionSplitEditorStateTests {
         ])
 
         state.setNotes(id: "a", notes: "changed")
-        state.setAmountDigits(id: "a", value: "55", defaultNegative: true)
+        state.setAmountDigits(id: "a", value: "55", defaultNegative: true, currency: .usd)
 
         #expect(state.splitRows.map(\.notes) == ["changed", "b"])
         #expect(state.splitRows.map(\.amountMinorUnits) == [-55, -60])
@@ -198,9 +198,9 @@ struct TransactionSplitEditorStateTests {
             Self.row(id: "a", amount: 0), Self.row(id: "b", amount: 0), Self.row(id: "c", amount: 0)
         ])
 
-        state.setAmountDigits(id: "a", value: "١٢٣", defaultNegative: true)
-        state.setAmountDigits(id: "b", value: "①", defaultNegative: true)
-        state.setAmountDigits(id: "c", value: "１２,०५", defaultNegative: false)
+        state.setAmountDigits(id: "a", value: "١٢٣", defaultNegative: true, currency: .usd)
+        state.setAmountDigits(id: "b", value: "①", defaultNegative: true, currency: .usd)
+        state.setAmountDigits(id: "c", value: "１２,०५", defaultNegative: false, currency: .usd)
 
         #expect(state.splitRows.map(\.amountMinorUnits) == [-123, 0, 1205])
         #expect(TransactionSplitEditorState.sanitizedAmountDigits("007x9") == "79")

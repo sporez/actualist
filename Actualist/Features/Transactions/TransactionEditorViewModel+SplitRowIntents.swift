@@ -14,7 +14,7 @@ extension TransactionEditorViewModel {
     }
 
     func splitAmountDigits(rowID: String) -> String {
-        splitState.row(id: rowID)?.amountDigits ?? ""
+        splitState.row(id: rowID)?.amountFieldDigits(currency: currency) ?? ""
     }
 
     func splitNotes(rowID: String) -> String {

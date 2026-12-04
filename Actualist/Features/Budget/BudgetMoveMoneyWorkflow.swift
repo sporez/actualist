@@ -276,32 +276,33 @@ final class BudgetMoveMoneyWorkflow {
         self.draft = updated
     }
 
-    func appendDigit(_ digit: Int) {
+    func appendDigit(_ digit: Int, currency: BudgetCurrency) {
         cancelCoverIntro()
         guard var draft = editableDraft,
               (0...9).contains(digit) else {
             return
         }
 
-        let multiplied = focusedAmount(in: draft).multipliedReportingOverflow(by: 10)
-        guard !multiplied.overflow else {
+        let typed = BudgetMoneyInputFormat.digitFieldText(minorUnits: focusedAmount(in: draft), currency: currency)
+        guard let amount = BudgetMoneyInputFormat.digitFieldMinorUnits(typed + String(digit), currency: currency),
+              amount <= Self.maximumUserAmountMinorUnits else {
             return
         }
-        let added = multiplied.partialValue.addingReportingOverflow(digit)
-        guard !added.overflow, added.partialValue <= Self.maximumUserAmountMinorUnits else {
-            return
-        }
-        setFocusedAmount(added.partialValue, draft: &draft)
+        setFocusedAmount(amount, draft: &draft)
         self.draft = draft
     }
 
-    func deleteDigit() {
+    func deleteDigit(currency: BudgetCurrency) {
         cancelCoverIntro()
         guard var draft = editableDraft else {
             return
         }
 
-        setFocusedAmount(focusedAmount(in: draft) / 10, draft: &draft)
+        let typed = BudgetMoneyInputFormat.digitFieldText(minorUnits: focusedAmount(in: draft), currency: currency)
+        guard let amount = BudgetMoneyInputFormat.digitFieldMinorUnits(String(typed.dropLast()), currency: currency) else {
+            return
+        }
+        setFocusedAmount(amount, draft: &draft)
         self.draft = draft
     }
 

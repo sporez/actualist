@@ -428,7 +428,7 @@ struct TransactionEditorView: View {
 
     private var amountDigitsBinding: Binding<String> {
         Binding {
-            viewModel.amountDigits
+            viewModel.amountFieldDigits
         } set: { newValue in
             viewModel.setAmountInput(newValue)
         }
