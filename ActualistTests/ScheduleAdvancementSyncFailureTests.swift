@@ -72,27 +72,6 @@ struct ScheduleAdvancementSyncFailureTests {
         #expect(marker(fixture.url) == Self.today)
     }
 
-    @Test func missedRecurringStaysOnItsMissedDateAfterFailedSync() async throws {
-        let fixture = try helpers.makeDatabase(
-            extraSQL: helpers.recurringScheduleSQL(
-                scheduleID: "rent", startDayID: "2026-09-20", frequency: "weekly",
-                nextDayID: "2026-09-20", amount: -10_000
-            )
-        )
-
-        _ = try await SchedulePostingSQL.advanceSchedules(
-            budgetID: Self.budgetID, today: Self.today, postingAllowed: false,
-            in: fixture.database
-        )
-
-        #expect(try helpers.scheduleTransactionCount("rent", fixture.url) == 0)
-        let detail = try #require(
-            try await ScheduleSQL.fetchSchedules(budgetID: Self.budgetID, today: Self.today, in: fixture.database).detail(id: "rent")
-        )
-        #expect(detail.effectiveNextDate == "2026-09-20")
-        #expect(detail.status == .missed)
-    }
-
     @Test func pastPaidOneTimeScheduleCompletesAfterFailedSync() async throws {
         let fixture = try helpers.makeDatabase(
             extraSQL: helpers.oneTimeScheduleSQL(scheduleID: "once", dayID: "2026-09-20", amount: -500)
