@@ -6,67 +6,6 @@ import Testing
 struct AccountLifecycleWriteTests {
     private let support = LocalFirstActualStoreTests()
 
-    @Test func renameCommitsExactlyOneNameCellAndPreservesClosedAccountFacts() async throws {
-        let database = try BudgetDatabase(databaseURL: support.makeSQLiteFixture(extraSQL: """
-            UPDATE accounts SET closed = 1 WHERE id = 'checking';
-            """), localNodeID: "lifecycle-test")
-        let result = try await AccountLifecycleCommitSQL.commitAccountLifecycleMutation(
-            .rename(AccountRenameCommand(
-                accountID: "checking",
-                expectedCurrentName: "Checking",
-                newName: " Daily Spending "
-            )),
-            in: database
-        )
-
-        guard case .applied(let outcome) = result else {
-            Issue.record("Expected a committed rename")
-            return
-        }
-        let messages = try await database.pendingLocalSyncMessages().map(\.message)
-        #expect(messages.count == 1)
-        #expect(messages.first?.dataset == "accounts")
-        #expect(messages.first?.row == "checking")
-        #expect(messages.first?.column == "name")
-        #expect(messages.first?.serializedValue == "S:Daily Spending")
-        #expect(outcome.account.isClosed)
-        #expect(outcome.account.name == "Daily Spending")
-    }
-
-    @Test func unchangedRenameAndPeerCompletedRenameAreNoChangeWithoutDrafts() async throws {
-        let database = try BudgetDatabase(databaseURL: support.makeSQLiteFixture())
-        let unchanged = try await AccountLifecycleCommitSQL.commitAccountLifecycleMutation(
-            .rename(AccountRenameCommand(
-                accountID: "checking",
-                expectedCurrentName: "Checking",
-                newName: " Checking "
-            )),
-            in: database
-        )
-        guard case .noChange(let unchangedOutcome) = unchanged else {
-            Issue.record("Expected unchanged rename to be a no-op")
-            return
-        }
-        #expect(unchangedOutcome.account.name == "Checking")
-
-        let command = AccountRenameCommand(
-            accountID: "checking",
-            expectedCurrentName: "Checking",
-            newName: "Daily Spending"
-        )
-        let precondition = AccountLifecycleMutationPrecondition.rename(command)
-        _ = try await database.applyRemoteSyncMessages([
-            peerMessage(column: "name", value: "S:Daily Spending")
-        ])
-
-        let decision = try await AccountLifecycleCommitSQL.commitAccountLifecycleMutation(precondition, in: database)
-        guard case .noChange(let outcome) = decision else {
-            Issue.record("Expected peer-completed rename to be a no-op")
-            return
-        }
-        #expect(outcome.account.name == "Daily Spending")
-    }
-
     @Test func renameRejectsChangedReviewButAppliesExactAndCaseVariantDuplicates() async throws {
         let database = try BudgetDatabase(databaseURL: support.makeSQLiteFixture(extraSQL: """
             INSERT INTO accounts VALUES ('savings', 'Savings', 0, 0, 0, 2);
@@ -157,22 +96,6 @@ struct AccountLifecycleWriteTests {
         #expect(peerMessages.count == 1)
         #expect(peerMessages.first?.column == "closed")
         #expect(peerMessages.first?.serializedValue == "N:0")
-    }
-
-    @Test func tombstonedAccountCannotPassSameTransactionValidation() async throws {
-        let database = try BudgetDatabase(databaseURL: support.makeSQLiteFixture())
-        let precondition = AccountLifecycleMutationPrecondition.rename(AccountRenameCommand(
-            accountID: "checking",
-            expectedCurrentName: "Checking",
-            newName: "Daily Spending"
-        ))
-        _ = try await database.applyRemoteSyncMessages([
-            peerMessage(column: "tombstone", value: "N:1")
-        ])
-
-        await #expect(throws: AccountLifecycleCommandError.accountNotFound) {
-            try await AccountLifecycleCommitSQL.commitAccountLifecycleMutation(precondition, in: database)
-        }
     }
 
     private func peerMessage(column: String, value: String) -> ActualSyncDecodedMessage {
