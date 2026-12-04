@@ -428,7 +428,8 @@ final class BudgetMoveMoneyWorkflow {
             maximumAmount: maximumAmount(
                 for: allocationID,
                 budgetMonth: budgetMonth,
-                visibleGroups: visibleGroups
+                visibleGroups: visibleGroups,
+                currency: currency
             ),
             currency: currency
         )
@@ -445,7 +446,8 @@ final class BudgetMoveMoneyWorkflow {
     func maximumAmount(
         for allocationID: String? = nil,
         budgetMonth: BudgetMonth?,
-        visibleGroups: [BudgetMonthCategoryGroup]
+        visibleGroups: [BudgetMonthCategoryGroup],
+        currency: BudgetCurrency = .usd
     ) -> Int {
         guard let draft else {
             return 0
@@ -457,7 +459,8 @@ final class BudgetMoveMoneyWorkflow {
                 budgetMonth: budgetMonth,
                 visibleGroups: visibleGroups
             ),
-            currentAmount: sliderAmount(for: allocationID)
+            currentAmount: sliderAmount(for: allocationID),
+            currency: currency
         )
     }
 

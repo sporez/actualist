@@ -132,7 +132,7 @@
         "Actualist/LocalFirst/BudgetTemplatePreview.swift",
         "Actualist/LocalFirst/Database/BudgetCategoryGoalSQL.swift"
       ],
-      "notes": "TemplateApplyOracleReplayTests replays all 167 cases, comparing each category's balance (and a tracking income category's amount received) as well as its budget and goal: test A from the fixture input as-is, test B with stored definitions seeded from the oracle to isolate engine math. BudgetTemplateEngineParityTests is hand-written, not oracle evidence."
+      "notes": "TemplateApplyOracleReplayTests replays all 171 cases, comparing each category's balance (and a tracking income category's amount received) as well as its budget and goal: test A from the fixture input as-is, test B with stored definitions seeded from the oracle to isolate engine math. BudgetTemplateEngineParityTests is hand-written, not oracle evidence."
     },
     {
       "id": "budget-goal-status",
@@ -338,7 +338,7 @@
         "Actualist/Features/Accounts/AccountReconciliationModels.swift",
         "Actualist/Shared/BudgetCurrency.swift"
       ],
-      "notes": "MoneyInputOracleReplayTests replays all 783 cases through BudgetMoneyInputFormat. Differences from Actual: OP-93 (hide-fraction edit text) and OP-94 (magnitude limit) are intended; OP-174 (Actual stores every currency with two decimals) and OP-175 (arithmetic without a finite result) are open."
+      "notes": "MoneyInputOracleReplayTests replays all 783 cases through BudgetMoneyInputFormat. Differences from Actual: OP-93 (hide-fraction edit text) and OP-94 (magnitude limit) are intended; OP-175 (arithmetic without a finite result) is open. The auto-decimals cases are also replayed through the number pads that shift digits."
     },
     {
       "id": "account-lifecycle",

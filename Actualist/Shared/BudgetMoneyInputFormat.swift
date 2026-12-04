@@ -38,13 +38,15 @@ enum BudgetMoneyInputFormat {
     }
 
     /// What a number pad that shifts digits holds for a stored amount: the digits of Actual's edit
-    /// text, so whole yen for a whole amount in a currency without decimals and cents elsewhere.
+    /// text, so whole yen in a currency without decimals and cents elsewhere. A stored fraction of
+    /// a yen keeps its digits unless Hide decimal places rounds it away.
     static func digitFieldText(minorUnits: Int, currency: BudgetCurrency) -> String {
         let magnitude = minorUnits.magnitude
-        let perDigit = magnitude % UInt(BudgetCurrency.storageScale) == 0
-            ? UInt(currency.minorUnitsPerTypedDigit)
-            : 1
-        return String(magnitude / perDigit)
+        guard magnitude % UInt(BudgetCurrency.storageScale) == 0 || currency.hideFraction else {
+            return String(magnitude)
+        }
+        let unit = UInt(currency.minorUnitsPerTypedDigit)
+        return String((magnitude + unit / 2) / unit)
     }
 
     /// The stored magnitude for the digits in such a field: Actual takes typed digits as the

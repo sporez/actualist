@@ -50,6 +50,37 @@ struct DigitAmountEntryTests {
         #expect(model.moveMoneyDraft?.allocations.first(where: { $0.id == "utilities" })?.amount == 15_000)
     }
 
+    /// Actual's edit text shows a stored fraction of a yen, so the amount field does too, and its
+    /// digits are that text's: whole yen once Hide decimal places rounds the fraction away.
+    @Test func aStoredFractionOfAYenIsShownWhereItCanBeEdited() {
+        let model = TransactionEditorViewModel()
+        model.currency = .jpy
+        model.amountDigits = "150050"
+        #expect(model.formattedAmount.contains("1,500.50"))
+        #expect(model.amountFieldDigits == "150050")
+
+        model.currency = .catalog(code: "JPY", hideFraction: true)
+        #expect(model.formattedAmount.contains("1,501"))
+        #expect(model.amountFieldDigits == "1501")
+        model.setAmountInput("1501")
+        #expect(model.amountCents == 150_050)
+        model.setAmountInput("15015")
+        #expect(model.amountCents == 1_501_500)
+    }
+
+    /// With Hide decimal places edit text rounds half away from zero, like the shown amount.
+    @Test func hiddenFractionEditTextRoundsLikeTheShownAmount() {
+        let hidden = BudgetCurrency.catalog(code: "USD", hideFraction: true)
+        #expect(hidden.editableAmountText(fromMinorUnits: 250) == "3")
+        #expect(hidden.formatted(250).contains("3"))
+    }
+
+    /// With nothing available the slider still spans a useful range in yen.
+    @Test func moveMoneySliderFloorIsAThousandYen() {
+        #expect(BudgetMoveMoneySliderMetrics.maximumAmount(baselineAmount: 0, currentAmount: 0, currency: .jpy) == 100_000)
+        #expect(BudgetMoveMoneySliderMetrics.maximumAmount(baselineAmount: 0, currentAmount: 0) == 1_000)
+    }
+
     /// A slider reads stored amounts as yen and cannot ask for a fraction of one.
     @Test func moveMoneySliderStaysInWholeYen() throws {
         let spec = BudgetMoveMoneySliderSpec(amount: 150_000, detentAmount: 0, maximumAmount: 300_000, currency: .jpy)

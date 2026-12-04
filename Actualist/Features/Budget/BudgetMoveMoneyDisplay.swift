@@ -18,7 +18,7 @@ struct BudgetMoveMoneyDisplay {
     }
 
     func amountText(_ draft: BudgetMoveMoneyDraft, amount: Int) -> String {
-        money(amount, seed: "move-display-\(draft.focusedCategoryID)-\(amount)")
+        editableMoney(amount, seed: "move-display-\(draft.focusedCategoryID)-\(amount)")
     }
 
     func counterpartyAvailableText(_ draft: BudgetMoveMoneyDraft, amount: Int) -> String {
@@ -47,7 +47,7 @@ struct BudgetMoveMoneyDisplay {
     }
 
     func allocationAmountText(_ allocation: BudgetMoveMoneyAllocation) -> String {
-        money(allocation.amount, seed: "move-allocation-\(allocation.id)-\(allocation.amount)")
+        editableMoney(allocation.amount, seed: "move-allocation-\(allocation.id)-\(allocation.amount)")
     }
 
     func groupName(_ group: BudgetMoveMoneyDestinationGroup) -> String {
@@ -81,6 +81,14 @@ struct BudgetMoveMoneyDisplay {
         case .category(let id, _):
             return PrivacyDisplay.sampleName(for: .category, id: id)
         }
+    }
+
+    /// An amount the number pad edits, with any stored fraction of a yen shown.
+    private func editableMoney(_ amount: Int, seed: String) -> String {
+        PrivacyDisplay.text(
+            amount, enabled: isPrivacyModeEnabled, seed: seed,
+            currency: currency.showingStoredFraction(of: amount)
+        )
     }
 
     private func money(_ amount: Int, seed: String) -> String {

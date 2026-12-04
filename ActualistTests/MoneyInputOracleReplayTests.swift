@@ -192,6 +192,27 @@ struct MoneyInputOracleReplayTests {
         #expect(failures.isEmpty, "\(failures.count) mismatches:\n\(failures.prefix(40).joined(separator: "\n"))")
     }
 
+    /// The number pads that shift digits store what Actual's auto-decimals field stores for the
+    /// same typed digits, in two- and zero-decimal budgets.
+    @Test func digitPadsStoreWhatActualsDigitFieldStores() throws {
+        var failures: [String] = []
+        var replayed = 0
+        for testCase in try Self.cases.get() {
+            guard case .autoDecimals(_, let amount, _) = testCase.expected,
+                  let typed = testCase.input.text,
+                  !Self.beyondLimitCaseIDs.contains(testCase.id) else { continue }
+            replayed += 1
+            let digits = TransactionSplitEditorState.sanitizedAmountDigits(typed)
+            let stored = BudgetMoneyInputFormat.digitFieldMinorUnits(digits, currency: Self.currency(testCase.input))
+            let result: Result<Int, MoneyInputError> = stored.map { .success($0) } ?? .failure(.outOfRange)
+            if let problem = Self.mismatch(result, expected: amount) {
+                failures.append("\(testCase.id) \(typed.debugDescription): \(problem)")
+            }
+        }
+        #expect(replayed > 100)
+        #expect(failures.isEmpty, "\(failures.count) mismatches:\n\(failures.prefix(40).joined(separator: "\n"))")
+    }
+
     @Test func currencyDecimalPlacesMatchActualList() throws {
         let currencies = try MoneyInputOracleFixture.load().currencies
         #expect(currencies.count > 50)

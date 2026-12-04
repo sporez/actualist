@@ -6,17 +6,17 @@ import SwiftUI
 /// moves use most of the bar and there is a little room past zero. Current is
 /// only a floor, so a typed amount still fits. Never scale the current value —
 /// that remaps a finger still on the thumb into a larger range and explodes.
-/// A $10 floor only applies when there is no available amount and nothing has
-/// been entered yet.
+/// A floor of 1,000 typed units ($10, ¥1,000) only applies when there is no
+/// available amount and nothing has been entered yet.
 struct BudgetMoveMoneySliderMetrics: Equatable, Sendable {
     static let overshootMultiplierNumerator = 5
     static let overshootMultiplierDenominator = 4
     static let zeroAvailableMaximumAmount = 1_000
 
-    static func maximumAmount(baselineAmount: Int, currentAmount: Int) -> Int {
+    static func maximumAmount(baselineAmount: Int, currentAmount: Int, currency: BudgetCurrency = .usd) -> Int {
         let scaledBaseline = scaledAmount(max(0, baselineAmount))
         let candidate = max(scaledBaseline, max(0, currentAmount))
-        return candidate > 0 ? candidate : zeroAvailableMaximumAmount
+        return candidate > 0 ? candidate : zeroAvailableMaximumAmount * currency.minorUnitsPerTypedDigit
     }
 
     static func scaledAmount(_ amount: Int) -> Int {

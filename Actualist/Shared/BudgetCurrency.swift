@@ -70,6 +70,15 @@ struct BudgetCurrency: Hashable, Sendable {
         return scale
     }
 
+    /// The currency an amount field shows `minorUnits` in: Actual's edit text shows a stored
+    /// fraction of a whole unit unless fractions are hidden.
+    func showingStoredFraction(of minorUnits: Int) -> BudgetCurrency {
+        guard !hideFraction, minorUnits % Self.storageScale != 0 else { return self }
+        var shown = self
+        shown.displayDecimalPlaces = 2
+        return shown
+    }
+
     /// `minorUnits` rounded to the smallest unit the currency shows, for a gesture such as a
     /// slider that cannot ask for less: whole yen in a yen budget, unchanged elsewhere.
     func snappedToTypedUnit(_ minorUnits: Int) -> Int {
@@ -144,6 +153,7 @@ struct BudgetCurrency: Hashable, Sendable {
         let style = Decimal.FormatStyle
             .number
             .precision(.fractionLength(digits...digits))
+            .rounded(rule: .toNearestOrAwayFromZero)
             .locale(Locale(identifier: "en_US_POSIX"))
         return displayAmount(fromMinorUnits: value).formatted(style)
     }

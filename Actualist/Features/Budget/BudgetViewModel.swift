@@ -177,7 +177,8 @@ final class BudgetViewModel {
     var moveMoneyMaximumAmount: Int {
         moveMoneyWorkflow.maximumAmount(
             budgetMonth: budgetMonth,
-            visibleGroups: visibleGroups
+            visibleGroups: visibleGroups,
+            currency: currency
         )
     }
 

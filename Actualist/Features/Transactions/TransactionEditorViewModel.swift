@@ -127,7 +127,7 @@ final class TransactionEditorViewModel {
     }
 
     var formattedAmount: String {
-        currency.formatted(amountCents)
+        currency.showingStoredFraction(of: amountCents).formatted(amountCents)
     }
 
     var amountColor: Color {
@@ -416,11 +416,11 @@ final class TransactionEditorViewModel {
 
         do {
             let month = YearMonth(date: date).rawValue
-            apply(
-                try await repository.editorOptions(budgetID: budgetID, month: month),
-                loadedMonth: month,
-                preferredAccountIDs: preferredAccountIDs
-            )
+            let options = try await repository.editorOptions(budgetID: budgetID, month: month)
+            // Read again: a budget still opening may have published its currency meanwhile, and
+            // the number pad's scale depends on it.
+            currency = appState.localFirstStore.budgetCurrency(budgetID: budgetID)
+            apply(options, loadedMonth: month, preferredAccountIDs: preferredAccountIDs)
 
             if selectedAccountID == nil {
                 let defaultAccountID = appState.defaultAccountID(forBudgetID: budgetID)
