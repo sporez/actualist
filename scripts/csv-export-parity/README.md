@@ -90,4 +90,4 @@ and a search with no match, three filters, two sorts, the API export).
 | transfer-*, account-* | Transfers to open, off-budget and deleted accounts; off-budget, closed, empty and all-deleted accounts; other accounts' rows left out. |
 | order-*, schedule-linked, currency-zero-decimal, preferences-format-ignored, realistic-month | Ties and NULL in `sort_order`, ids, the starting-balance flag, ten seeded orderings, schedule links, a zero-decimal budget currency and number format preferences (neither changes either file). |
 
-Differences are registered in `config/parity/known-divergences.json` (OP-196 to OP-202).
+Differences are registered in `config/parity/known-divergences.json` (OP-197 to OP-202).

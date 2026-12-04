@@ -8,11 +8,42 @@ struct TransactionCSVEncoderTests {
             [row(id: "one", amount: -12345, isCleared: true)],
             generatedAt: date(2026, 9, 28)
         )
-        let csv = try #require(String(data: export.data, encoding: .utf8))
+        #expect(Self.byteOrderMark(export.data))
+        let csv = String(decoding: export.data.dropFirst(3), as: UTF8.self)
         #expect(csv == "Account,Date,Payee,Notes,Category_Group,Category,Amount,Split_Amount,Cleared\nChecking,2026-09-01,Shop,,Food,Groceries,-123.45,0,Cleared\n")
         #expect(export.suggestedFilename == "Transactions-20260928-000000.csv")
         #expect(export.exportedFamilyCount == 1)
         #expect(export.exportedRowCount == 1)
+    }
+
+    /// Actual's export starts with one UTF-8 byte order mark, so Excel on Windows reads accented
+    /// text as UTF-8 (`exportQueryToCSV`'s `bom: true`).
+    @Test(arguments: ["Virement Interac À : Optométriste Vêtement", "Plain ascii"])
+    func startsWithOneUTF8ByteOrderMark(payee: String) async {
+        let export = await TransactionCSVEncoder().encode([row(id: "one", payee: payee)])
+        #expect(Self.byteOrderMark(export.data))
+        let text = String(decoding: export.data, as: UTF8.self)
+        #expect(text.hasPrefix("\u{FEFF}Account,"))
+        #expect(text.unicodeScalars.filter { $0 == "\u{FEFF}" }.count == 1)
+        #expect(text.contains(",\(payee),"))
+    }
+
+    @Test func exportWithoutRowsStillStartsWithTheByteOrderMark() async {
+        let export = await TransactionCSVEncoder().encode([])
+        #expect(Self.byteOrderMark(export.data))
+    }
+
+    /// Import reads the file Actualist exports: the mark is not part of the first header, and
+    /// accented text survives.
+    @Test func importReadsTheExportedFileWithItsByteOrderMark() async throws {
+        let export = await TransactionCSVEncoder().encode([row(id: "one", payee: "Vêtement À")])
+        let table = try TransactionCSVParser(options: .init()).parse(export.data)
+        #expect(table.headers?.first == "Account")
+        #expect(table.rows.first?[2] == "Vêtement À")
+    }
+
+    private static func byteOrderMark(_ data: Data) -> Bool {
+        Array(data.prefix(3)) == [0xEF, 0xBB, 0xBF]
     }
 
     @Test func quotesCSVControlsAndPrefixesFormulaLikeTextButNotNegativeNumbers() async throws {

@@ -44,8 +44,10 @@ struct TransactionCSVEncoder {
             output.append(fields.map(Self.csvCell).joined(separator: ","))
         }
 
-        // Pinned Actual 26.9.0 uses csv-stringify 6.8.x defaults: LF records and a final LF.
-        let csv = output.joined(separator: "\n") + "\n"
+        // csv-stringify defaults: LF records and a final LF. Actual 26.12's `exportQueryToCSV` also
+        // starts the file with a UTF-8 byte order mark (`bom: true`), so Excel on Windows does not
+        // read accented text as the system code page.
+        let csv = "\u{FEFF}" + output.joined(separator: "\n") + "\n"
         let parts = calendar.dateComponents([.year, .month, .day, .hour, .minute, .second], from: generatedAt)
         let filename = String(
             format: "Transactions-%04d%02d%02d-%02d%02d%02d.csv",

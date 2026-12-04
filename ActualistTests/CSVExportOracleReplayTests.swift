@@ -87,7 +87,6 @@ struct CSVExportOracleReplayTests {
             remaining.removeAll { divergence.covers($0.path) }
             return known
         }
-        let byteOrderMark = take(Set(Self.replayedCaseIDs), [#"^byteOrderMark$"#])
         let emptyFile = take(Self.emptyFileCases, [#"^header$"#, #"^recordSeparator$"#, #"^endsWithNewline$"#])
         let precision = take(["amounts-near-js-limit"], [#"^rows\[\d+\]\.Amount$"#])
         let deletedGroup = take(["category-in-deleted-group"], [#"^rows\[0\]\.Category_Group$"#])
@@ -100,11 +99,6 @@ struct CSVExportOracleReplayTests {
             // A reordering moves rows; it must not change, add or lose one, or a quoted cell.
             let expectedRows = try CSVExportOracleReplay.expectedUnorderedRows(entry)
             #expect(replayed.unorderedRows == expectedRows, "\(caseID): the rows differ beyond their order")
-        }
-        if let byteOrderMark {
-            withKnownIssue("OP-196: the file starts with no byte order mark, where Actual's export starts with one") {
-                #expect(byteOrderMark.isEmpty, Comment(rawValue: OracleComparison.report(caseID, byteOrderMark)))
-            }
         }
         if let emptyFile {
             withKnownIssue("OP-197: an export with no rows holds the header line, where Actual's holds nothing but the byte order mark") {
