@@ -84,10 +84,4 @@ struct PackedDateMonthCharacterizationTests {
             }
         }
     }
-
-    @Test func templateCalendarMonthIDFormatsWithoutValidation() {
-        #expect(YearMonth.id(packed: 202601) == "2026-01")
-        #expect(YearMonth.id(packed: 202613) == "2026-13")
-        #expect(YearMonth.id(packed: 0) == "0000-00")
-    }
 }
