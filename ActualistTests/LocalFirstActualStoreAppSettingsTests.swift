@@ -35,143 +35,57 @@ extension LocalFirstActualStoreTests {
         #expect(settings.shortcutsEnabled)
     }
 
-    @Test func shortcutsEnabledDefaultsOnWhenKeyIsMissingAndPersists() throws {
+    /// One row per Boolean preference. `update` is the AppState intent that changes it, when there is one.
+    struct BoolPreference: Sendable, CustomTestStringConvertible {
+        let name: String
+        let defaultValue: Bool
+        let read: @Sendable (AppSettings) -> Bool
+        let write: @Sendable (inout AppSettings, Bool) -> Void
+        let update: (@Sendable @MainActor (AppState, Bool) -> Void)?
+
+        var testDescription: String { name }
+    }
+
+    nonisolated static let boolPreferences: [BoolPreference] = [
+        BoolPreference(name: "shortcutsEnabled", defaultValue: true, read: { $0.shortcutsEnabled }, write: { $0.shortcutsEnabled = $1 }, update: nil),
+        BoolPreference(name: "greenIncomeTransactionAmountsEnabled", defaultValue: false, read: { $0.greenIncomeTransactionAmountsEnabled }, write: { $0.greenIncomeTransactionAmountsEnabled = $1 }, update: nil),
+        BoolPreference(name: "includeCarryoverCategoriesInOverspentAlerts", defaultValue: false, read: { $0.includeCarryoverCategoriesInOverspentAlerts }, write: { $0.includeCarryoverCategoriesInOverspentAlerts = $1 }, update: nil),
+        BoolPreference(name: "randomizedDisplayValuesEnabled", defaultValue: false, read: { $0.randomizedDisplayValuesEnabled }, write: { $0.randomizedDisplayValuesEnabled = $1 }, update: nil),
+        BoolPreference(name: "showTotalAssigned", defaultValue: false, read: { $0.showTotalAssigned }, write: { $0.showTotalAssigned = $1 }, update: { $0.updateShowTotalAssigned($1) }),
+        BoolPreference(name: "monthSwipingEnabled", defaultValue: false, read: { $0.monthSwipingEnabled }, write: { $0.monthSwipingEnabled = $1 }, update: { $0.updateMonthSwipingEnabled($1) }),
+        BoolPreference(name: "hideCarryoverArrows", defaultValue: false, read: { $0.hideCarryoverArrows }, write: { $0.hideCarryoverArrows = $1 }, update: { $0.updateHideCarryoverArrows($1) }),
+        BoolPreference(name: "showHiddenCategories", defaultValue: false, read: { $0.showHiddenCategories }, write: { $0.showHiddenCategories = $1 }, update: { $0.updateShowHiddenCategories($1) }),
+    ]
+
+    @Test(arguments: boolPreferences)
+    func boolPreferenceDefaultsAndPersists(_ preference: BoolPreference) throws {
+        let defaults = try #require(UserDefaults(suiteName: "ActualistTests.\(UUID().uuidString)"))
+        let store = AppSettingsStore(defaults: defaults)
+
+        #expect(preference.read(AppSettings()) == preference.defaultValue)
         let decoded = try JSONDecoder.actual.decode(AppSettings.self, from: Data("{}".utf8))
-        #expect(decoded.shortcutsEnabled)
+        #expect(preference.read(decoded) == preference.defaultValue)
 
-        let defaults = try #require(UserDefaults(suiteName: "ActualistTests.\(UUID().uuidString)"))
-        let store = AppSettingsStore(defaults: defaults)
-        store.save(AppSettings(shortcutsEnabled: false))
-        #expect(!store.load().shortcutsEnabled)
+        var changed = AppSettings()
+        preference.write(&changed, !preference.defaultValue)
+        store.save(changed)
+
+        #expect(preference.read(store.load()) == !preference.defaultValue)
     }
 
-    @Test func greenIncomeTransactionAmountsPreferencePersists() throws {
-        let defaults = try #require(UserDefaults(suiteName: "ActualistTests.\(UUID().uuidString)"))
-        let store = AppSettingsStore(defaults: defaults)
-        let settings = AppSettings(greenIncomeTransactionAmountsEnabled: true)
-
-        store.save(settings)
-
-        #expect(store.load().greenIncomeTransactionAmountsEnabled)
-    }
-
-    @Test func showTotalAssignedPreferenceDefaultsOffAndPersists() throws {
-        let defaults = try #require(UserDefaults(suiteName: "ActualistTests.\(UUID().uuidString)"))
-        let store = AppSettingsStore(defaults: defaults)
-
-        #expect(!AppSettings().showTotalAssigned)
-        let decoded = try JSONDecoder.actual.decode(AppSettings.self, from: Data("{}".utf8))
-        #expect(!decoded.showTotalAssigned)
-
-        store.save(AppSettings(showTotalAssigned: true))
-
-        #expect(store.load().showTotalAssigned)
-    }
-
-    @Test func showTotalAssignedPreferenceUpdatesThroughAppState() throws {
+    @Test(arguments: boolPreferences.filter { $0.update != nil })
+    func boolPreferenceUpdatesThroughAppState(_ preference: BoolPreference) throws {
+        let update = try #require(preference.update)
         let defaults = try #require(UserDefaults(suiteName: "ActualistTests.\(UUID().uuidString)"))
         let state = AppState(settingsStore: AppSettingsStore(defaults: defaults))
 
-        #expect(!state.settings.showTotalAssigned)
-        state.updateShowTotalAssigned(true)
-        #expect(state.settings.showTotalAssigned)
-        #expect(AppSettingsStore(defaults: defaults).load().showTotalAssigned)
-    }
-
-    @Test func monthSwipingEnabledPreferenceDefaultsOffAndPersists() throws {
-        let defaults = try #require(UserDefaults(suiteName: "ActualistTests.\(UUID().uuidString)"))
-        let store = AppSettingsStore(defaults: defaults)
-
-        #expect(!AppSettings().monthSwipingEnabled)
-        let decoded = try JSONDecoder.actual.decode(AppSettings.self, from: Data("{}".utf8))
-        #expect(!decoded.monthSwipingEnabled)
-
-        store.save(AppSettings(monthSwipingEnabled: true))
-
-        #expect(store.load().monthSwipingEnabled)
-    }
-
-    @Test func monthSwipingEnabledPreferenceUpdatesThroughAppState() throws {
-        let defaults = try #require(UserDefaults(suiteName: "ActualistTests.\(UUID().uuidString)"))
-        let state = AppState(settingsStore: AppSettingsStore(defaults: defaults))
-
-        #expect(!state.settings.monthSwipingEnabled)
-        state.updateMonthSwipingEnabled(true)
-        #expect(state.settings.monthSwipingEnabled)
-        #expect(AppSettingsStore(defaults: defaults).load().monthSwipingEnabled)
-        state.updateMonthSwipingEnabled(false)
-        #expect(!state.settings.monthSwipingEnabled)
-        #expect(!AppSettingsStore(defaults: defaults).load().monthSwipingEnabled)
-    }
-
-    @Test func hideCarryoverArrowsPreferenceDefaultsOffAndPersists() throws {
-        let defaults = try #require(UserDefaults(suiteName: "ActualistTests.\(UUID().uuidString)"))
-        let store = AppSettingsStore(defaults: defaults)
-
-        #expect(!AppSettings().hideCarryoverArrows)
-        let decoded = try JSONDecoder.actual.decode(AppSettings.self, from: Data("{}".utf8))
-        #expect(!decoded.hideCarryoverArrows)
-
-        store.save(AppSettings(hideCarryoverArrows: true))
-
-        #expect(store.load().hideCarryoverArrows)
-    }
-
-    @Test func hideCarryoverArrowsPreferenceUpdatesThroughAppState() throws {
-        let defaults = try #require(UserDefaults(suiteName: "ActualistTests.\(UUID().uuidString)"))
-        let state = AppState(settingsStore: AppSettingsStore(defaults: defaults))
-
-        #expect(!state.settings.hideCarryoverArrows)
-        state.updateHideCarryoverArrows(true)
-        #expect(state.settings.hideCarryoverArrows)
-        #expect(AppSettingsStore(defaults: defaults).load().hideCarryoverArrows)
-    }
-
-    @Test func showHiddenCategoriesPreferenceDefaultsOffAndPersists() throws {
-        let defaults = try #require(UserDefaults(suiteName: "ActualistTests.\(UUID().uuidString)"))
-        let store = AppSettingsStore(defaults: defaults)
-
-        #expect(!AppSettings().showHiddenCategories)
-        let decoded = try JSONDecoder.actual.decode(AppSettings.self, from: Data("{}".utf8))
-        #expect(!decoded.showHiddenCategories)
-
-        store.save(AppSettings(showHiddenCategories: true))
-
-        #expect(store.load().showHiddenCategories)
-    }
-
-    @Test func showHiddenCategoriesPreferenceUpdatesThroughAppState() throws {
-        let defaults = try #require(UserDefaults(suiteName: "ActualistTests.\(UUID().uuidString)"))
-        let state = AppState(settingsStore: AppSettingsStore(defaults: defaults))
-
-        #expect(!state.settings.showHiddenCategories)
-        state.updateShowHiddenCategories(true)
-        #expect(state.settings.showHiddenCategories)
-        #expect(AppSettingsStore(defaults: defaults).load().showHiddenCategories)
-    }
-
-    @Test func carryoverOverspendingAlertPreferenceDefaultsOffAndPersists() throws {
-        let defaults = try #require(UserDefaults(suiteName: "ActualistTests.\(UUID().uuidString)"))
-        let store = AppSettingsStore(defaults: defaults)
-
-        #expect(!AppSettings().includeCarryoverCategoriesInOverspentAlerts)
-
-        let settings = AppSettings(includeCarryoverCategoriesInOverspentAlerts: true)
-        store.save(settings)
-
-        #expect(store.load().includeCarryoverCategoriesInOverspentAlerts)
-    }
-
-    @Test func sampleDisplayValuesPreferenceDefaultsOffAndPersists() throws {
-        let defaults = try #require(UserDefaults(suiteName: "ActualistTests.\(UUID().uuidString)"))
-        let store = AppSettingsStore(defaults: defaults)
-
-        #expect(!AppSettings().randomizedDisplayValuesEnabled)
-
-        let settings = AppSettings(randomizedDisplayValuesEnabled: true)
-        store.save(settings)
-
-        #expect(store.load().randomizedDisplayValuesEnabled)
+        #expect(preference.read(state.settings) == preference.defaultValue)
+        update(state, !preference.defaultValue)
+        #expect(preference.read(state.settings) == !preference.defaultValue)
+        #expect(preference.read(AppSettingsStore(defaults: defaults).load()) == !preference.defaultValue)
+        update(state, preference.defaultValue)
+        #expect(preference.read(state.settings) == preference.defaultValue)
+        #expect(preference.read(AppSettingsStore(defaults: defaults).load()) == preference.defaultValue)
     }
 
     @Test func appSwitcherPrivacyPreferenceDefaultsToBackgroundAndPersists() throws {
