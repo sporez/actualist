@@ -320,7 +320,7 @@ enum TransactionEditSQL {
             } else {
                 let pairedID = UUID().uuidString
                 affectedTransactions.insert(pairedID)
-                messages += try columns.rowMessages(
+                messages += try TransferSQL.newTransferLegMessages(
                     rowID: pairedID,
                     accountID: destination,
                     dateValue: dateValue,
@@ -329,13 +329,10 @@ enum TransactionEditSQL {
                     categoryID: pairedCategory,
                     notes: draft.counterpartNotes,
                     cleared: false,
-                    isParent: false,
-                    parentID: nil,
-                    isChild: false,
-                    transferID: mainID,
-                    sortOrder: nil,
-                    builder: &builder,
-                    cells: .snapshot
+                    sourceTransactionID: mainID,
+                    sortOrder: TransactionCreationSQL.newRowSortOrder,
+                    columns: columns,
+                    builder: &builder
                 )
                 messages.append(try builder.makeMessage(dataset: "transactions", row: mainID, column: transferColumn, value: .string(pairedID)))
             }

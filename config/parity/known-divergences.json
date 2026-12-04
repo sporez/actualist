@@ -1045,22 +1045,6 @@
       "reviewBy": "2027-01-15"
     },
     {
-      "id": "OP-153",
-      "domain": "transactions",
-      "cases": [
-        "TransactionEditOracleReplayTests/replaysEditCase"
-      ],
-      "fixtureCases": [
-        "transfer-from-normal",
-        "transfer-from-normal-no-notes",
-        "transfer-from-normal-off-budget",
-        "transfer-from-off-budget-row"
-      ],
-      "summary": "When an edit turns a row into a transfer, the new leg gets no sort_order, so both apps list it below the other transactions of its day, where Actual's leg carries the creation time. It also writes no reconciled cell and writes isParent, isChild and tombstone 0, which Actual leaves to the column defaults; those cells do not change the stored row. Cause: TransactionEditSQL.transferTransitionMessages builds the leg with TransactionRowColumns.rowMessages, snapshot cells and a nil sort order.",
-      "opened": "2026-12-02",
-      "reviewBy": "2027-01-15"
-    },
-    {
       "id": "OP-156",
       "domain": "category-learning",
       "status": "intended",

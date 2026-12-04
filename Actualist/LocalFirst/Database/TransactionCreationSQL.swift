@@ -166,7 +166,7 @@ enum TransactionCreationSQL {
     }
 
     /// Actual stamps a new row's `sort_order` with the clock in milliseconds.
-    private static var newRowSortOrder: Double {
+    static var newRowSortOrder: Double {
         Date().timeIntervalSince1970 * 1_000
     }
 
@@ -249,7 +249,7 @@ enum TransactionCreationSQL {
                 scheduleID: schedulePostingMetadata?.scheduleID ?? draft.scheduleID,
                 cells: .inserted(clearsCategory: sameSide)
             )
-            let pairedMessages = try columns.rowMessages(
+            let pairedMessages = try TransferSQL.newTransferLegMessages(
                 rowID: pairedTransactionID,
                 accountID: destinationAccountID,
                 dateValue: dateValue,
@@ -258,13 +258,11 @@ enum TransactionCreationSQL {
                 categoryID: transferCategories.destination,
                 notes: schedulePostingMetadata.map(\.notes) ?? draft.counterpartNotes,
                 cleared: schedulePostingMetadata?.cleared ?? false,
-                isParent: false,
-                parentID: nil,
-                isChild: false,
-                transferID: sourceTransactionID,
+                sourceTransactionID: sourceTransactionID,
                 sortOrder: sortOrder,
-                builder: &builder,
-                scheduleID: schedulePostingMetadata?.scheduleID
+                scheduleID: schedulePostingMetadata?.scheduleID,
+                columns: columns,
+                builder: &builder
             )
         return (sourceMessages + pairedMessages, destinationAccountID, pairedTransactionID)
     }

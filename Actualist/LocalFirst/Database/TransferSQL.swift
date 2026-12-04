@@ -2,6 +2,43 @@ import Foundation
 import GRDB
 
 enum TransferSQL {
+    /// The messages that insert the other leg of a new transfer, as Actual's `addTransfer`
+    /// inserts it: the cells it sets and a sort order, so the row lists among its day's newest
+    /// and its structural cells keep their column defaults.
+    static func newTransferLegMessages(
+        rowID: String,
+        accountID: String,
+        dateValue: Int,
+        amountMinorUnits: Int,
+        payeeID: String,
+        categoryID: String?,
+        notes: String?,
+        cleared: Bool,
+        sourceTransactionID: String,
+        sortOrder: Double,
+        scheduleID: String? = nil,
+        columns: TransactionRowColumns,
+        builder: inout LocalFirstSyncMessageBuilder
+    ) throws -> [ActualSyncDecodedMessage] {
+        try columns.rowMessages(
+            rowID: rowID,
+            accountID: accountID,
+            dateValue: dateValue,
+            amountMinorUnits: amountMinorUnits,
+            payeeID: payeeID,
+            categoryID: categoryID,
+            notes: notes,
+            cleared: cleared,
+            isParent: false,
+            parentID: nil,
+            isChild: false,
+            transferID: sourceTransactionID,
+            sortOrder: sortOrder,
+            builder: &builder,
+            scheduleID: scheduleID
+        )
+    }
+
     static func transferDestinationAccountID(payeeID: String, in database: isolated BudgetDatabase, db: Database) throws -> String {
         guard try database.tableExists("payees", db: db) else {
             throw LocalFirstError.schemaUnavailable("missing payees table")

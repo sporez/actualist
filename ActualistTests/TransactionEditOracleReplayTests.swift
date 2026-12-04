@@ -102,7 +102,6 @@ struct TransactionEditOracleReplayTests {
         let uncategorize = take(Self.batchUncategorizeCases) {
             $0.path.hasSuffix(".category") && $0.expected == "\"\"" && $0.actual == "null"
         }
-        let editedLeg = take(Self.editedLegCases) { Self.editedLegPaths.contains($0.path) }
 
         #expect(remaining.isEmpty, Comment(rawValue: OracleComparison.report(caseID, remaining)))
         if let deletedPairLink {
@@ -115,21 +114,9 @@ struct TransactionEditOracleReplayTests {
                 #expect(uncategorize.isEmpty, Comment(rawValue: OracleComparison.report(caseID, uncategorize)))
             }
         }
-        if let editedLeg {
-            withKnownIssue("OP-153: the leg an edit creates has no sort_order or reconciled cell and writes default flags Actual does not") {
-                #expect(editedLeg.isEmpty, Comment(rawValue: OracleComparison.report(caseID, editedLeg)))
-            }
-        }
     }
 
     // The cases each registered difference affects (config/parity/known-divergences.json).
     private static let deletedPairLinkCases: Set<String> = ["batch-delete-both-transfer-legs"]
     private static let batchUncategorizeCases: Set<String> = ["batch-uncategorize"]
-    private static let editedLegCases: Set<String> = [
-        "transfer-from-normal", "transfer-from-normal-no-notes", "transfer-from-normal-off-budget",
-        "transfer-from-off-budget-row",
-    ]
-    private static let editedLegPaths: Set<String> = Set(
-        ["isChild", "isParent", "reconciled", "sort_order", "tombstone"].map { "writes.transactions.txn-paired.\($0)" }
-    )
 }
