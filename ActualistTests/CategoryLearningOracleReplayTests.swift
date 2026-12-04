@@ -80,6 +80,8 @@ struct CategoryLearningOracleReplayTests {
         "rule-deleted",
         "rule-on-merged-payee",
         "rule-sets-merged-category",
+        "rule-action-options-kept",
+        "rule-one-of-merged-payee-and-category",
         "add-cross-budget-transfer",
         "categorize-cross-budget-transfer",
         "add-split-with-categories",
@@ -117,22 +119,18 @@ struct CategoryLearningOracleReplayTests {
             remaining.removeAll(where: belongs)
             return known
         }
-        let existingRules = take(Self.existingRuleCases)
-        let categoryFollowing = take(Self.categoryFollowingCases)
+        let isNotRule = take(Self.isNotRuleCases) {
+            $0.path.hasPrefix("rules.") || $0.path.hasPrefix("ruleWrites.")
+        }
         let transferOrSplitAdd = take(Self.transferOrSplitAddCases)
         let splitChild = take(Self.splitChildCases)
         let reconciliation = take(Self.reconciliationCases)
         let schedulePost = take(Self.schedulePostCases)
 
         #expect(remaining.isEmpty, Comment(rawValue: OracleComparison.report(caseID, remaining)))
-        if let existingRules {
-            withKnownIssue("OP-156: Actualist recognizes a different set of existing payee category rules than Actual") {
-                #expect(existingRules.isEmpty, Comment(rawValue: OracleComparison.report(caseID, existingRules)))
-            }
-        }
-        if let categoryFollowing {
-            withKnownIssue("OP-157: learning rewrites a rule that sets a category merged into the winner") {
-                #expect(categoryFollowing.isEmpty, Comment(rawValue: OracleComparison.report(caseID, categoryFollowing)))
+        if let isNotRule {
+            withKnownIssue("OP-156: learning leaves a payee \"is not\" rule alone and adds a payee rule, where Actual rewrites it") {
+                #expect(isNotRule.isEmpty, Comment(rawValue: OracleComparison.report(caseID, isNotRule)))
             }
         }
         if let transferOrSplitAdd {
@@ -158,11 +156,7 @@ struct CategoryLearningOracleReplayTests {
     }
 
     // The cases each registered difference affects (config/parity/known-divergences.json).
-    private static let existingRuleCases: Set<String> = [
-        "rule-pre-stage", "rule-post-stage", "rule-category-then-notes-actions", "rule-is-not-payee",
-        "rule-one-of-already-sets-winner",
-    ]
-    private static let categoryFollowingCases: Set<String> = ["rule-sets-merged-category"]
+    private static let isNotRuleCases: Set<String> = ["rule-is-not-payee"]
     private static let transferOrSplitAddCases: Set<String> = ["add-cross-budget-transfer", "add-split-with-categories"]
     private static let splitChildCases: Set<String> = ["categorize-split-child"]
     private static let reconciliationCases: Set<String> = ["reconciliation-adjustment"]

@@ -47,6 +47,7 @@ enum CategoryLearningSQL {
             db: db
         )
         let grouped = Dictionary(grouping: rows) { $0["payee_id"] as String? ?? "" }
+        let categoryTargets = try categoryMappingTargets(in: database, db: db)
         let ruleColumns = try database.columnSet(for: "rules", db: db)
         var messages: [ActualSyncDecodedMessage] = []
 
@@ -56,40 +57,108 @@ enum CategoryLearningSQL {
                 (row["id"] as String?).map(changedTransactionIDs.contains) == true
             }) else { continue }
             guard let categoryID = probableCategory(in: latest.map { $0["category"] as String? }) else { continue }
-            let setters = rules.filter { rule in
-                guard let draft = rule.draft,
-                      draft.conditions.count == 1,
-                      let condition = draft.conditions.first,
-                      ["payee", "description"].contains(condition.field), condition.operation == "is",
-                      condition.value == .string(payeeID),
-                      let action = draft.actions.first,
-                      action.operation == "set", action.field == "category" else { return false }
-                return true
-            }
-            if setters.isEmpty {
-                var newDraft = RuleDraft.categoryRule(payeeID: payeeID)
-                newDraft.actions[0].value = .string(categoryID)
+            let writes = ruleWrites(
+                payeeID: payeeID,
+                categoryID: categoryID,
+                rules: rules,
+                categoryTargets: categoryTargets
+            )
+            for write in writes {
                 messages += try RuleSQL.ruleMessages(
-                    ruleID: UUID().uuidString,
-                    draft: newDraft,
+                    ruleID: write.ruleID ?? UUID().uuidString,
+                    draft: write.draft,
                     columns: ruleColumns,
                     builder: &builder
                 )
-            } else {
-                for setter in setters {
-                    guard var updated = setter.draft else { continue }
-                    if updated.actions[0].value == .string(categoryID) { continue }
-                    updated.actions[0].value = .string(categoryID)
-                    messages += try RuleSQL.ruleMessages(
-                        ruleID: setter.id,
-                        draft: updated,
-                        columns: ruleColumns,
-                        builder: &builder
-                    )
-                }
             }
         }
         return messages
+    }
+
+    /// One rule learning writes; a nil `ruleID` is a new rule.
+    struct RuleWrite {
+        let ruleID: String?
+        let draft: RuleDraft
+    }
+
+    /// The rules to write so `payeeID` is filed under `categoryID`, as Actual's
+    /// `updateCategoryRules` picks them: every payee "is" rule whose category
+    /// differs is rewritten, and with no such rule at all a new one is added
+    /// unless a "one of" rule already files the payee there. A payee "is not"
+    /// rule never counts: it sets the category of every other payee.
+    /// `rules` carry current payee ids, as `RuleSQL.fetchRules` reads them, and
+    /// `categoryTargets` maps a merged category to the one it was merged into.
+    static func ruleWrites(
+        payeeID: String,
+        categoryID: String,
+        rules: [ManagedRule],
+        categoryTargets: [String: String]
+    ) -> [RuleWrite] {
+        func setsWinner(_ draft: RuleDraft) -> Bool {
+            guard case .string(let stored) = draft.actions[0].value else { return false }
+            return (categoryTargets[stored] ?? stored) == categoryID
+        }
+        let setters = rules.compactMap { rule -> (id: String, draft: RuleDraft)? in
+            guard let draft = categorySetterDraft(rule, operation: "is"),
+                  draft.conditions[0].value == .string(payeeID) else { return nil }
+            return (rule.id, draft)
+        }
+        guard setters.isEmpty else {
+            return setters
+                .filter { !setsWinner($0.draft) }
+                .map { RuleWrite(ruleID: $0.id, draft: rewritten($0.draft, categoryID: categoryID)) }
+        }
+        let alreadyFiled = rules.contains { rule in
+            guard let draft = categorySetterDraft(rule, operation: "oneOf"),
+                  case .array(let payees) = draft.conditions[0].value else { return false }
+            return payees.contains(.string(payeeID)) && setsWinner(draft)
+        }
+        guard !alreadyFiled else { return [] }
+        var added = RuleDraft.categoryRule(payeeID: payeeID)
+        added.actions[0].value = .string(categoryID)
+        return [RuleWrite(ruleID: nil, draft: added)]
+    }
+
+    /// The draft of a rule shaped like the ones learning writes: the normal
+    /// stage, one `operation` condition on the payee and, as its only action, a
+    /// set of the category. A rule Actualist cannot round-trip has no draft.
+    private static func categorySetterDraft(_ rule: ManagedRule, operation: String) -> RuleDraft? {
+        guard rule.rawStage == nil,
+              let draft = rule.draft,
+              draft.conditions.count == 1,
+              ["payee", "description"].contains(draft.conditions[0].field),
+              draft.conditions[0].operation == operation,
+              draft.actions.count == 1,
+              draft.actions[0].operation == "set",
+              draft.actions[0].field == "category" else { return nil }
+        return draft
+    }
+
+    /// A setter as Actual's `Rule.serialize` stores it again: both parts typed
+    /// as ids, the payee under its stored field name, any options kept.
+    private static func rewritten(_ draft: RuleDraft, categoryID: String) -> RuleDraft {
+        var updated = draft
+        updated.conditions[0].field = RuleCondition.serializedField(updated.conditions[0].field)
+        updated.conditions[0].type = RuleCondition.ValueKind.id.rawValue
+        updated.actions[0].type = RuleCondition.ValueKind.id.rawValue
+        updated.actions[0].value = .string(categoryID)
+        return updated
+    }
+
+    /// Merged category id → the category it was merged into.
+    private static func categoryMappingTargets(
+        in database: isolated BudgetDatabase,
+        db: Database
+    ) throws -> [String: String] {
+        guard let transferColumn = try database.categoryMappingTransferColumn(db: db) else { return [:] }
+        let rows = try Row.fetchAll(
+            db,
+            sql: "SELECT id, \(database.quotedIdentifier(transferColumn)) AS target_id FROM category_mapping"
+        )
+        return rows.reduce(into: [:]) { targets, row in
+            guard let id = row["id"] as String?, let target = row["target_id"] as String? else { return }
+            targets[id] = target
+        }
     }
 
     /// The payees' transactions inside the window, as Actual's `updateCategoryRules`

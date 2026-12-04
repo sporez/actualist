@@ -283,6 +283,11 @@ export const cases = [
   ruleCase('rule-on-merged-payee', 'a rule conditioned on a payee merged into this one',
     [setter('rule-a', FUN, { conditions: [{ op: 'is', field: 'payee', value: OLD }] })], { mergePayees: [{ target: CAFE, ids: [OLD] }] }),
   ruleCase('rule-sets-merged-category', 'a rule setting a category deleted into the winner', [setter('rule-a', MERGED)], { deleteCategories: [{ id: MERGED, transfer: FOOD }] }),
+  // The web rule editor can leave an empty options object on an action.
+  ruleCase('rule-action-options-kept', 'a rewritten payee-is rule whose action carries options',
+    [setter('rule-a', FUN, { actions: [{ op: 'set', field: 'category', value: FUN, options: {} }] })]),
+  ruleCase('rule-one-of-merged-payee-and-category', 'a oneOf rule holding a merged payee and setting a category deleted into the winner',
+    [oneOf('rule-a', [OLD], MERGED)], { mergePayees: [{ target: CAFE, ids: [OLD] }], deleteCategories: [{ id: MERGED, transfer: FOOD }] }),
 
   // transfers and splits
   learningCase('add-cross-budget-transfer', 'an added transfer with a category', add(FOOD, { payee: TO_OFF }), {

@@ -1077,32 +1077,17 @@
     {
       "id": "OP-156",
       "domain": "category-learning",
+      "status": "intended",
       "cases": [
         "CategoryLearningOracleReplayTests/replaysLearningCase"
       ],
       "fixtureCases": [
-        "rule-pre-stage",
-        "rule-post-stage",
-        "rule-category-then-notes-actions",
-        "rule-is-not-payee",
-        "rule-one-of-already-sets-winner"
+        "rule-is-not-payee"
       ],
-      "summary": "Actualist picks a different set of existing rules to update than Actual's getIsSetterRules. Actual ignores a rule in the pre or post stage and makes a new one, ignores a rule with more than one action, treats a payee \"is not\" rule as one it can rewrite, and writes nothing when a \"one of\" rule already sets the winning category for the payee. Actualist rewrites a pre or post rule and a rule whose first action sets the category, skips an \"is not\" rule and adds a second rule beside a \"one of\" rule. Cause: the setters filter in CategoryLearningSQL.categoryLearningRuleMessages checks neither the stage nor the action count, requires \"is\", and has no \"one of\" branch.",
+      "summary": "Learning never counts a payee \"is not\" rule. Actual's getIsSetterRules treats a rule \"payee is not X\" with a single set-category action as the rule for X and rewrites its category to the one learned for X. Actualist leaves the rule as it is and learns as if it were not there, so it adds a \"payee is X\" rule unless another rule already files the payee there. Cause: CategoryLearningSQL.ruleWrites takes only \"is\" rules as setters.",
       "opened": "2026-12-02",
-      "reviewBy": "2027-01-15"
-    },
-    {
-      "id": "OP-157",
-      "domain": "category-learning",
-      "cases": [
-        "CategoryLearningOracleReplayTests/replaysLearningCase"
-      ],
-      "fixtureCases": [
-        "rule-sets-merged-category"
-      ],
-      "summary": "Learning rewrites a rule that sets a merged category. A payee rule still stores the category that was merged into the winner: Actual maps the rule's value through category_mapping, finds it already sets the winner and writes nothing, and Actualist writes the winning category into the rule. Cause: CategoryLearningSQL.categoryLearningRuleMessages compares a rule's stored action value without the category mapping.",
-      "opened": "2026-12-02",
-      "reviewBy": "2027-01-15"
+      "decided": "2026-12-03",
+      "reason": "User decision 2026-12-03: the learner assumes a single-payee rule assigns that payee's category, but an isNot rule assigns every other payee, so rewriting it changes their categories."
     },
     {
       "id": "OP-161",
