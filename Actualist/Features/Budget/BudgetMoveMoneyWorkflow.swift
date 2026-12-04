@@ -140,6 +140,7 @@ final class BudgetMoveMoneyWorkflow {
     }
 
     func playCoverIntro(
+        currency: BudgetCurrency = .usd,
         sleep: (@Sendable (UInt64) async -> Void)? = nil
     ) async {
         guard let target = coverIntroTarget, target > 0 else {
@@ -175,7 +176,8 @@ final class BudgetMoveMoneyWorkflow {
             setFocusedAmount(
                 BudgetMoveMoneyCoverIntro.amount(
                     progress: Double(step) / Double(BudgetMoveMoneyCoverIntro.stepCount),
-                    target: target
+                    target: target,
+                    currency: currency
                 ),
                 draft: &draft
             )
@@ -433,11 +435,11 @@ final class BudgetMoveMoneyWorkflow {
     }
 
     private func sliderMinorUnits(from value: Double, currency: BudgetCurrency) -> Int? {
-        guard let amount = currency.minorUnits(fromDisplay: max(0, value)),
-              amount <= Self.maximumUserAmountMinorUnits else {
+        guard let exact = currency.minorUnits(fromDisplay: max(0, value)),
+              exact <= Self.maximumUserAmountMinorUnits else {
             return nil
         }
-        return amount
+        return currency.snappedToTypedUnit(exact)
     }
 
     func maximumAmount(

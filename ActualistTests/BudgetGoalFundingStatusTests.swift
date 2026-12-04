@@ -9,6 +9,15 @@ struct BudgetGoalFundingStatusTests {
     private static let usd = BudgetCurrency.usd
     private static let wholeUnits = BudgetCurrency(code: "USD", displayDecimalPlaces: 2, hideFraction: true)
 
+    /// A yen goal compares like any other: amounts have two implied decimals.
+    @Test func yenGoalComparesAtTwoImpliedDecimals() {
+        let hidden = BudgetCurrency(code: "JPY", displayDecimalPlaces: 0, hideFraction: true)
+        #expect(state(150_000, budgeted: 150_000, goal: 150_000, currency: .jpy) == .funded)
+        #expect(state(140_000, budgeted: 140_000, goal: 150_000, currency: .jpy) == .underfunded)
+        // With Hide decimal places a fraction of a yen below the goal rounds up to it.
+        #expect(state(149_950, budgeted: 149_950, goal: 150_000, currency: hidden) == .funded)
+    }
+
     private func state(
         _ displayed: Int, budgeted: Int = 0, goal: Int? = nil, longGoal: Bool = false,
         currency: BudgetCurrency = usd

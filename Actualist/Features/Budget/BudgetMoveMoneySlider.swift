@@ -40,17 +40,18 @@ enum BudgetMoveMoneyCoverIntro {
     static let animationNanoseconds: UInt64 = 280_000_000
     static let stepCount = 20
 
-    static func amount(progress: Double, target: Int) -> Int {
+    static func amount(progress: Double, target: Int, currency: BudgetCurrency = .usd) -> Int {
         guard target > 0 else {
             return 0
         }
 
         let clamped = min(max(progress, 0), 1)
         let value = (Double(target) * clamped).rounded()
-        guard value.isFinite, value <= Double(Int.max) else {
+        guard clamped < 1, value.isFinite, value <= Double(Int.max) else {
             return target
         }
-        return Int(value)
+        // The steps on the way show amounts the user could have asked for.
+        return min(currency.snappedToTypedUnit(Int(value)), target)
     }
 }
 

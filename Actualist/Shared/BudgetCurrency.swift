@@ -70,6 +70,15 @@ struct BudgetCurrency: Hashable, Sendable {
         return scale
     }
 
+    /// `minorUnits` rounded to the smallest unit the currency shows, for a gesture such as a
+    /// slider that cannot ask for less: whole yen in a yen budget, unchanged elsewhere.
+    func snappedToTypedUnit(_ minorUnits: Int) -> Int {
+        let unit = UInt(minorUnitsPerTypedDigit)
+        guard unit > 1 else { return minorUnits }
+        let magnitude = Int(clamping: (minorUnits.magnitude + unit / 2) / unit * unit)
+        return minorUnits < 0 ? -magnitude : magnitude
+    }
+
     private var storageScaleDecimal: Decimal {
         Decimal(Self.storageScale)
     }

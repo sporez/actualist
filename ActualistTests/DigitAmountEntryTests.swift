@@ -49,4 +49,24 @@ struct DigitAmountEntryTests {
         model.deleteMoveMoneyDigit()
         #expect(model.moveMoneyDraft?.allocations.first(where: { $0.id == "utilities" })?.amount == 15_000)
     }
+
+    /// A slider reads stored amounts as yen and cannot ask for a fraction of one.
+    @Test func moveMoneySliderStaysInWholeYen() throws {
+        let spec = BudgetMoveMoneySliderSpec(amount: 150_000, detentAmount: 0, maximumAmount: 300_000, currency: .jpy)
+        #expect(spec.amountDollars == 1_500)
+        #expect(spec.maximumDollars == 3_000)
+
+        let workflow = BudgetMoveMoneyWorkflow()
+        let category = try BudgetViewModelFixtures.decodeCategory(budgeted: 0)
+        workflow.begin(for: category, budgetID: "budget", month: "2026-06")
+        workflow.selectDestination(.toBudget)
+        workflow.setAmountDollars(1_234.567, currency: .jpy)
+        #expect(workflow.draft?.amount == 123_500)
+        workflow.setAmountDollars(12.345, currency: .usd)
+        #expect(workflow.draft?.amount == 1_235)
+
+        let step = BudgetMoveMoneyCoverIntro.amount(progress: 0.333, target: 150_000, currency: .jpy)
+        #expect(step == 50_000)
+        #expect(BudgetMoveMoneyCoverIntro.amount(progress: 1, target: 150_050, currency: .jpy) == 150_050)
+    }
 }

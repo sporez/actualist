@@ -122,9 +122,9 @@ extension LocalFirstActualStoreTests {
         #expect(bundle.store.cachedBudgetMonth(budgetID: "group-1")?.month != original.month)
     }
 
-    /// Version 1 snapshots predate the stored goal on each category; one would
-    /// show a first frame without goals, so it is not read.
-    @Test(arguments: [("schemaVersion", 999), ("projectionVersion", 999), ("schemaVersion", 1)])
+    /// Version 1 snapshots predate the stored goal on each category, and version 2 ones hold
+    /// yen, won and rial amounts in whole units; neither is read.
+    @Test(arguments: [("schemaVersion", 999), ("projectionVersion", 999), ("schemaVersion", 1), ("schemaVersion", 2)])
     func unsupportedBudgetLaunchSnapshotVersionFallsBack(_ key: String, _ version: Int) async throws {
         let bundle = try await makeOpenedWritableStoreBundle()
         let original = try #require(bundle.store.cachedBudgetMonth(budgetID: "group-1"))

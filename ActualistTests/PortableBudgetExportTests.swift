@@ -1,4 +1,5 @@
 import Foundation
+import GRDB
 import Testing
 @testable import Actualist
 
@@ -55,5 +56,33 @@ struct PortableBudgetExportTests {
         #expect(!validated.metadata.id.isEmpty)
         #expect(FileManager.default.fileExists(atPath: validated.databaseURL.path))
         #expect(FileManager.default.fileExists(atPath: validated.metadataURL.path))
+    }
+
+    /// An archive carries no scale: a yen budget's stored integers leave unchanged.
+    @Test func exportKeepsAYenBudgetsStoredAmounts() async throws {
+        let bundle = try await support.makeOpenedWritableStoreBundle(additionalFixtureSQL: """
+            CREATE TABLE IF NOT EXISTS preferences (id TEXT PRIMARY KEY, value TEXT);
+            INSERT INTO preferences VALUES ('defaultCurrencyCode', 'JPY');
+            """)
+        bundle.store.portableExportFiles = PortableExportFiles(
+            temporaryDirectory: FileManager.default.temporaryDirectory
+                .appending(path: "PortableExport-yen-\(UUID().uuidString)", directoryHint: .isDirectory)
+        )
+        let amounts = "SELECT amount FROM transactions ORDER BY id"
+        let source = try await DatabaseQueue(path: bundle.fileManager.databaseURL(fileID: "file-1").path)
+            .read { try Int.fetchAll($0, sql: amounts) }
+
+        let archiveURL = try await bundle.store.portableBudgets.exportPortableBudgetArchive(
+            budgetID: bundle.budget.syncID
+        )
+        let staging = FileManager.default.temporaryDirectory
+            .appending(path: "PortableExport-yen-validate-\(UUID().uuidString)", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: staging, withIntermediateDirectories: true)
+        let validated = try PortableBudgetArchive().validate(archiveAt: archiveURL, stagingDirectory: staging)
+        let exported = try await DatabaseQueue(path: validated.databaseURL.path)
+            .read { try Int.fetchAll($0, sql: amounts) }
+
+        #expect(!source.isEmpty)
+        #expect(exported == source)
     }
 }

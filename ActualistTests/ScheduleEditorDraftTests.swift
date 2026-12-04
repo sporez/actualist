@@ -104,7 +104,7 @@ struct ScheduleEditorDraftTests {
         draft.rangeEndText = "24.68"
 
         #expect(draft.amountDraft(currency: .usd) == .range(lower: 1_234, upper: 2_468))
-        #expect(draft.amountDraft(currency: .jpy) == .range(lower: 12, upper: 25))
+        #expect(draft.amountDraft(currency: .jpy) == .range(lower: 1_234, upper: 2_468))
 
         draft.rangeEndText = "10.00"
         #expect(draft.amountDraft(currency: .usd) == nil)
@@ -127,8 +127,9 @@ struct ScheduleEditorDraftTests {
             draft.amountText = text
             #expect(draft.amountDraft(currency: euro) == .exact(expected), "\(text.debugDescription)")
         }
+        // A typed fraction of a yen is kept, with two implied decimals like every amount.
         draft.amountText = "1.5"
-        #expect(draft.amountDraft(currency: .jpy) == .exact(2))
+        #expect(draft.amountDraft(currency: .jpy) == .exact(150))
     }
 
     @Test func editDraftsRetainCurrencyPrecisionWhenDisplayHidesFractions() {
@@ -181,12 +182,12 @@ struct ScheduleEditorDraftTests {
         #expect(negativeRange.amountDraft(currency: hiddenFractionUSD) == .range(lower: -23_456, upper: -12_345))
 
         let wholeCurrency = ScheduleEditorDraft(
-            review: review(payeeID: "coffee", amountValue: "12345"),
+            review: review(payeeID: "coffee", amountValue: "1234500"),
             detail: detail(payeeID: "coffee"),
             currency: .jpy
         )
         #expect(wholeCurrency.amountText == "12,345")
-        #expect(wholeCurrency.amountDraft(currency: .jpy) == .exact(12_345))
+        #expect(wholeCurrency.amountDraft(currency: .jpy) == .exact(1_234_500))
     }
 
     @Test func newScheduleDefaultsToSpendAndAppliesTheSignInEveryAmountMode() {

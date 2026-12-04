@@ -230,7 +230,7 @@ final class BudgetViewModel {
     }
 
     func playMoveMoneyCoverIntro() async {
-        await moveMoneyWorkflow.playCoverIntro()
+        await moveMoneyWorkflow.playCoverIntro(currency: currency)
     }
 
     func load(using appState: AppState) async {

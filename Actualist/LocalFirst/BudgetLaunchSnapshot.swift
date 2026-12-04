@@ -6,7 +6,7 @@ import Foundation
 /// the financial/presentation semantics that produced it. Either mismatch is a
 /// cache miss; launch snapshots are never migrated.
 struct BudgetLaunchSnapshot: Codable, Equatable, Sendable {
-    static let currentSchemaVersion = 2
+    static let currentSchemaVersion = 3
     static let currentProjectionVersion = 1
 
     let schemaVersion: Int

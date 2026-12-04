@@ -16,7 +16,7 @@ struct WidgetSnapshot: Codable, Equatable, Sendable {
     var netWorth: WidgetNetWorthSnapshot?
     var isTrackingBudget: Bool?
 
-    static let currentSchemaVersion = 3
+    static let currentSchemaVersion = 4
 
     func hasSameDisplayContent(as other: WidgetSnapshot) -> Bool {
         schemaVersion == other.schemaVersion

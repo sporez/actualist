@@ -31,7 +31,7 @@ struct WidgetSnapshotStoreTests {
     }
 
     /// A schema-2 file has no balance tone, so the widget shows nothing until the
-    /// app writes a schema-3 snapshot.
+    /// app writes a current snapshot.
     @Test func discardsASchemaTwoSnapshot() throws {
         let directory = FileManager.default.temporaryDirectory
             .appending(path: "WidgetSnapshotStoreTests-\(UUID().uuidString)", directoryHint: .isDirectory)
@@ -45,6 +45,21 @@ struct WidgetSnapshotStoreTests {
         categories[0]["balanceTone"] = nil
         json["categories"] = categories
         try JSONSerialization.data(withJSONObject: json).write(to: file)
+
+        #expect(store.load() == nil)
+    }
+
+    /// A schema-3 file holds yen, won and rial amounts in whole units, which would read 100 times
+    /// too small now, so the widget waits for a fresh snapshot.
+    @Test func discardsASchemaThreeSnapshot() throws {
+        let directory = FileManager.default.temporaryDirectory
+            .appending(path: "WidgetSnapshotStoreTests-\(UUID().uuidString)", directoryHint: .isDirectory)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let store = WidgetSnapshotStore(directoryURL: directory)
+        var snapshot = makeSnapshot()
+        snapshot.schemaVersion = 3
+
+        try store.save(snapshot)
 
         #expect(store.load() == nil)
     }
