@@ -19,7 +19,16 @@ struct BudgetTemplateEngineTests {
             #"{"directive":"template","type":"copy","lookBack":1201,"priority":0}"#,
             #"{"directive":"template","type":"by","amount":10,"month":"2026-08","repeat":1201,"priority":0}"#,
             #"{"directive":"template","type":"simple","monthly":10,"priority":1001}"#,
-            #"{"directive":"template","type":"remainder","weight":-1}"#
+            #"{"directive":"template","type":"remainder","weight":-1}"#,
+            #"{"type":"simple","monthly":10,"priority":0}"#,
+            #"{"directive":"nope","type":"simple","monthly":10,"priority":0}"#,
+            #"{"directive":"template","type":"remainder"}"#,
+            #"{"directive":"template","type":"simple","monthly":10,"priority":null}"#,
+            #"{"directive":"template","type":"periodic","amount":1,"period":{"period":"month","amount":1},"starting":"2026-07-01","priority":null}"#,
+            #"{"directive":"template","type":"remainder","weight":1,"priority":1}"#,
+            #"{"directive":"template","type":"limit","amount":10,"period":"monthly","hold":false,"priority":1}"#,
+            #"{"directive":"error","type":"simple","monthly":10,"priority":0}"#,
+            #"{"directive":"template","type":"error"}"#
         ]
 
         for entry in invalidEntries {
