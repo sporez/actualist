@@ -340,7 +340,7 @@ enum TransactionCreationSQL {
                 date: draft.date,
                 amountMinorUnits: -draft.amountMinorUnits,
                 payeeID: destinationPayeeID,
-                payeeName: try RulePreviewSQL.rulePayeeName(for: destinationPayeeID, in: database, db: db) ?? "",
+                payeeName: "",
                 categoryID: nil,
                 notes: draft.counterpartNotes,
                 cleared: false,

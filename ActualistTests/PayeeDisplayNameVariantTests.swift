@@ -3,16 +3,9 @@ import GRDB
 import Testing
 @testable import Actualist
 
-/// The names the payee oracle's budget does not cover: the one rules are
-/// evaluated with, which is not Actual's display name, and schedules.
+/// The names the payee oracle's budget does not cover: schedules.
 @MainActor
 struct PayeeDisplayNameVariantTests {
-    @Test func ruleInputKeepsTheStoredNameThenAnyAccountName() {
-        #expect(PayeeDisplayName.ruleInput(storedName: "Nickname", transferAccountName: "Savings") == "Nickname")
-        #expect(PayeeDisplayName.ruleInput(storedName: "", transferAccountName: "Gone") == "Gone")
-        #expect(PayeeDisplayName.ruleInput(storedName: "", transferAccountName: nil) == "")
-    }
-
     @Test func schedulesShowTheListedNameAndKeepTheStoredOneForPosting() async throws {
         let schedules = ScheduleAdvancementTests()
         let fixture = try schedules.makeDatabase(

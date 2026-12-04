@@ -146,7 +146,8 @@ enum SchedulePostingSQL {
         let finalTransfer = try projected.payeeID.map {
             try TransferSQL.transferAccountID(ifPayee: $0, in: database, db: db) != nil
         } ?? false
-        let finalPayeeName = try RulePreviewSQL.rulePayeeName(for: projected.payeeID, in: database, db: db) ?? projected.payeeName
+        let finalPayeeName = try PayeeSQL.reviewPayeeNames(payeeIDs: [projected.payeeID], in: database, db: db)
+            .values.first ?? projected.payeeName
         let finalDraft = schedulePostingDraft(
             projected,
             isTransfer: finalTransfer,

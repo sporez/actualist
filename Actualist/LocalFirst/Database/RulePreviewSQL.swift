@@ -211,12 +211,10 @@ enum RulePreviewSQL {
                 )
                 for row in rows {
                     guard let id = row["id"] as String? else { continue }
-                    let transferAccountID = row["transfer_account"] as String?
-                    if transferAccountID != nil { transferPayeeIDs.insert(id) }
-                    payeeNames[id] = PayeeDisplayName.ruleInput(
-                        storedName: row["name"] as String? ?? "",
-                        transferAccountName: transferAccountID.flatMap { accountNames[$0] }
-                    )
+                    if row["transfer_account"] as String? != nil { transferPayeeIDs.insert(id) }
+                    // Rules compare the stored name, empty for most transfer payees, not
+                    // the account name a screen shows for one (`prepareTransactionForRules`).
+                    payeeNames[id] = row["name"] as String? ?? ""
                 }
             }
             return RuleEvaluationMetadata(
@@ -228,11 +226,6 @@ enum RulePreviewSQL {
                 payeeNames: payeeNames,
                 transferPayeeIDs: transferPayeeIDs
             )
-    }
-
-    static func rulePayeeName(for payeeID: String?, in database: isolated BudgetDatabase, db: Database) throws -> String? {
-        guard let payeeID else { return nil }
-        return try ruleEvaluationMetadata(in: database, db: db).payeeNames[payeeID]
     }
 
     private static func ruleEvaluationContext(
@@ -255,7 +248,8 @@ enum RulePreviewSQL {
             dateTimeZone: dateTimeZone,
             notes: draft.notes,
             payeeID: draft.payeeID,
-            payeeName: draft.payeeName,
+            // A stored payee's own name replaces whatever the draft shows for it.
+            payeeName: draft.payeeID.flatMap { metadata.payeeNames[$0] } ?? draft.payeeName,
             importedPayee: draft.importedPayee,
             cleared: draft.cleared,
             reconciled: draft.reconciled,

@@ -40,7 +40,7 @@ enum RuleOracleReplay {
     enum PayeeNameSource {
         /// The stored payee row, as the oracle's inputs describe it.
         case stored
-        /// `RulePreviewSQL.rulePayeeName`.
+        /// The name a screen shows for the payee, which the transaction editor puts in a draft.
         case production
     }
 
@@ -109,7 +109,7 @@ enum RuleOracleReplay {
 
     private static func productionPayeeName(_ payeeID: String?, in database: isolated BudgetDatabase) throws -> String? {
         try database.queue.read { db in
-            try RulePreviewSQL.rulePayeeName(for: payeeID, in: database, db: db)
+            try payeeID.flatMap { try PayeeSQL.listedPayeeNames(in: database, db: db)[$0] }
         }
     }
 

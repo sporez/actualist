@@ -11,11 +11,4 @@ enum PayeeDisplayName {
     static func resolve(storedName: String, isTransfer: Bool, liveAccountName: String?) -> String? {
         isTransfer ? liveAccountName : storedName
     }
-
-    /// The payee name a rule is evaluated with: the stored name, or for a
-    /// transfer payee stored without one its account's name, deleted accounts
-    /// included. Not a display name.
-    static func ruleInput(storedName: String, transferAccountName: String?) -> String {
-        storedName.isEmpty ? transferAccountName ?? "" : storedName
-    }
 }

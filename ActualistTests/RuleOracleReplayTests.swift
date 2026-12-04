@@ -286,8 +286,7 @@ struct RuleOracleReplayTests {
         let result = try await RuleOracleReplay.replay(try cases.entry(caseID))
         #expect(!result.runs.isEmpty, "\(caseID) replayed no runs")
 
-        // A mismatch outside the registered paths fails the case. `replaysPayeeNameAsProductionFillsIt`
-        // holds the payee_name divergence.
+        // A mismatch outside the registered paths fails the case.
         let split = KnownDivergenceSplit(
             result.runs.flatMap(\.mismatches),
             knownPaths: Self.completedSchedulePaths[caseID] ?? []
@@ -307,22 +306,14 @@ struct RuleOracleReplayTests {
         "schedule-rule-with-plain-conditions-active-and-completed": ["completed.schedule"],
     ]
 
-    /// The same payee_name cases, with each draft's payee name filled as production fills a
-    /// transfer's other side and a scheduled post (`RulePreviewSQL.rulePayeeName`), not copied
-    /// from the stored row.
+    /// The same payee_name cases, with each draft carrying the name a screen shows for its payee,
+    /// as the transaction editor fills it. Rules still compare the stored row's name.
     @Test(arguments: ["payee-name-condition-on-transfer-payee", "payee-name-condition-on-named-payee"])
     func replaysPayeeNameAsProductionFillsIt(caseID: String) async throws {
         let cases = try OracleFixtureCases(domain: "Rules", fileName: Self.fileName, outputKey: "runs")
         let result = try await RuleOracleReplay.replay(try cases.entry(caseID), payeeNames: .production)
         #expect(!result.runs.isEmpty, "\(caseID) replayed no runs")
         let mismatches = result.runs.flatMap(\.mismatches)
-        let report = Comment(rawValue: OracleComparison.report(caseID, mismatches))
-        if caseID == "payee-name-condition-on-transfer-payee" {
-            withKnownIssue("OP-169: a rule reads a nameless transfer payee as its account's name") {
-                #expect(mismatches.isEmpty, report)
-            }
-        } else {
-            #expect(mismatches.isEmpty, report)
-        }
+        #expect(mismatches.isEmpty, Comment(rawValue: OracleComparison.report(caseID, mismatches)))
     }
 }
