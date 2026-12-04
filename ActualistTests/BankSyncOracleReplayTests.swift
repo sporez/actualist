@@ -70,7 +70,6 @@ struct BankSyncOracleReplayTests {
         let op123 = take(Self.op123Paths)
         let op139 = take(Self.op139Paths)
         let op140 = take(Self.op140Paths)
-        let op146 = take(Self.op146Paths)
         let op184 = take(Self.op184Paths)
 
         #expect(remaining.isEmpty, Comment(rawValue: OracleComparison.report(caseID, remaining)))
@@ -112,11 +111,6 @@ struct BankSyncOracleReplayTests {
         if let op123 {
             withKnownIssue("OP-123: an Enable Banking row in another currency blocks the account, where the oracle imports it") {
                 #expect(op123.isEmpty, Comment(rawValue: OracleComparison.report(caseID, op123)))
-            }
-        }
-        if let op146 {
-            withKnownIssue("OP-146: a bank amount in a zero-decimal budget is stored in whole units, where the oracle stores it times 100") {
-                #expect(op146.isEmpty, Comment(rawValue: OracleComparison.report(caseID, op146)))
             }
         }
         if let op184 {
@@ -187,9 +181,6 @@ struct BankSyncOracleReplayTests {
         "named-non-usd-budget-simplefin": ["problems", "candidates", "result.addedCount", "transactions.new-1", "transactions.new-2"],
     ]
 
-    private static let op146Paths: [String: Set<String>] = [
-        "sfs-jpy-account-jpy-budget": ["candidate[0].amount", "transactions.new-1.amount"],
-    ]
 
     private static let op184Paths: [String: Set<String>] = [
         "sfs-foreign-account-usd-budget-first-sync": ["payees.new-payee:Starting Balance", "transactions.new-2"],

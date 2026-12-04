@@ -970,23 +970,6 @@
       "reason": "User decision 2026-12-02: keep Actualist's behaviour. SimpleFIN sends balances as decimal text, so \"100\" is 100.00. Actual's parseInt(balance.replace('.', '')) reads it as 1.00 and writes a Starting Balance row for text it cannot parse; Actualist reads the decimal amount and skips a balance it cannot parse."
     },
     {
-      "id": "OP-146",
-      "domain": "bank-sync-matching",
-      "cases": [
-        "SimpleFINDirectImportOracleTests/importsThroughTheDirectClient",
-        "BankSyncOracleReplayTests/replaysBankSyncCase",
-        "BankSyncApplyOracleReplayTests/compare"
-      ],
-      "fixtureCases": [
-        "sfs-jpy-account-jpy-budget"
-      ],
-      "summary": "In a zero-decimal budget (JPY), a bank amount of \"-500\" is stored as -500. loot-core's SimpleFIN import stores amountToInteger(amount), -50000, whatever the budget currency, so Actual's web app shows the two rows 100 times apart. It shows on the server path too, where the account's currency is the budget's. Cause: BankSyncAmounts.minorUnits scales by the budget currency's decimal places.",
-      "opened": "2026-12-01",
-      "status": "intended",
-      "decided": "2026-12-01",
-      "reason": "User decision 2026-12-01: keep the budget's own scale. An amount is stored in the budget's minor units; loot-core's fixed ×100 makes a ¥500 row ¥50,000."
-    },
-    {
       "id": "OP-148",
       "domain": "bank-sync-matching",
       "cases": [

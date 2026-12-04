@@ -38,7 +38,6 @@ struct BankSyncApplyOracleReplayTests {
         let openingBalance = take(Self.openingBalanceCases) { _ in true }
         let foreignOpening = take(Self.foreignFirstSyncCases) { _ in true }
         let foreignBalance = take(Self.foreignResyncCases) { $0.path == "account.balance_current" }
-        let zeroDecimal = take(Self.zeroDecimalCases) { _ in true }
         let trimmedPayee = take(Self.trimmedPayeeCases) { _ in true }
         let failedImportPayees = take(Self.failedImportCases) { $0.path.hasPrefix("payees") }
 
@@ -63,11 +62,6 @@ struct BankSyncApplyOracleReplayTests {
                 #expect(foreignBalance.isEmpty, Comment(rawValue: OracleComparison.report(caseID, foreignBalance)))
             }
         }
-        if let zeroDecimal {
-            withKnownIssue("OP-146: a bank amount in a zero-decimal budget is stored in whole units, where the oracle stores it times 100") {
-                #expect(zeroDecimal.isEmpty, Comment(rawValue: OracleComparison.report(caseID, zeroDecimal)))
-            }
-        }
         if let trimmedPayee {
             withKnownIssue("OP-66: a padded provider payee name is created trimmed, where the oracle keeps the spaces") {
                 #expect(trimmedPayee.isEmpty, Comment(rawValue: OracleComparison.report(caseID, trimmedPayee)))
@@ -89,7 +83,6 @@ struct BankSyncApplyOracleReplayTests {
     ]
     private static let foreignFirstSyncCases: Set<String> = ["sfs-foreign-account-usd-budget-first-sync"]
     private static let foreignResyncCases: Set<String> = ["sfs-foreign-account-usd-budget"]
-    private static let zeroDecimalCases: Set<String> = ["sfs-jpy-account-jpy-budget"]
     private static let trimmedPayeeCases: Set<String> = ["sfs-payee-with-spaces"]
     private static let failedImportCases: Set<String> = ["sfs-amount-formats"]
 }

@@ -261,13 +261,12 @@ cases through the production import reconcile CSV import and Bank Sync share.
   `simplefin-server` domain's.
 - **Divergences.** OP-58, OP-59, OP-60, OP-61, OP-62, OP-66, OP-68 and, for
   Enable Banking, OP-123, for SimpleFIN a row whose account and USD label are
-  both another currency than the budget's, OP-139, a zero-decimal budget,
-  OP-146, a balance in another currency than the budget's, OP-236, a first
+  both another currency than the budget's, OP-139, a balance in another currency than the budget's, OP-236, a first
   sync's opening balance, OP-140, and on the
   apply path, OP-148 (first-sync balance) and OP-149 (payees of an account that
   cannot be imported)
   (`config/parity/known-divergences.json`). The direct client's replay of the
-  `sfs-` cases has the same OP-66, OP-140 and OP-146 differences, registered on
+  `sfs-` cases has the same OP-66 and OP-140 differences, registered on
   `SimpleFINDirectImportOracleTests`.
   Each is wrapped by exact field path; every other mismatch stays strict.
 

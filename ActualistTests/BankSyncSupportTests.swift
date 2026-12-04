@@ -8,7 +8,6 @@ import Testing
 struct BankSyncSupportTests {
     private let usd = BudgetCurrency.usd
     private let jpy = BudgetCurrency.jpy
-    private let three = BudgetCurrency(code: "XXX", displayDecimalPlaces: 3, hideFraction: false)
 
     // MARK: - Decimal strings → minor units
 
@@ -21,15 +20,11 @@ struct BankSyncSupportTests {
         #expect(BankSyncAmounts.minorUnits(fromDecimal: " 88.10 ", currency: usd) == 8810)
     }
 
-    @Test func zeroDecimalCurrency() {
-        #expect(BankSyncAmounts.minorUnits(fromDecimal: "1234.56", currency: jpy) == 1235)
-        #expect(BankSyncAmounts.minorUnits(fromDecimal: "1234", currency: jpy) == 1234)
-        #expect(BankSyncAmounts.minorUnits(fromDecimal: "-0.4", currency: jpy) == 0)
-    }
-
-    @Test func threeDecimalCurrency() {
-        #expect(BankSyncAmounts.minorUnits(fromDecimal: "1.234", currency: three) == 1234)
-        #expect(BankSyncAmounts.minorUnits(fromDecimal: "-1.235", currency: three) == -1235)
+    /// Actual's `amountToInteger` has two implied decimals whatever the currency.
+    @Test func zeroDecimalCurrencyStoresTwoImpliedDecimals() {
+        #expect(BankSyncAmounts.minorUnits(fromDecimal: "1234.56", currency: jpy) == 123_456)
+        #expect(BankSyncAmounts.minorUnits(fromDecimal: "1234", currency: jpy) == 123_400)
+        #expect(BankSyncAmounts.minorUnits(fromDecimal: "-0.4", currency: jpy) == -40)
     }
 
     @Test func junkIsRejectedNotGuessed() {
@@ -48,7 +43,6 @@ struct BankSyncSupportTests {
 
     @Test func balanceDispositionConvertsProviderDecimalsAndPreservesDebtSign() {
         let jpyDownload = download(balance: "1234.56", currency: "JPY")
-        let threeDownload = download(balance: "-1.235", currency: "XXX")
 
         #expect(BankSyncBalancePlanning.disposition(
             download: download(balance: "-7495.11", currency: "USD"),
@@ -59,15 +53,11 @@ struct BankSyncSupportTests {
             download: jpyDownload,
             fallbackRemote: nil,
             currency: jpy
-        ) == .set(1_235))
-        #expect(BankSyncBalancePlanning.disposition(
-            download: threeDownload,
-            fallbackRemote: nil,
-            currency: three
-        ) == .set(-1_235))
+        ) == .set(123_456))
     }
 
-    @Test func balanceDispositionUsesOnlyLegacyTwoDecimalFallback() {
+    /// A server-scaled balance has two implied decimals, so it is right for every budget.
+    @Test func balanceDispositionUsesServerScaledBalancesInEveryCurrency() {
         let legacy = BankSyncAccountDownload(
             transactions: [],
             startingBalance: 12_345,
@@ -84,7 +74,18 @@ struct BankSyncSupportTests {
             download: legacy,
             fallbackRemote: nil,
             currency: jpy
-        ) == .clear)
+        ) == .set(12_345))
+        #expect(BankSyncBalancePlanning.disposition(
+            download: BankSyncAccountDownload(
+                transactions: [],
+                startingBalance: nil,
+                minorUnitBalance: BankSyncMinorUnitBalance(amount: 150_000, currency: "JPY"),
+                errorType: nil,
+                errorCode: nil
+            ),
+            fallbackRemote: nil,
+            currency: jpy
+        ) == .set(150_000))
     }
 
     @Test func balanceDispositionClearsBadSuccessAndPreservesFailure() {

@@ -502,7 +502,7 @@ struct EnableBankingPlanningTests {
 
     // MARK: - Balance rule
 
-    @Test func minorUnitBalanceIsSetOnlyForATwoDecimalBudgetInItsCurrency() throws {
+    @Test func minorUnitBalanceIsSetOnlyInTheBudgetsCurrency() throws {
         let download = try enableBankingDownload("booked-and-pending")
         let balance = try #require(download.minorUnitBalance)
         func disposition(_ download: BankSyncAccountDownload, _ code: String) -> BankSyncReview.BalanceDisposition {
@@ -511,7 +511,8 @@ struct EnableBankingPlanningTests {
         #expect(disposition(download, "") == .set(balance.amount))
         #expect(disposition(download, "EUR") == .set(balance.amount))
         #expect(disposition(download, "USD") == .clear)
-        #expect(disposition(try enableBankingDownload("zero-decimal-currency"), "JPY") == .clear)
+        let yen = try enableBankingDownload("zero-decimal-currency")
+        #expect(disposition(yen, "JPY") == .set(try #require(yen.minorUnitBalance).amount))
         #expect(disposition(try enableBankingDownload("balances-empty"), "EUR") == .clear)
         #expect(disposition(try enableBankingDownload("rate-limited"), "EUR") == .preserve)
     }

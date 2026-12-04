@@ -57,8 +57,8 @@ enum ActualBankSyncDurableStatus: String, Sendable {
     }
 }
 
-/// Currency-safe conversions for bank-sync downloads. Amount scaling always
-/// goes through the budget's `BudgetCurrency` scale — never `* 100`.
+/// Conversions for bank-sync downloads. Provider decimals become stored amounts through
+/// `BudgetCurrency`, with two implied decimals like Actual's `amountToInteger`.
 enum BankSyncAmounts {
     /// Canonical ISO-style code when the provider supplied one. Missing or
     /// mismatched currency is a blocking normalization problem because amount
@@ -70,7 +70,7 @@ enum BankSyncAmounts {
     }
 
     /// Parses a raw decimal string from the SimpleFIN bridge into integer
-    /// minor units using the budget currency's scale. Returns `nil` for junk
+    /// minor units. Returns `nil` for junk
     /// rather than guessing: only an optional sign, digits, and at most one
     /// `.` separator are accepted.
     static func minorUnits(fromDecimal raw: String?, currency: BudgetCurrency) -> Int? {
@@ -179,11 +179,9 @@ enum BankSyncBalancePlanning {
     ) -> BankSyncReview.BalanceDisposition {
         guard !download.hasError else { return .preserve }
 
-        // Already in minor units at Actual's fixed ×100, so it is right only
-        // for a two-decimal budget, and only in the budget's currency.
+        // Already in minor units at Actual's fixed ×100, and only in the budget's currency.
         if let balance = download.minorUnitBalance {
-            guard currency.displayDecimalPlaces == 2,
-                  let code = BankSyncAmounts.normalizedCurrencyCode(balance.currency),
+            guard let code = BankSyncAmounts.normalizedCurrencyCode(balance.currency),
                   currency.accepts(code) else {
                 return .clear
             }
@@ -207,7 +205,7 @@ enum BankSyncBalancePlanning {
             return .set(minorUnits)
         }
 
-        if currency.displayDecimalPlaces == 2, let startingBalance = download.startingBalance {
+        if let startingBalance = download.startingBalance {
             return .set(startingBalance)
         }
         return .clear

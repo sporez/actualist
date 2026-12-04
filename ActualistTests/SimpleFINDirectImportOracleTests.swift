@@ -28,7 +28,6 @@ struct SimpleFINDirectImportOracleTests {
         }
         let openingBalance = take(Self.openingBalanceCases) { _ in true }
         let foreignBalance = take(Self.foreignBalanceCases) { _ in true }
-        let zeroDecimal = take(Self.zeroDecimalCases) { _ in true }
         let trimmedPayee = take(Self.trimmedPayeeCases) { _ in true }
 
         #expect(remaining.isEmpty, Comment(rawValue: OracleComparison.report(caseID, remaining)))
@@ -40,11 +39,6 @@ struct SimpleFINDirectImportOracleTests {
         if let foreignBalance {
             withKnownIssue("OP-236: a bank balance in another currency than the budget's is cleared, so a first sync writes no Starting Balance, where the oracle writes it") {
                 #expect(foreignBalance.isEmpty, Comment(rawValue: OracleComparison.report(caseID, foreignBalance)))
-            }
-        }
-        if let zeroDecimal {
-            withKnownIssue("OP-146: a bank amount in a zero-decimal budget is stored in whole units, where the oracle stores it times 100") {
-                #expect(zeroDecimal.isEmpty, Comment(rawValue: OracleComparison.report(caseID, zeroDecimal)))
             }
         }
         if let trimmedPayee {
@@ -59,6 +53,5 @@ struct SimpleFINDirectImportOracleTests {
         "sfs-first-sync-bal-thousands", "sfs-first-sync-bal-empty",
     ]
     private static let foreignBalanceCases: Set<String> = ["sfs-foreign-account-usd-budget-first-sync"]
-    private static let zeroDecimalCases: Set<String> = ["sfs-jpy-account-jpy-budget"]
     private static let trimmedPayeeCases: Set<String> = ["sfs-payee-with-spaces"]
 }

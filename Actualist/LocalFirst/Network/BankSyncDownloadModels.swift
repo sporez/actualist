@@ -24,7 +24,7 @@ struct BankSyncRemoteTransaction: Equatable, Sendable {
     let id: String?
     /// UNIX seconds, UTC-interpreted by the caller.
     let dateUnixSeconds: Int64?
-    /// Raw decimal string; converted with `BankSyncAmounts`, never `* 100`.
+    /// Raw decimal string; converted with `BankSyncAmounts`.
     let amount: String?
     /// Currency attached to the normalized transaction, when supplied.
     /// Explicit mismatches fail closed before amount conversion.
@@ -83,8 +83,8 @@ struct BankSyncMinorUnitBalance: Equatable, Sendable {
 struct BankSyncAccountDownload: Equatable, Sendable {
     let transactions: [BankSyncRemoteTransaction]
     let currentBalance: BankSyncDecimalBalance?
-    /// Server-computed opening balance in minor units. Only trust this for
-    /// legacy two-decimal servers; prefer `currentBalance` when available.
+    /// Server-computed opening balance in minor units (Actual's `amountToInteger`).
+    /// Prefer `currentBalance` when available.
     let startingBalance: Int?
     /// Enable Banking's balance evidence. Never a decimal string, so it never
     /// goes through the SimpleFIN decimal parser.

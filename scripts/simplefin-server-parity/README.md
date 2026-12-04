@@ -147,4 +147,4 @@ answers), `bridgeCalls`, `storedSecrets` and `response`: `status`,
 
 The direct path has no known difference from Actual's server in these
 scenarios; `SimpleFINDirectImportOracleTests` carries only the import
-differences both paths share (OP-66, OP-140, OP-146).
+differences both paths share (OP-66, OP-140).
