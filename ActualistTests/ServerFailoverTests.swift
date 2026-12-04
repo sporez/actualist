@@ -38,65 +38,32 @@ struct ServerFailoverTests {
 
     // MARK: - failoverEndpoints
 
-    @Test("No fallback configured returns primary only")
-    func noFallbackReturnsPrimaryOnly() {
+    @Test("A fallback is used only when it is set and differs from the primary", arguments: [
+        (nil as String?, nil as String?),
+        ("https://fallback.example.com", "https://fallback.example.com"),
+        ("https://primary.example.com", nil),
+        ("", nil),
+    ])
+    func failoverEndpointsUseTheFallbackOnlyWhenItDiffers(fallbackSetting: String?, expectedFallback: String?) {
         let store = LocalFirstActualStore()
+        if let fallbackSetting { store.fallbackServerURLString = fallbackSetting }
         let endpoints = store.failoverEndpoints(for: "https://primary.example.com")
         #expect(endpoints.primary?.absoluteString == "https://primary.example.com")
-        #expect(endpoints.fallback == nil)
-    }
-
-    @Test("Fallback configured returns both endpoints")
-    func fallbackConfiguredReturnsBoth() {
-        let store = LocalFirstActualStore()
-        store.fallbackServerURLString = "https://fallback.example.com"
-        let endpoints = store.failoverEndpoints(for: "https://primary.example.com")
-        #expect(endpoints.primary?.absoluteString == "https://primary.example.com")
-        #expect(endpoints.fallback?.absoluteString == "https://fallback.example.com")
-    }
-
-    @Test("Fallback identical to primary is ignored")
-    func fallbackIdenticalToPrimaryIgnored() {
-        let store = LocalFirstActualStore()
-        store.fallbackServerURLString = "https://primary.example.com"
-        let endpoints = store.failoverEndpoints(for: "https://primary.example.com")
-        #expect(endpoints.primary?.absoluteString == "https://primary.example.com")
-        #expect(endpoints.fallback == nil)
-    }
-
-    @Test("Empty fallback string is ignored")
-    func emptyFallbackIgnored() {
-        let store = LocalFirstActualStore()
-        store.fallbackServerURLString = ""
-        let endpoints = store.failoverEndpoints(for: "https://primary.example.com")
-        #expect(endpoints.primary?.absoluteString == "https://primary.example.com")
-        #expect(endpoints.fallback == nil)
+        #expect(endpoints.fallback?.absoluteString == expectedFallback)
     }
 
     // MARK: - withSyncFailover
 
-    @Test("Sync uses primary when it succeeds, never contacts fallback")
-    func syncPrimarySuccessNoFallback() async throws {
-        let primary = RecordingSyncTransport()
-        let fallback = RecordingSyncTransport()
-        let store = LocalFirstActualStore(
-            syncTransportFactory: { url in
-                (url.absoluteString == "https://primary.example.com" ? primary : fallback) as any ActualSyncTransport
-            }
-        )
-        store.fallbackServerURLString = "https://fallback.example.com"
-
-        _ = try await store.withSyncFailover(serverURLString: "https://primary.example.com") { transport in
-            _ = try await transport.sync(data: Data(), token: "token")
-        }
-
-        #expect(await primary.messageCounts() == [0])
-        #expect(await fallback.messageCounts() == [])
-    }
-
-    @Test("Sync fails over to fallback when primary is unreachable")
-    func syncFailsOverToFallback() async throws {
-        let primary = FailingSyncTransport(error: .transport(.cannotConnectToHost))
+    @Test("Sync fails over to the fallback and stamps it when the primary is unreachable", arguments: [
+        ActualAPIError.transport(.cannotConnectToHost),
+        // A reverse proxy whose site block was removed aborts the TLS handshake; no HTTP bytes were
+        // exchanged, so retrying through the fallback is safe.
+        ActualAPIError.transport(.secureConnectionFailed),
+        // A 502 comes from the proxy layer when the Actual server behind it is down.
+        ActualAPIError.httpStatus(502),
+    ])
+    func syncFailsOverToFallback(primaryError: ActualAPIError) async throws {
+        let primary = FailingSyncTransport(error: primaryError)
         let fallback = RecordingSyncTransport()
         let store = LocalFirstActualStore(
             syncTransportFactory: { url in
@@ -110,30 +77,15 @@ struct ServerFailoverTests {
         }
 
         #expect(await fallback.messageCounts() == [0])
+        #expect(store.lastSyncEndpoint == .fallback)
     }
 
-    @Test("Sync does not fail over on server-rejected errors")
-    func syncNoFailoverOnServerError() async throws {
-        let primary = FailingSyncTransport(error: .serverRejected(status: 500, reason: .unknown))
-        let fallback = RecordingSyncTransport()
-        let store = LocalFirstActualStore(
-            syncTransportFactory: { url in
-                (url.absoluteString == "https://primary.example.com" ? primary : fallback) as any ActualSyncTransport
-            }
-        )
-        store.fallbackServerURLString = "https://fallback.example.com"
-
-        await #expect(throws: ActualAPIError.self) {
-            _ = try await store.withSyncFailover(serverURLString: "https://primary.example.com") { transport in
-                _ = try await transport.sync(data: Data(), token: "token")
-            }
-        }
-        #expect(await fallback.messageCounts() == [])
-    }
-
-    @Test("Sync does not fail over on authentication failure")
-    func syncNoFailoverOnAuthFailure() async throws {
-        let primary = FailingSyncTransport(error: .serverRejected(status: 401, reason: .sessionExpired))
+    @Test("Sync does not fail over on server-rejected or authentication errors", arguments: [
+        ActualAPIError.serverRejected(status: 500, reason: .unknown),
+        ActualAPIError.serverRejected(status: 401, reason: .sessionExpired),
+    ])
+    func syncNoFailoverOnServerRejection(primaryError: ActualAPIError) async throws {
+        let primary = FailingSyncTransport(error: primaryError)
         let fallback = RecordingSyncTransport()
         let store = LocalFirstActualStore(
             syncTransportFactory: { url in
@@ -164,53 +116,14 @@ struct ServerFailoverTests {
         }
     }
 
-    @Test("Sync fails over when the primary TLS handshake fails")
-    func syncFailsOverOnTLSHandshakeFailure() async throws {
-        // A reverse proxy (e.g. Caddy) whose matching site block was removed
-        // answers the TCP connection but aborts the TLS handshake. No HTTP
-        // bytes are exchanged, so retrying through the fallback is safe.
-        let primary = FailingSyncTransport(error: .transport(.secureConnectionFailed))
-        let fallback = RecordingSyncTransport()
-        let store = LocalFirstActualStore(
-            syncTransportFactory: { url in
-                (url.absoluteString == "https://primary.example.com" ? primary : fallback) as any ActualSyncTransport
-            }
-        )
-        store.fallbackServerURLString = "https://fallback.example.com"
-
-        _ = try await store.withSyncFailover(serverURLString: "https://primary.example.com") { transport in
-            _ = try await transport.sync(data: Data(), token: "token")
-        }
-
-        #expect(await fallback.messageCounts() == [0])
-    }
-
-    @Test("Sync fails over when the primary reverse proxy reports 502")
-    func syncFailsOverOnBadGateway() async throws {
-        // A 502/503/504 comes from the proxy layer when the Actual server
-        // behind it is down; the server produced no response, so the
-        // fallback is tried.
-        let primary = FailingSyncTransport(error: .httpStatus(502))
-        let fallback = RecordingSyncTransport()
-        let store = LocalFirstActualStore(
-            syncTransportFactory: { url in
-                (url.absoluteString == "https://primary.example.com" ? primary : fallback) as any ActualSyncTransport
-            }
-        )
-        store.fallbackServerURLString = "https://fallback.example.com"
-
-        _ = try await store.withSyncFailover(serverURLString: "https://primary.example.com") { transport in
-            _ = try await transport.sync(data: Data(), token: "token")
-        }
-
-        #expect(await fallback.messageCounts() == [0])
-    }
-
     // MARK: - withConnectionFailover
 
-    @Test("Connection fails over to fallback when primary is unreachable")
-    func connectionFailsOverToFallback() async throws {
-        let primary = ConfigurableConnectionTransport(error: .transport(.cannotConnectToHost))
+    @Test("Connection fails over to the fallback when the primary is unreachable or the proxy reports 503", arguments: [
+        ActualAPIError.transport(.cannotConnectToHost),
+        ActualAPIError.httpStatus(503),
+    ])
+    func connectionFailsOverToFallback(primaryError: ActualAPIError) async throws {
+        let primary = ConfigurableConnectionTransport(error: primaryError)
         let fallback = StubConnectionTransport(files: [])
         let store = LocalFirstActualStore(
             connectionTransportFactory: { url in
@@ -244,24 +157,6 @@ struct ServerFailoverTests {
         }
     }
 
-    @Test("Connection fails over when the primary reverse proxy reports 503")
-    func connectionFailsOverOnServiceUnavailable() async throws {
-        let primary = ConfigurableConnectionTransport(error: .httpStatus(503))
-        let fallback = StubConnectionTransport(files: [])
-        let store = LocalFirstActualStore(
-            connectionTransportFactory: { url in
-                (url.absoluteString == "https://primary.example.com" ? primary : fallback) as any ActualServerConnectionTransport
-            }
-        )
-        store.fallbackServerURLString = "https://fallback.example.com"
-
-        let response = try await store.withConnectionFailover(serverURLString: "https://primary.example.com") { client in
-            try await client.loginMethods()
-        }
-
-        #expect(response.availableLoginMethods.first?.authenticationMethod == .password)
-    }
-
     // MARK: - Endpoint attribution
 
     @Test("Primary success stamps primary endpoint")
@@ -280,24 +175,8 @@ struct ServerFailoverTests {
         }
 
         #expect(store.lastSyncEndpoint == .primary)
-    }
-
-    @Test("Failover stamps fallback endpoint")
-    func failoverStampsFallbackEndpoint() async throws {
-        let primary = FailingSyncTransport(error: .httpStatus(502))
-        let fallback = RecordingSyncTransport()
-        let store = LocalFirstActualStore(
-            syncTransportFactory: { url in
-                (url.absoluteString == "https://primary.example.com" ? primary : fallback) as any ActualSyncTransport
-            }
-        )
-        store.fallbackServerURLString = "https://fallback.example.com"
-
-        _ = try await store.withSyncFailover(serverURLString: "https://primary.example.com") { transport in
-            _ = try await transport.sync(data: Data(), token: "token")
-        }
-
-        #expect(store.lastSyncEndpoint == .fallback)
+        #expect(await primary.messageCounts() == [0])
+        #expect(await fallback.messageCounts() == [])
     }
 
     // MARK: - Sticky skip-primary cache
