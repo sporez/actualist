@@ -104,28 +104,15 @@ extension LocalFirstActualStoreTests {
         "http://100.63.255.255:5006",
         "http://100.128.0.1:5006",
         "http://[2001:db8::1]:5006",
-        "http://actual.internal:5006"
+        "http://actual.internal:5006",
+        "http://actual.example.com",
+        // An unrecognized hostname is blocked without resolving it, so the result never depends on local DNS.
+        "http://budget.home.arpa:5006"
     ])
     func serverConnectionSecurityBlocksNonlocalHTTP(_ input: String) {
         #expect(ActualServerConnectionSecurity.warningMessage(for: input) == nil)
         #expect(
             ActualServerConnectionSecurity.blockedMessage(for: input)
-                == ActualServerConnectionSecurity.remoteHTTPBlockedMessage
-        )
-    }
-
-    @Test func serverConnectionSecurityBlocksRemoteHTTP() async {
-        #expect(ActualServerConnectionSecurity.warningMessage(for: "http://actual.example.com") == nil)
-        #expect(
-            ActualServerConnectionSecurity.blockedMessage(for: "http://actual.example.com")
-                == ActualServerConnectionSecurity.remoteHTTPBlockedMessage
-        )
-    }
-
-    @Test func serverConnectionSecurityDoesNotResolveUnrecognizedHostnames() {
-        // This result must not depend on local DNS.
-        #expect(
-            ActualServerConnectionSecurity.blockedMessage(for: "http://budget.home.arpa:5006")
                 == ActualServerConnectionSecurity.remoteHTTPBlockedMessage
         )
     }
