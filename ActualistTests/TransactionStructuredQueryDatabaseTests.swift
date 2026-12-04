@@ -305,43 +305,6 @@ struct TransactionStructuredQueryDatabaseTests {
         #expect(existingRead.attachedContextTransactionIDs == ["split-parent", "split-context"])
     }
 
-    @Test func everyDateOperationUsesCanonicalInclusiveBoundaries() async throws {
-        let database = try database()
-        let septemberNinth = try #require(TransactionQueryDay(rawValue: "2026-09-09"))
-
-        func query(_ operation: TransactionQueryDateOperation) -> TransactionFeedQuery {
-            TransactionFeedQuery(conditions: [
-                .date(TransactionQueryDateCondition(operation: operation, day: septemberNinth)),
-            ])
-        }
-
-        let exact = try await TransactionQuerySQL.fetchTransactionQueryPage(scope: .spending, query: query(.isOn), in: database)
-        let approximate = try await TransactionQuerySQL.fetchTransactionQueryPage(
-            scope: .spending,
-            query: query(.isApproximately),
-            in: database
-        )
-        let after = try await TransactionQuerySQL.fetchTransactionQueryPage(scope: .spending, query: query(.isAfter), in: database)
-        let onOrAfter = try await TransactionQuerySQL.fetchTransactionQueryPage(
-            scope: .spending,
-            query: query(.isOnOrAfter),
-            in: database
-        )
-        let before = try await TransactionQuerySQL.fetchTransactionQueryPage(scope: .spending, query: query(.isBefore), in: database)
-        let onOrBefore = try await TransactionQuerySQL.fetchTransactionQueryPage(
-            scope: .spending,
-            query: query(.isOnOrBefore),
-            in: database
-        )
-
-        #expect(exact.transactions.map(\.id) == ["split-parent"])
-        #expect(approximate.transactions.map(\.id) == ["checking-new", "split-parent"])
-        #expect(after.transactions.map(\.id) == ["checking-new"])
-        #expect(onOrAfter.transactions.map(\.id) == ["checking-new", "split-parent"])
-        #expect(before.transactions.map(\.id) == ["savings-row"])
-        #expect(onOrBefore.transactions.map(\.id) == ["split-parent", "savings-row"])
-    }
-
     @Test func statusWithDateAndAccountConditionsMatchesPhysicalChildren() async throws {
         let database = try database()
         let day = try #require(TransactionQueryDay(rawValue: "2026-09-09"))

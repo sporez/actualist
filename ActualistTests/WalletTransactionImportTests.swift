@@ -133,11 +133,12 @@ extension LocalFirstActualStoreTests {
             );
             """
         )
+        let amount = try #require(Decimal(string: testCase.amount))
         let candidate = try #require(
             WalletTransactionMapper.map(
                 WalletTransactionFields(
                     id: UUID(uuidString: "99999999-8888-7777-6666-555555555555")!,
-                    amount: try #require(Decimal(string: testCase.amount)),
+                    amount: amount,
                     creditDebitIndicator: .debit,
                     merchantName: testCase.merchant,
                     transactionDescription: testCase.merchant,
@@ -159,7 +160,7 @@ extension LocalFirstActualStoreTests {
 
         #expect(result.addedCount == 1)
         #expect(imported.category == testCase.expectedCategory)
-        if let amount = testCase.expectedAmount { #expect(imported.amount == amount) }
+        if let expectedAmount = testCase.expectedAmount { #expect(imported.amount == expectedAmount) }
         if let payee = testCase.expectedPayee { #expect(imported.payee == payee) }
         if let name = testCase.expectedPayeeName { #expect(imported.payeeName == name) }
     }
