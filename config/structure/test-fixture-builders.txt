@@ -1,0 +1,10 @@
+# One regex per line (POSIX ERE, also valid in JavaScript); a line of a test file that
+# matches builds a store, database or app-state fixture. Read by
+# scripts/lint-test-commits.sh and scripts/lint-test-growth.sh. Definitions
+# (`func make…`) never count, only calls.
+make[A-Za-z]*(Store|Bundle|Database|Fixture|AppState)[A-Za-z]*\(
+TestDatabaseFixtures\.
+openedDatabase\(
+BudgetDatabase\(
+LocalFirstActualStore\(
+DatabaseQueue\(

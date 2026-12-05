@@ -73,6 +73,8 @@ scripts/*
 !scripts/lint-reference-links.sh
 !scripts/lint-server-token-header.sh
 !scripts/lint-sheet-detents.sh
+!scripts/lint-test-commits.sh
+!scripts/lint-test-commits.mjs
 !scripts/lint-test-growth.sh
 !scripts/lint-structure-ownership.sh
 !scripts/lint-testflight-notes.sh

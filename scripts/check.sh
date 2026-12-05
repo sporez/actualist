@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Mechanical pre-handoff gate. Cheap on purpose: whitespace, Liquid Glass,
-# owned patterns, concurrency escape hatches, private identifiers, TestFlight notes, internal IDs in unpushed commit messages, parity fixture hashes, unmapped Actual ports and
+# owned patterns, concurrency escape hatches, private identifiers, TestFlight notes, internal IDs in unpushed commit messages, per-commit test caps, parity fixture hashes, unmapped Actual ports and
 # known divergences, pbxproj membership, file-size signals, and reference-doc link integrity.
 # Reports touched parity domains and test growth without failing on them. Does not build, test, or archive.
 set -euo pipefail
@@ -92,6 +92,13 @@ fi
 section "Commit messages"
 if git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
   "$ROOT/scripts/lint-commit-messages.sh" --unpushed || status=1
+else
+  echo "skip: not a git work tree"
+fi
+
+section "Test guards (unpushed commits)"
+if git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+  "$ROOT/scripts/lint-test-commits.sh" --unpushed || status=1
 else
   echo "skip: not a git work tree"
 fi

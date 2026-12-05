@@ -21,7 +21,8 @@ Glass-aware, and optimized for repeated budget review.
   `nonisolated(unsafe)`, `Task.detached`, `try? await Task.sleep` need an adjacent
   `// Invariant:` comment), private identifiers (patterns from an optional
   gitignored list), TestFlight notes, internal IDs in unpushed commit
-  messages, parity fixture hashes, the
+  messages, per-commit test caps and oracle-gap comments on unpushed commits
+  (`scripts/lint-test-commits.sh`), parity fixture hashes, the
   known-divergence registry, Actual ports outside every parity domain,
   synchronized-group integrity, and file-size
   signals. It also reports touched parity domains and test growth (net @Test and test lines, store or database fixtures added) without failing on them.
@@ -932,7 +933,9 @@ and upkeep. Write the fewest tests that pin the behavior.
   covers a behavior, the oracle is its test. Add a hand-written test only for
   what the oracle cannot see, such as Actualist's side of a known divergence,
   sync messages the replay does not compare, or a UI state, and say which in
-  a one-line comment.
+  a one-line comment. A new test in a suite that `config/parity/domains.json`
+  lists under `oracleSuites` carries `// Oracle gap: <what the oracle cannot
+  see>` directly above it; `scripts/lint-test-commits.sh` fails without it.
 - Test behavior through the seam production uses. No tests of fakes or test
   helpers, and none of implementation details a refactor could change without
   changing behavior.
@@ -944,8 +947,11 @@ and upkeep. Write the fewest tests that pin the behavior.
 - Red-first means one failing test for the change, not one per branch of the
   implementation. List the edge cases in the plan, and test those that can
   fail differently.
-- A handoff reports the net tests added and removed. A change that adds more
-  than about ten tests explains why fewer would not do.
+- A handoff reports the net tests added and removed. A commit that adds more
+  than ten net tests, or adds tests with more than five store or database
+  fixture lines, carries `Test-Growth: <why fewer would not do>` in its message;
+  `scripts/lint-test-commits.sh` fails without it, and
+  `scripts/lint-test-growth.sh --since 30.days` reports a longer stretch.
 
 ### Supported Commands And Execution Policy
 
