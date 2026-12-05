@@ -75,6 +75,11 @@ permits more work or easier validation.
   expected deliverables, and verification commands with explicit run limits.
 - The verification budget is shared across the main agent and all workers.
   Delegating work does not create another budget.
+- A plan states each phase's test budget: the expected net tests, with the
+  edge cases that justify them (Test Economy). Progress reports give the
+  phase's net tests from `scripts/lint-test-growth.sh --base <commit before the
+  phase>`. A phase that goes over its budget stops and reports; it does not
+  raise the budget itself.
 - Parallel implementation does not authorize overlapping Xcode builds, test
   invocations, simulator launches, or other operations sharing the same
   simulator or DerivedData. Coordinate those operations through one owner.
