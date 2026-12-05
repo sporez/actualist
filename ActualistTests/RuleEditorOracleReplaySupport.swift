@@ -50,7 +50,7 @@ enum RuleEditorOracleReplay {
     // MARK: Replay
 
     static func replay(_ entry: [String: Any]) async throws -> OracleValue {
-        let permit = await OracleReplayGate.shared.acquire()
+        let permit = await TestFixtureGate.shared.acquire()
         defer { permit.release() }
         let input = try OracleJSON.object(entry["input"], "input")
         let steps = try OracleJSON.objects(entry["steps"], "steps")

@@ -32,7 +32,7 @@ enum ScheduleStatefulReplay {
     // MARK: Steps
 
     static func replaySteps(_ entry: [String: Any]) async throws -> [Comparison] {
-        let permit = await OracleReplayGate.shared.acquire()
+        let permit = await TestFixtureGate.shared.acquire()
         defer { permit.release() }
         let setup = try OracleJSON.object(entry["setup"], "setup")
         let before = try OracleJSON.object(entry["before"], "before")
@@ -201,7 +201,7 @@ enum ScheduleStatefulReplay {
     // MARK: Creation
 
     static func replayCreation(_ entry: [String: Any]) async throws -> [Comparison] {
-        let permit = await OracleReplayGate.shared.acquire()
+        let permit = await TestFixtureGate.shared.acquire()
         defer { permit.release() }
         let setup = try OracleJSON.object(entry["setup"], "setup")
         let before = try OracleJSON.object(entry["before"], "before")

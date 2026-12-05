@@ -96,7 +96,7 @@ enum TransactionCommandOracleReplay {
         referenceData: [String: Any],
         makeDirectory: () throws -> URL
     ) async throws -> OracleValue {
-        let permit = await OracleReplayGate.shared.acquire()
+        let permit = await TestFixtureGate.shared.acquire()
         defer { permit.release() }
         let caseID = try OracleJSON.string(entry, "id")
         let input = try OracleJSON.objects(OracleJSON.object(entry["input"], "input")["transactions"], "transactions")

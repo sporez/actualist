@@ -205,7 +205,7 @@ enum ReportOracleReplay {
     // MARK: Replay
 
     static func replay(entry: [String: Any], worlds: [String: Any]) async throws -> OracleValue {
-        let permit = await OracleReplayGate.shared.acquire()
+        let permit = await TestFixtureGate.shared.acquire()
         defer { permit.release() }
         let kind = try OracleJSON.string(entry, "kind")
         let input = try OracleJSON.object(entry["input"], "input")

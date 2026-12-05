@@ -66,7 +66,7 @@ enum TemplateApplyOracleReplay {
     /// expected definition as its stored `goal_def`, so the apply engine runs on its own; see the
     /// README's "Two replays" section.
     static func replay(_ entry: [String: Any], currentMonth: String, seedGoalDefsFromOracle: Bool) async throws -> ReplayResult {
-        let permit = await OracleReplayGate.shared.acquire()
+        let permit = await TestFixtureGate.shared.acquire()
         defer { permit.release() }
         let input = try OracleJSON.object(entry["input"], "input")
         let operation = try OracleJSON.object(entry["operation"], "operation")

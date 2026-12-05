@@ -1028,7 +1028,7 @@ that a unit-only run.
   assertions, increase time limits, or add serialization broadly to obtain a
   green run.
 - Oracle replay suites run hundreds of parameterized cases at once. Each
-  replay entry point takes `OracleReplayGate.shared` before it builds a
+  replay entry point takes `TestFixtureGate.shared` before it builds a
   database, opens throwaway databases through `OracleReplayDatabase`
   (off the main actor), and reads fixture files through
   `OracleJSONFileCache`. Without these, the cases flooded the disk and the

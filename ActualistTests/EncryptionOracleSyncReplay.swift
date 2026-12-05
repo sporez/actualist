@@ -118,7 +118,7 @@ enum EncryptionSyncReplay {
     /// and for each envelope the sizes of what it holds and the message bytes it opens to.
     static func request(_ entry: [String: Any]) async throws -> OracleValue {
         let input = try OracleJSON.object(entry["input"], "input")
-        let permit = await OracleReplayGate.shared.acquire()
+        let permit = await TestFixtureGate.shared.acquire()
         defer { permit.release() }
         let directory = try scratchDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }
@@ -193,7 +193,7 @@ enum EncryptionSyncReplay {
     /// throws. The merkle is left empty, which skips the re-pull loop (it is not what is under test).
     static func pull(_ entry: [String: Any]) async throws -> OracleValue {
         let input = try OracleJSON.object(entry["input"], "input")
-        let permit = await OracleReplayGate.shared.acquire()
+        let permit = await TestFixtureGate.shared.acquire()
         defer { permit.release() }
         let directory = try scratchDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }

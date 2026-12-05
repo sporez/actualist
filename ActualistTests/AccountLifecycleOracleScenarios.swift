@@ -43,7 +43,7 @@ enum AccountLifecycleScenarios {
     )
 
     static func replay(_ caseID: String) async throws -> [String: OracleValue] {
-        let permit = await OracleReplayGate.shared.acquire()
+        let permit = await TestFixtureGate.shared.acquire()
         defer { permit.release() }
         switch caseID {
         case "rename-open-history":

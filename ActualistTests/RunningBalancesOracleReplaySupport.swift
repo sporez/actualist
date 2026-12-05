@@ -232,7 +232,7 @@ enum RunningBalancesOracleReplay {
     private static func storedChange(
         _ preferences: [String: String], enabled: Bool, accountID: String
     ) async throws -> OracleValue {
-        let permit = await OracleReplayGate.shared.acquire()
+        let permit = await TestFixtureGate.shared.acquire()
         defer { permit.release() }
         let directory = FileManager.default.temporaryDirectory
             .appending(path: "RunningBalanceOracleReplay-\(UUID().uuidString)", directoryHint: .isDirectory)

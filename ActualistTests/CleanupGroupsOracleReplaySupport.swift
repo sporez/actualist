@@ -24,7 +24,7 @@ enum CleanupGroupsOracleReplay {
     }
 
     static func replay(entry: [String: Any]) async throws -> OracleValue {
-        let permit = await OracleReplayGate.shared.acquire()
+        let permit = await TestFixtureGate.shared.acquire()
         defer { permit.release() }
         var world = try OracleJSON.object(entry["before"], "before")
         world["categories"] = try OracleJSON.objects(world["categories"], "categories").map { row in

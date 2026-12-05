@@ -99,7 +99,7 @@ enum BudgetMonthOracleReplay {
     // MARK: Replay
 
     static func replay(_ entry: [String: Any]) async throws -> ReplayResult {
-        let permit = await OracleReplayGate.shared.acquire()
+        let permit = await TestFixtureGate.shared.acquire()
         defer { permit.release() }
         let setup = try OracleJSON.object(entry["setup"], "setup")
         let before = try OracleJSON.objects(entry["before"], "before")

@@ -52,7 +52,7 @@ enum TransactionQueryOracleReplay {
     }
 
     static func replayQuery(_ entry: [String: Any], world: [String: Any], makeDirectory: () throws -> URL) async throws -> OracleValue {
-        let permit = await OracleReplayGate.shared.acquire()
+        let permit = await TestFixtureGate.shared.acquire()
         defer { permit.release() }
         let session = try open(world: world, filters: [], directory: makeDirectory())
         let query: TransactionFeedQuery
@@ -115,7 +115,7 @@ enum TransactionQueryOracleReplay {
     }
 
     static func replayFilterCase(_ entry: [String: Any], makeDirectory: () throws -> URL) async throws -> OracleValue {
-        let permit = await OracleReplayGate.shared.acquire()
+        let permit = await TestFixtureGate.shared.acquire()
         defer { permit.release() }
         let candidate = try OracleJSON.object(entry["candidate"], "candidate")
         let seeded = try OracleJSON.objects(entry["seededFilters"], "seededFilters")
@@ -241,7 +241,7 @@ enum TransactionQueryOracleReplay {
     }
 
     static func replaySplitModes(_ entry: [String: Any], world: [String: Any], makeDirectory: () throws -> URL) async throws -> OracleValue {
-        let permit = await OracleReplayGate.shared.acquire()
+        let permit = await TestFixtureGate.shared.acquire()
         defer { permit.release() }
         let session = try open(world: world, filters: [], directory: makeDirectory())
         let account = entry["account"] as? String
@@ -300,7 +300,7 @@ enum TransactionQueryOracleReplay {
     /// Reads the account through `fetchAccountTransactionQueryPage`, the read behind the account
     /// Transactions screen's `loadedAccountTransactions`, and keeps each row's payee id and name.
     static func replayDisplay(_ entry: [String: Any], world: [String: Any], makeDirectory: () throws -> URL) async throws -> OracleValue {
-        let permit = await OracleReplayGate.shared.acquire()
+        let permit = await TestFixtureGate.shared.acquire()
         defer { permit.release() }
         let session = try open(world: world, filters: [], directory: makeDirectory())
         let page = try await TransactionQuerySQL.fetchAccountTransactionQueryPage(

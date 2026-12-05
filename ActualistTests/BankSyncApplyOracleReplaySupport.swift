@@ -18,7 +18,7 @@ enum BankSyncApplyOracleReplay {
     private static let budgetID = "budget"
 
     static func replay(_ entry: [String: Any], fixture: BankSyncOracleFixture, path: Path) async throws -> (expected: OracleValue, actual: OracleValue) {
-        let permit = await OracleReplayGate.shared.acquire()
+        let permit = await TestFixtureGate.shared.acquire()
         defer { permit.release() }
         let call = try OracleJSON.object(entry["call"], "call")
         let input = try OracleJSON.object(entry["input"], "input")

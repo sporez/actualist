@@ -37,7 +37,7 @@ enum ReconciliationOracleReplay {
         readback: [String: Any]?,
         makeFixture: (String) throws -> URL
     ) async throws -> OracleValue {
-        let permit = await OracleReplayGate.shared.acquire()
+        let permit = await TestFixtureGate.shared.acquire()
         defer { permit.release() }
         switch caseID {
         case "cleared-balance":

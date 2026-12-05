@@ -439,3 +439,18 @@ enum TestDatabaseFixtures {
         INSERT INTO zero_budgets VALUES (202607, 'copycat', 0, 0);
         """
 }
+
+/// Oracle replay databases: a new-budget starter (or an existing file) opened
+/// off the main actor. Replay entry points hold a `TestFixtureGate` permit, so
+/// these never acquire one themselves.
+enum OracleReplayDatabase {
+    @concurrent
+    static func starter(at url: URL, localNodeID: String) async throws -> BudgetDatabase {
+        try await TestDatabaseFixtures.starter(at: url, localNodeID: localNodeID)
+    }
+
+    @concurrent
+    static func open(at url: URL, localNodeID: String) async throws -> BudgetDatabase {
+        try await TestDatabaseFixtures.openedDatabase(at: url, localNodeID: localNodeID)
+    }
+}
