@@ -24,7 +24,7 @@ extension LocalFirstActualStoreTests {
             );
             INSERT INTO category_mapping VALUES ('cat-b', 'cat-b');
             """)
-        let database = try BudgetDatabase(databaseURL: fixtureURL, localNodeID: "node1")
+        let database = try await TestDatabaseFixtures.openedDatabase(at: fixtureURL, localNodeID: "node1")
         var builder = LocalFirstSyncMessageBuilder()
         let messages = try await TemplateApplySQL.budgetTemplateApply(
             command: BudgetTemplateCommand(mode: .overwrite, categoryIDs: ["cat-a", "cat-b"]),
@@ -45,7 +45,7 @@ extension LocalFirstActualStoreTests {
             SET goal_def = '[{"directive":"template","type":"simple","monthly":-103.23,"priority":0}]'
             WHERE id = 'groceries';
             """)
-        let database = try BudgetDatabase(databaseURL: fixtureURL, localNodeID: "node1")
+        let database = try await TestDatabaseFixtures.openedDatabase(at: fixtureURL, localNodeID: "node1")
         var builder = LocalFirstSyncMessageBuilder()
         let messages = try await TemplateApplySQL.budgetTemplateApply(
             command: .category("groceries"),
@@ -72,7 +72,7 @@ extension LocalFirstActualStoreTests {
             ]'
             WHERE id = 'groceries';
             """)
-        let database = try BudgetDatabase(databaseURL: fixtureURL, localNodeID: "node1")
+        let database = try await TestDatabaseFixtures.openedDatabase(at: fixtureURL, localNodeID: "node1")
         var builder = LocalFirstSyncMessageBuilder()
         let messages = try await TemplateApplySQL.budgetTemplateApply(
             command: .category("groceries"),
@@ -95,7 +95,7 @@ extension LocalFirstActualStoreTests {
             INSERT INTO transactions VALUES ('may', 'checking', 20260503, -10000, 'groceries', 0, NULL, 0);
             INSERT INTO transactions VALUES ('june', 'checking', 20260603, -20000, 'groceries', 0, NULL, 0);
             """)
-        let database = try BudgetDatabase(databaseURL: fixtureURL, localNodeID: "node1")
+        let database = try await TestDatabaseFixtures.openedDatabase(at: fixtureURL, localNodeID: "node1")
         var builder = LocalFirstSyncMessageBuilder()
         let messages = try await TemplateApplySQL.budgetTemplateApply(
             command: .category("groceries"),
@@ -110,7 +110,7 @@ extension LocalFirstActualStoreTests {
 
     @Test func budgetTemplateAverageShortensSixMonthWindowToTwoMonthsOfHistory() async throws {
         let fixtureURL = try makeAverageHistoryFixture()
-        let database = try BudgetDatabase(databaseURL: fixtureURL, localNodeID: "node1")
+        let database = try await TestDatabaseFixtures.openedDatabase(at: fixtureURL, localNodeID: "node1")
         var builder = LocalFirstSyncMessageBuilder()
         let messages = try await TemplateApplySQL.budgetTemplateApply(
             command: .category("dining"),
@@ -130,7 +130,7 @@ extension LocalFirstActualStoreTests {
                 INSERT INTO transactions VALUES ('june-d', 'checking', 20260603, -20000, 'dining', 0, NULL, 0);
                 """
         )
-        let database = try BudgetDatabase(databaseURL: fixtureURL, localNodeID: "node1")
+        let database = try await TestDatabaseFixtures.openedDatabase(at: fixtureURL, localNodeID: "node1")
         var builder = LocalFirstSyncMessageBuilder()
         let messages = try await TemplateApplySQL.budgetTemplateApply(
             command: .category("dining"),
@@ -146,7 +146,7 @@ extension LocalFirstActualStoreTests {
 
     @Test func budgetTemplateAverageAnchorsFutureMonthsToCompletedHistory() async throws {
         let fixtureURL = try makeAverageHistoryFixture()
-        let database = try BudgetDatabase(databaseURL: fixtureURL, localNodeID: "node1")
+        let database = try await TestDatabaseFixtures.openedDatabase(at: fixtureURL, localNodeID: "node1")
         var builder = LocalFirstSyncMessageBuilder()
         let messages = try await TemplateApplySQL.budgetTemplateApply(
             command: .category("dining"),
@@ -169,7 +169,7 @@ extension LocalFirstActualStoreTests {
             INSERT INTO transactions VALUES ('may-d', 'checking', 20260503, 10000, 'dining', 0, NULL, 0);
             INSERT INTO transactions VALUES ('june-d', 'checking', 20260603, 20000, 'dining', 0, NULL, 0);
             """)
-        let database = try BudgetDatabase(databaseURL: fixtureURL, localNodeID: "node1")
+        let database = try await TestDatabaseFixtures.openedDatabase(at: fixtureURL, localNodeID: "node1")
         var builder = LocalFirstSyncMessageBuilder()
         let messages = try await TemplateApplySQL.budgetTemplateApply(
             command: .category("dining"),
@@ -193,7 +193,7 @@ extension LocalFirstActualStoreTests {
             SET goal_def = '[{"directive":"template","type":"percentage","percent":10,"previous":false,"category":"all income","priority":0}]'
             WHERE id = 'groceries';
             """)
-        let database = try BudgetDatabase(databaseURL: fixtureURL, localNodeID: "node1")
+        let database = try await TestDatabaseFixtures.openedDatabase(at: fixtureURL, localNodeID: "node1")
         var builder = LocalFirstSyncMessageBuilder()
         let messages = try await TemplateApplySQL.budgetTemplateApply(
             command: .category("groceries"),
@@ -212,7 +212,7 @@ extension LocalFirstActualStoreTests {
             SET goal_def = '[{"directive":"template","type":"percentage","percent":10,"previous":false,"category":"Food","priority":0}]'
             WHERE id = 'groceries';
             """)
-        let database = try BudgetDatabase(databaseURL: fixtureURL, localNodeID: "node1")
+        let database = try await TestDatabaseFixtures.openedDatabase(at: fixtureURL, localNodeID: "node1")
         var builder = LocalFirstSyncMessageBuilder()
 
         do {
@@ -239,7 +239,7 @@ extension LocalFirstActualStoreTests {
             SET goal_def = '[{"directive":"template","type":"spend","amount":300,"month":"2026-09","from":"2026-07","priority":0}]'
             WHERE id = 'groceries';
             """)
-        let database = try BudgetDatabase(databaseURL: fixtureURL, localNodeID: "node1")
+        let database = try await TestDatabaseFixtures.openedDatabase(at: fixtureURL, localNodeID: "node1")
         var builder = LocalFirstSyncMessageBuilder()
         let messages = try await TemplateApplySQL.budgetTemplateApply(
             command: .category("groceries"),
@@ -278,7 +278,7 @@ extension LocalFirstActualStoreTests {
             );
             INSERT INTO schedules VALUES ('rent-sched', 'Rent', 'rent-rule', 0, 0);
             """)
-        let database = try BudgetDatabase(databaseURL: fixtureURL, localNodeID: "node1")
+        let database = try await TestDatabaseFixtures.openedDatabase(at: fixtureURL, localNodeID: "node1")
         var builder = LocalFirstSyncMessageBuilder()
         let messages = try await TemplateApplySQL.budgetTemplateApply(
             command: .category("groceries"),
@@ -295,7 +295,7 @@ extension LocalFirstActualStoreTests {
             goalDef: #"[{"directive":"template","type":"schedule","name":"Rent","scheduleId":"rent-sched","priority":0}]"#,
             schedules: [("rent-sched", "Rent", -125000)]
         ))
-        let database = try BudgetDatabase(databaseURL: fixtureURL, localNodeID: "node1")
+        let database = try await TestDatabaseFixtures.openedDatabase(at: fixtureURL, localNodeID: "node1")
         var builder = LocalFirstSyncMessageBuilder()
         let messages = try await TemplateApplySQL.budgetTemplateApply(
             command: .category("groceries"),
@@ -312,7 +312,7 @@ extension LocalFirstActualStoreTests {
             goalDef: #"[{"directive":"template","type":"schedule","name":"Rent","scheduleId":"rent-sched","priority":0}]"#,
             schedules: [("rent-sched", "Housing", -125000)]
         ))
-        let database = try BudgetDatabase(databaseURL: fixtureURL, localNodeID: "node1")
+        let database = try await TestDatabaseFixtures.openedDatabase(at: fixtureURL, localNodeID: "node1")
         var builder = LocalFirstSyncMessageBuilder()
         let messages = try await TemplateApplySQL.budgetTemplateApply(
             command: .category("groceries"),
@@ -332,7 +332,7 @@ extension LocalFirstActualStoreTests {
                 ("rent-b", "Rent", -50000)
             ]
         ))
-        let database = try BudgetDatabase(databaseURL: fixtureURL, localNodeID: "node1")
+        let database = try await TestDatabaseFixtures.openedDatabase(at: fixtureURL, localNodeID: "node1")
         var builder = LocalFirstSyncMessageBuilder()
         let messages = try await TemplateApplySQL.budgetTemplateApply(
             command: .category("groceries"),
@@ -349,7 +349,7 @@ extension LocalFirstActualStoreTests {
             goalDef: #"[{"directive":"template","type":"schedule","name":"Rent","scheduleId":"missing","priority":0}]"#,
             schedules: [("rent-sched", "Rent", -125000)]
         ))
-        let database = try BudgetDatabase(databaseURL: fixtureURL, localNodeID: "node1")
+        let database = try await TestDatabaseFixtures.openedDatabase(at: fixtureURL, localNodeID: "node1")
         var builder = LocalFirstSyncMessageBuilder()
         do {
             _ = try await TemplateApplySQL.budgetTemplateApply(
@@ -372,7 +372,7 @@ extension LocalFirstActualStoreTests {
             goalDef: #"[{"directive":"template","type":"schedule","scheduleId":"missing","priority":0}]"#,
             schedules: [("rent-sched", "Rent", -125000)]
         ))
-        let database = try BudgetDatabase(databaseURL: fixtureURL, localNodeID: "node1")
+        let database = try await TestDatabaseFixtures.openedDatabase(at: fixtureURL, localNodeID: "node1")
         var builder = LocalFirstSyncMessageBuilder()
         do {
             _ = try await TemplateApplySQL.budgetTemplateApply(
@@ -397,7 +397,7 @@ extension LocalFirstActualStoreTests {
             SET goal_def = '[{"directive":"template","type":"schedule","name":"Rent","priority":0}]'
             WHERE id = 'groceries';
             """)
-        let database = try BudgetDatabase(databaseURL: fixtureURL, localNodeID: "node1")
+        let database = try await TestDatabaseFixtures.openedDatabase(at: fixtureURL, localNodeID: "node1")
         var builder = LocalFirstSyncMessageBuilder()
         do {
             _ = try await TemplateApplySQL.budgetTemplateApply(
@@ -424,7 +424,7 @@ extension LocalFirstActualStoreTests {
             SET goal_def = '[{"directive":"goal","type":"goal","amount":500,"priority":null}]'
             WHERE id = 'groceries';
             """)
-        let database = try BudgetDatabase(databaseURL: fixtureURL, localNodeID: "node1")
+        let database = try await TestDatabaseFixtures.openedDatabase(at: fixtureURL, localNodeID: "node1")
         var builder = LocalFirstSyncMessageBuilder()
         let messages = try await TemplateApplySQL.budgetTemplateApply(
             command: .category("groceries"),
@@ -447,7 +447,7 @@ extension LocalFirstActualStoreTests {
             SET goal_def = '[{"directive":"goal","type":"goal","amount":500,"priority":null}]'
             WHERE id = 'groceries';
             """)
-        let database = try BudgetDatabase(databaseURL: fixtureURL, localNodeID: "node1")
+        let database = try await TestDatabaseFixtures.openedDatabase(at: fixtureURL, localNodeID: "node1")
         var builder = LocalFirstSyncMessageBuilder()
         let messages = try await TemplateApplySQL.budgetTemplateApply(
             command: .fillEmpty,
@@ -467,7 +467,7 @@ extension LocalFirstActualStoreTests {
             ALTER TABLE zero_budgets ADD COLUMN long_goal INTEGER;
             UPDATE zero_budgets SET goal = 12345, long_goal = 1 WHERE category = 'groceries';
             """)
-        let database = try BudgetDatabase(databaseURL: fixtureURL, localNodeID: "node1")
+        let database = try await TestDatabaseFixtures.openedDatabase(at: fixtureURL, localNodeID: "node1")
         var builder = LocalFirstSyncMessageBuilder()
         let messages = try await TemplateApplySQL.budgetTemplateApply(
             command: .overwrite,
@@ -492,7 +492,7 @@ extension LocalFirstActualStoreTests {
             );
             INSERT INTO category_mapping VALUES ('salary', 'salary');
             """)
-        let database = try BudgetDatabase(databaseURL: fixtureURL, localNodeID: "node1")
+        let database = try await TestDatabaseFixtures.openedDatabase(at: fixtureURL, localNodeID: "node1")
         var builder = LocalFirstSyncMessageBuilder()
         let messages = try await TemplateApplySQL.budgetTemplateApply(
             command: .overwrite,
@@ -523,7 +523,7 @@ extension LocalFirstActualStoreTests {
             ]'
             WHERE id = 'groceries';
             """)
-        let database = try BudgetDatabase(databaseURL: fixtureURL, localNodeID: "node1")
+        let database = try await TestDatabaseFixtures.openedDatabase(at: fixtureURL, localNodeID: "node1")
         var builder = LocalFirstSyncMessageBuilder()
         let messages = try await TemplateApplySQL.budgetTemplateApply(
             command: .category("groceries"),
@@ -545,7 +545,7 @@ extension LocalFirstActualStoreTests {
             SET goal_def = '[{"directive":"template","type":"simple","monthly":50,"priority":0}]'
             WHERE id = 'groceries';
             """)
-        let database = try BudgetDatabase(databaseURL: fixtureURL, localNodeID: "node1")
+        let database = try await TestDatabaseFixtures.openedDatabase(at: fixtureURL, localNodeID: "node1")
         var builder = LocalFirstSyncMessageBuilder()
         let messages = try await TemplateApplySQL.budgetTemplateApply(
             command: .fillEmpty,
@@ -572,7 +572,7 @@ extension LocalFirstActualStoreTests {
             SET goal_def = '[{"directive":"template","type":"copy","lookBack":1,"priority":0}]'
             WHERE id = 'groceries';
             """)
-        let database = try BudgetDatabase(databaseURL: fixtureURL, localNodeID: "node1")
+        let database = try await TestDatabaseFixtures.openedDatabase(at: fixtureURL, localNodeID: "node1")
         var builder = LocalFirstSyncMessageBuilder()
         let messages = try await TemplateApplySQL.budgetTemplateApply(
             command: .category("groceries"),
@@ -598,7 +598,7 @@ extension LocalFirstActualStoreTests {
             ]'
             WHERE id = 'groceries';
             """)
-        let database = try BudgetDatabase(databaseURL: fixtureURL, localNodeID: "node1")
+        let database = try await TestDatabaseFixtures.openedDatabase(at: fixtureURL, localNodeID: "node1")
         var builder = LocalFirstSyncMessageBuilder()
         let messages = try await TemplateApplySQL.budgetTemplateApply(
             command: .category("groceries"),
@@ -630,7 +630,7 @@ extension LocalFirstActualStoreTests {
             ]'
             WHERE id = 'groceries';
             """)
-        let database = try BudgetDatabase(databaseURL: fixtureURL, localNodeID: "node1")
+        let database = try await TestDatabaseFixtures.openedDatabase(at: fixtureURL, localNodeID: "node1")
         var builder = LocalFirstSyncMessageBuilder()
         let messages = try await TemplateApplySQL.budgetTemplateApply(
             command: .category("groceries"),
@@ -654,7 +654,7 @@ extension LocalFirstActualStoreTests {
                 cleanup_def = '[{"role":"source","groupId":"used","weight":1}]'
             WHERE id = 'groceries';
             """)
-        let database = try BudgetDatabase(databaseURL: fixtureURL, localNodeID: "node1")
+        let database = try await TestDatabaseFixtures.openedDatabase(at: fixtureURL, localNodeID: "node1")
         var builder = LocalFirstSyncMessageBuilder()
         let messages = try await TemplateApplySQL.budgetTemplateApply(
             command: .category("groceries"),
@@ -738,7 +738,7 @@ extension LocalFirstActualStoreTests {
                 "[{\"directive\":\"template\",\"type\":\"remainder\",\"weight\":1,\"priority\":null}]"
             ))
             """)
-        let database = try BudgetDatabase(databaseURL: fixtureURL, localNodeID: "node1")
+        let database = try await TestDatabaseFixtures.openedDatabase(at: fixtureURL, localNodeID: "node1")
         let before = try await BudgetMonthSQL.fetchBudgetMonth(month: "2026-07", in: database)
         var builder = LocalFirstSyncMessageBuilder()
         let messages = try await TemplateApplySQL.budgetTemplateApply(
@@ -767,7 +767,7 @@ extension LocalFirstActualStoreTests {
             SET goal_def = '[{\"directive\":\"template\",\"type\":\"remainder\",\"weight\":1,\"priority\":null}]'
             WHERE id = 'groceries';
             """)
-        let database = try BudgetDatabase(databaseURL: fixtureURL, localNodeID: "node1")
+        let database = try await TestDatabaseFixtures.openedDatabase(at: fixtureURL, localNodeID: "node1")
         var builder = LocalFirstSyncMessageBuilder()
         let messages = try await TemplateApplySQL.budgetTemplateApply(
             command: .overwrite,
@@ -847,7 +847,7 @@ extension LocalFirstActualStoreTests {
         categoryID: String = "buffer"
     ) async throws -> (toBudgetBefore: Int, amount: Int?, toBudgetAfter: Int) {
         let fixtureURL = try makeSQLiteFixture(extraSQL: extraSQL)
-        let database = try BudgetDatabase(databaseURL: fixtureURL, localNodeID: "node1")
+        let database = try await TestDatabaseFixtures.openedDatabase(at: fixtureURL, localNodeID: "node1")
         let before = try await BudgetMonthSQL.fetchBudgetMonth(month: "2026-07", in: database)
         var builder = LocalFirstSyncMessageBuilder()
         let messages = try await TemplateApplySQL.budgetTemplateApply(

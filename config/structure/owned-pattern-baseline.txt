@@ -123,7 +123,7 @@ test-direct-database ActualistTests/BudgetMonthNoteScopeTests.swift 1
 test-direct-database ActualistTests/BudgetTemplateActionAvailabilityTests.swift 1
 test-direct-database ActualistTests/BudgetTemplateApplySingleTestSupport.swift 1
 test-direct-database ActualistTests/BudgetTemplateBrowserSnapshotTests.swift 2
-test-direct-database ActualistTests/BudgetTemplateDatabaseTests.swift 34
+test-direct-database ActualistTests/BudgetTemplateDatabaseTests.swift 3
 test-direct-database ActualistTests/BudgetTemplateEditorPersistenceTests.swift 8
 test-direct-database ActualistTests/BudgetTemplateEditorSnapshotTests.swift 9
 test-direct-database ActualistTests/BudgetTemplateEmptyCategoryTests.swift 2
@@ -155,7 +155,7 @@ test-direct-database ActualistTests/ImportedIDExactnessTests.swift 2
 test-direct-database ActualistTests/LocalCommitPassthroughTests.swift 1
 test-direct-database ActualistTests/LocalFirstActualStoreAccountOutboxTests.swift 2
 test-direct-database ActualistTests/LocalFirstActualStoreCategorizeReconciledTests.swift 1
-test-direct-database ActualistTests/LocalFirstActualStoreDatabaseTests.swift 20
+test-direct-database ActualistTests/LocalFirstActualStoreDatabaseTests.swift 1
 test-direct-database ActualistTests/LocalFirstActualStoreDiffOnlyUpdateTests.swift 1
 test-direct-database ActualistTests/LocalFirstActualStoreHoldTests.swift 10
 test-direct-database ActualistTests/LocalFirstActualStoreLifecycleTests.swift 1
@@ -188,7 +188,7 @@ test-direct-database ActualistTests/ReconciledTransactionMutationTests.swift 2
 test-direct-database ActualistTests/ReconciliationOracleReplaySupport.swift 2
 test-direct-database ActualistTests/RemoteSyncValidationTests.swift 14
 test-direct-database ActualistTests/ReportExplorerFilterDatabaseTests.swift 3
-test-direct-database ActualistTests/ReportExplorerTests.swift 18
+test-direct-database ActualistTests/ReportExplorerTests.swift 1
 test-direct-database ActualistTests/ReportSpendingEquivalenceTests.swift 3
 test-direct-database ActualistTests/ReportTransferAlignmentTests.swift 2
 test-direct-database ActualistTests/ReportsTests.swift 14
