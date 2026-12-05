@@ -171,10 +171,18 @@ enum TestDatabaseFixtures {
     /// a `TestFixtureGate.shared` permit already, opens through `starter` or
     /// `OracleReplayDatabase.open` and never takes this gate.
     @concurrent
-    static func openedDatabase(at url: URL, localNodeID: String? = nil) async throws -> BudgetDatabase {
+    static func openedDatabase(
+        at url: URL,
+        localNodeID: String? = nil,
+        beforeBudgetDataMutation: @escaping @Sendable () throws -> Void = {}
+    ) async throws -> BudgetDatabase {
         let permit = await TestFixtureGate.fileInstall.acquire()
         defer { permit.release() }
-        return try openUngated(at: url, localNodeID: localNodeID)
+        return try openUngated(
+            at: url,
+            localNodeID: localNodeID,
+            beforeBudgetDataMutation: beforeBudgetDataMutation
+        )
     }
 
     /// For oracle replay cases, which already hold a `TestFixtureGate.shared`
@@ -183,9 +191,17 @@ enum TestDatabaseFixtures {
         try openUngated(at: url, localNodeID: localNodeID)
     }
 
-    private static func openUngated(at url: URL, localNodeID: String?) throws -> BudgetDatabase {
+    private static func openUngated(
+        at url: URL,
+        localNodeID: String?,
+        beforeBudgetDataMutation: @escaping @Sendable () throws -> Void = {}
+    ) throws -> BudgetDatabase {
         recordOpen()
-        return try BudgetDatabase(databaseURL: url, localNodeID: localNodeID)
+        return try BudgetDatabase(
+            databaseURL: url,
+            localNodeID: localNodeID,
+            beforeBudgetDataMutation: beforeBudgetDataMutation
+        )
     }
 
     /// A new-budget starter database (schema, seed rows, compatibility passes)

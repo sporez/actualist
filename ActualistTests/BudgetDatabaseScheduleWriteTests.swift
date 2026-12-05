@@ -22,7 +22,7 @@ struct BudgetDatabaseScheduleWriteTests {
     }
 
     @Test func metadataEditLeavesMalformedRuleBytesAndNextDateUntouched() async throws {
-        let fixture = try makeFixture(
+        let fixture = try await makeFixture(
             conditions: "{not-json",
             actions: #"[{"op":"link-schedule","value":"schedule","future":true}]"#
         )
@@ -50,7 +50,7 @@ struct BudgetDatabaseScheduleWriteTests {
     @Test func amountEditPreservesUnknownJSONAndSynchronizesOnlyPlainSetAmount() async throws {
         let conditions = #"[{"op":"is","field":"account","value":"checking","futureCondition":7},{"op":"is","field":"amount","value":-100,"futureAmount":true},{"op":"is","field":"date","value":"2026-10-01","futureDate":[true,2]}]"#
         let actions = #"[{"op":"link-schedule","value":"schedule","futureLink":"keep"},{"op":"set","field":"amount","value":-100,"custom":"keep"},{"op":"set","field":"amount","value":-5,"options":{"formula":"=1+1"},"other":true}]"#
-        let fixture = try makeFixture(conditions: conditions, actions: actions)
+        let fixture = try await makeFixture(conditions: conditions, actions: actions)
         let review = try await ScheduleReviewSQL.scheduleMutationReview(
             budgetID: "budget", scheduleID: "schedule",
             in: fixture.database
@@ -95,7 +95,7 @@ struct BudgetDatabaseScheduleWriteTests {
                      {"op":"is","field":"date","value":"2026-10-01"}]
                     """
                 let actions = #"[{"op":"link-schedule","value":"schedule"},{"op":"set","field":"amount","value":-100,"custom":true}]"#
-                let fixture = try makeFixture(conditions: conditions, actions: actions)
+                let fixture = try await makeFixture(conditions: conditions, actions: actions)
                 let review = try await ScheduleReviewSQL.scheduleMutationReview(
                     budgetID: "budget", scheduleID: "schedule",
                     in: fixture.database
@@ -198,7 +198,7 @@ struct BudgetDatabaseScheduleWriteTests {
     @Test func skipUsesRecurringRuleWithoutRewritingUnknownActions() async throws {
         let conditions = #"[{"op":"is","field":"account","value":"checking"},{"op":"is","field":"amount","value":-100},{"op":"is","field":"date","value":{"start":"2026-10-02","frequency":"weekly","skipWeekend":true,"weekendSolveMode":"before"}}]"#
         let actions = #"[{"op":"link-schedule","value":"schedule"},{"op":"future-action","value":{"keep":true}}]"#
-        let fixture = try makeFixture(conditions: conditions, actions: actions, nextDate: "2026-10-02")
+        let fixture = try await makeFixture(conditions: conditions, actions: actions, nextDate: "2026-10-02")
         let review = try await ScheduleReviewSQL.scheduleMutationReview(
             budgetID: "budget", scheduleID: "schedule",
             in: fixture.database
@@ -217,7 +217,7 @@ struct BudgetDatabaseScheduleWriteTests {
         // an exhausted schedule falls back to its last occurrence, which equals the
         // current next date, so nothing is written.
         let conditions = #"[{"op":"is","field":"account","value":"checking"},{"op":"is","field":"amount","value":-100},{"op":"is","field":"date","value":{"start":"2026-09-25","frequency":"weekly","endMode":"on_date","endDate":"2026-10-02"}}]"#
-        let fixture = try makeFixture(conditions: conditions, nextDate: "2026-10-02")
+        let fixture = try await makeFixture(conditions: conditions, nextDate: "2026-10-02")
         let review = try await ScheduleReviewSQL.scheduleMutationReview(
             budgetID: "budget", scheduleID: "schedule",
             in: fixture.database
@@ -231,7 +231,7 @@ struct BudgetDatabaseScheduleWriteTests {
 
     @Test func dateResetChangesBaseOnlyWhenCalculatedDateDiffers() async throws {
         let conditions = #"[{"op":"is","field":"account","value":"checking"},{"op":"is","field":"amount","value":-100},{"op":"is","field":"date","value":{"start":"2026-09-27","frequency":"weekly"}}]"#
-        let fixture = try makeFixture(conditions: conditions, nextDate: "2026-09-27")
+        let fixture = try await makeFixture(conditions: conditions, nextDate: "2026-09-27")
         let review = try await ScheduleReviewSQL.scheduleMutationReview(
             budgetID: "budget", scheduleID: "schedule",
             in: fixture.database
@@ -263,7 +263,7 @@ struct BudgetDatabaseScheduleWriteTests {
     }
 
     @Test func completeIsOneTimeOnlyAndRepeatedReviewedCompleteIsNoOp() async throws {
-        let fixture = try makeFixture(conditions: oneTimeConditions)
+        let fixture = try await makeFixture(conditions: oneTimeConditions)
         let review = try await ScheduleReviewSQL.scheduleMutationReview(
             budgetID: "budget", scheduleID: "schedule",
             in: fixture.database
@@ -281,7 +281,7 @@ struct BudgetDatabaseScheduleWriteTests {
     }
 
     @Test func unchangedReviewedValuesDoNotAdvanceClockRevisionMessagesOutboxOrHistory() async throws {
-        let fixture = try makeFixture()
+        let fixture = try await makeFixture()
         try installOutboxSentinel(fixture.url)
         let review = try await ScheduleReviewSQL.scheduleMutationReview(
             budgetID: "budget", scheduleID: "schedule",
@@ -321,7 +321,7 @@ struct BudgetDatabaseScheduleWriteTests {
 
     @Test(arguments: ["rules", "schedules", "schedules_next_date", "messages_crdt", "actualist_outbox"])
     func atomicWriteFailureRollsBackEntitiesMessagesOutboxClockRevisionAndHistory(table: String) async throws {
-        let fixture = try makeFixture()
+        let fixture = try await makeFixture()
         try installOutboxSentinel(fixture.url)
         let review = try await ScheduleReviewSQL.scheduleMutationReview(
             budgetID: "budget", scheduleID: "schedule",
@@ -357,7 +357,7 @@ struct BudgetDatabaseScheduleWriteTests {
     }
 
     @Test func metadataAndCompletionWorkWithoutNextDateSchemaButDateWritesRefuseIt() async throws {
-        let metadata = try makeFixture(includeNextDate: false)
+        let metadata = try await makeFixture(includeNextDate: false)
         let review = try await ScheduleReviewSQL.scheduleMutationReview(
             budgetID: "budget", scheduleID: "schedule",
             in: metadata.database
@@ -378,7 +378,7 @@ struct BudgetDatabaseScheduleWriteTests {
         let completed = try await ScheduleEditSQL.completeSchedule(review: current, in: metadata.database)
         #expect(completed.kind == .completed)
 
-        let dateWrite = try makeFixture(includeNextDate: false)
+        let dateWrite = try await makeFixture(includeNextDate: false)
         let dateReview = try await ScheduleReviewSQL.scheduleMutationReview(
             budgetID: "budget", scheduleID: "schedule",
             in: dateWrite.database
@@ -395,7 +395,7 @@ struct BudgetDatabaseScheduleWriteTests {
     }
 
     @Test func metadataAndCompletionRemainAvailableWithAmbiguousNextDateRows() async throws {
-        let fixture = try makeFixture()
+        let fixture = try await makeFixture()
         try execute(fixture.url, sql: """
             INSERT INTO schedules_next_date
                 (id, schedule_id, local_next_date, local_next_date_ts,
@@ -423,7 +423,7 @@ struct BudgetDatabaseScheduleWriteTests {
     }
 
     @Test func staleScheduleNextDateBaseTimestampAndAccountReviewsAreRejected() async throws {
-        let scheduleChange = try makeFixture()
+        let scheduleChange = try await makeFixture()
         let scheduleReview = try await ScheduleReviewSQL.scheduleMutationReview(
             budgetID: "budget", scheduleID: "schedule",
             in: scheduleChange.database
@@ -433,7 +433,7 @@ struct BudgetDatabaseScheduleWriteTests {
             try await ScheduleEditSQL.completeSchedule(review: scheduleReview, in: scheduleChange.database)
         }
 
-        let nextDateChange = try makeFixture()
+        let nextDateChange = try await makeFixture()
         let nextDateReview = try await ScheduleReviewSQL.scheduleMutationReview(
             budgetID: "budget", scheduleID: "schedule",
             in: nextDateChange.database
@@ -443,7 +443,7 @@ struct BudgetDatabaseScheduleWriteTests {
             try await ScheduleEditSQL.completeSchedule(review: nextDateReview, in: nextDateChange.database)
         }
 
-        let baseChange = try makeFixture()
+        let baseChange = try await makeFixture()
         let baseReview = try await ScheduleReviewSQL.scheduleMutationReview(
             budgetID: "budget", scheduleID: "schedule",
             in: baseChange.database
@@ -453,7 +453,7 @@ struct BudgetDatabaseScheduleWriteTests {
             try await ScheduleEditSQL.completeSchedule(review: baseReview, in: baseChange.database)
         }
 
-        let accountChange = try makeFixture()
+        let accountChange = try await makeFixture()
         let accountReview = try await ScheduleReviewSQL.scheduleMutationReview(
             budgetID: "budget", scheduleID: "schedule",
             in: accountChange.database
@@ -465,7 +465,7 @@ struct BudgetDatabaseScheduleWriteTests {
     }
 
     @Test func cancellationAndInvalidatedSessionRejectBeforeAnyMutation() async throws {
-        let canceled = try makeFixture()
+        let canceled = try await makeFixture()
         let canceledReview = try await ScheduleReviewSQL.scheduleMutationReview(
             budgetID: "budget", scheduleID: "schedule",
             in: canceled.database
@@ -479,7 +479,7 @@ struct BudgetDatabaseScheduleWriteTests {
         }
         #expect(try databaseSnapshot(canceled.url).messageCount == 0)
 
-        let invalidated = try makeFixture()
+        let invalidated = try await makeFixture()
         let invalidatedReview = try await ScheduleReviewSQL.scheduleMutationReview(
             budgetID: "budget", scheduleID: "schedule",
             in: invalidated.database
@@ -492,7 +492,7 @@ struct BudgetDatabaseScheduleWriteTests {
     }
 
     @Test func createRejectsInvalidAmountDateAndUpcomingInputsBeforeMutation() async throws {
-        let fixture = try makeFixture()
+        let fixture = try await makeFixture()
         let validDefinition = ScheduleDefinitionDraft(
             accountID: "checking",
             payeeMappingID: nil,
@@ -529,7 +529,7 @@ struct BudgetDatabaseScheduleWriteTests {
     }
 
     @Test func deleteAllowsMalformedConditionsButRequiresUniqueMatchingLink() async throws {
-        let fixture = try makeFixture(
+        let fixture = try await makeFixture(
             conditions: "{bad",
             actions: #"[{"op":"link-schedule","value":"schedule"}]"#
         )
@@ -543,7 +543,7 @@ struct BudgetDatabaseScheduleWriteTests {
         #expect(try readString("SELECT tombstone FROM rules WHERE id = 'rule'", fixture.url) == "1")
         #expect(try readString("SELECT tombstone FROM schedules_next_date WHERE id = 'next'", fixture.url) == "0")
 
-        let bad = try makeFixture(actions: #"[{"op":"link-schedule","value":"schedule"},{"op":"link-schedule","value":"schedule"}]"#)
+        let bad = try await makeFixture(actions: #"[{"op":"link-schedule","value":"schedule"},{"op":"link-schedule","value":"schedule"}]"#)
         let badReview = try await ScheduleReviewSQL.scheduleMutationReview(
             budgetID: "budget", scheduleID: "schedule",
             in: bad.database
@@ -552,7 +552,7 @@ struct BudgetDatabaseScheduleWriteTests {
             try await ScheduleEditSQL.deleteSchedule(review: badReview, in: bad.database)
         }
 
-        let malformed = try makeFixture(actions: "{malformed")
+        let malformed = try await makeFixture(actions: "{malformed")
         let malformedReview = try await ScheduleReviewSQL.scheduleMutationReview(
             budgetID: "budget", scheduleID: "schedule",
             in: malformed.database
@@ -563,7 +563,7 @@ struct BudgetDatabaseScheduleWriteTests {
     }
 
     @Test func staleRuleReviewAndSharedRuleOwnerAreRejected() async throws {
-        let fixture = try makeFixture()
+        let fixture = try await makeFixture()
         let review = try await ScheduleReviewSQL.scheduleMutationReview(
             budgetID: "budget", scheduleID: "schedule",
             in: fixture.database
@@ -573,7 +573,7 @@ struct BudgetDatabaseScheduleWriteTests {
             try await ScheduleEditSQL.completeSchedule(review: review, in: fixture.database)
         }
 
-        let staleConditions = try makeFixture()
+        let staleConditions = try await makeFixture()
         let conditionReview = try await ScheduleReviewSQL.scheduleMutationReview(
             budgetID: "budget", scheduleID: "schedule",
             in: staleConditions.database
@@ -583,7 +583,7 @@ struct BudgetDatabaseScheduleWriteTests {
             try await ScheduleEditSQL.completeSchedule(review: conditionReview, in: staleConditions.database)
         }
 
-        let shared = try makeFixture()
+        let shared = try await makeFixture()
         try insertSharedSchedule(shared.url)
         let sharedReview = try await ScheduleReviewSQL.scheduleMutationReview(
             budgetID: "budget", scheduleID: "schedule",
@@ -595,7 +595,7 @@ struct BudgetDatabaseScheduleWriteTests {
     }
 
     @Test func staleReviewIncludesTombstonedNextDateCandidateState() async throws {
-        let fixture = try makeFixture()
+        let fixture = try await makeFixture()
         try execute(fixture.url, sql: """
             INSERT INTO schedules_next_date
                 (id, schedule_id, local_next_date, local_next_date_ts,
@@ -613,7 +613,7 @@ struct BudgetDatabaseScheduleWriteTests {
     }
 
     @Test func duplicateNameAndCreateIDCollisionDoNotMutateGraph() async throws {
-        let fixture = try makeFixture()
+        let fixture = try await makeFixture()
         let command = ScheduleCreateCommand(
             budgetID: "budget",
             identity: ScheduleCreateIdentity(scheduleID: "new", ruleID: "new-rule", nextDateID: "new-date"),
@@ -672,7 +672,7 @@ struct BudgetDatabaseScheduleWriteTests {
         actions: String = #"[{"op":"link-schedule","value":"schedule"}]"#,
         nextDate: String = "2026-10-01",
         includeNextDate: Bool = true
-    ) throws -> Fixture {
+    ) async throws -> Fixture {
         let conditions = conditions ?? oneTimeConditions
         let nextDateSQL = includeNextDate ? """
             -- Post-1691233396000 schedules_next_date schema includes tombstone.
@@ -698,8 +698,8 @@ struct BudgetDatabaseScheduleWriteTests {
             """
         let mutationRevisionCalls = MutationCounter()
         let url = try support.makeSQLiteFixture(extraSQL: sql + nextDateSQL)
-        let database = try BudgetDatabase(
-            databaseURL: url,
+        let database = try await TestDatabaseFixtures.openedDatabase(
+            at: url,
             localNodeID: "schedule-test-node",
             beforeBudgetDataMutation: {
                 mutationRevisionCalls.increment()

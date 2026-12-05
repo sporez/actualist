@@ -24,7 +24,7 @@ extension LocalFirstActualStoreTests {
     }
 
     @Test func createAccountGroupAppendsSortOrderAndRejectsDuplicates() async throws {
-        let database = try makeWritableAccountGroupDatabase()
+        let database = try await makeWritableAccountGroupDatabase()
         var builder = LocalFirstSyncMessageBuilder()
 
         let created = try await AccountGroupSQL.createAccountGroupMessages(
@@ -53,7 +53,7 @@ extension LocalFirstActualStoreTests {
     }
 
     @Test func createAccountGroupReusesATombstonedNameWithANewID() async throws {
-        let database = try makeWritableAccountGroupDatabase()
+        let database = try await makeWritableAccountGroupDatabase()
         var builder = LocalFirstSyncMessageBuilder()
         let created = try await AccountGroupSQL.createAccountGroupMessages(
             groupID: "cash",
@@ -111,9 +111,9 @@ extension LocalFirstActualStoreTests {
         ])
     }
 
-    private func makeWritableAccountGroupDatabase(extraSQL: String = "") throws -> BudgetDatabase {
-        try BudgetDatabase(
-            databaseURL: try makeSQLiteFixture(extraSQL: """
+    private func makeWritableAccountGroupDatabase(extraSQL: String = "") async throws -> BudgetDatabase {
+        try await TestDatabaseFixtures.openedDatabase(
+            at: try makeSQLiteFixture(extraSQL: """
                 \(Self.accountGroupMigrationSQL)
                 \(extraSQL)
                 """),

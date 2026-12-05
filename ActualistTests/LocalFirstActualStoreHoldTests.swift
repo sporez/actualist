@@ -235,8 +235,8 @@ extension LocalFirstActualStoreTests {
             """)
         let cancelOperation = Mutex<(@Sendable () -> Void)?>(nil)
         let didCancel = Mutex(false)
-        let database = try BudgetDatabase(
-            databaseURL: bundle.fileManager.databaseURL(fileID: "file-1"),
+        let database = try await TestDatabaseFixtures.openedDatabase(
+            at: bundle.fileManager.databaseURL(fileID: "file-1"),
             localNodeID: "hold-cancel",
             beforeBudgetDataMutation: {
                 let cancel = cancelOperation.withLock { $0 }

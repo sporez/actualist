@@ -132,8 +132,8 @@ struct LocalCommitPassthroughTests {
     @Test func invalidatingTheSessionDoesNotWaitForACommitInsideItsTransaction() async throws {
         let inTransaction = TestLatch()
         let releaseCommit = DispatchSemaphore(value: 0)
-        let database = try BudgetDatabase(
-            databaseURL: try fixtures.makeSQLiteFixture(),
+        let database = try await TestDatabaseFixtures.openedDatabase(
+            at: try fixtures.makeSQLiteFixture(),
             localNodeID: "node1",
             beforeBudgetDataMutation: {
                 inTransaction.trip()
