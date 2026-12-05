@@ -10,6 +10,8 @@ struct BudgetGridView: View {
     let presentation: BudgetGridPresentation
     let metrics: BudgetLayoutMetrics
     @State private var isScrolled = false
+    @State private var scrollPosition = ScrollPosition(y: 0)
+    @State private var scrollRetention = BudgetGridScrollRetention()
 
     var body: some View {
         ScrollView(.vertical) {
@@ -33,10 +35,25 @@ struct BudgetGridView: View {
             .padding(.horizontal, BudgetLayoutMetrics.defaultHorizontalMargins / 2)
             .padding(.bottom, 24)
         }
+        .scrollPosition($scrollPosition)
         .accessibilityIdentifier("budget-grid")
         .onScrollGeometryChange(for: Bool.self) { $0.contentOffset.y + $0.contentInsets.top > 1 } action: { _, scrolled in
             isScrolled = scrolled
         }
+        .onScrollGeometryChange(for: BudgetGridScrollRetention.Sample.self) { geometry in
+            // The container height already leaves out the pinned header and other insets.
+            .init(position: geometry.contentOffset.y + geometry.contentInsets.top,
+                  maximum: max(0, geometry.contentSize.height - geometry.containerSize.height))
+        } action: { _, sample in
+            guard let target = scrollRetention.update(sample, showsDetails: viewport.selectedCategoryMonth != nil) else { return }
+            withAnimation(reduceMotion ? nil : BudgetLayout.monthResizeAnimation) {
+                scrollPosition.scrollTo(y: target)
+            }
+        }
+        .onScrollPhaseChange { _, phase in
+            if phase == .interacting { scrollRetention.release() }
+        }
+        .onChange(of: viewport.expandedGroupIDs) { scrollRetention.release() }
         .safeAreaBar(edge: .top, spacing: 0) {
             BudgetGridMonthHeaders(
                 presentation: presentation,
