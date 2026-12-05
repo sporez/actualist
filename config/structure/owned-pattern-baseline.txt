@@ -78,7 +78,7 @@ test-direct-database ActualistTests/AccountGroupCompatibilityTests.swift 1
 test-direct-database ActualistTests/AccountLifecycleAtomicCommitTests.swift 1
 test-direct-database ActualistTests/AccountLifecycleCloseWriteTests.swift 1
 test-direct-database ActualistTests/AccountLifecycleFreshnessTests.swift 1
-test-direct-database ActualistTests/AccountLifecycleOracleSupport.swift 4
+test-direct-database ActualistTests/AccountLifecycleOracleSupport.swift 3
 test-direct-database ActualistTests/AccountLifecycleTransferScheduleTests.swift 1
 test-direct-database ActualistTests/AccountOpenCheckTests.swift 1
 test-direct-database ActualistTests/AccountReconciliationWriteTests.swift 2
@@ -162,7 +162,7 @@ test-direct-database ActualistTests/ReportTransferAlignmentTests.swift 1
 test-direct-database ActualistTests/ReportsTests.swift 1
 test-direct-database ActualistTests/ReservedSyncDatasetTests.swift 1
 test-direct-database ActualistTests/RulePreviewBalanceOfFailureTests.swift 1
-test-direct-database ActualistTests/ScheduleAdvancementTests.swift 3
+test-direct-database ActualistTests/ScheduleAdvancementTests.swift 2
 test-direct-database ActualistTests/ScheduleAutoPostRefusalPersistenceTests.swift 1
 test-direct-database ActualistTests/ScheduleCreationIdentityTests.swift 1
 test-direct-database ActualistTests/ScheduleEndedNextDateTests.swift 1

@@ -11,8 +11,8 @@ struct ScheduleAutoPostRefusalPersistenceTests {
     private static let budgetID = "budget"
     private static let deletingActions = #"[{"op":"link-schedule","value":"rent"},{"op":"delete-transaction","value":""}]"#
 
-    private func refusedFixture() throws -> (url: URL, database: BudgetDatabase) {
-        try helpers.makeDatabase(
+    private func refusedFixture() async throws -> (url: URL, database: BudgetDatabase) {
+        try await helpers.makeDatabase(
             extraSQL: helpers.oneTimeScheduleSQL(
                 scheduleID: "rent", dayID: Self.today, amount: -10_000, actionsJSON: Self.deletingActions
             )
@@ -26,7 +26,7 @@ struct ScheduleAutoPostRefusalPersistenceTests {
     }
 
     @Test func aFinishedRunStoresRefusalsAndAReopenedDatabaseReadsThem() async throws {
-        let fixture = try refusedFixture()
+        let fixture = try await refusedFixture()
 
         let result = try await SchedulePostingSQL.advanceSchedules(budgetID: Self.budgetID, today: Self.today, in: fixture.database)
 
@@ -37,7 +37,7 @@ struct ScheduleAutoPostRefusalPersistenceTests {
     }
 
     @Test func aNewSuccessfulRunReplacesTheStoredSet() async throws {
-        let fixture = try refusedFixture()
+        let fixture = try await refusedFixture()
         _ = try await SchedulePostingSQL.advanceSchedules(budgetID: Self.budgetID, today: Self.today, in: fixture.database)
 
         // The next day's run refuses the same missed occurrence again; the set is replaced, not appended.
@@ -47,7 +47,7 @@ struct ScheduleAutoPostRefusalPersistenceTests {
     }
 
     @Test func aFailedSyncRunKeepsTheStoredRefusals() async throws {
-        let fixture = try refusedFixture()
+        let fixture = try await refusedFixture()
         _ = try await SchedulePostingSQL.advanceSchedules(budgetID: Self.budgetID, today: Self.today, in: fixture.database)
 
         _ = try await SchedulePostingSQL.advanceSchedules(
@@ -59,7 +59,7 @@ struct ScheduleAutoPostRefusalPersistenceTests {
     }
 
     @Test func removalDeletesOnlyTheExactOccurrence() async throws {
-        let fixture = try refusedFixture()
+        let fixture = try await refusedFixture()
         _ = try await SchedulePostingSQL.advanceSchedules(budgetID: Self.budgetID, today: Self.today, in: fixture.database)
 
         try await SchedulePostingSQL.removeScheduleAutoPostRefusals([refusal(day: "2026-09-01")], in: fixture.database)
@@ -69,7 +69,7 @@ struct ScheduleAutoPostRefusalPersistenceTests {
     }
 
     @Test func aBudgetWithoutTheTableReadsNoRefusals() async throws {
-        let fixture = try helpers.makeDatabase()
+        let fixture = try await helpers.makeDatabase()
         #expect(try await SchedulePostingSQL.scheduleAutoPostRefusals(in: fixture.database).isEmpty)
         try await SchedulePostingSQL.removeScheduleAutoPostRefusals([refusal()], in: fixture.database)
     }
@@ -90,7 +90,7 @@ struct ScheduleAutoPostRefusalPersistenceTests {
     private func loaded(
         nextDate: String?, status: ScheduleStatus, completed: Bool = false, present: Bool = true
     ) async throws -> LoadedSchedules {
-        let fixture = try helpers.makeDatabase(extraSQL: present ? helpers.oneTimeScheduleSQL(
+        let fixture = try await helpers.makeDatabase(extraSQL: present ? helpers.oneTimeScheduleSQL(
             scheduleID: "rent", dayID: nextDate ?? Self.today, amount: -10_000, actionsJSON: Self.deletingActions
         ) + (completed ? "UPDATE schedules SET completed = 1 WHERE id = 'rent';" : "") : "")
         let schedules = try await ScheduleSQL.fetchSchedules(budgetID: Self.budgetID, today: Self.today, in: fixture.database)
@@ -122,7 +122,7 @@ struct ScheduleAutoPostRefusalPersistenceTests {
     }
 
     @Test func aRefusalEndsWhenTheOccurrenceIsPosted() async throws {
-        let fixture = try helpers.makeDatabase(
+        let fixture = try await helpers.makeDatabase(
             extraSQL: helpers.oneTimeScheduleSQL(scheduleID: "rent", dayID: Self.today, amount: -10_000)
                 + "INSERT INTO transactions (id, acct, date, amount, schedule) VALUES ('t', 'checking', 20260930, -10000, 'rent');"
         )

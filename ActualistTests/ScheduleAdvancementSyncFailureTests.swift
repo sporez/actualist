@@ -28,7 +28,7 @@ struct ScheduleAdvancementSyncFailureTests {
     }
 
     @Test func paidRecurringAdvancesWithoutPostingOrMarker() async throws {
-        let fixture = try helpers.makeDatabase(
+        let fixture = try await helpers.makeDatabase(
             extraSQL: helpers.recurringScheduleSQL(
                 scheduleID: "gym", startDayID: "2026-09-27", frequency: "weekly",
                 nextDayID: "2026-09-27", amount: -500
@@ -54,7 +54,7 @@ struct ScheduleAdvancementSyncFailureTests {
     }
 
     @Test func dueScheduleIsNotPostedAfterFailedSyncAndPostsOnTheLaterSuccessfulRun() async throws {
-        let fixture = try helpers.makeDatabase(
+        let fixture = try await helpers.makeDatabase(
             extraSQL: helpers.oneTimeScheduleSQL(scheduleID: "rent", dayID: Self.today, amount: -10_000)
         )
 
@@ -73,7 +73,7 @@ struct ScheduleAdvancementSyncFailureTests {
     }
 
     @Test func pastPaidOneTimeScheduleCompletesAfterFailedSync() async throws {
-        let fixture = try helpers.makeDatabase(
+        let fixture = try await helpers.makeDatabase(
             extraSQL: helpers.oneTimeScheduleSQL(scheduleID: "once", dayID: "2026-09-20", amount: -500)
                 + linkedTransactionSQL(scheduleID: "once", dayID: "2026-09-20")
         )
@@ -90,7 +90,7 @@ struct ScheduleAdvancementSyncFailureTests {
     }
 
     @Test func aMarkerForTodaySkipsAFailedSyncRunToo() async throws {
-        let fixture = try helpers.makeDatabase(
+        let fixture = try await helpers.makeDatabase(
             extraSQL: helpers.recurringScheduleSQL(
                 scheduleID: "gym", startDayID: "2026-09-27", frequency: "weekly",
                 nextDayID: "2026-09-27", amount: -500
