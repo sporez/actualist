@@ -61,7 +61,7 @@ struct PayeeMappingReadTests {
             .appending(path: "ActualistPayeeMapping-\(UUID().uuidString).sqlite")
         let queue = try DatabaseQueue(path: url.path)
         try await queue.write { db in try db.execute(sql: variant.sql) }
-        return try BudgetDatabase(databaseURL: url)
+        return try await TestDatabaseFixtures.openedDatabase(at: url)
     }
 
     @Test(arguments: Variant.allCases)

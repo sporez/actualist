@@ -5,7 +5,7 @@ import Testing
 extension LocalFirstActualStoreTests {
     @Test func budgetWithoutGroupsMigrationRowCanStillCreateGroups() async throws {
         let fixtureURL = try makeSQLiteFixture()
-        let database = try BudgetDatabase(databaseURL: fixtureURL, localNodeID: "node1")
+        let database = try await TestDatabaseFixtures.openedDatabase(at: fixtureURL, localNodeID: "node1")
         var builder = LocalFirstSyncMessageBuilder()
 
         // The stored `__migrations__` table is the snapshot from the last

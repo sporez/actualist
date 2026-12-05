@@ -21,8 +21,8 @@ struct BudgetTemplateHistoryEquivalenceTests {
         "savings": #"[{"directive":"template","type":"percentage","percent":10,"category":"all income","previous":false,"priority":1}]"#
     ]
 
-    private func database(tracking: Bool) throws -> BudgetDatabase {
-        try BudgetDatabase(databaseURL: fixtures.makeSQLiteFixture(
+    private func database(tracking: Bool) async throws -> BudgetDatabase {
+        try await TestDatabaseFixtures.openedDatabase(at: fixtures.makeSQLiteFixture(
             extraSQL: BudgetHistoryFixture.sql(seed: 42, tracking: tracking, goalDefs: Self.goalDefs)
         ))
     }
@@ -48,7 +48,7 @@ struct BudgetTemplateHistoryEquivalenceTests {
 
     @Test(arguments: [false, true])
     func previewPairMatchesCapturedPreviousImplementation(tracking: Bool) async throws {
-        let database = try database(tracking: tracking)
+        let database = try await database(tracking: tracking)
         let pair = try await TemplatePreviewSQL.previewBudgetTemplatePair(
             month: Self.month,
             currentMonth: Self.month,
@@ -86,7 +86,7 @@ struct BudgetTemplateHistoryEquivalenceTests {
     /// Before the batching change one pair ran 24 spending scans and 42 budget scans on this
     /// fixture (a lone preview about half of each).
     @Test func previewPairReadsHistoryOnce() async throws {
-        let database = try database(tracking: false)
+        let database = try await database(tracking: false)
         let single = try await scanCounts(database) {
             _ = try await TemplatePreviewSQL.previewBudgetTemplate(
                 command: .fillEmpty,

@@ -5,7 +5,7 @@ import Testing
 
 extension LocalFirstActualStoreTests {
     @Test func structuredQueryCachesRemainDistinctAndBulkRefreshUsesTheirTypedKeys() async throws {
-        let database = try TransactionStatusFilterTestSupport.database()
+        let database = try await TransactionStatusFilterTestSupport.database()
         let store = makeStore()
         store.openedBudgetID = "status-budget"
         store.database = database
@@ -57,7 +57,7 @@ extension LocalFirstActualStoreTests {
     }
 
     @Test func filteredFeedCachesRemainDistinctAcrossSearchPaginationAndCacheRefresh() async throws {
-        let database = try TransactionStatusFilterTestSupport.database()
+        let database = try await TransactionStatusFilterTestSupport.database()
         let store = makeStore()
         store.openedBudgetID = "status-budget"
         store.database = database
@@ -115,7 +115,7 @@ extension LocalFirstActualStoreTests {
     }
 
     @Test func newerRefreshRejectsOlderPageAndLeavesNextPageAvailable() async throws {
-        let database = try TransactionStatusFilterTestSupport.database()
+        let database = try await TransactionStatusFilterTestSupport.database()
         let gate = TransactionFeedReadGate()
         let store = LocalFirstActualStore()
         store.seams.transactionFeedPageReadHook = { key, query, limit, offset in
@@ -152,7 +152,7 @@ extension LocalFirstActualStoreTests {
     }
 
     @Test func concurrentOlderReadsKeepTheCommittedWindowAndNextOffset() async throws {
-        let database = try TransactionStatusFilterTestSupport.database()
+        let database = try await TransactionStatusFilterTestSupport.database()
         try await TransactionStatusFilterTestSupport.appendTransactions(
             count: 120,
             prefix: "concurrent-older",
@@ -202,7 +202,7 @@ extension LocalFirstActualStoreTests {
     }
 
     @Test func supersededBulkRefreshRetriesAndPublishesEveryFilter() async throws {
-        let database = try TransactionStatusFilterTestSupport.database()
+        let database = try await TransactionStatusFilterTestSupport.database()
         let fixtureURL = await database.databaseURL
         let gate = TransactionFeedReadGate()
         let store = LocalFirstActualStore()
@@ -250,7 +250,7 @@ extension LocalFirstActualStoreTests {
     }
 
     @Test func searchResultFromClosedBudgetIsRejectedAfterReadCompletes() async throws {
-        let database = try TransactionStatusFilterTestSupport.database()
+        let database = try await TransactionStatusFilterTestSupport.database()
         let gate = TransactionFeedReadGate()
         let store = LocalFirstActualStore()
         store.seams.transactionFeedPageReadHook = { key, query, limit, offset in

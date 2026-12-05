@@ -409,7 +409,7 @@ extension LocalFirstActualStoreTests {
     }
 
     @Test func syncClientMapsAnOversizedTransportReplyToTheTypedCatchUpError() async throws {
-        let database = try BudgetDatabase(databaseURL: makeSQLiteFixture())
+        let database = try await TestDatabaseFixtures.openedDatabase(at: makeSQLiteFixture())
         let client = SyncClient(
             resourceLimits: testResourceLimits(maximumSyncResponseBytes: 4)
         )

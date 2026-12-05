@@ -100,7 +100,7 @@ extension LocalFirstActualStoreTests {
         response envelope: ActualSync_MessageEnvelope,
         context: ActualBudgetEncryptionContext?
     ) async throws {
-        let database = try BudgetDatabase(databaseURL: makeSQLiteFixture())
+        let database = try await TestDatabaseFixtures.openedDatabase(at: makeSQLiteFixture())
         let client = SyncClient()
         await client.configure(uploadConfirmationConfiguration(context: context))
         var response = ActualSync_SyncResponse()

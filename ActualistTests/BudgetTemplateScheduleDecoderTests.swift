@@ -16,7 +16,7 @@ struct BudgetTemplateScheduleDecoderTests {
         ]
 
         for (label, definition, expectedReason) in definitions {
-            let database = try makeDatabase(label: label, dateDefinition: definition)
+            let database = try await makeDatabase(label: label, dateDefinition: definition)
             var builder = LocalFirstSyncMessageBuilder()
             do {
                 _ = try await TemplateApplySQL.budgetTemplateApply(
@@ -34,7 +34,7 @@ struct BudgetTemplateScheduleDecoderTests {
     }
 
     @Test func databaseDecoderRequiresWeekendModeWhenSkippingWeekends() async throws {
-        let database = try makeDatabase(
+        let database = try await makeDatabase(
             label: "weekend",
             dateDefinition: #"{"start":"2026-01-03","frequency":"weekly","skipWeekend":true}"#
         )
@@ -56,7 +56,7 @@ struct BudgetTemplateScheduleDecoderTests {
     private func makeDatabase(
         label: String,
         dateDefinition: String
-    ) throws -> BudgetDatabase {
+    ) async throws -> BudgetDatabase {
         let url = try support.makeSQLiteFixture(extraSQL: """
             ALTER TABLE categories ADD COLUMN goal_def TEXT;
             UPDATE categories
@@ -89,6 +89,6 @@ struct BudgetTemplateScheduleDecoderTests {
                 0
             );
             """)
-        return try BudgetDatabase(databaseURL: url)
+        return try await TestDatabaseFixtures.openedDatabase(at: url)
     }
 }

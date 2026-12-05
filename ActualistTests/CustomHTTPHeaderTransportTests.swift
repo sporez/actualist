@@ -115,7 +115,7 @@ struct CustomHTTPHeaderTransportTests {
         store.openedServerURLString = "https://primary.example"
         store.openedBudgetID = "group-1"
         store.openedCloudFileID = "file-1"
-        store.database = try BudgetDatabase(databaseURL: LocalFirstActualStoreTests().makeSQLiteFixture())
+        store.database = try await TestDatabaseFixtures.openedDatabase(at: LocalFirstActualStoreTests().makeSQLiteFixture())
         HeaderTransportURLProtocol.mode = .failPrimary
         _ = try await store.withSyncFailover(serverURLString: "https://primary.example") { transport in
             try await transport.sync(data: Data(), token: "actual-token")

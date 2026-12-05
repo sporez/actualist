@@ -199,7 +199,7 @@ extension LocalFirstActualStoreTests {
             try await bundle.store.refresh(budgetID: "group-1", serverURLString: "https://sync.example")
         }
         let fileID = try #require(bundle.budget.localFirstFileID)
-        let database = try BudgetDatabase(databaseURL: bundle.fileManager.databaseURL(fileID: fileID))
+        let database = try await TestDatabaseFixtures.openedDatabase(at: bundle.fileManager.databaseURL(fileID: fileID))
         let pending = try await database.pendingLocalSyncMessages()
 
         #expect(pendingCount > 0)

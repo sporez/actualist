@@ -11,19 +11,19 @@ import Testing
 struct CategoryCarryoverRowReadTests {
     private let fixtures = LocalFirstActualStoreTests()
 
-    private func database(tracking: Bool) throws -> BudgetDatabase {
+    private func database(tracking: Bool) async throws -> BudgetDatabase {
         // 202301 exists only as a custom-id row, so a synthetic id would be wrong.
         let customRow = tracking
             ? "INSERT INTO reflect_budgets VALUES ('custom-row-id', 202301, 'dining', 1, 0);"
             : ""
-        return try BudgetDatabase(databaseURL: fixtures.makeSQLiteFixture(
+        return try await TestDatabaseFixtures.openedDatabase(at: fixtures.makeSQLiteFixture(
             extraSQL: BudgetHistoryFixture.sql(seed: 7, tracking: tracking) + "\n" + customRow
         ))
     }
 
     @Test(arguments: [false, true])
     func messagesMatchPerPairRowLookups(tracking: Bool) async throws {
-        let database = try database(tracking: tracking)
+        let database = try await database(tracking: tracking)
         let startMonth = tracking ? "2023-01" : "2024-09"
         // Data runs through 2026-08; the earlier horizon extends to it.
         for (carryover, through) in [(true, "2026-12"), (false, "2026-02")] {
@@ -59,7 +59,7 @@ struct CategoryCarryoverRowReadTests {
     }
 
     @Test func rowLookupsDoNotScaleWithCategoriesTimesMonths() async throws {
-        let database = try database(tracking: false)
+        let database = try await database(tracking: false)
         let log = StatementLog()
         try await database.startStatementTraceForTesting(log)
         var builder = LocalFirstSyncMessageBuilder()

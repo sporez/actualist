@@ -10,7 +10,7 @@ struct BudgetDatabaseScheduleConversionTests {
 
     @Test func futureConversionUsesCanonicalPayeeAndActualNullAmountAndCommitsWholeReplacement() async throws {
         let dates = Self.dates
-        let fixture = try makeFixture(
+        let fixture = try await makeFixture(
             date: dates.tomorrow,
             amount: nil,
             payeeID: "alias-payee",
@@ -42,7 +42,7 @@ struct BudgetDatabaseScheduleConversionTests {
 
     @Test func validSplitPreservesChildOrderAndTombstonesEveryFamilyRow() async throws {
         let dates = Self.dates
-        let fixture = try makeFixture(
+        let fixture = try await makeFixture(
             date: dates.tomorrow,
             amount: -900,
             extraTransactions: """
@@ -86,13 +86,13 @@ struct BudgetDatabaseScheduleConversionTests {
 
     @Test func todayTransferAndReconciledFamiliesRefuseWithoutAnyWrites() async throws {
         let dates = Self.dates
-        let today = try makeFixture(date: dates.today)
+        let today = try await makeFixture(date: dates.today)
         let todayClock = await today.database.localClock
         await #expect(throws: ScheduleConversionError.transactionNotFuture) {
             _ = try await review(today, today: dates.today)
         }
 
-        let transfer = try makeFixture(
+        let transfer = try await makeFixture(
             date: dates.tomorrow,
             payeeID: "transfer-payee",
             payees: "INSERT INTO payees VALUES ('transfer-payee', 'Transfer', 'credit', 0);",
@@ -103,7 +103,7 @@ struct BudgetDatabaseScheduleConversionTests {
             _ = try await review(transfer, today: dates.today)
         }
 
-        let reconciled = try makeFixture(date: dates.tomorrow, reconciled: true)
+        let reconciled = try await makeFixture(date: dates.tomorrow, reconciled: true)
         let reconciledClock = await reconciled.database.localClock
         await #expect(throws: ScheduleConversionError.unsupportedSource("Reconciled transaction families cannot be converted.")) {
             _ = try await review(reconciled, today: dates.today)
@@ -115,7 +115,7 @@ struct BudgetDatabaseScheduleConversionTests {
 
     @Test func canonicalSelfMapAndAccountAreRevalidatedAtCommit() async throws {
         let dates = Self.dates
-        let noSelfMap = try makeFixture(
+        let noSelfMap = try await makeFixture(
             date: dates.tomorrow,
             payeeID: "canonical-payee",
             payees: "INSERT INTO payees VALUES ('canonical-payee', 'Electric', NULL, 0);",
@@ -126,7 +126,7 @@ struct BudgetDatabaseScheduleConversionTests {
         }
         #expect(try readInt("SELECT COUNT(*) FROM messages_crdt", noSelfMap.url) == 0)
 
-        let staleMap = try makeFixture(
+        let staleMap = try await makeFixture(
             date: dates.tomorrow,
             payeeID: "canonical-payee",
             payees: "INSERT INTO payees VALUES ('canonical-payee', 'Electric', NULL, 0);",
@@ -141,7 +141,7 @@ struct BudgetDatabaseScheduleConversionTests {
         }
         #expect(try readInt("SELECT COUNT(*) FROM messages_crdt", staleMap.url) == 0)
 
-        let closedAccount = try makeFixture(date: dates.tomorrow)
+        let closedAccount = try await makeFixture(date: dates.tomorrow)
         let accountReview = try await review(closedAccount, today: dates.today)
         try execute(closedAccount.url, sql: "UPDATE accounts SET closed = 1 WHERE id = 'checking'")
         await #expect(throws: ScheduleConversionError.unsupportedSource("The transaction account is unavailable or closed.")) {
@@ -152,7 +152,7 @@ struct BudgetDatabaseScheduleConversionTests {
 
     @Test func nullAndNonIdentityCanonicalMappingsAreRefused() async throws {
         let dates = Self.dates
-        let nullMap = try makeFixture(
+        let nullMap = try await makeFixture(
             date: dates.tomorrow,
             payeeID: "canonical-payee",
             payees: "INSERT INTO payees VALUES ('canonical-payee', 'Electric', NULL, 0);",
@@ -162,7 +162,7 @@ struct BudgetDatabaseScheduleConversionTests {
             _ = try await review(nullMap, today: dates.today)
         }
 
-        let nonIdentity = try makeFixture(
+        let nonIdentity = try await makeFixture(
             date: dates.tomorrow,
             payeeID: "alias-payee",
             payees: "INSERT INTO payees VALUES ('canonical-payee', 'Electric', NULL, 0); INSERT INTO payees VALUES ('alias-payee', 'Old Electric', NULL, 0);",
@@ -177,7 +177,7 @@ struct BudgetDatabaseScheduleConversionTests {
 
     @Test func transferLinkAndReconciledSplitChildAreRefused() async throws {
         let dates = Self.dates
-        let linkedTransfer = try makeFixture(date: dates.tomorrow)
+        let linkedTransfer = try await makeFixture(date: dates.tomorrow)
         let transferReview = try await review(linkedTransfer, today: dates.today)
         let transferClock = await linkedTransfer.database.localClock
         try execute(linkedTransfer.url, sql: "UPDATE transactions SET transferred_id = 'other-budget-row' WHERE id = 'future'")
@@ -185,7 +185,7 @@ struct BudgetDatabaseScheduleConversionTests {
             _ = try await ScheduleConversionSQL.convertFutureTransaction(review: transferReview, in: linkedTransfer.database)
         }
 
-        let reconciledChild = try makeFixture(
+        let reconciledChild = try await makeFixture(
             date: dates.tomorrow,
             extraTransactions: """
                 INSERT INTO transactions (id, acct, date, amount, category, tombstone, parent_id, is_parent, description, isChild, reconciled, cleared, sort_order, notes)
@@ -210,7 +210,7 @@ struct BudgetDatabaseScheduleConversionTests {
 
     @Test func identityCollisionDoesNotMintReplacementOrCreateAnything() async throws {
         let dates = Self.dates
-        let fixture = try makeFixture(date: dates.tomorrow)
+        let fixture = try await makeFixture(date: dates.tomorrow)
         let review = try await review(fixture, today: dates.today)
         try execute(fixture.url, sql: "INSERT INTO schedules (id, rule, tombstone) VALUES ('converted-schedule', 'other-rule', 0)")
 
@@ -226,7 +226,7 @@ struct BudgetDatabaseScheduleConversionTests {
 
     @Test func staleFingerprintAndMidnightBoundaryRejectBeforeMutation() async throws {
         let dates = Self.dates
-        let changed = try makeFixture(date: dates.tomorrow)
+        let changed = try await makeFixture(date: dates.tomorrow)
         let changedReview = try await review(changed, today: dates.today)
         try execute(changed.url, sql: "UPDATE transactions SET amount = -999 WHERE id = 'future'")
         await #expect(throws: ScheduleConversionError.reviewChanged) {
@@ -234,7 +234,7 @@ struct BudgetDatabaseScheduleConversionTests {
         }
         #expect(try readInt("SELECT COUNT(*) FROM messages_crdt", changed.url) == 0)
 
-        let crossedDay = try makeFixture(date: dates.today)
+        let crossedDay = try await makeFixture(date: dates.today)
         let yesterday = Self.day(before: dates.today)
         let staleDayReview = try await review(crossedDay, today: yesterday)
         await #expect(throws: ScheduleConversionError.reviewChanged) {
@@ -245,7 +245,7 @@ struct BudgetDatabaseScheduleConversionTests {
 
     @Test func failedFamilyTombstoneRollsBackScheduleRuleClockAndOutbox() async throws {
         let dates = Self.dates
-        let fixture = try makeFixture(date: dates.tomorrow)
+        let fixture = try await makeFixture(date: dates.tomorrow)
         let review = try await review(fixture, today: dates.today)
         try execute(fixture.url, sql: """
             CREATE TRIGGER reject_conversion_tombstone
@@ -278,7 +278,7 @@ struct BudgetDatabaseScheduleConversionTests {
         payees: String = "",
         mappings: String = "",
         extraTransactions: String = ""
-    ) throws -> Fixture {
+    ) async throws -> Fixture {
         let sql = """
             ALTER TABLE transactions ADD COLUMN description TEXT;
             ALTER TABLE transactions ADD COLUMN isChild INTEGER DEFAULT 0;
@@ -298,7 +298,7 @@ struct BudgetDatabaseScheduleConversionTests {
             \(extraTransactions)
             """
         let url = try support.makeSQLiteFixture(extraSQL: sql)
-        return Fixture(url: url, database: try BudgetDatabase(databaseURL: url, localNodeID: "schedule-conversion-test"))
+        return Fixture(url: url, database: try await TestDatabaseFixtures.openedDatabase(at: url, localNodeID: "schedule-conversion-test"))
     }
 
     private func review(

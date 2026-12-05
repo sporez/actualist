@@ -11,14 +11,14 @@ struct AccountLifecycleTransferScheduleTests {
     private let support = LocalFirstActualStoreTests()
 
     @Test func transferScheduleIntoTheAccountIsListedForCloseAndEmptyDelete() async throws {
-        let database = try makeDatabase(schedules: [
+        let database = try await makeDatabase(schedules: [
             schedule("rent", payeeCondition: #""xfer-checking""#),
         ])
 
         let close = try await AccountLifecycleReviewSQL.accountLifecycleReview(request: closeRequest, localDay: testDay, in: database)
         #expect(close.activeScheduleReferences == [AccountScheduleReference(id: "rent", name: "rent")])
 
-        let emptied = try makeDatabase(
+        let emptied = try await makeDatabase(
             schedules: [schedule("rent", payeeCondition: #""xfer-checking""#)],
             extraSQL: "UPDATE transactions SET tombstone = 1;"
         )
@@ -28,7 +28,7 @@ struct AccountLifecycleTransferScheduleTests {
     }
 
     @Test func oneOfListsAndMergedPayeesResolveToTheTransferPayee() async throws {
-        let database = try makeDatabase(
+        let database = try await makeDatabase(
             schedules: [
                 schedule("list", op: "oneOf", payeeCondition: #"["other","xfer-checking"]"#),
                 schedule("merged", payeeCondition: #""merged-payee""#),
@@ -46,7 +46,7 @@ struct AccountLifecycleTransferScheduleTests {
     }
 
     @Test func tombstonedSchedulesAndRulesAreExcluded() async throws {
-        let database = try makeDatabase(
+        let database = try await makeDatabase(
             schedules: [
                 schedule("dead-schedule", payeeCondition: #""xfer-checking""#),
                 schedule("dead-rule", payeeCondition: #""xfer-checking""#),
@@ -65,7 +65,7 @@ struct AccountLifecycleTransferScheduleTests {
 
     @Test func digestChangesWhenAMergeRoutesAnotherPayeeToTheTransferPayee() async throws {
         let url = try makeFixtureURL(schedules: [schedule("merged", payeeCondition: #""merged-payee""#)])
-        let database = try BudgetDatabase(databaseURL: url)
+        let database = try await TestDatabaseFixtures.openedDatabase(at: url)
         let before = try await AccountLifecycleReviewSQL.accountLifecycleReview(request: closeRequest, localDay: testDay, in: database)
         #expect(before.activeScheduleReferences.isEmpty)
 
@@ -88,8 +88,8 @@ struct AccountLifecycleTransferScheduleTests {
         ScheduleSeed(id: id, op: op, payeeCondition: payeeCondition)
     }
 
-    private func makeDatabase(schedules: [ScheduleSeed], extraSQL: String = "") throws -> BudgetDatabase {
-        try BudgetDatabase(databaseURL: makeFixtureURL(schedules: schedules, extraSQL: extraSQL))
+    private func makeDatabase(schedules: [ScheduleSeed], extraSQL: String = "") async throws -> BudgetDatabase {
+        try await TestDatabaseFixtures.openedDatabase(at: makeFixtureURL(schedules: schedules, extraSQL: extraSQL))
     }
 
     private func makeFixtureURL(schedules: [ScheduleSeed], extraSQL: String = "") throws -> URL {

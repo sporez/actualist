@@ -3,29 +3,29 @@ import GRDB
 @testable import Actualist
 
 enum TransactionStatusFilterTestSupport {
-    static func database() throws -> BudgetDatabase {
+    static func database() async throws -> BudgetDatabase {
         let directory = FileManager.default.temporaryDirectory
             .appending(path: "ActualistTransactionStatusFilters-\(UUID().uuidString)", directoryHint: .isDirectory)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         let url = directory.appending(path: "db.sqlite")
         let queue = try DatabaseQueue(path: url.path)
-        try queue.write { db in
+        try await queue.write { db in
             try db.execute(sql: schema(includeStatusColumns: true))
             try db.execute(sql: baseFixtureSQL)
             try db.execute(sql: splitAndCategoryFixtureSQL)
             try db.execute(sql: sourceAndTransferFixtureSQL)
             try db.execute(sql: searchFixtureSQL)
         }
-        return try BudgetDatabase(databaseURL: url)
+        return try await TestDatabaseFixtures.openedDatabase(at: url)
     }
 
-    static func legacyDatabaseWithoutStatusColumns() throws -> BudgetDatabase {
+    static func legacyDatabaseWithoutStatusColumns() async throws -> BudgetDatabase {
         let directory = FileManager.default.temporaryDirectory
             .appending(path: "ActualistLegacyTransactionStatus-\(UUID().uuidString)", directoryHint: .isDirectory)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         let url = directory.appending(path: "db.sqlite")
         let queue = try DatabaseQueue(path: url.path)
-        try queue.write { db in
+        try await queue.write { db in
             try db.execute(sql: schema(includeStatusColumns: false))
             try db.execute(sql: """
                 INSERT INTO transactions (
@@ -33,7 +33,7 @@ enum TransactionStatusFilterTestSupport {
                 ) VALUES ('legacy-no-status', 0, 0, 'checking', NULL, -100, 'coffee', 20260830, 0);
                 """)
         }
-        return try BudgetDatabase(databaseURL: url)
+        return try await TestDatabaseFixtures.openedDatabase(at: url)
     }
 
     static func appendTransactions(

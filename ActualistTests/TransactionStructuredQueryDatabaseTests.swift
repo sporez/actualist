@@ -384,7 +384,7 @@ struct TransactionStructuredQueryDatabaseTests {
     }
 
     @Test func missingStatusColumnsUseTheKnownUnclearedCompatibilityProjection() async throws {
-        let database = try TransactionStatusFilterTestSupport.legacyDatabaseWithoutStatusColumns()
+        let database = try await TransactionStatusFilterTestSupport.legacyDatabaseWithoutStatusColumns()
         let query = TransactionFeedQuery(
             status: .uncleared,
             conditions: [.category(.equals(nil))]

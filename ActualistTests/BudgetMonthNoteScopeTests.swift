@@ -23,7 +23,7 @@ struct BudgetMonthNoteScopeTests {
             INSERT INTO notes VALUES ('orphan', 'No such category');
             \(noise.joined(separator: "\n"))
             """)
-        let database = try BudgetDatabase(databaseURL: url)
+        let database = try await TestDatabaseFixtures.openedDatabase(at: url)
         let statements = Mutex<[String]>([])
         let queue = await database.queue
         try await queue.read { db in

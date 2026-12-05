@@ -9,7 +9,7 @@ struct AccountLifecycleCloseWriteTests {
 
     @Test func emptyAccountDeleteAndZeroBalanceCloseEmitOnlyPinnedAccountCells() async throws {
         let localDay = testDay
-        let empty = try makeDatabase(extraSQL: "DELETE FROM transactions WHERE id = 'txn';")
+        let empty = try await makeDatabase(extraSQL: "DELETE FROM transactions WHERE id = 'txn';")
         let emptyReview = try await AccountLifecycleReviewSQL.accountLifecycleReview(
             request: closeRequest(destination: nil, category: nil),
             localDay: localDay,
@@ -35,7 +35,7 @@ struct AccountLifecycleCloseWriteTests {
         }
         #expect(emptySummary.operation == .delete)
 
-        let zero = try makeDatabase(extraSQL: "UPDATE transactions SET amount = 0 WHERE id = 'txn';")
+        let zero = try await makeDatabase(extraSQL: "UPDATE transactions SET amount = 0 WHERE id = 'txn';")
         let zeroReview = try await AccountLifecycleReviewSQL.accountLifecycleReview(
             request: closeRequest(destination: nil, category: nil),
             localDay: localDay,
@@ -58,7 +58,7 @@ struct AccountLifecycleCloseWriteTests {
     }
 
     @Test func isolatedLiveChildPreventsEmptyAccountDeletion() async throws {
-        let database = try makeDatabase(extraSQL: """
+        let database = try await makeDatabase(extraSQL: """
             DELETE FROM transactions WHERE id = 'txn';
             INSERT INTO transactions
                 (id, acct, date, amount, category, tombstone, parent_id, is_parent, isChild)
@@ -80,7 +80,7 @@ struct AccountLifecycleCloseWriteTests {
 
     @Test func supportedTransactionAndTransferPayeeAliasesEmitTheirPhysicalColumns() async throws {
         let localDay = testDay
-        let database = try makeDatabase(extraSQL: """
+        let database = try await makeDatabase(extraSQL: """
             ALTER TABLE transactions RENAME COLUMN acct TO account;
             ALTER TABLE transactions RENAME COLUMN description TO payee;
             ALTER TABLE transactions RENAME COLUMN is_parent TO isParent;
@@ -113,7 +113,7 @@ struct AccountLifecycleCloseWriteTests {
 
     @Test func simpleFINCloseClearsSevenCellsPreservesLastSyncAndUsesOneCommit() async throws {
         let localDay = testDay
-        let database = try makeDatabase(extraSQL: """
+        let database = try await makeDatabase(extraSQL: """
             UPDATE transactions SET amount = 0 WHERE id = 'txn';
             ALTER TABLE accounts ADD COLUMN account_id TEXT;
             ALTER TABLE accounts ADD COLUMN account_sync_source TEXT;
@@ -182,7 +182,7 @@ struct AccountLifecycleCloseWriteTests {
             """,
         ]
         for schema in schemas {
-            let database = try makeDatabase(extraSQL: """
+            let database = try await makeDatabase(extraSQL: """
                 UPDATE transactions SET amount = 0 WHERE id = 'txn';
                 \(schema)
                 """)
@@ -211,7 +211,7 @@ struct AccountLifecycleCloseWriteTests {
 
     @Test func missingCurrentSimpleFINUnlinkColumnAfterOpenBlocksReviewAndWriteNothing() async throws {
         let localDay = testDay
-        let fixture = try makeDatabaseFixture(extraSQL: """
+        let fixture = try await makeDatabaseFixture(extraSQL: """
             UPDATE transactions SET amount = 0 WHERE id = 'txn';
             ALTER TABLE accounts ADD COLUMN account_id TEXT;
             ALTER TABLE accounts ADD COLUMN account_sync_source TEXT;
@@ -250,7 +250,7 @@ struct AccountLifecycleCloseWriteTests {
 
     @Test func localMidnightRolloverReturnsFreshReviewWithoutClockOutboxOrHistoryMutation() async throws {
         let localDay = testDay
-        let database = try makeDatabase()
+        let database = try await makeDatabase()
         let reviewed = try await AccountLifecycleReviewSQL.accountLifecycleReview(
             request: closeRequest(destination: "destination", category: nil),
             localDay: localDay,
@@ -282,7 +282,7 @@ struct AccountLifecycleCloseWriteTests {
             "DELETE FROM payees WHERE transfer_acct = 'checking';",
             "INSERT INTO payees VALUES ('duplicate-destination', '', 'destination', 0);",
         ] {
-            let database = try makeDatabase(extraSQL: payeeMutation)
+            let database = try await makeDatabase(extraSQL: payeeMutation)
             let review = try await AccountLifecycleReviewSQL.accountLifecycleReview(
                 request: closeRequest(destination: "destination", category: nil),
                 localDay: localDay,
@@ -305,7 +305,7 @@ struct AccountLifecycleCloseWriteTests {
 
     @Test func historyFailureRollsBackCloseAccountCellOutboxAndClock() async throws {
         let localDay = testDay
-        let database = try makeDatabase(extraSQL: "UPDATE transactions SET amount = 0 WHERE id = 'txn';")
+        let database = try await makeDatabase(extraSQL: "UPDATE transactions SET amount = 0 WHERE id = 'txn';")
         _ = try await AccountLifecycleCommitSQL.commitAccountLifecycleMutation(
             .rename(AccountRenameCommand(
                 accountID: "checking",
@@ -340,13 +340,13 @@ struct AccountLifecycleCloseWriteTests {
         #expect(await database.localClock == clockBefore)
     }
 
-    private func makeDatabase(extraSQL: String = "") throws -> BudgetDatabase {
-        try makeDatabaseFixture(extraSQL: extraSQL).database
+    private func makeDatabase(extraSQL: String = "") async throws -> BudgetDatabase {
+        try await makeDatabaseFixture(extraSQL: extraSQL).database
     }
 
     private func makeDatabaseFixture(
         extraSQL: String = ""
-    ) throws -> (database: BudgetDatabase, url: URL) {
+    ) async throws -> (database: BudgetDatabase, url: URL) {
         let url = try support.makeSQLiteFixture(extraSQL: """
                 ALTER TABLE transactions ADD COLUMN description TEXT;
                 ALTER TABLE transactions ADD COLUMN notes TEXT;
@@ -362,7 +362,7 @@ struct AccountLifecycleCloseWriteTests {
                 \(extraSQL)
                 """)
         return (
-            try BudgetDatabase(databaseURL: url, localNodeID: "account-close-tests"),
+            try await TestDatabaseFixtures.openedDatabase(at: url, localNodeID: "account-close-tests"),
             url
         )
     }

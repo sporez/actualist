@@ -67,7 +67,7 @@ extension LocalFirstActualStoreTests {
             INSERT INTO payees VALUES ('coffee', 'Coffee Shop', 0);
             UPDATE transactions SET description = 'coffee' WHERE id = 'txn';
             """)
-        let database = try BudgetDatabase(databaseURL: fixtureURL)
+        let database = try await TestDatabaseFixtures.openedDatabase(at: fixtureURL)
 
         let snapshot = try await PayeeManagementSQL.fetchPayeeManagementSnapshot(in: database)
         let coffee = try #require(snapshot.payees.first { $0.id == "coffee" })

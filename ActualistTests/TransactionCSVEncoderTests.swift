@@ -173,7 +173,7 @@ struct TransactionCSVExportDatabaseTests {
             INSERT INTO transactions (id, acct, date, amount, category, tombstone, parent_id, is_parent, description, notes, cleared, isChild, sort_order)
                 VALUES ('child', 'checking', 20260703, -5000, 'groceries', 0, 'txn', 0, 'Market', NULL, 1, 1, 2);
             """)
-        let database = try BudgetDatabase(databaseURL: databaseURL)
+        let database = try await TestDatabaseFixtures.openedDatabase(at: databaseURL)
 
         let rows = try await TransactionCSVExportSQL.fetchTransactionCSVExportRows(accountID: "checking", query: .all, in: database)
 

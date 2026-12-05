@@ -243,7 +243,7 @@ struct TransactionBatchMutationTests {
         try await queue.write { db in try db.execute(sql: "DROP TABLE categories") }
         // Open the incomplete schema afresh instead of retaining the store's
         // already-populated table-existence cache across external fixture DDL.
-        let database = try BudgetDatabase(databaseURL: url, localNodeID: "batch-missing-category")
+        let database = try await TestDatabaseFixtures.openedDatabase(at: url, localNodeID: "batch-missing-category")
         let transactionBefore = try readRows(bundle) { db in
             try String.fetchOne(db, sql: "SELECT category FROM transactions WHERE id = 'txn'")
         }

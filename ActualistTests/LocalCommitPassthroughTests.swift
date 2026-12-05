@@ -11,8 +11,8 @@ struct LocalCommitPassthroughTests {
         let detail: String
     }
 
-    private func makeDatabase() throws -> BudgetDatabase {
-        try BudgetDatabase(databaseURL: try fixtures.makeSQLiteFixture(), localNodeID: "node1")
+    private func makeDatabase() async throws -> BudgetDatabase {
+        try await TestDatabaseFixtures.openedDatabase(at: try fixtures.makeSQLiteFixture(), localNodeID: "node1")
     }
 
     private func commit(
@@ -25,7 +25,7 @@ struct LocalCommitPassthroughTests {
     }
 
     @Test func aNewTypedErrorReachesTheCallerUnchanged() async throws {
-        let database = try makeDatabase()
+        let database = try await makeDatabase()
 
         await #expect(throws: NewPlanError(detail: "typed")) {
             try await commit(database, throwing: NewPlanError(detail: "typed"))
@@ -33,7 +33,7 @@ struct LocalCommitPassthroughTests {
     }
 
     @Test func existingTypedErrorsStillPassThrough() async throws {
-        let database = try makeDatabase()
+        let database = try await makeDatabase()
 
         await #expect(throws: SchedulePostingRefusal.draftMismatch) {
             try await commit(database, throwing: SchedulePostingRefusal.draftMismatch)
@@ -47,7 +47,7 @@ struct LocalCommitPassthroughTests {
     }
 
     @Test func untypedFailuresAreStillWrappedAsARollback() async throws {
-        let database = try makeDatabase()
+        let database = try await makeDatabase()
 
         await #expect(
             throws: LocalFirstError.invalidLocalWrite("the database transaction was rolled back")
@@ -57,7 +57,7 @@ struct LocalCommitPassthroughTests {
     }
 
     @Test func cancellationFromAPlanReachesTheCallerAsCancellation() async throws {
-        let database = try makeDatabase()
+        let database = try await makeDatabase()
 
         await #expect(throws: CancellationError.self) {
             try await commit(database, throwing: CancellationError())
@@ -66,14 +66,14 @@ struct LocalCommitPassthroughTests {
 
     // MARK: Session write fence
 
-    private func invalidatedDatabase() throws -> BudgetDatabase {
-        let database = try makeDatabase()
+    private func invalidatedDatabase() async throws -> BudgetDatabase {
+        let database = try await makeDatabase()
         database.invalidateSessionWrites()
         return database
     }
 
     @Test func invalidatedSessionRejectsLocalSyncMessageCommit() async throws {
-        let database = try invalidatedDatabase()
+        let database = try await invalidatedDatabase()
         let draft = ActualSyncDecodedMessage(
             timestamp: "1970-01-01T00:00:00.000Z-0000-0000000000000000",
             dataset: "accounts",
@@ -88,7 +88,7 @@ struct LocalCommitPassthroughTests {
     }
 
     @Test func invalidatedSessionRejectsUserActionPlanCommit() async throws {
-        let database = try invalidatedDatabase()
+        let database = try await invalidatedDatabase()
 
         await #expect(throws: LocalFirstError.budgetNotOpened) {
             _ = try await database.commitUserActionPlan(source: .ui) { _, _ in
@@ -98,7 +98,7 @@ struct LocalCommitPassthroughTests {
     }
 
     @Test func invalidatedSessionRejectsDirectLocalPlanCommit() async throws {
-        let database = try invalidatedDatabase()
+        let database = try await invalidatedDatabase()
 
         await #expect(throws: LocalFirstError.budgetNotOpened) {
             try await commit(database, throwing: CancellationError())
@@ -106,7 +106,7 @@ struct LocalCommitPassthroughTests {
     }
 
     @Test func invalidatedSessionRejectsAssignUndo() async throws {
-        let database = try invalidatedDatabase()
+        let database = try await invalidatedDatabase()
         let assign = AssignBudgetAction(month: "2026-07", categoryID: "groceries", before: 0, after: 100)
         let record = BudgetActionRecord(
             id: "action-1",

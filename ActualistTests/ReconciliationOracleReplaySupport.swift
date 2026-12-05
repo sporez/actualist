@@ -42,7 +42,7 @@ enum ReconciliationOracleReplay {
         switch caseID {
         case "cleared-balance":
             let account = try OracleJSON.string(input, "accountRef")
-            let session = try open(
+            let session = try await open(
                 rows: try OracleJSON.objects(input["scriptedRows"], "scriptedRows"),
                 makeFixture: makeFixture
             )
@@ -71,7 +71,7 @@ enum ReconciliationOracleReplay {
             return .object(fields)
 
         case "lock":
-            let session = try open(
+            let session = try await open(
                 rows: try OracleJSON.objects(input["rows"], "rows"),
                 makeFixture: makeFixture
             )
@@ -87,7 +87,7 @@ enum ReconciliationOracleReplay {
         case "unlock", "unlock-split-member", "unlock-split-parent",
             "unlock-split-member-unreconciled-parent", "unlock-simple-row":
             let transactionID = try OracleJSON.string(input, "transactionId")
-            let session = try open(
+            let session = try await open(
                 rows: try OracleJSON.objects(input["rows"], "rows"),
                 makeFixture: makeFixture
             )
@@ -104,7 +104,7 @@ enum ReconciliationOracleReplay {
             return .object(fields)
 
         case "adjustment-rule-delete":
-            let session = try open(
+            let session = try await open(
                 rules: [(deleteRuleConditions, deleteRuleActions)],
                 makeFixture: makeFixture
             )
@@ -118,7 +118,7 @@ enum ReconciliationOracleReplay {
 
         case "adjustment-rule-clears-notes":
             let rule = try OracleJSON.object(input["rule"], "rule")
-            let session = try open(
+            let session = try await open(
                 rules: [(try jsonText(rule["conditions"]), try jsonText(rule["actions"]))],
                 makeFixture: makeFixture
             )
@@ -216,7 +216,7 @@ enum ReconciliationOracleReplay {
         _ values: [String: Any],
         makeFixture: (String) throws -> URL
     ) async throws -> (locks: Int, threw: Bool) {
-        let session = try open(
+        let session = try await open(
             rows: [[
                 "id": "finish-cleared",
                 "cleared": true,
@@ -350,10 +350,19 @@ enum ReconciliationOracleReplay {
         rows: [[String: Any]] = [],
         rules: [(conditions: String, actions: String)] = [],
         makeFixture: (String) throws -> URL
-    ) throws -> Session {
+    ) async throws -> Session {
         let url = try makeFixture(schemaSQL)
-        let database = try BudgetDatabase(databaseURL: url, localNodeID: "node1")
+        let database = try await OracleReplayDatabase.open(at: url, localNodeID: "node1")
         let queue = try DatabaseQueue(path: url.path)
+        try seed(queue, rows: rows, rules: rules)
+        return Session(database: database, queue: queue)
+    }
+
+    private static func seed(
+        _ queue: DatabaseQueue,
+        rows: [[String: Any]],
+        rules: [(conditions: String, actions: String)]
+    ) throws {
         try queue.write { db in
             for row in rows {
                 try insert(row, parentID: nil, into: db)
@@ -365,7 +374,6 @@ enum ReconciliationOracleReplay {
                 )
             }
         }
-        return Session(database: database, queue: queue)
     }
 
     /// Inserts one fixture row, then its embedded subtransactions with the row as their parent.

@@ -125,7 +125,7 @@ struct ReportTransferAlignmentTests {
                 INSERT INTO transactions VALUES ('plain', 'checking', 20260706, -3, NULL, NULL, 0, NULL, 0, NULL);
                 """)
         }
-        let database = try BudgetDatabase(databaseURL: url)
+        let database = try await TestDatabaseFixtures.openedDatabase(at: url)
         let all = try await read(database) { (database: isolated BudgetDatabase, db: Database) in
             try ReportInputSQL.reportTransferLegs(accountIDs: nil, in: database, db: db)
         }

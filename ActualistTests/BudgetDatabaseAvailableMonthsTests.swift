@@ -14,7 +14,7 @@ struct BudgetDatabaseAvailableMonthsTests {
             INSERT INTO transactions (id, acct, date, amount, category, tombstone)
             VALUES ('gone', 'checking', 20261105, -500, 'groceries', 1);
             """)
-        let database = try BudgetDatabase(databaseURL: url)
+        let database = try await TestDatabaseFixtures.openedDatabase(at: url)
 
         #expect(try await BudgetMonthSQL.fetchAvailableMonths(in: database) == ["2026-07", "2026-11"])
     }
