@@ -6,7 +6,7 @@ import Testing
 extension LocalFirstActualStoreTests {
     @Test func oldBudgetOpenCreatesAccountGroupSchemaWithoutChangingAccounts() async throws {
         let fixtureURL = try makeSQLiteFixture()
-        let database = try BudgetDatabase(databaseURL: fixtureURL)
+        let database = try await TestDatabaseFixtures.openedDatabase(at: fixtureURL)
         let accounts = try await AccountSQL.fetchAccounts(in: database)
         let groups = try await AccountGroupSQL.fetchAccountGroups(in: database)
 
@@ -26,7 +26,7 @@ extension LocalFirstActualStoreTests {
                 ('2026-07-01T12:00:00.002Z-0000-remote', 'account_groups', 'cash', 'tombstone', 'N:0'),
                 ('2026-07-01T12:00:01.000Z-0000-remote', 'accounts', 'checking', 'account_group_id', 'S:cash');
             """)
-        let database = try BudgetDatabase(databaseURL: fixtureURL)
+        let database = try await TestDatabaseFixtures.openedDatabase(at: fixtureURL)
         let accounts = Dictionary(
             uniqueKeysWithValues: try await AccountSQL.fetchAccounts(in: database).map { ($0.id, $0) }
         )
@@ -48,7 +48,7 @@ extension LocalFirstActualStoreTests {
                 ('2026-07-01T12:00:01.000Z-0000-remote', 'accounts', 'checking', 'account_group_id', 'S:cash'),
                 ('2026-07-01T12:00:02.000Z-0000-remote', 'accounts', 'checking', 'account_group_id', 'S:credit');
             """)
-        let database = try BudgetDatabase(databaseURL: fixtureURL)
+        let database = try await TestDatabaseFixtures.openedDatabase(at: fixtureURL)
         let checking = try #require(
             try await AccountSQL.fetchAccounts(in: database).first { $0.id == "checking" }
         )
@@ -58,7 +58,7 @@ extension LocalFirstActualStoreTests {
 
     @Test func migratedSchemaAppliesInboundGroupAndMembershipMessages() async throws {
         let fixtureURL = try makeMigratedAccountGroupFixture()
-        let database = try BudgetDatabase(databaseURL: fixtureURL)
+        let database = try await TestDatabaseFixtures.openedDatabase(at: fixtureURL)
         let name = ActualSyncDecodedMessage(
             timestamp: "2026-07-04T12:34:56.789Z-0000-remote",
             dataset: "account_groups",
@@ -105,7 +105,7 @@ extension LocalFirstActualStoreTests {
                 ('2026-07-01T12:00:02.000Z-0000-remote', 'accounts', 'checking', 'account_group_id', '0:'),
                 ('2026-07-01T12:00:03.000Z-0000-remote', 'account_groups', 'cash', 'tombstone', 'N:1');
             """)
-        let database = try BudgetDatabase(databaseURL: fixtureURL)
+        let database = try await TestDatabaseFixtures.openedDatabase(at: fixtureURL)
         let accounts = Dictionary(
             uniqueKeysWithValues: try await AccountSQL.fetchAccounts(in: database).map { ($0.id, $0) }
         )
@@ -121,7 +121,7 @@ extension LocalFirstActualStoreTests {
             INSERT INTO messages_crdt (timestamp, dataset, row, column, value) VALUES
                 ('2026-07-01T12:00:01.000Z-0000-remote', 'accounts', 'missing', 'account_group_id', 'S:cash');
             """)
-        let database = try BudgetDatabase(databaseURL: fixtureURL)
+        let database = try await TestDatabaseFixtures.openedDatabase(at: fixtureURL)
         let accounts = try await AccountSQL.fetchAccounts(in: database)
 
         #expect(accounts.map(\.id) == ["checking"])
@@ -161,7 +161,7 @@ extension LocalFirstActualStoreTests {
                 ('2026-07-01T12:00:00.000Z-0000-remote', 'account_groups', 'cash', 'name', 'S:Cash'),
                 ('2026-07-01T12:00:01.000Z-0000-remote', 'accounts', 'checking', 'account_group_id', 'S:cash');
             """)
-        let database = try BudgetDatabase(databaseURL: fixtureURL)
+        let database = try await TestDatabaseFixtures.openedDatabase(at: fixtureURL)
         let migrated = try #require(
             try await AccountSQL.fetchAccounts(in: database).first { $0.id == "checking" }
         )
@@ -174,7 +174,7 @@ extension LocalFirstActualStoreTests {
             try db.execute(sql: "UPDATE accounts SET account_group_id = NULL WHERE id = 'checking'")
         }
 
-        let reopened = try BudgetDatabase(databaseURL: fixtureURL)
+        let reopened = try await TestDatabaseFixtures.openedDatabase(at: fixtureURL)
         let afterReopen = try #require(
             try await AccountSQL.fetchAccounts(in: reopened).first { $0.id == "checking" }
         )
@@ -198,7 +198,7 @@ extension LocalFirstActualStoreTests {
             """)
         // A recorded migration must not stop the physical schema from being
         // ensured: older imports still need the column before any read.
-        _ = try BudgetDatabase(databaseURL: fixtureURL)
+        _ = try await TestDatabaseFixtures.openedDatabase(at: fixtureURL)
 
         #expect(try sqliteColumns("accounts", at: fixtureURL).contains("account_group_id"))
     }

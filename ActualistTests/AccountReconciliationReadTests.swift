@@ -7,7 +7,7 @@ struct AccountReconciliationReadTests {
     private let support = LocalFirstActualStoreTests()
 
     @Test func snapshotCountsClearedRootAmountsOnceAndIncludesReconciledRows() async throws {
-        let database = try BudgetDatabase(databaseURL: support.makeSQLiteFixture(extraSQL: """
+        let database = try await TestDatabaseFixtures.openedDatabase(at: support.makeSQLiteFixture(extraSQL: """
             ALTER TABLE accounts ADD COLUMN balance_current;
             ALTER TABLE accounts ADD COLUMN last_reconciled TEXT;
             UPDATE accounts
@@ -44,7 +44,7 @@ struct AccountReconciliationReadTests {
     }
 
     @Test func snapshotAllowsClosedOffBudgetAccountAndOptionalSyncedBalance() async throws {
-        let database = try BudgetDatabase(databaseURL: support.makeSQLiteFixture(extraSQL: """
+        let database = try await TestDatabaseFixtures.openedDatabase(at: support.makeSQLiteFixture(extraSQL: """
             ALTER TABLE accounts ADD COLUMN last_reconciled TEXT;
             UPDATE accounts SET closed = 1, offbudget = 1 WHERE id = 'checking';
             ALTER TABLE transactions ADD COLUMN cleared INTEGER DEFAULT 0;
@@ -59,7 +59,7 @@ struct AccountReconciliationReadTests {
     }
 
     @Test func snapshotFailsClosedWithoutObservedLastReconciledMigration() async throws {
-        let database = try BudgetDatabase(databaseURL: support.makeSQLiteFixture(extraSQL: """
+        let database = try await TestDatabaseFixtures.openedDatabase(at: support.makeSQLiteFixture(extraSQL: """
             ALTER TABLE transactions ADD COLUMN cleared INTEGER DEFAULT 0;
             ALTER TABLE transactions ADD COLUMN reconciled INTEGER DEFAULT 0;
             """))
@@ -71,7 +71,7 @@ struct AccountReconciliationReadTests {
     }
 
     @Test func snapshotFailsClosedForMissingTransactionColumnsAndAccount() async throws {
-        let database = try BudgetDatabase(databaseURL: support.makeSQLiteFixture(extraSQL: """
+        let database = try await TestDatabaseFixtures.openedDatabase(at: support.makeSQLiteFixture(extraSQL: """
             ALTER TABLE accounts ADD COLUMN last_reconciled TEXT;
             """))
 
@@ -83,7 +83,7 @@ struct AccountReconciliationReadTests {
     }
 
     @Test func storeRequiresMatchingOpenBudgetAndReturnsDatabaseSnapshot() async throws {
-        let database = try BudgetDatabase(databaseURL: support.makeSQLiteFixture(extraSQL: """
+        let database = try await TestDatabaseFixtures.openedDatabase(at: support.makeSQLiteFixture(extraSQL: """
             ALTER TABLE accounts ADD COLUMN last_reconciled TEXT;
             ALTER TABLE transactions ADD COLUMN cleared INTEGER DEFAULT 0;
             ALTER TABLE transactions ADD COLUMN reconciled INTEGER DEFAULT 0;

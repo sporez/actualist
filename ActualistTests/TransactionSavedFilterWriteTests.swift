@@ -10,7 +10,7 @@ struct TransactionSavedFilterWriteTests {
     @Test func nameOnlyUpdatePreservesConditionBytesAndUnchangedUpdateIsNoOp() async throws {
         let raw = #"[{"field":"account","op":"oneOf","value":["b","a"],"type":"id"}]"#
         let url = try fixture(filterRows: "INSERT INTO transaction_filters VALUES ('filter-1', 'Old', '\(raw)', 'and', 0);")
-        let database = try BudgetDatabase(databaseURL: url, localNodeID: "savedfilternode")
+        let database = try await TestDatabaseFixtures.openedDatabase(at: url, localNodeID: "savedfilternode")
 
         var builder = LocalFirstSyncMessageBuilder()
         let renamed = try await SavedFilterSQL.updateSavedTransactionFilter(
@@ -44,7 +44,7 @@ struct TransactionSavedFilterWriteTests {
             INSERT INTO transaction_filters VALUES ('aSelf', 'Self', '\(raw)', 'and', 0);
             INSERT INTO transaction_filters VALUES ('zPeer', 'Peer', '\(raw)', 'and', 0);
             """)
-        let database = try BudgetDatabase(databaseURL: url, localNodeID: "savedfilternode")
+        let database = try await TestDatabaseFixtures.openedDatabase(at: url, localNodeID: "savedfilternode")
         let condition = RuleCondition(field: "account", operation: "is", value: .string("checking"), type: "id")
 
         do {
@@ -78,7 +78,7 @@ struct TransactionSavedFilterWriteTests {
     @Test func createAllowsSupportedMultiIDArrayEvenWhenPeerHasSameValues() async throws {
         let raw = #"[{"field":"account","op":"oneOf","value":["acct-a","acct-b"],"type":"id"}]"#
         let url = try fixture(filterRows: "INSERT INTO transaction_filters VALUES ('existing', 'Existing', '\(raw)', 'and', 0);")
-        let database = try BudgetDatabase(databaseURL: url, localNodeID: "savedfilternode")
+        let database = try await TestDatabaseFixtures.openedDatabase(at: url, localNodeID: "savedfilternode")
         let condition = RuleCondition(
             field: "account",
             operation: "oneOf",
@@ -102,7 +102,7 @@ struct TransactionSavedFilterWriteTests {
     @Test func deleteTombstonesUnsupportedFilterWithoutRewritingItsRawConditions() async throws {
         let raw = #"[{"field":"future_condition","op":"is","value":{"opaque":true}}]"#
         let url = try fixture(filterRows: "INSERT INTO transaction_filters VALUES ('unsupported', 'Future', '\(raw)', 'and', 0);")
-        let database = try BudgetDatabase(databaseURL: url, localNodeID: "savedfilternode")
+        let database = try await TestDatabaseFixtures.openedDatabase(at: url, localNodeID: "savedfilternode")
         var builder = LocalFirstSyncMessageBuilder()
         #expect(try await SavedFilterSQL.deleteSavedTransactionFilter(id: "unsupported", builder: &builder, in: database).changed)
         #expect(try savedFilterRow("unsupported", at: url).conditions == raw)
@@ -113,7 +113,7 @@ struct TransactionSavedFilterWriteTests {
     @Test func deleteTreatsNullTombstoneAsLive() async throws {
         let raw = #"[{"field":"amount","op":"gt","value":100}]"#
         let url = try fixture(filterRows: "INSERT INTO transaction_filters VALUES ('null-tombstone', 'Legacy', '\(raw)', 'and', NULL);")
-        let database = try BudgetDatabase(databaseURL: url, localNodeID: "savedfilternode")
+        let database = try await TestDatabaseFixtures.openedDatabase(at: url, localNodeID: "savedfilternode")
         var builder = LocalFirstSyncMessageBuilder()
         #expect(try await SavedFilterSQL.deleteSavedTransactionFilter(id: "null-tombstone", builder: &builder, in: database).changed)
         #expect(try savedFilterRow("null-tombstone", at: url).tombstone == 1)

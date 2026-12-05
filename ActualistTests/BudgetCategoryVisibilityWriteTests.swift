@@ -11,7 +11,7 @@ extension LocalFirstActualStoreTests {
             INSERT INTO category_mapping VALUES ('secret', 'secret');
             INSERT INTO zero_budgets VALUES (202607, 'secret', 4000, 0);
             """)
-        let database = try BudgetDatabase(databaseURL: fixtureURL, localNodeID: "node1")
+        let database = try await TestDatabaseFixtures.openedDatabase(at: fixtureURL, localNodeID: "node1")
         var builder = LocalFirstSyncMessageBuilder()
 
         let hideCategory = try await CategorySQL.setCategoryHiddenMessages(
@@ -55,7 +55,7 @@ extension LocalFirstActualStoreTests {
 
     @Test func groupHideDoesNotWriteChildRows() async throws {
         let fixtureURL = try makeSQLiteFixture()
-        let database = try BudgetDatabase(databaseURL: fixtureURL, localNodeID: "node1")
+        let database = try await TestDatabaseFixtures.openedDatabase(at: fixtureURL, localNodeID: "node1")
         var builder = LocalFirstSyncMessageBuilder()
         let messages = try await CategorySQL.setCategoryGroupHiddenMessages(
             groupID: "group",
@@ -72,7 +72,7 @@ extension LocalFirstActualStoreTests {
         let fixtureURL = try makeSQLiteFixture(extraSQL: """
             INSERT INTO category_groups VALUES ('income-grp', 'Income', 1, 0, 0, 3);
             """)
-        let database = try BudgetDatabase(databaseURL: fixtureURL, localNodeID: "node1")
+        let database = try await TestDatabaseFixtures.openedDatabase(at: fixtureURL, localNodeID: "node1")
         var builder = LocalFirstSyncMessageBuilder()
         await #expect(throws: LocalFirstError.refusedChange("Income groups cannot be hidden.")) {
             _ = try await CategorySQL.setCategoryGroupHiddenMessages(
@@ -90,7 +90,7 @@ extension LocalFirstActualStoreTests {
             INSERT INTO categories VALUES ('secret', 'Secret', 'hidden-grp', 0, 0, 0, 1);
             INSERT INTO category_mapping VALUES ('secret', 'secret');
             """)
-        let database = try BudgetDatabase(databaseURL: fixtureURL, localNodeID: "node1")
+        let database = try await TestDatabaseFixtures.openedDatabase(at: fixtureURL, localNodeID: "node1")
         var builder = LocalFirstSyncMessageBuilder()
         await #expect(throws: LocalFirstError.refusedChange("This category is in a hidden group. Show the group before changing it.")) {
             _ = try await CategorySQL.setCategoryHiddenMessages(
@@ -104,7 +104,7 @@ extension LocalFirstActualStoreTests {
 
     @Test func missingHiddenColumnFailsClosed() async throws {
         let url = try makeCategoryGroupsWithoutHiddenColumnFixture()
-        let database = try BudgetDatabase(databaseURL: url, localNodeID: "node1")
+        let database = try await TestDatabaseFixtures.openedDatabase(at: url, localNodeID: "node1")
         var builder = LocalFirstSyncMessageBuilder()
         await #expect(throws: LocalFirstError.schemaUnavailable("missing column category_groups.hidden")) {
             _ = try await CategorySQL.setCategoryGroupHiddenMessages(
@@ -118,7 +118,7 @@ extension LocalFirstActualStoreTests {
 
     @Test func inboundWebHiddenMessageAppliesThroughGenericCRDT() async throws {
         let fixtureURL = try makeSQLiteFixture()
-        let database = try BudgetDatabase(databaseURL: fixtureURL)
+        let database = try await TestDatabaseFixtures.openedDatabase(at: fixtureURL)
         let appliedCount = try await database.applyRemoteSyncMessages([
             ActualSyncDecodedMessage(
                 timestamp: "2026-07-01T12:00:00.000Z-0000-remote",
