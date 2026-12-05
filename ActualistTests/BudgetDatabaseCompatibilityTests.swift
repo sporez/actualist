@@ -9,7 +9,7 @@ extension LocalFirstActualStoreTests {
                 ('2026-07-01T12:00:00.000Z-0000-remote', 'accounts', 'checking', 'bank_sync_status', 'S:attention-required');
             """)
 
-        _ = try BudgetDatabase(databaseURL: fixtureURL)
+        _ = try await TestDatabaseFixtures.openedDatabase(at: fixtureURL)
         let queue = try DatabaseQueue(path: fixtureURL.path)
         let migratedStatus = try await queue.read { db in
             try String.fetchOne(
@@ -25,7 +25,7 @@ extension LocalFirstActualStoreTests {
             )
         }
 
-        _ = try BudgetDatabase(databaseURL: fixtureURL)
+        _ = try await TestDatabaseFixtures.openedDatabase(at: fixtureURL)
         let reopenedStatus = try await queue.read { db in
             try String.fetchOne(
                 db,
@@ -35,7 +35,7 @@ extension LocalFirstActualStoreTests {
         #expect(reopenedStatus == "locally-updated")
     }
 
-    @Test func bankSyncStatusSchemaIsEnsuredAfterReplayMigration() throws {
+    @Test func bankSyncStatusSchemaIsEnsuredAfterReplayMigration() async throws {
         let fixtureURL = try makeSQLiteFixture(extraSQL: """
             CREATE TABLE actualist_local_migrations (
                 name TEXT PRIMARY KEY,
@@ -45,7 +45,7 @@ extension LocalFirstActualStoreTests {
                 VALUES ('bank-sync-status-compatibility-v1', '0');
             """)
 
-        _ = try BudgetDatabase(databaseURL: fixtureURL)
+        _ = try await TestDatabaseFixtures.openedDatabase(at: fixtureURL)
 
         #expect(try sqliteColumns("accounts", at: fixtureURL).contains("bank_sync_status"))
     }

@@ -251,7 +251,7 @@ struct BankSyncDeletedTransactionsTests {
                 ALTER TABLE transactions RENAME COLUMN tombstone TO deleted;
                 """)
         }
-        let database = try BudgetDatabase(databaseURL: bundle.fileManager.databaseURL(fileID: "file-1"))
+        let database = try await TestDatabaseFixtures.openedDatabase(at: bundle.fileManager.databaseURL(fileID: "file-1"))
         #expect(try await BankSyncLinkSQL.bankSyncSuppressedFinancialIDs(accountID: "savings", in: database) == ["bank-transaction"])
     }
 
@@ -270,7 +270,7 @@ struct BankSyncDeletedTransactionsTests {
                 try db.execute(sql: "CREATE TABLE transactions (\(columns))")
             }
         }
-        let database = try BudgetDatabase(databaseURL: url)
+        let database = try await TestDatabaseFixtures.openedDatabase(at: url)
         #expect(try await BankSyncLinkSQL.bankSyncSuppressedFinancialIDs(accountID: "savings", in: database).isEmpty)
     }
 

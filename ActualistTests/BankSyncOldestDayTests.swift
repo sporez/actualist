@@ -14,7 +14,7 @@ struct BankSyncOldestDayTests {
                        ('deleted', 'checking', 20250101, 100, 1),
                        ('other', 'savings', 20240101, 100, 0);
             """)
-        let database = try BudgetDatabase(databaseURL: url, localNodeID: "node1")
+        let database = try await TestDatabaseFixtures.openedDatabase(at: url, localNodeID: "node1")
 
         #expect(try await BankSyncLinkSQL.bankSyncOldestLiveTransactionDayID(accountID: "checking", in: database) == "20260215")
         #expect(try await BankSyncLinkSQL.bankSyncOldestLiveTransactionDayID(accountID: "nobody", in: database) == nil)
@@ -22,7 +22,7 @@ struct BankSyncOldestDayTests {
 
     @Test func oldestLiveDayStillWorksWithTheAcctColumn() async throws {
         let url = try fixtures.makeSQLiteFixture()
-        let database = try BudgetDatabase(databaseURL: url, localNodeID: "node1")
+        let database = try await TestDatabaseFixtures.openedDatabase(at: url, localNodeID: "node1")
 
         #expect(try await BankSyncLinkSQL.bankSyncOldestLiveTransactionDayID(accountID: "checking", in: database) == "20260703")
     }

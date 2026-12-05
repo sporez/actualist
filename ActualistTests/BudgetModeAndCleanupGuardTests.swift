@@ -12,7 +12,7 @@ struct BudgetModeAndCleanupGuardTests {
             CREATE TABLE preferences (id TEXT PRIMARY KEY, value TEXT, tombstone INTEGER DEFAULT 0);
             INSERT INTO preferences VALUES ('budgetType', 'tracking', 1);
             """)
-        let database = try BudgetDatabase(databaseURL: fixtureURL, localNodeID: "node1")
+        let database = try await TestDatabaseFixtures.openedDatabase(at: fixtureURL, localNodeID: "node1")
         #expect(try await database.isTrackingBudget() == false)
     }
 
@@ -21,7 +21,7 @@ struct BudgetModeAndCleanupGuardTests {
             CREATE TABLE preferences (id TEXT PRIMARY KEY, value TEXT, tombstone INTEGER DEFAULT 0);
             INSERT INTO preferences VALUES ('budgetType', 'tracking', 0);
             """)
-        let database = try BudgetDatabase(databaseURL: fixtureURL, localNodeID: "node1")
+        let database = try await TestDatabaseFixtures.openedDatabase(at: fixtureURL, localNodeID: "node1")
         #expect(try await database.isTrackingBudget() == true)
     }
 
@@ -36,7 +36,7 @@ struct BudgetModeAndCleanupGuardTests {
                 cleanup_def = ''
             WHERE id = 'groceries';
             """)
-        let database = try BudgetDatabase(databaseURL: fixtureURL, localNodeID: "node1")
+        let database = try await TestDatabaseFixtures.openedDatabase(at: fixtureURL, localNodeID: "node1")
         var builder = LocalFirstSyncMessageBuilder()
         let messages = try await TemplateApplySQL.budgetTemplateApply(
             command: .category("groceries"),

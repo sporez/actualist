@@ -133,7 +133,7 @@ extension LocalFirstActualStoreTests {
     @Test func sessionTeardownStopsTheRepullLoop() async throws {
         let later = merkleMessage(Self.laterLocal, dataset: "transactions", row: "txn", column: "category", "S:Later")
         let url = try makeSQLiteFixture()
-        let database = try BudgetDatabase(databaseURL: url, localNodeID: "node")
+        let database = try await TestDatabaseFixtures.openedDatabase(at: url, localNodeID: "node")
         _ = try await database.applyRemoteSyncMessages([later])
         let transport = MerkleAwareSyncTransport()
         try await transport.seed([later])
@@ -154,7 +154,7 @@ extension LocalFirstActualStoreTests {
     @Test func aLocalCommitDuringTheSyncResetsTheGuardCounter() async throws {
         let later = merkleMessage(Self.laterLocal, dataset: "transactions", row: "txn", column: "category", "S:Later")
         let url = try makeSQLiteFixture()
-        let database = try BudgetDatabase(databaseURL: url, localNodeID: "node")
+        let database = try await TestDatabaseFixtures.openedDatabase(at: url, localNodeID: "node")
         _ = try await database.applyRemoteSyncMessages([later])
         let transport = MerkleAwareSyncTransport()
         try await transport.seed([later])

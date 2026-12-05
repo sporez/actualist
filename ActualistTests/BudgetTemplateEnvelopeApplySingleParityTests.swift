@@ -84,7 +84,7 @@ extension LocalFirstActualStoreTests {
         testCase: EnvelopeApplySingleCase
     ) async throws {
         let fixtureURL = try makeEnvelopeApplySingleFixture()
-        let database = try BudgetDatabase(databaseURL: fixtureURL, localNodeID: "node1")
+        let database = try await TestDatabaseFixtures.openedDatabase(at: fixtureURL, localNodeID: "node1")
         let monthBefore = try await BudgetMonthSQL.fetchBudgetMonth(month: "2026-07", in: database)
         #expect(monthBefore.toBudget == 996_800)
         let baseline = try budgetTemplateApplySingleRows(
@@ -123,7 +123,7 @@ extension LocalFirstActualStoreTests {
         testCase: EnvelopeApplySingleCase
     ) async throws {
         let fixtureURL = try makeJPYEnvelopeFixture()
-        let database = try BudgetDatabase(databaseURL: fixtureURL, localNodeID: "node1")
+        let database = try await TestDatabaseFixtures.openedDatabase(at: fixtureURL, localNodeID: "node1")
         #expect(try await BudgetMonthSQL.fetchBudgetMonth(month: "2026-07", in: database).toBudget == 996_800)
         let baseline = try budgetTemplateApplySingleRows(
             table: "zero_budgets",
@@ -156,7 +156,7 @@ extension LocalFirstActualStoreTests {
 
     @Test func budgetTemplateJPYEnvelopeOverwriteMatchesTheTwoDecimalBudget() async throws {
         func overwrite(_ fixtureURL: URL) async throws -> [String: BudgetTemplateApplySingleStoredRow] {
-            let database = try BudgetDatabase(databaseURL: fixtureURL, localNodeID: "node1")
+            let database = try await TestDatabaseFixtures.openedDatabase(at: fixtureURL, localNodeID: "node1")
             var builder = LocalFirstSyncMessageBuilder()
             let messages = try await TemplateApplySQL.budgetTemplateApply(
                 command: .overwrite,

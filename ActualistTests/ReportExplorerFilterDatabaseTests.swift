@@ -4,7 +4,7 @@ import Testing
 
 extension ReportExplorerTests {
     @Test func emptyAndDeletedCategorySelectionsRespectExplicitUncategorizedChoice() async throws {
-        let database = try BudgetDatabase(databaseURL: makeFixture(extraSQL: """
+        let database = try await TestDatabaseFixtures.openedDatabase(at: makeFixture(extraSQL: """
             INSERT INTO transactions VALUES (
                 'uncategorized-normal', 'checking', 20260120, -321,
                 NULL, NULL, 0, NULL, 0, 0, NULL
@@ -37,7 +37,7 @@ extension ReportExplorerTests {
     }
 
     @Test func everyActivityMetricUsesItsAuthoritativeContributorSet() async throws {
-        let database = try BudgetDatabase(databaseURL: makeFixture(extraSQL: """
+        let database = try await TestDatabaseFixtures.openedDatabase(at: makeFixture(extraSQL: """
             INSERT INTO transactions VALUES ('history-selected', 'checking', 20251210, -9000, 'groceries', NULL, 0, NULL, 0, 0, NULL);
             INSERT INTO transactions VALUES ('history-wrong-account', 'savings', 20251110, -6000, 'groceries', NULL, 0, NULL, 0, 0, NULL);
             INSERT INTO transactions VALUES ('history-wrong-category', 'checking', 20251010, -3000, 'salary', NULL, 0, NULL, 0, 0, NULL);
@@ -105,7 +105,7 @@ extension ReportExplorerTests {
     }
 
     @Test func netWorthAccountSubsetsHandleEmptyDeletedAndOffBudgetWithoutDrilldown() async throws {
-        let database = try BudgetDatabase(databaseURL: makeFixture())
+        let database = try await TestDatabaseFixtures.openedDatabase(at: makeFixture())
         let checking = try await netWorth(
             database: database,
             accounts: .only(["checking"]),

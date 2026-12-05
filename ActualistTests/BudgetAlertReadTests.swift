@@ -16,7 +16,7 @@ extension LocalFirstActualStoreTests {
             UPDATE transactions SET category = 'groceries' WHERE id = 'txn';
             \(extraSQL)
             """)
-        let database = try BudgetDatabase(databaseURL: fixtureURL)
+        let database = try await TestDatabaseFixtures.openedDatabase(at: fixtureURL)
         return try await TransactionReadSQL.fetchUncategorizedTransactionCount(in: database)
     }
 
@@ -69,7 +69,7 @@ extension LocalFirstActualStoreTests {
         let fixtureURL = try makeSQLiteFixture(extraSQL: """
             INSERT INTO transactions VALUES ('needs-category', 'checking', 20260703, -100, NULL, 0, NULL, 0);
             """)
-        let database = try BudgetDatabase(databaseURL: fixtureURL)
+        let database = try await TestDatabaseFixtures.openedDatabase(at: fixtureURL)
         let month = makeBudgetMonth(
             toBudget: 1500,
             groups: [

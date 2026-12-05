@@ -6,7 +6,7 @@ import Testing
 struct TransactionSavedFilterReadTests {
     @Test func supportedRowsRetainRawJSONAndProjectMultiIDConditions() async throws {
         let raw = "[{\"field\":\"account\",\"op\":\"oneOf\",\"value\":[\"acct-b\",\"acct-a\"],\"type\":\"id\"}]"
-        let database = try database(rows: [
+        let database = try await database(rows: [
             ("filter-1", "  Accounts  ", raw, "and", 0),
             ("filter-deleted", "Deleted", raw, "and", 1),
         ])
@@ -28,7 +28,7 @@ struct TransactionSavedFilterReadTests {
     }
 
     @Test func absentJoinDefaultsToAndAndDisplaySortDoesNotRewriteNames() async throws {
-        let database = try database(rows: [
+        let database = try await database(rows: [
             ("filter-z", "  Zebra", "[]", nil, 0),
             ("filter-a", "Alpha  ", "[]", nil, 0),
         ], includeJoinColumn: false)
@@ -65,12 +65,12 @@ struct TransactionSavedFilterReadTests {
     }
 
     @Test func missingTableAndRequiredColumnsReportUnavailable() async throws {
-        let missingTable = try emptyDatabase()
+        let missingTable = try await emptyDatabase()
         guard case .unavailable = try await SavedFilterSQL.fetchSavedTransactionFilters(in: missingTable) else {
             Issue.record("Missing table must not appear as an empty supported list")
             return
         }
-        let missingColumns = try database(rows: [], schema: "CREATE TABLE transaction_filters (id TEXT)")
+        let missingColumns = try await database(rows: [], schema: "CREATE TABLE transaction_filters (id TEXT)")
         guard case .unavailable = try await SavedFilterSQL.fetchSavedTransactionFilters(in: missingColumns) else {
             Issue.record("Missing required columns must be unavailable")
             return
@@ -134,17 +134,17 @@ struct TransactionSavedFilterReadTests {
         rows: [(String, String, String?, String?, Int)],
         includeJoinColumn: Bool = true,
         schema: String? = nil
-    ) throws -> BudgetDatabase {
+    ) async throws -> BudgetDatabase {
         let directory = FileManager.default.temporaryDirectory
             .appending(path: "ActualistSavedFilters-\(UUID().uuidString)", directoryHint: .isDirectory)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         let url = directory.appending(path: "db.sqlite")
         let queue = try DatabaseQueue(path: url.path)
         if let schema {
-            try queue.write { db in try db.execute(sql: schema) }
+            try await queue.write { db in try db.execute(sql: schema) }
         } else {
             let joinColumn = includeJoinColumn ? ", conditions_op TEXT" : ""
-            try queue.write { db in
+            try await queue.write { db in
                 try db.execute(sql: "CREATE TABLE transaction_filters (id TEXT, name TEXT, conditions TEXT\(joinColumn), tombstone INTEGER)")
                 for (id, name, conditions, join, tombstone) in rows {
                     if includeJoinColumn {
@@ -161,13 +161,13 @@ struct TransactionSavedFilterReadTests {
                 }
             }
         }
-        return try BudgetDatabase(databaseURL: url)
+        return try await TestDatabaseFixtures.openedDatabase(at: url)
     }
 
-    private func emptyDatabase() throws -> BudgetDatabase {
+    private func emptyDatabase() async throws -> BudgetDatabase {
         let directory = FileManager.default.temporaryDirectory
             .appending(path: "ActualistSavedFiltersEmpty-\(UUID().uuidString)", directoryHint: .isDirectory)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        return try BudgetDatabase(databaseURL: directory.appending(path: "db.sqlite"))
+        return try await TestDatabaseFixtures.openedDatabase(at: directory.appending(path: "db.sqlite"))
     }
 }

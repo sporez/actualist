@@ -303,7 +303,7 @@ import ZIPFoundation
 
     @Test func exportProducesRootPairWithDomainRowsAndStrippedLocalTables() async throws {
         let seed = try Self.makeSeedDatabaseURL()
-        let database = try BudgetDatabase(databaseURL: seed)
+        let database = try await TestDatabaseFixtures.openedDatabase(at: seed)
         let directory = try makeTempDirectory("export")
         let archiveURL = directory.appending(path: "export.zip")
         let archive = PortableBudgetArchive(limits: Self.standardLimits())
@@ -367,7 +367,7 @@ import ZIPFoundation
 
     @Test func exportNeverReusesACollidingSourceIdentity() async throws {
         let seed = try Self.makeSeedDatabaseURL()
-        let database = try BudgetDatabase(databaseURL: seed)
+        let database = try await TestDatabaseFixtures.openedDatabase(at: seed)
         let directory = try makeTempDirectory("export-collision")
         let archiveURL = directory.appending(path: "export.zip")
         let archive = PortableBudgetArchive(

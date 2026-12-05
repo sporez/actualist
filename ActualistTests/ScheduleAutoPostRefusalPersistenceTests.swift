@@ -32,7 +32,7 @@ struct ScheduleAutoPostRefusalPersistenceTests {
 
         #expect(result.refusalsReplaced)
         #expect(try await SchedulePostingSQL.scheduleAutoPostRefusals(in: fixture.database) == [refusal()])
-        let reopened = try BudgetDatabase(databaseURL: fixture.url, localNodeID: "reopened-node")
+        let reopened = try await TestDatabaseFixtures.openedDatabase(at: fixture.url, localNodeID: "reopened-node")
         #expect(try await SchedulePostingSQL.scheduleAutoPostRefusals(in: reopened) == [refusal()])
     }
 
@@ -202,7 +202,7 @@ struct ScheduleAutoPostRefusalStoreTests {
 
         #expect(store.scheduleAutoPostRefusals.isEmpty)
         // Another budget is another database file, which has no such table rows.
-        let other = try BudgetDatabase(databaseURL: try support.makeSQLiteFixture(), localNodeID: "other")
+        let other = try await TestDatabaseFixtures.openedDatabase(at: try support.makeSQLiteFixture(), localNodeID: "other")
         #expect(try await SchedulePostingSQL.scheduleAutoPostRefusals(in: other).isEmpty)
     }
 }

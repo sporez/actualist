@@ -38,7 +38,7 @@ struct BudgetTemplateEndedScheduleTests {
     }
 
     @Test func endingBeforeTheFirstOccurrenceStillFailsThePlan() async throws {
-        let database = try makeDatabase(
+        let database = try await makeDatabase(
             dateDefinition: #"{"start":"2026-06-01","frequency":"monthly","endMode":"on_date","endDate":"2026-05-01"}"#
         )
         var builder = LocalFirstSyncMessageBuilder()
@@ -58,7 +58,7 @@ struct BudgetTemplateEndedScheduleTests {
     /// nil when the plan wrote nothing.
     private func appliedAmount(dateDefinition: String) async throws -> Int? {
         let url = try makeFixtureURL(dateDefinition: dateDefinition)
-        let database = try BudgetDatabase(databaseURL: url, localNodeID: "node1")
+        let database = try await TestDatabaseFixtures.openedDatabase(at: url, localNodeID: "node1")
         var builder = LocalFirstSyncMessageBuilder()
         let messages = try await TemplateApplySQL.budgetTemplateApply(
             command: .category("groceries"), month: "2026-07", builder: &builder,
@@ -74,8 +74,8 @@ struct BudgetTemplateEndedScheduleTests {
         }
     }
 
-    private func makeDatabase(dateDefinition: String) throws -> BudgetDatabase {
-        try BudgetDatabase(databaseURL: makeFixtureURL(dateDefinition: dateDefinition), localNodeID: "node1")
+    private func makeDatabase(dateDefinition: String) async throws -> BudgetDatabase {
+        try await TestDatabaseFixtures.openedDatabase(at: makeFixtureURL(dateDefinition: dateDefinition), localNodeID: "node1")
     }
 
     private func makeFixtureURL(dateDefinition: String) throws -> URL {

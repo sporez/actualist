@@ -5,7 +5,7 @@ import Testing
 
 struct TransactionStructuredQueryDatabaseTests {
     @Test func andQueryUsesMappedIDsAndAttachesUnmatchedSplitContext() async throws {
-        let database = try database()
+        let database = try await database()
         let query = TransactionFeedQuery(
             conditionsJoin: .and,
             conditions: [
@@ -27,7 +27,7 @@ struct TransactionStructuredQueryDatabaseTests {
     }
 
     @Test func orQueryPagesFamiliesAndReportsAnExactRootTotal() async throws {
-        let database = try database()
+        let database = try await database()
         let query = TransactionFeedQuery(
             conditionsJoin: .or,
             conditions: [
@@ -63,7 +63,7 @@ struct TransactionStructuredQueryDatabaseTests {
     }
 
     @Test func dateAndAccountHappyPathMarksTheWholeDisplayedFamilyAsMatching() async throws {
-        let database = try database()
+        let database = try await database()
         let day = try #require(TransactionQueryDay(rawValue: "2026-09-09"))
         let query = TransactionFeedQuery(
             conditionsJoin: .and,
@@ -85,7 +85,7 @@ struct TransactionStructuredQueryDatabaseTests {
     }
 
     @Test func textQueryCountsPhysicalRowsAndOnlyAttachesChildrenToAMatchingParent() async throws {
-        let database = try database()
+        let database = try await database()
         let childQuery = TransactionFeedQuery(text: "child needle")
         let parentQuery = TransactionFeedQuery(text: "parent needle")
 
@@ -104,7 +104,7 @@ struct TransactionStructuredQueryDatabaseTests {
     }
 
     @Test func flatParentAndChildMatchesContributeEachPhysicalIDOnlyOnce() async throws {
-        let database = try database()
+        let database = try await database()
         let query = TransactionFeedQuery(text: "common needle")
 
         let page = try await TransactionQuerySQL.fetchTransactionQueryPage(scope: .spending, query: query, in: database)
@@ -122,7 +122,7 @@ struct TransactionStructuredQueryDatabaseTests {
     }
 
     @Test func nullBlankNegativeAndSetIDOperationsRemainDistinct() async throws {
-        let database = try database()
+        let database = try await database()
         let explicitNull = TransactionFeedQuery(conditions: [.payee(.equals(nil))])
         let blankScalar = TransactionFeedQuery(conditions: [.payee(.equals("  "))])
         let blankNegativeScalar = TransactionFeedQuery(conditions: [.payee(.doesNotEqual("\n"))])
@@ -164,8 +164,8 @@ struct TransactionStructuredQueryDatabaseTests {
     }
 
     @Test func scalarNullCategoryExcludesTransfersAndSplitParentsAcrossTransferStorageShapes() async throws {
-        let mappedTransferDatabase = try categoryNullDatabase(storage: .actualMapped)
-        let directTransferDatabase = try categoryNullDatabase(storage: .directCompatibility)
+        let mappedTransferDatabase = try await categoryNullDatabase(storage: .actualMapped)
+        let directTransferDatabase = try await categoryNullDatabase(storage: .directCompatibility)
         let scalarNull = TransactionFeedQuery(conditions: [.category(.equals(nil))])
 
         let mappedPage = try await TransactionQuerySQL.fetchTransactionQueryPage(
@@ -211,7 +211,7 @@ struct TransactionStructuredQueryDatabaseTests {
     /// transfer-payee row with no linked leg is not a transfer.
     @Test func transferConditionReadsTheTransferLinkAndPreservesSplitContext() async throws {
         for storage in TransferStorageShape.allCases {
-            let database = try transferDatabase(storage: storage)
+            let database = try await transferDatabase(storage: storage)
             let transfers = try await TransactionQuerySQL.fetchTransactionQueryPage(
                 scope: .spending,
                 query: TransactionFeedQuery(conditions: [.transfer(true)]),
@@ -246,7 +246,7 @@ struct TransactionStructuredQueryDatabaseTests {
     /// row is linked.
     @Test func transferPayeeConditionClassifiesRawAndMappedPayeesAndPreservesSplitContext() async throws {
         for storage in TransferStorageShape.allCases {
-            let database = try transferDatabase(storage: storage)
+            let database = try await transferDatabase(storage: storage)
             let transfers = try await TransactionQuerySQL.fetchTransactionQueryPage(
                 scope: .spending,
                 query: TransactionFeedQuery(conditions: [.transferPayee(true)]),
@@ -273,7 +273,7 @@ struct TransactionStructuredQueryDatabaseTests {
     }
 
     @Test func unlinkedTransferPayeeRowIsKeptByTransferAndExcludedByTransferPayee() async throws {
-        let database = try transferDatabase(storage: .actualMapped)
+        let database = try await transferDatabase(storage: .actualMapped)
         let link = try await TransactionQuerySQL.fetchTransactionQueryPage(
             scope: .spending,
             query: TransactionFeedQuery(conditions: [.transfer(false)]),
@@ -289,7 +289,7 @@ struct TransactionStructuredQueryDatabaseTests {
     }
 
     @Test func existingReadDrilldownOverloadMatchesPublicUnpagedContributors() async throws {
-        let database = try transferDatabase(storage: .actualMapped)
+        let database = try await transferDatabase(storage: .actualMapped)
         let request = TransactionDrilldownRequest(
             scope: .spending,
             query: TransactionFeedQuery(conditions: [.transferPayee(true)])
@@ -306,7 +306,7 @@ struct TransactionStructuredQueryDatabaseTests {
     }
 
     @Test func statusWithDateAndAccountConditionsMatchesPhysicalChildren() async throws {
-        let database = try database()
+        let database = try await database()
         let day = try #require(TransactionQueryDay(rawValue: "2026-09-09"))
         let query = TransactionFeedQuery(
             status: .uncleared,
@@ -325,7 +325,7 @@ struct TransactionStructuredQueryDatabaseTests {
     }
 
     @Test func statusTextAndStructuredConditionsAreAppliedBeforeEachFeedPage() async throws {
-        let database = try database()
+        let database = try await database()
         let query = TransactionFeedQuery(
             status: .uncleared,
             text: "needle",
@@ -362,7 +362,7 @@ struct TransactionStructuredQueryDatabaseTests {
     }
 
     @Test func accountScopeZeroResultAndMalformedFamiliesKeepExactOffsets() async throws {
-        let database = try database()
+        let database = try await database()
         let missing = TransactionFeedQuery(conditions: [.category(.equals("utilities"))])
         let coffee = TransactionFeedQuery(conditions: [.payee(.equals("coffee"))])
 
@@ -402,7 +402,7 @@ struct TransactionStructuredQueryDatabaseTests {
     }
 
     @Test func drilldownReturnsUnpagedContributorsWithoutCountingContext() async throws {
-        let database = try database()
+        let database = try await database()
         let query = TransactionFeedQuery(conditions: [.category(.equals("groceries"))])
 
         let result = try await TransactionQuerySQL.fetchTransactionDrilldown(
@@ -418,13 +418,13 @@ struct TransactionStructuredQueryDatabaseTests {
         #expect(result.querySignature == query.signature)
     }
 
-    private func database() throws -> BudgetDatabase {
+    private func database() async throws -> BudgetDatabase {
         let directory = FileManager.default.temporaryDirectory
             .appending(path: "ActualistStructuredQuery-\(UUID().uuidString)", directoryHint: .isDirectory)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         let url = directory.appending(path: "db.sqlite")
         let queue = try DatabaseQueue(path: url.path)
-        try queue.write { db in
+        try await queue.write { db in
             try db.execute(sql: """
                 CREATE TABLE accounts (
                     id TEXT PRIMARY KEY, name TEXT NOT NULL, offbudget INTEGER,
@@ -489,7 +489,7 @@ struct TransactionStructuredQueryDatabaseTests {
                      'missing parent', 20260908, 6, 0, 'missing-parent', 0, 0);
                 """)
         }
-        return try BudgetDatabase(databaseURL: url)
+        return try await TestDatabaseFixtures.openedDatabase(at: url)
     }
 
     private enum TransferStorageShape: CaseIterable {
@@ -518,14 +518,14 @@ struct TransactionStructuredQueryDatabaseTests {
         }
     }
 
-    private func categoryNullDatabase(storage: TransferStorageShape) throws -> BudgetDatabase {
+    private func categoryNullDatabase(storage: TransferStorageShape) async throws -> BudgetDatabase {
         let directory = FileManager.default.temporaryDirectory
             .appending(path: "ActualistCategoryNull-\(UUID().uuidString)", directoryHint: .isDirectory)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         let url = directory.appending(path: "db.sqlite")
         let queue = try DatabaseQueue(path: url.path)
         let transferColumn = storage.transactionColumn
-        try queue.write { db in
+        try await queue.write { db in
             try db.execute(sql: """
                 CREATE TABLE transactions (
                     id TEXT PRIMARY KEY, isParent INTEGER DEFAULT 0, isChild INTEGER DEFAULT 0,
@@ -544,10 +544,10 @@ struct TransactionStructuredQueryDatabaseTests {
                     ('categorized-normal', 0, 0, 'checking', 'groceries', -100, 20260907, 10, 0, NULL, NULL);
                 """)
         }
-        return try BudgetDatabase(databaseURL: url)
+        return try await TestDatabaseFixtures.openedDatabase(at: url)
     }
 
-    private func transferDatabase(storage: TransferStorageShape) throws -> BudgetDatabase {
+    private func transferDatabase(storage: TransferStorageShape) async throws -> BudgetDatabase {
         let directory = FileManager.default.temporaryDirectory
             .appending(path: "ActualistTransferQuery-\(UUID().uuidString)", directoryHint: .isDirectory)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
@@ -556,7 +556,7 @@ struct TransactionStructuredQueryDatabaseTests {
         let transferColumn = storage.transactionColumn
         let mappingColumn = storage.payeeMappingColumn
         let accountColumn = storage.payeeAccountColumn
-        try queue.write { db in
+        try await queue.write { db in
             try db.execute(sql: """
                 CREATE TABLE accounts (
                     id TEXT PRIMARY KEY, name TEXT, offbudget INTEGER, tombstone INTEGER
@@ -599,7 +599,7 @@ struct TransactionStructuredQueryDatabaseTests {
                      20260909, 10, 0, 'split-parent', NULL);
                 """)
         }
-        return try BudgetDatabase(databaseURL: url)
+        return try await TestDatabaseFixtures.openedDatabase(at: url)
     }
 }
 
