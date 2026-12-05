@@ -60,7 +60,7 @@ extension LocalFirstActualStoreTests {
             CREATE TABLE notes (id TEXT PRIMARY KEY, note TEXT);
             INSERT INTO notes VALUES ('groceries', '#template 700');
             """)
-        let database = try BudgetDatabase(databaseURL: fixtureURL, localNodeID: "node1")
+        let database = try await TestDatabaseFixtures.openedDatabase(at: fixtureURL, localNodeID: "node1")
         var builder = LocalFirstSyncMessageBuilder()
         let messages = try await TemplateApplySQL.budgetTemplateApply(
             command: .category("groceries"),
@@ -81,7 +81,7 @@ extension LocalFirstActualStoreTests {
             CREATE TABLE notes (id TEXT PRIMARY KEY, note TEXT);
             INSERT INTO notes VALUES ('groceries', '#template 700');
             """)
-        let database = try BudgetDatabase(databaseURL: fixtureURL, localNodeID: "node1")
+        let database = try await TestDatabaseFixtures.openedDatabase(at: fixtureURL, localNodeID: "node1")
         var builder = LocalFirstSyncMessageBuilder()
         await #expect(throws: LocalFirstError.self) {
             _ = try await TemplateApplySQL.budgetTemplateApply(
@@ -105,7 +105,7 @@ extension LocalFirstActualStoreTests {
             CREATE TABLE notes (id TEXT PRIMARY KEY, note TEXT);
             INSERT INTO notes VALUES ('groceries', '#template remainder');
             """)
-        let database = try BudgetDatabase(databaseURL: fixtureURL, localNodeID: "node1")
+        let database = try await TestDatabaseFixtures.openedDatabase(at: fixtureURL, localNodeID: "node1")
         var builder = LocalFirstSyncMessageBuilder()
         do {
             _ = try await TemplateApplySQL.budgetTemplateApply(
@@ -134,7 +134,7 @@ extension LocalFirstActualStoreTests {
             CREATE TABLE notes (id TEXT PRIMARY KEY, note TEXT);
             INSERT INTO notes VALUES ('groceries', 'Just a plain note now.');
             """)
-        let database = try BudgetDatabase(databaseURL: fixtureURL, localNodeID: "node1")
+        let database = try await TestDatabaseFixtures.openedDatabase(at: fixtureURL, localNodeID: "node1")
         var builder = LocalFirstSyncMessageBuilder()
         do {
             _ = try await TemplateApplySQL.budgetTemplateApply(
@@ -159,7 +159,7 @@ extension LocalFirstActualStoreTests {
             CREATE TABLE notes (id TEXT PRIMARY KEY, note TEXT);
             INSERT INTO notes VALUES ('groceries', 'No goal anymore.');
             """)
-        let database = try BudgetDatabase(databaseURL: fixtureURL, localNodeID: "node1")
+        let database = try await TestDatabaseFixtures.openedDatabase(at: fixtureURL, localNodeID: "node1")
         var builder = LocalFirstSyncMessageBuilder()
         let messages = try await TemplateApplySQL.budgetTemplateApply(
             command: .category("groceries"),
@@ -182,7 +182,7 @@ extension LocalFirstActualStoreTests {
             CREATE TABLE notes (id TEXT PRIMARY KEY, note TEXT);
             INSERT INTO notes VALUES ('groceries', 'Ordinary note with no directive.');
             """)
-        let database = try BudgetDatabase(databaseURL: fixtureURL, localNodeID: "node1")
+        let database = try await TestDatabaseFixtures.openedDatabase(at: fixtureURL, localNodeID: "node1")
         var builder = LocalFirstSyncMessageBuilder()
         let messages = try await TemplateApplySQL.budgetTemplateApply(
             command: .category("groceries"),
@@ -207,7 +207,7 @@ extension LocalFirstActualStoreTests {
             CREATE TABLE notes (id TEXT PRIMARY KEY, note TEXT);
             INSERT INTO notes VALUES ('groceries', 'Switched to the UI editor.');
             """)
-        let database = try BudgetDatabase(databaseURL: fixtureURL, localNodeID: "node1")
+        let database = try await TestDatabaseFixtures.openedDatabase(at: fixtureURL, localNodeID: "node1")
         var builder = LocalFirstSyncMessageBuilder()
         let messages = try await TemplateApplySQL.budgetTemplateApply(
             command: .category("groceries"),
@@ -233,7 +233,7 @@ extension LocalFirstActualStoreTests {
             CREATE TABLE notes (id TEXT PRIMARY KEY, note TEXT);
             INSERT INTO notes VALUES ('groceries', '#template 700');
             """)
-        let database = try BudgetDatabase(databaseURL: fixtureURL, localNodeID: "node1")
+        let database = try await TestDatabaseFixtures.openedDatabase(at: fixtureURL, localNodeID: "node1")
         var builder = LocalFirstSyncMessageBuilder()
         let messages = try await TemplateApplySQL.budgetTemplateApply(
             command: .category("groceries"),
@@ -256,7 +256,7 @@ extension LocalFirstActualStoreTests {
             CREATE TABLE notes (id TEXT PRIMARY KEY, note TEXT);
             INSERT INTO notes VALUES ('groceries', '#template bad');
             """)
-        let database = try BudgetDatabase(databaseURL: fixtureURL, localNodeID: "node1")
+        let database = try await TestDatabaseFixtures.openedDatabase(at: fixtureURL, localNodeID: "node1")
         var builder = LocalFirstSyncMessageBuilder()
         do {
             _ = try await TemplateApplySQL.budgetTemplateApply(
@@ -283,7 +283,7 @@ extension LocalFirstActualStoreTests {
             CREATE TABLE notes (id TEXT PRIMARY KEY, note TEXT);
             INSERT INTO notes VALUES ('groceries', '#template bad');
             """)
-        let database = try BudgetDatabase(databaseURL: fixtureURL, localNodeID: "node1")
+        let database = try await TestDatabaseFixtures.openedDatabase(at: fixtureURL, localNodeID: "node1")
         var builder = LocalFirstSyncMessageBuilder()
         let messages = try await TemplateApplySQL.budgetTemplateApply(
             command: .category("groceries"),
@@ -304,7 +304,7 @@ extension LocalFirstActualStoreTests {
             SET goal_def = '[{"directive":"template","type":"simple","monthly":700,"priority":0}]'
             WHERE id = 'groceries';
             """)
-        let database = try BudgetDatabase(databaseURL: fixtureURL, localNodeID: "node1")
+        let database = try await TestDatabaseFixtures.openedDatabase(at: fixtureURL, localNodeID: "node1")
         var builder = LocalFirstSyncMessageBuilder()
         let messages = try await TemplateApplySQL.budgetTemplateApply(
             command: .category("groceries"),
@@ -331,7 +331,7 @@ extension LocalFirstActualStoreTests {
             CREATE TABLE notes (id TEXT PRIMARY KEY, note TEXT);
             INSERT INTO notes VALUES ('utilities-stale', '#template 700');
             """)
-        let database = try BudgetDatabase(databaseURL: fixtureURL, localNodeID: "node1")
+        let database = try await TestDatabaseFixtures.openedDatabase(at: fixtureURL, localNodeID: "node1")
         var builder = LocalFirstSyncMessageBuilder()
         // Target only groceries; the stale utilities-stale category is out of
         // scope and must not cause a refusal.
@@ -358,7 +358,7 @@ extension LocalFirstActualStoreTests {
             CREATE TABLE notes (id TEXT PRIMARY KEY, note TEXT);
             INSERT INTO notes VALUES ('utilities-stale', '#template-2 500');
             """)
-        let database = try BudgetDatabase(databaseURL: fixtureURL, localNodeID: "node1")
+        let database = try await TestDatabaseFixtures.openedDatabase(at: fixtureURL, localNodeID: "node1")
         var builder = LocalFirstSyncMessageBuilder()
         // Only the priority changed, and a month run without the policy refuses.
         do {
@@ -397,7 +397,7 @@ extension LocalFirstActualStoreTests {
             INSERT INTO notes VALUES ('groceries', '\(note)');
             \(extraSQL)
             """)
-        let database = try BudgetDatabase(databaseURL: fixtureURL, localNodeID: "node1")
+        let database = try await TestDatabaseFixtures.openedDatabase(at: fixtureURL, localNodeID: "node1")
         var builder = LocalFirstSyncMessageBuilder()
         do {
             _ = try await TemplateApplySQL.budgetTemplateApply(

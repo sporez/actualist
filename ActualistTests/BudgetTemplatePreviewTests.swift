@@ -150,7 +150,7 @@ struct BudgetTemplatePreviewTests {
                 template_settings = '{"source":"ui"}'
             WHERE id = 'groceries';
             """)
-        let database = try BudgetDatabase(databaseURL: fixtureURL, localNodeID: "node1")
+        let database = try await TestDatabaseFixtures.openedDatabase(at: fixtureURL, localNodeID: "node1")
         let before = try zeroBudgetAmount("groceries", at: fixtureURL)
         let preview = try await TemplatePreviewSQL.previewBudgetTemplate(
             command: .category("groceries"),
@@ -183,7 +183,7 @@ struct BudgetTemplatePreviewTests {
             ALTER TABLE categories ADD COLUMN goal_def TEXT;
             ALTER TABLE categories ADD COLUMN template_settings TEXT;
             """)
-        let database = try BudgetDatabase(databaseURL: fixtureURL, localNodeID: "node1")
+        let database = try await TestDatabaseFixtures.openedDatabase(at: fixtureURL, localNodeID: "node1")
         let now = Calendar(identifier: .gregorian).date(
             from: DateComponents(year: 2026, month: 7, day: 15, hour: 12)
         )!
@@ -205,7 +205,7 @@ struct BudgetTemplatePreviewTests {
     @Test func missingCategoryDryRunIsZeros() async throws {
         let fixtures = LocalFirstActualStoreTests()
         let fixtureURL = try fixtures.makeSQLiteFixture()
-        let database = try BudgetDatabase(databaseURL: fixtureURL, localNodeID: "node1")
+        let database = try await TestDatabaseFixtures.openedDatabase(at: fixtureURL, localNodeID: "node1")
         let json = try BudgetTemplateDefinition.encode([.monthlyFixed(amount: 50)])
         let dryRun = try await TemplatePreviewSQL.dryRunCategoryTemplate(
             categoryID: "missing",
@@ -227,7 +227,7 @@ struct BudgetTemplatePreviewTests {
                 template_settings = '{"source":"ui"}'
             WHERE id = 'groceries';
             """)
-        let database = try BudgetDatabase(databaseURL: fixtureURL, localNodeID: "node1")
+        let database = try await TestDatabaseFixtures.openedDatabase(at: fixtureURL, localNodeID: "node1")
         let fillPreview = try await TemplatePreviewSQL.previewBudgetTemplate(
             command: .fillEmpty,
             month: "2026-07",
@@ -272,7 +272,7 @@ struct BudgetTemplatePreviewTests {
             INSERT INTO category_mapping VALUES ('dining', 'dining');
             UPDATE categories SET goal_def = 'not-json' WHERE id = 'groceries';
             """)
-        let database = try BudgetDatabase(databaseURL: fixtureURL, localNodeID: "node1")
+        let database = try await TestDatabaseFixtures.openedDatabase(at: fixtureURL, localNodeID: "node1")
 
         let pair = try await TemplatePreviewSQL.previewBudgetTemplatePair(month: "2026-07", in: database)
         guard case .ready(let fill) = pair.fillEmpty else {
@@ -316,7 +316,7 @@ struct BudgetTemplatePreviewTests {
                 template_settings = '{"source":"ui"}'
             WHERE id = 'groceries';
             """)
-        let database = try BudgetDatabase(databaseURL: fixtureURL, localNodeID: "node1")
+        let database = try await TestDatabaseFixtures.openedDatabase(at: fixtureURL, localNodeID: "node1")
 
         let preview = try await TemplatePreviewSQL.previewBudgetTemplate(
             command: .overwrite,
@@ -366,7 +366,7 @@ struct BudgetTemplatePreviewTests {
                 template_settings = '{"source":"ui"}'
             WHERE id = 'groceries';
             """)
-        let database = try BudgetDatabase(databaseURL: fixtureURL, localNodeID: "node1")
+        let database = try await TestDatabaseFixtures.openedDatabase(at: fixtureURL, localNodeID: "node1")
 
         let preview = try await TemplatePreviewSQL.previewBudgetTemplate(
             command: .overwrite,
@@ -413,7 +413,7 @@ struct BudgetTemplatePreviewTests {
                 template_settings = '{"source":"ui"}'
             WHERE id = 'dining';
             """)
-        let database = try BudgetDatabase(databaseURL: fixtureURL, localNodeID: "node1")
+        let database = try await TestDatabaseFixtures.openedDatabase(at: fixtureURL, localNodeID: "node1")
 
         let preview = try await TemplatePreviewSQL.previewBudgetTemplate(
             command: .overwrite,
@@ -448,7 +448,7 @@ struct BudgetTemplatePreviewTests {
                 template_settings = '{"source":"ui"}'
             WHERE id = 'groceries';
             """)
-        let database = try BudgetDatabase(databaseURL: fixtureURL, localNodeID: "node1")
+        let database = try await TestDatabaseFixtures.openedDatabase(at: fixtureURL, localNodeID: "node1")
 
         let preview = try await TemplatePreviewSQL.previewBudgetTemplate(
             command: .overwrite,
@@ -492,7 +492,7 @@ struct BudgetTemplatePreviewTests {
                 '[{"directive":"goal","type":"goal","amount":600,"priority":null}]'
             WHERE id = 'groceries';
             """)
-        let database = try BudgetDatabase(databaseURL: fixtureURL, localNodeID: "node1")
+        let database = try await TestDatabaseFixtures.openedDatabase(at: fixtureURL, localNodeID: "node1")
 
         let pair = try await TemplatePreviewSQL.previewBudgetTemplatePair(month: "2026-07", in: database)
         guard case .ready(let fill) = pair.fillEmpty else {
@@ -538,7 +538,7 @@ struct BudgetTemplatePreviewTests {
                 template_settings = '{"source":"ui"}'
             WHERE id = 'groceries';
             """)
-        let database = try BudgetDatabase(databaseURL: fixtureURL, localNodeID: "node1")
+        let database = try await TestDatabaseFixtures.openedDatabase(at: fixtureURL, localNodeID: "node1")
 
         let preview = try await TemplatePreviewSQL.previewBudgetTemplate(
             command: .overwrite,
@@ -574,7 +574,7 @@ struct BudgetTemplatePreviewTests {
                 '[{"directive":"template","type":"simple","monthly":2,"priority":2}]'
             WHERE id = 'groceries';
             """)
-        let database = try BudgetDatabase(databaseURL: fixtureURL, localNodeID: "node1")
+        let database = try await TestDatabaseFixtures.openedDatabase(at: fixtureURL, localNodeID: "node1")
         let preview = try await TemplatePreviewSQL.previewBudgetTemplate(
             command: .overwrite, month: "2026-07",
             in: database

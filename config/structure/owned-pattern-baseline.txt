@@ -131,8 +131,8 @@ test-direct-database ActualistTests/BudgetTemplateEndedScheduleTests.swift 3
 test-direct-database ActualistTests/BudgetTemplateEnvelopeApplySingleParityTests.swift 5
 test-direct-database ActualistTests/BudgetTemplateExclusionPreviewTests.swift 2
 test-direct-database ActualistTests/BudgetTemplateHistoryEquivalenceTests.swift 1
-test-direct-database ActualistTests/BudgetTemplateNoteSyncTests.swift 15
-test-direct-database ActualistTests/BudgetTemplatePreviewTests.swift 13
+test-direct-database ActualistTests/BudgetTemplateNoteSyncTests.swift 1
+test-direct-database ActualistTests/BudgetTemplatePreviewTests.swift 1
 test-direct-database ActualistTests/BudgetTemplateReviewRevisionTests.swift 9
 test-direct-database ActualistTests/BudgetTemplateScheduleDecoderTests.swift 1
 test-direct-database ActualistTests/BudgetTemplateTrackingApplySingleParityTests.swift 1
@@ -165,7 +165,7 @@ test-direct-database ActualistTests/LocalFirstActualStoreScheduleConversionTests
 test-direct-database ActualistTests/LocalFirstActualStoreSplitUnchangedTransferTests.swift 1
 test-direct-database ActualistTests/LocalFirstActualStoreStaleReadCommitTests.swift 2
 test-direct-database ActualistTests/LocalFirstActualStoreStorageTransportTests.swift 3
-test-direct-database ActualistTests/LocalFirstActualStoreSyncTests.swift 12
+test-direct-database ActualistTests/LocalFirstActualStoreSyncTests.swift 1
 test-direct-database ActualistTests/LocalFirstActualStoreTestSupport.swift 4
 test-direct-database ActualistTests/LocalFirstActualStoreTransactionDuplicateTests.swift 1
 test-direct-database ActualistTests/LocalFirstActualStoreTransactionFeedTests.swift 1
@@ -186,12 +186,12 @@ test-direct-database ActualistTests/PortableBudgetInstallTests.swift 1
 test-direct-database ActualistTests/ReadPublicationGuardTests.swift 1
 test-direct-database ActualistTests/ReconciledTransactionMutationTests.swift 2
 test-direct-database ActualistTests/ReconciliationOracleReplaySupport.swift 2
-test-direct-database ActualistTests/RemoteSyncValidationTests.swift 14
+test-direct-database ActualistTests/RemoteSyncValidationTests.swift 1
 test-direct-database ActualistTests/ReportExplorerFilterDatabaseTests.swift 3
 test-direct-database ActualistTests/ReportExplorerTests.swift 1
 test-direct-database ActualistTests/ReportSpendingEquivalenceTests.swift 3
 test-direct-database ActualistTests/ReportTransferAlignmentTests.swift 2
-test-direct-database ActualistTests/ReportsTests.swift 14
+test-direct-database ActualistTests/ReportsTests.swift 1
 test-direct-database ActualistTests/ReservedSyncDatasetTests.swift 4
 test-direct-database ActualistTests/RulePreviewBalanceOfFailureTests.swift 2
 test-direct-database ActualistTests/ScheduleAdvancementTests.swift 3
@@ -205,7 +205,7 @@ test-direct-database ActualistTests/SyncUploadConfirmationTests.swift 1
 test-direct-database ActualistTests/SyncedPreferencesTests.swift 2
 test-direct-database ActualistTests/TemplateActionUndoTests.swift 1
 test-direct-database ActualistTests/TrackingBudgetContractTests.swift 12
-test-direct-database ActualistTests/TrackingBudgetReadTests.swift 14
+test-direct-database ActualistTests/TrackingBudgetReadTests.swift 2
 test-direct-database ActualistTests/TrackingBudgetWriteSafetyTests.swift 12
 test-direct-database ActualistTests/TransactionBatchMutationTests.swift 7
 test-direct-database ActualistTests/TransactionBatchUndoConflictTests.swift 2

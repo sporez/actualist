@@ -17,7 +17,7 @@ struct RemoteSyncValidationTests {
 
     @Test func batchWithAnHourFutureMessageThrowsAppliesNothingAndKeepsSince() async throws {
         let url = try support.makeSQLiteFixture()
-        let database = try BudgetDatabase(databaseURL: url, localNodeID: "node")
+        let database = try await TestDatabaseFixtures.openedDatabase(at: url, localNodeID: "node")
         _ = try await database.applyRemoteSyncMessages([message(t1, "txn", "category", "S:before")])
         let sinceBefore = try await database.latestSyncTimestamp()
         let future = Self.timestamp(offset: 3_600)
@@ -36,7 +36,7 @@ struct RemoteSyncValidationTests {
 
     @Test func messageWithinFiveMinutesOfDriftIsAccepted() async throws {
         let url = try support.makeSQLiteFixture()
-        let database = try BudgetDatabase(databaseURL: url, localNodeID: "node")
+        let database = try await TestDatabaseFixtures.openedDatabase(at: url, localNodeID: "node")
         let near = Self.timestamp(offset: 240)
 
         #expect(try await database.applyRemoteSyncMessages([message(near, "txn", "category", "S:near")]) == 1)
@@ -55,7 +55,7 @@ struct RemoteSyncValidationTests {
     ])
     func malformedTimestampThrowsAndAppliesNothing(_ bad: String) async throws {
         let url = try support.makeSQLiteFixture()
-        let database = try BudgetDatabase(databaseURL: url, localNodeID: "node")
+        let database = try await TestDatabaseFixtures.openedDatabase(at: url, localNodeID: "node")
 
         await #expect(throws: LocalFirstError.invalidSyncTimestamp) {
             _ = try await database.applyRemoteSyncMessages([
@@ -72,7 +72,7 @@ struct RemoteSyncValidationTests {
         let url = try support.makeSQLiteFixture(extraSQL: """
             INSERT INTO messages_crdt VALUES ('2099-01-01T00:00:00.000Z-0000-node1', 'transactions', 'txn', 'category', 'S:x');
             """)
-        let database = try BudgetDatabase(databaseURL: url, localNodeID: "node")
+        let database = try await TestDatabaseFixtures.openedDatabase(at: url, localNodeID: "node")
         let ceiling = Self.timestamp(offset: 301)
 
         let since = try await database.latestSyncTimestamp()
@@ -83,7 +83,7 @@ struct RemoteSyncValidationTests {
 
     @Test func sinceKeepsAnOrdinaryStoredTimestamp() async throws {
         let url = try support.makeSQLiteFixture()
-        let database = try BudgetDatabase(databaseURL: url, localNodeID: "node")
+        let database = try await TestDatabaseFixtures.openedDatabase(at: url, localNodeID: "node")
         _ = try await database.applyRemoteSyncMessages([message(t1, "txn", "category", "S:a")])
 
         #expect(try await database.latestSyncTimestamp() == t1)
@@ -114,7 +114,7 @@ struct RemoteSyncValidationTests {
         let url = try support.makeSQLiteFixture(extraSQL: """
             INSERT INTO messages_crdt VALUES ('\(stored)', 'transactions', 'txn', 'category', 'S:future');
             """)
-        let database = try BudgetDatabase(databaseURL: url, localNodeID: "node")
+        let database = try await TestDatabaseFixtures.openedDatabase(at: url, localNodeID: "node")
         let outboxBefore = try await database.pendingLocalSyncMessageCount()
 
         await #expect(throws: LocalFirstError.storedChangeDatedInFuture(wallTime: String(stored.prefix(24)))) {
@@ -148,7 +148,7 @@ struct RemoteSyncValidationTests {
 
     @Test func unreadableValueIsStoredNotAppliedAndDoesNotBlockTheBatch() async throws {
         let url = try support.makeSQLiteFixture()
-        let database = try BudgetDatabase(databaseURL: url, localNodeID: "node")
+        let database = try await TestDatabaseFixtures.openedDatabase(at: url, localNodeID: "node")
 
         let result = try await database.applyRemoteSyncMessagesTrackingInserts([
             message(t1, "txn", "category", "S:first"),
@@ -165,7 +165,7 @@ struct RemoteSyncValidationTests {
 
     @Test func nonFiniteAndEmptyValuesAreQuarantined() async throws {
         let url = try support.makeSQLiteFixture()
-        let database = try BudgetDatabase(databaseURL: url, localNodeID: "node")
+        let database = try await TestDatabaseFixtures.openedDatabase(at: url, localNodeID: "node")
 
         let result = try await database.applyRemoteSyncMessagesTrackingInserts([
             message(t1, "txn", "amount", "N:inf"),
@@ -178,7 +178,7 @@ struct RemoteSyncValidationTests {
 
     @Test func localWriteDecodingStillRejectsAnUnreadableValue() async throws {
         let url = try support.makeSQLiteFixture()
-        let database = try BudgetDatabase(databaseURL: url, localNodeID: "node")
+        let database = try await TestDatabaseFixtures.openedDatabase(at: url, localNodeID: "node")
 
         await #expect(throws: LocalFirstError.invalidSyncValue) {
             _ = try await database.commitLocalSyncMessagesAndEnqueue([message(t1, "txn", "amount", "X:oops")])
@@ -199,7 +199,7 @@ struct RemoteSyncValidationTests {
 
     @Test func supersededRemoteMessageIsStoredAsOldAndNotApplied() async throws {
         let url = try support.makeSQLiteFixture()
-        let database = try BudgetDatabase(databaseURL: url, localNodeID: "node")
+        let database = try await TestDatabaseFixtures.openedDatabase(at: url, localNodeID: "node")
 
         #expect(try await database.applyRemoteSyncMessages([message(t2, "txn", "category", "S:t2")]) == 1)
         #expect(try await database.applyRemoteSyncMessages([message(t1, "txn", "category", "S:t1")]) == 0)
@@ -210,7 +210,7 @@ struct RemoteSyncValidationTests {
 
     @Test func exactDuplicateLeavesOneRow() async throws {
         let url = try support.makeSQLiteFixture()
-        let database = try BudgetDatabase(databaseURL: url, localNodeID: "node")
+        let database = try await TestDatabaseFixtures.openedDatabase(at: url, localNodeID: "node")
         let duplicate = message(t1, "txn", "category", "S:once")
 
         #expect(try await database.applyRemoteSyncMessages([duplicate, duplicate]) == 1)
@@ -225,8 +225,8 @@ struct RemoteSyncValidationTests {
         let url = try support.makeSQLiteFixture()
         #expect(try scalar(Self.indexCount, url) == "0")
 
-        _ = try BudgetDatabase(databaseURL: url, localNodeID: "node")
-        _ = try BudgetDatabase(databaseURL: url, localNodeID: "node")
+        _ = try await TestDatabaseFixtures.openedDatabase(at: url, localNodeID: "node")
+        _ = try await TestDatabaseFixtures.openedDatabase(at: url, localNodeID: "node")
 
         #expect(try scalar(Self.indexCount, url) == "1")
     }

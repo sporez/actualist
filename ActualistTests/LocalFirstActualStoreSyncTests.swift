@@ -6,7 +6,7 @@ import Testing
 extension LocalFirstActualStoreTests {
     @Test func concurrentLocalMutationsMintDistinctMonotonicTimestampsAfterSuspending() async throws {
         let fixtureURL = try makeSQLiteFixture()
-        let database = try BudgetDatabase(databaseURL: fixtureURL, localNodeID: "node1")
+        let database = try await TestDatabaseFixtures.openedDatabase(at: fixtureURL, localNodeID: "node1")
         let mutationCount = 128
         let fixedNow = Date(timeIntervalSince1970: 1_783_404_000)
 
@@ -80,8 +80,8 @@ extension LocalFirstActualStoreTests {
     @Test func localClockResumesFromPersistedTimestampAcrossDatabaseLifecycles() async throws {
         let fixtureURL = try makeSQLiteFixture()
         let fixedNow = Date(timeIntervalSince1970: 1_783_404_000)
-        var database: BudgetDatabase? = try BudgetDatabase(
-            databaseURL: fixtureURL,
+        var database: BudgetDatabase? = try await TestDatabaseFixtures.openedDatabase(
+            at: fixtureURL,
             localNodeID: "node1"
         )
         let firstDraft = ActualSyncDecodedMessage(
@@ -95,7 +95,7 @@ extension LocalFirstActualStoreTests {
         _ = try await database?.commitLocalSyncMessagesAndEnqueue([firstDraft], now: fixedNow)
         database = nil
 
-        let reopened = try BudgetDatabase(databaseURL: fixtureURL, localNodeID: "node1")
+        let reopened = try await TestDatabaseFixtures.openedDatabase(at: fixtureURL, localNodeID: "node1")
         let secondDraft = ActualSyncDecodedMessage(
             timestamp: "actualist-pending-00000000",
             dataset: "transactions",
@@ -113,7 +113,7 @@ extension LocalFirstActualStoreTests {
 
     @Test func remoteTimestampAdvancesLoadedLocalClockWithoutStorageReseed() async throws {
         let fixtureURL = try makeSQLiteFixture()
-        let database = try BudgetDatabase(databaseURL: fixtureURL, localNodeID: "node1")
+        let database = try await TestDatabaseFixtures.openedDatabase(at: fixtureURL, localNodeID: "node1")
         let remote = ActualSyncDecodedMessage(
             timestamp: "2026-07-25T12:00:00.000Z-000A-remote",
             dataset: "transactions",
@@ -143,7 +143,7 @@ extension LocalFirstActualStoreTests {
 
     @Test func remoteApplyReportsOnlyNewLiveTopLevelTransactions() async throws {
         let fixtureURL = try makeSQLiteFixture()
-        let database = try BudgetDatabase(databaseURL: fixtureURL)
+        let database = try await TestDatabaseFixtures.openedDatabase(at: fixtureURL)
         let messages = [
             remoteMessage(index: 0, row: "new-top", column: "acct", value: .string("checking")),
             remoteMessage(index: 1, row: "new-top", column: "amount", value: .int(-2_500)),
@@ -295,7 +295,7 @@ extension LocalFirstActualStoreTests {
     }
 
     @Test func encryptedBudgetLogsAndAllowsMixedPlaintextEnvelopesByDefault() async throws {
-        let database = try BudgetDatabase(databaseURL: makeSQLiteFixture(extraSQL: "INSERT INTO categories VALUES ('utilities', 'Utilities', 'group', 0, 0, 0, 2);"))
+        let database = try await TestDatabaseFixtures.openedDatabase(at: makeSQLiteFixture(extraSQL: "INSERT INTO categories VALUES ('utilities', 'Utilities', 'group', 0, 0, 0, 2);"))
         let context = ActualBudgetEncryptionContext(
             keyID: "key-1",
             keyData: try ActualBudgetCrypto.deriveKey(password: "password", salt: "salt")
@@ -361,7 +361,7 @@ extension LocalFirstActualStoreTests {
     }
 
     @Test func encryptedBudgetCanRejectMixedPlaintextEnvelopesWithoutApplyingAny() async throws {
-        let database = try BudgetDatabase(databaseURL: makeSQLiteFixture())
+        let database = try await TestDatabaseFixtures.openedDatabase(at: makeSQLiteFixture())
         let context = ActualBudgetEncryptionContext(
             keyID: "key-1",
             keyData: try ActualBudgetCrypto.deriveKey(password: "password", salt: "salt")
@@ -423,7 +423,7 @@ extension LocalFirstActualStoreTests {
 
     @Test func localCommitUpdatesSQLiteAndMessagesTable() async throws {
         let fixtureURL = try makeSQLiteFixture(extraSQL: "INSERT INTO categories VALUES ('gas', 'Gas', 'group', 0, 0, 0, 2);")
-        let database = try BudgetDatabase(databaseURL: fixtureURL, localNodeID: "node1")
+        let database = try await TestDatabaseFixtures.openedDatabase(at: fixtureURL, localNodeID: "node1")
         var builder = LocalFirstSyncMessageBuilder()
         let draft = try builder.makeMessage(
             dataset: "transactions", row: "txn", column: "category", value: .string("gas")
@@ -442,7 +442,7 @@ extension LocalFirstActualStoreTests {
 
     @Test func localCommitRefusesAWriteSupersededByANewerStoredMessage() async throws {
         let fixtureURL = try makeSQLiteFixture(extraSQL: "INSERT INTO categories VALUES ('first', 'First', 'group', 0, 0, 0, 2);")
-        let database = try BudgetDatabase(databaseURL: fixtureURL, localNodeID: "node1")
+        let database = try await TestDatabaseFixtures.openedDatabase(at: fixtureURL, localNodeID: "node1")
         var builder = LocalFirstSyncMessageBuilder()
         _ = try await database.commitLocalSyncMessagesAndEnqueue([
             try builder.makeMessage(
@@ -526,7 +526,7 @@ extension LocalFirstActualStoreTests {
 
     @Test func localCommitEnqueuesPendingOutboxMessages() async throws {
         let fixtureURL = try makeSQLiteFixture(extraSQL: "INSERT INTO categories VALUES ('gas', 'Gas', 'group', 0, 0, 0, 2);")
-        let database = try BudgetDatabase(databaseURL: fixtureURL, localNodeID: "node1")
+        let database = try await TestDatabaseFixtures.openedDatabase(at: fixtureURL, localNodeID: "node1")
         // Prime the cached miss before the first write creates the outbox.
         #expect(try await database.pendingLocalSyncMessageCount() == 0)
         let baseTimestamp = try await database.latestSyncTimestamp()
@@ -549,7 +549,7 @@ extension LocalFirstActualStoreTests {
 
     @Test func failedLocalCommitDoesNotLeaveOutboxRows() async throws {
         let fixtureURL = try makeSQLiteFixture()
-        let database = try BudgetDatabase(databaseURL: fixtureURL, localNodeID: "node1")
+        let database = try await TestDatabaseFixtures.openedDatabase(at: fixtureURL, localNodeID: "node1")
         var builder = LocalFirstSyncMessageBuilder()
         let draft = try builder.makeMessage(
             dataset: "transactions", row: "txn", column: "bogus", value: .string("nope")
@@ -580,7 +580,7 @@ extension LocalFirstActualStoreTests {
 
     @Test func remoteUnknownDatasetOrColumnIsRetainedInCRDTWithoutMutatingLocalTables() async throws {
         let fixtureURL = try makeSQLiteFixture(extraSQL: "INSERT INTO categories VALUES ('gas', 'Gas', 'group', 0, 0, 0, 2);")
-        let database = try BudgetDatabase(databaseURL: fixtureURL)
+        let database = try await TestDatabaseFixtures.openedDatabase(at: fixtureURL)
         let unknownDataset = ActualSyncDecodedMessage(
             timestamp: "2026-07-04T12:34:56.789Z-0000-node1",
             dataset: "future_table",
