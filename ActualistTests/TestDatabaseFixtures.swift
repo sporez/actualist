@@ -164,10 +164,26 @@ enum TestDatabaseFixtures {
         try JSONEncoder.actual.encode(metadata).write(to: fileManager.metadataURL(fileID: fileID))
     }
 
-    /// Opens a database file off the main actor, as production does. The
-    /// oracle replay caller already holds a `TestFixtureGate.shared` permit.
+    /// Opens a database file off the main actor, as production does: the
+    /// compatibility passes of `BudgetDatabase.init` run on a background thread,
+    /// behind the short-held `fileInstall` gate. Use it instead of
+    /// `BudgetDatabase(databaseURL:)` in a test. Oracle replay code, which holds
+    /// a `TestFixtureGate.shared` permit already, opens through `starter` or
+    /// `OracleReplayDatabase.open` and never takes this gate.
     @concurrent
-    static func openedDatabase(at url: URL, localNodeID: String) async throws -> BudgetDatabase {
+    static func openedDatabase(at url: URL, localNodeID: String? = nil) async throws -> BudgetDatabase {
+        let permit = await TestFixtureGate.fileInstall.acquire()
+        defer { permit.release() }
+        return try openUngated(at: url, localNodeID: localNodeID)
+    }
+
+    /// For oracle replay cases, which already hold a `TestFixtureGate.shared`
+    /// permit; never takes a gate.
+    static func openedForReplay(at url: URL, localNodeID: String?) throws -> BudgetDatabase {
+        try openUngated(at: url, localNodeID: localNodeID)
+    }
+
+    private static func openUngated(at url: URL, localNodeID: String?) throws -> BudgetDatabase {
         recordOpen()
         return try BudgetDatabase(databaseURL: url, localNodeID: localNodeID)
     }
@@ -179,7 +195,7 @@ enum TestDatabaseFixtures {
     static func starter(at url: URL, localNodeID: String) async throws -> BudgetDatabase {
         let template = try templateURL(.newBudgetStarter)
         try clone(template, to: url)
-        return try await openedDatabase(at: url, localNodeID: localNodeID)
+        return try openUngated(at: url, localNodeID: localNodeID)
     }
 
     /// Records main-thread time of a synchronous fixture step (store
@@ -451,6 +467,6 @@ enum OracleReplayDatabase {
 
     @concurrent
     static func open(at url: URL, localNodeID: String) async throws -> BudgetDatabase {
-        try await TestDatabaseFixtures.openedDatabase(at: url, localNodeID: localNodeID)
+        try TestDatabaseFixtures.openedForReplay(at: url, localNodeID: localNodeID)
     }
 }
