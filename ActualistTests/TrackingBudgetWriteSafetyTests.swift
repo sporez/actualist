@@ -11,20 +11,20 @@ struct TrackingBudgetWriteSafetyTests {
     @Test("mode identity changes across conversion round trip and reopen")
     func conversionRoundTripChangesIdentity() async throws {
         let url = try fixture.makeTrackingContractFixture()
-        let database = try BudgetDatabase(databaseURL: url, localNodeID: "write-safety")
+        let database = try await TestDatabaseFixtures.openedDatabase(at: url, localNodeID: "write-safety")
         let tracking = try await BudgetModeSQL.fetchBudgetModeIdentity(in: database)
 
         _ = try await database.applyRemoteSyncMessages([
             conversionMessage(timestamp: "2026-09-01T00:00:00.000Z-0000-0000000000000001", value: "S:envelope")
         ])
 
-        let envelope = try BudgetDatabase(databaseURL: url, localNodeID: "write-safety")
+        let envelope = try await TestDatabaseFixtures.openedDatabase(at: url, localNodeID: "write-safety")
         #expect(try await BudgetModeSQL.fetchBudgetModeIdentity(in: envelope).table == .envelope)
         _ = try await envelope.applyRemoteSyncMessages([
             conversionMessage(timestamp: "2026-09-02T00:00:00.000Z-0000-0000000000000001", value: "S:tracking")
         ])
 
-        let reopened = try BudgetDatabase(databaseURL: url, localNodeID: "write-safety")
+        let reopened = try await TestDatabaseFixtures.openedDatabase(at: url, localNodeID: "write-safety")
         let roundTripped = try await BudgetModeSQL.fetchBudgetModeIdentity(in: reopened)
         #expect(roundTripped.table == .tracking)
         #expect(roundTripped.storageID == tracking.storageID)
@@ -34,7 +34,7 @@ struct TrackingBudgetWriteSafetyTests {
     @Test("stale assignment fails atomically after conversion")
     func staleAssignmentDoesNotWriteOrLog() async throws {
         let url = try fixture.makeTrackingContractFixture()
-        let database = try BudgetDatabase(databaseURL: url, localNodeID: "write-safety")
+        let database = try await TestDatabaseFixtures.openedDatabase(at: url, localNodeID: "write-safety")
         let before = try await BudgetModeSQL.fetchBudgetModeIdentity(in: database)
         let assignment = assignmentMessage(amount: -900)
 
@@ -61,7 +61,7 @@ struct TrackingBudgetWriteSafetyTests {
     @Test("stale no-op template commit still rejects the old review")
     func staleEmptyCommitIsRejected() async throws {
         let url = try fixture.makeTrackingContractFixture()
-        let database = try BudgetDatabase(databaseURL: url, localNodeID: "write-safety")
+        let database = try await TestDatabaseFixtures.openedDatabase(at: url, localNodeID: "write-safety")
         let before = try await BudgetModeSQL.fetchBudgetModeIdentity(in: database)
         _ = try await database.applyRemoteSyncMessages([
             conversionMessage(timestamp: "2026-09-03T00:00:00.000Z-0000-0000000000000001", value: "S:envelope")
@@ -75,7 +75,7 @@ struct TrackingBudgetWriteSafetyTests {
     @Test("pending local write survives a later conversion")
     func pendingWriteRetainsOriginalDataset() async throws {
         let url = try fixture.makeTrackingContractFixture()
-        let database = try BudgetDatabase(databaseURL: url, localNodeID: "write-safety")
+        let database = try await TestDatabaseFixtures.openedDatabase(at: url, localNodeID: "write-safety")
         let identity = try await BudgetModeSQL.fetchBudgetModeIdentity(in: database)
         let assignment = assignmentMessage(amount: 800)
 
@@ -89,7 +89,7 @@ struct TrackingBudgetWriteSafetyTests {
             conversionMessage(timestamp: "2026-09-04T00:00:00.000Z-0000-0000000000000001", value: "S:envelope")
         ])
 
-        let reopened = try BudgetDatabase(databaseURL: url, localNodeID: "write-safety")
+        let reopened = try await TestDatabaseFixtures.openedDatabase(at: url, localNodeID: "write-safety")
         let pending = try await reopened.pendingLocalSyncMessages()
         #expect(pending.map(\.message) == pendingBeforeConversion.map(\.message))
         #expect(try await sqliteState(at: url).trackingAmount == 800)
@@ -99,7 +99,7 @@ struct TrackingBudgetWriteSafetyTests {
     @Test("tracking move and income carryover are refused without side effects")
     func unsupportedTrackingActions() async throws {
         let url = try fixture.makeTrackingContractFixture()
-        let database = try BudgetDatabase(databaseURL: url, localNodeID: "write-safety")
+        let database = try await TestDatabaseFixtures.openedDatabase(at: url, localNodeID: "write-safety")
         let identity = try await BudgetModeSQL.fetchBudgetModeIdentity(in: database)
         let move = ActualSyncDecodedMessage(
             timestamp: "2026-09-05T00:00:00.000Z-0000-0000000000000001",
@@ -134,7 +134,7 @@ struct TrackingBudgetWriteSafetyTests {
     func generatorsRefuseUnsupportedTrackingActions() async throws {
         let url = try fixture.makeTrackingContractFixture()
         try await setIncomeCategory(at: url)
-        let database = try BudgetDatabase(databaseURL: url, localNodeID: "write-safety")
+        let database = try await TestDatabaseFixtures.openedDatabase(at: url, localNodeID: "write-safety")
         var builder = LocalFirstSyncMessageBuilder()
         let leg = BudgetMoveLeg(fromCategoryID: "groceries", toCategoryID: "dining", amount: 100)
 
@@ -157,7 +157,7 @@ struct TrackingBudgetWriteSafetyTests {
     func incomeAssignmentIsAllowed() async throws {
         let url = try fixture.makeTrackingContractFixture()
         try await setIncomeCategory(at: url)
-        let database = try BudgetDatabase(databaseURL: url, localNodeID: "write-safety")
+        let database = try await TestDatabaseFixtures.openedDatabase(at: url, localNodeID: "write-safety")
         let identity = try await BudgetModeSQL.fetchBudgetModeIdentity(in: database)
         let assignment = assignmentMessage(amount: -900)
 

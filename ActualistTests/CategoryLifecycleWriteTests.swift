@@ -8,8 +8,8 @@ struct CategoryLifecycleWriteTests {
     private let support = LocalFirstActualStoreTests()
 
     @Test func createCategoryRejectsDuplicatesIncomeInEnvelopeAndMissingSchema() async throws {
-        let database = try BudgetDatabase(
-            databaseURL: try makeSQLiteFixture(extraSQL: "INSERT INTO category_groups VALUES ('income', 'Income', 1, 0, 0, 2);"),
+        let database = try await TestDatabaseFixtures.openedDatabase(
+            at: try makeSQLiteFixture(extraSQL: "INSERT INTO category_groups VALUES ('income', 'Income', 1, 0, 0, 2);"),
             localNodeID: "node1"
         )
         var builder = LocalFirstSyncMessageBuilder()
@@ -20,7 +20,7 @@ struct CategoryLifecycleWriteTests {
             _ = try await CategorySQL.createCategoryMessages(categoryID: "salary", name: "Salary", groupID: "income", builder: &builder, in: database)
         }
 
-        let missingMapping = try BudgetDatabase(databaseURL: try makeCategoryLifecycleFixtureWithoutMapping(), localNodeID: "node1")
+        let missingMapping = try await TestDatabaseFixtures.openedDatabase(at: try makeCategoryLifecycleFixtureWithoutMapping(), localNodeID: "node1")
         await #expect(throws: LocalFirstError.schemaUnavailable("missing category_mapping table")) {
             _ = try await CategorySQL.createCategoryMessages(categoryID: "fuel", name: "Fuel", groupID: "group", builder: &builder, in: missingMapping)
         }
@@ -32,7 +32,7 @@ struct CategoryLifecycleWriteTests {
         try await queue.write { db in
             try db.execute(sql: "ALTER TABLE category_mapping RENAME COLUMN transferId TO transfer_id")
         }
-        let database = try BudgetDatabase(databaseURL: fixtureURL, localNodeID: "node1")
+        let database = try await TestDatabaseFixtures.openedDatabase(at: fixtureURL, localNodeID: "node1")
         var builder = LocalFirstSyncMessageBuilder()
 
         let messages = try await CategorySQL.createCategoryMessages(
@@ -46,8 +46,8 @@ struct CategoryLifecycleWriteTests {
     }
 
     @Test func trackingBudgetAllowsIncomeCategoryAndGroupRenames() async throws {
-        let database = try BudgetDatabase(
-            databaseURL: try makeSQLiteFixture(extraSQL: """
+        let database = try await TestDatabaseFixtures.openedDatabase(
+            at: try makeSQLiteFixture(extraSQL: """
                 CREATE TABLE preferences (id TEXT PRIMARY KEY, value TEXT);
                 INSERT INTO preferences VALUES ('budgetType', 'tracking');
                 INSERT INTO category_groups VALUES ('income', 'Income', 1, 0, 0, 2);
@@ -68,8 +68,8 @@ struct CategoryLifecycleWriteTests {
     }
 
     @Test func createGroupAppendsAndRejectsEmptyAndHiddenDuplicateNames() async throws {
-        let database = try BudgetDatabase(
-            databaseURL: try makeSQLiteFixture(extraSQL: "INSERT INTO category_groups VALUES ('hidden', 'Archived', 0, 1, 0, 4);"),
+        let database = try await TestDatabaseFixtures.openedDatabase(
+            at: try makeSQLiteFixture(extraSQL: "INSERT INTO category_groups VALUES ('hidden', 'Archived', 0, 1, 0, 4);"),
             localNodeID: "node1"
         )
         var builder = LocalFirstSyncMessageBuilder()
@@ -85,8 +85,8 @@ struct CategoryLifecycleWriteTests {
     }
 
     @Test func renameCategoryAndGroupTrimNoOpAndEnforceUniqueNames() async throws {
-        let database = try BudgetDatabase(
-            databaseURL: try makeSQLiteFixture(extraSQL: """
+        let database = try await TestDatabaseFixtures.openedDatabase(
+            at: try makeSQLiteFixture(extraSQL: """
                 INSERT INTO category_groups VALUES ('bills', 'Bills', 0, 0, 0, 2);
                 INSERT INTO categories VALUES ('fuel', 'Fuel', 'group', 0, 0, 0, 2);
                 INSERT INTO category_mapping VALUES ('fuel', 'fuel');
@@ -108,8 +108,8 @@ struct CategoryLifecycleWriteTests {
     }
 
     @Test func outlineWritesIntraAndCrossGroupChangesAndRejectsInvalidMoves() async throws {
-        let database = try BudgetDatabase(
-            databaseURL: try makeSQLiteFixture(extraSQL: """
+        let database = try await TestDatabaseFixtures.openedDatabase(
+            at: try makeSQLiteFixture(extraSQL: """
                 INSERT INTO category_groups VALUES ('bills', 'Bills', 0, 0, 0, 2);
                 INSERT INTO category_groups VALUES ('income', 'Income', 1, 0, 0, 3);
                 INSERT INTO categories VALUES ('fuel', 'Fuel', 'group', 0, 0, 0, 2);
@@ -143,8 +143,8 @@ struct CategoryLifecycleWriteTests {
         await #expect(throws: LocalFirstError.refusedChange("Your categories changed before this could be saved. Try again.")) {
             _ = try await CategorySQL.applyCategoryOutlineMessages(stale, builder: &builder, in: database)
         }
-        let trackingDatabase = try BudgetDatabase(
-            databaseURL: try makeSQLiteFixture(extraSQL: """
+        let trackingDatabase = try await TestDatabaseFixtures.openedDatabase(
+            at: try makeSQLiteFixture(extraSQL: """
                 CREATE TABLE preferences (id TEXT PRIMARY KEY, value TEXT);
                 INSERT INTO preferences VALUES ('budgetType', 'tracking');
                 INSERT INTO category_groups VALUES ('bills', 'Bills', 0, 0, 0, 2);
@@ -166,8 +166,8 @@ struct CategoryLifecycleWriteTests {
     }
 
     @Test func outlineReplaysEachDragWithActualsShoveInOrder() async throws {
-        let database = try BudgetDatabase(
-            databaseURL: try makeSQLiteFixture(extraSQL: """
+        let database = try await TestDatabaseFixtures.openedDatabase(
+            at: try makeSQLiteFixture(extraSQL: """
                 INSERT INTO category_groups VALUES ('bills', 'Bills', 0, 0, 0, 2);
                 INSERT INTO categories VALUES ('fuel', 'Fuel', 'group', 0, 0, 0, 2);
                 INSERT INTO categories VALUES ('rent', 'Rent', 'bills', 0, 0, 0, 1);
@@ -200,8 +200,8 @@ struct CategoryLifecycleWriteTests {
     }
 
     @Test func feedRowWhoseCategoryWasDeletedReadsAsHavingNoCategory() async throws {
-        let database = try BudgetDatabase(
-            databaseURL: try makeSQLiteFixture(extraSQL: "UPDATE categories SET tombstone = 1 WHERE id = 'groceries';"),
+        let database = try await TestDatabaseFixtures.openedDatabase(
+            at: try makeSQLiteFixture(extraSQL: "UPDATE categories SET tombstone = 1 WHERE id = 'groceries';"),
             localNodeID: "node1"
         )
         let transaction = try #require(try await TransactionReadSQL.fetchTransactions(in: database).first { $0.id == "txn" })
@@ -209,8 +209,8 @@ struct CategoryLifecycleWriteTests {
     }
 
     @Test func fetchCategoryGroupsKeepsIncomeGroupsLast() async throws {
-        let database = try BudgetDatabase(
-            databaseURL: try makeSQLiteFixture(extraSQL: """
+        let database = try await TestDatabaseFixtures.openedDatabase(
+            at: try makeSQLiteFixture(extraSQL: """
                 INSERT INTO category_groups VALUES ('income', 'Income', 1, 0, 0, 0.5);
                 INSERT INTO category_groups VALUES ('bills', 'Bills', 0, 0, 0, 9);
                 """),
@@ -265,7 +265,7 @@ struct CategoryLifecycleWriteTests {
             INSERT INTO zero_budgets VALUES (202607, 'clean', 0, 0);
             UPDATE transactions SET category = 'mapped' WHERE id = 'txn';
             """)
-        let database = try BudgetDatabase(databaseURL: fixtureURL, localNodeID: "node1")
+        let database = try await TestDatabaseFixtures.openedDatabase(at: fixtureURL, localNodeID: "node1")
 
         #expect(try await CategoryDeletionSQL.categoryNeedsTransfer(categoryID: "groceries", in: database))
         #expect(try await CategoryDeletionSQL.categoryNeedsTransfer(categoryID: "funded", in: database))
@@ -273,7 +273,7 @@ struct CategoryLifecycleWriteTests {
 
         let queue = try DatabaseQueue(path: fixtureURL.path)
         try await queue.write { db in try db.execute(sql: "DROP TABLE category_mapping") }
-        let fallbackDatabase = try BudgetDatabase(databaseURL: fixtureURL, localNodeID: "node2")
+        let fallbackDatabase = try await TestDatabaseFixtures.openedDatabase(at: fixtureURL, localNodeID: "node2")
         #expect(try await CategoryDeletionSQL.categoryNeedsTransfer(categoryID: "mapped", in: fallbackDatabase))
     }
 
@@ -283,7 +283,7 @@ struct CategoryLifecycleWriteTests {
             INSERT INTO category_mapping VALUES ('clean', 'clean');
             INSERT INTO zero_budgets VALUES (202607, 'clean', 0, 0);
             """)
-        let database = try BudgetDatabase(databaseURL: fixtureURL, localNodeID: "node1")
+        let database = try await TestDatabaseFixtures.openedDatabase(at: fixtureURL, localNodeID: "node1")
         var builder = LocalFirstSyncMessageBuilder()
 
         await #expect(throws: LocalFirstError.refusedChange("Choose a category to move this category's transactions to before deleting it.")) {
@@ -320,7 +320,7 @@ struct CategoryLifecycleWriteTests {
             INSERT INTO zero_budgets VALUES (202608, 'destination', 4000, 0);
             UPDATE transactions SET category = 'alias' WHERE id = 'txn';
             """)
-        let database = try BudgetDatabase(databaseURL: fixtureURL, localNodeID: "node1")
+        let database = try await TestDatabaseFixtures.openedDatabase(at: fixtureURL, localNodeID: "node1")
         let before = try await BudgetMonthSQL.fetchBudgetMonth(month: "2026-07", in: database)
         var builder = LocalFirstSyncMessageBuilder()
 
@@ -369,7 +369,7 @@ struct CategoryLifecycleWriteTests {
         try await queue.write { db in
             try db.execute(sql: "ALTER TABLE category_mapping RENAME COLUMN transferId TO transfer_id")
         }
-        let database = try BudgetDatabase(databaseURL: fixtureURL, localNodeID: "node1")
+        let database = try await TestDatabaseFixtures.openedDatabase(at: fixtureURL, localNodeID: "node1")
         var builder = LocalFirstSyncMessageBuilder()
         let messages = try await CategoryDeletionSQL.deleteCategoryMessages(
             categoryID: "clean", transferCategoryID: "destination", builder: &builder,
@@ -390,7 +390,7 @@ struct CategoryLifecycleWriteTests {
         }
 
         try await queue.write { db in try db.execute(sql: "DROP TABLE category_mapping") }
-        let missingMappingDatabase = try BudgetDatabase(databaseURL: fixtureURL, localNodeID: "node2")
+        let missingMappingDatabase = try await TestDatabaseFixtures.openedDatabase(at: fixtureURL, localNodeID: "node2")
         await #expect(throws: LocalFirstError.schemaUnavailable("missing category_mapping table")) {
             _ = try await CategoryDeletionSQL.deleteCategoryMessages(
                 categoryID: "clean", transferCategoryID: "destination", builder: &builder,
@@ -406,8 +406,8 @@ struct CategoryLifecycleWriteTests {
         try await missingTombstoneQueue.write { db in
             try db.execute(sql: "ALTER TABLE categories DROP COLUMN tombstone")
         }
-        let missingTombstoneDatabase = try BudgetDatabase(
-            databaseURL: missingTombstoneURL, localNodeID: "node3"
+        let missingTombstoneDatabase = try await TestDatabaseFixtures.openedDatabase(
+            at: missingTombstoneURL, localNodeID: "node3"
         )
         await #expect(throws: LocalFirstError.schemaUnavailable("missing column categories.tombstone")) {
             _ = try await CategoryDeletionSQL.deleteCategoryMessages(
@@ -418,8 +418,8 @@ struct CategoryLifecycleWriteTests {
     }
 
     @Test func transferDeleteRejectsBudgetAmountOverflow() async throws {
-        let database = try BudgetDatabase(
-            databaseURL: try makeSQLiteFixture(extraSQL: """
+        let database = try await TestDatabaseFixtures.openedDatabase(
+            at: try makeSQLiteFixture(extraSQL: """
                 INSERT INTO categories VALUES ('source', 'Source', 'group', 0, 0, 0, 2);
                 INSERT INTO categories VALUES ('destination', 'Destination', 'group', 0, 0, 0, 3);
                 INSERT INTO category_mapping VALUES ('source', 'source');
@@ -453,7 +453,7 @@ struct CategoryLifecycleWriteTests {
             INSERT INTO zero_budgets VALUES (202607, 'old', 9000, 0);
             INSERT INTO zero_budgets VALUES (202607, 'destination', 1000, 0);
             """)
-        let database = try BudgetDatabase(databaseURL: fixtureURL, localNodeID: "node1")
+        let database = try await TestDatabaseFixtures.openedDatabase(at: fixtureURL, localNodeID: "node1")
         var builder = LocalFirstSyncMessageBuilder()
         let emptyMessages = try await CategoryDeletionSQL.deleteCategoryGroupMessages(
             groupID: "empty", transferCategoryID: nil, builder: &builder,
@@ -486,7 +486,7 @@ struct CategoryLifecycleWriteTests {
             INSERT INTO categories VALUES ('destination', 'Destination', 'group', 0, 0, 0, 2);
             INSERT INTO category_mapping VALUES ('destination', 'destination');
             """)
-        let database = try BudgetDatabase(databaseURL: fixtureURL)
+        let database = try await TestDatabaseFixtures.openedDatabase(at: fixtureURL)
         let before = try await BudgetMonthSQL.fetchBudgetMonth(month: "2026-07", in: database)
         let messages = [
             ActualSyncDecodedMessage(timestamp: "2026-07-30T12:00:00.000Z-0000-remote", dataset: "zero_budgets", row: "202607-destination", column: "month", serializedValue: "N:202607"),

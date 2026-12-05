@@ -125,7 +125,6 @@ test-direct-database ActualistTests/BudgetTemplateApplySingleTestSupport.swift 1
 test-direct-database ActualistTests/BudgetTemplateBrowserSnapshotTests.swift 2
 test-direct-database ActualistTests/BudgetTemplateDatabaseTests.swift 3
 test-direct-database ActualistTests/BudgetTemplateEditorPersistenceTests.swift 8
-test-direct-database ActualistTests/BudgetTemplateEditorSnapshotTests.swift 9
 test-direct-database ActualistTests/BudgetTemplateEmptyCategoryTests.swift 2
 test-direct-database ActualistTests/BudgetTemplateEndedScheduleTests.swift 3
 test-direct-database ActualistTests/BudgetTemplateEnvelopeApplySingleParityTests.swift 5
@@ -136,11 +135,11 @@ test-direct-database ActualistTests/BudgetTemplatePreviewTests.swift 1
 test-direct-database ActualistTests/BudgetTemplateReviewRevisionTests.swift 9
 test-direct-database ActualistTests/BudgetTemplateScheduleDecoderTests.swift 1
 test-direct-database ActualistTests/BudgetTemplateTrackingApplySingleParityTests.swift 1
-test-direct-database ActualistTests/BudgetTemplateWriteTests.swift 12
+test-direct-database ActualistTests/BudgetTemplateWriteTests.swift 2
 test-direct-database ActualistTests/CachedBudgetValidationTests.swift 2
 test-direct-database ActualistTests/CategoryCarryoverRowReadTests.swift 1
 test-direct-database ActualistTests/CategoryLearningRuleSelectionTests.swift 1
-test-direct-database ActualistTests/CategoryLifecycleWriteTests.swift 16
+test-direct-database ActualistTests/CategoryLifecycleWriteTests.swift 6
 test-direct-database ActualistTests/CategoryValueTimelineEquivalenceTests.swift 1
 test-direct-database ActualistTests/CompatibilityMigrationIDsTests.swift 8
 test-direct-database ActualistTests/CustomHTTPHeaderTransportTests.swift 1
@@ -157,7 +156,6 @@ test-direct-database ActualistTests/LocalFirstActualStoreAccountOutboxTests.swif
 test-direct-database ActualistTests/LocalFirstActualStoreCategorizeReconciledTests.swift 1
 test-direct-database ActualistTests/LocalFirstActualStoreDatabaseTests.swift 1
 test-direct-database ActualistTests/LocalFirstActualStoreDiffOnlyUpdateTests.swift 1
-test-direct-database ActualistTests/LocalFirstActualStoreHoldTests.swift 10
 test-direct-database ActualistTests/LocalFirstActualStoreLifecycleTests.swift 1
 test-direct-database ActualistTests/LocalFirstActualStoreReadTests.swift 5
 test-direct-database ActualistTests/LocalFirstActualStoreReloadHygieneTests.swift 5
@@ -170,7 +168,7 @@ test-direct-database ActualistTests/LocalFirstActualStoreTestSupport.swift 4
 test-direct-database ActualistTests/LocalFirstActualStoreTransactionDuplicateTests.swift 1
 test-direct-database ActualistTests/LocalFirstActualStoreTransactionFeedTests.swift 1
 test-direct-database ActualistTests/LocalFirstActualStoreWriteSourceTests.swift 3
-test-direct-database ActualistTests/MerkleClockPersistenceTests.swift 12
+test-direct-database ActualistTests/MerkleClockPersistenceTests.swift 3
 test-direct-database ActualistTests/MerkleSyncConvergenceTests.swift 3
 test-direct-database ActualistTests/NameOwnerTests.swift 2
 test-direct-database ActualistTests/NewBudgetCreationTests.swift 2
@@ -204,9 +202,9 @@ test-direct-database ActualistTests/SyncMerkleOracleReplaySupport.swift 2
 test-direct-database ActualistTests/SyncUploadConfirmationTests.swift 1
 test-direct-database ActualistTests/SyncedPreferencesTests.swift 2
 test-direct-database ActualistTests/TemplateActionUndoTests.swift 1
-test-direct-database ActualistTests/TrackingBudgetContractTests.swift 12
+test-direct-database ActualistTests/TrackingBudgetContractTests.swift 3
 test-direct-database ActualistTests/TrackingBudgetReadTests.swift 2
-test-direct-database ActualistTests/TrackingBudgetWriteSafetyTests.swift 12
+test-direct-database ActualistTests/TrackingBudgetWriteSafetyTests.swift 2
 test-direct-database ActualistTests/TransactionBatchMutationTests.swift 7
 test-direct-database ActualistTests/TransactionBatchUndoConflictTests.swift 2
 test-direct-database ActualistTests/TransactionCSVEncoderTests.swift 1
