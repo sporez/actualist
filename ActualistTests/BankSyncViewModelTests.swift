@@ -383,7 +383,7 @@ extension LocalFirstActualStoreTests {
         await transport.setAccountsGate(gate)
         let task = Task { await model.ensureRemoteAccounts() }
         defer { task.cancel(); gate.trip() }
-        #expect(await transport.accountsEntered.wait(timeout: .seconds(10)) { gate.trip() })
+        #expect(await transport.accountsEntered.wait(timeout: TestWait.defaultTimeout) { gate.trip() })
         #expect(model.remoteAccountsStatus == .loading)
 
         // Sync All supersedes the load generation without touching the status.

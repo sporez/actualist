@@ -25,7 +25,7 @@ struct BudgetDiscoveryCancellationTests {
         let finished = TestLatch()
         let observer = Task { _ = await call.result; finished.trip() }
         defer { observer.cancel() }
-        let returned = await finished.wait(timeout: .seconds(10))
+        let returned = await finished.wait(timeout: TestWait.defaultTimeout)
         #expect(returned, "the cancelled caller kept waiting for the discovery request")
     }
 }

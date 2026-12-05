@@ -672,19 +672,10 @@ private struct LifecycleLatchTimeout: LocalizedError {
     }
 }
 
+@MainActor
 private func waitForLifecycleLatch(
     _ latch: TestLatch,
     description: String
 ) async throws {
-    try await withTimeLimit(
-        .seconds(10),
-        timeoutError: LifecycleLatchTimeout(description: description)
-    ) {
-        try await withTaskCancellationHandler {
-            await latch.wait()
-            try Task.checkCancellation()
-        } onCancel: {
-            latch.trip()
-        }
-    }
+    try await latch.waitOrThrow(timeoutError: LifecycleLatchTimeout(description: description))
 }

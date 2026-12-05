@@ -343,7 +343,7 @@ extension LocalFirstActualStoreTests {
 
         let store = bundle.store
         let run = Task { try await store.bankSync.backgroundBankSyncApply(budgetID: "group-1") }
-        #expect(await StalledBridgeURLProtocol.started.wait(timeout: .seconds(10)))
+        #expect(await StalledBridgeURLProtocol.started.wait(timeout: TestWait.defaultTimeout))
         run.cancel()
         await #expect(throws: CancellationError.self) { _ = try await run.value }
 

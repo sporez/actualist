@@ -149,7 +149,7 @@ struct LocalCommitPassthroughTests {
         )
         let parked = Task { try await database.commitLocalSyncMessagesAndEnqueue([draft]) }
         defer { releaseCommit.signal() }
-        let entered = await inTransaction.wait(timeout: .seconds(10)) { releaseCommit.signal() }
+        let entered = await inTransaction.wait(timeout: TestWait.defaultTimeout) { releaseCommit.signal() }
         #expect(entered, "The commit never reached its transaction")
 
         let invalidated = TestLatch()

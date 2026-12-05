@@ -204,7 +204,7 @@ struct EnableBankingPlanningTests {
 
         #expect(run.plans.isEmpty)
         // The run can return before the abandoned request's task has reached the stub.
-        #expect(await enableBanking.entered.wait(timeout: .seconds(10)) { gate.trip() })
+        #expect(await enableBanking.entered.wait(timeout: TestWait.defaultTimeout) { gate.trip() })
         #expect(await enableBanking.requests.map(\.accountID) == ["eb-acct-checking"])
     }
 

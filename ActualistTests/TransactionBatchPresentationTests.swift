@@ -540,7 +540,7 @@ private final class DeferredFirstBatchReviewRepository: TransactionBatchReposito
         self.firstRequestFails = firstRequestFails
     }
 
-    func waitForFirstRequest(timeout: Duration = .seconds(10)) async -> Bool {
+    func waitForFirstRequest(timeout: Duration = TestWait.defaultTimeout) async -> Bool {
         let reached = await firstRequestEntered.wait(timeout: timeout) { [releaseFirstRequestLatch] in
             releaseFirstRequestLatch.trip()
         }

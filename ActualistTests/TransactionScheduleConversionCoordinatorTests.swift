@@ -199,7 +199,7 @@ struct TransactionScheduleConversionCoordinatorTests {
             outcome = $0
             completed.trip()
         }
-        _ = await completed.wait(timeout: .seconds(10))
+        _ = await completed.wait(timeout: TestWait.defaultTimeout)
         _ = try #require(outcome, "Conversion completion callback did not arrive before the deadline")
         #expect(outcome?.context == repository.context)
         #expect(outcome?.receipt.scheduleID == review.identity.scheduleID)

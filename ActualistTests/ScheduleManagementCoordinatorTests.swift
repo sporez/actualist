@@ -425,7 +425,7 @@ private final class ScheduleManagementRepositoryFake: ScheduleRepositoryProtocol
         return LoadedSchedules.empty(budgetID: budgetID)
     }
 
-    func waitForReviewEntry(timeout: Duration = .seconds(10)) async -> Bool {
+    func waitForReviewEntry(timeout: Duration = TestWait.defaultTimeout) async -> Bool {
         let reached = await reviewEntered.wait(timeout: timeout) { [releaseReview] in releaseReview.trip() }
         return didEnterReview && reached
     }

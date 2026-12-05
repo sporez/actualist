@@ -43,7 +43,7 @@ struct BudgetOpenIdleTimeoutTests {
         await picker.openTask?.value
 
         #expect(picker.openState == .failed(message: Self.timeoutMessage))
-        let cancelled = await server.downloadCancelled.wait(timeout: .seconds(10))
+        let cancelled = await server.downloadCancelled.wait(timeout: TestWait.defaultTimeout)
         #expect(cancelled)
     }
 
@@ -74,7 +74,7 @@ struct BudgetOpenIdleTimeoutTests {
         // A newer open replaces the first; the first one's download must stop.
         picker.selectBudget(budget, using: appState)
 
-        let cancelled = await server.downloadCancelled.wait(timeout: .seconds(10))
+        let cancelled = await server.downloadCancelled.wait(timeout: TestWait.defaultTimeout)
         #expect(cancelled, "the replaced open kept downloading")
         picker.openTask?.cancel()
         appState.budgetSessionTransitions.cancel()
