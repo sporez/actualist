@@ -64,7 +64,7 @@ struct BalanceOfBatchEquivalenceTests {
 
                 """
         }
-        let database = try BudgetDatabase(databaseURL: fixtures.makeSQLiteFixture(extraSQL: sql))
+        let database = try await TestDatabaseFixtures.openedDatabase(at: fixtures.makeSQLiteFixture(extraSQL: sql))
         let formulas = ["=BALANCE_OF(\"Checking\")+BALANCE_OF(\"sav\")+BALANCE_OF(\"Missing\")"]
         let draftSortOrders: [Double?] = [nil, 1, 2, 2.5, 3, 10, -1]
         var cutoffs: [RuleBalanceOfSQL.BalanceOfCutoff] = []

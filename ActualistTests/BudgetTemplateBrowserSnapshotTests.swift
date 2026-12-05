@@ -11,8 +11,8 @@ struct BudgetTemplateBrowserSnapshotTests {
     )!
 
     @Test func indexListsTemplatedCategoriesAndPickerOmitsThem() async throws {
-        let database = try BudgetDatabase(
-            databaseURL: try makeBrowserFixture(),
+        let database = try await TestDatabaseFixtures.openedDatabase(
+            at: try makeBrowserFixture(),
             localNodeID: "node1"
         )
         let snapshot = try await TemplateAuthoringSQL.categoryTemplateBrowserSnapshot(now: now, in: database)
@@ -43,7 +43,7 @@ struct BudgetTemplateBrowserSnapshotTests {
 
     @Test func missingColumnsLockEveryCategory() async throws {
         let fixtureURL = try fixtures.makeSQLiteFixture()
-        let database = try BudgetDatabase(databaseURL: fixtureURL, localNodeID: "node1")
+        let database = try await TestDatabaseFixtures.openedDatabase(at: fixtureURL, localNodeID: "node1")
         let snapshot = try await TemplateAuthoringSQL.categoryTemplateBrowserSnapshot(now: now, in: database)
         #expect(snapshot.categories.map(\.id) == ["groceries"])
         #expect(snapshot.categories.first?.hasDefinition == false)
@@ -67,7 +67,7 @@ struct BudgetTemplateBrowserSnapshotTests {
             CREATE TABLE notes (id TEXT PRIMARY KEY, note TEXT);
             INSERT INTO notes VALUES ('groceries', '#template 500');
             """)
-        let database = try BudgetDatabase(databaseURL: fixtureURL, localNodeID: "node1")
+        let database = try await TestDatabaseFixtures.openedDatabase(at: fixtureURL, localNodeID: "node1")
         let snapshot = try await TemplateAuthoringSQL.categoryTemplateBrowserSnapshot(now: now, in: database)
         let groceries = try #require(snapshot.categories.first { $0.id == "groceries" })
         let percent = try #require(snapshot.categories.first { $0.id == "percent" })

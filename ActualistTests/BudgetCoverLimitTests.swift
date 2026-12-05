@@ -29,7 +29,7 @@ struct BudgetCoverLimitTests {
             INSERT INTO category_mapping VALUES ('salary', 'salary');
             INSERT INTO transactions VALUES ('salary-jul', 'checking', 20260701, 200000, 'salary', 0, NULL, 0);
             """)
-        let database = try BudgetDatabase(databaseURL: url, localNodeID: "cover-limit")
+        let database = try await TestDatabaseFixtures.openedDatabase(at: url, localNodeID: "cover-limit")
         let toBudget = try await BudgetMonthSQL.fetchBudgetMonth(month: "2026-07", in: database).toBudget
         #expect(toBudget > 0)
         let mode = try await BudgetModeSQL.requireBudgetMode(nil, in: database)
@@ -67,7 +67,7 @@ struct BudgetCoverLimitTests {
             INSERT INTO category_mapping VALUES ('salary', 'salary');
             INSERT INTO transactions VALUES ('salary-jul', 'checking', 20260701, 200000, 'salary', 0, NULL, 0);
             """)
-        let database = try BudgetDatabase(databaseURL: url, localNodeID: "transfer-available")
+        let database = try await TestDatabaseFixtures.openedDatabase(at: url, localNodeID: "transfer-available")
         let toBudget = try await BudgetMonthSQL.fetchBudgetMonth(month: "2026-07", in: database).toBudget
         #expect(toBudget > 0)
         let mode = try await BudgetModeSQL.requireBudgetMode(nil, in: database)

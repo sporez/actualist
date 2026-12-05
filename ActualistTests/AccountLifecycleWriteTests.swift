@@ -7,7 +7,7 @@ struct AccountLifecycleWriteTests {
     private let support = LocalFirstActualStoreTests()
 
     @Test func renameRejectsChangedReviewButAppliesExactAndCaseVariantDuplicates() async throws {
-        let database = try BudgetDatabase(databaseURL: support.makeSQLiteFixture(extraSQL: """
+        let database = try await TestDatabaseFixtures.openedDatabase(at: support.makeSQLiteFixture(extraSQL: """
             INSERT INTO accounts VALUES ('savings', 'Savings', 0, 0, 0, 2);
             """), localNodeID: "lifecycle-test")
 
@@ -61,7 +61,7 @@ struct AccountLifecycleWriteTests {
     }
 
     @Test func reopenCommitsOnlyClosedCellAndPeerCompletedReopenWritesAgain() async throws {
-        let database = try BudgetDatabase(databaseURL: support.makeSQLiteFixture(extraSQL: """
+        let database = try await TestDatabaseFixtures.openedDatabase(at: support.makeSQLiteFixture(extraSQL: """
             UPDATE accounts SET closed = 1 WHERE id = 'checking';
             """), localNodeID: "lifecycle-test")
         let command = AccountReopenCommand(accountID: "checking", expectedClosed: true)
@@ -79,7 +79,7 @@ struct AccountLifecycleWriteTests {
         #expect(messages.first?.serializedValue == "N:0")
         #expect(!outcome.account.isClosed)
 
-        let peerDatabase = try BudgetDatabase(databaseURL: support.makeSQLiteFixture(extraSQL: """
+        let peerDatabase = try await TestDatabaseFixtures.openedDatabase(at: support.makeSQLiteFixture(extraSQL: """
             UPDATE accounts SET closed = 1 WHERE id = 'checking';
             """), localNodeID: "lifecycle-peer")
         _ = try await peerDatabase.applyRemoteSyncMessages([

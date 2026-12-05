@@ -13,21 +13,21 @@ extension LocalFirstActualStoreTests {
 
     private static let bothUpstreamIDs: [Int64] = [1_780_606_215_000, 1_787_013_118_115]
 
-    @Test func compatibilityRecordsUpstreamMigrationIDsOnOpen() throws {
+    @Test func compatibilityRecordsUpstreamMigrationIDsOnOpen() async throws {
         let fixtureURL = try makeSQLiteFixture(extraSQL: """
             CREATE TABLE __migrations__ (id INT PRIMARY KEY NOT NULL);
             INSERT INTO __migrations__ (id) VALUES (1000);
             """)
 
-        _ = try BudgetDatabase(databaseURL: fixtureURL)
+        _ = try await TestDatabaseFixtures.openedDatabase(at: fixtureURL)
         #expect(try migrationIDs(at: fixtureURL) == [1000] + Self.bothUpstreamIDs)
 
         // A second open neither duplicates nor changes the rows.
-        _ = try BudgetDatabase(databaseURL: fixtureURL)
+        _ = try await TestDatabaseFixtures.openedDatabase(at: fixtureURL)
         #expect(try migrationIDs(at: fixtureURL) == [1000] + Self.bothUpstreamIDs)
     }
 
-    @Test func compatibilityBackfillsIDsForFilesItAlreadyChanged() throws {
+    @Test func compatibilityBackfillsIDsForFilesItAlreadyChanged() async throws {
         // Compat already added both columns and the table, and recorded its
         // earlier markers, but never wrote the upstream ids.
         let fixtureURL = try makeSQLiteFixture(extraSQL: """
@@ -43,7 +43,7 @@ extension LocalFirstActualStoreTests {
                 ('account-group-compatibility-v1', '0');
             """)
 
-        _ = try BudgetDatabase(databaseURL: fixtureURL)
+        _ = try await TestDatabaseFixtures.openedDatabase(at: fixtureURL)
         #expect(try migrationIDs(at: fixtureURL) == Self.bothUpstreamIDs)
         let queue = try DatabaseQueue(path: fixtureURL.path)
         let marker = try queue.readSync { db in
@@ -55,20 +55,20 @@ extension LocalFirstActualStoreTests {
         #expect(marker == 1)
     }
 
-    @Test func compatibilityLeavesDifferingAccountGroupsUnrecorded() throws {
+    @Test func compatibilityLeavesDifferingAccountGroupsUnrecorded() async throws {
         let fixtureURL = try makeSQLiteFixture(extraSQL: """
             CREATE TABLE __migrations__ (id INT PRIMARY KEY NOT NULL);
             CREATE TABLE account_groups (id TEXT PRIMARY KEY, title TEXT);
             """)
 
-        _ = try BudgetDatabase(databaseURL: fixtureURL)
+        _ = try await TestDatabaseFixtures.openedDatabase(at: fixtureURL)
         #expect(try migrationIDs(at: fixtureURL) == [1_780_606_215_000])
     }
 
-    @Test func compatibilitySkipsFilesWithoutMigrationsTable() throws {
+    @Test func compatibilitySkipsFilesWithoutMigrationsTable() async throws {
         let fixtureURL = try makeSQLiteFixture()
 
-        _ = try BudgetDatabase(databaseURL: fixtureURL)
+        _ = try await TestDatabaseFixtures.openedDatabase(at: fixtureURL)
         let queue = try DatabaseQueue(path: fixtureURL.path)
         let exists = try queue.readSync { db in
             try Bool.fetchOne(

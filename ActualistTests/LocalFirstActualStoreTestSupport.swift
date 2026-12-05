@@ -289,48 +289,10 @@ extension LocalFirstActualStoreTests {
         reimportFailureCheckpoint: BudgetReimportCheckpoint? = nil,
         budgetFileManager: FileManager = .default,
         transactionFeedPageReadHook: TransactionFeedPageReadHook? = nil,
-        backgroundExecution: (any BackgroundExecutionAssertion)? = nil
+        backgroundExecution: (any BackgroundExecutionAssertion)? = nil,
+        file: String = #fileID
     ) async throws -> OpenedWritableStoreBundle {
-        let fixtureURL = try makeSQLiteFixture(extraSQL: """
-            ALTER TABLE transactions ADD COLUMN description TEXT;
-            ALTER TABLE transactions ADD COLUMN notes TEXT;
-            ALTER TABLE transactions ADD COLUMN cleared INTEGER;
-            ALTER TABLE transactions ADD COLUMN transferred_id TEXT;
-            ALTER TABLE transactions ADD COLUMN isChild INTEGER DEFAULT 0;
-            CREATE TABLE payees (id TEXT PRIMARY KEY, name TEXT, transfer_acct TEXT, tombstone INTEGER);
-            CREATE TABLE payee_mapping (id TEXT PRIMARY KEY, targetId TEXT);
-            INSERT INTO payees VALUES ('coffee', 'Coffee Shop', NULL, 0);
-            INSERT INTO payee_mapping VALUES ('coffee', 'coffee');
-            INSERT INTO categories VALUES ('utilities', 'Utilities', 'group', 0, 0, 0, 2);
-            INSERT INTO category_mapping VALUES ('utilities', 'utilities');
-            INSERT INTO zero_budgets VALUES (202607, 'utilities', 0, 0);
-            INSERT INTO accounts VALUES ('credit', 'Credit Card', 0, 0, 0, 2);
-            INSERT INTO accounts VALUES ('savings', 'Savings', 0, 0, 0, 3);
-            INSERT INTO accounts VALUES ('tracking', 'Tracking', 1, 0, 0, 4);
-            INSERT INTO payees VALUES ('xfer-checking', '', 'checking', 0);
-            INSERT INTO payees VALUES ('xfer-credit', '', 'credit', 0);
-            INSERT INTO payees VALUES ('xfer-savings', '', 'savings', 0);
-            INSERT INTO payees VALUES ('xfer-tracking', '', 'tracking', 0);
-            INSERT INTO payee_mapping VALUES ('xfer-checking', 'xfer-checking');
-            INSERT INTO payee_mapping VALUES ('xfer-credit', 'xfer-credit');
-            INSERT INTO payee_mapping VALUES ('xfer-savings', 'xfer-savings');
-            INSERT INTO payee_mapping VALUES ('xfer-tracking', 'xfer-tracking');
-            ALTER TABLE categories ADD COLUMN goal_def TEXT;
-            UPDATE categories SET goal_def = '[{"type":"simple","monthly":700,"limit":null,"priority":0,"directive":"template"}]' WHERE id = 'groceries';
-            UPDATE categories SET goal_def = '[{"type":"simple","monthly":300,"limit":null,"priority":0,"directive":"template"}]' WHERE id = 'utilities';
-            INSERT INTO categories (id, name, cat_group, is_income, hidden, tombstone, sort_order, goal_def)
-                VALUES ('dining', 'Dining', 'group', 0, 0, 0, 3, '[{"type":"future","priority":0,"directive":"template"}]');
-            INSERT INTO category_mapping VALUES ('dining', 'dining');
-            INSERT INTO categories (id, name, cat_group, is_income, hidden, tombstone, sort_order, goal_def)
-                VALUES ('subscriptions', 'Subscriptions', 'group', 0, 0, 0, 4, '[{"type":"periodic","amount":45,"period":{"amount":1,"period":"month"},"starting":"2026-07-01","limit":null,"priority":0,"directive":"template"}]');
-            INSERT INTO category_mapping VALUES ('subscriptions', 'subscriptions');
-            INSERT INTO zero_budgets VALUES (202607, 'subscriptions', 0, 0);
-            INSERT INTO categories (id, name, cat_group, is_income, hidden, tombstone, sort_order, goal_def)
-                VALUES ('copycat', 'Copycat', 'group', 0, 0, 0, 5, '[{"type":"copy","lookBack":1,"limit":null,"priority":0,"directive":"template"}]');
-            INSERT INTO category_mapping VALUES ('copycat', 'copycat');
-            INSERT INTO zero_budgets VALUES (202607, 'copycat', 0, 0);
-            \(additionalFixtureSQL)
-            """)
+        TestDatabaseFixtures.recordStoreBundle()
         let rootURL = FileManager.default.temporaryDirectory
             .appending(path: "ActualistWritableStore-\(UUID().uuidString)", directoryHint: .isDirectory)
         let fileManager = BudgetFileManager(
@@ -343,9 +305,6 @@ extension LocalFirstActualStoreTests {
             }
         )
         let fileID = "file-1"
-        let budgetDirectory = try fileManager.budgetDirectory(fileID: fileID)
-        try FileManager.default.createDirectory(at: budgetDirectory, withIntermediateDirectories: true)
-        try FileManager.default.copyItem(at: fixtureURL, to: fileManager.databaseURL(fileID: fileID))
         let metadata = LocalFirstBudgetMetadata(
             localBudgetID: fileID,
             cloudFileID: fileID,
@@ -354,24 +313,33 @@ extension LocalFirstActualStoreTests {
             encryptionKeyID: nil,
             nodeID: "node1"
         )
-        try JSONEncoder.actual.encode(metadata).write(to: fileManager.metadataURL(fileID: fileID))
+        // The database clone, directories and metadata are file system work:
+        // they run off the main actor, behind the shared fixture gate.
+        try await TestDatabaseFixtures.installWritableStoreFiles(
+            fileManager: fileManager,
+            fileID: fileID,
+            metadata: metadata,
+            additionalSQL: additionalFixtureSQL
+        )
         let keychain = KeychainStore(
             service: "com.sporez.actualist.tests",
             account: UUID().uuidString,
             simplefinAccessKeyAccount: UUID().uuidString,
             backend: keychainBackend
         )
-        let store = LocalFirstActualStore(
-            keychain: keychain,
-            fileManager: fileManager,
-            syncTransportFactory: syncTransportFactory,
-            connectionTransportFactory: connectionTransportFactory,
-            simpleFINTransportFactory: simpleFINTransportFactory,
-            enableBankingTransportFactory: enableBankingTransportFactory,
-            simpleFINBridgeSession: simpleFINBridgeSession,
-            pendingLocalMessageFlushRetryDelays: pendingLocalMessageFlushRetryDelays,
-            backgroundExecution: backgroundExecution
-        )
+        let store = TestDatabaseFixtures.onMain(file: file) {
+            LocalFirstActualStore(
+                keychain: keychain,
+                fileManager: fileManager,
+                syncTransportFactory: syncTransportFactory,
+                connectionTransportFactory: connectionTransportFactory,
+                simpleFINTransportFactory: simpleFINTransportFactory,
+                enableBankingTransportFactory: enableBankingTransportFactory,
+                simpleFINBridgeSession: simpleFINBridgeSession,
+                pendingLocalMessageFlushRetryDelays: pendingLocalMessageFlushRetryDelays,
+                backgroundExecution: backgroundExecution
+            )
+        }
         store.seams.transactionFeedPageReadHook = transactionFeedPageReadHook
         let budget = ActualBudget(
             budgetID: fileID,
@@ -413,89 +381,8 @@ extension LocalFirstActualStoreTests {
         )
     }
 
-    func makeSQLiteFixture(extraSQL: String = "") throws -> URL {
-        let directory = FileManager.default.temporaryDirectory
-            .appending(path: "ActualistTests-\(UUID().uuidString)", directoryHint: .isDirectory)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        let url = directory.appending(path: "db.sqlite")
-        let queue = try DatabaseQueue(path: url.path)
-        try queue.write { db in
-            try db.execute(sql: """
-                CREATE TABLE accounts (
-                    id TEXT PRIMARY KEY,
-                    name TEXT NOT NULL,
-                    offbudget INTEGER,
-                    closed INTEGER,
-                    tombstone INTEGER,
-                    sort_order INTEGER
-                );
-                CREATE TABLE category_groups (
-                    id TEXT PRIMARY KEY,
-                    name TEXT NOT NULL,
-                    is_income INTEGER,
-                    hidden INTEGER,
-                    tombstone INTEGER,
-                    sort_order INTEGER
-                );
-                CREATE TABLE categories (
-                    id TEXT PRIMARY KEY,
-                    name TEXT NOT NULL,
-                    cat_group TEXT,
-                    is_income INTEGER,
-                    hidden INTEGER,
-                    tombstone INTEGER,
-                    sort_order INTEGER
-                );
-                CREATE TABLE zero_budgets (
-                    month INTEGER,
-                    category TEXT,
-                    amount INTEGER,
-                    carryover INTEGER
-                );
-                CREATE TABLE transactions (
-                    id TEXT PRIMARY KEY,
-                    acct TEXT,
-                    date INTEGER,
-                    amount INTEGER,
-                    category TEXT,
-                    tombstone INTEGER DEFAULT 0,
-                    parent_id TEXT,
-                    is_parent INTEGER DEFAULT 0
-                );
-                CREATE TABLE category_mapping (
-                    id TEXT PRIMARY KEY,
-                    transferId TEXT
-                );
-                CREATE TABLE messages_crdt (
-                    timestamp TEXT,
-                    dataset TEXT,
-                    row TEXT,
-                    column TEXT,
-                    value TEXT
-                );
-                INSERT INTO accounts VALUES ('checking', 'Checking', 0, 0, 0, 1);
-                INSERT INTO category_groups VALUES ('group', 'Everyday', 0, 0, 0, 1);
-                INSERT INTO categories VALUES ('groceries', 'Groceries', 'group', 0, 0, 0, 1);
-                INSERT INTO category_mapping VALUES ('groceries', 'groceries');
-                INSERT INTO zero_budgets VALUES (202607, 'groceries', 50000, 1);
-                INSERT INTO transactions VALUES ('txn', 'checking', 20260703, -12345, 'groceries', 0, NULL, 0);
-                """)
-            if !extraSQL.isEmpty {
-                try db.execute(sql: extraSQL)
-            }
-            try addTransactionColumnIfNeeded("error", type: "TEXT", db: db)
-            try addTransactionColumnIfNeeded("reconciled", type: "INTEGER", db: db)
-            try addTransactionColumnIfNeeded("sort_order", type: "REAL", db: db)
-        }
-        return url
-    }
-
-    func addTransactionColumnIfNeeded(_ name: String, type: String, db: Database) throws {
-        let columns = try Set(Row.fetchAll(db, sql: "PRAGMA table_info(transactions)").compactMap { row in
-            row["name"] as String?
-        })
-        guard !columns.contains(name) else { return }
-        try db.execute(sql: "ALTER TABLE transactions ADD COLUMN \(name) \(type)")
+    func makeSQLiteFixture(extraSQL: String = "", file: String = #fileID) throws -> URL {
+        try TestDatabaseFixtures.makeLedgerFixture(extraSQL: extraSQL, file: file)
     }
 
     func storedCRDTMessages(at databaseURL: URL) throws -> [ActualSyncDecodedMessage] {

@@ -57,7 +57,7 @@ struct StoredCellCoercionReadTests {
                 INSERT INTO transaction_filters VALUES ('live', 'Live', '[]', 'and', 'no');
                 """)
         }
-        let database = try BudgetDatabase(databaseURL: url)
+        let database = try await TestDatabaseFixtures.openedDatabase(at: url)
 
         guard case .available(let filters) = try await SavedFilterSQL.fetchSavedTransactionFilters(in: database) else {
             Issue.record("Expected saved-filter capability")

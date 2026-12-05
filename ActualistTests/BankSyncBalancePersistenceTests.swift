@@ -214,7 +214,7 @@ extension LocalFirstActualStoreTests {
         let peerURL = try makeSQLiteFixture(extraSQL: """
             INSERT INTO accounts VALUES ('savings', 'Savings', 0, 0, 0, 2);
             """)
-        let peer = try BudgetDatabase(databaseURL: peerURL)
+        let peer = try await TestDatabaseFixtures.openedDatabase(at: peerURL)
         let completionMessages = messages.filter {
             $0.dataset == "accounts" && $0.row == "savings"
                 && ["balance_current", "last_sync", "bank_sync_status"].contains($0.column)

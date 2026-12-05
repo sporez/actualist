@@ -11,7 +11,7 @@ struct BudgetCategoryGoalSQLTests {
             .appending(path: "ActualistCategoryGoals-\(UUID().uuidString).sqlite")
         let queue = try DatabaseQueue(path: url.path)
         try await queue.write { db in try db.execute(sql: sql) }
-        return try BudgetDatabase(databaseURL: url)
+        return try await TestDatabaseFixtures.openedDatabase(at: url)
     }
 
     private func cells(_ database: isolated BudgetDatabase, month: String) throws -> [String: BudgetGoalCells] {

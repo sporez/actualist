@@ -100,8 +100,8 @@ struct TransactionRowLoaderCharacterizationTests {
 
     @Test func splitRecordReadsEveryStorageTypeAsABoolean() async throws {
         let probes = Self.allProbes
-        let database = try BudgetDatabase(
-            databaseURL: support.makeSQLiteFixture(extraSQL: insertSQL(probes, amount: false, sort: false))
+        let database = try await TestDatabaseFixtures.openedDatabase(
+            at: support.makeSQLiteFixture(extraSQL: insertSQL(probes, amount: false, sort: false))
         )
         let splits = try await read(database) { (database: isolated BudgetDatabase, db: Database) in
             let columns = try TransactionRowColumns.resolve(in: database, db: db)
@@ -135,8 +135,8 @@ struct TransactionRowLoaderCharacterizationTests {
 
     @Test func eachNumericStorageTypeReadsAsPinnedByEveryLoader() async throws {
         let probes = Self.allProbes.filter { Self.numericLabels.contains($0.label) }
-        let database = try BudgetDatabase(
-            databaseURL: support.makeSQLiteFixture(extraSQL: insertSQL(probes, amount: true, sort: true))
+        let database = try await TestDatabaseFixtures.openedDatabase(
+            at: support.makeSQLiteFixture(extraSQL: insertSQL(probes, amount: true, sort: true))
         )
         let loaded = try await loadAll(database, ids: probes.indices.map { "p\($0)" })
 
@@ -239,8 +239,8 @@ struct TransactionRowLoaderCharacterizationTests {
             ("-1e300", "-1e300", Expected(int: nil, flag: nil, sort: -1e300)),
         ]
         let probes = cases.map { (label: $0.label, literal: $0.literal) }
-        let database = try BudgetDatabase(
-            databaseURL: support.makeSQLiteFixture(extraSQL: insertSQL(probes, amount: true, sort: true))
+        let database = try await TestDatabaseFixtures.openedDatabase(
+            at: support.makeSQLiteFixture(extraSQL: insertSQL(probes, amount: true, sort: true))
         )
         let loaded = try await read(database) { (database: isolated BudgetDatabase, db: Database) in
             let columns = try TransactionRowColumns.resolve(in: database, db: db)
@@ -300,7 +300,7 @@ struct TransactionRowLoaderCharacterizationTests {
             inserts += "INSERT INTO transactions (id, acct, date, amount, category, tombstone, is_child, description) "
                 + "VALUES ('p\(index)', 'checking', \(item.date), \(item.amount), 'groceries', 0, \(item.isChild), \(item.payee));\n"
         }
-        let database = try BudgetDatabase(databaseURL: support.makeSQLiteFixture(extraSQL: """
+        let database = try await TestDatabaseFixtures.openedDatabase(at: support.makeSQLiteFixture(extraSQL: """
             DROP TABLE transactions;
             CREATE TABLE transactions (id TEXT PRIMARY KEY, acct, date, amount, category, tombstone, is_child, description);
             \(inserts)
@@ -328,8 +328,8 @@ struct TransactionRowLoaderCharacterizationTests {
     // MARK: Legacy column spellings, empty strings, NULL isChild
 
     /// `account`, `payee`, `transfer_id`, `imported_id`, `is_child`; no parent flag column.
-    private func aliasTwoDatabase() throws -> BudgetDatabase {
-        try BudgetDatabase(databaseURL: support.makeSQLiteFixture(extraSQL: """
+    private func aliasTwoDatabase() async throws -> BudgetDatabase {
+        try await TestDatabaseFixtures.openedDatabase(at: support.makeSQLiteFixture(extraSQL: """
             DROP TABLE transactions;
             CREATE TABLE transactions (
                 id TEXT PRIMARY KEY, account, date, amount, category, tombstone, parent_id,
@@ -343,7 +343,7 @@ struct TransactionRowLoaderCharacterizationTests {
     }
 
     @Test func emptyStringsAndNullIsChildPerLoader() async throws {
-        let database = try aliasTwoDatabase()
+        let database = try await aliasTwoDatabase()
         let loaded = try await loadAll(database, ids: ["child-null", "child-zero"])
         let columns = try #require(loaded["child-null"]).columns
 
@@ -427,7 +427,7 @@ struct TransactionRowLoaderCharacterizationTests {
 
     /// `acct`, `description`, `transferred_id`, `financial_id`, `isParent`, `isChild`.
     @Test func firstSpellingColumnsAndImportedColumnsPerLoader() async throws {
-        let database = try BudgetDatabase(databaseURL: support.makeSQLiteFixture(extraSQL: """
+        let database = try await TestDatabaseFixtures.openedDatabase(at: support.makeSQLiteFixture(extraSQL: """
             DROP TABLE transactions;
             CREATE TABLE transactions (
                 id TEXT PRIMARY KEY, acct, date, amount, category, tombstone, parent_id,
@@ -502,7 +502,7 @@ struct TransactionRowLoaderCharacterizationTests {
     }
 
     @Test func missingRowReadsAsNilInEveryLoader() async throws {
-        let database = try aliasTwoDatabase()
+        let database = try await aliasTwoDatabase()
         let loaded = try await loadAll(database, ids: ["absent"])
         let row = try #require(loaded["absent"])
         #expect(row.split == nil)

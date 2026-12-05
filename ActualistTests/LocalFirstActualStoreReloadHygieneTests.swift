@@ -9,7 +9,7 @@ extension LocalFirstActualStoreTests {
         let store = try await makeOpenedWritableStore()
         let current = ActionLogDiagnosticSnapshot(count: 5, newestCreatedAt: Date(timeIntervalSince1970: 1_000))
         store.actionLogDiagnosticSnapshot = current
-        let staleDatabase = try BudgetDatabase(databaseURL: makeSQLiteFixture(), localNodeID: "stale-node")
+        let staleDatabase = try await TestDatabaseFixtures.openedDatabase(at: makeSQLiteFixture(), localNodeID: "stale-node")
 
         await store.history.refreshActionLogDiagnosticSnapshot(database: staleDatabase)
 
@@ -17,7 +17,7 @@ extension LocalFirstActualStoreTests {
     }
 
     @Test func pullWithoutAConfiguredSessionThrowsInsteadOfReportingSuccess() async throws {
-        let database = try BudgetDatabase(databaseURL: makeSQLiteFixture(), localNodeID: "node")
+        let database = try await TestDatabaseFixtures.openedDatabase(at: makeSQLiteFixture(), localNodeID: "node")
         let client = SyncClient()
 
         await #expect(throws: LocalFirstError.budgetNotOpened) {
@@ -49,7 +49,7 @@ extension LocalFirstActualStoreTests {
 
     @Test func remoteRowsWhoseDatasetAndRowConcatenateIdenticallyBothInsert() async throws {
         let url = try makeSQLiteFixture(extraSQL: Self.collidingTablesSQL)
-        let database = try BudgetDatabase(databaseURL: url, localNodeID: "node")
+        let database = try await TestDatabaseFixtures.openedDatabase(at: url, localNodeID: "node")
 
         _ = try await database.applyRemoteSyncMessages(Self.collidingMessages())
 
@@ -58,7 +58,7 @@ extension LocalFirstActualStoreTests {
 
     @Test func localRowsWhoseDatasetAndRowConcatenateIdenticallyBothInsert() async throws {
         let url = try makeSQLiteFixture(extraSQL: Self.collidingTablesSQL)
-        let database = try BudgetDatabase(databaseURL: url, localNodeID: "node")
+        let database = try await TestDatabaseFixtures.openedDatabase(at: url, localNodeID: "node")
 
         _ = try await database.commitLocalSyncMessagesAndEnqueue(Self.collidingMessages())
 

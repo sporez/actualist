@@ -22,7 +22,7 @@ struct NameOwnerTests {
                 CREATE TABLE category_groups (id TEXT PRIMARY KEY);
                 """)
         }
-        let database = try BudgetDatabase(databaseURL: url)
+        let database = try await TestDatabaseFixtures.openedDatabase(at: url)
 
         let maps = try await Self.maps(in: database)
 

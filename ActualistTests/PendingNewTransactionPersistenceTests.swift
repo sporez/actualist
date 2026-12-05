@@ -64,7 +64,7 @@ extension LocalFirstActualStoreTests {
         ), in: database)
         bundle.store.closeOpenBudget()
 
-        let reopened = try BudgetDatabase(databaseURL: url, localNodeID: "reopened")
+        let reopened = try await TestDatabaseFixtures.openedDatabase(at: url, localNodeID: "reopened")
         #expect(try await PendingNewTransactionSQL.pendingNewTransactionIDsByAccount(in: reopened) == ["checking": ["new-1"]])
         #expect(try await PendingNewTransactionSQL.pendingNewTransactionDelivery(in: reopened)?.notificationID == "opaque-1")
     }

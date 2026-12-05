@@ -76,7 +76,7 @@ struct TrackingBudgetDatabaseContractTests {
                 try db.execute(sql: "INSERT INTO transactions (id, acct, date, amount, category, tombstone) VALUES ('activity', 'checking', 20260802, ?, 'groceries', 0)",
                     arguments: [testCase.activity])
             }
-            let database = try BudgetDatabase(databaseURL: url, localNodeID: "node1")
+            let database = try await TestDatabaseFixtures.openedDatabase(at: url, localNodeID: "node1")
             let month = try await BudgetMonthSQL.fetchBudgetMonth(month: "2026-08", in: database)
             let category = try #require(month.categoryGroups.first?.categories.first)
             #expect(category.balance == testCase.balance)
@@ -85,7 +85,7 @@ struct TrackingBudgetDatabaseContractTests {
 
     @Test func trackingReadContractExposesEnvelopeCarryAndMissingFutureMonth() async throws {
         let url = try makeTrackingContractFixture()
-        let database = try BudgetDatabase(databaseURL: url, localNodeID: "node1")
+        let database = try await TestDatabaseFixtures.openedDatabase(at: url, localNodeID: "node1")
         let august = try await BudgetMonthSQL.fetchBudgetMonth(month: "2026-08", in: database)
         let category = try #require(august.categoryGroups.first?.categories.first)
         #expect(category.balance == 0)
@@ -95,7 +95,7 @@ struct TrackingBudgetDatabaseContractTests {
 
     @Test func trackingConversionRoundTripRetainsMetadataRevisionAcrossReopen() async throws {
         let url = try makeTrackingContractFixture()
-        let database = try BudgetDatabase(databaseURL: url, localNodeID: "node1")
+        let database = try await TestDatabaseFixtures.openedDatabase(at: url, localNodeID: "node1")
         #expect(try await database.isTrackingBudget())
         let changes = [
             ActualSyncDecodedMessage(timestamp: "2026-09-01T00:00:00.000Z-0000-0000000000000001",
@@ -104,7 +104,7 @@ struct TrackingBudgetDatabaseContractTests {
                 dataset: "preferences", row: "budgetType", column: "value", serializedValue: "S:tracking")
         ]
         #expect(try await database.applyRemoteSyncMessages(changes) == 2)
-        let reopened = try BudgetDatabase(databaseURL: url, localNodeID: "node1")
+        let reopened = try await TestDatabaseFixtures.openedDatabase(at: url, localNodeID: "node1")
         #expect(try await reopened.isTrackingBudget())
         let stored = try LocalFirstActualStoreTests().storedCRDTMessages(at: url)
         #expect(stored.filter { $0.dataset == "preferences" }.count == 2)
@@ -114,8 +114,8 @@ struct TrackingBudgetDatabaseContractTests {
     @Test func trackingPendingWriteKeepsDatasetAcrossConversionAndDuplicateDelivery() async throws {
         let firstURL = try makeTrackingContractFixture()
         let secondURL = try makeTrackingContractFixture()
-        let first = try BudgetDatabase(databaseURL: firstURL, localNodeID: "node1")
-        let second = try BudgetDatabase(databaseURL: secondURL, localNodeID: "node1")
+        let first = try await TestDatabaseFixtures.openedDatabase(at: firstURL, localNodeID: "node1")
+        let second = try await TestDatabaseFixtures.openedDatabase(at: secondURL, localNodeID: "node1")
         let conversion = ActualSyncDecodedMessage(
             timestamp: "2026-09-02T00:00:00.000Z-0000-0000000000000002",
             dataset: "preferences", row: "budgetType", column: "value", serializedValue: "S:envelope")
@@ -127,7 +127,7 @@ struct TrackingBudgetDatabaseContractTests {
         let assignment = try #require(try await first.pendingLocalSyncMessages().first?.message)
         _ = try await first.applyRemoteSyncMessages([conversion])
         _ = try await second.applyRemoteSyncMessages([conversion, assignment])
-        let reopened = try BudgetDatabase(databaseURL: firstURL, localNodeID: "node1")
+        let reopened = try await TestDatabaseFixtures.openedDatabase(at: firstURL, localNodeID: "node1")
         let pending = try await reopened.pendingLocalSyncMessages()
         #expect(pending.map(\.message) == [assignment])
         #expect(try await second.applyRemoteSyncMessages(pending.map(\.message)) == 0)
@@ -144,7 +144,7 @@ struct TrackingBudgetDatabaseContractTests {
 
     @Test func trackingExplicitRolloverHorizonIncludesFarFutureRows() async throws {
         let url = try makeTrackingContractFixture()
-        let database = try BudgetDatabase(databaseURL: url, localNodeID: "node1")
+        let database = try await TestDatabaseFixtures.openedDatabase(at: url, localNodeID: "node1")
         var builder = LocalFirstSyncMessageBuilder()
         let messages = try await BudgetAssignmentSQL.categoryCarryoverMessages(categoryID: "groceries",
             carryover: true, startMonth: "2026-07", throughMonth: "2029-12", builder: &builder, in: database)
@@ -157,7 +157,7 @@ struct TrackingBudgetDatabaseContractTests {
 
     @Test func trackingRolloverHorizonIncludesExistingFutureRowsBeyondSuppliedEnd() async throws {
         let url = try makeTrackingContractFixture()
-        let database = try BudgetDatabase(databaseURL: url, localNodeID: "node1")
+        let database = try await TestDatabaseFixtures.openedDatabase(at: url, localNodeID: "node1")
         var builder = LocalFirstSyncMessageBuilder()
         let messages = try await BudgetAssignmentSQL.categoryCarryoverMessages(
             categoryID: "groceries", carryover: true,

@@ -9,7 +9,7 @@ struct BudgetDatabaseSchedulePostingTests {
     private let support = LocalFirstActualStoreTests()
 
     @Test func scheduledPostPersistsScheduleIdentityOutboxAndHistoryInOneCommit() async throws {
-        let fixture = try makeFixture()
+        let fixture = try await makeFixture()
         let review = try await ScheduleReviewSQL.scheduleMutationReview(budgetID: "budget", scheduleID: "rent", in: fixture.database)
 
         let receipt = try await SchedulePostingSQL.postScheduleOccurrence(
@@ -45,7 +45,7 @@ struct BudgetDatabaseSchedulePostingTests {
     }
 
     @Test func alreadyPaidAndStaleReviewedRuleAreRejectedWithoutWrites() async throws {
-        let paid = try makeFixture(extraSQL: """
+        let paid = try await makeFixture(extraSQL: """
             INSERT INTO transactions (id, acct, date, amount, category, tombstone, schedule)
             VALUES ('peer-posted', 'checking', \(Self.packedToday), -10000, NULL, 0, 'rent');
             """)
@@ -61,7 +61,7 @@ struct BudgetDatabaseSchedulePostingTests {
         #expect(try readInt("SELECT COUNT(*) FROM messages_crdt", paid.url) == before)
         #expect(try readInt("SELECT COUNT(*) FROM transactions WHERE id = 'duplicate'", paid.url) == 0)
 
-        let stale = try makeFixture()
+        let stale = try await makeFixture()
         let review = try await ScheduleReviewSQL.scheduleMutationReview(budgetID: "budget", scheduleID: "rent", in: stale.database)
         try execute(stale.url, sql: "UPDATE rules SET actions = '[{\"op\":\"link-schedule\",\"value\":\"rent\",\"remote\":true}]' WHERE id = 'rent-rule'")
         let staleBefore = try readInt("SELECT COUNT(*) FROM messages_crdt", stale.url)
@@ -76,7 +76,7 @@ struct BudgetDatabaseSchedulePostingTests {
     }
 
     @Test func draftDateMismatchThrowsTypedRefusalWithoutInternalText() async throws {
-        let fixture = try makeFixture()
+        let fixture = try await makeFixture()
         let review = try await ScheduleReviewSQL.scheduleMutationReview(budgetID: "budget", scheduleID: "rent", in: fixture.database)
         var mismatched = draft()
         mismatched = TransactionDraft(
@@ -103,7 +103,7 @@ struct BudgetDatabaseSchedulePostingTests {
     /// A rule that points at a deleted category is a liveness failure the user can
     /// fix, not a budget-layout gap.
     @Test func ruleSettingTombstonedCategoryRefusesAsReferencedRowUnavailable() async throws {
-        let fixture = try makeFixture(extraSQL: """
+        let fixture = try await makeFixture(extraSQL: """
             INSERT INTO categories VALUES ('gone', 'Gone', 'group', 0, 0, 1, 2);
             INSERT INTO rules VALUES (
                 'gone-category-rule', 'normal',
@@ -127,7 +127,7 @@ struct BudgetDatabaseSchedulePostingTests {
     }
 
     @Test func transferIntoClosedAccountRefusesAsReferencedRowUnavailable() async throws {
-        let fixture = try makeFixture(extraSQL: "UPDATE accounts SET closed = 1 WHERE id = 'credit';")
+        let fixture = try await makeFixture(extraSQL: "UPDATE accounts SET closed = 1 WHERE id = 'credit';")
         let review = try await ScheduleReviewSQL.scheduleMutationReview(budgetID: "budget", scheduleID: "rent", in: fixture.database)
         let transfer = TransactionDraft(
             accountID: "checking", date: Self.date, amountMinorUnits: -10_000,
@@ -152,7 +152,7 @@ struct BudgetDatabaseSchedulePostingTests {
     }
 
     @Test func concurrentSameClientPostsCommitAtMostOneOccurrence() async throws {
-        let fixture = try makeFixture()
+        let fixture = try await makeFixture()
         let review = try await ScheduleReviewSQL.scheduleMutationReview(budgetID: "budget", scheduleID: "rent", in: fixture.database)
         let first = Task {
             try await SchedulePostingSQL.postScheduleOccurrence(
@@ -177,7 +177,7 @@ struct BudgetDatabaseSchedulePostingTests {
 
     @Test func commitUsesLatestMatchingRuleAndKeepsOccurrenceSeparateFromRuleChangedMonth() async throws {
         let shiftedDate = Self.nextMonthDay
-        let fixture = try makeFixture(extraSQL: """
+        let fixture = try await makeFixture(extraSQL: """
             INSERT INTO categories VALUES ('utilities', 'Utilities', 'group', 0, 0, 0, 2);
             INSERT INTO rules VALUES (
                 'date-shift-rule', 'normal',
@@ -221,7 +221,7 @@ struct BudgetDatabaseSchedulePostingTests {
     /// transaction is created and linked, but an exact occurrence stays unpaid.
     @Test func postTodayForUpcomingExactOccurrenceIsAcceptedAndLeavesItUnpaid() async throws {
         let occurrence = Self.dayID(afterToday: 3)
-        let fixture = try makeFixture(extraSQL: Self.moveNextDateSQL(to: occurrence))
+        let fixture = try await makeFixture(extraSQL: Self.moveNextDateSQL(to: occurrence))
         let review = try await ScheduleReviewSQL.scheduleMutationReview(budgetID: "budget", scheduleID: "rent", in: fixture.database)
         let historyBefore = try readOptionalTableCount("actualist_action_log", fixture.url) ?? 0
 
@@ -242,7 +242,7 @@ struct BudgetDatabaseSchedulePostingTests {
 
     @Test func farFutureScheduleCanPostTodayAndScheduledDateButCompletedCannot() async throws {
         let occurrence = Self.dayID(afterToday: 40)
-        let fixture = try makeFixture(extraSQL: Self.moveNextDateSQL(to: occurrence))
+        let fixture = try await makeFixture(extraSQL: Self.moveNextDateSQL(to: occurrence))
         let initial = try await ScheduleSQL.fetchSchedules(budgetID: "budget", today: Self.today, in: fixture.database)
         #expect(initial.detail(id: "rent")?.status == .scheduled)
         let review = try await ScheduleReviewSQL.scheduleMutationReview(budgetID: "budget", scheduleID: "rent", in: fixture.database)
@@ -270,7 +270,7 @@ struct BudgetDatabaseSchedulePostingTests {
         #expect(try await ScheduleSQL.fetchSchedules(budgetID: "budget", today: Self.today, in: fixture.database)
             .detail(id: "rent")?.status == .paid)
 
-        let completed = try makeFixture(
+        let completed = try await makeFixture(
             extraSQL: Self.moveNextDateSQL(to: occurrence) + "UPDATE schedules SET completed = 1 WHERE id = 'rent';"
         )
         let completedReview = try await ScheduleReviewSQL.scheduleMutationReview(budgetID: "budget", scheduleID: "rent", in: completed.database)
@@ -286,7 +286,7 @@ struct BudgetDatabaseSchedulePostingTests {
 
     @Test func approximateManualPostingAtTwoDayLookbackBoundaryIsAccepted() async throws {
         let occurrence = Self.dayID(afterToday: 2)
-        let fixture = try makeFixture(extraSQL: Self.approximateDateSQL(occurrence: occurrence))
+        let fixture = try await makeFixture(extraSQL: Self.approximateDateSQL(occurrence: occurrence))
         let review = try await ScheduleReviewSQL.scheduleMutationReview(budgetID: "budget", scheduleID: "rent", in: fixture.database)
 
         let receipt = try await SchedulePostingSQL.postScheduleOccurrence(
@@ -313,7 +313,7 @@ struct BudgetDatabaseSchedulePostingTests {
     }
 
     @Test func splitGraphAndTransferScheduleCoverageArePreserved() async throws {
-        let splitFixture = try makeFixture(extraSQL: """
+        let splitFixture = try await makeFixture(extraSQL: """
             INSERT INTO categories VALUES ('utilities', 'Utilities', 'group', 0, 0, 0, 2);
             """)
         let splitReview = try await ScheduleReviewSQL.scheduleMutationReview(budgetID: "budget", scheduleID: "rent", in: splitFixture.database)
@@ -333,7 +333,7 @@ struct BudgetDatabaseSchedulePostingTests {
         #expect(try readInt("SELECT COUNT(*) FROM transactions WHERE id = 'split-parent' AND schedule = 'rent'", splitFixture.url) == 1)
         #expect(try readInt("SELECT COUNT(*) FROM transactions WHERE parent_id = 'split-parent' AND schedule IS NOT NULL", splitFixture.url) == 0)
 
-        let transferFixture = try makeFixture()
+        let transferFixture = try await makeFixture()
         let transferReview = try await ScheduleReviewSQL.scheduleMutationReview(budgetID: "budget", scheduleID: "rent", in: transferFixture.database)
         let transfer = TransactionDraft(
             accountID: "checking", date: Self.date, amountMinorUnits: -10_000,
@@ -348,7 +348,7 @@ struct BudgetDatabaseSchedulePostingTests {
         #expect(try readInt("SELECT COUNT(*) FROM transactions WHERE id = 'transfer-source' AND schedule = 'rent'", transferFixture.url) == 1)
         #expect(try readInt("SELECT COUNT(*) FROM transactions WHERE transferred_id = 'transfer-source' AND schedule = 'rent'", transferFixture.url) == 1)
 
-        let reassignedTransferFixture = try makeFixture(extraSQL: """
+        let reassignedTransferFixture = try await makeFixture(extraSQL: """
             INSERT INTO rules VALUES (
                 'unowned-counterpart-relink', 'post',
                 '[{"op":"is","field":"account","value":"credit"},{"op":"is","field":"amount","value":10000},{"op":"is","field":"date","value":"\(Self.today)"}]',
@@ -380,7 +380,7 @@ struct BudgetDatabaseSchedulePostingTests {
     }
 
     @Test func graphFailureRollsBackTransactionMessagesOutboxAndHistory() async throws {
-        let fixture = try makeFixture()
+        let fixture = try await makeFixture()
         let review = try await ScheduleReviewSQL.scheduleMutationReview(budgetID: "budget", scheduleID: "rent", in: fixture.database)
         try execute(fixture.url, sql: """
             CREATE TRIGGER reject_schedule_post BEFORE INSERT ON transactions
@@ -407,7 +407,7 @@ struct BudgetDatabaseSchedulePostingTests {
         let database: BudgetDatabase
     }
 
-    private func makeFixture(extraSQL: String = "") throws -> Fixture {
+    private func makeFixture(extraSQL: String = "") async throws -> Fixture {
         let scheduleSQL = """
             ALTER TABLE transactions ADD COLUMN schedule TEXT;
             ALTER TABLE transactions ADD COLUMN description TEXT;
@@ -445,7 +445,7 @@ struct BudgetDatabaseSchedulePostingTests {
             \(extraSQL)
             """
         let url = try support.makeSQLiteFixture(extraSQL: scheduleSQL)
-        return Fixture(url: url, database: try BudgetDatabase(databaseURL: url, localNodeID: "schedule-post-node"))
+        return Fixture(url: url, database: try await TestDatabaseFixtures.openedDatabase(at: url, localNodeID: "schedule-post-node"))
     }
 
     private func draft() -> TransactionDraft {

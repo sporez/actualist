@@ -133,3 +133,9 @@ patterns = ['withoutEscapingSlashes']
 paths = ["Actualist"]
 owners = ["Actualist/LocalFirst/Database/RuleStoredJSON.swift"]
 message = "Write a rule's stored conditions or actions with RuleStoredJSON.text(_:)."
+
+[rules.test-direct-database]
+patterns = ['DatabaseQueue\(path:', 'BudgetDatabase\(databaseURL:', '\bDatabaseQueue\($', '\bBudgetDatabase\($']
+paths = ["ActualistTests"]
+owners = ["ActualistTests/TestDatabaseFixtures.swift"]
+message = "A test gets its database from TestDatabaseFixtures (makeSQLiteFixture, makeOpenedWritableStoreBundle, TestDatabaseFixtures.openedDatabase): templates are cloned and opened off the main actor, so hundreds of tests do not block the main thread on DDL and fsync."

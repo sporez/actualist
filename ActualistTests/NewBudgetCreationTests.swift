@@ -226,7 +226,7 @@ struct NewBudgetCreationTests {
         }
         #expect(localObjects == [])
 
-        let database = try BudgetDatabase(databaseURL: validated.databaseURL)
+        let database = try await TestDatabaseFixtures.openedDatabase(at: validated.databaseURL)
         try await database.validateImportedBudget()
     }
 

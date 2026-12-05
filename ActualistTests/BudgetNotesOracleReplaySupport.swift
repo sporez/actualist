@@ -30,7 +30,7 @@ enum BudgetNotesOracleReplay {
     }
 
     static func replay(entry: [String: Any]) async throws -> OracleValue {
-        let permit = await OracleReplayGate.shared.acquire()
+        let permit = await TestFixtureGate.shared.acquire()
         defer { permit.release() }
         let harness = try await OracleWorldStore(world: try OracleJSON.object(entry["before"], "before"), tables: seededTables)
         defer { harness.remove() }

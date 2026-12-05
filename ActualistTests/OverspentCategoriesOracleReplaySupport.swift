@@ -129,7 +129,7 @@ enum OverspentCategoriesOracleReplay {
 
     /// Every producer's answer for every asked month of the case.
     static func replay(_ entry: [String: Any]) async throws -> OracleValue {
-        let permit = await OracleReplayGate.shared.acquire()
+        let permit = await TestFixtureGate.shared.acquire()
         defer { permit.release() }
         let world = try OracleJSON.object(entry["world"], "world")
         let steps = try OracleJSON.objects(entry["steps"], "steps")

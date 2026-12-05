@@ -6,7 +6,7 @@ import Testing
 struct BudgetCurrencyPreferenceTests {
     @Test func missingPreferencesTableUsesCurrencyNeutralDisplay() async throws {
         let fixtureURL = try LocalFirstActualStoreTests().makeSQLiteFixture()
-        let database = try BudgetDatabase(databaseURL: fixtureURL)
+        let database = try await TestDatabaseFixtures.openedDatabase(at: fixtureURL)
         let currency = try await BudgetCurrencySQL.fetchBudgetCurrency(in: database)
         #expect(currency == .none)
     }
@@ -17,7 +17,7 @@ struct BudgetCurrencyPreferenceTests {
             INSERT INTO preferences VALUES ('defaultCurrencyCode', 'jpy');
             INSERT INTO preferences VALUES ('hideFraction', 'true');
             """)
-        let database = try BudgetDatabase(databaseURL: fixtureURL)
+        let database = try await TestDatabaseFixtures.openedDatabase(at: fixtureURL)
         let currency = try await BudgetCurrencySQL.fetchBudgetCurrency(in: database)
         #expect(currency.code == "JPY")
         #expect(currency.displayDecimalPlaces == 0)
@@ -33,7 +33,7 @@ struct BudgetCurrencyPreferenceTests {
             CREATE TABLE preferences (id TEXT PRIMARY KEY, value TEXT);
             INSERT INTO preferences VALUES ('numberFormat', '\(stored)');
             """)
-        let database = try BudgetDatabase(databaseURL: fixtureURL)
+        let database = try await TestDatabaseFixtures.openedDatabase(at: fixtureURL)
         #expect(try await BudgetCurrencySQL.fetchBudgetCurrency(in: database).numberFormat == expected)
     }
 
@@ -42,7 +42,7 @@ struct BudgetCurrencyPreferenceTests {
             CREATE TABLE preferences (id TEXT PRIMARY KEY, value TEXT);
             INSERT INTO preferences VALUES ('hideFraction', 'false');
             """)
-        let database = try BudgetDatabase(databaseURL: fixtureURL)
+        let database = try await TestDatabaseFixtures.openedDatabase(at: fixtureURL)
         #expect(try await BudgetCurrencySQL.fetchBudgetCurrency(in: database).numberFormat == .commaDot)
     }
 
@@ -60,7 +60,7 @@ struct BudgetCurrencyPreferenceTests {
             CREATE TABLE preferences (id TEXT PRIMARY KEY, value TEXT);
             INSERT INTO preferences VALUES ('defaultCurrencyCode', '');
             """)
-        let database = try BudgetDatabase(databaseURL: fixtureURL)
+        let database = try await TestDatabaseFixtures.openedDatabase(at: fixtureURL)
         #expect(try await BudgetCurrencySQL.fetchBudgetCurrency(in: database) == .none)
     }
 

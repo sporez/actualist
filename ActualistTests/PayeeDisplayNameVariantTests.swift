@@ -8,7 +8,7 @@ import Testing
 struct PayeeDisplayNameVariantTests {
     @Test func schedulesShowTheListedNameAndKeepTheStoredOneForPosting() async throws {
         let schedules = ScheduleAdvancementTests()
-        let fixture = try schedules.makeDatabase(
+        let fixture = try await schedules.makeDatabase(
             extraSQL: ScheduleAdvancementTests.schemaSQL + """
                 CREATE TABLE payee_mapping (id TEXT PRIMARY KEY, targetId TEXT);
                 INSERT INTO accounts VALUES ('savings', 'Savings', 0, 0, 0, 3);

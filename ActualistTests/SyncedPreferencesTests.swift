@@ -4,11 +4,11 @@ import Testing
 @testable import Actualist
 
 struct SyncedPreferencesTests {
-    private func makeDatabase(sql: String) throws -> BudgetDatabase {
+    private func makeDatabase(sql: String) async throws -> BudgetDatabase {
         let url = FileManager.default.temporaryDirectory.appending(path: "SyncedPreferences-\(UUID().uuidString).sqlite")
         let queue = try DatabaseQueue(path: url.path)
-        try queue.write { db in try db.execute(sql: sql) }
-        return try BudgetDatabase(databaseURL: url)
+        try await queue.write { db in try db.execute(sql: sql) }
+        return try await TestDatabaseFixtures.openedDatabase(at: url)
     }
 
     private func read<T: Sendable>(
@@ -28,11 +28,11 @@ struct SyncedPreferencesTests {
     private let tombstoneTable = "CREATE TABLE preferences (id TEXT PRIMARY KEY, value TEXT, tombstone INTEGER);"
 
     @Test func availabilityReflectsTableAndColumns() async throws {
-        let none = try makeDatabase(sql: "CREATE TABLE other (id TEXT);")
-        let noValue = try makeDatabase(sql: "CREATE TABLE preferences (id TEXT PRIMARY KEY);")
-        let noID = try makeDatabase(sql: "CREATE TABLE preferences (value TEXT);")
-        let plain = try makeDatabase(sql: plainTable)
-        let tombstone = try makeDatabase(sql: tombstoneTable)
+        let none = try await makeDatabase(sql: "CREATE TABLE other (id TEXT);")
+        let noValue = try await makeDatabase(sql: "CREATE TABLE preferences (id TEXT PRIMARY KEY);")
+        let noID = try await makeDatabase(sql: "CREATE TABLE preferences (value TEXT);")
+        let plain = try await makeDatabase(sql: plainTable)
+        let tombstone = try await makeDatabase(sql: tombstoneTable)
         for database in [none, noValue, noID] {
             let result = try await availability(database)
             #expect(result == .unavailable)
@@ -44,7 +44,7 @@ struct SyncedPreferencesTests {
     }
 
     @Test func valueReadsLiveRowsOnly() async throws {
-        let database = try makeDatabase(sql: tombstoneTable + """
+        let database = try await makeDatabase(sql: tombstoneTable + """
             INSERT INTO preferences VALUES ('a', 'x', 0), ('b', 'gone', 1), ('c', NULL, NULL),
                                            ('d', '', NULL), ('e', 'kept', NULL);
             """)
@@ -59,12 +59,12 @@ struct SyncedPreferencesTests {
     }
 
     @Test func valueIsNilWhenUnavailableAndValuesOmitsAbsentKeys() async throws {
-        let none = try makeDatabase(sql: "CREATE TABLE other (id TEXT);")
+        let none = try await makeDatabase(sql: "CREATE TABLE other (id TEXT);")
         let missing = try await read(none) { (database: isolated BudgetDatabase, db: Database) in
             try SyncedPreferences.value(.budgetType, in: database, db: db)
         }
         #expect(missing == nil)
-        let database = try makeDatabase(sql: plainTable + "INSERT INTO preferences VALUES ('hideFraction', 'true');")
+        let database = try await makeDatabase(sql: plainTable + "INSERT INTO preferences VALUES ('hideFraction', 'true');")
         let values = try await read(database) { (database: isolated BudgetDatabase, db: Database) in
             try SyncedPreferences.values([.hideFraction, .defaultCurrencyCode], in: database, db: db)
         }
@@ -96,30 +96,30 @@ struct SyncedPreferencesTests {
     }
 
     @Test func setMessagesForExistingRowWritesValueOnlyAndReportsPrevious() async throws {
-        let database = try makeDatabase(sql: tombstoneTable + "INSERT INTO preferences VALUES ('learn-categories', 'true', 0);")
+        let database = try await makeDatabase(sql: tombstoneTable + "INSERT INTO preferences VALUES ('learn-categories', 'true', 0);")
         let result = try await set(database, "false")
         #expect(cells(result) == ["preferences.learn-categories.value"])
         #expect(result.previousValue == "true")
     }
 
     @Test func setMessagesIsEmptyWhenUnchanged() async throws {
-        let database = try makeDatabase(sql: plainTable + "INSERT INTO preferences VALUES ('learn-categories', 'false');")
+        let database = try await makeDatabase(sql: plainTable + "INSERT INTO preferences VALUES ('learn-categories', 'false');")
         let result = try await set(database, "false")
         #expect(result.messages.isEmpty)
         #expect(result.previousValue == "false")
     }
 
     @Test func setMessagesTreatsTombstonedRowAsNew() async throws {
-        let database = try makeDatabase(sql: tombstoneTable + "INSERT INTO preferences VALUES ('learn-categories', 'false', 1);")
+        let database = try await makeDatabase(sql: tombstoneTable + "INSERT INTO preferences VALUES ('learn-categories', 'false', 1);")
         let result = try await set(database, "false")
         #expect(cells(result).count == 2)
         #expect(result.previousValue == nil)
     }
 
     @Test func setMessagesThrowsWhenUnavailable() async throws {
-        let none = try makeDatabase(sql: "CREATE TABLE other (id TEXT);")
+        let none = try await makeDatabase(sql: "CREATE TABLE other (id TEXT);")
         await #expect(throws: LocalFirstError.self) { try await set(none, "true") }
-        let noValue = try makeDatabase(sql: "CREATE TABLE preferences (id TEXT PRIMARY KEY);")
+        let noValue = try await makeDatabase(sql: "CREATE TABLE preferences (id TEXT PRIMARY KEY);")
         await #expect(throws: LocalFirstError.self) { try await set(noValue, "true") }
     }
 }

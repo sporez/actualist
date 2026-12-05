@@ -5,7 +5,7 @@ import Testing
 
 extension LocalFirstActualStoreTests {
     @Test func uncachedWidgetMonthReadDoesNotReplaceBudgetScreenCache() async throws {
-        let database = try BudgetDatabase(databaseURL: makeSQLiteFixture())
+        let database = try await TestDatabaseFixtures.openedDatabase(at: makeSQLiteFixture())
         let store = makeStore()
         store.openedBudgetID = "group-1"
         store.database = database
@@ -25,7 +25,7 @@ extension LocalFirstActualStoreTests {
     }
 
     @Test func widgetFleetUsesLocalFinancialReadsWithoutReplacingScreenCaches() async throws {
-        let database = try BudgetDatabase(databaseURL: makeSQLiteFixture())
+        let database = try await TestDatabaseFixtures.openedDatabase(at: makeSQLiteFixture())
         let store = makeStore()
         store.openedBudgetID = "group-1"
         store.database = database

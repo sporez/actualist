@@ -113,7 +113,7 @@ struct NewBudgetStarterSchemaTests {
     @Test func scheduleCreatePreferenceWriteAndSavedFilterSucceedOnFreshSeed() async throws {
         let (_, url) = try makeSeed()
         // Production reopens the seed with the node ID from its metadata.
-        let database = try BudgetDatabase(databaseURL: url, localNodeID: "newbudgetnode")
+        let database = try await TestDatabaseFixtures.openedDatabase(at: url, localNodeID: "newbudgetnode")
         try await DatabaseQueue(path: url.path).write { db in
             try db.execute(sql: "INSERT INTO accounts (id, name) VALUES ('checking', 'Checking')")
         }
@@ -181,7 +181,7 @@ struct NewBudgetStarterSchemaTests {
             }
             return try #require(try String.fetchOne(db, sql: "SELECT id FROM dashboard_pages"))
         }
-        let database = try BudgetDatabase(databaseURL: url, localNodeID: "newbudgetnode")
+        let database = try await TestDatabaseFixtures.openedDatabase(at: url, localNodeID: "newbudgetnode")
 
         _ = try await database.applyRemoteSyncMessages([
             ActualSyncDecodedMessage(

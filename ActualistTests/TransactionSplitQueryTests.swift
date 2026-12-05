@@ -22,7 +22,7 @@ struct TransactionSplitQueryTests {
     }
 
     @Test func splitModesReturnActualFamilyShapes() async throws {
-        let database = try exactSchemaDatabase(extraSQL: """
+        let database = try await exactSchemaDatabase(extraSQL: """
             INSERT INTO transactions (
                 id, isParent, isChild, acct, category, amount, description, notes, date,
                 sort_order, tombstone, parent_id, starting_balance_flag
@@ -53,7 +53,7 @@ struct TransactionSplitQueryTests {
     }
 
     @Test func sharedLinkLookupOpensParentAndSeparatesDeletedFromMissing() async throws {
-        let database = try exactSchemaDatabase(extraSQL: """
+        let database = try await exactSchemaDatabase(extraSQL: """
             INSERT INTO transactions (
                 id, isParent, isChild, acct, category, amount, description, notes, date,
                 sort_order, tombstone, parent_id
@@ -80,7 +80,7 @@ struct TransactionSplitQueryTests {
     }
 
     @Test func searchAllReturnsMatchingChildAndGroupedReturnsFamily() async throws {
-        let database = try exactSchemaDatabase(extraSQL: """
+        let database = try await exactSchemaDatabase(extraSQL: """
             INSERT INTO transactions (
                 id, isParent, isChild, acct, category, amount, description, notes, date,
                 sort_order, tombstone, parent_id
@@ -107,7 +107,7 @@ struct TransactionSplitQueryTests {
     }
 
     @Test func defaultAccountFeedHidesChildrenUntilSearch() async throws {
-        let database = try exactSchemaDatabase(extraSQL: """
+        let database = try await exactSchemaDatabase(extraSQL: """
             INSERT INTO transactions (
                 id, isParent, isChild, acct, category, amount, description, notes, date,
                 sort_order, tombstone, parent_id
@@ -124,7 +124,7 @@ struct TransactionSplitQueryTests {
     }
 
     @Test func defaultSearchAttachesSplitFamilyOnParentNoteMatch() async throws {
-        let database = try exactSchemaDatabase(extraSQL: """
+        let database = try await exactSchemaDatabase(extraSQL: """
             INSERT INTO payees VALUES ('market', 'Market', NULL, 0);
             INSERT INTO payee_mapping VALUES ('market', 'market');
             INSERT INTO transactions (
@@ -165,7 +165,7 @@ struct TransactionSplitQueryTests {
     }
 
     @Test func deadParentExcludesOrphanFromLiveReadsAndBalances() async throws {
-        let database = try exactSchemaDatabase(extraSQL: """
+        let database = try await exactSchemaDatabase(extraSQL: """
             INSERT INTO transactions (
                 id, isParent, isChild, acct, category, amount, description, notes, date,
                 sort_order, tombstone, parent_id
@@ -185,7 +185,7 @@ struct TransactionSplitQueryTests {
     }
 
     @Test func parentIdWithoutIsChildIsNotAnEffectiveChild() async throws {
-        let database = try exactSchemaDatabase(extraSQL: """
+        let database = try await exactSchemaDatabase(extraSQL: """
             INSERT INTO transactions (
                 id, isParent, isChild, acct, category, amount, description, notes, date,
                 sort_order, tombstone, parent_id
@@ -203,7 +203,7 @@ struct TransactionSplitQueryTests {
     }
 
     @Test func childFlagWithoutParentIdIsExcludedFromInternalView() async throws {
-        let database = try exactSchemaDatabase(extraSQL: """
+        let database = try await exactSchemaDatabase(extraSQL: """
             INSERT INTO transactions (
                 id, isParent, isChild, acct, category, amount, description, notes, date,
                 sort_order, tombstone, parent_id
@@ -216,7 +216,7 @@ struct TransactionSplitQueryTests {
     }
 
     @Test func defaultOrderIsDateStartingBalanceSortThenId() async throws {
-        let database = try exactSchemaDatabase(extraSQL: """
+        let database = try await exactSchemaDatabase(extraSQL: """
             INSERT INTO transactions (
                 id, isParent, isChild, acct, category, amount, description, notes, date,
                 sort_order, tombstone, parent_id, starting_balance_flag
@@ -232,7 +232,7 @@ struct TransactionSplitQueryTests {
     }
 
     @Test func balancesAndReportsCountLiveChildrenOnce() async throws {
-        let database = try exactSchemaDatabase(extraSQL: """
+        let database = try await exactSchemaDatabase(extraSQL: """
             INSERT INTO transactions (
                 id, isParent, isChild, acct, category, amount, description, notes, date,
                 sort_order, tombstone, parent_id
@@ -254,7 +254,7 @@ struct TransactionSplitQueryTests {
 
     @Test func mismatchErrorDecodesOnParentAndChildrenStayPresent() async throws {
         let errorJSON = "{\"type\":\"SplitTransactionError\",\"version\":1,\"difference\":-1000}"
-        let database = try exactSchemaDatabase(extraSQL: """
+        let database = try await exactSchemaDatabase(extraSQL: """
             INSERT INTO transactions (
                 id, isParent, isChild, acct, category, amount, description, notes, date,
                 sort_order, tombstone, parent_id, error
@@ -274,7 +274,7 @@ struct TransactionSplitQueryTests {
     }
 
     @Test func tombstonedChildIsOmittedAndParentRemains() async throws {
-        let database = try exactSchemaDatabase(extraSQL: """
+        let database = try await exactSchemaDatabase(extraSQL: """
             INSERT INTO transactions (
                 id, isParent, isChild, acct, category, amount, description, notes, date,
                 sort_order, tombstone, parent_id
@@ -311,7 +311,7 @@ struct TransactionSplitQueryTests {
     }
 
     @Test func unlimitedGroupedReadReturnsCompleteFamiliesWithoutLeakingChildren() async throws {
-        let database = try exactSchemaDatabase(extraSQL: """
+        let database = try await exactSchemaDatabase(extraSQL: """
             INSERT INTO transactions (
                 id, isParent, isChild, acct, category, amount, description, notes, date,
                 sort_order, tombstone, parent_id, starting_balance_flag
@@ -344,7 +344,7 @@ struct TransactionSplitQueryTests {
     }
 
     @Test func paginatedGroupedReadKeepsWholeFamiliesAndStableOrder() async throws {
-        let database = try exactSchemaDatabase(extraSQL: """
+        let database = try await exactSchemaDatabase(extraSQL: """
             INSERT INTO transactions (
                 id, isParent, isChild, acct, category, amount, description, notes, date,
                 sort_order, tombstone, parent_id, starting_balance_flag
@@ -384,7 +384,7 @@ struct TransactionSplitQueryTests {
     }
 
     @Test func groupedChildPayeeAndCategorySearchReturnsTheFamily() async throws {
-        let database = try exactSchemaDatabase(extraSQL: """
+        let database = try await exactSchemaDatabase(extraSQL: """
             INSERT INTO transactions (
                 id, isParent, isChild, acct, category, amount, description, notes, date,
                 sort_order, tombstone, parent_id
@@ -409,7 +409,7 @@ struct TransactionSplitQueryTests {
     }
 
     @Test func monthBoundedInlineReadDoesNotMaterializeOtherMonths() async throws {
-        let database = try exactSchemaDatabase(extraSQL: """
+        let database = try await exactSchemaDatabase(extraSQL: """
             INSERT INTO transactions (
                 id, isParent, isChild, acct, category, amount, description, notes, date,
                 sort_order, tombstone, parent_id
@@ -432,7 +432,7 @@ struct TransactionSplitQueryTests {
     }
 
     @Test func uncategorizedReadSpansMonthsWithoutLoadingCategorizedOrTransferNoise() async throws {
-        let database = try exactSchemaDatabase(extraSQL: """
+        let database = try await exactSchemaDatabase(extraSQL: """
             INSERT INTO accounts VALUES ('savings', 'Savings', 0, 0, 0, 2);
             INSERT INTO accounts VALUES ('tracking', 'Tracking', 1, 0, 0, 3);
             INSERT INTO payees VALUES ('xfer-savings', '', 'savings', 0);
@@ -489,7 +489,7 @@ struct TransactionSplitQueryTests {
                 INSERT INTO transactions VALUES ('split-b', 'checking', 20260801, -3000, 'groceries', 0, 'split', 0);
                 """)
         }
-        let database = try BudgetDatabase(databaseURL: fixtureURL)
+        let database = try await TestDatabaseFixtures.openedDatabase(at: fixtureURL)
         let transactions = try await TransactionReadSQL.fetchTransactions(accountID: "checking", in: database)
         let split = try #require(transactions.first { $0.id == "split" })
         #expect(split.isParent)
@@ -523,13 +523,13 @@ struct TransactionSplitQueryTests {
         )
     }
 
-    private func exactSchemaDatabase(extraSQL: String) throws -> BudgetDatabase {
+    private func exactSchemaDatabase(extraSQL: String) async throws -> BudgetDatabase {
         let directory = FileManager.default.temporaryDirectory
             .appending(path: "ActualistSplitQuery-\(UUID().uuidString)", directoryHint: .isDirectory)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         let url = directory.appending(path: "db.sqlite")
         let queue = try DatabaseQueue(path: url.path)
-        try queue.write { db in
+        try await queue.write { db in
             try db.execute(sql: """
                 CREATE TABLE accounts (
                     id TEXT PRIMARY KEY,
@@ -602,6 +602,6 @@ struct TransactionSplitQueryTests {
                 \(extraSQL)
                 """)
         }
-        return try BudgetDatabase(databaseURL: url)
+        return try await TestDatabaseFixtures.openedDatabase(at: url)
     }
 }

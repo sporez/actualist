@@ -10,7 +10,7 @@ struct BudgetTemplateReviewRevisionTests {
 
     @Test func singleAndPairedPreviewsCaptureTheSameSQLiteRevision() async throws {
         let url = try templateFixture()
-        let database = try BudgetDatabase(databaseURL: url, localNodeID: "review-tests")
+        let database = try await TestDatabaseFixtures.openedDatabase(at: url, localNodeID: "review-tests")
         _ = try await database.applyRemoteSyncMessages([
             remoteMessage(
                 timestamp: "2026-09-20T00:00:00.000Z-0000-0000000000000001",
@@ -42,7 +42,7 @@ struct BudgetTemplateReviewRevisionTests {
 
     @Test func staleReviewedAssignmentDoesNotChangeBudgetHistoryOrOutbox() async throws {
         let url = try templateFixture()
-        let database = try BudgetDatabase(databaseURL: url, localNodeID: "review-tests")
+        let database = try await TestDatabaseFixtures.openedDatabase(at: url, localNodeID: "review-tests")
         let preview = try await TemplatePreviewSQL.previewBudgetTemplate(
             command: .overwrite,
             month: "2026-07",
@@ -93,7 +93,7 @@ struct BudgetTemplateReviewRevisionTests {
 
     @Test func olderRemoteMessageInvalidatesEmptyReviewedCommitWithoutWrites() async throws {
         let url = try templateFixture()
-        let database = try BudgetDatabase(databaseURL: url, localNodeID: "review-tests")
+        let database = try await TestDatabaseFixtures.openedDatabase(at: url, localNodeID: "review-tests")
         _ = try await database.applyRemoteSyncMessages([
             remoteMessage(
                 timestamp: "2026-09-20T00:00:00.000Z-0000-0000000000000001",
@@ -137,7 +137,7 @@ struct BudgetTemplateReviewRevisionTests {
                 '[{"directive":"goal","type":"goal","amount":600,"priority":null}]'
             WHERE id = 'groceries';
             """)
-        let database = try BudgetDatabase(databaseURL: url, localNodeID: "review-tests")
+        let database = try await TestDatabaseFixtures.openedDatabase(at: url, localNodeID: "review-tests")
         let preview = try await TemplatePreviewSQL.previewBudgetTemplate(
             command: .overwrite,
             month: "2026-07",
@@ -174,7 +174,7 @@ struct BudgetTemplateReviewRevisionTests {
 
     @Test func unchangedReviewedRevisionPersistsProjectedAssignment() async throws {
         let url = try templateFixture()
-        let database = try BudgetDatabase(databaseURL: url, localNodeID: "review-tests")
+        let database = try await TestDatabaseFixtures.openedDatabase(at: url, localNodeID: "review-tests")
         let preview = try await TemplatePreviewSQL.previewBudgetTemplate(
             command: .overwrite,
             month: "2026-07",
@@ -211,7 +211,7 @@ struct BudgetTemplateReviewRevisionTests {
 
     @Test func deletingPendingOutboxRowsDoesNotInvalidateReviewedRevision() async throws {
         let url = try templateFixture()
-        let database = try BudgetDatabase(databaseURL: url, localNodeID: "review-tests")
+        let database = try await TestDatabaseFixtures.openedDatabase(at: url, localNodeID: "review-tests")
         _ = try await database.commitLocalSyncMessagesAndEnqueue([
             ActualSyncDecodedMessage(
                 timestamp: "actualist-pending-before-review",
@@ -280,7 +280,7 @@ struct BudgetTemplateReviewRevisionTests {
 
     @Test func replacingImportedStorageIdentityInvalidatesReviewedRevision() async throws {
         let url = try templateFixture()
-        let database = try BudgetDatabase(databaseURL: url, localNodeID: "review-tests")
+        let database = try await TestDatabaseFixtures.openedDatabase(at: url, localNodeID: "review-tests")
         let preview = try await TemplatePreviewSQL.previewBudgetTemplate(
             command: .fillEmpty,
             month: "2026-07",

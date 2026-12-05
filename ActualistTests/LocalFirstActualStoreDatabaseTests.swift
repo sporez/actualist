@@ -9,7 +9,7 @@ import ZIPFoundation
 extension LocalFirstActualStoreTests {
     @Test func budgetDatabaseMapsAccountsBalancesAndBudgetMonth() async throws {
         let fixtureURL = try makeSQLiteFixture()
-        let database = try BudgetDatabase(databaseURL: fixtureURL, localNodeID: "node1")
+        let database = try await TestDatabaseFixtures.openedDatabase(at: fixtureURL, localNodeID: "node1")
 
         let accounts = try await AccountSQL.fetchAccountDisplays(in: database)
         let months = try await BudgetMonthSQL.fetchAvailableMonths(in: database)
@@ -40,7 +40,7 @@ extension LocalFirstActualStoreTests {
                 ('future-failure', 'Future Failure', 0, 0, 0, 4, 'simpleFin', 'new-provider-error'),
                 ('local', 'Local Account', 0, 0, 0, 5, NULL, 'failed');
             """)
-        let database = try BudgetDatabase(databaseURL: fixtureURL, localNodeID: "node1")
+        let database = try await TestDatabaseFixtures.openedDatabase(at: fixtureURL, localNodeID: "node1")
 
         let accounts = try await AccountSQL.fetchAccounts(in: database)
         let states = Dictionary(uniqueKeysWithValues: accounts.map { ($0.id, $0.bankSyncState) })
@@ -69,7 +69,7 @@ extension LocalFirstActualStoreTests {
                 'S:timed-out'
             );
             """)
-        let database = try BudgetDatabase(databaseURL: fixtureURL, localNodeID: "node1")
+        let database = try await TestDatabaseFixtures.openedDatabase(at: fixtureURL, localNodeID: "node1")
 
         var account = try #require(try await AccountSQL.fetchAccounts(in: database).first)
         #expect(account.bankSyncStatus == "timed-out")
@@ -97,7 +97,7 @@ extension LocalFirstActualStoreTests {
             INSERT INTO transactions VALUES ('sept', 'checking', '2026/09/03', -12345, 'groceries', 0, NULL, 0);
             INSERT INTO transactions VALUES ('invalid-month', 'checking', '2026-13-03', -12345, 'groceries', 0, NULL, 0);
             """)
-        let database = try BudgetDatabase(databaseURL: fixtureURL, localNodeID: "node1")
+        let database = try await TestDatabaseFixtures.openedDatabase(at: fixtureURL, localNodeID: "node1")
 
         #expect(try await BudgetMonthSQL.fetchAvailableMonths(in: database) == ["2026-07", "2026-08", "2026-09"])
     }
@@ -115,7 +115,7 @@ extension LocalFirstActualStoreTests {
             INSERT INTO transactions VALUES ('buffer-june', 'checking', 20260610, -2000, 'buffer', 0, NULL, 0);
             INSERT INTO transactions VALUES ('buffer-july', 'checking', 20260710, -3000, 'buffer', 0, NULL, 0);
             """)
-        let database = try BudgetDatabase(databaseURL: fixtureURL, localNodeID: "node1")
+        let database = try await TestDatabaseFixtures.openedDatabase(at: fixtureURL, localNodeID: "node1")
         var builder = LocalFirstSyncMessageBuilder()
 
         let julyMessages = try await TemplateApplySQL.budgetTemplateApply(
@@ -169,7 +169,7 @@ extension LocalFirstActualStoreTests {
             INSERT INTO category_mapping VALUES ('hold', 'hold');
             INSERT INTO zero_budgets VALUES (202606, 'hold', 12000, 0);
             """)
-        let database = try BudgetDatabase(databaseURL: fixtureURL, localNodeID: "node1")
+        let database = try await TestDatabaseFixtures.openedDatabase(at: fixtureURL, localNodeID: "node1")
         var builder = LocalFirstSyncMessageBuilder()
 
         let refillMessages = try await TemplateApplySQL.budgetTemplateApply(
@@ -212,7 +212,7 @@ extension LocalFirstActualStoreTests {
             );
             INSERT INTO category_mapping VALUES ('allowance', 'allowance');
             """)
-        let database = try BudgetDatabase(databaseURL: fixtureURL, localNodeID: "node1")
+        let database = try await TestDatabaseFixtures.openedDatabase(at: fixtureURL, localNodeID: "node1")
         var builder = LocalFirstSyncMessageBuilder()
 
         let messages = try await TemplateApplySQL.budgetTemplateApply(
@@ -240,7 +240,7 @@ extension LocalFirstActualStoreTests {
             );
             INSERT INTO category_mapping VALUES ('weekly', 'weekly');
             """)
-        let database = try BudgetDatabase(databaseURL: fixtureURL, localNodeID: "node1")
+        let database = try await TestDatabaseFixtures.openedDatabase(at: fixtureURL, localNodeID: "node1")
         var builder = LocalFirstSyncMessageBuilder()
 
         let messages = try await TemplateApplySQL.budgetTemplateApply(
@@ -267,7 +267,7 @@ extension LocalFirstActualStoreTests {
             );
             INSERT INTO category_mapping VALUES ('daily', 'daily');
             """)
-        let database = try BudgetDatabase(databaseURL: fixtureURL, localNodeID: "node1")
+        let database = try await TestDatabaseFixtures.openedDatabase(at: fixtureURL, localNodeID: "node1")
         var builder = LocalFirstSyncMessageBuilder()
 
         let messages = try await TemplateApplySQL.budgetTemplateApply(
@@ -303,7 +303,7 @@ extension LocalFirstActualStoreTests {
             );
             INSERT INTO category_mapping VALUES ('a-second', 'a-second');
             """)
-        let database = try BudgetDatabase(databaseURL: fixtureURL, localNodeID: "node1")
+        let database = try await TestDatabaseFixtures.openedDatabase(at: fixtureURL, localNodeID: "node1")
         var builder = LocalFirstSyncMessageBuilder()
         let messages = try await TemplateApplySQL.budgetTemplateApply(
             command: .overwrite,
@@ -329,7 +329,7 @@ extension LocalFirstActualStoreTests {
             SET goal_def = '[{"directive":"template","type":"periodic","amount":50,"period":"month","priority":0}]'
             WHERE id = 'groceries';
             """)
-        let database = try BudgetDatabase(databaseURL: fixtureURL, localNodeID: "node1")
+        let database = try await TestDatabaseFixtures.openedDatabase(at: fixtureURL, localNodeID: "node1")
         var builder = LocalFirstSyncMessageBuilder()
 
         do {
@@ -363,7 +363,7 @@ extension LocalFirstActualStoreTests {
             );
             INSERT INTO category_mapping VALUES ('salary', 'salary');
             """)
-        let database = try BudgetDatabase(databaseURL: fixtureURL, localNodeID: "node1")
+        let database = try await TestDatabaseFixtures.openedDatabase(at: fixtureURL, localNodeID: "node1")
         var builder = LocalFirstSyncMessageBuilder()
         let messages = try await TemplateApplySQL.budgetTemplateApply(
             command: .category("salary"),
@@ -390,7 +390,7 @@ extension LocalFirstActualStoreTests {
             SET goal_def = '[{"directive":"error","type":"error","line":"#template bad","error":"parse failure"}]'
             WHERE id = 'groceries';
             """)
-        let database = try BudgetDatabase(databaseURL: fixtureURL, localNodeID: "node1")
+        let database = try await TestDatabaseFixtures.openedDatabase(at: fixtureURL, localNodeID: "node1")
         var builder = LocalFirstSyncMessageBuilder()
         let messages = try await TemplateApplySQL.budgetTemplateApply(
             command: .category("groceries"),
@@ -418,7 +418,7 @@ extension LocalFirstActualStoreTests {
             ]'
             WHERE id = 'groceries';
             """)
-        let database = try BudgetDatabase(databaseURL: fixtureURL, localNodeID: "node1")
+        let database = try await TestDatabaseFixtures.openedDatabase(at: fixtureURL, localNodeID: "node1")
         var builder = LocalFirstSyncMessageBuilder()
         let messages = try await TemplateApplySQL.budgetTemplateApply(
             command: .category("groceries"),
@@ -453,7 +453,7 @@ extension LocalFirstActualStoreTests {
             );
             INSERT INTO category_mapping VALUES ('hidden-cat', 'hidden-cat');
             """)
-        let database = try BudgetDatabase(databaseURL: fixtureURL, localNodeID: "node1")
+        let database = try await TestDatabaseFixtures.openedDatabase(at: fixtureURL, localNodeID: "node1")
         var builder = LocalFirstSyncMessageBuilder()
 
         let wholeBudget = try await TemplateApplySQL.budgetTemplateApply(
@@ -497,7 +497,7 @@ extension LocalFirstActualStoreTests {
             INSERT INTO transactions VALUES ('split-child-1', 'checking', 20260804, -20000, 'groceries', 0, 'split-parent', 0);
             INSERT INTO transactions VALUES ('split-child-2', 'checking', 20260804, -10000, 'groceries', 0, 'split-parent', 0);
             """)
-        let database = try BudgetDatabase(databaseURL: fixtureURL, localNodeID: "node1")
+        let database = try await TestDatabaseFixtures.openedDatabase(at: fixtureURL, localNodeID: "node1")
         let month = try await BudgetMonthSQL.fetchBudgetMonth(month: "2026-08", in: database)
         let groceries = month.categoryGroups.first?.categories.first
 
@@ -516,7 +516,7 @@ extension LocalFirstActualStoreTests {
             INSERT INTO transactions VALUES ('inc-jul', 'checking', 20260710, 40000, 'salary', 0, NULL, 0);
             INSERT INTO zero_budget_months VALUES ('2026-07', 20000);
             """)
-        let database = try BudgetDatabase(databaseURL: fixtureURL, localNodeID: "node1")
+        let database = try await TestDatabaseFixtures.openedDatabase(at: fixtureURL, localNodeID: "node1")
 
         let month = try await BudgetMonthSQL.fetchBudgetMonth(month: "2026-07", in: database)
 
@@ -530,7 +530,7 @@ extension LocalFirstActualStoreTests {
         // category carryover must never infer a hold, and legacy databases without
         // zero_budget_months must still query cleanly.
         let fixtureURL = try makeSQLiteFixture()
-        let database = try BudgetDatabase(databaseURL: fixtureURL, localNodeID: "node1")
+        let database = try await TestDatabaseFixtures.openedDatabase(at: fixtureURL, localNodeID: "node1")
 
         let month = try await BudgetMonthSQL.fetchBudgetMonth(month: "2026-07", in: database)
 
@@ -558,7 +558,7 @@ extension LocalFirstActualStoreTests {
             INSERT INTO zero_budgets VALUES (202608, 'groceries', 30000, 0);
             INSERT INTO zero_budgets VALUES (202608, 'dining', 2000, 0);
             """)
-        let database = try BudgetDatabase(databaseURL: fixtureURL, localNodeID: "node1")
+        let database = try await TestDatabaseFixtures.openedDatabase(at: fixtureURL, localNodeID: "node1")
 
         let july = try await BudgetMonthSQL.fetchBudgetMonth(month: "2026-07", in: database)
         let august = try await BudgetMonthSQL.fetchBudgetMonth(month: "2026-08", in: database)

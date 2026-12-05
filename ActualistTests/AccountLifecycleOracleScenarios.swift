@@ -43,7 +43,7 @@ enum AccountLifecycleScenarios {
     )
 
     static func replay(_ caseID: String) async throws -> [String: OracleValue] {
-        let permit = await OracleReplayGate.shared.acquire()
+        let permit = await TestFixtureGate.shared.acquire()
         defer { permit.release() }
         switch caseID {
         case "rename-open-history":
@@ -103,7 +103,7 @@ enum AccountLifecycleScenarios {
     }
 
     private static func renameOpenHistory() async throws -> [String: OracleValue] {
-        let budget = try AccountLifecycleReplayBudget(seeds: [
+        let budget = try await AccountLifecycleReplayBudget(seeds: [
             ReplaySQL.account("source", name: "Before"),
             ReplaySQL.payee("source"),
         ].joined())
@@ -117,7 +117,7 @@ enum AccountLifecycleScenarios {
     }
 
     private static func renameClosed() async throws -> [String: OracleValue] {
-        let budget = try AccountLifecycleReplayBudget(seeds: [
+        let budget = try await AccountLifecycleReplayBudget(seeds: [
             ReplaySQL.account("source", name: "Closed before", closed: true),
             ReplaySQL.payee("source"),
         ].joined())
@@ -134,7 +134,7 @@ enum AccountLifecycleScenarios {
 
     /// Submits each name against the current name, as the rename sheet does.
     private static func renameHandlerInputBoundary() async throws -> [String: OracleValue] {
-        let budget = try AccountLifecycleReplayBudget(seeds: [
+        let budget = try await AccountLifecycleReplayBudget(seeds: [
             ReplaySQL.account("source", name: "Original"),
             ReplaySQL.account("peer", name: "Duplicate", sortOrder: 32768),
             ReplaySQL.payee("source"),
@@ -154,7 +154,7 @@ enum AccountLifecycleScenarios {
     }
 
     private static func reopenRepeatHistory() async throws -> [String: OracleValue] {
-        let budget = try AccountLifecycleReplayBudget(seeds: [
+        let budget = try await AccountLifecycleReplayBudget(seeds: [
             ReplaySQL.account("source", name: "Closed", closed: true),
             ReplaySQL.payee("source"),
         ].joined())
@@ -172,7 +172,7 @@ enum AccountLifecycleScenarios {
     }
 
     private static func closeEmptyHistory() async throws -> [String: OracleValue] {
-        let budget = try AccountLifecycleReplayBudget(seeds: [
+        let budget = try await AccountLifecycleReplayBudget(seeds: [
             ReplaySQL.account("source", name: "Empty"),
             ReplaySQL.payee("source"),
         ].joined())
@@ -186,7 +186,7 @@ enum AccountLifecycleScenarios {
     }
 
     private static func closeZero() async throws -> [String: OracleValue] {
-        let budget = try AccountLifecycleReplayBudget(seeds: [
+        let budget = try await AccountLifecycleReplayBudget(seeds: [
             ReplaySQL.account("source", name: "Zero"),
             ReplaySQL.transaction("zero-row", acct: "source", amount: 0),
             ReplaySQL.payee("source"),
@@ -224,7 +224,7 @@ enum AccountLifecycleScenarios {
         if category != nil {
             seeds.append(ReplaySQL.hiddenCategory)
         }
-        let budget = try AccountLifecycleReplayBudget(seeds: seeds.joined())
+        let budget = try await AccountLifecycleReplayBudget(seeds: seeds.joined())
         try await budget.close("source", destination: "destination", category: category)
         let messages = try await budget.capturedMessages()
         let afterOperation = try budget.snapshot()
@@ -240,7 +240,7 @@ enum AccountLifecycleScenarios {
 
     /// A blocked review is not committable, so no write happens.
     private static func closeSelfTransferRefusal() async throws -> [String: OracleValue] {
-        let budget = try AccountLifecycleReplayBudget(seeds: [
+        let budget = try await AccountLifecycleReplayBudget(seeds: [
             ReplaySQL.account("source", name: "Self"),
             ReplaySQL.payee("source"),
             ReplaySQL.transaction("balance-row", acct: "source", amount: 500),
@@ -258,7 +258,7 @@ enum AccountLifecycleScenarios {
 
     /// The split parent is excluded from the balance; its children and the ordinary row are included.
     private static func closeSplitBalance() async throws -> [String: OracleValue] {
-        let budget = try AccountLifecycleReplayBudget(seeds: [
+        let budget = try await AccountLifecycleReplayBudget(seeds: [
             ReplaySQL.account("source", name: "Split source"),
             ReplaySQL.account("destination", name: "Split destination", sortOrder: 32768),
             ReplaySQL.payee("source"),
@@ -298,7 +298,7 @@ enum AccountLifecycleScenarios {
         if let existingBank {
             seeds.append(ReplaySQL.syncedBank(id: "bank-existing", bankID: existingBank.bankID, name: existingBank.name))
         }
-        let budget = try AccountLifecycleReplayBudget(seeds: seeds.joined())
+        let budget = try await AccountLifecycleReplayBudget(seeds: seeds.joined())
         let remote = SimpleFINRemoteAccount(
             accountID: "remote-account-simplefin",
             name: "Synthetic checking",
@@ -340,7 +340,7 @@ enum AccountLifecycleScenarios {
     }
 
     private static func unlinkSimpleFIN() async throws -> [String: OracleValue] {
-        let budget = try AccountLifecycleReplayBudget(seeds: [
+        let budget = try await AccountLifecycleReplayBudget(seeds: [
             ReplaySQL.bank,
             ReplaySQL.account("source", name: "SimpleFIN", bankLinked: true),
             ReplaySQL.payee("source"),
@@ -355,7 +355,7 @@ enum AccountLifecycleScenarios {
     }
 
     private static func closeUnlinkUndoBoundary() async throws -> [String: OracleValue] {
-        let budget = try AccountLifecycleReplayBudget(seeds: [
+        let budget = try await AccountLifecycleReplayBudget(seeds: [
             ReplaySQL.bank,
             ReplaySQL.account("source", name: "Synthetic source", bankLinked: true),
             ReplaySQL.transaction("zero-row", acct: "source", amount: 0),
@@ -370,7 +370,7 @@ enum AccountLifecycleScenarios {
 
     /// Clears the day marker before each forced run, so a run on the same fixed day is not skipped.
     private static func scheduleCloseReopenEligibility() async throws -> [String: OracleValue] {
-        let budget = try AccountLifecycleReplayBudget(seeds: [
+        let budget = try await AccountLifecycleReplayBudget(seeds: [
             ReplaySQL.account("source", name: "Synthetic source"),
             ReplaySQL.transaction("zero-row", acct: "source", amount: 0),
             ReplaySQL.payee("source"),

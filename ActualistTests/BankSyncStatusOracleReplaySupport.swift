@@ -107,7 +107,7 @@ enum BankSyncStatusOracleReplay {
     // MARK: Actual
 
     static func actual(_ entry: [String: Any], path: Path) async throws -> OracleValue {
-        let permit = await OracleReplayGate.shared.acquire()
+        let permit = await TestFixtureGate.shared.acquire()
         defer { permit.release() }
         let accounts = try OracleJSON.objects(entry["accounts"], "accounts")
         let steps = try OracleJSON.objects(entry["steps"], "steps")

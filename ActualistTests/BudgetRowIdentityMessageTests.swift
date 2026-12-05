@@ -15,9 +15,9 @@ struct BudgetRowIdentityMessageTests {
         messages.map { "\($0.dataset)|\($0.row)|\($0.column)|\($0.serializedValue)" }
     }
 
-    private func database(_ extraSQL: String = "") throws -> BudgetDatabase {
-        try BudgetDatabase(
-            databaseURL: fixtures.makeSQLiteFixture(extraSQL: extraSQL),
+    private func database(_ extraSQL: String = "") async throws -> BudgetDatabase {
+        try await TestDatabaseFixtures.openedDatabase(
+            at: fixtures.makeSQLiteFixture(extraSQL: extraSQL),
             localNodeID: "identity-node"
         )
     }
@@ -25,7 +25,7 @@ struct BudgetRowIdentityMessageTests {
     @Test func assignToExistingRowWithoutIdColumnDerivesTheRowIDAndWritesOnlyTheAmount() async throws {
         var builder = LocalFirstSyncMessageBuilder()
         let messages = try await BudgetAssignmentSQL.assignCategoryBudgetMessages(
-            categoryID: "groceries", budgeted: 12_345, month: "2026-07", builder: &builder, in: database()
+            categoryID: "groceries", budgeted: 12_345, month: "2026-07", builder: &builder, in: try await database()
         )
         #expect(lines(messages) == ["zero_budgets|202607-groceries|amount|N:12345"])
     }
@@ -33,7 +33,7 @@ struct BudgetRowIdentityMessageTests {
     @Test func assignToNewRowAddsIdentityThenAmountWithoutCarryover() async throws {
         var builder = LocalFirstSyncMessageBuilder()
         let messages = try await BudgetAssignmentSQL.assignCategoryBudgetMessages(
-            categoryID: "groceries", budgeted: 12_345, month: "2026-08", builder: &builder, in: database()
+            categoryID: "groceries", budgeted: 12_345, month: "2026-08", builder: &builder, in: try await database()
         )
         #expect(lines(messages) == [
             "zero_budgets|202608-groceries|month|N:202608",
@@ -43,7 +43,7 @@ struct BudgetRowIdentityMessageTests {
     }
 
     @Test func assignReusesAPeerRowIDWhenTheTableHasAnIdColumn() async throws {
-        let db = try database("""
+        let db = try await database("""
             ALTER TABLE zero_budgets ADD COLUMN id TEXT;
             UPDATE zero_budgets SET id = 'peer-groceries-jul';
             """)
@@ -58,7 +58,7 @@ struct BudgetRowIdentityMessageTests {
         var builder = LocalFirstSyncMessageBuilder()
         let messages = try await BudgetAssignmentSQL.categoryCarryoverMessages(
             categoryID: "groceries", carryover: true,
-            startMonth: "2026-07", throughMonth: "2026-08", builder: &builder, in: database()
+            startMonth: "2026-07", throughMonth: "2026-08", builder: &builder, in: try await database()
         )
         #expect(lines(messages) == [
             "zero_budgets|202607-groceries|carryover|N:1",
@@ -69,7 +69,7 @@ struct BudgetRowIdentityMessageTests {
     }
 
     @Test func templateApplyWritesAmountThenGoalEachWithItsOwnIdentityCells() async throws {
-        let db = try database("""
+        let db = try await database("""
             ALTER TABLE zero_budgets ADD COLUMN goal INTEGER;
             ALTER TABLE zero_budgets ADD COLUMN long_goal INTEGER;
             ALTER TABLE categories ADD COLUMN goal_def TEXT;
@@ -101,7 +101,7 @@ struct BudgetRowIdentityMessageTests {
         """
 
     @Test func holdOnANewIncomeRowWritesBufferIdentityThenCarryover() async throws {
-        let db = try database(Self.holdFixtureSQL)
+        let db = try await database(Self.holdFixtureSQL)
         let review = try await BudgetHoldSQL.budgetHoldReview(month: "2026-07", in: db)
         var builder = LocalFirstSyncMessageBuilder()
         let messages = try await BudgetHoldSQL.budgetHoldMessages(
@@ -116,7 +116,7 @@ struct BudgetRowIdentityMessageTests {
     }
 
     @Test func holdOnAnExistingIncomeRowWritesOnlyBufferAndCarryover() async throws {
-        let db = try database(Self.holdFixtureSQL + "INSERT INTO zero_budgets VALUES (202607, 'salary', 0, 0);")
+        let db = try await database(Self.holdFixtureSQL + "INSERT INTO zero_budgets VALUES (202607, 'salary', 0, 0);")
         let review = try await BudgetHoldSQL.budgetHoldReview(month: "2026-07", in: db)
         var builder = LocalFirstSyncMessageBuilder()
         let messages = try await BudgetHoldSQL.budgetHoldMessages(

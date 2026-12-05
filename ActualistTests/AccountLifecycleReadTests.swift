@@ -6,7 +6,7 @@ struct AccountLifecycleReadTests {
     private let support = LocalFirstActualStoreTests()
 
     @Test func reviewUsesInlineBalanceAndProjectsGraphEligibilityLinksAndSchedules() async throws {
-        let database = try BudgetDatabase(databaseURL: support.makeSQLiteFixture(extraSQL: """
+        let database = try await TestDatabaseFixtures.openedDatabase(at: support.makeSQLiteFixture(extraSQL: """
             ALTER TABLE transactions ADD COLUMN description TEXT;
             ALTER TABLE transactions ADD COLUMN notes TEXT;
             ALTER TABLE transactions ADD COLUMN isChild INTEGER;
@@ -89,7 +89,7 @@ struct AccountLifecycleReadTests {
     }
 
     @Test func eligibilityIncludesOnlyLiveOpenAccounts() async throws {
-        let database = try BudgetDatabase(databaseURL: support.makeSQLiteFixture(extraSQL: """
+        let database = try await TestDatabaseFixtures.openedDatabase(at: support.makeSQLiteFixture(extraSQL: """
             INSERT INTO accounts VALUES ('closed', 'Closed', 0, 1, 0, 2);
             INSERT INTO accounts VALUES ('deleted', 'Deleted', 0, 0, 1, 3);
             """))
@@ -106,7 +106,7 @@ struct AccountLifecycleReadTests {
     }
 
     @Test func reviewFailsClosedWhenTransferIdentitySchemaIsMissing() async throws {
-        let database = try BudgetDatabase(databaseURL: support.makeSQLiteFixture())
+        let database = try await TestDatabaseFixtures.openedDatabase(at: support.makeSQLiteFixture())
         let request = AccountLifecycleReviewRequest(
             budgetID: "budget",
             accountID: "checking",
@@ -123,7 +123,7 @@ struct AccountLifecycleReadTests {
             "CREATE TABLE schedules (id TEXT PRIMARY KEY, name TEXT, rule TEXT);",
             "CREATE TABLE rules (id TEXT PRIMARY KEY, conditions TEXT, actions TEXT);",
         ] {
-            let database = try BudgetDatabase(databaseURL: support.makeSQLiteFixture(extraSQL: """
+            let database = try await TestDatabaseFixtures.openedDatabase(at: support.makeSQLiteFixture(extraSQL: """
                 ALTER TABLE transactions ADD COLUMN transferred_id TEXT;
                 \(partialSchema)
                 """))
@@ -149,7 +149,7 @@ struct AccountLifecycleReadTests {
             INSERT INTO schedules VALUES ('schedule', 'Detached', 'missing-rule', 0, 0);
             """,
         ] {
-            let database = try BudgetDatabase(databaseURL: support.makeSQLiteFixture(extraSQL: """
+            let database = try await TestDatabaseFixtures.openedDatabase(at: support.makeSQLiteFixture(extraSQL: """
                 ALTER TABLE transactions ADD COLUMN transferred_id TEXT;
                 CREATE TABLE rules (
                     id TEXT PRIMARY KEY, conditions TEXT, actions TEXT, tombstone INTEGER
@@ -171,7 +171,7 @@ struct AccountLifecycleReadTests {
     }
 
     @Test func bothPinnedAccountFieldAliasesProduceScheduleReferencesWithoutBlockingClose() async throws {
-        let database = try BudgetDatabase(databaseURL: support.makeSQLiteFixture(extraSQL: """
+        let database = try await TestDatabaseFixtures.openedDatabase(at: support.makeSQLiteFixture(extraSQL: """
             ALTER TABLE transactions ADD COLUMN transferred_id TEXT;
             UPDATE transactions SET amount = 0 WHERE id = 'txn';
             CREATE TABLE rules (
@@ -211,7 +211,7 @@ struct AccountLifecycleReadTests {
             ("enableBanking", .enableBanking),
             ("future-provider", .unknown),
         ] {
-            let database = try BudgetDatabase(databaseURL: support.makeSQLiteFixture(extraSQL: """
+            let database = try await TestDatabaseFixtures.openedDatabase(at: support.makeSQLiteFixture(extraSQL: """
                 ALTER TABLE transactions ADD COLUMN transferred_id TEXT;
                 ALTER TABLE accounts ADD COLUMN account_id TEXT;
                 ALTER TABLE accounts ADD COLUMN account_sync_source TEXT;
@@ -232,7 +232,7 @@ struct AccountLifecycleReadTests {
             #expect(review.resolvedAction == nil)
         }
 
-        let ambiguous = try BudgetDatabase(databaseURL: support.makeSQLiteFixture(extraSQL: """
+        let ambiguous = try await TestDatabaseFixtures.openedDatabase(at: support.makeSQLiteFixture(extraSQL: """
             ALTER TABLE transactions ADD COLUMN transferred_id TEXT;
             ALTER TABLE accounts ADD COLUMN account_id TEXT;
             ALTER TABLE accounts ADD COLUMN account_sync_source TEXT;
@@ -249,7 +249,7 @@ struct AccountLifecycleReadTests {
             (true, false, nil),
             (true, true, nil),
         ] {
-            let database = try BudgetDatabase(databaseURL: support.makeSQLiteFixture(extraSQL: """
+            let database = try await TestDatabaseFixtures.openedDatabase(at: support.makeSQLiteFixture(extraSQL: """
                 ALTER TABLE transactions ADD COLUMN transferred_id TEXT;
                 UPDATE accounts SET offbudget = \(sourceOffBudget ? 1 : 0) WHERE id = 'checking';
                 INSERT INTO accounts VALUES (

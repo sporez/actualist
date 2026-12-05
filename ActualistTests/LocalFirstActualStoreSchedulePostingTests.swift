@@ -319,7 +319,7 @@ private final class SchedulePostingCommitGate {
         await releaseLatch.wait()
     }
 
-    func waitForEntry(timeout: Duration = .seconds(10)) async throws {
+    func waitForEntry(timeout: Duration = TestWait.defaultTimeout) async throws {
         if entered { return }
         let entry = self.entry
         try await withThrowingTaskGroup(of: Void.self) { group in
@@ -369,7 +369,7 @@ private actor GatedSchedulePostingSyncTransport: ActualSyncTransport {
         return try ActualSync_SyncResponse().serializedData()
     }
 
-    func waitForFirstCall(timeout: Duration = .seconds(10)) async throws {
+    func waitForFirstCall(timeout: Duration = TestWait.defaultTimeout) async throws {
         let entered = firstCallEntered
         try await withThrowingTaskGroup(of: Void.self) { group in
             group.addTask { await entered.wait() }

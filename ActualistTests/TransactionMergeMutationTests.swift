@@ -429,8 +429,8 @@ struct TransactionMergeMutationTests {
     @Test func injectedApplyFailureRollsBackTheMergeAndActionLog() async throws {
         let bundle = try await makeMergeFixture(additionalFixtureSQL: simpleSecondRowSQL)
         let url = try bundle.fileManager.databaseURL(fileID: #require(bundle.budget.budgetID))
-        let database = try BudgetDatabase(
-            databaseURL: url,
+        let database = try await TestDatabaseFixtures.openedDatabase(
+            at: url,
             localNodeID: "merge-failure",
             beforeBudgetDataMutation: { throw TransactionMergeInjectedFailure.expected }
         )

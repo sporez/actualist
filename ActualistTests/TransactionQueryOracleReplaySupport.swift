@@ -52,9 +52,9 @@ enum TransactionQueryOracleReplay {
     }
 
     static func replayQuery(_ entry: [String: Any], world: [String: Any], makeDirectory: () throws -> URL) async throws -> OracleValue {
-        let permit = await OracleReplayGate.shared.acquire()
+        let permit = await TestFixtureGate.shared.acquire()
         defer { permit.release() }
-        let session = try open(world: world, filters: [], directory: makeDirectory())
+        let session = try await open(world: world, filters: [], directory: makeDirectory())
         let query: TransactionFeedQuery
         var filterRun: (conditions: [RuleCondition], join: RuleConditionJoin)?
         if let search = entry["search"] as? String {
@@ -115,7 +115,7 @@ enum TransactionQueryOracleReplay {
     }
 
     static func replayFilterCase(_ entry: [String: Any], makeDirectory: () throws -> URL) async throws -> OracleValue {
-        let permit = await OracleReplayGate.shared.acquire()
+        let permit = await TestFixtureGate.shared.acquire()
         defer { permit.release() }
         let candidate = try OracleJSON.object(entry["candidate"], "candidate")
         let seeded = try OracleJSON.objects(entry["seededFilters"], "seededFilters")
@@ -161,7 +161,7 @@ enum TransactionQueryOracleReplay {
         seeded: [[String: Any]],
         makeDirectory: () throws -> URL
     ) async throws -> OracleValue {
-        let session = try open(world: [:], filters: seeded, directory: makeDirectory())
+        let session = try await open(world: [:], filters: seeded, directory: makeDirectory())
         let before = Set(try await session.database.pendingLocalSyncMessages().map(\.message.timestamp))
         var builder = LocalFirstSyncMessageBuilder()
         let outcome: String
@@ -241,9 +241,9 @@ enum TransactionQueryOracleReplay {
     }
 
     static func replaySplitModes(_ entry: [String: Any], world: [String: Any], makeDirectory: () throws -> URL) async throws -> OracleValue {
-        let permit = await OracleReplayGate.shared.acquire()
+        let permit = await TestFixtureGate.shared.acquire()
         defer { permit.release() }
-        let session = try open(world: world, filters: [], directory: makeDirectory())
+        let session = try await open(world: world, filters: [], directory: makeDirectory())
         let account = entry["account"] as? String
         let search = entry["search"] as? String
         func ids(_ result: BudgetDatabase.TransactionFetchResult) -> [OracleValue] {
@@ -300,9 +300,9 @@ enum TransactionQueryOracleReplay {
     /// Reads the account through `fetchAccountTransactionQueryPage`, the read behind the account
     /// Transactions screen's `loadedAccountTransactions`, and keeps each row's payee id and name.
     static func replayDisplay(_ entry: [String: Any], world: [String: Any], makeDirectory: () throws -> URL) async throws -> OracleValue {
-        let permit = await OracleReplayGate.shared.acquire()
+        let permit = await TestFixtureGate.shared.acquire()
         defer { permit.release() }
-        let session = try open(world: world, filters: [], directory: makeDirectory())
+        let session = try await open(world: world, filters: [], directory: makeDirectory())
         let page = try await TransactionQuerySQL.fetchAccountTransactionQueryPage(
             accountID: OracleJSON.string(entry, "account"),
             query: TransactionFeedQuery(),
@@ -342,10 +342,15 @@ enum TransactionQueryOracleReplay {
 
     // MARK: - Seeding
 
-    private static func open(world: [String: Any], filters: [[String: Any]], directory: URL) throws -> Session {
+    private static func open(world: [String: Any], filters: [[String: Any]], directory: URL) async throws -> Session {
         let url = directory.appending(path: "db.sqlite")
         _ = try NewBudgetSeedSQL.makeNewBudgetStarterDatabase(at: url)
         let queue = try DatabaseQueue(path: url.path)
+        try seedRows(queue, world: world, filters: filters)
+        return Session(database: try await OracleReplayDatabase.open(at: url, localNodeID: "node1"), queue: queue)
+    }
+
+    private static func seedRows(_ queue: DatabaseQueue, world: [String: Any], filters: [[String: Any]]) throws {
         try queue.write { db in
             for table in ["transactions", "rules", "schedules", "payee_mapping", "payees",
                           "category_mapping", "categories", "category_groups", "accounts", "transaction_filters"] {
@@ -363,7 +368,6 @@ enum TransactionQueryOracleReplay {
                 try insert(row, into: "transaction_filters", db: db)
             }
         }
-        return Session(database: try BudgetDatabase(databaseURL: url, localNodeID: "node1"), queue: queue)
     }
 
     private static func insert(_ row: [String: Any], into table: String, db: Database) throws {

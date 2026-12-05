@@ -30,8 +30,8 @@ struct EnvelopeMonthCarryInTests {
         INSERT INTO category_mapping VALUES ('dining', 'dining');
         """
 
-    private func database() throws -> BudgetDatabase {
-        try BudgetDatabase(databaseURL: fixtures.makeSQLiteFixture(extraSQL: Self.diningSQL + "\n" + Self.sql))
+    private func database() async throws -> BudgetDatabase {
+        try await TestDatabaseFixtures.openedDatabase(at: fixtures.makeSQLiteFixture(extraSQL: Self.diningSQL + "\n" + Self.sql))
     }
 
     private func carryIn(_ database: BudgetDatabase, month: String) async throws -> BudgetMonthSQL.EnvelopeCarryIn {
@@ -47,7 +47,7 @@ struct EnvelopeMonthCarryInTests {
     }
 
     @Test func nextMonthReturnsPreviousToBudgetPlusHoldAndSubtractsOverspending() async throws {
-        let database = try database()
+        let database = try await database()
         let july = try await BudgetMonthSQL.fetchBudgetMonth(month: "2026-07", in: database)
         let august = try await BudgetMonthSQL.fetchBudgetMonth(month: "2026-08", in: database)
 
@@ -61,7 +61,7 @@ struct EnvelopeMonthCarryInTests {
     }
 
     @Test func toBudgetIdentityHoldsForEveryMonth() async throws {
-        let database = try database()
+        let database = try await database()
         for month in ["2026-07", "2026-08", "2026-09"] {
             let loaded = try await BudgetMonthSQL.fetchBudgetMonth(month: month, in: database)
             let carry = try await carryIn(database, month: month)

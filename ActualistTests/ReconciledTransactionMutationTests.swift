@@ -8,7 +8,7 @@ struct ReconciledTransactionMutationTests {
     private let support = LocalFirstActualStoreTests()
 
     @Test func splitReviewIncludesTheWholeFamilyAndReconciledTransferPair() async throws {
-        let bundle = try makeDatabase()
+        let bundle = try await makeDatabase()
         try await bundle.queue.write { db in
             try Self.insertSplitTransferGraph(db: db, pairReconciled: true)
         }
@@ -27,7 +27,7 @@ struct ReconciledTransactionMutationTests {
     }
 
     @Test func updateAndDeleteFailClosedUntilTheirExactReviewIsAuthorized() async throws {
-        let bundle = try makeDatabase()
+        let bundle = try await makeDatabase()
         try await bundle.queue.write { db in
             try db.execute(sql: "UPDATE transactions SET reconciled = 1, cleared = 1 WHERE id = 'txn'")
         }
@@ -83,7 +83,7 @@ struct ReconciledTransactionMutationTests {
     }
 
     @Test func newlyReconciledTransferPairInvalidatesAnEarlierConfirmation() async throws {
-        let bundle = try makeDatabase()
+        let bundle = try await makeDatabase()
         try await bundle.queue.write { db in
             try Self.insertSplitTransferGraph(db: db, pairReconciled: false)
         }
@@ -115,7 +115,7 @@ struct ReconciledTransactionMutationTests {
     }
 
     @Test func newlyReconciledTransferPairStopsMessagesAtTheAtomicCommitBoundary() async throws {
-        let bundle = try makeDatabase()
+        let bundle = try await makeDatabase()
         try await bundle.queue.write { db in
             try Self.insertSplitTransferGraph(db: db, pairReconciled: false)
         }
@@ -233,7 +233,7 @@ struct ReconciledTransactionMutationTests {
         let queue: DatabaseQueue
     }
 
-    private func makeDatabase() throws -> DatabaseBundle {
+    private func makeDatabase() async throws -> DatabaseBundle {
         let url = try support.makeSQLiteFixture(extraSQL: """
             ALTER TABLE transactions ADD COLUMN description TEXT;
             ALTER TABLE transactions ADD COLUMN notes TEXT;
@@ -245,7 +245,7 @@ struct ReconciledTransactionMutationTests {
             INSERT INTO accounts VALUES ('savings', 'Savings', 0, 0, 0, 2);
             """)
         return DatabaseBundle(
-            database: try BudgetDatabase(databaseURL: url, localNodeID: "node1"),
+            database: try await TestDatabaseFixtures.openedDatabase(at: url, localNodeID: "node1"),
             queue: try DatabaseQueue(path: url.path)
         )
     }

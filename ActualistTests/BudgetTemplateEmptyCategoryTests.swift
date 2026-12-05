@@ -15,7 +15,7 @@ struct BudgetTemplateEmptyCategoryTests {
             CREATE TABLE notes (id TEXT PRIMARY KEY, note TEXT);
             INSERT INTO notes VALUES ('groceries', '\(note)');
             """)
-        let database = try BudgetDatabase(databaseURL: fixtureURL, localNodeID: "node1")
+        let database = try await TestDatabaseFixtures.openedDatabase(at: fixtureURL, localNodeID: "node1")
         let before = try await BudgetMonthSQL.fetchBudgetMonth(month: "2026-07", in: database)
         let snapshot = try await TemplateAuthoringSQL.categoryTemplateEditorSnapshot(categoryID: "groceries", in: database)
         #expect(snapshot.drafts.isEmpty)

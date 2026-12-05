@@ -16,7 +16,7 @@ struct AccountLifecycleAtomicCommitTests {
             WHERE id = 'checking';
             """)
         let revisions = MutationCounter()
-        let database = try makeDatabase(at: url, revisions: revisions)
+        let database = try await makeDatabase(at: url, revisions: revisions)
         let before = try databaseState(at: url)
 
         let result = try await AccountLifecycleCommitSQL.commitAccountLifecycleMutation(
@@ -87,7 +87,7 @@ struct AccountLifecycleAtomicCommitTests {
             WHERE id = 'checking';
             """)
         let revisions = MutationCounter()
-        let database = try makeDatabase(at: url, revisions: revisions)
+        let database = try await makeDatabase(at: url, revisions: revisions)
         let before = try databaseState(at: url)
 
         let result = try await AccountLifecycleCommitSQL.commitAccountLifecycleMutation(
@@ -146,7 +146,7 @@ struct AccountLifecycleAtomicCommitTests {
     @Test func unchangedAndPeerCompletedRenamesAreTrueNoOps() async throws {
         let unchangedURL = try support.makeSQLiteFixture()
         let unchangedRevisions = MutationCounter()
-        let unchangedDatabase = try makeDatabase(at: unchangedURL, revisions: unchangedRevisions)
+        let unchangedDatabase = try await makeDatabase(at: unchangedURL, revisions: unchangedRevisions)
         let unchangedBefore = try databaseState(at: unchangedURL)
         let unchangedClock = await unchangedDatabase.localClock
 
@@ -170,7 +170,7 @@ struct AccountLifecycleAtomicCommitTests {
 
         let peerURL = try support.makeSQLiteFixture()
         let peerRevisions = MutationCounter()
-        let peerDatabase = try makeDatabase(at: peerURL, revisions: peerRevisions)
+        let peerDatabase = try await makeDatabase(at: peerURL, revisions: peerRevisions)
         _ = try await peerDatabase.applyRemoteSyncMessages([
             peerMessage(column: "name", value: "S:Daily Spending")
         ])
@@ -221,7 +221,7 @@ struct AccountLifecycleAtomicCommitTests {
     @Test func historyInsertFailureRollsBackAccountCRDTOutboxAndClock() async throws {
         let url = try support.makeSQLiteFixture()
         let revisions = MutationCounter()
-        let database = try makeDatabase(at: url, revisions: revisions)
+        let database = try await makeDatabase(at: url, revisions: revisions)
         _ = try await AccountLifecycleCommitSQL.commitAccountLifecycleMutation(
             .rename(AccountRenameCommand(
                 accountID: "checking",
@@ -258,7 +258,7 @@ struct AccountLifecycleAtomicCommitTests {
     @Test func retainedInvalidatedDatabaseRejectsLifecycleWrite() async throws {
         let url = try support.makeSQLiteFixture()
         let revisions = MutationCounter()
-        let database = try makeDatabase(at: url, revisions: revisions)
+        let database = try await makeDatabase(at: url, revisions: revisions)
         let before = try databaseState(at: url)
         let clockBefore = await database.localClock
         database.invalidateSessionWrites()
@@ -346,7 +346,7 @@ struct AccountLifecycleAtomicCommitTests {
     ) async throws {
         let url = try support.makeSQLiteFixture(extraSQL: extraSQL)
         let revisions = MutationCounter()
-        let database = try makeDatabase(at: url, revisions: revisions)
+        let database = try await makeDatabase(at: url, revisions: revisions)
         let before = try databaseState(at: url)
         let clockBefore = await database.localClock
 
@@ -364,9 +364,9 @@ struct AccountLifecycleAtomicCommitTests {
         #expect(revisions.count == 0)
     }
 
-    private func makeDatabase(at url: URL, revisions: MutationCounter) throws -> BudgetDatabase {
-        try BudgetDatabase(
-            databaseURL: url,
+    private func makeDatabase(at url: URL, revisions: MutationCounter) async throws -> BudgetDatabase {
+        try await TestDatabaseFixtures.openedDatabase(
+            at: url,
             localNodeID: "account-lifecycle-tests",
             beforeBudgetDataMutation: {
                 revisions.increment()

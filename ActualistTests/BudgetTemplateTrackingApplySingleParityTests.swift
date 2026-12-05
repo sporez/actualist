@@ -75,7 +75,7 @@ extension LocalFirstActualStoreTests {
         testCase: TrackingApplySingleCase
     ) async throws {
         let fixtureURL = try makeTrackingApplySingleFixture()
-        let database = try BudgetDatabase(databaseURL: fixtureURL, localNodeID: "node1")
+        let database = try await TestDatabaseFixtures.openedDatabase(at: fixtureURL, localNodeID: "node1")
         var builder = LocalFirstSyncMessageBuilder()
 
         let messages = try await TemplateApplySQL.budgetTemplateApply(

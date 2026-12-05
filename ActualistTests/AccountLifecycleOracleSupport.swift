@@ -87,17 +87,17 @@ final class AccountLifecycleReplayBudget {
     let database: BudgetDatabase
     private var capturedCount = 0
 
-    init(seeds: String) throws {
+    init(seeds: String) async throws {
         directory = FileManager.default.temporaryDirectory
             .appending(path: "AccountLifecycleReplay-\(UUID().uuidString)", directoryHint: .isDirectory)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         url = directory.appending(path: "db.sqlite")
         let setup = try DatabaseQueue(path: url.path)
-        try setup.write { db in
+        try await setup.write { db in
             try db.execute(sql: ReplaySQL.schema)
             try db.execute(sql: seeds)
         }
-        database = try BudgetDatabase(databaseURL: url, localNodeID: "account-lifecycle-replay")
+        database = try await OracleReplayDatabase.open(at: url, localNodeID: "account-lifecycle-replay")
     }
 
     /// Outbox messages appended since the previous capture, in commit order.

@@ -15,7 +15,7 @@ struct ScheduleEndedNextDateTests {
             ending: .onDate("2026-09-26")
         )
         let url = try support.makeSQLiteFixture(extraSQL: Self.scheduleSchemaSQL)
-        let database = try BudgetDatabase(databaseURL: url, localNodeID: "ended-node")
+        let database = try await TestDatabaseFixtures.openedDatabase(at: url, localNodeID: "ended-node")
         let command = ScheduleCreateCommand(
             budgetID: "budget",
             identity: ScheduleCreateIdentity(scheduleID: "ended", ruleID: "ended-rule", nextDateID: "ended-next"),

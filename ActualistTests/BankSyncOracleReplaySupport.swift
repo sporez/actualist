@@ -35,7 +35,7 @@ enum BankSyncOracleReplay {
         fixture: BankSyncOracleFixture,
         simpleFINSource: SimpleFINReplayDownloads.Source = .server
     ) async throws -> Comparison {
-        let permit = await OracleReplayGate.shared.acquire()
+        let permit = await TestFixtureGate.shared.acquire()
         defer { permit.release() }
         if let error = entry["error"] as? String {
             throw OracleReplayError.malformedFixture("replayed case recorded an error: \(error)")

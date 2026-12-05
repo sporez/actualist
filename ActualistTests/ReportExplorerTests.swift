@@ -73,7 +73,7 @@ struct ReportExplorerTests {
     }
 
     @Test func cashFlowSeparatesSameDayMixedSignsIncludingSplitChildrenAndRefunds() async throws {
-        let database = try BudgetDatabase(databaseURL: makeFixture())
+        let database = try await TestDatabaseFixtures.openedDatabase(at: makeFixture())
         let query = ReportExplorerQuery(
             metric: .cashFlow,
             startDay: "2026-01-20",
@@ -102,7 +102,7 @@ struct ReportExplorerTests {
     }
 
     @Test func spendingUsesSignedNonIncomeRowsAndKeepsOnBudgetTransferBalancing() async throws {
-        let database = try BudgetDatabase(databaseURL: makeFixture())
+        let database = try await TestDatabaseFixtures.openedDatabase(at: makeFixture())
         let query = ReportExplorerQuery(
             metric: .spending,
             startDay: "2026-01-20",
@@ -119,7 +119,7 @@ struct ReportExplorerTests {
     }
 
     @Test func budgetOverviewDailyDefaultIsCumulativeFromTheInclusiveRangeStart() async throws {
-        let database = try BudgetDatabase(databaseURL: makeFixture(extraSQL: """
+        let database = try await TestDatabaseFixtures.openedDatabase(at: makeFixture(extraSQL: """
             INSERT INTO transactions VALUES (
                 'budget-day-two', 'checking', 20260102, -2000,
                 'groceries', NULL, 0, NULL, 0, 0, NULL
@@ -166,7 +166,7 @@ struct ReportExplorerTests {
     }
 
     @Test func spendingAverageUsesThreePriorMonthsAndCorrespondingDayCutoffs() async throws {
-        let database = try BudgetDatabase(databaseURL: makeFixture(extraSQL: """
+        let database = try await TestDatabaseFixtures.openedDatabase(at: makeFixture(extraSQL: """
             INSERT INTO transactions VALUES ('oct-base', 'checking', 20251001, -30000, 'groceries', NULL, 0, NULL, 0, 0, NULL);
             INSERT INTO transactions VALUES ('nov-base', 'checking', 20251101, -30000, 'groceries', NULL, 0, NULL, 0, 0, NULL);
             INSERT INTO transactions VALUES ('dec-base', 'checking', 20251201, -30000, 'groceries', NULL, 0, NULL, 0, 0, NULL);
@@ -208,7 +208,7 @@ struct ReportExplorerTests {
     }
 
     @Test func spendingAverageHasZeroBenchmarkWhenAllThreeHistoryMonthsAreEmpty() async throws {
-        let database = try BudgetDatabase(databaseURL: makeFixture(extraSQL: """
+        let database = try await TestDatabaseFixtures.openedDatabase(at: makeFixture(extraSQL: """
             INSERT INTO transactions VALUES (
                 'current-only', 'checking', 20260102, -5000,
                 'groceries', NULL, 0, NULL, 0, 0, NULL
@@ -240,7 +240,7 @@ struct ReportExplorerTests {
         #expect(query.periods.isEmpty)
         #expect(query.spendingAverageComparison == nil)
 
-        let database = try BudgetDatabase(databaseURL: makeFixture())
+        let database = try await TestDatabaseFixtures.openedDatabase(at: makeFixture())
         await #expect(throws: ReportExplorerError.spendingAverageRequiresSingleMonth) {
             _ = try await ReportExplorerSQL.fetchReportExplorer(query: query, in: database)
         }
@@ -265,7 +265,7 @@ struct ReportExplorerTests {
     }
 
     @Test func netWorthReadUsesOpeningBalanceAndExactInclusiveEndDay() async throws {
-        let database = try BudgetDatabase(databaseURL: makeFixture())
+        let database = try await TestDatabaseFixtures.openedDatabase(at: makeFixture())
         var onBudgetOnly = ReportExplorerFilters.defaults(for: .netWorth)
         onBudgetOnly.includesOffBudget = false
         let query = ReportExplorerQuery(
@@ -286,7 +286,7 @@ struct ReportExplorerTests {
     }
 
     @Test func filtersUseOneStructuredQueryAndTotalsSumOnlyItsContributors() async throws {
-        let database = try BudgetDatabase(databaseURL: makeFixture(extraSQL: """
+        let database = try await TestDatabaseFixtures.openedDatabase(at: makeFixture(extraSQL: """
             INSERT INTO categories VALUES ('hidden-food', 'Hidden Food', 'expense-group', 0, 1, 0);
             INSERT INTO category_mapping VALUES ('legacy-groceries', 'groceries');
             INSERT INTO transactions VALUES ('hidden-expense', 'checking', 20260120, -700, 'hidden-food', NULL, 0, NULL, 0, 0, NULL);
@@ -355,7 +355,7 @@ struct ReportExplorerTests {
     }
 
     @Test func emptyExplicitSelectionsMatchNothingAndOffBudgetRequiresOptIn() async throws {
-        let database = try BudgetDatabase(databaseURL: makeFixture())
+        let database = try await TestDatabaseFixtures.openedDatabase(at: makeFixture())
         let empty = try await ReportExplorerSQL.fetchReportExplorer(query: ReportExplorerQuery(
             metric: .spending,
             startDay: "2026-01-01",
@@ -390,7 +390,7 @@ struct ReportExplorerTests {
     }
 
     @Test func closedAccountsRemainSelectableWhileDeletedReferencesMatchNothing() async throws {
-        let database = try BudgetDatabase(databaseURL: makeFixture())
+        let database = try await TestDatabaseFixtures.openedDatabase(at: makeFixture())
         let closed = try await ReportExplorerSQL.fetchReportExplorer(query: ReportExplorerQuery(
             metric: .cashFlow,
             startDay: "2026-01-20",
@@ -423,7 +423,7 @@ struct ReportExplorerTests {
     }
 
     @Test func budgetOverviewAccountSubsetFiltersSpendingButNotCategoryScopedBudget() async throws {
-        let database = try BudgetDatabase(databaseURL: makeFixture())
+        let database = try await TestDatabaseFixtures.openedDatabase(at: makeFixture())
         let snapshot = try await ReportExplorerSQL.fetchReportExplorer(query: ReportExplorerQuery(
             metric: .budgetOverview,
             startDay: "2026-01-01",
@@ -443,7 +443,7 @@ struct ReportExplorerTests {
     }
 
     @Test func budgetOverviewIgnoresTransferredSourceIncomeAndDeletedBudgetRows() async throws {
-        let database = try BudgetDatabase(databaseURL: makeFixture(extraSQL: """
+        let database = try await TestDatabaseFixtures.openedDatabase(at: makeFixture(extraSQL: """
             INSERT INTO categories VALUES ('old-category', 'Old', 'expense-group', 0, 0, 1);
             INSERT INTO category_mapping VALUES ('old-category', 'groceries');
             INSERT INTO zero_budgets VALUES (202601, 'old-category', 5000);
@@ -460,7 +460,7 @@ struct ReportExplorerTests {
     }
 
     @Test func spendingAverageKeepsCurrentDrilldownSeparateFromFilteredHistoryQuery() async throws {
-        let database = try BudgetDatabase(databaseURL: makeFixture(extraSQL: """
+        let database = try await TestDatabaseFixtures.openedDatabase(at: makeFixture(extraSQL: """
             INSERT INTO transactions VALUES ('current', 'checking', 20260110, -1200, 'groceries', NULL, 0, NULL, 0, 0, NULL);
             INSERT INTO transactions VALUES ('oct', 'checking', 20251010, -3000, 'groceries', NULL, 0, NULL, 0, 0, NULL);
             INSERT INTO transactions VALUES ('nov', 'checking', 20251110, -6000, 'groceries', NULL, 0, NULL, 0, 0, NULL);
@@ -490,7 +490,7 @@ struct ReportExplorerTests {
     }
 
     @Test func storeBridgesExplorerReadWithoutAddingASecondReportCache() async throws {
-        let database = try BudgetDatabase(databaseURL: makeFixture())
+        let database = try await TestDatabaseFixtures.openedDatabase(at: makeFixture())
         let store = await LocalFirstActualStore()
         await MainActor.run {
             store.openedBudgetID = "budget"
@@ -523,8 +523,8 @@ struct ReportExplorerTests {
     }
 
     @Test func storeRejectsSameBudgetDatabaseOrSessionReplacement() async throws {
-        let firstDatabase = try BudgetDatabase(databaseURL: makeFixture())
-        let secondDatabase = try BudgetDatabase(databaseURL: makeFixture())
+        let firstDatabase = try await TestDatabaseFixtures.openedDatabase(at: makeFixture())
+        let secondDatabase = try await TestDatabaseFixtures.openedDatabase(at: makeFixture())
         let store = await LocalFirstActualStore()
         await MainActor.run {
             store.openedBudgetID = "budget"
@@ -555,7 +555,7 @@ struct ReportExplorerTests {
     }
 
     @Test func invalidRangeIsRejectedBeforeSQLiteRead() async throws {
-        let database = try BudgetDatabase(databaseURL: makeFixture())
+        let database = try await TestDatabaseFixtures.openedDatabase(at: makeFixture())
         let query = ReportExplorerQuery(
             metric: .cashFlow,
             startDay: "2026-02-01",

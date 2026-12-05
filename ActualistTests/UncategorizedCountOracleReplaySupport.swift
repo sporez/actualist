@@ -38,7 +38,7 @@ enum UncategorizedCountOracleReplay {
     /// (`TransactionWorkflows.uncategorizedTransactions`) and the Budget screen's count
     /// (`TransactionReadSQL.fetchUncategorizedTransactionCount`).
     static func replay(entry: [String: Any], world: [String: Any]) async throws -> OracleValue {
-        let permit = await OracleReplayGate.shared.acquire()
+        let permit = await TestFixtureGate.shared.acquire()
         defer { permit.release() }
         let harness = try await OracleWorldStore(world: world, tables: seededTables)
         defer { harness.remove() }

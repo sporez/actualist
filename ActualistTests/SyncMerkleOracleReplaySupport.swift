@@ -24,7 +24,7 @@ enum SyncMerkleOracleReplay {
     private static let groupID = "group-1"
 
     static func replay(_ entry: [String: Any], header: [String: Any]) async throws -> Observed {
-        let permit = await OracleReplayGate.shared.acquire()
+        let permit = await TestFixtureGate.shared.acquire()
         defer { permit.release() }
         let message = try OracleJSON.object(header["message"], "message")
         let dataset = try OracleJSON.string(message, "dataset")

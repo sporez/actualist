@@ -52,6 +52,12 @@ final class TestLatch: Sendable {
     }
 }
 
+/// The one wall-clock limit for waiting on a test event. A wait that needs more
+/// time is a defect in the wait or the code, not a reason to raise this.
+enum TestWait {
+    static let defaultTimeout: Duration = .seconds(10)
+}
+
 extension TestLatch {
     /// Waits for the latch, but never longer than `timeout`. On timeout the
     /// latch is tripped (so this wait returns) after `onTimeout` has released
@@ -59,7 +65,7 @@ extension TestLatch {
     /// whether the event actually happened; a timeout is a failed wait, not a
     /// pass. One shared watchdog instead of per-fake copies of the same race.
     @MainActor
-    func wait(timeout: Duration, onTimeout: @escaping @MainActor () -> Void = {}) async -> Bool {
+    func wait(timeout: Duration = TestWait.defaultTimeout, onTimeout: @escaping @MainActor () -> Void = {}) async -> Bool {
         let timedOut = TimeoutFlag()
         let watchdog = Task { @MainActor [self] in
             do { try await Task.sleep(for: timeout) } catch { return }
@@ -75,6 +81,28 @@ extension TestLatch {
         await wait()
         watchdog.cancel()
         return !timedOut.value
+    }
+}
+
+extension TestLatch {
+    /// `wait(timeout:)` as a throwing wait: returns when the event happened and
+    /// throws `timeoutError` when it did not. Cancellation releases the wait and
+    /// throws `CancellationError`. The deadline check runs on the main actor,
+    /// behind the work the awaited event needs, so a main actor that is busy with
+    /// other tests cannot make it fire before that work has had its turn (a
+    /// timer that throws from a nonisolated task did exactly that).
+    @MainActor
+    func waitOrThrow(
+        timeout: Duration = TestWait.defaultTimeout,
+        timeoutError: some Error
+    ) async throws {
+        let happened = await withTaskCancellationHandler {
+            await wait(timeout: timeout)
+        } onCancel: {
+            trip()
+        }
+        try Task.checkCancellation()
+        guard happened else { throw timeoutError }
     }
 }
 

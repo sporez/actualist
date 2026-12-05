@@ -35,7 +35,7 @@ struct TrackingBudgetReadTests {
               ('hidden-child', 'checking', 20260702, -7000, 'hidden-child', 0),
               ('hidden-expense', 'checking', 20260702, -6000, 'hidden-expense', 0);
             """)
-        let database = try BudgetDatabase(databaseURL: url)
+        let database = try await TestDatabaseFixtures.openedDatabase(at: url)
         let month = try await BudgetMonthSQL.fetchBudgetMonth(month: "2026-07", in: database)
         #expect(month.totalBudgeted == 500)
         #expect(month.totalSpent == -300)
@@ -57,7 +57,7 @@ struct TrackingBudgetReadTests {
             INSERT INTO reflect_budgets VALUES ('202609-groceries', 202609, 'groceries', 200, 1);
             INSERT INTO reflect_budgets VALUES ('202610-groceries', 202610, 'groceries', 100, 0);
             """)
-        let database = try BudgetDatabase(databaseURL: url)
+        let database = try await TestDatabaseFixtures.openedDatabase(at: url)
         #expect(try await BudgetMonthSQL.fetchBudgetMonth(month: "2026-08", in: database).totalBalance == 500)
         #expect(try await BudgetMonthSQL.fetchBudgetMonth(month: "2026-09", in: database).totalBalance == 200)
         #expect(try await BudgetMonthSQL.fetchBudgetMonth(month: "2026-10", in: database).totalBalance == 300)
@@ -66,7 +66,7 @@ struct TrackingBudgetReadTests {
         _ = try await database.applyRemoteSyncMessages([change])
         #expect(try await BudgetMonthSQL.fetchBudgetMonth(month: "2026-10", in: database).totalBalance == -500)
         #expect(try await database.trackingContractTemplateCarry(month: 202610) == -600)
-        let reopened = try BudgetDatabase(databaseURL: url)
+        let reopened = try await TestDatabaseFixtures.openedDatabase(at: url)
         #expect(try await BudgetMonthSQL.fetchBudgetMonth(month: "2026-10", in: reopened).totalBalance == -500)
     }
 
@@ -77,7 +77,7 @@ struct TrackingBudgetReadTests {
             UPDATE categories SET hidden = 1;
             UPDATE category_groups SET hidden = 1;
             """)
-        let database = try BudgetDatabase(databaseURL: url)
+        let database = try await TestDatabaseFixtures.openedDatabase(at: url)
         let month = try await BudgetMonthSQL.fetchBudgetMonth(month: "2026-08", in: database)
         #expect(month.totalBalance == 600)
         #expect(month.totalBudgeted == 100)
@@ -92,7 +92,7 @@ struct TrackingBudgetReadTests {
             INSERT INTO reflect_budgets VALUES ('202612-groceries', 202612, 'groceries', -500, 1);
             INSERT INTO reflect_budgets VALUES ('202701-groceries', 202701, 'groceries', 100, 0);
             """)
-        let database = try BudgetDatabase(databaseURL: url)
+        let database = try await TestDatabaseFixtures.openedDatabase(at: url)
         #expect(try await BudgetMonthSQL.fetchBudgetMonth(month: "2027-01", in: database).totalBalance == -400)
         #expect(try await BudgetMonthSQL.fetchBudgetMonth(month: "2027-02", in: database).totalBalance == 0)
     }
@@ -110,7 +110,7 @@ struct TrackingBudgetReadTests {
               ('deleted', 'checking', 20260702, -8000, 'groceries', 1, NULL, 0),
               ('uncategorized', 'checking', 20260702, -7000, NULL, 0, NULL, 0);
             """)
-        let database = try BudgetDatabase(databaseURL: url)
+        let database = try await TestDatabaseFixtures.openedDatabase(at: url)
         let month = try await BudgetMonthSQL.fetchBudgetMonth(month: "2026-07", in: database)
         #expect(month.totalSpent == -350)
         #expect(month.totalBalance == 150)
@@ -124,9 +124,9 @@ struct TrackingBudgetReadTests {
             INSERT INTO reflect_budgets VALUES ('invalid', '2026-13', 'groceries', 0, 0);
             INSERT INTO transactions (id, date, tombstone) VALUES ('live', 20240229, 0), ('dead', 20400101, 1);
             """)
-        let database = try BudgetDatabase(databaseURL: url)
+        let database = try await TestDatabaseFixtures.openedDatabase(at: url)
         #expect(try await BudgetMonthSQL.fetchAvailableMonths(in: database) == ["2024-02", "2026-07", "2026-08", "2029-12"])
-        let reopened = try BudgetDatabase(databaseURL: url)
+        let reopened = try await TestDatabaseFixtures.openedDatabase(at: url)
         #expect(try await BudgetMonthSQL.fetchAvailableMonths(in: reopened) == ["2024-02", "2026-07", "2026-08", "2029-12"])
     }
 
@@ -137,7 +137,7 @@ struct TrackingBudgetReadTests {
             try await queue.write { db in
                 try db.execute(sql: "INSERT INTO preferences VALUES ('defaultCurrencyCode', ?)", arguments: [code])
             }
-            let database = try BudgetDatabase(databaseURL: url)
+            let database = try await TestDatabaseFixtures.openedDatabase(at: url)
             let month = try await BudgetMonthSQL.fetchBudgetMonth(month: "2026-07", in: database)
             let currency = try await BudgetCurrencySQL.fetchBudgetCurrency(in: database)
             #expect(month.totalBudgeted == 500)
@@ -152,7 +152,7 @@ struct TrackingBudgetReadTests {
             DELETE FROM zero_budgets;
             UPDATE preferences SET value = 'future-mode' WHERE id = 'budgetType';
             """)
-        let database = try BudgetDatabase(databaseURL: url)
+        let database = try await TestDatabaseFixtures.openedDatabase(at: url)
         #expect(try await BudgetMonthSQL.fetchAvailableMonths(in: database).isEmpty)
         let month = try await BudgetMonthSQL.fetchBudgetMonth(month: "2026-07", in: database)
         #expect(month.trackingSummary == nil)
@@ -164,7 +164,7 @@ struct TrackingBudgetReadTests {
 
     @Test func financialSnapshotCouplesCurrencyModeAndCurrentSelectedMonths() async throws {
         let url = try fixture("INSERT INTO preferences VALUES ('defaultCurrencyCode', 'JPY');")
-        let database = try BudgetDatabase(databaseURL: url)
+        let database = try await TestDatabaseFixtures.openedDatabase(at: url)
         let now = try #require(Calendar(identifier: .gregorian).date(from:
             DateComponents(year: 2026, month: 9, day: 8, hour: 12)))
         let snapshot = try await BudgetMonthSQL.fetchBudgetSnapshot(month: "2026-08", now: now, in: database)
@@ -175,7 +175,7 @@ struct TrackingBudgetReadTests {
 
     @Test func unreadableModeMetadataThrowsRatherThanPublishingEnvelope() async throws {
         let url = try fixture("DROP TABLE preferences; CREATE TABLE preferences (id TEXT PRIMARY KEY);")
-        let database = try BudgetDatabase(databaseURL: url)
+        let database = try await TestDatabaseFixtures.openedDatabase(at: url)
         await #expect(throws: LocalFirstError.invalidDownloadedBudget) {
             try await BudgetMonthSQL.fetchBudgetSnapshot(month: "2026-07", in: database)
         }

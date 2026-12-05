@@ -267,7 +267,7 @@ private final class HeaderRedirectTestServer: Sendable {
         // its waiter could not resume. Ten seconds matches the suite's other
         // watchdogs.
         let watchdog = Task {
-            do { try await Task.sleep(for: .seconds(10)) } catch { return }
+            do { try await Task.sleep(for: TestWait.defaultTimeout) } catch { return }
             settled.trip()
         }
         await withTaskCancellationHandler {

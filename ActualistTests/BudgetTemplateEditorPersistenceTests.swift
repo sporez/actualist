@@ -15,7 +15,7 @@ struct BudgetTemplateEditorPersistenceTests {
         try await queue.write { db in
             try db.execute(sql: "UPDATE categories SET goal_def = ? WHERE id = 'groceries'", arguments: [zeroCap])
         }
-        let database = try BudgetDatabase(databaseURL: url, localNodeID: "template-acceptance")
+        let database = try await TestDatabaseFixtures.openedDatabase(at: url, localNodeID: "template-acceptance")
         let before = try await TemplatePreviewSQL.dryRunCategoryTemplate(categoryID: "groceries", goalDefJSON: zeroCap, month: "2026-07", currentMonth: "2026-07", in: database)
         let snapshot = try await TemplateAuthoringSQL.categoryTemplateEditorSnapshot(categoryID: "groceries", now: now, in: database)
         #expect(snapshot.drafts.count == 2)
@@ -38,7 +38,7 @@ struct BudgetTemplateEditorPersistenceTests {
 
     @Test func limitAndRefillSaveWithoutAnotherContributor() async throws {
         let url = try makeFixture()
-        let database = try BudgetDatabase(databaseURL: url, localNodeID: "template-acceptance")
+        let database = try await TestDatabaseFixtures.openedDatabase(at: url, localNodeID: "template-acceptance")
         let drafts: [BudgetTemplateDraft] = [.balanceLimit(amount: 500), .refill(description: "Fill the gap")]
         var builder = LocalFirstSyncMessageBuilder()
         let messages = try await TemplateAuthoringSQL.setCategoryTemplateMessages(categoryID: "groceries", goalDefJSON: BudgetTemplateDefinition.encode(drafts), builder: &builder, in: database)
@@ -49,7 +49,7 @@ struct BudgetTemplateEditorPersistenceTests {
 
     @Test func repairableInvalidCommandsProduceNoMessagesAndValidCorrectionSaves() async throws {
         let url = try makeFixture()
-        let database = try BudgetDatabase(databaseURL: url, localNodeID: "template-acceptance")
+        let database = try await TestDatabaseFixtures.openedDatabase(at: url, localNodeID: "template-acceptance")
         let malformed = #"[{"directive":"template","type":"periodic","amount":100,"period":{"period":"month","amount":1},"starting":"2026-02-30","priority":1}]"#
         try await DatabaseQueue(path: url.path).write { db in
             try db.execute(sql: "UPDATE categories SET goal_def = ? WHERE id = 'groceries'", arguments: [malformed])
@@ -92,7 +92,7 @@ struct BudgetTemplateEditorPersistenceTests {
             let json = try BudgetTemplateDefinition.encode([.monthlyFixed(amount: 123.45, now: now), .balanceLimit(amount: 200), .goal(amount: 1000)])
             try db.execute(sql: "UPDATE categories SET goal_def = ? WHERE id = 'groceries'", arguments: [json])
         }
-        let database = try BudgetDatabase(databaseURL: url, localNodeID: "template-acceptance")
+        let database = try await TestDatabaseFixtures.openedDatabase(at: url, localNodeID: "template-acceptance")
         let preview = try await TemplatePreviewSQL.previewBudgetTemplate(command: command, month: "2026-07", currentMonth: "2026-07", now: now, in: database)
         #expect(preview.isTrackingBudget == tracking)
         #expect(preview.currency.displayDecimalPlaces == (code == "JPY" ? 0 : 2))

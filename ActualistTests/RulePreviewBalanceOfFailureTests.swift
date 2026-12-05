@@ -23,7 +23,7 @@ struct RulePreviewBalanceOfFailureTests {
                 'and', 0
             );
             """#)
-        let database = try BudgetDatabase(databaseURL: url, localNodeID: "balance-failure-test")
+        let database = try await TestDatabaseFixtures.openedDatabase(at: url, localNodeID: "balance-failure-test")
         let date = try #require(ActualDateOnly.date(from: "2026-07-03", timeZone: ActualDateOnly.utc))
         let draft = TransactionDraft(
             accountID: "checking", date: date, amountMinorUnits: -100,

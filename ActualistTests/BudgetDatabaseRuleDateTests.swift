@@ -31,7 +31,7 @@ struct BudgetDatabaseRuleDateTests {
             );
             """#
         let url = try support.makeSQLiteFixture(extraSQL: fixtureSQL)
-        let database = try BudgetDatabase(databaseURL: url, localNodeID: "rule-date-test")
+        let database = try await TestDatabaseFixtures.openedDatabase(at: url, localNodeID: "rule-date-test")
 
         for timeZone in zones {
             let date = try #require(ActualDateOnly.date(from: "2026-07-03", timeZone: timeZone))
@@ -115,7 +115,7 @@ struct BudgetDatabaseRuleDateTests {
                     ('balance-after', 'checking', 20260704, -3000, 'groceries', 0, NULL, 0, 1)
                 """)
         }
-        let database = try BudgetDatabase(databaseURL: url, localNodeID: "balance-date-test")
+        let database = try await TestDatabaseFixtures.openedDatabase(at: url, localNodeID: "balance-date-test")
         let zones = [
             ActualDateOnly.utc,
             try #require(TimeZone(secondsFromGMT: 14 * 60 * 60)),

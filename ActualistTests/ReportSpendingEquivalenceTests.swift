@@ -9,7 +9,7 @@ import Testing
 @Suite("Report spending equivalence")
 struct ReportSpendingEquivalenceTests {
     @Test func dashboardAndExplorerAgreeOnSpendingForTheSameFixture() async throws {
-        let database = try BudgetDatabase(databaseURL: ReportExplorerTests().makeFixture())
+        let database = try await TestDatabaseFixtures.openedDatabase(at: ReportExplorerTests().makeFixture())
         let range = ReportDateRange(anchorMonth: "2026-01", startDay: "2025-08-01", endDay: "2026-01-23")
         let dashboard = try await ReportDashboardSQL.fetchReportsDashboard(range: range, in: database)
         let explorer = try await ReportExplorerSQL.fetchReportExplorer(query: ReportExplorerQuery(
@@ -31,7 +31,7 @@ struct ReportSpendingEquivalenceTests {
     }
 
     @Test func dashboardAndDefaultExplorerAgreeOnNetWorthIncludingOffBudgetAccounts() async throws {
-        let database = try BudgetDatabase(databaseURL: ReportExplorerTests().makeFixture())
+        let database = try await TestDatabaseFixtures.openedDatabase(at: ReportExplorerTests().makeFixture())
         let range = ReportDateRange(anchorMonth: "2026-01", startDay: "2025-08-01", endDay: "2026-01-23")
         let dashboard = try await ReportDashboardSQL.fetchReportsDashboard(range: range, in: database)
         let explorer = try await ReportExplorerSQL.fetchReportExplorer(query: ReportExplorerQuery(
@@ -57,7 +57,7 @@ struct ReportSpendingEquivalenceTests {
     /// No dashboard row means Actual's calendar default: every account and
     /// every transfer, which this fixture has both of.
     @Test func calendarDetailCountsTheSameOffBudgetAndTransferRowsAsItsCard() async throws {
-        let database = try BudgetDatabase(databaseURL: ReportExplorerTests().makeFixture())
+        let database = try await TestDatabaseFixtures.openedDatabase(at: ReportExplorerTests().makeFixture())
         let range = ReportDateRange(anchorMonth: "2026-01", startDay: "2025-08-01", endDay: "2026-01-23")
         let dashboard = try await ReportDashboardSQL.fetchReportsDashboard(range: range, in: database)
         let calendarMonth = try #require(dashboard.transactionCalendar.last)

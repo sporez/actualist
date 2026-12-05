@@ -37,7 +37,7 @@ struct AccountLifecycleFreshnessTests {
         ]
 
         for mutation in mutations {
-            let fixture = try makeFixture()
+            let fixture = try await makeFixture()
             let reviewed = try await AccountLifecycleReviewSQL.accountLifecycleReview(
                 request: closeRequest,
                 localDay: localDay,
@@ -67,7 +67,7 @@ struct AccountLifecycleFreshnessTests {
         }
     }
 
-    private func makeFixture() throws -> (database: BudgetDatabase, url: URL) {
+    private func makeFixture() async throws -> (database: BudgetDatabase, url: URL) {
         let url = try support.makeSQLiteFixture(extraSQL: """
             ALTER TABLE transactions ADD COLUMN description TEXT;
             ALTER TABLE transactions ADD COLUMN notes TEXT;
@@ -95,7 +95,7 @@ struct AccountLifecycleFreshnessTests {
             );
             """)
         return (
-            try BudgetDatabase(databaseURL: url, localNodeID: "account-freshness-tests"),
+            try await TestDatabaseFixtures.openedDatabase(at: url, localNodeID: "account-freshness-tests"),
             url
         )
     }

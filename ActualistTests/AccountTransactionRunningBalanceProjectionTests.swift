@@ -131,7 +131,7 @@ struct AccountTransactionRunningBalanceProjectionTests {
             INSERT INTO transactions (id, acct, date, amount, tombstone) VALUES ('t3', 'checking', 20260704, 9999, 1);
             INSERT INTO transactions (id, acct, date, amount, tombstone) VALUES ('t4', 'savings', 20260704, 5, 0);
             """)
-        let database = try BudgetDatabase(databaseURL: url, localNodeID: "node1")
+        let database = try await TestDatabaseFixtures.openedDatabase(at: url, localNodeID: "node1")
         let checking = try await TransactionQuerySQL.fetchAccountTransactionQueryPage(
             accountID: "checking", query: TransactionFeedQuery(), in: database)
         #expect(checking.runningBalanceSetting == true)
@@ -145,7 +145,7 @@ struct AccountTransactionRunningBalanceProjectionTests {
 
     @Test func budgetWithoutPreferencesTableHasNoSetting() async throws {
         let fixtures = LocalFirstActualStoreTests()
-        let database = try BudgetDatabase(databaseURL: try fixtures.makeSQLiteFixture(), localNodeID: "node1")
+        let database = try await TestDatabaseFixtures.openedDatabase(at: try fixtures.makeSQLiteFixture(), localNodeID: "node1")
         let page = try await TransactionQuerySQL.fetchAccountTransactionQueryPage(
             accountID: "checking", query: TransactionFeedQuery(), in: database)
         #expect(page.runningBalanceSetting == nil)

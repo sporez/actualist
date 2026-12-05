@@ -89,7 +89,7 @@ enum CSVExportOracleReplay {
     }
 
     static func replay(_ entry: [String: Any], world: [String: Any]) async throws -> Replayed {
-        let permit = await OracleReplayGate.shared.acquire()
+        let permit = await TestFixtureGate.shared.acquire()
         defer { permit.release() }
         let directory = FileManager.default.temporaryDirectory
             .appending(path: "CSVExportReplay-\(UUID().uuidString)", directoryHint: .isDirectory)

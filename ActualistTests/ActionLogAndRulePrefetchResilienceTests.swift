@@ -45,7 +45,7 @@ struct ActionLogAndRulePrefetchResilienceTests {
     @Test func historySkipsAnUndecodableRowAndKeepsValidRecords() async throws {
         let url = try support.makeSQLiteFixture(extraSQL: Self.actionLogSQL)
         try insertAssignRows(count: 4, badKindAt: 2, into: url)
-        let database = try BudgetDatabase(databaseURL: url, localNodeID: "history-skip")
+        let database = try await TestDatabaseFixtures.openedDatabase(at: url, localNodeID: "history-skip")
 
         let records = try await ActionLogStorageSQL.recentBudgetActions(in: database)
         #expect(records.map(\.id) == ["row-3", "row-1", "row-0"])
@@ -57,7 +57,7 @@ struct ActionLogAndRulePrefetchResilienceTests {
     @Test func historyHonorsAnExplicitLimit() async throws {
         let url = try support.makeSQLiteFixture(extraSQL: Self.actionLogSQL)
         try insertAssignRows(count: 30, into: url)
-        let database = try BudgetDatabase(databaseURL: url, localNodeID: "history-limit")
+        let database = try await TestDatabaseFixtures.openedDatabase(at: url, localNodeID: "history-limit")
 
         #expect(try await ActionLogStorageSQL.recentBudgetActions(limit: 5, in: database).count == 5)
     }
@@ -79,7 +79,7 @@ struct ActionLogAndRulePrefetchResilienceTests {
                 'and', 0
             );
             """#)
-        let database = try BudgetDatabase(databaseURL: url, localNodeID: "balance-throws")
+        let database = try await TestDatabaseFixtures.openedDatabase(at: url, localNodeID: "balance-throws")
         let draft = TransactionDraft(
             accountID: "checking",
             date: try #require(ActualDateOnly.date(from: "2026-07-03", timeZone: ActualDateOnly.utc)),

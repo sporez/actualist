@@ -49,15 +49,15 @@ struct ScheduleDetailReadEquivalenceTests {
         return sql
     }
 
-    private func database(oneTimeCount: Int) throws -> BudgetDatabase {
-        try BudgetDatabase(
-            databaseURL: support.makeSQLiteFixture(extraSQL: ScheduleAdvancementTests.schemaSQL + fixtureSQL(oneTimeCount: oneTimeCount)),
+    private func database(oneTimeCount: Int) async throws -> BudgetDatabase {
+        try await TestDatabaseFixtures.openedDatabase(
+            at: support.makeSQLiteFixture(extraSQL: ScheduleAdvancementTests.schemaSQL + fixtureSQL(oneTimeCount: oneTimeCount)),
             localNodeID: "schedule-detail-node"
         )
     }
 
     @Test func singleScheduleDetailMatchesTheAllSchedulesRead() async throws {
-        let database = try database(oneTimeCount: 6)
+        let database = try await database(oneTimeCount: 6)
         let all = try await ScheduleSQL.fetchSchedules(budgetID: Self.budgetID, today: Self.today, in: database)
         let ids = Array(all.detailsByID.keys) + ["gone", "never-existed"]
         #expect(all.detailsByID.count >= 10)
@@ -75,7 +75,7 @@ struct ScheduleDetailReadEquivalenceTests {
     }
 
     @Test func singleScheduleReadFiltersScheduleRuleAndNextDateRows() async throws {
-        let database = try database(oneTimeCount: 6)
+        let database = try await database(oneTimeCount: 6)
         let log = StatementLog()
         try await database.startStatementTraceForTesting(log)
         _ = try await ScheduleSQL.fetchScheduleDetail(
@@ -101,7 +101,7 @@ struct ScheduleDetailReadEquivalenceTests {
     }
 
     @Test func advancementScansAllSchedulesOnceForOrdering() async throws {
-        let database = try database(oneTimeCount: 12)
+        let database = try await database(oneTimeCount: 12)
         let log = StatementLog()
         try await database.startStatementTraceForTesting(log)
         let result = try await SchedulePostingSQL.advanceSchedules(budgetID: Self.budgetID, today: Self.today, in: database)

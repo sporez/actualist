@@ -14,8 +14,8 @@ struct CategoryValueTimelineEquivalenceTests {
         "2025-03", "2025-12", "2026-06", "2026-07", "2026-12"
     ]
 
-    private func database(seed: UInt64, tracking: Bool, early: BudgetHistoryFixture.Early) throws -> BudgetDatabase {
-        try BudgetDatabase(databaseURL: fixtures.makeSQLiteFixture(
+    private func database(seed: UInt64, tracking: Bool, early: BudgetHistoryFixture.Early) async throws -> BudgetDatabase {
+        try await TestDatabaseFixtures.openedDatabase(at: fixtures.makeSQLiteFixture(
             extraSQL: BudgetHistoryFixture.sql(seed: seed, tracking: tracking, early: early)
         ))
     }
@@ -25,7 +25,7 @@ struct CategoryValueTimelineEquivalenceTests {
         var comparisons = 0
         for seed in UInt64(1)...6 {
             for early in [BudgetHistoryFixture.Early.none, .junk, .real] {
-                let database = try database(seed: seed, tracking: tracking, early: early)
+                let database = try await database(seed: seed, tracking: tracking, early: early)
                 let results = try await database.timelineComparisonsForTesting(targets: Self.targets)
                 for result in results {
                     #expect(
@@ -44,7 +44,7 @@ struct CategoryValueTimelineEquivalenceTests {
     }
 
     @Test func keptSnapshotsMatchTheNaiveRecurrenceMonthByMonth() async throws {
-        let database = try database(seed: 9, tracking: false, early: .junk)
+        let database = try await database(seed: 9, tracking: false, early: .junk)
         let mismatches = try await database.snapshotMismatchesForTesting(
             through: "2026-12",
             keepFrom: 202409
@@ -53,7 +53,7 @@ struct CategoryValueTimelineEquivalenceTests {
     }
 
     @Test func recurrenceSkipsEmptyMonthsBeforeRealData() async throws {
-        let database = try database(seed: 3, tracking: false, early: .junk)
+        let database = try await database(seed: 3, tracking: false, early: .junk)
         let counts = try await database.timelineMonthCountsForTesting(target: "2026-12")
         // Naive: every month from 1900-01. Bounded: from the first real month.
         #expect(counts.naive > 1_500)

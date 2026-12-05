@@ -140,7 +140,7 @@ struct BudgetDatabaseScheduleReadTests {
             CREATE TABLE schedules (id TEXT PRIMARY KEY, rule TEXT);
             INSERT INTO schedules VALUES ('legacy', 'missing-rule');
             """)
-        let database = try BudgetDatabase(databaseURL: url)
+        let database = try await TestDatabaseFixtures.openedDatabase(at: url)
         let loaded = try await ScheduleSQL.fetchSchedules(
             budgetID: "legacy-budget",
             today: "2026-09-27",
@@ -172,7 +172,7 @@ struct BudgetDatabaseScheduleReadTests {
             );
             INSERT INTO schedules VALUES ('legacy', 'rule', 'Legacy', 0, 0, NULL, 0);
             """)
-        let database = try BudgetDatabase(databaseURL: url)
+        let database = try await TestDatabaseFixtures.openedDatabase(at: url)
         let loaded = try await ScheduleSQL.fetchSchedules(budgetID: "budget", today: "2026-09-27", in: database)
         let detail = try #require(loaded.detail(id: "legacy"))
         #expect(detail.capabilities.canEditMetadata)
@@ -209,7 +209,7 @@ struct BudgetDatabaseScheduleReadTests {
                 base_next_date_ts INTEGER, tombstone INTEGER DEFAULT 0
             );
             """)
-        let legacyDatabase = try BudgetDatabase(databaseURL: legacy)
+        let legacyDatabase = try await TestDatabaseFixtures.openedDatabase(at: legacy)
         let legacyLoaded = try await ScheduleSQL.fetchSchedules(
             budgetID: "legacy-budget",
             today: "2026-09-27",
@@ -219,7 +219,7 @@ struct BudgetDatabaseScheduleReadTests {
 
         // A budget without a schedules table at all cannot accept authoring.
         let missingTable = try support.makeSQLiteFixture(extraSQL: "")
-        let missingTableDatabase = try BudgetDatabase(databaseURL: missingTable)
+        let missingTableDatabase = try await TestDatabaseFixtures.openedDatabase(at: missingTable)
         let missingTableLoaded = try await ScheduleSQL.fetchSchedules(
             budgetID: "budget",
             today: "2026-09-27",
@@ -230,7 +230,7 @@ struct BudgetDatabaseScheduleReadTests {
 
     private func makeLoadedSchedules() async throws -> LoadedSchedules {
         let url = try support.makeSQLiteFixture(extraSQL: fixtureSQL)
-        let database = try BudgetDatabase(databaseURL: url)
+        let database = try await TestDatabaseFixtures.openedDatabase(at: url)
         return try await ScheduleSQL.fetchSchedules(
             budgetID: "budget",
             today: "2026-09-27",

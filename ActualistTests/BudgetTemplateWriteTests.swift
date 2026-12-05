@@ -24,7 +24,7 @@ struct BudgetTemplateWriteTests {
             ALTER TABLE categories ADD COLUMN goal_def TEXT;
             ALTER TABLE categories ADD COLUMN template_settings TEXT;
             """)
-        let database = try BudgetDatabase(databaseURL: fixtureURL, localNodeID: "node1")
+        let database = try await TestDatabaseFixtures.openedDatabase(at: fixtureURL, localNodeID: "node1")
         let json = try BudgetTemplateDefinition.encode([
             .monthlyFixed(amount: 400, now: Self.templateWriteNow),
             .remainder()
@@ -70,7 +70,7 @@ struct BudgetTemplateWriteTests {
                 template_settings = '{"source":"ui"}'
             WHERE id = 'groceries';
             """)
-        let database = try BudgetDatabase(databaseURL: fixtureURL, localNodeID: "node1")
+        let database = try await TestDatabaseFixtures.openedDatabase(at: fixtureURL, localNodeID: "node1")
         var builder = LocalFirstSyncMessageBuilder()
         let messages = try await TemplateAuthoringSQL.setCategoryTemplateMessages(
             categoryID: "groceries",
@@ -96,7 +96,7 @@ struct BudgetTemplateWriteTests {
 
     @Test func templateWriteFailsClosedWhenColumnsAreMissing() async throws {
         let fixtureURL = try makeSQLiteFixture()
-        let database = try BudgetDatabase(databaseURL: fixtureURL, localNodeID: "node1")
+        let database = try await TestDatabaseFixtures.openedDatabase(at: fixtureURL, localNodeID: "node1")
         var builder = LocalFirstSyncMessageBuilder()
         await #expect(throws: LocalFirstError.refusedChange(
             BudgetTemplateCategoryLock.Reason.missingColumns.testerFacingReason
@@ -115,7 +115,7 @@ struct BudgetTemplateWriteTests {
         let fixtureURL = try makeSQLiteFixture(extraSQL: """
             ALTER TABLE categories ADD COLUMN goal_def TEXT;
             """)
-        let database = try BudgetDatabase(databaseURL: fixtureURL, localNodeID: "node1")
+        let database = try await TestDatabaseFixtures.openedDatabase(at: fixtureURL, localNodeID: "node1")
         var builder = LocalFirstSyncMessageBuilder()
         await #expect(throws: LocalFirstError.refusedChange(
             BudgetTemplateCategoryLock.Reason.missingColumns.testerFacingReason
@@ -140,7 +140,7 @@ struct BudgetTemplateWriteTests {
             CREATE TABLE notes (id TEXT PRIMARY KEY, note TEXT);
             INSERT INTO notes VALUES ('groceries', '#template 700');
             """)
-        let database = try BudgetDatabase(databaseURL: fixtureURL, localNodeID: "node1")
+        let database = try await TestDatabaseFixtures.openedDatabase(at: fixtureURL, localNodeID: "node1")
         var builder = LocalFirstSyncMessageBuilder()
         await #expect(throws: LocalFirstError.refusedChange(
             BudgetTemplateCategoryLock.Reason.staleNotes.testerFacingReason
@@ -166,7 +166,7 @@ struct BudgetTemplateWriteTests {
             CREATE TABLE notes (id TEXT PRIMARY KEY, note TEXT);
             INSERT INTO notes VALUES ('groceries', '#template 500');
             """)
-        let database = try BudgetDatabase(databaseURL: fixtureURL, localNodeID: "node1")
+        let database = try await TestDatabaseFixtures.openedDatabase(at: fixtureURL, localNodeID: "node1")
         var builder = LocalFirstSyncMessageBuilder()
         await #expect(throws: LocalFirstError.refusedChange(
             BudgetTemplateCategoryLock.Reason.noteManaged.testerFacingReason
@@ -190,7 +190,7 @@ struct BudgetTemplateWriteTests {
                 template_settings = '{"source":"ui"}'
             WHERE id = 'groceries';
             """)
-        let database = try BudgetDatabase(databaseURL: fixtureURL, localNodeID: "node1")
+        let database = try await TestDatabaseFixtures.openedDatabase(at: fixtureURL, localNodeID: "node1")
         var builder = LocalFirstSyncMessageBuilder()
         let incoming = #"[{"directive":"template","type":"simple","monthly":400,"priority":1}]"#
         let messages = try await TemplateAuthoringSQL.setCategoryTemplateMessages(
@@ -210,7 +210,7 @@ struct BudgetTemplateWriteTests {
             ALTER TABLE categories ADD COLUMN template_settings TEXT;
             UPDATE categories SET template_settings = '{"source":"ui"}' WHERE id = 'groceries';
             """)
-        let database = try BudgetDatabase(databaseURL: fixtureURL, localNodeID: "node1")
+        let database = try await TestDatabaseFixtures.openedDatabase(at: fixtureURL, localNodeID: "node1")
         var builder = LocalFirstSyncMessageBuilder()
         let incoming = #"[{"directive":"template","type":"percentage","percent":10,"previous":false,"category":"all income","priority":0}]"#
         let messages = try await TemplateAuthoringSQL.setCategoryTemplateMessages(
@@ -269,7 +269,7 @@ struct BudgetTemplateWriteTests {
             ALTER TABLE categories ADD COLUMN template_settings TEXT;
             UPDATE categories SET template_settings = '{"source":"ui"}' WHERE id = 'groceries';
             """)
-        let database = try BudgetDatabase(databaseURL: fixtureURL, localNodeID: "node1")
+        let database = try await TestDatabaseFixtures.openedDatabase(at: fixtureURL, localNodeID: "node1")
         var builder = LocalFirstSyncMessageBuilder()
         await #expect(throws: LocalFirstError.refusedChange(
             BudgetTemplateCategoryLock.Reason.unsupportedType.testerFacingReason
@@ -290,7 +290,7 @@ struct BudgetTemplateWriteTests {
             ALTER TABLE categories ADD COLUMN template_settings TEXT;
             UPDATE categories SET template_settings = '{"source":"ui"}' WHERE id = 'groceries';
             """)
-        let database = try BudgetDatabase(databaseURL: fixtureURL, localNodeID: "node1")
+        let database = try await TestDatabaseFixtures.openedDatabase(at: fixtureURL, localNodeID: "node1")
         let before = try await BudgetMonthSQL.fetchBudgetMonth(month: "2026-07", in: database)
         let json = try BudgetTemplateDefinition.encode([
             .monthlyFixed(

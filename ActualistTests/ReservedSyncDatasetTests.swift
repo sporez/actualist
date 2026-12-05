@@ -40,7 +40,7 @@ struct ReservedSyncDatasetTests {
             CREATE TABLE actualist_action_log (id TEXT PRIMARY KEY, kind TEXT);
             INSERT INTO actualist_action_log VALUES ('a1', 'assign');
             """)
-        let database = try BudgetDatabase(databaseURL: url, localNodeID: "node")
+        let database = try await TestDatabaseFixtures.openedDatabase(at: url, localNodeID: "node")
         let messages = [
             message("2026-07-04T12:34:56.789Z-0000-server", "actualist_budget_identity", "local", "mode", "budget"),
             message("2026-07-04T12:34:56.790Z-0000-server", "actualist_action_log", "a1", "kind", "gone"),
@@ -59,7 +59,7 @@ struct ReservedSyncDatasetTests {
         let url = try support.makeSQLiteFixture(extraSQL: """
             CREATE TABLE actualist_outbox (timestamp TEXT PRIMARY KEY, row TEXT);
             """)
-        let database = try BudgetDatabase(databaseURL: url, localNodeID: "node")
+        let database = try await TestDatabaseFixtures.openedDatabase(at: url, localNodeID: "node")
         let hostile = message("2026-07-04T12:34:56.789Z-0000-server", "actualist_outbox", "t", "row", "x")
         let good = message("2026-07-04T12:34:56.790Z-0000-server", "accounts", "acct-new", "name", "Fresh")
 
@@ -74,7 +74,7 @@ struct ReservedSyncDatasetTests {
         let url = try support.makeSQLiteFixture(extraSQL: """
             CREATE TABLE actualist_budget_identity (id TEXT PRIMARY KEY, mode TEXT);
             """)
-        let database = try BudgetDatabase(databaseURL: url, localNodeID: "node")
+        let database = try await TestDatabaseFixtures.openedDatabase(at: url, localNodeID: "node")
         let local = message("2026-07-04T12:34:56.789Z-0000-local", "actualist_budget_identity", "local", "mode", "x")
 
         await #expect(throws: LocalFirstError.invalidLocalWrite("unknown dataset actualist_budget_identity")) {

@@ -3,7 +3,7 @@ import Testing
 
 struct TransactionStatusFilterBaselineTests {
     @Test func currentReadsProjectExclusiveStatusesAndNullAsUncleared() async throws {
-        let database = try TransactionStatusFilterTestSupport.database()
+        let database = try await TransactionStatusFilterTestSupport.database()
 
         let accountRows = try await TransactionReadSQL.fetchTransactions(accountID: "checking", in: database)
         let statusRows = accountRows.filter { $0.id?.hasPrefix("status-") == true }
@@ -29,7 +29,7 @@ struct TransactionStatusFilterBaselineTests {
     }
 
     @Test func existingUncategorizedReadPreservesMappedSplitTransferAndTombstoneSemantics() async throws {
-        let database = try TransactionStatusFilterTestSupport.database()
+        let database = try await TransactionStatusFilterTestSupport.database()
 
         let grouped = try await TransactionReadSQL.fetchTransactions(accountID: "checking", in: database)
         let mixedParent = try #require(grouped.first { $0.id == "mixed-parent" })
@@ -64,7 +64,7 @@ struct TransactionStatusFilterBaselineTests {
     }
 
     @Test func existingSearchPagesInterleavedMatchesBeforeApplyingOffsets() async throws {
-        let database = try TransactionStatusFilterTestSupport.database()
+        let database = try await TransactionStatusFilterTestSupport.database()
 
         let first = try await TransactionReadSQL.fetchTransactionPage(
             accountID: "checking",
@@ -95,7 +95,7 @@ struct TransactionStatusFilterBaselineTests {
     }
 
     @Test func missingStatusColumnsReadAsUncleared() async throws {
-        let database = try TransactionStatusFilterTestSupport.legacyDatabaseWithoutStatusColumns()
+        let database = try await TransactionStatusFilterTestSupport.legacyDatabaseWithoutStatusColumns()
 
         let rows = try await TransactionReadSQL.fetchTransactions(accountID: "checking", in: database)
         let transaction = try #require(rows.first { $0.id == "legacy-no-status" })
@@ -111,7 +111,7 @@ struct TransactionStatusFilterBaselineTests {
     }
 
     @Test func filteredPagesApplyExclusiveStatusesBeforePagination() async throws {
-        let database = try TransactionStatusFilterTestSupport.database()
+        let database = try await TransactionStatusFilterTestSupport.database()
 
         let all = try await TransactionReadSQL.fetchTransactionPage(accountID: "checking", in: database)
         let uncleared = try await TransactionReadSQL.fetchTransactionPage(
@@ -145,7 +145,7 @@ struct TransactionStatusFilterBaselineTests {
     }
 
     @Test func uncategorizedStatusSelectionUsesEligibleSplitChildrenAndExistingExclusions() async throws {
-        let database = try TransactionStatusFilterTestSupport.database()
+        let database = try await TransactionStatusFilterTestSupport.database()
 
         let grouped = try await TransactionReadSQL.fetchTransactionPage(
             accountID: "checking", statusFilter: .uncategorized, in: database
@@ -173,7 +173,7 @@ struct TransactionStatusFilterBaselineTests {
     }
 
     @Test func groupedStatusFiltersSelectMatchingPhysicalRowsBeforeFamilyAssembly() async throws {
-        let database = try TransactionStatusFilterTestSupport.database()
+        let database = try await TransactionStatusFilterTestSupport.database()
 
         let unclearedPage = try await TransactionReadSQL.fetchTransactionPage(
             accountID: "checking", limit: 1, statusFilter: .uncleared, in: database
@@ -245,7 +245,7 @@ struct TransactionStatusFilterBaselineTests {
     }
 
     @Test func searchFilterPagesAndOffsetsCountOnlyMatchingRowsNotAttachedContext() async throws {
-        let database = try TransactionStatusFilterTestSupport.database()
+        let database = try await TransactionStatusFilterTestSupport.database()
 
         let first = try await TransactionReadSQL.fetchTransactionPage(
             accountID: "checking", matching: "status-search-needle", limit: 50,

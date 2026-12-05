@@ -156,7 +156,7 @@ struct UntrustedBudgetSanitizationTests {
         )
 
         try expectSanitized(imported)
-        let opened = try BudgetDatabase(databaseURL: imported)
+        let opened = try await TestDatabaseFixtures.openedDatabase(at: imported)
         let storageID = try await BudgetModeSQL.fetchBudgetModeIdentity(in: opened).storageID
         #expect(storageID != Self.knownStorageID)
         #expect(try await opened.pendingLocalSyncMessageCount() == 0)
@@ -168,7 +168,7 @@ struct UntrustedBudgetSanitizationTests {
         #expect(!(try schema(of: imported)).tables.contains("actualist_sync_checkpoint"))
 
         let source = try makeHostileDatabaseURL()
-        let database = try BudgetDatabase(databaseURL: source)
+        let database = try await TestDatabaseFixtures.openedDatabase(at: source)
         let snapshotURL = source.deletingLastPathComponent().appending(path: "snapshot.sqlite")
         try await PortableDatabaseSQL.writePortableSnapshot(to: snapshotURL, in: database)
         #expect(!(try schema(of: snapshotURL)).tables.contains("actualist_sync_checkpoint"))
@@ -192,7 +192,7 @@ struct UntrustedBudgetSanitizationTests {
 
     @Test func exportDropsTriggersAndLeavesNoStrippedBytesInTheUpload() async throws {
         let source = try makeHostileDatabaseURL()
-        let database = try BudgetDatabase(databaseURL: source)
+        let database = try await TestDatabaseFixtures.openedDatabase(at: source)
         let snapshotURL = source.deletingLastPathComponent().appending(path: "snapshot.sqlite")
 
         try await PortableDatabaseSQL.writePortableSnapshot(to: snapshotURL, in: database)
@@ -221,7 +221,7 @@ struct UntrustedBudgetSanitizationTests {
 
     @Test func exportOfAFullyExercisedDatabaseCarriesNoActualistObjects() async throws {
         let source = try makeHostileDatabaseURL()
-        let database = try BudgetDatabase(databaseURL: source)
+        let database = try await TestDatabaseFixtures.openedDatabase(at: source)
         try await BankSyncRunSQL.saveBankSyncLastRun(
             BankSyncLastRun(finishedAt: Date(), trigger: .manual, summary: "done"),
             in: database
@@ -236,7 +236,7 @@ struct UntrustedBudgetSanitizationTests {
 
     @Test func serverDownloadSanitisationStripsEveryActualistObject() async throws {
         let source = try makeHostileDatabaseURL()
-        let database = try BudgetDatabase(databaseURL: source)
+        let database = try await TestDatabaseFixtures.openedDatabase(at: source)
         try await BankSyncRunSQL.saveBankSyncLastRun(
             BankSyncLastRun(finishedAt: Date(), trigger: .manual, summary: "done"),
             in: database

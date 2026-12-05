@@ -47,7 +47,7 @@ struct AccountReconciliationWriteTests {
     }
 
     @Test func previewWithoutMatchingRuleKeepsDefaultAdjustmentNotes() async throws {
-        let bundle = try makeDatabase()
+        let bundle = try await makeDatabase()
         let draft = TransactionDraft(
             accountID: "checking",
             date: try support.makeDate(year: 2026, month: 9, day: 14),
@@ -71,7 +71,7 @@ struct AccountReconciliationWriteTests {
     }
 
     @Test func adjustmentUsesFreshDifferenceFixedDateNullPayeeAndHistory() async throws {
-        let bundle = try makeDatabase()
+        let bundle = try await makeDatabase()
         let now = try support.makeDate(year: 2026, month: 9, day: 14)
 
         let write = try await ReconciliationSQL.createReconciliationAdjustment(
@@ -111,7 +111,7 @@ struct AccountReconciliationWriteTests {
     }
 
     @Test func adjustmentKeepsDefaultNotesWhenRuleClearsThem() async throws {
-        let bundle = try makeDatabase(extraSQL: """
+        let bundle = try await makeDatabase(extraSQL: """
             CREATE TABLE rules (
                 id TEXT PRIMARY KEY,
                 conditions TEXT,
@@ -139,7 +139,7 @@ struct AccountReconciliationWriteTests {
     }
 
     @Test func ruleDeletedAdjustmentWritesNothingAndCreatesNoHistory() async throws {
-        let bundle = try makeDatabase(extraSQL: """
+        let bundle = try await makeDatabase(extraSQL: """
             CREATE TABLE rules (
                 id TEXT PRIMARY KEY,
                 conditions TEXT,
@@ -185,7 +185,7 @@ struct AccountReconciliationWriteTests {
     }
 
     @Test func adjustmentPersistsRuleGeneratedSplitThroughSharedFamilyWriter() async throws {
-        let bundle = try makeDatabase(extraSQL: """
+        let bundle = try await makeDatabase(extraSQL: """
             CREATE TABLE rules (
                 id TEXT PRIMARY KEY,
                 conditions TEXT,
@@ -232,7 +232,7 @@ struct AccountReconciliationWriteTests {
     }
 
     @Test func adjustmentRuleTransferCreatesPairedLeg() async throws {
-        let bundle = try makeDatabase(extraSQL: """
+        let bundle = try await makeDatabase(extraSQL: """
             INSERT INTO accounts VALUES ('savings', 'Savings', 0, 0, 0, 2, NULL);
             CREATE TABLE payees (id TEXT PRIMARY KEY, name TEXT, transfer_acct TEXT, tombstone INTEGER);
             INSERT INTO payees VALUES ('to-savings', '', 'savings', 0);
@@ -286,7 +286,7 @@ struct AccountReconciliationWriteTests {
     }
 
     @Test func finishLocksEveryClearedFamilyRowAndStoresMilliseconds() async throws {
-        let bundle = try makeDatabase()
+        let bundle = try await makeDatabase()
         try await insertSplitFamily(in: bundle.queue, reconciled: false)
         let now = Date(timeIntervalSince1970: 1_789_344_000.123)
         let snapshot = try await ReconciliationSQL.accountReconciliationSnapshot(accountID: "checking", in: bundle.database)
@@ -318,7 +318,7 @@ struct AccountReconciliationWriteTests {
     }
 
     @Test func nonzeroFinishDoesNotWriteAndExitOnlyStoresTimestamp() async throws {
-        let bundle = try makeDatabase()
+        let bundle = try await makeDatabase()
         try await bundle.queue.write { db in
             try db.execute(sql: "UPDATE transactions SET cleared = 1 WHERE id = 'txn'")
         }
@@ -351,7 +351,7 @@ struct AccountReconciliationWriteTests {
     }
 
     @Test func unlockExpandsToFamilyPreservesClearedAndDoesNotTouchTransferPair() async throws {
-        let bundle = try makeDatabase()
+        let bundle = try await makeDatabase()
         try await insertSplitFamily(in: bundle.queue, reconciled: true)
         try await bundle.queue.write { db in
             try db.execute(sql: """
@@ -391,7 +391,7 @@ struct AccountReconciliationWriteTests {
     }
 
     @Test func finishRollsBackTimestampAndLocksWhenOutboxCommitCannotStart() async throws {
-        let bundle = try makeDatabase()
+        let bundle = try await makeDatabase()
         try await bundle.queue.write { db in
             try db.execute(sql: "UPDATE transactions SET cleared = 1 WHERE id = 'txn'")
             try db.execute(sql: "DROP TABLE messages_crdt")
@@ -488,7 +488,7 @@ struct AccountReconciliationWriteTests {
         let queue: DatabaseQueue
     }
 
-    private func makeDatabase(extraSQL: String = "") throws -> DatabaseBundle {
+    private func makeDatabase(extraSQL: String = "") async throws -> DatabaseBundle {
         let url = try support.makeSQLiteFixture(extraSQL: """
             ALTER TABLE accounts ADD COLUMN last_reconciled TEXT;
             ALTER TABLE transactions ADD COLUMN description TEXT;
@@ -499,7 +499,7 @@ struct AccountReconciliationWriteTests {
             \(extraSQL)
             """)
         return DatabaseBundle(
-            database: try BudgetDatabase(databaseURL: url, localNodeID: "node1"),
+            database: try await TestDatabaseFixtures.openedDatabase(at: url, localNodeID: "node1"),
             queue: try DatabaseQueue(path: url.path)
         )
     }

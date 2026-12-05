@@ -12,7 +12,7 @@ struct ScheduleCreationIdentityTests {
     /// schedule's identity is only the CRDT row id.
     @Test func createWritesNoExplicitIdColumnMessagesYetCreatesTheRows() async throws {
         let url = try support.makeSQLiteFixture(extraSQL: ScheduleEndedNextDateTests.scheduleSchemaSQL)
-        let database = try BudgetDatabase(databaseURL: url, localNodeID: "identity-node")
+        let database = try await TestDatabaseFixtures.openedDatabase(at: url, localNodeID: "identity-node")
         let command = ScheduleCreateCommand(
             budgetID: "budget",
             identity: ScheduleCreateIdentity(scheduleID: "new", ruleID: "new-rule", nextDateID: "new-next"),

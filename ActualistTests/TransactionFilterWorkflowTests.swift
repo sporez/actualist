@@ -366,14 +366,7 @@ private final class HeldTransactionOptionsRepository: AccountTransactionsRecordi
         let latch = requestStarted[request] ?? TestLatch()
         requestStarted[request] = latch
         do {
-            try await withTimeLimit(.seconds(10), timeoutError: FeedTestError("Filter options request did not start")) {
-                try await withTaskCancellationHandler {
-                    await latch.wait()
-                    try Task.checkCancellation()
-                } onCancel: {
-                    latch.trip()
-                }
-            }
+            try await latch.waitOrThrow(timeoutError: FeedTestError("Filter options request did not start"))
         } catch {
             isClosed = true
             tasks.forEach { $0.cancel() }

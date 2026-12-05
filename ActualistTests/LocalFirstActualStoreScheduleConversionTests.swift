@@ -201,7 +201,7 @@ private final class ConversionCommitGate {
         await released.wait()
     }
 
-    func waitForEntry(timeout: Duration = .seconds(10)) async -> Bool {
+    func waitForEntry(timeout: Duration = TestWait.defaultTimeout) async -> Bool {
         if didEnter { return true }
         let reached = await entered.wait(timeout: timeout) { [released] in released.trip() }
         return didEnter && reached

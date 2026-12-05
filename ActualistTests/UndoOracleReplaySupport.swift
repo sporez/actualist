@@ -61,7 +61,7 @@ enum UndoOracleReplay {
     // MARK: Replay
 
     static func replay(entry: [String: Any], world: [String: Any]) async throws -> OracleValue {
-        let permit = await OracleReplayGate.shared.acquire()
+        let permit = await TestFixtureGate.shared.acquire()
         defer { permit.release() }
         let kind = try OracleJSON.string(entry, "kind")
         let input = try OracleJSON.object(entry["input"], "input")
@@ -336,7 +336,7 @@ enum UndoOracleReplay {
     /// Performs the Payees case through the store's payee command (the Payees suite's own seeding and
     /// command), then calls the store's one-step payee undo and reads only what the undo appended.
     static func replayPayeeUndo(entry: [String: Any], world: [String: Any]) async throws -> OracleValue {
-        let permit = await OracleReplayGate.shared.acquire()
+        let permit = await TestFixtureGate.shared.acquire()
         defer { permit.release() }
         let kind = try OracleJSON.string(entry, "kind")
         let input = try OracleJSON.object(entry["input"], "input")

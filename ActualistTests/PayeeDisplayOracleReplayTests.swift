@@ -143,7 +143,7 @@ struct PayeeDisplayOracleReplayTests {
     }
 
     private static func withBudget(_ body: (BudgetDatabase) async throws -> Void) async throws {
-        let permit = await OracleReplayGate.shared.acquire()
+        let permit = await TestFixtureGate.shared.acquire()
         defer { permit.release() }
         let directory = FileManager.default.temporaryDirectory
             .appending(path: "PayeeDisplayOracleReplay-\(UUID().uuidString)", directoryHint: .isDirectory)

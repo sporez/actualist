@@ -13,7 +13,7 @@ struct BudgetTemplateExclusionPreviewTests {
 
     /// Groceries is budgeted 500.00 with a 20.00 template, so Overwrite
     /// reduces it. Dining (30.00) and Rent (100.00) start empty. Income 10,000.00.
-    private func makeDatabase(extraSQL: String = "") throws -> (BudgetDatabase, URL) {
+    private func makeDatabase(extraSQL: String = "") async throws -> (BudgetDatabase, URL) {
         let url = try fixtures.makeSQLiteFixture(extraSQL: """
             ALTER TABLE categories ADD COLUMN goal_def TEXT;
             ALTER TABLE categories ADD COLUMN template_settings TEXT;
@@ -33,11 +33,11 @@ struct BudgetTemplateExclusionPreviewTests {
             WHERE id = 'rent';
             \(extraSQL)
             """)
-        return (try BudgetDatabase(databaseURL: url, localNodeID: "node1"), url)
+        return (try await TestDatabaseFixtures.openedDatabase(at: url, localNodeID: "node1"), url)
     }
 
     @Test func skippedTileIsRepricedOutAndApplyMatchesPreview() async throws {
-        let (database, url) = try makeDatabase()
+        let (database, url) = try await makeDatabase()
         let baseline = try ready(try await TemplatePreviewSQL.previewBudgetTemplatePair(month: "2026-07", in: database).overwrite)
         #expect(baseline.baselineTileIDs == ["groceries", "dining", "rent"])
         #expect(baseline.skipped.isEmpty)
@@ -73,7 +73,7 @@ struct BudgetTemplateExclusionPreviewTests {
     }
 
     @Test func skipCountsOnlyForTilesTheModeShows() async throws {
-        let (database, _) = try makeDatabase()
+        let (database, _) = try await makeDatabase()
         let pair = try await TemplatePreviewSQL.previewBudgetTemplatePair(month: "2026-07", excluding: ["groceries"], in: database)
         // Fill Empty never shows budgeted Groceries, so the carried skip is ignored there.
         let fill = try ready(pair.fillEmpty)
@@ -91,7 +91,7 @@ struct BudgetTemplateExclusionPreviewTests {
     }
 
     @Test func excludingEveryTileWritesNothingInsteadOfTheWholeMonth() async throws {
-        let (database, url) = try makeDatabase()
+        let (database, url) = try await makeDatabase()
         let all: Set<String> = ["groceries", "dining", "rent"]
         let selected = try ready(try await TemplatePreviewSQL.previewBudgetTemplatePair(month: "2026-07", excluding: all, in: database).overwrite)
         #expect(selected.categories.isEmpty)
@@ -116,7 +116,7 @@ struct BudgetTemplateExclusionPreviewTests {
             + #"{"directive":"template","type":"spend","amount":100,"month":"2026-06","from":"2026-01","priority":1}"#
     ])
     func passedTargetMonthBlocksOnlyThatCategoryAndSaysWhy(entry: String) async throws {
-        let (database, _) = try makeDatabase(extraSQL: """
+        let (database, _) = try await makeDatabase(extraSQL: """
             UPDATE categories SET goal_def = '[\(entry)]' WHERE id = 'rent';
             """)
         let pair = try await TemplatePreviewSQL.previewBudgetTemplatePair(month: "2026-07", in: database)
@@ -129,7 +129,7 @@ struct BudgetTemplateExclusionPreviewTests {
     }
 
     @Test func monthRunNamesTheCategoryItRefusedAndACategoryRunDoesNot() async throws {
-        let (database, _) = try makeDatabase(extraSQL: """
+        let (database, _) = try await makeDatabase(extraSQL: """
             UPDATE categories
             SET goal_def = '[{"directive":"template","type":"by","amount":100,"month":"2026-06","priority":1}]'
             WHERE id = 'rent';
@@ -145,7 +145,7 @@ struct BudgetTemplateExclusionPreviewTests {
     }
 
     @Test func unsupportedTemplateIsBlockedAndTheRestCanApply() async throws {
-        let (database, url) = try makeDatabase(extraSQL: """
+        let (database, url) = try await makeDatabase(extraSQL: """
             UPDATE categories SET goal_def = 'not-json' WHERE id = 'rent';
             """)
         let pair = try await TemplatePreviewSQL.previewBudgetTemplatePair(month: "2026-07", in: database)
@@ -174,7 +174,7 @@ struct BudgetTemplateExclusionPreviewTests {
     }
 
     @Test func staleNoteTemplateIsBlockedInsteadOfFailingTheReview() async throws {
-        let (database, _) = try makeDatabase(extraSQL: """
+        let (database, _) = try await makeDatabase(extraSQL: """
             UPDATE categories SET template_settings = '{"source":"notes"}' WHERE id = 'dining';
             CREATE TABLE notes (id TEXT PRIMARY KEY, note TEXT);
             INSERT INTO notes VALUES ('dining', '#template 45');

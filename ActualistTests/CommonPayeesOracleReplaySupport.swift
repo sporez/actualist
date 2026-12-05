@@ -21,7 +21,7 @@ enum CommonPayeesOracleReplay {
     }
 
     static func replay(entry: [String: Any]) async throws -> OracleValue {
-        let permit = await OracleReplayGate.shared.acquire()
+        let permit = await TestFixtureGate.shared.acquire()
         defer { permit.release() }
         var world = try OracleJSON.object(entry["world"], "world")
         // Actual's own clock is fixed at 2017-01-01 under test; Actualist's window ends on the real day.

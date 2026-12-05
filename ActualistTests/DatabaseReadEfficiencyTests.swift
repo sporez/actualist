@@ -16,7 +16,7 @@ struct DatabaseReadEfficiencyTests {
             INSERT INTO zero_budgets VALUES (202607, 'c-\(index)', 123, 0);
             """
         }.joined(separator: "\n")
-        let database = try BudgetDatabase(databaseURL: fixtures.makeSQLiteFixture(extraSQL: sql))
+        let database = try await TestDatabaseFixtures.openedDatabase(at: fixtures.makeSQLiteFixture(extraSQL: sql))
         let reads = Mutex(0)
         let queue = await database.queue
         try await queue.read { db in
@@ -39,7 +39,7 @@ struct DatabaseReadEfficiencyTests {
     }
 
     @Test func transactionNameMapsDoNotRankPayeesOrReadHistory() async throws {
-        let database = try BudgetDatabase(databaseURL: fixtures.makeSQLiteFixture(extraSQL: """
+        let database = try await TestDatabaseFixtures.openedDatabase(at: fixtures.makeSQLiteFixture(extraSQL: """
             CREATE TABLE payees (id TEXT PRIMARY KEY, name TEXT, transfer_acct TEXT, tombstone INTEGER);
             INSERT INTO payees VALUES ('merchant', 'Merchant', NULL, 0), ('transfer', '', 'checking', 0);
             ALTER TABLE transactions ADD COLUMN description TEXT;

@@ -29,7 +29,7 @@ struct BudgetTemplateEditorSnapshotTests {
             INSERT INTO schedules VALUES ('done', 'Old Rent', 'done-rule', 1, 0);
             INSERT INTO schedules VALUES ('ghost', 'Ghost', 'ghost-rule', 0, 1);
             """)
-        let database = try BudgetDatabase(databaseURL: fixtureURL, localNodeID: "node1")
+        let database = try await TestDatabaseFixtures.openedDatabase(at: fixtureURL, localNodeID: "node1")
         let snapshot = try await TemplateAuthoringSQL.categoryTemplateEditorSnapshot(
             categoryID: "groceries",
             now: now,
@@ -52,7 +52,7 @@ struct BudgetTemplateEditorSnapshotTests {
                 template_settings = '{"source":"ui"}'
             WHERE id = 'groceries';
             """)
-        let database = try BudgetDatabase(databaseURL: fixtureURL, localNodeID: "node1")
+        let database = try await TestDatabaseFixtures.openedDatabase(at: fixtureURL, localNodeID: "node1")
         let snapshot = try await TemplateAuthoringSQL.categoryTemplateEditorSnapshot(
             categoryID: "groceries",
             now: now,
@@ -82,7 +82,7 @@ struct BudgetTemplateEditorSnapshotTests {
                 template_settings = '{"source":"ui"}'
             WHERE id = 'groceries';
             """)
-        let database = try BudgetDatabase(databaseURL: fixtureURL, localNodeID: "node1")
+        let database = try await TestDatabaseFixtures.openedDatabase(at: fixtureURL, localNodeID: "node1")
         let snapshot = try await TemplateAuthoringSQL.categoryTemplateEditorSnapshot(
             categoryID: "groceries",
             now: now,
@@ -97,7 +97,7 @@ struct BudgetTemplateEditorSnapshotTests {
 
     @Test func snapshotLocksWhenColumnsAreMissing() async throws {
         let fixtureURL = try fixtures.makeSQLiteFixture()
-        let database = try BudgetDatabase(databaseURL: fixtureURL, localNodeID: "node1")
+        let database = try await TestDatabaseFixtures.openedDatabase(at: fixtureURL, localNodeID: "node1")
         let snapshot = try await TemplateAuthoringSQL.categoryTemplateEditorSnapshot(
             categoryID: "groceries",
             now: now,
@@ -118,7 +118,7 @@ struct BudgetTemplateEditorSnapshotTests {
             INSERT INTO categories (id, name, cat_group, is_income, hidden, tombstone, sort_order, goal_def, template_settings)
                 VALUES ('bonus', 'Bonus', 'income-group', 1, 0, 0, 0, NULL, NULL);
             """)
-        let database = try BudgetDatabase(databaseURL: fixtureURL, localNodeID: "node1")
+        let database = try await TestDatabaseFixtures.openedDatabase(at: fixtureURL, localNodeID: "node1")
         let snapshot = try await TemplateAuthoringSQL.categoryTemplateEditorSnapshot(
             categoryID: "groceries",
             now: now,
@@ -140,7 +140,7 @@ struct BudgetTemplateEditorSnapshotTests {
             INSERT INTO categories (id, name, cat_group, is_income, hidden, tombstone, sort_order, goal_def, template_settings)
                 VALUES ('bonus', 'Bonus', 'income-group', 1, 0, 0, 1, NULL, NULL);
             """)
-        let database = try BudgetDatabase(databaseURL: fixtureURL, localNodeID: "node1")
+        let database = try await TestDatabaseFixtures.openedDatabase(at: fixtureURL, localNodeID: "node1")
         let snapshot = try await TemplateAuthoringSQL.categoryTemplateEditorSnapshot(
             categoryID: "groceries",
             now: now,
@@ -163,7 +163,7 @@ struct BudgetTemplateEditorSnapshotTests {
             CREATE TABLE notes (id TEXT PRIMARY KEY, note TEXT);
             INSERT INTO notes VALUES ('groceries', '#template 500');
             """)
-        let database = try BudgetDatabase(databaseURL: fixtureURL, localNodeID: "node1")
+        let database = try await TestDatabaseFixtures.openedDatabase(at: fixtureURL, localNodeID: "node1")
         let snapshot = try await TemplateAuthoringSQL.categoryTemplateEditorSnapshot(
             categoryID: "groceries",
             now: now,
@@ -183,7 +183,7 @@ struct BudgetTemplateEditorSnapshotTests {
                 template_settings = '{"source":"ui"}'
             WHERE id = 'groceries';
             """)
-        let database = try BudgetDatabase(databaseURL: fixtureURL, localNodeID: "node1")
+        let database = try await TestDatabaseFixtures.openedDatabase(at: fixtureURL, localNodeID: "node1")
         let snapshot = try await TemplateAuthoringSQL.categoryTemplateEditorSnapshot(
             categoryID: "groceries",
             now: now,
@@ -204,7 +204,7 @@ struct BudgetTemplateEditorSnapshotTests {
             ALTER TABLE categories ADD COLUMN goal_def TEXT;
             ALTER TABLE categories ADD COLUMN template_settings TEXT;
             """)
-        let database = try BudgetDatabase(databaseURL: fixtureURL, localNodeID: "node1")
+        let database = try await TestDatabaseFixtures.openedDatabase(at: fixtureURL, localNodeID: "node1")
         await #expect(throws: LocalFirstError.invalidLocalWrite("missing category")) {
             _ = try await TemplateAuthoringSQL.categoryTemplateEditorSnapshot(categoryID: "missing", in: database)
         }

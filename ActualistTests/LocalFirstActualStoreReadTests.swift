@@ -14,7 +14,7 @@ extension LocalFirstActualStoreTests {
             INSERT INTO transactions VALUES ('split-a', 'checking', 20260701, -2000, 'groceries', 0, 'split', 0);
             INSERT INTO transactions VALUES ('split-b', 'checking', 20260701, -3000, 'groceries', 0, 'split', 0);
             """)
-        let database = try BudgetDatabase(databaseURL: fixtureURL)
+        let database = try await TestDatabaseFixtures.openedDatabase(at: fixtureURL)
 
         let transactions = try await TransactionReadSQL.fetchTransactions(accountID: "checking", in: database)
         let ids = transactions.compactMap(\.id)
@@ -39,7 +39,7 @@ extension LocalFirstActualStoreTests {
             INSERT INTO accounts VALUES ('savings', 'Savings', 0, 0, 0, 2);
             INSERT INTO transactions VALUES ('txn2', 'savings', 20260704, -55500, 'groceries', 0, NULL, 0);
             """)
-        let database = try BudgetDatabase(databaseURL: fixtureURL)
+        let database = try await TestDatabaseFixtures.openedDatabase(at: fixtureURL)
 
         let all = try await TransactionReadSQL.fetchTransactions(in: database)
         #expect(Set(all.compactMap(\.id)) == ["txn", "txn2"])
@@ -56,7 +56,7 @@ extension LocalFirstActualStoreTests {
             INSERT INTO transactions VALUES ('split-a', 'checking', 20260706, -1000, 'groceries', 0, 'split', 0);
             INSERT INTO transactions VALUES ('split-b', 'checking', 20260706, -2000, 'groceries', 0, 'split', 0);
             """)
-        let database = try BudgetDatabase(databaseURL: fixtureURL)
+        let database = try await TestDatabaseFixtures.openedDatabase(at: fixtureURL)
 
         let firstPage = try await TransactionReadSQL.fetchTransactionPage(accountID: "checking", limit: 2, in: database)
         let secondPage = try await TransactionReadSQL.fetchTransactionPage(accountID: "checking", limit: 2, offset: 2, in: database)
@@ -73,7 +73,7 @@ extension LocalFirstActualStoreTests {
             "INSERT INTO transactions VALUES ('bulk-\(String(format: "%03d", index))', 'checking', 20260701, -1000, 'groceries', 0, NULL, 0);"
         }.joined(separator: "\n")
         let fixtureURL = try makeSQLiteFixture(extraSQL: bulkSQL)
-        let database = try BudgetDatabase(databaseURL: fixtureURL)
+        let database = try await TestDatabaseFixtures.openedDatabase(at: fixtureURL)
         let store = makeStore()
         store.openedBudgetID = "group-1"
         store.database = database
@@ -103,7 +103,7 @@ extension LocalFirstActualStoreTests {
             INSERT INTO transactions (id, acct, date, amount, category, tombstone, parent_id, is_parent, notes)
                 VALUES ('underscore', 'checking', 20260705, -1000, 'groceries', 0, NULL, 0, 'under_score');
             """)
-        let database = try BudgetDatabase(databaseURL: fixtureURL)
+        let database = try await TestDatabaseFixtures.openedDatabase(at: fixtureURL)
 
         let percent = try await TransactionReadSQL.fetchTransactions(matching: "%", in: database)
         let underscore = try await TransactionReadSQL.fetchTransactions(matching: "_", in: database)

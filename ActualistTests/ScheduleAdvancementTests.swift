@@ -18,7 +18,7 @@ struct ScheduleAdvancementTests {
             "note": "retain-me",
             "vendorExtension": ["keep": true, "count": 3]
         ]
-        let fixture = try makeDatabase(metadata: metadata)
+        let fixture = try await makeDatabase(metadata: metadata)
 
         _ = try await SchedulePostingSQL.advanceSchedules(budgetID: Self.budgetID, today: Self.today, in: fixture.database)
 
@@ -39,7 +39,7 @@ struct ScheduleAdvancementTests {
             "lastScheduleRun": Self.today,
             "vendorExtension": ["keep": true]
         ]
-        let fixture = try makeDatabase(
+        let fixture = try await makeDatabase(
             extraSQL: oneTimeScheduleSQL(scheduleID: "rent", dayID: Self.today, amount: -10_000),
             metadata: metadata
         )
@@ -54,7 +54,7 @@ struct ScheduleAdvancementTests {
     }
 
     @Test func dueAutomaticSchedulePostsOnceAndSkipsAfterMarker() async throws {
-        let fixture = try makeDatabase(
+        let fixture = try await makeDatabase(
             extraSQL: oneTimeScheduleSQL(scheduleID: "rent", dayID: Self.today, amount: -10_000),
             metadata: ["cloudFileId": "file-1", "note": "retain-me"]
         )
@@ -87,7 +87,7 @@ struct ScheduleAdvancementTests {
     /// `utilities` never posted and the marker stayed unset on every sync.
     @Test func refusedPostSkipsOnlyThatScheduleAndStillMarksTheDay() async throws {
         let deletingActions = #"[{"op":"link-schedule","value":"rent"},{"op":"delete-transaction","value":""}]"#
-        let fixture = try makeDatabase(
+        let fixture = try await makeDatabase(
             extraSQL: oneTimeScheduleSQL(
                 scheduleID: "rent",
                 dayID: Self.today,
@@ -131,7 +131,7 @@ struct ScheduleAdvancementTests {
         let plainConditions = """
         [{"op":"is","field":"account","value":"checking"},{"op":"is","field":"amount","value":-2000},{"op":"is","field":"date","value":"\(Self.today)"}]
         """
-        let fixture = try makeDatabase(
+        let fixture = try await makeDatabase(
             extraSQL: schema + """
             INSERT INTO payees VALUES ('transfer-savings', 'Transfer: Savings', 'savings', 0);
             INSERT INTO payees VALUES ('transfer-checking', 'Transfer: Checking', 'checking', 0);
@@ -164,7 +164,7 @@ struct ScheduleAdvancementTests {
     }
 
     @Test func nonRefusalErrorStopsTheRunAndLeavesTheMarkerUnset() async throws {
-        let fixture = try makeDatabase(
+        let fixture = try await makeDatabase(
             extraSQL: oneTimeScheduleSQL(scheduleID: "rent", dayID: Self.today, amount: -10_000)
                 + oneTimeScheduleSQL(scheduleID: "utilities", dayID: Self.today, amount: -2_000, includeSchema: false)
                 + "DROP TABLE messages_crdt;",
@@ -182,7 +182,7 @@ struct ScheduleAdvancementTests {
         let conditions = """
         [{"op":"is","field":"account","value":"checking"},{"op":"is","field":"description","value":"ghost-mapping"},{"op":"is","field":"amount","value":-10000},{"op":"is","field":"date","value":"\(Self.today)"}]
         """
-        let fixture = try makeDatabase(
+        let fixture = try await makeDatabase(
             extraSQL: Self.schemaSQL + scheduleInsertSQL(
                 scheduleID: "rent",
                 conditions: conditions,
@@ -308,13 +308,13 @@ struct ScheduleAdvancementTests {
     func makeDatabase(
         extraSQL: String = "",
         metadata: [String: Any]? = nil
-    ) throws -> (url: URL, database: BudgetDatabase) {
+    ) async throws -> (url: URL, database: BudgetDatabase) {
         let url = try support.makeSQLiteFixture(extraSQL: extraSQL)
         if let metadata {
             try JSONSerialization.data(withJSONObject: metadata, options: [.prettyPrinted, .sortedKeys])
                 .write(to: metadataURL(beside: url), options: .atomic)
         }
-        return (url, try BudgetDatabase(databaseURL: url, localNodeID: "schedule-advance-node"))
+        return (url, try await TestDatabaseFixtures.openedDatabase(at: url, localNodeID: "schedule-advance-node"))
     }
 
     private func metadataURL(beside databaseURL: URL) -> URL {

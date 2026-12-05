@@ -7,7 +7,7 @@ import Testing
 /// return exactly the same. One test per function walks all of its cases and
 /// reports the first mismatches. The fixture is read with `JSONDecoder`, not
 /// `JSONSerialization` (see `FixtureJSON`). The tests build no database, so
-/// they do not take `OracleReplayGate`; a replay that builds one must.
+/// they do not take `TestFixtureGate`; a replay that builds one must.
 struct FileImportOracleReplayTests {
     private static let domain = "FileImport"
     private static let fileName = "file-import-contract.json"

@@ -114,7 +114,7 @@ struct BankSyncSupportTests {
     // MARK: - Schema backfill + find-or-create banks
 
     @Test func backfillCreatesBanksTableAndLinkColumns() async throws {
-        let (_, path, cleanup) = try makeLegacyBudgetDatabase()
+        let (_, path, cleanup) = try await makeLegacyBudgetDatabase()
         defer { cleanup() }
         let columns = try columnsOfTable("accounts", path: path)
         for column in ["account_id", "account_sync_source", "bank", "balance_current",
@@ -128,7 +128,7 @@ struct BankSyncSupportTests {
     }
 
     @Test func newBankIsCreatedByMessagesNotADirectWrite() async throws {
-        let (database, path, cleanup) = try makeLegacyBudgetDatabase()
+        let (database, path, cleanup) = try await makeLegacyBudgetDatabase()
         defer { cleanup() }
         var builder = LocalFirstSyncMessageBuilder()
         let resolution = try await BankSyncLinkSQL.findOrCreateBank(
@@ -147,7 +147,7 @@ struct BankSyncSupportTests {
     }
 
     @Test func nilBankNameIsSentAsNull() async throws {
-        let (database, _, cleanup) = try makeLegacyBudgetDatabase()
+        let (database, _, cleanup) = try await makeLegacyBudgetDatabase()
         defer { cleanup() }
         var builder = LocalFirstSyncMessageBuilder()
         let resolution = try await BankSyncLinkSQL.findOrCreateBank(
@@ -158,7 +158,7 @@ struct BankSyncSupportTests {
     }
 
     @Test func syncedBankWithSameIDAndNameIsReusedWithoutMessages() async throws {
-        let (database, _, cleanup) = try makeLegacyBudgetDatabase { db in
+        let (database, _, cleanup) = try await makeLegacyBudgetDatabase { db in
             try insertBank(id: "banks_1", bankID: "firstbank.example", name: "First Bank", synced: true, db: db)
         }
         defer { cleanup() }
@@ -171,7 +171,7 @@ struct BankSyncSupportTests {
     }
 
     @Test func unsyncedBankFromAnOlderBuildIsReusedAndSent() async throws {
-        let (database, _, cleanup) = try makeLegacyBudgetDatabase { db in
+        let (database, _, cleanup) = try await makeLegacyBudgetDatabase { db in
             try insertBank(id: "banks_1", bankID: "firstbank.example", name: "First Bank", synced: false, db: db)
         }
         defer { cleanup() }
@@ -185,7 +185,7 @@ struct BankSyncSupportTests {
     }
 
     @Test func sameBankIDDifferentNameCreatesDistinctBankRow() async throws {
-        let (database, _, cleanup) = try makeLegacyBudgetDatabase { db in
+        let (database, _, cleanup) = try await makeLegacyBudgetDatabase { db in
             try insertBank(id: "banks_1", bankID: "firstbank.example", name: "First Bank", synced: true, db: db)
         }
         defer { cleanup() }
@@ -198,7 +198,7 @@ struct BankSyncSupportTests {
     }
 
     @Test func sameBankIDNilNamePairsWithNilNameRow() async throws {
-        let (database, _, cleanup) = try makeLegacyBudgetDatabase { db in
+        let (database, _, cleanup) = try await makeLegacyBudgetDatabase { db in
             try insertBank(id: "banks_1", bankID: "org_9", name: nil, synced: true, db: db)
             try insertBank(id: "banks_named", bankID: "org_9", name: "Named", synced: true, db: db)
         }
@@ -264,7 +264,13 @@ struct BankSyncSupportTests {
 
     private func makeLegacyBudgetDatabase(
         seed: (Database) throws -> Void = { _ in }
-    ) throws -> (BudgetDatabase, URL, () -> Void) {
+    ) async throws -> (BudgetDatabase, URL, () -> Void) {
+        let (url, directory) = try writeLegacyBudgetFile(seed: seed)
+        let database = try await TestDatabaseFixtures.openedDatabase(at: url)
+        return (database, url, { try? FileManager.default.removeItem(at: directory) })
+    }
+
+    private func writeLegacyBudgetFile(seed: (Database) throws -> Void) throws -> (url: URL, directory: URL) {
         let directory = FileManager.default.temporaryDirectory
             .appendingPathComponent("actualist-banksync-tests-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
@@ -277,9 +283,7 @@ struct BankSyncSupportTests {
             try seed(db)
         }
         try legacyQueue.close()
-
-        let database = try BudgetDatabase(databaseURL: url)
-        return (database, url, { try? FileManager.default.removeItem(at: directory) })
+        return (url, directory)
     }
 }
 

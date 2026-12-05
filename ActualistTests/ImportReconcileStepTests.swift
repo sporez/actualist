@@ -83,8 +83,8 @@ struct ImportReconcileStepTests {
 
     // MARK: - Widened read
 
-    private func database(_ rows: String) throws -> BudgetDatabase {
-        try BudgetDatabase(databaseURL: fixtures.makeSQLiteFixture(extraSQL: """
+    private func database(_ rows: String) async throws -> BudgetDatabase {
+        try await TestDatabaseFixtures.openedDatabase(at: fixtures.makeSQLiteFixture(extraSQL: """
             ALTER TABLE transactions ADD COLUMN description TEXT;
             ALTER TABLE transactions ADD COLUMN notes TEXT;
             ALTER TABLE transactions ADD COLUMN cleared INTEGER;
@@ -97,7 +97,7 @@ struct ImportReconcileStepTests {
     }
 
     @Test func existingRowsJoinTheWindowWhenTheyCarryAnImportedID() async throws {
-        let database = try database("""
+        let database = try await database("""
             INSERT INTO transactions (id, acct, date, amount, tombstone, parent_id, is_parent, isChild, financial_id) VALUES
               ('t-near', 'checking', 20260310, -1000, 0, NULL, 0, 0, 'near-id'),
               ('t-far-id', 'checking', 20250101, -1000, 0, NULL, 0, 0, 'bank-far'),
@@ -120,7 +120,7 @@ struct ImportReconcileStepTests {
     }
 
     @Test func deletedIDsAreSuppressedOnlyWhenTheOptionOrPreferenceSaysSo() async throws {
-        let database = try database("""
+        let database = try await database("""
             INSERT INTO transactions (id, acct, date, amount, tombstone, parent_id, is_parent, isChild, financial_id) VALUES
               ('t-gone', 'checking', 20260310, -1000, 1, NULL, 0, 0, 'gone-id'),
               ('t-live', 'checking', 20260311, -1000, 0, NULL, 0, 0, 'live-id');
@@ -165,7 +165,7 @@ struct ImportReconcileStepTests {
             let imported = Int.random(in: 0..<20, using: &rng) == 0 ? "'bank-\(Int.random(in: 0..<30, using: &rng))'" : "NULL"
             sql += "INSERT INTO transactions (id, acct, date, amount, tombstone, parent_id, is_parent, isChild, financial_id) VALUES ('t-\(index)', 'checking', \(Self.compactDay(day)), \(Int.random(in: -3...3, using: &rng) * 500), 0, NULL, 0, 0, \(imported));\n"
         }
-        let database = try BudgetDatabase(databaseURL: fixtures.makeSQLiteFixture(extraSQL: sql))
+        let database = try await TestDatabaseFixtures.openedDatabase(at: fixtures.makeSQLiteFixture(extraSQL: sql))
         func ordered(_ rows: [BankSyncReconciliation.Existing]) -> [BankSyncReconciliation.Existing] {
             rows.sorted { ($0.dayID, $0.id) < ($1.dayID, $1.id) }
         }

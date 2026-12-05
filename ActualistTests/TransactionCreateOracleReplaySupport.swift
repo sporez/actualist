@@ -103,7 +103,7 @@ enum TransactionCreateOracleReplay {
     }
 
     static func replay(_ entry: [String: Any], makeDirectory: () throws -> URL) async throws -> Result {
-        let permit = await OracleReplayGate.shared.acquire()
+        let permit = await TestFixtureGate.shared.acquire()
         defer { permit.release() }
         let input = try OracleJSON.object(entry["input"], "input")
         let url = try makeDirectory().appending(path: "db.sqlite")

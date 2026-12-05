@@ -365,17 +365,7 @@ private final class AccountLifecycleCloseCoordinatorRepository: AccountLifecycle
     }
 
     private func waitForStart(_ latch: TestLatch) async throws {
-        try await withTimeLimit(
-            .seconds(10),
-            timeoutError: AccountLifecycleCloseCoordinatorTimeout()
-        ) {
-            try await withTaskCancellationHandler {
-                await latch.wait()
-                try Task.checkCancellation()
-            } onCancel: {
-                latch.trip()
-            }
-        }
+        try await latch.waitOrThrow(timeoutError: AccountLifecycleCloseCoordinatorTimeout())
     }
 
     func finishClose(with result: AccountLifecycleCommitResult) {

@@ -78,7 +78,7 @@ struct BudgetTemplateActionAvailabilityTests {
             INSERT INTO categories VALUES ('empty', 'Empty', 'group', 0, 0, 0, 2, '[]');
             INSERT INTO categories VALUES ('malformed', 'Malformed', 'group', 0, 0, 0, 3, 'not-json');
             """)
-        let database = try BudgetDatabase(databaseURL: fixtureURL)
+        let database = try await TestDatabaseFixtures.openedDatabase(at: fixtureURL)
 
         let month = try await BudgetMonthSQL.fetchBudgetMonth(month: "2026-07", in: database)
         let categories = Dictionary(

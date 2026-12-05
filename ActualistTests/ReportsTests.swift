@@ -27,7 +27,7 @@ struct ReportsTests {
     }
 
     @Test func localReportsRespectActualTransactionSemantics() async throws {
-        let database = try BudgetDatabase(databaseURL: makeReportsFixture())
+        let database = try await TestDatabaseFixtures.openedDatabase(at: makeReportsFixture())
         let snapshot = try await ReportDashboardSQL.fetchReportsDashboard(range: reportRange, in: database)
 
         #expect(snapshot.netWorth.balance == 1_545_799)
@@ -77,7 +77,7 @@ struct ReportsTests {
     }
 
     @Test func cashFlowAndCalendarDetailsStartFromTheirCardsNumbers() async throws {
-        let database = try BudgetDatabase(databaseURL: makeReportsFixture())
+        let database = try await TestDatabaseFixtures.openedDatabase(at: makeReportsFixture())
         let snapshot = try await ReportDashboardSQL.fetchReportsDashboard(range: reportRange, in: database)
 
         let cashFlow = try await ReportExplorerSQL.fetchReportExplorer(query: ReportExplorerQuery(
@@ -105,7 +105,7 @@ struct ReportsTests {
     }
 
     @Test func monthlyCashFlowCountsTheWholeLastMonthButDailyStopsAtTheEndDay() async throws {
-        let database = try BudgetDatabase(databaseURL: makeReportsFixture())
+        let database = try await TestDatabaseFixtures.openedDatabase(at: makeReportsFixture())
         let filters = ReportCardKind.cashFlow.explorerDefaultFilters(calendarTransfers: .all)
 
         // The fixture has a row dated 2026-07-20, after the 16th.
@@ -127,7 +127,7 @@ struct ReportsTests {
     }
 
     @Test func calendarCardFiltersUseTheTransferLinkAndCashFlowUsesThePayee() async throws {
-        let database = try BudgetDatabase(databaseURL: makeReportsFixture())
+        let database = try await TestDatabaseFixtures.openedDatabase(at: makeReportsFixture())
         let snapshot = try await ReportDashboardSQL.fetchReportsDashboard(range: reportRange, in: database)
         #expect(snapshot.calendarTransfers == .nonTransfers)
 
@@ -155,7 +155,7 @@ struct ReportsTests {
             INSERT INTO zero_budgets VALUES (202607, 'side', 7000, 0);
             INSERT INTO transactions VALUES ('side-spend', 'checking', 20260710, -2500, 'side', NULL, 0, NULL, 0, NULL);
             """)
-        let database = try BudgetDatabase(databaseURL: url)
+        let database = try await TestDatabaseFixtures.openedDatabase(at: url)
         let snapshot = try await ReportDashboardSQL.fetchReportsDashboard(range: reportRange, in: database)
 
         // Actual reads is_income from the category itself, not its group.
@@ -169,7 +169,7 @@ struct ReportsTests {
     }
 
     @Test func storeCachesReportsAndInvalidatesThemExplicitly() async throws {
-        let database = try BudgetDatabase(databaseURL: makeReportsFixture())
+        let database = try await TestDatabaseFixtures.openedDatabase(at: makeReportsFixture())
         let store = LocalFirstActualStore()
         store.openedBudgetID = "budget"
         store.database = database
@@ -183,7 +183,7 @@ struct ReportsTests {
     }
 
     @Test func mutationAndRemoteReloadPathsInvalidateReportCache() async throws {
-        let database = try BudgetDatabase(databaseURL: makeReportsFixture())
+        let database = try await TestDatabaseFixtures.openedDatabase(at: makeReportsFixture())
         let store = LocalFirstActualStore()
         store.openedBudgetID = "budget"
         store.database = database
@@ -340,7 +340,7 @@ struct ReportsTests {
 
     @Test func longHistoryAggregateCompletesWithoutPerDayQueries() async throws {
         let url = try makeReportsFixture(extraTransactionCount: 5_000)
-        let database = try BudgetDatabase(databaseURL: url)
+        let database = try await TestDatabaseFixtures.openedDatabase(at: url)
         let transactionQueries = Mutex(0)
         let queue = await database.queue
         try await queue.read { db in
@@ -373,7 +373,7 @@ struct ReportsTests {
                 'salary', NULL, 0, NULL, 0, NULL
             );
             """)
-        let database = try BudgetDatabase(databaseURL: url)
+        let database = try await TestDatabaseFixtures.openedDatabase(at: url)
 
         await #expect(throws: LocalFirstError.numericValueOutOfRange) {
             _ = try await ReportDashboardSQL.fetchReportsDashboard(range: reportRange, in: database)
@@ -387,7 +387,7 @@ struct ReportsTests {
     }
 
     @Test func monthlySpendingReportsFoldTheEndOfMonthIntoActualsDay28Bucket() async throws {
-        let database = try BudgetDatabase(databaseURL: makeReportsFixture())
+        let database = try await TestDatabaseFixtures.openedDatabase(at: makeReportsFixture())
         let range = ReportDateRange(
             anchorMonth: "2026-07",
             startDay: "2026-02-01",
@@ -416,7 +416,7 @@ struct ReportsTests {
             INSERT INTO categories VALUES ('null-tombstone', 'Null Tombstone', 'expense-group', 0, 0, NULL);
             INSERT INTO zero_budgets VALUES (202607, 'null-tombstone', 300, 0);
             """)
-        let database = try BudgetDatabase(databaseURL: url)
+        let database = try await TestDatabaseFixtures.openedDatabase(at: url)
         let snapshot = try await ReportDashboardSQL.fetchReportsDashboard(range: ReportDateRange(
             anchorMonth: "2026-07",
             startDay: "2026-02-01",
@@ -436,7 +436,7 @@ struct ReportsTests {
             INSERT INTO reflect_budgets VALUES (202607, 'hidden-expense', 10000, 0);
             INSERT INTO reflect_budgets VALUES (202607, 'salary', 99900, 0);
             """)
-        let database = try BudgetDatabase(databaseURL: url)
+        let database = try await TestDatabaseFixtures.openedDatabase(at: url)
         let snapshot = try await ReportDashboardSQL.fetchReportsDashboard(range: ReportDateRange(
             anchorMonth: "2026-07",
             startDay: "2026-02-01",
@@ -460,7 +460,7 @@ struct ReportsTests {
     func calendarWeeksStartOnTheSyncedFirstDayOfWeek(preference: String?, leadingBlanks: [Int]) async throws {
         let rows = preference.map { "INSERT INTO preferences VALUES ('firstDayOfWeekIdx', '\($0)');" } ?? ""
         let url = try makeReportsFixture(extraSQL: "CREATE TABLE preferences (id TEXT PRIMARY KEY, value TEXT); \(rows)")
-        let database = try BudgetDatabase(databaseURL: url)
+        let database = try await TestDatabaseFixtures.openedDatabase(at: url)
         let snapshot = try await ReportDashboardSQL.fetchReportsDashboard(range: reportRange, in: database)
 
         #expect(snapshot.transactionCalendar.map(\.leadingBlankCount) == leadingBlanks)

@@ -47,7 +47,7 @@ struct MerkleClockPersistenceTests {
 
     @Test func remoteBatchWritesUpstreamShapeAndSurvivesReopen() async throws {
         let url = try support.makeSQLiteFixture()
-        let database = try BudgetDatabase(databaseURL: url, localNodeID: "node")
+        let database = try await TestDatabaseFixtures.openedDatabase(at: url, localNodeID: "node")
         _ = try await database.applyRemoteSyncMessages([message(t1), message(t2), message(t3, "S:w")])
 
         let text = try #require(try clockText(url))
@@ -58,7 +58,7 @@ struct MerkleClockPersistenceTests {
         let stored = try storedTrie(url)?.jsonString
         #expect(stored == expected.jsonString, "stored=\(stored ?? "nil") expected=\(expected.jsonString)")
 
-        let reopened = try BudgetDatabase(databaseURL: url, localNodeID: "node")
+        let reopened = try await TestDatabaseFixtures.openedDatabase(at: url, localNodeID: "node")
         #expect(try await reopened.merkleDivergence(from: expected) == nil)
         _ = try await reopened.applyRemoteSyncMessages([message("2026-07-04T12:03:00.000Z-0000-node1", "S:z")])
         #expect(try storedTrie(url)?.hash != expected.hash)
@@ -66,7 +66,7 @@ struct MerkleClockPersistenceTests {
 
     @Test func exactDuplicateIsNeverXoredTwice() async throws {
         let url = try support.makeSQLiteFixture()
-        let database = try BudgetDatabase(databaseURL: url, localNodeID: "node")
+        let database = try await TestDatabaseFixtures.openedDatabase(at: url, localNodeID: "node")
         _ = try await database.applyRemoteSyncMessages([message(t1)])
         _ = try await database.applyRemoteSyncMessages([message(t1)])
         let stored = try storedTrie(url)?.jsonString
@@ -80,7 +80,7 @@ struct MerkleClockPersistenceTests {
             CREATE TABLE messages_clock (id INTEGER PRIMARY KEY, clock TEXT);
             INSERT INTO messages_clock VALUES (1, '{"timestamp":"2026-07-04T12:09:00.000Z-0003-abcdef0123456789","merkle":{"hash":777}}');
             """)
-        let database = try BudgetDatabase(databaseURL: url, localNodeID: "node")
+        let database = try await TestDatabaseFixtures.openedDatabase(at: url, localNodeID: "node")
 
         // Opening does not rebuild: the stored clock and marker are untouched until first use.
         #expect(try storedTrie(url)?.hash == 777)
@@ -95,7 +95,7 @@ struct MerkleClockPersistenceTests {
 
         // A second open does not rebuild: a clock written since is kept.
         try run("UPDATE messages_clock SET clock = '{\"timestamp\":\"2026-07-04T12:09:00.000Z-0003-abcdef0123456789\",\"merkle\":{\"hash\":5}}'", url)
-        let reopened = try BudgetDatabase(databaseURL: url, localNodeID: "node")
+        let reopened = try await TestDatabaseFixtures.openedDatabase(at: url, localNodeID: "node")
         _ = try await reopened.merkleDivergence(from: expectedTrie([t1, t2]))
         #expect(try storedTrie(url)?.hash == 5)
     }
@@ -106,7 +106,7 @@ struct MerkleClockPersistenceTests {
             CREATE TABLE messages_clock (id INTEGER PRIMARY KEY, clock TEXT);
             INSERT INTO messages_clock VALUES (1, '{"timestamp":"2026-07-04T12:09:00.000Z-0003-abcdef0123456789","merkle":{"hash":777}}');
             """)
-        let database = try BudgetDatabase(databaseURL: url, localNodeID: "node")
+        let database = try await TestDatabaseFixtures.openedDatabase(at: url, localNodeID: "node")
         #expect(try count("SELECT COUNT(*) FROM actualist_local_migrations WHERE name = 'merkle-v1'", url) == 0)
 
         _ = try await database.applyRemoteSyncMessages([message(t2, "S:b")])
@@ -116,7 +116,7 @@ struct MerkleClockPersistenceTests {
 
     @Test func rebuildFromTheLogEqualsIncrementalInserts() async throws {
         let incrementalURL = try support.makeSQLiteFixture()
-        let incremental = try BudgetDatabase(databaseURL: incrementalURL, localNodeID: "node")
+        let incremental = try await TestDatabaseFixtures.openedDatabase(at: incrementalURL, localNodeID: "node")
         _ = try await incremental.applyRemoteSyncMessages([message(t1), message(t2, "S:b"), message(t3, "S:c")])
         let incrementalTrie = try #require(try storedTrie(incrementalURL))
 
@@ -125,7 +125,7 @@ struct MerkleClockPersistenceTests {
             INSERT INTO messages_crdt VALUES ('\(t2)', 'transactions', 'txn', 'category', 'S:b');
             INSERT INTO messages_crdt VALUES ('\(t3)', 'transactions', 'txn', 'category', 'S:c');
             """)
-        let rebuilt = try BudgetDatabase(databaseURL: rebuiltURL, localNodeID: "node")
+        let rebuilt = try await TestDatabaseFixtures.openedDatabase(at: rebuiltURL, localNodeID: "node")
         _ = try await rebuilt.merkleDivergence(from: incrementalTrie)
         let stored = try storedTrie(rebuiltURL)?.jsonString
         #expect(stored == incrementalTrie.jsonString, "rebuilt=\(stored ?? "nil") incremental=\(incrementalTrie.jsonString)")
@@ -133,7 +133,7 @@ struct MerkleClockPersistenceTests {
 
     @Test func localCommitUpdatesTheTrieAndRolledBackWritesDoNot() async throws {
         let url = try support.makeSQLiteFixture()
-        let database = try BudgetDatabase(databaseURL: url, localNodeID: "node")
+        let database = try await TestDatabaseFixtures.openedDatabase(at: url, localNodeID: "node")
         _ = try await database.applyRemoteSyncMessages([message(t1)])
         let before = try storedTrie(url)
 

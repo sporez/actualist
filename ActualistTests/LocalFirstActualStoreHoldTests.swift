@@ -9,7 +9,7 @@ extension LocalFirstActualStoreTests {
         let url = try makeHoldFixture(extraSQL: """
             INSERT INTO zero_budgets VALUES (202607, 'salary', 0, 1);
             """)
-        let database = try BudgetDatabase(databaseURL: url, localNodeID: "hold-auto")
+        let database = try await TestDatabaseFixtures.openedDatabase(at: url, localNodeID: "hold-auto")
         let review = try await BudgetHoldSQL.budgetHoldReview(month: "2026-07", in: database)
         #expect(review.isAutomaticHold)
         #expect(review.holdableAmount == review.toBudget + review.automaticHeldAmount)
@@ -31,7 +31,7 @@ extension LocalFirstActualStoreTests {
         let unavailableURL = try makeSQLiteFixture(extraSQL: """
             CREATE TABLE zero_budget_months (id TEXT PRIMARY KEY, buffered INTEGER);
             """)
-        let unavailable = try BudgetDatabase(databaseURL: unavailableURL, localNodeID: "hold-none")
+        let unavailable = try await TestDatabaseFixtures.openedDatabase(at: unavailableURL, localNodeID: "hold-none")
         let unavailableReview = try await BudgetHoldSQL.budgetHoldReview(month: "2026-07", in: unavailable)
         #expect(unavailableReview.toBudget < 0)
         await #expect(throws: LocalFirstError.self) {
@@ -54,7 +54,7 @@ extension LocalFirstActualStoreTests {
                 amount INTEGER, carryover INTEGER
             );
             """)
-        let tracking = try BudgetDatabase(databaseURL: trackingURL, localNodeID: "hold-tracking")
+        let tracking = try await TestDatabaseFixtures.openedDatabase(at: trackingURL, localNodeID: "hold-tracking")
         await #expect(throws: BudgetModeWriteError.unsupportedAction) {
             _ = try await BudgetHoldSQL.budgetHoldReview(month: "2026-07", in: tracking)
         }
@@ -67,7 +67,7 @@ extension LocalFirstActualStoreTests {
             SET goal_def = '[{"directive":"template","type":"simple","monthly":10,"priority":0}]'
             WHERE id = 'groceries';
             """)
-        let database = try BudgetDatabase(databaseURL: url, localNodeID: "hold-stale")
+        let database = try await TestDatabaseFixtures.openedDatabase(at: url, localNodeID: "hold-stale")
         let review = try await BudgetHoldSQL.budgetHoldReview(month: "2026-07", in: database)
         var holdBuilder = LocalFirstSyncMessageBuilder()
         let holdMessages = try await BudgetHoldSQL.budgetHoldMessages(
@@ -121,12 +121,12 @@ extension LocalFirstActualStoreTests {
 
     @Test func offlineHoldSurvivesDatabaseReopenWithOutbox() async throws {
         let url = try makeHoldFixture()
-        let database = try BudgetDatabase(databaseURL: url, localNodeID: "hold-offline")
+        let database = try await TestDatabaseFixtures.openedDatabase(at: url, localNodeID: "hold-offline")
         let review = try await BudgetHoldSQL.budgetHoldReview(month: "2026-07", in: database)
         try await apply(.hold(amount: 30_000), review: review, to: database)
         let pendingCount = try await database.pendingLocalSyncMessageCount()
 
-        let reopened = try BudgetDatabase(databaseURL: url, localNodeID: "hold-offline")
+        let reopened = try await TestDatabaseFixtures.openedDatabase(at: url, localNodeID: "hold-offline")
         #expect(try await BudgetHoldSQL.budgetHoldReview(month: "2026-07", in: reopened).heldAmount == 30_000)
         #expect(try await reopened.pendingLocalSyncMessageCount() == pendingCount)
     }
@@ -136,7 +136,7 @@ extension LocalFirstActualStoreTests {
             CREATE TABLE zero_budget_months (id INTEGER PRIMARY KEY, buffered INTEGER);
             INSERT INTO zero_budget_months VALUES (202607, 20000);
             """)
-        let database = try BudgetDatabase(databaseURL: url, localNodeID: "hold-numeric-month")
+        let database = try await TestDatabaseFixtures.openedDatabase(at: url, localNodeID: "hold-numeric-month")
 
         let review = try await BudgetHoldSQL.budgetHoldReview(month: "2026-07", in: database)
         try await apply(.hold(amount: 10_000), review: review, to: database)
@@ -158,7 +158,7 @@ extension LocalFirstActualStoreTests {
             INSERT INTO zero_budget_months VALUES ('2026-07', 20000);
             INSERT INTO zero_budget_months VALUES ('202607', 20000);
             """)
-        let database = try BudgetDatabase(databaseURL: url, localNodeID: "hold-duplicate-month")
+        let database = try await TestDatabaseFixtures.openedDatabase(at: url, localNodeID: "hold-duplicate-month")
         let review = try await BudgetHoldSQL.budgetHoldReview(month: "2026-07", in: database)
 
         await #expect(throws: LocalFirstError.invalidLocalWrite("duplicate hold rows for month")) {
@@ -173,8 +173,8 @@ extension LocalFirstActualStoreTests {
     @Test func twoSyntheticPeersConvergeAfterHoldAndReset() async throws {
         let firstURL = try makeHoldFixture()
         let secondURL = try makeHoldFixture()
-        let first = try BudgetDatabase(databaseURL: firstURL, localNodeID: "hold-peer-a")
-        let second = try BudgetDatabase(databaseURL: secondURL, localNodeID: "hold-peer-b")
+        let first = try await TestDatabaseFixtures.openedDatabase(at: firstURL, localNodeID: "hold-peer-a")
+        let second = try await TestDatabaseFixtures.openedDatabase(at: secondURL, localNodeID: "hold-peer-b")
 
         let firstReview = try await BudgetHoldSQL.budgetHoldReview(month: "2026-07", in: first)
         try await apply(.hold(amount: 45_000), review: firstReview, to: first)
@@ -235,8 +235,8 @@ extension LocalFirstActualStoreTests {
             """)
         let cancelOperation = Mutex<(@Sendable () -> Void)?>(nil)
         let didCancel = Mutex(false)
-        let database = try BudgetDatabase(
-            databaseURL: bundle.fileManager.databaseURL(fileID: "file-1"),
+        let database = try await TestDatabaseFixtures.openedDatabase(
+            at: bundle.fileManager.databaseURL(fileID: "file-1"),
             localNodeID: "hold-cancel",
             beforeBudgetDataMutation: {
                 let cancel = cancelOperation.withLock { $0 }
