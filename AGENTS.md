@@ -334,6 +334,26 @@ as facts about the code and the product.
 Trailers are the What to Test changelog. They are not QA scripts. Only the
 newest note per `[topic]` reaches a release; earlier ones are dropped.
 
+Brevity comes first. Most testers barely skim, so brief bullets beat detailed
+paragraphs, both in trailers and when polishing the generated notes:
+
+- Lead with what the tester notices.
+- One change per bullet, in one short sentence where possible. Add a second
+  only for something the tester must do or watch out for.
+- Drop how it works, what happened before, and minor cases.
+
+Wrong, although it passes the lint:
+
+```text
+TestFlight-Note: [rules] Improved automatic category rules to match the web app. Categorizing several transactions at once, reconciling or posting a schedule no longer creates or changes them, but new splits and transfers can. Rules set to run before or after others, or with several actions, are no longer rewritten.
+```
+
+Right:
+
+```text
+TestFlight-Note: [rules] Improved category rules: categorizing several transactions at once no longer changes them.
+```
+
 Decide, in this order:
 
 1. Internal change with no tester-visible behavior change, such as documentation,
@@ -354,7 +374,7 @@ feature.
 Required format:
 
 ```text
-TestFlight-Note: [rules] Added a Rules screen under Settings → Budget & Data. Rules apply in Actual's order and can split a match, link it to a schedule, or stop a matching new transaction from being saved.
+TestFlight-Note: [rules] Added a Rules screen under Settings → Budget & Data.
 ```
 
 Hard rules:
@@ -363,12 +383,13 @@ Hard rules:
 - Topic names a product surface a tester would tap, never a commit slice.
   Wrong: `[rules-split]`, `[shortcuts-get-accounts]`, `[privacy-row]`.
   Right: `[rules]`, `[shortcuts]`, `[settings]`.
-- The text is the complete current summary for that topic, not the delta since
-  the last commit. Later commits with the same topic replace earlier ones.
+- The text is the complete current summary of the topic's unreleased changes,
+  not the delta since the last commit. Later commits with the same topic
+  replace earlier ones. Rewrite it shorter rather than appending to it.
 - Keep the note at or under 400 characters (`TESTFLIGHT_NOTE_MAX_CHARS` in
-  `scripts/lib/testflight-notes.sh`). Measure the draft before committing with
+  `scripts/lib/testflight-notes.sh`). That is a ceiling, not a target: most
+  notes fit in 150. Measure the draft before committing with
   `scripts/lint-testflight-notes.sh --message-file <file>`.
-  Trim the summary instead of appending clauses to an existing topic note.
 - Start with `Added`, `Fixed`, `Improved`, `Moved`, `Renamed`, `Removed`, or
   `Combined`.
 - Describe what changed and where to find it. Do not tell the tester what to
@@ -378,16 +399,16 @@ Hard rules:
   will see or be able to do, and on which screen — never the mechanism that
   produces it.
 - Name outcomes, not implementation behaviors. Do not enumerate internal rules,
-  guards, or clamp/refuse/fail-close branches; pick the one or two results a
-  tester can observe. The full mechanism belongs in the commit body, not the
-  trailer.
+  guards, or clamp/refuse/fail-close branches; pick the one result a tester
+  will notice most, two at most. The full mechanism belongs in the commit body,
+  not the trailer.
 - No version-parity references (`matches Actual 26.8.1`), math symbols
   (`±7-day`), or engine/schema terms (CRDT, split family, rule projection,
   minor units, available vs To Budget sign conventions). If the tester does
   not type it or tap it, do not name it. Feature names the app itself shows
   (Apply Templates, Bank Sync, Split, Starting Balance) are allowed.
-- Keep sentences short and concrete: one user-visible change per sentence,
-  common words, no stacked clauses joined by commas and semicolons.
+- Keep sentences short and concrete: one user-visible change each, common
+  words, no stacked clauses joined by commas and semicolons.
 - No implementation jargon, credentials, hostnames, budget IDs, personal data,
   or real financial amounts.
 - Omit cosmetic/layout-only and developer-only notes. Material changes to
@@ -407,9 +428,15 @@ TestFlight-Note: [banksync] Fixed Bank Sync so imported-payee rules run before m
 Right:
 
 ```text
-TestFlight-Note: [budget] Apply Templates now matches the web app more closely. Money you hold for next month stays reserved, average templates use your real spending history, and a template never assigns more than you have left to budget.
-TestFlight-Note: [banksync] Fixed Bank Sync matching so downloaded transactions find existing ones even across month boundaries, and your own payee rules now apply before matches are suggested.
+TestFlight-Note: [budget] Fixed Apply Templates so it no longer assigns money you are holding for next month.
+TestFlight-Note: [banksync] Fixed Bank Sync so downloads find transactions you already have, even across months.
 ```
+
+The generated `what-to-test.txt` holds this build's notes and carries forward
+at most one previous build. It is a draft: before showing it for review, split
+bullets that hold several changes, cut each to its shortest clear form (the
+carried-forward ones hardest), and keep any warning the tester must act on.
+Never add detail while polishing.
 
 After writing trailers, run
 `scripts/lint-testflight-notes.sh --range <base>..HEAD` against the commits that

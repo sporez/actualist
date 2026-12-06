@@ -86,7 +86,8 @@ fi
 
 if [[ "$status" -ne 0 ]]; then
   echo >&2
-  echo "TestFlight-Note lint failed. Rewrite notes as complete [topic] summaries." >&2
+  echo "TestFlight-Note lint failed. Rewrite each note as a short [topic] summary:" >&2
+  echo "lead with what the tester notices and leave out how it works." >&2
   echo "Do not write Try/confirm test scripts. See AGENTS.md." >&2
   exit 1
 fi

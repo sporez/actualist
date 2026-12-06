@@ -118,7 +118,7 @@ testflight_lint_extracted_note() {
   fi
 
   if [[ "${#note}" -gt "$TESTFLIGHT_NOTE_MAX_CHARS" ]]; then
-    echo "error: $source_label: note is ${#note} characters; keep it at or under $TESTFLIGHT_NOTE_MAX_CHARS: $note" >&2
+    echo "error: $source_label: note is ${#note} characters; keep it at or under $TESTFLIGHT_NOTE_MAX_CHARS, ideally one short sentence: $note" >&2
     status=1
   fi
 
