@@ -136,7 +136,7 @@ final class WalletImportCoordinator {
         openAccountIDs: [String],
         defaultAccountID: String?,
         links: any WalletAccountLinkStoring,
-        repository: any TransactionRepositoryProtocol
+        repository: any WalletImportRepositoryProtocol
     ) async {
         generation += 1
         let groups = WalletImportPlanning.groups(fields, currency: currency)
@@ -174,7 +174,7 @@ final class WalletImportCoordinator {
 
     func confirmAccount(
         links: any WalletAccountLinkStoring,
-        repository: any TransactionRepositoryProtocol
+        repository: any WalletImportRepositoryProtocol
     ) async {
         guard case .needsAccount(let request) = state,
               let accountID = request.selectedAccountID,
@@ -198,7 +198,7 @@ final class WalletImportCoordinator {
         links.setWalletAccountLink(nil, walletAccountID: walletAccountID, budgetID: budgetID)
     }
 
-    private func advance(repository: any TransactionRepositoryProtocol) async {
+    private func advance(repository: any WalletImportRepositoryProtocol) async {
         guard let run else { return }
         if let unresolved = run.groups.first(where: { run.resolved[$0.walletAccountID] == nil }) {
             state = .needsAccount(AccountRequest(
@@ -212,7 +212,7 @@ final class WalletImportCoordinator {
         await perform(run, repository: repository)
     }
 
-    private func perform(_ run: Run, repository: any TransactionRepositoryProtocol) async {
+    private func perform(_ run: Run, repository: any WalletImportRepositoryProtocol) async {
         let generation = self.generation
         state = .importing
         var total = WalletTransactionImportResult.empty
@@ -271,12 +271,12 @@ extension WalletImportCoordinator {
             openAccountIDs: Self.openAccounts(from: appState).map(\.id),
             defaultAccountID: appState.defaultAccountID(forBudgetID: budgetID),
             links: appState,
-            repository: appState.transactionRepository
+            repository: appState.walletImportRepository
         )
     }
 
     func confirmAccount(appState: AppState) async {
-        await confirmAccount(links: appState, repository: appState.transactionRepository)
+        await confirmAccount(links: appState, repository: appState.walletImportRepository)
     }
 
     func forgetLink(_ walletAccountID: String, appState: AppState) {

@@ -457,19 +457,6 @@ struct UncategorizedTransactionsViewModelTests {
 
 @MainActor
 final class UncategorizedRecordingTransactionRepository: TransactionRepositoryProtocol {
-
-    /// Replaces `importWalletTransactions` when set; receives the candidates and account id.
-    var importWalletTransactionsHook: (@MainActor ([WalletTransactionCandidate], String) async throws -> WalletTransactionImportResult)?
-
-    func importWalletTransactions(
-        _ candidates: [WalletTransactionCandidate],
-        intoAccountID accountID: String,
-        budgetID: String
-    ) async throws -> WalletTransactionImportResult {
-        guard let importWalletTransactionsHook else { throw LocalFirstError.unsupportedWrite }
-        return try await importWalletTransactionsHook(candidates, accountID)
-    }
-
     private var loadedResponses: [LoadedUncategorizedTransactions]
     private let categorizeError: Error?
     private var categoryID: String?

@@ -33,14 +33,26 @@ struct ImportReconcileWrites {
     var updatedCount = 0
 }
 
-/// The account-agnostic import reconcile step shared by Bank Sync and CSV
-/// import (upstream `reconcileTransactions`, sync.ts):
+/// The account-agnostic import reconcile step shared by Bank Sync, CSV and
+/// Wallet import (upstream `reconcileTransactions`, sync.ts):
 /// rule projection (`ImportReconcileProjection`) → `reconcileProjectedImport`
 /// → `importReconcileWrites`. The caller owns what is specific to its source:
 /// Bank Sync's link identity, generation, opening balance and completion
 /// messages; CSV's file mapping and review.
 @MainActor
 enum ImportReconcileSteps {
+    /// Resolve non-transfer payees by name before rules run. The first
+    /// match in the loaded payee order wins.
+    static func payeeIDsByName(_ payees: [ActualPayee]) -> [String: String] {
+        payees.reduce(into: [String: String]()) { result, payee in
+            guard payee.transferAccount == nil, let id = payee.id else { return }
+            let key = payee.name.lowercased()
+            if result[key] == nil {
+                result[key] = id
+            }
+        }
+    }
+
     /// Reads the matching window and plans the projected candidates.
     ///
     /// - Parameters:

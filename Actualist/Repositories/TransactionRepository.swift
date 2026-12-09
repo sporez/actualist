@@ -57,11 +57,6 @@ protocol TransactionRepositoryProtocol: AnyObject {
         for draft: TransactionDraft,
         budgetID: String
     ) async throws -> TransactionRulePreview
-    func importWalletTransactions(
-        _ candidates: [WalletTransactionCandidate],
-        intoAccountID accountID: String,
-        budgetID: String
-    ) async throws -> WalletTransactionImportResult
     /// `transactionID` makes a retried create idempotent; `nil` mints a fresh id.
     func createTransactionAndRefresh(
         _ draft: TransactionDraft,
@@ -224,14 +219,6 @@ extension TransactionRepositoryProtocol {
             actionSource: .ui,
             didDelete: didDelete
         )
-    }
-
-    func importWalletTransactions(
-        _ candidates: [WalletTransactionCandidate],
-        intoAccountID accountID: String,
-        budgetID: String
-    ) async throws -> WalletTransactionImportResult {
-        throw LocalFirstError.unsupportedWrite
     }
 
     func cachedUncategorizedTransactions(

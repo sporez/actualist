@@ -89,7 +89,7 @@ extension LocalFirstActualStoreTests {
             }
         }
 
-        let result = try await bundle.store.transactions.importWalletTransactions(
+        let result = try await bundle.store.walletImport.importWalletTransactions(
             [candidate], intoAccountID: "checking", budgetID: "group-1"
         )
 
@@ -120,7 +120,7 @@ extension LocalFirstActualStoreTests {
         }
 
         await #expect(throws: LocalFirstError.importedTransactionConflict) {
-            _ = try await bundle.store.transactions.importWalletTransactions(
+            _ = try await bundle.store.walletImport.importWalletTransactions(
                 candidates, intoAccountID: "checking", budgetID: "group-1"
             )
         }

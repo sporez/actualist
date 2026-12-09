@@ -70,7 +70,6 @@ session-ownership Actualist/LocalFirst/BankSyncPlanWorkflows.swift 2
 session-ownership Actualist/LocalFirst/BankSyncWorkflows.swift 1
 session-ownership Actualist/LocalFirst/HistoryWorkflows.swift 1
 session-ownership Actualist/LocalFirst/LocalFirstActualStore+Connection.swift 3
-session-ownership Actualist/LocalFirst/TransactionWorkflows.swift 1
 rule-json-encoding Actualist/Features/Templates/BudgetTemplateEditorEncoder.swift 1
 # test-direct-database in UpgradeOpenTimingTests stays: it times a synchronous BudgetDatabase open, so an off-main open would change what it measures.
 test-direct-database ActualistTests/AccountGroupCompatibilityTests.swift 1

@@ -209,7 +209,7 @@ extension LocalFirstActualStoreTests {
             )
         )
 
-        let result = try await store.transactions.importWalletTransactions(
+        let result = try await store.walletImport.importWalletTransactions(
             [candidate],
             intoAccountID: "checking",
             budgetID: "group-1"

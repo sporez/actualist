@@ -694,6 +694,8 @@
         "Actualist/LocalFirst/BankSyncDownloadPreparation.swift",
         "Actualist/LocalFirst/Network/BankSyncDownloadModels.swift",
         "Actualist/LocalFirst/ImportReconcileSteps.swift",
+        "Actualist/LocalFirst/WalletImportWorkflows.swift",
+        "Actualist/Repositories/WalletImportRepository.swift",
         "Actualist/LocalFirst/Database/BankSyncLinkSQL.swift",
         "Actualist/LocalFirst/Database/BankSyncMatchSQL.swift",
         "Actualist/LocalFirst/Database/BankSyncRunSQL.swift",

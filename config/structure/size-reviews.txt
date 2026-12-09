@@ -8,3 +8,7 @@
 # again), on one that got shorter without the number being lowered, on one
 # below 800 that is still listed, and on one that no longer exists. Adding a
 # line needs the maintainer's approval.
+
+# Wallet import has its own workflow. Keep the cohesive transaction feed and
+# editor read/write orchestration together.
+Actualist/LocalFirst/TransactionWorkflows.swift 981 keep

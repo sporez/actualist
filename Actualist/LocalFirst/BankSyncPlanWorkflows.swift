@@ -96,7 +96,7 @@ final class BankSyncPlanWorkflows: BankSyncRunRepositoryProtocol {
 
         let payees = try await PayeeSQL.fetchPayees(in: database)
         let categories = try await CategorySQL.fetchCategories(in: database)
-        let payeeIDsByName = BankSyncDownloadPreparation.payeeIDsByName(payees)
+        let payeeIDsByName = ImportReconcileSteps.payeeIDsByName(payees)
         let payeeNames = try await PayeeSQL.listedPayeeNames(in: database)
         let categoryNames = categories.namesByID
 

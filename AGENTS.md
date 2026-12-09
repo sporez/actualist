@@ -108,8 +108,8 @@ permits more work or easier validation.
   models. Production injects the store's `<Domain>Workflows` collaborators
   (`localFirstStore.budget`, `.transactions`, ...); Bank Sync receives its
   account/write, download, SimpleFIN, and Enable Banking seams separately.
-  Reconciled-row review and unlock use `.reconciliation`. There are no
-  concrete repository structs.
+  Reconciled-row review and unlock use `.reconciliation`; Wallet import uses
+  `.walletImport`. There are no concrete repository structs.
 - `Actualist/LocalFirst/`: the observable store, cached local source of truth,
   CRDT write orchestration, sync, imports, and connection lifecycle.
 - `Actualist/LocalFirst/Database/`: GRDB/SQLite reads, schema compatibility,
@@ -791,6 +791,7 @@ can be found with a regex adds its rule in the commit that creates it.
 | Weekday names | `ActualScheduleWeekday.fullName` (`Features/Schedules/SchedulePresentation.swift`); a site abbreviates or words it itself | A second weekday switch |
 | Editing a recurrence and its stored value | `ScheduleRecurrenceControls` over `ScheduleEditorDraft` (`Features/Schedules/`), used by the schedule editor and a rule's recurring date condition. `ScheduleRuleProjection.recurrence(from:)` reads the stored value and `ScheduleRuleMutation.recurrenceConfig` writes it | A second set of repeat controls, recurrence decoder or encoder |
 | Store write tail | `finish*` helpers (`LocalFirst/LocalFirstActualStore+CommitTail.swift`) | A hand-written commit, reload and flush sequence |
+| Existing payee by name before synced-account import rules | `ImportReconcileSteps.payeeIDsByName`: first non-transfer payee with an ID wins for each lowercased name, for Wallet and Bank Sync | A second lowercased name map for these imports |
 | Repository writes | One protocol requirement per write, carrying every parameter including `actionSource`. Shorter call shapes are protocol-extension conveniences that forward every parameter (`Repositories/TransactionRepository.swift`, `BudgetRepository.swift`). The store's function has default values. | An overload that emulates a default argument, or a convenience that drops a parameter |
 | Transaction feeds | `store.transactions` (`TransactionWorkflows`): `cachedTransactions(budgetID:scope:query:)`, `refreshTransactions`, `transactionPage` with `TransactionFeedQuery` | A per-scope `cached…`/`refresh…`/`search…` member. Category feeds are the one remaining exception, because they have their own cache. |
 | Background SimpleFIN download pacing | `SimpleFINRequestLimits` (`Shared/SimpleFINRequestLimits.swift`): the interval (4 hours, or a longer synced `bank-sync-interval`) and whether a background download is due, from the accounts' `last_sync` and this device's last background request (`BankSyncRunSQL.simpleFINBackgroundAttempt`). Sync All is never paced | A second interval, a due check beside a download, a throttle on a collaborator |

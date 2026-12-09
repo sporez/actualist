@@ -17,22 +17,23 @@ private final class FakeWalletAccountLinks: WalletAccountLinkStoring {
     }
 }
 
+@MainActor
+private final class FakeWalletImportRepository: WalletImportRepositoryProtocol {
+    var importWalletTransactionsHook: (@MainActor ([WalletTransactionCandidate], String) async throws -> WalletTransactionImportResult)?
+
+    func importWalletTransactions(
+        _ candidates: [WalletTransactionCandidate],
+        intoAccountID accountID: String,
+        budgetID: String
+    ) async throws -> WalletTransactionImportResult {
+        guard let importWalletTransactionsHook else { throw LocalFirstError.unsupportedWrite }
+        return try await importWalletTransactionsHook(candidates, accountID)
+    }
+}
+
 @Suite("Wallet import coordinator")
 @MainActor
 struct WalletImportCoordinatorTests {
-    private func repository() -> UncategorizedRecordingTransactionRepository {
-        UncategorizedRecordingTransactionRepository(
-            loaded: LoadedUncategorizedTransactions(
-                transactions: [],
-                accountNames: [:],
-                categoryNames: [:],
-                payeeNames: [:],
-                transferPayeeIDs: [],
-                categoryGroups: []
-            )
-        )
-    }
-
     private func field(_ index: Int, wallet: String, status: WalletTransactionStatus = .booked) -> WalletTransactionFields {
         WalletTransactionFields(
             id: UUID(uuidString: String(format: "00000000-0000-4000-8000-%012d", index))!,
@@ -50,7 +51,7 @@ struct WalletImportCoordinatorTests {
         _ coordinator: WalletImportCoordinator,
         _ fields: [WalletTransactionFields],
         links: FakeWalletAccountLinks,
-        repository: UncategorizedRecordingTransactionRepository,
+        repository: FakeWalletImportRepository,
         openAccountIDs: [String] = ["checking", "card"],
         defaultAccountID: String? = "card"
     ) async {
@@ -68,7 +69,7 @@ struct WalletImportCoordinatorTests {
     @Test func aLinkedWalletAccountImportsWithoutAsking() async {
         let links = FakeWalletAccountLinks()
         links.linksByBudget["budget"] = ["wallet-a": "checking"]
-        let repository = repository()
+        let repository = FakeWalletImportRepository()
         var calls: [(Int, String)] = []
         repository.importWalletTransactionsHook = { candidates, accountID in
             calls.append((candidates.count, accountID))
@@ -85,7 +86,7 @@ struct WalletImportCoordinatorTests {
 
     @Test func anUnlinkedWalletAccountAsksOnceThenRemembersTheAccount() async {
         let links = FakeWalletAccountLinks()
-        let repository = repository()
+        let repository = FakeWalletImportRepository()
         var accounts: [String] = []
         repository.importWalletTransactionsHook = { candidates, accountID in
             accounts.append(accountID)
@@ -114,7 +115,7 @@ struct WalletImportCoordinatorTests {
     @Test func aLinkToAClosedAccountAsksAgain() async {
         let links = FakeWalletAccountLinks()
         links.linksByBudget["budget"] = ["wallet-a": "closed-account"]
-        let repository = repository()
+        let repository = FakeWalletImportRepository()
         repository.importWalletTransactionsHook = { _, _ in
             Issue.record("must not import before an account is chosen")
             return .empty
@@ -129,7 +130,7 @@ struct WalletImportCoordinatorTests {
     @Test func twoWalletAccountsAskOnlyForTheUnlinkedOneAndSumTheResult() async {
         let links = FakeWalletAccountLinks()
         links.linksByBudget["budget"] = ["wallet-a": "checking"]
-        let repository = repository()
+        let repository = FakeWalletImportRepository()
         var accounts: [String] = []
         repository.importWalletTransactionsHook = { candidates, accountID in
             accounts.append(accountID)
@@ -154,7 +155,7 @@ struct WalletImportCoordinatorTests {
 
     @Test func cancellingTheQuestionImportsNothingAndSavesNoLink() async {
         let links = FakeWalletAccountLinks()
-        let repository = repository()
+        let repository = FakeWalletImportRepository()
         repository.importWalletTransactionsHook = { _, _ in
             Issue.record("must not import after cancel")
             return .empty
@@ -172,7 +173,7 @@ struct WalletImportCoordinatorTests {
     @Test func aLaterSelectionDropsAnOlderRunsLateResult() async {
         let links = FakeWalletAccountLinks()
         links.linksByBudget["budget"] = ["wallet-a": "checking"]
-        let repository = repository()
+        let repository = FakeWalletImportRepository()
         let entered = TestLatch()
         let release = TestLatch()
         repository.importWalletTransactionsHook = { candidates, _ in
@@ -201,7 +202,7 @@ struct WalletImportCoordinatorTests {
     @Test func aFailureAfterOneWalletAccountReportsWhatWasAdded() async {
         let links = FakeWalletAccountLinks()
         links.linksByBudget["budget"] = ["wallet-a": "checking", "wallet-b": "card"]
-        let repository = repository()
+        let repository = FakeWalletImportRepository()
         repository.importWalletTransactionsHook = { _, accountID in
             if accountID == "card" { throw LocalFirstError.importedTransactionConflict }
             return WalletTransactionImportResult(addedCount: 2, matchedCount: 0)

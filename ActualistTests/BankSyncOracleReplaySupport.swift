@@ -229,7 +229,7 @@ enum BankSyncOracleReplay {
             download,
             provider: provider,
             accountID: accountID,
-            payeeIDsByName: BankSyncDownloadPreparation.payeeIDsByName(try await PayeeSQL.fetchPayees(in: database)),
+            payeeIDsByName: ImportReconcileSteps.payeeIDsByName(try await PayeeSQL.fetchPayees(in: database)),
             preferences: try await BankSyncLinkSQL.bankSyncImportPreferences(accountID: accountID, in: database)
         )
         let problems = prepared.problems.map {
