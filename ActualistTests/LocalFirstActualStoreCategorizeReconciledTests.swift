@@ -78,7 +78,7 @@ extension LocalFirstActualStoreTests {
         )
         let transaction = try #require(try await bundle.store.transactions.fetchTransaction(budgetID: "group-1", id: "txn"))
         let review = try #require(
-            try await bundle.store.transactions.reconciledMutationReview(budgetID: "group-1", transactionID: "txn")
+            try await bundle.store.reconciliation.reconciledMutationReview(budgetID: "group-1", transactionID: "txn")
         )
 
         _ = try await bundle.store.transactions.categorizeTransactionAndRefresh(
@@ -98,7 +98,7 @@ extension LocalFirstActualStoreTests {
         )
         let transaction = try #require(try await bundle.store.transactions.fetchTransaction(budgetID: "group-1", id: "xfer"))
         let review = try #require(
-            try await bundle.store.transactions.reconciledMutationReview(budgetID: "group-1", transactionID: "xfer")
+            try await bundle.store.reconciliation.reconciledMutationReview(budgetID: "group-1", transactionID: "xfer")
         )
 
         _ = try await bundle.store.transactions.categorizeTransactionAndRefresh(

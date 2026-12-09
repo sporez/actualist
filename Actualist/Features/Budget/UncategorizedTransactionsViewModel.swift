@@ -221,7 +221,8 @@ final class UncategorizedTransactionsViewModel {
             as: option,
             month: month,
             budgetID: appState.settings.selectedBudgetID,
-            repository: appState.transactionRepository
+            repository: appState.transactionRepository,
+            reconciliationRepository: appState.reconciliationRepository
         )
     }
 
@@ -229,7 +230,8 @@ final class UncategorizedTransactionsViewModel {
         as option: TransactionEditorCategoryOption,
         month: String,
         budgetID: String?,
-        repository: (any TransactionRepositoryProtocol)?
+        repository: (any TransactionRepositoryProtocol)?,
+        reconciliationRepository: any AccountReconciliationRepositoryProtocol
     ) async -> CategorizationResult {
         guard let budgetID,
               let repository,
@@ -241,6 +243,7 @@ final class UncategorizedTransactionsViewModel {
             month: month,
             budgetID: budgetID,
             repository: repository,
+            reconciliationRepository: reconciliationRepository,
             authorizations: [:]
         )
     }
@@ -250,6 +253,7 @@ final class UncategorizedTransactionsViewModel {
         month: String,
         budgetID: String,
         repository: any TransactionRepositoryProtocol,
+        reconciliationRepository: any AccountReconciliationRepositoryProtocol,
         authorizations: [String: ReconciledTransactionMutationAuthorization]
     ) async -> CategorizationResult {
         let selected = selectedTransactions
@@ -295,7 +299,7 @@ final class UncategorizedTransactionsViewModel {
                     month: month,
                     selected: selected,
                     budgetID: budgetID,
-                    repository: repository,
+                    reconciliationRepository: reconciliationRepository,
                     refusal: error
                 )
             } else {
@@ -312,13 +316,13 @@ final class UncategorizedTransactionsViewModel {
         month: String,
         selected: [ActualTransaction],
         budgetID: String,
-        repository: any TransactionRepositoryProtocol,
+        reconciliationRepository: any AccountReconciliationRepositoryProtocol,
         refusal: Error
     ) async {
         var reviews: [ReconciledTransactionMutationReview] = []
         do {
             for transaction in selected {
-                if let review = try await repository.reconciledMutationReview(
+                if let review = try await reconciliationRepository.reconciledMutationReview(
                     budgetID: budgetID,
                     transactionID: transaction.rowID
                 ) {
@@ -356,14 +360,16 @@ final class UncategorizedTransactionsViewModel {
         return await confirmReconciledCategorization(
             pending,
             budgetID: budgetID,
-            repository: appState.transactionRepository
+            repository: appState.transactionRepository,
+            reconciliationRepository: appState.reconciliationRepository
         )
     }
 
     func confirmReconciledCategorization(
         _ pending: UncategorizedReconciledCategorization,
         budgetID: String,
-        repository: any TransactionRepositoryProtocol
+        repository: any TransactionRepositoryProtocol,
+        reconciliationRepository: any AccountReconciliationRepositoryProtocol
     ) async -> CategorizationResult {
         guard reconciledCategorization == nil || reconciledCategorization == pending else {
             return .failed
@@ -388,6 +394,7 @@ final class UncategorizedTransactionsViewModel {
                 month: month,
                 budgetID: budgetID,
                 repository: repository,
+                reconciliationRepository: reconciliationRepository,
                 authorizations: pending.authorizations
             )
         }

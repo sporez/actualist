@@ -146,7 +146,7 @@ final class TransactionEditorMutationCoordinator {
     func requestClearedChange(
         _ isCleared: Bool,
         budgetID: String,
-        repository: any TransactionRepositoryProtocol
+        reconciliationRepository: any AccountReconciliationRepositoryProtocol
     ) async throws -> Bool {
         guard !isCleared, isTransactionReconciled,
               let transactionID else {
@@ -155,7 +155,7 @@ final class TransactionEditorMutationCoordinator {
         let requestGeneration = generation.begin()
         state = .loadingUnlock
         do {
-            let review = try await repository.reconciledMutationReview(
+            let review = try await reconciliationRepository.reconciledMutationReview(
                 budgetID: budgetID,
                 transactionID: transactionID
             )
@@ -180,6 +180,7 @@ final class TransactionEditorMutationCoordinator {
         date: Date,
         budgetID: String,
         repository: any TransactionRepositoryProtocol,
+        reconciliationRepository: any AccountReconciliationRepositoryProtocol,
         deleteReview: TransactionRuleDeleteReview,
         didMutate: @escaping @MainActor @Sendable () async -> Void
     ) async -> Outcome {
@@ -207,7 +208,7 @@ final class TransactionEditorMutationCoordinator {
             guard let transactionID, let originalAccountID else { return .cancelled }
             state = .unlocking(presentation)
             do {
-                _ = try await repository.unlockReconciledTransactionAndRefresh(
+                _ = try await reconciliationRepository.unlockReconciledTransactionAndRefresh(
                     budgetID: budgetID,
                     accountID: originalAccountID,
                     transactionID: transactionID

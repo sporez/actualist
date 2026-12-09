@@ -65,7 +65,8 @@ struct UncategorizedReconciledCategorizationTests {
         let pending = try #require(model.reconciledCategorization)
 
         let result = await model.confirmReconciledCategorization(
-            pending, budgetID: "budget", repository: repository
+            pending, budgetID: "budget", repository: repository,
+            reconciliationRepository: RecordingReconciliationRepository(reviews: [review("txn1")])
         )
 
         #expect(result.didChange)
@@ -95,9 +96,11 @@ struct UncategorizedReconciledCategorizationTests {
         model.beginSelection()
         rows.forEach(model.toggleSelection)
         let option = TransactionEditorCategoryOption(id: "groceries", title: "Groceries", amount: nil, valueText: nil)
+        let reconciliationRepository = RecordingReconciliationRepository(reviews: [review("a"), review("c")])
 
         let first = await model.categorizeSelection(
-            as: option, month: "2026-06", budgetID: "budget", repository: repository
+            as: option, month: "2026-06", budgetID: "budget", repository: repository,
+            reconciliationRepository: reconciliationRepository
         )
 
         #expect(first == .failed)
@@ -107,7 +110,8 @@ struct UncategorizedReconciledCategorizationTests {
         #expect(await repository.recordedCategoryID() == nil)
 
         let second = await model.confirmReconciledCategorization(
-            pending, budgetID: "budget", repository: repository
+            pending, budgetID: "budget", repository: repository,
+            reconciliationRepository: reconciliationRepository
         )
 
         #expect(second.didChange)

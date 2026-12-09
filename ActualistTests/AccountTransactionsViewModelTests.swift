@@ -754,13 +754,6 @@ class AccountTransactionsRecordingRepository: TransactionRepositoryProtocol {
         return Self.emptyMutation
     }
 
-    func reconciledMutationReview(
-        budgetID: String,
-        transactionID: String
-    ) async throws -> ReconciledTransactionMutationReview? {
-        reconciliationReview
-    }
-
     struct RunningBalanceWrite: Equatable {
         let budgetID: String
         let accountID: String

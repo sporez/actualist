@@ -440,7 +440,7 @@ struct AccountReconciliationWriteTests {
         #expect(result.snapshot.clearedBalance == 1_000)
     }
 
-    @Test func storeUnlockClearsReconciledFlagThroughTransactionRepositoryAndEnqueuesMessage() async throws {
+    @Test func storeUnlockClearsReconciledFlagAndEnqueuesMessage() async throws {
         let store = try await support.makeOpenedWritableStore(additionalFixtureSQL: """
             ALTER TABLE accounts ADD COLUMN last_reconciled TEXT;
             ALTER TABLE transactions ADD COLUMN reconciled INTEGER;
@@ -448,7 +448,7 @@ struct AccountReconciliationWriteTests {
                 (id, acct, date, amount, category, tombstone, parent_id, is_parent, cleared, reconciled)
             VALUES ('locked', 'checking', 20260704, -500, NULL, 0, NULL, 0, 1, 1);
             """)
-        let repository: any TransactionRepositoryProtocol = store.transactions
+        let repository: any AccountReconciliationRepositoryProtocol = store.reconciliation
         let databaseURL = try await store.requireDatabase(for: "group-1").databaseURL
 
         let result = try await repository.unlockReconciledTransactionAndRefresh(

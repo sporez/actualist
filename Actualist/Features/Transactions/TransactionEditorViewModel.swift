@@ -503,7 +503,7 @@ final class TransactionEditorViewModel {
             isCleared = try await mutationCoordinator.requestClearedChange(
                 value,
                 budgetID: budgetID,
-                repository: appState.transactionRepository
+                reconciliationRepository: appState.reconciliationRepository
             )
             errorMessage = nil
         } catch {
@@ -519,6 +519,7 @@ final class TransactionEditorViewModel {
             date: date,
             budgetID: budgetID,
             repository: appState.transactionRepository,
+            reconciliationRepository: appState.reconciliationRepository,
             deleteReview: deleteReview,
             didMutate: {}
         )

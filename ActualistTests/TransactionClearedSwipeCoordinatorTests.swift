@@ -47,7 +47,7 @@ struct TransactionClearedSwipeCoordinatorTests {
             transaction,
             context: base.context(for: bundle.store),
             batchRepository: bundle.store.transactionCommands,
-            transactionRepository: bundle.store.transactions
+            reconciliationRepository: bundle.store.reconciliation
         ) { _ in commits += 1 }
         return commits
     }
@@ -92,7 +92,7 @@ struct TransactionClearedSwipeCoordinatorTests {
         #expect(request.id == "t")
 
         var unlocked = 0
-        await coordinator.confirmUnlock(transactionRepository: bundle.store.transactions) { unlocked += 1 }
+        await coordinator.confirmUnlock(reconciliationRepository: bundle.store.reconciliation) { unlocked += 1 }
 
         #expect(unlocked == 1)
         #expect(coordinator.unlockRequest == nil)
@@ -108,7 +108,7 @@ struct TransactionClearedSwipeCoordinatorTests {
 
         coordinator.reset()
         var unlocked = 0
-        await coordinator.confirmUnlock(transactionRepository: bundle.store.transactions) { unlocked += 1 }
+        await coordinator.confirmUnlock(reconciliationRepository: bundle.store.reconciliation) { unlocked += 1 }
 
         #expect(unlocked == 0)
         #expect(try state(bundle, "t") == State(cleared: 1, reconciled: 1))
@@ -122,7 +122,7 @@ struct TransactionClearedSwipeCoordinatorTests {
             row("t", cleared: false),
             context: makeCommandContext(),
             batchRepository: batchRepository,
-            transactionRepository: RecordingTransactionRepository()
+            reconciliationRepository: RecordingReconciliationRepository()
         ) { _ in Issue.record("A cancelled commit must not report an outcome") }
 
         #expect(batchRepository.commitCalls == 1)
@@ -141,7 +141,7 @@ struct TransactionClearedSwipeCoordinatorTests {
             row("t", cleared: false),
             context: makeCommandContext(),
             batchRepository: batchRepository,
-            transactionRepository: RecordingTransactionRepository()
+            reconciliationRepository: RecordingReconciliationRepository()
         ) { _ in Issue.record("A refused commit must not report an outcome") }
 
         #expect(coordinator.errorMessage == "This transaction's cleared state was not changed. Try again.")
@@ -154,11 +154,11 @@ struct TransactionClearedSwipeCoordinatorTests {
         let coordinator = TransactionClearedSwipeCoordinator()
         await requestUnlock(coordinator, repository: repository)
 
-        await coordinator.confirmUnlock(transactionRepository: repository) {
+        await coordinator.confirmUnlock(reconciliationRepository: repository) {
             Issue.record("A cancelled unlock must not report success")
         }
 
-        #expect(await repository.recordedUnlockTransactionIDs() == ["t"])
+        #expect(repository.unlockedTransactionIDs == ["t"])
         #expect(coordinator.errorMessage == nil)
         #expect(coordinator.pendingTransactionID == nil)
         #expect(coordinator.successFeedback == 0)
@@ -169,7 +169,7 @@ struct TransactionClearedSwipeCoordinatorTests {
         let coordinator = TransactionClearedSwipeCoordinator()
         await requestUnlock(coordinator, repository: repository)
 
-        await coordinator.confirmUnlock(transactionRepository: repository) {
+        await coordinator.confirmUnlock(reconciliationRepository: repository) {
             Issue.record("A refused unlock must not report success")
         }
 
@@ -178,27 +178,26 @@ struct TransactionClearedSwipeCoordinatorTests {
         #expect(coordinator.successFeedback == 0)
     }
 
-    private func unlockRepository(failingWith error: any Error) -> RecordingTransactionRepository {
-        let repository = RecordingTransactionRepository(
-            reconciliationReview: ReconciledTransactionMutationReview(
+    private func unlockRepository(failingWith error: any Error) -> RecordingReconciliationRepository {
+        RecordingReconciliationRepository(
+            reviews: [ReconciledTransactionMutationReview(
                 transactionID: "t",
                 targetReconciledTransactionIDs: ["t"],
                 pairedReconciledTransactionIDs: []
-            )
+            )],
+            unlockError: error
         )
-        repository.unlockError = error
-        return repository
     }
 
     private func requestUnlock(
         _ coordinator: TransactionClearedSwipeCoordinator,
-        repository: RecordingTransactionRepository
+        repository: RecordingReconciliationRepository
     ) async {
         await coordinator.toggle(
             row("t", cleared: true, reconciled: true),
             context: makeCommandContext(),
             batchRepository: ThrowingCommitSwipeRepository(commitError: CancellationError()),
-            transactionRepository: repository
+            reconciliationRepository: repository
         ) { _ in Issue.record("A reconciled row must ask before any commit") }
         #expect(coordinator.unlockRequest != nil)
     }

@@ -314,6 +314,8 @@
         "ActualCoreReconciliationOracleFixtureTests"
       ],
       "paths": [
+        "Actualist/Repositories/AccountReconciliationRepository.swift",
+        "Actualist/LocalFirst/ReconciliationWorkflows.swift",
         "Actualist/LocalFirst/Database/ReconciliationSQL.swift",
         "Actualist/LocalFirst/Database/ReconciledMutationReviewSQL.swift",
         "Actualist/Models/ReconciledTransactionMutation.swift"

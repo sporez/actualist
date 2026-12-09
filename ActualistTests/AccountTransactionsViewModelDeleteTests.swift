@@ -15,7 +15,10 @@ struct AccountTransactionsViewModelDeleteTests {
         )
         let model = AccountTransactionsViewModel(scope: .account(AccountTransactionsViewModelTests.account))
 
-        await model.requestDelete(transaction, budgetID: "budget", repository: failingRepository)
+        await model.requestDelete(
+            transaction, budgetID: "budget", repository: failingRepository,
+            reconciliationRepository: RecordingReconciliationRepository()
+        )
         #expect(model.deletePresentation?.payeeName == "Market")
         #expect(model.deleteIntentFeedback == 1)
 
@@ -75,7 +78,10 @@ struct AccountTransactionsViewModelDeleteTests {
         let model = AccountTransactionsViewModel(
             scope: .category(AccountTransactionsViewModelTests.categoryDetails)
         )
-        await model.requestDelete(transaction, budgetID: "budget", repository: repository)
+        await model.requestDelete(
+            transaction, budgetID: "budget", repository: repository,
+            reconciliationRepository: RecordingReconciliationRepository()
+        )
         #expect(model.deletePresentation != nil)
         var changes = 0
 
@@ -126,7 +132,10 @@ struct AccountTransactionsViewModelDeleteTests {
         )
         let model = AccountTransactionsViewModel(scope: .account(AccountTransactionsViewModelTests.account))
 
-        await model.requestDelete(transaction, budgetID: "budget", repository: repository)
+        await model.requestDelete(
+            transaction, budgetID: "budget", repository: repository,
+            reconciliationRepository: RecordingReconciliationRepository(reviews: [review])
+        )
 
         #expect(model.deletePresentation?.confirmationTitle == "Delete Reconciled Transaction?")
         #expect(model.deletePresentation?.message.contains("other side of its transfer") == true)

@@ -147,7 +147,7 @@ extension LocalFirstActualStoreTests {
         let repository: any TransactionRepositoryProtocol = bundle.store.transactions
         let baseline = try #require(try await bundle.store.transactions.fetchTransaction(budgetID: "group-1", id: "txn"))
         let review = try #require(
-            try await bundle.store.transactions.reconciledMutationReview(budgetID: "group-1", transactionID: "txn")
+            try await bundle.store.reconciliation.reconciledMutationReview(budgetID: "group-1", transactionID: "txn")
         )
         let draft = try edited(baseline, amount: -20_000)
         let before = try await amount(bundle)
@@ -173,7 +173,7 @@ extension LocalFirstActualStoreTests {
         let repository: any TransactionRepositoryProtocol = bundle.store.transactions
         let transaction = try #require(try await bundle.store.transactions.fetchTransaction(budgetID: "group-1", id: "txn"))
         let review = try #require(
-            try await bundle.store.transactions.reconciledMutationReview(budgetID: "group-1", transactionID: "txn")
+            try await bundle.store.reconciliation.reconciledMutationReview(budgetID: "group-1", transactionID: "txn")
         )
 
         await #expect(throws: ReconciledTransactionMutationError.self) {
@@ -198,7 +198,7 @@ extension LocalFirstActualStoreTests {
         let repository: any TransactionRepositoryProtocol = bundle.store.transactions
         let transaction = try #require(try await bundle.store.transactions.fetchTransaction(budgetID: "group-1", id: "txn"))
         let review = try #require(
-            try await bundle.store.transactions.reconciledMutationReview(budgetID: "group-1", transactionID: "txn")
+            try await bundle.store.reconciliation.reconciledMutationReview(budgetID: "group-1", transactionID: "txn")
         )
 
         await #expect(throws: ReconciledTransactionMutationError.self) {

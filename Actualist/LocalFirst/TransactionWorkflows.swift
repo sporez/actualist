@@ -950,36 +950,6 @@ final class TransactionWorkflows {
         return result
     }
 
-    func reconciledMutationReview(
-        budgetID: String,
-        transactionID: String
-    ) async throws -> ReconciledTransactionMutationReview? {
-        try await ReconciledMutationReviewSQL.reconciledMutationReview(
-            transactionID: transactionID,
-            in: store.requireDatabase(for: budgetID)
-        )
-    }
-
-    func unlockReconciledTransactionAndRefresh(
-        budgetID: String,
-        accountID: String,
-        transactionID: String
-    ) async throws -> AccountReconciliationMutationResult {
-        let database = try store.requireDatabase(for: budgetID)
-        let write = try await ReconciliationSQL.unlockReconciledTransaction(
-            accountID: accountID,
-            transactionID: transactionID,
-            now: Date(),
-            in: database
-        )
-        return try await store.reconciliation.finishReconciliationWrite(
-            write,
-            database: database,
-            budgetID: budgetID,
-            accountID: accountID
-        )
-    }
-
     func fetchTransaction(budgetID: String, id: String) async throws -> ActualTransaction? {
         let database = try store.requireDatabase(for: budgetID)
         return try await TransactionReadSQL.fetchTransaction(id: id, in: database)

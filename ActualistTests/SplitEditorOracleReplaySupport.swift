@@ -247,7 +247,7 @@ enum SplitEditorOracleReplay {
     private static func delete(_ id: String, session: inout Session) async throws {
         let repository = session.store.transactions
         let transaction = try require(try await repository.fetchTransaction(budgetID: budgetID, id: id), id)
-        let review = try await repository.reconciledMutationReview(budgetID: budgetID, transactionID: id)
+        let review = try await session.store.reconciliation.reconciledMutationReview(budgetID: budgetID, transactionID: id)
         session.reconciledWarning = review != nil
         _ = try await repository.deleteTransactionAndRefresh(
             transaction,

@@ -306,7 +306,8 @@ struct UncategorizedTransactionsViewModelTests {
             as: option,
             month: "2026-06",
             budgetID: "budget",
-            repository: repository
+            repository: repository,
+            reconciliationRepository: RecordingReconciliationRepository()
         )
 
         #expect(result == .categorized(hasRemainingTransactions: true))
@@ -346,7 +347,8 @@ struct UncategorizedTransactionsViewModelTests {
             ),
             month: "2026-06",
             budgetID: "budget",
-            repository: repository
+            repository: repository,
+            reconciliationRepository: RecordingReconciliationRepository()
         )
 
         #expect(result == .failed)
@@ -487,13 +489,6 @@ final class UncategorizedRecordingTransactionRepository: TransactionRepositoryPr
                 throw ReconciledTransactionMutationError.confirmationRequired(review)
             }
         }
-    }
-
-    func reconciledMutationReview(
-        budgetID: String,
-        transactionID: String
-    ) async throws -> ReconciledTransactionMutationReview? {
-        reconciledReviews[transactionID]
     }
 
     func setShowsRunningBalance(budgetID: String, accountID: String, enabled: Bool) async throws {}

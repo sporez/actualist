@@ -12,4 +12,4 @@
 # writes and Wallet import share one conformer, so every requirement has a
 # direct witness and none can fall back to a protocol default; a split
 # would need forwarding witnesses for the defaulted feed requirements.
-Actualist/LocalFirst/TransactionWorkflows.swift 1163
+Actualist/LocalFirst/TransactionWorkflows.swift 1133

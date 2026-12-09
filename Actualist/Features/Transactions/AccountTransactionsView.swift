@@ -113,7 +113,7 @@ struct AccountTransactionsView: View {
     }
 
     private var reconciliationRepository: any AccountReconciliationRepositoryProtocol {
-        appState.localFirstStore.reconciliation
+        appState.reconciliationRepository
     }
 
     private var reconciliationIdentity: AccountReconciliationIdentity? {
@@ -225,7 +225,8 @@ struct AccountTransactionsView: View {
                         await viewModel.requestDelete(
                             transaction,
                             budgetID: budgetID,
-                            repository: transactionRepository
+                            repository: transactionRepository,
+                            reconciliationRepository: reconciliationRepository
                         )
                     }
                 },
@@ -245,7 +246,7 @@ struct AccountTransactionsView: View {
                 onConfirmUnlock: {
                     Task {
                         await clearedSwipe.confirmUnlock(
-                            transactionRepository: transactionRepository,
+                            reconciliationRepository: reconciliationRepository,
                             onUnlocked: localDataDidMutate
                         )
                     }
@@ -644,7 +645,7 @@ struct AccountTransactionsView: View {
                 transaction,
                 context: context,
                 batchRepository: appState.localFirstStore.transactionCommands,
-                transactionRepository: transactionRepository
+                reconciliationRepository: reconciliationRepository
             ) { localDataDidMutate(ifSessionCurrent: $0.sessionCurrent) }
         }
     }

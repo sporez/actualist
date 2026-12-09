@@ -210,7 +210,7 @@ struct ReconciledTransactionMutationTests {
                 didDelete: {}
             )
         }
-        let loadedReview = try await bundle.store.transactions.reconciledMutationReview(
+        let loadedReview = try await bundle.store.reconciliation.reconciledMutationReview(
             budgetID: "group-1",
             transactionID: "txn"
         )

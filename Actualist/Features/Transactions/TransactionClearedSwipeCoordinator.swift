@@ -80,7 +80,7 @@ final class TransactionClearedSwipeCoordinator {
         _ transaction: ActualTransaction,
         context: TransactionSelectionContext?,
         batchRepository: any TransactionBatchRepositoryProtocol,
-        transactionRepository: any TransactionRepositoryProtocol,
+        reconciliationRepository: any AccountReconciliationRepositoryProtocol,
         onCommitted: @MainActor (TransactionBatchOutcome) -> Void
     ) async {
         guard pendingTransactionID == nil, unlockRequest == nil,
@@ -93,7 +93,7 @@ final class TransactionClearedSwipeCoordinator {
         defer { if generation.isCurrent(request, requiringNotCancelled: false) { pendingTransactionID = nil } }
         do {
             if transaction.reconciled {
-                let review = try await transactionRepository.reconciledMutationReview(
+                let review = try await reconciliationRepository.reconciledMutationReview(
                     budgetID: context.budgetID,
                     transactionID: identity.transactionID
                 )
@@ -132,7 +132,7 @@ final class TransactionClearedSwipeCoordinator {
     }
 
     func confirmUnlock(
-        transactionRepository: any TransactionRepositoryProtocol,
+        reconciliationRepository: any AccountReconciliationRepositoryProtocol,
         onUnlocked: @MainActor () -> Void
     ) async {
         guard pendingTransactionID == nil, let unlockRequest,
@@ -143,7 +143,7 @@ final class TransactionClearedSwipeCoordinator {
         errorMessage = nil
         defer { if generation.isCurrent(request, requiringNotCancelled: false) { pendingTransactionID = nil } }
         do {
-            _ = try await transactionRepository.unlockReconciledTransactionAndRefresh(
+            _ = try await reconciliationRepository.unlockReconciledTransactionAndRefresh(
                 budgetID: unlockRequest.budgetID,
                 accountID: unlockRequest.transaction.account,
                 transactionID: transactionID

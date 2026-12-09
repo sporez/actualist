@@ -151,7 +151,8 @@ final class AccountTransactionsViewModel {
     func requestDelete(
         _ transaction: ActualTransaction,
         budgetID: String?,
-        repository: any TransactionRepositoryProtocol
+        repository: any TransactionRepositoryProtocol,
+        reconciliationRepository: any AccountReconciliationRepositoryProtocol
     ) async {
         guard let transactionID = transaction.id else {
             errorMessage = "This transaction cannot be deleted because it is incomplete."
@@ -162,7 +163,7 @@ final class AccountTransactionsViewModel {
         let requestGeneration = deleteRequestGeneration.begin()
         do {
             let review: ReconciledTransactionMutationReview? = if let budgetID {
-                try await repository.reconciledMutationReview(
+                try await reconciliationRepository.reconciledMutationReview(
                     budgetID: budgetID,
                     transactionID: transactionID
                 )

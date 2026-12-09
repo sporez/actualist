@@ -49,7 +49,6 @@ extension TransactionEditorViewModelTests {
 @MainActor
 final class RecordingTransactionRepository: TransactionRepositoryProtocol {
 
-    var unlockError: Error?
     private var drafts: [TransactionDraft] = []
     private var updates: [RecordedTransactionUpdate] = []
     private var deletes: [ActualTransaction] = []
@@ -69,11 +68,10 @@ final class RecordingTransactionRepository: TransactionRepositoryProtocol {
     private let editorAccounts: [ActualAccount]
     private let rulePreviewsByPayeeName: [String: TransactionRulePreview]
     private let pausedRulePreviewPayeeNames: Set<String>
-    private var reconciliationReview: ReconciledTransactionMutationReview?
+    private let reconciliationReview: ReconciledTransactionMutationReview?
     private var updateAuthorizations: [ReconciledTransactionMutationAuthorization?] = []
     private var updateBaselines: [ActualTransaction?] = []
     private var deleteAuthorizations: [ReconciledTransactionMutationAuthorization?] = []
-    private var unlockTransactionIDs: [String] = []
     private var pausedRulePreviewContinuations: [String: CheckedContinuation<Void, Never>] = [:]
     private var pausedRulePreviewLatches: [String: TestLatch] = [:]
     private var pausedEditorOptionsContinuations: [String: CheckedContinuation<Void, Never>] = [:]
@@ -322,40 +320,7 @@ final class RecordingTransactionRepository: TransactionRepositoryProtocol {
         )
     }
 
-    func reconciledMutationReview(
-        budgetID: String,
-        transactionID: String
-    ) async throws -> ReconciledTransactionMutationReview? {
-        reconciliationReview
-    }
-
     func setShowsRunningBalance(budgetID: String, accountID: String, enabled: Bool) async throws {}
-
-    func unlockReconciledTransactionAndRefresh(
-        budgetID: String,
-        accountID: String,
-        transactionID: String
-    ) async throws -> AccountReconciliationMutationResult {
-        unlockTransactionIDs.append(transactionID)
-        if let unlockError { throw unlockError }
-        reconciliationReview = nil
-        return AccountReconciliationMutationResult(
-            snapshot: AccountReconciliationSnapshot(
-                accountID: accountID,
-                accountName: "Checking",
-                workingBalance: 0,
-                clearedBalance: 0,
-                lastSyncedBalance: nil,
-                lastReconciledMilliseconds: nil,
-                capability: .available
-            ),
-            changed: ChangedResources(
-                accounts: [accountID],
-                months: ["2026-06"],
-                transactions: [transactionID]
-            )
-        )
-    }
 
     func onlyDraft() async throws -> TransactionDraft {
         try #require(drafts.first)
@@ -379,10 +344,6 @@ final class RecordingTransactionRepository: TransactionRepositoryProtocol {
 
     func recordedDeleteAuthorizations() async -> [ReconciledTransactionMutationAuthorization?] {
         deleteAuthorizations
-    }
-
-    func recordedUnlockTransactionIDs() async -> [String] {
-        unlockTransactionIDs
     }
 
     func rulePreviewDraftCount() async -> Int {

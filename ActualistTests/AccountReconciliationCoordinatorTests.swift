@@ -387,6 +387,18 @@ private final class ReconciliationCoordinatorRepository: AccountReconciliationRe
         return exitResult ?? Self.result(accountID: accountID, cleared: 0)
     }
 
+    func reconciledMutationReview(
+        budgetID: String, transactionID: String
+    ) async throws -> ReconciledTransactionMutationReview? {
+        throw LocalFirstError.unsupportedWrite
+    }
+
+    func unlockReconciledTransactionAndRefresh(
+        budgetID: String, accountID: String, transactionID: String
+    ) async throws -> AccountReconciliationMutationResult {
+        throw LocalFirstError.unsupportedWrite
+    }
+
     func finishSnapshot(with snapshot: AccountReconciliationSnapshot) {
         suspendsSnapshot = false
         snapshotContinuation?.resume(returning: snapshot)

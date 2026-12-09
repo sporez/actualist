@@ -104,16 +104,7 @@ protocol TransactionRepositoryProtocol: AnyObject {
         actionSource: BudgetActionSource,
         didDelete: @escaping @MainActor @Sendable () async -> Void
     ) async throws -> TransactionMutationResult
-    func reconciledMutationReview(
-        budgetID: String,
-        transactionID: String
-    ) async throws -> ReconciledTransactionMutationReview?
     func setShowsRunningBalance(budgetID: String, accountID: String, enabled: Bool) async throws
-    func unlockReconciledTransactionAndRefresh(
-        budgetID: String,
-        accountID: String,
-        transactionID: String
-    ) async throws -> AccountReconciliationMutationResult
 }
 
 extension TransactionRepositoryProtocol {
@@ -233,21 +224,6 @@ extension TransactionRepositoryProtocol {
             actionSource: .ui,
             didDelete: didDelete
         )
-    }
-
-    func reconciledMutationReview(
-        budgetID: String,
-        transactionID: String
-    ) async throws -> ReconciledTransactionMutationReview? {
-        nil
-    }
-
-    func unlockReconciledTransactionAndRefresh(
-        budgetID: String,
-        accountID: String,
-        transactionID: String
-    ) async throws -> AccountReconciliationMutationResult {
-        throw LocalFirstError.unsupportedWrite
     }
 
     func importWalletTransactions(

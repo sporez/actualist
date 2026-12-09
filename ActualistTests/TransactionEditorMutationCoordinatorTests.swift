@@ -27,6 +27,7 @@ struct TransactionEditorMutationCoordinatorTests {
             date: Date(timeIntervalSince1970: 1_783_070_400),
             budgetID: "budget",
             repository: repository,
+            reconciliationRepository: RecordingReconciliationRepository(),
             deleteReview: TransactionRuleDeleteReview(),
             didMutate: {}
         )
@@ -54,13 +55,13 @@ struct TransactionEditorMutationCoordinatorTests {
 
     @Test func reconciledClearRequestsUnlockAndPreservesClearedState() async throws {
         let review = self.review(target: ["txn", "child"])
-        let repository = RecordingTransactionRepository(reconciliationReview: review)
+        let repository = RecordingReconciliationRepository(reviews: [review])
         let coordinator = TransactionEditorMutationCoordinator(transaction: transaction())
 
         let displayedCleared = try await coordinator.requestClearedChange(
             false,
             budgetID: "budget",
-            repository: repository
+            reconciliationRepository: repository
         )
 
         #expect(displayedCleared)
@@ -73,14 +74,15 @@ struct TransactionEditorMutationCoordinatorTests {
             draft: nil,
             date: Date(timeIntervalSince1970: 1_783_070_400),
             budgetID: "budget",
-            repository: repository,
+            repository: RecordingTransactionRepository(),
+            reconciliationRepository: repository,
             deleteReview: TransactionRuleDeleteReview(),
             didMutate: {}
         )
 
         #expect(outcome == .unlocked)
         #expect(!coordinator.isTransactionReconciled)
-        #expect(await repository.recordedUnlockTransactionIDs() == ["txn"])
+        #expect(repository.unlockedTransactionIDs == ["txn"])
     }
 
     @Test func ruleDeleteChainsIntoReconciledWarningBeforeDeletion() async {
@@ -113,6 +115,7 @@ struct TransactionEditorMutationCoordinatorTests {
             date: Date(timeIntervalSince1970: 1_783_070_400),
             budgetID: "budget",
             repository: repository,
+            reconciliationRepository: RecordingReconciliationRepository(),
             deleteReview: ruleDelete,
             didMutate: {}
         )
@@ -158,10 +161,11 @@ struct TransactionEditorMutationCoordinatorTests {
     }
 
     @Test func cancelledUnlockReturnsToTheReview() async throws {
-        let repository = RecordingTransactionRepository(reconciliationReview: review(target: ["txn"]))
-        repository.unlockError = CancellationError()
+        let repository = RecordingReconciliationRepository(
+            reviews: [review(target: ["txn"])], unlockError: CancellationError()
+        )
         let coordinator = TransactionEditorMutationCoordinator(transaction: transaction())
-        _ = try await coordinator.requestClearedChange(false, budgetID: "budget", repository: repository)
+        _ = try await coordinator.requestClearedChange(false, budgetID: "budget", reconciliationRepository: repository)
         let presentation = try #require(coordinator.presentation)
         #expect(coordinator.beginConfirmation())
 
@@ -170,14 +174,15 @@ struct TransactionEditorMutationCoordinatorTests {
         #expect(outcome == .cancelled)
         #expect(coordinator.state == .reviewing(presentation))
         #expect(coordinator.isTransactionReconciled)
-        #expect(await repository.recordedUnlockTransactionIDs() == ["txn"])
+        #expect(repository.unlockedTransactionIDs == ["txn"])
     }
 
     @Test func refusedUnlockShowsTheWriteFallback() async throws {
-        let repository = RecordingTransactionRepository(reconciliationReview: review(target: ["txn"]))
-        repository.unlockError = LocalFirstError.invalidLocalWrite("internal detail")
+        let repository = RecordingReconciliationRepository(
+            reviews: [review(target: ["txn"])], unlockError: LocalFirstError.invalidLocalWrite("internal detail")
+        )
         let coordinator = TransactionEditorMutationCoordinator(transaction: transaction())
-        _ = try await coordinator.requestClearedChange(false, budgetID: "budget", repository: repository)
+        _ = try await coordinator.requestClearedChange(false, budgetID: "budget", reconciliationRepository: repository)
         #expect(coordinator.beginConfirmation())
 
         let outcome = await confirmUnlock(coordinator, repository: repository)
@@ -188,14 +193,15 @@ struct TransactionEditorMutationCoordinatorTests {
 
     private func confirmUnlock(
         _ coordinator: TransactionEditorMutationCoordinator,
-        repository: RecordingTransactionRepository
+        repository: RecordingReconciliationRepository
     ) async -> TransactionEditorMutationCoordinator.Outcome {
         await coordinator.confirmPending(
             validation: .valid,
             draft: nil,
             date: Date(timeIntervalSince1970: 1_783_070_400),
             budgetID: "budget",
-            repository: repository,
+            repository: RecordingTransactionRepository(),
+            reconciliationRepository: repository,
             deleteReview: TransactionRuleDeleteReview(),
             didMutate: {}
         )

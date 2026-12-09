@@ -176,7 +176,7 @@ enum TransactionEditOracleReplay {
     private static func delete(_ input: [String: Any], store: LocalFirstActualStore) async throws {
         for target in try strings(input, "targets") {
             let transaction = try await storedTransaction(target, store: store)
-            let review = try await store.transactions.reconciledMutationReview(budgetID: budgetID, transactionID: target)
+            let review = try await store.reconciliation.reconciledMutationReview(budgetID: budgetID, transactionID: target)
             _ = try await store.transactions.deleteTransactionAndRefresh(
                 transaction,
                 budgetID: budgetID,
@@ -197,7 +197,7 @@ enum TransactionEditOracleReplay {
             var authorizations: [String: ReconciledTransactionMutationAuthorization] = [:]
             for id in ids {
                 transactions.append(try await storedTransaction(id, store: store))
-                authorizations[id] = try await store.transactions
+                authorizations[id] = try await store.reconciliation
                     .reconciledMutationReview(budgetID: budgetID, transactionID: id)?.authorization
             }
             _ = try await store.transactions.categorizeTransactionsAndRefresh(
