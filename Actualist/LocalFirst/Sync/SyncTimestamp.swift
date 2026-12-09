@@ -14,6 +14,7 @@ struct SyncTimestamp: Equatable, Sendable {
     /// Upstream `config.maxDrift`: five minutes.
     static let maximumDriftMilliseconds: Int64 = 5 * 60 * 1_000
     static let zeroString = "1970-01-01T00:00:00.000Z-0000-0000000000000000"
+    static let maximumCounter = 0xFFFF
 
     private static let wallTimeLength = 24
     private static let maximumNodeLength = 16
@@ -69,9 +70,18 @@ struct SyncTimestamp: Equatable, Sendable {
         milliseconds - Self.milliseconds(of: now) > Self.maximumDriftMilliseconds
     }
 
-    /// Validates a whole remote batch before anything is applied, like upstream
-    /// `receiveMessages`, which calls `Timestamp.recv` for every message first.
-    static func validateRemoteBatch(_ timestamps: some Sequence<String>, now: Date) throws {
+    /// Validates a whole remote batch before anything is applied: every timestamp
+    /// must parse and be within the drift limit. Given the clock the batch is
+    /// received into, it also refuses a batch that clock has no counter left for.
+    /// Upstream `receiveMessages` receives only the batch's newest timestamp, once
+    /// (`Timestamp.recv`). Without `receivingFrom` this is the sync server's check,
+    /// which has no clock.
+    static func validateRemoteBatch(
+        _ timestamps: some Sequence<String>,
+        now: Date,
+        receivingFrom localTimestamp: String? = nil
+    ) throws {
+        var batchNewest: SyncTimestamp?
         for string in timestamps {
             guard let parsed = parse(string) else {
                 throw LocalFirstError.invalidSyncTimestamp
@@ -79,8 +89,21 @@ struct SyncTimestamp: Equatable, Sendable {
             if parsed.exceedsDrift(now: now) {
                 throw LocalFirstError.clockDrift
             }
+            if batchNewest.map({ $0.logicalTime < parsed.logicalTime }) ?? true {
+                batchNewest = parsed
+            }
+        }
+        guard let localTimestamp, var newest = batchNewest else { return }
+        if let local = parse(localTimestamp), local.logicalTime > newest.logicalTime {
+            newest = local
+        }
+        // Receiving counts one past `newest`, unless the wall clock is already beyond it.
+        guard newest.milliseconds < milliseconds(of: now) || newest.counter < maximumCounter else {
+            throw LocalFirstError.hybridLogicalClockOverflow
         }
     }
+
+    private var logicalTime: (Int64, Int) { (milliseconds, counter) }
 
     /// The `since` to send: the newest stored timestamp, but never further than
     /// the allowed drift ahead of `now`. Rows stored before validation existed

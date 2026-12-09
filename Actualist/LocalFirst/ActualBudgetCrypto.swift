@@ -119,6 +119,10 @@ enum ActualBudgetCrypto {
         guard testPayload.meta.algorithm == algorithm else {
             throw LocalFirstError.unsupportedEncryptionAlgorithm(testPayload.meta.algorithm ?? "")
         }
+        // Actual opens the test message with the key its meta names, which is only the record's own.
+        guard testPayload.meta.keyID == response.id else {
+            throw LocalFirstError.invalidEncryptionKey
+        }
         let encrypted = try testPayload.encryptedData()
         _ = try decrypt(encrypted, keyData: keyData)
         return ActualBudgetEncryptionContext(keyID: response.id, keyData: keyData)

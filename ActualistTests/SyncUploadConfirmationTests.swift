@@ -44,7 +44,7 @@ extension LocalFirstActualStoreTests {
         }
     }
 
-    @Test func encryptedUploadConfirmationRejectsPlaintextCopy() async throws {
+    @Test func encryptedSyncNeverAcceptsOrSendsPlaintext() async throws {
         let message = uploadConfirmationMessage(value: "S:groceries")
         let envelope = try LocalFirstSyncMessageBuilder.envelope(for: message)
         await #expect(throws: LocalFirstError.syncUploadNotConfirmed(1)) {
@@ -54,6 +54,29 @@ extension LocalFirstActualStoreTests {
                 context: uploadConfirmationEncryptionContext
             )
         }
+
+        // A budget that names a key it does not hold, or holds another, makes no request either way.
+        let database = try await TestDatabaseFixtures.openedDatabase(at: makeSQLiteFixture())
+        let transport = RecordingSyncTransport()
+        for context in [nil, uploadConfirmationEncryptionContext] {
+            let client = SyncClient()
+            await client.configure(LocalFirstSyncConfiguration(
+                fileID: "file-1", groupID: "group-1", nodeID: "node1",
+                encryptionKeyID: "named-key", encryptionContext: context
+            ))
+            await #expect(throws: LocalFirstError.invalidEncryptionKey) {
+                _ = try await client.pushAndPull(
+                    database: database, client: transport, token: "token", messages: [message],
+                    sessionIsCurrent: { true }, onUploadConfirmed: { Issue.record("Nothing was uploaded") }
+                )
+            }
+            await #expect(throws: LocalFirstError.invalidEncryptionKey) {
+                _ = try await client.pullAndApply(
+                    database: database, client: transport, token: "token", sessionIsCurrent: { true }
+                )
+            }
+        }
+        #expect(await transport.messageCounts().isEmpty)
     }
 
     @Test func encryptedUploadConfirmationAuthenticatesReturnedContent() async throws {

@@ -31,7 +31,7 @@ Each runner is copied into a git-ignored folder of its package
 (`scripts/parity/lib/oracle-scratch.mjs`) and removed afterwards; the oracle checkout is checked
 clean before and after. `TZ=UTC`. Synthetic data only.
 
-## Cases (209: 202 replayed, 7 oracle-only)
+## Cases (210: 203 replayed, 7 oracle-only)
 
 - **parse (97)**: strings given to `Timestamp.parse`: well formed (counters `0000` to `FFFF`,
   nodes of 1 to 16 characters in either case, leap days, the epoch and `9999`), malformed (missing
@@ -49,12 +49,12 @@ clean before and after. `TZ=UTC`. Synthetic data only.
 - **since (3)**: `Timestamp.since(iso)`, compared with `SyncTimestamp.clampedSince` at the drift
   ceiling and with nothing stored.
 - **clientIDs (5)**: `makeClientId()` for fixed uuids.
-- **clocks (53)**: sequences of `send`, `recv`, a receive of raw text and a receive of a batch
+- **clocks (54)**: sequences of `send`, `recv`, a receive of raw text and a receive of a batch
   (upstream receives the batch's latest timestamp, `receiveInTransaction` in loot-core
   `sync/index.ts`; the runner reproduces that selection) from a fresh clock or a given initial
   timestamp: stutter, regression, the drift limit at exactly 300000 ms and 300001 ms, counter
-  overflow at `FFFF` (and 65537 sends from zero), the node a clock writes, a receive at the limits,
-  and the write after a receive.
+  overflow at `FFFF` (and 65537 sends from zero), the node a clock writes, a receive at the limits
+  (including into a clock already at `FFFF`), and the write after a receive.
 - **servers (30)**: batches posted to the sync server's store: valid, at and past the drift
   limit, malformed, lenient spellings, batches with the bad timestamp first or last, a rejected
   batch followed by a good one (nothing is stored), and a timestamp the server already stores.
@@ -72,7 +72,8 @@ database is involved.
 - clocks: a `HybridLogicalClock` seeded like `Timestamp.init`. A send is `next(now:)`, compared
   by its text or its refusal (`storedChangeDatedInFuture` is Actual's `ClockDriftError`,
   `hybridLogicalClockOverflow` its `OverflowError`). A receive is
-  `SyncTimestamp.validateRemoteBatch` and then `observe`, compared by outcome only: Actualist
+  `SyncTimestamp.validateRemoteBatch(receivingFrom:)` with the clock's timestamp and then
+  `observe`, compared by outcome only: Actualist
   has nothing that returns what `recv` returns, so its effect shows only in the next send.
 - servers: `SyncTimestamp.validateRemoteBatch` on each posted batch, against the server's
   `invalid-timestamp` and `clock-drift` verdicts. This is the check Actualist runs on a batch it
@@ -96,8 +97,7 @@ skips the check for a timestamp it already stores; Actualist's batch check has n
 
 ## Differences found
 
-Recorded as `OP-228` to `OP-235` in `config/parity/known-divergences.json`: four ways a
+Recorded as `OP-228` to `OP-233` and `OP-235` in `config/parity/known-divergences.json`: four ways a
 timestamp that Actual parses is refused by Actualist (node text, counter text, wall-time spelling,
-rolled-forward dates), a counter at `FFFF` Actual's `recv` refuses and Actualist accepts, a write
-after a receive one counter lower, and two node rewrites in the clock (case, zero padding). None
+rolled-forward dates), a write after a receive one counter lower, and two node rewrites in the clock (case, zero padding). None
 is reachable with timestamps Actual's own clients write.

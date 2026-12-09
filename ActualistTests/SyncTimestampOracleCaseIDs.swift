@@ -59,7 +59,7 @@ enum SyncTimestampOracleCaseIDs {
         "clock-recv-older-than-wall-clock", "clock-recv-at-wall-clock", "clock-recv-at-wall-clock-high-counter",
         "clock-recv-future-one-second", "clock-recv-future-at-drift-limit", "clock-recv-future-over-drift-limit",
         "clock-recv-far-future", "clock-recv-counter-ffff-in-the-future", "clock-recv-counter-ffff-in-the-past",
-        "clock-recv-counter-ffff-at-wall-clock", "clock-recv-counter-fffe-in-the-future", "clock-recv-same-node",
+        "clock-recv-counter-ffff-at-wall-clock", "clock-recv-counter-fffe-in-the-future", "clock-recv-local-counter-ffff", "clock-recv-same-node",
         "clock-recv-invalid-text", "clock-recv-text-past-the-year-limit", "clock-recv-text-date-only-wall-time",
         "clock-recv-text-short-counter", "clock-recv-text-node-with-underscore",
         "clock-recv-drift-leaves-clock-unchanged", "clock-recv-overflow-leaves-clock-unchanged",

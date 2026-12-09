@@ -92,8 +92,6 @@ struct EncryptionOracleReplayTests {
         let tagLength = take(Self.tagLengthCases)
         let base64Text = take(Self.base64TextCases)
         let algorithmCase = take(Self.algorithmCaseCases)
-        let metaKeyID = take(Self.metaKeyIDCases)
-        let plaintextWithoutKey = take(Self.plaintextWithoutKeyCases)
 
         #expect(remaining.isEmpty, Comment(rawValue: OracleComparison.report(caseID, remaining)))
         if let ivLength {
@@ -116,16 +114,6 @@ struct EncryptionOracleReplayTests {
                 #expect(algorithmCase.isEmpty, Comment(rawValue: OracleComparison.report(caseID, algorithmCase)))
             }
         }
-        if let metaKeyID {
-            withKnownIssue("OP-226: Actual's key test refuses a test message whose key ID is not the record's; Actualist never reads it") {
-                #expect(metaKeyID.isEmpty, Comment(rawValue: OracleComparison.report(caseID, metaKeyID)))
-            }
-        }
-        if let plaintextWithoutKey {
-            withKnownIssue("OP-227: given a key ID but no key, Actual refuses to encode; the sync client sends plaintext envelopes") {
-                #expect(plaintextWithoutKey.isEmpty, Comment(rawValue: OracleComparison.report(caseID, plaintextWithoutKey)))
-            }
-        }
     }
 
     // The cases each registered difference affects (config/parity/known-divergences.json).
@@ -143,8 +131,4 @@ struct EncryptionOracleReplayTests {
     private static let algorithmCaseCases: Set<String> = [
         "decrypt-algorithm-uppercase", "key-test-test-meta-algorithm-uppercase",
     ]
-    private static let metaKeyIDCases: Set<String> = [
-        "key-test-record-id-differs", "key-test-test-meta-key-id-differs",
-    ]
-    private static let plaintextWithoutKeyCases: Set<String> = ["sync-encode-key-named-not-loaded"]
 }

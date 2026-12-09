@@ -40,7 +40,11 @@ extension BudgetDatabase {
             return .empty
         }
         // Reject the whole batch before applying anything, like upstream receiveMessages.
-        try SyncTimestamp.validateRemoteBatch(messages.map(\.timestamp), now: now)
+        try SyncTimestamp.validateRemoteBatch(
+            messages.map(\.timestamp),
+            now: now,
+            receivingFrom: localClock?.lastTimestamp ?? SyncTimestamp.zeroString
+        )
 
         let result = try writeTrackingMerkle { db in
             guard try tableExists("messages_crdt", db: db) else {

@@ -130,11 +130,13 @@ enum SyncTimestampOracleReplay {
 
     private static func receiveToken(_ texts: [String], now: Date, clock: inout HybridLogicalClock) -> OracleValue {
         do {
-            try SyncTimestamp.validateRemoteBatch(texts, now: now)
+            try SyncTimestamp.validateRemoteBatch(texts, now: now, receivingFrom: clock.lastTimestamp)
         } catch LocalFirstError.invalidSyncTimestamp {
             return .string("invalid")
         } catch LocalFirstError.clockDrift {
             return .string("drift")
+        } catch LocalFirstError.hybridLogicalClockOverflow {
+            return .string("overflow")
         } catch {
             return .string("other:\(error)")
         }

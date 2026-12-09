@@ -230,6 +230,10 @@ export const CLOCKS = [
   clock('recv-counter-ffff-in-the-past', [recv(NOW, stamp(NOW - 1000, 0xffff))]),
   clock('recv-counter-ffff-at-wall-clock', [recv(NOW, stamp(NOW, 0xffff))]),
   clock('recv-counter-fffe-in-the-future', [recv(NOW, stamp(NOW + 1000, 0xfffe))]),
+  // The local clock is at the limit: refused before and at its millisecond, received after it.
+  clock('recv-local-counter-ffff', [
+    recv(NOW, stamp(NOW - 1000, 1)), recv(NOW + 1000, stamp(NOW - 1000, 1)), recv(NOW + 1001, stamp(NOW - 1000, 1)),
+  ], { initial: stamp(NOW + 1000, 0xffff, NODE) }),
   clock('recv-same-node', [recv(NOW, stamp(NOW + 5, 0, NODE))]),
   clock('recv-invalid-text', [recvText(NOW, 'garbage')]),
   clock('recv-text-past-the-year-limit', [recvText(NOW, '10000-01-01T00:00:00.000Z-0000-aaaaaaaaaaaaaaaa')]),

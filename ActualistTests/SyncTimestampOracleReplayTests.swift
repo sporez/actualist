@@ -45,10 +45,6 @@ struct SyncTimestampOracleReplayTests {
     private static let nodePaddingCases: Set<String> = [
         "clock-node-short", "clock-node-one-character", "clock-node-empty",
     ]
-    private static let receiveOverflowCases: Set<String> = [
-        "clock-recv-counter-ffff-in-the-future", "clock-recv-counter-ffff-at-wall-clock",
-        "clock-recv-batch-counter-ffff-latest", "clock-recv-overflow-leaves-clock-unchanged",
-    ]
     private static let receiveCounterCases: Set<String> = [
         "clock-recv-then-send-future-message", "clock-recv-then-send-older-message",
         "clock-recv-then-send-equal-millis-higher-counter", "clock-recv-then-send-equal-millis-lower-counter",
@@ -157,7 +153,6 @@ struct SyncTimestampOracleReplayTests {
         let wallText = take(Self.wallTextCases)
         let nodeCase = take(Self.nodeCaseCases)
         let nodePadding = take(Self.nodePaddingCases)
-        let receiveOverflow = take(Self.receiveOverflowCases)
         let receiveCounter = take(Self.receiveCounterCases)
 
         #expect(remaining.isEmpty, Comment(rawValue: OracleComparison.report(caseID, remaining)))
@@ -184,11 +179,6 @@ struct SyncTimestampOracleReplayTests {
         if let nodePadding {
             withKnownIssue("OP-233: a node shorter than 16 characters is written as it is, where Actual pads it with zeros") {
                 #expect(nodePadding.isEmpty, Comment(rawValue: OracleComparison.report(caseID, nodePadding)))
-            }
-        }
-        if let receiveOverflow {
-            withKnownIssue("OP-234: a remote message whose counter would pass FFFF is accepted, where Actual refuses it") {
-                #expect(receiveOverflow.isEmpty, Comment(rawValue: OracleComparison.report(caseID, receiveOverflow)))
             }
         }
         if let receiveCounter {

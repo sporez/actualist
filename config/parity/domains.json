@@ -980,7 +980,7 @@
         "Actualist/LocalFirst/Sync/LocalFirstSyncMessageBuilder.swift",
         "Actualist/LocalFirst/Sync/MerkleTrie.swift"
       ],
-      "notes": "SyncTimestampOracleReplayTests replays 202 cases against Actual's own Timestamp class and sync server message store: SyncTimestamp.parse with MerkleHash.canonical and hash, timestamp order, the since clamp, HybridLogicalClock.makeClientID and next (Timestamp.send), the receive path (SyncTimestamp.validateRemoteBatch and observe against Timestamp.recv; only the outcome and the next write are compared, because Actualist has no counterpart for what recv returns), and the server's invalid-timestamp and clock-drift verdicts. 7 cases are oracle-only (see the manifest). Not compared: a batch the server already stores (it skips validation), the rolled-back batch, and the merkle itself (sync-merkle)."
+      "notes": "SyncTimestampOracleReplayTests replays 203 of 210 cases against Actual's own Timestamp class and sync server message store: SyncTimestamp.parse with MerkleHash.canonical and hash, timestamp order, the since clamp, HybridLogicalClock.makeClientID and next (Timestamp.send), the receive path (SyncTimestamp.validateRemoteBatch and observe against Timestamp.recv; only the outcome and the next write are compared, because Actualist has no counterpart for what recv returns), and the server's invalid-timestamp and clock-drift verdicts. 7 cases are oracle-only (see the manifest). Not compared: a batch the server already stores (it skips validation), the rolled-back database batch, and the merkle itself (sync-merkle)."
     },
     {
       "id": "bank-sync-status",

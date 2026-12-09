@@ -118,7 +118,7 @@ and listed in `config/parity/known-divergences.json`.
   matter: `decrypt-meta-key-id-unknown` and `decrypt-meta-key-id-missing` are oracle-only.
 - Actualist has no state in which a key is loaded but its ID is not selected, or the reverse. The
   `request` and `pull` replays leave the context out when the case has no key ID; a key ID with no key
-  is replayed as it is (OP-227).
+  is replayed as it is, and both refuse to encode.
 - A key test whose text is not JSON, and one whose fields are missing, are all "not unlocked" for
   Actualist. Actual separates `decrypt-failure`, `old-key-style` and a throw; only the outcome is compared.
 - The `pull` replay applies the messages to a starter database and reads `messages_crdt`; the merkle is

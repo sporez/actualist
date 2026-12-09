@@ -12,7 +12,7 @@
   "helpers": [
     {
       "path": "scripts/sync-timestamp-parity/cases.mjs",
-      "sha256": "4617d998c11cff266f325567ae54b5cbe7a6cceccc6510bcc395aa8fac892851"
+      "sha256": "380c0f370dec4c21cb88ba177809da789ab324d32eb0bb48c377f4ae02289566"
     },
     {
       "path": "scripts/sync-timestamp-parity/crdt-runner.template",
@@ -37,7 +37,7 @@
   ],
   "seed": null,
   "timeZone": "UTC",
-  "caseCount": 209,
+  "caseCount": 210,
   "execution": "Actual's Timestamp class (parse, toString, hash, send, recv, since, init, makeClientId) from packages/crdt under vitest with Date.now replaced per case and uuid's v4 replaced per client id case; then the sync server's own message store (sync-simple.js sync) on a fresh SQLite group database per case with Date.now replaced per step",
   "scope": "synthetic local behavior only; no network and no accounts database",
   "sourceFiles": [
@@ -57,8 +57,8 @@
   "fixtures": [
     {
       "path": "ActualistTests/Fixtures/ActualCore26_12_0/SyncTimestamp/sync-timestamp-contract.json",
-      "sha256": "f57ad0d9daf71c8107ffc02f1a99bd9722de0f912eb5d51d06445f7372bcfa20",
-      "caseCount": 209,
+      "sha256": "d43653d89b6e99c519a21e4b93091de45b66639d304f76ae944aa29db86718af",
+      "caseCount": 210,
       "caseIDs": [
         "parse-zero",
         "parse-max",
@@ -216,6 +216,7 @@
         "clock-recv-counter-ffff-in-the-past",
         "clock-recv-counter-ffff-at-wall-clock",
         "clock-recv-counter-fffe-in-the-future",
+        "clock-recv-local-counter-ffff",
         "clock-recv-same-node",
         "clock-recv-invalid-text",
         "clock-recv-text-past-the-year-limit",

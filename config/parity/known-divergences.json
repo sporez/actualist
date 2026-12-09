@@ -2055,8 +2055,9 @@
       ],
       "summary": "Actual's node implementation opens a blob, a key test message and a sync message sealed with a 16 or 8 byte IV (AES-GCM allows any IV length; its WebCrypto build opens the 16 byte one), while Actualist refuses any IV that is not 12 bytes. Actual itself always seals with 12 bytes, so only a blob made by another client differs. Cause: ActualBudgetCrypto.decrypt checks ActualBudgetCrypto.nonceByteCount.",
       "opened": "2026-12-03",
-      "reviewBy": "2027-01-15",
-      "status": "open"
+      "status": "intended",
+      "decided": "2026-12-07",
+      "reason": "User decision 2026-12-07: require the nonce length Actual writes. Other lengths are outside the format emitted by Actual clients."
     },
     {
       "id": "OP-223",
@@ -2074,8 +2075,9 @@
       ],
       "summary": "Actual's node implementation opens a blob, a key test message and a sync message whose tag was cut to 8, 12 or 15 bytes (so it checks fewer bits than a full tag), while Actualist refuses any tag that is not 16 bytes; its WebCrypto build refuses them too. Actual itself always writes 16 bytes. Cause: ActualBudgetCrypto.decrypt checks ActualBudgetCrypto.authTagByteCount.",
       "opened": "2026-12-03",
-      "reviewBy": "2027-01-15",
-      "status": "open"
+      "status": "intended",
+      "decided": "2026-12-07",
+      "reason": "User decision 2026-12-07: require the full authentication tag that Actual writes and its web client expects."
     },
     {
       "id": "OP-224",
@@ -2091,8 +2093,9 @@
       ],
       "summary": "Actual reads an IV or tag written in the URL-safe base64 alphabet, without padding, or with a space or newline in it (Node's base64 reader is lenient), while Actualist refuses the text. Actual itself writes standard padded base64. Cause: ActualEncryptedMetadata.encryptedData reads iv and authTag with Data(base64Encoded:).",
       "opened": "2026-12-03",
-      "reviewBy": "2027-01-15",
-      "status": "open"
+      "status": "intended",
+      "decided": "2026-12-07",
+      "reason": "User decision 2026-12-07: keep strict parsing of the standard padded base64 that Actual writes."
     },
     {
       "id": "OP-225",
@@ -2106,37 +2109,9 @@
       ],
       "summary": "Actual's node implementation opens a blob whose meta names the algorithm AES-256-GCM in capitals (OpenSSL names are case-insensitive; its WebCrypto build refuses it), while Actualist accepts only aes-256-gcm. Actual itself writes lower case. Cause: ActualEncryptedMetadata.encryptedData compares the name with ActualBudgetCrypto.algorithm exactly.",
       "opened": "2026-12-03",
-      "reviewBy": "2027-01-15",
-      "status": "open"
-    },
-    {
-      "id": "OP-226",
-      "domain": "encryption",
-      "cases": [
-        "EncryptionOracleReplayTests/replaysEncryptionCase"
-      ],
-      "fixtureCases": [
-        "key-test-record-id-differs",
-        "key-test-test-meta-key-id-differs"
-      ],
-      "summary": "When the key ID in the server's key test message differs from the key's own ID, Actual's key test refuses to unlock (it decrypts with the key named in the message's meta and that key is not loaded), while Actualist unlocks and reports the record's ID. Actual itself writes the same ID in both. Cause: ActualBudgetCrypto.validateUserKeyResponse never reads the test message's meta key ID.",
-      "opened": "2026-12-03",
-      "reviewBy": "2027-01-15",
-      "status": "open"
-    },
-    {
-      "id": "OP-227",
-      "domain": "encryption",
-      "cases": [
-        "EncryptionOracleReplayTests/replaysEncryptionCase"
-      ],
-      "fixtureCases": [
-        "sync-encode-key-named-not-loaded"
-      ],
-      "summary": "A sync client that is told the budget's key ID but has no key makes Actual's encoder throw (encrypt-failure, missing key), while Actualist's SyncClient.pushAndPull sends plaintext envelopes under that key ID. Not reachable in the app today: the store sets the key ID and the key from one optional. Cause: LocalFirstSyncMessageBuilder.envelopes encrypts only when it is given a context, and LocalFirstSyncConfiguration holds the key ID and the context separately.",
-      "opened": "2026-12-03",
-      "reviewBy": "2027-01-15",
-      "status": "open"
+      "status": "intended",
+      "decided": "2026-12-07",
+      "reason": "User decision 2026-12-07: require the canonical algorithm name that Actual writes and its web client expects."
     },
     {
       "id": "OP-228",
@@ -2163,8 +2138,9 @@
       ],
       "summary": "Actual parses a timestamp whose node is any text of at most 16 characters (empty, spaces, punctuation, accented letters), while Actualist refuses a node that is empty or has anything but ASCII letters and digits, so it rejects a whole remote batch that holds one. Actual's own clients write 16 hex digits. Cause: SyncTimestamp.parse checks the node with isASCII and isLetter or isNumber, where Timestamp.parse checks only its length.",
       "opened": "2026-12-03",
-      "reviewBy": "2027-01-15",
-      "status": "open"
+      "status": "intended",
+      "decided": "2026-12-07",
+      "reason": "User decision 2026-12-07: retain strict parsing. Actual clients write node IDs within the accepted character set."
     },
     {
       "id": "OP-229",
@@ -2189,8 +2165,9 @@
       ],
       "summary": "Actual reads a timestamp's counter with parseInt(text, 16), so 1, FF, 0FF, 0000F, 0x01, +001, text with leading or trailing spaces and 00zz (read as 0) all parse and print back as four digits; Actualist refuses any counter that is not exactly four hex digits and rejects the remote batch. Actual's own clients write four digits. Cause: SyncTimestamp.parse requires parts[3].count == 4 and isHexDigit.",
       "opened": "2026-12-03",
-      "reviewBy": "2027-01-15",
-      "status": "open"
+      "status": "intended",
+      "decided": "2026-12-07",
+      "reason": "User decision 2026-12-07: require the exact counter format Actual emits for consistent ordering and merkle hashing."
     },
     {
       "id": "OP-230",
@@ -2220,8 +2197,9 @@
       ],
       "summary": "Actual reads the wall time with Date.parse, so a time without milliseconds, with one, two or four digits of milliseconds, without Z, with a lower-case t or z, with a space for T, without seconds, date only, with a +01:00 or +0100 offset, or with a six-digit +010000 year parses and prints back in the canonical form; Actualist refuses any other spelling than yyyy-MM-ddTHH:mm:ss.SSSZ and rejects the remote batch. Actual's own clients write the canonical form. Cause: SyncTimestamp.parse requires wallTimeLength characters and a wallTimeString round trip, where Timestamp.parse only needs Date.parse to read it.",
       "opened": "2026-12-03",
-      "reviewBy": "2027-01-15",
-      "status": "open"
+      "status": "intended",
+      "decided": "2026-12-07",
+      "reason": "User decision 2026-12-07: require the canonical wall time Actual emits so stored timestamps sort and hash consistently."
     },
     {
       "id": "OP-231",
@@ -2238,8 +2216,9 @@
       ],
       "summary": "Actual's Date.parse rolls a date that does not exist forward (2026-02-30 becomes 2026-03-02, 2026-04-31 becomes 2026-05-01, T24:00 becomes the next day) and parses the timestamp, while Actualist refuses it. Actual's own clients never write one. Cause: SyncTimestamp.parse requires wallTimeString(for:) to give back the input text, which a rolled-forward date never does.",
       "opened": "2026-12-03",
-      "reviewBy": "2027-01-15",
-      "status": "open"
+      "status": "intended",
+      "decided": "2026-12-07",
+      "reason": "User decision 2026-12-07: reject impossible dates instead of interpreting them as a different day. Actual clients write real dates."
     },
     {
       "id": "OP-232",
@@ -2255,8 +2234,9 @@
       ],
       "summary": "A clock told an upper-case node writes timestamps with it in lower case (abcdef... for ABCDEF...), where Actual keeps the node's case. Not reachable in the app: the node is makeClientID's lower-case hex. Cause: HybridLogicalClock.normalizedNodeID lower-cases the node.",
       "opened": "2026-12-03",
-      "reviewBy": "2027-01-15",
-      "status": "open"
+      "status": "intended",
+      "decided": "2026-12-07",
+      "reason": "User decision 2026-12-07: retain local node normalization. Real installations already use lowercase hexadecimal node IDs."
     },
     {
       "id": "OP-233",
@@ -2271,25 +2251,9 @@
       ],
       "summary": "A clock told a node shorter than 16 characters (abc, 7, or none) writes timestamps with that short node, where Actual's Timestamp.init pads it with zeros to 16 so every timestamp is 46 characters. Not reachable in the app: the node is makeClientID's 16 hex digits. Cause: HybridLogicalClock.next writes nodeID as normalizedNodeID returns it, which never pads.",
       "opened": "2026-12-03",
-      "reviewBy": "2027-01-15",
-      "status": "open"
-    },
-    {
-      "id": "OP-234",
-      "domain": "sync-timestamp",
-      "cases": [
-        "SyncTimestampOracleReplayTests/replaysClockCase"
-      ],
-      "fixtureCases": [
-        "clock-recv-counter-ffff-in-the-future",
-        "clock-recv-counter-ffff-at-wall-clock",
-        "clock-recv-batch-counter-ffff-latest",
-        "clock-recv-overflow-leaves-clock-unchanged"
-      ],
-      "summary": "A remote message whose counter would pass FFFF once received (FFFF at the wall clock or newer) is refused by Actual's recv with an overflow error that rolls the batch back; Actualist accepts the batch, keeps that timestamp as its newest, and the next local write fails with hybridLogicalClockOverflow. Only a peer already at the counter limit sends one. Cause: SyncTimestamp.validateRemoteBatch and HybridLogicalClock.observe never advance or check the counter.",
-      "opened": "2026-12-03",
-      "reviewBy": "2027-01-15",
-      "status": "open"
+      "status": "intended",
+      "decided": "2026-12-07",
+      "reason": "User decision 2026-12-07: retain current padding behavior. Real installations already use 16-character node IDs."
     },
     {
       "id": "OP-235",
@@ -2306,10 +2270,11 @@
         "clock-recv-then-send-local-clock-ahead",
         "clock-recv-then-send-twice"
       ],
-      "summary": "After receiving a remote message Actual's clock has already moved (to the message's millisecond with its counter plus one, or to the wall time with the counter reset), so the next local write has a counter higher than Actualist's by one for each message received, because Actualist adopts the newest timestamp and only then counts. Both stay above every timestamp seen and unique per node, so nothing visible differs. Cause: HybridLogicalClock.observe copies the newest timestamp without Timestamp.recv's increment.",
+      "summary": "Actual advances its clock once when it receives a batch. Actualist observes the newest timestamp and increments only on its next write. Both write a unique timestamp newer than every message seen. At the counter limit, an earlier receive can exhaust Actual's counter before Actualist's. Cause: HybridLogicalClock.observe copies the newest timestamp without Timestamp.recv's increment.",
       "opened": "2026-12-03",
-      "reviewBy": "2027-01-15",
-      "status": "open"
+      "status": "intended",
+      "decided": "2026-12-07",
+      "reason": "User decision 2026-12-07: retain the local clock representation. Both clocks give the next local write a unique timestamp newer than the messages received."
     },
     {
       "id": "OP-237",

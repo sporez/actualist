@@ -88,9 +88,7 @@ actor SyncClient {
         sessionIsCurrent: @escaping @Sendable () async -> Bool,
         appliedRecorder: PartialSyncApplyRecorder? = nil
     ) async throws -> BudgetDatabase.RemoteSyncApplyResult {
-        guard let configuration else {
-            throw LocalFirstError.budgetNotOpened
-        }
+        let configuration = try requireSyncConfiguration()
         let generation = sessionGeneration
 
         var request = ActualSync_SyncRequest()
@@ -134,9 +132,7 @@ actor SyncClient {
         onUploadConfirmed: (@Sendable () async throws -> Void)? = nil,
         appliedRecorder: PartialSyncApplyRecorder? = nil
     ) async throws -> LocalFirstSyncResult {
-        guard let configuration else {
-            throw LocalFirstError.budgetNotOpened
-        }
+        let configuration = try requireSyncConfiguration()
         let generation = sessionGeneration
 
         var request = ActualSync_SyncRequest()
@@ -234,6 +230,19 @@ actor SyncClient {
             insertedTransactionIDsByAccount: applyResult.insertedTransactionIDsByAccount,
             quarantinedTimestamps: applyResult.quarantinedTimestamps
         )
+    }
+
+    /// The configuration a sync may send under. A budget that names a key needs that key in hand,
+    /// or its messages would leave unsealed or sealed with another key.
+    private func requireSyncConfiguration() throws -> LocalFirstSyncConfiguration {
+        guard let configuration else {
+            throw LocalFirstError.budgetNotOpened
+        }
+        if let keyID = configuration.encryptionKeyID, !keyID.isEmpty,
+           configuration.encryptionContext?.keyID != keyID {
+            throw LocalFirstError.invalidEncryptionKey
+        }
+        return configuration
     }
 
     /// Upstream `_fullSync`'s loop: after applying a pull, compare the server's

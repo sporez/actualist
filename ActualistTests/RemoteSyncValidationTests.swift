@@ -34,6 +34,43 @@ struct RemoteSyncValidationTests {
         #expect(try await database.latestSyncTimestamp() == sinceBefore)
     }
 
+    @Test func receiveWithoutACounterLeftChangesNothingAndLocalWritesContinue() async throws {
+        let url = try support.makeSQLiteFixture()
+        let database = try await TestDatabaseFixtures.openedDatabase(at: url, localNodeID: "node")
+        let now = try #require(SyncTimestamp.wallTimeDate(from: String(t1.prefix(24))))
+        _ = try await database.applyRemoteSyncMessagesTrackingInserts([message(t1, "txn", "category", "S:before")], now: now)
+        func state() async throws -> [String?] {
+            [
+                try scalar("SELECT category FROM transactions WHERE id = 'txn'", url),
+                try scalar("SELECT COUNT(*) FROM messages_crdt", url),
+                try scalar("SELECT clock FROM messages_clock", url),
+                try await database.latestSyncTimestamp(now: now),
+                await database.localClockTimestamp,
+                String(try await database.pendingLocalSyncMessageCount())
+            ]
+        }
+        let before = try await state()
+
+        await #expect(throws: LocalFirstError.hybridLogicalClockOverflow) {
+            _ = try await database.applyRemoteSyncMessagesTrackingInserts([
+                message(t2, "txn", "category", "S:good"),
+                message("2026-07-04T12:00:02.000Z-FFFF-node1", "txn", "category", "S:limit")
+            ], now: now)
+        }
+        #expect(try await state() == before)
+        let local = message(t1, "txn", "category", "S:local")
+        #expect(try await database.commitLocalSyncMessagesAndEnqueue([local], now: now) == 1)
+
+        // The database's own clock counts too: a local write takes the last counter, then even an older
+        // message is refused.
+        let nearLimit = message("2026-07-04T12:00:01.000Z-FFFE-node1", "txn", "category", "S:near")
+        _ = try await database.applyRemoteSyncMessagesTrackingInserts([nearLimit], now: now)
+        _ = try await database.commitLocalSyncMessagesAndEnqueue([local], now: now)
+        await #expect(throws: LocalFirstError.hybridLogicalClockOverflow) {
+            _ = try await database.applyRemoteSyncMessagesTrackingInserts([message(t1, "txn", "amount", "N:1")], now: now)
+        }
+    }
+
     @Test func messageWithinFiveMinutesOfDriftIsAccepted() async throws {
         let url = try support.makeSQLiteFixture()
         let database = try await TestDatabaseFixtures.openedDatabase(at: url, localNodeID: "node")

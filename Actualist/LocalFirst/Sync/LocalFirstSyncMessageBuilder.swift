@@ -72,7 +72,7 @@ struct HybridLogicalClock: Equatable, Sendable {
             nextWallTime = nowWallTime
             counter = 0
         }
-        guard counter <= 0xffff else {
+        guard counter <= SyncTimestamp.maximumCounter else {
             throw LocalFirstError.hybridLogicalClockOverflow
         }
 
