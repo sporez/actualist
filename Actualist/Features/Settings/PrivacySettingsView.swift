@@ -54,10 +54,7 @@ struct PrivacySettingsView: View {
             }
             .settingsSectionChrome()
         }
-        .scrollContentBackground(.hidden)
-        .background(ActualistTheme.background)
-        .foregroundStyle(ActualistTheme.primaryText)
-        .tint(ActualistTheme.accent)
+        .themedList()
         .navigationTitle("Privacy & Notifications")
         .navigationBarTitleDisplayMode(.inline)
     }

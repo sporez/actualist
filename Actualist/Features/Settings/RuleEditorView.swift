@@ -99,7 +99,7 @@ struct RuleEditorView: View {
         .scrollDismissesKeyboard(.interactively)
         // Controls inside win their own taps; a tap on empty space ends editing.
         .onTapGesture { focusedField = nil }
-        .reviewSheetList()
+        .themedList()
         .reviewSheetBottomBar {
             if target.rule?.isEditable == false {
                 ReviewSheetSecondaryButton(title: "Done", role: nil) { dismiss() }

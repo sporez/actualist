@@ -35,7 +35,7 @@ struct WalletImportAccountSheet: View {
             }
             .settingsSectionChrome()
         }
-        .reviewSheetList()
+        .themedList()
         .reviewSheetBottomBar {
             ReviewSheetSecondaryButton(title: "Cancel", role: nil) { coordinator.cancel() }
             ReviewSheetPrimaryButton {

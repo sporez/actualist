@@ -81,7 +81,7 @@ struct CustomHeadersSettingsView: View {
                     .settingsSectionChrome()
             }
         }
-        .reviewSheetList()
+        .themedList()
         .toolbar(.hidden, for: .navigationBar)
         .reviewSheetBottomBar {
             ReviewSheetSecondaryButton { dismiss() }

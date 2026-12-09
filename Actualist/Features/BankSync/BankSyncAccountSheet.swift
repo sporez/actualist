@@ -20,7 +20,7 @@ struct BankSyncAccountSheet: View {
                 linkSection
             }
         }
-        .reviewSheetList()
+        .themedList()
         .reviewSheetBottomBar {
             ReviewSheetSecondaryButton(title: "Close", role: nil) { dismiss() }
         }

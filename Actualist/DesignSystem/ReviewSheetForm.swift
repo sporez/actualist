@@ -159,9 +159,9 @@ struct ReviewSheetListHeader: View {
 }
 
 extension View {
-    /// Themed `List`/`Form` surface for review sheets: opaque background and
+    /// Themed `List`/`Form` surface: opaque background and
     /// palette text/tint. Sections stay inset cards via `settingsSectionChrome`.
-    func reviewSheetList() -> some View {
+    func themedList() -> some View {
         self
             .scrollContentBackground(.hidden)
             .background(ActualistTheme.background)

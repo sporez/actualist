@@ -14,36 +14,28 @@ struct HistoryUndoReviewView: View {
     @Environment(AppState.self) private var appState
 
     var body: some View {
-        ScrollView {
-            VStack(spacing: 10) {
-                ReviewSheetHeader(title: "Undo Action", subtitle: review.gestureSummary)
-                    .padding(.bottom, 4)
+        ReviewSheetContent(alignment: .center, spacing: 10, appliesAccentTint: false) {
+            ReviewSheetHeader(title: "Undo Action", subtitle: review.gestureSummary)
+                .padding(.bottom, 4)
 
-                if let blockReason = review.blockReason {
-                    HStack(alignment: .top, spacing: 10) {
-                        Image(systemName: "exclamationmark.triangle")
-                            .foregroundStyle(ActualistTheme.warning)
-                        Text(blockReason)
-                            .font(ActualistTypography.body(for: density))
-                            .foregroundStyle(ActualistTheme.primaryText)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                    }
-                    .actualistReviewCard()
-                } else {
-                    ForEach(review.entries) { entry in
-                        entryRow(entry)
-                            .actualistReviewCard()
-                    }
+            if let blockReason = review.blockReason {
+                HStack(alignment: .top, spacing: 10) {
+                    Image(systemName: "exclamationmark.triangle")
+                        .foregroundStyle(ActualistTheme.warning)
+                    Text(blockReason)
+                        .font(ActualistTypography.body(for: density))
+                        .foregroundStyle(ActualistTheme.primaryText)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .actualistReviewCard()
+            } else {
+                ForEach(review.entries) { entry in
+                    entryRow(entry)
+                        .actualistReviewCard()
                 }
             }
-            .padding(.horizontal, 22)
-            .padding(.vertical, 12)
-            .frame(maxWidth: 640)
-            .frame(maxWidth: .infinity)
         }
         .scrollIndicators(.hidden)
-        .background(ActualistTheme.background)
-        .foregroundStyle(ActualistTheme.primaryText)
         .reviewSheetBottomBar {
             ReviewSheetSecondaryButton {
                 onCancel()

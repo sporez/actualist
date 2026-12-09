@@ -12,21 +12,46 @@ extension View {
 }
 
 struct ReviewSheetContent<Content: View>: View {
+    var alignment: HorizontalAlignment = .leading
+    var spacing: CGFloat = 14
+    var appliesAccentTint = true
     @ViewBuilder let content: Content
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 14) {
+        ReviewSheetScroll(appliesAccentTint: appliesAccentTint) {
+            VStack(alignment: alignment, spacing: spacing) {
                 content
             }
-            .padding(.horizontal, 22)
-            .padding(.vertical, 12)
-            .frame(maxWidth: 640)
-            .frame(maxWidth: .infinity)
+        }
+    }
+}
+
+/// Use directly when the caller needs its own stack, such as lazy drag rows.
+struct ReviewSheetScroll<Content: View>: View {
+    var appliesAccentTint = true
+    @ViewBuilder let content: Content
+
+    @ViewBuilder var body: some View {
+        let scroll = ScrollView {
+            content.reviewSheetColumn()
         }
         .background(ActualistTheme.background)
         .foregroundStyle(ActualistTheme.primaryText)
-        .tint(ActualistTheme.accent)
+
+        if appliesAccentTint {
+            scroll.tint(ActualistTheme.accent)
+        } else {
+            scroll
+        }
+    }
+}
+
+extension View {
+    func reviewSheetColumn(topPadding: CGFloat = 12) -> some View {
+        padding(.horizontal, 22)
+            .padding(EdgeInsets(top: topPadding, leading: 0, bottom: 12, trailing: 0))
+            .frame(maxWidth: 640)
+            .frame(maxWidth: .infinity)
     }
 }
 

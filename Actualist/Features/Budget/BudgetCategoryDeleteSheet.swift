@@ -10,53 +10,44 @@ struct BudgetCategoryDeleteSheet: View {
     let onDeleted: @MainActor () async -> Void
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 14) {
-                ReviewSheetHeader(title: controller.deletion.target?.deleteTitle ?? "Delete")
+        ReviewSheetContent {
+            ReviewSheetHeader(title: controller.deletion.target?.deleteTitle ?? "Delete")
 
-                if let target = controller.deletion.target {
-                    ReviewFormCard {
-                        ReviewFormFieldRow(title: "Transfer Needed") {
-                            Text(target.reviewMessage)
-                                .font(ActualistTypography.body(for: density))
-                                .foregroundStyle(ActualistTheme.primaryText)
-                                .fixedSize(horizontal: false, vertical: true)
-                        }
-                    }
-
-                    ReviewFormCard {
-                        ReviewFormFieldRow(title: "Move To") {
-                            Picker("Category", selection: destinationBinding) {
-                                Text("Choose a category").tag(String?.none)
-                                ForEach(controller.deletion.destinations) { destination in
-                                    Text(destinationLabel(destination)).tag(Optional(destination.id))
-                                }
-                            }
-                            .pickerStyle(.menu)
-                            .labelsHidden()
-                            .tint(ActualistTheme.accent)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .accessibilityIdentifier("budget-category-delete-destination")
-                        }
+            if let target = controller.deletion.target {
+                ReviewFormCard {
+                    ReviewFormFieldRow(title: "Transfer Needed") {
+                        Text(target.reviewMessage)
+                            .font(ActualistTypography.body(for: density))
+                            .foregroundStyle(ActualistTheme.primaryText)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
                 }
 
-                if let errorMessage = controller.errorMessage {
-                    Text(errorMessage)
-                        .font(.footnote)
-                        .foregroundStyle(ActualistTheme.danger)
+                ReviewFormCard {
+                    ReviewFormFieldRow(title: "Move To") {
+                        Picker("Category", selection: destinationBinding) {
+                            Text("Choose a category").tag(String?.none)
+                            ForEach(controller.deletion.destinations) { destination in
+                                Text(destinationLabel(destination)).tag(Optional(destination.id))
+                            }
+                        }
+                        .pickerStyle(.menu)
+                        .labelsHidden()
+                        .tint(ActualistTheme.accent)
                         .frame(maxWidth: .infinity, alignment: .leading)
-                        .accessibilityIdentifier("budget-category-delete-error")
+                        .accessibilityIdentifier("budget-category-delete-destination")
+                    }
                 }
             }
-            .padding(.horizontal, 22)
-            .padding(.vertical, 12)
-            .frame(maxWidth: 640)
-            .frame(maxWidth: .infinity)
+
+            if let errorMessage = controller.errorMessage {
+                Text(errorMessage)
+                    .font(.footnote)
+                    .foregroundStyle(ActualistTheme.danger)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .accessibilityIdentifier("budget-category-delete-error")
+            }
         }
-        .background(ActualistTheme.background)
-        .foregroundStyle(ActualistTheme.primaryText)
-        .tint(ActualistTheme.accent)
         .accessibilityIdentifier("budget-category-delete-sheet")
         .reviewSheetBottomBar {
             ReviewSheetSecondaryButton {

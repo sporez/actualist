@@ -61,10 +61,7 @@ struct ConnectionSyncSettingsView: View {
                 eraseSection
             }
         }
-        .scrollContentBackground(.hidden)
-        .background(ActualistTheme.background)
-        .foregroundStyle(ActualistTheme.primaryText)
-        .tint(ActualistTheme.accent)
+        .themedList()
         .navigationTitle("Connection & Sync")
         .navigationBarTitleDisplayMode(.inline)
         .onAppear {

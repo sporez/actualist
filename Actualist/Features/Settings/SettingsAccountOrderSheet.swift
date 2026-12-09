@@ -53,7 +53,7 @@ struct SettingsAccountOrderSheet: View {
             }
         }
         .environment(\.editMode, .constant(.active))
-        .reviewSheetList()
+        .themedList()
         .reviewSheetBottomBar {
             ReviewSheetSecondaryButton(title: "Reset", role: nil) {
                 model.reset(using: appState)

@@ -115,10 +115,7 @@ struct PayeesView: View {
                 .settingsSectionChrome()
             }
         }
-        .scrollContentBackground(.hidden)
-        .background(ActualistTheme.background)
-        .foregroundStyle(ActualistTheme.primaryText)
-        .tint(ActualistTheme.accent)
+        .themedList()
         .navigationTitle("Payees")
         .navigationBarTitleDisplayMode(.inline)
         .searchable(text: $viewModel.searchText, prompt: "Search payees")
@@ -594,7 +591,7 @@ private struct PayeeMergeTargetSheet: View {
             }
             .settingsSectionChrome()
         }
-        .reviewSheetList()
+        .themedList()
         .reviewSheetBottomBar {
             ReviewSheetSecondaryButton { dismiss() }
         }

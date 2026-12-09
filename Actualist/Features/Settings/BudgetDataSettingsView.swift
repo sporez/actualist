@@ -196,10 +196,7 @@ struct BudgetDataSettingsView: View {
             }
             .settingsSectionChrome()
         }
-        .scrollContentBackground(.hidden)
-        .background(ActualistTheme.background)
-        .foregroundStyle(ActualistTheme.primaryText)
-        .tint(ActualistTheme.accent)
+        .themedList()
         .navigationTitle("Budget & Data")
         .navigationBarTitleDisplayMode(.inline)
         .onAppear {

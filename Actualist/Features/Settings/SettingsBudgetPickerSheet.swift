@@ -73,7 +73,7 @@ struct SettingsBudgetPickerSheet: View {
                 .settingsSectionChrome()
             }
         }
-        .reviewSheetList()
+        .themedList()
         .emptyBudgetPickerPresentations(
             coordinator: emptyBudgetCoordinator,
             onBudgetSelected: { isPresented = false }

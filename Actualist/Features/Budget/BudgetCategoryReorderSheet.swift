@@ -11,7 +11,7 @@ struct BudgetCategoryReorderSheet: View {
     let onSaved: @MainActor () async -> Void
 
     var body: some View {
-        ScrollView {
+        ReviewSheetScroll {
             LazyVStack(spacing: 12) {
                 ReviewSheetHeader(title: "Reorder Categories")
                     .padding(.bottom, 2)
@@ -30,14 +30,7 @@ struct BudgetCategoryReorderSheet: View {
                         .accessibilityIdentifier("budget-category-reorder-error")
                 }
             }
-            .padding(.horizontal, 22)
-            .padding(.vertical, 12)
-            .frame(maxWidth: 640)
-            .frame(maxWidth: .infinity)
         }
-        .background(ActualistTheme.background)
-        .foregroundStyle(ActualistTheme.primaryText)
-        .tint(ActualistTheme.accent)
         .accessibilityIdentifier("budget-category-reorder-sheet")
         .onDrop(
             of: [UTType.text],

@@ -43,10 +43,7 @@ struct OpenSourceLicensesView: View {
             }
             .settingsSectionChrome()
         }
-        .scrollContentBackground(.hidden)
-        .background(ActualistTheme.background)
-        .foregroundStyle(ActualistTheme.primaryText)
-        .tint(ActualistTheme.accent)
+        .themedList()
         .navigationTitle("Open Source Licenses")
         .navigationBarTitleDisplayMode(.inline)
     }

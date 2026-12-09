@@ -33,19 +33,11 @@ struct UncategorizedTransactionsView: View {
     }
 
     private var sheet: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 14) {
-                ReviewSheetHeader(title: "Uncategorized")
-                content
-            }
-            .padding(.horizontal, 22)
-            .padding(.vertical, 12)
-            .frame(maxWidth: 640)
-            .frame(maxWidth: .infinity)
+        ReviewSheetContent(appliesAccentTint: false) {
+            ReviewSheetHeader(title: "Uncategorized")
+            content
         }
         .scrollIndicators(.hidden)
-        .background(ActualistTheme.background)
-        .foregroundStyle(ActualistTheme.primaryText)
         .reviewSheetBottomBar {
             if viewModel.isSelecting {
                 ReviewSheetSecondaryButton(title: "Done", role: nil) {

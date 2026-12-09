@@ -20,7 +20,25 @@ struct BankSyncScreenSession {
     }
 }
 
+enum BankSyncScreenSource: Equatable {
+    case live
+    #if DEBUG
+    case preview
+    #endif
+
+    @MainActor
+    func makeSession(appState: AppState, budgetID: String) -> BankSyncScreenSession {
+        switch self {
+        case .live:
+            BankSyncScreenSession.live(appState: appState, budgetID: budgetID)
+        #if DEBUG
+        case .preview:
+            BankSyncPreviewRepository.makeSession(appState: appState, budgetID: budgetID)
+        #endif
+        }
+    }
+}
+
 extension EnvironmentValues {
-    @Entry var makeBankSyncScreenSession: @MainActor (AppState, String) -> BankSyncScreenSession =
-        BankSyncScreenSession.live
+    @Entry var bankSyncScreenSource: BankSyncScreenSource = .live
 }

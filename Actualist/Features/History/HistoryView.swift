@@ -134,11 +134,7 @@ struct HistoryView: View {
                     )
                 }
             }
-            .padding(.horizontal, 22)
-            .padding(.top, 6)
-            .padding(.bottom, 12)
-            .frame(maxWidth: 640)
-            .frame(maxWidth: .infinity)
+            .reviewSheetColumn(topPadding: 6)
         }
         .scrollIndicators(.hidden)
     }

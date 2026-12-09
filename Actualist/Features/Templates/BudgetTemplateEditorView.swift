@@ -99,7 +99,7 @@ struct BudgetTemplateEditorView: View {
         .scrollDismissesKeyboard(.interactively)
         // Controls inside win their own taps; a tap on empty space ends editing.
         .onTapGesture { focusedField = nil }
-        .reviewSheetList()
+        .themedList()
         .reviewSheetBottomBar {
             if viewModel.isEditable {
                 ReviewSheetSecondaryButton {

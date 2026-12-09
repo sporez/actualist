@@ -67,10 +67,7 @@ struct BudgetTemplatesBrowserView: View {
                 }
             }
         }
-        .scrollContentBackground(.hidden)
-        .background(ActualistTheme.background)
-        .foregroundStyle(ActualistTheme.primaryText)
-        .tint(ActualistTheme.accent)
+        .themedList()
         .navigationTitle("Templates")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -180,7 +177,7 @@ struct BudgetTemplatesCategoryPickerView: View {
                 }
             }
         }
-        .reviewSheetList()
+        .themedList()
         .reviewSheetBottomBar {
             ReviewSheetSecondaryButton { dismiss() }
         }

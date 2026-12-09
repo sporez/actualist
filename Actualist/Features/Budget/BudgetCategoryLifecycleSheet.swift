@@ -349,53 +349,44 @@ struct BudgetCategoryNameSheet: View {
     }
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 14) {
-                ReviewSheetHeader(title: sheet.title)
+        ReviewSheetContent {
+            ReviewSheetHeader(title: sheet.title)
 
-                ReviewFormCard {
-                    ReviewFormFieldRow(title: "Name") {
-                        TextField(nameFieldLabel, text: $name)
-                            .reviewSheetFieldStyle()
-                            .textInputAutocapitalization(.words)
-                            .submitLabel(.done)
-                            .accessibilityIdentifier("budget-category-lifecycle-name")
-                    }
-
-                    if !categoryGroupChoices.isEmpty {
-                        ReviewFormFieldRow(title: "Group") {
-                            Picker("Group", selection: $selectedGroupID) {
-                                ForEach(categoryGroupChoices) { group in
-                                    Text(group.hidden == true ? "\(group.name) (Hidden)" : group.name)
-                                        .tag(Optional(group.id))
-                                }
-                            }
-                            .pickerStyle(.menu)
-                            .labelsHidden()
-                            .tint(ActualistTheme.accent)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .accessibilityIdentifier("budget-category-lifecycle-group")
-                        }
-                    }
+            ReviewFormCard {
+                ReviewFormFieldRow(title: "Name") {
+                    TextField(nameFieldLabel, text: $name)
+                        .reviewSheetFieldStyle()
+                        .textInputAutocapitalization(.words)
+                        .submitLabel(.done)
+                        .accessibilityIdentifier("budget-category-lifecycle-name")
                 }
 
-                if let errorMessage = controller.errorMessage {
-                    Text(errorMessage)
-                        .font(.footnote)
-                        .foregroundStyle(ActualistTheme.danger)
+                if !categoryGroupChoices.isEmpty {
+                    ReviewFormFieldRow(title: "Group") {
+                        Picker("Group", selection: $selectedGroupID) {
+                            ForEach(categoryGroupChoices) { group in
+                                Text(group.hidden == true ? "\(group.name) (Hidden)" : group.name)
+                                    .tag(Optional(group.id))
+                            }
+                        }
+                        .pickerStyle(.menu)
+                        .labelsHidden()
+                        .tint(ActualistTheme.accent)
                         .frame(maxWidth: .infinity, alignment: .leading)
-                        .accessibilityIdentifier("budget-category-lifecycle-error")
+                        .accessibilityIdentifier("budget-category-lifecycle-group")
+                    }
                 }
             }
-            .padding(.horizontal, 22)
-            .padding(.vertical, 12)
-            .frame(maxWidth: 640)
-            .frame(maxWidth: .infinity)
+
+            if let errorMessage = controller.errorMessage {
+                Text(errorMessage)
+                    .font(.footnote)
+                    .foregroundStyle(ActualistTheme.danger)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .accessibilityIdentifier("budget-category-lifecycle-error")
+            }
         }
         .scrollDismissesKeyboard(.interactively)
-        .background(ActualistTheme.background)
-        .foregroundStyle(ActualistTheme.primaryText)
-        .tint(ActualistTheme.accent)
         .accessibilityIdentifier("budget-category-lifecycle-name-sheet")
         .reviewSheetBottomBar {
             ReviewSheetSecondaryButton {

@@ -34,19 +34,11 @@ struct BudgetOverspentCategoriesView: View {
     }
 
     private var sheet: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 14) {
-                ReviewSheetHeader(title: viewModel.isTrackingBudget ? "Overspent Categories" : "Cover Overspending")
-                content
-            }
-            .padding(.horizontal, 22)
-            .padding(.vertical, 12)
-            .frame(maxWidth: 640)
-            .frame(maxWidth: .infinity)
+        ReviewSheetContent(appliesAccentTint: false) {
+            ReviewSheetHeader(title: viewModel.isTrackingBudget ? "Overspent Categories" : "Cover Overspending")
+            content
         }
         .scrollIndicators(.hidden)
-        .background(ActualistTheme.background)
-        .foregroundStyle(ActualistTheme.primaryText)
         .reviewSheetBottomBar {
             if viewModel.isOverspentCoverSelecting {
                 ReviewSheetSecondaryButton(title: "Done", role: nil) {

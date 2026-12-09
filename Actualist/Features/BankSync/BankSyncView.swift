@@ -5,7 +5,7 @@ import SwiftUI
 /// `BankSyncViewModel` and the store.
 struct BankSyncView: View {
     @Environment(AppState.self) private var appState
-    @Environment(\.makeBankSyncScreenSession) private var makeSession
+    @Environment(\.bankSyncScreenSource) private var screenSource
     @State private var viewModel: BankSyncViewModel?
 
     var body: some View {
@@ -16,10 +16,7 @@ struct BankSyncView: View {
                 ProgressView()
             }
         }
-        .scrollContentBackground(.hidden)
-        .background(ActualistTheme.background)
-        .foregroundStyle(ActualistTheme.primaryText)
-        .tint(ActualistTheme.accent)
+        .themedList()
         .navigationTitle("Bank Sync")
         .navigationBarTitleDisplayMode(.inline)
         .task {
@@ -29,7 +26,7 @@ struct BankSyncView: View {
             guard let budgetID = appState.settings.selectedBudgetID else {
                 return
             }
-            let session = makeSession(appState, budgetID)
+            let session = screenSource.makeSession(appState: appState, budgetID: budgetID)
             viewModel = session.model
             await session.load()
         }

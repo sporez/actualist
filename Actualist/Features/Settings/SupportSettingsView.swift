@@ -76,10 +76,7 @@ struct SupportSettingsView: View {
             }
             .settingsSectionChrome()
         }
-        .scrollContentBackground(.hidden)
-        .background(ActualistTheme.background)
-        .foregroundStyle(ActualistTheme.primaryText)
-        .tint(ActualistTheme.accent)
+        .themedList()
         .navigationTitle("Support")
         .navigationBarTitleDisplayMode(.inline)
         .onAppear {
