@@ -604,6 +604,7 @@
         "Actualist/LocalFirst/Database/RuleRegexCache.swift",
         "Actualist/LocalFirst/Database/RuleScheduleIndex.swift",
         "Actualist/LocalFirst/Database/RuleSplitActionExecutor.swift",
+        "Actualist/Shared/SkippedRuleNotice.swift",
         "Actualist/Repositories/RuleConditionRange.swift",
         "Actualist/Repositories/RuleRepository.swift",
         "Actualist/LocalFirst/Database/RuleRecurrenceDateMatcher.swift",

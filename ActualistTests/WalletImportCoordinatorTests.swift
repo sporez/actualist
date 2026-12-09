@@ -134,7 +134,11 @@ struct WalletImportCoordinatorTests {
         var accounts: [String] = []
         repository.importWalletTransactionsHook = { candidates, accountID in
             accounts.append(accountID)
-            return WalletTransactionImportResult(addedCount: candidates.count, matchedCount: 1, skippedCount: 0)
+            return WalletTransactionImportResult(
+                addedCount: candidates.count,
+                matchedCount: 1,
+                skippedUnsupportedRule: accountID == "checking"
+            )
         }
         let coordinator = WalletImportCoordinator()
 
@@ -150,7 +154,12 @@ struct WalletImportCoordinatorTests {
         await coordinator.confirmAccount(links: links, repository: repository)
 
         #expect(accounts == ["checking", "card"])
-        #expect(coordinator.state == .finished(WalletTransactionImportResult(addedCount: 3, matchedCount: 2)))
+        guard case .finished(let result) = coordinator.state else {
+            Issue.record("Expected a completed Wallet import")
+            return
+        }
+        #expect(result == WalletTransactionImportResult(addedCount: 3, matchedCount: 2, skippedUnsupportedRule: true))
+        #expect(result.summaryText.hasSuffix(SkippedRuleNotice.message))
     }
 
     @Test func cancellingTheQuestionImportsNothingAndSavesNoLink() async {

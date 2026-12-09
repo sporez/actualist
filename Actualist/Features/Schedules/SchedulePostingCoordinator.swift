@@ -32,12 +32,15 @@ enum SchedulePostingCoordinatorState: Hashable, Sendable {
     case review(SchedulePostingReviewContent)
     case syncing(SchedulePostingReviewContent)
     case submitting(SchedulePostingReviewContent)
+    /// The post is durable but a matching rule was skipped; the sheet stays
+    /// open with this warning until the user closes it.
+    case postedWithNotice(String)
     case failed(String)
 
     var isBusy: Bool {
         switch self {
         case .loading, .syncing, .submitting: true
-        case .idle, .review, .failed: false
+        case .idle, .review, .postedWithNotice, .failed: false
         }
     }
 
@@ -52,8 +55,9 @@ enum SchedulePostingCoordinatorState: Hashable, Sendable {
 final class SchedulePostingCoordinator {
     private(set) var state: SchedulePostingCoordinatorState = .idle
     /// Bumped once per durable post. A durable post returns the coordinator to
-    /// `.idle` (the sheet dismisses itself), so the presenting host reloads and
-    /// plays the success haptic from this counter. A pending cache refresh needs
+    /// `.idle` (the sheet dismisses itself), or to `.postedWithNotice` when a
+    /// rule was skipped, so the presenting host reloads and plays the success
+    /// haptic from this counter. A pending cache refresh needs
     /// no screen of its own; the host's reload covers it.
     private(set) var committedRevision: UInt64 = 0
     @ObservationIgnored private var slot = OperationSlot()
@@ -187,7 +191,7 @@ final class SchedulePostingCoordinator {
         slot.task = Task { [weak self] in
             guard let self else { return }
             do {
-                _ = try await postingRepository.postSchedule(
+                let receipt = try await postingRepository.postSchedule(
                     review: content.review,
                     date: content.selectedDate,
                     onPhaseChange: { [weak self] phase in
@@ -199,7 +203,7 @@ final class SchedulePostingCoordinator {
                     }
                 )
                 guard slot.isCurrent(request) else { return }
-                state = .idle
+                state = receipt.skippedUnsupportedRule ? .postedWithNotice(SkippedRuleNotice.message) : .idle
                 committedRevision &+= 1
                 slot.finish(request)
             } catch {

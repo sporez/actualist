@@ -11,6 +11,9 @@ final class SchedulesViewModel {
     private(set) var isRefreshing = false
     private(set) var errorMessage: String?
     private(set) var autoPostRefusals: [ScheduleAutoPostRefusal] = []
+    /// Set when automatic posting committed a post that skipped a rule. Those
+    /// posts succeeded, so it is separate from `autoPostRefusals`.
+    private(set) var autoPostSkippedRuleNotice: String?
     var searchText = ""
     var showsCompleted = false
 
@@ -113,6 +116,7 @@ final class SchedulesViewModel {
             loadedIdentity = context.identity
             snapshot = nil
             autoPostRefusals = []
+            autoPostSkippedRuleNotice = nil
             searchText = ""
             showsCompleted = false
         } else if displayChanged {
@@ -141,6 +145,8 @@ final class SchedulesViewModel {
                   refreshed.budgetID == budgetID else { return }
             snapshot = refreshed
             autoPostRefusals = repository.scheduleAutoPostRefusals
+            autoPostSkippedRuleNotice = repository.hasAutoPostSkippedRuleNotice(budgetID: budgetID)
+                ? SkippedRuleNotice.message : nil
             isLoading = false
             isRefreshing = false
         } catch is CancellationError {

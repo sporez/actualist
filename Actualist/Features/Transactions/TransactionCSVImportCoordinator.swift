@@ -46,6 +46,16 @@ final class TransactionCSVImportCoordinator {
         return "Imported transactions cannot be undone."
     }
 
+    var skippedRuleNotice: String? {
+        let review: TransactionCSVImportReview
+        switch state {
+        case .reviewing(let current), .submitting(let current): review = current
+        default: return nil
+        }
+        return review.rows.contains { $0.skippedUnsupportedRule && !excludedRowIDs.contains($0.id) }
+            ? SkippedRuleNotice.message : nil
+    }
+
     var isSubmitting: Bool {
         if case .submitting = state { return true }
         return false

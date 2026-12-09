@@ -504,6 +504,7 @@ private final class ScheduleRepositoryFake: ScheduleRepositoryProtocol {
     private let entered: [String: TestLatch]
     private let release: [String: TestLatch]
     var scheduleAutoPostRefusals: [ScheduleAutoPostRefusal] = []
+    func hasAutoPostSkippedRuleNotice(budgetID: String) -> Bool { false }
 
     init(
         cached: [String: LoadedSchedules] = [:],

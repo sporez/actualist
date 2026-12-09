@@ -612,11 +612,11 @@ enum ScheduleSQL {
         )
     }
 
-    static func draftByResolvingSchedule(
+    static func resolveDraftSchedule(
         _ draft: TransactionDraft,
         existingTransactionID: String? = nil,
         in database: isolated BudgetDatabase
-    ) throws -> TransactionDraft {
+    ) throws -> (draft: TransactionDraft, skippedUnsupportedRule: Bool) {
         var resolved = draft
         if resolved.scheduleID == nil, let existingTransactionID {
             resolved.scheduleID = try TransactionReadSQL.fetchTransaction(id: existingTransactionID, in: database)?.schedule
@@ -632,6 +632,6 @@ enum ScheduleSQL {
             resolved.splits = preview.splits
             resolved.isParent = true
         }
-        return resolved
+        return (resolved, preview.skippedUnsupportedRule)
     }
 }

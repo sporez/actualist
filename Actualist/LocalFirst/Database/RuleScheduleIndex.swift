@@ -64,6 +64,22 @@ extension ManagedRule {
 }
 
 extension RuleAction {
+    private static var splitAllocationMethods: Set<String> {
+        ["fixed-amount", "fixed-percent", "remainder", "formula"]
+    }
+
+    var isUnsupportedAdvancedAction: Bool {
+        switch operation {
+        case "set":
+            return options?["formula"] != nil || options?["template"] != nil
+                || editorField == "payee_name" || editorField == "transfer"
+        case "set-split-amount":
+            return splitMethod.map(Self.splitAllocationMethods.contains) != true
+        default:
+            return false
+        }
+    }
+
     /// What a stored action needs to run. Looser than `canRoundTripAndEvaluate`,
     /// so a rule the editor cannot save keeps running.
     var canExecuteAtRuntime: Bool {
@@ -89,7 +105,7 @@ extension RuleAction {
         switch operation {
         case "set-split-amount":
             guard let method = splitMethod,
-                  ["fixed-amount", "fixed-percent", "remainder", "formula"].contains(method) else {
+                  Self.splitAllocationMethods.contains(method) else {
                 return false
             }
             if method == "formula" {
@@ -131,7 +147,7 @@ extension RuleAction {
         }
         if let method = options["method"] {
             guard case .string(let name) = method,
-                  ["fixed-amount", "fixed-percent", "remainder", "formula"].contains(name) else {
+                  Self.splitAllocationMethods.contains(name) else {
                 return false
             }
         }

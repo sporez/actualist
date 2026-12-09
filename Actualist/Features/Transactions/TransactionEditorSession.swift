@@ -30,6 +30,12 @@ final class TransactionEditorSession: Identifiable {
     private enum Lifecycle { case active, saved, invalidated }
     private var lifecycle: Lifecycle = .active
 
+    var savedRuleNotice: String? {
+        guard lifecycle == .saved, model.submissionState == .cleanWithSkippedRule,
+              model.skippedRuleNotice == nil else { return nil }
+        return SkippedRuleNotice.message
+    }
+
     init(
         context: Context,
         request: TransactionEditorPresentation = .create,

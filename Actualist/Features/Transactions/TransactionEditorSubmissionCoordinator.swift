@@ -7,6 +7,7 @@ enum TransactionSubmissionState: Equatable {
     case submitting
     case refetching
     case clean
+    case cleanWithSkippedRule
     case failed(String)
 }
 
@@ -34,7 +35,7 @@ final class TransactionEditorSubmissionCoordinator {
         switch submissionState {
         case .submitting, .refetching:
             true
-        case .draft, .clean, .failed:
+        case .draft, .clean, .cleanWithSkippedRule, .failed:
             false
         }
     }
@@ -151,7 +152,7 @@ final class TransactionEditorSubmissionCoordinator {
                 }
             }
             guard generation.isCurrent(token, requiringNotCancelled: false) else { return .cancelled }
-            complete(token: token)
+            submissionState = result.skippedUnsupportedRule ? .cleanWithSkippedRule : .clean
             return .succeeded(result)
         } catch {
             guard generation.isCurrent(token, requiringNotCancelled: false) else { return .cancelled }
@@ -184,11 +185,6 @@ final class TransactionEditorSubmissionCoordinator {
     private func transitionToRefetching(token: Int) {
         guard generation.isCurrent(token, requiringNotCancelled: false) else { return }
         submissionState = .refetching
-    }
-
-    private func complete(token: Int) {
-        guard generation.isCurrent(token, requiringNotCancelled: false) else { return }
-        submissionState = .clean
     }
 
     private func fail(token: Int, message: String) {

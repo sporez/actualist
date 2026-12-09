@@ -11,12 +11,24 @@ final class ScheduleWorkflows {
     private unowned let store: LocalFirstActualStore
     private var requestIdentity = ScheduleRequestIdentity()
     let postingGate = SchedulePostingGate()
+    /// The budget session whose latest posting run committed an automatic post
+    /// that skipped a rule. Session-scoped, not persisted: a later run that
+    /// posts replaces it, and a switched or closed budget no longer matches.
+    private var autoPostSkippedRuleSession: (budgetID: String, generation: Int)?
 
     init(store: LocalFirstActualStore) {
         self.store = store
     }
 
-    func resetRequestSession() { requestIdentity.resetSession() }
+    func resetRequestSession() {
+        requestIdentity.resetSession()
+        autoPostSkippedRuleSession = nil
+    }
+
+    func hasAutoPostSkippedRuleNotice(budgetID: String) -> Bool {
+        autoPostSkippedRuleSession?.budgetID == budgetID
+            && autoPostSkippedRuleSession?.generation == store.budgetSessionGeneration
+    }
 
     func cachedSchedules(budgetID: String) -> LoadedSchedules? {
         store.schedulesByBudget[budgetID]
@@ -407,7 +419,8 @@ final class ScheduleWorkflows {
             occurrenceDayID: receipt.occurrenceDayID,
             postedDayID: receipt.postedDayID,
             appliedMessageCount: receipt.appliedMessageCount,
-            refreshPending: refreshPending
+            refreshPending: refreshPending,
+            skippedUnsupportedRule: receipt.skippedUnsupportedRule
         )
     }
 
@@ -535,6 +548,10 @@ final class ScheduleWorkflows {
         }
         if result.refusalsReplaced {
             store.scheduleAutoPostRefusals = result.refusals
+        }
+        // Committed posts only: a run that posted nothing leaves the earlier notice.
+        if !result.receipts.isEmpty {
+            autoPostSkippedRuleSession = result.hasSkippedRulePost ? (budgetID, generation) : nil
         }
         await publishScheduleAdvancement(
             result,

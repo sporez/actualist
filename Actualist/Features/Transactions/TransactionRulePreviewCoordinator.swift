@@ -18,6 +18,7 @@ enum TransactionRulePreviewOutcome: Equatable, Sendable {
 @Observable
 final class TransactionRulePreviewCoordinator {
     private(set) var isRunning = false
+    private(set) var skippedUnsupportedRule = false
     @ObservationIgnored private var generation = OperationGeneration()
 
     func preview(
@@ -27,6 +28,7 @@ final class TransactionRulePreviewCoordinator {
     ) async -> TransactionRulePreviewOutcome {
         let requestGeneration = generation.begin()
         isRunning = true
+        skippedUnsupportedRule = false
         defer {
             if generation.isCurrent(requestGeneration, requiringNotCancelled: false) {
                 isRunning = false
@@ -43,6 +45,7 @@ final class TransactionRulePreviewCoordinator {
                   currentRequest() == request else {
                 return .stale
             }
+            skippedUnsupportedRule = preview.skippedUnsupportedRule
             return .applied(preview)
         } catch {
             guard let reason = error.userFacingMessage, !Task.isCancelled,
@@ -61,5 +64,6 @@ final class TransactionRulePreviewCoordinator {
     func cancel() {
         generation.begin()
         isRunning = false
+        skippedUnsupportedRule = false
     }
 }

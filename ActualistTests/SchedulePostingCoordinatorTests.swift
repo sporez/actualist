@@ -217,6 +217,26 @@ struct SchedulePostingCoordinatorTests {
         #expect(coordinator.committedRevision == 1)
     }
 
+    @Test func skippedRuleKeepsSheetOpenWithNoticeAfterDurablePost() async {
+        let repository = SchedulePostingCoordinatorRepositoryFake()
+        repository.receipt = SchedulePostingReceipt(
+            scheduleID: "rent", transactionID: "posted", occurrenceDayID: "2026-09-28", postedDayID: "2026-09-28",
+            appliedMessageCount: 6, refreshPending: false, skippedUnsupportedRule: true
+        )
+        let coordinator = await preparedCoordinator(repository)
+
+        coordinator.confirm(postingRepository: repository)
+        await repository.commitEntered.wait()
+        repository.commitRelease.trip()
+        await waitForCommitted(coordinator)
+
+        #expect(coordinator.state == .postedWithNotice(SkippedRuleNotice.message))
+        #expect(coordinator.isPresented)
+        #expect(coordinator.committedRevision == 1)
+        _ = coordinator.cancel()
+        #expect(coordinator.state == .idle)
+    }
+
     private func failureMessage(afterPostFailsWith error: any Error) async -> String? {
         let repository = SchedulePostingCoordinatorRepositoryFake()
         repository.postError = error
@@ -292,6 +312,7 @@ private final class SchedulePostingCoordinatorRepositoryFake: ScheduleRepository
     let commitRelease = TestLatch()
 
     var scheduleAutoPostRefusals: [ScheduleAutoPostRefusal] { [] }
+    func hasAutoPostSkippedRuleNotice(budgetID: String) -> Bool { false }
     func cachedSchedules(budgetID: String) -> LoadedSchedules? { nil }
 
     func refreshSchedules(budgetID: String, asOf today: String) async throws -> LoadedSchedules {

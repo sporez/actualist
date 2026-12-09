@@ -1292,8 +1292,9 @@
       ],
       "summary": "Actualist keeps formula and template Set actions, Set Payee Name, and Set Transfer view-only because it cannot execute them safely. It also keeps split allocations with a skipped split number or an unknown or missing method view-only. Actual opens those actions for editing.",
       "opened": "2026-12-03",
-      "reviewBy": "2027-01-15",
-      "status": "open"
+      "status": "intended",
+      "decided": "2026-12-09",
+      "reason": "User decision 2026-12-09: keep these uncommon advanced or irregular rule shapes read-only so editing cannot rewrite them. Actualist warns when a matching rule is skipped, preserving the original rule without silently dropping its effects."
     },
     {
       "id": "OP-210",

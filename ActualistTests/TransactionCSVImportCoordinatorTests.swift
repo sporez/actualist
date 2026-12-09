@@ -8,6 +8,7 @@ final class FakeTransactionCSVImportRepository: TransactionCSVImportRepositoryPr
     private(set) var applyRequests: [TransactionCSVImportApplyRequest] = []
     var applyError: (any Error)?
     var applyResult = TransactionCSVImportApplyResult(insertedCount: 1, updatedCount: 0)
+    var rowsWithSkippedRules: Set<Int> = []
     var outcomes: [TransactionCSVImportReviewRow.Outcome] = [
         .insert(FakeTransactionCSVImportRepository.sampleCandidate, isTransfer: false)
     ]
@@ -34,7 +35,8 @@ final class FakeTransactionCSVImportRepository: TransactionCSVImportRepositoryPr
                     cleared: nil,
                     importedID: nil
                 ),
-                outcome: outcome
+                outcome: outcome,
+                skippedUnsupportedRule: rowsWithSkippedRules.contains(index)
             )
         }
         return TransactionCSVImportReview(rows: rows, sessionGeneration: 7)
@@ -74,6 +76,26 @@ struct TransactionCSVImportCoordinatorTests {
         #expect(counts["New transactions"] == 1)
         #expect(counts["Duplicates left unchanged"] == 1)
         #expect(counts["Matches reconciled transactions"] == 1)
+    }
+
+    @Test func reviewWarnsOnlyWhileTheAffectedRowIsIncluded() async throws {
+        let repository = FakeTransactionCSVImportRepository()
+        repository.rowsWithSkippedRules = [0]
+        let coordinator = TransactionCSVImportCoordinator()
+        let file = try writeCSV()
+        defer { try? FileManager.default.removeItem(at: file) }
+        await coordinator.load(contentsOf: file, accountID: "checking", budgetID: "group-1", repository: repository)
+        guard case .reviewing(let review) = coordinator.state else {
+            Issue.record("Expected a CSV review")
+            return
+        }
+        let row = try #require(review.rows.first)
+        #expect(coordinator.skippedRuleNotice == SkippedRuleNotice.message)
+        #expect(coordinator.canSubmit)
+        coordinator.toggleIncluded(row)
+        #expect(coordinator.skippedRuleNotice == nil)
+        coordinator.toggleIncluded(row)
+        #expect(coordinator.skippedRuleNotice == SkippedRuleNotice.message)
     }
 
     @Test func onImportedRunsOnceAfterACommittedImport() async throws {

@@ -18,6 +18,7 @@ enum ImportReconcileProjection {
         /// import never writes into an account other than its own, so the
         /// caller refuses them rather than dropping them silently.
         var movedSources: [Int]
+        var sourcesWithSkippedRules: Set<Int> = []
     }
 
     /// The draft rules see. A new payee has no id yet, so the raw name rides
@@ -50,6 +51,9 @@ enum ImportReconcileProjection {
         var result = Result(candidates: [], sources: [], movedSources: [])
         result.candidates.reserveCapacity(candidates.count)
         for (source, (candidate, preview)) in zip(candidates, previews).enumerated() {
+            if preview.skippedUnsupportedRule {
+                result.sourcesWithSkippedRules.insert(source)
+            }
             if let destination = preview.accountID, destination != accountID {
                 result.movedSources.append(source)
                 continue

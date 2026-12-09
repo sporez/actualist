@@ -37,6 +37,7 @@ struct RuleEvaluationContext {
     var balanceOfPrefetch: [String: Int] = [:]
     var scheduleID: String? = nil
     var deletesTransaction = false
+    var skippedUnsupportedRule = false
     var splits: [RuleEvaluationSplit] = []
     var accountNames: [String: String]
     var offBudgetAccountIDs: Set<String>
@@ -64,10 +65,7 @@ enum RuleConditionEvaluator {
                 ruleID: rule.id,
                 attachedRuleID: attachedRuleID
             )
-            guard let execution = rule.executionDraft(),
-                  execution.actions.allSatisfy(\.canExecuteAtRuntime) else {
-                continue
-            }
+            guard let execution = rule.executionDraft() else { continue }
             guard RuleCandidateIndex.isCandidate(
                 execution, payeeID: candidatePayeeID, importedPayee: candidateImportedPayee
             ) else { continue }
@@ -76,11 +74,20 @@ enum RuleConditionEvaluator {
             } else {
                 guard conditionsMatch(execution, context: result, readsTransferAndParent: false) else { continue }
             }
+            guard execution.actions.allSatisfy(\.canExecuteAtRuntime) else {
+                if execution.actions.contains(where: \.isUnsupportedAdvancedAction) {
+                    result.skippedUnsupportedRule = true
+                }
+                continue
+            }
             // Actual only marks the transaction deleted; later rules and this rule's other actions still run.
             let actions = execution.actions.filter { $0.operation != "delete-transaction" }
             if actions.count != execution.actions.count { result.deletesTransaction = true }
             if actions.contains(where: { ($0.splitIndex ?? 0) != 0 || $0.operation == "set-split-amount" }) {
                 guard RuleSplitActionExecutor.apply(actions: actions, context: &result) else {
+                    if !execution.hasContiguousSplits {
+                        result.skippedUnsupportedRule = true
+                    }
                     continue
                 }
                 // The split executor projects transaction rows; the schedule link belongs to the parent context.

@@ -27,6 +27,8 @@ struct SchedulePostingReviewView: View {
                     message: "Saving the transaction. Keep this open until it finishes.",
                     symbol: "square.and.arrow.down"
                 )
+            case .postedWithNotice(let message):
+                postedWithNotice(message)
             case .failed(let message):
                 failure(message)
             }
@@ -120,6 +122,20 @@ struct SchedulePostingReviewView: View {
                 dismiss()
             }
             .disabled(coordinator.state.isSubmitting)
+        }
+    }
+
+    private func postedWithNotice(_ message: String) -> some View {
+        ReviewSheetContent {
+            ReviewSheetHeader(title: "Transaction Posted")
+            ReviewSheetNotice(message: message, symbol: "exclamationmark.triangle", tone: .warning)
+                .accessibilityIdentifier("schedule-post-skipped-rule-notice")
+        }
+        .reviewSheetBottomBar {
+            ReviewSheetPrimaryButton(action: close) {
+                Text("Close")
+            }
+            .accessibilityIdentifier("schedule-post-notice-close")
         }
     }
 

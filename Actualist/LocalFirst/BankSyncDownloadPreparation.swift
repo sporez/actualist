@@ -13,6 +13,7 @@ enum BankSyncDownloadPreparation {
         var candidates: [BankSyncReconciliation.Candidate] = []
         var ruleDrafts: [TransactionDraft] = []
         var projectedCandidates: [BankSyncReconciliation.Candidate] = []
+        var skippedUnsupportedRule = false
         var problems: [BankSyncReview.Problem] = []
 
         init(download: BankSyncAccountDownload) {

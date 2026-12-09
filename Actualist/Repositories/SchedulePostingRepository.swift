@@ -26,6 +26,8 @@ struct SchedulePostingReceipt: Hashable, Sendable {
     let postedDayID: String
     let appliedMessageCount: Int
     let refreshPending: Bool
+    /// A matching rule was skipped while posting; the post itself succeeded.
+    var skippedUnsupportedRule = false
 }
 
 enum SchedulePostingError: Error, Hashable, Sendable {

@@ -229,7 +229,7 @@ struct RuleDraft: Hashable, Sendable {
     }
 
     /// Split execution fails on a gap, so split numbers must run 1, 2, 3.
-    private var hasContiguousSplits: Bool {
+    var hasContiguousSplits: Bool {
         let indices = Set(actions.compactMap(\.splitIndex).filter { $0 > 0 })
         return indices.allSatisfy { $0 <= indices.count }
     }

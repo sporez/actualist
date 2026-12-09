@@ -10,6 +10,8 @@ struct SchedulePostingWriteReceipt: Hashable, Sendable {
     let affectedAccountIDs: [String]
     let affectedTransactionIDs: [String]
     let affectedMonthIDs: [String]
+    /// The committed rule preview skipped a matching rule it cannot evaluate.
+    let skippedUnsupportedRule: Bool
 }
 
 /// One schedule whose automatic post was deterministically refused.
@@ -30,6 +32,10 @@ struct ScheduleAdvancementResult: Sendable {
     var refusalsReplaced = false
     /// The day marker already matched, so nothing ran and refusals are unknown.
     var skippedForToday = false
+
+    /// Committed automatic posts whose rule preview skipped a rule. Posted
+    /// transactions are successes, so this never joins `refusals`.
+    var hasSkippedRulePost: Bool { receipts.contains(where: \.skippedUnsupportedRule) }
 }
 
 enum SchedulePostingSQL {
@@ -76,7 +82,8 @@ enum SchedulePostingSQL {
             appliedMessageCount: committed.appliedCount,
             affectedAccountIDs: planned.affectedAccountIDs,
             affectedTransactionIDs: planned.affectedTransactionIDs,
-            affectedMonthIDs: planned.affectedMonthIDs
+            affectedMonthIDs: planned.affectedMonthIDs,
+            skippedUnsupportedRule: planned.skippedUnsupportedRule
         )
     }
 
@@ -205,7 +212,8 @@ enum SchedulePostingSQL {
             appliedMessageCount: 0,
             affectedAccountIDs: graph.write.affectedAccountIDs,
             affectedTransactionIDs: graph.write.affectedTransactionIDs,
-            affectedMonthIDs: [YearMonth(date: finalDraft.date).rawValue]
+            affectedMonthIDs: [YearMonth(date: finalDraft.date).rawValue],
+            skippedUnsupportedRule: evaluated.skippedUnsupportedRule || graph.skippedUnsupportedRule
         )
         return BudgetDatabase.LocalCommitPlan(
             drafts: graph.write.messages + scheduleMessages,

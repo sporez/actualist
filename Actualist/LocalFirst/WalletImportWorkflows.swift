@@ -93,7 +93,8 @@ final class WalletImportWorkflows: WalletImportRepositoryProtocol {
         let result = WalletTransactionImportResult(
             addedCount: inserts.count,
             matchedCount: matchedCount,
-            skippedCount: walletCandidates.count - inserts.count - matchedCount
+            skippedCount: walletCandidates.count - inserts.count - matchedCount,
+            skippedUnsupportedRule: !projection.sourcesWithSkippedRules.isEmpty
         )
         guard !inserts.isEmpty || !matched.isEmpty else {
             return result

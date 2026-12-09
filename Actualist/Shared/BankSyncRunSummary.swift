@@ -26,6 +26,7 @@ struct BankSyncRunTally: Equatable, Sendable {
     private(set) var insertedCount = 0
     private(set) var updatedCount = 0
     private(set) var openingBalanceCount = 0
+    private var skippedUnsupportedRule = false
 
     /// Counts one committed account. A skipped account committed only its
     /// provider status.
@@ -35,6 +36,7 @@ struct BankSyncRunTally: Equatable, Sendable {
         openingBalanceCount += result.openingBalanceInserted ? 1 : 0
         completedCount += 1
         skippedCount += skipped ? 1 : 0
+        skippedUnsupportedRule = skippedUnsupportedRule || (!skipped && result.skippedUnsupportedRule)
     }
 
     /// Summary after every planned account was applied.
@@ -68,7 +70,7 @@ struct BankSyncRunTally: Equatable, Sendable {
         if simpleFINFailed {
             summary += " \(Self.simpleFINNotSyncedNote)"
         }
-        return (summary, failure)
+        return (withSkippedRuleNotice(summary), failure)
     }
 
     /// Follows the summary when the SimpleFIN part of a mixed run failed.
@@ -95,9 +97,14 @@ struct BankSyncRunTally: Equatable, Sendable {
         guard completedCount > 0 else {
             return nil
         }
-        return "Sync stopped after \(completedCount) of \(totalCount) accounts. "
+        let summary = "Sync stopped after \(completedCount) of \(totalCount) accounts. "
             + (completedCount == skippedCount ? "No transactions imported." : changesText)
             + skippedSuffix
+        return withSkippedRuleNotice(summary)
+    }
+
+    private func withSkippedRuleNotice(_ summary: String) -> String {
+        skippedUnsupportedRule ? SkippedRuleNotice.appending(to: summary) : summary
     }
 
     private var changesText: String {

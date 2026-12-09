@@ -108,6 +108,7 @@ enum BankSyncReview {
         var wholeRequestFailure: BankSyncWholeRequestFailure?
         /// Where the failed download came from; only meaningful with `wholeRequestFailure`.
         var wholeRequestRoute: BankSyncWholeRequestFailure.Route = .server
+        var skippedUnsupportedRule = false
     }
 
     struct ApplyResult: Equatable, Sendable {
@@ -115,6 +116,7 @@ enum BankSyncReview {
         let updatedCount: Int
         let openingBalanceInserted: Bool
         let insertedTransactionIDsByAccount: [String: [String]]
+        let skippedUnsupportedRule: Bool
 
         var insertedTransactionIDs: [String] {
             insertedTransactionIDsByAccount.keys.sorted().flatMap {
@@ -126,12 +128,14 @@ enum BankSyncReview {
             insertedCount: Int,
             updatedCount: Int,
             openingBalanceInserted: Bool,
-            insertedTransactionIDsByAccount: [String: [String]]
+            insertedTransactionIDsByAccount: [String: [String]],
+            skippedUnsupportedRule: Bool = false
         ) {
             self.insertedCount = insertedCount
             self.updatedCount = updatedCount
             self.openingBalanceInserted = openingBalanceInserted
             self.insertedTransactionIDsByAccount = insertedTransactionIDsByAccount
+            self.skippedUnsupportedRule = skippedUnsupportedRule
         }
     }
 }

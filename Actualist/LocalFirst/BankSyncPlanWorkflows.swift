@@ -236,6 +236,7 @@ final class BankSyncPlanWorkflows: BankSyncRunRepositoryProtocol {
                 )
             }
             prepared[position].projectedCandidates = projection.candidates
+            prepared[position].skippedUnsupportedRule = !projection.sourcesWithSkippedRules.isEmpty
             previewOffset += count
         }
 
@@ -370,7 +371,8 @@ final class BankSyncPlanWorkflows: BankSyncRunRepositoryProtocol {
             openingBalance: openingBalance,
             balanceDisposition: balanceDisposition,
             generation: generation,
-            reviewedRows: outcome.reviewedRows
+            reviewedRows: outcome.reviewedRows,
+            skippedUnsupportedRule: prepared.skippedUnsupportedRule
         )
     }
 

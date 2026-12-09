@@ -93,6 +93,16 @@ struct SchedulesView: View {
                     showsRetry: true
                 )
             } else {
+                if let notice = viewModel.autoPostSkippedRuleNotice {
+                    ReviewSheetNotice(
+                        message: notice,
+                        symbol: "exclamationmark.triangle",
+                        tone: .warning,
+                        font: ActualistTypography.rowLabel(for: density)
+                    )
+                    .accessibilityIdentifier("schedules-auto-post-skipped-rule-notice")
+                }
+
                 if !viewModel.autoPostRefusalRows.isEmpty {
                     autoPostRefusalsSection
                 }

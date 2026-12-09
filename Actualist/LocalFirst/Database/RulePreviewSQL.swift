@@ -83,7 +83,8 @@ enum RulePreviewSQL {
                         notes: .value(split.notes),
                         sortOrder: .value(split.sortOrder)
                     )
-                }
+                },
+                skippedUnsupportedRule: result.skippedUnsupportedRule
             )
         }
     }

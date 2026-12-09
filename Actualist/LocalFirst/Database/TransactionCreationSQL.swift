@@ -304,6 +304,9 @@ enum TransactionCreationSQL {
         let graph: BudgetTransactionGraph
         let primaryScheduleID: String?
         let primaryDate: Date
+        /// A rule preview this graph evaluated (a transfer's destination leg)
+        /// skipped a matching rule.
+        var skippedUnsupportedRule = false
     }
 
     /// Produces a complete graph on the committing connection. Schedule posting
@@ -371,7 +374,8 @@ enum TransactionCreationSQL {
                 ),
                 graph: .transfer(pairedID: transfer.pairedTransactionID),
                 primaryScheduleID: transferMetadata.scheduleID,
-                primaryDate: draft.date
+                primaryDate: draft.date,
+                skippedUnsupportedRule: pairedPreview.skippedUnsupportedRule
             )
         }
 

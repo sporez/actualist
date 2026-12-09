@@ -84,7 +84,8 @@ extension WalletTransactionImportResult {
         WalletTransactionImportResult(
             addedCount: addedCount + other.addedCount,
             matchedCount: matchedCount + other.matchedCount,
-            skippedCount: skippedCount + other.skippedCount
+            skippedCount: skippedCount + other.skippedCount,
+            skippedUnsupportedRule: skippedUnsupportedRule || other.skippedUnsupportedRule
         )
     }
 }

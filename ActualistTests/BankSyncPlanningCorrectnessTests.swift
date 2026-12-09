@@ -200,10 +200,16 @@ extension LocalFirstActualStoreTests {
                 id: "background-imported-rule",
                 payeeName: rawPayee
             ),
-            additionalFixtureSQL: importedRuleFixture(rawPayee: rawPayee)
+            additionalFixtureSQL: importedRuleFixture(rawPayee: rawPayee) + """
+                INSERT INTO rules VALUES ('unsupported-bank-rule',
+                    '[{"field":"imported_payee","op":"is","value":"\(rawPayee)"}]',
+                    '[{"field":"notes","op":"set","value":null,"options":{"formula":"=notes"}}]', 0);
+                """
         )
 
         _ = try await bundle.store.bankSync.backgroundBankSyncApply(budgetID: "group-1")
+        let lastRun = try #require(try await bundle.store.bankSync.bankSyncLastRun(budgetID: "group-1"))
+        #expect(lastRun.summary.components(separatedBy: SkippedRuleNotice.message).count == 2)
 
         let row = try #require(try storedCorrectnessRow(
             in: bundle,

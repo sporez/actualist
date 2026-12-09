@@ -53,6 +53,10 @@ struct TransactionCSVImportReviewView: View {
                 .actualistReviewCard()
             }
 
+            if let notice = coordinator.skippedRuleNotice {
+                ReviewSheetNotice(message: notice, symbol: "exclamationmark.triangle", tone: .warning)
+            }
+
             if let notice = coordinator.reviewNotice {
                 Label(notice, systemImage: "arrow.uturn.backward.circle")
                     .font(.caption)

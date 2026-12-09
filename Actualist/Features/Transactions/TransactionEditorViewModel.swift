@@ -105,6 +105,10 @@ final class TransactionEditorViewModel {
         rulePreviewCoordinator.isRunning
     }
 
+    var skippedRuleNotice: String? {
+        rulePreviewCoordinator.skippedUnsupportedRule ? SkippedRuleNotice.message : nil
+    }
+
     var selectedCategoryID: String? {
         isSplit ? nil : categoryState.selectedCategoryID
     }
@@ -121,7 +125,7 @@ final class TransactionEditorViewModel {
             isEditing ? "Updating" : "Saving"
         case .refetching:
             "Refreshing"
-        case .clean:
+        case .clean, .cleanWithSkippedRule:
             isEditing ? "Updated" : "Saved"
         }
     }
@@ -541,14 +545,17 @@ final class TransactionEditorViewModel {
         currentBudgetID: (@MainActor @Sendable () -> String?)? = nil
     ) async {
         guard !isSplit, !isCategoryReadOnly else {
+            rulePreviewCoordinator.cancel()
             return
         }
 
         guard !selectedPayeeIsTransfer else {
+            rulePreviewCoordinator.cancel()
             return
         }
 
         guard let request = makeRulePreviewRequest(budgetID: budgetID) else {
+            rulePreviewCoordinator.cancel()
             return
         }
 

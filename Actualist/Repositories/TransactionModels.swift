@@ -123,6 +123,7 @@ struct TransactionMutationResult: Hashable, Sendable {
     let changed: ChangedResources
     /// The write is durable but its local caches were not fully reloaded.
     var refreshPending = false
+    var skippedUnsupportedRule = false
 }
 
 struct ChangedResources: Hashable, Sendable {
@@ -145,6 +146,7 @@ struct TransactionRulePreview: Hashable, Sendable {
     let scheduleID: String?
     let deletesTransaction: Bool
     let splits: [TransactionSplitDraft]
+    let skippedUnsupportedRule: Bool
 
     init(
         categoryID: String?,
@@ -157,7 +159,8 @@ struct TransactionRulePreview: Hashable, Sendable {
         cleared: Bool? = nil,
         scheduleID: String? = nil,
         deletesTransaction: Bool = false,
-        splits: [TransactionSplitDraft] = []
+        splits: [TransactionSplitDraft] = [],
+        skippedUnsupportedRule: Bool = false
     ) {
         self.categoryID = categoryID
         self.notes = notes
@@ -170,5 +173,6 @@ struct TransactionRulePreview: Hashable, Sendable {
         self.scheduleID = scheduleID
         self.deletesTransaction = deletesTransaction
         self.splits = splits
+        self.skippedUnsupportedRule = skippedUnsupportedRule
     }
 }

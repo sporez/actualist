@@ -231,7 +231,8 @@ final class BankSyncWorkflows: BankSyncRepositoryProtocol {
             insertedCount: insertedCount,
             updatedCount: updatedCount,
             openingBalanceInserted: plan.openingBalance != nil,
-            insertedTransactionIDsByAccount: insertedIDsByAccount
+            insertedTransactionIDsByAccount: insertedIDsByAccount,
+            skippedUnsupportedRule: plan.skippedUnsupportedRule
         )
         // A committed write cannot be reported as though it rolled back.
         var reloadError: Error?

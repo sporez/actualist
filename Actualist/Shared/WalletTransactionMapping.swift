@@ -47,10 +47,12 @@ struct WalletTransactionImportResult: Equatable, Sendable {
     /// Not written: removed or moved to another account by a rule, or deleted
     /// earlier with the account set not to bring deleted rows back.
     var skippedCount: Int = 0
+    var skippedUnsupportedRule = false
 
     var summaryText: String {
         let summary = "Added \(Self.transactionPhrase(addedCount)), found \(Self.alreadyPhrase(matchedCount))."
-        return skippedCount == 0 ? summary : summary + " Skipped \(skippedCount)."
+        let result = skippedCount == 0 ? summary : summary + " Skipped \(skippedCount)."
+        return skippedUnsupportedRule ? SkippedRuleNotice.appending(to: result) : result
     }
 
     private static func transactionPhrase(_ count: Int) -> String {

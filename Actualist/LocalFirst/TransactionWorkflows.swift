@@ -343,7 +343,7 @@ final class TransactionWorkflows {
     ) async throws -> TransactionMutationResult {
         let database = try store.requireDatabase(for: budgetID)
         let generation = store.budgetSessionGeneration
-        let draft = try await ScheduleSQL.draftByResolvingSchedule(draft, in: database)
+        let (draft, skippedRule) = try await ScheduleSQL.resolveDraftSchedule(draft, in: database)
         let transactionID = callerTransactionID ?? UUID().uuidString
         var builder = LocalFirstSyncMessageBuilder()
         let payeeResolution = try await resolvePayeeIfNeeded(
@@ -461,7 +461,7 @@ final class TransactionWorkflows {
                 months: [draft.month.rawValue],
                 transactions: [transactionID]
             ),
-            refreshPending: tail.refreshPending
+            refreshPending: tail.refreshPending, skippedUnsupportedRule: skippedRule && !alreadyCommitted
         )
     }
 
@@ -478,7 +478,7 @@ final class TransactionWorkflows {
     ) async throws -> TransactionMutationResult {
         let database = try store.requireDatabase(for: budgetID)
         let generation = store.budgetSessionGeneration
-        let draft = try await ScheduleSQL.draftByResolvingSchedule(
+        let (draft, skippedRule) = try await ScheduleSQL.resolveDraftSchedule(
             draft,
             existingTransactionID: transactionID,
             in: database
@@ -598,7 +598,7 @@ final class TransactionWorkflows {
                 months: changedMonths,
                 transactions: update.affectedTransactionIDs
             ),
-            refreshPending: tail.refreshPending
+            refreshPending: tail.refreshPending, skippedUnsupportedRule: skippedRule
         )
     }
 

@@ -36,6 +36,9 @@ struct TransactionEditorView: View {
                 ScrollView {
                     VStack(spacing: 20) {
                         amountHeader
+                        if let notice = viewModel.skippedRuleNotice {
+                            ReviewSheetNotice(message: notice, symbol: "exclamationmark.triangle", tone: .warning)
+                        }
                         transactionDetails
                         splitDetails
                         metadataDetails
@@ -159,6 +162,14 @@ struct TransactionEditorView: View {
             if let presentation = reconciledMutationPresentation {
                 Text(presentation.message)
             }
+        }
+        .alert(
+            "Transaction Saved",
+            isPresented: .presented(when: { session.savedRuleNotice != nil }, onDismiss: { dismiss() })
+        ) {
+            Button("Close", role: .cancel) { dismiss() }
+        } message: {
+            if let notice = session.savedRuleNotice { Text(notice) }
         }
     }
 
@@ -409,7 +420,7 @@ struct TransactionEditorView: View {
     private func submitAndDismissIfSaved() async {
         if await session.submit(using: appState) {
             ActualistHaptics.success()
-            dismiss()
+            if session.savedRuleNotice == nil { dismiss() }
         }
     }
 
@@ -459,7 +470,7 @@ struct TransactionEditorView: View {
         guard viewModel.mutationCoordinator.beginConfirmation() else { return }
         Task {
             if await session.confirmReconciledMutation(using: appState) == .saved {
-                dismiss()
+                if session.savedRuleNotice == nil { dismiss() }
             }
         }
     }

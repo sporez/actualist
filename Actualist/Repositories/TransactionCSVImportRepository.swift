@@ -55,6 +55,7 @@ struct TransactionCSVImportReviewRow: Identifiable, Equatable, Sendable {
 
     let row: TransactionCSVImportRow
     let outcome: Outcome
+    var skippedUnsupportedRule = false
 
     var id: String { row.id }
 }

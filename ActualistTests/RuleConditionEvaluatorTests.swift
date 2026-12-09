@@ -3,6 +3,36 @@ import Testing
 @testable import Actualist
 
 struct RuleConditionEvaluatorTests {
+    @Test(arguments: [
+        RuleAction(operation: "set", field: "notes", value: .null, options: ["formula": .string("=notes")]),
+        RuleAction(operation: "set", field: "notes", value: .string(""), options: ["template": .string("{{notes}}")]),
+        RuleAction(operation: "set", field: "payee_name", value: .string("Market")),
+        RuleAction(operation: "set", field: "transfer", value: .bool(true)),
+        RuleAction(operation: "set-split-amount", value: .number(-100), options: ["splitIndex": .number(1)]),
+        RuleAction(operation: "set-split-amount", value: .number(-100),
+                   options: ["splitIndex": .number(1), "method": .string("half")]),
+        RuleAction(operation: "set-split-amount", value: .null,
+                   options: ["splitIndex": .number(2), "method": .string("remainder")])
+    ])
+    func onlyMatchingUnsupportedRulesWarn(_ action: RuleAction) {
+        let condition = RuleCondition(field: "notes", operation: "is", value: .string("start"))
+        let unsupported = rule(
+            id: "unsupported",
+            condition: condition,
+            actions: [action, RuleAction(operation: "set", field: "category", value: .string("groceries"))]
+        )
+        let result = RuleConditionEvaluator.applying([unsupported], to: makeContext())
+        #expect(result.skippedUnsupportedRule)
+        #expect(result.categoryID == nil)
+        #expect(result.splits.isEmpty)
+        #expect(!RuleConditionEvaluator.applying([unsupported], to: makeContext(notes: "other")).skippedUnsupportedRule)
+        let completed = RuleScheduleIndex(
+            ruleIDByScheduleID: [:], completedRuleIDs: ["unsupported"], liveCompletedRuleIDs: ["unsupported"]
+        )
+        #expect(!RuleConditionEvaluator.applying([unsupported], to: makeContext(), schedules: completed)
+            .skippedUnsupportedRule)
+    }
+
     @Test func amountConditionsMatchPWAThresholdRangesAndDirections() {
         var context = makeContext(amount: 1_650)
         #expect(matches(.init(field: "amount", operation: "isapprox", value: .number(1_535)), context))

@@ -52,8 +52,13 @@ enum TransactionImportEngine {
                 outcomes[rowIndex] = .unchanged
             }
         }
-        return zip(rows, outcomes).map {
-            TransactionCSVImportReviewRow(row: $0, outcome: $1 ?? .skippedByRule)
+        return zip(rows, outcomes).enumerated().map { index, pair in
+            let (row, outcome) = pair
+            return TransactionCSVImportReviewRow(
+                row: row,
+                outcome: outcome ?? .skippedByRule,
+                skippedUnsupportedRule: projection.sourcesWithSkippedRules.contains(index)
+            )
         }
     }
 
