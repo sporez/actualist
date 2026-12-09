@@ -85,6 +85,12 @@ struct SimulatorLaunchCommandTests {
         let path = ["settings", "budget-data", "bank-sync"]
         #expect(SettingsPage.stack(fromScreenPath: path) == [.budgetData, .bankSync])
         #expect(SettingsPage.stack(fromScreenPath: ["bank-sync"]) == [.bankSync])
+        let preview = SimulatorLaunchCommand.parse(arguments: [
+            "/Actualist", "-actualist-bank-sync-preview", "-actualist-screen", path.joined(separator: "/"),
+        ])
+        #expect(preview?.bankSyncPreview == true)
+        #expect(preview?.route == .settings)
+        #expect(preview?.screenPath == path)
     }
 
     @Test func unknownScreenKeepsDemoRoute() {

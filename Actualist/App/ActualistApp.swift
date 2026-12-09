@@ -69,6 +69,9 @@ struct ActualistApp: App {
     var body: some Scene {
         WindowGroup {
             RootView()
+                #if DEBUG
+                .environment(\.makeBankSyncScreenSession, makeBankSyncScreenSession)
+                #endif
                 .appSwitcherPrivacyProtected(using: appState)
                 .appearanceColorScheme(appState.settings.appearance)
                 .onAppear {
@@ -118,6 +121,14 @@ struct ActualistApp: App {
                 }
         }
     }
+
+    #if DEBUG
+    private var makeBankSyncScreenSession: @MainActor (AppState, String) -> BankSyncScreenSession {
+        simulatorLaunchCommand?.bankSyncPreview == true
+            ? BankSyncPreviewRepository.makeSession
+            : BankSyncScreenSession.live
+    }
+    #endif
 }
 
 private struct AppSwitcherPrivacyProtectionModifier: ViewModifier {

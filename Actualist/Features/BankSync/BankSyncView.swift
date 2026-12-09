@@ -5,12 +5,13 @@ import SwiftUI
 /// `BankSyncViewModel` and the store.
 struct BankSyncView: View {
     @Environment(AppState.self) private var appState
+    @Environment(\.makeBankSyncScreenSession) private var makeSession
     @State private var viewModel: BankSyncViewModel?
 
     var body: some View {
         Group {
             if let viewModel {
-                BankSyncScreen(viewModel: viewModel, isDemoMode: appState.isDemoMode && !showsPreview)
+                BankSyncScreen(viewModel: viewModel)
             } else {
                 ProgressView()
             }
@@ -28,33 +29,10 @@ struct BankSyncView: View {
             guard let budgetID = appState.settings.selectedBudgetID else {
                 return
             }
-            let store = appState.localFirstStore
-            let model = BankSyncViewModel(
-                bankSync: store.bankSync,
-                runs: store.bankSyncPlans,
-                simpleFIN: store.simpleFIN,
-                enableBanking: store.enableBanking,
-                budgetID: budgetID,
-                currency: store.budgetCurrency(budgetID: budgetID),
-                isDemoMode: appState.isDemoMode && !showsPreview
-            )
-            viewModel = model
-            #if DEBUG
-            if showsPreview {
-                await model.loadPreview()
-                return
-            }
-            #endif
-            await model.load()
+            let session = makeSession(appState, budgetID)
+            viewModel = session.model
+            await session.load()
         }
-    }
-
-    private var showsPreview: Bool {
-        #if DEBUG
-        BankSyncScreenPreview.isRequested
-        #else
-        false
-        #endif
     }
 }
 
@@ -63,7 +41,7 @@ private struct BankSyncScreen: View {
     @State var viewModel: BankSyncViewModel
     @State private var isWalletPickerPresented = false
     @State private var walletImport = WalletImportCoordinator()
-    let isDemoMode: Bool
+    private var isDemoMode: Bool { viewModel.isDemoMode }
 
     var body: some View {
         List {

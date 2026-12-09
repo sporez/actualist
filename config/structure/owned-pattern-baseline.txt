@@ -44,7 +44,6 @@ design-system-literal Actualist/Features/Templates/BudgetTemplateEditorInputView
 design-system-literal Actualist/Features/Templates/BudgetTemplatesBrowserView.swift 1
 design-system-literal Actualist/Features/Transactions/AccountTransactionsView.swift 1
 launch-arguments Actualist/App/ActualistApp.swift 3
-launch-arguments Actualist/Features/BankSync/BankSyncScreenPreview.swift 1
 launch-arguments Actualist/Features/Reports/ReportClock.swift 1
 raw-error-description Actualist/App/ActualistApp.swift 1
 raw-error-description Actualist/App/AppSessionRecovery.swift 3

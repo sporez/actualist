@@ -17,10 +17,11 @@ struct SimulatorLaunchCommand: Equatable, Sendable {
     var enterDemo = false
     var trackingDemo = false
     var replaceDemoForUITesting = false
+    var bankSyncPreview = false
     var screenPath: [String] = []
 
     var isEmpty: Bool {
-        !enterDemo && !replaceDemoForUITesting && screenPath.isEmpty
+        !enterDemo && !replaceDemoForUITesting && !bankSyncPreview && screenPath.isEmpty
     }
 
     static func parse(arguments: [String]) -> SimulatorLaunchCommand? {
@@ -35,6 +36,8 @@ struct SimulatorLaunchCommand: Equatable, Sendable {
                 command.enterDemo = true
             } else if argument == "-actualist-replace-demo-for-ui-testing" {
                 command.replaceDemoForUITesting = true
+            } else if argument == "-actualist-bank-sync-preview" {
+                command.bankSyncPreview = true
             } else if argument == "-actualist-screen" {
                 let next = arguments.index(after: index)
                 guard next < arguments.endIndex else {

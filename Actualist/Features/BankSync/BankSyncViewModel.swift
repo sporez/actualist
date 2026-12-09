@@ -167,7 +167,7 @@ final class BankSyncViewModel {
     private let enableBanking: any EnableBankingRepositoryProtocol
     private let budgetID: String
     private let currency: BudgetCurrency
-    private let isDemoMode: Bool
+    let isDemoMode: Bool
     private let sessionGeneration: Int
     private var loadGeneration = 0
     /// Identifies the latest remote-accounts request so a superseded one only
@@ -261,20 +261,6 @@ final class BankSyncViewModel {
             phase = error.userFacingMessage.map(Phase.failed) ?? .ready
         }
     }
-
-    #if DEBUG
-    /// Shows `BankSyncScreenPreview` instead of asking the server.
-    func loadPreview() async {
-        guard let rows = try? await bankSync.bankSyncAccountRows(budgetID: budgetID) else { return }
-        let preview = BankSyncScreenPreview(accounts: rows)
-        accountLines = preview.rows.map { $0.toLine(lastRunFailure: nil) }
-        serverSupport = .configured
-        enableBankingSupport = .configured
-        lastRun = preview.lastRun
-        resultLines = preview.resultLines
-        phase = .ready
-    }
-    #endif
 
     /// Loads SimpleFIN-side accounts for the link sheet. Safe to call while
     /// Sync All is already enabled; cancellation leaves a loading state idle.
