@@ -5,8 +5,9 @@ export const TIME_ZONE = 'UTC';
 
 // `offset`: months from the current month (0 is the current month, -1 the previous one). Actual shows
 // the projected savings for the current month and later, the saved or overspent total before it.
-const envelope = (id, toBudget, { hideFraction = false, numberFormat = 'comma-dot', offset = 0 } = {}) => ({
-  id, kind: 'envelope', input: { budgetType: 'envelope', toBudget, hideFraction, numberFormat, offset },
+const envelope = (id, toBudget, { hideFraction = false, numberFormat = 'comma-dot', offset = 0, currencyCode } = {}) => ({
+  id, kind: 'envelope', input: { budgetType: 'envelope', toBudget, hideFraction, numberFormat, offset,
+    ...(currencyCode === undefined ? {} : { currencyCode }) },
 });
 
 const tracking = (id, amount, { offset, hideFraction = false, numberFormat = 'comma-dot' }) => ({
@@ -27,10 +28,13 @@ export const CASES = [
   envelope('envelope-hide-fraction-small-negative', -40, { hideFraction: true }),
   envelope('envelope-hide-fraction-small-positive', 40, { hideFraction: true }),
   envelope('envelope-hide-fraction-half', 150, { hideFraction: true }),
+  envelope('envelope-hide-fraction-negative-half', -50, { hideFraction: true, numberFormat: 'dot-comma' }),
   envelope('envelope-dot-comma', 123456, { numberFormat: 'dot-comma' }),
   envelope('envelope-space-comma', 123456789, { numberFormat: 'space-comma' }),
   envelope('envelope-apostrophe-dot', 123456789, { numberFormat: 'apostrophe-dot' }),
   envelope('envelope-indian-grouping', 123456789, { numberFormat: 'comma-dot-in' }),
+  envelope('envelope-yen', 12345678, { numberFormat: 'dot-comma', currencyCode: 'JPY' }),
+  envelope('envelope-yen-rounds-to-zero', -49, { currencyCode: 'JPY' }),
   tracking('tracking-projected-positive', 50000, { offset: 0 }),
   tracking('tracking-projected-negative', -50000, { offset: 0 }),
   tracking('tracking-projected-zero', 0, { offset: 0 }),

@@ -1117,6 +1117,9 @@
         "BudgetAmountTextOracleReplayTests"
       ],
       "paths": [
+        "Actualist/Shared/BudgetCurrency.swift",
+        "Actualist/Shared/ActualNumberFormat.swift",
+        "Actualist/Features/Budget/BudgetAlert.swift",
         "Actualist/Features/Budget/BudgetGridPresentation.swift",
         "Actualist/Features/Budget/BudgetModePresentation.swift",
         "Actualist/Models/TrackingBudgetSummary.swift"

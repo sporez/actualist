@@ -16,7 +16,7 @@ struct BudgetCurrency: Hashable, Sendable {
     /// Digits the currency shows: 0 for the zero-decimal currencies, otherwise 2.
     var displayDecimalPlaces: Int
     var hideFraction: Bool
-    /// How typed amounts group and separate digits. Display formatting still follows the device.
+    /// How typed amounts and budget headlines group and separate digits.
     var numberFormat: ActualNumberFormat = .commaDot
 
     static let none = BudgetCurrency(code: "", displayDecimalPlaces: 2, hideFraction: false)
@@ -136,6 +136,27 @@ struct BudgetCurrency: Hashable, Sendable {
 
     func formatted(_ minorUnits: Int) -> String {
         Money(minorUnits: minorUnits).formatted(using: self)
+    }
+
+    /// The budget headline follows the synced number format. Round before
+    /// formatting so an amount displayed as zero has no minus sign.
+    func headlineFormatted(_ minorUnits: Int) -> String {
+        let rounded = displayAmount(fromMinorUnits: minorUnits).rounded(to: displayedFractionDigits)
+        var digits = rounded.magnitude.formatted(numberDisplayFormat.locale(numberFormat.displayLocale))
+        if numberFormat == .apostropheDot {
+            digits = digits.replacingOccurrences(of: "'", with: String(numberFormat.thousandsSeparator))
+        }
+        guard !code.isEmpty else { return rounded < 0 ? "-" + digits : digits }
+
+        // Keep the native currency symbol, sign and placement around the formatted digits.
+        let native = rounded.formatted(currencyDisplayFormat.attributed)
+        guard let first = native.runs.first(where: { $0.numberPart != nil }),
+              let last = native.runs.last(where: { $0.numberPart != nil }) else {
+            return String(native.characters)
+        }
+        return String(native.characters[..<first.range.lowerBound])
+            + digits
+            + String(native.characters[last.range.upperBound...])
     }
 
     /// A change amount: `+` before an increase, the formatter's minus before a

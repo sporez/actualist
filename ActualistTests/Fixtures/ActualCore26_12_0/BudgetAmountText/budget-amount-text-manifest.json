@@ -12,11 +12,11 @@
   "helpers": [
     {
       "path": "scripts/budget-amount-text-parity/cases.mjs",
-      "sha256": "ee03530af9dd403412ebad37753f6f4a3c0e8985851a0bfca63f569bf19334dc"
+      "sha256": "301d73951b5bfae7a6b9bc86c2879669667d361b467cfe6138aecfa03f1efb89"
     },
     {
       "path": "scripts/budget-amount-text-parity/header-runner.template",
-      "sha256": "a70c408140f17c00b476416017c2fd00a710e83d7ea9f5b9ffcea22e7100ec7b"
+      "sha256": "8bc65809a8925e5d01c0bb106aafc64a8c9efbd3c77f163e494ddd192bf752f9"
     },
     {
       "path": "scripts/parity/lib/oracle-pin.mjs",
@@ -33,7 +33,7 @@
   ],
   "seed": null,
   "timeZone": "UTC",
-  "caseCount": 29,
+  "caseCount": 32,
   "execution": "Actual's own mobile BudgetTable rendered under vitest with the real providers, synced preferences (budget type, number format, Hide decimal places) and number-format global of the case; only the sheet-value hook is replaced, answering the case's To Budget (envelope) or Total Saved and Projected savings (tracking) binding by name. The header's summary button is read for its label and amount text.",
   "scope": "synthetic rendered-component behavior only; no server round trip",
   "normalization": [
@@ -65,8 +65,8 @@
   "fixtures": [
     {
       "path": "ActualistTests/Fixtures/ActualCore26_12_0/BudgetAmountText/budget-amount-text-contract.json",
-      "sha256": "be74e0342266f91272702ca8f4839227a1e263bbe259377a27677492e9de0e8e",
-      "caseCount": 29,
+      "sha256": "c687b0c93a90d1837fb5864d65829a5a96369d9abb9cbe97b421477dbd37339c",
+      "caseCount": 32,
       "caseIDs": [
         "envelope-positive",
         "envelope-zero",
@@ -81,10 +81,13 @@
         "envelope-hide-fraction-small-negative",
         "envelope-hide-fraction-small-positive",
         "envelope-hide-fraction-half",
+        "envelope-hide-fraction-negative-half",
         "envelope-dot-comma",
         "envelope-space-comma",
         "envelope-apostrophe-dot",
         "envelope-indian-grouping",
+        "envelope-yen",
+        "envelope-yen-rounds-to-zero",
         "tracking-projected-positive",
         "tracking-projected-negative",
         "tracking-projected-zero",

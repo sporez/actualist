@@ -110,12 +110,18 @@ struct BudgetGridPresentationTests {
             categorySpent: 0,
             lastMonthOverspent: 0
         )
-        let loaded = LoadedBudgetMonth(availableMonths: ["2026-06"], selectedMonth: "2026-06", month: month, alerts: [])
+        let currency = BudgetCurrency.catalog(code: "USD", numberFormat: .dotComma)
+        let loaded = LoadedBudgetMonth(
+            availableMonths: ["2026-06"], selectedMonth: "2026-06", month: month, alerts: [], currency: currency
+        )
         let display = BudgetGridPresentation(
             visibleMonths: ["2026-06"], snapshots: ["2026-06": loaded],
             privacyEnabled: true, showHidden: false, showTotalAssigned: true, includeCarryover: false
         )
 
+        let displayedMonth = try #require(display.months.first?.display)
+        #expect(displayedMonth.toBudget != month.toBudget)
+        #expect(display.months[0].summary.text == currency.headlineFormatted(displayedMonth.toBudget))
         #expect(display.groups[0].title != "Monthly Bills")
         #expect(display.groups[0].categories[0].title != "Mortgage")
         #expect(display.months[0].assignedText?.contains("$") == true)

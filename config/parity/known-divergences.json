@@ -1226,8 +1226,9 @@
       ],
       "summary": "For typed arithmetic with no finite result, Actual 26.12.0 falls back to reading the digits (1/0 saves 10.00, 2^1024 saves 21,024.00). Actualist reports the amount as out of range. Cause: BudgetMoneyInputFormat.minorUnits rejects a non-finite result instead of falling back to the decimal reading.",
       "opened": "2026-12-03",
-      "reviewBy": "2027-01-15",
-      "status": "open"
+      "status": "intended",
+      "decided": "2026-12-07",
+      "reason": "User decision 2026-12-07: reject arithmetic that has no finite result instead of saving a different amount inferred from the digits."
     },
     {
       "id": "OP-181",
@@ -1958,62 +1959,15 @@
         "envelope-negative",
         "envelope-minus-one-cent",
         "envelope-large-negative",
-        "envelope-hide-fraction-small-negative"
-      ],
-      "summary": "The envelope budget header keeps the label To Budget when the amount is negative. Actual's mobile budget header says Overbudgeted for a negative amount (the amount is negative before Hide decimal places rounds it). Cause: BudgetGridPresentation.Month.summary builds the title To Budget for every envelope amount.",
-      "opened": "2026-12-04",
-      "reviewBy": "2027-01-15",
-      "status": "open"
-    },
-    {
-      "id": "OP-262",
-      "domain": "budget-amount-text",
-      "cases": [
-        "BudgetAmountTextOracleReplayTests/replaysBudgetAmountTextCase"
-      ],
-      "fixtureCases": [
-        "envelope-dot-comma",
-        "envelope-space-comma",
-        "envelope-apostrophe-dot",
-        "envelope-indian-grouping"
-      ],
-      "summary": "Header amounts are written in the device's number format, so a budget set to dot-comma, space-comma, apostrophe-dot or comma-dot-in still shows 1,234.56 on an English device. Actual formats with the budget's synced number format setting. Cause: Money.formatted(using:) formats with BudgetCurrency.numberDisplayFormat, which ignores BudgetCurrency.numberFormat.",
-      "opened": "2026-12-04",
-      "reviewBy": "2027-01-15",
-      "status": "open"
-    },
-    {
-      "id": "OP-263",
-      "domain": "budget-amount-text",
-      "cases": [
-        "BudgetAmountTextOracleReplayTests/replaysBudgetAmountTextCase"
-      ],
-      "fixtureCases": [
         "envelope-hide-fraction-small-negative",
-        "tracking-overspent-hide-fraction-small"
+        "envelope-hide-fraction-negative-half",
+        "envelope-yen-rounds-to-zero"
       ],
-      "summary": "With Hide decimal places a negative amount under one unit shows -0, where Actual shows 0. Cause: Money.formatted(using:) rounds with BudgetCurrency.displayAmount and formats the negative zero it leaves.",
+      "summary": "The envelope budget header keeps the label To Budget when the amount is negative. Actual's mobile budget header says Overbudgeted based on the amount before rounding.",
       "opened": "2026-12-04",
-      "reviewBy": "2027-01-15",
-      "status": "open"
-    },
-    {
-      "id": "OP-264",
-      "domain": "budget-amount-text",
-      "cases": [
-        "BudgetAmountTextOracleReplayTests/replaysBudgetAmountTextCase"
-      ],
-      "fixtureCases": [
-        "tracking-projected-positive",
-        "tracking-projected-negative",
-        "tracking-projected-zero",
-        "tracking-future-projected",
-        "tracking-projected-hide-fraction"
-      ],
-      "summary": "The tracking budget headline for the current and later months reads Projected Savings, where Actual's mobile header reads Projected savings. The amount and the Saved and Overspent labels match. Cause: TrackingBudgetSummary.Kind.title.",
-      "opened": "2026-12-04",
-      "reviewBy": "2027-01-15",
-      "status": "open"
+      "status": "intended",
+      "decided": "2026-12-07",
+      "reason": "User decision 2026-12-07: keep To Budget for negative balances so the same headline identifies the amount regardless of sign."
     },
     {
       "id": "OP-266",

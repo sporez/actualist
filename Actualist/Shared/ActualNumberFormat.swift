@@ -1,7 +1,6 @@
 import Foundation
 
-/// Actual's synced `numberFormat` preference: which characters a typed amount
-/// uses for thousands and decimals. It follows the budget, not the device locale.
+/// Actual's synced `numberFormat` preference for digit grouping and decimals.
 enum ActualNumberFormat: String, CaseIterable, Hashable, Sendable {
     case commaDot = "comma-dot"
     case dotComma = "dot-comma"
@@ -12,6 +11,17 @@ enum ActualNumberFormat: String, CaseIterable, Hashable, Sendable {
     /// An absent or unknown value reads as `comma-dot`, as in Actual's `parseNumberFormat`.
     init(preference: String?) {
         self = preference.flatMap(Self.init(rawValue:)) ?? .commaDot
+    }
+
+    var displayLocale: Locale {
+        let identifier = switch self {
+        case .commaDot: "en-US"
+        case .dotComma: "de-DE"
+        case .spaceComma: "fr-FR"
+        case .apostropheDot: "de-CH"
+        case .commaDotIn: "en-IN"
+        }
+        return Locale(identifier: identifier)
     }
 
     var thousandsSeparator: Character {

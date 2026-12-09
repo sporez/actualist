@@ -77,7 +77,7 @@ struct BudgetGridPresentation {
                 snapshot: snapshot,
                 display: display,
                 alerts: alerts,
-                toBudgetText: display.map { currency.formatted($0.toBudget) } ?? "—",
+                toBudgetText: display.map { currency.headlineFormatted($0.toBudget) } ?? "—",
                 assignedText: showTotalAssigned && snapshot?.isTrackingBudget != true ? display.map { currency.formatted($0.totalBudgeted) } : nil,
                 error: errors[id],
                 savings: BudgetSavingsPresentation(month: display, currency: currency, currentMonth: currentMonth)

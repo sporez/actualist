@@ -52,6 +52,7 @@ test(
           budgetType: item.input.budgetType,
           numberFormat: item.input.numberFormat,
           hideFraction: String(item.input.hideFraction),
+          defaultCurrencyCode: item.input.currencyCode ?? '',
         }),
       );
       render(

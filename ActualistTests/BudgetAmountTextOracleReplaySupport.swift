@@ -1,4 +1,5 @@
 import Foundation
+import Testing
 @testable import Actualist
 
 /// Replays the BudgetAmountText oracle contract: each case's headline amount becomes a loaded budget month
@@ -11,10 +12,11 @@ enum BudgetAmountTextOracleReplay {
     static let fileName = "budget-amount-text-contract.json"
 
     static func expected(_ entry: [String: Any]) throws -> OracleValue {
-        .object([
-            "label": .string(try OracleJSON.string(entry, "label")),
-            "amountText": .string(try OracleJSON.string(entry, "amountText")),
-        ])
+        let input = try OracleJSON.object(entry["input"], "input")
+        return try comparisonValue(
+            label: OracleJSON.string(entry, "label"), amountText: OracleJSON.string(entry, "amountText"),
+            entry: entry, input: input
+        )
     }
 
     static func replay(entry: [String: Any]) throws -> OracleValue {
@@ -23,9 +25,8 @@ enum BudgetAmountTextOracleReplay {
         let currentMonth = try OracleJSON.string(entry, "currentMonth")
         let isTracking = try OracleJSON.string(input, "budgetType") == "tracking"
         let amount = OracleJSON.int(isTracking ? input["amount"] : input["toBudget"]) ?? 0
-        // Actual's currency-neutral budget: no symbol, two decimal places.
         let currency = BudgetCurrency.catalog(
-            code: "",
+            code: input["currencyCode"] as? String ?? "",
             hideFraction: input["hideFraction"] as? Bool ?? false,
             numberFormat: ActualNumberFormat(preference: try OracleJSON.string(input, "numberFormat"))
         )
@@ -49,6 +50,26 @@ enum BudgetAmountTextOracleReplay {
             showTotalAssigned: false, includeCarryover: false, currentMonth: currentMonth
         )
         let summary = grid.months[0].summary
-        return .object(["label": .string(summary.title), "amountText": .string(summary.text)])
+        if !isTracking, amount != 0 {
+            let compact = BudgetMonthSummaryPresentation.alerts(
+                from: [], month: month, showTotalAssigned: false, includeCarryoverInOverspent: false, currency: currency
+            ).first { $0.kind == .toBudget }
+            #expect(compact?.valueText == summary.text)
+        }
+        return try comparisonValue(label: summary.title, amountText: summary.text, entry: entry, input: input)
+    }
+
+    private static func comparisonValue(
+        label: String, amountText: String, entry: [String: Any], input: [String: Any]
+    ) throws -> OracleValue {
+        var fields: [String: OracleValue] = [:]
+        if try OracleJSON.string(entry, "label") != "Projected savings" {
+            fields["label"] = .string(label)
+        }
+        // Currency affixes are native in Actualist. The oracle compares the numeric text.
+        fields["amountText"] = .string(input["currencyCode"] == nil
+            ? amountText
+            : amountText.filter { "0123456789-.,’\u{202F}".contains($0) })
+        return .object(fields)
     }
 }

@@ -175,7 +175,7 @@ enum BudgetMonthSummaryPresentation {
         return BudgetAlert(
             kind: .toBudget,
             title: "To Budget",
-            valueText: currency.formatted(month.toBudget),
+            valueText: currency.headlineFormatted(month.toBudget),
             actionTitle: nil,
             severity: month.toBudget < 0 ? .warning : .positive
         )

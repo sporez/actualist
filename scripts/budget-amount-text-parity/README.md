@@ -23,18 +23,20 @@ lives in a git-ignored scratch folder of the desktop-client package and is remov
 ## What runs
 
 `header-runner.template` renders Actual's real `BudgetTable` (empty category list) with the real
-providers, the case's synced preferences (budget type, number format, Hide decimal places) and number
+providers, the case's synced preferences (budget type, currency, number format, Hide decimal places) and number
 format global, and a stand-in for `useSheetValue` that answers each binding by name
 (`envelopeBudget.toBudget`; `trackingBudget.totalBudgetedSaved` and `totalSaved`). The header's summary
 button text is the label and the amount. Under test Actual's current month is 2017-01: the
 projected headline shows for that month and later, Saved or Overspent before it.
 
-29 cases: envelope amounts (positive, zero, negative, one cent, large, a past month), Hide decimal places
-(rounding up, half, under one unit either way), each number format, and tracking headlines.
+32 cases: envelope amounts (positive, zero, negative, one cent, large, a past month), Hide decimal places
+(rounding up, positive and negative ties, under one unit either way), each number format, zero-decimal
+yen, and tracking headlines.
 
 ## Swift replay
 
-`BudgetAmountTextOracleReplayTests` builds a loaded month with the case's amount in a currency-neutral
-budget with the case's settings and compares `BudgetGridPresentation(...).months[0].summary` (title and
-text, with Actual's current month) with the recorded label and amount. The amount text follows the
-device locale; the replay assumes English (United States). Differences from Actual: OP-261 to OP-264.
+`BudgetAmountTextOracleReplayTests` builds a loaded month with the case's currency and settings,
+compares the wide headline with the recorded label and amount, and checks that nonzero compact
+envelope amounts agree. The replay compares numeric text for named currencies because Actualist
+uses native currency symbols and placement. It omits the projected headline's wording. The
+negative envelope headline deliberately keeps **To Budget** (OP-261).

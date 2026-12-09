@@ -75,7 +75,7 @@ struct BudgetSavingsPresentation: Equatable {
         let headline = summary.headline(month: month.month, currentMonth: currentMonth)
         title = headline.kind.title
         amount = headline.amount
-        amountText = currency.formatted(headline.amount)
+        amountText = currency.headlineFormatted(headline.amount)
         incomeText = "Income \(currency.formatted(headline.income))"
         expensesText = "Expenses \(currency.formatted(headline.expenses))"
     }
