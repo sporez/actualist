@@ -6,13 +6,19 @@ import Foundation
 /// the per-account generations and the session cache stay on the store.
 /// SimpleFIN and Enable Banking have their own collaborators.
 @MainActor
-final class BankSyncWorkflows {
+final class BankSyncWorkflows: BankSyncRepositoryProtocol {
     // The store creates this lazily and keeps it for its whole life, so the
     // store outlives every holder of it.
     private unowned let store: LocalFirstActualStore
 
     init(store: LocalFirstActualStore) {
         self.store = store
+    }
+
+    var sessionGeneration: Int { store.budgetSessionGeneration }
+
+    func isCurrentSession(budgetID: String, generation: Int) -> Bool {
+        sessionGeneration == generation && store.isOpen(budgetID: budgetID)
     }
 
     enum BankSyncStoreError: LocalizedError, Equatable {
@@ -385,7 +391,7 @@ final class BankSyncWorkflows {
 
         var tally = BankSyncRunTally()
         var insertedTransactionIDsByAccount: [String: [String]] = [:]
-        let run: BankSyncPlanWorkflows.DownloadRun
+        let run: BankSyncDownloadRun
         do {
             run = try await store.bankSyncPlans.downloadBankSyncRun(
                 accountIDs: linked.map(\.id),
@@ -513,19 +519,6 @@ final class BankSyncWorkflows {
     /// workflow supplies notification consent and a durable request identity.
     func backgroundBankSyncApply(budgetID: String) async throws -> BankSyncBackgroundApplyResult {
         try await backgroundBankSyncApply(request: .init(budgetID: budgetID, notificationID: nil))
-    }
-
-    /// One row of the Settings Bank Sync list: every open budget account
-    /// with its link state. Derived once here so the view model never
-    /// re-derives fallback expressions over raw reads.
-    struct BankSyncAccountStatusRow: Identifiable, Equatable, Sendable {
-        let id: String
-        let name: String
-        let isLinked: Bool
-        let syncSource: String?
-        let remoteAccountID: String?
-        let lastSyncEpochMilliseconds: Int64?
-        let durableStatus: String?
     }
 
     func bankSyncAccountRows(budgetID: String) async throws -> [BankSyncAccountStatusRow] {

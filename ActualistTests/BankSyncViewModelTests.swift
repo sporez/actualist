@@ -3,6 +3,20 @@ import GRDB
 import Testing
 @testable import Actualist
 
+extension BankSyncViewModel {
+    /// Integration tests exercise the same workflow injection as the screen.
+    convenience init(store: LocalFirstActualStore, budgetID: String, currency: BudgetCurrency) {
+        self.init(
+            bankSync: store.bankSync,
+            runs: store.bankSyncPlans,
+            simpleFIN: store.simpleFIN,
+            enableBanking: store.enableBanking,
+            budgetID: budgetID,
+            currency: currency
+        )
+    }
+}
+
 /// One-tap Bank Sync through the real local store and synthetic providers.
 extension LocalFirstActualStoreTests {
     @MainActor
@@ -90,7 +104,8 @@ extension LocalFirstActualStoreTests {
                 orgID: nil
             )]
         )
-        let (model, _) = try await makeViewModel(transport: transport, linkSavings: true)
+        let (model, bundle) = try await makeViewModel(transport: transport, linkSavings: true)
+        defer { withExtendedLifetime(bundle) {} }
 
         #expect(model.phase == .ready)
         #expect(model.serverSupport == .configured)
@@ -292,7 +307,8 @@ extension LocalFirstActualStoreTests {
                 orgID: nil
             )]
         )
-        let (model, _) = try await makeViewModel(transport: transport, linkSavings: true)
+        let (model, bundle) = try await makeViewModel(transport: transport, linkSavings: true)
+        defer { withExtendedLifetime(bundle) {} }
 
         #expect(model.phase == .ready)
         #expect(model.canSyncAll)
@@ -309,7 +325,8 @@ extension LocalFirstActualStoreTests {
     @MainActor
     @Test func cachedSupportKeepsSyncEnabledWhenRefreshFails() async throws {
         let transport = stubbedTransport(transactions: [])
-        let (model, _) = try await makeViewModel(transport: transport, linkSavings: true)
+        let (model, bundle) = try await makeViewModel(transport: transport, linkSavings: true)
+        defer { withExtendedLifetime(bundle) {} }
         #expect(model.canSyncAll)
         #expect(model.serverSupport == .configured)
 
@@ -352,7 +369,8 @@ extension LocalFirstActualStoreTests {
                 institution: nil, orgName: "Friendly Bank", orgDomain: "bank.example", orgID: nil
             )]
         )
-        let (model, _) = try await makeViewModel(transport: transport, linkSavings: true)
+        let (model, bundle) = try await makeViewModel(transport: transport, linkSavings: true)
+        defer { withExtendedLifetime(bundle) {} }
         let gate = TestLatch()
         await transport.setAccountsGate(gate)
         let task = Task { await model.ensureRemoteAccounts() }
@@ -378,7 +396,8 @@ extension LocalFirstActualStoreTests {
                 institution: nil, orgName: "Friendly Bank", orgDomain: "bank.example", orgID: nil
             )]
         )
-        let (model, _) = try await makeViewModel(transport: transport, linkSavings: true)
+        let (model, bundle) = try await makeViewModel(transport: transport, linkSavings: true)
+        defer { withExtendedLifetime(bundle) {} }
         let gate = TestLatch()
         await transport.setAccountsGate(gate)
         let task = Task { await model.ensureRemoteAccounts() }
@@ -432,7 +451,8 @@ extension LocalFirstActualStoreTests {
     @MainActor
     @Test func noLinkedAccountsDoesNotStartDownload() async throws {
         let transport = stubbedTransport(transactions: [])
-        let (model, _) = try await makeViewModel(transport: transport, linkSavings: false)
+        let (model, bundle) = try await makeViewModel(transport: transport, linkSavings: false)
+        defer { withExtendedLifetime(bundle) {} }
 
         #expect(!model.canSyncAll)
         await model.syncAll()

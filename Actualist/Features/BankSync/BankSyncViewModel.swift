@@ -161,7 +161,10 @@ final class BankSyncViewModel {
         }
     }
 
-    private let store: LocalFirstActualStore
+    private let bankSync: any BankSyncRepositoryProtocol
+    private let runs: any BankSyncRunRepositoryProtocol
+    private let simpleFIN: any SimpleFINRepositoryProtocol
+    private let enableBanking: any EnableBankingRepositoryProtocol
     private let budgetID: String
     private let currency: BudgetCurrency
     private let isDemoMode: Bool
@@ -175,20 +178,26 @@ final class BankSyncViewModel {
     private var isLinkWriteInFlight = false
 
     private var sessionIsCurrent: Bool {
-        store.budgetSessionGeneration == sessionGeneration && store.isOpen(budgetID: budgetID)
+        bankSync.isCurrentSession(budgetID: budgetID, generation: sessionGeneration)
     }
 
     init(
-        store: LocalFirstActualStore,
+        bankSync: any BankSyncRepositoryProtocol,
+        runs: any BankSyncRunRepositoryProtocol,
+        simpleFIN: any SimpleFINRepositoryProtocol,
+        enableBanking: any EnableBankingRepositoryProtocol,
         budgetID: String,
         currency: BudgetCurrency,
         isDemoMode: Bool = false
     ) {
-        self.store = store
+        self.bankSync = bankSync
+        self.runs = runs
+        self.simpleFIN = simpleFIN
+        self.enableBanking = enableBanking
         self.budgetID = budgetID
         self.currency = currency
         self.isDemoMode = isDemoMode
-        self.sessionGeneration = store.budgetSessionGeneration
+        self.sessionGeneration = bankSync.sessionGeneration
     }
 
     func load() async {
@@ -198,10 +207,10 @@ final class BankSyncViewModel {
         // Do not start in `.loading` when a cached provider can enable Sync
         // All immediately.
         do {
-            let rows = try await store.bankSync.bankSyncAccountRows(budgetID: budgetID)
+            let rows = try await bankSync.bankSyncAccountRows(budgetID: budgetID)
             // The last-run record is display-only; an unreadable one must not
             // block Sync All.
-            let persistedRun = try? await store.bankSync.bankSyncLastRun(budgetID: budgetID)
+            let persistedRun = try? await bankSync.bankSyncLastRun(budgetID: budgetID)
             guard sessionIsCurrent, generation == loadGeneration else { return }
             try Task.checkCancellation()
             accountLines = rows.map { $0.toLine(lastRunFailure: persistedRun?.failure) }
@@ -218,7 +227,7 @@ final class BankSyncViewModel {
             // Read the device key before probing the server: a claimed token
             // must surface even when the probe fails.
             do {
-                hasDeviceKey = try store.simpleFIN.hasDeviceKey()
+                hasDeviceKey = try simpleFIN.hasDeviceKey()
             } catch {
                 hasDeviceKey = false
                 throw error
@@ -228,7 +237,7 @@ final class BankSyncViewModel {
                 phase = .loading
             }
             do {
-                let support = try await store.simpleFIN.support(budgetID: budgetID)
+                let support = try await simpleFIN.support(budgetID: budgetID)
                 guard sessionIsCurrent, generation == loadGeneration else { return }
                 try Task.checkCancellation()
                 serverSupport = support
@@ -236,11 +245,11 @@ final class BankSyncViewModel {
                 phase = .ready
             } catch {
                 guard sessionIsCurrent, generation == loadGeneration else { return }
-                if hasDeviceKey, SimpleFINWorkflows.usesDeviceKey(after: error) {
+                if hasDeviceKey, simpleFIN.usesDeviceKey(after: error) {
                     serverSupport = nil
                     applyCachedRemoteAccounts()
                     phase = .ready
-                } else if store.simpleFIN.cachedSupport() != nil {
+                } else if simpleFIN.cachedSupport() != nil {
                     phase = .ready
                 } else {
                     phase = error.userFacingMessage.map(Phase.failed) ?? .ready
@@ -256,7 +265,7 @@ final class BankSyncViewModel {
     #if DEBUG
     /// Shows `BankSyncScreenPreview` instead of asking the server.
     func loadPreview() async {
-        guard let rows = try? await store.bankSync.bankSyncAccountRows(budgetID: budgetID) else { return }
+        guard let rows = try? await bankSync.bankSyncAccountRows(budgetID: budgetID) else { return }
         let preview = BankSyncScreenPreview(accounts: rows)
         accountLines = preview.rows.map { $0.toLine(lastRunFailure: nil) }
         serverSupport = .configured
@@ -299,7 +308,7 @@ final class BankSyncViewModel {
             return true
         }
         do {
-            let accounts = try await store.simpleFIN.remoteAccounts(budgetID: budgetID)
+            let accounts = try await simpleFIN.remoteAccounts(budgetID: budgetID)
             guard isCurrent() else { return }
             try Task.checkCancellation()
             remoteAccounts = accounts
@@ -320,11 +329,11 @@ final class BankSyncViewModel {
     }
 
     private func applyCachedSession() {
-        if let cached = store.simpleFIN.cachedSupport() {
+        if let cached = simpleFIN.cachedSupport() {
             serverSupport = cached
             phase = .ready
         }
-        enableBankingSupport = usesEnableBanking ? store.enableBanking.cachedSupport() : nil
+        enableBankingSupport = usesEnableBanking ? enableBanking.cachedSupport() : nil
         _ = applyCachedRemoteAccounts()
     }
 
@@ -337,7 +346,7 @@ final class BankSyncViewModel {
             return
         }
         do {
-            let support = try await store.enableBanking.support(budgetID: budgetID)
+            let support = try await enableBanking.support(budgetID: budgetID)
             guard sessionIsCurrent, generation == loadGeneration else { return }
             enableBankingSupport = support
             if support == .configured, isFailed {
@@ -345,13 +354,13 @@ final class BankSyncViewModel {
             }
         } catch {
             guard sessionIsCurrent, generation == loadGeneration else { return }
-            enableBankingSupport = store.enableBanking.cachedSupport()
+            enableBankingSupport = enableBanking.cachedSupport()
         }
     }
 
     @discardableResult
     private func applyCachedRemoteAccounts() -> Bool {
-        if let remotes = store.simpleFIN.cachedRemoteAccounts() {
+        if let remotes = simpleFIN.cachedRemoteAccounts() {
             remoteAccounts = remotes
             remoteAccountsStatus = .ready
             return true
@@ -373,9 +382,12 @@ final class BankSyncViewModel {
         var tally = BankSyncRunTally()
         var applyingAccountName: String?
         do {
-            let run = try await store.bankSyncPlans.downloadBankSyncRun(
+            let run = try await runs.downloadBankSyncRun(
                 accountIDs: syncableAccountIDs,
-                budgetID: budgetID
+                budgetID: budgetID,
+                omitsUnconfiguredSimpleFIN: false,
+                beforeSimpleFINRequest: nil,
+                enableBankingDeadline: nil
             )
             let plans = run.plans
             guard sessionIsCurrent else { return }
@@ -386,7 +398,7 @@ final class BankSyncViewModel {
                 return
             }
             guard plans.allSatisfy(\.problems.isEmpty) else {
-                await store.bankSync.recordUnreadableDownloads(plans, budgetID: budgetID)
+                await bankSync.recordUnreadableDownloads(plans, budgetID: budgetID)
                 guard sessionIsCurrent else { return }
                 resultLines = plans.map {
                     $0.toLine(accountNames: accountNames, currency: currency, applied: false)
@@ -407,7 +419,9 @@ final class BankSyncViewModel {
                 let result: BankSyncReview.ApplyResult
                 var refreshFailure: BankSyncCommittedRefreshError?
                 do {
-                    result = try await store.bankSync.applyBankSyncPlan(plan, budgetID: budgetID)
+                    result = try await bankSync.applyBankSyncPlan(
+                        plan, budgetID: budgetID, backgroundNotificationID: nil
+                    )
                 } catch let error as BankSyncCommittedRefreshError {
                     result = error.result
                     refreshFailure = error
@@ -448,7 +462,7 @@ final class BankSyncViewModel {
         let outcome = phase
         phase = .applying
         do {
-            let rows = try await store.bankSync.bankSyncAccountRows(budgetID: budgetID)
+            let rows = try await bankSync.bankSyncAccountRows(budgetID: budgetID)
             guard sessionIsCurrent else { return }
             accountLines = rows.map { $0.toLine(lastRunFailure: lastRun?.failure) }
         } catch {
@@ -465,7 +479,7 @@ final class BankSyncViewModel {
         guard let summary, sessionIsCurrent else { return }
         let run = BankSyncLastRun(finishedAt: Date(), trigger: .manual, summary: summary, failure: failure)
         lastRun = run
-        try? await store.bankSync.recordBankSyncLastRun(run, budgetID: budgetID)
+        try? await bankSync.recordBankSyncLastRun(run, budgetID: budgetID)
     }
 
     // MARK: - Device token (Phase 5)
@@ -479,7 +493,7 @@ final class BankSyncViewModel {
         isClaiming = true
         defer { isClaiming = false }
         do {
-            try await store.simpleFIN.claimDeviceToken(draftSetupToken)
+            try await simpleFIN.claimDeviceToken(draftSetupToken)
             draftSetupToken = ""
             await load()
         } catch {
@@ -491,8 +505,8 @@ final class BankSyncViewModel {
     func forgetDeviceKey() async {
         guard !isSyncing, sessionIsCurrent else { return }
         do {
-            try store.simpleFIN.forgetDeviceKey()
-            hasDeviceKey = try store.simpleFIN.hasDeviceKey()
+            try simpleFIN.forgetDeviceKey()
+            hasDeviceKey = try simpleFIN.hasDeviceKey()
             await load()
         } catch {
             phase = error.userFacingMessage.map(Phase.failed) ?? .ready
@@ -548,7 +562,7 @@ final class BankSyncViewModel {
         isLinkWriteInFlight = true
         defer { isLinkWriteInFlight = false }
         do {
-            try await store.bankSync.linkBankAccount(accountID, to: remote, budgetID: budgetID)
+            try await bankSync.linkBankAccount(accountID, to: remote, budgetID: budgetID)
             selectedAccountID = nil
             await load()
         } catch {
@@ -570,7 +584,7 @@ final class BankSyncViewModel {
         isLinkWriteInFlight = true
         defer { isLinkWriteInFlight = false }
         do {
-            try await store.bankSync.unlinkBankAccount(accountID, budgetID: budgetID)
+            try await bankSync.unlinkBankAccount(accountID, budgetID: budgetID)
             selectedAccountID = nil
             await load()
         } catch {
@@ -583,7 +597,7 @@ final class BankSyncViewModel {
     }
 }
 
-private extension BankSyncWorkflows.BankSyncAccountStatusRow {
+private extension BankSyncAccountStatusRow {
     func toLine(lastRunFailure: BankSyncWholeRequestFailure?) -> BankSyncViewModel.AccountLine {
         let provider = isLinked ? BankSyncProviderKind(syncSource: syncSource) : nil
         return BankSyncViewModel.AccountLine(

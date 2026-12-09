@@ -64,7 +64,6 @@ staleness-counter Actualist/Features/Schedules/SchedulesView.swift 1
 staleness-counter Actualist/Features/Settings/WalletImportCoordinator.swift 2
 staleness-counter Actualist/Features/Templates/BudgetTemplateApplyPreviewViewModel.swift 2
 staleness-counter Actualist/Features/Transactions/ReviewCommandCoordinator.swift 2
-store-in-feature Actualist/Features/BankSync/BankSyncViewModel.swift 1
 store-in-feature Actualist/Features/Settings/CustomHeadersSettingsViewModel.swift 1
 store-in-feature Actualist/Features/Shortcuts/ShortcutsBudgetSession.swift 1
 response-redirect-check Actualist/LocalFirst/Network/ActualServerSyncClient.swift 1

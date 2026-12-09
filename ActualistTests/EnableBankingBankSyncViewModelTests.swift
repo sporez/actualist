@@ -53,11 +53,12 @@ struct EnableBankingBankSyncViewModelTests {
 
     /// A failed SimpleFIN batch names its cause once, and the Enable Banking accounts' lines stay.
     @Test func mixedWholeRequestFailureKeepsTheEnableBankingResultLines() async throws {
-        let (model, _) = try await makeModel(
+        let (model, bundle) = try await makeModel(
             simpleFIN: simpleFINDownload(errorCode: "SERVER_DOWN"),
             enableBanking: try enableBankingTransport(),
             linkSavingsToSimpleFIN: true
         )
+        defer { withExtendedLifetime(bundle) {} }
         #expect(model.canSyncAll)
 
         await model.syncAll()
@@ -73,11 +74,12 @@ struct EnableBankingBankSyncViewModelTests {
     }
 
     @Test func simpleFINOnlyWholeRequestFailureStillShowsOneCause() async throws {
-        let (model, _) = try await makeModel(
+        let (model, bundle) = try await makeModel(
             simpleFIN: simpleFINDownload(errorCode: "SERVER_DOWN"),
             enableBanking: StubEnableBankingTransport(support: .success(.notConfigured)),
             linkSavingsToSimpleFIN: true
         )
+        defer { withExtendedLifetime(bundle) {} }
         await model.syncAll()
         #expect(model.resultLines.isEmpty)
         #expect(model.lastRun?.summary == BankSyncWholeRequestFailure.serverDown.summary(on: .server))
@@ -105,11 +107,12 @@ struct EnableBankingBankSyncViewModelTests {
     // MARK: - Enable Banking only
 
     @Test func enableBankingOnlyBudgetSyncsWithoutSimpleFIN() async throws {
-        let (model, _) = try await makeModel(
+        let (model, bundle) = try await makeModel(
             simpleFIN: StubSimpleFINTransport(support: .notConfigured),
             enableBanking: try enableBankingTransport(),
             linkSavingsToSimpleFIN: false
         )
+        defer { withExtendedLifetime(bundle) {} }
         #expect(model.enableBankingSupport == .configured)
         #expect(model.canSyncAll)
         #expect(!model.canLinkAccounts)
@@ -129,11 +132,12 @@ struct EnableBankingBankSyncViewModelTests {
 
     @Test func serverWithoutEnableBankingLeavesThoseAccountsUnsynced() async throws {
         let enableBanking = StubEnableBankingTransport(support: .success(.notConfigured))
-        let (model, _) = try await makeModel(
+        let (model, bundle) = try await makeModel(
             simpleFIN: StubSimpleFINTransport(support: .notConfigured),
             enableBanking: enableBanking,
             linkSavingsToSimpleFIN: false
         )
+        defer { withExtendedLifetime(bundle) {} }
         #expect(model.enableBankingSupport == .notConfigured)
         #expect(!model.canSyncAll)
         #expect(!model.canEnableBackgroundSync)
@@ -155,12 +159,13 @@ struct EnableBankingBankSyncViewModelTests {
     }
 
     @Test func expiredConsentSaysToReconnectInTheWebApp() async throws {
-        let (model, _) = try await makeModel(
+        let (model, bundle) = try await makeModel(
             simpleFIN: StubSimpleFINTransport(support: .notConfigured),
             enableBanking: try enableBankingTransport(),
             linkSavingsToSimpleFIN: false,
             enableBankingStatus: "reauth-required"
         )
+        defer { withExtendedLifetime(bundle) {} }
         let credit = try #require(model.accountLines.first { $0.id == "credit" })
         #expect(credit.statusText == "Reconnect in Actual web app")
         #expect(credit.linkedFooterText.contains("Reconnect this account in the Actual web app"))

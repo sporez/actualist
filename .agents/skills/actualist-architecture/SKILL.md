@@ -113,7 +113,7 @@ Do not add a feature workflow to `AppState`. Put it in the feature view model or
 
 - Screen/review state: `Actualist/Features/BankSync/BankSyncView.swift`, `BankSyncViewModel.swift`, and review/account sheets.
 - Planning: `BankSyncPlanWorkflows` (`Actualist/LocalFirst/BankSyncPlanWorkflows.swift`, the store's `bankSyncPlans`).
-- Apply/orchestration: `BankSyncWorkflows` (`LocalFirst/BankSyncWorkflows.swift`, the store's `bankSync`: provider, device key, link and unlink, apply, the background run) and `BankSyncPlanWorkflows` (`bankSyncPlans`: download and plan); `BankSyncViewModel` reaches both through the store.
+- Apply/orchestration: `BankSyncWorkflows` (the store's `bankSync`: account rows, link and unlink, apply, background run) and `BankSyncPlanWorkflows` (`bankSyncPlans`: download and plan). `SimpleFINWorkflows` (`simpleFIN`) owns SimpleFIN capability, remote accounts and the device key; `EnableBankingWorkflows` (`enableBanking`) owns its server capability and downloads.
 - Provider clients: `Actualist/LocalFirst/Network/ActualServerSimpleFINClient.swift`, `ActualServerEnableBankingClient.swift` (both post through `ActualServerBankSyncPost`) and `SimpleFINBridgeClient.swift`. `SimpleFINServerConversion` turns a SimpleFIN Bridge answer into what Actual's server sends; both are read by `SimpleFINDownloadDecoder`.
 - Pure reconciliation/mapping: `Actualist/Shared/BankSyncReconciler.swift`, `BankSyncFieldMapping.swift`, `BankSyncSupport.swift`, and `WalletTransactionMapping.swift`.
 - Atomic persistence: the stateless `BankSyncLinkSQL` (link schema, banks, link and unlink, linked-account settings), `BankSyncMatchSQL` (match-window rows and matched-row updates, shared with CSV import) and `BankSyncRunSQL` (the commit entry, completion and opening-balance messages, and the device-local last run) in `Actualist/LocalFirst/Database/`.
@@ -195,7 +195,7 @@ Repositories are per domain, not one facade. The store's collaborators implement
 - `AccountRepositoryProtocol` -> `AccountWorkflows` (`accounts`); `AccountLifecycleRepositoryProtocol` -> `AccountLifecycleWorkflows` (`accountLifecycle`); `AccountReconciliationRepositoryProtocol` -> `ReconciliationWorkflows` (`reconciliation`).
 - `PayeeRepositoryProtocol` -> `PayeeWorkflows` (`payees`); `RuleRepositoryProtocol` -> `RuleWorkflows` (`rules`); `EntityNotesRepositoryProtocol` -> `EntityNoteWorkflows` (`entityNotes`); `ReportsRepositoryProtocol` -> `ReportWorkflows` (`reports`).
 
-Bank Sync has no repository protocol: `BankSyncViewModel` calls `store.bankSync` and `store.bankSyncPlans`. A view model depends only on the protocol it uses, and tests inject a fake of that one protocol.
+`BankSyncViewModel` receives `BankSyncRepositoryProtocol` (`bankSync`), `BankSyncRunRepositoryProtocol` (`bankSyncPlans`), `SimpleFINRepositoryProtocol` (`simpleFIN`), and `EnableBankingRepositoryProtocol` (`enableBanking`).
 
 ### Database
 

@@ -7,7 +7,7 @@ import Foundation
 /// its own collaborator, and `BankSyncWorkflows` holds what every provider
 /// shares.
 @MainActor
-final class SimpleFINWorkflows {
+final class SimpleFINWorkflows: SimpleFINRepositoryProtocol {
     // The store creates this lazily and keeps it for its whole life, so the
     // store outlives every holder of it.
     private unowned let store: LocalFirstActualStore
@@ -118,7 +118,7 @@ final class SimpleFINWorkflows {
     /// probe failed: the server could not be reached, or only a gateway in
     /// front of it answered. Any other failure is reported. The provider and
     /// the Bank Sync screen both ask here.
-    static func usesDeviceKey(after error: any Error) -> Bool {
+    func usesDeviceKey(after error: any Error) -> Bool {
         guard let apiError = error as? ActualAPIError, !apiError.isCancellation else { return false }
         switch apiError {
         case .transport, .localNetworkDenied:
@@ -147,7 +147,7 @@ final class SimpleFINWorkflows {
             return try resolvedProvider(support: support, context: context)
         } catch let error as ActualAPIError {
             try store.requireSyncSession(database: database, budgetID: budgetID, generation: generation)
-            if Self.usesDeviceKey(after: error),
+            if usesDeviceKey(after: error),
                let device = try deviceClientIfPresent() {
                 return .device(device)
             }

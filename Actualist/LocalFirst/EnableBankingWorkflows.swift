@@ -6,7 +6,7 @@ import Foundation
 /// app syncs every non-SimpleFIN account (loot-core `accounts-bank-sync`).
 /// The store owns it; the Bank Sync planner turns the downloads into plans.
 @MainActor
-final class EnableBankingWorkflows {
+final class EnableBankingWorkflows: EnableBankingRepositoryProtocol {
     // The store creates this lazily and keeps it for its whole life, so the
     // store outlives every holder of it.
     private unowned let store: LocalFirstActualStore

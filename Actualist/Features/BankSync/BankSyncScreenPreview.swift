@@ -13,13 +13,13 @@ struct BankSyncScreenPreview {
         ProcessInfo.processInfo.arguments.contains(launchFlag)
     }
 
-    let rows: [BankSyncWorkflows.BankSyncAccountStatusRow]
+    let rows: [BankSyncAccountStatusRow]
     let lastRun: BankSyncLastRun
     let resultLines: [BankSyncViewModel.ResultLine]
 
     /// The accounts show an unreachable server, a pending sync, and a
     /// connection that needs renewal in the Actual web app.
-    init(accounts: [BankSyncWorkflows.BankSyncAccountStatusRow], now: Date = Date()) {
+    init(accounts: [BankSyncAccountStatusRow], now: Date = Date()) {
         let synced = Int64((now.timeIntervalSince1970 - 2 * 3_600) * 1_000)
         let links: [(source: String, status: String)] = [
             (BankSyncLinkEligibility.simpleFINSource, ActualBankSyncDurableStatus.serverDown.rawValue),
@@ -28,7 +28,7 @@ struct BankSyncScreenPreview {
         ]
         rows = accounts.enumerated().map { index, account in
             guard index < links.count else { return account }
-            return BankSyncWorkflows.BankSyncAccountStatusRow(
+            return BankSyncAccountStatusRow(
                 id: account.id,
                 name: account.name,
                 isLinked: true,

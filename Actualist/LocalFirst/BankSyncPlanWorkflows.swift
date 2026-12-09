@@ -8,27 +8,13 @@ import Foundation
 /// accounts of the same run. Produces immutable review/apply plans and never
 /// writes transaction data. The store owns it.
 @MainActor
-final class BankSyncPlanWorkflows {
+final class BankSyncPlanWorkflows: BankSyncRunRepositoryProtocol {
     // The store creates this lazily and keeps it for its whole life, so the
     // store outlives every holder of it.
     private unowned let store: LocalFirstActualStore
 
     init(store: LocalFirstActualStore) {
         self.store = store
-    }
-
-    /// The plans of one download run.
-    struct DownloadRun {
-        /// In requested order. An account without a plan was not downloaded:
-        /// its SimpleFIN batch failed, or a background deadline came first.
-        var plans: [BankSyncReview.AccountPlan]
-        /// The SimpleFIN part failed while Enable Banking accounts were in the
-        /// same run. Those accounts' statuses are already recorded and they
-        /// have no plan. A run with only SimpleFIN accounts throws instead.
-        var simpleFINFailure: (any Error)?
-        /// Neither the server nor this device can serve SimpleFIN, and the
-        /// caller asked for its accounts to be left out.
-        var omittedSimpleFIN = false
     }
 
     /// `enableBankingDeadline` bounds the Enable Banking requests of a
@@ -43,8 +29,8 @@ final class BankSyncPlanWorkflows {
         omitsUnconfiguredSimpleFIN: Bool = false,
         beforeSimpleFINRequest: (@MainActor () async throws -> Void)? = nil,
         enableBankingDeadline: ContinuousClock.Instant? = nil
-    ) async throws -> DownloadRun {
-        guard !accountIDs.isEmpty else { return DownloadRun(plans: []) }
+    ) async throws -> BankSyncDownloadRun {
+        guard !accountIDs.isEmpty else { return BankSyncDownloadRun(plans: []) }
         try Task.checkCancellation()
 
         let database = try store.requireDatabase(for: budgetID)
@@ -278,7 +264,7 @@ final class BankSyncPlanWorkflows {
             plan.wholeRequestRoute = simpleFINResponse?.route ?? .server
             plans.append(plan)
         }
-        return DownloadRun(plans: plans, simpleFINFailure: simpleFINFailure, omittedSimpleFIN: omittedSimpleFIN)
+        return BankSyncDownloadRun(plans: plans, simpleFINFailure: simpleFINFailure, omittedSimpleFIN: omittedSimpleFIN)
     }
 
     /// Provider failures are shared status, but local setup and cancellation

@@ -28,11 +28,14 @@ struct BankSyncView: View {
             guard let budgetID = appState.settings.selectedBudgetID else {
                 return
             }
-            let currency = appState.localFirstStore.budgetCurrency(budgetID: budgetID)
+            let store = appState.localFirstStore
             let model = BankSyncViewModel(
-                store: appState.localFirstStore,
+                bankSync: store.bankSync,
+                runs: store.bankSyncPlans,
+                simpleFIN: store.simpleFIN,
+                enableBanking: store.enableBanking,
                 budgetID: budgetID,
-                currency: currency,
+                currency: store.budgetCurrency(budgetID: budgetID),
                 isDemoMode: appState.isDemoMode && !showsPreview
             )
             viewModel = model
