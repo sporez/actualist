@@ -47,9 +47,9 @@ struct BudgetTemplateAmountInputTests {
         #expect(BudgetTemplateAmountInput.parseInt("12") == 12)
         #expect(BudgetTemplateAmountInput.parseInt(" 3 ") == 3)
         #expect(BudgetTemplateAmountInput.parseInt("1.5") == nil)
-        #expect(BudgetTemplateAmountInput.parseWeight("2") == 2)
-        #expect(BudgetTemplateAmountInput.parseWeight("1.5") == 1.5)
-        #expect(BudgetTemplateAmountInput.parseWeight("") == nil)
+        #expect(BudgetTemplateAmountInput.parseCount("1.5") == 1)
+        #expect(BudgetTemplateAmountInput.parseCount("abc") == 1)
+        #expect(BudgetTemplateAmountInput.parseCount("inf") == nil)
     }
 
     @Test func contributionTextRandomizes() {

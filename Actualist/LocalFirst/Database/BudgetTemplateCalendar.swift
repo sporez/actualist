@@ -86,6 +86,13 @@ enum BudgetTemplateCalendar {
         return range.count
     }
 
+    /// How often `weekday` falls in the month: four times, or five.
+    static func weekdayCount(_ weekday: ActualScheduleWeekday, in monthValue: Int) throws -> Int {
+        let firstWeekday = gregorian.component(.weekday, from: try monthStartDate(monthValue))
+        let offset = (weekday.calendarWeekday - firstWeekday + 7) % 7
+        return offset < (try daysInMonth(monthValue)) - 28 ? 5 : 4
+    }
+
     static func weeklyLimitOccurrenceCount(
         startingAt startDayID: String,
         monthValue: Int

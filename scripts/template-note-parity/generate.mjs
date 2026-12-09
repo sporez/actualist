@@ -89,6 +89,13 @@ const FORMS = {
     '#template average 3 months', '#template average 6', '#template average 3 months [increase 10%]',
     '#template average 3 months [decrease 20]', '#template average 3 [increase 2000%]',
   ],
+  'weekly-average': [
+    '#template average 4 weeks on friday', '#template average 1 week on Monday',
+    '#template-2 average 8 WEEKS ON SUNDAY [increase 10%]', '#template average 4 weeks on tuesday [decrease 5]',
+    '#template average 4 weeks on wednesday [increase 2000%]', '#template average 4 weeks',
+    '#template average 4 weeks on fri', '#template average 0 weeks on thursday',
+    '#template average 4 weeks on saturdays',
+  ],
   copy: [
     '#template copy from 1 months ago', '#template copy from 3 months ago',
     '#template copy from 3 months ago up to 100',
@@ -183,8 +190,16 @@ const CHANGES = {
     ['#template 100\n#template 200', '#template 200\n#template 100'],
     ['#template 100', 'Plain note'], ['#template 100', '#template bad'], ['#template bad', '#template 100'],
   ],
+  weekly: [
+    ['#template average 4 weeks on friday', '#template average 6 weeks on friday'],
+    ['#template average 4 weeks on friday', '#template average 4 weeks on monday'],
+    ['#template average 4 weeks on friday', '#template average 4 weeks on friday [increase 10%]'],
+    ['#template average 4 weeks on friday', '#template-1 average 4 weeks on friday'],
+    ['#template average 4 months', '#template average 4 weeks on friday'],
+  ],
   // Not stale: Actual stores the same behavior for both.
   equivalent: [
+    ['#template average 1 week on friday', '#template average 1 weeks on Friday'],
     ['Old text\n#template 100', 'New text\n#template 100'], ['#template bad', '#template worse'],
     ['#template 100', '   #template 100'], ['#template $500', '#template 500'],
     ['#template 600 by 2027-01', '#template 600 BY 2027-01'],

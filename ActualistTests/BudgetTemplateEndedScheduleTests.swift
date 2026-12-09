@@ -26,7 +26,7 @@ struct BudgetTemplateEndedScheduleTests {
         #expect(counted == open)
     }
 
-    @Test func scheduleThatAlreadyEndedUsesItsLastOccurrenceAndContributesNothing() async throws {
+    @Test func endedScheduleWithTheSameLastOccurrenceProducesTheSameBudget() async throws {
         let amount = try await appliedAmount(
             dateDefinition: "{\(Self.monthly),\"endMode\":\"after_n_occurrences\",\"endOccurrences\":3}"
         )

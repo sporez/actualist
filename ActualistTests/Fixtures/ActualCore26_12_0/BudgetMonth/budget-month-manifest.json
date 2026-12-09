@@ -12,11 +12,11 @@
   "helpers": [
     {
       "path": "scripts/budget-month-parity/cases.mjs",
-      "sha256": "ec235b19a9a742a685fd18e1cd7da70bce94c35326e6ea238df3a2d28d05254c"
+      "sha256": "c628fcf9e1bae359f602196a6cbec5782b7774475bb891aa81ab6f9511c2659f"
     },
     {
       "path": "scripts/budget-month-parity/oracle-runner.template",
-      "sha256": "b43bac2517c2bb97c90f6baaa13ea62c385dc151cc4b7568d1366c8a79f9f4e9"
+      "sha256": "e89900754e3cb3189a55172eacc5fd4b1d6025493789cb642cc0f9c31cb0bc62"
     },
     {
       "path": "scripts/parity/lib/oracle-pin.mjs",
@@ -30,8 +30,8 @@
   "seed": 20261011,
   "today": "2026-10-15",
   "generatedCaseCount": 60,
-  "namedCaseCount": 26,
-  "caseCount": 86,
+  "namedCaseCount": 28,
+  "caseCount": 88,
   "amountUnits": "integer minor units",
   "execution": "Actual core handlers through runHandler on an offline in-memory SQLite database with the spreadsheet loaded; CRDT cells read from messages_crdt after each step",
   "scope": "synthetic local spreadsheet and CRDT output only; no server round trip",
@@ -110,8 +110,8 @@
   "fixtures": [
     {
       "path": "ActualistTests/Fixtures/ActualCore26_12_0/BudgetMonth/budget-month-contract.json",
-      "sha256": "1c7cc2d28e858ddbf759763a205b363b45a1677a9ebcf202ef36bd7c4af61464",
-      "caseCount": 86,
+      "sha256": "0f93971fad27099edaeaddc14f209d9d1e1ff49718d59ce602507556ca50a0d9",
+      "caseCount": 88,
       "caseIDs": [
         "overspend-resets-without-carryover",
         "overspend-carries-negative-with-carryover",
@@ -138,6 +138,8 @@
         "copy-until-year-end",
         "tracking-assign-to-income-category",
         "tracking-carryover-chain-no-positive-clamp",
+        "carryover-horizon-envelope-after-latest-allocation",
+        "carryover-horizon-tracking-capped",
         "tracking-move-money-oracle-only",
         "generated-001-2026-11",
         "generated-002-2027-11",

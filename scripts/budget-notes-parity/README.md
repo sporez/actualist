@@ -40,4 +40,4 @@ leaves in Actualist's editor (`userBody`), which hides the `#template`, `#goal` 
 `BudgetNotesOracleReplayTests` seeds the case's tables (`before`) into a starter-schema budget, saves the
 note through `setEntityNoteAndRefresh` and compares the net CRDT writes, the notes rows and whether the
 save was refused; read cases compare `ActualNoteBody.hasUserNote` of the production read with `hasNotes`.
-Differences from Actual: OP-255 to OP-260.
+Differences from Actual: OP-257 to OP-260.

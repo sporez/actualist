@@ -593,28 +593,6 @@ struct BudgetTemplateEngineParityTests {
         #expect(amounts["dues"] == -1_000)
     }
 
-    @Test func byNegativeTargetAmountApplies() throws {
-        let amounts = try writeAmounts(
-            categories: [
-                "credit": category(
-                    json: """
-                        [{
-                          "directive": "template",
-                          "type": "by",
-                          "amount": -90,
-                          "month": "2026-09",
-                          "priority": 0
-                        }]
-                        """
-                )
-            ],
-            order: ["credit"],
-            availableBudget: 100_000
-        )
-        // July is 2 months from September, so spread over 3 months: -30.
-        #expect(amounts["credit"] == -3_000)
-    }
-
     @Test func priorityClampFollowsPostApplicationAvailabilityForNegativeTemplate() throws {
         // Reproduction (minor units scaled to whole dollars): avail -10000,
         // non-income, priority > 0, template -5000. Actual: available =

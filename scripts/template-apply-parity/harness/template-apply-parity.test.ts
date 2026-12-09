@@ -106,16 +106,29 @@ async function seedCase(testCase) {
       amount: transaction.amount,
       category: transaction.category,
       cleared: true,
+      ...(transaction.is_parent ? { is_parent: true } : {}),
+      ...(transaction.parent_id ? { is_child: true, parent_id: transaction.parent_id } : {}),
+      ...(transaction.schedule ? { schedule: transaction.schedule } : {}),
     });
+    if (transaction.deleted) {
+      db.runQuery('UPDATE transactions SET tombstone = 1 WHERE id = ?', [transaction.id]);
+    }
   }
   for (const schedule of testCase.schedules) {
     await createSchedule({
       schedule: { id: schedule.id, name: schedule.name, completed: schedule.completed ? 1 : 0 },
       conditions: [
         { op: 'isapprox', field: 'date', value: schedule.recur },
-        { op: 'isapprox', field: 'amount', value: schedule.amount },
+        { op: schedule.amountOp ?? 'isapprox', field: 'amount', value: schedule.amount },
       ],
     });
+    if (schedule.nextDate) {
+      const date = Number(schedule.nextDate.replaceAll('-', ''));
+      db.runQuery(
+        'UPDATE schedules_next_date SET local_next_date = ?, base_next_date = ? WHERE schedule_id = ?',
+        [date, date, schedule.id],
+      );
+    }
   }
   // The budget-load path rebuilds the rule cache that schedule targets read.
   await loadRules();
@@ -134,7 +147,7 @@ async function seedCase(testCase) {
       id: `${yearMonth(row.month)}-${row.category}`,
       month: yearMonth(row.month),
       category: row.category,
-      amount: 0,
+      amount: row.amount ?? 0,
       carryover: 0,
       goal: row.goal,
       long_goal: null,
@@ -443,6 +456,23 @@ async function runCase(testCase) {
   };
 }
 
+// The test setup loads budget/actions before the mock above, so it keeps the real months module,
+// whose currentDay() is 2017-01-01 while IS_TESTING. Weekly averages read today there, so those
+// cases run with the flag off and the clock at today. Only shared/months reads the flag.
+async function runOnToday(testCase) {
+  const weekly = testCase.storedGoals.some(goal => goal.templates.some(t => t.type === 'weeklyAverage'));
+  if (!weekly) return runCase(testCase);
+  global.IS_TESTING = false;
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(new Date(`${spec.today}T12:00:00`));
+  try {
+    return await runCase(testCase);
+  } finally {
+    vi.useRealTimers();
+    global.IS_TESTING = true;
+  }
+}
+
 // Actual's mock uuid counter (idN) changes with the order of inserts, so every
 // case canonicalizes those tokens to first-appearance placeholders.
 function canonicalize(value) {
@@ -460,7 +490,7 @@ test(
     const results = [];
     for (const testCase of spec.cases) {
       if (typeof global.resetRandomId === 'function') global.resetRandomId();
-      results.push(canonicalize(await runCase(testCase)));
+      results.push(canonicalize(await runOnToday(testCase)));
     }
     writeFileSync(outputPath, JSON.stringify({ cases: results }, null, 2) + '\n');
   },

@@ -20,7 +20,8 @@ enum BudgetTemplateEditorInputField: Hashable, Sendable {
         case .priority: BudgetTemplateEngine.Bounds.priority
         case .interval: BudgetTemplateEngine.Bounds.periodInterval
         case .repeatInterval: BudgetTemplateEngine.Bounds.repeatInterval
-        case .lookBack: BudgetTemplateEngine.Bounds.lookBack
+        // A stored 0 still opens and applies; authoring starts at 1.
+        case .lookBack: 1...BudgetTemplateEngine.Bounds.lookBack.upperBound
         case .numMonths: BudgetTemplateEngine.Bounds.numMonths
         default: nil
         }
@@ -106,6 +107,11 @@ enum BudgetTemplateEditorInputInterpreter {
         }
     }
 
+    /// Entries that change neither the draft nor its validity.
+    static func ignores(_ text: String, for field: BudgetTemplateEditorInputField) -> Bool {
+        field == .priority && BudgetTemplateAmountInput.parsePriority(text) == nil
+    }
+
     static func applying(
         _ text: String,
         for field: BudgetTemplateEditorInputField,
@@ -141,7 +147,7 @@ enum BudgetTemplateEditorInputInterpreter {
             value.percent = percent
             return .percentage(value)
         case .interval:
-            guard let interval = BudgetTemplateAmountInput.parseInt(text),
+            guard let interval = BudgetTemplateAmountInput.parseCount(text),
                   BudgetTemplateEngine.Bounds.periodInterval.contains(interval),
                   case .monthlyFixed(var value) = draft else {
                 return nil
@@ -149,7 +155,7 @@ enum BudgetTemplateEditorInputInterpreter {
             value.interval = interval
             return .monthlyFixed(value)
         case .repeatInterval:
-            guard let interval = BudgetTemplateAmountInput.parseInt(text),
+            guard let interval = BudgetTemplateAmountInput.parseCount(text),
                   BudgetTemplateEngine.Bounds.repeatInterval.contains(interval),
                   case .dateTarget(var value) = draft else {
                 return nil
@@ -157,7 +163,7 @@ enum BudgetTemplateEditorInputInterpreter {
             value.repeatInterval = interval
             return .dateTarget(value)
         case .lookBack:
-            guard let lookBack = BudgetTemplateAmountInput.parseInt(text),
+            guard let lookBack = BudgetTemplateAmountInput.parseCount(text),
                   BudgetTemplateEngine.Bounds.lookBack.contains(lookBack),
                   case .copy(var value) = draft else {
                 return nil
@@ -165,7 +171,7 @@ enum BudgetTemplateEditorInputInterpreter {
             value.lookBack = lookBack
             return .copy(value)
         case .numMonths:
-            guard let numMonths = BudgetTemplateAmountInput.parseInt(text),
+            guard let numMonths = BudgetTemplateAmountInput.parseCount(text),
                   BudgetTemplateEngine.Bounds.numMonths.contains(numMonths),
                   case .average(var value) = draft else {
                 return nil
@@ -194,7 +200,7 @@ enum BudgetTemplateEditorInputInterpreter {
                 return nil
             }
         case .priority:
-            guard let priority = BudgetTemplateAmountInput.parseInt(text),
+            guard let priority = BudgetTemplateAmountInput.parsePriority(text).flatMap({ Int(exactly: $0) }),
                   BudgetTemplateEngine.Bounds.priority.contains(priority) else {
                 return nil
             }
@@ -224,7 +230,7 @@ enum BudgetTemplateEditorInputInterpreter {
                 return nil
             }
         case .weight:
-            guard let weight = BudgetTemplateAmountInput.parseWeight(text),
+            guard let weight = BudgetTemplateAmountInput.parseCount(text).map({ Double($0) }),
                   BudgetTemplateEngine.Bounds.weight.contains(weight),
                   case .remainder(var value) = draft else {
                 return nil

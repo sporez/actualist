@@ -2,6 +2,16 @@ import Foundation
 import GRDB
 
 enum BudgetRowSQL {
+    static func validateBudgetCategoryID(_ categoryID: String, in database: isolated BudgetDatabase, db: Database) throws {
+        guard !categoryID.isEmpty else {
+            throw LocalFirstError.invalidLocalWrite("missing category")
+        }
+        if try database.tableExists("categories", db: db),
+           try !database.liveRowExists(table: "categories", rowID: categoryID, db: db) {
+            throw LocalFirstError.invalidLocalWrite("missing category")
+        }
+    }
+
     /// Existing budget row ids by normalized month, then category, from one
     /// read. The first row for a month and category decides, as `budgetRowID`'s
     /// `LIMIT 1` does; categories with no stored row are absent.

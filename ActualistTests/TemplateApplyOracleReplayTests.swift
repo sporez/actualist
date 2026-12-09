@@ -30,11 +30,24 @@ struct TemplateApplyOracleReplayTests {
         "tapply-named-jpy-hide-fraction-remainder",
         "tapply-named-leap-year-periodic",
         "tapply-named-year-boundary-by",
+        "tapply-named-expired-targets",
+        "tapply-named-negative-by-target",
         "tapply-named-overwrite-existing-budget",
         "tapply-named-apply-skips-budgeted",
         "tapply-named-no-templates",
         "tapply-named-orphan-goal-reset",
         "tapply-named-tracking-income-applied",
+        "tapply-named-weekly-average-weekday-counts",
+        "tapply-named-weekly-average-partial-history",
+        "tapply-named-weekly-average-filtered-rows",
+        "tapply-named-weekly-average-adjusted",
+        "tapply-named-weekly-average-limit-priority",
+        "tapply-named-weekly-average-past-month",
+        "tapply-named-schedule-forecast-ahead-payments",
+        "tapply-named-schedule-forecast-completed-cutoff",
+        "tapply-named-schedule-forecast-full-and-weekend",
+        "tapply-named-schedule-forecast-past-month",
+        "tapply-named-schedule-forecast-tracking",
         "tapply-generated-fixed-above-1",
         "tapply-generated-fixed-above-2",
         "tapply-generated-fixed-above-3",
@@ -198,10 +211,11 @@ struct TemplateApplyOracleReplayTests {
 
     @Test(arguments: replayedCaseIDs)
     func replaysTemplateApplyCase(caseID: String) async throws {
-        let (entry, currentMonth) = try Self.fixtureCase(caseID)
+        let (entry, currentMonth, today) = try Self.fixtureCase(caseID)
         let replay = try await TemplateApplyOracleReplay.replay(
             entry,
             currentMonth: currentMonth,
+            today: today,
             seedGoalDefsFromOracle: false
         )
         let mismatches = ReplayComparison.mismatches(expected: replay.expected, actual: replay.actual, path: "")
@@ -225,10 +239,11 @@ struct TemplateApplyOracleReplayTests {
 
     @Test(arguments: replayedCaseIDs)
     func replaysTemplateEngineWithStoredDefinitions(caseID: String) async throws {
-        let (entry, currentMonth) = try Self.fixtureCase(caseID)
+        let (entry, currentMonth, today) = try Self.fixtureCase(caseID)
         let replay = try await TemplateApplyOracleReplay.replay(
             entry,
             currentMonth: currentMonth,
+            today: today,
             seedGoalDefsFromOracle: true
         )
         let mismatches = ReplayComparison.mismatches(expected: replay.expected, actual: replay.actual, path: "")
@@ -237,27 +252,19 @@ struct TemplateApplyOracleReplayTests {
             withKnownIssue("OP-25: a stale note-managed definition refuses the whole apply; the oracle clears it and applies the rest") {
                 #expect(mismatches.isEmpty, Comment(rawValue: detail))
             }
-        } else if Self.scheduleForecastCaseIDs.contains(caseID) {
-            withKnownIssue("OP-178: schedule templates are budgeted without Actual's forecast of unpaid and completed occurrences") {
-                #expect(mismatches.isEmpty, Comment(rawValue: detail))
-            }
         } else {
             #expect(mismatches.isEmpty, Comment(rawValue: detail))
         }
     }
 
-    /// OP-178: schedules Actual's forecast budgets differently.
-    private static let scheduleForecastCaseIDs: Set<String> = [
-        "tapply-named-ended-schedule",
-        "tapply-generated-schedule-above-1",
-        "tapply-generated-schedule-exact-2",
-        "tapply-generated-schedule-exact-3",
-    ]
-
-    /// The case object and the fixture's `currentMonth`, which every case replays against.
-    private static func fixtureCase(_ caseID: String) throws -> (entry: [String: Any], currentMonth: String) {
+    /// The case object and the fixture's `currentMonth` and `today`, which every case replays against.
+    private static func fixtureCase(_ caseID: String) throws -> (entry: [String: Any], currentMonth: String, today: String) {
         let cases = try OracleFixtureCases(domain: "TemplateApply", fileName: fileName, outputKey: "expected")
-        return (try cases.entry(caseID), try OracleJSON.string(cases.syntheticData, "currentMonth"))
+        return (
+            try cases.entry(caseID),
+            try OracleJSON.string(cases.syntheticData, "currentMonth"),
+            try OracleJSON.string(cases.syntheticData, "today")
+        )
     }
 
     private static func isUpToDate(_ entry: [String: Any]) -> Bool {

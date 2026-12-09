@@ -107,7 +107,6 @@ test-direct-database ActualistTests/BudgetDatabaseScheduleConversionTests.swift 
 test-direct-database ActualistTests/BudgetDatabaseSchedulePostingTests.swift 2
 test-direct-database ActualistTests/BudgetDatabaseScheduleWriteTests.swift 6
 test-direct-database ActualistTests/BudgetLaunchSnapshotTests.swift 4
-test-direct-database ActualistTests/BudgetModeAndCleanupGuardTests.swift 1
 test-direct-database ActualistTests/BudgetMonthGoalReadTests.swift 1
 test-direct-database ActualistTests/BudgetTemplateApplySingleTestSupport.swift 1
 test-direct-database ActualistTests/BudgetTemplateDatabaseTests.swift 3
@@ -125,7 +124,7 @@ test-direct-database ActualistTests/CategoryLearningRuleSelectionTests.swift 1
 test-direct-database ActualistTests/CategoryLifecycleWriteTests.swift 6
 test-direct-database ActualistTests/CompatibilityMigrationIDsTests.swift 3
 test-direct-database ActualistTests/EncryptionOracleSyncReplay.swift 1
-test-direct-database ActualistTests/EntityNotesTests.swift 2
+test-direct-database ActualistTests/EntityNotesTests.swift 1
 test-direct-database ActualistTests/HoldOracleReplaySupport.swift 1
 test-direct-database ActualistTests/ImportedIDConflictTests.swift 2
 test-direct-database ActualistTests/ImportedIDExactnessTests.swift 2

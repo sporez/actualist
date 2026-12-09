@@ -105,9 +105,12 @@ enum BudgetMonthOracleReplay {
         let before = try OracleJSON.objects(entry["before"], "before")
         let actions = try plan(try OracleJSON.objects(entry["steps"], "steps"))
         let finalStates = try OracleJSON.objects(entry["expected"], "expected")
-        // The oracle creates exactly its case's months (`createBudget(sheetMonths)`), and a carryover reaches
-        // through the last of them. Production derives that end from the clock and its data.
-        let createdThrough = (entry["sheetMonths"] as? [String])?.last ?? ""
+        // A `createAll` case lets Actual size its sheet (`createAllBudgets`), so the replay plans the end from the
+        // stored rows as production does. Any other case creates exactly its months (`createBudget(sheetMonths)`),
+        // and a carryover reaches through the last of them.
+        let horizon: BudgetCarryoverSQL.Horizon = entry["createAll"] as? Bool == true
+            ? .planned(currentMonth: YearMonth(date: fixtureNow).rawValue)
+            : .through(month: (entry["sheetMonths"] as? [String])?.last ?? "")
 
         let directory = FileManager.default.temporaryDirectory
             .appending(path: "BudgetMonthOracleReplay-\(UUID().uuidString)", directoryHint: .isDirectory)
@@ -136,7 +139,7 @@ enum BudgetMonthOracleReplay {
                 break
             }
             let prefix = "step\(action.stepIndex)."
-            let written = try await write(action, database, createdThrough: createdThrough)
+            let written = try await write(action, database, horizon: horizon)
             if let refusal = written.refusal {
                 refusals.append("step \(action.stepIndex): \(refusal)")
             }
@@ -201,10 +204,10 @@ enum BudgetMonthOracleReplay {
     private static func write(
         _ action: Action,
         _ database: BudgetDatabase,
-        createdThrough: String
+        horizon: BudgetCarryoverSQL.Horizon
     ) async throws -> Written {
         do {
-            let drafts = try await commit(action.kind, database, createdThrough: createdThrough)
+            let drafts = try await commit(action.kind, database, horizon: horizon)
             return Written(drafts: drafts, committed: true, refusal: nil)
         } catch let error as LocalFirstError {
             return Written(drafts: [], committed: false, refusal: String(describing: error))
@@ -217,7 +220,7 @@ enum BudgetMonthOracleReplay {
     private static func commit(
         _ kind: Kind,
         _ database: BudgetDatabase,
-        createdThrough: String
+        horizon: BudgetCarryoverSQL.Horizon
     ) async throws -> [ActualSyncDecodedMessage] {
         let mode = try await BudgetModeSQL.requireBudgetMode(nil, in: database)
         switch kind {
@@ -252,28 +255,14 @@ enum BudgetMonthOracleReplay {
                 : []
             return try await commitMove(month: month, database, mode, commands: commands)
         case let .carryover(categoryID, carryover, startMonth):
-            // BudgetWorkflows.setCategoryCarryoverAndRefresh. The through-month is the case's last
-            // created sheet month, a stand-in for Actual's `createdMonths` rather than an expectation.
-            var builder = LocalFirstSyncMessageBuilder()
-            let drafts = try await BudgetAssignmentSQL.categoryCarryoverMessages(
-                categoryID: categoryID,
-                carryover: carryover,
-                startMonth: startMonth,
-                throughMonth: max(startMonth, createdThrough),
-                builder: &builder,
-                in: database
-            )
-            _ = try await database.commitUserAction(
-                drafts,
-                descriptor: .carryover(CarryoverActionDescriptor(
-                    startMonth: startMonth,
-                    after: carryover,
-                    categoryCount: 1
-                )),
-                source: .ui,
-                expectedMode: mode
-            )
-            return drafts
+            // BudgetWorkflows.setCategoryCarryoverAndRefresh
+            let applied = try await database.commitUserActionPlan(source: .ui, expectedMode: mode) { budget, db in
+                try BudgetCarryoverSQL.carryoverPlan(
+                    scope: .category(categoryID), carryover: carryover, startMonth: startMonth,
+                    horizon: horizon, in: budget, db: db
+                )
+            }
+            return applied.outcome
         case let .hold(month, amount):
             // HoldWorkflows.applyBudgetHoldAndRefresh
             return try await commitHold(.hold(amount: amount), month: month, database)
@@ -486,6 +475,13 @@ enum BudgetMonthOracleReplay {
             ))
             rows.append(row("INSERT INTO category_mapping (id, transferId) VALUES (?, ?)", [id, id]))
         }
+        for category in try OracleJSON.objects(setup["deletedCategories"] ?? [], "deletedCategories") {
+            rows.append(row(
+                "INSERT INTO categories (id, name, is_income, cat_group, hidden, tombstone) VALUES (?, ?, 0, ?, 0, 1)",
+                [try OracleJSON.string(category, "id"), try OracleJSON.string(category, "name"),
+                 try OracleJSON.string(category, "group")]
+            ))
+        }
         for (index, account) in try OracleJSON.objects(setup["accounts"], "accounts").enumerated() {
             rows.append(row(
                 "INSERT INTO accounts (id, name, offbudget, closed, tombstone, sort_order) VALUES (?, ?, ?, 0, 0, ?)",
@@ -506,11 +502,14 @@ enum BudgetMonthOracleReplay {
                 ]
             ))
         }
-        for budget in try OracleJSON.objects(setup["budgets"], "budgets") {
+        let inactiveTable = budgetType == "tracking" ? "zero_budgets" : "reflect_budgets"
+        let budgetRows = try OracleJSON.objects(setup["budgets"], "budgets").map { (budgetTable, $0) }
+            + OracleJSON.objects(setup["inactiveBudgets"] ?? [], "inactiveBudgets").map { (inactiveTable, $0) }
+        for (table, budget) in budgetRows {
             let month = try compactInteger(budget, "month")
             let category = try OracleJSON.string(budget, "category")
             rows.append(row(
-                "INSERT INTO \(budgetTable) (id, month, category, amount, carryover) VALUES (?, ?, ?, ?, ?)",
+                "INSERT INTO \(table) (id, month, category, amount, carryover) VALUES (?, ?, ?, ?, ?)",
                 ["\(month)-\(category)", month, category, try integer(budget, "amount"), flag(budget, "carryover")]
             ))
         }

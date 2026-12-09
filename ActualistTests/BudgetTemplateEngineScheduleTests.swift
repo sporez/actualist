@@ -43,7 +43,7 @@ struct BudgetTemplateEngineScheduleTests {
             categories: [
                 "rent": category(
                     json: schedule(name: "Rent"),
-                    resolvedSchedules: [
+                    schedules: [
                         "Rent": monthlySchedule(name: "Rent", target: 125_000)
                     ]
                 )
@@ -58,7 +58,7 @@ struct BudgetTemplateEngineScheduleTests {
                 "rent": category(
                     json: schedule(name: "Rent"),
                     fromLastMonth: 25_000,
-                    resolvedSchedules: [
+                    schedules: [
                         "Rent": monthlySchedule(name: "Rent", target: 125_000)
                     ]
                 )
@@ -72,21 +72,7 @@ struct BudgetTemplateEngineScheduleTests {
             categories: [
                 "insurance": category(
                     json: schedule(name: "Insurance"),
-                    resolvedSchedules: [
-                        "Insurance": BudgetTemplateEngine.ResolvedSchedule(
-                            name: "Insurance",
-                            amount: -120_000,
-                            nextDate: "2026-12-01",
-                            monthsUntil: 5,
-                            interval: 1,
-                            frequency: "yearly",
-                            completed: false,
-                            full: false,
-                            isRepeating: true,
-                            recurrence: nil,
-                            monthlyRepeatingTarget: 120_000
-                        )
-                    ]
+                    schedules: ["Insurance": try yearlySchedule(from: "2026-12-01", amount: 120_000)]
                 )
             ]
         )
@@ -94,33 +80,11 @@ struct BudgetTemplateEngineScheduleTests {
     }
 
     @Test func futureYearlyRepeatingScheduleKeepsNextOccurrenceForSinking() throws {
-        let recurrence = try ActualScheduleRecurrence(
-            startDayID: "2027-01-15",
-            frequency: .yearly,
-            interval: 1,
-            skipWeekend: false,
-            weekendAdjustment: .after,
-            calendar: BudgetTemplateCalendar.gregorian
-        )
         let amounts = try writeAmounts(
             categories: [
                 "insurance": category(
                     json: schedule(name: "Insurance"),
-                    resolvedSchedules: [
-                        "Insurance": BudgetTemplateEngine.ResolvedSchedule(
-                            name: "Insurance",
-                            amount: -120_000,
-                            nextDate: "2027-01-15",
-                            monthsUntil: 6,
-                            interval: 1,
-                            frequency: "yearly",
-                            completed: false,
-                            full: false,
-                            isRepeating: true,
-                            recurrence: recurrence,
-                            monthlyRepeatingTarget: 120_000
-                        )
-                    ]
+                    schedules: ["Insurance": try yearlySchedule(from: "2027-01-15", amount: 120_000)]
                 )
             ]
         )
@@ -146,7 +110,7 @@ struct BudgetTemplateEngineScheduleTests {
             categories: [
                 "rent": category(
                     json: schedule(name: "Rent", scheduleId: "rent-1"),
-                    resolvedSchedules: [
+                    schedules: [
                         "rent-1": monthlySchedule(name: "Rent", target: 125_000)
                     ]
                 )
@@ -164,7 +128,7 @@ struct BudgetTemplateEngineScheduleTests {
             categories: [
                 "rent": category(
                     json: schedule(name: "Rent", scheduleId: "rent-1"),
-                    resolvedSchedules: [
+                    schedules: [
                         "rent-1": monthlySchedule(name: "Housing", target: 125_000)
                     ]
                 )
@@ -182,7 +146,7 @@ struct BudgetTemplateEngineScheduleTests {
             categories: [
                 "rent": category(
                     json: schedule(name: "Rent", scheduleId: "rent-b"),
-                    resolvedSchedules: [
+                    schedules: [
                         "rent-a": monthlySchedule(name: "Rent", target: 125_000),
                         "rent-b": monthlySchedule(name: "Rent", target: 50_000),
                         "Rent": monthlySchedule(name: "Rent", target: 125_000)
@@ -203,7 +167,7 @@ struct BudgetTemplateEngineScheduleTests {
                 categories: [
                     "rent": category(
                         json: schedule(name: "Rent", scheduleId: "missing"),
-                        resolvedSchedules: [
+                        schedules: [
                             "Rent": monthlySchedule(name: "Rent", target: 125_000)
                         ]
                     )
@@ -224,7 +188,7 @@ struct BudgetTemplateEngineScheduleTests {
             categories: [
                 "rent": category(
                     json: schedule(scheduleId: "rent-1"),
-                    resolvedSchedules: [
+                    schedules: [
                         "rent-1": monthlySchedule(name: "Rent", target: 125_000)
                     ]
                 )
@@ -264,14 +228,13 @@ struct BudgetTemplateEngineScheduleTests {
 
     @Test func scheduleAndByMustShareTheLowestPriority() throws {
         do {
-            _ = try engine.validateByScheduleAndSpend(
+            _ = try engine.validateScheduleLinksAndPriorities(
                 try #require(try engine.decodeSupportedEntries(json: """
                     [
                       {"directive":"template","type":"by","amount":10,"month":"2026-09","priority":1},
                       {"directive":"template","type":"schedule","name":"Rent","priority":2}
                     ]
                     """)),
-                monthValue: 202607,
                 activeScheduleNames: ["Rent"]
             )
             Issue.record("Expected mixed schedule and by priorities to be refused")
@@ -295,24 +258,17 @@ struct BudgetTemplateEngineScheduleTests {
         #expect((try? BudgetTemplateEngine.actualRound(-2.5)) == -2)
     }
 
-    @Test func sinkingRemainderOverflowThrowsInsteadOfTrapping() throws {
-        // target - lastMonthBalance = Int.max - (-1) overflows Int.
+    @Test func forecastBalanceOverflowThrowsInsteadOfTrapping() throws {
+        // What the first due month lacks, 120000 - (-Int.max), overflows Int.
         #expect(throws: LocalFirstError.self) {
             _ = try writeAmounts(categories: [
                 "insurance": category(
                     json: schedule(name: "Insurance"),
-                    fromLastMonth: -1,
-                    resolvedSchedules: ["Insurance": yearlySinking(name: "Insurance", target: Int.max)]
+                    fromLastMonth: -Int.max,
+                    schedules: ["Insurance": try yearlySchedule(from: "2026-12-01", amount: 120_000)]
                 )
             ])
         }
-    }
-
-    @Test func scheduleMagnitudeGuardRejectsIntMinAmount() {
-        #expect(throws: LocalFirstError.self) {
-            _ = try BudgetTemplateEngine.checkedMagnitude(Int.min)
-        }
-        #expect((try? BudgetTemplateEngine.checkedMagnitude(-5)) == 5)
     }
 
     @Test func overflowingScheduleTargetSumThrowsInsteadOfTrapping() throws {
@@ -322,28 +278,23 @@ struct BudgetTemplateEngineScheduleTests {
                     json: "[" + [schedule(name: "Rent"), schedule(name: "Insurance")]
                         .map { String($0.dropFirst().dropLast()) }
                         .joined(separator: ",") + "]",
-                    resolvedSchedules: [
-                        "Rent": yearlySinking(name: "Rent", target: Int.max),
-                        "Insurance": yearlySinking(name: "Insurance", target: Int.max)
+                    schedules: [
+                        "Rent": try yearlySchedule(from: "2026-12-01", amount: 6e18),
+                        "Insurance": try yearlySchedule(from: "2026-12-01", amount: 6e18)
                     ]
                 )
             ])
         }
     }
 
-    private func yearlySinking(name: String, target: Int) -> BudgetTemplateEngine.ResolvedSchedule {
-        BudgetTemplateEngine.ResolvedSchedule(
-            name: name,
-            amount: -1,
-            nextDate: "2026-12-01",
-            monthsUntil: 5,
-            interval: 1,
-            frequency: "yearly",
-            completed: false,
-            full: false,
-            isRepeating: true,
-            recurrence: nil,
-            monthlyRepeatingTarget: target
+    /// A yearly expense of `amount`, as its rule stores it.
+    private func yearlySchedule(from start: String, amount: Double) throws -> TemplateScheduleForecast.Schedule {
+        TemplateScheduleForecast.Schedule(
+            id: "yearly-\(start)-\(amount)",
+            amount: -amount,
+            date: .repeating(try ActualScheduleRecurrence(startDayID: start, frequency: .yearly)),
+            storedNextDate: start,
+            completed: false
         )
     }
 
@@ -370,7 +321,7 @@ struct BudgetTemplateEngineScheduleTests {
         leftoverByMonth: [Int: Int] = [:],
         spentByMonth: [Int: Int] = [:],
         budgetedByMonth: [Int: Int] = [:],
-        resolvedSchedules: [String: BudgetTemplateEngine.ResolvedSchedule] = [:]
+        schedules: [String: TemplateScheduleForecast.Schedule] = [:]
     ) throws -> BudgetTemplateEngine.Category {
         let entries = try #require(try engine.decodeSupportedEntries(json: json))
         return .init(
@@ -380,7 +331,7 @@ struct BudgetTemplateEngineScheduleTests {
             budgetedByMonth: budgetedByMonth,
             leftoverByMonth: leftoverByMonth,
             spentByMonth: spentByMonth,
-            resolvedSchedules: resolvedSchedules
+            scheduleForecast: TemplateScheduleForecast(schedules: schedules, today: "2026-07-15")
         )
     }
 
@@ -409,19 +360,14 @@ struct BudgetTemplateEngineScheduleTests {
         return json
     }
 
-    private func monthlySchedule(name: String, target: Int) -> BudgetTemplateEngine.ResolvedSchedule {
-        BudgetTemplateEngine.ResolvedSchedule(
-            name: name,
-            amount: -target,
-            nextDate: "2026-07-01",
-            monthsUntil: 0,
-            interval: 1,
-            frequency: "monthly",
-            completed: false,
-            full: false,
-            isRepeating: false,
-            recurrence: nil,
-            monthlyRepeatingTarget: target
+    /// An expense due once, on July 1 of the budget month.
+    private func monthlySchedule(name: String, target: Int) -> TemplateScheduleForecast.Schedule {
+        TemplateScheduleForecast.Schedule(
+            id: "\(name)-\(target)",
+            amount: Double(-target),
+            date: .once("2026-07-01"),
+            storedNextDate: "2026-07-01",
+            completed: false
         )
     }
 }

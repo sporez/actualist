@@ -5,7 +5,7 @@ import GRDB
 /// Replays Apply Templates oracle cases through the production apply path that
 /// `BudgetWorkflows.applyBudgetTemplateAndRefresh` runs: the plan and its messages are
 /// built inside one `commitUserActionPlan` write transaction, with the fixture's `currentMonth`
-/// passed through the existing `budgetTemplateApply(currentMonth:)` parameter.
+/// and `today` passed through `budgetTemplateApply(currentMonth:today:)`.
 @MainActor
 enum TemplateApplyOracleReplay {
     /// Input tables, parents before children. Each one is cleared of starter rows and refilled
@@ -65,7 +65,9 @@ enum TemplateApplyOracleReplay {
     /// Replays one case. `seedGoalDefsFromOracle` gives each note-only category the oracle's
     /// expected definition as its stored `goal_def`, so the apply engine runs on its own; see the
     /// README's "Two replays" section.
-    static func replay(_ entry: [String: Any], currentMonth: String, seedGoalDefsFromOracle: Bool) async throws -> ReplayResult {
+    static func replay(
+        _ entry: [String: Any], currentMonth: String, today: String, seedGoalDefsFromOracle: Bool
+    ) async throws -> ReplayResult {
         let permit = await TestFixtureGate.shared.acquire()
         defer { permit.release() }
         let input = try OracleJSON.object(entry["input"], "input")
@@ -100,6 +102,7 @@ enum TemplateApplyOracleReplay {
                     command: command,
                     month: month,
                     currentMonth: currentMonth,
+                    today: today,
                     builder: &builder,
                     in: database,
                     db: db

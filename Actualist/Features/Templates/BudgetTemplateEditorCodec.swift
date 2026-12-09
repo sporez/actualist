@@ -469,7 +469,8 @@ private extension BudgetTemplateEditorCodec {
             return nil
         case (let value?, "fixed"):
             return .fixed(value)
-        case (let value?, "percent"):
+        // Actual's editor reads a missing type as a percentage.
+        case (let value?, "percent"), (let value?, nil):
             return .percent(value)
         default:
             throw BudgetTemplateDefinition.ParseFailure.unsupportedType("adjustment")

@@ -129,7 +129,7 @@ if (!Array.isArray(contract.cases) || contract.cases.length !== plan.cases.lengt
       note(`case ${index} is ${record.id}, plan says ${planCase.id}`);
       return;
     }
-    for (const field of ['source', 'description', 'seed', 'oracleOnly', 'setup', 'sheetMonths']) {
+    for (const field of ['source', 'description', 'seed', 'oracleOnly', 'setup', 'sheetMonths', 'createAll']) {
       if (!sameJSON(record[field], planCase[field])) note(`${where}: ${field} differs from the plan`);
     }
     const months = planCase.sheetMonths;

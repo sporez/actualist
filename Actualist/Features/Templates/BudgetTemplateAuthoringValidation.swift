@@ -32,6 +32,16 @@ enum BudgetTemplateAuthoringIssue: Equatable, Sendable {
     case spendStartMissing(index: Int)
     case spendStartAfterTarget(index: Int)
 
+    enum Severity: Equatable, Sendable {
+        case warning
+        case blocking
+    }
+
+    /// Actual saves a passed one-off target and only warns; applying skips it.
+    var severity: Severity {
+        if case .targetMonthPast = self { .warning } else { .blocking }
+    }
+
     var message: String {
         switch self {
         case .invalidEntry(let index):
@@ -57,7 +67,7 @@ enum BudgetTemplateAuthoringIssue: Equatable, Sendable {
         case .targetMonthMissing:
             "Choose a target month."
         case .targetMonthPast:
-            "The target month cannot be in the past."
+            "The target month has passed."
         case .spendStartMissing:
             "Choose when early spending starts."
         case .spendStartAfterTarget:
@@ -180,7 +190,7 @@ enum BudgetTemplateAuthoringValidation {
         _ drafts: [BudgetTemplateDraft],
         context: BudgetTemplateAuthoringContext
     ) -> Bool {
-        issues(for: drafts, context: context).isEmpty
+        !issues(for: drafts, context: context).contains { $0.severity == .blocking }
     }
 
     private static func hasSchedule(

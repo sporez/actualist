@@ -28,17 +28,8 @@ struct CleanupGroupsOracleReplayTests {
             expected: try CleanupGroupsOracleReplay.expected(entry),
             actual: try await CleanupGroupsOracleReplay.replay(entry: entry)
         )
-        var pool = OracleMismatchPool(caseID: caseID, mismatches: comparison.mismatches)
-        let unreadable = pool.take(Self.unreadableDefinitionCases, [#"^failed$"#])
-        #expect(pool.remaining.isEmpty, Comment(rawValue: OracleComparison.report(caseID, pool.remaining)))
-        if let unreadable {
-            withKnownIssue("OP-265: an unreadable cleanup definition keeps every group without an error, where Actual's step fails") {
-                #expect(unreadable.isEmpty, Comment(rawValue: OracleComparison.report(caseID, unreadable)))
-            }
-        }
+        #expect(comparison.mismatches.isEmpty, Comment(rawValue: OracleComparison.report(caseID, comparison.mismatches)))
     }
-
-    private static let unreadableDefinitionCases: Set<String> = ["invalid-json", "empty-text", "invalid-json-with-other-reference"]
 
     @Test
     func manifestPartitionsEveryContractCase() throws {

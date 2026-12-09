@@ -18,7 +18,7 @@ struct BudgetTemplateEngineTests {
             #"{"directive":"template","type":"periodic","amount":1,"period":{"period":"day","amount":1201},"starting":"2026-07-01","priority":0}"#,
             #"{"directive":"template","type":"copy","lookBack":1201,"priority":0}"#,
             #"{"directive":"template","type":"by","amount":10,"month":"2026-08","repeat":1201,"priority":0}"#,
-            #"{"directive":"template","type":"simple","monthly":10,"priority":1001}"#,
+            #"{"directive":"template","type":"simple","monthly":10,"priority":9007199254740992}"#,
             #"{"directive":"template","type":"remainder","weight":-1}"#,
             #"{"type":"simple","monthly":10,"priority":0}"#,
             #"{"directive":"nope","type":"simple","monthly":10,"priority":0}"#,

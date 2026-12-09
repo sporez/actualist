@@ -26,11 +26,24 @@ const NAMED_CASE_IDS = [
   'tapply-named-jpy-hide-fraction-remainder',
   'tapply-named-leap-year-periodic',
   'tapply-named-year-boundary-by',
+  'tapply-named-expired-targets',
+  'tapply-named-negative-by-target',
   'tapply-named-overwrite-existing-budget',
   'tapply-named-apply-skips-budgeted',
   'tapply-named-no-templates',
   'tapply-named-orphan-goal-reset',
   'tapply-named-tracking-income-applied',
+  'tapply-named-weekly-average-weekday-counts',
+  'tapply-named-weekly-average-partial-history',
+  'tapply-named-weekly-average-filtered-rows',
+  'tapply-named-weekly-average-adjusted',
+  'tapply-named-weekly-average-limit-priority',
+  'tapply-named-weekly-average-past-month',
+  'tapply-named-schedule-forecast-ahead-payments',
+  'tapply-named-schedule-forecast-completed-cutoff',
+  'tapply-named-schedule-forecast-full-and-weekend',
+  'tapply-named-schedule-forecast-past-month',
+  'tapply-named-schedule-forecast-tracking',
 ];
 const EXCLUDING_NAMED_CASE_IDS = [
   'tapply-named-excluding-priority-levels',
@@ -191,6 +204,10 @@ for (const entry of contract.cases) {
   }
   if (!FUNDING_STATES.includes(entry.funding?.state)) fail(`case ${entry.id} has no funding state`);
   if (!entry.input || !entry.before || !entry.expected) fail(`case ${entry.id} is missing input, before, or expected`);
+  // A weekly case that budgets nothing means the oracle averaged from the wrong day.
+  if (entry.id.startsWith('tapply-named-weekly-average-') && !entry.expected.categories.some(row => row.budget > 0)) {
+    fail(`case ${entry.id} budgets nothing`);
+  }
   if (entry.id.startsWith('tapply-generated-') && !entry.id.startsWith('tapply-generated-excluding-')) {
     if (!FAMILIES.includes(entry.family)) fail(`case ${entry.id} has an unknown family`);
     seen.add(`${entry.family}/${entry.funding.state}`);

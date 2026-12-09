@@ -55,10 +55,8 @@ struct BudgetRowIdentityMessageTests {
     }
 
     @Test func carryoverWritesIdentityOnlyForMonthsWithoutARow() async throws {
-        var builder = LocalFirstSyncMessageBuilder()
-        let messages = try await BudgetAssignmentSQL.categoryCarryoverMessages(
-            categoryID: "groceries", carryover: true,
-            startMonth: "2026-07", throughMonth: "2026-08", builder: &builder, in: try await database()
+        let messages = try await database().carryoverDraftsForTesting(
+            scope: .category("groceries"), carryover: true, startMonth: "2026-07", horizon: .through(month: "2026-08")
         )
         #expect(lines(messages) == [
             "zero_budgets|202607-groceries|carryover|N:1",

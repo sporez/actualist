@@ -12,6 +12,9 @@ struct BudgetTemplateEntry: Decodable, Equatable, Sendable {
     let previous: Bool?
     let sourceCategory: String?
     let numMonths: Int?
+    let numWeeks: Int?
+    /// A weekly average's day, as Actual stores it: the lowercased English name.
+    let weekday: String?
     let adjustment: Double?
     let adjustmentType: String?
     let period: BudgetTemplatePeriod?
@@ -29,6 +32,10 @@ struct BudgetTemplateEntry: Decodable, Equatable, Sendable {
     let full: Bool?
 
     var percentageAmount: Double? { percent ?? percentage }
+
+    var averageWeekday: ActualScheduleWeekday? {
+        ActualScheduleWeekday.allCases.first { $0.fullName.lowercased() == weekday }
+    }
 
     // Actual requires `directive`. Only `template` entries change the budget.
     // `#goal` entries write `goal` / `long_goal` and keep the current budget
@@ -70,6 +77,8 @@ struct BudgetTemplateEntry: Decodable, Equatable, Sendable {
         case previous
         case sourceCategory = "category"
         case numMonths
+        case numWeeks
+        case weekday
         case adjustment
         case adjustmentType
         case period
@@ -100,6 +109,8 @@ struct BudgetTemplateEntry: Decodable, Equatable, Sendable {
         previous = try container.decodeIfPresent(Bool.self, forKey: .previous)
         sourceCategory = try container.decodeIfPresent(String.self, forKey: .sourceCategory)
         numMonths = try container.decodeIfPresent(Int.self, forKey: .numMonths)
+        numWeeks = try container.decodeIfPresent(Int.self, forKey: .numWeeks)
+        weekday = try container.decodeIfPresent(String.self, forKey: .weekday)
         adjustment = try container.decodeIfPresent(Double.self, forKey: .adjustment)
         adjustmentType = try container.decodeIfPresent(String.self, forKey: .adjustmentType)
         starting = try container.decodeIfPresent(String.self, forKey: .starting)

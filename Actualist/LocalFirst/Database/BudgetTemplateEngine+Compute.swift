@@ -61,9 +61,8 @@ extension BudgetTemplateEngine {
         )
         for category in categories.values {
             try validatePercentageSources(category.entries, monthSources: monthSources)
-            try validateByScheduleAndSpend(
+            try validateScheduleLinksAndPriorities(
                 category.entries,
-                monthValue: monthValue,
                 activeScheduleNames: monthSources.activeScheduleNames,
                 activeScheduleIDs: monthSources.activeScheduleIDs
             )
@@ -142,6 +141,7 @@ extension BudgetTemplateEngine {
                 var ranSchedule = false
                 var byIndexes: [Int] = []
                 var scheduleIndexes: [Int] = []
+                var scheduleShares: [Int] = []
                 for (index, entry) in indexedEntries {
                     switch entry.type {
                     case "by":
@@ -171,8 +171,9 @@ extension BudgetTemplateEngine {
                             category: category,
                             alreadyBudgeted: amount
                         )
-                        amount = try Self.checkedAdd(amount, batch)
-                        rawByIndex[index] = batch
+                        amount = try Self.checkedAdd(amount, batch.amount)
+                        rawByIndex[index] = batch.amount
+                        scheduleShares = batch.shares
                     default:
                         let part = try computeEntryAmount(
                             entry,
@@ -199,17 +200,13 @@ extension BudgetTemplateEngine {
                     )
                 }
                 if scheduleIndexes.count > 1 {
+                    // Actual weights by each schedule's share and splits evenly
+                    // when none is positive.
+                    let weights = scheduleShares.map { max(0, $0) }
                     try redistributeRaw(
                         indexes: scheduleIndexes,
                         rawByIndex: &rawByIndex,
-                        weights: scheduleIndexes.map { index in
-                            let entry = category.entries[index]
-                            guard let key = entry.scheduleLookupKey,
-                                  let resolved = category.resolvedSchedules[key] else {
-                                return 0
-                            }
-                            return max(0, resolved.monthlyRepeatingTarget)
-                        }
+                        weights: weights.contains { $0 > 0 } ? weights : weights.map { _ in 1 }
                     )
                 }
 

@@ -120,6 +120,12 @@ extension BudgetTemplateEngine {
                   Bounds.numMonths.contains(numMonths) else {
                 throw LocalFirstError.unsupportedTemplate("average")
             }
+        case "weeklyAverage":
+            guard let numWeeks = entry.numWeeks,
+                  Bounds.numWeeks.contains(numWeeks),
+                  entry.averageWeekday != nil else {
+                throw LocalFirstError.unsupportedTemplate("weeklyAverage")
+            }
         case "percentage":
             guard let percent = entry.percentageAmount,
                   Bounds.percentage.contains(percent),
@@ -152,9 +158,8 @@ extension BudgetTemplateEngine {
         }
     }
 
-    func validateByScheduleAndSpend(
+    func validateScheduleLinksAndPriorities(
         _ entries: [BudgetTemplateEntry],
-        monthValue: Int,
         activeScheduleNames: Set<String>,
         activeScheduleIDs: Set<String> = []
     ) throws {
@@ -183,20 +188,14 @@ extension BudgetTemplateEngine {
                 throw LocalFirstError.template(.schedulePriorityMismatch)
             }
         }
+    }
 
-        for entry in entries where entry.type == "by" || entry.type == "spend" {
-            guard let month = entry.month,
-                  let target = try? BudgetTemplateCalendar.parseMonth(month) else {
-                continue
-            }
-            let distance = try BudgetTemplateCalendar.monthDistance(
-                from: monthValue,
-                to: target
-            )
-            if distance < 0, entry.repeatInterval == nil, entry.annual != true {
-                throw LocalFirstError.templateTargetMonthPassed
-            }
-        }
+    static func isExpiredTarget(_ entry: BudgetTemplateEntry, before monthValue: Int) -> Bool {
+        guard entry.type == "by" || entry.type == "spend",
+              entry.repeatInterval == nil, entry.annual != true,
+              let month = entry.month,
+              let target = try? BudgetTemplateCalendar.parseMonth(month) else { return false }
+        return target < monthValue
     }
 
     func validatePercentageSources(
@@ -286,7 +285,7 @@ extension BudgetTemplateEngine {
                     "\(entry.type) templates must not have a priority"
                 )
             }
-        case "simple", "periodic", "copy", "by", "refill", "average", "percentage", "spend", "schedule":
+        case "simple", "periodic", "copy", "by", "refill", "average", "weeklyAverage", "percentage", "spend", "schedule":
             guard let priority = entry.priority,
                   Bounds.priority.contains(priority) else {
                 throw LocalFirstError.unsupportedTemplate(

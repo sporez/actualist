@@ -34,24 +34,26 @@ committed files through `scripts/parity/lib/fixture-diff.mjs`. Without the oracl
 it exits non-zero. `verify.mjs` needs no oracle. Any edit to `generate.mjs` or
 the harness changes its hash, so regenerate, then run `--check` and `verify.mjs`.
 
-The oracle run takes about 6 seconds for 171 cases on the pinned checkout. The
+The oracle run takes about 6 seconds for 184 cases on the pinned checkout. The
 committed contract is about 2 MB.
 
 ## Scope
 
-- Synthetic data only. One account and six categories (one income, five
-  expense). No sync server and no personal data.
+- Synthetic data only. One account (one weekly case adds an off-budget one) and
+  six categories (one income, five expense). No sync server and no personal data.
 - Amounts are integer minor units in transactions, budgets and goals. Note and
   UI template amounts are display units, as Actual parses them.
 - The date seams are `global.currentMonth = '2026-10'` and a mocked
   `currentDay()` of 2026-10-15: Actual's schedule forecast reads today, which
-  its test setup otherwise pins to 2017-01-01.
+  its test setup otherwise pins to 2017-01-01. Weekly-average cases also turn
+  `IS_TESTING` off and fake the clock, because the module that reads today for
+  them loads before the mock.
 - Operation months are 2026-10 through 2027-01. Each case applies, overwrites
   or runs a subset apply (see "Excluding cases") in one of them.
 
 ## Cases
 
-171 cases: 140 whole-month cases (120 generated and 20 named), followed by 31
+184 cases: 153 whole-month cases (120 generated and 33 named), followed by 31
 excluding cases (see "Excluding cases").
 
 Generated cases cover 8 families (`fixed`, `priority`, `schedule`,
@@ -81,10 +83,22 @@ Named cases are fixed:
 | `tapply-named-jpy-hide-fraction-remainder` | Percentage and remainder templates in a yen budget with Hide decimal places |
 | `tapply-named-leap-year-periodic` | A monthly periodic template across the February 2028 leap day |
 | `tapply-named-year-boundary-by` | A by-date spend template evaluated in January, across the year boundary |
+| `tapply-named-expired-targets` | Expired one-off targets are skipped without releasing their money |
 | `tapply-named-overwrite-existing-budget` | Overwrite replaces a category that already has a budget |
 | `tapply-named-apply-skips-budgeted` | Apply leaves a category that already has a budget unchanged |
 | `tapply-named-no-templates` | Apply with no template definitions reports up to date |
 | `tapply-named-orphan-goal-reset` | A stored goal with no template definition is reset |
+| `tapply-named-weekly-average-weekday-counts` | Five Mondays and four Fridays; today is not averaged |
+| `tapply-named-weekly-average-partial-history` | Weeks before the first transaction are left out; no activity budgets nothing |
+| `tapply-named-weekly-average-filtered-rows` | Split children count; split parents, deleted and off-budget rows do not |
+| `tapply-named-weekly-average-adjusted` | The current month, percent and fixed adjustments per week, one rounding |
+| `tapply-named-weekly-average-limit-priority` | A balance limit caps a weekly average and the next priority is clamped |
+| `tapply-named-weekly-average-past-month` | A past month's window, with Hide decimal places |
+| `tapply-named-schedule-forecast-ahead-payments` | Budgeting ahead: unpaid, paid elsewhere, skipped, settled early and tied payments |
+| `tapply-named-schedule-forecast-completed-cutoff` | Completed schedules' cutoff, month spending and future rows |
+| `tapply-named-schedule-forecast-full-and-weekend` | Full, weekend-moved, ranged, ending and one-off schedules |
+| `tapply-named-schedule-forecast-past-month` | A past month's larger of due and spent, with a payment made early |
+| `tapply-named-schedule-forecast-tracking` | A tracking budget's schedules, income included |
 
 ## Excluding cases
 
@@ -198,7 +212,7 @@ Values are not rounded or converted, and amounts are compared exactly.
 
 ## Swift replay
 
-`ActualistTests/TemplateApplyOracleReplayTests.swift` replays all 171 cases
+`ActualistTests/TemplateApplyOracleReplayTests.swift` replays all 184 cases
 through the production apply path. The support is in
 `TemplateApplyOracleReplaySupport.swift`. Each case seeds the starter schema
 from `input`, then runs `budgetTemplateApply(command:month:currentMonth:db:builder:)`
@@ -216,7 +230,7 @@ messages. `notification` and `error` are not compared. Actualist does not
 produce the upstream message strings (`templates-applied`,
 `templates-up-to-date`, `template-errors`), so they stay oracle-only until the
 product decides whether to surface them. A partition test checks that the
-replayed IDs and the manifest's oracle-only IDs cover all 171 cases.
+replayed IDs and the manifest's oracle-only IDs cover all 184 cases.
 
 ### Two replays
 

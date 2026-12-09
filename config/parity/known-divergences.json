@@ -1230,37 +1230,6 @@
       "status": "open"
     },
     {
-      "id": "OP-176",
-      "domain": "template-editor",
-      "cases": [
-        "BudgetTemplateEditorOracleTests/authoringRulesMatchPinnedWebValidator"
-      ],
-      "fixtureCases": [
-        "past-once"
-      ],
-      "summary": "A one-off by template whose month has passed is a warning in Actual 26.12.0, which saves it and skips it when applying. Actualist's editor blocks saving it. Cause: BudgetTemplateAuthoringValidation.isValid treats a passed target as an error.",
-      "opened": "2026-12-03",
-      "reviewBy": "2027-01-15",
-      "status": "open"
-    },
-    {
-      "id": "OP-178",
-      "domain": "apply-templates",
-      "cases": [
-        "TemplateApplyOracleReplayTests/replaysTemplateEngineWithStoredDefinitions"
-      ],
-      "fixtureCases": [
-        "tapply-named-ended-schedule",
-        "tapply-generated-schedule-above-1",
-        "tapply-generated-schedule-exact-2",
-        "tapply-generated-schedule-exact-3"
-      ],
-      "summary": "Actual 26.12.0 budgets schedule templates from a forecast of the category: budgeting a later month, it also reserves the occurrences due from today that are still unpaid, and a completed schedule's occurrences up to its stored next date still count. Actualist budgets the month's own target and nothing for a completed schedule. Cause: BudgetTemplateEngine's schedule templates predate the forecast (Actual's runScheduleForecast).",
-      "opened": "2026-12-03",
-      "reviewBy": "2027-01-15",
-      "status": "open"
-    },
-    {
       "id": "OP-181",
       "domain": "undo-history",
       "cases": [
@@ -1304,88 +1273,6 @@
       "status": "intended",
       "decided": "2026-12-08",
       "reason": "User decision 2026-12-08: preserve the stored cents in the exported file, even for amounts too large to represent exactly as a JavaScript number."
-    },
-    {
-      "id": "OP-203",
-      "domain": "template-editor",
-      "cases": [
-        "BudgetTemplateEditorSetterOracleTests/editorSetterMatchesPinnedReducer"
-      ],
-      "fixtureCases": [
-        "fixed-period-amount-text-zero",
-        "fixed-period-amount-text-decimal",
-        "fixed-period-amount-text-empty",
-        "fixed-period-amount-text-negative",
-        "by-repeat-every-text-zero",
-        "by-repeat-every-text-decimal",
-        "copy-periods-text-decimal",
-        "average-periods-text-zero",
-        "average-periods-text-decimal"
-      ],
-      "summary": "Typing 0, nothing, a negative number or a decimal into a count field (a fixed amount's Every, a date target's Repeat every, Copy or Average months back) is committed by Actual 26.12.0 when the field loses focus, as the whole number truncated to at least 1; Actualist marks the field invalid, keeps the old value and blocks saving until it is corrected. Cause: BudgetTemplateEditorInputInterpreter.applying accepts only an integer text inside the Bounds range, so any other entry returns nil.",
-      "opened": "2026-12-03",
-      "reviewBy": "2027-01-15",
-      "status": "open"
-    },
-    {
-      "id": "OP-204",
-      "domain": "template-editor",
-      "cases": [
-        "BudgetTemplateEditorSetterOracleTests/editorSetterMatchesPinnedReducer"
-      ],
-      "fixtureCases": [
-        "copy-periods-text-zero"
-      ],
-      "summary": "Typing 0 into a Copy template's months-back field is committed as 1 by Actual 26.12.0 and kept as 0 by Actualist. Cause: BudgetTemplateEngine.Bounds.lookBack starts at 0, so BudgetTemplateEditorInputInterpreter.applying accepts it.",
-      "opened": "2026-12-03",
-      "reviewBy": "2027-01-15",
-      "status": "open"
-    },
-    {
-      "id": "OP-205",
-      "domain": "template-editor",
-      "cases": [
-        "BudgetTemplateEditorSetterOracleTests/editorSetterMatchesPinnedReducer"
-      ],
-      "fixtureCases": [
-        "remainder-weight-text-zero",
-        "remainder-weight-text-fraction",
-        "remainder-weight-text-decimal"
-      ],
-      "summary": "A Remainder weight of 0 or a fraction (0.5, 2.5) is committed by Actual 26.12.0 as a whole number of at least 1; Actualist keeps it as typed. Cause: BudgetTemplateEditorInputInterpreter.applying reads the weight with BudgetTemplateAmountInput.parseWeight and checks only BudgetTemplateEngine.Bounds.weight (0 to 1,000,000).",
-      "opened": "2026-12-03",
-      "reviewBy": "2027-01-15",
-      "status": "open"
-    },
-    {
-      "id": "OP-206",
-      "domain": "template-editor",
-      "cases": [
-        "BudgetTemplateEditorSetterOracleTests/editorSetterMatchesPinnedReducer"
-      ],
-      "fixtureCases": [
-        "priority-text-decimal",
-        "priority-text-negative",
-        "priority-text-large"
-      ],
-      "summary": "Actual 26.12.0 rounds a typed priority such as 4.6 to 5, floors a negative one at 0 and accepts any size such as 1500; Actualist refuses all three, keeps the old priority and blocks saving. Cause: BudgetTemplateEditorInputInterpreter.applying reads the priority as an integer inside BudgetTemplateEngine.Bounds.priority (0 to 1,000).",
-      "opened": "2026-12-03",
-      "reviewBy": "2027-01-15",
-      "status": "open"
-    },
-    {
-      "id": "OP-207",
-      "domain": "template-editor",
-      "cases": [
-        "BudgetTemplateEditorSetterOracleTests/editorSetterMatchesPinnedReducer"
-      ],
-      "fixtureCases": [
-        "average-adjustment-untyped-amount"
-      ],
-      "summary": "An average or schedule template with an adjustment number but no adjustmentType is edited as a percentage by Actual 26.12.0 (AmountAdjustment reads a missing type as 'percent'); Actualist cannot open it in the editor and leaves it view-only. Cause: BudgetTemplateEditorCodec.adjustment throws unsupportedType when the value has no type.",
-      "opened": "2026-12-03",
-      "reviewBy": "2027-01-15",
-      "status": "open"
     },
     {
       "id": "OP-209",
@@ -1999,37 +1886,6 @@
       "reason": "User decision 2026-12-08: keep transfers in their own section below ordinary payees so the picker groups account destinations together."
     },
     {
-      "id": "OP-255",
-      "domain": "budget-notes",
-      "cases": [
-        "BudgetNotesOracleReplayTests/replaysBudgetNotesCase"
-      ],
-      "fixtureCases": [
-        "write-clear-to-empty",
-        "write-whitespace-only",
-        "write-empty-without-row"
-      ],
-      "summary": "Clearing a note, or saving only spaces, stores NULL in Actualist (and writes nothing when there was no note), where Actual's notes-save stores the text typed, the empty string or the spaces, even when there was no note before. Actual's notes modal also sends the empty string for a note that never existed once the user typed and erased text. Cause: ActualNoteBody.persistedNote returns nil for a blank body without template lines.",
-      "opened": "2026-12-04",
-      "reviewBy": "2027-01-15",
-      "status": "open"
-    },
-    {
-      "id": "OP-256",
-      "domain": "budget-notes",
-      "cases": [
-        "BudgetNotesOracleReplayTests/replaysBudgetNotesCase"
-      ],
-      "fixtureCases": [
-        "write-template-edit",
-        "write-goal-and-cleanup-kept"
-      ],
-      "summary": "Saving a note moves its #template, #goal and #cleanup lines to the end of the note, after the text. Actual's editor shows and saves the whole text, so the lines stay where they were. Cause: ActualNoteBody.persistedNote appends reservedLines after the user body.",
-      "opened": "2026-12-04",
-      "reviewBy": "2027-01-15",
-      "status": "open"
-    },
-    {
       "id": "OP-257",
       "domain": "budget-notes",
       "cases": [
@@ -2039,10 +1895,11 @@
         "write-template-line-removed",
         "write-template-only-clear"
       ],
-      "summary": "A #template line cannot be removed or cleared in Actualist's note editor, which hides these lines and writes them back. Actual's editor shows them, and deleting the line or all text stores the shorter text or ''. Cause: ActualNoteBody.init splits reservedLines out of the user body and ActualNoteBody.persistedNote re-appends them.",
+      "summary": "Actualist's note editor hides automation directives and keeps them in the stored note when prose is cleared or edited. Actual's editor shows the directives and lets the user delete them with the prose.",
       "opened": "2026-12-04",
-      "reviewBy": "2027-01-15",
-      "status": "open"
+      "status": "intended",
+      "decided": "2026-12-07",
+      "reason": "User decision 2026-12-07: keep the automation directives hidden and protected when editing the visible note."
     },
     {
       "id": "OP-258",
@@ -2056,8 +1913,9 @@
       ],
       "summary": "Saving a note for a deleted or missing category is refused in Actualist (missing note target). Actual's notes-save writes the notes row for any id. The Actualist notes sheet is only offered for a live entity. Cause: EntityNoteSQL.validateEntityNoteTarget requires a live row in the target's table.",
       "opened": "2026-12-04",
-      "reviewBy": "2027-01-15",
-      "status": "open"
+      "status": "intended",
+      "decided": "2026-12-08",
+      "reason": "User decision 2026-12-08: require the category to still exist when saving so a stale sheet cannot write an orphan note."
     },
     {
       "id": "OP-259",
@@ -2071,8 +1929,9 @@
       ],
       "summary": "A stored note of only spaces or blank lines counts as no note in Actualist, where Actual's notes button treats any non-empty text as a note. Cause: ActualNoteBody.displayText trims whitespace before ActualNoteBody.hasUserNote tests it.",
       "opened": "2026-12-04",
-      "reviewBy": "2027-01-15",
-      "status": "open"
+      "status": "intended",
+      "decided": "2026-12-07",
+      "reason": "User decision 2026-12-07: the note indicator represents visible prose and excludes whitespace-only notes."
     },
     {
       "id": "OP-260",
@@ -2085,8 +1944,9 @@
       ],
       "summary": "A stored note that holds only a #template line counts as no note in Actualist, where Actual's notes button shows it as a note. Cause: ActualNoteBody.hasUserNote ignores the reservedLines.",
       "opened": "2026-12-04",
-      "reviewBy": "2027-01-15",
-      "status": "open"
+      "status": "intended",
+      "decided": "2026-12-07",
+      "reason": "User decision 2026-12-07: the note indicator represents visible prose and excludes protected automation directives."
     },
     {
       "id": "OP-261",
@@ -2151,22 +2011,6 @@
         "tracking-projected-hide-fraction"
       ],
       "summary": "The tracking budget headline for the current and later months reads Projected Savings, where Actual's mobile header reads Projected savings. The amount and the Saved and Overspent labels match. Cause: TrackingBudgetSummary.Kind.title.",
-      "opened": "2026-12-04",
-      "reviewBy": "2027-01-15",
-      "status": "open"
-    },
-    {
-      "id": "OP-265",
-      "domain": "cleanup-groups",
-      "cases": [
-        "CleanupGroupsOracleReplayTests/replaysCleanupGroupsCase"
-      ],
-      "fixtureCases": [
-        "invalid-json",
-        "empty-text",
-        "invalid-json-with-other-reference"
-      ],
-      "summary": "When a live category stores a cleanup definition that is not valid JSON (text, or the empty string), Actual's tombstoneOrphanCleanupGroups fails with a malformed JSON error, so the step that stored templates errors and every cleanup group stays as it was. Actualist applies the template without an error and also keeps every group, so the stored rows end the same. Cause: TemplateApplySQL.tombstoneOrphanCleanupGroupMessages returns no messages when any live definition fails json_valid.",
       "opened": "2026-12-04",
       "reviewBy": "2027-01-15",
       "status": "open"

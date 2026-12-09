@@ -145,26 +145,12 @@ struct TrackingBudgetDatabaseContractTests {
     @Test func trackingExplicitRolloverHorizonIncludesFarFutureRows() async throws {
         let url = try makeTrackingContractFixture()
         let database = try await TestDatabaseFixtures.openedDatabase(at: url, localNodeID: "node1")
-        var builder = LocalFirstSyncMessageBuilder()
-        let messages = try await BudgetAssignmentSQL.categoryCarryoverMessages(categoryID: "groceries",
-            carryover: true, startMonth: "2026-07", throughMonth: "2029-12", builder: &builder, in: database)
+        let messages = try await database.carryoverDraftsForTesting(scope: .category("groceries"),
+            carryover: true, startMonth: "2026-07", horizon: .through(month: "2029-12"))
         #expect(messages.allSatisfy { $0.dataset == "reflect_budgets" })
         #expect(messages.contains { $0.row == "202912-groceries" && $0.column == "carryover" })
         _ = try await database.commitLocalSyncMessagesAndEnqueue(messages)
         let queue = try DatabaseQueue(path: url.path)
         #expect(try await queue.read { try Int.fetchOne($0, sql: "SELECT carryover FROM reflect_budgets WHERE id = '202912-groceries'") } == 1)
-    }
-
-    @Test func trackingRolloverHorizonIncludesExistingFutureRowsBeyondSuppliedEnd() async throws {
-        let url = try makeTrackingContractFixture()
-        let database = try await TestDatabaseFixtures.openedDatabase(at: url, localNodeID: "node1")
-        var builder = LocalFirstSyncMessageBuilder()
-        let messages = try await BudgetAssignmentSQL.categoryCarryoverMessages(
-            categoryID: "groceries", carryover: true,
-            startMonth: "2026-07", throughMonth: "2026-08", builder: &builder, in: database
-        )
-        #expect(messages.contains {
-            $0.dataset == "reflect_budgets" && $0.row == "202912-groceries" && $0.column == "carryover"
-        })
     }
 }

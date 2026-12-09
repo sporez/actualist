@@ -174,6 +174,9 @@ const ui = {
     type: 'percentage', percent, previous: true, category: 'cat-salary', priority, directive: 'template',
   }),
   schedule: (name, priority = 0) => ({ type: 'schedule', name, priority, directive: 'template', full: false }),
+  weeklyAverage: (numWeeks, weekday, priority = 0, adjustment = {}) => ({
+    type: 'weeklyAverage', numWeeks, weekday, priority, directive: 'template', ...adjustment,
+  }),
 };
 
 function store(c, category, ...templates) {
@@ -192,6 +195,27 @@ function addSpend(c, category, month, amount) {
     amount: -amount,
     category,
   });
+}
+
+// A dated row for weekly windows. `extra` makes it a split part, deleted or off budget.
+function addDated(c, category, date, amount, extra = {}) {
+  c.transactions.push({
+    id: `txn-${c.transactions.length + 1}`, account: 'acc-checking', date, amount, category, ...extra,
+  });
+  return c.transactions[c.transactions.length - 1].id;
+}
+
+// A schedule with a template of the same name on `category`. `options` sets the rule's amount
+// operator, the stored next date, completion, and template fields such as `full`.
+function addSchedule(c, category, id, recur, amount, options = {}) {
+  const { amountOp, nextDate, completed = false, ...template } = options;
+  const name = `Synthetic ${id}`;
+  c.schedules.push({ id: `sch-${id}`, name, completed, recur, amount, amountOp, nextDate });
+  const stored = c.storedGoals.find(goal => goal.category === category);
+  const definition = { ...ui.schedule(name), ...template };
+  if (stored) stored.templates.push(definition);
+  else store(c, category, definition);
+  return `sch-${id}`;
 }
 
 function addPreviousIncome(c, operationMonth, amount) {
@@ -434,6 +458,29 @@ function namedCases() {
     note(c, 'cat-groceries', '#template 250');
   });
 
+  named('expired-targets', 'Overwrite skips expired targets without releasing money from an expired-only category.', {
+    family: 'goal-by', operation: { kind: 'overwrite', month: '2026-11' }, funding: exactFunding,
+  }, c => {
+    const expiredBy = { type: 'by', amount: 500, month: '2026-09', priority: 0, directive: 'template' };
+    const expiredSpend = {
+      type: 'spend', amount: 300, month: '2026-10', from: '2026-07', priority: 0, directive: 'template',
+    };
+    store(c, 'cat-rent', expiredBy);
+    c.orphanGoals.push({ category: 'cat-rent', month: '2026-11', amount: 25000, goal: 50000 });
+    store(c, 'cat-fun', expiredSpend, ui.simple(75));
+    store(c, 'cat-utilities', { ...expiredBy, repeat: 1 });
+    store(c, 'cat-groceries', expiredBy, { ...expiredBy, amount: 20, month: '2026-11' });
+    c.budgets.push({ category: 'cat-groceries', month: '2026-10', amount: 5000 });
+  });
+
+  named('negative-by-target', 'A future By target with a negative amount does not take money out of the category.', {
+    family: 'goal-by', operation: apply('2026-11'), funding: exactFunding,
+  }, c => {
+    store(c, 'cat-savings', {
+      directive: 'template', type: 'by', amount: -90, month: '2027-01', priority: 0,
+    });
+  });
+
   named('overwrite-existing-budget', 'Overwrite replaces a category that already has a budget.', {
     family: 'fixed', operation: { kind: 'overwrite', month: '2026-11' }, funding: exactFunding,
   }, c => {
@@ -468,6 +515,176 @@ function namedCases() {
     store(c, 'cat-salary', ui.simple(400, 1));
     store(c, 'cat-rent', ui.simple(500, 1));
     store(c, 'cat-groceries', ui.simple(300, 2));
+  });
+
+  // Weekly averages. Today is 2026-10-15, so a window for a later month ends on 10-14.
+  named('weekly-average-weekday-counts', 'A weekly average budgets five Mondays and four Fridays, and never today.', {
+    family: 'average-copy', operation: apply('2026-11'), funding: exactFunding,
+  }, c => {
+    store(c, 'cat-groceries', ui.weeklyAverage(4, 'monday'));
+    store(c, 'cat-utilities', ui.weeklyAverage(4, 'friday'));
+    addDated(c, 'cat-groceries', '2026-09-10', -9999);
+    addDated(c, 'cat-groceries', '2026-09-17', -401);
+    addDated(c, 'cat-groceries', '2026-10-14', -600);
+    addDated(c, 'cat-groceries', '2026-10-15', -7000);
+    addDated(c, 'cat-utilities', '2026-09-01', -100);
+    addDated(c, 'cat-utilities', '2026-09-20', -4002);
+  });
+
+  named('weekly-average-partial-history', 'Weeks before the first transaction are left out; no activity budgets nothing.', {
+    family: 'average-copy', operation: apply('2026-12'), funding: exactFunding,
+  }, c => {
+    store(c, 'cat-fun', ui.weeklyAverage(8, 'tuesday'));
+    store(c, 'cat-savings', ui.weeklyAverage(6, 'monday'));
+    store(c, 'cat-rent', ui.weeklyAverage(6, 'monday'));
+    store(c, 'cat-groceries', ui.weeklyAverage(2, 'sunday'));
+    addDated(c, 'cat-fun', '2026-10-03', -1000);
+    addDated(c, 'cat-fun', '2026-10-14', -3);
+    addDated(c, 'cat-rent', '2026-10-15', -5000);
+    addDated(c, 'cat-groceries', '2026-08-01', -3000);
+  });
+
+  named('weekly-average-filtered-rows', 'Split children count; split parents, deleted rows and off-budget rows do not.', {
+    family: 'average-copy', operation: apply('2026-11'), funding: exactFunding,
+  }, c => {
+    c.accounts.push({ id: 'acc-offbudget', name: 'Synthetic Brokerage', offbudget: 1 });
+    store(c, 'cat-groceries', ui.weeklyAverage(4, 'monday'));
+    store(c, 'cat-fun', ui.weeklyAverage(4, 'friday'));
+    const parent = addDated(c, 'cat-groceries', '2026-10-01', -3000, { is_parent: true });
+    addDated(c, 'cat-groceries', '2026-10-01', -1000, { parent_id: parent });
+    addDated(c, 'cat-fun', '2026-10-01', -2000, { parent_id: parent });
+    const deletedParent = addDated(c, null, '2026-10-03', -700, { is_parent: true, deleted: true });
+    addDated(c, 'cat-groceries', '2026-10-03', -700, { parent_id: deletedParent });
+    addDated(c, 'cat-groceries', '2026-09-01', -5000, { deleted: true });
+    addDated(c, 'cat-groceries', '2026-09-01', -9000, { account: 'acc-offbudget' });
+    addDated(c, 'cat-groceries', '2026-10-05', -9000, { account: 'acc-offbudget' });
+    addDated(c, 'cat-groceries', '2026-10-05', -300);
+    addDated(c, 'cat-groceries', '2026-10-06', 100);
+  });
+
+  named('weekly-average-adjusted', 'The current month averages the weeks before it, adjusted per week and rounded once.', {
+    family: 'average-copy', operation: { kind: 'overwrite', month: '2026-10' }, funding: exactFunding,
+  }, c => {
+    store(c, 'cat-groceries', ui.weeklyAverage(3, 'thursday', 0, { adjustment: 10, adjustmentType: 'percent' }));
+    store(c, 'cat-utilities', ui.weeklyAverage(3, 'monday', 0, { adjustment: 5, adjustmentType: 'fixed' }));
+    store(c, 'cat-fun', ui.weeklyAverage(2, 'saturday', 0, { adjustment: -3, adjustmentType: 'fixed' }));
+    store(c, 'cat-savings', ui.weeklyAverage(2, 'wednesday'));
+    addDated(c, 'cat-groceries', '2026-08-01', -50);
+    addDated(c, 'cat-groceries', '2026-09-10', -1000);
+    addDated(c, 'cat-groceries', '2026-09-30', -1);
+    addDated(c, 'cat-groceries', '2026-10-01', -8000);
+    addDated(c, 'cat-groceries', '2026-10-14', -8000);
+    addDated(c, 'cat-utilities', '2026-09-01', -50);
+    addDated(c, 'cat-utilities', '2026-09-15', -1000);
+    addDated(c, 'cat-fun', '2026-09-01', -50);
+    addDated(c, 'cat-fun', '2026-09-20', -1000);
+    addDated(c, 'cat-savings', '2026-09-01', -50);
+    addDated(c, 'cat-savings', '2026-09-20', 901);
+  });
+
+  named('weekly-average-limit-priority', 'A balance limit caps a weekly average, and the next priority is clamped.', {
+    family: 'average-copy', operation: apply('2026-11'), funding: { state: 'below', delta: 1500 },
+  }, c => {
+    store(c, 'cat-groceries',
+      { type: 'limit', amount: 30, hold: false, period: 'monthly', directive: 'template', priority: null },
+      ui.weeklyAverage(4, 'monday', 1));
+    store(c, 'cat-utilities', ui.weeklyAverage(4, 'friday', 2));
+    addDated(c, 'cat-groceries', '2026-09-17', -8000);
+    addDated(c, 'cat-utilities', '2026-09-17', -4000);
+  });
+
+  named('weekly-average-past-month', 'A past month averages the weeks before it and drops decimals when hidden.', {
+    family: 'average-copy', operation: apply('2026-09'), funding: exactFunding, hideFraction: true,
+  }, c => {
+    store(c, 'cat-groceries', ui.weeklyAverage(4, 'tuesday'));
+    addDated(c, 'cat-groceries', '2026-08-01', -50);
+    addDated(c, 'cat-groceries', '2026-08-04', -60000);
+    addDated(c, 'cat-groceries', '2026-08-31', -40033);
+    addDated(c, 'cat-groceries', '2026-09-01', -7000);
+  });
+
+  // Schedule forecast. Today is 2026-10-15.
+  const monthly = (start, extra = {}) => ({ start, frequency: 'monthly', interval: 1, ...extra });
+
+  named('schedule-forecast-ahead-payments', 'Budgeting ahead reserves what is still unpaid: paid elsewhere, skipped, settled and tied payments.', {
+    family: 'schedule', operation: apply('2026-12'), funding: exactFunding,
+  }, c => {
+    const water = addSchedule(c, 'cat-utilities', 'water', monthly('2026-01-20'), -4000, { nextDate: '2026-11-20' });
+    addDated(c, 'cat-groceries', '2026-10-19', -4000, { schedule: water });
+    c.budgets.push({ category: 'cat-utilities', month: '2026-11', amount: 2000 });
+    const phone = addSchedule(c, 'cat-fun', 'phone', monthly('2026-01-05'), -3000, { nextDate: '2026-11-05' });
+    addDated(c, 'cat-fun', '2026-11-04', -3000, { schedule: phone });
+    addDated(c, 'cat-fun', '2026-11-28', -3000, { schedule: phone });
+    addDated(c, 'cat-fun', '2027-02-10', -9000);
+    c.budgets.push({ category: 'cat-fun', month: '2026-11', amount: 10000 });
+    const cleaner = addSchedule(
+      c, 'cat-savings', 'cleaner', { start: '2026-10-02', frequency: 'weekly', interval: 2 }, -1000,
+      { nextDate: '2026-10-16' },
+    );
+    addDated(c, 'cat-savings', '2026-10-09', -1000, { schedule: cleaner });
+  });
+
+  named('schedule-forecast-completed-cutoff', 'Completed schedules count up to their cutoff; full schedules do not count twice.', {
+    family: 'schedule', operation: { kind: 'overwrite', month: '2026-10' }, funding: exactFunding,
+  }, c => {
+    const gym = addSchedule(c, 'cat-fun', 'gym', monthly('2026-01-03'), -5000, { completed: true, nextDate: '2026-10-03' });
+    addSchedule(c, 'cat-fun', 'insurance', { start: '2027-03-15', frequency: 'yearly', interval: 1 }, -60000);
+    addDated(c, 'cat-fun', '2026-10-02', -5000, { schedule: gym });
+    addDated(c, 'cat-fun', '2026-10-10', -2500);
+    addDated(c, 'cat-fun', '2026-10-20', -800);
+    addDated(c, 'cat-fun', '2026-12-03', -5000, { schedule: gym });
+    const club = addSchedule(
+      c, 'cat-utilities', 'club', monthly('2026-01-08'), -2000,
+      { completed: true, nextDate: '2026-10-08', full: true },
+    );
+    addDated(c, 'cat-utilities', '2026-10-07', -2000, { schedule: club });
+    const rent = addSchedule(
+      c, 'cat-rent', 'full-rent', monthly('2026-01-01'), -90000, { full: true },
+    );
+    addSchedule(c, 'cat-rent', 'smoothed-dues', monthly('2026-01-09'), -2000);
+    addDated(c, 'cat-rent', '2026-10-01', -90000, { schedule: rent });
+    addDated(c, 'cat-rent', '2026-10-09', -2500);
+  });
+
+  named('schedule-forecast-full-and-weekend', 'Full, weekend-moved, ranged, ending and one-off schedules.', {
+    family: 'schedule', operation: apply('2026-11'), funding: exactFunding,
+  }, c => {
+    addSchedule(
+      c, 'cat-rent', 'cleaning',
+      { start: '2026-10-31', frequency: 'weekly', interval: 1, skipWeekend: true, weekendSolveMode: 'after' },
+      -2500, { full: true, adjustment: 5, adjustmentType: 'fixed' },
+    );
+    addSchedule(
+      c, 'cat-rent', 'quarterly', { start: '2026-12-10', frequency: 'monthly', interval: 3 },
+      { num1: -9000, num2: -11001 },
+      { amountOp: 'isbetween', adjustment: -10, adjustmentType: 'percent' },
+    );
+    addSchedule(
+      c, 'cat-groceries', 'course', monthly('2026-11-12', { endMode: 'after_n_occurrences', endOccurrences: 3 }), -6000,
+    );
+    addSchedule(c, 'cat-savings', 'trip', '2027-02-05', -12000);
+  });
+
+  named('schedule-forecast-past-month', 'A past month covers the larger of what was due and what was spent, once.', {
+    family: 'schedule', operation: apply('2026-08'), funding: exactFunding,
+  }, c => {
+    const rent = addSchedule(c, 'cat-rent', 'lease', monthly('2026-01-01'), -90000);
+    addDated(c, 'cat-rent', '2026-07-30', -90000, { schedule: rent });
+    addDated(c, 'cat-rent', '2026-08-12', -1500);
+    c.budgets.push({ category: 'cat-rent', month: '2026-07', amount: 90000 });
+    addSchedule(c, 'cat-groceries', 'box', { start: '2026-08-03', frequency: 'daily', interval: 10 }, -2000);
+    addDated(c, 'cat-groceries', '2026-08-04', -11000);
+    addDated(c, 'cat-groceries', '2026-09-10', -7000);
+    addDated(c, 'cat-groceries', '2026-11-10', -3000);
+  });
+
+  named('schedule-forecast-tracking', 'A tracking budget budgets each schedule in full in the month it is due.', {
+    family: 'schedule', operation: { kind: 'overwrite', month: '2026-11' }, funding: { state: 'above', delta: 20000 },
+    budgetType: 'tracking',
+  }, c => {
+    addSchedule(c, 'cat-salary', 'payday', monthly('2026-01-25'), 400000);
+    addSchedule(c, 'cat-rent', 'flat', monthly('2026-01-01'), -90000);
+    addSchedule(c, 'cat-utilities', 'licence', { start: '2027-03-15', frequency: 'yearly', interval: 1 }, -60000);
   });
 
   return cases;

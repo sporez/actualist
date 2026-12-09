@@ -185,14 +185,12 @@ struct ActualNotePresentation: Equatable, Sendable {
 struct ActualNoteBody: Equatable, Sendable {
     let userBody: String
     let reservedLines: [String]
+    private let storedLines: [String]
 
     init(storedNote: String?) {
-        let normalized = (storedNote ?? "")
-            .replacingOccurrences(of: "\r\n", with: "\n")
-            .replacingOccurrences(of: "\r", with: "\n")
-        let lines = normalized.components(separatedBy: "\n")
-        reservedLines = lines.filter(Self.isReservedDirective)
-        userBody = lines.filter { !Self.isReservedDirective($0) }.joined(separator: "\n")
+        storedLines = Self.lines(storedNote ?? "")
+        reservedLines = storedLines.filter(Self.isReservedDirective)
+        userBody = storedLines.filter { !Self.isReservedDirective($0) }.joined(separator: "\n")
     }
 
     var displayText: String? {
@@ -204,20 +202,78 @@ struct ActualNoteBody: Equatable, Sendable {
         displayText != nil
     }
 
-    func persistedNote(userBody: String) -> String? {
-        let hasUserBody = !userBody.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-        guard hasUserBody || !reservedLines.isEmpty else {
-            return nil
-        }
-        guard hasUserBody else {
-            return reservedLines.joined(separator: "\n")
-        }
+    /// The text to store when `userBody` replaces this note's prose. Without reserved lines it is
+    /// `userBody` as typed. Reserved lines keep their order and their place: at the start, at the
+    /// end, or beside an unchanged neighbouring line.
+    func persistedNote(userBody: String) -> String {
         guard !reservedLines.isEmpty else {
             return userBody
         }
-        return userBody.hasSuffix("\n")
-            ? userBody + reservedLines.joined(separator: "\n")
-            : userBody + "\n" + reservedLines.joined(separator: "\n")
+        guard !userBody.isEmpty else {
+            return reservedLines.joined(separator: "\n")
+        }
+
+        let oldProse = storedLines.filter { !Self.isReservedDirective($0) }
+        let newProse = Self.lines(userBody)
+        let retained = Self.retainedIndices(from: oldProse, to: newProse)
+        let endsWithNewline = storedLines.count > 1 && storedLines.last == ""
+        let oldProseCount = oldProse.count - (endsWithNewline ? 1 : 0)
+
+        // Where in `newProse` a line that followed `boundary` old prose lines belongs.
+        func position(forBoundary boundary: Int) -> Int {
+            if boundary >= oldProseCount {
+                return endsWithNewline && newProse.last == "" ? newProse.count - 1 : newProse.count
+            }
+            if boundary == 0 {
+                return 0
+            }
+            if let following = retained[boundary] {
+                return following
+            }
+            if let preceding = retained[boundary - 1] {
+                return preceding + 1
+            }
+            return min(boundary, newProse.count)
+        }
+
+        var merged = newProse
+        var boundary = 0
+        var lastPosition = 0
+        var reservedCount = 0
+        for line in storedLines {
+            guard Self.isReservedDirective(line) else {
+                boundary += 1
+                continue
+            }
+            lastPosition = max(lastPosition, position(forBoundary: boundary))
+            merged.insert(line, at: lastPosition + reservedCount)
+            reservedCount += 1
+        }
+        return merged.joined(separator: "\n")
+    }
+
+    private static func lines(_ text: String) -> [String] {
+        text.replacingOccurrences(of: "\r\n", with: "\n")
+            .replacingOccurrences(of: "\r", with: "\n")
+            .components(separatedBy: "\n")
+    }
+
+    /// Old line index to new line index for the lines an edit left unchanged.
+    private static func retainedIndices(from old: [String], to new: [String]) -> [Int: Int] {
+        var removed = Set<Int>()
+        var inserted = Set<Int>()
+        for change in new.difference(from: old) {
+            switch change {
+            case .remove(let offset, _, _):
+                removed.insert(offset)
+            case .insert(let offset, _, _):
+                inserted.insert(offset)
+            }
+        }
+        return Dictionary(uniqueKeysWithValues: zip(
+            old.indices.filter { !removed.contains($0) },
+            new.indices.filter { !inserted.contains($0) }
+        ))
     }
 
     private static func isReservedDirective(_ line: String) -> Bool {

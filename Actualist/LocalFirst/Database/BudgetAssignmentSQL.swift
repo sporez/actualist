@@ -26,10 +26,7 @@ enum BudgetAssignmentSQL {
                 required: ["month", "category", "amount"],
                 db: db
             )
-            if try database.tableExists("categories", db: db),
-               try !database.liveRowExists(table: "categories", rowID: trimmedCategoryID, db: db) {
-                throw LocalFirstError.invalidLocalWrite("missing category")
-            }
+            try BudgetRowSQL.validateBudgetCategoryID(trimmedCategoryID, in: database, db: db)
 
             return try BudgetRowSQL.assignCategoryBudgetMessages(
                 categoryID: trimmedCategoryID,
@@ -44,149 +41,7 @@ enum BudgetAssignmentSQL {
         }
     }
 
-    private static let maximumCarryoverMonthSpan = 600
-
     private static let toBudgetRowCategoryID = "to-budget"
-
-    // Actual applies rollover changes through the existing budget horizon.
-    static func categoryCarryoverMessages(
-        categoryID: String,
-        carryover: Bool,
-        startMonth: String,
-        throughMonth: String,
-        builder: inout LocalFirstSyncMessageBuilder,
-        in database: isolated BudgetDatabase
-    ) throws -> [ActualSyncDecodedMessage] {
-        let trimmedCategoryID = categoryID.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmedCategoryID.isEmpty else {
-            throw LocalFirstError.invalidLocalWrite("missing category")
-        }
-        let startMonthValue = try BudgetDatabase.actualMonthValue(startMonth)
-        let throughMonthValue = try BudgetDatabase.actualMonthValue(throughMonth)
-        guard throughMonthValue >= startMonthValue else {
-            throw LocalFirstError.refusedChange("That rollover month range is not valid.")
-        }
-
-        return try database.queue.read { db in
-            let table = try database.budgetTable(db: db)
-            let isIncome = try TemplateCategorySQL.templateCategoryIsIncomeByID(in: database, db: db)[trimmedCategoryID] ?? false
-            guard BudgetActionEligibility.allows(.carryover(isIncome: isIncome), in: table) else {
-                throw BudgetModeWriteError.unsupportedAction
-            }
-            let columns = try database.requiredColumns(
-                table: table.rawValue,
-                required: ["month", "category", "carryover"],
-                db: db
-            )
-            try validateBudgetCategoryID(trimmedCategoryID, in: database, db: db)
-            return try categoryCarryoverMessages(
-                categoryIDs: [trimmedCategoryID],
-                carryover: carryover,
-                startMonthValue: startMonthValue,
-                throughMonthValue: throughMonthValue,
-                table: table,
-                columns: columns,
-                builder: &builder,
-                in: database,
-                db: db
-            )
-        }
-    }
-
-    static func allExpenseCategoryCarryoverMessages(
-        carryover: Bool,
-        startMonth: String,
-        throughMonth: String,
-        builder: inout LocalFirstSyncMessageBuilder,
-        in database: isolated BudgetDatabase
-    ) throws -> [ActualSyncDecodedMessage] {
-        let startMonthValue = try BudgetDatabase.actualMonthValue(startMonth)
-        let throughMonthValue = try BudgetDatabase.actualMonthValue(throughMonth)
-        guard throughMonthValue >= startMonthValue else {
-            throw LocalFirstError.refusedChange("That rollover month range is not valid.")
-        }
-
-        return try database.queue.read { db in
-            let table = try database.budgetTable(db: db)
-            guard BudgetActionEligibility.allows(.carryover(isIncome: false), in: table) else {
-                throw BudgetModeWriteError.unsupportedAction
-            }
-            let columns = try database.requiredColumns(
-                table: table.rawValue,
-                required: ["month", "category", "carryover"],
-                db: db
-            )
-            let categoryIDs = try TemplateCategorySQL.templateCategoryIDsInBudgetOrder(
-                includeIncome: false,
-                includeHidden: true,
-                in: database,
-                db: db
-            )
-            return try categoryCarryoverMessages(
-                categoryIDs: categoryIDs,
-                carryover: carryover,
-                startMonthValue: startMonthValue,
-                throughMonthValue: throughMonthValue,
-                table: table,
-                columns: columns,
-                builder: &builder,
-                in: database,
-                db: db
-            )
-        }
-    }
-
-    private static func categoryCarryoverMessages(
-        categoryIDs: [String],
-        carryover: Bool,
-        startMonthValue: Int,
-        throughMonthValue: Int,
-        table: BudgetTable,
-        columns: Set<String>,
-        builder: inout LocalFirstSyncMessageBuilder,
-        in database: isolated BudgetDatabase,
-        db: Database
-    ) throws -> [ActualSyncDecodedMessage] {
-        var messages: [ActualSyncDecodedMessage] = []
-        // Bound the fan-out: a stray far-future budget row must not turn one
-        // carryover toggle into a loop over thousands of months.
-        let cappedLastMonthValue = YearMonth.shiftedUnchecked(packed: startMonthValue, by: Self.maximumCarryoverMonthSpan - 1)
-        guard throughMonthValue <= cappedLastMonthValue else {
-            throw LocalFirstError.refusedChange("That rollover month range is too large.")
-        }
-        let effectiveThroughMonthValue = min(
-            cappedLastMonthValue,
-            max(throughMonthValue, try lastExistingBudgetMonth(in: database, db: db))
-        )
-        let existingRowIDs = try BudgetRowSQL.budgetRowIDs(table: table, columns: columns, in: database, db: db)
-        for categoryID in categoryIDs {
-            var monthValue = startMonthValue
-            while monthValue <= effectiveThroughMonthValue {
-                let rowID = existingRowIDs[YearMonth.id(packed: monthValue)]?[categoryID]
-                    ?? BudgetRowSQL.budgetRowID(monthValue: monthValue, categoryID: categoryID)
-
-                // Actual writes the identity cells only when it inserts the row, and
-                // its carryover insert stores the month as text.
-                if existingRowIDs[YearMonth.id(packed: monthValue)]?[categoryID] == nil {
-                    messages += try BudgetRowSQL.budgetRowIdentityMessages(
-                        table: table, rowID: rowID, monthValue: monthValue,
-                        categoryID: categoryID, monthAsText: true, builder: &builder
-                    )
-                }
-                messages.append(
-                    try builder.makeMessage(
-                        dataset: table.rawValue,
-                        row: rowID,
-                        column: "carryover",
-                        value: .bool(carryover)
-                    )
-                )
-
-                monthValue = YearMonth.nextUnchecked(packed: monthValue)
-            }
-        }
-        return messages
-    }
 
     static func moveMoneyMessages(
         commands: [BudgetMoveMoneyCommand],
@@ -273,7 +128,7 @@ enum BudgetAssignmentSQL {
                 throw LocalFirstError.invalidLocalWrite("missing category")
             }
             if let fromCategoryID = command.fromCategoryID?.trimmingCharacters(in: .whitespacesAndNewlines) {
-                try validateBudgetCategoryID(fromCategoryID, in: database, db: db)
+                try BudgetRowSQL.validateBudgetCategoryID(fromCategoryID, in: database, db: db)
                 budgetedByCategory[fromCategoryID] = try BudgetTemplateEngine.checkedSubtract(
                     budgetedByCategory[fromCategoryID] ?? 0,
                     command.amount
@@ -281,7 +136,7 @@ enum BudgetAssignmentSQL {
                 affectedCategoryIDs.insert(fromCategoryID)
             }
             if let toCategoryID = command.toCategoryID?.trimmingCharacters(in: .whitespacesAndNewlines) {
-                try validateBudgetCategoryID(toCategoryID, in: database, db: db)
+                try BudgetRowSQL.validateBudgetCategoryID(toCategoryID, in: database, db: db)
                 budgetedByCategory[toCategoryID] = try BudgetTemplateEngine.checkedAdd(
                     budgetedByCategory[toCategoryID] ?? 0,
                     command.amount
@@ -318,22 +173,5 @@ enum BudgetAssignmentSQL {
             ))
         }
         return messages
-    }
-
-    private static func validateBudgetCategoryID(_ categoryID: String, in database: isolated BudgetDatabase, db: Database) throws {
-        let trimmed = categoryID.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else {
-            throw LocalFirstError.invalidLocalWrite("missing category")
-        }
-        if try database.tableExists("categories", db: db),
-           try !database.liveRowExists(table: "categories", rowID: trimmed, db: db) {
-            throw LocalFirstError.invalidLocalWrite("missing category")
-        }
-    }
-
-    /// The latest month the budget has data for (budget rows or transactions), as
-    /// Actual's created months extend through the budget's latest month.
-    private static func lastExistingBudgetMonth(in database: isolated BudgetDatabase, db: Database) throws -> Int {
-        try BudgetMonthSQL.fetchAvailableMonths(in: database, db: db).last.map(YearMonth.packedUnchecked) ?? 0
     }
 }

@@ -36,8 +36,18 @@ struct BudgetTemplateEditorPersistenceTests {
         #expect(preserved == "Category note\n#cleanup same")
     }
 
-    @Test func limitAndRefillSaveWithoutAnotherContributor() async throws {
-        let url = try makeFixture()
+    @Test func definitionsActualAcceptsSaveReopenAndApply() async throws {
+        let url = try makeFixture(extraSQL: """
+            ALTER TABLE zero_budgets ADD COLUMN id TEXT;
+            UPDATE zero_budgets SET id = '202607-groceries';
+            INSERT INTO category_groups VALUES ('income-group', 'Income', 1, 0, 0, 2);
+            INSERT INTO categories (id, name, cat_group, is_income, hidden, tombstone, sort_order)
+                VALUES ('salary', 'Salary', 'income-group', 1, 0, 0, 2);
+            INSERT INTO category_mapping VALUES ('salary', 'salary');
+            INSERT INTO transactions (id, acct, date, amount, category, tombstone)
+                VALUES ('pay', 'checking', 20260601, 100000, 'salary', 0),
+                       ('june', 'checking', 20260615, -10000, 'groceries', 0);
+            """)
         let database = try await TestDatabaseFixtures.openedDatabase(at: url, localNodeID: "template-acceptance")
         let drafts: [BudgetTemplateDraft] = [.balanceLimit(amount: 500), .refill(description: "Fill the gap")]
         var builder = LocalFirstSyncMessageBuilder()
@@ -45,6 +55,19 @@ struct BudgetTemplateEditorPersistenceTests {
         _ = try await database.commitLocalSyncMessagesAndEnqueue(messages)
         #expect(try await TemplateAuthoringSQL.categoryTemplateEditorSnapshot(categoryID: "groceries", now: now, in: database).drafts == drafts)
         #expect(try budgetAmount(url: url) == 50_000)
+
+        // A high priority, and an adjustment stored without its type.
+        let legacy = #"[{"directive":"template","type":"average","numMonths":1,"adjustment":10,"priority":1500}]"#
+        let raw = try await TemplatePreviewSQL.dryRunCategoryTemplate(categoryID: "groceries", goalDefJSON: legacy, month: "2026-07", currentMonth: "2026-07", in: database)
+        #expect(raw.budgeted == 10_000)
+        let opened = try #require(BudgetTemplateDefinition.drafts(fromJSON: legacy, now: now))
+        #expect(opened == [.average(numMonths: 1, priority: 1500, adjustment: .percent(10))])
+        let saved = try await TemplateAuthoringSQL.setCategoryTemplateMessages(categoryID: "groceries", goalDefJSON: BudgetTemplateDefinition.encode(opened), builder: &builder, in: database)
+        _ = try await database.commitLocalSyncMessagesAndEnqueue(saved)
+        #expect(try await TemplateAuthoringSQL.categoryTemplateEditorSnapshot(categoryID: "groceries", now: now, in: database).drafts == opened)
+        let applied = try await TemplateApplySQL.budgetTemplateApply(command: .category("groceries"), month: "2026-07", currentMonth: "2026-07", builder: &builder, in: database)
+        _ = try await database.commitLocalSyncMessagesAndEnqueue(applied.messages)
+        #expect(try budgetAmount(url: url) == 11_000)
     }
 
     @Test func repairableInvalidCommandsProduceNoMessagesAndValidCorrectionSaves() async throws {
@@ -109,7 +132,7 @@ struct BudgetTemplateEditorPersistenceTests {
         }
     }
 
-    private func makeFixture() throws -> URL {
+    private func makeFixture(extraSQL: String = "") throws -> URL {
         try LocalFirstActualStoreTests().makeSQLiteFixture(extraSQL: """
             ALTER TABLE categories ADD COLUMN goal_def TEXT;
             ALTER TABLE categories ADD COLUMN template_settings TEXT;
@@ -117,6 +140,7 @@ struct BudgetTemplateEditorPersistenceTests {
             CREATE TABLE notes (id TEXT PRIMARY KEY, note TEXT);
             INSERT INTO notes VALUES ('groceries', 'Category note
             #cleanup same');
+            \(extraSQL)
             """)
     }
 

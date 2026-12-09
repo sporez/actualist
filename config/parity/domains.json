@@ -130,11 +130,14 @@
         "Actualist/LocalFirst/Database/TemplateApplySQL.swift",
         "Actualist/LocalFirst/Database/TemplatePreviewSQL.swift",
         "Actualist/LocalFirst/Database/TemplateInputSQL.swift",
+        "Actualist/LocalFirst/Database/TemplateScheduleForecast.swift",
+        "Actualist/LocalFirst/Database/TemplateScheduleInputSQL.swift",
+        "Actualist/LocalFirst/Database/TemplateWeeklyAverage.swift",
         "Actualist/LocalFirst/Database/TemplateCategorySQL.swift",
         "Actualist/LocalFirst/BudgetTemplatePreview.swift",
         "Actualist/LocalFirst/Database/BudgetCategoryGoalSQL.swift"
       ],
-      "notes": "TemplateApplyOracleReplayTests replays all 171 cases, comparing each category's balance (and a tracking income category's amount received) as well as its budget and goal: test A from the fixture input as-is, test B with stored definitions seeded from the oracle to isolate engine math. BudgetTemplateEngineParityTests is hand-written, not oracle evidence."
+      "notes": "TemplateApplyOracleReplayTests replays all 184 cases, comparing each category's balance (and a tracking income category's amount received) as well as its budget and goal: test A from the fixture input as-is, test B with stored definitions seeded from the oracle to isolate engine math. BudgetTemplateEngineParityTests is hand-written, not oracle evidence."
     },
     {
       "id": "budget-goal-status",
@@ -225,7 +228,7 @@
         "Actualist/LocalFirst/Database/BudgetTemplateNoteParser.swift",
         "Actualist/LocalFirst/Database/TemplateCategorySQL.swift"
       ],
-      "notes": "Actual's storeNoteTemplates decides each case. A note must match the definition Actual stores for it, and a changed note must read as stale."
+      "notes": "Actual's storeNoteTemplates decides the 193 cases. A note must match the definition Actual stores for it, and a changed note must read as stale."
     },
     {
       "id": "budget-month",
@@ -245,12 +248,13 @@
         "Actualist/LocalFirst/Database/BudgetMonthSQL.swift",
         "Actualist/LocalFirst/Database/BudgetCategoryValueSQL.swift",
         "Actualist/LocalFirst/Database/BudgetAssignmentSQL.swift",
+        "Actualist/LocalFirst/Database/BudgetCarryoverSQL.swift",
         "Actualist/LocalFirst/Database/BudgetRowSQL.swift",
         "Actualist/LocalFirst/Database/BudgetCurrencySQL.swift",
         "Actualist/LocalFirst/Database/BudgetFinancialCalculation.swift",
         "Actualist/LocalFirst/BudgetWorkflows.swift"
       ],
-      "notes": "BudgetMonthOracleReplayTests replays 80 of 86 cases through production writes and reads, with strict internal envelope-identity checks; 6 cases are actions Actualist lacks (oracle-only). Downstream summary rows after a case's first divergent step are attributed by co-occurrence; a counterfactual check is a planned follow-up."
+      "notes": "BudgetMonthOracleReplayTests replays 82 of 88 cases through production writes and reads, with strict internal envelope-identity checks; 6 cases are actions Actualist lacks (oracle-only). Downstream summary rows after a case's first divergent step are attributed by co-occurrence; a counterfactual check is a planned follow-up."
     },
     {
       "id": "tracking",
@@ -1074,9 +1078,10 @@
       "paths": [
         "Actualist/LocalFirst/Database/EntityNoteSQL.swift",
         "Actualist/LocalFirst/EntityNoteWorkflows.swift",
+        "Actualist/Features/Notes/EntityNotesViewModel.swift",
         "Actualist/Shared/ActualNote.swift"
       ],
-      "notes": "26 cases: 19 note saves as Actual's notes modal sends them to the real notes-save handler (category, group, account and month notes, clearing, whitespace, newlines, template, goal and cleanup lines, deleted and missing targets, unchanged text) and 7 reads, with whether Actual's real NotesButton treats the note as present. BudgetNotesOracleReplayTests replays all 26 through EntityNoteWorkflows and compares the net CRDT writes, the notes rows and the refusal, or ActualNoteBody.hasUserNote. Differences from Actual: OP-255 to OP-260."
+      "notes": "26 cases: 19 note saves as Actual's notes modal sends them to the real notes-save handler (category, group, account and month notes, clearing, whitespace, newlines, template, goal and cleanup lines, deleted and missing targets, unchanged text) and 7 reads, with whether Actual's real NotesButton treats the note as present. BudgetNotesOracleReplayTests replays all 26 through EntityNoteWorkflows and compares the net CRDT writes, the notes rows and the refusal, or ActualNoteBody.hasUserNote. Differences from Actual: OP-257 to OP-260."
     },
     {
       "id": "cleanup-groups",

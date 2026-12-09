@@ -114,6 +114,7 @@ function named({
   steps,
   expectations = [],
   oracleOnly = null,
+  createAll = false,
 }) {
   return {
     id,
@@ -125,6 +126,8 @@ function named({
     sheetMonths,
     steps,
     expectations,
+    // Actual sizes the sheet itself; `sheetMonths` are then only the months whose state is recorded.
+    ...(createAll ? { createAll } : {}),
   };
 }
 
@@ -418,6 +421,42 @@ function namedCases() {
       }),
       steps: [carryover('2026-08', 'groceries', true)],
       expectations: [expectFinal('2026-08', 'categories.groceries.leftover', 20000)],
+    }),
+    named({
+      id: 'carryover-horizon-envelope-after-latest-allocation',
+      description:
+        'Rollover reaches three months past the latest nonzero allocation; zero, deleted-category and tracking rows and a later transaction do not extend it.',
+      createAll: true,
+      setup: setup({
+        categories: [
+          ...BASE_CATEGORIES,
+          { id: 'archived', name: 'Synthetic Archived', group: 'expense-group', income: false, hidden: true },
+        ],
+        deletedCategories: [{ id: 'removed', name: 'Synthetic Removed', group: 'expense-group' }],
+        transactions: [INCOME_AUG, tx('groceries-later', 'checking', 'groceries', '2029-11-05', -100)],
+        budgets: [
+          row('2028-05', 'archived', -5000),
+          row('2029-02', 'dining', 0),
+          row('2030-06', 'removed', 900),
+        ],
+        inactiveBudgets: [row('2030-09', 'groceries', 700)],
+      }),
+      sheetMonths: ['2026-10', '2027-11', '2028-08'],
+      steps: [carryover('2026-10', 'groceries', true)],
+      expectations: [expectFinal('2028-08', 'categories.groceries.carryover', true)],
+    }),
+    named({
+      id: 'carryover-horizon-tracking-capped',
+      description: 'Rollover stops five years past the current month when an allocation is later still.',
+      createAll: true,
+      setup: setup({
+        budgetType: 'tracking',
+        transactions: [INCOME_AUG],
+        budgets: [row('2032-03', 'groceries', 5000)],
+      }),
+      sheetMonths: ['2026-10', '2027-11', '2031-10'],
+      steps: [carryover('2026-10', 'groceries', true)],
+      expectations: [expectFinal('2031-10', 'categories.groceries.carryover', true)],
     }),
     named({
       id: 'tracking-move-money-oracle-only',

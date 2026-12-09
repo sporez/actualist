@@ -58,9 +58,12 @@ windows start in 2016-12.
 
 - Seed `20261011`. A `mulberry32` stream derives one seed per generated case.
   Each case's seed is recorded.
-- 26 named cases, 6 of them oracle-only (below). 60 generated cases.
+- 28 named cases, 6 of them oracle-only (below). 60 generated cases.
 - Named cases share the sheet window 2026-06..2027-02. The leap-day case uses
   2028-01..2028-03. Their setup is listed in `cases.mjs`.
+- The two `carryover-horizon-*` cases (`createAll`) call Actual's `createAllBudgets`, so Actual
+  decides the last month a rollover reaches. Their `sheetMonths` only choose which months' state is
+  recorded. The replay plans that month from the stored rows.
 - Generated cases use two windows, each starting two months before the first
   step month. Window start 2026-11 covers 2026-09..2027-11 and crosses year end.
   Window start 2027-11 covers 2027-09..2028-11 and includes 2028-02-29.
@@ -74,16 +77,16 @@ Named cases carry hand-derived expectations. They check that the setup was read
 as intended. They are not stored results. Generated cases carry none, but any
 step error fails generation.
 
-Current numbers (generation time, not required totals): 86 cases, 460 steps,
+Current numbers (generation time, not required totals): 88 cases, 462 steps,
 0 step errors. 50 steps write no cells: no-op moves and covers, refused holds,
 and similar. The fixture is 5.6 MB. Generation takes about 4 seconds, including vitest.
 
 ## Rollover all overspending
 
-Upstream v26.11.0 has no bulk "roll over all overspending" handler. The UI sends
+Upstream has no bulk "roll over all overspending" handler. The UI sends
 one `budget/set-carryover` per category (`envelope/BalanceMenu.tsx`,
 `desktop-client/src/budget/mutations.ts`). Actualist's
-`allExpenseCategoryCarryoverMessages` (`BudgetAssignmentSQL.swift`) is
+`.allExpenses` scope (`BudgetCarryoverSQL`) is
 therefore checked against the sum of per-category toggles. The named case
 `rollover-all-expense-equals-per-category-toggles` records those toggles. The
 Swift replay must confirm that the bulk action writes the same per-category
@@ -138,7 +141,7 @@ Entry point: `BudgetMonthOracleReplay.replay` (`ActualistTests/BudgetMonthOracle
 Each action goes through the production write seam for its handler, and reads
 go through `BudgetDatabase.fetchBudgetSnapshot`. Tests are in
 `BudgetMonthOracleReplayTests.swift`; the partition test checks that replayed
-cases and oracle-only cases together cover all 86 manifest cases.
+cases and oracle-only cases together cover all 88 manifest cases.
 
 Write seams: `budget-amount` through `assignCategoryBudgetMessages`; move through
 `moveMoneyMessages`; hold through `BudgetHoldSQL`; reset-hold and
@@ -152,9 +155,11 @@ income-carryover reset through the same type; set-carryover through
   amount it was given.
 - Transfer categories: the literal `to-budget` maps to no category. `move(_:from:to:)`
   takes an optional category for this reason.
-- Set-carryover horizon: the replay passes `fixtureNow` (2026-10-15).
-  Production uses the current date plus 12 months (`categoryCarryoverHorizonMonth`).
-  This was OP-33, fixed and no longer registered.
+- Set-carryover horizon: a `createAll` case plans it from the stored rows with `fixtureNow`
+  (2026-10-15) as the current month, as production does with today's month
+  (`BudgetCarryoverSQL.Horizon.planned`). Other cases pass their last sheet month
+  (`.through`), the months the oracle created. Actual keeps months it already created
+  until the budget is reloaded; Actualist plans from the stored rows on every toggle.
 - Refusals: ten holds are refused on both sides with "no money is available to
   hold". These are shared refusals, not divergences. The replay's eleventh refusal
   is generated-034-2027-11's hold, which is refused while the automatic income-carryover

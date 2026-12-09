@@ -84,17 +84,24 @@ struct BudgetTemplateNativeFormTests {
 
     @Test func steppersUseExistingBoundsAndPreserveHiddenFieldBehavior() async throws {
         let (vm, _, id) = try await loaded()
-        #expect(BudgetTemplateEditorInputField.priority.integerRange == 0...1000)
+        #expect(BudgetTemplateEditorInputField.priority.integerRange == 0...9_007_199_254_740_991)
         #expect(BudgetTemplateEditorInputField.repeatInterval.integerRange == 1...1200)
         #expect(BudgetTemplateEditorInputField.interval.integerRange == BudgetTemplateEngine.Bounds.periodInterval)
-        #expect(BudgetTemplateEditorInputField.lookBack.integerRange == BudgetTemplateEngine.Bounds.lookBack)
+        #expect(BudgetTemplateEditorInputField.lookBack.integerRange == 1...1200)
         #expect(BudgetTemplateEditorInputField.numMonths.integerRange == BudgetTemplateEngine.Bounds.numMonths)
         #expect(BudgetTemplateEditorInputField.amount.integerRange == nil)
-        for priority in [0, 1, 1000] {
+        for priority in [0, 1, 1500, 9_007_199_254_740_991] {
             vm.setIntegerValue(priority, field: .priority, id: id)
             #expect(vm.integerValue(for: .priority, id: id) == priority)
             #expect(vm.canSave)
         }
+        // A blank priority changes nothing, including an earlier refusal.
+        vm.edit(.setInput("1e300", field: .priority, id: id))
+        vm.edit(.setInput(" ", field: .priority, id: id))
+        #expect(!vm.canSave)
+        vm.edit(.setInput("4.5", field: .priority, id: id))
+        #expect(vm.integerValue(for: .priority, id: id) == 5)
+        #expect(vm.canSave)
         vm.setIntegerValue(1200, field: .repeatInterval, id: id)
         #expect(vm.canSave)
         vm.setIntegerValue(1201, field: .repeatInterval, id: id)

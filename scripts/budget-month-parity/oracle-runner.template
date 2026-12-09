@@ -85,7 +85,7 @@ async function resetDatabase() {
   await global.emptyDatabase()();
 }
 
-async function setupCase(setup, sheetMonths) {
+async function setupCase(setup, sheetMonths, createAll) {
   await resetDatabase();
   for (const group of setup.groups) {
     await db.insertCategoryGroup({
@@ -99,6 +99,11 @@ async function setupCase(setup, sheetMonths) {
       cat_group: category.group,
       is_income: category.income ? 1 : 0,
       hidden: category.hidden ? 1 : 0,
+    });
+  }
+  for (const category of setup.deletedCategories ?? []) {
+    await db.insertCategory({
+      id: category.id, name: category.name, cat_group: category.group, is_income: 0, tombstone: 1,
     });
   }
   for (const account of setup.accounts) {
@@ -122,9 +127,14 @@ async function setupCase(setup, sheetMonths) {
     );
   }
   const table = setup.budgetType === 'tracking' ? 'reflect_budgets' : 'zero_budgets';
-  for (const budgetRow of setup.budgets) {
+  const inactiveTable = setup.budgetType === 'tracking' ? 'zero_budgets' : 'reflect_budgets';
+  const budgetRows = [
+    ...setup.budgets.map(budgetRow => [table, budgetRow]),
+    ...(setup.inactiveBudgets ?? []).map(budgetRow => [inactiveTable, budgetRow]),
+  ];
+  for (const [rowTable, budgetRow] of budgetRows) {
     const dbMonth = parseInt(budgetRow.month.replace('-', ''));
-    await db.insert(table, {
+    await db.insert(rowTable, {
       id: `${dbMonth}-${budgetRow.category}`,
       month: dbMonth,
       category: budgetRow.category,
@@ -140,7 +150,11 @@ async function setupCase(setup, sheetMonths) {
   if (setup.budgetType !== 'envelope') {
     sheet.get().meta().budgetType = setup.budgetType;
   }
-  await budget.createBudget(sheetMonths);
+  if (createAll) {
+    await budget.createAllBudgets();
+  } else {
+    await budget.createBudget(sheetMonths);
+  }
   await sheet.waitOnSpreadsheet();
   db.runQuery('DELETE FROM messages_crdt');
   setSyncingMode('offline');
@@ -203,7 +217,7 @@ test('budget-month oracle contract', async () => {
   const records = [];
   try {
     for (const planCase of plan.cases) {
-      await setupCase(planCase.setup, planCase.sheetMonths);
+      await setupCase(planCase.setup, planCase.sheetMonths, planCase.createAll);
       const before = monthStates(planCase.setup, planCase.sheetMonths);
       const steps = [];
       for (const step of planCase.steps) {
@@ -218,6 +232,7 @@ test('budget-month oracle contract', async () => {
         oracleOnly: planCase.oracleOnly,
         setup: planCase.setup,
         sheetMonths: planCase.sheetMonths,
+        ...(planCase.createAll ? { createAll: true } : {}),
         before,
         steps,
         expected,

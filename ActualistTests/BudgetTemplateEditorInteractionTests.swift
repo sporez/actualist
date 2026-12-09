@@ -92,7 +92,7 @@ struct BudgetTemplateEditorInteractionTests {
             #expect(vm.previewState == .editing)
             #expect(vm.dryRun == nil)
             #expect(!vm.inputShowsError(for: .amount, id: id))
-            #expect(vm.authoringIssueMessages.isEmpty)
+            #expect(vm.visibleAuthoringIssues.isEmpty)
         }
         // Every edit above runs on the main actor without suspending, so an
         // unwanted preview task is cancelled before it starts; the final
@@ -128,21 +128,32 @@ struct BudgetTemplateEditorInteractionTests {
         // since it was scheduled), so it can never load.
         #expect(vm.previewState == .editing)
         vm.inputFocusChanged(to: nil)
-        #expect(vm.inputShowsError(for: .interval, id: id))
-        #expect(!vm.canSave)
-        #expect(await repository.dryRunCount == 1)
+        #expect(vm.inputText(for: .interval, id: id) == "1")
+        #expect(vm.canSave)
+        try await waitForTemplatePreview(vm)
+        #expect(await repository.dryRunCount == 2)
+
+        // Typed weight keeps its text while focused and shows the stored value after.
+        vm.edit(.add(.remainder))
+        let weightID = try #require(vm.editor.items.last?.id)
+        vm.inputFocusChanged(to: .init(itemID: weightID, field: .weight))
+        vm.edit(.setInput("", field: .weight, id: weightID))
+        #expect(vm.inputText(for: .weight, id: weightID).isEmpty)
+        vm.inputFocusChanged(to: nil)
+        #expect(vm.inputText(for: .weight, id: weightID) == "1")
+        vm.cancel()
     }
 
     @Test func authoringIssuesWaitForCompletionButSaveUsesCurrentDraft() async throws {
         let (vm, _, id) = try await loaded(draft: .dateTarget(repeatInterval: nil, now: now))
         vm.inputFocusChanged(to: .init(itemID: id, field: .targetMonth))
         vm.edit(.setInput("2020-01", field: .targetMonth, id: id))
-        #expect(!vm.canSave)
+        #expect(vm.canSave)
         #expect(!vm.authoringIssues.isEmpty)
-        #expect(vm.authoringIssueMessages.isEmpty)
+        #expect(vm.visibleAuthoringIssues.isEmpty)
         vm.inputFocusChanged(to: nil)
-        #expect(!vm.authoringIssueMessages.isEmpty)
-        #expect(vm.previewState == .invalid)
+        #expect(!vm.visibleAuthoringIssues.isEmpty)
+        #expect(vm.previewState == .loading)
     }
 
     @Test func noteTypingAndClearingLeaveReadyAndPendingPreviewsAlone() async throws {
@@ -190,7 +201,7 @@ struct BudgetTemplateEditorInteractionTests {
     @Test func repairedDateKeepsItsTextControlUntilTheEditorReopens() throws {
         let snapshot = BudgetTemplateEditorSnapshot(
             categoryID: "category", categoryName: "Category",
-            drafts: [.monthlyFixed(.init(amount: 100, priority: 1, starting: "2026-02-30"))],
+            drafts: [.monthlyFixed(.init(amount: 100, priority: 1, starting: "2026-02-30")), .remainder(weight: 0.5)],
             lock: .editable, schedules: [], currency: .usd, hasDefinition: true
         )
         var editor = BudgetTemplateDraftEditor(snapshot: snapshot, now: now)
@@ -201,6 +212,10 @@ struct BudgetTemplateEditorInteractionTests {
         editor.setInput("2026-02-2", field: .fixedStart, id: id)
         #expect(!editor.hasValidInputs)
         #expect(editor.fixedStartUsesTextField(for: id))
+        // A stored fraction survives a field that echoes its own text.
+        editor.setInput("0.5", field: .weight, id: editor.items[1].id)
+        #expect(editor.items[1].draft == .remainder(weight: 0.5))
+        #expect(BudgetTemplateDraft.copy(lookBack: 0).isComplete)
     }
 
     private func loaded(draft: BudgetTemplateDraft? = nil, currency: BudgetCurrency = .usd) async throws

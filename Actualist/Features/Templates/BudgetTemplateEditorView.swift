@@ -73,14 +73,15 @@ struct BudgetTemplateEditorView: View {
                     .settingsSectionChrome()
                 }
 
-                if viewModel.isEditable && !viewModel.authoringIssueMessages.isEmpty {
+                if viewModel.isEditable && !viewModel.visibleAuthoringIssues.isEmpty {
                     Section {
                         ForEach(
-                            Array(viewModel.authoringIssueMessages.enumerated()),
+                            Array(viewModel.visibleAuthoringIssues.enumerated()),
                             id: \.offset
-                        ) { _, message in
-                            Label(message, systemImage: "exclamationmark.triangle")
-                                .foregroundStyle(ActualistTheme.danger)
+                        ) { _, issue in
+                            Label(issue.message, systemImage: "exclamationmark.triangle")
+                                .foregroundStyle(issue.severity == .warning
+                                    ? ActualistTheme.warning : ActualistTheme.danger)
                         }
                     }
                     .settingsSectionChrome()

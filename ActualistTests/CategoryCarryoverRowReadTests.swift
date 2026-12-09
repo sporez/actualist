@@ -25,15 +25,12 @@ struct CategoryCarryoverRowReadTests {
     func messagesMatchPerPairRowLookups(tracking: Bool) async throws {
         let database = try await database(tracking: tracking)
         let startMonth = tracking ? "2023-01" : "2024-09"
-        // Data runs through 2026-08; the earlier horizon extends to it.
-        for (carryover, through) in [(true, "2026-12"), (false, "2026-02")] {
-            var actualBuilder = LocalFirstSyncMessageBuilder()
-            let actual = try await BudgetAssignmentSQL.allExpenseCategoryCarryoverMessages(
+        for (carryover, through) in [(true, "2026-12"), (false, "2026-08")] {
+            let actual = try await database.carryoverDraftsForTesting(
+                scope: .allExpenses,
                 carryover: carryover,
                 startMonth: startMonth,
-                throughMonth: through,
-                builder: &actualBuilder,
-                in: database
+                horizon: .through(month: through)
             )
             var expectedBuilder = LocalFirstSyncMessageBuilder()
             let expected = try await database.perPairCarryoverMessagesForTesting(
@@ -49,9 +46,8 @@ struct CategoryCarryoverRowReadTests {
             #expect(actual.count > 100)
         }
         if tracking {
-            var builder = LocalFirstSyncMessageBuilder()
-            let messages = try await BudgetAssignmentSQL.allExpenseCategoryCarryoverMessages(
-                carryover: true, startMonth: startMonth, throughMonth: "2026-12", builder: &builder, in: database
+            let messages = try await database.carryoverDraftsForTesting(
+                scope: .allExpenses, carryover: true, startMonth: startMonth, horizon: .through(month: "2026-12")
             )
             #expect(messages.contains { $0.row == "custom-row-id" && $0.column == "carryover" })
             #expect(!messages.contains { $0.row == "202301-dining" })
@@ -62,9 +58,8 @@ struct CategoryCarryoverRowReadTests {
         let database = try await database(tracking: false)
         let log = StatementLog()
         try await database.startStatementTraceForTesting(log)
-        var builder = LocalFirstSyncMessageBuilder()
-        let messages = try await BudgetAssignmentSQL.allExpenseCategoryCarryoverMessages(
-            carryover: true, startMonth: "2024-09", throughMonth: "2026-12", builder: &builder, in: database
+        let messages = try await database.carryoverDraftsForTesting(
+            scope: .allExpenses, carryover: true, startMonth: "2024-09", horizon: .through(month: "2026-12")
         )
         try await database.stopStatementTraceForTesting()
         let rowReads = log.count(containing: "FROM \"zero_budgets\"")
@@ -74,6 +69,21 @@ struct CategoryCarryoverRowReadTests {
 }
 
 extension BudgetDatabase {
+    /// `BudgetCarryoverSQL`'s drafts, without committing them.
+    func carryoverDraftsForTesting(
+        scope: BudgetCarryoverSQL.Scope,
+        carryover: Bool,
+        startMonth: String,
+        horizon: BudgetCarryoverSQL.Horizon
+    ) throws -> [ActualSyncDecodedMessage] {
+        try queue.read { db in
+            try BudgetCarryoverSQL.carryoverPlan(
+                scope: scope, carryover: carryover, startMonth: startMonth,
+                horizon: horizon, in: self, db: db
+            ).drafts
+        }
+    }
+
     /// The pre-Phase-5 loop: one `budgetRowID` lookup per category and month.
     func perPairCarryoverMessagesForTesting(
         carryover: Bool,
@@ -93,12 +103,10 @@ extension BudgetDatabase {
             let categoryIDs = try TemplateCategorySQL.templateCategoryIDsInBudgetOrder(
                 includeIncome: false, includeHidden: true, in: self, db: db
             )
-            let latestStored = try BudgetMonthSQL.fetchAvailableMonths(in: self, db: db).last.map(YearMonth.packedUnchecked) ?? 0
-            let effectiveThrough = max(throughValue, latestStored)
             var messages: [ActualSyncDecodedMessage] = []
             for categoryID in categoryIDs {
                 var monthValue = startValue
-                while monthValue <= effectiveThrough {
+                while monthValue <= throughValue {
                     let existingRowID = try BudgetRowSQL.budgetRowID(
                         table: table, monthValue: monthValue, categoryID: categoryID,
                         columns: columns,

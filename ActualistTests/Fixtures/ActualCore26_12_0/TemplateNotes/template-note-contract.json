@@ -602,6 +602,78 @@
       "stale": false
     },
     {
+      "id": "form-weekly-average-template-average-4-weeks-on-friday",
+      "group": "form-weekly-average",
+      "note": "#template average 4 weeks on friday",
+      "goalDef": "[{\"type\":\"weeklyAverage\",\"numWeeks\":4,\"weekday\":\"friday\",\"priority\":0,\"directive\":\"template\"}]",
+      "regeneratedGoalDef": "[{\"type\":\"weeklyAverage\",\"numWeeks\":4,\"weekday\":\"friday\",\"priority\":0,\"directive\":\"template\"}]",
+      "stale": false
+    },
+    {
+      "id": "form-weekly-average-template-average-1-week-on-monday",
+      "group": "form-weekly-average",
+      "note": "#template average 1 week on Monday",
+      "goalDef": "[{\"type\":\"weeklyAverage\",\"numWeeks\":1,\"weekday\":\"monday\",\"priority\":0,\"directive\":\"template\"}]",
+      "regeneratedGoalDef": "[{\"type\":\"weeklyAverage\",\"numWeeks\":1,\"weekday\":\"monday\",\"priority\":0,\"directive\":\"template\"}]",
+      "stale": false
+    },
+    {
+      "id": "form-weekly-average-template-2-average-8-weeks-on-sunday-increase-10",
+      "group": "form-weekly-average",
+      "note": "#template-2 average 8 WEEKS ON SUNDAY [increase 10%]",
+      "goalDef": "[{\"type\":\"weeklyAverage\",\"numWeeks\":8,\"weekday\":\"sunday\",\"priority\":2,\"directive\":\"template\",\"adjustment\":10,\"adjustmentType\":\"percent\"}]",
+      "regeneratedGoalDef": "[{\"type\":\"weeklyAverage\",\"numWeeks\":8,\"weekday\":\"sunday\",\"priority\":2,\"directive\":\"template\",\"adjustment\":10,\"adjustmentType\":\"percent\"}]",
+      "stale": false
+    },
+    {
+      "id": "form-weekly-average-template-average-4-weeks-on-tuesday-decrease-5",
+      "group": "form-weekly-average",
+      "note": "#template average 4 weeks on tuesday [decrease 5]",
+      "goalDef": "[{\"type\":\"weeklyAverage\",\"numWeeks\":4,\"weekday\":\"tuesday\",\"priority\":0,\"directive\":\"template\",\"adjustment\":-5,\"adjustmentType\":\"fixed\"}]",
+      "regeneratedGoalDef": "[{\"type\":\"weeklyAverage\",\"numWeeks\":4,\"weekday\":\"tuesday\",\"priority\":0,\"directive\":\"template\",\"adjustment\":-5,\"adjustmentType\":\"fixed\"}]",
+      "stale": false
+    },
+    {
+      "id": "form-weekly-average-template-average-4-weeks-on-wednesday-increase-2",
+      "group": "form-weekly-average",
+      "note": "#template average 4 weeks on wednesday [increase 2000%]",
+      "goalDef": "[{\"type\":\"error\",\"directive\":\"error\",\"line\":\"#template average 4 weeks on wednesday [increase 2000%]\",\"error\":\"Invalid adjustment percentage (2000%). Must be between -100% and 1000%\"}]",
+      "regeneratedGoalDef": "[{\"type\":\"error\",\"directive\":\"error\",\"line\":\"#template average 4 weeks on wednesday [increase 2000%]\",\"error\":\"Invalid adjustment percentage (2000%). Must be between -100% and 1000%\"}]",
+      "stale": false
+    },
+    {
+      "id": "form-weekly-average-template-average-4-weeks",
+      "group": "form-weekly-average",
+      "note": "#template average 4 weeks",
+      "goalDef": "[{\"type\":\"error\",\"directive\":\"error\",\"line\":\"#template average 4 weeks\",\"error\":\"Expected \\\"on\\\" but end of input found.\"}]",
+      "regeneratedGoalDef": "[{\"type\":\"error\",\"directive\":\"error\",\"line\":\"#template average 4 weeks\",\"error\":\"Expected \\\"on\\\" but end of input found.\"}]",
+      "stale": false
+    },
+    {
+      "id": "form-weekly-average-template-average-4-weeks-on-fri",
+      "group": "form-weekly-average",
+      "note": "#template average 4 weeks on fri",
+      "goalDef": "[{\"type\":\"error\",\"directive\":\"error\",\"line\":\"#template average 4 weeks on fri\",\"error\":\"Expected weekday but \\\"f\\\" found.\"}]",
+      "regeneratedGoalDef": "[{\"type\":\"error\",\"directive\":\"error\",\"line\":\"#template average 4 weeks on fri\",\"error\":\"Expected weekday but \\\"f\\\" found.\"}]",
+      "stale": false
+    },
+    {
+      "id": "form-weekly-average-template-average-0-weeks-on-thursday",
+      "group": "form-weekly-average",
+      "note": "#template average 0 weeks on thursday",
+      "goalDef": "[{\"type\":\"error\",\"directive\":\"error\",\"line\":\"#template average 0 weeks on thursday\",\"error\":\"Expected [1-9] but \\\"0\\\" found.\"}]",
+      "regeneratedGoalDef": "[{\"type\":\"error\",\"directive\":\"error\",\"line\":\"#template average 0 weeks on thursday\",\"error\":\"Expected [1-9] but \\\"0\\\" found.\"}]",
+      "stale": false
+    },
+    {
+      "id": "form-weekly-average-template-average-4-weeks-on-saturdays",
+      "group": "form-weekly-average",
+      "note": "#template average 4 weeks on saturdays",
+      "goalDef": "[{\"type\":\"error\",\"directive\":\"error\",\"line\":\"#template average 4 weeks on saturdays\",\"error\":\"Expected \\\"[\\\" or end of input but \\\"s\\\" found.\"}]",
+      "regeneratedGoalDef": "[{\"type\":\"error\",\"directive\":\"error\",\"line\":\"#template average 4 weeks on saturdays\",\"error\":\"Expected \\\"[\\\" or end of input but \\\"s\\\" found.\"}]",
+      "stale": false
+    },
+    {
       "id": "form-copy-template-copy-from-1-months-ago",
       "group": "form-copy",
       "note": "#template copy from 1 months ago",
@@ -1344,6 +1416,54 @@
       "goalDef": "[{\"type\":\"error\",\"directive\":\"error\",\"line\":\"#template bad\",\"error\":\"Expected \\\"average\\\", \\\"copy from\\\", \\\"remainder\\\", \\\"schedule\\\", \\\"up\\\", amount, or percentage but \\\"b\\\" found.\"}]",
       "regeneratedGoalDef": "[{\"type\":\"simple\",\"monthly\":100,\"limit\":null,\"priority\":0,\"directive\":\"template\"}]",
       "stale": true
+    },
+    {
+      "id": "change-weekly-template-average-6-weeks-on-friday",
+      "group": "change-weekly",
+      "note": "#template average 6 weeks on friday",
+      "goalDef": "[{\"type\":\"weeklyAverage\",\"numWeeks\":4,\"weekday\":\"friday\",\"priority\":0,\"directive\":\"template\"}]",
+      "regeneratedGoalDef": "[{\"type\":\"weeklyAverage\",\"numWeeks\":6,\"weekday\":\"friday\",\"priority\":0,\"directive\":\"template\"}]",
+      "stale": true
+    },
+    {
+      "id": "change-weekly-template-average-4-weeks-on-monday",
+      "group": "change-weekly",
+      "note": "#template average 4 weeks on monday",
+      "goalDef": "[{\"type\":\"weeklyAverage\",\"numWeeks\":4,\"weekday\":\"friday\",\"priority\":0,\"directive\":\"template\"}]",
+      "regeneratedGoalDef": "[{\"type\":\"weeklyAverage\",\"numWeeks\":4,\"weekday\":\"monday\",\"priority\":0,\"directive\":\"template\"}]",
+      "stale": true
+    },
+    {
+      "id": "change-weekly-template-average-4-weeks-on-friday-increase-10",
+      "group": "change-weekly",
+      "note": "#template average 4 weeks on friday [increase 10%]",
+      "goalDef": "[{\"type\":\"weeklyAverage\",\"numWeeks\":4,\"weekday\":\"friday\",\"priority\":0,\"directive\":\"template\"}]",
+      "regeneratedGoalDef": "[{\"type\":\"weeklyAverage\",\"numWeeks\":4,\"weekday\":\"friday\",\"priority\":0,\"directive\":\"template\",\"adjustment\":10,\"adjustmentType\":\"percent\"}]",
+      "stale": true
+    },
+    {
+      "id": "change-weekly-template-1-average-4-weeks-on-friday",
+      "group": "change-weekly",
+      "note": "#template-1 average 4 weeks on friday",
+      "goalDef": "[{\"type\":\"weeklyAverage\",\"numWeeks\":4,\"weekday\":\"friday\",\"priority\":0,\"directive\":\"template\"}]",
+      "regeneratedGoalDef": "[{\"type\":\"weeklyAverage\",\"numWeeks\":4,\"weekday\":\"friday\",\"priority\":1,\"directive\":\"template\"}]",
+      "stale": true
+    },
+    {
+      "id": "change-weekly-template-average-4-weeks-on-friday",
+      "group": "change-weekly",
+      "note": "#template average 4 weeks on friday",
+      "goalDef": "[{\"type\":\"average\",\"numMonths\":4,\"priority\":0,\"directive\":\"template\"}]",
+      "regeneratedGoalDef": "[{\"type\":\"weeklyAverage\",\"numWeeks\":4,\"weekday\":\"friday\",\"priority\":0,\"directive\":\"template\"}]",
+      "stale": true
+    },
+    {
+      "id": "change-equivalent-template-average-1-weeks-on-friday",
+      "group": "change-equivalent",
+      "note": "#template average 1 weeks on Friday",
+      "goalDef": "[{\"type\":\"weeklyAverage\",\"numWeeks\":1,\"weekday\":\"friday\",\"priority\":0,\"directive\":\"template\"}]",
+      "regeneratedGoalDef": "[{\"type\":\"weeklyAverage\",\"numWeeks\":1,\"weekday\":\"friday\",\"priority\":0,\"directive\":\"template\"}]",
+      "stale": false
     },
     {
       "id": "change-equivalent-new-text-template-100",

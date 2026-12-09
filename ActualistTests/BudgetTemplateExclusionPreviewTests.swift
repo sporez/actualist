@@ -109,37 +109,41 @@ struct BudgetTemplateExclusionPreviewTests {
         #expect(try zeroBudgetAmount("groceries", at: url) == 50_000)
     }
 
-    @Test(arguments: [
-        #"{"directive":"template","type":"by","amount":100,"month":"2026-06","priority":1}"#,
-        // Actual checks a spend target only beside a schedule or by template.
-        #"{"directive":"template","type":"by","amount":100,"month":"2026-09","priority":1},"#
-            + #"{"directive":"template","type":"spend","amount":100,"month":"2026-06","from":"2026-01","priority":1}"#
-    ])
-    func passedTargetMonthBlocksOnlyThatCategoryAndSaysWhy(entry: String) async throws {
+    @Test(arguments: [false, true])
+    func expiredTargetDoesNotBlockOtherTargets(includeActiveTarget: Bool) async throws {
+        let expired = #"{"directive":"template","type":"spend","amount":100,"month":"2026-06","from":"2026-01","priority":1}"#
+        let active = #"{"directive":"template","type":"by","amount":100,"month":"2026-09","priority":1}"#
+        let entries = includeActiveTarget ? "\(expired),\(active)" : expired
         let (database, _) = try await makeDatabase(extraSQL: """
-            UPDATE categories SET goal_def = '[\(entry)]' WHERE id = 'rent';
+            UPDATE categories SET goal_def = '[\(entries)]' WHERE id = 'rent';
             """)
         let pair = try await TemplatePreviewSQL.previewBudgetTemplatePair(month: "2026-07", in: database)
-        let sentence = try #require(LocalFirstError.templateTargetMonthPassed.errorDescription)
         for outcome in [pair.fillEmpty, pair.overwrite] {
             let preview = try ready(outcome)
-            #expect(preview.blocked == [.init(categoryID: "rent", name: "Rent", reason: .refused(sentence))])
-            #expect(preview.excludedCategoryIDs == ["rent"])
+            #expect(preview.blocked.isEmpty)
+            #expect(preview.excludedCategoryIDs.isEmpty)
+            #expect(preview.categories.contains { $0.categoryID == "rent" } == includeActiveTarget)
         }
+        let dryRun = try await TemplatePreviewSQL.dryRunCategoryTemplate(
+            categoryID: "rent", goalDefJSON: "[\(entries)]",
+            month: "2026-07", currentMonth: "2026-07", in: database
+        )
+        #expect((dryRun.budgeted > 0) == includeActiveTarget)
+        #expect(dryRun.perTemplate == (includeActiveTarget ? [0, dryRun.budgeted] : [0]))
     }
 
     @Test func monthRunNamesTheCategoryItRefusedAndACategoryRunDoesNot() async throws {
         let (database, _) = try await makeDatabase(extraSQL: """
             UPDATE categories
-            SET goal_def = '[{"directive":"template","type":"by","amount":100,"month":"2026-06","priority":1}]'
+            SET goal_def = '[{"directive":"template","type":"schedule","name":"Missing","priority":1}]'
             WHERE id = 'rent';
             """)
-        let sentence = try #require(LocalFirstError.templateTargetMonthPassed.errorDescription)
+        let sentence = try #require(LocalFirstError.templateScheduleMissing.errorDescription)
         var builder = LocalFirstSyncMessageBuilder()
         await #expect(throws: LocalFirstError.refusedChange("Rent: \(sentence)")) {
             _ = try await TemplateApplySQL.budgetTemplateApply(command: .overwrite, month: "2026-07", builder: &builder, in: database)
         }
-        await #expect(throws: LocalFirstError.templateTargetMonthPassed) {
+        await #expect(throws: LocalFirstError.templateScheduleMissing) {
             _ = try await TemplateApplySQL.budgetTemplateApply(command: .category("rent"), month: "2026-07", builder: &builder, in: database)
         }
     }

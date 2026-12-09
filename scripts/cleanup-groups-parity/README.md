@@ -37,5 +37,5 @@ Actualist never creates cleanup groups.
 
 `CleanupGroupsOracleReplayTests` seeds the case's tables, gives one category a stored template, applies it
 (`TemplateApplySQL.budgetTemplateApply`, committed through the outbox), and compares the
-`cleanup_groups` rows and whether the step failed (Actual threw; Actualist's apply threw). Difference
-from Actual: OP-265.
+`cleanup_groups` rows and whether the step failed. Unreadable definitions refuse the apply, leave the
+groups intact, and queue no Actualist writes.

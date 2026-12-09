@@ -79,36 +79,53 @@ enum EntityNoteSQL {
         })
     }
 
-    static func setEntityNoteMessages(
+    /// Checks the target and reads the current note in the transaction that writes, so the reserved
+    /// lines kept are those of the row being replaced.
+    ///
+    /// - Returns: the number of messages applied; zero when the stored note already matches.
+    static func setEntityNote(
         target: ActualNoteTarget,
         userBody: String,
-        builder: inout LocalFirstSyncMessageBuilder,
         in database: isolated BudgetDatabase
-    ) throws -> [ActualSyncDecodedMessage] {
-        try database.queue.read { db in
-            _ = try database.requiredColumns(table: "notes", required: ["id", "note"], db: db)
-            try validateEntityNoteTarget(target, in: database, db: db)
-
-            let existing = try Row.fetchOne(
-                db,
-                sql: "SELECT note FROM notes WHERE id = ? LIMIT 1",
-                arguments: [target.noteID]
+    ) throws -> Int {
+        try database.commitLocalPlan { db in
+            BudgetDatabase.LocalCommitPlan(
+                drafts: try noteMessages(target: target, userBody: userBody, in: database, db: db),
+                action: nil,
+                outcome: ()
             )
-            let existingNote = existing?["note"] as String?
-            let persistedNote = ActualNoteBody(storedNote: existingNote)
-                .persistedNote(userBody: userBody)
-            guard persistedNote != existingNote else {
-                return []
-            }
-            return [
-                try builder.makeMessage(
-                    dataset: "notes",
-                    row: target.noteID,
-                    column: "note",
-                    value: persistedNote.map(LocalFirstSyncValue.string) ?? .null
-                )
-            ]
+        }.appliedCount
+    }
+
+    private static func noteMessages(
+        target: ActualNoteTarget,
+        userBody: String,
+        in database: isolated BudgetDatabase,
+        db: Database
+    ) throws -> [ActualSyncDecodedMessage] {
+        _ = try database.requiredColumns(table: "notes", required: ["id", "note"], db: db)
+        try validateEntityNoteTarget(target, in: database, db: db)
+
+        let existing = try Row.fetchOne(
+            db,
+            sql: "SELECT note FROM notes WHERE id = ? LIMIT 1",
+            arguments: [target.noteID]
+        )
+        let existingNote = existing?["note"] as String?
+        let persistedNote = ActualNoteBody(storedNote: existingNote)
+            .persistedNote(userBody: userBody)
+        guard persistedNote != existingNote else {
+            return []
         }
+        var builder = LocalFirstSyncMessageBuilder()
+        return [
+            try builder.makeMessage(
+                dataset: "notes",
+                row: target.noteID,
+                column: "note",
+                value: .string(persistedNote)
+            )
+        ]
     }
 
     private static func validateEntityNoteTarget(

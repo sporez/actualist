@@ -145,9 +145,9 @@ struct TrackingBudgetWriteSafetyTests {
         }
         for carryover in [true, false] {
             await #expect(throws: BudgetModeWriteError.unsupportedAction) {
-                try await BudgetAssignmentSQL.categoryCarryoverMessages(
-                    categoryID: "groceries", carryover: carryover,
-                    startMonth: "2026-07", throughMonth: "2026-08", builder: &builder, in: database
+                try await database.carryoverDraftsForTesting(
+                    scope: .category("groceries"), carryover: carryover,
+                    startMonth: "2026-07", horizon: .through(month: "2026-08")
                 )
             }
         }

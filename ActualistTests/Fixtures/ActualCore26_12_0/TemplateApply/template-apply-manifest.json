@@ -7,11 +7,11 @@
   },
   "generator": {
     "command": "ACTUALIST_PARITY_ORACLE_ROOT=<pinned-actual> node scripts/template-apply-parity/generate.mjs",
-    "sha256": "39ba509e589b207a6a00a3c0a69071b407d5eb4ad5677c77f57fd02c14a6cc73"
+    "sha256": "3d87780bc50eff6d62d1ac2a93e7176ffcd54b045089a76d1de65f5b2c23c7e2"
   },
   "harness": {
     "path": "scripts/template-apply-parity/harness/template-apply-parity.test.ts",
-    "sha256": "ee38c6ef8861e1525547d48e812b48d4b92994b28b8ca5b5efd1006f9f9701f7"
+    "sha256": "0753a570e0625b2a9873b3ac282b9edfc39488c30b02c522d316c3851d958383"
   },
   "helpers": [
     {
@@ -76,14 +76,27 @@
       "tapply-named-jpy-hide-fraction-remainder",
       "tapply-named-leap-year-periodic",
       "tapply-named-year-boundary-by",
+      "tapply-named-expired-targets",
+      "tapply-named-negative-by-target",
       "tapply-named-overwrite-existing-budget",
       "tapply-named-apply-skips-budgeted",
       "tapply-named-no-templates",
       "tapply-named-orphan-goal-reset",
-      "tapply-named-tracking-income-applied"
+      "tapply-named-tracking-income-applied",
+      "tapply-named-weekly-average-weekday-counts",
+      "tapply-named-weekly-average-partial-history",
+      "tapply-named-weekly-average-filtered-rows",
+      "tapply-named-weekly-average-adjusted",
+      "tapply-named-weekly-average-limit-priority",
+      "tapply-named-weekly-average-past-month",
+      "tapply-named-schedule-forecast-ahead-payments",
+      "tapply-named-schedule-forecast-completed-cutoff",
+      "tapply-named-schedule-forecast-full-and-weekend",
+      "tapply-named-schedule-forecast-past-month",
+      "tapply-named-schedule-forecast-tracking"
     ],
     "generatedCaseCount": 120,
-    "namedCaseCount": 20,
+    "namedCaseCount": 33,
     "excludingFamilies": [
       "fixed",
       "priority",
@@ -127,7 +140,7 @@
       "tapply-generated-excluding-percent-negative-1"
     ]
   },
-  "caseCount": 171,
+  "caseCount": 184,
   "upstreamSources": [
     {
       "path": "packages/loot-core/src/server/budget/goal-template.ts",
@@ -233,8 +246,8 @@
   "fixtures": [
     {
       "path": "ActualistTests/Fixtures/ActualCore26_12_0/TemplateApply/template-apply-contract.json",
-      "sha256": "139e0fed224e673c88b40b8e7214d86b6716195364810ee6f3637e73cfca6d4e",
-      "caseCount": 171,
+      "sha256": "059d96cbf550d9523e169b2a115c03527933626a6a21d8d4204747b8e34606af",
+      "caseCount": 184,
       "caseIDs": [
         "tapply-named-ended-schedule",
         "tapply-named-deleted-category",
@@ -251,11 +264,24 @@
         "tapply-named-jpy-hide-fraction-remainder",
         "tapply-named-leap-year-periodic",
         "tapply-named-year-boundary-by",
+        "tapply-named-expired-targets",
+        "tapply-named-negative-by-target",
         "tapply-named-overwrite-existing-budget",
         "tapply-named-apply-skips-budgeted",
         "tapply-named-no-templates",
         "tapply-named-orphan-goal-reset",
         "tapply-named-tracking-income-applied",
+        "tapply-named-weekly-average-weekday-counts",
+        "tapply-named-weekly-average-partial-history",
+        "tapply-named-weekly-average-filtered-rows",
+        "tapply-named-weekly-average-adjusted",
+        "tapply-named-weekly-average-limit-priority",
+        "tapply-named-weekly-average-past-month",
+        "tapply-named-schedule-forecast-ahead-payments",
+        "tapply-named-schedule-forecast-completed-cutoff",
+        "tapply-named-schedule-forecast-full-and-weekend",
+        "tapply-named-schedule-forecast-past-month",
+        "tapply-named-schedule-forecast-tracking",
         "tapply-generated-fixed-above-1",
         "tapply-generated-fixed-above-2",
         "tapply-generated-fixed-above-3",

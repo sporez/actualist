@@ -13,7 +13,13 @@ struct BudgetTemplateEditorOracleTests {
     private struct Fixtures: Decodable {
         struct Normalization: Decodable { let id: String; let input: String; let expected: String }
         struct Transition: Decodable { let id: String; let input: String; let expected: String; let kind: String }
-        struct Validation: Decodable { let id: String; let input: String; let valid: Bool }
+        struct Validation: Decodable {
+            struct Issue: Decodable { let kind: String }
+            let id: String
+            let input: String
+            let valid: Bool
+            let errors: [Issue]
+        }
         let today: String
         let normalizations: [Normalization]
         let transitions: [Transition]
@@ -62,13 +68,10 @@ struct BudgetTemplateEditorOracleTests {
         for sample in fixture.validations {
             let drafts = try BudgetTemplateDefinition.normalizedDrafts(fromJSON: sample.input, now: now)
             let isValid = BudgetTemplateAuthoringValidation.isValid(drafts, context: context)
-            if sample.id == "past-once" {
-                withKnownIssue("OP-176: a passed one-off target blocks saving, where Actual only warns") {
-                    #expect(isValid == sample.valid, "\(sample.id)")
-                }
-            } else {
-                #expect(isValid == sample.valid, "\(sample.id)")
-            }
+            #expect(isValid == sample.valid, "\(sample.id)")
+            let issues = BudgetTemplateAuthoringValidation.issues(for: drafts, context: context)
+            let hasExpiryWarning = issues.contains { $0.severity == .warning }
+            #expect(hasExpiryWarning == sample.errors.contains { $0.kind == "by-target-past" }, "\(sample.id) expiry warning")
         }
     }
 

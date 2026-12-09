@@ -216,7 +216,7 @@ struct BudgetTemplateEditorPhase4Tests {
         #expect(!viewModel.canSave)
     }
 
-    @Test func oneShotPastTargetsRemainEditableButCannotSave() async throws {
+    @Test func oneShotPastTargetsSaveWithAWarning() async throws {
         let repository = EditorTemplateRepository(snapshot: snapshot(drafts: [
             .dateTarget(
                 month: "2026-08",
@@ -228,11 +228,12 @@ struct BudgetTemplateEditorPhase4Tests {
         await viewModel.load(repository: repository, budgetID: "budget-1")
 
         #expect(viewModel.isEditable)
-        #expect(viewModel.authoringIssues.contains(.targetMonthPast(index: 0)))
-        #expect(!viewModel.canSave)
+        #expect(viewModel.authoringIssues == [.targetMonthPast(index: 0)])
+        #expect(viewModel.authoringIssues.map(\.severity) == [.warning])
+        #expect(viewModel.canSave)
         let id = try #require(viewModel.editor.items.first?.id)
         viewModel.edit(.setInput("2026-10", field: .targetMonth, id: id))
-        #expect(viewModel.canSave)
+        #expect(viewModel.authoringIssues.isEmpty)
     }
 
     private func snapshot(

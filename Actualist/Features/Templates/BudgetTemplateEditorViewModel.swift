@@ -51,7 +51,7 @@ final class BudgetTemplateEditorViewModel {
         isEditable
             && phase == .ready
             && editor.hasValidInputs
-            && authoringIssues.isEmpty
+            && !hasBlockingIssues
     }
 
     var authoringIssues: [BudgetTemplateAuthoringIssue] {
@@ -65,8 +65,12 @@ final class BudgetTemplateEditorViewModel {
         )
     }
 
-    var authoringIssueMessages: [String] {
-        activeInput == nil ? authoringIssues.map(\.message) : []
+    var visibleAuthoringIssues: [BudgetTemplateAuthoringIssue] {
+        activeInput == nil ? authoringIssues : []
+    }
+
+    private var hasBlockingIssues: Bool {
+        authoringIssues.contains { $0.severity == .blocking }
     }
 
     var navigationTitle: String {
@@ -116,6 +120,7 @@ final class BudgetTemplateEditorViewModel {
 
     func inputFocusChanged(to key: BudgetTemplateEditorInputKey?) {
         guard isEditable, activeInput != key else { return }
+        completeActiveInput()
         activeInput = key
         if previewState == .editing {
             scheduleDryRun()
@@ -300,6 +305,7 @@ final class BudgetTemplateEditorViewModel {
         }
         let requestGeneration = loadGeneration.begin()
         cancelDryRun()
+        completeActiveInput()
         activeInput = nil
         phase = .saving
         errorMessage = nil
@@ -337,11 +343,15 @@ final class BudgetTemplateEditorViewModel {
         cancelDryRun()
     }
 
+    private func completeActiveInput() {
+        if let activeInput { editor.completeInput(activeInput) }
+    }
+
     private func scheduleDryRun() {
         previewCoordinator.cancel()
         let drafts = editor.items.map(\.draft)
         guard !drafts.isEmpty else { previewState = .empty; return }
-        guard editor.hasValidInputs, authoringIssues.isEmpty else { previewState = .invalid; return }
+        guard editor.hasValidInputs, !hasBlockingIssues else { previewState = .invalid; return }
         guard let session else { previewState = .idle; return }
         previewState = .loading
         let target = target

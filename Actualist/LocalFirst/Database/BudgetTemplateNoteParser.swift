@@ -22,6 +22,8 @@ enum BudgetTemplateNoteParser {
         var previous = false
         var sourceCategory: String? = nil
         var numMonths: Int? = nil
+        var numWeeks: Int? = nil
+        var weekday: String? = nil
         var lookBack: Int? = nil
         var weight: Double? = nil
         var periodAmount: Int? = nil
@@ -148,6 +150,11 @@ enum BudgetTemplateNoteParser {
                 return "the category note average window changed"
             }
             return adjustmentMismatch(noteDirective, goalEntry)
+        case "weeklyAverage":
+            if noteDirective.numWeeks != goalEntry.numWeeks || noteDirective.weekday != goalEntry.weekday {
+                return "the category note average window changed"
+            }
+            return adjustmentMismatch(noteDirective, goalEntry)
         case "remainder":
             if noteDirective.weight != goalEntry.weight {
                 return "the category note remainder weight changed"
@@ -243,7 +250,7 @@ enum BudgetTemplateNoteParser {
         }
         let alternatives = [
             parsePercentage, parsePeriodic, parseTarget, parseSimple, parseCapOnly,
-            parseSchedule, parseRemainder, parseAverage, parseCopy
+            parseSchedule, parseRemainder, parseWeeklyAverage, parseAverage, parseCopy
         ]
         for alternative in alternatives {
             var attempt = cursor
@@ -347,6 +354,22 @@ enum BudgetTemplateNoteParser {
         return Directive(keyword: "template", type: "remainder", weight: weight, limit: parseLimit(&cursor))
     }
 
+    /// `average N week[s] on <weekday>`, tried before the monthly form.
+    private static func parseWeeklyAverage(_ cursor: inout NoteCursor) -> Directive? {
+        guard cursor.take("average") else { return nil }
+        cursor.skipSpaces()
+        guard let weeks = cursor.positive() else { return nil }
+        cursor.skipSpaces()
+        guard cursor.take("weeks") || cursor.take("week") else { return nil }
+        cursor.skipSpaces()
+        guard cursor.take("on") else { return nil }
+        cursor.skipSpaces()
+        guard let weekday = cursor.weekday() else { return nil }
+        var directive = Directive(keyword: "template", type: "weeklyAverage", numWeeks: weeks, weekday: weekday)
+        applyAdjustment(&cursor, to: &directive)
+        return directive
+    }
+
     private static func parseAverage(_ cursor: inout NoteCursor) -> Directive? {
         guard cursor.take("average") else { return nil }
         cursor.skipSpaces()
@@ -446,6 +469,15 @@ private struct NoteCursor {
     mutating func positive() -> Int? {
         guard let first = rest.first, first != "0", first.isNumber else { return nil }
         return Int(digits())
+    }
+
+    /// A full weekday name, returned lowercased as Actual stores it.
+    mutating func weekday() -> String? {
+        for day in ActualScheduleWeekday.allCases {
+            let name = day.fullName.lowercased()
+            if take(name) { return name }
+        }
+        return nil
     }
 
     /// `[currency symbol] -?digits[.[d[d]]]`.

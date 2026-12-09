@@ -21,6 +21,7 @@ enum TemplateApplySQL {
         command: BudgetTemplateCommand,
         month: String,
         currentMonth: String? = nil,
+        today: String = ActualDateOnly.today(),
         builder: inout LocalFirstSyncMessageBuilder,
         in database: isolated BudgetDatabase
     ) throws -> BudgetTemplateApplyResult {
@@ -29,6 +30,7 @@ enum TemplateApplySQL {
                 command: command,
                 month: month,
                 currentMonth: currentMonth,
+                today: today,
                 builder: &builder,
                 in: database,
                 db: db
@@ -42,14 +44,16 @@ enum TemplateApplySQL {
         command: BudgetTemplateCommand,
         month: String,
         currentMonth: String? = nil,
+        today: String = ActualDateOnly.today(),
         builder: inout LocalFirstSyncMessageBuilder,
         in database: isolated BudgetDatabase,
         db: Database
     ) throws -> BudgetTemplateApplyResult {
         let prepared = try TemplatePreviewSQL.budgetTemplatePlan(
-            command: try commandLeavingOutBlocked(command, month: month, currentMonth: currentMonth, in: database, db: db),
+            command: try commandLeavingOutBlocked(command, month: month, currentMonth: currentMonth, today: today, in: database, db: db),
             month: month,
             currentMonth: currentMonth,
+            today: today,
             skipAvailableClamp: false,
             goalDefOverrides: [:],
             skipStaleCheck: false,
@@ -138,6 +142,7 @@ enum TemplateApplySQL {
         _ command: BudgetTemplateCommand,
         month: String,
         currentMonth: String?,
+        today: String,
         in database: isolated BudgetDatabase,
         db: Database
     ) throws -> BudgetTemplateCommand {
@@ -146,6 +151,7 @@ enum TemplateApplySQL {
             command: command,
             month: month,
             currentMonth: currentMonth,
+            today: today,
             skipAvailableClamp: false,
             goalDefOverrides: [:],
             skipStaleCheck: false,
@@ -238,31 +244,23 @@ enum TemplateApplySQL {
             return []
         }
 
-        // An unreadable definition may reference any group, so fail closed: keep
-        // every group rather than tombstone one that is still in use.
         let livePredicate = database.predicateForLiveRows(columns: categoryColumns, tableAlias: "c")
-        let invalidDefinitions = try Int.fetchOne(
-            db,
-            sql: """
-                SELECT COUNT(*) FROM categories c
-                WHERE \(livePredicate)
-                  AND c.cleanup_def IS NOT NULL
-                  AND json_valid(c.cleanup_def) = 0
-                """
-        ) ?? 0
-        guard invalidDefinitions == 0 else {
-            return []
+        let referenced: [String]
+        do {
+            referenced = try String.fetchAll(
+                db,
+                sql: """
+                    SELECT DISTINCT json_extract(je.value, '$.groupId') AS group_id
+                    FROM categories c, json_each(c.cleanup_def) je
+                    WHERE \(livePredicate)
+                      AND c.cleanup_def IS NOT NULL
+                      AND json_extract(je.value, '$.groupId') IS NOT NULL
+                    """
+            )
+        } catch is DatabaseError {
+            // An unreadable definition may reference any group. Refuse the whole apply before writing.
+            throw LocalFirstError.refusedChange("Templates weren't applied because the budget's cleanup settings couldn't be read.")
         }
-        let referenced = try String.fetchAll(
-            db,
-            sql: """
-                SELECT DISTINCT json_extract(je.value, '$.groupId') AS group_id
-                FROM categories c, json_each(CASE WHEN json_valid(c.cleanup_def) THEN c.cleanup_def ELSE '[]' END) je
-                WHERE \(livePredicate)
-                  AND c.cleanup_def IS NOT NULL
-                  AND json_extract(je.value, '$.groupId') IS NOT NULL
-                """
-        )
         let referencedIDs = Set(referenced.filter { !$0.isEmpty })
         let liveGroups = try Row.fetchAll(
             db,

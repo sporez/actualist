@@ -27,18 +27,20 @@ enum TemplatePreviewSQL {
         goalDefJSON: String?,
         month: String,
         currentMonth: String? = nil,
+        today: String = ActualDateOnly.today(),
         in database: isolated BudgetDatabase
     ) throws -> BudgetTemplateCategoryDryRun {
         let trimmed = categoryID.trimmingCharacters(in: .whitespacesAndNewlines)
-        let templateCount: Int
+        let entries: [BudgetTemplateEntry]
         switch BudgetTemplateDefinition.parseEntries(from: goalDefJSON) {
         case .failure:
             throw LocalFirstError.unsupportedTemplate(
                 BudgetTemplateCategoryLock.Reason.unsupportedType.testerFacingReason
             )
-        case .success(let entries):
-            templateCount = entries.count
+        case .success(let parsed):
+            entries = parsed
         }
+        let templateCount = entries.count
         if trimmed.isEmpty {
             return BudgetTemplateCategoryDryRun(
                 budgeted: 0,
@@ -63,6 +65,7 @@ enum TemplatePreviewSQL {
                 command: .category(trimmed),
                 month: month,
                 currentMonth: currentMonth,
+                today: today,
                 skipAvailableClamp: true,
                 goalDefOverrides: [trimmed: json],
                 skipStaleCheck: true,
@@ -70,13 +73,17 @@ enum TemplatePreviewSQL {
                 db: db
             )
             let write = prepared.compute.writes.first { $0.categoryID == trimmed }
-            let contributions = prepared.compute.contributions[trimmed]
-                ?? Array(repeating: 0, count: templateCount)
-            let perTemplate: [Int]
-            if contributions.count == templateCount {
-                perTemplate = contributions
-            } else {
-                perTemplate = Array(repeating: 0, count: templateCount)
+            // The plan skips expired targets; each share goes back to its own row.
+            let monthValue = try BudgetDatabase.actualMonthValue(month)
+            let activeIndices = entries.indices.filter {
+                !BudgetTemplateEngine.isExpiredTarget(entries[$0], before: monthValue)
+            }
+            var perTemplate = Array(repeating: 0, count: templateCount)
+            if let contributions = prepared.compute.contributions[trimmed],
+               contributions.count == activeIndices.count {
+                for (index, share) in zip(activeIndices, contributions) {
+                    perTemplate[index] = share
+                }
             }
             return BudgetTemplateCategoryDryRun(
                 budgeted: write?.amount ?? 0,
@@ -209,6 +216,7 @@ enum TemplatePreviewSQL {
             command: command,
             month: month,
             currentMonth: currentMonth,
+            today: ActualDateOnly.today(now: now),
             skipAvailableClamp: false,
             goalDefOverrides: [:],
             skipStaleCheck: false,
@@ -392,6 +400,7 @@ enum TemplatePreviewSQL {
         command: BudgetTemplateCommand,
         month: String,
         currentMonth: String?,
+        today: String,
         skipAvailableClamp: Bool,
         goalDefOverrides: [String: String],
         skipStaleCheck: Bool,
@@ -507,19 +516,27 @@ enum TemplatePreviewSQL {
 
             do {
                 if let entries = try templateEngine.decodeSupportedEntries(json: json) {
-                    try templateEngine.validate(entries, for: monthValue)
                     try templateEngine.validatePercentageSources(
                         entries,
                         monthSources: incomeCatalog
                     )
-                    try templateEngine.validateByScheduleAndSpend(
+                    try templateEngine.validateScheduleLinksAndPriorities(
                         entries,
-                        monthValue: monthValue,
                         activeScheduleNames: incomeCatalog.activeScheduleNames,
                         activeScheduleIDs: incomeCatalog.activeScheduleIDs
                     )
-                    categoryTemplates[categoryID] = entries
-                    if !entries.isGoalOnly {
+                    let activeEntries = entries.filter {
+                        !BudgetTemplateEngine.isExpiredTarget($0, before: monthValue)
+                    }
+                    if activeEntries.isEmpty, !entries.isEmpty {
+                        if existingGoals[categoryID] != nil {
+                            orphanGoalCategoryIDs.append(categoryID)
+                        }
+                        continue
+                    }
+                    try templateEngine.validate(activeEntries, for: monthValue)
+                    categoryTemplates[categoryID] = activeEntries
+                    if !activeEntries.isGoalOnly {
                         availableBudget = try BudgetTemplateEngine.checkedAdd(
                             availableBudget,
                             currentBudgeted
@@ -564,6 +581,7 @@ enum TemplatePreviewSQL {
         let (categories, monthSources) = try TemplateInputSQL.templateEngineInputs(
             categoryTemplates: categoryTemplates,
             monthValue: monthValue,
+            today: today,
             categoryIsIncome: categoryIsIncome,
             previouslyBudgetedByCategory: currentBudgets.mapValues(\.budgeted),
             isTrackingBudget: isTracking,

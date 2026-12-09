@@ -25,6 +25,23 @@ struct ActualNoteValueTests {
             body.persistedNote(userBody: "Updated")
                 == "Updated\n  #Template 100\n#goal 500\n#CLEANUP"
         )
+        // An internal line stays before its unchanged following line, else after its preceding one.
+        #expect(
+            body.persistedNote(userBody: "Visible one\nBetween\nVisible two")
+                == "Visible one\nBetween\n  #Template 100\nVisible two\n#goal 500\n#CLEANUP"
+        )
+        #expect(
+            body.persistedNote(userBody: "New\nVisible one\nChanged")
+                == "New\nVisible one\n  #Template 100\nChanged\n#goal 500\n#CLEANUP"
+        )
+        // A later line whose neighbours are gone never moves ahead of an earlier one.
+        #expect(
+            ActualNoteBody(storedNote: "A\n#goal 1\nB\nC\n#cleanup\nD")
+                .persistedNote(userBody: "w\nx\ny\nz\nB") == "w\nx\ny\nz\n#goal 1\n#cleanup\nB"
+        )
+        let terminated = ActualNoteBody(storedNote: "Rent\n#template 100\n")
+        #expect(terminated.persistedNote(userBody: "Rent due\n") == "Rent due\n#template 100\n")
+        #expect(terminated.persistedNote(userBody: "Rent\nMore") == "Rent\nMore\n#template 100")
     }
 
     @Test func markdownPresentationRendersOnlyTheUserFacingBody() throws {
@@ -75,16 +92,15 @@ struct ActualNoteValueTests {
         #expect(presentation.runs.contains { $0.isEmphasis && $0.text.contains("right") })
     }
 
-    @Test func proseMentionsRemainVisibleAndWhitespaceOnlyClearsUserBody() {
+    @Test func proseMentionsRemainVisibleAndBlankProseIsStoredAsTyped() {
         let prose = ActualNoteBody(storedNote: "Use the template from last year")
         #expect(prose.userBody == "Use the template from last year")
         #expect(prose.reservedLines.isEmpty)
 
-        #expect(prose.persistedNote(userBody: " \n\t ") == nil)
-
         let reserved = ActualNoteBody(storedNote: "#template 250\n#goal 500")
         #expect(!reserved.hasUserNote)
-        #expect(reserved.persistedNote(userBody: "  ") == "#template 250\n#goal 500")
+        #expect(reserved.persistedNote(userBody: "") == "#template 250\n#goal 500")
+        #expect(reserved.persistedNote(userBody: "  ") == "  \n#template 250\n#goal 500")
     }
 }
 
@@ -103,6 +119,8 @@ struct EntityNotesViewModelTests {
         repository.error = nil
         await model.load(repository: repository)
         #expect(model.text == "Original")
+        #expect(await model.save(repository: repository))
+        #expect(repository.savedBodies.isEmpty)
         model.text = "Draft"
         repository.error = kind.error
         #expect(await model.save(repository: repository) == false)
@@ -342,28 +360,34 @@ extension LocalFirstActualStoreTests {
         #expect(note.userBody == "Added in Actual web")
     }
 
-    @Test func clearingUserTextWritesNullUnlessReservedLinesRemain() async throws {
+    @Test func savingKeepsTemplateLinesSyncedAfterTheNoteWasLoaded() async throws {
         let bundle = try await makeOpenedWritableStoreBundle(additionalFixtureSQL: """
             CREATE TABLE notes (id TEXT PRIMARY KEY, note TEXT);
-            INSERT INTO notes VALUES ('groceries', 'Visible');
-            INSERT INTO notes VALUES ('utilities', 'Visible\n#cleanup');
+            INSERT INTO notes VALUES ('groceries', 'Rent\n#template 100');
             """)
-        let store = bundle.store
-        let groceries = try #require(ActualNoteTarget.category(id: "groceries", title: "Groceries"))
-        let utilities = try #require(ActualNoteTarget.category(id: "utilities", title: "Utilities"))
+        let notes = bundle.store.entityNotes
+        let database = try #require(bundle.store.database)
+        let target = try #require(ActualNoteTarget.category(id: "groceries", title: "Groceries"))
+        #expect(try await notes.entityNote(target: target, budgetID: "group-1").userBody == "Rent")
 
-        try await store.entityNotes.setEntityNoteAndRefresh(target: groceries, userBody: " \n ", budgetID: "group-1")
-        try await store.entityNotes.setEntityNoteAndRefresh(target: utilities, userBody: "", budgetID: "group-1")
+        let synced = ActualSyncDecodedMessage(
+            timestamp: "2026-07-25T12:00:00.000Z-0000-remote",
+            dataset: "notes",
+            row: "groceries",
+            column: "note",
+            serializedValue: "S:#template 200\nRent\n#cleanup source"
+        )
+        #expect(try await database.applyRemoteSyncMessages([synced]) == 1)
+        try await notes.setEntityNoteAndRefresh(target: target, userBody: "Rent due", budgetID: "group-1")
+        try await notes.setEntityNoteAndRefresh(target: target, userBody: "", budgetID: "group-1")
 
-        let databaseURL = try bundle.fileManager.databaseURL(fileID: "file-1")
-        let queue = try DatabaseQueue(path: databaseURL.path)
-        let values = try await queue.read { db in
-            try Row.fetchAll(db, sql: "SELECT id, note FROM notes ORDER BY id").reduce(into: [String: String?]()) {
-                $0[$1["id"]] = .some($1["note"] as String?)
-            }
-        }
-        #expect(values["groceries"] == .some(nil))
-        #expect(values["utilities"] == .some("#cleanup"))
+        let written = try storedCRDTMessages(at: bundle.fileManager.databaseURL(fileID: "file-1"))
+            .map(\.serializedValue)
+        #expect(written == [
+            synced.serializedValue,
+            "S:#template 200\nRent due\n#cleanup source",
+            "S:#template 200\n#cleanup source",
+        ])
     }
 
     @Test func missingNotesTableReadsEmptyAndFailsClosedOnWrite() async throws {

@@ -12,7 +12,7 @@
   "helpers": [
     {
       "path": "scripts/budget-notes-parity/cases.mjs",
-      "sha256": "3e5054f8f0fd6eb783be53db778e8f357fc46a07026e56caa3fd19c7474e49bc"
+      "sha256": "f803b44acf84b28315cc0844a2ad0884afed5c11879f87183b2024174f017c4f"
     },
     {
       "path": "scripts/budget-notes-parity/write-runner.template",
@@ -37,7 +37,7 @@
   ],
   "seed": null,
   "timeZone": "UTC",
-  "caseCount": 26,
+  "caseCount": 27,
   "execution": "Loot-core runner: a synthetic budget seeded through db functions on an offline in-memory SQLite database; a write case sends notes-save as the notes modal does (nothing when the text is unchanged) and records the CRDT messages and the notes rows; a read case records the AQL read useNotes runs and notes-get. Desktop-client runner: Actual's own NotesButton rendered with the read case's rows as its query data, recording whether it shows the note as present.",
   "scope": "synthetic local behavior only; no server round trip",
   "normalization": [
@@ -82,8 +82,8 @@
   "fixtures": [
     {
       "path": "ActualistTests/Fixtures/ActualCore26_12_0/BudgetNotes/budget-notes-contract.json",
-      "sha256": "a1166f8231ae3b70661c714e7ae1c9d7cc77ce4ff02de7f50cc6df7f2c254e35",
-      "caseCount": 26,
+      "sha256": "a2f1288fd426b76d05d9282f704d05ca73f0302d7e10ff7b30a6121d93f048dc",
+      "caseCount": 27,
       "caseIDs": [
         "write-category-new",
         "write-category-replace",
@@ -98,6 +98,7 @@
         "write-crlf",
         "write-unchanged",
         "write-template-edit",
+        "write-template-between-lines",
         "write-template-only-clear",
         "write-template-line-removed",
         "write-goal-and-cleanup-kept",

@@ -13,9 +13,9 @@ struct BudgetTemplateEngine {
         let budgetedByMonth: [Int: Int]
         let leftoverByMonth: [Int: Int]
         let spentByMonth: [Int: Int]
-        let resolvedSchedules: [String: ResolvedSchedule]
-        let lastMonthGoal: Int
+        let scheduleForecast: TemplateScheduleForecast?
         let previouslyBudgeted: Int
+        let weeklyAverageByNumWeeks: [Int: Double]
 
         init(
             entries: [BudgetTemplateEntry],
@@ -27,9 +27,9 @@ struct BudgetTemplateEngine {
             budgetedByMonth: [Int: Int] = [:],
             leftoverByMonth: [Int: Int] = [:],
             spentByMonth: [Int: Int] = [:],
-            resolvedSchedules: [String: ResolvedSchedule] = [:],
-            lastMonthGoal: Int = 0,
-            previouslyBudgeted: Int = 0
+            scheduleForecast: TemplateScheduleForecast? = nil,
+            previouslyBudgeted: Int = 0,
+            weeklyAverageByNumWeeks: [Int: Double] = [:]
         ) {
             self.entries = entries
             self.fromLastMonth = fromLastMonth
@@ -40,9 +40,9 @@ struct BudgetTemplateEngine {
             self.budgetedByMonth = budgetedByMonth
             self.leftoverByMonth = leftoverByMonth
             self.spentByMonth = spentByMonth
-            self.resolvedSchedules = resolvedSchedules
-            self.lastMonthGoal = lastMonthGoal
+            self.scheduleForecast = scheduleForecast
             self.previouslyBudgeted = previouslyBudgeted
+            self.weeklyAverageByNumWeeks = weeklyAverageByNumWeeks
         }
     }
 
@@ -76,11 +76,13 @@ struct BudgetTemplateEngine {
         static let signedTemplateAmount = -1_000_000_000.0...1_000_000_000.0
         static let nonnegativeAmount = 0.0...1_000_000_000.0
         static let percentage = 0.0...100.0
-        static let priority = 0...1_000
+        // Actual accepts any priority; this is JavaScript's largest safe integer.
+        static let priority = 0...9_007_199_254_740_991
         static let periodInterval = BudgetTemplateCalendar.periodInterval
         static let repeatInterval = 1...1_200
         static let lookBack = 0...1_200
         static let numMonths = 1...1_200
+        static let numWeeks = 1...1_200
         static let year = BudgetTemplateCalendar.year
         static let weight = 0.0...1_000_000.0
         static let maximumEntriesPerCategory = 1_000
@@ -338,6 +340,8 @@ struct BudgetTemplateEngine {
                 currentMonthValue: currentMonthValue,
                 category: category
             )
+        case "weeklyAverage":
+            return try computeWeeklyAverageAmount(entry, monthValue: monthValue, category: category)
         case "percentage":
             return try computePercentageAmount(
                 entry,
@@ -462,10 +466,10 @@ struct BudgetTemplateEngine {
             }
         }
 
-        return try Self.actualRound(
+        return max(0, try Self.actualRound(
             Double(try Self.checkedSubtract(totalNeeded, fromLastMonth))
                 / Double(try Self.checkedAdd(shortestTarget, 1))
-        )
+        ))
     }
 
     func resolvedByTarget(
@@ -555,14 +559,6 @@ struct BudgetTemplateEngine {
             throw LocalFirstError.numericValueOutOfRange
         }
         return rounded
-    }
-
-    /// `abs(Int.min)` traps; reject it instead.
-    static func checkedMagnitude(_ value: Int) throws -> Int {
-        guard value != Int.min else {
-            throw LocalFirstError.numericValueOutOfRange
-        }
-        return abs(value)
     }
 
     private static func codingPath(_ context: DecodingError.Context) -> String {

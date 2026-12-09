@@ -132,25 +132,8 @@ final class BudgetWorkflows {
     ) async throws -> LoadedBudgetMonth {
         let database = try store.requireDatabase(for: budgetID)
         let mode = try await BudgetModeSQL.requireBudgetMode(expectedMode, in: database)
-        var builder = LocalFirstSyncMessageBuilder()
-        let messages = try await BudgetAssignmentSQL.categoryCarryoverMessages(
-            categoryID: categoryID,
-            carryover: carryover,
-            startMonth: startMonth,
-            throughMonth: BudgetWorkflows.categoryCarryoverHorizonMonth(startMonth: startMonth),
-            builder: &builder,
-            in: database
-        )
-
-        _ = try await database.commitUserAction(
-            messages,
-            descriptor: .carryover(CarryoverActionDescriptor(
-                startMonth: startMonth,
-                after: carryover,
-                categoryCount: 1
-            )),
-            source: .ui,
-            expectedMode: mode
+        try await commitCarryover(
+            .category(categoryID), carryover: carryover, startMonth: startMonth, expectedMode: mode, in: database
         )
         await didSetCarryover()
         try await store.finishCommittedBudgetWrite(database: database, budgetID: budgetID)
@@ -164,29 +147,31 @@ final class BudgetWorkflows {
     ) async throws -> LoadedBudgetMonth {
         let database = try store.requireDatabase(for: budgetID)
         let mode = try await BudgetModeSQL.requireBudgetMode(expectedMode, in: database)
-        var builder = LocalFirstSyncMessageBuilder()
-        let messages = try await BudgetAssignmentSQL.allExpenseCategoryCarryoverMessages(
-            carryover: carryover,
-            startMonth: startMonth,
-            throughMonth: BudgetWorkflows.categoryCarryoverHorizonMonth(startMonth: startMonth),
-            builder: &builder,
-            in: database
+        try await commitCarryover(
+            .allExpenses, carryover: carryover, startMonth: startMonth, expectedMode: mode, in: database
         )
-
-        if !messages.isEmpty {
-            _ = try await database.commitUserAction(
-                messages,
-                descriptor: .carryover(CarryoverActionDescriptor(
-                    startMonth: startMonth,
-                    after: carryover,
-                    categoryCount: 0
-                )),
-                source: .ui,
-                expectedMode: mode
-            )
-        }
         try await store.finishCommittedBudgetWrite(database: database, budgetID: budgetID)
         return try await store.budgetMonth(budgetID: budgetID, selectedMonth: startMonth)
+    }
+
+    private func commitCarryover(
+        _ scope: BudgetCarryoverSQL.Scope,
+        carryover: Bool,
+        startMonth: String,
+        expectedMode: BudgetModeIdentity,
+        in database: BudgetDatabase
+    ) async throws {
+        let currentMonth = YearMonth(date: Date()).rawValue
+        _ = try await database.commitUserActionPlan(source: .ui, expectedMode: expectedMode) { database, db in
+            try BudgetCarryoverSQL.carryoverPlan(
+                scope: scope,
+                carryover: carryover,
+                startMonth: startMonth,
+                horizon: .planned(currentMonth: currentMonth),
+                in: database,
+                db: db
+            )
+        }
     }
 
     func setCategoryHiddenAndRefresh(
@@ -233,17 +218,6 @@ final class BudgetWorkflows {
         await didUpdate()
         try await store.finishCommittedBudgetWrite(database: database, budgetID: budgetID)
         return try await store.budgetMonth(budgetID: budgetID, selectedMonth: month)
-    }
-
-    // Actual loads budget months through a year past the current month (`createAllBudgets` over
-    // `getBudgetRange`) and applies carryover through them.
-    static func categoryCarryoverHorizonMonth(
-        startMonth: String,
-        now: Date = Date()
-    ) -> String {
-        let calendar = Calendar(identifier: .gregorian)
-        let horizonDate = calendar.date(byAdding: .month, value: 12, to: now) ?? now
-        return max(startMonth, YearMonth(date: horizonDate).rawValue)
     }
 
     // BudgetRepositoryProtocol witness; records the gesture with a UI source.

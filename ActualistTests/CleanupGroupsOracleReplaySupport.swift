@@ -17,10 +17,13 @@ enum CleanupGroupsOracleReplay {
 
     static func expected(_ entry: [String: Any]) throws -> OracleValue {
         let after = try OracleJSON.object(entry["after"], "after")
-        return .object([
+        var fields: [String: OracleValue] = [
             "cleanupGroups": try OracleValue(json: after["cleanup_groups"] ?? NSNull()).sortedByID,
             "failed": .number(entry["error"] == nil ? 0 : 1),
-        ])
+        ]
+        // Actualist's apply is atomic, even when the cleanup query refuses it.
+        if entry["error"] != nil { fields["queuedWritesAfterFailure"] = .number(0) }
+        return .object(fields)
     }
 
     static func replay(entry: [String: Any]) async throws -> OracleValue {
@@ -37,15 +40,16 @@ enum CleanupGroupsOracleReplay {
         }
         let harness = try await OracleWorldStore(world: world, tables: seededTables)
         defer { harness.remove() }
-        var failed = 0
+        var failed = false
         do {
-            var builder = LocalFirstSyncMessageBuilder()
-            let messages = try await TemplateApplySQL.budgetTemplateApply(
-                command: .category("cat-a"), month: "2026-07", builder: &builder, in: harness.database
-            ).messages
-            _ = try await harness.database.commitLocalSyncMessagesAndEnqueue(messages)
-        } catch {
-            failed = 1
+            _ = try await harness.store.budget.applyBudgetTemplateAndRefresh(
+                command: .category("cat-a"),
+                budgetID: OracleWorldStore.budgetID,
+                month: "2026-07",
+                didApply: {}
+            )
+        } catch LocalFirstError.refusedChange {
+            failed = true
         }
         let queue = await harness.database.queue
         let rows = try await queue.read { db -> OracleValue in
@@ -53,6 +57,11 @@ enum CleanupGroupsOracleReplay {
                 .object(Dictionary(uniqueKeysWithValues: ["id", "name", "tombstone"].map { ($0, OracleValue.databaseValue(row[$0])) }))
             })
         }
-        return .object(["cleanupGroups": rows, "failed": .number(Double(failed))])
+        var fields: [String: OracleValue] = ["cleanupGroups": rows, "failed": .number(failed ? 1 : 0)]
+        if failed {
+            let queued = try await harness.database.pendingLocalSyncMessages(limit: 1)
+            fields["queuedWritesAfterFailure"] = .number(Double(queued.count))
+        }
+        return .object(fields)
     }
 }

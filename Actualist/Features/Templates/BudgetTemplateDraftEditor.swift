@@ -407,9 +407,12 @@ struct BudgetTemplateDraftEditor {
     }
 
     mutating func setInput(_ text: String, field: BudgetTemplateEditorInputField, id: UUID) {
-        guard let index = items.firstIndex(where: { $0.id == id }) else {
+        guard let index = items.firstIndex(where: { $0.id == id }),
+              !BudgetTemplateEditorInputInterpreter.ignores(text, for: field) else {
             return
         }
+        // An unchanged echo must not normalize a stored zero or fractional weight.
+        if field == .weight, text == inputText(for: field, id: id) { return }
         let key = BudgetTemplateEditorInputKey(itemID: id, field: field)
         guard let updatedDraft = BudgetTemplateEditorInputInterpreter.applying(
             text,
@@ -421,7 +424,16 @@ struct BudgetTemplateDraftEditor {
             return
         }
         items[index].draft = updatedDraft
-        fieldInputs[key] = BudgetTemplateEditorInputState(text: text, isValid: true)
+        // A stepper has no unfinished text, so it shows the stored value at once.
+        fieldInputs[key] = field.integerRange == nil
+            ? BudgetTemplateEditorInputState(text: text, isValid: true)
+            : nil
+    }
+
+    /// The typed weight shows what was stored once editing ends.
+    mutating func completeInput(_ key: BudgetTemplateEditorInputKey) {
+        guard key.field == .weight, fieldInputs[key]?.isValid == true else { return }
+        fieldInputs[key] = nil
     }
 
     func noteText(id: UUID) -> String {

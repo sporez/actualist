@@ -32,6 +32,8 @@ struct BudgetMonthOracleReplayTests {
         "offbudget-and-uncategorized-excluded",
         "tracking-assign-to-income-category",
         "tracking-carryover-chain-no-positive-clamp",
+        "carryover-horizon-envelope-after-latest-allocation",
+        "carryover-horizon-tracking-capped",
     ]
 
     /// The 60 generated cases, numbered 001 to 060. Odd numbers end in 2026-11 and even in 2027-11.

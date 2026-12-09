@@ -7,7 +7,7 @@
   },
   "generator": {
     "command": "ACTUALIST_PARITY_ORACLE_ROOT=<pinned-actual> node scripts/template-note-parity/generate.mjs",
-    "sha256": "7b17d142c19809d07e5fc58216124942b355bb78d8dbb7f306133613812daa8f"
+    "sha256": "d7040039d96048b576ab4b9a97354c0d7004fe6cc1f89354802de74a30531a83"
   },
   "harness": {
     "path": "scripts/template-note-parity/harness/template-note-parity.test.ts",
@@ -24,7 +24,7 @@
     }
   ],
   "seed": null,
-  "caseCount": 178,
+  "caseCount": 193,
   "sourceFiles": [
     {
       "path": "packages/loot-core/src/server/budget/goal-template.pegjs",
@@ -42,8 +42,8 @@
   "fixtures": [
     {
       "path": "ActualistTests/Fixtures/ActualCore26_12_0/TemplateNotes/template-note-contract.json",
-      "sha256": "16607146d101cfece54b818a693fd307665e2d2f6eb74d0d51fa1c355ec8bd5d",
-      "caseCount": 178
+      "sha256": "0b477b9fb4a1333713a6085f30cde5c0efe16a760fc2ceacfb39bab15f97c088",
+      "caseCount": 193
     }
   ]
 }

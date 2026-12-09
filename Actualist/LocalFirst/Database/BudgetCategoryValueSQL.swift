@@ -164,7 +164,15 @@ enum BudgetCategoryValueSQL {
         })
     }
 
-    private static func categorySpendingByMonth(in database: isolated BudgetDatabase, db: Database) throws -> [String: [String: Int]] {
+    /// What `categorySpendingByPeriod` groups its totals by.
+    enum SpendingPeriod {
+        case month
+        /// Days up to and including `through` (`yyyy-MM-dd`).
+        case day(through: String, categoryIDs: [String])
+    }
+
+    /// On-budget category totals keyed by month or day ID, then category.
+    static func categorySpendingByPeriod(_ period: SpendingPeriod, in database: isolated BudgetDatabase, db: Database) throws -> [String: [String: Int]] {
         guard try database.tableExists("transactions", db: db), try database.tableExists("accounts", db: db) else {
             return [:]
         }
@@ -177,11 +185,25 @@ enum BudgetCategoryValueSQL {
         let mappedCategory = transferColumn.map {
             "COALESCE(cm.\(database.quotedIdentifier($0)), \(split.qualifiedCategory))"
         } ?? split.qualifiedCategory
-        let budgetMonth = database.normalizedMonthExpression(split.qualifiedDate)
+        let periodID: String
+        let periodFilter: String
+        let arguments: StatementArguments
+        switch period {
+        case .month:
+            periodID = database.normalizedMonthExpression(split.qualifiedDate)
+            periodFilter = ""
+            arguments = []
+        case .day(let lastDayID, let categoryIDs):
+            guard !categoryIDs.isEmpty else { return [:] }
+            periodID = database.normalizedDateExpression(split.qualifiedDate)
+            let placeholders = categoryIDs.map { _ in "?" }.joined(separator: ", ")
+            periodFilter = "AND \(periodID) <= ? AND \(mappedCategory) IN (\(placeholders))"
+            arguments = StatementArguments([lastDayID] + categoryIDs)
+        }
         let rows = try Row.fetchAll(
             db,
             sql: """
-                SELECT \(budgetMonth) AS month, \(mappedCategory) AS category_id, SUM(\(split.qualifiedAmount)) AS amount
+                SELECT \(periodID) AS period, \(mappedCategory) AS category_id, SUM(\(split.qualifiedAmount)) AS amount
                 FROM transactions t
                 \(categoryMappingJoin)
                 LEFT JOIN accounts a ON a.id = \(split.qualifiedAccount)
@@ -189,17 +211,19 @@ enum BudgetCategoryValueSQL {
                 WHERE \(split.liveInlinePredicate())
                   AND \(split.qualifiedCategory) IS NOT NULL
                   AND a.offbudget = 0
-                GROUP BY \(budgetMonth), \(mappedCategory)
-                """
+                  \(periodFilter)
+                GROUP BY \(periodID), \(mappedCategory)
+                """,
+            arguments: arguments
         )
         return rows.reduce(into: [:]) { result, row in
             guard
-                let month = SQLiteValueCoercion.lenientString(row["month"]),
+                let id = SQLiteValueCoercion.lenientString(row["period"]),
                 let categoryID = row["category_id"] as String?
             else {
                 return
             }
-            result[month, default: [:]][categoryID] = row["amount"] ?? 0
+            result[id, default: [:]][categoryID] = row["amount"] ?? 0
         }
     }
 
@@ -209,7 +233,7 @@ enum BudgetCategoryValueSQL {
             table: table,
             incomeByCategory: table == .tracking ? try TemplateCategorySQL.templateCategoryIsIncomeByID(in: database, db: db) : [:],
             budgetedByMonth: try categoryBudgetsByMonth(in: database, db: db),
-            spentByMonth: try categorySpendingByMonth(in: database, db: db)
+            spentByMonth: try categorySpendingByPeriod(.month, in: database, db: db)
         )
     }
 

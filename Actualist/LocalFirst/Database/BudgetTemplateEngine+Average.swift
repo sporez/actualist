@@ -26,13 +26,35 @@ extension BudgetTemplateEngine {
             sum = try Self.checkedAdd(sum, category.activityByMonth[month] ?? 0)
         }
 
-        // Actual `getCategoryAverage` rounds the signed mean, then `runAverage`
-        // flips only a negative (spending) mean into a budget need.
-        var average = Double(try Self.actualRound(Double(sum) / Double(months.count)))
+        // Actual `getCategoryAverage` rounds the signed mean before `runAverage`.
+        let mean = Double(try Self.actualRound(Double(sum) / Double(months.count)))
+        return try Self.actualRound(try adjustedAverage(mean, entry: entry))
+    }
+
+    /// A weekly average budgets one week's mean for each time its weekday
+    /// falls in the month. The adjustment applies per week; only the total is
+    /// rounded.
+    func computeWeeklyAverageAmount(
+        _ entry: BudgetTemplateEntry,
+        monthValue: Int,
+        category: Category
+    ) throws -> Int {
+        guard let numWeeks = entry.numWeeks,
+              let weekday = entry.averageWeekday,
+              let mean = category.weeklyAverageByNumWeeks[numWeeks] else {
+            throw LocalFirstError.unsupportedTemplate("weeklyAverage")
+        }
+        let occurrences = try BudgetTemplateCalendar.weekdayCount(weekday, in: monthValue)
+        return try Self.actualRound(try adjustedAverage(mean, entry: entry) * Double(occurrences))
+    }
+
+    /// Actual `runAverage` flips only a negative (spending) mean into a budget
+    /// need, then adjusts it.
+    private func adjustedAverage(_ mean: Double, entry: BudgetTemplateEntry) throws -> Double {
+        var average = mean
         if average < 0 {
             average *= -1
         }
-
         if let adjustment = entry.adjustment, let adjustmentType = entry.adjustmentType {
             switch adjustmentType {
             case "percent":
@@ -43,7 +65,7 @@ extension BudgetTemplateEngine {
                 break
             }
         }
-        return try Self.actualRound(average)
+        return average
     }
 
     func averageHistoryMonths(

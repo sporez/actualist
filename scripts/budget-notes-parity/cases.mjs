@@ -49,6 +49,7 @@ export const CASES = [
   write('write-crlf', 'category', null, 'a\r\nb'),
   write('write-unchanged', 'category', 'same', 'same'),
   write('write-template-edit', 'category', '#template 100\nRent', '#template 100\nRent due', 'Rent due'),
+  write('write-template-between-lines', 'category', 'Rent\n#template 100\nMonthly', 'Rent due\n#template 100\nMonthly', 'Rent due\nMonthly'),
   write('write-template-only-clear', 'category', '#template 100', '', ''),
   write('write-template-line-removed', 'category', 'Rent\n#template 100', 'Rent', 'Rent'),
   write('write-goal-and-cleanup-kept', 'category', '#goal 500\nRent\n#cleanup source', '#goal 500\nRent due\n#cleanup source', 'Rent due'),

@@ -15,8 +15,11 @@ final class EntityNotesViewModel {
     let target: ActualNoteTarget
     let budgetID: String
     let isPrivacyModeEnabled: Bool
-    var text = ""
+    var text = "" {
+        didSet { hasEdited = hasEdited || text != oldValue }
+    }
     private(set) var phase: Phase
+    @ObservationIgnored private var hasEdited = false
 
     @ObservationIgnored private var generation = OperationGeneration()
 
@@ -60,6 +63,7 @@ final class EntityNotesViewModel {
                 return
             }
             text = body.userBody
+            hasEdited = false
             phase = .editing(errorMessage: nil)
         } catch {
             guard generation.isCurrent(requestGeneration, requiringNotCancelled: false) else {
@@ -72,6 +76,11 @@ final class EntityNotesViewModel {
     func save(repository: any EntityNotesRepositoryProtocol) async -> Bool {
         guard !isPrivacyModeEnabled, canSave else {
             return false
+        }
+        // Actual's notes modal sends nothing for an untouched note. Saving the empty
+        // editor of an entity without a note must not create one.
+        guard hasEdited else {
+            return true
         }
         let requestGeneration = generation.begin()
         phase = .saving
@@ -99,6 +108,7 @@ final class EntityNotesViewModel {
     func cancel() {
         generation.begin()
         text = ""
+        hasEdited = false
         phase = isPrivacyModeEnabled ? .privacy : .idle
     }
 }

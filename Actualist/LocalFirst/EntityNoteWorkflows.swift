@@ -29,18 +29,15 @@ final class EntityNoteWorkflows {
         budgetID: String
     ) async throws {
         let database = try store.requireDatabase(for: budgetID)
-        var builder = LocalFirstSyncMessageBuilder()
-        let messages = try await EntityNoteSQL.setEntityNoteMessages(
+        let appliedCount = try await EntityNoteSQL.setEntityNote(
             target: target,
             userBody: userBody,
-            builder: &builder,
             in: database
         )
-        guard !messages.isEmpty else {
+        guard appliedCount > 0 else {
             return
         }
 
-        _ = try await database.commitLocalSyncMessagesAndEnqueue(messages)
         try await store.finishCommittedWrite(database: database, budgetID: budgetID) {
             try await reloadAfterEntityNoteMutation(
                 target: target,
