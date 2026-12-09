@@ -144,17 +144,27 @@ struct TransactionBatchDeleteTests {
         #expect(link == nil)
     }
 
-    /// Characterization: this already behaved correctly before the overlay.
-    @Test func deletingBothPlainTransferLegsTombstonesExactlyTwoRows() async throws {
+    // Oracle gap: the replay compares net cells in one order, not the exact sync messages or Undo.
+    @Test(arguments: [["leg-a", "leg-b"], ["leg-b", "leg-a"]])
+    func deletingBothPlainTransferLegsClearsBothLinksOnceAndUndoRestoresThem(order: [String]) async throws {
+        // '' is the category Actual's batch edit leaves; Undo must not require a category with that id.
         let bundle = try await base.makeBatchFixture(additionalFixtureSQL:
-            Self.row("leg-a", amount: -500, transfer: "leg-b")
-            + Self.row("leg-b", account: "credit", amount: 500, transfer: "leg-a"))
-        let review = try await commitDelete(bundle, [base.identity("leg-a"), base.identity("leg-b")])
-        let state = try tombstones(bundle)
-        #expect(state["leg-a"] == 1)
-        #expect(state["leg-b"] == 1)
-        #expect(state["txn"] == 0)
+            Self.row("leg-a", amount: -500, transfer: "leg-b", category: "")
+            + Self.row("leg-b", account: "credit", amount: 500, transfer: "leg-a", category: ""))
+        let before = try fullState(bundle)
+        let review = try await commitDelete(bundle, order.map { base.identity($0) })
         #expect(review.effectsDescription == "Delete 2 transaction rows.")
+        let database = try bundle.store.requireDatabase(for: "group-1")
+        let sent = try await database.pendingLocalSyncMessages().map(\.message)
+            .map { "\($0.dataset)|\($0.row)|\($0.column)|\($0.serializedValue)" }
+        #expect(sent.sorted() == [
+            "transactions|leg-a|tombstone|N:1", "transactions|leg-a|transferred_id|0:",
+            "transactions|leg-b|tombstone|N:1", "transactions|leg-b|transferred_id|0:",
+        ])
+        let record = try #require(try await ActionLogStorageSQL.actionLogRecord(id: review.id, in: database))
+        #expect(try await ActionLogSQL.actionUndoPreview(record: record, in: database).block == nil)
+        _ = try await database.commitActionUndo(record: record)
+        #expect(try fullState(bundle) == before)
     }
 
     @Test func undoAfterPartialChildDeleteRestoresEveryRow() async throws {

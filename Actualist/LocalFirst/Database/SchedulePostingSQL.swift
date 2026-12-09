@@ -173,9 +173,19 @@ enum SchedulePostingSQL {
         guard let occurrenceDate = schedule.effectiveNextDate else {
             throw SchedulePostingRefusal.occurrenceUnavailable
         }
-        // Like Actual's "Post transaction today", a transaction dated before the
-        // occurrence's match window is created anyway. It is linked to the
-        // schedule but leaves the occurrence unpaid.
+        let advancement = try earlyPostAdvancement(current, occurrenceDate: occurrenceDate, today: today)
+        if let advancement {
+            if advancement.completes {
+                _ = try database.requiredColumns(table: "schedules", required: ["completed"], db: db)
+            } else {
+                _ = try database.requiredColumns(
+                    table: "schedules_next_date", required: ["local_next_date", "local_next_date_ts"], db: db
+                )
+            }
+        }
+        let scheduleMessages = try advancement.map {
+            try advancementMessages($0, restoring: false, builder: &builderForPlan)
+        } ?? []
         let descriptor = CreateTransactionDescriptor(
             month: YearMonth(date: finalDraft.date).rawValue,
             amount: finalDraft.amountMinorUnits,
@@ -184,7 +194,8 @@ enum SchedulePostingSQL {
             primaryTransactionID: transactionID,
             transactionIDs: graph.write.affectedTransactionIDs,
             graph: graph.graph,
-            createdPayeeID: nil
+            createdPayeeID: nil,
+            scheduleAdvancement: advancement
         )
         let receipt = SchedulePostingWriteReceipt(
             scheduleID: review.scheduleID,
@@ -197,7 +208,7 @@ enum SchedulePostingSQL {
             affectedMonthIDs: [YearMonth(date: finalDraft.date).rawValue]
         )
         return BudgetDatabase.LocalCommitPlan(
-            drafts: graph.write.messages,
+            drafts: graph.write.messages + scheduleMessages,
             action: ActionLogCommit(
                 descriptor: .createTransaction(descriptor),
                 source: source,
@@ -205,6 +216,85 @@ enum SchedulePostingSQL {
             ),
             outcome: receipt
         )
+    }
+
+    private static func earlyPostAdvancement(
+        _ current: ScheduleMutationCurrentState,
+        occurrenceDate: String,
+        today: String
+    ) throws -> SchedulePostAdvancement? {
+        guard occurrenceDate > today else { return nil }
+        guard let before = current.review.uniqueNextDate else {
+            throw SchedulePostingRefusal.unsupportedOccurrence
+        }
+        let next = try current.projection.dateRule.recurrence.flatMap {
+            try ScheduleRuleMutation.nextDateAfterSkip(recurrence: $0, currentDayID: occurrenceDate)
+        }
+        let after: ScheduleNextDateRevision
+        if let next {
+            guard let baseTimestamp = before.baseTimestamp.flatMap(Int64.init) else {
+                throw SchedulePostingRefusal.unsupportedOccurrence
+            }
+            after = ScheduleNextDateRevision(
+                id: before.id, localDate: PackedDate.compact(next), localTimestamp: String(baseTimestamp),
+                baseDate: before.baseDate, baseTimestamp: before.baseTimestamp, tombstone: before.tombstone
+            )
+        } else {
+            after = before
+        }
+        return SchedulePostAdvancement(
+            scheduleID: current.review.scheduleID, ruleID: current.review.ruleID, rule: current.review.rule,
+            nextDate: BudgetCellChange(before: before, after: after), completes: next == nil
+        )
+    }
+
+    static func matchesPostedAdvancement(
+        _ advancement: SchedulePostAdvancement,
+        in database: isolated BudgetDatabase,
+        db: Database
+    ) throws -> Bool {
+        do {
+            let current = try ScheduleReviewSQL.captureScheduleMutationReview(
+                budgetID: "", scheduleID: advancement.scheduleID, in: database, db: db
+            )
+            return current.ruleID == advancement.ruleID
+                && current.rule == advancement.rule
+                && current.schedule.completed == advancement.completes
+                && current.uniqueNextDate == advancement.nextDate.after
+        } catch is ScheduleMutationCommandError {
+            return false
+        }
+    }
+
+    static func advancementUndoMessages(
+        _ advancement: SchedulePostAdvancement,
+        builder: inout LocalFirstSyncMessageBuilder
+    ) throws -> [ActualSyncDecodedMessage] {
+        try advancementMessages(advancement, restoring: true, builder: &builder)
+    }
+
+    private static func advancementMessages(
+        _ advancement: SchedulePostAdvancement,
+        restoring: Bool,
+        builder: inout LocalFirstSyncMessageBuilder
+    ) throws -> [ActualSyncDecodedMessage] {
+        if advancement.completes {
+            return [try builder.makeMessage(
+                dataset: "schedules", row: advancement.scheduleID, column: "completed", value: .bool(!restoring)
+            )]
+        }
+        let revision = restoring ? advancement.nextDate.before : advancement.nextDate.after
+        return try localNextDateMessages(
+            rowID: revision.id,
+            date: scheduleCellValue(revision.localDate),
+            timestamp: scheduleCellValue(revision.localTimestamp),
+            builder: &builder
+        )
+    }
+
+    private static func scheduleCellValue(_ text: String?) -> LocalFirstSyncValue {
+        guard let text else { return .null }
+        return Int64(text).map(LocalFirstSyncValue.int) ?? .string(text)
     }
 
     private static func schedulePostingDraft(
@@ -527,10 +617,15 @@ enum SchedulePostingSQL {
                     return BudgetDatabase.LocalCommitPlan(drafts: [], action: nil, outcome: false)
                 }
                 var builder = LocalFirstSyncMessageBuilder()
+                guard let baseTimestamp = next.baseTimestamp.flatMap(Int64.init) else {
+                    throw ScheduleMutationCommandError.unsupportedCapability(
+                        "The schedule's base date cannot be updated safely."
+                    )
+                }
                 let messages = try localNextDateMessages(
                     rowID: next.id,
-                    date: advanced,
-                    baseTimestamp: next.baseTimestamp,
+                    date: ScheduleEditSQL.scheduleDateValue(advanced),
+                    timestamp: .int(baseTimestamp),
                     builder: &builder
                 )
                 return BudgetDatabase.LocalCommitPlan(drafts: messages, action: nil, outcome: true)
@@ -554,27 +649,22 @@ enum SchedulePostingSQL {
     /// Same local next-date messages the skip writer enqueues (`base: false`).
     private static func localNextDateMessages(
         rowID: String,
-        date: String,
-        baseTimestamp: String?,
+        date: LocalFirstSyncValue,
+        timestamp: LocalFirstSyncValue,
         builder: inout LocalFirstSyncMessageBuilder
     ) throws -> [ActualSyncDecodedMessage] {
-        guard let baseTimestamp = baseTimestamp.flatMap(Int64.init) else {
-            throw ScheduleMutationCommandError.unsupportedCapability(
-                "The schedule's base date cannot be updated safely."
-            )
-        }
         return [
             try builder.makeMessage(
                 dataset: "schedules_next_date",
                 row: rowID,
                 column: "local_next_date",
-                value: ScheduleEditSQL.scheduleDateValue(date)
+                value: date
             ),
             try builder.makeMessage(
                 dataset: "schedules_next_date",
                 row: rowID,
                 column: "local_next_date_ts",
-                value: .int(baseTimestamp)
+                value: timestamp
             )
         ]
     }

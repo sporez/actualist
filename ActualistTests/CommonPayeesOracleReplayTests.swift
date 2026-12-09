@@ -30,14 +30,8 @@ struct CommonPayeesOracleReplayTests {
             actual: try await CommonPayeesOracleReplay.replay(entry: entry)
         )
         var pool = OracleMismatchPool(caseID: caseID, mismatches: comparison.mismatches)
-        let tieOrder = pool.take(Self.tieOrderCases, [#"^order\[\d+\]$"#])
         let transferRank = pool.take(Self.transferRankCases, [#"^order\[\d+\]$"#])
         #expect(pool.remaining.isEmpty, Comment(rawValue: OracleComparison.report(caseID, pool.remaining)))
-        if let tieOrder {
-            withKnownIssue("OP-253: payees with equal recent use are ordered by id, where Actual orders them by name") {
-                #expect(tieOrder.isEmpty, Comment(rawValue: OracleComparison.report(caseID, tieOrder)))
-            }
-        }
         if let transferRank {
             withKnownIssue("OP-254: a transfer payee is listed after every other payee, where Actual ranks it by its recent use") {
                 #expect(transferRank.isEmpty, Comment(rawValue: OracleComparison.report(caseID, transferRank)))
@@ -45,7 +39,6 @@ struct CommonPayeesOracleReplayTests {
         }
     }
 
-    private static let tieOrderCases: Set<String> = ["tie-by-name", "tie-id-against-name", "limit-tie-at-edge"]
     private static let transferRankCases: Set<String> = ["transfer-payee"]
 
     @Test

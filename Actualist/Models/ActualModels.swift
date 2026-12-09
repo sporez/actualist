@@ -377,6 +377,8 @@ struct ActualTransaction: Codable, Identifiable, Hashable, Sendable {
     let parentID: String?
     let schedule: String?
     let error: SplitTransactionError?
+    /// A split line's stored `sort_order`; local reads leave it nil on other rows.
+    let sortOrder: Double?
 
     init(
         id: String?,
@@ -395,7 +397,8 @@ struct ActualTransaction: Codable, Identifiable, Hashable, Sendable {
         isChild: Bool = false,
         parentID: String? = nil,
         schedule: String? = nil,
-        error: SplitTransactionError? = nil
+        error: SplitTransactionError? = nil,
+        sortOrder: Double? = nil
     ) {
         self.id = id
         self.account = account
@@ -414,6 +417,7 @@ struct ActualTransaction: Codable, Identifiable, Hashable, Sendable {
         self.parentID = parentID
         self.schedule = schedule
         self.error = error
+        self.sortOrder = sortOrder
     }
 
     enum CodingKeys: String, CodingKey {
@@ -425,6 +429,7 @@ struct ActualTransaction: Codable, Identifiable, Hashable, Sendable {
         case isChild = "is_child"
         case parentID = "parent_id"
         case error
+        case sortOrder = "sort_order"
     }
 
     init(from decoder: Decoder) throws {
@@ -446,6 +451,7 @@ struct ActualTransaction: Codable, Identifiable, Hashable, Sendable {
         parentID = try container.decodeIfPresent(String.self, forKey: .parentID)
         schedule = try container.decodeIfPresent(String.self, forKey: .schedule)
         error = try container.decodeIfPresent(SplitTransactionError.self, forKey: .error)
+        sortOrder = try container.decodeIfPresent(Double.self, forKey: .sortOrder)
     }
 }
 

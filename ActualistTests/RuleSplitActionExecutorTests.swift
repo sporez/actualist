@@ -162,7 +162,7 @@ struct RuleSplitActionExecutorTests {
         let editable = decoded.map(\.canRoundTripAndEvaluate)
         #expect(indexes == [Optional(0), Optional(1), Optional(2)])
         #expect(executable == [true, true, true])
-        #expect(editable == [false, false, false])
+        #expect(editable == [true, true, true])
     }
 
     @Test func unsupportedFormulaSplitRulesFailClosed() {

@@ -29,11 +29,21 @@ final class RulesUITests: XCTestCase {
             addCondition.tap()
         }
         XCTAssertTrue(fieldMenu.waitForExistence(timeout: 5))
+        let save = app.buttons["Save"]
+        XCTAssertTrue(save.exists && save.isEnabled)
         fieldMenu.tap()
 
         XCTAssertTrue(app.buttons["Payee"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.buttons["Account"].exists)
+        XCTAssertTrue(app.buttons["Imported Payee"].exists)
         XCTAssertFalse(app.buttons["Transfer"].exists)
         XCTAssertFalse(app.buttons["Parent Transaction"].exists)
+        XCTAssertFalse(app.buttons["Payee Name"].exists)
+        XCTAssertFalse(app.buttons["Reconciled"].exists)
+
+        // A newly chosen date is blank, and a blank date cannot be saved.
+        app.buttons["Date"].firstMatch.tap()
+        XCTAssertTrue(app.textFields["Year, month, or full date"].waitForExistence(timeout: 5))
+        XCTAssertFalse(save.isEnabled)
     }
 }

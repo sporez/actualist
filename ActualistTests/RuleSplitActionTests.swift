@@ -3,7 +3,7 @@ import Testing
 @testable import Actualist
 
 struct RuleSplitActionSafetyTests {
-    @Test func oneBasedSplitActionsExecuteAndStayNonEditable() {
+    @Test func oneBasedSplitActionsExecuteAndRoundTrip() {
         let executable = [
             RuleAction(
                 operation: "set-split-amount",
@@ -24,7 +24,7 @@ struct RuleSplitActionSafetyTests {
         ]
         for action in executable {
             #expect(action.targetsSplitTransaction)
-            #expect(!action.canRoundTripAndEvaluate)
+            #expect(action.canRoundTripAndEvaluate)
             #expect(action.canExecuteAtRuntime)
         }
 
@@ -49,13 +49,13 @@ struct RuleSplitActionSafetyTests {
         #expect(!ordinary.targetsSplitTransaction)
         #expect(ordinary.canRoundTripAndEvaluate)
         #expect(ordinary.canExecuteAtRuntime)
-        #expect(!schedule.canRoundTripAndEvaluate)
+        #expect(schedule.canRoundTripAndEvaluate)
         #expect(schedule.canExecuteAtRuntime)
     }
 }
 
 extension LocalFirstActualStoreTests {
-    @Test func importedSplitRuleStaysReadOnlyAndExecutesOneBasedFamily() async throws {
+    @Test func importedSplitRuleIsEditableAndExecutesOneBasedFamily() async throws {
         let store = try await makeOpenedWritableStore(additionalFixtureSQL: """
             CREATE TABLE rules (
                 id TEXT PRIMARY KEY,
@@ -77,7 +77,7 @@ extension LocalFirstActualStoreTests {
         let database = try #require(store.database)
         let imported = try #require(try await RuleSQL.fetchRules(in: database).first { $0.id == "split-rule" })
 
-        #expect(!imported.isEditable)
+        #expect(imported.isEditable)
         #expect(imported.rawActionsJSON.contains("set-split-amount"))
 
         let draft = TransactionDraft(
@@ -103,7 +103,7 @@ extension LocalFirstActualStoreTests {
         #expect(created.subtransactions.map(\.category) == ["groceries", "utilities"])
     }
 
-    @Test func programmaticSplitRuleWritesFailClosed() async throws {
+    @Test func programmaticSkippedSplitRuleWritesFailClosed() async throws {
         let store = try await makeOpenedWritableStore(additionalFixtureSQL: """
             CREATE TABLE rules (
                 id TEXT PRIMARY KEY,
@@ -137,7 +137,7 @@ extension LocalFirstActualStoreTests {
                 RuleAction(
                     operation: "set-split-amount",
                     value: .number(0),
-                    options: ["method": .string("remainder"), "splitIndex": .number(2)]
+                    options: ["method": .string("remainder"), "splitIndex": .number(3)]
                 )
             ]
         )

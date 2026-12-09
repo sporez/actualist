@@ -1,4 +1,4 @@
-// The transaction-query case plan: 56 named cases in five families.
+// The transaction-query case plan: 61 named cases in five families.
 //
 // Pure data. generate.mjs runs every case through Actual's own filter handlers,
 // condition compiler and transaction query executor; verify.mjs rebuilds this
@@ -103,6 +103,17 @@ const DELETED_PAYEE_WORLD = {
   ],
 };
 
+// One account whose amounts sit on, beside and either side of zero around +/-500, for isbetween.
+const AMOUNT_RANGE_WORLD = {
+  accounts: [{ id: 'acct-range', name: 'Range Account', offbudget: false }],
+  payees: [],
+  payeeMappings: [],
+  categories: [],
+  categoryMappings: [],
+  transactions: [-501, -500, -1, 0, 1, 500, 501].map((amount, index) =>
+    row(`t-range-${amount}`, { account: 'acct-range', amount, date: 20260901, notes: `Amount ${amount}`, sortOrder: 700 - index * 100 })),
+};
+
 const EMPTY_WORLD = {
   accounts: [], payees: [], payeeMappings: [], categories: [], categoryMappings: [], transactions: [],
 };
@@ -123,6 +134,7 @@ export const WORLDS = {
   query: QUERY_WORLD,
   family: FAMILY_WORLD,
   empty: EMPTY_WORLD,
+  'amount-range': AMOUNT_RANGE_WORLD,
   'deleted-payee': DELETED_PAYEE_WORLD,
   'splitmodes-two-child-family': splitModeWorld([
     ['simple', { amount: -1000, category: 'groceries', payee: 'coffee', date: 20260820, sortOrder: 3 }],
@@ -158,6 +170,10 @@ function dateCondition(op, value, options) {
   return { field: 'date', op, value, type: 'date', ...(options ? { options } : {}) };
 }
 
+function amountRangeCondition(num1, num2, options) {
+  return { field: 'amount', op: 'isbetween', value: { num1, num2 }, type: 'number', ...(options ? { options } : {}) };
+}
+
 function idCondition(field, op, value) {
   return { field, op, value, type: 'id' };
 }
@@ -180,6 +196,14 @@ function conditionCases() {
     conditionCase('q1-date-gte-inclusive-lower', 'date gte is inclusive', dateCondition('gte', '2026-09-20')),
     conditionCase('q1-date-lt-exclusive-upper', 'date lt is exclusive', dateCondition('lt', '2026-09-20')),
     conditionCase('q1-date-lte-inclusive-upper', 'date lte is inclusive', dateCondition('lte', '2026-09-20')),
+    conditionCase('q1-date-isbetween-reversed', 'date isbetween with reversed bounds is inclusive',
+      dateCondition('isbetween', { num1: '2026-09-21', num2: '2026-09-20' })),
+    conditionCase('q1-amount-isbetween-signed-reversed', 'amount isbetween with reversed signed bounds is inclusive',
+      amountRangeCondition(500, -500), null, 'amount-range'),
+    conditionCase('q1-amount-isbetween-inflow', 'inflow amount isbetween keeps zero and drops negative amounts inside the bounds',
+      amountRangeCondition(500, -1, { inflow: true }), null, 'amount-range'),
+    conditionCase('q1-amount-isbetween-outflow', 'outflow amount isbetween compares magnitudes, keeps zero and drops positive amounts',
+      amountRangeCondition(500, -1, { outflow: true }), null, 'amount-range'),
     conditionCase('q1-date-month-option', 'date is with the month option', dateCondition('is', '2026-09', { month: true }), FEATURE_GAP),
     conditionCase('q1-date-year-option', 'date is with the year option', dateCondition('is', '2026', { year: true }), FEATURE_GAP),
     conditionCase('q1-account-is', 'account is an id', idCondition('account', 'is', 'acct-on-1')),
@@ -236,6 +260,9 @@ function familyCases() {
     }),
     familyCase('q3-category-child-selects-family', 'a child category match selects the family', {
       kind: 'condition', condition: idCondition('category', 'is', 'category-target'),
+    }),
+    familyCase('q3-amount-range-child-selects-family', 'a child inside an outflow range selects the family; the parent total is outside it', {
+      kind: 'condition', condition: amountRangeCondition(1500, 500, { outflow: true }),
     }),
     familyCase('q3-free-text-grouped-versus-physical', 'free-text search over child notes', {
       kind: 'search', search: 'needle',

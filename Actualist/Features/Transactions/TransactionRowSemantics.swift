@@ -5,6 +5,7 @@ struct TransactionRowLookup: Equatable, Sendable {
     var payeeNames: [String: String] = [:]
     var categoryNames: [String: String] = [:]
     var transferPayeeIDs: Set<String> = []
+    /// Transfer destinations still present in the budget, including closed accounts.
     var transferAccountIDsByPayeeID: [String: String] = [:]
     var offBudgetAccountIDs: Set<String> = []
 }
@@ -141,7 +142,7 @@ struct TransactionRowSemantics: Equatable, Hashable, Sendable {
         if transaction.isParent {
             return splitParentPayee(for: transaction, lookup: lookup)
         }
-        return ordinaryPayee(for: transaction, lookup: lookup, allowImportedFallback: true)
+        return ordinaryPayee(for: transaction, lookup: lookup)
     }
 
     private static func splitParentPayee(
@@ -168,11 +169,7 @@ struct TransactionRowSemantics: Equatable, Hashable, Sendable {
             return (.splitNoPayee, splitNoPayeeText, SampleIdentity(kind: .payee, id: splitNoPayeeText))
         }
 
-        let resolved = ordinaryPayee(
-            for: mostCommonChild,
-            lookup: lookup,
-            allowImportedFallback: false
-        )
+        let resolved = ordinaryPayee(for: mostCommonChild, lookup: lookup)
         let hiddenCount = counts.count - 1
         let text = [
             resolved.kind == .named ? resolved.text : nil,
@@ -187,8 +184,7 @@ struct TransactionRowSemantics: Equatable, Hashable, Sendable {
 
     private static func ordinaryPayee(
         for transaction: ActualTransaction,
-        lookup: TransactionRowLookup,
-        allowImportedFallback: Bool
+        lookup: TransactionRowLookup
     ) -> (kind: PayeeKind, text: String, sample: SampleIdentity) {
         let placeholder = SampleIdentity(kind: .payee, id: noPayeeText)
         if let name = trimmed(transaction.payeeName) {
@@ -200,9 +196,6 @@ struct TransactionRowSemantics: Equatable, Hashable, Sendable {
             return name.isEmpty
                 ? (.noPayee, noPayeeText, placeholder)
                 : (.named, trimmed(name) ?? name, sampleIdentity(forPayee: transaction.payee, text: name, lookup: lookup))
-        }
-        if allowImportedFallback, let imported = trimmed(transaction.importedPayee) {
-            return (.named, imported, SampleIdentity(kind: .payee, id: imported))
         }
         return (.noPayee, noPayeeText, placeholder)
     }
@@ -239,11 +232,9 @@ struct TransactionRowSemantics: Equatable, Hashable, Sendable {
         if transaction.isParent {
             return (.split, "Split")
         }
-        if let payee = transaction.payee, lookup.transferPayeeIDs.contains(payee) {
-            if let destinationAccountID = lookup.transferAccountIDsByPayeeID[payee],
-               lookup.offBudgetAccountIDs.contains(destinationAccountID) {
-                return transaction.category.map(named) ?? builtIn(.uncategorized)
-            }
+        if let payee = transaction.payee,
+           let destinationAccountID = lookup.transferAccountIDsByPayeeID[payee],
+           !lookup.offBudgetAccountIDs.contains(destinationAccountID) {
             return builtIn(.accountTransfer)
         }
         return transaction.category.map(named) ?? builtIn(.uncategorized)

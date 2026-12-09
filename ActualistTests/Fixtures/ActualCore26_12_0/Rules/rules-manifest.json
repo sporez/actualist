@@ -12,7 +12,7 @@
   "helpers": [
     {
       "path": "scripts/rule-parity/cases.mjs",
-      "sha256": "a33ce1b3962b755b6cdaf508af406b37bbe4faa1c8ca16c4ecd369128f515f8b"
+      "sha256": "4b5f0b53f673745244608cf3da335e1d234704cce4426e473807a18b1726f9b9"
     },
     {
       "path": "scripts/rule-parity/oracle-runner.template",
@@ -31,8 +31,8 @@
   "today": "2026-10-15",
   "timeZone": "America/New_York",
   "generatedCaseCount": 224,
-  "namedCaseCount": 47,
-  "caseCount": 271,
+  "namedCaseCount": 48,
+  "caseCount": 272,
   "amountUnits": "integer minor units",
   "execution": "Actual transaction-rules runRules on an offline in-memory SQLite database; rules are inserted with insertRule and loaded with loadRules; schedules are created with createSchedule",
   "scope": "synthetic local rule evaluation only; no server round trip",
@@ -119,8 +119,8 @@
   "fixtures": [
     {
       "path": "ActualistTests/Fixtures/ActualCore26_12_0/Rules/rules-contract.json",
-      "sha256": "374ad2c870f024adff4cd06f0e0ef48a34dab8940f6016660d36801db1651d01",
-      "caseCount": 271,
+      "sha256": "0052b5a4281fd21e70c4e52bbf08f7d31ec5ec6ebbe31a3130750240d38939d2",
+      "caseCount": 272,
       "caseIDs": [
         "control-no-rules",
         "control-non-matching",
@@ -142,6 +142,7 @@
         "amount-isbetween-reversed-and-inclusive",
         "amount-zero-with-inflow-outflow-options",
         "date-recurring-schedule-style-value",
+        "date-isbetween-reversed-year-boundary",
         "date-month-and-year-values",
         "schedule-rule-links-by-conditions",
         "schedule-attached-runs-its-rule-regardless-of-conditions",

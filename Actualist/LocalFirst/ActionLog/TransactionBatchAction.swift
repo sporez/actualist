@@ -44,6 +44,10 @@ struct TransactionBatchTransactionSnapshot: Codable, Equatable, Sendable {
     /// `imported_payee` is the other spelling some schemas use.
     var effectiveImportedPayee: String? { importedPayee ?? importedDescription }
 
+    /// `categoryID` keeps the stored cell so Undo restores it exactly. Actual's
+    /// batch edit stores '' for no category, which means the same as null.
+    var assignedCategoryID: String? { categoryID.flatMap { $0.isEmpty ? nil : $0 } }
+
     func matches(_ other: TransactionBatchTransactionSnapshot) -> Bool {
         id == other.id
             && columns == other.columns

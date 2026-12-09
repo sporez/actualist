@@ -590,9 +590,13 @@ enum ScheduleSQL {
 
         var ruleIDByScheduleID: [String: String] = [:]
         var inactiveRuleIDs = Set<String>()
+        var liveCompletedRuleIDs = Set<String>()
         for row in rows {
             guard let ruleID = row["rule"] as String?, !ruleID.isEmpty else { continue }
-            if SQLiteValueCoercion.lenientBool(row["tombstone"]) || SQLiteValueCoercion.lenientBool(row["completed"]) {
+            let isTombstoned = SQLiteValueCoercion.lenientBool(row["tombstone"])
+            let isCompleted = SQLiteValueCoercion.lenientBool(row["completed"])
+            if isCompleted && !isTombstoned { liveCompletedRuleIDs.insert(ruleID) }
+            if isTombstoned || isCompleted {
                 inactiveRuleIDs.insert(ruleID)
                 continue
             }
@@ -603,7 +607,8 @@ enum ScheduleSQL {
         inactiveRuleIDs.subtract(Set(ruleIDByScheduleID.values))
         return RuleScheduleIndex(
             ruleIDByScheduleID: ruleIDByScheduleID,
-            completedRuleIDs: inactiveRuleIDs
+            completedRuleIDs: inactiveRuleIDs,
+            liveCompletedRuleIDs: liveCompletedRuleIDs
         )
     }
 

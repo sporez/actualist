@@ -7,11 +7,14 @@ import GRDB
 /// families as the previous selections left them. Re-reading SQLite would
 /// return the pre-batch state and either re-delete rows or skip selected ones.
 /// `tombstoned` is the authoritative set of rows this plan actually deletes;
-/// a selection already in it is covered by an earlier one.
+/// a selection already in it needs no second delete, only its own transfer
+/// link cleared if `unlinked` does not have it yet.
 struct BatchFamilyOverlay {
     private var families: [String: [SplitTransactionRecord]] = [:]
     private var rootByRow: [String: String] = [:]
     private(set) var tombstoned: Set<String> = []
+    /// Rows whose transfer link this plan already clears.
+    private(set) var unlinked: Set<String> = []
 
     func isLoaded(_ id: String) -> Bool { rootByRow[id] != nil }
 
@@ -43,6 +46,7 @@ struct BatchFamilyOverlay {
     }
 
     mutating func clearTransferLink(of id: String) {
+        unlinked.insert(id)
         guard let root = rootByRow[id], var family = families[root],
               let index = family.firstIndex(where: { $0.id == id }) else { return }
         family[index].transferID = nil
@@ -95,9 +99,12 @@ enum TransactionBatchDeleteSQL {
     }
 
     /// Messages for one selected row, given the batch's earlier deletions.
-    /// Returns no messages when an earlier selection already tombstoned it.
+    /// A row an earlier selection already tombstoned still clears its own
+    /// transfer link, as Actual's `removeTransfer` does for every selected leg.
+    /// `reviewedTransferID` is the link the row had before the batch.
     static func batchDeleteWrite(
         transactionID: String,
+        reviewedTransferID: String?,
         overlay: inout BatchFamilyOverlay,
         columns: TransactionRowColumns,
         builder: inout LocalFirstSyncMessageBuilder,
@@ -105,7 +112,13 @@ enum TransactionBatchDeleteSQL {
         db: Database
     ) throws -> BudgetDatabase.TransactionWriteResult {
         if overlay.tombstoned.contains(transactionID) {
-            return BudgetDatabase.TransactionWriteResult(messages: [], affectedAccountIDs: [], affectedTransactionIDs: [])
+            var messages: [ActualSyncDecodedMessage] = []
+            if reviewedTransferID != nil, let transferColumn = columns.transferID,
+               !overlay.unlinked.contains(transactionID) {
+                messages.append(try builder.makeMessage(dataset: "transactions", row: transactionID, column: transferColumn, value: .null))
+                overlay.clearTransferLink(of: transactionID)
+            }
+            return BudgetDatabase.TransactionWriteResult(messages: messages, affectedAccountIDs: [], affectedTransactionIDs: messages.map(\.row))
         }
         guard try loadBatchFamily(containing: transactionID, overlay: &overlay, columns: columns, in: database, db: db),
               let record = overlay.record(transactionID),
@@ -175,10 +188,11 @@ enum TransactionBatchDeleteSQL {
             let value = try ActualSyncSQLiteValue(serialized: message.serializedValue)
             if message.column == "tombstone", case .int(1) = value {
                 overlay.markTombstoned(message.row)
-            } else if !overlay.tombstoned.contains(message.row),
-                      message.column == columns.transferID || message.column == columns.payee,
+            } else if message.column == columns.transferID || message.column == columns.payee,
                       case .null = value {
-                _ = try loadBatchFamily(containing: message.row, overlay: &overlay, columns: columns, in: database, db: db)
+                if !overlay.tombstoned.contains(message.row) {
+                    _ = try loadBatchFamily(containing: message.row, overlay: &overlay, columns: columns, in: database, db: db)
+                }
                 if message.column == columns.transferID { overlay.clearTransferLink(of: message.row) }
             }
         }

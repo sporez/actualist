@@ -239,6 +239,8 @@ enum ScheduleOracleCaseIDs {
         "set-next-date-direct-reset",
         "post-transaction-next-date",
         "post-transaction-today",
+        "post-transaction-one-time-early",
+        "post-transaction-last-recurrence-early",
         "create-negative-offset-timezone",
         "run-marker-create-posting",
         "run-marker-create-manual",

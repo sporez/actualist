@@ -217,41 +217,43 @@ struct BudgetDatabaseSchedulePostingTests {
             .detail(id: "rent")?.status == .paid)
     }
 
-    /// Actual's "Post transaction today" has no match-window refusal: the
-    /// transaction is created and linked, but an exact occurrence stays unpaid.
-    @Test func postTodayForUpcomingExactOccurrenceIsAcceptedAndLeavesItUnpaid() async throws {
+    @Test(arguments: [false, true])
+    func earlyOneTimePostCompletesAndCanBeUndone(onScheduledDate: Bool) async throws {
         let occurrence = Self.dayID(afterToday: 3)
         let fixture = try await makeFixture(extraSQL: Self.moveNextDateSQL(to: occurrence))
         let review = try await ScheduleReviewSQL.scheduleMutationReview(budgetID: "budget", scheduleID: "rent", in: fixture.database)
         let historyBefore = try readOptionalTableCount("actualist_action_log", fixture.url) ?? 0
 
+        let postDay = onScheduledDate ? occurrence : Self.today
         let receipt = try await SchedulePostingSQL.postScheduleOccurrence(
-            review: review, draft: draft(), transactionID: "early-today",
-            postedDayID: Self.today, asOf: Self.today, now: Self.noon,
+            review: review, draft: draft(on: postDay), transactionID: "early-post",
+            postedDayID: postDay, asOf: Self.today, now: Self.noon,
             in: fixture.database
         )
 
         #expect(receipt.occurrenceDayID == occurrence)
-        #expect(receipt.postedDayID == Self.today)
-        #expect(try readInt("SELECT COUNT(*) FROM transactions WHERE id = 'early-today' AND schedule = 'rent'", fixture.url) == 1)
+        #expect(receipt.postedDayID == postDay)
+        #expect(try readInt("SELECT COUNT(*) FROM transactions WHERE id = 'early-post' AND schedule = 'rent'", fixture.url) == 1)
         #expect(try readInt("SELECT COUNT(*) FROM actualist_outbox", fixture.url) == receipt.appliedMessageCount)
         #expect(try readOptionalTableCount("actualist_action_log", fixture.url) == historyBefore + 1)
+        #expect(try await ScheduleSQL.fetchSchedules(budgetID: "budget", today: Self.today, in: fixture.database)
+            .detail(id: "rent")?.status == .completed)
+
+        let saved = try await ActionLogStorageSQL.actionLogRecord(id: "early-post", in: fixture.database)
+        let record = try #require(saved)
+        _ = try await fixture.database.commitActionUndo(record: record, now: Self.noon)
+        #expect(try readInt("SELECT tombstone FROM transactions WHERE id = 'early-post'", fixture.url) == 1)
         #expect(try await ScheduleSQL.fetchSchedules(budgetID: "budget", today: Self.today, in: fixture.database)
             .detail(id: "rent")?.status == .upcoming)
     }
 
-    @Test func farFutureScheduleCanPostTodayAndScheduledDateButCompletedCannot() async throws {
+    @Test func farFuturePostRefusesStaleRepeatAndUndoAfterScheduleEdit() async throws {
         let occurrence = Self.dayID(afterToday: 40)
         let fixture = try await makeFixture(extraSQL: Self.moveNextDateSQL(to: occurrence))
         let initial = try await ScheduleSQL.fetchSchedules(budgetID: "budget", today: Self.today, in: fixture.database)
         #expect(initial.detail(id: "rent")?.status == .scheduled)
         let review = try await ScheduleReviewSQL.scheduleMutationReview(budgetID: "budget", scheduleID: "rent", in: fixture.database)
 
-        let future = TransactionDraft(
-            accountID: "checking", date: Self.date(of: occurrence),
-            amountMinorUnits: -10_000, payeeID: nil, payeeName: "",
-            categoryID: nil, notes: nil, cleared: false, isTransfer: false, scheduleID: "rent"
-        )
         let today = try await SchedulePostingSQL.postScheduleOccurrence(
             review: review, draft: draft(), transactionID: "far-today",
             postedDayID: Self.today, asOf: Self.today, now: Self.noon,
@@ -259,29 +261,33 @@ struct BudgetDatabaseSchedulePostingTests {
         )
         #expect(today.postedDayID == Self.today)
         #expect(try await ScheduleSQL.fetchSchedules(budgetID: "budget", today: Self.today, in: fixture.database)
-            .detail(id: "rent")?.status == .scheduled)
+            .detail(id: "rent")?.status == .completed)
 
-        let onDate = try await SchedulePostingSQL.postScheduleOccurrence(
-            review: review, draft: future, transactionID: "far-date",
-            postedDayID: occurrence, asOf: Self.today, now: Self.noon,
-            in: fixture.database
-        )
-        #expect(onDate.postedDayID == occurrence)
-        #expect(try await ScheduleSQL.fetchSchedules(budgetID: "budget", today: Self.today, in: fixture.database)
-            .detail(id: "rent")?.status == .paid)
-
-        let completed = try await makeFixture(
-            extraSQL: Self.moveNextDateSQL(to: occurrence) + "UPDATE schedules SET completed = 1 WHERE id = 'rent';"
-        )
-        let completedReview = try await ScheduleReviewSQL.scheduleMutationReview(budgetID: "budget", scheduleID: "rent", in: completed.database)
+        await #expect(throws: ScheduleMutationCommandError.reviewChanged) {
+            try await SchedulePostingSQL.postScheduleOccurrence(
+                review: review, draft: draft(on: occurrence), transactionID: "far-date",
+                postedDayID: occurrence, asOf: Self.today, now: Self.noon, in: fixture.database
+            )
+        }
+        let completedReview = try await ScheduleReviewSQL.scheduleMutationReview(budgetID: "budget", scheduleID: "rent", in: fixture.database)
         await #expect(throws: SchedulePostingRefusal.occurrenceUnavailable) {
             try await SchedulePostingSQL.postScheduleOccurrence(
                 review: completedReview, draft: draft(), transactionID: "completed",
                 postedDayID: Self.today, asOf: Self.today, now: Self.noon,
-                in: completed.database
+                in: fixture.database
             )
         }
-        #expect(try readInt("SELECT COUNT(*) FROM transactions WHERE id = 'completed'", completed.url) == 0)
+        #expect(try readInt("SELECT COUNT(*) FROM transactions WHERE schedule = 'rent'", fixture.url) == 1)
+
+        let saved = try await ActionLogStorageSQL.actionLogRecord(id: "far-today", in: fixture.database)
+        let record = try #require(saved)
+        try execute(fixture.url, sql: Self.moveNextDateSQL(to: Self.dayID(afterToday: 50)))
+        let preview = try await ActionLogSQL.actionUndoPreview(record: record, in: fixture.database)
+        #expect(preview.block == .transactionCommandChanged)
+        await #expect(throws: LocalFirstError.self) {
+            try await fixture.database.commitActionUndo(record: record, now: Self.noon)
+        }
+        #expect(try readInt("SELECT tombstone FROM transactions WHERE id = 'far-today'", fixture.url) == 0)
     }
 
     @Test func approximateManualPostingAtTwoDayLookbackBoundaryIsAccepted() async throws {
@@ -298,10 +304,10 @@ struct BudgetDatabaseSchedulePostingTests {
         #expect(receipt.occurrenceDayID == occurrence)
         #expect(receipt.postedDayID == Self.today)
         #expect(try await ScheduleSQL.fetchSchedules(budgetID: "budget", today: Self.today, in: fixture.database)
-            .detail(id: "rent")?.status == .paid)
+            .detail(id: "rent")?.status == .completed)
 
         let messagesAfterPost = try readInt("SELECT COUNT(*) FROM messages_crdt", fixture.url)
-        await #expect(throws: SchedulePostingRefusal.self) {
+        await #expect(throws: ScheduleMutationCommandError.reviewChanged) {
             try await SchedulePostingSQL.postScheduleOccurrence(
                 review: review, draft: draft(), transactionID: "approximate-repeat",
                 postedDayID: Self.today, asOf: Self.today, now: Self.noon,
@@ -448,9 +454,9 @@ struct BudgetDatabaseSchedulePostingTests {
         return Fixture(url: url, database: try await TestDatabaseFixtures.openedDatabase(at: url, localNodeID: "schedule-post-node"))
     }
 
-    private func draft() -> TransactionDraft {
+    private func draft(on dayID: String = Self.today) -> TransactionDraft {
         TransactionDraft(
-            accountID: "checking", date: Self.date, amountMinorUnits: -10_000,
+            accountID: "checking", date: Self.date(of: dayID), amountMinorUnits: -10_000,
             payeeID: nil, payeeName: "", categoryID: nil, notes: nil,
             cleared: false, isTransfer: false, scheduleID: "rent"
         )
@@ -494,6 +500,7 @@ struct BudgetDatabaseSchedulePostingTests {
         UPDATE schedules_next_date
         SET local_next_date = \(packedDay(occurrence)), base_next_date = \(packedDay(occurrence))
         WHERE schedule_id = 'rent';
+        UPDATE rules SET conditions = REPLACE(conditions, '\(today)', '\(occurrence)') WHERE id = 'rent-rule';
         """
     }
 

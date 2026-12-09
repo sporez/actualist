@@ -74,6 +74,46 @@ final class TransactionEditorUITests: XCTestCase {
         XCTAssertFalse(splitAmountText("0.0333", in: app).exists)
     }
 
+    func testNewSplitSavesAfterRemainingLineIsBalanced() throws {
+        XCUIDevice.shared.orientation = .portrait
+        let app = XCUIApplication()
+        app.launchArguments = launchArguments(screen: "spending")
+        app.launch()
+        let editor = openAddTransaction(in: app)
+        app.typeText("981743")
+        XCTAssertTrue(formattedAmount(containing: "817.43", in: app).waitForExistence(timeout: 5))
+        dismissNumberPadPopover(in: app, editor: editor)
+
+        let scroll = app.scrollViews["transaction-editor-scroll"]
+        let split = app.buttons["Split"]
+        XCTAssertTrue(split.waitForExistence(timeout: 5))
+        split.tap()
+        let deleteLines = app.buttons.matching(identifier: "Delete split")
+        var visibleDelete = deleteLines.allElementsBoundByIndex.first(where: \.isHittable)
+        for _ in 0..<3 where visibleDelete == nil {
+            scroll.swipeUp()
+            visibleDelete = deleteLines.allElementsBoundByIndex.first(where: \.isHittable)
+        }
+        try XCTUnwrap(visibleDelete, "A split line should be reachable by scrolling").tap()
+
+        let fill = app.buttons["Fill Remaining"]
+        for _ in 0..<3 where !fill.isHittable { scroll.swipeUp() }
+        XCTAssertTrue(fill.isHittable)
+        XCTAssertEqual(deleteLines.count, 1)
+        let save = app.buttons["transaction-save-button"]
+        XCTAssertTrue(save.waitForExistence(timeout: 5))
+        XCTAssertFalse(save.isEnabled)
+        captureScreenshot(named: "split-one-line-unbalanced")
+
+        fill.tap()
+        XCTAssertTrue(save.isEnabled)
+        save.tap()
+        XCTAssertTrue(editor.waitForNonExistence(timeout: 10))
+        let savedRow = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "transaction-row-"))
+            .containing(NSPredicate(format: "label CONTAINS %@", "817.43")).firstMatch
+        XCTAssertTrue(savedRow.waitForExistence(timeout: 10))
+    }
+
     /// The split amount as shown, whether it is drawn as text or held in a field.
     private func splitAmountText(_ amount: String, in app: XCUIApplication) -> XCUIElement {
         app.descendants(matching: .any).matching(

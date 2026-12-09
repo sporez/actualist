@@ -3,14 +3,17 @@ import Foundation
 /// Live `schedules.rule` relationship used by loot-core `runRules$1`.
 ///
 /// Completed and tombstoned schedule rows are excluded from the active map so
-/// they never force-exec or suppress ordinary rules. `link-schedule` still
-/// executes from raw rule actions; this index only answers skip / force-exec.
+/// they never force-exec. `link-schedule` still executes from raw rule actions;
+/// this index only answers skip / force-exec.
 struct RuleScheduleIndex: Hashable, Sendable {
-    static let empty = RuleScheduleIndex(ruleIDByScheduleID: [:], completedRuleIDs: [])
+    static let empty = RuleScheduleIndex(ruleIDByScheduleID: [:], completedRuleIDs: [], liveCompletedRuleIDs: [])
 
     /// Active, non-tombstoned, non-completed `schedules.id -> schedules.rule`.
     let ruleIDByScheduleID: [String: String]
+    /// Rules owned only by completed or tombstoned schedules.
     let completedRuleIDs: Set<String>
+    /// Rules of completed, non-tombstoned schedules, even if an active one shares the rule.
+    let liveCompletedRuleIDs: Set<String>
 
     var liveLinkedRuleIDs: Set<String> {
         Set(ruleIDByScheduleID.values)
@@ -27,20 +30,19 @@ struct RuleScheduleIndex: Hashable, Sendable {
     }
 
     func shouldSkip(ruleID: String, attachedRuleID: String?) -> Bool {
-        // Actual only skips schedule-linked rules (completed ones included) for a transaction that came
-        // from a schedule; otherwise a rule linked to a completed schedule is an ordinary rule.
-        guard let attachedRuleID else { return false }
+        // As in Actual, a completed schedule's rule must not link a matching transaction. A transaction
+        // that came from an active schedule also skips every other schedule-linked rule.
+        guard let attachedRuleID else { return liveCompletedRuleIDs.contains(ruleID) }
         return ruleID != attachedRuleID
             && (liveLinkedRuleIDs.contains(ruleID) || completedRuleIDs.contains(ruleID))
     }
 }
 
 extension ManagedRule {
-    /// Conditions and actions that can run even when the rule is not editable.
-    /// `link-schedule` rules have no `draft` because they cannot round-trip
-    /// through the payee editor; runtime still decodes the raw JSON.
+    /// Conditions and actions that can run even when the rule is not editable,
+    /// including older rows whose original JSON is the only available representation.
     func executionDraft() -> RuleDraft? {
-        if let draft { return draft }
+        if let draft = draft ?? viewOnlyDraft { return draft }
         let decoder = JSONDecoder()
         guard let conditionData = rawConditionsJSON.data(using: .utf8),
               let actionData = rawActionsJSON.data(using: .utf8),
@@ -62,10 +64,8 @@ extension ManagedRule {
 }
 
 extension RuleAction {
-    /// Runtime-safe actions include the editable set plus `link-schedule` and
-    /// one-based split actions. This must not be folded into
-    /// `canRoundTripAndEvaluate` or schedule-owned / imported split rules become
-    /// editable from the payee flow.
+    /// What a stored action needs to run. Looser than `canRoundTripAndEvaluate`,
+    /// so a rule the editor cannot save keeps running.
     var canExecuteAtRuntime: Bool {
         if operation == "link-schedule" {
             if case .string(let scheduleID) = value { return !scheduleID.isEmpty }
@@ -74,7 +74,12 @@ extension RuleAction {
         if targetsSplitTransaction {
             return canExecuteSplitAction
         }
-        return canRoundTripAndEvaluate
+        guard options?.isEmpty ?? true else { return false }
+        switch operation {
+        case "set": return hasRunnableSetValue
+        case "prepend-notes", "append-notes", "delete-transaction": return hasRunnableNotesShape
+        default: return false
+        }
     }
 
     /// One-based Actual 26.8.1 split contract. Index 0 is apply-to-all.
@@ -97,14 +102,12 @@ extension RuleAction {
             return true
         case "set":
             guard options?["formula"] == nil, options?["template"] == nil else { return false }
-            switch editorField {
-            case "account", "category", "date", "notes", "payee": return value.isStringLike
-            case "amount": return value.isNumberLike
-            case "cleared": if case .bool = value { return true } else { return false }
-            default: return false
-            }
+            return hasRunnableSetValue
         case "prepend-notes", "append-notes":
-            return field == nil && value.isStringLike && splitMethod == nil
+            return hasRunnableNotesShape
+        case "delete-transaction":
+            // Deleting a single split is not supported.
+            return (splitIndex ?? 0) == 0 && hasRunnableNotesShape
         default:
             return false
         }

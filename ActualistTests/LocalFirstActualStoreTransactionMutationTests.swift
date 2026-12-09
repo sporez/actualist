@@ -319,6 +319,43 @@ extension LocalFirstActualStoreTests {
         #expect(updatedParent.subtransactions.contains { $0.id == keptChildID })
         #expect(updatedParent.subtransactions.reduce(0) { $0 + ($1.amount ?? 0) } == -3000)
         #expect(groceries.spent == -15_345)
+
+        // A typed payee has no ID until it is saved, so the lines holding the old one or none take it
+        // then. Saving the same name again is no change and fills nothing.
+        let addedChildID = try #require(updatedParent.subtransactions.compactMap(\.id).first { $0 != keptChildID })
+        let lines: [(String, String?)] = [(keptChildID, "coffee"), (addedChildID, nil)]
+        let typedDraft = TransactionDraft(
+            accountID: "checking", date: updateDraft.date, amountMinorUnits: -3000,
+            payeeID: nil, payeeName: "Corner Bakery", categoryID: nil, notes: nil, cleared: false, isTransfer: false,
+            splits: lines.map { id, payeeID in
+                TransactionSplitDraft(
+                    id: id, categoryID: "groceries", categoryName: "Groceries", amountMinorUnits: -1500,
+                    payeeID: .value(payeeID)
+                )
+            }
+        )
+        func saveTypedPayee() async throws -> (parent: String?, kept: String?, added: String?) {
+            _ = try await store.transactions.updateTransactionAndRefresh(
+                parentID, with: typedDraft, budgetID: "group-1",
+                originalAccountID: "checking", originalMonth: "2026-07"
+            ) {}
+            let saved = try #require(
+                store.transactions.cachedTransactions(budgetID: "group-1", scope: .account("checking"), query: TransactionFeedQuery())?
+                    .transactions.first { $0.id == parentID }
+            )
+            return (
+                saved.payee,
+                saved.subtransactions.first { $0.id == keptChildID }?.payee,
+                saved.subtransactions.first { $0.id == addedChildID }?.payee
+            )
+        }
+        let changed = try await saveTypedPayee()
+        let bakery = try #require(changed.parent)
+        #expect(bakery != "coffee")
+        #expect(changed.kept == bakery && changed.added == bakery)
+        let unchanged = try await saveTypedPayee()
+        #expect(unchanged.parent == bakery)
+        #expect(unchanged.kept == "coffee" && unchanged.added == nil)
     }
 
     @Test func editSimpleToSplitAndBackTogglesChildren() async throws {

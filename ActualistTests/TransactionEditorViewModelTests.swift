@@ -209,7 +209,7 @@ struct TransactionEditorViewModelTests {
         #expect(update.draft.categoryID == nil)
     }
 
-    @Test func splitSubmitAllowsMismatchThenAutoDistributesAndBuildsSplitDraft() async throws {
+    @Test func splitSubmitWaitsForBalanceThenBuildsSplitDraft() async throws {
         let model = configuredModel()
         let repository = RecordingTransactionRepository()
         model.splitState.replaceChildren([
@@ -217,18 +217,17 @@ struct TransactionEditorViewModelTests {
             Self.splitRow(id: "household", categoryID: "household", amount: -600)
         ])
 
-        #expect(await model.submit(budgetID: "budget", repository: repository))
-        #expect(model.splitState.pendingMismatch == TransactionSplitMismatch(transactionTotal: -1234, splitTotal: -1100))
-        let mismatched = try await repository.onlyDraft()
-        #expect(mismatched.splits.map(\.amountMinorUnits) == [-500, -600])
+        #expect(!model.canSave)
+        #expect(await model.submit(budgetID: "budget", repository: repository) == false)
+        #expect(await repository.draftCount() == 0)
 
         model.autoDistributeSplitMismatch()
 
         #expect(model.splitState.splitTotalCents == -1234)
-        let balancedRepository = RecordingTransactionRepository()
-        #expect(await model.submit(budgetID: "budget", repository: balancedRepository))
+        #expect(model.canSave)
+        #expect(await model.submit(budgetID: "budget", repository: repository))
 
-        let draft = try await balancedRepository.onlyDraft()
+        let draft = try await repository.onlyDraft()
         #expect(draft.categoryID == nil)
         #expect(draft.isParent)
         #expect(draft.splits.map(\.categoryID) == ["groceries", "household"])
@@ -236,21 +235,41 @@ struct TransactionEditorViewModelTests {
         #expect(draft.splits.map(\.payeeID) == [.value(nil), .value(nil)])
     }
 
-    @Test func splitRowRemovalCollapsesTwoCategoriesToRemainingCategory() {
+    @Test func theCategoryUnderASplitReturnsOnlyWhenEveryLineIsRemoved() {
         let model = configuredModel()
-        model.splitState.replaceChildren([
-            Self.splitRow(id: "groceries", categoryID: "groceries", categoryName: "Groceries", amount: -500),
-            Self.splitRow(id: "household", categoryID: "household", categoryName: "Household", amount: -734)
-        ])
+        let groceries = TransactionEditorCategoryOption(id: "groceries", title: "Groceries", amount: nil, valueText: nil)
+        model.selectCategory(groceries)
+        model.beginSplit()
 
-        #expect(model.splitState.canRemoveSplitRow)
+        model.removeSplit(rowID: model.splitRows[0].id)
 
-        model.removeSplit(rowID: "groceries")
+        #expect(model.isSplit)
+        #expect(model.selectedCategoryID == nil)
 
-        #expect(model.isSplit == false)
-        #expect(model.splitRows.isEmpty)
-        #expect(model.selectedCategoryID == "household")
-        #expect(model.selectedCategoryName == "Household")
+        model.removeSplit(rowID: model.splitRows[0].id)
+
+        #expect(!model.isSplit)
+        #expect(model.selectedCategoryID == "groceries")
+        #expect(model.selectedCategoryName == "Groceries")
+
+        // A transfer payee keeps the split, and the category under it returns where one applies.
+        let toTracking = ActualPayee(id: "to-tracking", name: "Brokerage", category: nil, transferAccount: "tracking")
+        model.accounts = [
+            ActualAccount(id: "checking", name: "Checking", offbudget: false, closed: false),
+            ActualAccount(id: "tracking", name: "Brokerage", offbudget: true, closed: false)
+        ]
+        model.payees = [toTracking]
+        model.beginSplit()
+        model.selectPayee(toTracking)
+
+        #expect(model.splitRows.map(\.payeeID) == ["to-tracking", "to-tracking"])
+        #expect(model.splitRows.map(\.categoryID) == ["groceries", "groceries"])
+
+        model.removeSplit(rowID: model.splitRows[0].id)
+        model.removeSplit(rowID: model.splitRows[0].id)
+
+        #expect(!model.isSplit)
+        #expect(model.selectedCategoryID == "groceries")
     }
 
     @Test func splitRowRemovalKeepsRemainingSplitWhenMoreThanTwoCategories() {
@@ -321,10 +340,11 @@ struct TransactionEditorViewModelTests {
         #expect(model.splitRows.map(\.transactionID) == ["child-1", "child-2"])
         #expect(model.splitRows.map(\.amountMinorUnits) == [-2500, 0])
         #expect(model.splitRows.map(\.notes) == ["no payee child", nil])
+        #expect(!model.canSave)
+        model.autoDistributeSplitMismatch()
         #expect(model.canSave)
     }
 
-    /// The feed shows imported text for a row with no payee; Actual keeps that row payee-less.
     @Test func editingARowWithNoPayeeKeepsItPayeeLessDespiteImportedText() async throws {
         let transaction = ActualTransaction(
             id: "txn-imported",
@@ -339,7 +359,7 @@ struct TransactionEditorViewModelTests {
             cleared: .bool(false)
         )
         let rowText = TransactionRowSemantics.project(transaction, lookup: TransactionRowLookup()).payeeText
-        #expect(rowText == "SQ *COFFEE 1234")
+        #expect(rowText == TransactionRowSemantics.noPayeeText)
         let model = TransactionEditorViewModel(editing: transaction, payeeName: rowText, categoryName: "Uncategorized", categoryKind: .builtIn(.uncategorized))
 
         #expect(model.payeeName.isEmpty)

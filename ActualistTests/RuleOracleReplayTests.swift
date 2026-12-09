@@ -32,6 +32,7 @@ struct RuleOracleReplayTests {
         "amount-isbetween-reversed-and-inclusive",
         "amount-zero-with-inflow-outflow-options",
         "date-recurring-schedule-style-value",
+        "date-isbetween-reversed-year-boundary",
         "date-month-and-year-values",
         "schedule-rule-links-by-conditions",
         "schedule-attached-runs-its-rule-regardless-of-conditions",
@@ -286,25 +287,9 @@ struct RuleOracleReplayTests {
         let result = try await RuleOracleReplay.replay(try cases.entry(caseID))
         #expect(!result.runs.isEmpty, "\(caseID) replayed no runs")
 
-        // A mismatch outside the registered paths fails the case.
-        let split = KnownDivergenceSplit(
-            result.runs.flatMap(\.mismatches),
-            knownPaths: Self.completedSchedulePaths[caseID] ?? []
-        )
-        #expect(split.strict.isEmpty, Comment(rawValue: OracleComparison.report(caseID, split.strict)))
-        if Self.completedSchedulePaths[caseID] != nil {
-            withKnownIssue("OP-179: a completed schedule's rule still links a new transaction") {
-                #expect(split.known.isEmpty, Comment(rawValue: OracleComparison.report(caseID, split.known)))
-            }
-        }
+        let mismatches = result.runs.flatMap(\.mismatches)
+        #expect(mismatches.isEmpty, Comment(rawValue: OracleComparison.report(caseID, mismatches)))
     }
-
-    /// OP-179: the runs where Actual 26.12.0 leaves a completed schedule's rule out.
-    nonisolated private static let completedSchedulePaths: [String: Set<String>] = [
-        "schedule-rule-links-by-conditions": ["done-schedule-match.schedule"],
-        "schedule-attached-runs-its-rule-regardless-of-conditions": ["attached-unknown.schedule"],
-        "schedule-rule-with-plain-conditions-active-and-completed": ["completed.schedule"],
-    ]
 
     /// The same payee_name cases, with each draft carrying the name a screen shows for its payee,
     /// as the transaction editor fills it. Rules still compare the stored row's name.

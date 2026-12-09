@@ -84,6 +84,8 @@ extension RuleCondition {
         switch condition {
         case .date(let date):
             self.init(field: "date", operation: date.operation.rawValue, value: .string(date.day.rawValue), type: "date")
+        case .range(let range):
+            self.init(savedRange: range)
         case .account(let id):
             self.init(savedIDCondition: id, field: "account")
         case .payee(let id):
@@ -92,6 +94,26 @@ extension RuleCondition {
             self.init(savedIDCondition: id, field: "category")
         case .transfer, .transferPayee:
             return nil
+        }
+    }
+
+    private init(savedRange range: RuleConditionRange) {
+        switch range {
+        case .date(let bounds):
+            self.init(
+                field: "date",
+                operation: "isbetween",
+                value: .object(["num1": .string(bounds.first.rawValue), "num2": .string(bounds.second.rawValue)]),
+                type: "date"
+            )
+        case .amount(let bounds, let direction):
+            self.init(
+                field: "amount",
+                operation: "isbetween",
+                value: .object(["num1": .number(bounds.first), "num2": .number(bounds.second)]),
+                type: "number",
+                options: direction == .signed ? nil : [direction.rawValue: .bool(true)]
+            )
         }
     }
 
@@ -253,6 +275,11 @@ private extension TransactionQueryCondition {
         // Saved filters keep the public account name; rules store it as `acct`.
         let serialized = RuleCondition.serializedField(condition.field)
         let field = serialized == "acct" ? "account" : serialized
+        if condition.operation == "isbetween" {
+            guard let range = RuleConditionRange(savedField: field, condition: condition) else { return nil }
+            self = .range(range)
+            return
+        }
         if field == "date" {
             guard let operation = TransactionQueryDateOperation(rawValue: condition.operation),
                   case .string(let value) = condition.value,
@@ -304,6 +331,30 @@ private extension TransactionQueryCondition {
         case "description": self = .payee(value)
         case "category": self = .category(value)
         default: return nil
+        }
+    }
+}
+
+private extension RuleConditionRange {
+    init?(savedField field: String, condition: RuleCondition) {
+        let options = condition.options ?? [:]
+        switch field {
+        case "date":
+            guard options.isEmpty, let bounds = Self.dateBounds(condition.value) else { return nil }
+            self = .date(bounds)
+        // `amount-inflow` and `amount-outflow` are editor names Actual never stores.
+        case "amount" where condition.field == "amount":
+            for (key, value) in options {
+                guard key == "inflow" || key == "outflow", case .bool = value else { return nil }
+            }
+            guard let bounds = Self.amountBounds(condition.value) else { return nil }
+            // Actual reads `outflow` first when both are set.
+            let direction: AmountDirection = options["outflow"] == .bool(true)
+                ? .outflow
+                : options["inflow"] == .bool(true) ? .inflow : .signed
+            self = .amount(bounds, direction)
+        default:
+            return nil
         }
     }
 }

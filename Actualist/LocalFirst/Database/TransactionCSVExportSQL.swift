@@ -7,13 +7,11 @@ enum TransactionCSVExportSQL {
         query: TransactionFeedQuery,
         in database: isolated BudgetDatabase
     ) throws -> [TransactionCSVExportRow] {
-        try TransactionQuerySQL.withTransactionQuerySnapshot(scope: .account(accountID), query: query, in: database) { db, transactions in
-            let accountNames = try transactionCSVNameMap(table: "accounts", db: db)
-            let categoryNames = try transactionCSVCategoryNames(db: db)
-            let physical = transactions.flatMap { [$0] + $0.subtransactions }
-            var seenIDs = Set<String>()
-            return physical.compactMap { transaction in
-                guard let id = transaction.id, seenIDs.insert(id).inserted else { return nil }
+        try TransactionQuerySQL.withTransactionExportSnapshot(accountID: accountID, query: query, in: database) { db, transactions in
+            let accountNames = try EntityNameMapSQL.names(table: "accounts", liveOnly: false, in: database, db: db)
+            let categoryNames = try transactionCSVCategoryNames(in: database, db: db)
+            return transactions.compactMap { transaction in
+                guard let id = transaction.id else { return nil }
                 let familyID = transaction.isChild ? transaction.parentID ?? id : id
                 let category = categoryNames[transaction.category ?? ""]
                 return TransactionCSVExportRow(
@@ -35,23 +33,13 @@ enum TransactionCSVExportSQL {
         }
     }
 
-    private static func transactionCSVNameMap(table: String, db: Database) throws -> [String: String] {
-        guard try SQLiteSchema.tableExists(table, in: db) else { return [:] }
-        return Dictionary(
-            try Row.fetchAll(db, sql: "SELECT id, name FROM \(table)")
-                .compactMap { row -> (String, String)? in
-                    guard let id = row["id"] as String? else { return nil }
-                    return (id, row["name"] as String? ?? "")
-                },
-            uniquingKeysWith: { _, latest in latest }
-        )
-    }
-
-    private static func transactionCSVCategoryNames(db: Database) throws -> [String: (group: String, name: String)] {
-        guard try SQLiteSchema.tableExists("categories", in: db) else { return [:] }
-        let categoryColumns = try SQLiteSchema.columns(of: "categories", in: db)
+    private static func transactionCSVCategoryNames(
+        in database: isolated BudgetDatabase, db: Database
+    ) throws -> [String: (group: String, name: String)] {
+        guard try database.tableExists("categories", db: db) else { return [:] }
+        let categoryColumns = try database.columnSet(for: "categories", db: db)
         let groupColumn = CategoryColumns.group(in: categoryColumns)
-        let groups = try transactionCSVNameMap(table: "category_groups", db: db)
+        let groups = try EntityNameMapSQL.names(table: "category_groups", liveOnly: true, in: database, db: db)
         let groupExpression = groupColumn.map { "c.\($0)" } ?? "NULL"
         let rows = try Row.fetchAll(db, sql: "SELECT c.id, c.name, \(groupExpression) AS group_id FROM categories c")
         return Dictionary(

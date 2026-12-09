@@ -419,9 +419,9 @@ enum BudgetActionUndo {
                 add(accountID: snapshot.accountID, categoryID: snapshot.categoryID)
             }
         case .transactionBatch(let batch):
-            for snapshot in batch.beforeSnapshots { add(accountID: snapshot.accountID, categoryID: snapshot.categoryID) }
+            for snapshot in batch.beforeSnapshots { add(accountID: snapshot.accountID, categoryID: snapshot.assignedCategoryID) }
         case .transactionMerge(let merge):
-            for snapshot in merge.beforeSnapshots { add(accountID: snapshot.accountID, categoryID: snapshot.categoryID) }
+            for snapshot in merge.beforeSnapshots { add(accountID: snapshot.accountID, categoryID: snapshot.assignedCategoryID) }
         case .assign, .move, .template, .createTransaction, .editTransaction, .categorize,
                 .transactionDuplicate, .payee, .rule, .account, .carryover, .learningPref,
                 .transactionMetadata:

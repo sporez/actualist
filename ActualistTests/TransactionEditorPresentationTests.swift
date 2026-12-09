@@ -203,7 +203,7 @@ extension TransactionEditorViewModelTests {
                 account: "checking",
                 date: "2026-06-14",
                 amount: -1_200,
-                payee: "transfer-checking",
+                payee: "transfer-savings",
                 payeeName: nil,
                 importedPayee: nil,
                 category: nil,
@@ -211,30 +211,37 @@ extension TransactionEditorViewModelTests {
                 cleared: .bool(false)
             )
         )
+        model.accounts = [
+            ActualAccount(id: "checking", name: "Checking", offbudget: false, closed: false),
+            ActualAccount(id: "savings", name: "Savings", offbudget: false, closed: true)
+        ]
         model.payees = [
-            ActualPayee(id: "transfer-checking", name: "Ally Checking", category: nil, transferAccount: "checking")
+            ActualPayee(id: "transfer-savings", name: "", category: nil, transferAccount: "savings")
         ]
 
+        #expect(model.isCategoryReadOnly)
         #expect(model.selectedCategoryName == "Account Transfer")
     }
 
     @Test func selectingTransferPayeeClearsCategoryAndMakesCategoryReadOnly() {
         let model = TransactionEditorViewModel()
-        model.splitState.replaceChildren([
-            Self.splitRow(id: "groceries", categoryID: "groceries", amount: -500),
-            Self.splitRow(id: "household", categoryID: "household", amount: -734)
-        ])
+        model.accounts = [
+            ActualAccount(id: "checking", name: "Checking", offbudget: false, closed: false),
+            ActualAccount(id: "savings", name: "Savings", offbudget: false, closed: false)
+        ]
+        model.selectedAccountID = "checking"
+        model.selectCategory(TransactionEditorCategoryOption(id: "groceries", title: "Groceries", amount: nil, valueText: nil))
         let transferPayee = ActualPayee(
-            id: "transfer-checking",
-            name: "Ally Checking",
+            id: "transfer-savings",
+            name: "",
             category: nil,
-            transferAccount: "checking"
+            transferAccount: "savings"
         )
         model.payees = [transferPayee]
 
         model.selectPayee(transferPayee)
 
-        #expect(model.selectedPayeeID == "transfer-checking")
+        #expect(model.selectedPayeeID == "transfer-savings")
         #expect(model.isCategoryReadOnly)
         #expect(model.selectedCategoryName == "Account Transfer")
         #expect(model.selectedCategoryID == nil)
@@ -426,15 +433,19 @@ extension TransactionEditorViewModelTests {
 
     @Test func categoryMutationIsIgnoredForTransferPayees() {
         let model = TransactionEditorViewModel()
-        model.payees = [
-            ActualPayee(id: "transfer-checking", name: "Ally Checking", category: nil, transferAccount: "checking")
+        model.accounts = [
+            ActualAccount(id: "checking", name: "Checking", offbudget: false, closed: false),
+            ActualAccount(id: "savings", name: "Savings", offbudget: false, closed: false)
         ]
-        model.selectedPayeeID = "transfer-checking"
+        model.selectedAccountID = "checking"
+        model.payees = [
+            ActualPayee(id: "transfer-savings", name: "", category: nil, transferAccount: "savings")
+        ]
+        model.selectedPayeeID = "transfer-savings"
 
-        model.beginSplit()
+        model.selectCategory(TransactionEditorCategoryOption(id: "groceries", title: "Groceries", amount: nil, valueText: nil))
 
         #expect(model.selectedCategoryID == nil)
-        #expect(model.splitRows.isEmpty)
         #expect(model.selectedCategoryName == "Account Transfer")
     }
 
@@ -458,29 +469,6 @@ extension TransactionEditorViewModelTests {
         #expect(model.selectedCategoryID == nil)
         #expect(model.notes == "  weekly groceries  ")
         #expect(await repository.rulePreviewDraftCount() == 0)
-    }
-
-    @Test func transferSubmitDropsCategoryAndSplitsFromDraft() async throws {
-        let model = configuredModel()
-        model.payees = [
-            ActualPayee(id: "transfer-checking", name: "Ally Checking", category: nil, transferAccount: "checking")
-        ]
-        model.selectedPayeeID = "transfer-checking"
-        model.payeeName = "Ally Checking"
-        model.splitState.replaceChildren([
-            Self.splitRow(id: "groceries", categoryID: "groceries", amount: -500),
-            Self.splitRow(id: "household", categoryID: "household", amount: -734)
-        ])
-        let repository = RecordingTransactionRepository()
-
-        #expect(await model.submit(budgetID: "budget", repository: repository))
-
-        let draft = try await repository.onlyDraft()
-        #expect(draft.payeeID == "transfer-checking")
-        #expect(draft.payeeName == "Ally Checking")
-        #expect(draft.categoryID == nil)
-        #expect(draft.isTransfer)
-        #expect(draft.splits.isEmpty)
     }
 
     @Test func filtersAndSelectsCategoryBalanceOptions() throws {
@@ -560,6 +548,16 @@ extension TransactionEditorViewModelTests {
         #expect(model.splitRows[1].payeeName == "Cafe")
         #expect(model.splitRows[1].categoryID == "food")
         #expect(model.canRemoveSplitRow)
+
+        // A new payee on the transaction fills empty lines only; picking it again changes nothing.
+        let market = ActualPayee(id: "market", name: "Market", category: nil, transferAccount: nil)
+        model.payees = [market, ActualPayee(id: "bakery", name: "Bakery", category: nil, transferAccount: nil)]
+        model.selectPayee(market)
+        #expect(model.splitRows.map(\.payeeID) == ["market", nil, "market"])
+        #expect(model.splitRows[1].payeeName == "Cafe")
+        model.selectSplitPayee(rowID: "a", payeeID: "bakery")
+        model.selectPayee(market)
+        #expect(model.splitRows.map(\.payeeID) == ["bakery", nil, "market"])
     }
 
     @Test func formatsSplitAmountsAndLabelsOverage() {

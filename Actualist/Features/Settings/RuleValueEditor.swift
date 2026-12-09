@@ -25,7 +25,11 @@ struct RuleValueEditor: View {
     var body: some View {
         Group {
             if operation == "isbetween" {
-                rangeEditor
+                if RuleCondition.valueKind(for: field) == .date {
+                    dateRangeEditor
+                } else {
+                    rangeEditor
+                }
             } else if ["cleared", "reconciled", "transfer", "parent"].contains(field) {
                 RuleMenuPickerRow("Value", selection: boolBinding) {
                     Text("Yes").tag(true)
@@ -36,12 +40,22 @@ struct RuleValueEditor: View {
             } else if RuleCondition.valueKind(for: field) == .id {
                 identifierEditor
             } else if RuleCondition.valueKind(for: field) == .date {
-                dateEditor
+                if let recurrence = RuleEditorDraftState.recurrenceDraft(value) {
+                    recurrenceEditor(recurrence)
+                } else {
+                    dateEditor("Value", value: $value, focusValue: .value(inputID))
+                }
             } else if RuleCondition.valueKind(for: field) == .number {
                 amountEditor
+            } else if field == "percent" {
+                amountInput(
+                    "Percent",
+                    key: RuleEditorDraftState.percentFieldKey,
+                    focusValue: .value(inputID)
+                )
             } else {
                 labeledInput("Value") {
-                    TextField(placeholder, text: stringBinding)
+                    TextField(placeholder, text: stringBinding($value))
                         .textInputAutocapitalization(field == "notes" ? .sentences : .never)
                         .focused(focus, equals: .value(inputID))
                         .submitLabel(.done)
@@ -88,18 +102,38 @@ struct RuleValueEditor: View {
         }
     }
 
+    private var dateRangeEditor: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            dateEditor("From", value: dateBoundBinding("num1"), focusValue: .range(inputID, "num1"))
+            dateEditor("To", value: dateBoundBinding("num2"), focusValue: .range(inputID, "num2"))
+        }
+    }
+
+    private func recurrenceEditor(_ draft: ScheduleEditorDraft) -> some View {
+        ScheduleRecurrenceControls(draft: Binding(
+            get: { RuleEditorDraftState.recurrenceDraft(value) ?? draft },
+            set: { updated in
+                if let encoded = RuleEditorDraftState.recurrenceValue(updated) { value = encoded }
+            }
+        ))
+    }
+
     @ViewBuilder
-    private var dateEditor: some View {
-        if RuleEditorDraftState.dateSelection(value) != nil {
-            DatePicker("Value", selection: dateBinding, displayedComponents: .date)
+    private func dateEditor(
+        _ title: String,
+        value: Binding<RuleJSONValue>,
+        focusValue: RuleEditorFocus
+    ) -> some View {
+        if RuleEditorDraftState.dateSelection(value.wrappedValue) != nil {
+            DatePicker(title, selection: dateBinding(value), displayedComponents: .date)
                 .accessibilityIdentifier("rule-date-picker")
         } else {
-            labeledInput("Value") {
-                TextField("Year, month, or full date", text: stringBinding)
+            labeledInput(title) {
+                TextField("Year, month, or full date", text: stringBinding(value))
                     .keyboardType(.numbersAndPunctuation)
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
-                    .focused(focus, equals: .value(inputID))
+                    .focused(focus, equals: focusValue)
                     .submitLabel(.done)
                     .onSubmit { focus.wrappedValue = nil }
             }
@@ -232,7 +266,7 @@ struct RuleValueEditor: View {
             }
             .buttonStyle(.plain)
         } else {
-            RuleMenuPickerRow("Value", selection: stringBinding) {
+            RuleMenuPickerRow("Value", selection: stringBinding($value)) {
                 Text("None").tag("")
                 if let selectedID, choices?.contains(where: { $0.id == selectedID }) != true {
                     Text(RulePresentation.deletedValueName(for: field)).tag(selectedID)
@@ -255,23 +289,26 @@ struct RuleValueEditor: View {
             ?? RulePresentation.deletedValueName(for: field)
     }
 
-    private var stringBinding: Binding<String> {
+    private func stringBinding(_ value: Binding<RuleJSONValue>) -> Binding<String> {
         Binding(
-            get: { RuleEditorDraftState.editableString(value) },
+            get: { RuleEditorDraftState.editableString(value.wrappedValue) },
             set: { text in
-                value = text.isEmpty ? .null : .string(text)
+                value.wrappedValue = text.isEmpty ? .null : .string(text)
             }
         )
     }
 
-    private var dateBinding: Binding<Date> {
+    private func dateBinding(_ value: Binding<RuleJSONValue>) -> Binding<Date> {
         Binding(
-            get: {
-                RuleEditorDraftState.dateSelection(value)
-                    ?? RuleEditorDraftState.dateSelection(RuleEditorDraftState.defaultValue(for: .date))
-                    ?? Date()
-            },
-            set: { value = RuleEditorDraftState.dateValue(from: $0) }
+            get: { RuleEditorDraftState.dateSelection(value.wrappedValue) ?? Date() },
+            set: { value.wrappedValue = RuleEditorDraftState.dateValue(from: $0) }
+        )
+    }
+
+    private func dateBoundBinding(_ key: String) -> Binding<RuleJSONValue> {
+        Binding(
+            get: { RuleEditorDraftState.dateBound(value, key: key) },
+            set: { value = RuleEditorDraftState.dateRangeValue(setting: $0, key: key, in: value) }
         )
     }
 
@@ -302,7 +339,9 @@ struct RuleValueEditor: View {
                 },
                 set: { amountTexts[key] = $0 }
             ))
-            .keyboardType(.decimalPad)
+            .keyboardType(field == "amount" && ["set", "set-split-amount"].contains(operation)
+                ? .numbersAndPunctuation
+                : .decimalPad)
             .autocorrectionDisabled()
             .multilineTextAlignment(.leading)
             .focused(focus, equals: focusValue)

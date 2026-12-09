@@ -1058,7 +1058,7 @@ final class TransactionWorkflows {
         let database = try store.requireDatabase(for: budgetID)
         let monthGraph = try await BudgetMonthSQL.fetchBudgetMonth(month: month, in: database)
         return TransactionEditorOptions(
-            accounts: try await AccountSQL.fetchAccounts(in: database).filter { !$0.closed },
+            accounts: try await AccountSQL.fetchAccounts(in: database),
             categories: editorVisibleCategories(from: monthGraph),
             categoryGroups: monthGraph.editorCategoryGroups(currency: store.budgetCurrency(budgetID: budgetID)),
             payees: try await PayeeSQL.fetchPayees(in: database)
@@ -1097,7 +1097,7 @@ final class TransactionWorkflows {
         )
     }
 
-    /// Filters already-fetched uncategorized candidates for one cached month key.
+    /// Publishes already-fetched uncategorized rows for one cached month key.
     func publishUncategorizedTransactions(
         database: BudgetDatabase,
         budgetID: String,
@@ -1107,17 +1107,10 @@ final class TransactionWorkflows {
         rows: [ActualTransaction],
         maps: TransactionReadSQL.NameMaps
     ) async throws -> LoadedUncategorizedTransactions {
-        let transactions = rows.filter { transaction in
-            Self.isUncategorized(
-                transaction,
-                transferAccountIDsByPayeeID: maps.transferAccountIDsByPayeeID,
-                offBudgetAccountIDs: maps.offBudgetAccountIDs
-            )
-        }
         let categoryGroups = try await editorCategoryGroups(database: database, month: month, budgetID: budgetID)
         try store.requireSyncSession(database: database, budgetID: budgetID, generation: generation)
         let loaded = LoadedUncategorizedTransactions(
-            transactions: transactions,
+            transactions: rows,
             accountNames: maps.accountNames,
             categoryNames: maps.categoryNames,
             payeeNames: maps.payeeNames,
@@ -1130,25 +1123,6 @@ final class TransactionWorkflows {
             store.uncategorizedTransactionsByKey[UncategorizedFeedCacheKey(budgetID: budgetID, month: month)] = loaded
         }
         return loaded
-    }
-
-    // Cross-budget transfers from a budget account still need a category.
-    // Split parents are excluded because their effective category is always
-    // null; uncategorized children are independent `.inline` rows.
-    // Uncategorized is budget-global: prior months still reduce To Budget,
-    // and Actual web's banner has no month filter.
-    static func isUncategorized(
-        _ transaction: ActualTransaction,
-        transferAccountIDsByPayeeID: [String: String],
-        offBudgetAccountIDs: Set<String>
-    ) -> Bool {
-        let destinationAccountID = transaction.payee.flatMap { transferAccountIDsByPayeeID[$0] }
-        let isOnBudgetTransfer = destinationAccountID.map { !offBudgetAccountIDs.contains($0) } ?? false
-        return !offBudgetAccountIDs.contains(transaction.account)
-            && (transaction.category?.isEmpty ?? true)
-            && transaction.subtransactions.isEmpty
-            && !transaction.isParent
-            && !isOnBudgetTransfer
     }
 
     func editorCategoryGroups(

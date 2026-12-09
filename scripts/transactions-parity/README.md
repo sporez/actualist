@@ -93,9 +93,6 @@ Compared, strictly:
   call adds. `sort_order` compares by presence, and a rule's `conditions` and
   `actions` compare as parsed JSON.
 
-Differences are registered in `config/parity/known-divergences.json` (OP-151 and
-OP-152).
-
 `update-notes-null` is oracle-only: no Actualist path sends a null note for an
 edit.
 

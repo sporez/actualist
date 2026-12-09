@@ -242,9 +242,9 @@ enum CategoryLearningOracleReplay {
         model.kind = total < 0 ? .spend : .inflow
         model.setAmountInput(String(abs(total)))
         model.date = try noon(day)
-        model.beginSplit()
         let payeeID = try OracleJSON.string(call, "payee")
         model.selectPayee(try require(model.payees.first { $0.id == payeeID }, payeeID))
+        model.beginSplit()
         let rows = model.splitRows
         guard rows.count == children.count else {
             throw OracleReplayError.malformedFixture("the split editor has \(rows.count) rows")
@@ -254,7 +254,6 @@ enum CategoryLearningOracleReplay {
             let categoryID = try OracleJSON.string(child, "category")
             model.setSplitAmount(rowID: row.id, value: String(abs(amount)))
             model.setSplitCategory(rowID: row.id, categoryID: categoryID, name: categoryID)
-            model.selectSplitPayee(rowID: row.id, payeeID: payeeID)
         }
         try await submit(model, store: store)
     }

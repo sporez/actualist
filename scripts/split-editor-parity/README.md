@@ -63,21 +63,20 @@ compares:
 
 - **States** (mobile cases), on opening and after every step: whether the transaction is split,
   each split's amount, payee, category and note, the payee and category shown, the account, the
-  amount left and whether Split is offered. A step whose control Actualist does not offer is
-  reported as unavailable.
+  amount left and whether Split is offered. An attempted save of an unbalanced split is
+  unavailable; the draft stays open and the persisted rows remain unchanged.
 - **Stored rows** of every case ending in a save or a delete: every transaction row's account,
   date, amount, payee, category, note, cleared, reconciled, starting balance flag, parent and child
   flags, parent link, transfer link, split sort order, split error and deletion; whether the last
   step saved, and whether a reconciled warning was shown.
 
-A whole transaction is deleted through `deleteTransactionAndRefresh`, as from a list. A desktop
-split delete is replayed as removing the split in the editor and saving, the one place Actualist
-deletes a split.
+A mobile whole-transaction delete uses `deleteTransactionAndRefresh`. Desktop deletes
+use the batch review and commit, which can leave the remaining split lines unbalanced.
 
 Not compared: a parent's stored category (Actual's views read null), the parent's `sort_order`
 (Actual's clock), CRDT message order and rewritten unchanged values, the order of confirmations,
-which footer or Add Split control is offered (Actualist always offers Add Split and Save), rules run
+the footer wording or when Add Split is offered, rules run
 while editing, History and undo, the desktop table's own split controls (same functions), the Unsplit
 menu (no Actualist counterpart), and Fill Remaining (`split-distribute`).
 
-Differences are registered in `config/parity/known-divergences.json` (OP-184 to OP-195).
+The retained new-transaction save difference is registered in `config/parity/known-divergences.json` (OP-185).

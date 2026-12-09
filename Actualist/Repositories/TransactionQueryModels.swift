@@ -14,8 +14,10 @@ enum TransactionQueryDateOperation: String, CaseIterable, Hashable, Sendable {
     case isOnOrBefore = "lte"
 }
 
-struct TransactionQueryDay: RawRepresentable, Hashable, Sendable {
+struct TransactionQueryDay: RawRepresentable, Hashable, Comparable, Sendable {
     let rawValue: String
+
+    static func < (lhs: Self, rhs: Self) -> Bool { lhs.rawValue < rhs.rawValue }
 
     init?(rawValue: String) {
         let trimmed = rawValue.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -121,6 +123,8 @@ struct TransactionQueryIDCondition: Hashable, Sendable {
 
 enum TransactionQueryCondition: Hashable, Sendable {
     case date(TransactionQueryDateCondition)
+    /// An `isbetween` date or amount condition.
+    case range(RuleConditionRange)
     case account(TransactionQueryIDCondition)
     case payee(TransactionQueryIDCondition)
     case category(TransactionQueryIDCondition)
@@ -134,6 +138,10 @@ enum TransactionQueryCondition: Hashable, Sendable {
         switch self {
         case .date(let condition):
             return "date|\(condition.operation.rawValue)|\(condition.day.rawValue)"
+        case .range(.date(let bounds)):
+            return "date|isbetween|\(bounds.first.rawValue)|\(bounds.second.rawValue)"
+        case .range(.amount(let bounds, let direction)):
+            return "amount|isbetween|\(direction.rawValue)|\(bounds.first)|\(bounds.second)"
         case .account(let condition):
             return idCanonicalKey(field: "account", condition: condition)
         case .payee(let condition):

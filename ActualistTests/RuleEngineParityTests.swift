@@ -33,10 +33,12 @@ struct RuleEngineParityTests {
     }
 
     @Test func transferAndParentAreNotChoosableButStayVisibleOnExistingRules() {
-        let offered = RuleCondition.fieldChoices(including: "notes").map(\.value)
+        let offered = RuleCondition.editableFields.map(\.value)
         #expect(!offered.contains("transfer"))
         #expect(!offered.contains("parent"))
-        #expect(RuleCondition.fieldChoices(including: "transfer").map(\.value).contains("transfer"))
+        let stored = RuleCondition(field: "transfer", operation: "is", value: .bool(true))
+        #expect(stored.selectedFieldChoice == nil)
+        #expect(stored.canRoundTripAndEvaluate)
         #expect(RulePresentation.fieldName("parent") == "Parent Transaction")
     }
 

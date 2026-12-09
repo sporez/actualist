@@ -74,29 +74,30 @@ through `RuleSQL.updateRuleMessages`, then compares:
 - **`editable`**: Actual opened the rule in its editor; Actualist produced an editable draft. A rule that
   is view-only in Actualist has nothing else to compare.
 - **`states`**, on opening and after every step: each condition's field, operator and offered operators
-  (`RuleCondition.operations(for:)`), the condition field list when asked, and each action's operation
-  and field.
+  (`RuleCondition.selectedFieldChoice`, `selectedOperationChoice` and `offeredOperations`, with a blank
+  field read as null and a blank operator as `?`), the condition field list when asked, and each action's
+  operation and field.
 - **`unavailable`**: steps whose choice the control does not offer (an operator not in the list, a field
   not in the list).
 - **`saves`**: whether Save is blocked (`canRoundTripAndEvaluate`) and, when it is not, the stored stage,
   match mode, conditions and actions text.
-- **`labels-*`**: the editor's names for fields, operators and actions against `RulePresentation`,
-  lowercased.
+- **`labels-*`** are oracle-only: the replay checks field, operator and action values, without
+  comparing the words shown in the editor.
 
-A field or operator change is applied as `RuleConditionEditor` applies it: the picker writes its binding
-and `onChange(of: operation)` then runs `RuleEditorDraftState.valueForChangedOperation`. An action's
-operation and field go through `RuleEditorDraftState.action(afterOperationChange:from:)` and
-`action(afterFieldChange:from:)`. The set-field list is the literal in `RuleActionEditor`'s body, repeated
-in the replay.
+An editable rule is opened as the sheet opens it, through `RuleEditorDraftState.openedDraft`. A field or
+operator change is applied as `RuleConditionEditor` applies it: the picker writes its binding and
+`onChange(of: operation)` then runs `RuleEditorDraftState.valueForChangedOperation`. An action's operation
+and field go through `RuleEditorDraftState.action(afterOperationChange:from:)` and
+`action(afterFieldChange:from:)`, and the set-field list is `RuleAction.setFields(splitIndex:)`.
 
 ### Oracle-only cases
 
-Ten cases are oracle-only, with the reason in the manifest. Three read the action operation and field lists
+Thirteen cases are oracle-only, with the reason in the manifest. Three read the action operation and field lists
 of `RuleActionEditor`, which are literals in a SwiftUI body with no production seam to read them from. The
 shared-function vectors (`shared-type-table`, `shared-parse-unparse`, `shared-make-value`,
 `shared-sort-numbers`, `shared-deserialize-field`, `shared-ranges`) have no Swift counterpart function; the
 editor cases cover the same behavior. `shared-field-errors` has none because Actualist shows no per-row
-message: Save is disabled.
+message: Save is disabled. Three `labels-*` cases record wording, which is outside the Swift replay.
 
 ### Not compared
 
@@ -113,5 +114,5 @@ message: Save is disabled.
 
 ### Known differences
 
-`config/parity/known-divergences.json` (`rule-editor` domain, OP-208 to OP-221) lists each difference with
+`config/parity/known-divergences.json` (`rule-editor` domain) lists each difference with
 its cause and fixture cases. They are marked with `withKnownIssue` around the one case's comparison.

@@ -64,7 +64,8 @@ struct TransactionSplitEditorView: View {
     }
 
     private func childCard(_ row: TransactionSplitEditorRow) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
+        let categoryLabel = viewModel.splitCategoryLabel(for: row)
+        return VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 12) {
                 Button {
                     onPickPayee(row.id)
@@ -117,25 +118,23 @@ struct TransactionSplitEditorView: View {
             }
 
             Button {
-                if !row.isTransfer {
-                    onPickCategory(row.id)
-                }
+                onPickCategory(row.id)
             } label: {
                 VStack(alignment: .leading, spacing: 4) {
                     Text("Category")
                         .font(ActualistTypography.body(for: density))
                         .foregroundStyle(ActualistTheme.secondaryText)
-                    Text(row.displayCategoryName)
+                    Text(categoryLabel?.text ?? row.displayCategoryName)
                         .font(ActualistTypography.rowTitle(for: density))
                         .foregroundStyle(ActualistTheme.primaryText)
-                        .italic(row.isTransfer || row.categoryID == nil)
+                        .italic(categoryLabel != nil || row.categoryID == nil)
                         .lineLimit(1)
                         .minimumScaleFactor(0.8)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
             .buttonStyle(.plain)
-            .disabled(row.isTransfer)
+            .disabled(categoryLabel != nil)
 
             HStack(alignment: .top, spacing: 12) {
                 VStack(alignment: .leading, spacing: 4) {

@@ -449,7 +449,7 @@ enum TransactionCreationSQL {
             parent: parent,
             drafts: draft.splits,
             existingChildren: [],
-            nullParentPayee: true
+            nullParentPayee: !draft.isParent
         )
         let persisted = try SplitFamilySQL.persistFamilyChange(
             oldRows: [],

@@ -228,31 +228,11 @@ struct ScheduleEditorDraft: Hashable, Sendable {
             self.operation = operation
             endingDayID = dayID
         case .recurring(let recurrence, let operation):
-            dateMode = .recurring
+            self.operation = operation
             oneTimeDayID = recurrence.startDayID
             recurrenceStartDayID = recurrence.startDayID
-            self.operation = operation
-            frequency = recurrence.frequencyValue
-            intervalText = String(recurrence.interval)
-            patterns = recurrence.patterns
-            if frequency != .monthly && !patterns.isEmpty {
-                // The admitted recurrence contract only gives pattern semantics
-                // to monthly schedules; daily/weekly/yearly calculators ignore them.
-                dateRuleWasUnsupported = true
-            }
-            skipWeekend = recurrence.skipWeekend
-            weekendAdjustment = recurrence.weekendAdjustment
-            switch recurrence.ending {
-            case .never:
-                endingDayID = recurrence.startDayID
-            case .afterOccurrences(let count):
-                endingMode = .afterOccurrences
-                endingCountText = String(count)
-                endingDayID = recurrence.startDayID
-            case .onDate(let dayID):
-                endingMode = .onDate
-                endingDayID = dayID
-            }
+            endingDayID = recurrence.startDayID
+            load(recurrence)
         case .unavailable:
             dateRuleWasUnsupported = true
             dateMode = .oneTime
@@ -269,6 +249,70 @@ struct ScheduleEditorDraft: Hashable, Sendable {
             postsTransaction: review.schedule.postsTransaction,
             upcomingLength: review.schedule.customUpcomingLength
         )
+    }
+
+    /// Fills the date fields from a stored recurrence.
+    mutating func load(_ recurrence: ActualScheduleRecurrence) {
+        dateMode = .recurring
+        oneTimeDayID = recurrence.startDayID
+        recurrenceStartDayID = recurrence.startDayID
+        frequency = recurrence.frequencyValue
+        intervalText = String(recurrence.interval)
+        patterns = recurrence.patterns
+        if frequency != .monthly && !patterns.isEmpty {
+            // The admitted recurrence contract only gives pattern semantics
+            // to monthly schedules; daily/weekly/yearly calculators ignore them.
+            dateRuleWasUnsupported = true
+        }
+        skipWeekend = recurrence.skipWeekend
+        weekendAdjustment = recurrence.weekendAdjustment
+        endingDayID = recurrence.startDayID
+        switch recurrence.ending {
+        case .never:
+            break
+        case .afterOccurrences(let count):
+            endingMode = .afterOccurrences
+            endingCountText = String(count)
+        case .onDate(let dayID):
+            endingMode = .onDate
+            endingDayID = dayID
+        }
+    }
+
+    mutating func setRecurrenceStart(_ date: Date) {
+        recurrenceStartDayID = Self.dayID(from: date)
+        dateWasChanged = true
+    }
+
+    mutating func selectFrequency(_ value: ActualScheduleFrequency) {
+        frequency = value
+        if value != .monthly { patterns = [] }
+        dateWasChanged = true
+    }
+
+    mutating func setIntervalText(_ value: String) {
+        intervalText = value
+        dateWasChanged = true
+    }
+
+    mutating func setSkipWeekend(_ value: Bool) {
+        skipWeekend = value
+        dateWasChanged = true
+    }
+
+    mutating func setWeekendAdjustment(_ value: ActualScheduleWeekendAdjustment) {
+        weekendAdjustment = value
+        dateWasChanged = true
+    }
+
+    mutating func setEndingCountText(_ value: String) {
+        endingCountText = value
+        dateWasChanged = true
+    }
+
+    mutating func setEndingDay(_ date: Date) {
+        endingDayID = Self.dayID(from: date)
+        dateWasChanged = true
     }
 
     func amountDraft(currency: BudgetCurrency) -> ScheduleAmountDraft? {

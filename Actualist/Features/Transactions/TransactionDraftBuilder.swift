@@ -27,7 +27,6 @@ enum TransactionDraftBuilder {
         let originalIsParent: Bool
         let date: Date
         /// Pre-signed split drafts from `TransactionSplitEditorState.splitDrafts()`.
-        /// Emptied by the builder when the submission is a transfer.
         let splitDrafts: [TransactionSplitDraft]
     }
 
@@ -68,7 +67,6 @@ enum TransactionDraftBuilder {
         let signedAmount = input.kind == .spend ? -input.amountCents : input.amountCents
         let trimmedNotes = input.notes.trimmingCharacters(in: .whitespacesAndNewlines)
         let submitsNoCategory = input.isCategoryReadOnly || input.isSplit
-        let splits = input.isTransfer ? [] : input.splitDrafts
 
         return TransactionDraft(
             accountID: accountID,
@@ -81,11 +79,12 @@ enum TransactionDraftBuilder {
             // as `''`, so an empty note is the empty string, not nil.
             notes: trimmedNotes,
             cleared: input.cleared,
-            isTransfer: input.isTransfer,
+            // A split keeps a transfer payee but has no other leg of its own.
+            isTransfer: input.isTransfer && !input.isSplit,
             importedPayee: input.realImportedPayee,
             reconciled: input.reconciled,
             isParent: input.isSplit || input.originalIsParent,
-            splits: splits
+            splits: input.splitDrafts
         )
     }
 

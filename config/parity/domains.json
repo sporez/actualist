@@ -65,12 +65,14 @@
         "Actualist/Features/Transactions/TransactionSplitEditorState.swift",
         "Actualist/Features/Transactions/TransactionEditorViewModel.swift",
         "Actualist/Features/Transactions/TransactionEditorViewModel+SplitRowIntents.swift",
+        "Actualist/Features/Transactions/TransactionEditorPayeeOptions.swift",
         "Actualist/Features/Transactions/TransactionDraftBuilder.swift",
         "Actualist/Features/Transactions/TransactionEditorMutationCoordinator.swift",
         "Actualist/Features/Transactions/TransactionEditorSubmissionCoordinator.swift",
         "Actualist/Features/Transactions/SplitRemainingPresentation.swift",
         "Actualist/LocalFirst/SplitTransactionFamily.swift",
         "Actualist/LocalFirst/Database/SplitFamilySQL.swift",
+        "Actualist/LocalFirst/Database/TransactionBatchDeleteSQL.swift",
         "Actualist/LocalFirst/Database/TransactionEditSQL.swift",
         "Actualist/LocalFirst/Database/TransactionCreationSQL.swift",
         "Actualist/LocalFirst/Database/TransferSQL.swift"
@@ -447,6 +449,7 @@
       "paths": [
         "Actualist/Shared/TransactionCSVEncoder.swift",
         "Actualist/LocalFirst/Database/TransactionCSVExportSQL.swift",
+        "Actualist/LocalFirst/Database/TransactionQuerySQL.swift",
         "Actualist/LocalFirst/TransactionCSVWorkflows.swift",
         "Actualist/Repositories/TransactionCSVExport.swift",
         "Actualist/Features/Transactions/TransactionCSVExportWorkflow.swift"
@@ -498,10 +501,11 @@
         "Actualist/LocalFirst/Database/SavedFilterSQL.swift",
         "Actualist/LocalFirst/Database/TransactionSplitQueryExpressions.swift",
         "Actualist/LocalFirst/Database/TransactionReadJoins.swift",
+        "Actualist/Repositories/RuleConditionRange.swift",
         "Actualist/Repositories/SavedTransactionFilterModels.swift",
         "Actualist/Repositories/TransactionQueryModels.swift"
       ],
-      "notes": "56 cases (condition 37, family 5, saved filter 8, split modes 5, display 1) from real Actual filter handlers and queries; also generates Splits/grouped-query-cases.json. TransactionQueryOracleReplayTests replays 43; 13 are oracle-only (filter operators Actualist doesn't offer, a feature gap decided 2026-10-11)."
+      "notes": "61 cases (condition 41, family 6, saved filter 8, split modes 5, display 1) from real Actual filter handlers and queries; also generates Splits/grouped-query-cases.json. TransactionQueryOracleReplayTests replays 48; 13 are oracle-only (filter operators Actualist doesn't offer, a feature gap decided 2026-10-11)."
     },
     {
       "id": "transactions",
@@ -594,12 +598,13 @@
         "Actualist/LocalFirst/Database/RuleRegexCache.swift",
         "Actualist/LocalFirst/Database/RuleScheduleIndex.swift",
         "Actualist/LocalFirst/Database/RuleSplitActionExecutor.swift",
+        "Actualist/Repositories/RuleConditionRange.swift",
         "Actualist/Repositories/RuleRepository.swift",
         "Actualist/LocalFirst/Database/RuleRecurrenceDateMatcher.swift",
         "Actualist/LocalFirst/Database/RuleCandidateIndex.swift",
         "Actualist/Shared/ActualDateOnly.swift"
       ],
-      "notes": "RuleOracleReplayTests replays 247 of 271 cases through previewRules (America/New_York). 24 are oracle-only: Handlebars and non-split formula set actions, payee creation by name, reconciled and imported_payee writes, rule errors. Split actions are covered through the splits domain."
+      "notes": "RuleOracleReplayTests replays 248 of 272 cases through previewRules (America/New_York). 24 are oracle-only: Handlebars and non-split formula set actions, payee creation by name, reconciled and imported_payee writes, rule errors. Split actions are covered through the splits domain."
     },
     {
       "id": "rule-editor",
@@ -616,13 +621,18 @@
         "RuleEditorOracleReplayTests"
       ],
       "paths": [
+        "Actualist/Features/Settings/RuleEditorView.swift",
         "Actualist/Features/Settings/RuleEditorDraftState.swift",
+        "Actualist/Features/Settings/RuleConditionActionEditor.swift",
+        "Actualist/Features/Settings/RuleValueEditor.swift",
+        "Actualist/Features/Settings/RuleActionSections.swift",
+        "Actualist/Features/Schedules/ScheduleRecurrenceControls.swift",
         "Actualist/Repositories/RuleRepository.swift",
         "Actualist/Repositories/RulePresentation.swift",
         "Actualist/LocalFirst/Database/RuleSQL.swift",
         "Actualist/LocalFirst/Database/RuleStoredJSON.swift"
       ],
-      "notes": "RuleEditorOracleReplayTests seeds each stored rule into a starter database, reads it through RuleSQL.fetchRules, takes the field, operator, action, stage and any/all steps the way the editor views do (RuleEditorDraftState) and saves through RuleSQL.updateRuleMessages, comparing the operators offered, the field and operator shown and the stored text with Actual's real RuleEditor. 10 cases are oracle-only (see the manifest). Not compared: the value inputs (the editor is driven through its selects and Save, not its value controls), the add-condition and add-action buttons, an action row's field and operator lists, value text on the rules page, and RuleValueEditor's amount text state."
+      "notes": "RuleEditorOracleReplayTests seeds each stored rule into a starter database, reads it through RuleSQL.fetchRules, takes the field, operator, action, stage and any/all steps the way the editor views do (RuleEditorDraftState) and saves through RuleSQL.updateRuleMessages, comparing the operators offered, the field and operator shown and the stored text with Actual's real RuleEditor. 13 cases are oracle-only (see the manifest). Not compared: editor wording, the value inputs, the add-condition and add-action buttons, an action row's field and operator lists, value text on the rules page, and RuleValueEditor's amount text state."
     },
     {
       "id": "schedules",
@@ -783,7 +793,7 @@
         "Actualist/Features/Transactions/TransactionRowSemantics.swift",
         "Actualist/Features/Transactions/TransactionEditorPayeeOptions.swift"
       ],
-      "notes": "73 cases: 16 payees (named, nameless, spaced, transfers to open, closed, deleted and missing accounts, deleted and merged) and 57 transaction and split rows, recorded from Actual's payees-get, useDisplayPayee, the mobile transaction row and the rules list. PayeeDisplayOracleReplayTests replays the name maps, read joins, review names, rule editor choices, payee list, editor names and row text. Open OP-168: a row with no payee shows its imported payee text."
+      "notes": "73 cases: 16 payees (named, nameless, spaced, transfers to open, closed, deleted and missing accounts, deleted and merged) and 57 transaction and split rows, recorded from Actual's payees-get, useDisplayPayee, the mobile transaction row and the rules list. PayeeDisplayOracleReplayTests replays the name maps, read joins, review names, rule editor choices, payee list, editor names and row text."
     },
     {
       "id": "categories",
@@ -1023,9 +1033,10 @@
       ],
       "paths": [
         "Actualist/LocalFirst/Database/TransactionReadSQL.swift",
-        "Actualist/LocalFirst/TransactionWorkflows.swift"
+        "Actualist/LocalFirst/TransactionWorkflows.swift",
+        "Actualist/LocalFirst/WidgetSourceWorkflows.swift"
       ],
-      "notes": "27 transaction cases and two totals from Actual's own uncategorized queries (the title bar count binding and the mobile and desktop list queries) run with aqlQuery over a synthetic world: off-budget, closed and deleted accounts, transfers to on-budget, off-budget, closed and deleted accounts and through a merged payee, deleted categories with and without a transfer, an empty-text category, split parents and children, deleted rows, future, starting-balance and reconciled rows. UncategorizedCountOracleReplayTests replays 28 against the Uncategorized sheet's list and the Budget count SQL; total-balance is oracle-only (Actualist shows no total). Difference from Actual: OP-252."
+      "notes": "28 transaction cases and two totals from Actual's own uncategorized queries (the title bar count binding and the mobile and desktop list queries) run with aqlQuery over a synthetic world: off-budget, closed and deleted accounts, transfers to on-budget, off-budget, closed, deleted and missing accounts and through a merged payee, deleted categories with and without a transfer, an empty-text category, split parents and children, deleted rows, future, starting-balance and reconciled rows. UncategorizedCountOracleReplayTests replays 29 against the Uncategorized sheet's list and the Budget count SQL; total-balance is oracle-only (Actualist shows no total)."
     },
     {
       "id": "common-payees",
@@ -1044,7 +1055,7 @@
       "paths": [
         "Actualist/LocalFirst/Database/PayeeSQL.swift"
       ],
-      "notes": "19 cases from Actual's real common-payees-get and payees-get handlers: frequency order, ties, the 12-week window edge, the limit of ten, a transfer payee, merged, deleted and split rows, off-budget and closed accounts. CommonPayeesOracleReplayTests replays 18 through PayeeSQL.fetchPayees, dated from the real day by the recorded offsets, comparing the picker order with Actual's common payees then the rest of payees-get; favorite-ignored is oracle-only (the favorites-first rule is client code). Not compared: the autocomplete's 5-suggestion cap. Differences from Actual: OP-253, OP-254."
+      "notes": "19 cases from Actual's real common-payees-get and payees-get handlers: frequency order, ties, the 12-week window edge, the limit of ten, a transfer payee, merged, deleted and split rows, off-budget and closed accounts. CommonPayeesOracleReplayTests replays 18 through PayeeSQL.fetchPayees, dated from the real day by the recorded offsets, comparing the picker order with Actual's common payees then the rest of payees-get; favorite-ignored is oracle-only (the favorites-first rule is client code). Not compared: the autocomplete's 5-suggestion cap. Intended difference from Actual: OP-254."
     },
     {
       "id": "budget-notes",

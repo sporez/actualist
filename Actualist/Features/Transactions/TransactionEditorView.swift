@@ -240,7 +240,7 @@ struct TransactionEditorView: View {
                 systemImage: "building.columns.fill",
                 value: viewModel.selectedAccountName
             ) {
-                ForEach(viewModel.accounts) { account in
+                ForEach(viewModel.openAccounts) { account in
                     Button(account.name) {
                         focusedField = nil
                         viewModel.selectAccount(account)
@@ -349,7 +349,7 @@ struct TransactionEditorView: View {
                     childCategoryPickerRowID = rowID
                 }
             )
-        } else if !viewModel.isCategoryReadOnly {
+        } else if viewModel.offersSplit {
             Button {
                 focusedField = nil
                 viewModel.beginSplit()

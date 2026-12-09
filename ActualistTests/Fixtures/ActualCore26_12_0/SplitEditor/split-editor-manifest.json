@@ -12,7 +12,7 @@
   "helpers": [
     {
       "path": "scripts/split-editor-parity/cases.mjs",
-      "sha256": "af1b5b75bba75590f39ab22fc7c9342df596d8ad0055b9fd494f527a51d1b575"
+      "sha256": "b13e3439be50945f1143473fa3eaba647c54b9af6c46acd8c3e984fe110eeffa"
     },
     {
       "path": "scripts/split-editor-parity/normalize.mjs",
@@ -136,7 +136,7 @@
   "fixtures": [
     {
       "path": "ActualistTests/Fixtures/ActualCore26_12_0/SplitEditor/split-editor-contract.json",
-      "sha256": "260a15ea4fac905611a007263a2be02a0eb76b7321c2ad36b9e8b23e81bfac53",
+      "sha256": "2c4ea2ea28ed4f72be5f9d6d80f81eab9e4cdf82e2fdb214bbca29d6ab73837f",
       "caseIDs": [
         "convert-categorized",
         "convert-without-category-or-payee",
@@ -184,6 +184,10 @@
         "parent-payee-change-fills-empty",
         "parent-payee-change-inherited",
         "parent-payee-to-transfer",
+        "convert-then-parent-transfer",
+        "new-split-parent-transfer",
+        "convert-then-parent-payee",
+        "new-split-parent-payee",
         "parent-account-change",
         "parent-account-to-off-budget",
         "off-budget-split-edit-notes",

@@ -76,7 +76,8 @@ struct BudgetRulesView: View {
             }
         }
         .swipeActions(edge: .leading, allowsFullSwipe: false) {
-            if rule.isEditable {
+            // A copy of a schedule's rule would link the schedule a second time.
+            if rule.isEditable && !rule.isScheduleOwned {
                 Button("Duplicate") {
                     Task { _ = await viewModel.duplicate(rule, using: appState) }
                 }

@@ -59,6 +59,15 @@ struct TransactionFilterWorkflowTests {
 
     @Test func mixedNullAndUnresolvableConditionsRemainReadableAndUnchanged() throws {
         let oldDate = try #require(TransactionQueryDay(rawValue: "2026-09-01"))
+        let reversedDays = RuleConditionRange.Bounds(
+            first: try #require(TransactionQueryDay(rawValue: "2026-10-01")), second: oldDate
+        )
+        let ranges: [TransactionQueryCondition] = [
+            .range(.date(reversedDays)),
+            .range(.amount(.init(first: 500, second: -500), .signed)),
+            .range(.amount(.init(first: 500, second: 0), .inflow)),
+            .range(.amount(.init(first: 500, second: 0), .outflow)),
+        ]
         let conditions: [TransactionQueryCondition] = [
             .account(.oneOf(["closed-account", "missing-account"])),
             .account(.doesNotEqual("legacy-account")),
@@ -68,14 +77,25 @@ struct TransactionFilterWorkflowTests {
             .category(.oneOf([nil, "retired-category"])),
             .payee(.equals(nil)),
             .transfer(false),
-        ]
+        ] + ranges
         let workflow = TransactionFilterWorkflow(conditions: conditions, join: .or)
 
         #expect(workflow.selectedAccountIDs == ["closed-account", "missing-account"])
         #expect(workflow.selectionSummary(for: .account).contains("Unavailable (missing-account)"))
         #expect(workflow.selectionSummary(for: .payee) == "No payee")
         #expect(workflow.selectionSummary(for: .category) == "Any")
-        #expect(workflow.preservedConditionSummaries.count == 5)
+        #expect(workflow.preservedConditionSummaries.count == 9)
+        #expect(Set(workflow.preservedConditionSummaries).isSuperset(of: [
+            "Date range (not editable here)", "Amount range (not editable here)",
+            "Inflow amount range (not editable here)", "Outflow amount range (not editable here)",
+        ]))
+        // A saved filter written from these ranges reads back with the same bound order.
+        let stored = try JSONEncoder().encode(ranges.compactMap(RuleCondition.init(savedQueryCondition:)))
+        let reread = SavedTransactionFilter.project(
+            id: "ranges", name: "ranges", rawConditionsJSON: String(decoding: stored, as: UTF8.self),
+            conditionsOperation: "or", tombstone: false
+        )
+        #expect(reread.queryConditions == ranges)
         #expect(workflow.preservedConditionSummaries.contains { $0.contains("No category") })
         #expect(workflow.preservedConditionSummaries.contains { $0.contains("No account") })
 

@@ -35,12 +35,7 @@ final class WidgetSourceWorkflows {
         let recent = try? await TransactionReadSQL.fetchTransactionPage(limit: 16, splits: .grouped, in: database).transactions
         let netWorth = try? await ReportDashboardSQL.fetchNetWorthReport(range: .dashboard(through: now), in: database)
         let attention: WidgetAttentionSnapshot?
-        if let maps,
-           let uncategorized = try? await TransactionReadSQL.fetchUncategorizedTransactions(in: database) {
-            let count = uncategorized.filter {
-                TransactionWorkflows.isUncategorized($0, transferAccountIDsByPayeeID: maps.transferAccountIDsByPayeeID,
-                                     offBudgetAccountIDs: maps.offBudgetAccountIDs)
-            }.count
+        if let count = try? await TransactionReadSQL.fetchUncategorizedTransactionCount(in: database) {
             let overspent = month.categoryGroups.filter { !$0.isIncome }.flatMap {
                 BudgetCategoryVisibility.overspentCategories(in: $0, isTrackingBudget: month.trackingSummary != nil)
             }.filter { $0.balance < 0 }.map(\.id)

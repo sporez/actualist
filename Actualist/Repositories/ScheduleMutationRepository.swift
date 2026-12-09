@@ -88,7 +88,7 @@ struct ScheduleRowRevision: Hashable, Sendable {
     let active: Bool
 }
 
-struct ScheduleRuleRevision: Hashable, Sendable {
+struct ScheduleRuleRevision: Codable, Hashable, Sendable {
     let conditionsJSON: String?
     let actionsJSON: String?
     let stage: String?
@@ -96,7 +96,7 @@ struct ScheduleRuleRevision: Hashable, Sendable {
     let tombstone: Bool
 }
 
-struct ScheduleNextDateRevision: Hashable, Sendable {
+struct ScheduleNextDateRevision: Codable, Hashable, Sendable {
     let id: String
     let localDate: String?
     let localTimestamp: String?

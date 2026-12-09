@@ -20,6 +20,10 @@ struct TransactionQueryOracleReplayTests {
         "q1-date-gte-inclusive-lower",
         "q1-date-lt-exclusive-upper",
         "q1-date-lte-inclusive-upper",
+        "q1-date-isbetween-reversed",
+        "q1-amount-isbetween-signed-reversed",
+        "q1-amount-isbetween-inflow",
+        "q1-amount-isbetween-outflow",
         "q1-account-is",
         "q1-account-is-not",
         "q1-account-one-of",
@@ -42,6 +46,7 @@ struct TransactionQueryOracleReplayTests {
         "q3-account-family-grouping",
         "q3-payee-child-selects-family",
         "q3-category-child-selects-family",
+        "q3-amount-range-child-selects-family",
         "q3-free-text-grouped-versus-physical",
     ]
 

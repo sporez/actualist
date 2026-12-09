@@ -12,7 +12,7 @@ struct UncategorizedCountOracleReplayTests {
         "uncategorized-plain", "uncategorized-with-payee", "categorized", "category-deleted-with-transfer",
         "category-deleted-no-transfer", "category-empty-text", "offbudget-account", "transfer-to-onbudget",
         "transfer-to-offbudget", "transfer-to-closed-account", "transfer-to-deleted-account",
-        "transfer-via-merged-payee", "offbudget-to-onbudget-transfer", "closed-account", "deleted-transaction",
+        "transfer-to-missing-account", "transfer-via-merged-payee", "offbudget-to-onbudget-transfer", "closed-account", "deleted-transaction",
         "future-dated", "starting-balance", "reconciled", "zero-amount", "split-parent",
         "split-child-uncategorized", "split-child-categorized", "split-child-deleted", "split-parent-deleted",
         "split-child-of-deleted-parent", "offbudget-split-child", "offbudget-split-parent", "total-count",
@@ -35,18 +35,8 @@ struct UncategorizedCountOracleReplayTests {
             expected: try UncategorizedCountOracleReplay.expected(entry),
             actual: try await UncategorizedCountOracleReplay.replay(entry: entry, world: world)
         )
-        var pool = OracleMismatchPool(caseID: caseID, mismatches: comparison.mismatches)
-        let deletedTransfer = pool.take(Self.deletedTransferAccountCases, [#"^counted$"#, #"^listedMobile"#, #"^value$"#])
-        #expect(pool.remaining.isEmpty, Comment(rawValue: OracleComparison.report(caseID, pool.remaining)))
-        if let deletedTransfer {
-            withKnownIssue("OP-252: a transfer to a deleted account is not counted as uncategorized, where Actual counts it") {
-                #expect(deletedTransfer.isEmpty, Comment(rawValue: OracleComparison.report(caseID, deletedTransfer)))
-            }
-        }
+        #expect(comparison.mismatches.isEmpty, Comment(rawValue: OracleComparison.report(caseID, comparison.mismatches)))
     }
-
-    /// The whole-world case carries the same difference: one fewer row in the count and the list.
-    private static let deletedTransferAccountCases: Set<String> = ["transfer-to-deleted-account", "total-count"]
 
     @Test
     func manifestPartitionsEveryContractCase() throws {

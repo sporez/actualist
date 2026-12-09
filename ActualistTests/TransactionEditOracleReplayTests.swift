@@ -88,35 +88,6 @@ struct TransactionEditOracleReplayTests {
             actual: try await TransactionEditOracleReplay.replay(entry)
         )
 
-        // Each registered difference takes its own mismatches; whatever is left must match. A listed
-        // case always runs its known-issue block, so a difference that stops occurring fails until
-        // its marker and registry entry go.
-        var remaining = comparison.mismatches
-        func take(_ cases: Set<String>, _ belongs: (ReplayMismatch) -> Bool) -> [ReplayMismatch]? {
-            guard cases.contains(caseID) else { return nil }
-            let known = remaining.filter(belongs)
-            remaining.removeAll(where: belongs)
-            return known
-        }
-        let deletedPairLink = take(Self.deletedPairLinkCases) { $0.path.hasSuffix(".txn-x-pair.transferred_id") }
-        let uncategorize = take(Self.batchUncategorizeCases) {
-            $0.path.hasSuffix(".category") && $0.expected == "\"\"" && $0.actual == "null"
-        }
-
-        #expect(remaining.isEmpty, Comment(rawValue: OracleComparison.report(caseID, remaining)))
-        if let deletedPairLink {
-            withKnownIssue("OP-151: deleting both legs of a transfer in one batch leaves the second leg's transfer link, where Actual clears both") {
-                #expect(deletedPairLink.isEmpty, Comment(rawValue: OracleComparison.report(caseID, deletedPairLink)))
-            }
-        }
-        if let uncategorize {
-            withKnownIssue("OP-152: a batch Uncategorized stores a null category, where Actual's batch edit stores an empty string") {
-                #expect(uncategorize.isEmpty, Comment(rawValue: OracleComparison.report(caseID, uncategorize)))
-            }
-        }
+        #expect(comparison.mismatches.isEmpty, Comment(rawValue: OracleComparison.report(caseID, comparison.mismatches)))
     }
-
-    // The cases each registered difference affects (config/parity/known-divergences.json).
-    private static let deletedPairLinkCases: Set<String> = ["batch-delete-both-transfer-legs"]
-    private static let batchUncategorizeCases: Set<String> = ["batch-uncategorize"]
 }

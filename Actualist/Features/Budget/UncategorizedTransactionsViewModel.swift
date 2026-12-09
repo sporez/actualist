@@ -57,19 +57,16 @@ final class UncategorizedTransactionsViewModel {
               !transactionID.isEmpty,
               transaction.date.actualYearMonth != nil,
               transaction.subtransactions.isEmpty,
-              !transaction.isParent else {
+              !transaction.isParent,
+              !offBudgetAccountIDs.contains(transaction.account) else {
             return false
         }
 
         guard let payeeID = transaction.payee,
-              transferPayeeIDs.contains(payeeID) else {
+              let destinationAccountID = transferAccountIDsByPayeeID[payeeID] else {
             return true
         }
-        guard let destinationAccountID = transferAccountIDsByPayeeID[payeeID] else {
-            return false
-        }
-        return !offBudgetAccountIDs.contains(transaction.account)
-            && offBudgetAccountIDs.contains(destinationAccountID)
+        return offBudgetAccountIDs.contains(destinationAccountID)
     }
 
     func beginSelection() {

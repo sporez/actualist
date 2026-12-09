@@ -177,14 +177,14 @@ struct TransactionCSVExportDatabaseTests {
 
         let rows = try await TransactionCSVExportSQL.fetchTransactionCSVExportRows(accountID: "checking", query: .all, in: database)
 
-        #expect(rows.map(\.id) == ["txn", "child"])
+        #expect(rows.map(\.id) == ["child", "txn"])
         #expect(rows.map(\.accountName) == ["Checking", "Checking"])
         // Split parents carry the total; categories belong to their children.
-        #expect(rows.map(\.categoryGroupName) == ["", "Food"])
-        #expect(rows.map(\.categoryName) == ["", "Groceries"])
-        #expect(rows.map(\.isParent) == [true, false])
-        #expect(rows.map(\.isChild) == [false, true])
-        #expect(rows.last?.isCleared == true)
+        #expect(rows.map(\.categoryGroupName) == ["Food", ""])
+        #expect(rows.map(\.categoryName) == ["Groceries", ""])
+        #expect(rows.map(\.isParent) == [false, true])
+        #expect(rows.map(\.isChild) == [true, false])
+        #expect(rows.first?.isCleared == true)
     }
 
     @Test func storeCSVExportUsesOpenedLocalBudgetWithoutSyncing() async throws {

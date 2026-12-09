@@ -46,7 +46,7 @@ enum PayeeSQL {
                 )
             }
             guard orderedForPicker else { return payees.map(\.payee) }
-            let recentRanks = try recentCommonPayeeRanks(in: database, db: db)
+            let recentRanks = try recentCommonPayeeRanks(payeeColumns: columns, in: database, db: db)
             return payees.sorted { lhs, rhs in
                 if lhs.payee.transferAccount != nil || rhs.payee.transferAccount != nil {
                     if (lhs.payee.transferAccount != nil) != (rhs.payee.transferAccount != nil) {
@@ -75,7 +75,11 @@ enum PayeeSQL {
         return ActualDateOnly.shiftedDayID(today, byDays: -84) ?? today
     }
 
-    private static func recentCommonPayeeRanks(in database: isolated BudgetDatabase, db: Database) throws -> [String: Int] {
+    private static func recentCommonPayeeRanks(
+        payeeColumns: Set<String>,
+        in database: isolated BudgetDatabase,
+        db: Database
+    ) throws -> [String: Int] {
         guard try database.tableExists("transactions", db: db) else { return [:] }
         let transactionColumns = try database.columnSet(for: "transactions", db: db)
         guard transactionColumns.contains("date"),
@@ -90,17 +94,20 @@ enum PayeeSQL {
             resolvedPayee = "COALESCE(pm.\(database.quotedIdentifier(mapping.target)), \(rawPayee))"
         }
         let liveTransactions = database.predicateForLiveRows(columns: transactionColumns, tableAlias: "t")
+        let livePayee = database.predicateForLiveRows(columns: payeeColumns, tableAlias: "p")
+        let transferAccount = AccountColumns.transferPayee(in: payeeColumns).map { "p.\($0)" } ?? "NULL"
         let rows = try Row.fetchAll(
             db,
             sql: """
-                SELECT \(resolvedPayee) AS payee_id, COUNT(*) AS usage_count
+                SELECT p.id AS payee_id, COUNT(*) AS usage_count
                 FROM transactions t
                 \(mappingJoin)
+                JOIN payees p ON p.id = \(resolvedPayee) AND \(livePayee)
                 WHERE \(liveTransactions)
                   AND \(database.normalizedDateExpression("t.\(database.quotedIdentifier("date"))")) > ?
-                  AND \(rawPayee) IS NOT NULL
-                GROUP BY \(resolvedPayee)
-                ORDER BY usage_count DESC, payee_id
+                  AND LENGTH(p.name) > 0
+                GROUP BY p.id
+                ORDER BY usage_count DESC, \(transferAccount) IS NULL DESC, p.name COLLATE NOCASE, p.id
                 LIMIT 10
                 """,
             arguments: [Self.recentPayeeCutoff()]

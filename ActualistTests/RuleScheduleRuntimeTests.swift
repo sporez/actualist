@@ -8,18 +8,26 @@ struct RuleScheduleRuntimeTests {
     private let ruleA = "rule-a"
     private let ruleB = "rule-b"
 
-    @Test func matchingUnscheduledDraftAttachesScheduleAndDoesNotRequireEditableDraft() {
+    @Test(arguments: [false, true])
+    func matchingUnscheduledDraftAttachesScheduleAndDoesNotRequireEditableDraft(splits: Bool) {
+        var actions = [RuleAction(operation: "set", field: "category", value: .string("groceries"), type: "id")]
+        if splits {
+            actions.append(RuleAction(
+                operation: "set-split-amount",
+                options: ["splitIndex": .number(1), "method": .string("remainder")]
+            ))
+        }
         let rule = scheduleOwnedRule(
             id: ruleA,
             scheduleID: scheduleA,
             date: "2026-08-11",
-            extraActions: [RuleAction(operation: "set", field: "category", value: .string("groceries"), type: "id")]
+            extraActions: actions
         )
         #expect(rule.draft == nil)
         #expect(!rule.isEditable)
         #expect(rule.executionDraft() != nil)
         #expect(RuleAction(operation: "link-schedule", value: .string(scheduleA)).canExecuteAtRuntime)
-        #expect(!RuleAction(operation: "link-schedule", value: .string(scheduleA)).canRoundTripAndEvaluate)
+        #expect(RuleAction(operation: "link-schedule", value: .string(scheduleA)).canRoundTripAndEvaluate)
 
         let result = RuleConditionEvaluator.applying(
             [rule],
@@ -28,7 +36,11 @@ struct RuleScheduleRuntimeTests {
         )
 
         #expect(result.scheduleID == scheduleA)
-        #expect(result.categoryID == "groceries")
+        if splits {
+            #expect(result.splits.map(\.amount) == [-14_000])
+        } else {
+            #expect(result.categoryID == "groceries")
+        }
     }
 
     @Test func attachedScheduleForceAppliesEvenWhenDateConditionMisses() {
@@ -66,7 +78,7 @@ struct RuleScheduleRuntimeTests {
         #expect(result.notes == "start")
     }
 
-    @Test func completedAndMissingSchedulesDoNotForceExecuteButTheirRulesAreOrdinaryRules() {
+    @Test func completedScheduleRulesAreSkippedWhileTombstonedAndMissingSchedulesDoNotForceExecute() {
         let noteAction = RuleAction(operation: "set", field: "notes", value: .string("ran"))
         let completed = scheduleOwnedRule(
             id: "completed-rule",
@@ -87,7 +99,8 @@ struct RuleScheduleRuntimeTests {
         )
         let schedules = RuleScheduleIndex(
             ruleIDByScheduleID: [:],
-            completedRuleIDs: ["completed-rule", "tombstoned-rule"]
+            completedRuleIDs: ["completed-rule", "tombstoned-rule"],
+            liveCompletedRuleIDs: ["completed-rule"]
         )
         var attachedToMissing = makeContext(date: date("2026-01-01"))
         attachedToMissing.scheduleID = "missing-sched"
@@ -107,9 +120,20 @@ struct RuleScheduleRuntimeTests {
             to: attachedToMissing,
             schedules: schedules
         )
+        var danglingMatch = makeContext(date: date("2026-08-11"))
+        danglingMatch.scheduleID = "missing-sched"
+        let danglingResult = RuleConditionEvaluator.applying(
+            [completed],
+            to: danglingMatch,
+            schedules: schedules
+        )
 
-        // With no schedule attached, a rule linked to a completed schedule is an ordinary rule (Actual).
-        #expect(completedResult.notes == "ran")
+        // A completed schedule's rule does not run on a matching transaction, dangling attachment included.
+        #expect(completedResult.notes == "start")
+        #expect(completedResult.scheduleID == nil)
+        #expect(danglingResult.notes == "start")
+        #expect(danglingResult.scheduleID == "missing-sched")
+        // A live rule left behind by a deleted schedule is still an ordinary rule.
         #expect(tombstonedResult.notes == "ran")
         #expect(missingResult.notes == "start")
         #expect(missingResult.scheduleID == "missing-sched")
@@ -122,7 +146,8 @@ struct RuleScheduleRuntimeTests {
             to: attachedToOther,
             schedules: RuleScheduleIndex(
                 ruleIDByScheduleID: ["other-sched": "other-rule"],
-                completedRuleIDs: ["completed-rule"]
+                completedRuleIDs: ["completed-rule"],
+                liveCompletedRuleIDs: ["completed-rule"]
             )
         )
         #expect(skipped.notes == "start")
@@ -171,7 +196,7 @@ struct RuleScheduleRuntimeTests {
     }
 
     private func index(active: [String: String], completed: Set<String> = []) -> RuleScheduleIndex {
-        RuleScheduleIndex(ruleIDByScheduleID: active, completedRuleIDs: completed)
+        RuleScheduleIndex(ruleIDByScheduleID: active, completedRuleIDs: completed, liveCompletedRuleIDs: completed)
     }
 
     private func scheduleOwnedRule(
@@ -293,7 +318,7 @@ extension LocalFirstActualStoreTests {
         #expect(created.schedule == "internet-sched")
     }
 
-    @Test func completedScheduleRuleDoesNotBlockPayeeDeletionAndStillRuns() async throws {
+    @Test func completedScheduleRuleDoesNotBlockPayeeDeletionAndDoesNotRun() async throws {
         let store = try await makeOpenedWritableStore(additionalFixtureSQL: """
             ALTER TABLE transactions ADD COLUMN schedule TEXT;
             CREATE TABLE rules (
@@ -337,7 +362,7 @@ extension LocalFirstActualStoreTests {
             ),
             budgetID: "group-1"
         )
-        // Rules of completed schedules still run, as in Actual (OP-45).
-        #expect(preview.scheduleID == "done-sched")
+        // A completed schedule's rule does not link a matching transaction, as in Actual.
+        #expect(preview.scheduleID == nil)
     }
 }

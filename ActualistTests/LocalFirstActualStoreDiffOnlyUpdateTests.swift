@@ -115,7 +115,7 @@ extension LocalFirstActualStoreTests {
         #expect(try await column("tombstone", row: "txn", at: url) == "1")
     }
 
-    @Test func transferAmountOnlyEditWritesBothAmountsAndNothingElse() async throws {
+    @Test func editingTransfersTouchesOnlyAffectedCellsAndKeepsUnavailableLinks() async throws {
         let bundle = try await makeOpenedWritableStoreBundle()
         let store = bundle.store
         let url = try bundle.fileManager.databaseURL(fileID: "file-1")
@@ -139,6 +139,39 @@ extension LocalFirstActualStoreTests {
         )
 
         #expect(try newLocalCells(since: before, at: url) == ["\(mainID).amount", "\(pairedID).amount"])
+
+        let database = try store.requireDatabase(for: "group-1")
+        _ = try await database.applyRemoteSyncMessages([
+            ActualSyncDecodedMessage(
+                timestamp: "2026-01-01T00:00:00.000Z-0000-00000000000091a0",
+                dataset: "accounts", row: "credit", column: "tombstone", serializedValue: "N:1"
+            ),
+        ])
+        let month = "2026-07"
+        let review = try await store.transactions.uncategorizedTransactions(budgetID: "group-1", month: month)
+        let orphan = try #require(review.transactions.first { $0.id == mainID })
+        let editor = TransactionEditorViewModel(editing: orphan)
+        editor.apply(try await store.transactions.editorOptions(budgetID: "group-1", month: month), loadedMonth: month)
+        #expect(!editor.isCategoryReadOnly)
+        #expect(editor.selectedPayeeID == "xfer-credit")
+        let afterDeletion = try storedCRDTMessages(at: url)
+
+        _ = try await store.transactions.updateTransactionAndRefresh(
+            mainID, with: try draftEditing(orphan, categoryID: "groceries", isTransfer: true), budgetID: "group-1",
+            originalAccountID: "checking", originalMonth: month, baseline: orphan,
+            actionSource: .ui, didUpdate: {}
+        )
+
+        let writtenCells = try newLocalCells(since: afterDeletion, at: url)
+        #expect(writtenCells.filter { $0.hasPrefix("\(mainID).") || $0.hasPrefix("\(pairedID).") } == ["\(mainID).category"])
+        #expect(try await column("transferred_id", row: mainID, at: url) == pairedID)
+        #expect(try await column("description", row: mainID, at: url) == "xfer-credit")
+
+        _ = try await store.transactions.categorizeTransactionAndRefresh(
+            orphan, categoryID: "utilities", budgetID: "group-1", didUpdate: {}
+        )
+        #expect(try await column("category", row: mainID, at: url) == "utilities")
+        #expect(try await column("transferred_id", row: mainID, at: url) == pairedID)
     }
 
     @Test func transferDestinationOnlyEditWritesPairedAccountAndNeverDateOrCleared() async throws {

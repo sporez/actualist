@@ -72,7 +72,7 @@ enum ScheduleReviewSQL {
         )
     }
 
-    private static func captureScheduleMutationReview(
+    static func captureScheduleMutationReview(
         budgetID: String,
         scheduleID: String,
         in database: isolated BudgetDatabase,
@@ -161,7 +161,7 @@ enum ScheduleReviewSQL {
         )
     }
 
-    private static func captureScheduleNextDates(
+    static func captureScheduleNextDates(
         scheduleID: String,
         in database: isolated BudgetDatabase,
         db: Database

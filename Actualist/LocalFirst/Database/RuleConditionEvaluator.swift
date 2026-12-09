@@ -71,7 +71,9 @@ enum RuleConditionEvaluator {
             guard RuleCandidateIndex.isCandidate(
                 execution, payeeID: candidatePayeeID, importedPayee: candidateImportedPayee
             ) else { continue }
-            if !forceExecute {
+            if forceExecute {
+                guard execution.conditions.allSatisfy(RuleConditionRange.hasValidBounds) else { continue }
+            } else {
                 guard conditionsMatch(execution, context: result, readsTransferAndParent: false) else { continue }
             }
             // Actual only marks the transaction deleted; later rules and this rule's other actions still run.
@@ -80,6 +82,10 @@ enum RuleConditionEvaluator {
             if actions.contains(where: { ($0.splitIndex ?? 0) != 0 || $0.operation == "set-split-amount" }) {
                 guard RuleSplitActionExecutor.apply(actions: actions, context: &result) else {
                     continue
+                }
+                // The split executor projects transaction rows; the schedule link belongs to the parent context.
+                for action in actions where action.operation == "link-schedule" && (action.splitIndex ?? 0) == 0 {
+                    apply(action: action, context: &result)
                 }
             } else {
                 for action in actions {
@@ -98,7 +104,9 @@ enum RuleConditionEvaluator {
         context: RuleEvaluationContext,
         readsTransferAndParent: Bool = true
     ) -> Bool {
-        guard !draft.conditions.isEmpty else { return false }
+        // Actual does not load a rule with a malformed range, even for an OR rule.
+        guard !draft.conditions.isEmpty,
+              draft.conditions.allSatisfy(RuleConditionRange.hasValidBounds) else { return false }
         let matches = draft.conditions.map {
             conditionMatches($0, context: context, readsTransferAndParent: readsTransferAndParent)
         }
@@ -147,6 +155,10 @@ enum RuleConditionEvaluator {
             } else if options["inflow"] == .bool(true) {
                 guard context.amount >= 0 else { return false }
             }
+        }
+
+        if condition.operation == "isbetween" {
+            return isWithinRange(actual: actual, value: condition.value, kind: kind)
         }
 
         if ["contains", "doesNotContain", "matches"].contains(condition.operation) {
@@ -212,13 +224,24 @@ enum RuleConditionEvaluator {
                 let threshold = (abs(rhs) * 0.075).rounded()
                 return lhs >= rhs - threshold && lhs <= rhs + threshold
             }
-        case "isbetween":
-            guard case .object(let range) = expected,
-                  let lhs = numericValue(actual),
-                  let first = range["num1"].flatMap(numericValue),
-                  let second = range["num2"].flatMap(numericValue) else { return false }
-            return lhs >= min(first, second) && lhs <= max(first, second)
         default: return false
+        }
+    }
+
+    /// `actual` already carries the outflow magnitude of a directional amount condition.
+    private static func isWithinRange(
+        actual: RuleJSONValue,
+        value: RuleJSONValue,
+        kind: RuleCondition.ValueKind?
+    ) -> Bool {
+        switch (kind, actual) {
+        case (.number?, .number(let amount)):
+            return RuleConditionRange.amountBounds(value)?.closed.contains(amount) == true
+        case (.date?, .string(let dayID)):
+            guard let day = TransactionQueryDay(rawValue: dayID) else { return false }
+            return RuleConditionRange.dateBounds(value)?.closed.contains(day) == true
+        default:
+            return false
         }
     }
 
@@ -230,10 +253,8 @@ enum RuleConditionEvaluator {
             return enabled ? "true" : "false"
         case .number(let number):
             guard number.isFinite else { return "" }
-            if number.rounded() == number,
-               number >= Double(Int.min),
-               number <= Double(Int.max) {
-                return String(Int(number))
+            if let integer = Int(exactly: number) {
+                return String(integer)
             }
             return String(number)
         case .string(let text):
@@ -324,7 +345,9 @@ enum RuleConditionEvaluator {
                     context.accountIsOffBudget = context.offBudgetAccountIDs.contains(value)
                 }
             case "amount":
-                if let value = numericValue(action.value) { context.amount = Int(value.rounded()) }
+                if let value = numericValue(action.value), let amount = Int(exactly: value.rounded()) {
+                    context.amount = amount
+                }
             case "category":
                 context.categoryID = stringOrNil(action.value)
                 context.categoryName = context.categoryID.flatMap { context.categoryNames[$0] }

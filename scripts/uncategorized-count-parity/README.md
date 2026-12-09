@@ -28,14 +28,15 @@ manifest plumbing is `scripts/parity/lib/oracle-harness.mjs`. Synthetic data onl
    `Titlebar`'s `UncategorizedButton`), the mobile list (`UncategorizedTransactions`, with
    `splits: 'inline'`) and the desktop list (`queries.transactions('uncategorized')`).
 2. **Counts** (`count-runner.template`, loot-core): one synthetic world (five accounts: on-budget,
-   a second on-budget, off-budget, closed, deleted; transfer payees to each, one merged payee;
+   a second on-budget, off-budget, closed, deleted; transfer payees to each and to an account with
+   no row, one merged payee;
    live, deleted-with-transfer and deleted categories) seeded through `db.insert*` on an offline
-   database, then 27 transactions, one per situation (see `cases.mjs`). Each query runs with `aqlQuery`;
+   database, then 28 transactions, one per situation (see `cases.mjs`). Each query runs with `aqlQuery`;
    for every transaction the count query is narrowed to that row's id, which gives its membership.
 
 ## Cases
 
-27 transaction cases (`counted`, `listedMobile`, `listedDesktop`, the stored category and payee) and two
+28 transaction cases (`counted`, `listedMobile`, `listedDesktop`, the stored category and payee) and two
 totals. `total-count` is the count over the whole world with the two lists. `total-balance` is the sum
 Actual's mobile list header shows; Actualist shows no total, so it is oracle-only (manifest).
 
@@ -46,4 +47,3 @@ into a starter-schema budget and compares, per transaction, whether the Uncatego
 holds it with Actual's `counted` and `listedMobile`, and for `total-count` the Budget count SQL and the
 sorted list with Actual's count and mobile list. The desktop list is recorded, not compared: it is the
 grouped register, where a split parent is listed and its children are not.
-Difference from Actual: OP-252.

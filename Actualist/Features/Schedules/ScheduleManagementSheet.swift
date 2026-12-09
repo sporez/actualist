@@ -327,8 +327,11 @@ struct ScheduleEditorView: View {
                 DatePicker("Date", selection: oneTimeDate, displayedComponents: .date)
                     .datePickerStyle(.compact)
                     .accessibilityIdentifier("schedule-editor-one-time-date")
-            } else {
-                recurringControls
+            } else if let draft {
+                ScheduleRecurrenceControls(draft: Binding(
+                    get: { self.draft ?? draft },
+                    set: { updated in coordinator.updateDraft { $0 = updated } }
+                ))
             }
             if session.scheduleID != nil && !session.canEditDate {
                 Text(dateLimitationText)
@@ -339,166 +342,6 @@ struct ScheduleEditorView: View {
         }
         .actualistReviewCard()
         .disabled(!isCreate && !session.canEditDate)
-    }
-
-    private var recurringControls: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            DatePicker("Starts", selection: recurrenceStartDate, displayedComponents: .date)
-                .datePickerStyle(.compact)
-            formRow("Repeats every") {
-                TextField("Every", text: Binding(
-                    get: { draft?.intervalText ?? "1" },
-                    set: { coordinator.setInterval($0) }
-                ))
-                .keyboardType(.numberPad)
-                .multilineTextAlignment(.center)
-                .frame(width: 54)
-                .accessibilityLabel("Repeat interval")
-                .reviewSheetFieldStyle()
-                Picker("Repeats", selection: Binding(
-                    get: { draft?.frequency ?? .monthly },
-                    set: { coordinator.setFrequency($0) }
-                )) {
-                    Text("Day").tag(ActualScheduleFrequency.daily)
-                    Text("Week").tag(ActualScheduleFrequency.weekly)
-                    Text("Month").tag(ActualScheduleFrequency.monthly)
-                    Text("Year").tag(ActualScheduleFrequency.yearly)
-                }
-                .pickerStyle(.menu)
-                .labelsHidden()
-            }
-            if draft?.frequency == .monthly { monthlyPatternControls }
-            Toggle("Move weekend dates", isOn: Binding(
-                get: { draft?.skipWeekend ?? false },
-                set: { coordinator.setSkipWeekend($0) }
-            ))
-            .accessibilityIdentifier("schedule-editor-skip-weekend")
-            if draft?.skipWeekend == true {
-                formRow("Move to") {
-                    Picker("Weekend adjustment", selection: Binding(
-                        get: { draft?.weekendAdjustment ?? .after },
-                        set: { coordinator.setWeekendAdjustment($0) }
-                    )) {
-                        Text("Before weekend").tag(ActualScheduleWeekendAdjustment.before)
-                        Text("After weekend").tag(ActualScheduleWeekendAdjustment.after)
-                    }
-                    .pickerStyle(.menu)
-                    .labelsHidden()
-                }
-            }
-            formRow("Ends") {
-                Picker("Ends", selection: endingMode) {
-                    ForEach(ScheduleEditorEndingMode.allCases) { mode in
-                        Text(mode.title).tag(mode)
-                    }
-                }
-                .pickerStyle(.menu)
-                .labelsHidden()
-            }
-            if draft?.endingMode == .afterOccurrences {
-                formRow("Occurrences") {
-                    TextField("Number of occurrences", text: Binding(
-                        get: { draft?.endingCountText ?? "12" },
-                        set: { coordinator.setEndingCount($0) }
-                    ))
-                    .keyboardType(.numberPad)
-                    .multilineTextAlignment(.center)
-                    .frame(width: 70)
-                    .reviewSheetFieldStyle()
-                }
-            } else if draft?.endingMode == .onDate {
-                DatePicker("End date", selection: endingDate, displayedComponents: .date)
-                    .datePickerStyle(.compact)
-            }
-        }
-        .disabled(!isCreate && !session.canEditDate)
-    }
-
-    private var monthlyPatternControls: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            ReviewSheetFootnote(draft?.patterns.isEmpty == true
-                ? "By default, this repeats on the same day of the month as the start date."
-                : "Monthly date patterns")
-            ForEach(Array((draft?.patterns ?? []).enumerated()), id: \.offset) { index, pattern in
-                monthlyPatternRow(pattern, at: index)
-                    .padding(.vertical, 3)
-            }
-            Menu {
-                Button("Day of month", systemImage: "calendar") {
-                    coordinator.addMonthlyDayPattern()
-                }
-                Button("Nth weekday", systemImage: "calendar.badge.clock") {
-                    coordinator.addMonthlyWeekdayPattern()
-                }
-            } label: {
-                Label("Add date pattern", systemImage: "plus.circle")
-                    .font(.subheadline.weight(.semibold))
-            }
-            .accessibilityIdentifier("schedule-pattern-add")
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-    }
-
-    private static func patternRowLabel(_ pattern: ActualSchedulePattern) -> String {
-        if case .dayOfMonth = pattern { return "Day" }
-        return "On the"
-    }
-
-    @ViewBuilder
-    private func monthlyPatternRow(_ pattern: ActualSchedulePattern, at index: Int) -> some View {
-        let patternLayout = dynamicTypeSize.isAccessibilitySize
-            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6))
-            : AnyLayout(HStackLayout(spacing: 8))
-        patternLayout {
-            Text(Self.patternRowLabel(pattern)).foregroundStyle(ActualistTheme.primaryText)
-            Spacer(minLength: 12)
-            switch pattern {
-            case .dayOfMonth(let day):
-                Picker("Day of month", selection: Binding(
-                    get: { day },
-                    set: { coordinator.replacePattern(at: index, with: .dayOfMonth($0)) }
-                )) {
-                    ForEach(Self.monthDays, id: \.self) { value in
-                        Text(Self.dayOfMonthLabel(value)).tag(value)
-                    }
-                }
-                .pickerStyle(.menu)
-                .labelsHidden()
-                .accessibilityIdentifier("schedule-pattern-day-\(index)")
-            case .weekday(let weekday, let ordinal):
-                Picker("Occurrence", selection: Binding(
-                    get: { ordinal },
-                    set: { coordinator.replacePattern(at: index, with: .weekday(weekday, ordinal: $0)) }
-                )) {
-                    ForEach(Self.weekdayOrdinals, id: \.self) { value in
-                        Text(Self.ordinalLabel(value)).tag(value)
-                    }
-                }
-                .pickerStyle(.menu)
-                .labelsHidden()
-                .accessibilityIdentifier("schedule-pattern-ordinal-\(index)")
-                Picker("Weekday", selection: Binding(
-                    get: { weekday },
-                    set: { coordinator.replacePattern(at: index, with: .weekday($0, ordinal: ordinal)) }
-                )) {
-                    ForEach(Self.weekdays, id: \.self) { value in
-                        Text(value.title).tag(value)
-                    }
-                }
-                .pickerStyle(.menu)
-                .labelsHidden()
-                .accessibilityIdentifier("schedule-pattern-weekday-\(index)")
-            }
-            Button(role: .destructive) {
-                coordinator.removePattern(at: index)
-            } label: {
-                Image(systemName: "minus.circle")
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Remove date pattern")
-            .accessibilityIdentifier("schedule-pattern-remove-\(index)")
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private var postingSection: some View {
@@ -535,28 +378,7 @@ struct ScheduleEditorView: View {
     private var oneTimeDate: Binding<Date> {
         Binding(
             get: { ScheduleEditorDraft.date(from: draft?.oneTimeDayID ?? session.asOfDayID) },
-            set: { coordinator.setDay($0, recurringStart: false) }
-        )
-    }
-
-    private var recurrenceStartDate: Binding<Date> {
-        Binding(
-            get: { ScheduleEditorDraft.date(from: draft?.recurrenceStartDayID ?? session.asOfDayID) },
-            set: { coordinator.setDay($0, recurringStart: true) }
-        )
-    }
-
-    private var endingDate: Binding<Date> {
-        Binding(
-            get: { ScheduleEditorDraft.date(from: draft?.endingDayID ?? session.asOfDayID) },
-            set: { coordinator.setEndingDay($0) }
-        )
-    }
-
-    private var endingMode: Binding<ScheduleEditorEndingMode> {
-        Binding(
-            get: { draft?.endingMode ?? .never },
-            set: { coordinator.setEndingMode($0) }
+            set: { coordinator.setOneTimeDay($0) }
         )
     }
 
@@ -576,30 +398,6 @@ struct ScheduleEditorView: View {
         return "Actualist cannot edit these dates. They will stay as they are."
     }
 
-    private static let weekdays: [ActualScheduleWeekday] = [
-        .sunday, .monday, .tuesday, .wednesday, .thursday, .friday, .saturday
-    ]
-    private static let weekdayOrdinals: [Int] = [1, 2, 3, 4, 5, -1, -2, -3, -4, -5]
-    private static let monthDays: [Int] = Array(1...31) + Array((-31)...(-1))
-
-    private static func dayOfMonthLabel(_ day: Int) -> String {
-        if day == -1 { return "Last day of month" }
-        if day < 0 { return "\(-day) days from month end" }
-        return "Day \(day)"
-    }
-
-    private static func ordinalLabel(_ ordinal: Int) -> String {
-        if ordinal == -1 { return "Last" }
-        if ordinal < 0 { return "\(-ordinal) from last" }
-        return switch ordinal {
-        case 1: "First"
-        case 2: "Second"
-        case 3: "Third"
-        case 4: "Fourth"
-        default: "Fifth"
-        }
-    }
-
     private func sectionHeading(_ title: String, symbol: String) -> some View {
         Label(title, systemImage: symbol)
             .font(.headline.weight(.bold))
@@ -615,8 +413,4 @@ struct ScheduleEditorView: View {
             padding: 12
         )
     }
-}
-
-private extension ActualScheduleWeekday {
-    var title: String { String(fullName.prefix(3)) }
 }

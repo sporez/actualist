@@ -182,10 +182,10 @@ struct ScheduleManagementCoordinatorTests {
         coordinator.setAccount("checking")
         coordinator.setAmount("12.34")
         coordinator.setDateMode(.recurring)
-        coordinator.setEndingMode(.afterOccurrences)
+        coordinator.updateDraft { $0.selectEndingMode(.afterOccurrences) }
 
         for invalid in ["", "0", "-2", "abc"] {
-            coordinator.setEndingCount(invalid)
+            coordinator.updateDraft { $0.setEndingCountText(invalid) }
             coordinator.save(mutationRepository: store)
             guard case .editing(let session) = coordinator.state else {
                 Issue.record("A non-positive count \(invalid) must not be saved")
@@ -194,7 +194,7 @@ struct ScheduleManagementCoordinatorTests {
             #expect(session.draft.dateRule() == nil)
             #expect(session.notice == "Enter a number of occurrences greater than zero.")
         }
-        coordinator.setEndingCount("3")
+        coordinator.updateDraft { $0.setEndingCountText("3") }
         guard case .editing(let valid) = coordinator.state else {
             Issue.record("Expected the editor")
             return
@@ -206,12 +206,12 @@ struct ScheduleManagementCoordinatorTests {
             currency: .usd
         ))
 
-        coordinator.setEndingCount("5")
-        coordinator.setEndingMode(.never)
-        coordinator.setEndingMode(.afterOccurrences)
-        coordinator.setEndingDay(Date(timeIntervalSince1970: 1_900_000_000))
-        coordinator.setEndingMode(.never)
-        coordinator.setEndingMode(.onDate)
+        coordinator.updateDraft { $0.setEndingCountText("5") }
+        coordinator.updateDraft { $0.selectEndingMode(.never) }
+        coordinator.updateDraft { $0.selectEndingMode(.afterOccurrences) }
+        coordinator.updateDraft { $0.setEndingDay(Date(timeIntervalSince1970: 1_900_000_000)) }
+        coordinator.updateDraft { $0.selectEndingMode(.never) }
+        coordinator.updateDraft { $0.selectEndingMode(.onDate) }
         guard case .editing(let toggled) = coordinator.state else {
             Issue.record("Expected the editor")
             return

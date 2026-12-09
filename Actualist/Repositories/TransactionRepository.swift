@@ -284,10 +284,13 @@ extension TransactionRepositoryProtocol {
 }
 
 struct TransactionEditorOptions: Hashable, Sendable {
+    /// All live accounts, including closed transfer destinations.
     let accounts: [ActualAccount]
     let categories: [ActualCategory]
     let categoryGroups: [TransactionEditorCategoryGroup]
     let payees: [ActualPayee]
+
+    var openAccounts: [ActualAccount] { accounts.filter { !$0.closed } }
 }
 
 struct TransactionEditorCategoryGroup: Identifiable, Hashable, Sendable {

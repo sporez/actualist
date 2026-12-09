@@ -5,10 +5,6 @@ import Foundation
 extension TransactionEditorViewModel {
     var canRemoveSplitRow: Bool { splitState.canRemoveSplitRow }
 
-    func addSplit() {
-        splitState.addChild()
-    }
-
     func toggleSplitSign(rowID: String) {
         splitState.toggleAmountSign(id: rowID)
     }
@@ -25,13 +21,28 @@ extension TransactionEditorViewModel {
         splitState.setNotes(id: rowID, notes: notes)
     }
 
+    func formattedSplitAmount(rowID: String) -> String {
+        splitState.formattedAmount(rowID: rowID, currency: currency)
+    }
+
+    func selectSplitPayee(rowID: String, payeeID: String) {
+        guard let payee = payees.first(where: { $0.id == payeeID }) else { return }
+        splitState.setPayee(id: rowID, payeeID: payee.id,
+                            name: payeeOptions.displayName(for: payee), isTransfer: payee.transferAccount != nil,
+                            clearsCategory: isTransferWithinBudget(payee.id))
+    }
+
     func setSplitCustomPayee(rowID: String, name: String) {
         splitState.setPayee(id: rowID, payeeID: nil, name: name, isTransfer: false)
     }
 
+    /// A line's account and own payee decide this, whatever the transaction's payee is.
+    func splitCategoryLabel(for row: TransactionSplitEditorRow) -> BuiltInCategoryLabel? {
+        payeeOptions.splitLineCategoryLabel(payeeID: row.payeeID, accountID: selectedAccountID)
+    }
+
     func setSplitCategory(rowID: String, categoryID: String?, name: String?) {
-        // An off-budget split's lines carry no category.
-        guard !isCategoryReadOnly else { return }
+        guard let row = splitState.row(id: rowID), splitCategoryLabel(for: row) == nil else { return }
         splitState.setCategory(id: rowID, categoryID: categoryID, name: name)
     }
 }

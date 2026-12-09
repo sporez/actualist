@@ -240,7 +240,6 @@ enum TransactionBatchSQL {
                         try TransactionEditSQL.validateCategorizationTarget(
                             transactionID: selection.transactionID,
                             columns: columns.all,
-                            payeeColumn: columns.payee,
                             in: database,
                             db: db
                         )
@@ -257,12 +256,13 @@ enum TransactionBatchSQL {
                         )))
                         continue
                     }
-                    if row.categoryID != categoryID {
+                    if row.assignedCategoryID != categoryID {
+                        // Actual's batch edit stores '' for None, not null.
                         messages.append(try builder.makeMessage(
                             dataset: "transactions",
                             row: selection.transactionID,
                             column: "category",
-                            value: categoryID.map(LocalFirstSyncValue.string) ?? .null
+                            value: .string(categoryID ?? "")
                         ))
                         affectedIDs.insert(selection.transactionID)
                     }
@@ -271,6 +271,7 @@ enum TransactionBatchSQL {
                 case .delete:
                     let write = try TransactionBatchDeleteSQL.batchDeleteWrite(
                         transactionID: selection.transactionID,
+                        reviewedTransferID: row.transferID,
                         overlay: &familyOverlay,
                         columns: columns,
                         builder: &builder,
@@ -445,7 +446,7 @@ enum TransactionBatchSQL {
             dateValue: snapshot.dateValue,
             amount: snapshot.amount,
             payeeID: snapshot.payeeID,
-            categoryID: snapshot.categoryID,
+            categoryID: snapshot.assignedCategoryID,
             notes: snapshot.notes,
             cleared: snapshot.cleared,
             reconciled: snapshot.reconciled,
@@ -473,7 +474,7 @@ enum TransactionBatchSQL {
         var dateValue = snapshot.dateValue
         var amount = snapshot.amount
         var payeeID = snapshot.payeeID
-        var categoryID = snapshot.categoryID
+        var categoryID = snapshot.assignedCategoryID
         var notes = snapshot.notes
         var cleared = snapshot.cleared
         var reconciled = snapshot.reconciled
@@ -516,7 +517,7 @@ enum TransactionBatchSQL {
             case "date": dateValue = integer()
             case "amount": amount = integer()
             case columns.payee: payeeID = string()
-            case "category": categoryID = string()
+            case "category": categoryID = string().flatMap { $0.isEmpty ? nil : $0 }
             case "notes": notes = string()
             case "cleared": cleared = flag()
             case "reconciled": reconciled = flag()

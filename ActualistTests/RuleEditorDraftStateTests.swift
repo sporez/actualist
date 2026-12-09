@@ -50,19 +50,19 @@ struct RuleEditorDraftStateTests {
 
     // MARK: - valueForChangedOperation
 
-    @Test func operationChange_onBudgetCollapsesToNull() {
+    @Test func operationChange_onBudgetKeepsTheAccount() {
         #expect(
             RuleEditorDraftState.valueForChangedOperation(
                 currentValue: .string("acct-x"), operation: "onBudget", field: "account"
-            ) == .null
+            ) == .string("acct-x")
         )
     }
 
-    @Test func operationChange_offBudgetCollapsesToNull() {
+    @Test func operationChange_offBudgetKeepsTheFirstListedAccount() {
         #expect(
             RuleEditorDraftState.valueForChangedOperation(
-                currentValue: .array([.string("a")]), operation: "offBudget", field: "account"
-            ) == .null
+                currentValue: .array([.string("a"), .string("b")]), operation: "offBudget", field: "account"
+            ) == .string("a")
         )
     }
 
@@ -107,11 +107,23 @@ struct RuleEditorDraftStateTests {
         #expect(result == .null)
     }
 
-    @Test func operationChange_isbetweenWithNumberLikeBuildsRangeObject() {
-        let result = RuleEditorDraftState.valueForChangedOperation(
-            currentValue: .number(1250), operation: "isbetween", field: "amount"
-        )
-        #expect(result == .object(["num1": .number(1250), "num2": .number(1250)]))
+    @Test func recurrenceEdit_keepsUnfinishedTextAndStaysUnsavable() throws {
+        let stored: RuleJSONValue = .object(["frequency": .string("weekly"), "start": .string("2026-10-01")])
+        var draft = try #require(RuleEditorDraftState.recurrenceDraft(stored))
+        draft.setIntervalText("")
+        let unfinished = try #require(RuleEditorDraftState.recurrenceValue(draft))
+        #expect(RuleEditorDraftState.recurrenceDraft(unfinished)?.intervalText == "")
+        var condition = RuleCondition(field: "date", operation: "is", value: unfinished, type: "date")
+        #expect(!condition.canRoundTripAndEvaluate)
+
+        draft.setIntervalText("2")
+        condition.value = try #require(RuleEditorDraftState.recurrenceValue(draft))
+        #expect(condition.canRoundTripAndEvaluate)
+        #expect(!RuleEditorDraftState.canRemove(condition, isScheduleOwned: true))
+        #expect(RuleEditorDraftState.canRemove(condition, isScheduleOwned: false))
+        #expect(RuleEditorDraftState.valueForChangedOperation(
+            currentValue: condition.value, operation: "isapprox", field: "date"
+        ) == condition.value)
     }
 
     @Test func operationChange_isbetweenWithNonNumberBuildsZeroRangeObject() {
@@ -130,11 +142,11 @@ struct RuleEditorDraftStateTests {
         #expect(result == .number(1000))
     }
 
-    @Test func operationChange_scalarOpWithRangeMissingFirstBoundFallsBackToZero() {
+    @Test func operationChange_scalarOpWithRangeMissingFirstBoundTakesTheOther() {
         let result = RuleEditorDraftState.valueForChangedOperation(
             currentValue: .object(["num2": .number(2000)]), operation: "gt", field: "amount"
         )
-        #expect(result == .number(0))
+        #expect(result == .number(2000))
     }
 
     @Test func operationChange_isWithPlainScalarValuePassesThrough() {
@@ -177,25 +189,25 @@ struct RuleEditorDraftStateTests {
         #expect(updated.value == .number(0))
     }
 
-    @Test func conditionFieldChange_sameFieldKeepsOperationAndValue() {
-        let original = RuleCondition(
-            field: "category", operation: "is", value: .string("cat-x"), type: "id"
-        )
-        let updated = RuleEditorDraftState.condition(afterFieldChange: "category", from: original)
-        #expect(updated.operation == "is")
-        #expect(updated.value == .string("cat-x"))
-        #expect(updated.type == "id")
+    @Test func conditionFieldChange_betweenAmountFieldsKeepsOperationAndValue() {
+        let original = RuleCondition(field: "amount", operation: "gt", value: .number(500), type: "number")
+        let updated = RuleEditorDraftState.condition(afterFieldChange: "amount-outflow", from: original)
+        #expect(updated.operation == "gt")
+        #expect(updated.value == .number(500))
+        #expect(updated.options == ["outflow": .bool(true)])
     }
 
-    @Test func conditionFieldChange_sameFieldButInvalidOperationResetsOperationOnly() {
-        // Construct a condition whose operation is not valid for its field, then
-        // re-select the same field: only the operation should reset, value kept.
-        let original = RuleCondition(
-            field: "notes", operation: "isbetween", value: .string("text"), type: "string"
+    @Test func dateRangeBound_keepsStoredOrderAndABlankBoundDisablesSave() {
+        let reversed: RuleJSONValue = .object(["num1": .string("2026-06-01"), "num2": .string("2026-01-01")])
+        var condition = RuleCondition(field: "date", operation: "isbetween", value: reversed, type: "date")
+        condition.value = RuleEditorDraftState.dateRangeValue(
+            setting: .string("2026-07-01"), key: "num1", in: condition.value
         )
-        let updated = RuleEditorDraftState.condition(afterFieldChange: "notes", from: original)
-        #expect(updated.operation == "is")
-        #expect(updated.value == .string("text"))
+        #expect(condition.value == .object(["num1": .string("2026-07-01"), "num2": .string("2026-01-01")]))
+        #expect(condition.canRoundTripAndEvaluate)
+
+        condition.value = RuleEditorDraftState.dateRangeValue(setting: .null, key: "num2", in: condition.value)
+        #expect(!condition.canRoundTripAndEvaluate)
     }
 
     @Test func conditionFieldChange_toBooleanFieldSetsBoolDefault() {
@@ -206,94 +218,111 @@ struct RuleEditorDraftStateTests {
         #expect(updated.value == .bool(false))
     }
 
-    // MARK: - action(afterOperationChange:from:)
+    // MARK: - actions
 
-    @Test func actionOpChange_toSetWithNilFieldInitializesCategoryTarget() {
-        let original = RuleAction(operation: "append-notes", value: .string("x"), type: "string")
-        let updated = RuleEditorDraftState.action(afterOperationChange: "set", from: original)
-        #expect(updated.operation == "set")
-        #expect(updated.field == "category")
-        #expect(updated.type == RuleCondition.ValueKind.id.rawValue)
-        #expect(updated.value == .null)
-    }
-
-    @Test func actionOpChange_toSetWithExistingFieldLeavesFieldAlone() {
-        let original = RuleAction(operation: "append-notes", field: "account", value: .string("x"), type: "id")
-        let updated = RuleEditorDraftState.action(afterOperationChange: "set", from: original)
-        #expect(updated.field == "account")
-        #expect(updated.type == "id")
-        #expect(updated.value == .string("x"))
-    }
-
-    @Test func actionOpChange_toPrependNotesClearsFieldAndKeepsStringValue() {
-        let original = RuleAction(operation: "set", field: "category", value: .string("note"), type: "id")
-        let updated = RuleEditorDraftState.action(afterOperationChange: "prepend-notes", from: original)
-        #expect(updated.field == nil)
-        #expect(updated.type == RuleCondition.ValueKind.string.rawValue)
-        #expect(updated.value == .string("note"))
-    }
-
-    @Test func actionOpChange_toDeleteTransactionClearsField() {
-        let original = RuleAction(operation: "set", field: "category", value: .string("groceries"), type: "id")
-        let updated = RuleEditorDraftState.action(afterOperationChange: "delete-transaction", from: original)
-        #expect(updated.operation == "delete-transaction")
-        #expect(updated.field == nil)
-        #expect(updated.value == .string("groceries") || updated.value == .string(""))
-    }
-
-    @Test func actionOpChange_toAppendNotesSeedsEmptyStringWhenValueNotString() {
-        let original = RuleAction(operation: "set", field: "category", value: .null, type: "id")
+    // Oracle gap: a set boolean that becomes a notes action must not store a flag as its text.
+    @Test func actionOpChange_fromSetBooleanClearsToNoValue() {
+        let original = RuleAction(operation: "set", field: "cleared", value: .bool(true), type: "boolean")
         let updated = RuleEditorDraftState.action(afterOperationChange: "append-notes", from: original)
-        #expect(updated.field == nil)
-        #expect(updated.type == RuleCondition.ValueKind.string.rawValue)
-        #expect(updated.value == .string(""))
+        #expect(updated.value == .null)
+        #expect(updated.canRoundTripAndEvaluate)
     }
 
-    // MARK: - action(afterFieldChange:from:)
-
-    @Test func actionFieldChange_toCategoryResetsToIdNull() {
-        let original = RuleAction(operation: "set", field: "account", value: .string("a"), type: "id")
-        let updated = RuleEditorDraftState.action(afterFieldChange: "category", from: original)
-        #expect(updated?.field == "category")
-        #expect(updated?.type == RuleCondition.ValueKind.id.rawValue)
-        #expect(updated?.value == .null)
+    // Oracle gap: the rule that results must still run.
+    @Test func actionOpChange_keptFieldStillRunsAsANotesAction() {
+        let original = RuleAction(operation: "set", field: "category", value: .string("groceries"), type: "id")
+        let updated = RuleEditorDraftState.action(afterOperationChange: "prepend-notes", from: original)
+        #expect(updated.field == "category")
+        #expect(updated.canExecuteAtRuntime)
     }
 
-    @Test func actionFieldChange_toAmountResetsToNumberZero() {
-        let original = RuleAction(operation: "set", field: "category", value: .null, type: "id")
-        let updated = RuleEditorDraftState.action(afterFieldChange: "amount", from: original)
-        #expect(updated?.field == "amount")
-        #expect(updated?.type == RuleCondition.ValueKind.number.rawValue)
-        #expect(updated?.value == .number(0))
-    }
-
-    @Test func actionFieldChange_toDateResetsToDateDefault() {
-        let original = RuleAction(operation: "set", field: "category", value: .null, type: "id")
-        let updated = RuleEditorDraftState.action(afterFieldChange: "date", from: original)
-        #expect(updated?.field == "date")
-        #expect(updated?.type == RuleCondition.ValueKind.date.rawValue)
-        guard case .string(let dateText) = updated?.value else {
-            Issue.record("expected date string")
-            return
+    // Oracle gap: apply-to-all delete runs, a single split's delete does not.
+    @Test func actionOpChange_deleteRunsOnlyOutsideANumberedSplit() {
+        for (index, runs) in [(0.0, true), (1.0, false)] {
+            let original = RuleAction(operation: "set", field: "notes", value: .string("x"), type: "string",
+                                      options: ["splitIndex": .number(index)])
+            let updated = RuleEditorDraftState.action(afterOperationChange: "delete-transaction", from: original)
+            #expect(updated.canExecuteAtRuntime == runs)
+            #expect(updated.canRoundTripAndEvaluate == runs)
         }
-        #expect(RuleEditorDraftState.dateSelection(.string(dateText)) != nil)
     }
 
-    @Test func actionFieldChange_toClearedResetsToBoolFalse() {
-        let original = RuleAction(operation: "set", field: "category", value: .null, type: "id")
-        let updated = RuleEditorDraftState.action(afterFieldChange: "cleared", from: original)
-        #expect(updated?.field == "cleared")
-        #expect(updated?.type == RuleCondition.ValueKind.boolean.rawValue)
-        #expect(updated?.value == .bool(false))
+    // Oracle gap: the oracle drives no split allocation controls.
+    @Test func actionMethodChange_clampsPercentAndClearsAFractionalAmount() {
+        let fixed = RuleAction(operation: "set-split-amount", value: .number(2_500), type: "number",
+                               options: ["method": .string("fixed-amount"), "splitIndex": .number(1)])
+        var percent = RuleEditorDraftState.action(afterMethodChange: "fixed-percent", from: fixed)
+        #expect(percent.value == .number(100))
+        percent.value = .number(25.5)
+        let amount = RuleEditorDraftState.action(afterMethodChange: "fixed-amount", from: percent)
+        #expect(amount.value == .null)
+        #expect(!amount.canRoundTripAndEvaluate)
+        #expect(amount.splitIndex == 1)
     }
 
-    @Test func actionFieldChange_toSameEditorFieldReturnsNilAndPreservesValue() {
-        // Selecting "payee" over an underlying "description" field must NOT wipe
-        // the value: the editor field is unchanged, so the result is nil.
-        let original = RuleAction(operation: "set", field: "description", value: .string("p1"), type: "id")
-        #expect(original.editorField == "payee")
-        let updated = RuleEditorDraftState.action(afterFieldChange: "payee", from: original)
-        #expect(updated == nil)
+    // Oracle gap: the oracle drives no split allocation controls.
+    @Test func actionMethodChange_awayFromFormulaDropsTheFormula() {
+        let formula = RuleAction(operation: "set-split-amount", type: "number",
+                                 options: ["method": .string("formula"), "formula": .string("=amount / 2"), "splitIndex": .number(1)])
+        #expect(formula.canRoundTripAndEvaluate)
+        var incomplete = formula
+        incomplete.options?["formula"] = .string("=")
+        #expect(!incomplete.canRoundTripAndEvaluate)
+        let remainder = RuleEditorDraftState.action(afterMethodChange: "remainder", from: formula)
+        #expect(remainder.options?["formula"] == nil)
+        #expect(remainder.canExecuteAtRuntime)
+    }
+
+    // Oracle gap: the oracle does not type into a percent field.
+    @Test func percentField_isClampedAndUsesTheBudgetsSeparators() {
+        let key = RuleEditorDraftState.percentFieldKey
+        for (text, percent) in [("25,5", 25.5), ("150", 100.0), ("", 0.0)] {
+            #expect(RuleEditorDraftState.amountFieldValue(key: key, text: text, current: .null, currency: dotComma)
+                == .number(percent))
+        }
+        #expect(RuleEditorDraftState.amountFieldEditText(key: key, value: .number(25.5), currency: dotComma) == "25,50")
+    }
+
+    // Oracle gap: the oracle does not add or remove splits.
+    @Test func splits_areAddedInOrderAndRenumberedWhenRemoved() {
+        var actions = [RuleAction(operation: "set", field: "category", value: .string("groceries"), type: "id")]
+        actions = RuleEditorDraftState.addingSplit(to: RuleEditorDraftState.addingSplit(to: actions))
+        actions = RuleEditorDraftState.addingAction(toSplit: 1, in: actions)
+        actions = RuleEditorDraftState.addingAction(toSplit: 0, in: actions)
+        #expect(actions.map { $0.splitIndex ?? 0 } == [0, 0, 1, 1, 2])
+        #expect(actions[1].field == "description")
+
+        let removed = RuleEditorDraftState.removingSplit(1, from: actions)
+        #expect(removed.map { $0.splitIndex ?? 0 } == [0, 0, 1])
+        #expect(removed.last?.operation == "set-split-amount")
+    }
+
+    // Oracle gap: split execution, which the editor oracle never runs, fails on a skipped number.
+    @Test func splits_withASkippedNumberCannotBeSaved() {
+        var draft = RuleDraft.categoryRule(payeeID: "coffee")
+        draft.actions = RuleEditorDraftState.addingSplit(to: draft.actions)
+        #expect(draft.canRoundTripAndEvaluate)
+        draft.actions[1].options?["splitIndex"] = .number(2)
+        #expect(!draft.canRoundTripAndEvaluate)
+    }
+
+    // Oracle gap: a stored row the editor will not save keeps running.
+    @Test func unsavableStoredActionsStillRun() {
+        for action in [
+            RuleAction(operation: "set", field: "acct", value: .null, type: "id"),
+            RuleAction(operation: "set", field: "amount", value: .number(12.5), type: "number")
+        ] {
+            #expect(!action.canRoundTripAndEvaluate)
+            #expect(action.canExecuteAtRuntime)
+        }
+    }
+
+    // Oracle gap: only an assigned value adds a key to a delete action stored without one.
+    @Test func openedDraft_keepsADeleteActionWithoutAValueKey() throws {
+        var draft = RuleDraft.categoryRule(payeeID: "coffee")
+        draft.actions = try JSONDecoder().decode([RuleAction].self, from: Data(#"[{"op":"delete-transaction"}]"#.utf8))
+        let opened = RuleEditorDraftState.openedDraft(draft)
+        #expect(try RuleStoredJSON.text(opened.actions) == #"[{"op":"delete-transaction"}]"#)
     }
 
     // MARK: - native amount values <-> minor units

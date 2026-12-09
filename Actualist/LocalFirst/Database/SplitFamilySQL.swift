@@ -105,6 +105,12 @@ enum SplitFamilySQL {
         }
 
         if current.isChild && !draft.isSplit {
+            if draft.isTransfer, payeeID == current.payee,
+               let categoryID = draft.categoryID, categoryID != current.category {
+                try TransactionEditSQL.validateCategorizationTarget(
+                    transactionID: transactionID, columns: columns.all, in: database, db: db
+                )
+            }
             var child = current
             child.amount = draft.amountMinorUnits
             child.category = draft.categoryID
@@ -154,29 +160,25 @@ enum SplitFamilySQL {
             payeeID: payeeID,
             inheritFrom: oldRows.first(where: \.isParent) ?? current
         )
-        if let payeeID {
-            parent.payee = payeeID
-        } else if converting {
-            parent.payee = nil
-        }
         parent.category = converting ? draft.categoryID : nil
-        let family = materializeSplitFamily(
+        var family = materializeSplitFamily(
             parent: parent,
             drafts: draft.splits,
             existingChildren: oldRows.filter(\.isChild),
-            nullParentPayee: converting
+            nullParentPayee: converting && !draft.isParent
         )
-        let overlay = family
-        let result = converting
-            ? SplitTransactionChangeSet(
-                data: SplitTransactionFamilyOps.ungroupTransaction(overlay),
-                newTransaction: overlay,
-                diff: SplitTransactionFamilyOps.diffItems(oldRows, SplitTransactionFamilyOps.ungroupTransaction(overlay))
-            )
-            : SplitTransactionFamilyOps.updateTransaction(oldRows, transaction: overlay)
+        // The draft's lines are stored as they stand: a picked payee already reached them in the editor.
+        // A typed payee has no ID until now, so a changed one goes to the lines that had the old one or none.
+        if draft.payeeID == nil, let payeeID,
+           let held = oldRows.first(where: \.isParent), held.payee != payeeID {
+            for index in family.subtransactions.indices
+            where family.subtransactions[index].payee == nil || family.subtransactions[index].payee == held.payee {
+                family.subtransactions[index].payee = payeeID
+            }
+        }
         return try persistFamilyChange(
             oldRows: oldRows,
-            newRows: result.data,
+            newRows: SplitTransactionFamilyOps.ungroupTransaction(family),
             columns: columns,
             builder: &builder,
             in: database,

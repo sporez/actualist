@@ -406,7 +406,8 @@ extension ActualTransaction {
             isChild: isChild,
             parentID: parentID,
             schedule: schedule,
-            error: error
+            error: error,
+            sortOrder: sortOrder
         )
     }
 }

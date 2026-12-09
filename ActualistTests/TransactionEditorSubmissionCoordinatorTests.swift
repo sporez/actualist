@@ -291,10 +291,9 @@ struct TransactionEditorSubmissionCoordinatorTests {
 
     @Test func preflightRejectsSplitMismatchWithoutStateChange() {
         let coordinator = TransactionEditorSubmissionCoordinator()
-        let mismatch = TransactionSplitMismatch(transactionTotal: 1234, splitTotal: 1100)
 
         let preflight = coordinator.preflight(
-            validation: .mismatch(mismatch),
+            validation: .mismatch,
             draft: makeDraft(),
             editingIdentity: .creating(transactionID: "new-id")
         )

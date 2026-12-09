@@ -12,7 +12,7 @@
   "helpers": [
     {
       "path": "scripts/uncategorized-count-parity/cases.mjs",
-      "sha256": "32a557b8541daaf3ad5bdeaa84a366959ad2ca9739818e71872138c94ca9d11b"
+      "sha256": "eb1507765695e7d7e8c6c1aa37434df44e22076500b21f69913bd96c0e454062"
     },
     {
       "path": "scripts/uncategorized-count-parity/queries-runner.template",
@@ -37,7 +37,7 @@
   ],
   "seed": null,
   "timeZone": "UTC",
-  "caseCount": 29,
+  "caseCount": 30,
   "execution": "Desktop-client runner: the serialized queries Actual's own code builds (bindings.uncategorizedCount and uncategorizedBalance, UncategorizedTransactions' list query, queries.transactions('uncategorized')). Loot-core runner: the world seeded through db.insert* on an offline in-memory SQLite database, then each query run with aqlQuery as the spreadsheet runs the title bar's count; per transaction the count query narrowed to that row's id.",
   "scope": "synthetic local query behavior only; no server round trip",
   "normalization": [
@@ -90,8 +90,8 @@
   "fixtures": [
     {
       "path": "ActualistTests/Fixtures/ActualCore26_12_0/UncategorizedCount/uncategorized-count-contract.json",
-      "sha256": "d3c3080e9376c86174564f42e278767422c18af96d4b4ce2a184ae59fefa8c01",
-      "caseCount": 29,
+      "sha256": "cb4bf1d966e81852a0fd695f8fe60f4e644e40d2393c215499062beb3924628a",
+      "caseCount": 30,
       "caseIDs": [
         "uncategorized-plain",
         "uncategorized-with-payee",
@@ -104,6 +104,7 @@
         "transfer-to-offbudget",
         "transfer-to-closed-account",
         "transfer-to-deleted-account",
+        "transfer-to-missing-account",
         "transfer-via-merged-payee",
         "offbudget-to-onbudget-transfer",
         "closed-account",

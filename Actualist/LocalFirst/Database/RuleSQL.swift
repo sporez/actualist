@@ -99,6 +99,9 @@ enum RuleSQL {
             let draft = decodedDraft.flatMap {
                 hasOnlyKnownKeys && $0.canRoundTripAndEvaluate ? $0 : nil
             }
+            let viewOnlyDraft = decodedDraft.flatMap {
+                hasOnlyKnownKeys && draft == nil && $0.canRunViewOnly ? $0 : nil
+            }
             return ManagedRule(
                 id: id,
                 draft: draft,
@@ -107,7 +110,8 @@ enum RuleSQL {
                 rawActionsJSON: rawActions,
                 payeeIDs: Set(payeeIDs(in: [rawConditions, rawActions]).map { payeeTargets[$0] ?? $0 }),
                 isCompletedScheduleRule: completedScheduleRuleIDs.contains(id),
-                rawConditionsJoin: row["conditions_op"] as String?
+                rawConditionsJoin: row["conditions_op"] as String?,
+                viewOnlyDraft: viewOnlyDraft
             )
         }
         .rankedForExecution()
@@ -175,7 +179,7 @@ enum RuleSQL {
         guard draft.canRoundTripAndEvaluate else {
             throw LocalFirstError.refusedChange("This rule uses fields Actualist cannot check yet.")
         }
-        let conditions = try RuleStoredJSON.text(draft.conditions)
+        let conditions = try RuleStoredJSON.text(draft.conditions.map(\.storedForm))
         let actions = try RuleStoredJSON.text(draft.actions)
         var messages = [
             try builder.makeMessage(dataset: "rules", row: ruleID, column: "conditions", value: .string(conditions)),
@@ -222,7 +226,7 @@ enum RuleSQL {
         targets: [String: String]
     ) -> RuleCondition {
         guard ["payee", "description"].contains(condition.field),
-              condition.type == nil || condition.type == RuleCondition.ValueKind.id.rawValue else {
+              condition.type.map({ RuleCondition.ValueKind(rawValue: $0) != nil }) ?? true else {
             return condition
         }
         var resolved = condition

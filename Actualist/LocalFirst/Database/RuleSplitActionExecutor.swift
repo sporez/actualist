@@ -281,10 +281,7 @@ enum RuleSplitActionExecutor {
     private static func integerAmount(_ value: RuleJSONValue) -> Int? {
         switch value {
         case .number(let number):
-            guard number.isFinite, number >= Double(Int.min), number <= Double(Int.max) else {
-                return nil
-            }
-            return Int(number)
+            return Int(exactly: number.rounded(.towardZero))
         case .string(let text):
             return Int(text)
         default:

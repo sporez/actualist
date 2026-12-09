@@ -559,4 +559,8 @@ export const ORACLE_ONLY = [
   { id: 'shared-sort-numbers', reason: sharedReason },
   { id: 'shared-deserialize-field', reason: sharedReason },
   { id: 'shared-ranges', reason: sharedReason },
+  ...SHARED_CASES.filter(item => item.id.startsWith('labels-')).map(item => ({
+    id: item.id,
+    reason: 'Rule editor wording is not a parity contract. The field, operator and action values are replayed elsewhere.',
+  })),
 ];

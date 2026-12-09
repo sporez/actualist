@@ -214,6 +214,7 @@ enum TransactionReadSQL {
 
     /// Reviewable uncategorized rows across every month. Actual web's banner
     /// has no date filter; SQL keeps this from loading categorized history.
+    /// Split parents are left out and their uncategorized lines listed on their own.
     static func fetchUncategorizedTransactions(in database: isolated BudgetDatabase) throws -> [ActualTransaction] {
         try database.queue.read { db in
             guard try database.tableExists("transactions", db: db) else {
@@ -312,7 +313,8 @@ enum TransactionReadSQL {
             isChild: isChild,
             parentID: isChild ? parentID : nil,
             schedule: row["schedule"],
-            error: SplitTransactionError.parse(row["error"])
+            error: SplitTransactionError.parse(row["error"]),
+            sortOrder: isChild ? SQLiteValueCoercion.number(row, "sort_order") : nil
         )
     }
 
@@ -350,16 +352,18 @@ enum TransactionReadSQL {
             "(\(joins.liveCategory) IS NULL OR \(joins.liveCategory) = '')",
         ]
         if try database.tableExists("accounts", db: db) {
+            let accountColumns = try database.columnSet(for: "accounts", db: db)
             extraJoin = "LEFT JOIN accounts src ON src.id = \(split.qualifiedAccount)"
-            conditions.append("IFNULL(src.offbudget, 0) = 0")
-        }
-        if try database.tableExists("payees", db: db) {
-            let payeeColumns = try database.columnSet(for: "payees", db: db)
-            if let transferColumn = AccountColumns.transferPayee(in: payeeColumns),
-               try database.tableExists("accounts", db: db) {
-                conditions.append(
-                    "(py.\(transferColumn) IS NULL OR py.\(transferColumn) = '' OR IFNULL(pax.offbudget, 0) = 1)"
-                )
+            if accountColumns.contains("offbudget") {
+                conditions.append("IFNULL(src.offbudget, 0) = 0")
+            }
+            if try database.tableExists("payees", db: db),
+               try AccountColumns.transferPayee(in: database.columnSet(for: "payees", db: db)) != nil {
+                // As Actual: only a transfer to a live on-budget account needs no category. A closed
+                // account is live; a deleted or missing one is not.
+                let liveDestination = database.predicateForLiveRows(columns: accountColumns, tableAlias: "pax")
+                let destinationOffBudget = accountColumns.contains("offbudget") ? " OR IFNULL(pax.offbudget, 0) = 1" : ""
+                conditions.append("(pax.id IS NULL OR NOT (\(liveDestination))\(destinationOffBudget))")
             }
         }
         return UncategorizedReadContext(
@@ -400,7 +404,8 @@ enum TransactionReadSQL {
             \(split.qualifiedIsParent) AS is_parent,
             \(split.qualifiedIsChild) AS is_child,
             \(split.qualifiedSchedule) AS schedule,
-            \(split.qualifiedError) AS error
+            \(split.qualifiedError) AS error,
+            \(split.qualifiedSortOrder) AS sort_order
             """
     }
 
@@ -701,7 +706,8 @@ extension TransactionReadSQL {
             payee.transferAccount != nil ? payee.id : nil
         })
         let transferAccountIDsByPayeeID = Dictionary(uniqueKeysWithValues: payees.compactMap { payee -> (String, String)? in
-            guard let id = payee.id, let transferAccount = payee.transferAccount else {
+            guard let id = payee.id, let transferAccount = payee.transferAccount,
+                  accountNames[transferAccount] != nil else {
                 return nil
             }
             return (id, transferAccount)

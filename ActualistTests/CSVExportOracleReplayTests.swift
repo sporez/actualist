@@ -59,71 +59,19 @@ struct CSVExportOracleReplayTests {
         }
     }
 
-    // Cases each registered difference takes. Read by the `@Test(arguments:)` macro's isolation, so nonisolated.
-    nonisolated private static let reorderedSplitCases: Set<String> = [
-        "split-child-before-parent", "split-child-between-other-rows", "split-two-families", "order-seeded-00",
-        "order-seeded-04", "order-seeded-06", "order-seeded-08",
-    ]
-
     @Test(arguments: replayedCaseIDs)
     func replaysCSVExportCase(caseID: String) async throws {
         let cases = try CSVExportOracleReplay.cases()
         let entry = try cases.entry(caseID)
         let replayed = try await CSVExportOracleReplay.replay(entry, world: cases.syntheticData)
         var comparison = OracleComparison()
-        comparison.compare(expected: try CSVExportOracleReplay.expected(entry), actual: replayed.value)
-
-        // Each registered difference takes its own mismatches; whatever is left must match. A listed
-        // case always runs its known-issue block, so a difference that stops occurring fails until
-        // its marker and registry entry go.
-        var remaining = comparison.mismatches
-        func take(_ cases: Set<String>, _ patterns: [String]) -> [ReplayMismatch]? {
-            guard cases.contains(caseID) else { return nil }
-            let divergence = OracleKnownDivergence(op: caseID, patterns: patterns)
-            let known = remaining.filter { divergence.covers($0.path) }
-            remaining.removeAll { divergence.covers($0.path) }
-            return known
-        }
-        let precision = take(["amounts-near-js-limit"], [#"^rows\[\d+\]\.Amount$"#])
-        let deletedGroup = take(["category-in-deleted-group"], [#"^rows\[0\]\.Category_Group$"#])
-        let reordered = take(Self.reorderedSplitCases, [#"^rows\[\d+\]\.\w+$"#, #"^quotedColumns\[\d+\](\[\d+\])?$"#])
-        // Actual's file holds the orphan's row, so it also has the header and record separator that an
-        // export of no rows lacks.
-        let orphan = take(
-            ["split-orphan-child-of-deleted-parent"],
-            [#"^rows$"#, #"^quotedColumns$"#, #"^header$"#, #"^recordSeparator$"#, #"^endsWithNewline$"#]
-        )
-        let noChildren = take(["split-parent-no-children"], [#"^rows\[0\]\.Notes$"#])
-
-        #expect(remaining.isEmpty, Comment(rawValue: OracleComparison.report(caseID, remaining)))
-        if Self.reorderedSplitCases.contains(caseID) {
-            // A reordering moves rows; it must not change, add or lose one, or a quoted cell.
-            let expectedRows = try CSVExportOracleReplay.expectedUnorderedRows(entry)
-            #expect(replayed.unorderedRows == expectedRows, "\(caseID): the rows differ beyond their order")
-        }
+        comparison.compare(expected: try CSVExportOracleReplay.expected(entry), actual: replayed)
+        var pool = OracleMismatchPool(caseID: caseID, mismatches: comparison.mismatches)
+        let precision = pool.take(["amounts-near-js-limit"], [#"^rows\[\d+\]\.Amount$"#])
+        #expect(pool.remaining.isEmpty, Comment(rawValue: OracleComparison.report(caseID, pool.remaining)))
         if let precision {
             withKnownIssue("OP-198: an amount near 90 trillion keeps every cent, where Actual rounds it through a JavaScript number") {
                 #expect(precision.isEmpty, Comment(rawValue: OracleComparison.report(caseID, precision)))
-            }
-        }
-        if let deletedGroup {
-            withKnownIssue("OP-199: a category in a deleted group still names that group, where Actual leaves the group empty") {
-                #expect(deletedGroup.isEmpty, Comment(rawValue: OracleComparison.report(caseID, deletedGroup)))
-            }
-        }
-        if let reordered {
-            withKnownIssue("OP-200: a split's parent and children stay together, where Actual orders every row by its own sort order") {
-                #expect(reordered.isEmpty, Comment(rawValue: OracleComparison.report(caseID, reordered)))
-            }
-        }
-        if let orphan {
-            withKnownIssue("OP-201: a child whose parent is deleted is not exported, where Actual exports it as split 1 of 1") {
-                #expect(orphan.isEmpty, Comment(rawValue: OracleComparison.report(caseID, orphan)))
-            }
-        }
-        if let noChildren {
-            withKnownIssue("OP-202: a split parent with no children says SPLIT INTO 0, where Actual says SPLIT INTO undefined") {
-                #expect(noChildren.isEmpty, Comment(rawValue: OracleComparison.report(caseID, noChildren)))
             }
         }
     }

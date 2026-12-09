@@ -10,6 +10,8 @@ struct TransactionSplitEditorRow: Identifiable, Hashable, Sendable {
     var payeeName: String?
     var notes: String?
     var isTransfer: Bool
+    /// Actual's `sort_order`: lines list from the highest down.
+    var sortOrder: Double? = nil
 
     /// What the line's number pad holds: typed digits, not stored minor units.
     func amountFieldDigits(currency: BudgetCurrency) -> String {
@@ -34,10 +36,8 @@ struct TransactionSplitEditorRow: Identifiable, Hashable, Sendable {
         return "(No payee)"
     }
 
+    /// The line's own category; `splitLineCategoryLabel` decides when a built-in label replaces it.
     var displayCategoryName: String {
-        if isTransfer {
-            return BuiltInCategoryLabel.accountTransfer.text
-        }
         if let categoryName, !categoryName.isEmpty {
             return categoryName.actualistCategoryNameParts.name
         }
@@ -49,30 +49,14 @@ struct TransactionSplitEditorRow: Identifiable, Hashable, Sendable {
     }
 }
 
-struct TransactionSplitMismatch: Equatable, Sendable {
-    let transactionTotal: Int
-    let splitTotal: Int
-
-    var difference: Int {
-        transactionTotal - splitTotal
-    }
-}
-
 enum TransactionSplitValidation: Equatable, Sendable {
     case valid
     case overflow
-    case mismatch(TransactionSplitMismatch)
+    case mismatch
 }
 
 enum TransactionSplitEditorError: Error, Equatable {
     case amountOverflow
-}
-
-struct TransactionSplitEditorCollapse: Equatable, Sendable {
-    let categoryID: String?
-    let categoryName: String?
-    let payeeID: String?
-    let payeeName: String?
 }
 
 /// Lossless split-family editor value. Owns child identity, signed amounts,
@@ -83,7 +67,6 @@ struct TransactionSplitEditorState: Equatable, Sendable {
 
     private(set) var children: [TransactionSplitEditorRow]
     private(set) var isActive: Bool
-    private(set) var pendingMismatch: TransactionSplitMismatch?
 
     var isSplit: Bool { isActive }
     var splitRows: [TransactionSplitEditorRow] { children }
@@ -96,7 +79,6 @@ struct TransactionSplitEditorState: Equatable, Sendable {
     init(children: [TransactionSplitEditorRow] = [], isActive: Bool? = nil) {
         self.children = children
         self.isActive = isActive ?? !children.isEmpty
-        pendingMismatch = nil
     }
 
     var checkedSplitTotalCents: Int? {
@@ -127,7 +109,6 @@ struct TransactionSplitEditorState: Equatable, Sendable {
         guard transaction.isParent else {
             children = []
             isActive = false
-            pendingMismatch = nil
             return
         }
         children = transaction.subtransactions.enumerated().map { index, child in
@@ -140,16 +121,17 @@ struct TransactionSplitEditorState: Equatable, Sendable {
                 payeeID: child.payee,
                 payeeName: child.payeeName,
                 notes: child.notes,
-                isTransfer: false
+                isTransfer: false,
+                sortOrder: child.sortOrder
             )
         }
         isActive = true
-        pendingMismatch = nil
     }
 
     mutating func convertToSplit(
         parentPayeeID: String?,
         parentPayeeName: String?,
+        parentPayeeIsTransfer: Bool = false,
         parentCategoryID: String?,
         parentCategoryName: String?
     ) {
@@ -163,7 +145,8 @@ struct TransactionSplitEditorState: Equatable, Sendable {
             payeeID: parentPayeeID,
             payeeName: parentPayeeName,
             notes: nil,
-            isTransfer: false
+            isTransfer: parentPayeeIsTransfer,
+            sortOrder: -1
         )
         children = [
             inherited,
@@ -176,68 +159,57 @@ struct TransactionSplitEditorState: Equatable, Sendable {
                 payeeID: parentPayeeID,
                 payeeName: parentPayeeName,
                 notes: nil,
-                isTransfer: false
+                isTransfer: parentPayeeIsTransfer,
+                sortOrder: -2
             )
         ]
         isActive = true
-        pendingMismatch = nil
     }
 
+    /// A new line as Actual's `addSplitTransaction` makes it: no amount or note, the payee of the
+    /// last line or else the transaction's, the category under the split, ordered after the last line.
     mutating func addChild(
-        categoryID: String? = nil,
-        categoryName: String? = nil,
-        amountMinorUnits: Int = 0
+        parentPayeeID: String?,
+        parentPayeeName: String?,
+        parentPayeeIsTransfer: Bool,
+        categoryID: String?,
+        categoryName: String?,
+        clearsCategory: (_ payeeID: String) -> Bool
     ) {
         guard isActive else { return }
-        children.append(
-            TransactionSplitEditorRow(
-                id: UUID().uuidString,
-                transactionID: nil,
-                amountMinorUnits: amountMinorUnits,
-                categoryID: categoryID,
-                categoryName: categoryName,
-                payeeID: nil,
-                payeeName: nil,
-                notes: nil,
-                isTransfer: false
-            )
+        let last = children.last
+        let child = TransactionSplitEditorRow(
+            id: UUID().uuidString,
+            transactionID: nil,
+            amountMinorUnits: 0,
+            categoryID: categoryID,
+            categoryName: categoryName,
+            payeeID: nil,
+            payeeName: nil,
+            notes: nil,
+            isTransfer: false,
+            sortOrder: (last?.sortOrder ?? 0) - 1
         )
-        pendingMismatch = nil
+        children.append(child)
+        if let payeeID = last?.payeeID {
+            setPayee(id: child.id, payeeID: payeeID, name: last?.payeeName, isTransfer: last?.isTransfer == true,
+                     clearsCategory: clearsCategory(payeeID))
+        } else if let parentPayeeID {
+            setPayee(id: child.id, payeeID: parentPayeeID, name: parentPayeeName, isTransfer: parentPayeeIsTransfer,
+                     clearsCategory: clearsCategory(parentPayeeID))
+        }
     }
 
-    @discardableResult
-    mutating func removeChild(id: String) -> TransactionSplitEditorCollapse? {
-        guard canRemoveSplitRow, let index = children.firstIndex(where: { $0.id == id }) else {
-            return nil
-        }
-        let removingFromPair = children.count == 2
+    /// Removing a line leaves the transaction split, whether or not it still adds up;
+    /// removing the last one ends the split (Actual's `deleteTransaction`).
+    mutating func removeChild(id: String) {
+        guard canRemoveSplitRow, let index = children.firstIndex(where: { $0.id == id }) else { return }
         children.remove(at: index)
-        pendingMismatch = nil
-        if children.isEmpty {
-            isActive = false
-            return TransactionSplitEditorCollapse(
-                categoryID: nil,
-                categoryName: nil,
-                payeeID: nil,
-                payeeName: nil
-            )
-        }
-        if removingFromPair, let survivor = children.first {
-            isActive = false
-            children = []
-            return TransactionSplitEditorCollapse(
-                categoryID: survivor.categoryID,
-                categoryName: survivor.categoryName,
-                payeeID: survivor.payeeID,
-                payeeName: survivor.payeeName
-            )
-        }
-        return nil
+        isActive = !children.isEmpty
     }
 
     mutating func setAmountDigits(id: String, value: String, defaultNegative: Bool, currency: BudgetCurrency) {
         guard let index = children.firstIndex(where: { $0.id == id }) else { return }
-        pendingMismatch = nil
         let digits = Self.sanitizedAmountDigits(value)
         // An unchanged field keeps the exact stored amount.
         guard digits != children[index].amountFieldDigits(currency: currency),
@@ -255,34 +227,40 @@ struct TransactionSplitEditorState: Equatable, Sendable {
     mutating func toggleAmountSign(id: String) {
         guard let index = children.firstIndex(where: { $0.id == id }) else { return }
         children[index].amountMinorUnits = -children[index].amountMinorUnits
-        pendingMismatch = nil
     }
 
     mutating func setCategory(id: String, categoryID: String?, name: String?) {
         guard let index = children.firstIndex(where: { $0.id == id }) else { return }
-        guard !children[index].isTransfer else { return }
         children[index].categoryID = categoryID
         children[index].categoryName = name
-        pendingMismatch = nil
     }
 
-    mutating func setPayee(id: String, payeeID: String?, name: String?, isTransfer: Bool) {
+    /// `clearsCategory` is set for a transfer within the budget, which has no category.
+    mutating func setPayee(id: String, payeeID: String?, name: String?, isTransfer: Bool, clearsCategory: Bool = false) {
         guard let index = children.firstIndex(where: { $0.id == id }) else { return }
         children[index].payeeID = payeeID
         children[index].payeeName = name
         children[index].isTransfer = isTransfer
-        if isTransfer {
+        if clearsCategory {
             children[index].categoryID = nil
-            children[index].categoryName = BuiltInCategoryLabel.accountTransfer.text
+            children[index].categoryName = nil
         }
-        pendingMismatch = nil
+    }
+
+    /// A newly picked payee goes to the lines that had the transaction's old one or none, as Actual's
+    /// `updateTransaction` does. A typed name is the line's own.
+    mutating func inheritParentPayee(_ payee: ActualPayee, replacing oldID: String?, name: String, clearsCategory: Bool) {
+        guard let payeeID = payee.id, payeeID != oldID else { return }
+        for row in children where row.hasNoPayee || (oldID != nil && row.payeeID == oldID) {
+            setPayee(id: row.id, payeeID: payeeID, name: name, isTransfer: payee.transferAccount != nil,
+                     clearsCategory: clearsCategory)
+        }
     }
 
     mutating func setNotes(id: String, notes: String) {
         guard let index = children.firstIndex(where: { $0.id == id }) else { return }
         let trimmed = notes.trimmingCharacters(in: .whitespacesAndNewlines)
         children[index].notes = trimmed.isEmpty ? nil : notes
-        pendingMismatch = nil
     }
 
     mutating func resolveNames(
@@ -299,9 +277,6 @@ struct TransactionSplitEditorState: Equatable, Sendable {
                 updated.isTransfer = transferPayeeIDs.contains(payeeID)
                 if let name = payeeNames[payeeID] {
                     updated.payeeName = name
-                }
-                if updated.isTransfer {
-                    updated.categoryName = BuiltInCategoryLabel.accountTransfer.text
                 }
             }
             return updated
@@ -325,6 +300,13 @@ struct TransactionSplitEditorState: Equatable, Sendable {
             case .value(let value):
                 notes = value
             }
+            let sortOrder: Double?
+            switch split.sortOrder {
+            case .omitted:
+                sortOrder = nil
+            case .value(let value):
+                sortOrder = value
+            }
             return TransactionSplitEditorRow(
                 id: split.id ?? "split-\(index)",
                 transactionID: split.id,
@@ -334,32 +316,24 @@ struct TransactionSplitEditorState: Equatable, Sendable {
                 payeeID: payeeID,
                 payeeName: nil,
                 notes: notes,
-                isTransfer: false
+                isTransfer: false,
+                sortOrder: sortOrder ?? Double(-(index + 1))
             )
         }
         isActive = true
-        pendingMismatch = nil
     }
 
-    /// Clears each line's category and keeps the lines. A transfer line keeps its Account Transfer label.
+    /// Off-budget ordinary lines lose their categories; transfers have their own category rules.
     mutating func clearCategories() {
         for index in children.indices where !children[index].isTransfer {
             children[index].categoryID = nil
             children[index].categoryName = nil
         }
-        pendingMismatch = nil
-    }
-
-    mutating func discard() {
-        children = []
-        isActive = false
-        pendingMismatch = nil
     }
 
     mutating func replaceChildren(_ rows: [TransactionSplitEditorRow]) {
         children = rows
         isActive = !rows.isEmpty
-        pendingMismatch = nil
     }
 
     func formattedAmount(rowID: String, currency: BudgetCurrency) -> String {
@@ -379,27 +353,17 @@ struct TransactionSplitEditorState: Equatable, Sendable {
                 amountMinorUnits: row.amountMinorUnits,
                 payeeID: .value(row.payeeID),
                 notes: .value(row.notes),
-                sortOrder: row.transactionID == nil ? .value(Double(-(index + 1))) : .omitted
+                sortOrder: row.transactionID == nil ? .value(row.sortOrder ?? Double(-(index + 1))) : .omitted
             )
         }
     }
 
-    mutating func validate(parentSignedAmount: Int) -> TransactionSplitValidation {
-        guard isActive else {
-            pendingMismatch = nil
-            return .valid
-        }
+    func validate(parentSignedAmount: Int) -> TransactionSplitValidation {
+        guard isActive else { return .valid }
         guard let checkedSplitTotalCents else {
             return .overflow
         }
-        pendingMismatch = nil
-        if checkedSplitTotalCents != parentSignedAmount {
-            pendingMismatch = TransactionSplitMismatch(
-                transactionTotal: parentSignedAmount,
-                splitTotal: checkedSplitTotalCents
-            )
-        }
-        return .valid
+        return checkedSplitTotalCents == parentSignedAmount ? .valid : .mismatch
     }
 
     mutating func autoDistribute(parentSignedAmount: Int) throws {
@@ -411,11 +375,7 @@ struct TransactionSplitEditorState: Equatable, Sendable {
         guard !difference.overflow else {
             throw TransactionSplitEditorError.amountOverflow
         }
-        guard difference.partialValue != 0 else {
-            pendingMismatch = nil
-            return
-        }
-        guard !children.isEmpty else { return }
+        guard difference.partialValue != 0, !children.isEmpty else { return }
         guard let amounts = Self.distributedAmounts(
             children.map(\.amountMinorUnits),
             parentSignedAmount: parentSignedAmount,
@@ -426,7 +386,6 @@ struct TransactionSplitEditorState: Equatable, Sendable {
         for index in children.indices {
             children[index].amountMinorUnits = amounts[index]
         }
-        pendingMismatch = nil
     }
 
     /// Actual's split Distribute (`onDistributeRemainder` in `TransactionsTable`):
@@ -486,10 +445,6 @@ struct TransactionSplitEditorState: Equatable, Sendable {
             total = sum
         }
         return total
-    }
-
-    mutating func clearMismatch() {
-        pendingMismatch = nil
     }
 
     /// Maps any Unicode decimal digit (Arabic-Indic, Devanagari, fullwidth) to

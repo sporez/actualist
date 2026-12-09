@@ -153,9 +153,13 @@ struct RuleAction: Hashable, Sendable, Codable, Identifiable {
     var id = UUID()
     var operation: String
     var field: String?
-    var value: RuleJSONValue
+    var value: RuleJSONValue {
+        didSet { valueIsAbsent = false }
+    }
     var type: String?
     var options: [String: RuleJSONValue]?
+    /// Stored with no `value` key, which a save keeps until the value is assigned.
+    private(set) var valueIsAbsent = false
 
     enum CodingKeys: String, CodingKey {
         case operation = "op"
@@ -182,8 +186,23 @@ struct RuleAction: Hashable, Sendable, Codable, Identifiable {
         operation = try container.decode(String.self, forKey: .operation)
         field = try container.decodeIfPresent(String.self, forKey: .field)
         value = try container.decodeIfPresent(RuleJSONValue.self, forKey: .value) ?? .null
+        valueIsAbsent = !container.contains(.value)
         type = try container.decodeIfPresent(String.self, forKey: .type)
         options = try container.decodeIfPresent([String: RuleJSONValue].self, forKey: .options)
+    }
+
+    /// Actual stores `"field": null` for split allocations and schedule links.
+    func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(operation, forKey: .operation)
+        if let field {
+            try container.encode(field, forKey: .field)
+        } else if operation == "set-split-amount" || operation == "link-schedule" {
+            try container.encodeNil(forKey: .field)
+        }
+        if !valueIsAbsent { try container.encode(value, forKey: .value) }
+        try container.encodeIfPresent(type, forKey: .type)
+        try container.encodeIfPresent(options, forKey: .options)
     }
 }
 
@@ -198,6 +217,21 @@ struct RuleDraft: Hashable, Sendable {
             && !actions.isEmpty
             && conditions.allSatisfy(\.canRoundTripAndEvaluate)
             && actions.allSatisfy(\.canRoundTripAndEvaluate)
+            && hasContiguousSplits
+    }
+
+    /// A rule that cannot be edited or saved but still runs.
+    var canRunViewOnly: Bool {
+        !conditions.isEmpty
+            && conditions.allSatisfy(\.hasSupportedShape)
+            && !actions.isEmpty
+            && actions.allSatisfy(\.canExecuteAtRuntime)
+    }
+
+    /// Split execution fails on a gap, so split numbers must run 1, 2, 3.
+    private var hasContiguousSplits: Bool {
+        let indices = Set(actions.compactMap(\.splitIndex).filter { $0 > 0 })
+        return indices.allSatisfy { $0 <= indices.count }
     }
 
     static var blank: RuleDraft {
@@ -230,7 +264,6 @@ extension RuleCondition {
 
     static let editableFields: [(name: String, value: String)] = [
         ("Imported Payee", "imported_payee"),
-        ("Payee Name", "payee_name"),
         ("Account", "account"),
         ("Category", "category"),
         ("Category Group", "category_group"),
@@ -240,25 +273,39 @@ extension RuleCondition {
         ("Amount", "amount"),
         ("Amount (Inflow)", "amount-inflow"),
         ("Amount (Outflow)", "amount-outflow"),
-        ("Cleared", "cleared"),
-        ("Reconciled", "reconciled")
+        ("Cleared", "cleared")
     ]
 
-    /// Actual's editor does not offer these because rule matching never fills them, so they never match.
-    /// A rule synced from elsewhere may still carry one; it stays visible but cannot be newly chosen.
+    /// Actual's editor does not offer these. A stored rule may still carry one: it is named in
+    /// summaries and shows a blank field in the editor until another field is chosen.
     static let legacyFields: [(name: String, value: String)] = [
+        ("Payee Name", "payee_name"),
+        ("Reconciled", "reconciled"),
         ("Transfer", "transfer"),
         ("Parent Transaction", "parent")
     ]
 
-    static func fieldChoices(including current: String) -> [(name: String, value: String)] {
-        editableFields + legacyFields.filter { $0.value == current }
+    /// The field picker's selection, nil when the stored field is not offered.
+    var selectedFieldChoice: String? {
+        Self.editableFields.contains { $0.value == editorField } ? editorField : nil
+    }
+
+    /// The operator picker's entries. A recurring date has only the two Actual offers for it.
+    var offeredOperations: [String] {
+        Self.valueKind(for: field) == .date && value.isRecurrence
+            ? ["is", "isapprox"]
+            : Self.operations(for: editorField)
+    }
+
+    /// The operator picker's selection, nil when the stored operator is not offered.
+    var selectedOperationChoice: String? {
+        offeredOperations.contains(operation) ? operation : nil
     }
 
     static func valueKind(for field: String) -> ValueKind? {
         switch serializedField(field) {
         case "account", "acct", "category", "category_group", "description": .id
-        case "imported_payee", "payee_name", "notes": .string
+        case "imported_description", "payee_name", "notes": .string
         case "amount": .number
         case "date": .date
         case "cleared", "reconciled", "transfer", "parent": .boolean
@@ -276,7 +323,7 @@ extension RuleCondition {
             return operations
         case .string:
             var operations = ["is", "contains", "matches", "oneOf", "isNot", "doesNotContain", "notOneOf", "hasTags", "hasAnyTag"]
-            if serializedField(field) == "imported_payee" {
+            if serializedField(field) == "imported_description" {
                 operations.removeAll { $0 == "hasTags" || $0 == "hasAnyTag" }
             }
             if serializedField(field) == "notes" {
@@ -288,7 +335,7 @@ extension RuleCondition {
                 ? ["is", "isapprox", "gt", "gte", "lt", "lte"]
                 : ["is", "isapprox", "isbetween", "gt", "gte", "lt", "lte"]
         case .date:
-            return ["is", "isapprox", "gt", "gte", "lt", "lte"]
+            return ["is", "isapprox", "isbetween", "gt", "gte", "lt", "lte"]
         case .boolean:
             return ["is"]
         case nil:
@@ -300,8 +347,9 @@ extension RuleCondition {
         switch field {
         case "amount-inflow", "amount-outflow": "amount"
         case "payee": "description"
-        // Actual stores the account field as `acct` (its transactions schema name).
+        // Actual stores these under its transactions schema names.
         case "account": "acct"
+        case "imported_payee": "imported_description"
         default: field
         }
     }
@@ -321,42 +369,70 @@ extension RuleCondition {
     var editorField: String {
         if field == "description" { return "payee" }
         if field == "acct" { return "account" }
+        if field == "imported_description" { return "imported_payee" }
         if field == "amount", options?["inflow"] == .bool(true) { return "amount-inflow" }
         if field == "amount", options?["outflow"] == .bool(true) { return "amount-outflow" }
         return field
     }
 
+    /// The form a save writes: Actual's stored field name and the field's own type.
+    /// Only a condition that passed `canRoundTripAndEvaluate` is rewritten this way.
+    var storedForm: RuleCondition {
+        var stored = self
+        if ["payee", "account", "imported_payee"].contains(field) {
+            stored.field = Self.serializedField(field)
+        }
+        stored.type = Self.valueKind(for: field)?.rawValue ?? type
+        return stored
+    }
+
     var canRoundTripAndEvaluate: Bool {
-        guard Self.operations(for: editorField).contains(operation), hasSupportedOptions else { return false }
-        guard type == nil || type == Self.valueKind(for: field)?.rawValue else { return false }
+        hasSupportedShape && !hasUnusualAmount
+    }
+
+    /// Everything but the amount checks: a condition the evaluator can run.
+    var hasSupportedShape: Bool {
+        // `amount-inflow` and `amount-outflow` are editor names that are never stored.
+        guard !Self.isDirectionalAmountField(field), let kind = Self.valueKind(for: field),
+              hasSupportedOptions else { return false }
+        // A known but wrong type is corrected by the next save.
+        guard type.map({ ValueKind(rawValue: $0) != nil }) ?? true else { return false }
+        // A stored inflow or outflow range stays editable, though the picker does not offer one.
+        let isStoredDirectionalRange = operation == "isbetween" && Self.isDirectionalAmountField(editorField)
+        guard offeredOperations.contains(operation) || isStoredDirectionalRange else { return false }
         if operation == "oneOf" || operation == "notOneOf" {
-            guard case .array(let values) = value,
-                  values.allSatisfy({ if case .string = $0 { true } else { false } }) else { return false }
-        } else {
-            switch Self.valueKind(for: field) {
-            case .number:
-                guard operation == "isbetween" || value.isNumberLike else { return false }
-            case .date:
-                guard case .string(let dateValue) = value,
-                      Self.isSupportedDate(dateValue, operation: operation) else { return false }
-            case .id:
-                guard operation == "onBudget" || operation == "offBudget" || value.isStringLike else { return false }
-            case .string:
-                guard case .string(let string) = value else { return false }
-                if ["contains", "doesNotContain", "matches", "hasTags", "hasAnyTag"].contains(operation),
-                   string.isEmpty { return false }
-            case .boolean:
-                guard case .bool = value else { return false }
-            case nil:
-                return false
-            }
+            guard case .array(let values) = value else { return false }
+            return values.allSatisfy { if case .string = $0 { true } else { false } }
         }
-        if operation == "isbetween" {
-            guard case .object(let range) = value,
-                  range["num1"]?.isNumberLike == true,
-                  range["num2"]?.isNumberLike == true else { return false }
+        switch kind {
+        case .number:
+            guard operation == "isbetween" else { return value.isNumberLike }
+            guard case .object(let range) = value else { return false }
+            return range["num1"]?.isNumberLike == true && range["num2"]?.isNumberLike == true
+        case .date:
+            if operation == "isbetween" { return RuleConditionRange.dateBounds(value) != nil }
+            if value.isRecurrence { return (try? ScheduleRuleProjection.recurrence(from: value)) != nil }
+            guard case .string(let dateValue) = value else { return false }
+            return Self.isSupportedDate(dateValue, operation: operation)
+        case .id:
+            return operation == "onBudget" || operation == "offBudget" || value.isStringLike
+        case .string:
+            guard case .string(let string) = value else { return false }
+            return !string.isEmpty
+                || !["contains", "doesNotContain", "matches", "hasTags", "hasAnyTag"].contains(operation)
+        case .boolean:
+            if case .bool = value { return true } else { return false }
         }
-        return true
+    }
+
+    /// Numeric text, a fraction or an amount past the money bound. The rule stays view-only so a
+    /// save cannot rewrite it; evaluation still reads it.
+    var hasUnusualAmount: Bool {
+        guard Self.valueKind(for: field) == .number else { return false }
+        guard operation == "isbetween" else { return !value.isStorableRuleAmount }
+        guard let bounds = RuleConditionRange.amountBounds(value) else { return true }
+        return !RuleJSONValue.number(bounds.first).isStorableRuleAmount
+            || !RuleJSONValue.number(bounds.second).isStorableRuleAmount
     }
 
     private var hasSupportedOptions: Bool {
@@ -399,40 +475,109 @@ extension RuleAction {
         }
     }
 
-    /// Split-targeted actions stay visible through raw read-only presentation,
-    /// but are not editable or writable until the pinned Actual-core contract
-    /// replaces Actualist's retired zero-based implementation.
+    /// The fields a set action offers, in Actual's order. A split cannot set
+    /// the parent-only amount, cleared, account or date.
+    static func setFields(splitIndex: Int) -> [String] {
+        splitIndex > 0
+            ? ["category", "payee", "notes"]
+            : ["category", "payee", "notes", "cleared", "account", "date", "amount"]
+    }
+
+    /// Whether the action runs through the split path.
     var targetsSplitTransaction: Bool {
         operation == "set-split-amount"
             || options?["splitIndex"] != nil
             || options?["method"] != nil
     }
 
+    /// Whether the editor can open and save the action. Stricter than
+    /// `canExecuteAtRuntime`: it also rejects unfinished or unusual values.
     var canRoundTripAndEvaluate: Bool {
-        guard !targetsSplitTransaction, hasSupportedActionOptions else { return false }
+        guard hasEditableOptions else { return false }
+        if operation != "set-split-amount", options?["method"] != nil || options?["formula"] != nil {
+            return false
+        }
         switch operation {
         case "set":
+            guard let editorField,
+                  Self.setFields(splitIndex: splitIndex ?? 0).contains(editorField),
+                  hasRunnableSetValue else { return false }
             switch editorField {
-            case "account", "category", "date", "notes", "payee": return value.isStringLike
-            case "amount": return value.isNumberLike
-            case "cleared": if case .bool = value { return true } else { return false }
-            default: return false
+            case "account": return value != .null && value != .string("")
+            case "amount": return value.isStorableRuleAmount
+            default: return true
             }
         case "prepend-notes", "append-notes":
-            return field == nil && value.isStringLike && splitIndex == nil
+            return hasRunnableNotesShape
         case "delete-transaction":
-            return field == nil && value.isStringLike && splitIndex == nil
+            return hasRunnableNotesShape && (splitIndex ?? 0) == 0
+        case "set-split-amount":
+            return hasEditableAllocation
+        case "link-schedule":
+            return field == nil && (options?.isEmpty ?? true) && canExecuteAtRuntime
         default:
             return false
         }
+    }
+
+    var hasRunnableSetValue: Bool {
+        switch editorField {
+        case "account", "category", "date", "notes", "payee": value.isStringLike
+        case "amount": value.isNumberLike
+        case "cleared": if case .bool = value { true } else { false }
+        default: false
+        }
+    }
+
+    /// Notes and delete actions ignore their field, which Actual keeps from the
+    /// action they were changed from.
+    var hasRunnableNotesShape: Bool {
+        splitMethod == nil
+            && value.isStringLike
+            && (editorField.map { RuleCondition.valueKind(for: $0) != nil } ?? true)
+    }
+
+    private var hasEditableAllocation: Bool {
+        guard field == nil, let index = splitIndex, index > 0 else { return false }
+        if splitMethod != "formula", options?["formula"] != nil { return false }
+        let isNumberOrNull: Bool = switch value {
+        case .null, .number: true
+        default: false
+        }
+        switch splitMethod {
+        case "fixed-amount":
+            return value.isStorableRuleAmount
+        case "fixed-percent":
+            let percent: Double? = switch value {
+            case .number(let number): number
+            case .string(let text): Double(text)
+            default: nil
+            }
+            return percent.map { (0...100).contains($0) } ?? false
+        case "remainder":
+            return isNumberOrNull
+        case "formula":
+            guard case .string(let formula) = options?["formula"], formula.hasPrefix("=") else { return false }
+            return isNumberOrNull && !formula.dropFirst().allSatisfy(\.isWhitespace)
+        default:
+            return false
+        }
+    }
+
+    private var hasEditableOptions: Bool {
+        guard let options else { return true }
+        guard Set(options.keys).isSubset(of: ["splitIndex", "method", "formula"]) else { return false }
+        guard let index = options["splitIndex"] else { return true }
+        guard case .number(let number) = index else { return false }
+        return number >= 0 && number < 100 && number == number.rounded()
     }
 
     var splitIndex: Int? {
         guard let value = options?["splitIndex"] else { return nil }
         switch value {
         case .number(let number):
-            guard number.isFinite, number >= 0, number == number.rounded() else { return nil }
-            return Int(number)
+            guard let index = Int(exactly: number), index >= 0 else { return nil }
+            return index
         case .string(let text):
             return Int(text)
         default:
@@ -444,37 +589,21 @@ extension RuleAction {
         guard case .string(let method) = options?["method"] else { return nil }
         return method
     }
-
-    private var hasSupportedActionOptions: Bool {
-        guard let options, !options.isEmpty else { return true }
-        let allowed: Set<String> = ["splitIndex", "method"]
-        guard Set(options.keys).isSubset(of: allowed) else { return false }
-        if let method = options["method"] {
-            guard case .string(let name) = method,
-                  ["fixed-amount", "fixed-percent", "remainder"].contains(name) else {
-                return false
-            }
-        }
-        if operation == "set-split-amount", options["method"] == nil {
-            return false
-        }
-        if let index = options["splitIndex"] {
-            switch index {
-            case .number(let number):
-                guard number.isFinite, number >= 0, number == number.rounded(), number < 100 else {
-                    return false
-                }
-            case .string(let text):
-                guard let value = Int(text), value >= 0, value < 100 else { return false }
-            default:
-                return false
-            }
-        }
-        return true
-    }
 }
 
 extension RuleJSONValue {
+    /// A JSON number representing whole stored minor units within the editor's money bound.
+    var isStorableRuleAmount: Bool {
+        guard case .number(let number) = self, number == number.rounded() else { return false }
+        return abs(number) <= Double(Money.maximumUserAmountMinorUnits)
+    }
+
+    /// A date condition's schedule-style value, as Actual tells it apart: it names a frequency.
+    var isRecurrence: Bool {
+        if case .object(let object) = self { return object["frequency"] != nil }
+        return false
+    }
+
     var isStringLike: Bool {
         switch self {
         case .string, .null: true
@@ -500,6 +629,8 @@ struct ManagedRule: Identifiable, Hashable, Sendable {
     let payeeIDs: Set<String>
     let isCompletedScheduleRule: Bool
     let rawConditionsJoin: String?
+    /// The decoded rule of a view-only rule that still runs with its payee mappings applied.
+    let viewOnlyDraft: RuleDraft?
 
     init(
         id: String,
@@ -509,7 +640,8 @@ struct ManagedRule: Identifiable, Hashable, Sendable {
         rawActionsJSON: String,
         payeeIDs: Set<String>,
         isCompletedScheduleRule: Bool,
-        rawConditionsJoin: String? = nil
+        rawConditionsJoin: String? = nil,
+        viewOnlyDraft: RuleDraft? = nil
     ) {
         self.id = id
         self.draft = draft
@@ -519,6 +651,7 @@ struct ManagedRule: Identifiable, Hashable, Sendable {
         self.payeeIDs = payeeIDs
         self.isCompletedScheduleRule = isCompletedScheduleRule
         self.rawConditionsJoin = rawConditionsJoin
+        self.viewOnlyDraft = viewOnlyDraft
     }
 
     var isEditable: Bool { draft != nil }

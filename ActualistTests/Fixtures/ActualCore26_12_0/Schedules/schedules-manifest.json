@@ -12,7 +12,7 @@
   "helpers": [
     {
       "path": "scripts/schedule-parity/cases.mjs",
-      "sha256": "76f4d0087e2b36dbae5ec25bfb90f4b9f97694df02f5c855157de131c1c5ce43"
+      "sha256": "6891425eff202be35610f0bb4e6ff65cd72037fff442984a29e41e4874afb5b9"
     },
     {
       "path": "scripts/schedule-parity/oracle-runner.template",
@@ -33,12 +33,12 @@
   "familyCounts": {
     "recurrence": 136,
     "status": 49,
-    "stateful": 72,
+    "stateful": 74,
     "conversion": 10
   },
   "generatedCaseCount": 134,
-  "namedCaseCount": 133,
-  "caseCount": 267,
+  "namedCaseCount": 135,
+  "caseCount": 269,
   "amountUnits": "integer minor units; dates are ISO day strings in results and integer YYYYMMDD in raw table columns",
   "execution": "Actual shared schedule functions called directly, and schedule handlers on an offline in-memory SQLite database, in a vitest run with TZ pinned and the Date clock faked to local noon; currentDay restored to the production rule; conversion cases run desktop-client createSingleTimeScheduleFromTransaction with send() forwarded to the server handlers",
   "scope": "synthetic local schedule data only; no server round trip",
@@ -105,8 +105,8 @@
   "fixtures": [
     {
       "path": "ActualistTests/Fixtures/ActualCore26_12_0/Schedules/schedules-contract.json",
-      "sha256": "5d33c38f1740c2d75fc4a0eb1870fe457733ec58fc7732ac98d91b64aa9c356f",
-      "caseCount": 267,
+      "sha256": "43d01d00c9997dea033a5b4583a6ec7ba3d6532be48bf454b25fa12ee0a79471",
+      "caseCount": 269,
       "caseIDs": [
         "plain-date-future",
         "plain-date-past",
@@ -336,6 +336,8 @@
         "set-next-date-direct-reset",
         "post-transaction-next-date",
         "post-transaction-today",
+        "post-transaction-one-time-early",
+        "post-transaction-last-recurrence-early",
         "create-negative-offset-timezone",
         "run-marker-create-posting",
         "run-marker-create-manual",

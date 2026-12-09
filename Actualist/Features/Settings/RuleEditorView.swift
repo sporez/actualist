@@ -3,7 +3,7 @@ import SwiftUI
 /// Sheet/navigation editor for a single rule. Owns screen-level composition
 /// (sections, toolbars, read-only vs editable presentation, match-preview
 /// section) and delegates draft editing to `RuleConditionEditor` /
-/// `RuleActionEditor` and match-preview lifecycle to `RuleEditorViewModel`.
+/// `RuleActionSections` and match-preview lifecycle to `RuleEditorViewModel`.
 struct RuleEditorView: View {
     @Environment(AppState.self) private var appState
     @Environment(\.dismiss) private var dismiss
@@ -29,6 +29,7 @@ struct RuleEditorView: View {
 
     var body: some View {
         @Bindable var viewModel = viewModel
+        let isScheduleOwned = target.rule?.isScheduleOwned == true
         Form {
             ReviewSheetListHeader(title: sheetTitle)
             if target.rule?.isEditable == false {
@@ -43,7 +44,7 @@ struct RuleEditorView: View {
                     Text("Read-only rule")
                 } footer: {
                     Text(
-                        target.rule?.isScheduleOwned == true
+                        isScheduleOwned
                             ? "This rule belongs to a schedule. It cannot be edited or deleted here."
                             : "This rule uses options Actualist cannot edit yet. You can still delete it."
                     )
@@ -70,6 +71,7 @@ struct RuleEditorView: View {
                             options: viewModel.options,
                             focus: $focusedField
                         )
+                        .deleteDisabled(!RuleEditorDraftState.canRemove(condition, isScheduleOwned: isScheduleOwned))
                     }
                     .onDelete { viewModel.draft.conditions.remove(atOffsets: $0) }
                     Button("Add Condition", systemImage: "plus") {
@@ -81,21 +83,11 @@ struct RuleEditorView: View {
                 }
                 .settingsSectionChrome()
 
-                Section("Actions") {
-                    ForEach($viewModel.draft.actions) { $action in
-                        RuleActionEditor(
-                            action: $action,
-                            options: viewModel.options,
-                            focus: $focusedField
-                        )
-                    }
-                    .onDelete { viewModel.draft.actions.remove(atOffsets: $0) }
-                    Button("Add Action", systemImage: "plus") {
-                        viewModel.draft.actions.append(RuleAction(operation: "set", field: "category", value: .null, type: "id"))
-                    }
-                    .buttonStyle(.reviewSheetFormRow)
-                }
-                .settingsSectionChrome()
+                RuleActionSections(
+                    actions: $viewModel.draft.actions,
+                    options: viewModel.options,
+                    focus: $focusedField
+                )
 
                 matchingTransactionsSection
             }

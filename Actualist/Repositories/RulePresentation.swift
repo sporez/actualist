@@ -145,6 +145,9 @@ enum RulePresentation {
         guard case .object(let recurrence) = value else {
             return localizedDateText(value, locale: locale)
         }
+        if let first = recurrence["num1"], let second = recurrence["num2"] {
+            return "\(localizedDateText(first, locale: locale)) and \(localizedDateText(second, locale: locale))"
+        }
         let start = recurrence["start"].map { localizedDateText($0, locale: locale) }
         let frequency: String?
         switch recurrence["frequency"] {
@@ -176,10 +179,8 @@ enum RulePresentation {
             return enabled ? "Yes" : "No"
         case .number(let number):
             guard number.isFinite else { return "Unsupported value" }
-            if number.rounded() == number,
-               number >= Double(Int.min),
-               number <= Double(Int.max) {
-                return String(Int(number))
+            if let integer = Int(exactly: number) {
+                return String(integer)
             }
             return String(number)
         case .string(let text):
@@ -193,12 +194,9 @@ enum RulePresentation {
     }
 
     private static func formattedAmount(_ number: Double) -> String {
-        guard number.isFinite,
-              number >= Double(Int.min),
-              number <= Double(Int.max) else {
-            return "Unsupported value"
-        }
-        return BudgetCurrency.usd.formatted(Int(number.rounded()))
+        guard number.isFinite else { return "Unsupported value" }
+        guard let minorUnits = Int(exactly: number.rounded()) else { return String(number) }
+        return BudgetCurrency.usd.formatted(minorUnits)
     }
 
     static func splitIndexTitle(_ index: Int) -> String {
@@ -206,7 +204,7 @@ enum RulePresentation {
     }
 
     static func groupedActionSummary(_ actions: [RuleAction], options: RuleEditorOptions?) -> String {
-        guard actions.contains(where: \.targetsSplitTransaction) else {
+        guard hasSplits(actions) else {
             return actions.map { summaryActionText($0, options: options) }.joined(separator: ", ")
         }
         return actionsBySplitIndex(actions).map { index, grouped in
@@ -217,7 +215,7 @@ enum RulePresentation {
     }
 
     static func groupedActionDetails(_ actions: [RuleAction], options: RuleEditorOptions?) -> [String] {
-        guard actions.contains(where: \.targetsSplitTransaction) else {
+        guard hasSplits(actions) else {
             return actions.map { detailActionText($0, options: options) }
         }
         var lines: [String] = []
@@ -226,6 +224,10 @@ enum RulePresentation {
             lines += grouped.map { detailActionText($0, options: options) }
         }
         return lines
+    }
+
+    private static func hasSplits(_ actions: [RuleAction]) -> Bool {
+        actions.contains { $0.operation == "set-split-amount" || ($0.splitIndex ?? 0) > 0 }
     }
 
     private static func actionsBySplitIndex(_ actions: [RuleAction]) -> [(Int, [RuleAction])] {
@@ -248,7 +250,7 @@ enum RulePresentation {
         guard ["set", "prepend-notes", "append-notes"].contains(action.operation) else {
             return "Unsupported action"
         }
-        let field = action.editorField.map(presentationField)
+        let field = action.operation == "set" ? action.editorField.map(presentationField) : nil
         return [
             actionName(action.operation).lowercased(),
             field.map { fieldName($0).lowercased() },
@@ -267,7 +269,7 @@ enum RulePresentation {
         guard ["set", "prepend-notes", "append-notes"].contains(action.operation) else {
             return "Unsupported action"
         }
-        let field = action.editorField.map(presentationField)
+        let field = action.operation == "set" ? action.editorField.map(presentationField) : nil
         return [
             "Action: \(actionName(action.operation))",
             field.map(fieldName),
@@ -298,10 +300,8 @@ enum RulePresentation {
     private static func percentText(_ value: RuleJSONValue) -> String {
         switch value {
         case .number(let number) where number.isFinite:
-            if number.rounded() == number,
-               number >= Double(Int.min),
-               number <= Double(Int.max) {
-                return "\(Int(number))%"
+            if let integer = Int(exactly: number) {
+                return "\(integer)%"
             }
             return "\(number)%"
         case .string(let text):
@@ -313,7 +313,7 @@ enum RulePresentation {
         }
     }
 
-    private static func formulaText(_ action: RuleAction) -> String? {
+    static func formulaText(_ action: RuleAction) -> String? {
         guard case .string(let formula) = action.options?["formula"] else { return nil }
         let trimmed = formula.trimmingCharacters(in: .whitespacesAndNewlines)
         return trimmed.isEmpty ? nil : trimmed

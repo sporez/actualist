@@ -18,19 +18,24 @@ struct TransactionCSVEncoder {
         MainThreadCallLog.record("csvEncode", key: rows.map(\.id).joined(separator: ","))
         dispatchPrecondition(condition: .notOnQueue(.main))
         #endif
-        let childrenByParent = Dictionary(grouping: rows.filter(\.isChild), by: \.familyID)
+        let childCounts = rows.reduce(into: [String: Int]()) { counts, row in
+            if row.isChild { counts[row.familyID, default: 0] += 1 }
+        }
+        var childNumbers: [String: Int] = [:]
         var output = [Self.headers.map(Self.csvCell).joined(separator: ",")]
         output.reserveCapacity(rows.count + 1)
 
         for row in rows {
-            let siblingRows = childrenByParent[row.familyID] ?? []
-            let childNumber = siblingRows.firstIndex(where: { $0.id == row.id }).map { $0 + 1 } ?? 0
-            let notes: String? = if row.isParent {
-                "(SPLIT INTO \(siblingRows.count)) \(row.notes ?? "")"
+            let siblingCount = childCounts[row.familyID]
+            let notes: String?
+            if row.isParent {
+                notes = "(SPLIT INTO \(siblingCount.map(String.init) ?? "undefined")) \(row.notes ?? "")"
             } else if row.isChild {
-                "(SPLIT \(childNumber) OF \(siblingRows.count)) \(row.notes ?? "")"
+                let number = childNumbers[row.familyID, default: 0] + 1
+                childNumbers[row.familyID] = number
+                notes = "(SPLIT \(number) OF \(siblingCount ?? 1)) \(row.notes ?? "")"
             } else {
-                row.notes
+                notes = row.notes
             }
 
             let amount = row.isParent ? "0" : Self.actualAmount(row.amountMinorUnits)

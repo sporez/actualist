@@ -83,7 +83,7 @@ struct RuleEditorTarget: Identifiable {
     let fallbackPayeeID: String
 
     var initialDraft: RuleDraft {
-        if let draft = rule?.draft { return draft }
+        if let draft = rule?.draft { return RuleEditorDraftState.openedDraft(draft) }
         if fallbackPayeeID.isEmpty { return .blank }
         return .categoryRule(payeeID: fallbackPayeeID)
     }

@@ -27,7 +27,8 @@ enum TransactionActionLogSQL {
                     transactionIDs: create.transactionIDs,
                     graph: create.graph,
                     createdPayeeID: create.createdPayeeID,
-                    learning: .empty
+                    learning: .empty,
+                    scheduleAdvancement: create.scheduleAdvancement
                 )),
                 affectedCategoryIDs: [create.categoryID].compactMap { $0 }
             )
@@ -131,7 +132,7 @@ enum TransactionActionLogSQL {
                     learning: .empty
                 )),
                 affectedCategoryIDs: Array(Set(
-                    before.compactMap(\.categoryID) + [batch.categoryID].compactMap { $0 }
+                    before.compactMap(\.assignedCategoryID) + [batch.categoryID].compactMap { $0 }
                 )).sorted()
             )
 
@@ -527,8 +528,8 @@ enum TransactionActionLogSQL {
                     id: id,
                     payeeName: nil,
                     amount: before.amount,
-                    currentCategoryID: after.categoryID,
-                    proposedCategoryID: before.categoryID,
+                    currentCategoryID: after.assignedCategoryID,
+                    proposedCategoryID: before.assignedCategoryID,
                     effect: effect,
                     currentCleared: after.cleared,
                     proposedCleared: before.cleared

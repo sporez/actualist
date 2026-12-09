@@ -11,7 +11,6 @@ Actualist/LocalFirst/Database/ImportedIDPreconditionSQL.swift  no oracle yet: im
 Actualist/Features/Transactions/TransactionClearedSwipeCoordinator.swift  no oracle yet: mobile onToggleTransactionCleared (cleared toggle write)
 
 # Ports with no oracle yet (Medium or lower)
-Actualist/Features/Settings/RuleValueEditor.swift  no oracle yet: desktop-client RuleEditor AmountInput text state
 Actualist/Features/Templates/BudgetTemplateCategoryLock.swift  no oracle yet: template_settings.source (ui or notes) lock in the goals editor
 Actualist/LocalFirst/Network/ActualServerSyncClient.swift  no oracle yet: sync-server app-sync request and error handling
 Actualist/LocalFirst/Network/ActualServerErrorCategory.swift  no oracle yet: Actual server error strings mapped by exact match

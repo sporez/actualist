@@ -276,7 +276,7 @@ final class TransactionFilterWorkflow {
                 month: YearMonth(date: Date()).rawValue
             )
             guard loadGeneration.isCurrent(generation, requiringNotCancelled: false), !Task.isCancelled else { return }
-            var accountByID = Dictionary(uniqueKeysWithValues: options.accounts.map { ($0.id, $0) })
+            var accountByID = Dictionary(uniqueKeysWithValues: options.openAccounts.map { ($0.id, $0) })
             for account in availableAccounts ?? [] { accountByID[account.id] = account }
             accounts = accountByID.values.map { account in
                 TransactionFilterOption(id: account.id, title: account.closed ? "\(account.name) (Closed)" : account.name)
@@ -338,7 +338,7 @@ final class TransactionFilterWorkflow {
                 categoryOperation = value.operation
                 selectedCategoryIDs.formUnion(value.values.compactMap { $0 })
                 includesUncategorized = value.values.contains(where: { $0 == nil })
-            case .transfer, .transferPayee:
+            case .range, .transfer, .transferPayee:
                 preservedConditions.append(condition)
             }
         }
@@ -450,6 +450,10 @@ final class TransactionFilterWorkflow {
         switch condition {
         case .date(let value):
             "Date \(value.operation.displayName) \(TransactionCommandReviewFormatting.dateText(value.day.rawValue, locale: .current)) (not editable here)"
+        case .range(.date): "Date range (not editable here)"
+        case .range(.amount(_, .signed)): "Amount range (not editable here)"
+        case .range(.amount(_, .inflow)): "Inflow amount range (not editable here)"
+        case .range(.amount(_, .outflow)): "Outflow amount range (not editable here)"
         case .account(let value): summary(field: .account, value: value)
         case .payee(let value): summary(field: .payee, value: value)
         case .category(let value): summary(field: .category, value: value)

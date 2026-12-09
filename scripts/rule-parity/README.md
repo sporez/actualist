@@ -135,8 +135,9 @@ Fixed ids that survive a seed change. Rules and Inputs are counts.
 | `regex-uppercase-class-is-lowercased` | 1 | 2 | The value is lowercased before it is compiled, so \D in a pattern behaves as \d. |
 | `amount-isapprox-boundaries` | 2 | 7 | isapprox uses a 7.5% rounded threshold: -10000 spans -10750..-9250; a small value has threshold 0. |
 | `amount-isbetween-reversed-and-inclusive` | 2 | 5 | isbetween sorts its bounds and is inclusive; inflow and outflow options flip the sign handling. |
-| `amount-zero-with-inflow-outflow-options` | 2 | 3 | A zero amount against inflow and outflow options. |
+| `amount-zero-with-inflow-outflow-options` | 4 | 3 | A zero amount against inflow and outflow options, as a single bound and as a range endpoint. |
 | `date-recurring-schedule-style-value` | 3 | 6 | date conditions with a recurrence object: exact, approximate, weekend skip and an ended series. |
+| `date-isbetween-reversed-year-boundary` | 1 | 6 | date isbetween with reversed full dates across a year boundary includes both ends. |
 | `date-month-and-year-values` | 2 | 3 | date is with a month value and a year value. |
 | `schedule-rule-links-by-conditions` | 0 | 4 | A transaction without a schedule that matches a schedule rule gets the schedule linked; a completed schedule rule is still a rule upstream. |
 | `schedule-attached-runs-its-rule-regardless-of-conditions` | 2 | 4 | A transaction already attached to a schedule runs that schedule rule without its conditions and skips other schedules rules. |

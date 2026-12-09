@@ -7,7 +7,7 @@ enum ActualScheduleFrequency: String, Codable, Hashable, Sendable {
     case yearly
 }
 
-enum ActualScheduleWeekday: String, Codable, Hashable, Sendable {
+enum ActualScheduleWeekday: String, Codable, Hashable, Sendable, CaseIterable {
     case sunday = "SU"
     case monday = "MO"
     case tuesday = "TU"
@@ -109,32 +109,6 @@ struct ActualScheduleRecurrence: Hashable, Sendable {
         self.skipWeekend = skipWeekend
         self.weekendAdjustment = weekendAdjustment
         self.ending = ending
-    }
-
-    func nextDateString(
-        onOrAfter startDate: Date,
-        applyWeekendSkip: Bool,
-        calendar: Calendar = .actualScheduleGregorian
-    ) throws -> String? {
-        try nextOccurrence(
-            onOrAfter: Self.dayID(from: startDate, calendar: calendar),
-            applyWeekendAdjustment: applyWeekendSkip,
-            calendar: calendar
-        )
-    }
-
-    func nextDate(
-        onOrAfter startDate: Date,
-        calendar: Calendar = .actualScheduleGregorian
-    ) throws -> Date? {
-        guard let dayID = try nextOccurrence(
-            onOrAfter: Self.dayID(from: startDate, calendar: calendar),
-            applyWeekendAdjustment: false,
-            calendar: calendar
-        ) else {
-            return nil
-        }
-        return Self.date(from: dayID, calendar: calendar)
     }
 
     func nextOccurrence(

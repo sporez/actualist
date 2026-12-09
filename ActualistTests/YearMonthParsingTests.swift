@@ -70,16 +70,13 @@ extension LocalFirstActualStoreTests {
     @Test func carryoverFanOutRejectsAnUnboundedMonthRange() async throws {
         let store = try await makeOpenedWritableStore()
         let database = try store.requireDatabase(for: "group-1")
-        var builder = LocalFirstSyncMessageBuilder()
 
         await #expect(throws: LocalFirstError.self) {
-            _ = try await BudgetAssignmentSQL.categoryCarryoverMessages(
-                categoryID: "utilities",
+            _ = try await database.carryoverDraftsForTesting(
+                scope: .category("utilities"),
                 carryover: true,
                 startMonth: "2026-07",
-                throughMonth: "9999-12",
-                builder: &builder,
-                in: database
+                horizon: .through(month: "9999-12")
             )
         }
     }

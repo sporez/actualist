@@ -8,7 +8,7 @@ struct RuleRowLabel: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 5) {
-            Text(rule.isScheduleOwned ? "Schedule · View Only" : rule.draft?.stage.displayName ?? "View Only")
+            Text(caption)
                 .font(.caption.weight(.semibold))
                 .foregroundStyle(ActualistTheme.secondaryText)
             Text(rule.summary(options: options))
@@ -27,6 +27,11 @@ struct RuleRowLabel: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .contentShape(Rectangle())
+    }
+
+    private var caption: String {
+        if rule.isScheduleOwned { return rule.isEditable ? "Schedule" : "Schedule · View Only" }
+        return rule.draft?.stage.displayName ?? "View Only"
     }
 }
 

@@ -625,10 +625,11 @@ struct RuleConditionEvaluatorTests {
     @Test func unsupportedRecurrenceSavedAndUnknownMetadataStayReadOnly() {
         let recurrence = RuleCondition(
             field: "date",
-            operation: "is",
+            operation: "gt",
             value: .object(["frequency": .string("monthly"), "start": .string("2026-01-01")]),
             type: "date"
         )
+        let textAmount = RuleCondition(field: "amount", operation: "is", value: .string("100"), type: "number")
         let saved = RuleCondition(field: "saved", operation: "is", value: .string("filter"))
         let unknownOptions = RuleCondition(
             field: "payee",
@@ -649,6 +650,9 @@ struct RuleConditionEvaluatorTests {
         #expect(!saved.canRoundTripAndEvaluate)
         #expect(!unknownOptions.canRoundTripAndEvaluate)
         #expect(!unknownDateOptions.canRoundTripAndEvaluate)
+        // An unusual amount is view-only but the rule can still run.
+        #expect(!textAmount.canRoundTripAndEvaluate)
+        #expect(textAmount.hasSupportedShape)
     }
 
     private func matches(_ condition: RuleCondition, _ context: RuleEvaluationContext) -> Bool {

@@ -89,35 +89,36 @@ struct TransactionSplitEditorStateTests {
         #expect(state.splitRows.map(\.categoryID) == ["groceries", "utilities"])
     }
 
-    @Test func removingFromTwoRowSplitCollapsesToSurvivor() {
+    @Test func removingTheLastLineEndsTheSplitAndItsMismatch() {
         var state = TransactionSplitEditorState()
-        state.replaceChildren([
-            Self.row(id: "services", amount: -500, categoryID: "services", categoryName: "Services"),
-            Self.row(id: "phone", amount: -734, categoryID: "phone", categoryName: "Phone")
-        ])
+        state.replaceChildren([Self.row(id: "services", amount: -500), Self.row(id: "phone", amount: -734)])
 
-        let collapse = state.removeChild(id: "services")
+        state.removeChild(id: "services")
+
+        #expect(state.isSplit)
+        #expect(state.splitRows.map(\.id) == ["phone"])
+        #expect(state.validate(parentSignedAmount: -1234) == .mismatch)
+
+        state.removeChild(id: "phone")
 
         #expect(!state.isSplit)
         #expect(state.splitRows.isEmpty)
-        #expect(collapse?.categoryID == "phone")
-        #expect(collapse?.categoryName == "Phone")
+        #expect(state.validate(parentSignedAmount: -1234) == .valid)
     }
 
-    @Test func mismatchDoesNotBlockValidationAndAutoDistributeFixesSignedTotal() throws {
+    @Test func mismatchBlocksValidationUntilAutoDistributeFixesSignedTotal() throws {
         var state = TransactionSplitEditorState()
         state.replaceChildren([
             Self.row(id: "first", amount: -500),
             Self.row(id: "second", amount: -600)
         ])
 
-        #expect(state.validate(parentSignedAmount: -1234) == .valid)
-        #expect(state.pendingMismatch == TransactionSplitMismatch(transactionTotal: -1234, splitTotal: -1100))
+        #expect(state.validate(parentSignedAmount: -1234) == .mismatch)
 
         try state.autoDistribute(parentSignedAmount: -1234)
 
         #expect(state.checkedSplitTotalCents == -1234)
-        #expect(state.pendingMismatch == nil)
+        #expect(state.validate(parentSignedAmount: -1234) == .valid)
     }
 
     // Expected amounts follow Actual's onDistributeRemainder (TransactionsTable.tsx, v26.11.0).
@@ -169,7 +170,6 @@ struct TransactionSplitEditorStateTests {
         try state.autoDistribute(parentSignedAmount: -100)
 
         #expect(state.splitRows.map(\.amountMinorUnits) == [500, -600])
-        #expect(state.pendingMismatch == nil)
     }
 
     @Test func splitValidationDetectsOverflowWithoutTrapping() {

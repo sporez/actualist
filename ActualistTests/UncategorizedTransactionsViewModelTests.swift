@@ -230,13 +230,14 @@ struct UncategorizedTransactionsViewModelTests {
         let regular = Self.transaction(id: "regular")
         let crossBudgetTransfer = Self.transaction(id: "cross-budget", payee: "transfer-tracking")
         let sameBudgetTransfer = Self.transaction(id: "same-budget", payee: "transfer-savings")
+        let unavailableTransfer = Self.transaction(id: "unavailable", payee: "transfer-gone")
         let repository = UncategorizedRecordingTransactionRepository(
             loaded: LoadedUncategorizedTransactions(
-                transactions: [regular, crossBudgetTransfer, sameBudgetTransfer],
+                transactions: [regular, crossBudgetTransfer, sameBudgetTransfer, unavailableTransfer],
                 accountNames: [:],
                 categoryNames: [:],
                 payeeNames: [:],
-                transferPayeeIDs: ["transfer-tracking", "transfer-savings"],
+                transferPayeeIDs: ["transfer-tracking", "transfer-savings", "transfer-gone"],
                 transferAccountIDsByPayeeID: [
                     "transfer-tracking": "tracking",
                     "transfer-savings": "savings"
@@ -251,6 +252,8 @@ struct UncategorizedTransactionsViewModelTests {
         #expect(model.canCategorize(regular))
         #expect(model.canCategorize(crossBudgetTransfer))
         #expect(!model.canCategorize(sameBudgetTransfer))
+        #expect(model.canCategorize(unavailableTransfer))
+        #expect(model.categoryNames(for: unavailableTransfer) == ["Uncategorized"])
         #expect(model.canCategorize(Self.transaction(id: "child", isChild: true, parentID: "parent")))
         #expect(!model.canCategorize(Self.transaction(id: "parent", isParent: true)))
 
@@ -258,8 +261,9 @@ struct UncategorizedTransactionsViewModelTests {
         model.toggleSelection(regular)
         model.toggleSelection(crossBudgetTransfer)
         model.toggleSelection(sameBudgetTransfer)
+        model.toggleSelection(unavailableTransfer)
 
-        #expect(model.selectedTransactionIDs == ["regular", "cross-budget"])
+        #expect(model.selectedTransactionIDs == ["regular", "cross-budget", "unavailable"])
     }
 
     @Test func bulkCategorizationUsesOneRepositoryMutationAndRefreshesRemainingRows() async throws {

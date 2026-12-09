@@ -43,12 +43,28 @@ struct TransactionSavedFilterReadTests {
     }
 
     @Test func unsupportedRowsRemainLosslessAndNeverProduceAQuery() {
-        let fixtures: [(String?, String?, String)] = [
+        let malformedRanges = [
+            ("Month bound", #""date","value":{"num1":"2026-09","num2":"2026-09-30"}"#),
+            ("Unreal day", #""date","value":{"num1":"2026-02-30","num2":"2026-03-01"}"#),
+            ("Padded day", #""date","value":{"num1":" 2026-09-01","num2":"2026-09-30"}"#),
+            ("Text amount", #""amount","value":{"num1":"100","num2":200}"#),
+            ("Boolean amount", #""amount","value":{"num1":100,"num2":true}"#),
+            ("Missing bound", #""amount","value":{"num1":100}"#),
+            ("Scalar range", #""amount","value":100"#),
+            ("Unknown option", #""amount","value":{"num1":1,"num2":2},"options":{"month":true}"#),
+            ("Text direction", #""amount","value":{"num1":1,"num2":2},"options":{"inflow":"yes"}"#),
+        ]
+        var fixtures: [(String?, String?, String)] = [
             ("not json", "and", "Malformed"),
             ("[]", "xor", "Unknown join"),
             ("[{\"field\":\"future\",\"op\":\"is\",\"value\":\"x\",\"futureKey\":1}]", "and", "Unknown key"),
             ("[{\"field\":\"date\",\"op\":\"is\",\"value\":\"2026-09\"}]", "and", "Unsupported date precision"),
         ]
+        // Each is joined by `or` with a valid condition, and the whole filter stays unsupported.
+        for (name, body) in malformedRanges {
+            let raw = #"[{"field":"account","op":"is","value":"a"},{"op":"isbetween","field":\#(body)}]"#
+            fixtures.append((raw, "or", name))
+        }
         for (raw, join, name) in fixtures {
             let filter = SavedTransactionFilter.project(
                 id: name,

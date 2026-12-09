@@ -600,10 +600,12 @@ function namedCases() {
   });
   add({
     id: 'amount-zero-with-inflow-outflow-options',
-    description: 'A zero amount against inflow and outflow options.',
+    description: 'A zero amount against inflow and outflow options, as a single bound and as a range endpoint.',
     rules: [
       rule('rule-01', null, AND, [condition('amount', 'gte', 0, { inflow: true })], [set('notes', 'inflow gte 0')]),
       rule('rule-02', null, AND, [condition('amount', 'lte', 0, { outflow: true })], [set('cleared', true)]),
+      rule('rule-03', null, AND, [condition('amount', 'isbetween', { num1: 500, num2: 0 }, { inflow: true })], [set('date', '2026-10-20')]),
+      rule('rule-04', null, AND, [condition('amount', 'isbetween', { num1: 500, num2: 0 }, { outflow: true })], [set('category', 'cat-games')]),
     ],
     inputs: [input('zero', { amount: 0, notes: null }), input('one', { amount: 1, notes: null }), input('minus-one', { amount: -1, notes: null })],
   });
@@ -620,6 +622,12 @@ function namedCases() {
       input('two-days-after', { date: '2026-10-07' }), input('three-days-after', { date: '2026-10-08' }),
       input('ended-series-last', { date: '2026-09-21' }), input('after-ended-series', { date: '2026-09-28' }),
     ],
+  });
+  add({
+    id: 'date-isbetween-reversed-year-boundary',
+    description: 'date isbetween with reversed full dates across a year boundary includes both ends.',
+    rules: [rule('rule-01', null, AND, [condition('date', 'isbetween', { num1: '2027-01-02', num2: '2026-12-30' })], [set('category', 'cat-rent')])],
+    inputs: ['2026-12-29', '2026-12-30', '2026-12-31', '2027-01-01', '2027-01-02', '2027-01-03'].map(date => input(date, { date })),
   });
   add({
     id: 'date-month-and-year-values',
@@ -826,13 +834,21 @@ function namedCases() {
   });
   add({
     id: 'invalid-and-empty-rules-are-ignored',
-    description: 'A rule with an invalid operator, an invalid action field, or no conditions never runs; a valid rule still does.',
+    description: 'Invalid rules never run, including an OR rule with malformed range bounds; a valid rule still does.',
     mustApply: true,
     rules: [
       rule('rule-01', null, AND, [condition('notes', 'oneOf', ['a'])], [set('category', 'cat-games')]),
       rule('rule-02', null, AND, [condition('payee', 'is', 'pay-store')], [set('nonexistent_field', 'x')]),
       rule('rule-03', null, AND, [], [set('category', 'cat-rent')]),
       rule('rule-04', null, AND, [condition('payee', 'is', 'pay-store')], [set('category', 'cat-groceries')]),
+      rule('rule-05', 'post', OR, [
+        condition('payee', 'is', 'pay-store'),
+        condition('date', 'isbetween', { num1: '2026-09', num2: '2026-10-31' }),
+      ], [set('notes', 'invalid date range')]),
+      rule('rule-06', 'post', OR, [
+        condition('payee', 'is', 'pay-store'),
+        condition('amount', 'isbetween', { num1: '-5000', num2: -4000 }),
+      ], [set('cleared', true)]),
     ],
     inputs: [input('base')],
   });

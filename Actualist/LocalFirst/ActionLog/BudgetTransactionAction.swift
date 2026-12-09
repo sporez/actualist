@@ -110,6 +110,7 @@ struct CreateTransactionInverse: Codable, Equatable, Sendable {
     var graph: BudgetTransactionGraph
     var createdPayeeID: String?
     var learning: BudgetActionLearningSideEffect
+    var scheduleAdvancement: SchedulePostAdvancement? = nil
 }
 
 struct DeleteTransactionInverse: Codable, Equatable, Sendable {
@@ -159,6 +160,7 @@ struct CreateTransactionDescriptor: Equatable, Sendable {
     var transactionIDs: [String]
     var graph: BudgetTransactionGraph
     var createdPayeeID: String?
+    var scheduleAdvancement: SchedulePostAdvancement? = nil
 }
 
 struct DeleteTransactionDescriptor: Equatable, Sendable {

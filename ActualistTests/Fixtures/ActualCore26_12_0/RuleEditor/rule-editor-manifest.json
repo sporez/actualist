@@ -12,7 +12,7 @@
   "helpers": [
     {
       "path": "scripts/rule-editor-parity/cases.mjs",
-      "sha256": "5111a7abf96f51c383b7e193498485714b7f15c3f3070d7bc932a7a5a04be416"
+      "sha256": "697c60be7dff6923dfd64108ca472f0fd61414a56d36454588615c0d99067437"
     },
     {
       "path": "scripts/rule-editor-parity/server.template",
@@ -530,6 +530,18 @@
     {
       "id": "shared-ranges",
       "reason": "Actualist has no counterpart function: the editor state is a Codable draft. The same behavior is replayed by the ops-, op-, field-, load- and stored- cases, which go through the real editor."
+    },
+    {
+      "id": "labels-fields",
+      "reason": "Rule editor wording is not a parity contract. The field, operator and action values are replayed elsewhere."
+    },
+    {
+      "id": "labels-ops",
+      "reason": "Rule editor wording is not a parity contract. The field, operator and action values are replayed elsewhere."
+    },
+    {
+      "id": "labels-actions",
+      "reason": "Rule editor wording is not a parity contract. The field, operator and action values are replayed elsewhere."
     }
   ],
   "privacy": {

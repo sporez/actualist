@@ -49,7 +49,6 @@ struct ParentColumnAliasTests {
                 try TransactionEditSQL.validateCategorizationTarget(
                     transactionID: transactionID,
                     columns: columns,
-                    payeeColumn: "description",
                     in: database,
                     db: db
                 )

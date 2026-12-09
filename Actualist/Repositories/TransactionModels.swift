@@ -35,6 +35,8 @@ struct TransactionDraft: Hashable, Sendable {
     var importedID: String? = nil
     var sortOrder: Double? = nil
     var reconciled = false
+    /// A split draft already assembled as a parent carries its own payee.
+    /// Otherwise the supplied payee is the pre-split value used to seed children.
     var isParent = false
     var splits: [TransactionSplitDraft] = []
     var scheduleID: String? = nil

@@ -416,6 +416,14 @@ function namedStateCases() {
     stateCase('post-transaction-today', 'Manual post can use today', {
       schedules: [schedule('s1', '2026-10-01', config('weekly', '2026-10-13'))],
     }, [{ op: 'post', schedule: 's1', todayDate: true }, advance()]),
+    stateCase('post-transaction-one-time-early', 'An early post completes a one-time schedule', {
+      schedules: [schedule('s1', '2026-10-01', '2026-10-13')],
+    }, [{ op: 'post', schedule: 's1', todayDate: true }]),
+    stateCase('post-transaction-last-recurrence-early', 'An early post completes the last recurring occurrence', {
+      schedules: [schedule('s1', '2026-10-01', config('monthly', '2026-10-13', {
+        endMode: 'on_date', endDate: '2026-10-31',
+      }))],
+    }, [{ op: 'post', schedule: 's1', todayDate: false }]),
     stateCase('create-negative-offset-timezone', 'A schedule created at local noon in a zone behind UTC', {
       schedules: [schedule('s1', '2026-10-11', config('daily', '2026-10-01', { interval: 3 })), schedule('s2', '2026-10-11', config('weekly', '2026-10-11'))],
     }, [advance()]),

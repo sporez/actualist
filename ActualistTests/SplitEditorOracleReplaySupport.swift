@@ -33,7 +33,13 @@ enum SplitEditorOracleReplay {
         let expected = try OracleJSON.object(entry["expected"], "expected")
         var fields: [String: OracleValue] = ["unavailable": .array([])]
         if try OracleJSON.string(entry, "client") == "mobile" {
-            fields["states"] = .array(try OracleJSON.objects(expected["states"], "states").map { state in
+            let states = try OracleJSON.objects(expected["states"], "states")
+            fields["unavailable"] = .array(states.compactMap { state in
+                guard state["op"] as? String == "save",
+                      let offer = state["offers"] as? String, offer != "save" else { return nil }
+                return .string("save")
+            })
+            fields["states"] = .array(try states.map { state in
                 var kept: [String: OracleValue] = [:]
                 for key in stateKeys {
                     guard let value = state[key] else { continue }
@@ -166,8 +172,7 @@ enum SplitEditorOracleReplay {
 
         switch operation {
         case "split":
-            // The Split button shows only for an editable category on a row that is not split.
-            guard !model.isSplit, !model.isCategoryReadOnly else { return unavailable(&session) }
+            guard model.offersSplit else { return unavailable(&session) }
             model.beginSplit()
         case "addSplit":
             guard model.isSplit else { return unavailable(&session) }
@@ -184,7 +189,7 @@ enum SplitEditorOracleReplay {
             guard let target = row() else { return unavailable(&session) }
             model.setSplitNotes(rowID: target.id, notes: try OracleJSON.string(step, "value"))
         case "childCategory":
-            guard let target = row(), !target.isTransfer else { return unavailable(&session) }
+            guard let target = row(), model.splitCategoryLabel(for: target) == nil else { return unavailable(&session) }
             if let categoryID = step["value"] as? String {
                 let category = try require(model.categories.first { $0.id == categoryID }, categoryID)
                 model.setSplitCategory(rowID: target.id, categoryID: categoryID, name: category.name)
@@ -254,18 +259,25 @@ enum SplitEditorOracleReplay {
         session.closed = true
     }
 
-    /// The register's delete of selected rows: the whole transaction is deleted as it is from a
-    /// list; a split is removed in the editor, which is where Actualist deletes one, and saved.
+    /// Register deletion is a batch command: it can leave a family out of balance.
     private static func batchDelete(_ step: [String: Any], session: inout Session) async throws {
         let ids = try require(step["ids"] as? [String], "ids")
-        if ids == [targetID] {
-            return try await delete(targetID, session: &session)
-        }
+        var selections: [TransactionSelectionIdentity] = []
         for id in ids {
-            let row = try require(session.model.splitRows.first { $0.transactionID == id }, id)
-            session.model.removeSplit(rowID: row.id)
+            let row = try require(try await session.store.transactions.fetchTransaction(budgetID: budgetID, id: id), id)
+            selections.append(try require(TransactionSelectionIdentity(transaction: row), id))
         }
-        try await save(&session)
+        let context = TransactionSelectionContext(
+            budgetID: budgetID,
+            sessionGeneration: session.store.budgetSessionGeneration,
+            scope: .spending,
+            querySignature: TransactionFeedQuery().signature
+        )
+        let commands = session.store.transactionCommands
+        let review = try await commands.reviewTransactionBatch(context: context, intent: .delete, selections: selections)
+        session.reconciledWarning = review.authorization != nil
+        let outcome = try await commands.commitTransactionBatch(review: review, authorization: review.authorization)
+        session.saved = !outcome.receipt.changedTransactionIDs.isEmpty
     }
 
     // MARK: Comparison form
@@ -300,7 +312,7 @@ enum SplitEditorOracleReplay {
                 .object([
                     "amount": .number(Double(row.amountMinorUnits)),
                     "payee": text(row.payeeID),
-                    "category": text(row.isTransfer ? "@transfer" : offBudget ? "@off-budget" : row.categoryID),
+                    "category": text(shownCategory(row, model: model)),
                     "notes": .string(row.displayNotes),
                 ])
             }),
@@ -308,8 +320,16 @@ enum SplitEditorOracleReplay {
             "category": text(category),
             "account": text(model.selectedAccountID),
             "remaining": .number(Double(remaining)),
-            "offersSplit": flag(!split && !model.isCategoryReadOnly),
+            "offersSplit": flag(model.offersSplit),
         ])
+    }
+
+    private static func shownCategory(_ row: TransactionSplitEditorRow, model: TransactionEditorViewModel) -> String? {
+        switch model.splitCategoryLabel(for: row) {
+        case .accountTransfer?: "@transfer"
+        case .offBudget?: "@off-budget"
+        default: row.categoryID
+        }
     }
 
     /// The stored rows in the generator's comparison form (`normalize.mjs`).

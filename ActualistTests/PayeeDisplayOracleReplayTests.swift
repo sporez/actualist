@@ -65,13 +65,7 @@ struct PayeeDisplayOracleReplayTests {
             let loaded = try await Self.load(database)
             let transaction = try #require(loaded.transactions[transactionID])
             let text = TransactionRowSemantics.project(transaction, lookup: loaded.lookup).payeeText
-            if transactionID == "t-none-imported" {
-                withKnownIssue("OP-168: a row with no payee shows its imported payee text") {
-                    #expect(Self.rendered(text) == Self.rendered(mobile))
-                }
-            } else {
-                #expect(Self.rendered(text) == Self.rendered(mobile), "Actual \(mobile), Actualist \(text)")
-            }
+            #expect(Self.rendered(text) == Self.rendered(mobile), "Actual \(mobile), Actualist \(text)")
             if !transaction.isParent {
                 try await Self.expectStoredNames(record, transaction: transaction, database: database)
             }

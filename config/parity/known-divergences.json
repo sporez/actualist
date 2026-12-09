@@ -974,32 +974,6 @@
       "reason": "User decision 2026-12-02: keep payees out of a sync that did not finish. They would be leftover data, and the next successful sync creates the same payees."
     },
     {
-      "id": "OP-151",
-      "domain": "transactions",
-      "cases": [
-        "TransactionEditOracleReplayTests/replaysEditCase"
-      ],
-      "fixtureCases": [
-        "batch-delete-both-transfer-legs"
-      ],
-      "summary": "Deleting both legs of a transfer in one batch tombstones both but clears transferred_id only on the first selected leg; the other deleted row keeps its link. Actual's removeTransfer clears both. Only deleted rows differ. Cause: TransactionBatchDeleteSQL.batchDeleteWrite writes nothing for a row an earlier selection already tombstoned.",
-      "opened": "2026-12-02",
-      "reviewBy": "2027-01-15"
-    },
-    {
-      "id": "OP-152",
-      "domain": "transactions",
-      "cases": [
-        "TransactionEditOracleReplayTests/replaysEditCase"
-      ],
-      "fixtureCases": [
-        "batch-uncategorize"
-      ],
-      "summary": "Choosing Uncategorized for a selection stores a null category. Actual's batch edit stores an empty string (useTransactionBatchActions.onBatchEdit turns the None choice into ''). Actual's views resolve both to no category. Cause: TransactionBatchSQL.transactionBatchPlan writes null for a nil category.",
-      "opened": "2026-12-02",
-      "reviewBy": "2027-01-15"
-    },
-    {
       "id": "OP-156",
       "domain": "category-learning",
       "status": "intended",
@@ -1094,19 +1068,6 @@
       "status": "intended",
       "decided": "2026-12-03",
       "reason": "User decision 2026-12-03: keep Actualist's behaviour. Shortcuts' budget alerts and overspent list and the Needs Attention widget flag every overspent category, including one whose overspending carries over, so an overspend stays visible outside the Budget screen. Actual's hook leaves carryover categories out."
-    },
-    {
-      "id": "OP-168",
-      "domain": "payee-display",
-      "cases": [
-        "PayeeDisplayOracleReplayTests/rowShowsThePayeeActualShows"
-      ],
-      "fixtureCases": [
-        "t-none-imported"
-      ],
-      "summary": "A transaction with no payee but an imported payee shows the imported text as its payee. Actual's mobile row shows '(No payee)' and its desktop table leaves the payee blank. Cause: TransactionRowSemantics.ordinaryPayee falls back to importedPayee.",
-      "opened": "2026-12-02",
-      "reviewBy": "2027-01-15"
     },
     {
       "id": "OP-170",
@@ -1300,37 +1261,6 @@
       "status": "open"
     },
     {
-      "id": "OP-179",
-      "domain": "rules",
-      "cases": [
-        "RuleOracleReplayTests/replaysRuleCase"
-      ],
-      "fixtureCases": [
-        "schedule-rule-links-by-conditions",
-        "schedule-attached-runs-its-rule-regardless-of-conditions",
-        "schedule-rule-with-plain-conditions-active-and-completed"
-      ],
-      "summary": "Actual 26.12.0 does not run a completed schedule's rule on a transaction that merely matches its conditions. Actualist still does, and links the transaction to the completed schedule. Cause: rule evaluation does not leave out the rules of completed schedules.",
-      "opened": "2026-12-03",
-      "reviewBy": "2027-01-15",
-      "status": "open"
-    },
-    {
-      "id": "OP-180",
-      "domain": "schedules",
-      "cases": [
-        "ScheduleOracleStatefulReplayTests/replaysScheduleSteps"
-      ],
-      "fixtureCases": [
-        "post-transaction-next-date",
-        "post-transaction-today"
-      ],
-      "summary": "Posting a schedule's transaction before its due date moves Actual 26.12.0's schedule to the following occurrence, or completes it when there is none. Actualist leaves the next date, so the paid occurrence still shows as due. Cause: schedule posting writes the transaction without skipping the next date.",
-      "opened": "2026-12-03",
-      "reviewBy": "2027-01-15",
-      "status": "open"
-    },
-    {
       "id": "OP-181",
       "domain": "undo-history",
       "cases": [
@@ -1339,33 +1269,11 @@
       "fixtureCases": [
         "template-overwrite-month-without-rows"
       ],
-      "summary": "Undoing Apply Templates, Actual 26.12.0 also writes a cleared goal and long goal for a category without a template whose month row the apply created. Actualist writes nothing for it; the stored cells are empty either way. Cause: the template undo restores only the goal cells that changed.",
+      "summary": "Undoing Apply Templates writes no goal cells for an untemplated category whose empty month row Actualist skipped. Actual creates the row on Apply and writes cleared goal cells on Undo.",
       "opened": "2026-12-03",
-      "reviewBy": "2027-01-15",
-      "status": "open"
-    },
-    {
-      "id": "OP-184",
-      "domain": "split-editor",
-      "cases": [
-        "SplitEditorOracleReplayTests/replaysSplitEditorCase"
-      ],
-      "fixtureCases": [
-        "delete-zero-child-of-two",
-        "delete-child-of-two-unbalanced",
-        "delete-child-of-two-then-rebalance",
-        "delete-child-after-convert",
-        "delete-both-children-after-convert",
-        "delete-all-three-children",
-        "delete-child-new-transaction",
-        "delete-transfer-child-of-two",
-        "desktop-delete-child-of-two",
-        "desktop-delete-child-of-reconciled-split"
-      ],
-      "summary": "Removing one of two splits unsplits the transaction in Actualist, which takes the surviving split's category and payee and the old total, and tombstones both splits. Actual (mobile page and register) keeps a split transaction with one split, with a split error when it no longer adds up, and unsplits only when the last split goes, leaving the transaction with its own payee and category (no payee for a split made in Actual). A removed transfer split's other leg is deleted in both. Cause: TransactionSplitEditorState.removeChild collapses when it removes from a pair.",
-      "opened": "2026-12-03",
-      "reviewBy": "2027-01-15",
-      "status": "open"
+      "status": "intended",
+      "decided": "2026-12-08",
+      "reason": "User decision 2026-12-08: keep skipping empty rows for categories with no template or stored goal. Undo has no cells to restore for those rows; budget amounts are equivalent."
     },
     {
       "id": "OP-185",
@@ -1376,149 +1284,11 @@
       "fixtureCases": [
         "delete-child-new-transaction"
       ],
-      "summary": "After a split is deleted while a transaction is being added, Actual's mobile page saves nothing: Add transaction closes the page and no row is written. Actualist adds the transaction. Cause: Actual's TransactionEdit onDelete sets isDeleted for any delete while adding; TransactionEditorViewModel.removeSplit only edits the draft.",
+      "summary": "After a split line is deleted from a new transaction, Actual's mobile page closes without saving. Actualist saves the remaining balanced split. Cause: Actual's TransactionEdit onDelete sets isDeleted for any delete while adding; TransactionEditorViewModel.removeSplit only removes the draft line.",
       "opened": "2026-12-03",
-      "reviewBy": "2027-01-15",
-      "status": "open"
-    },
-    {
-      "id": "OP-186",
-      "domain": "split-editor",
-      "cases": [
-        "SplitEditorOracleReplayTests/replaysSplitEditorCase"
-      ],
-      "fixtureCases": [
-        "add-third-after-convert",
-        "add-third-new-transaction",
-        "add-to-stored-split",
-        "add-to-single-child-split",
-        "add-after-deleting-middle-child",
-        "add-to-reordered-split",
-        "add-after-child-without-payee",
-        "add-after-transfer-child",
-        "add-to-reconciled-split",
-        "parent-cleared-then-add"
-      ],
-      "summary": "Add Split makes a split with no payee. Actual gives the new split the last split's payee (the transaction's when that one has none), so after a transfer split it is another transfer and saving creates its other leg. Cause: TransactionSplitEditorState.addChild leaves payeeID nil.",
-      "opened": "2026-12-03",
-      "reviewBy": "2027-01-15",
-      "status": "open"
-    },
-    {
-      "id": "OP-187",
-      "domain": "split-editor",
-      "cases": [
-        "SplitEditorOracleReplayTests/replaysSplitEditorCase"
-      ],
-      "fixtureCases": [
-        "add-third-after-convert",
-        "add-third-new-transaction"
-      ],
-      "summary": "A split added in the same editing session that split the transaction has no category. Actual's page still holds the transaction's category from before the split and gives it to the new split; a split added to an already stored split has none in either. Cause: TransactionSplitEditorState.addChild takes no category and TransactionEditorViewModel.beginSplit clears the transaction's.",
-      "opened": "2026-12-03",
-      "reviewBy": "2027-01-15",
-      "status": "open"
-    },
-    {
-      "id": "OP-188",
-      "domain": "split-editor",
-      "cases": [
-        "SplitEditorOracleReplayTests/replaysSplitEditorCase"
-      ],
-      "fixtureCases": [
-        "add-after-deleting-middle-child",
-        "add-to-reordered-split"
-      ],
-      "summary": "A split added to a stored split gets a sort order from its position (-3 for a third), where Actual uses the last split's sort order minus one. After a split was deleted, or where the stored orders are not -1, -2, ..., the new split collides with or sorts above an existing one. Cause: TransactionSplitEditorState.splitDrafts numbers new splits by index.",
-      "opened": "2026-12-03",
-      "reviewBy": "2027-01-15",
-      "status": "open"
-    },
-    {
-      "id": "OP-189",
-      "domain": "split-editor",
-      "cases": [
-        "SplitEditorOracleReplayTests/replaysSplitEditorCase"
-      ],
-      "fixtureCases": [
-        "add-after-child-without-payee"
-      ],
-      "summary": "Saving a split transaction that has a payee gives every split without a payee that payee, though the payee was not edited. Actual leaves such a split empty unless the transaction itself is changed in the editor. Cause: SplitFamilySQL.splitFamilyUpdateMessages runs SplitTransactionFamilyOps.updateTransaction with the parent as the edited row on every save.",
-      "opened": "2026-12-03",
-      "reviewBy": "2027-01-15",
-      "status": "open"
-    },
-    {
-      "id": "OP-190",
-      "domain": "split-editor",
-      "cases": [
-        "SplitEditorOracleReplayTests/replaysSplitEditorCase"
-      ],
-      "fixtureCases": [
-        "parent-payee-change-fills-empty",
-        "parent-payee-change-inherited"
-      ],
-      "summary": "Choosing a payee on a split transaction leaves the split rows in the editor unchanged. Actual at once shows it on the splits that had the old payee or none. The stored rows after saving match. Cause: TransactionEditorViewModel.selectPayee does not update TransactionSplitEditorState; the propagation happens only in SplitFamilySQL.splitFamilyUpdateMessages.",
-      "opened": "2026-12-03",
-      "reviewBy": "2027-01-15",
-      "status": "open"
-    },
-    {
-      "id": "OP-191",
-      "domain": "split-editor",
-      "cases": [
-        "SplitEditorOracleReplayTests/replaysSplitEditorCase"
-      ],
-      "fixtureCases": [
-        "convert-off-budget",
-        "convert-transfer-on-budget"
-      ],
-      "summary": "Actualist offers no Split for a transfer between on-budget accounts or a transaction in an off-budget account. Actual's mobile page splits both (a split transfer's splits are each a transfer with their own other leg); its desktop register offers neither, as the category cell is read-only there. Cause: TransactionEditorViewModel.beginSplit and the split section of TransactionEditorView require isCategoryReadOnly to be false.",
-      "opened": "2026-12-03",
-      "reviewBy": "2027-01-15",
-      "status": "open"
-    },
-    {
-      "id": "OP-193",
-      "domain": "split-editor",
-      "cases": [
-        "SplitEditorOracleReplayTests/replaysSplitEditorCase"
-      ],
-      "fixtureCases": [
-        "parent-payee-to-transfer"
-      ],
-      "summary": "Choosing a transfer payee on a split transaction drops its splits in Actualist, which saves a plain transfer and its other leg and tombstones the splits. Actual keeps the split, stores the transfer payee on the parent and creates no other leg. Cause: TransactionEditorViewModel.selectPayee calls TransactionSplitEditorState.discard for a transfer payee.",
-      "opened": "2026-12-03",
-      "reviewBy": "2027-01-15",
-      "status": "open"
-    },
-    {
-      "id": "OP-194",
-      "domain": "split-editor",
-      "cases": [
-        "SplitEditorOracleReplayTests/replaysSplitEditorCase"
-      ],
-      "fixtureCases": [
-        "child-cross-budget-transfer"
-      ],
-      "summary": "Making a categorized split a transfer to an off-budget account clears its category in Actualist. Actual keeps it, as a cross-budget transfer needs one. Cause: TransactionSplitEditorState.setPayee clears the category for every transfer payee.",
-      "opened": "2026-12-03",
-      "reviewBy": "2027-01-15",
-      "status": "open"
-    },
-    {
-      "id": "OP-195",
-      "domain": "split-editor",
-      "cases": [
-        "SplitEditorOracleReplayTests/replaysSplitEditorCase"
-      ],
-      "fixtureCases": [
-        "convert-save-unbalanced"
-      ],
-      "summary": "Actualist saves a split whose splits do not add up, storing the split error. Actual's mobile page shows the split footer instead of a save button until they add up; its desktop register does store unbalanced splits. Cause: TransactionSplitEditorState.validate records the mismatch and still returns valid.",
-      "opened": "2026-12-03",
-      "reviewBy": "2027-01-15",
-      "status": "open"
+      "status": "intended",
+      "decided": "2026-12-07",
+      "reason": "User decision 2026-12-07: removing a draft split line should not discard the whole new transaction."
     },
     {
       "id": "OP-198",
@@ -1531,70 +1301,9 @@
       ],
       "summary": "An amount of about 9e15 minor units (90 trillion) or more loses its last cent in Actual's file (9007199254740991 is written as 90071992547409.9) because Actual's integerToAmount divides in a JavaScript double; Actualist writes every digit. Cause: TransactionCSVEncoder.actualAmount divides as a Decimal, so its text is exact where Actual's is rounded.",
       "opened": "2026-12-03",
-      "reviewBy": "2027-01-15",
-      "status": "open"
-    },
-    {
-      "id": "OP-199",
-      "domain": "csv-export",
-      "cases": [
-        "CSVExportOracleReplayTests/replaysCSVExportCase"
-      ],
-      "fixtureCases": [
-        "category-in-deleted-group"
-      ],
-      "summary": "A live category in a deleted category group is exported with that group's name in Actualist and with an empty group in Actual, whose join only reads live groups. Cause: TransactionCSVExportSQL.transactionCSVCategoryNames takes group names from transactionCSVNameMap, which reads every category_groups row including deleted ones.",
-      "opened": "2026-12-03",
-      "reviewBy": "2027-01-15",
-      "status": "open"
-    },
-    {
-      "id": "OP-200",
-      "domain": "csv-export",
-      "cases": [
-        "CSVExportOracleReplayTests/replaysCSVExportCase"
-      ],
-      "fixtureCases": [
-        "split-child-before-parent",
-        "split-child-between-other-rows",
-        "split-two-families",
-        "order-seeded-00",
-        "order-seeded-04",
-        "order-seeded-06",
-        "order-seeded-08"
-      ],
-      "summary": "Actualist lists a split parent and its children together, in that order; Actual lists every row by its own date, sort_order and id, so a plain row or another split's row can fall between a parent and its children and a child can come before its parent. The rows and the (SPLIT x OF y) notes are the same. Cause: TransactionCSVExportSQL.fetchTransactionCSVExportRows flattens each grouped parent with its subtransactions, where Actual's exportQueryToCSV reads splits as 'all'.",
-      "opened": "2026-12-03",
-      "reviewBy": "2027-01-15",
-      "status": "open"
-    },
-    {
-      "id": "OP-201",
-      "domain": "csv-export",
-      "cases": [
-        "CSVExportOracleReplayTests/replaysCSVExportCase"
-      ],
-      "fixtureCases": [
-        "split-orphan-child-of-deleted-parent"
-      ],
-      "summary": "A live split child whose parent is deleted is exported by Actual as '(SPLIT 1 OF 1)' and left out of Actualist's file, so a file whose only row is such a child holds the byte order mark alone in Actualist and a header and that row in Actual. Cause: TransactionCSVExportSQL.fetchTransactionCSVExportRows reads the grouped query (TransactionQuerySQL.withTransactionQuerySnapshot), which lists children only under a live parent, where Actual's flat 'all' query keeps them.",
-      "opened": "2026-12-03",
-      "reviewBy": "2027-01-15",
-      "status": "open"
-    },
-    {
-      "id": "OP-202",
-      "domain": "csv-export",
-      "cases": [
-        "CSVExportOracleReplayTests/replaysCSVExportCase"
-      ],
-      "fixtureCases": [
-        "split-parent-no-children"
-      ],
-      "summary": "A split parent with no children is exported as '(SPLIT INTO 0)' by Actualist and as '(SPLIT INTO undefined)' by Actual, whose child count is missing from its map. Cause: TransactionCSVEncoder.encode counts the parent's children from its sibling rows, which is zero.",
-      "opened": "2026-12-03",
-      "reviewBy": "2027-01-15",
-      "status": "open"
+      "status": "intended",
+      "decided": "2026-12-08",
+      "reason": "User decision 2026-12-08: preserve the stored cents in the exported file, even for amounts too large to represent exactly as a JavaScript number."
     },
     {
       "id": "OP-203",
@@ -1679,52 +1388,21 @@
       "status": "open"
     },
     {
-      "id": "OP-208",
-      "domain": "rule-editor",
-      "cases": [
-        "RuleEditorOracleReplayTests/replaysRuleEditorCase"
-      ],
-      "fixtureCases": [
-        "field-keep-op-string",
-        "op-imported-is-to-hastags",
-        "op-imported-is-to-oneof",
-        "op-imported-oneof-empty-to-is",
-        "op-imported-oneof-to-contains",
-        "ops-imported-payee",
-        "stored-string-notoneof-imported",
-        "stored-string-oneof-empty-item"
-      ],
-      "summary": "A rule with a condition on the imported payee opens view-only in Actualist and cannot be edited, where Actual edits it. Actual stores that condition's field as imported_description. Cause: RuleCondition.valueKind(for:) has no case for imported_description, so RuleCondition.operations(for:) is empty and RuleCondition.canRoundTripAndEvaluate is false.",
-      "opened": "2026-12-03",
-      "reviewBy": "2027-01-15",
-      "status": "open"
-    },
-    {
       "id": "OP-209",
       "domain": "rule-editor",
       "cases": [
         "RuleEditorOracleReplayTests/replaysRuleEditorCase"
       ],
       "fixtureCases": [
-        "action-link-schedule",
-        "action-link-schedule-typed",
-        "action-prepend-with-field",
         "action-set-formula",
         "action-set-payee-name",
-        "action-set-split-index-one",
-        "action-set-split-index-zero",
         "action-set-template",
         "action-set-transfer-field",
-        "action-split-fixed-amount",
-        "action-split-fixed-percent",
-        "action-split-fixed-percent-text",
-        "action-split-formula",
         "action-split-no-method",
         "action-split-remainder",
-        "action-split-unknown-method",
-        "action-split-with-fields"
+        "action-split-unknown-method"
       ],
-      "summary": "A rule whose action Actualist's editor does not model opens view-only, where Actual edits it: a split allocation or split index, link-schedule, a formula or template, set payee_name or transfer, or a prepend or append notes action that names a field. Cause: RuleAction.canRoundTripAndEvaluate and RuleAction.targetsSplitTransaction.",
+      "summary": "Actualist keeps formula and template Set actions, Set Payee Name, and Set Transfer view-only because it cannot execute them safely. It also keeps split allocations with a skipped split number or an unknown or missing method view-only. Actual opens those actions for editing.",
       "opened": "2026-12-03",
       "reviewBy": "2027-01-15",
       "status": "open"
@@ -1740,7 +1418,6 @@
         "action-set-amount-null",
         "action-set-cleared-text",
         "action-set-number-for-id",
-        "load-amount-between-inflow",
         "rule-join-unknown",
         "rule-stage-unknown",
         "stored-empty-actions",
@@ -1751,19 +1428,17 @@
         "stored-id-number",
         "stored-id-oneof-mixed",
         "stored-id-oneof-null-item",
-        "stored-op-isbetween-inflow",
         "stored-op-wrong-for-id",
         "stored-options-both-directions",
         "stored-options-non-boolean",
         "stored-options-on-id",
-        "stored-options-unknown",
-        "stored-type-wrong",
-        "stored-type-wrong-amount"
+        "stored-options-unknown"
       ],
-      "summary": "A stored rule opens view-only in Actualist where Actual edits it when it has no conditions or no actions, a key, stage or match mode Actual does not define, a condition or action value that is not the field's type (a number or list for an id, a mixed list, a null amount or text flag, a number note), options Actualist does not model, or isbetween on an inflow or outflow amount. Cause: RuleDraft.canRoundTripAndEvaluate, RuleCondition.canRoundTripAndEvaluate, RuleAction.canRoundTripAndEvaluate and RuleSQL.fetchRules (known-key check).",
+      "summary": "Actualist keeps stored rules view-only when they have no conditions or actions, an unknown key, stage, match mode or options shape, or a value incompatible with its field. Actual opens those rules for editing.",
       "opened": "2026-12-03",
-      "reviewBy": "2027-01-15",
-      "status": "open"
+      "status": "intended",
+      "decided": "2026-12-07",
+      "reason": "User decision 2026-12-07: preserve malformed stored rules as read-only so the editor cannot rewrite them."
     },
     {
       "id": "OP-211",
@@ -1772,201 +1447,13 @@
         "RuleEditorOracleReplayTests/replaysRuleEditorCase"
       ],
       "fixtureCases": [
-        "action-set-amount-fraction",
-        "load-amount-between-fraction",
-        "load-amount-between-text",
-        "op-amount-text-to-between",
-        "stored-amount-fraction",
-        "stored-amount-large",
-        "stored-amount-text"
+        "action-set-amount-text"
       ],
-      "summary": "Actualist opens and can save a rule whose amount is numeric text, a fraction or an unsafe integer, or whose isbetween bounds are text or fractions. Actual's loader rejects numeric text (the rule is not loaded at all) and its editor throws while rendering a fractional or unsafe amount. Cause: RuleJSONValue.isNumberLike accepts numeric text and any Double in RuleCondition.canRoundTripAndEvaluate and RuleAction.canRoundTripAndEvaluate.",
+      "summary": "Actualist keeps a Set Amount action stored as numeric text visible and read-only. Actual opens it for editing.",
       "opened": "2026-12-03",
-      "reviewBy": "2027-01-15",
-      "status": "open"
-    },
-    {
-      "id": "OP-212",
-      "domain": "rule-editor",
-      "cases": [
-        "RuleEditorOracleReplayTests/replaysRuleEditorCase"
-      ],
-      "fixtureCases": [
-        "field-amount-between-to-date",
-        "field-amount-gt-to-date",
-        "field-cleared-is-to-date",
-        "field-date-is-to-date",
-        "field-notes-contains-to-date",
-        "field-payee-is-to-date"
-      ],
-      "summary": "Changing a condition to a date field, or choosing the date field again, gives Actualist's condition today's date with Save enabled; Actual clears the value and the server refuses the rule until a date is entered. Cause: RuleEditorDraftState.defaultValue(for:) returns the current day for a date, and RuleEditorDraftState.condition(afterFieldChange:from:) keeps the value when the field key is unchanged.",
-      "opened": "2026-12-03",
-      "reviewBy": "2027-01-15",
-      "status": "open"
-    },
-    {
-      "id": "OP-213",
-      "domain": "rule-editor",
-      "cases": [
-        "RuleEditorOracleReplayTests/replaysRuleEditorCase"
-      ],
-      "fixtureCases": [
-        "field-amount-between-to-date",
-        "field-amount-gt-to-date",
-        "field-cleared-is-to-date",
-        "field-date-is-to-account",
-        "field-date-is-to-amount",
-        "field-date-is-to-amount-inflow",
-        "field-date-is-to-amount-outflow",
-        "field-date-is-to-category",
-        "field-date-is-to-category-group",
-        "field-date-is-to-cleared",
-        "field-date-is-to-date",
-        "field-date-is-to-imported-payee",
-        "field-date-is-to-notes",
-        "field-date-is-to-payee",
-        "field-notes-contains-to-date",
-        "field-payee-is-to-date",
-        "load-date-between-reversed",
-        "op-date-between-to-is",
-        "op-date-gt-to-between",
-        "op-date-is-to-between",
-        "op-date-is-to-gt",
-        "op-date-is-to-isapprox",
-        "op-date-is-to-oneof",
-        "op-date-month-to-between",
-        "op-date-recurring-to-gt",
-        "op-date-recurring-to-isapprox",
-        "op-date-year-to-between",
-        "ops-date",
-        "ops-date-recurring",
-        "ops-date-recurring-approx",
-        "stored-date-day",
-        "stored-date-month",
-        "stored-date-recurring-weekly",
-        "stored-date-year"
-      ],
-      "summary": "Actualist's date condition offers is, is approximately, greater than, at least, less than and at most but not is between, and a date condition holding an isbetween range or a recurrence opens view-only; Actual offers isbetween (seeding both bounds from the date) and edits both. Cause: RuleCondition.operations(for:) for .date and RuleCondition.isSupportedDate.",
-      "opened": "2026-12-03",
-      "reviewBy": "2027-01-15",
-      "status": "open"
-    },
-    {
-      "id": "OP-214",
-      "domain": "rule-editor",
-      "cases": [
-        "RuleEditorOracleReplayTests/replaysRuleEditorCase"
-      ],
-      "fixtureCases": [
-        "field-choices",
-        "field-choices-legacy",
-        "field-choices-payee-name",
-        "op-payee-name-is-to-oneof",
-        "op-reconciled-is-to-isnot",
-        "ops-parent",
-        "ops-payee-name",
-        "ops-reconciled",
-        "ops-transfer",
-        "stored-parent-false",
-        "stored-reconciled-true",
-        "stored-transfer-true"
-      ],
-      "summary": "Actualist's field list offers Payee Name and Reconciled, and shows a stored payee_name, reconciled, transfer or parent condition by name; Actual's field select offers neither (imported payee, account, category, category group, date, payee, notes, amount, amount inflow, amount outflow, cleared) and shows a blank field for those conditions. Cause: RuleCondition.editableFields and RuleCondition.legacyFields.",
-      "opened": "2026-12-03",
-      "reviewBy": "2027-01-15",
-      "status": "open"
-    },
-    {
-      "id": "OP-215",
-      "domain": "rule-editor",
-      "cases": [
-        "RuleEditorOracleReplayTests/replaysRuleEditorCase"
-      ],
-      "fixtureCases": [
-        "field-amount-between-to-imported-payee",
-        "field-amount-gt-to-imported-payee",
-        "field-cleared-is-to-imported-payee",
-        "field-date-is-to-imported-payee",
-        "field-notes-contains-to-imported-payee",
-        "field-payee-is-to-imported-payee",
-        "field-same-field",
-        "stored-field-imported-payee-alias"
-      ],
-      "summary": "A condition on the imported payee chosen or kept in Actualist's editor is saved with the field name imported_payee; Actual saves imported_description. Cause: RuleCondition.serializedField(_:) has no mapping for imported_payee.",
-      "opened": "2026-12-03",
-      "reviewBy": "2027-01-15",
-      "status": "open"
-    },
-    {
-      "id": "OP-216",
-      "domain": "rule-editor",
-      "cases": [
-        "RuleEditorOracleReplayTests/replaysRuleEditorCase"
-      ],
-      "fixtureCases": [
-        "field-amount-between-to-amount",
-        "field-amount-gt-to-amount-inflow",
-        "field-amount-gt-to-amount-outflow",
-        "field-cleared-is-to-cleared",
-        "field-inflow-to-amount",
-        "field-inflow-to-outflow",
-        "field-keep-op-number-inflow",
-        "field-notes-contains-to-imported-payee",
-        "field-payee-is-to-payee"
-      ],
-      "summary": "When a condition's field changes, Actual keeps the operator and value if both fields are strings or both numbers and the operator is not isbetween, and otherwise clears them even when the same field is chosen again; Actualist keeps them only when the field key is unchanged. So amount to amount inflow or outflow, and notes to imported payee, reset in Actualist, while a payee, cleared or isbetween amount chosen again keeps its value. Cause: RuleEditorDraftState.condition(afterFieldChange:from:).",
-      "opened": "2026-12-03",
-      "reviewBy": "2027-01-15",
-      "status": "open"
-    },
-    {
-      "id": "OP-217",
-      "domain": "rule-editor",
-      "cases": [
-        "RuleEditorOracleReplayTests/replaysRuleEditorCase"
-      ],
-      "fixtureCases": [
-        "op-account-is-to-offbudget",
-        "op-account-is-to-onbudget",
-        "op-account-oneof-to-onbudget"
-      ],
-      "summary": "Changing an account condition to is on budget or is off budget makes Actualist store null as its value; Actual keeps the previous account id in the saved value. Cause: RuleEditorDraftState.valueForChangedOperation(currentValue:operation:field:) collapses onBudget and offBudget to null.",
-      "opened": "2026-12-03",
-      "reviewBy": "2027-01-15",
-      "status": "open"
-    },
-    {
-      "id": "OP-218",
-      "domain": "rule-editor",
-      "cases": [
-        "RuleEditorOracleReplayTests/replaysRuleEditorCase"
-      ],
-      "fixtureCases": [
-        "action-op-append-to-delete-transaction",
-        "action-op-append-to-prepend-notes",
-        "action-op-append-to-set",
-        "action-op-delete-to-append-notes",
-        "action-op-delete-to-prepend-notes",
-        "action-op-delete-to-set",
-        "action-op-prepend-to-append-notes",
-        "action-op-prepend-to-delete-transaction",
-        "action-op-prepend-to-set",
-        "action-op-set-amount-to-append-notes",
-        "action-op-set-amount-to-delete-transaction",
-        "action-op-set-amount-to-prepend-notes",
-        "action-op-set-category-to-append-notes",
-        "action-op-set-category-to-delete-transaction",
-        "action-op-set-category-to-prepend-notes",
-        "action-op-set-notes-to-append-notes",
-        "action-op-set-notes-to-delete-transaction",
-        "action-op-set-notes-to-prepend-notes",
-        "action-op-then-back",
-        "session-two-actions"
-      ],
-      "summary": "When an action's operation changes, Actual keeps its field and type, clears its value and saves an empty options object, so a prepend or append notes action keeps the old field, and a set action coming back from delete has no field and cannot be saved; Actualist clears the field, types the value as text, keeps or seeds a text value and starts a set action on category. Cause: RuleEditorDraftState.action(afterOperationChange:from:).",
-      "opened": "2026-12-03",
-      "reviewBy": "2027-01-15",
-      "status": "open"
+      "status": "intended",
+      "decided": "2026-12-07",
+      "reason": "User decision 2026-12-07: keep rules with unusual stored amounts visible and read-only, preserving their stored values."
     },
     {
       "id": "OP-219",
@@ -1975,71 +1462,14 @@
         "RuleEditorOracleReplayTests/replaysRuleEditorCase"
       ],
       "fixtureCases": [
-        "action-field-category-to-account",
         "action-field-category-to-amount",
-        "action-field-category-to-cleared",
-        "action-field-category-to-date",
-        "action-field-category-to-notes",
-        "action-field-category-to-payee",
-        "action-field-internal-payee",
-        "action-field-notes-to-account",
-        "action-field-notes-to-amount",
-        "action-field-notes-to-category",
-        "action-field-notes-to-cleared",
-        "action-field-notes-to-date",
-        "action-field-notes-to-payee",
-        "action-field-same"
+        "action-field-notes-to-amount"
       ],
-      "summary": "When a set action's field changes, Actual saves an empty options object and an empty value (null, or empty text for a date), clears the value when the same field is chosen again, and refuses a set account with no account; Actualist saves no options, starts an amount at 0 and a date at the current day, keeps the value for the same field and saves a set account with no account. Cause: RuleEditorDraftState.action(afterFieldChange:from:) and RuleEditorDraftState.defaultValue(for:).",
+      "summary": "After switching a Set action to Amount, Actualist requires a valid amount before saving. Actual saves a null amount if the field is left blank.",
       "opened": "2026-12-03",
-      "reviewBy": "2027-01-15",
-      "status": "open"
-    },
-    {
-      "id": "OP-220",
-      "domain": "rule-editor",
-      "cases": [
-        "RuleEditorOracleReplayTests/replaysRuleEditorCase"
-      ],
-      "fixtureCases": [
-        "action-append",
-        "action-append-null",
-        "action-delete",
-        "action-delete-typed",
-        "action-prepend",
-        "action-prepend-empty",
-        "action-set-account",
-        "action-set-no-type",
-        "action-set-notes-null",
-        "action-set-payee",
-        "action-set-wrong-type",
-        "action-two",
-        "stored-field-account-alias",
-        "stored-field-payee-alias",
-        "stored-type-missing",
-        "stored-type-missing-amount",
-        "stored-type-missing-id"
-      ],
-      "summary": "Saving a rule without editing it, Actual rewrites it to its normal form: a missing or wrong type becomes the field's type, a prepend or append notes action gains field notes and type id, a delete-transaction action loses its value and type, a null note becomes empty text, and the names payee and account become description and acct. Actualist saves exactly what was stored. Cause: RuleStoredJSON.text encodes the decoded RuleCondition and RuleAction values unchanged.",
-      "opened": "2026-12-03",
-      "reviewBy": "2027-01-15",
-      "status": "open"
-    },
-    {
-      "id": "OP-221",
-      "domain": "rule-editor",
-      "cases": [
-        "RuleEditorOracleReplayTests/replaysRuleEditorCase"
-      ],
-      "fixtureCases": [
-        "labels-actions",
-        "labels-fields",
-        "labels-ops"
-      ],
-      "summary": "Actualist's names for operators, fields and actions differ in wording from Actual's rule editor: is approximately for is approx, is at least and is at most for is greater or less than or equals, is one of and is not one of for one of and not one of, payee name for payee (name), prepend notes with and append notes with for prepend to notes and append to notes, link to schedule, set split amount for allocate; Actualist has no date wording (is after, is before). Cause: RulePresentation.operationName, fieldName and actionName.",
-      "opened": "2026-12-03",
-      "reviewBy": "2027-01-15",
-      "status": "open"
+      "status": "intended",
+      "decided": "2026-12-08",
+      "reason": "User decision 2026-12-08: enable only actions that can save and execute correctly. A blank Set Amount would not set an amount."
     },
     {
       "id": "OP-222",
@@ -2554,37 +1984,6 @@
       "status": "open"
     },
     {
-      "id": "OP-252",
-      "domain": "uncategorized-count",
-      "cases": [
-        "UncategorizedCountOracleReplayTests/replaysUncategorizedCase"
-      ],
-      "fixtureCases": [
-        "transfer-to-deleted-account",
-        "total-count"
-      ],
-      "summary": "A transaction whose payee is a transfer to a deleted account is not counted as uncategorized by Actualist, where Actual's uncategorized query counts it, so the Budget count and the Uncategorized list are one row shorter. Actual's query joins the payee's account and keeps the row unless that account is a live on-budget one. Cause: TransactionWorkflows.isUncategorized reads any payee in NameMaps.transferAccountIDsByPayeeID as an on-budget transfer unless its account is in offBudgetAccountIDs, and NameMaps lists only live accounts, so a deleted account reads as on-budget; the count SQL (TransactionReadSQL.fetchUncategorizedTransactionCount) gives the same answer.",
-      "opened": "2026-12-04",
-      "reviewBy": "2027-01-15",
-      "status": "open"
-    },
-    {
-      "id": "OP-253",
-      "domain": "common-payees",
-      "cases": [
-        "CommonPayeesOracleReplayTests/replaysCommonPayeesCase"
-      ],
-      "fixtureCases": [
-        "tie-by-name",
-        "tie-id-against-name",
-        "limit-tie-at-edge"
-      ],
-      "summary": "Payees with the same number of recent transactions are ordered by payee id in the picker's recent group, and the tenth place among equal counts goes by id. Actual's getCommonPayees orders them by name (case-insensitive). Cause: PayeeSQL.recentCommonPayeeRanks orders by usage_count DESC, payee_id.",
-      "opened": "2026-12-04",
-      "reviewBy": "2027-01-15",
-      "status": "open"
-    },
-    {
       "id": "OP-254",
       "domain": "common-payees",
       "cases": [
@@ -2595,8 +1994,9 @@
       ],
       "summary": "A transfer payee is listed after every other payee in the picker, even one used recently. Actual ranks a transfer payee among the common payees by its recent use, so one used more than an ordinary payee comes first. Cause: the comparator in PayeeSQL.fetchPayees puts payees with a transferAccount last before it looks at the recent ranks.",
       "opened": "2026-12-04",
-      "reviewBy": "2027-01-15",
-      "status": "open"
+      "status": "intended",
+      "decided": "2026-12-08",
+      "reason": "User decision 2026-12-08: keep transfers in their own section below ordinary payees so the picker groups account destinations together."
     },
     {
       "id": "OP-255",

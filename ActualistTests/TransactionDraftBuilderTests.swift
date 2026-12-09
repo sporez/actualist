@@ -113,18 +113,23 @@ struct TransactionDraftBuilderTests {
 
     // MARK: - transfer and category behavior
 
-    @Test func transferDraftClearsSplitsAndKeepsProvidedCategory() throws {
+    @Test func onlyAnUnsplitTransferPayeeMakesATransferDraft() throws {
         let split = TransactionSplitDraft(id: nil, categoryID: "groceries", categoryName: "Groceries", amountMinorUnits: -1234)
         let draft = try #require(TransactionDraftBuilder.makeSubmissionDraft(from: baseSubmissionInput(
             categoryID: "groceries",
+            isTransfer: true
+        )))
+        #expect(draft.isTransfer)
+        // The builder does not nil the category for a transfer unless read-only.
+        #expect(draft.categoryID == "groceries")
+
+        let splitDraft = try #require(TransactionDraftBuilder.makeSubmissionDraft(from: baseSubmissionInput(
+            isSplit: true,
             isTransfer: true,
             splitDrafts: [split]
         )))
-        #expect(draft.isTransfer)
-        // Transfers empty split drafts even when a split was supplied.
-        #expect(draft.splits == [])
-        // The builder does not nil the category for a transfer unless read-only.
-        #expect(draft.categoryID == "groceries")
+        #expect(!splitDraft.isTransfer)
+        #expect(splitDraft.splits == [split])
     }
 
     @Test func readOnlyCategoryDraftNilsCategoryAndKeepsSplits() throws {

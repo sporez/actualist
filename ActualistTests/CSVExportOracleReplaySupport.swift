@@ -70,25 +70,7 @@ enum CSVExportOracleReplay {
 
     // MARK: Replay
 
-    /// Actualist's file in comparison form, and its rows without their order.
-    struct Replayed {
-        let value: OracleValue
-        let unorderedRows: [String]
-    }
-
-    /// Each row with the columns it quotes, in a stable text form, sorted: what a file holds
-    /// whatever order its rows come in.
-    private static func unordered(_ file: CSVExportOracleText) -> [String] {
-        zip(file.rowValues, file.quotedColumns)
-            .map { "\($0.canonical) quoted \($1.joined(separator: ","))" }
-            .sorted()
-    }
-
-    static func expectedUnorderedRows(_ entry: [String: Any]) throws -> [String] {
-        unordered(try expectedText(OracleJSON.object(entry["expected"], "expected")))
-    }
-
-    static func replay(_ entry: [String: Any], world: [String: Any]) async throws -> Replayed {
+    static func replay(_ entry: [String: Any], world: [String: Any]) async throws -> OracleValue {
         let permit = await TestFixtureGate.shared.acquire()
         defer { permit.release() }
         let directory = FileManager.default.temporaryDirectory
@@ -122,7 +104,7 @@ enum CSVExportOracleReplay {
             throw LocalFirstError.refusedChange("the export did not finish: \(workflow.state)")
         }
         let file = CSVExportOracleText(data: export.data)
-        return Replayed(value: comparison(file, rows: file.rowObjects), unorderedRows: unordered(file))
+        return comparison(file, rows: file.rowObjects)
     }
 
     // MARK: Database

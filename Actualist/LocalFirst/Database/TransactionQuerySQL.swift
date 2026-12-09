@@ -124,23 +124,34 @@ enum TransactionQuerySQL {
         )
     }
 
-    /// Gives focused local projections the exact query rows and names from one SQLite read.
-    static func withTransactionQuerySnapshot<T>(
-        scope: TransactionQueryScope,
+    /// Actual's CSV query reads all physical split rows, even when a child's parent is gone.
+    static func withTransactionExportSnapshot<T>(
+        accountID: String,
         query: TransactionFeedQuery,
         in database: isolated BudgetDatabase,
         project: (Database, [ActualTransaction]) throws -> T
     ) throws -> T {
         try database.queue.read { db in
-            let selection = try transactionQuerySelection(
-                scope: scope,
-                query: query,
-                limit: nil,
-                offset: 0,
-                in: database,
-                db: db
+            guard try database.tableExists("transactions", db: db) else { return try project(db, []) }
+            let compiled = try compileTransactionQuery(
+                scope: .account(accountID), query: query, includeOrphanChildren: true, in: database, db: db
             )
-            return try project(db, selection.page.transactions)
+            let selection = TransactionReadSQL.transactionReadSelectList(
+                split: compiled.split, joins: compiled.joins, normalizedDate: compiled.normalizedDate
+            )
+            let rows = try Row.fetchAll(
+                db,
+                sql: """
+                    SELECT \(selection)
+                    FROM transactions t
+                    \(compiled.joins.sql)
+                    \(compiled.split.parentJoin())
+                    WHERE \(compiled.whereSQL)
+                    ORDER BY \(compiled.split.defaultOrder(normalizedDate: compiled.normalizedDate))
+                    """,
+                arguments: StatementArguments(compiled.arguments)
+            )
+            return try project(db, rows.map(TransactionReadSQL.mapTransactionRow))
         }
     }
 
@@ -188,6 +199,7 @@ enum TransactionQuerySQL {
     private static func compileTransactionQuery(
         scope: TransactionQueryScope,
         query: TransactionFeedQuery,
+        includeOrphanChildren: Bool = false,
         in database: isolated BudgetDatabase,
         db: Database
     ) throws -> CompiledTransactionQuery {
@@ -201,7 +213,9 @@ enum TransactionQuerySQL {
             in: database,
             db: db
         )
-        var conditions = [split.liveEffectivePredicate()]
+        var conditions = includeOrphanChildren
+            ? [split.liveRowPredicate, split.internalViewPredicate]
+            : [split.liveEffectivePredicate()]
         var arguments: [DatabaseValueConvertible] = []
 
         if case .account(let accountID) = scope {
@@ -247,8 +261,8 @@ enum TransactionQuerySQL {
 
         let hasOnlyParentSafeConditions = query.conditions.allSatisfy { condition in
             switch condition {
-            case .date, .account: true
-            case .payee, .category, .transfer, .transferPayee: false
+            case .date, .range(.date), .account: true
+            case .range(.amount), .payee, .category, .transfer, .transferPayee: false
             }
         }
         let usesGroupedParentSelection = query.text == nil
@@ -587,6 +601,8 @@ enum TransactionQuerySQL {
         switch condition {
         case .date(let date):
             return datePredicate(date, expression: normalizedDate, arguments: &arguments)
+        case .range(let range):
+            return rangePredicate(range, split: split, normalizedDate: normalizedDate, arguments: &arguments)
         case .account(let ids):
             return idPredicate(ids, expression: split.qualifiedAccount, arguments: &arguments)
         case .payee(let ids):
@@ -640,6 +656,35 @@ enum TransactionQuerySQL {
         case .isOnOrBefore:
             arguments.append(condition.day.rawValue)
             return "\(expression) <= ?"
+        }
+    }
+
+    /// Actual's `isbetween` (transaction-rules.ts conditionsToAQL): both bounds are inclusive.
+    /// An outflow or inflow range keeps a zero amount, unlike the single-value comparisons.
+    private static func rangePredicate(
+        _ range: RuleConditionRange,
+        split: TransactionSplitQueryExpressions,
+        normalizedDate: String,
+        arguments: inout [DatabaseValueConvertible]
+    ) -> String {
+        switch range {
+        case .date(let bounds):
+            arguments.append(bounds.closed.lowerBound.rawValue)
+            arguments.append(bounds.closed.upperBound.rawValue)
+            return "(\(normalizedDate) >= ? AND \(normalizedDate) <= ?)"
+        case .amount(let bounds, let direction):
+            // Actual's transaction view reads a missing amount as zero.
+            let amount = "IFNULL(\(split.qualifiedAmount), 0)"
+            arguments.append(bounds.closed.lowerBound)
+            arguments.append(bounds.closed.upperBound)
+            switch direction {
+            case .signed:
+                return "(\(amount) >= ? AND \(amount) <= ?)"
+            case .inflow:
+                return "(\(amount) >= 0 AND \(amount) >= ? AND \(amount) <= ?)"
+            case .outflow:
+                return "(\(amount) <= 0 AND -\(amount) >= ? AND -\(amount) <= ?)"
+            }
         }
     }
 

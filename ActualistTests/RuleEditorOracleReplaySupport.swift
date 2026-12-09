@@ -14,10 +14,6 @@ enum RuleEditorOracleReplay {
     nonisolated static let manifestName = "rule-editor-manifest.json"
     private static let ruleID = "rule-1"
 
-    /// The set fields `RuleActionEditor` lists for a set action; `payee_name` is behind a feature flag in
-    /// Actual and is not offered by either client.
-    private static let actionSetFields = ["account", "amount", "category", "date", "notes", "payee", "cleared"]
-
     nonisolated static func cases() throws -> OracleFixtureCases {
         try OracleFixtureCases(domain: domain, fileName: fileName, outputKey: "expected")
     }
@@ -25,7 +21,7 @@ enum RuleEditorOracleReplay {
     // MARK: Expected
 
     /// The compared part of an editor case's expected value. The oracle's `opChoices` and an action row's
-    /// `fieldChoices` are not compared: Actualist's action lists are literals in the SwiftUI body.
+    /// `fieldChoices` are not compared: the operation list is a literal in the SwiftUI body.
     static func expected(_ entry: [String: Any]) throws -> OracleValue {
         guard case .object(var fields) = try OracleValue(json: entry["expected"] ?? NSNull()) else {
             throw OracleReplayError.malformedFixture("expected is not an object")
@@ -66,9 +62,10 @@ enum RuleEditorOracleReplay {
         )
         try await seed(database, input: input)
 
-        guard var draft = try await RuleSQL.fetchRules(in: database).first(where: { $0.id == ruleID })?.draft else {
+        guard let stored = try await RuleSQL.fetchRules(in: database).first(where: { $0.id == ruleID })?.draft else {
             return .object(["editable": flag(false)])
         }
+        var draft = RuleEditorDraftState.openedDraft(stored)
 
         var states = [state(step: .string("open"), draft: draft, choices: choices)]
         var unavailable: [OracleValue] = []
@@ -103,7 +100,7 @@ enum RuleEditorOracleReplay {
         case "conditionField":
             guard draft.conditions.indices.contains(index), let field = step["field"] as? String else { return false }
             let current = draft.conditions[index]
-            guard RuleCondition.fieldChoices(including: current.editorField).map { $0.value }.contains(field) else { return false }
+            guard RuleCondition.editableFields.contains(where: { $0.value == field }) else { return false }
             draft.conditions[index] = conditionAfterOperationHook(
                 from: current,
                 to: RuleEditorDraftState.condition(afterFieldChange: field, from: current)
@@ -111,7 +108,7 @@ enum RuleEditorOracleReplay {
         case "conditionOp":
             guard draft.conditions.indices.contains(index), let operation = step["value"] as? String else { return false }
             var updated = draft.conditions[index]
-            guard RuleCondition.operations(for: updated.editorField).contains(operation) else { return false }
+            guard updated.offeredOperations.contains(operation) else { return false }
             updated.operation = operation
             draft.conditions[index] = conditionAfterOperationHook(from: draft.conditions[index], to: updated)
         case "actionOp":
@@ -119,10 +116,8 @@ enum RuleEditorOracleReplay {
             draft.actions[index] = RuleEditorDraftState.action(afterOperationChange: operation, from: draft.actions[index])
         case "actionField":
             guard draft.actions.indices.contains(index), let field = step["field"] as? String,
-                  actionSetFields.contains(field) else { return false }
-            if let updated = RuleEditorDraftState.action(afterFieldChange: field, from: draft.actions[index]) {
-                draft.actions[index] = updated
-            }
+                  RuleAction.setFields(splitIndex: draft.actions[index].splitIndex ?? 0).contains(field) else { return false }
+            draft.actions[index] = RuleEditorDraftState.action(afterFieldChange: field, from: draft.actions[index])
         case "stage":
             draft.stage = (step["value"] as? String).flatMap(RuleStage.init(rawValue:)) ?? .normal
         case "conditionsOp":
@@ -149,20 +144,25 @@ enum RuleEditorOracleReplay {
 
     private static func state(step: OracleValue, draft: RuleDraft, choices: String?) -> OracleValue {
         let conditions = draft.conditions.enumerated().map { index, condition -> OracleValue in
-            let field = condition.editorField
+            // A blank field picker reads as null and a blank operator picker as "?", as the oracle records them.
             var row: [String: OracleValue] = [
-                "field": .string(field),
-                "op": .string(condition.operation),
-                "ops": .array(RuleCondition.operations(for: field).map(OracleValue.string)),
+                "field": condition.selectedFieldChoice.map(OracleValue.string) ?? .null,
+                "op": .string(condition.selectedOperationChoice ?? "?"),
+                "ops": .array(condition.offeredOperations.map(OracleValue.string)),
             ]
             if choices == "condition", index == 0 {
-                row["fieldChoices"] = .array(RuleCondition.fieldChoices(including: field).map { .string($0.value) })
+                row["fieldChoices"] = .array(RuleCondition.editableFields.map { .string($0.value) })
             }
             return .object(row)
         }
         let actions = draft.actions.map { action -> OracleValue in
             var row: [String: OracleValue] = ["op": .string(action.operation)]
-            row["field"] = action.operation == "set" ? action.editorField.map(OracleValue.string) ?? .null : .null
+            // A split allocation row shows its method and a schedule link row neither.
+            switch action.operation {
+            case "set-split-amount": row["method"] = action.splitMethod.map(OracleValue.string) ?? .null
+            case "link-schedule": break
+            default: row["field"] = action.operation == "set" ? action.editorField.map(OracleValue.string) ?? .null : .null
+            }
             return .object(row)
         }
         return .object(["step": step, "conditions": .array(conditions), "actions": .array(actions)])
@@ -208,32 +208,6 @@ enum RuleEditorOracleReplay {
 
     private static func flag(_ value: Bool) -> OracleValue {
         .number(value ? 1 : 0)
-    }
-
-    // MARK: Labels
-
-    /// The `labels-*` cases: Actual's label for each field, operator and action, compared with the rules
-    /// screen's wording after lowercasing. Actualist has no date-specific operator wording.
-    static func labels(caseID: String, expected: OracleValue) throws -> OracleValue {
-        func texts(_ key: String, _ name: (String) -> String) throws -> OracleValue {
-            guard case .object(let table)? = expected.field(key) else {
-                throw OracleReplayError.malformedFixture("\(caseID) has no \(key)")
-            }
-            return .object(table.keys.reduce(into: [:]) { $0[$1] = .string(name($1).lowercased()) })
-        }
-        switch caseID {
-        case "labels-fields":
-            return .object(["fields": try texts("fields", RulePresentation.fieldName)])
-        case "labels-ops":
-            return .object([
-                "ops": try texts("ops", RulePresentation.operationName),
-                "dateOps": try texts("dateOps", RulePresentation.operationName),
-            ])
-        case "labels-actions":
-            return .object(["actions": try texts("actions", RulePresentation.actionName)])
-        default:
-            throw OracleReplayError.unknownCase(caseID)
-        }
     }
 
     // MARK: Seeding

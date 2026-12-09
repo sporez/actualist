@@ -14,6 +14,7 @@ enum TransactionFlowKind: String, CaseIterable, Identifiable {
 final class TransactionEditorViewModel {
     private let originalImportedPayee: String?
     private let originalIsParent: Bool
+    private let originalIsChild: Bool
     private var categoryState = TransactionEditorCategoryState()
     var splitState = TransactionSplitEditorState()
     private let rulePreviewCoordinator = TransactionRulePreviewCoordinator()
@@ -29,6 +30,7 @@ final class TransactionEditorViewModel {
     var notes = ""
     var isCleared = false
     var accounts: [ActualAccount] = []
+    var openAccounts: [ActualAccount] { accounts.filter { !$0.closed } }
     var categories: [ActualCategory] = []
     var categoryGroups: [TransactionEditorCategoryGroup] = []
     var payees: [ActualPayee] = []
@@ -50,6 +52,7 @@ final class TransactionEditorViewModel {
     ) {
         originalImportedPayee = transaction?.importedPayee
         originalIsParent = transaction?.isParent ?? false
+        originalIsChild = transaction?.isChild ?? false
         mutationCoordinator = TransactionEditorMutationCoordinator(transaction: transaction)
         categoryState = TransactionEditorCategoryState(
             categoryID: transaction?.isParent == true ? nil : transaction?.category,
@@ -73,6 +76,7 @@ final class TransactionEditorViewModel {
     var canSave: Bool {
         amountCents > 0
             && selectedAccountID != nil
+            && splitState.validate(parentSignedAmount: signedAmountCents) != .mismatch
             && (!isEditing || (
                 mutationCoordinator.transactionID != nil
                     && mutationCoordinator.originalMonth != nil
@@ -102,7 +106,7 @@ final class TransactionEditorViewModel {
     }
 
     var selectedCategoryID: String? {
-        categoryState.selectedCategoryID
+        isSplit ? nil : categoryState.selectedCategoryID
     }
 
     var splitRows: [TransactionSplitEditorRow] {
@@ -139,25 +143,22 @@ final class TransactionEditorViewModel {
     }
 
     var isCategoryReadOnly: Bool {
-        if selectedPayeeIsTransfer {
-            return !transferAllowsCategory
+        if let crossesBudget = selectedTransferCrossesBudget {
+            return !crossesBudget
         }
         return selectedAccountIsOffBudget || categoryState.builtInLabel == .offBudget
     }
 
     private var selectedAccountIsOffBudget: Bool {
-        accounts.first(where: { $0.id == selectedAccountID })?.offbudget ?? false
+        payeeOptions.isOffBudget(accountID: selectedAccountID)
     }
 
-    private var transferAllowsCategory: Bool {
-        guard selectedPayeeIsTransfer,
-              let selectedPayeeID,
-              let destinationAccountID = payees.first(where: { $0.id == selectedPayeeID })?.transferAccount else {
-            return false
-        }
-        let sourceOffBudget = accounts.first(where: { $0.id == selectedAccountID })?.offbudget ?? false
-        let destinationOffBudget = accounts.first(where: { $0.id == destinationAccountID })?.offbudget ?? false
-        return sourceOffBudget != destinationOffBudget
+    private var selectedTransferCrossesBudget: Bool? {
+        payeeOptions.transferCrossesBudget(payeeID: selectedPayeeID, from: selectedAccountID)
+    }
+
+    func isTransferWithinBudget(_ payeeID: String?) -> Bool {
+        payeeOptions.transferCrossesBudget(payeeID: payeeID, from: selectedAccountID) == false
     }
 
     var splitRemainingCents: Int {
@@ -170,7 +171,7 @@ final class TransactionEditorViewModel {
 
     var selectedCategoryName: String {
         if (selectedAccountIsOffBudget || categoryState.builtInLabel == .offBudget)
-            && !transferAllowsCategory {
+            && selectedTransferCrossesBudget != true {
             return BuiltInCategoryLabel.offBudget.text
         }
 
@@ -230,7 +231,7 @@ final class TransactionEditorViewModel {
         return payees.first(where: { $0.id == selectedPayeeID })?.transferAccount != nil
     }
 
-    private var payeeOptions: TransactionEditorPayeeOptions {
+    var payeeOptions: TransactionEditorPayeeOptions {
         TransactionEditorPayeeOptions(accounts: accounts, payees: payees)
     }
 
@@ -240,7 +241,6 @@ final class TransactionEditorViewModel {
     }
 
     func setAmountInput(_ value: String) {
-        splitState.clearMismatch()
         let digits = TransactionSplitEditorState.sanitizedAmountDigits(value)
         // An unchanged field keeps the exact stored amount, including a fraction of a whole yen.
         guard digits != amountFieldDigits,
@@ -254,12 +254,8 @@ final class TransactionEditorViewModel {
         return TransactionEditorCategoryOptions.matching(groups, query: searchText)
     }
 
-    var payeePickerItems: [PayeePickerItem] { payeeOptions.pickerItems }
-
-    func selectSplitPayee(rowID: String, payeeID: String) {
-        guard let payee = payees.first(where: { $0.id == payeeID }) else { return }
-        splitState.setPayee(id: rowID, payeeID: payee.id,
-                            name: payeeOptions.displayName(for: payee), isTransfer: payee.transferAccount != nil)
+    var payeePickerItems: [PayeePickerItem] {
+        TransactionEditorPayeeOptions(accounts: openAccounts, payees: payees).pickerItems
     }
 
     func selectPayee(id: String, using appState: AppState) async {
@@ -279,15 +275,15 @@ final class TransactionEditorViewModel {
                            currentBudgetID: { appState.settings.selectedBudgetID })
     }
 
-    func selectPayee(_ payee: ActualPayee) {
-        selectedPayeeID = payee.id
-        payeeName = payeeOptions.displayName(for: payee)
-        if payee.transferAccount != nil {
-            splitState.discard()
-            if isCategoryReadOnly {
-                categoryState.clear()
-            }
+    func selectPayee(_ payee: ActualPayee, updatesSplits: Bool = true) {
+        let name = payeeOptions.displayName(for: payee)
+        if updatesSplits {
+            splitState.inheritParentPayee(payee, replacing: selectedPayeeID, name: name,
+                                          clearsCategory: isTransferWithinBudget(payee.id))
         }
+        selectedPayeeID = payee.id
+        payeeName = name
+        if !isSplit, payee.transferAccount != nil, isCategoryReadOnly { categoryState.clear() }
     }
 
     func applyShortcutPrefill(_ prefill: ShortcutEditorPrefill) {
@@ -350,32 +346,50 @@ final class TransactionEditorViewModel {
         categoryState.selectCategory(id: option.id, name: option.title)
     }
 
+    /// As on Actual's mobile page, any unsplit transaction splits, a transfer or off-budget one too.
+    /// A split line opened on its own keeps to its category's rule.
+    var offersSplit: Bool {
+        !isSplit && !(originalIsChild && isCategoryReadOnly)
+    }
+
     func beginSplit() {
-        guard !isCategoryReadOnly, !isSplit else {
+        guard offersSplit else {
             return
         }
 
+        // A category the transaction cannot show, or one for a transfer's other side, goes to no line.
+        if isCategoryReadOnly || selectedAccountIsOffBudget { categoryState.clear() }
         splitState.convertToSplit(
             parentPayeeID: selectedPayeeID,
             parentPayeeName: payeeName.trimmingCharacters(in: .whitespacesAndNewlines),
+            parentPayeeIsTransfer: selectedPayeeIsTransfer,
             parentCategoryID: selectedCategoryID,
-            parentCategoryName: selectedCategoryName == "Select Category" ? nil : selectedCategoryName
+            parentCategoryName: selectedCategoryID == nil ? nil : selectedCategoryName
         )
+        // As in Actual, the payee goes and the category stays under the split until every line is removed.
         selectedPayeeID = nil
         payeeName = ""
-        categoryState.clear()
+    }
+
+    func addSplit() {
+        splitState.addChild(
+            parentPayeeID: selectedPayeeID,
+            parentPayeeName: payeeName.trimmingCharacters(in: .whitespacesAndNewlines),
+            parentPayeeIsTransfer: selectedPayeeIsTransfer,
+            categoryID: categoryState.selectedCategoryID,
+            categoryName: categoryState.selectedCategoryID == nil ? nil : categoryState.selectedCategoryFallbackName,
+            clearsCategory: { isTransferWithinBudget($0) }
+        )
     }
 
     func setSplitAmount(rowID: String, value: String) {
         splitState.setAmountDigits(id: rowID, value: value, defaultNegative: kind == .spend, currency: currency)
     }
 
-    func formattedSplitAmount(rowID: String) -> String {
-        splitState.formattedAmount(rowID: rowID, currency: currency)
-    }
-
     func removeSplit(rowID: String) {
-        applyCollapse(splitState.removeChild(id: rowID))
+        splitState.removeChild(id: rowID)
+        // The category kept under the split does not apply to a transfer within the budget.
+        if !isSplit, isTransferWithinBudget(selectedPayeeID) { categoryState.clear() }
     }
 
     func autoDistributeSplitMismatch() {
@@ -383,19 +397,6 @@ final class TransactionEditorViewModel {
             try splitState.autoDistribute(parentSignedAmount: signedAmountCents)
         } catch {
             errorMessage = "The split amounts add up to more than this transaction can hold."
-        }
-    }
-
-    private func applyCollapse(_ collapse: TransactionSplitEditorCollapse?) {
-        guard let collapse else { return }
-        if let categoryID = collapse.categoryID {
-            categoryState.selectCategory(id: categoryID, name: collapse.categoryName)
-        } else {
-            categoryState.clear()
-        }
-        if selectedPayeeID == nil, let payeeName = collapse.payeeName, !payeeName.isEmpty {
-            selectedPayeeID = collapse.payeeID
-            self.payeeName = payeeName
         }
     }
 
@@ -424,10 +425,10 @@ final class TransactionEditorViewModel {
 
             if selectedAccountID == nil {
                 let defaultAccountID = appState.defaultAccountID(forBudgetID: budgetID)
-                if let defaultAccountID, accounts.contains(where: { $0.id == defaultAccountID }) {
+                if let defaultAccountID, openAccounts.contains(where: { $0.id == defaultAccountID }) {
                     selectedAccountID = defaultAccountID
                 } else {
-                    selectedAccountID = accounts.first?.id
+                    selectedAccountID = openAccounts.first?.id
                 }
             }
         } catch {
@@ -662,12 +663,12 @@ final class TransactionEditorViewModel {
             categoryState.clear()
         }
         notes = preview.notes ?? ""
-        if let accountID = preview.accountID, accounts.contains(where: { $0.id == accountID }) {
+        if let accountID = preview.accountID, openAccounts.contains(where: { $0.id == accountID }) {
             selectedAccountID = accountID
         }
         if let payeeID = preview.payeeID,
            let payee = payees.first(where: { $0.id == payeeID }) {
-            selectPayee(payee)
+            selectPayee(payee, updatesSplits: false)
         } else if preview.clearsPayee {
             useCustomPayee("")
         }
@@ -695,8 +696,7 @@ final class TransactionEditorViewModel {
             return
         }
 
-        // The feed shows imported text for a row with no payee. Like Actual, the
-        // editor keeps that row payee-less so saving never makes a payee from it.
+        // Like Actual, the editor keeps a row with no assigned payee payee-less.
         let hasPayee = !(transaction.payee ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         if hasPayee,
            let fallbackPayeeName,
@@ -712,8 +712,7 @@ final class TransactionEditorViewModel {
     private func applyLoadedOptionNamesIfNeeded() {
         if let selectedPayeeID,
            let matchedPayee = payees.first(where: { $0.id == selectedPayeeID }) {
-            // Empty when the options carry no name, such as a closed account's
-            // transfer: keep the name the transaction was read with.
+            // Keep the loaded row's name when the payee's destination is unavailable.
             let name = payeeOptions.displayName(for: matchedPayee)
             if !name.isEmpty { payeeName = name }
         }
@@ -741,7 +740,7 @@ final class TransactionEditorViewModel {
     }
 
     private func resolvePrefillCategoryIfNeeded() {
-        guard selectedCategoryID == nil,
+        guard categoryState.selectedCategoryID == nil,
               let fallback = categoryState.selectedCategoryFallbackName?.trimmingCharacters(in: .whitespacesAndNewlines),
               !fallback.isEmpty else {
             return
@@ -770,7 +769,7 @@ final class TransactionEditorViewModel {
     }
 
     private func normalizeCategoryForSelectedAccount() {
-        if selectedAccountIsOffBudget && !transferAllowsCategory {
+        if selectedAccountIsOffBudget && (isSplit || selectedTransferCrossesBudget != true) {
             clearCategory()
             // Actual keeps a split's lines in an off-budget account and clears only their categories.
             splitState.clearCategories()

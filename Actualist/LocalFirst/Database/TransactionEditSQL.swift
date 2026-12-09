@@ -103,12 +103,25 @@ enum TransactionEditSQL {
         guard let baselineRow = try baseline ?? TransactionReadSQL.fetchTransaction(id: trimmedTransactionID, in: database, db: db) else {
             throw LocalFirstError.invalidLocalWrite("missing transaction")
         }
-        let isTransferDraft = draft.isTransfer
+        let destination = try draft.isTransfer ? payeeID.map {
+            try TransferSQL.transferDestinationAccountID(payeeID: $0, in: database, db: db)
+        } : nil
+        let hasUnavailableDestination = try destination.map {
+            try database.tableExists("accounts", db: db)
+                && !database.liveRowExists(table: "accounts", rowID: $0, db: db)
+        } ?? false
         let mainCategory: String?
         let pairedCategory: String?
-        if isTransferDraft, let payeeID {
+        if hasUnavailableDestination {
+            guard payeeID == baselineRow.payee, draft.accountID == baselineRow.account,
+                  existing.account == baselineRow.account,
+                  try TransactionReadSQL.fetchTransaction(id: trimmedTransactionID, in: database, db: db)?.payee == payeeID else {
+                throw LocalFirstError.referencedRowUnavailable("missing transfer destination")
+            }
+            mainCategory = try AccountSQL.accountOffBudget(draft.accountID, in: database, db: db) ? nil : draft.categoryID
+            pairedCategory = nil
+        } else if let destination {
             // Put the category on the budget side of a cross-budget transfer.
-            let destination = try TransferSQL.transferDestinationAccountID(payeeID: payeeID, in: database, db: db)
             let categories = try TransferSQL.transferCategories(
                 draft: draft,
                 sourceAccountID: draft.accountID,
@@ -153,21 +166,24 @@ enum TransactionEditSQL {
         )
 
         // Keep transfer transitions aligned with loot-core's onUpdate.
-        messages += try transferTransitionMessages(
-            mainID: trimmedTransactionID,
-            draft: draft,
-            payeeID: payeeID,
-            dateValue: dateValue,
-            pairedCategory: pairedCategory,
-            change: change,
-            existing: existing,
-            columns: columns,
-            affectedAccounts: &affectedAccounts,
-            affectedTransactions: &affectedTransactions,
-            builder: &builder,
-            in: database,
-            db: db
-        )
+        // A missing destination can keep its existing link, but must not create or update another leg.
+        if !hasUnavailableDestination {
+            messages += try transferTransitionMessages(
+                mainID: trimmedTransactionID,
+                draft: draft,
+                destination: destination,
+                dateValue: dateValue,
+                pairedCategory: pairedCategory,
+                change: change,
+                existing: existing,
+                columns: columns,
+                affectedAccounts: &affectedAccounts,
+                affectedTransactions: &affectedTransactions,
+                builder: &builder,
+                in: database,
+                db: db
+            )
+        }
 
         return BudgetDatabase.TransactionWriteResult(
             messages: messages,
@@ -263,7 +279,7 @@ enum TransactionEditSQL {
     private static func transferTransitionMessages(
         mainID: String,
         draft: TransactionDraft,
-        payeeID: String?,
+        destination: String?,
         dateValue: Int,
         pairedCategory: String?,
         change: SimpleRowChange,
@@ -275,15 +291,12 @@ enum TransactionEditSQL {
         in database: isolated BudgetDatabase,
         db: Database
     ) throws -> [ActualSyncDecodedMessage] {
-        // Split parents cannot be transfers.
-        let nowTransfer = draft.isTransfer && !draft.isSplit
         var messages: [ActualSyncDecodedMessage] = []
 
-        if nowTransfer, let payeeID {
+        if let destination {
             guard let transferColumn = columns.transferID else {
                 throw LocalFirstError.schemaUnavailable("missing column transactions.transferred_id")
             }
-            let destination = try TransferSQL.transferDestinationAccountID(payeeID: payeeID, in: database, db: db)
             let fromPayeeID = try TransferSQL.transferPayeeID(forAccount: draft.accountID, in: database, db: db)
             affectedAccounts.insert(destination)
             if let oldPaired = existing.pairedAccount {
@@ -443,11 +456,9 @@ enum TransactionEditSQL {
             throw LocalFirstError.invalidLocalWrite("missing transaction")
         }
 
-        let payeeColumn = try database.firstExistingColumn(TransactionRowColumns.payeeAliases, in: transactionColumns, table: "transactions")
         try validateCategorizationTarget(
             transactionID: trimmedTransactionID,
             columns: transactionColumns,
-            payeeColumn: payeeColumn,
             in: database,
             db: db
         )
@@ -536,7 +547,6 @@ enum TransactionEditSQL {
     static func validateCategorizationTarget(
         transactionID: String,
         columns: Set<String>,
-        payeeColumn: String,
         in database: isolated BudgetDatabase,
         db: Database
     ) throws {
@@ -548,36 +558,33 @@ enum TransactionEditSQL {
         ), isParent != 0 {
             throw LocalFirstError.unsupportedSplitWrite
         }
-        guard try database.tableExists("payees", db: db),
-              let payeeID = try String.fetchOne(
-            db,
-            sql: "SELECT \(payeeColumn) FROM transactions WHERE id = ?",
-            arguments: [transactionID]
-              ) else {
+        guard try database.tableExists("accounts", db: db) else {
             return
         }
 
-        let payeeColumns = try database.columnSet(for: "payees", db: db)
-        guard let transferColumn = AccountColumns.transferPayee(in: payeeColumns),
-              let destinationAccountID = try String.fetchOne(
-                db,
-                sql: "SELECT \(transferColumn) FROM payees WHERE id = ?",
-                arguments: [payeeID]
-              ),
-              !destinationAccountID.isEmpty else {
-            return
-        }
-
-        guard let sourceAccountID = try String.fetchOne(
+        let split = TransactionSplitQueryExpressions(columns: columns)
+        let joins = try TransactionReadJoins.resolve(
+            split: split, transactionColumns: columns, includeNames: false, in: database, db: db
+        )
+        guard let row = try Row.fetchOne(
             db,
-            sql: "SELECT \(TransactionRowColumns.account(in: columns) ?? "account") FROM transactions WHERE id = ?",
+            sql: """
+                SELECT \(split.qualifiedAccount) AS account, \(joins.livePayee) AS payee
+                FROM transactions t \(joins.sql) WHERE t.id = ?
+                """,
             arguments: [transactionID]
-        ) else {
+        ), let sourceAccountID: String = row["account"] else {
             throw LocalFirstError.invalidLocalWrite("missing transaction account")
         }
+        guard let destinationAccountID = try TransferSQL.transferAccountID(ifPayee: row["payee"], in: database, db: db) else {
+            return
+        }
         let sourceOffBudget = try AccountSQL.accountOffBudget(sourceAccountID, in: database, db: db)
-        let destinationOffBudget = try AccountSQL.accountOffBudget(destinationAccountID, in: database, db: db)
-        guard !sourceOffBudget, destinationOffBudget else {
+        guard !sourceOffBudget else {
+            throw LocalFirstError.unsupportedTransferWrite
+        }
+        if try database.liveRowExists(table: "accounts", rowID: destinationAccountID, db: db),
+           try !AccountSQL.accountOffBudget(destinationAccountID, in: database, db: db) {
             throw LocalFirstError.unsupportedTransferWrite
         }
     }

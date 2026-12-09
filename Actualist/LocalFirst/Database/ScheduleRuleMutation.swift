@@ -328,38 +328,43 @@ enum ScheduleRuleMutation {
             guard ["is", "isapprox"].contains(operation) else {
                 throw ScheduleRuleMutationError.invalidDefinition
             }
-            var config: [String: RuleJSONValue] = [
-                "start": .string(recurrence.startDayID),
-                "frequency": .string(recurrence.frequency)
-            ]
-            if recurrence.interval != 1 { config["interval"] = .number(Double(recurrence.interval)) }
-            if !recurrence.patterns.isEmpty {
-                config["patterns"] = .array(recurrence.patterns.map { pattern in
-                    switch pattern {
-                    case .dayOfMonth(let day): .object(["type": .string("day"), "value": .number(Double(day))])
-                    case .weekday(let weekday, let ordinal): .object([
-                        "type": .string(weekday.rawValue), "value": .number(Double(ordinal))
-                    ])
-                    }
-                })
-            }
-            if recurrence.skipWeekend {
-                config["skipWeekend"] = .bool(true)
-                config["weekendSolveMode"] = .string(recurrence.weekendAdjustment.rawValue)
-            }
-            switch recurrence.ending {
-            case .never: break
-            case .afterOccurrences(let count):
-                config["endMode"] = .string("after_n_occurrences")
-                config["endOccurrences"] = .number(Double(count))
-            case .onDate(let dayID):
-                config["endMode"] = .string("on_date")
-                config["endDate"] = .string(dayID)
-            }
-            return (operation, .object(config))
+            return (operation, .object(recurrenceConfig(recurrence)))
         case .unavailable:
             throw ScheduleRuleMutationError.invalidDefinition
         }
+    }
+
+    /// The stored `value` of a recurring date condition.
+    static func recurrenceConfig(_ recurrence: ActualScheduleRecurrence) -> [String: RuleJSONValue] {
+        var config: [String: RuleJSONValue] = [
+            "start": .string(recurrence.startDayID),
+            "frequency": .string(recurrence.frequency)
+        ]
+        if recurrence.interval != 1 { config["interval"] = .number(Double(recurrence.interval)) }
+        if !recurrence.patterns.isEmpty {
+            config["patterns"] = .array(recurrence.patterns.map { pattern in
+                switch pattern {
+                case .dayOfMonth(let day): .object(["type": .string("day"), "value": .number(Double(day))])
+                case .weekday(let weekday, let ordinal): .object([
+                    "type": .string(weekday.rawValue), "value": .number(Double(ordinal))
+                ])
+                }
+            })
+        }
+        if recurrence.skipWeekend {
+            config["skipWeekend"] = .bool(true)
+            config["weekendSolveMode"] = .string(recurrence.weekendAdjustment.rawValue)
+        }
+        switch recurrence.ending {
+        case .never: break
+        case .afterOccurrences(let count):
+            config["endMode"] = .string("after_n_occurrences")
+            config["endOccurrences"] = .number(Double(count))
+        case .onDate(let dayID):
+            config["endMode"] = .string("on_date")
+            config["endDate"] = .string(dayID)
+        }
+        return config
     }
 
     private static func validAmount(_ condition: [String: RuleJSONValue]) -> Bool {

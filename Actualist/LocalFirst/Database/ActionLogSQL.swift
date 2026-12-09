@@ -334,7 +334,7 @@ enum ActionLogSQL {
             in: database,
             db: db
         )
-        return BudgetActionUndo.evaluate(
+        let evaluation = BudgetActionUndo.evaluate(
             record: record,
             liveBudgeted: liveBudgeted,
             liveTemplateCells: try TemplateActionLogSQL.liveCellsForUndo(record: record, in: database, db: db),
@@ -348,6 +348,13 @@ enum ActionLogSQL {
                 db: db
             )
         )
+        if case .clean = evaluation,
+           case .createTransaction(let create) = record.inverse,
+           let advancement = create.scheduleAdvancement,
+           try !SchedulePostingSQL.matchesPostedAdvancement(advancement, in: database, db: db) {
+            return .blocked(.transactionCommandChanged)
+        }
+        return evaluation
     }
 
     static func undoMessages(
@@ -388,7 +395,15 @@ enum ActionLogSQL {
         case .tombstoneTransactions, .unTombstoneTransactions, .restoreSnapshots,
                 .restoreCategories, .restoreBatchTransactions,
                 .tombstoneDuplicateTransactions, .restoreMergedTransactions:
-            return try TransactionActionLogSQL.transactionUndoMessages(plan: plan, builder: &builder, in: database, db: db)
+            var messages = try TransactionActionLogSQL.transactionUndoMessages(
+                plan: plan, builder: &builder, in: database, db: db
+            )
+            if case .tombstoneTransactions = plan,
+               case .createTransaction(let create) = record.inverse,
+               let advancement = create.scheduleAdvancement {
+                messages += try SchedulePostingSQL.advancementUndoMessages(advancement, builder: &builder)
+            }
+            return messages
         }
     }
 

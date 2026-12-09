@@ -344,35 +344,13 @@ final class ScheduleManagementCoordinator {
             $0.dateWasChanged = true
         }
     }
-    func setDay(_ value: Date, recurringStart: Bool) {
+    func setOneTimeDay(_ value: Date) {
         updateDraft {
-            let dayID = ScheduleEditorDraft.dayID(from: value)
-            if recurringStart { $0.recurrenceStartDayID = dayID } else { $0.oneTimeDayID = dayID }
+            $0.oneTimeDayID = ScheduleEditorDraft.dayID(from: value)
             $0.dateWasChanged = true
         }
     }
-    func setFrequency(_ value: ActualScheduleFrequency) {
-        updateDraft {
-            $0.frequency = value
-            if value != .monthly { $0.patterns = [] }
-            $0.dateWasChanged = true
-        }
-    }
-    func setInterval(_ value: String) { updateDraft { $0.intervalText = value; $0.dateWasChanged = true } }
     func setOperation(_ value: String) { updateDraft { $0.operation = value; $0.dateWasChanged = true } }
-    func addMonthlyDayPattern() { updateDraft { $0.addMonthlyDayPattern() } }
-    func addMonthlyWeekdayPattern() { updateDraft { $0.addMonthlyWeekdayPattern() } }
-    func replacePattern(at index: Int, with pattern: ActualSchedulePattern) {
-        updateDraft { $0.replacePattern(at: index, with: pattern) }
-    }
-    func removePattern(at index: Int) { updateDraft { $0.removePattern(at: index) } }
-    func setEndingMode(_ mode: ScheduleEditorEndingMode) {
-        updateDraft { $0.selectEndingMode(mode) }
-    }
-    func setSkipWeekend(_ value: Bool) { updateDraft { $0.skipWeekend = value; $0.dateWasChanged = true } }
-    func setWeekendAdjustment(_ value: ActualScheduleWeekendAdjustment) { updateDraft { $0.weekendAdjustment = value; $0.dateWasChanged = true } }
-    func setEndingCount(_ value: String) { updateDraft { $0.endingCountText = value; $0.dateWasChanged = true } }
-    func setEndingDay(_ value: Date) { updateDraft { $0.endingDayID = ScheduleEditorDraft.dayID(from: value); $0.dateWasChanged = true } }
     func setPostsTransaction(_ value: Bool) { updateDraft { $0.postsTransaction = value; $0.postingWasChanged = true } }
     func setUpcomingLength(_ value: String?) { updateDraft { $0.upcomingLength = value; $0.upcomingWasChanged = true } }
 
