@@ -66,8 +66,9 @@ enum BankSyncStatusOracleCaseIDs {
         "life-batch-first-error-wins", "life-sfin-error-with-rows", "life-sfin-account-absent",
         "life-sfin-account-absent-then-ok", "life-sfin-entry-without-rows", "life-sfin-no-data",
         "life-sfin-no-data-then-ok", "life-sfin-failure-then-ok", "life-eb-failure-then-ok",
-        "life-eb-error-type-only", "life-eb-empty-error-code", "life-sfin-error-type-only",
-        "life-sfin-empty-error-code", "life-sfin-unlinked-untouched", "life-eb-unlinked-untouched",
+        "life-eb-error-type-only", "life-eb-empty-error-code", "life-eb-empty-error-code-without-rows",
+        "life-sfin-error-type-only", "life-sfin-empty-error-code", "life-sfin-empty-error-code-without-rows",
+        "life-sfin-null-entry-with-good-peer", "life-sfin-unlinked-untouched", "life-eb-unlinked-untouched",
         "life-sfin-unlink-after-failure", "life-sfin-sync-after-unlink", "life-sfin-relink-after-failed",
         "life-sfin-relink-after-reauth-required", "life-sfin-relink-after-attention-required",
         "life-sfin-relink-download-fails"

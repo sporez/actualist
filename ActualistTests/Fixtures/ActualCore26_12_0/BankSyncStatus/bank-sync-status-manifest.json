@@ -12,7 +12,7 @@
   "helpers": [
     {
       "path": "scripts/bank-sync-status-parity/cases.mjs",
-      "sha256": "0033c8e759d1de98c8900f204790330c94c091a7361e5f77f801f412d9cd2829"
+      "sha256": "b77d79cf367f1c5547f1e733e7023d36cb43ca5f6e1862e597898a68e0bd711c"
     },
     {
       "path": "scripts/bank-sync-status-parity/oracle-runner.template",
@@ -33,8 +33,8 @@
   ],
   "seed": null,
   "timeZone": "America/New_York",
-  "caseCount": 193,
-  "syncCaseCount": 174,
+  "caseCount": 196,
+  "syncCaseCount": 177,
   "displayCaseCount": 19,
   "execution": "Actual's own handlers simplefin-batch-sync, accounts-bank-sync, simplefin-accounts-link and account-unlink (loot-core accounts/app.ts) over a mocked provider (the server's post) on an offline in-memory SQLite database seeded with linked accounts and a stored bank_sync_status; the desktop client's isAccountFailedSync and getFailedSyncError (accounts/syncStatus.ts) for the display cases",
   "scope": "synthetic local behavior only; no server round trip",
@@ -83,8 +83,8 @@
   "fixtures": [
     {
       "path": "ActualistTests/Fixtures/ActualCore26_12_0/BankSyncStatus/bank-sync-status-contract.json",
-      "sha256": "ab5aadd01e7e3edd0b9a2acb5a4c922b4a27f651811c962a452aea4cac48ac33",
-      "caseCount": 193,
+      "sha256": "0d10babd18bdadc6999c1c88a9f59a1c152684b068d11a469963705db936d564",
+      "caseCount": 196,
       "caseIDs": [
         "map-sfin-account-login-required",
         "map-sfin-whole-login-required",
@@ -244,8 +244,11 @@
         "life-eb-failure-then-ok",
         "life-eb-error-type-only",
         "life-eb-empty-error-code",
+        "life-eb-empty-error-code-without-rows",
         "life-sfin-error-type-only",
         "life-sfin-empty-error-code",
+        "life-sfin-empty-error-code-without-rows",
+        "life-sfin-null-entry-with-good-peer",
         "life-sfin-unlinked-untouched",
         "life-eb-unlinked-untouched",
         "life-sfin-unlink-after-failure",

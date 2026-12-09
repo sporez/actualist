@@ -55,7 +55,15 @@ struct EnableBankingPlanningTests {
             "eb-acct-checking": .success(try enableBankingDownload("booked-and-pending")),
             "eb-acct-gbp": .success(try enableBankingDownload("non-eur-account")),
         ])
-        let bundle = try await makeEnableBankingStore(simpleFIN: simpleFIN, enableBanking: enableBanking)
+        // Import Pending is off for `credit` (keyed by the local account ID) and unset for `tracking`.
+        let bundle = try await makeEnableBankingStore(
+            simpleFIN: simpleFIN,
+            enableBanking: enableBanking,
+            additionalFixtureSQL: """
+                CREATE TABLE IF NOT EXISTS preferences (id TEXT PRIMARY KEY, value TEXT);
+                INSERT INTO preferences (id, value) VALUES ('sync-import-pending-credit', 'false');
+                """
+        )
         let store = bundle.store
         try await store.bankSync.linkBankAccount("savings", to: support.remoteAccount(), budgetID: "group-1")
         try await linkEnableBanking(store, accountID: "credit", remoteAccountID: "eb-acct-checking", bankName: "Synthetic Bank")
@@ -74,8 +82,10 @@ struct EnableBankingPlanningTests {
         #expect(requests.allSatisfy { $0.startDate == BankSyncAmounts.lookbackStartDate(oldestLiveTransactionDayID: nil) })
         #expect(plans.allSatisfy { $0.problems.isEmpty && $0.durableStatus == .ok })
         #expect(plans.allSatisfy { $0.wholeRequestFailure == nil })
-        #expect(plans[0].inserts.map(\.financialID) == ["eb-ref-1001", "eb-ref-1002", "eb-tx-pend-1"])
-        #expect(plans[0].inserts.map(\.cleared) == [true, true, false])
+        #expect(requests.map(\.importPending) == [false, true])
+        // An older server still sends the labelled pending row; it is filtered here.
+        #expect(plans[0].inserts.map(\.financialID) == ["eb-ref-1001", "eb-ref-1002"])
+        #expect(plans[0].inserts.map(\.cleared) == [true, true])
         #expect(plans[1].inserts.map(\.financialID) == ["sf-1"])
         #expect(plans[2].inserts.map(\.amountMinorUnits) == [-1999])
 

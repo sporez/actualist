@@ -272,7 +272,7 @@ enum BankSyncOracleReplay {
                 "unchanged": .number(entry["unchanged"] as? Bool == true ? 1 : 0),
             ]),
             actual: .object([
-                "bank_sync_status": .string(ActualBankSyncDurableStatus.from(errorCode: download.errorCode).rawValue),
+                "bank_sync_status": .string(download.durableStatus.rawValue),
                 "unchanged": .number(1),
             ]),
             candidateMismatches: []

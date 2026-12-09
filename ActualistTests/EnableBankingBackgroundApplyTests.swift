@@ -32,10 +32,12 @@ struct EnableBankingBackgroundApplyTests {
     private func store(
         simpleFIN: StubSimpleFINTransport,
         enableBanking: StubEnableBankingTransport,
-        linkSimpleFIN: Bool = true
+        linkSimpleFIN: Bool = true,
+        additionalFixtureSQL: String = ""
     ) async throws -> LocalFirstActualStore {
         let bundle = try await EnableBankingTestSupport.makeStore(
-            support: support, simpleFIN: simpleFIN, enableBanking: enableBanking
+            support: support, simpleFIN: simpleFIN, enableBanking: enableBanking,
+            additionalFixtureSQL: additionalFixtureSQL
         )
         if linkSimpleFIN {
             try await bundle.store.bankSync.linkBankAccount("savings", to: support.remoteAccount(), budgetID: "group-1")
@@ -44,18 +46,29 @@ struct EnableBankingBackgroundApplyTests {
         return bundle.store
     }
 
-    @Test func backgroundSyncsBothProviders() async throws {
+    @Test(arguments: [true, false])
+    func backgroundSyncsBothProviders(importPending: Bool) async throws {
         let enableBanking = StubEnableBankingTransport([
             "eb-acct-checking": .success(try EnableBankingTestSupport.download("booked-and-pending")),
         ])
-        let store = try await store(simpleFIN: simpleFIN(response: simpleFINDownload()), enableBanking: enableBanking)
+        // On is the default, so only the off case stores a preference.
+        let store = try await store(
+            simpleFIN: simpleFIN(response: simpleFINDownload()),
+            enableBanking: enableBanking,
+            additionalFixtureSQL: importPending ? "" : """
+                CREATE TABLE IF NOT EXISTS preferences (id TEXT PRIMARY KEY, value TEXT);
+                INSERT INTO preferences (id, value) VALUES ('sync-import-pending-credit', 'false');
+                """
+        )
 
         let result = try await store.bankSync.backgroundBankSyncApply(request: .init(
             budgetID: "group-1", notificationID: nil, timeLimit: .seconds(20)
         ))
 
         #expect(result.accountCount == 2)
-        #expect(result.insertedTransactionIDsByAccount["credit"]?.count == 4) // three rows and the opening balance
+        #expect(await enableBanking.requests.map(\.importPending) == [importPending])
+        // The opening balance and the three rows, or the two booked ones.
+        #expect(result.insertedTransactionIDsByAccount["credit"]?.count == (importPending ? 4 : 3))
         #expect(result.insertedTransactionIDsByAccount["savings"]?.isEmpty == false)
         #expect(await enableBanking.statusRequests == 1)
         #expect(try await EnableBankingTestSupport.storedStatus(store, accountID: "credit") == "ok")

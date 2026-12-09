@@ -55,7 +55,10 @@ vi.mock('undici', () => ({
     if (/\/balances$/.test(parsed.pathname)) {
       answer = state.provider.balances;
     } else if (/\/transactions$/.test(parsed.pathname)) {
-      answer = state.provider.transactions[state.transactionCalls++];
+      const pages = parsed.searchParams.get('transaction_status') === 'BOOK'
+        ? state.provider.bookedTransactions
+        : state.provider.transactions;
+      answer = pages?.[state.transactionCalls++];
     }
     if (!answer) {
       // Actual carries on after a failed balances call, so an unscripted call would otherwise pass

@@ -468,7 +468,7 @@ extension LocalFirstActualStoreTests {
             transactions: transactions,
             currentBalance: currentBalance,
             startingBalance: nil,
-            errorType: errorCode.map { _ in "provider_error" },
+            errorType: errorCode,
             errorCode: errorCode
         )
     }

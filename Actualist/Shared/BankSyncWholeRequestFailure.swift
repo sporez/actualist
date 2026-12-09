@@ -21,7 +21,7 @@ enum BankSyncWholeRequestFailure: String, Equatable, Sendable, CaseIterable {
 
     /// Nil when the code is absent: the request itself did not fail.
     static func classify(errorCode: String?) -> Self? {
-        guard let errorCode else {
+        guard let errorCode, !errorCode.isEmpty else {
             return nil
         }
         switch errorCode.uppercased() {

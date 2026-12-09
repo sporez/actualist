@@ -721,7 +721,7 @@
         "Actualist/LocalFirst/Network/ActualServerResponse.swift",
         "Actualist/LocalFirst/EnableBankingWorkflows.swift"
       ],
-      "notes": "28 scenarios: synthetic raw Enable Banking API payloads, one captured from the Enable Banking sandbox (Mock ASPSP) and one matching the server's live answer after that sandbox session was revoked, run through the pinned sync-server routes (app-enablebanking.ts, enablebanking-service.ts, utils/errors.ts) with only the provider HTTP API, credentials, JWT and session middleware replaced. EnableBankingClientTests replays every recorded response through the client: request shape, row and balance decoding, error envelopes and the durable status each one maps to."
+      "notes": "30 scenarios: synthetic raw Enable Banking API payloads, one captured from the Enable Banking sandbox (Mock ASPSP) and one matching the server's live answer after that sandbox session was revoked, run through the pinned sync-server routes (app-enablebanking.ts, enablebanking-service.ts, utils/errors.ts) with only the provider HTTP API, credentials, JWT and session middleware replaced. The Import Pending scenarios verify that the provider receives a booked-only query and omits an unlabelled pending row when the preference is off. EnableBankingClientTests replays every recorded response through the client: request shape, row and balance decoding, error envelopes and the durable status each one maps to."
     },
     {
       "id": "simplefin-server",
@@ -1011,6 +1011,12 @@
         "BankSyncStatusOracleReplayTests"
       ],
       "paths": [
+        "Actualist/Features/BankSync/BankSyncCopy.swift",
+        "Actualist/Shared/BankSyncWholeRequestFailure.swift",
+        "Actualist/LocalFirst/Network/BankSyncDownloadModels.swift",
+        "Actualist/LocalFirst/Network/SimpleFINDownloadDecoder.swift",
+        "Actualist/LocalFirst/Network/ActualServerSimpleFINClient.swift",
+        "Actualist/LocalFirst/Network/ActualServerEnableBankingClient.swift",
         "Actualist/Shared/BankSyncSupport.swift",
         "Actualist/Shared/BankSyncReview.swift",
         "Actualist/LocalFirst/BankSyncPlanWorkflows.swift",
@@ -1019,7 +1025,7 @@
         "Actualist/LocalFirst/Database/BankSyncRunSQL.swift",
         "Actualist/LocalFirst/Database/BankSyncLinkSQL.swift"
       ],
-      "notes": "193 cases through Actual's own simplefin-batch-sync, accounts-bank-sync, simplefin-accounts-link and account-unlink handlers (loot-core accounts/app.ts) over a mocked provider, and the desktop client's isAccountFailedSync and getFailedSyncError (accounts/syncStatus.ts). 168 sync cases: every (error type, error code) pair with a rule in getBankSyncStatusFromError, pairs that match only by type or only by code, unknown and lower-case codes, delivered as a SimpleFIN per-account error, a SimpleFIN whole-request error and an Enable Banking error; requests that fail (timeout, offline, HTTP 500 and 401, unreadable and rejected answers); and lifecycles (failed then good, failed twice, a different code, a stored status Actual never writes, two accounts in one request, an account without a link, unlink and relink). 19 display cases read a stored status. BankSyncStatusOracleReplayTests replays 187 through the store's Bank Sync path, reviewed (downloadBankSyncRun then applyBankSyncPlan) and background (backgroundBankSyncApply), with the sync routes answering the recorded provider answer through the production clients, and compares each account's bank_sync_status and whether last_sync was kept or replaced after every step; display cases compare whether the account is flagged and the reason shown (a reason class both sides share). 6 cases (GoCardless, Pluggy.ai, Akahu) are oracle-only (see the manifest). Not compared: the handler's error messages, the wording of Actualist's status text (BankSyncCopy.statusText and ActualAccount.bankSyncState are read, not mapped), and the stamp itself. Rows imported, balances and the first sync are bank-sync-matching's."
+      "notes": "196 cases through Actual's own simplefin-batch-sync, accounts-bank-sync, simplefin-accounts-link and account-unlink handlers (loot-core accounts/app.ts) over a mocked provider, and the desktop client's isAccountFailedSync and getFailedSyncError (accounts/syncStatus.ts). 171 sync cases cover provider type/code pairs, failed requests, complete and incomplete replies, clearing statuses and unlink/relink. The reviewed and background production paths replay each case and compare bank_sync_status and whether last_sync was kept or replaced after every step. 19 display cases compare the account's failure indicator and reason class. 6 GoCardless, Pluggy.ai and Akahu cases are oracle-only. The replay omits the exact timestamp, error wording, imports and balances."
     },
     {
       "id": "uncategorized-count",

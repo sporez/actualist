@@ -12,15 +12,15 @@
   "helpers": [
     {
       "path": "scripts/enablebanking-server-parity/scenarios.mjs",
-      "sha256": "c07c10f8fd8cdeaa46fb3be55bf00f522e71f9245571407dc3b96df9f69396dc"
+      "sha256": "6c19acac93b9dea199cc1a59765db91d3cff1b1d79e8beb8650ae9bd05e879e1"
     },
     {
       "path": "scripts/enablebanking-server-parity/shape.mjs",
-      "sha256": "1ddedf21a535516a629b7d00851192b9926d4675237d2f5173ee14f2c8384e24"
+      "sha256": "8bc93fbce10aea073a49ecec48cb4c39443ed13ab23de306b44a495cf62caa6d"
     },
     {
       "path": "scripts/enablebanking-server-parity/oracle-runner.template",
-      "sha256": "fc6a07365e1455876033759ad8a5360fc4b780293ffe63334dc1c022650cb2bc"
+      "sha256": "9cb100eca55a7213207e370c75441a73e057eb12f4642669efd774ffd460bd3b"
     },
     {
       "path": "scripts/parity/lib/oracle-pin.mjs",
@@ -58,11 +58,11 @@
     }
   ],
   "today": "2026-10-15",
-  "scenarioCount": 28,
+  "scenarioCount": 30,
   "fixtures": [
     {
       "path": "ActualistTests/Fixtures/ActualCore26_12_0/EnableBankingServer/enablebanking-server-contract.json",
-      "sha256": "bff36d966274a5a7776976746605749556f3e492907f4a24d34d7878e35ee5fd",
+      "sha256": "c513e86de70177e9d4bd7f6b57b868a8570e853f3def2c4466de626d8fe94bda",
       "caseIDs": [
         "booked-and-pending",
         "missing-ids",
@@ -77,6 +77,8 @@
         "no-aspsp-name",
         "pending-before-booking",
         "pending-after-booking",
+        "import-pending-enabled",
+        "import-pending-disabled",
         "sandbox-mock-aspsp",
         "sandbox-revoked-session",
         "expired-session-unauthorized",
@@ -93,7 +95,7 @@
         "status-not-configured",
         "routes-missing"
       ],
-      "caseCount": 28
+      "caseCount": 30
     }
   ]
 }

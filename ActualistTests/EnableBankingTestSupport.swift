@@ -16,6 +16,7 @@ enum EnableBankingTestSupport {
             let accountID: String
             let startDate: String
             let aspspName: String?
+            let importPending: Bool
         }
 
         private var answers: [String: Result<BankSyncAccountDownload?, ActualAPIError>]
@@ -50,9 +51,12 @@ enum EnableBankingTestSupport {
             token: String,
             accountID: String,
             startDate: String,
-            aspspName: String?
+            aspspName: String?,
+            importPending: Bool
         ) async throws -> BankSyncAccountDownload? {
-            requests.append(Request(accountID: accountID, startDate: startDate, aspspName: aspspName))
+            requests.append(Request(
+                accountID: accountID, startDate: startDate, aspspName: aspspName, importPending: importPending
+            ))
             if let gate {
                 entered.trip()
                 await gate.wait()

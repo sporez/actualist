@@ -26,9 +26,13 @@ const page = (transactions, continuationKey) => ok(
   continuationKey ? { transactions, continuation_key: continuationKey } : { transactions },
 );
 
-const transactionsRequest = (accountId, startDate, aspspName) => ({
+// The body loot-core's downloadEnableBankingTransactions posts. `importPending` is the account's
+// preference, true unless turned off.
+const transactionsRequest = (accountId, startDate, aspspName, importPending = true) => ({
   path: '/transactions',
-  body: aspspName === undefined ? { accountId, startDate } : { accountId, startDate, aspspName },
+  body: aspspName === undefined
+    ? { accountId, startDate, importPending }
+    : { accountId, startDate, aspspName, importPending },
 });
 
 const credit = (fields) => ({ credit_debit_indicator: 'CRDT', status: 'BOOK', ...fields });
@@ -102,6 +106,29 @@ function sandboxMockAspspProvider() {
         remittance_information: ['Salary'],
       }),
     ])],
+  };
+}
+
+// A bank with a booked row and a pending row it sends without a `status`. `bookedTransactions` is
+// what it answers a query for booked rows only; `transactions` answers an unfiltered one.
+function importPendingProvider() {
+  const booked = debit({
+    entry_reference: 'eb-ref-9001',
+    transaction_amount: { currency: 'EUR', amount: '21.00' },
+    creditor: { name: 'Synthetic Booked Shop' },
+    booking_date: '2026-10-11',
+  });
+  const unlabelledPending = {
+    credit_debit_indicator: 'DBIT',
+    transaction_id: 'eb-tx-pend-9002',
+    transaction_amount: { currency: 'EUR', amount: '6.80' },
+    creditor: { name: 'Synthetic Unlabelled Cafe' },
+    value_date: '2026-10-13',
+  };
+  return {
+    balances: ok({ balances: [balance('CLAV', '200.00')] }),
+    transactions: [page([booked, unlabelledPending])],
+    bookedTransactions: [page([booked])],
   };
 }
 
@@ -419,6 +446,20 @@ export function buildScenarios() {
           value_date: '2026-10-10',
         })])],
       },
+    },
+    {
+      id: 'import-pending-enabled',
+      description: 'Import Pending on: the bank is asked for everything, and a pending row without a status is read as booked.',
+      configured: true,
+      request: transactionsRequest('eb-acct-checking', '2026-07-18', 'Synthetic Bank', true),
+      provider: importPendingProvider(),
+    },
+    {
+      id: 'import-pending-disabled',
+      description: 'Import Pending off: the bank is asked for booked rows only, so the pending row without a status never arrives.',
+      configured: true,
+      request: transactionsRequest('eb-acct-checking', '2026-07-18', 'Synthetic Bank', false),
+      provider: importPendingProvider(),
     },
     // A real sandbox answer (Mock ASPSP): null-filled rows, DKK, a pending row, a row with no payee.
     {

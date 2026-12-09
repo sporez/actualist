@@ -8,6 +8,7 @@ import Testing
 struct BankSyncWholeRequestFailureTests {
     @Test func codesClassifyIntoPlainCauses() {
         #expect(BankSyncWholeRequestFailure.classify(errorCode: nil) == nil)
+        #expect(BankSyncWholeRequestFailure.classify(errorCode: "") == nil)
         #expect(BankSyncWholeRequestFailure.classify(errorCode: "SERVER_DOWN") == .serverDown)
         #expect(BankSyncWholeRequestFailure.classify(errorCode: "server_down") == .serverDown)
         for code in ["INVALID_ACCESS_TOKEN", "UNAUTHORIZED", "INVALID_CREDENTIALS"] {
@@ -69,12 +70,13 @@ struct BankSyncWholeRequestFailureTests {
         #expect(perAccountOnly.wholeRequestFailure == nil)
     }
 
-    @Test func accountStatusTextIsNeutralOnlyForAGenericFailureDuringAWholeRequestFailure() {
+    @Test func accountStatusTextDoesNotRepeatTheWholeRequestFailure() {
         #expect(BankSyncCopy.statusText(durableStatus: "failed") == "Failed")
         #expect(BankSyncCopy.statusText(durableStatus: "failed", lastRunFailure: .serverDown) == "Not synced")
         #expect(BankSyncCopy.statusText(durableStatus: "reauth-required", lastRunFailure: .accessRejected)
             == "Reconnect required")
         #expect(BankSyncCopy.statusText(durableStatus: "ok", lastRunFailure: .serverDown) == nil)
+        #expect(BankSyncCopy.statusText(durableStatus: "server-down", lastRunFailure: .serverDown) == "Not synced")
     }
 }
 
@@ -97,8 +99,7 @@ extension LocalFirstActualStoreTests {
         let plans = try await bundle.store.bankSyncPlans.downloadBankSyncPlans(accountIDs: ["savings"], budgetID: "group-1")
         let plan = try #require(plans.first)
         #expect(plan.wholeRequestFailure == .serverDown)
-        // The synced vocabulary is unchanged: the same status as before.
-        #expect(plan.durableStatus == .failed)
+        #expect(plan.durableStatus == .serverDown)
 
         let token = try await linkedStore(wholeRequestTransport(code: "INVALID_ACCESS_TOKEN"))
         let tokenPlan = try #require(
@@ -202,7 +203,7 @@ extension LocalFirstActualStoreTests {
         _ = try await bundle.store.bankSync.backgroundBankSyncApply(budgetID: "group-1")
         let snapshot = try #require(await bundle.store.bankSyncDiagnosticSnapshot())
         #expect(snapshot.accounts.count == 1)
-        #expect(snapshot.accounts.first?.status == "failed")
+        #expect(snapshot.accounts.first?.status == "server-down")
         #expect(snapshot.lastRun?.failure == .serverDown)
         let text = String(describing: snapshot)
         for forbidden in ["savings", "Savings", "sfin-1", "Chase", "chase.example"] {

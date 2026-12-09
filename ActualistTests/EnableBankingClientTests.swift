@@ -18,6 +18,7 @@ struct EnableBankingClientTests {
         "booked-and-pending", "missing-ids", "date-fallbacks", "payee-and-sign", "non-eur-account",
         "zero-decimal-currency", "balances-without-clav", "balances-empty", "pagination", "empty-download",
         "no-aspsp-name", "pending-before-booking", "pending-after-booking", "sandbox-mock-aspsp",
+        "import-pending-enabled", "import-pending-disabled",
     ]
     nonisolated static let errorScenarios = [
         "expired-session-unauthorized", "expired-session-closed", "expired-session-on-transactions",
@@ -45,7 +46,8 @@ struct EnableBankingClientTests {
             token: "synthetic-token",
             accountID: try OracleJSON.string(scenario.requestBody, "accountId"),
             startDate: try OracleJSON.string(scenario.requestBody, "startDate"),
-            aspspName: scenario.requestBody["aspspName"] as? String
+            aspspName: scenario.requestBody["aspspName"] as? String,
+            importPending: try #require(scenario.requestBody["importPending"] as? Bool)
         )
     }
 
@@ -156,7 +158,7 @@ struct EnableBankingClientTests {
         #expect(download.errorType == data["error_type"] as? String)
         #expect(download.transactions.isEmpty)
         #expect(download.minorUnitBalance == nil)
-        #expect(ActualBankSyncDurableStatus.from(errorCode: download.errorCode) == Self.lootCoreStatus[scenarioID])
+        #expect(download.durableStatus == Self.lootCoreStatus[scenarioID])
     }
 
     @Test func echoedCredentialInAnErrorFailsClosed() async throws {
@@ -194,7 +196,7 @@ struct EnableBankingClientTests {
         endpoint.respond(statusCode: 502, body: "<html>Bad gateway</html>")
         let client = makeClient(configuration: endpoint.makeConfiguration())
         do {
-            _ = try await client.transactions(token: "synthetic-token", accountID: "eb-acct", startDate: "2026-07-18", aspspName: nil)
+            _ = try await client.transactions(token: "synthetic-token", accountID: "eb-acct", startDate: "2026-07-18", aspspName: nil, importPending: true)
             Issue.record("expected a thrown HTTP status")
         } catch ActualAPIError.httpStatus(let status) {
             #expect(status == 502)
@@ -205,7 +207,7 @@ struct EnableBankingClientTests {
         endpoint.respond(statusCode: 200, body: #"{"status":"ok","data":{"balances":[],"startingBalance":0}}"#)
         let client = makeClient(configuration: endpoint.makeConfiguration())
         do {
-            _ = try await client.transactions(token: "synthetic-token", accountID: "eb-acct", startDate: "2026-07-18", aspspName: nil)
+            _ = try await client.transactions(token: "synthetic-token", accountID: "eb-acct", startDate: "2026-07-18", aspspName: nil, importPending: true)
             Issue.record("expected a decoding error")
         } catch ActualAPIError.decoding {}
     }
@@ -215,7 +217,7 @@ struct EnableBankingClientTests {
         configuration.protocolClasses = [TimedOutEnableBankingURLProtocol.self]
         let client = makeClient(configuration: configuration)
         do {
-            _ = try await client.transactions(token: "synthetic-token", accountID: "eb-acct", startDate: "2026-07-18", aspspName: nil)
+            _ = try await client.transactions(token: "synthetic-token", accountID: "eb-acct", startDate: "2026-07-18", aspspName: nil, importPending: true)
             Issue.record("expected a timeout")
         } catch ActualAPIError.transport(let code) {
             #expect(code == .timedOut)

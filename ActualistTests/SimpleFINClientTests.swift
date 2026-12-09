@@ -154,7 +154,7 @@ struct SimpleFINClientTests {
         }
     }
 
-    @Test func knownAccountTokenRejectionKeepsBankSyncStatusClassification() async throws {
+    @Test func knownAccountTokenRejectionIsNotAnActualServerSignInFailure() async throws {
         let client = makeClient(statusCode: 200,
                                 body: #"{"status":"ok","data":{"error_type":"SimplefinError","error_code":"INVALID_ACCESS_TOKEN"}}"#)
         do {
@@ -163,7 +163,6 @@ struct SimpleFINClientTests {
         } catch let error as ActualAPIError {
             #expect(error.localizedDescription == ActualServerErrorCategory.unknown.description)
             #expect(!error.isAuthenticationFailure)
-            #expect(ActualBankSyncDurableStatus.from(errorCode: "INVALID_ACCESS_TOKEN") == .reauthRequired)
         }
     }
 
@@ -411,17 +410,6 @@ struct SimpleFINClientTests {
         }
     }
 
-    // MARK: - Error code → durable status
-
-    @Test func errorCodeMapsToDurableStatus() {
-        #expect(ActualBankSyncDurableStatus.from(errorCode: nil) == .ok)
-        #expect(ActualBankSyncDurableStatus.from(errorCode: "TIMED_OUT") == .timedOut)
-        #expect(ActualBankSyncDurableStatus.from(errorCode: "ACCOUNT_MISSING") == .accountMissing)
-        #expect(ActualBankSyncDurableStatus.from(errorCode: "ACCOUNT_NEEDS_ATTENTION") == .attentionRequired)
-        #expect(ActualBankSyncDurableStatus.from(errorCode: "RATE_LIMIT_EXCEEDED") == .rateLimitExceeded)
-        #expect(ActualBankSyncDurableStatus.from(errorCode: "INVALID_ACCESS_TOKEN") == .reauthRequired)
-        #expect(ActualBankSyncDurableStatus.from(errorCode: "SOMETHING_ELSE") == .failed)
-    }
 }
 
 // MARK: - Unreachable URLProtocol

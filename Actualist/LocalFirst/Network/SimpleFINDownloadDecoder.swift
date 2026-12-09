@@ -42,6 +42,9 @@ enum SimpleFINDownloadDecoder {
         guard let payload = try? JSONDecoder().decode(RawTransactionsPayload.self, from: data) else {
             throw ActualAPIError.decoding
         }
+        if payload.isEmpty {
+            return SimpleFINTransactionsResponse(downloads: [:], errorType: "NO_DATA", errorCode: "NO_DATA")
+        }
 
         var downloads: [String: BankSyncAccountDownload] = [:]
         for (accountID, entry) in payload.accounts {
@@ -52,12 +55,12 @@ enum SimpleFINDownloadDecoder {
             }
             var errorType = entry.errorType
             var errorCode = entry.errorCode
-            if errorCode == nil, let firstError = payload.errors?[accountID]?.first {
+            if errorCode?.isEmpty != false, let firstError = payload.errors?[accountID]?.first {
                 errorType = errorType ?? firstError.errorType
                 errorCode = errorCode ?? firstError.errorCode
             }
             // Actual rejects a missing collection; [] is a successful empty download.
-            if errorCode == nil, entry.transactions?.all == nil {
+            if errorCode?.isEmpty != false, entry.transactions?.all == nil {
                 errorType = "ACCOUNT_MISSING"
                 errorCode = "ACCOUNT_MISSING"
             }
@@ -100,11 +103,14 @@ enum SimpleFINDownloadDecoder {
                 guard downloads[accountID] == nil, let error = errorList.first else {
                     continue
                 }
+                // An error-only entry still needs a transaction collection
+                // to count as a successful download if its code is empty.
+                let hasError = error.errorCode?.isEmpty == false
                 downloads[accountID] = BankSyncAccountDownload(
                     transactions: [],
                     startingBalance: nil,
-                    errorType: error.errorType,
-                    errorCode: error.errorCode
+                    errorType: hasError ? error.errorType : "ACCOUNT_MISSING",
+                    errorCode: hasError ? error.errorCode : "ACCOUNT_MISSING"
                 )
             }
         }
@@ -117,6 +123,7 @@ enum SimpleFINDownloadDecoder {
     }
 
     private struct RawTransactionsPayload: Decodable {
+        let isEmpty: Bool
         let accounts: [String: FlexibleAccountEntry?]
         let errors: [String: [FlexibleErrorEntry]]?
         let errorType: String?
@@ -128,6 +135,7 @@ enum SimpleFINDownloadDecoder {
             let payloadContainer = container.contains(dataKey)
                 ? try container.nestedContainer(keyedBy: DynamicKey.self, forKey: dataKey)
                 : container
+            isEmpty = payloadContainer.allKeys.isEmpty
             var accountEntries: [String: FlexibleAccountEntry?] = [:]
             var batchErrors: [String: [FlexibleErrorEntry]]?
             var decodedErrorType: String?

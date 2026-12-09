@@ -15,8 +15,8 @@ enum BankSyncCopy {
         return "Synced " + CompactAgeText.text(since: date, now: Date())
     }
 
-    /// A generic failure left by a whole-request failure reads "Not synced":
-    /// the cause is shown once in the last result, not on every account.
+    /// When the last result already explains a whole-request failure, its
+    /// generic or server-down account rows read "Not synced".
     /// Enable Banking consent is renewed only in the Actual web app.
     static func statusText(
         durableStatus: String?,
@@ -29,7 +29,12 @@ enum BankSyncCopy {
         if durableStatus == "failed", lastRunFailure != nil {
             return "Not synced"
         }
+        if durableStatus == ActualBankSyncDurableStatus.serverDown.rawValue, lastRunFailure == .serverDown {
+            return "Not synced"
+        }
         switch durableStatus {
+        case "pending", "sync-requested":
+            return nil
         case "attention-required":
             return "Needs attention"
         case "reauth-required":
@@ -40,6 +45,8 @@ enum BankSyncCopy {
             return "Rate limited"
         case "timed-out":
             return "Timed out"
+        case ActualBankSyncDurableStatus.serverDown.rawValue:
+            return "Server couldn’t be reached"
         case "account-missing":
             return "Account missing at bank"
         default:

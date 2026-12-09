@@ -162,15 +162,25 @@ final class BankSyncPlanWorkflows {
             accountIDs: enableBankingIndices.map { linked[$0].id },
             in: database
         )
+        // The server leaves pending rows out only when asked; download
+        // preparation reads the preference again and filters what arrives.
+        var enableBankingRequests: [EnableBankingWorkflows.AccountRequest] = []
+        for index in enableBankingIndices {
+            try Task.checkCancellation()
+            let preferences = try await BankSyncLinkSQL.bankSyncImportPreferences(
+                accountID: linked[index].id,
+                in: database
+            )
+            enableBankingRequests.append(EnableBankingWorkflows.AccountRequest(
+                accountID: linked[index].id,
+                remoteAccountID: linked[index].remoteAccountID,
+                startDate: startDates[index],
+                aspspName: bankNames[linked[index].id],
+                importPending: preferences.importPending
+            ))
+        }
         let enableBankingDownloads = try await store.enableBanking.downloads(
-            enableBankingIndices.map { index in
-                EnableBankingWorkflows.AccountRequest(
-                    accountID: linked[index].id,
-                    remoteAccountID: linked[index].remoteAccountID,
-                    startDate: startDates[index],
-                    aspspName: bankNames[linked[index].id]
-                )
-            },
+            enableBankingRequests,
             budgetID: budgetID,
             database: database,
             sessionGeneration: sessionGeneration,
@@ -282,12 +292,17 @@ final class BankSyncPlanWorkflows {
     ) async {
         guard !error.isCancellation, !Task.isCancelled,
               error is ActualAPIError || error is SimpleFINBridgeError else { return }
-        if case ActualAPIError.invalidURL = error { return }
-        if case ActualAPIError.localNetworkDenied = error { return }
         let status: ActualBankSyncDurableStatus
-        if case ActualAPIError.transport(.timedOut) = error { status = .timedOut }
-        else if case SimpleFINBridgeError.unreachable(.timedOut) = error { status = .timedOut }
-        else { status = .failed }
+        switch error {
+        case ActualAPIError.invalidURL, ActualAPIError.localNetworkDenied,
+             ActualAPIError.redirectRefused, ActualAPIError.unsupportedAuthenticationMethod,
+             SimpleFINBridgeError.invalidAccessURL, SimpleFINBridgeError.insecureURL:
+            return
+        case ActualAPIError.transport(.timedOut), SimpleFINBridgeError.unreachable(.timedOut):
+            status = .timedOut
+        default:
+            status = .failed
+        }
         for link in links {
             await store.bankSync.recordSyncStatus(
                 status,
@@ -355,9 +370,7 @@ final class BankSyncPlanWorkflows {
 
         return BankSyncReview.AccountPlan(
             link: link,
-            durableStatus: ActualBankSyncDurableStatus.from(
-                errorCode: prepared.download.errorCode
-            ),
+            durableStatus: prepared.download.durableStatus,
             inserts: inserts,
             updates: updates,
             matchDetails: matchDetails,
@@ -379,28 +392,18 @@ final class BankSyncPlanWorkflows {
         for remoteAccountID: String,
         response: SimpleFINTransactionsResponse
     ) -> BankSyncAccountDownload {
-        var download = response.downloads[remoteAccountID]
-        if download == nil, response.errorCode == nil {
-            download = BankSyncAccountDownload(
+        if response.hasWholeRequestError {
+            return BankSyncAccountDownload(
                 transactions: [],
                 startingBalance: nil,
-                errorType: nil,
-                errorCode: "ACCOUNT_MISSING"
-            )
-        }
-        if response.hasWholeRequestError, download?.errorCode == nil {
-            download = BankSyncAccountDownload(
-                transactions: download?.transactions ?? [],
-                currentBalance: download?.currentBalance,
-                startingBalance: download?.startingBalance,
                 errorType: response.errorType,
                 errorCode: response.errorCode
             )
         }
-        return download ?? BankSyncAccountDownload(
+        return response.downloads[remoteAccountID] ?? BankSyncAccountDownload(
             transactions: [],
             startingBalance: nil,
-            errorType: nil,
+            errorType: "ACCOUNT_MISSING",
             errorCode: "ACCOUNT_MISSING"
         )
     }

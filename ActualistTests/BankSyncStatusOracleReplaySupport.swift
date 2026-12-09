@@ -323,7 +323,8 @@ enum BankSyncStatusOracleReplay {
     ]
     private static let actualistTextClasses: [String: String] = [
         "Needs attention": "attention", "Reconnect required": "reauth", "Reconnect in Actual web app": "reauth",
-        "Rate limited": "rate-limit", "Timed out": "timed-out", "Account missing at bank": "account-missing",
+        "Rate limited": "rate-limit", "Timed out": "timed-out", "Server couldn’t be reached": "server-down",
+        "Account missing at bank": "account-missing",
         "Not set up on server": "not-configured", "Failed": "generic",
     ]
 

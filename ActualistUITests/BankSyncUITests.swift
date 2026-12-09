@@ -74,6 +74,8 @@ final class BankSyncUITests: XCTestCase {
                 app.swipeUp()
             }
             XCTAssertTrue(reconnect.exists)
+            XCTAssertTrue(app.staticTexts["Server couldn’t be reached"].exists)
+            XCTAssertFalse(app.staticTexts["Failed"].exists)
             let accounts = XCTAttachment(screenshot: app.screenshot())
             accounts.name = "bank-sync-mixed-accounts-\(suffix)"
             accounts.lifetime = .keepAlways

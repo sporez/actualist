@@ -50,7 +50,7 @@ time), `{ op: 'relink', ... }` or `{ op: 'unlink', account }`.
 
 ## Cases
 
-193 cases: 168 replayed sync cases, 19 display cases, 6 oracle-only sync cases.
+196 cases: 171 replayed sync cases, 19 display cases, 6 oracle-only sync cases.
 
 - **Mapping (111 + 12).** 37 (error type, error code) pairs: every pair with a rule in
   `getBankSyncStatusFromError`, pairs that match only by type or only by code (including
@@ -59,12 +59,13 @@ time), `{ op: 'relink', ... }` or `{ op: 'unlink', account }`.
   SimpleFIN per-account error (`errors[account]`), a SimpleFIN whole-request error and an Enable Banking
   error. Six request failures (timeout, offline, HTTP 500, HTTP 401, unreadable answer, rejected answer)
   for each of SimpleFIN and Enable Banking.
-- **Lifecycle (45).** Failed then good clears and stamps `last_sync`; failed twice; a different code;
+- **Lifecycle (48).** Failed then good clears and stamps `last_sync`; failed twice; a different code;
   a stored `reauth-required`, `attention-required`, `timed-out`, `server-down`, `account-missing`,
   `not-configured`, `pending`, `sync-requested`, an empty and an unknown status replaced; two accounts in
   one request (one failing, a whole-request failure, each its own error, the first error winning, an error
-  beside rows); an account the bridge did not answer for; an empty answer; an error type without a code and an
-  empty code; an account without a link; unlink after a failure; relink after a failure.
+  beside rows); an account the bridge did not answer for, including a null entry beside a valid account;
+  an empty answer; an error type without a code and an empty code with and without a transaction
+  collection; an account without a link; unlink after a failure; relink after a failure.
 - **Display (19).** Every status of Actual's union, a status Actual never writes, an empty and a missing
   one, for each provider where it changes the reason, and a failure on an account without a link.
 - **Oracle-only (6).** GoCardless, Pluggy.ai and Akahu accounts: Actualist cannot sync them, so only
@@ -73,7 +74,7 @@ time), `{ op: 'relink', ... }` or `{ op: 'unlink', account }`.
 ## Swift replay
 
 `BankSyncStatusOracleReplayTests` (with `BankSyncStatusOracleReplaySupport`, `BankSyncStatusOracleCaseIDs`)
-replays the 187 other cases.
+replays the 190 other cases.
 
 - **Sync cases** run twice, through the reviewed Bank Sync run of the store (`downloadBankSyncRun`, then
   `applyBankSyncPlan` for each plan) and through `backgroundBankSyncApply`. The server's SimpleFIN and
@@ -89,8 +90,8 @@ replays the 187 other cases.
   tables that turn them into classes are in the support file.
 - **Not compared.** The handler's error messages, the exact `last_sync` stamp, balances and rows, the
   wording of the status text. Providers other than SimpleFIN and Enable Banking.
-- **Differences.** OP-237 to OP-251 (`config/parity/known-divergences.json`), each wrapped by exact case
-  set.
+- **Intended differences.** OP-243 through OP-245, OP-248, OP-251, and OP-267
+  (`config/parity/known-divergences.json`), each scoped to its cases.
 
 ## Upstream facts worth knowing
 
@@ -107,7 +108,9 @@ Recorded as oracle behavior, not decided here.
   account; an entry without a `transactions` list, or no entry, is `account-missing`; an empty answer is
   `NO_DATA` and stores `failed`; any request that throws is `TIMED_OUT` for every SimpleFIN account. A
   whole-request error marks every SimpleFIN account.
-- An empty error code is falsy: a download with `error_code: ''` imports as good.
+- An empty error code is falsy. A complete download imports; in SimpleFIN a
+  batch error entry with no corresponding account also gets a synthetic empty
+  transaction list, so a blank code in that entry can stamp `last_sync`.
 - The other providers' accounts are synced one at a time; an account without a link is skipped and keeps
   its stored status. A request that throws is a `PostError`, so `failed`, a timeout included.
 - Unlinking sets the status to null; linking an existing account downloads at once and stores `ok`.

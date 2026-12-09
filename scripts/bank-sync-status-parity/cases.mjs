@@ -174,10 +174,17 @@ function lifecycleCases() {
     eb('failed'), [ebSync({ ...DOWNLOAD, error_type: 'ITEM_ERROR' })]);
   add('life-eb-empty-error-code', 'an Enable Banking answer with an empty error code is a download',
     eb('failed'), [ebSync({ ...DOWNLOAD, error_code: '', error_type: 'ITEM_ERROR' })]);
+  add('life-eb-empty-error-code-without-rows', 'an empty error code does not make an incomplete Enable Banking reply successful',
+    eb('ok'), [ebError('ITEM_ERROR', '')]);
   add('life-sfin-error-type-only', 'a SimpleFIN error entry with a type and no code is not an error',
     sfin('failed'), [sync({ response: { ...simplefin({ sfinA: 'ok' }), errors: { [ACCOUNTS.sfinA.remoteID]: [{ error_type: 'ITEM_ERROR' }] } } })]);
   add('life-sfin-empty-error-code', 'a SimpleFIN error entry with an empty code is not an error',
     sfin('failed'), [sync({ response: { ...simplefin({ sfinA: 'ok' }), errors: { [ACCOUNTS.sfinA.remoteID]: [error('ITEM_ERROR', '')] } } })]);
+  add('life-sfin-empty-error-code-without-rows', 'an empty per-account error code does not make a missing collection successful',
+    sfin('ok'), [sfinSync({ sfinA: { errors: [['ITEM_ERROR', '']] } })]);
+  add('life-sfin-null-entry-with-good-peer', 'a null entry is missing; another account can still download',
+    [account('sfinA', 'ok'), account('sfinB', 'failed')],
+    [sync({ response: { [ACCOUNTS.sfinA.remoteID]: null, [ACCOUNTS.sfinB.remoteID]: DOWNLOAD } })]);
 
   add('life-sfin-unlinked-untouched', 'an account without a link is not synced and keeps its stored status',
     [account('sfinA'), { ...account('plain', 'failed'), linked: false }], [sfinSync({ sfinA: 'ok' })]);

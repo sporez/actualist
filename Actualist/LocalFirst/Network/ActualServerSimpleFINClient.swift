@@ -61,7 +61,7 @@ struct SimpleFINTransactionsResponse: Equatable, Sendable {
     /// Where the download came from, which decides how a whole-request failure reads.
     var route: BankSyncWholeRequestFailure.Route = .server
 
-    var hasWholeRequestError: Bool { errorCode != nil }
+    var hasWholeRequestError: Bool { errorCode?.isEmpty == false }
 
     var wholeRequestFailure: BankSyncWholeRequestFailure? {
         BankSyncWholeRequestFailure.classify(errorCode: errorCode)

@@ -22,37 +22,24 @@ enum ActualBankSyncDurableStatus: String, Sendable {
     case reauthRequired = "reauth-required"
     case rateLimitExceeded = "rate-limit-exceeded"
     case timedOut = "timed-out"
+    case serverDown = "server-down"
     case accountMissing = "account-missing"
     case notConfigured = "not-configured"
     case failed
 
-    /// Maps a download's error code onto the durable vocabulary. A nil code
-    /// is a successful download. Codes come from the server's bank-sync
-    /// error envelope (`TIMED_OUT`, `ACCOUNT_MISSING`,
-    /// `RATE_LIMIT_EXCEEDED`, auth failures, provider-specific codes).
-    /// Enable Banking sends an expired consent as `ITEM_LOGIN_REQUIRED` and
-    /// missing server credentials as `NOT_CONFIGURED`, which loot-core's
-    /// `getBankSyncStatusFromError` stores as `reauth-required` and
-    /// `not-configured`.
-    static func from(errorCode: String?) -> ActualBankSyncDurableStatus {
-        guard let errorCode else {
-            return .ok
-        }
-        switch errorCode.uppercased() {
-        case "TIMED_OUT":
-            return .timedOut
-        case "ACCOUNT_MISSING":
-            return .accountMissing
-        case "ACCOUNT_NEEDS_ATTENTION":
-            return .attentionRequired
-        case "RATE_LIMIT_EXCEEDED":
-            return .rateLimitExceeded
-        case "INVALID_ACCESS_TOKEN", "UNAUTHORIZED", "INVALID_CREDENTIALS", "ITEM_LOGIN_REQUIRED":
-            return .reauthRequired
-        case "NOT_CONFIGURED":
-            return .notConfigured
-        default:
-            return .failed
+    /// Provider failures follow Actual's case-sensitive `getBankSyncStatusFromError`.
+    static func providerFailure(type: String?, code: String) -> Self {
+        switch (type, code) {
+        case ("ITEM_ERROR", "ITEM_LOGIN_REQUIRED"), ("INVALID_INPUT", "INVALID_ACCESS_TOKEN"),
+             ("INVALID_ACCESS_TOKEN", _): .reauthRequired
+        case ("ACCOUNT_NEEDS_ATTENTION", _): .attentionRequired
+        case ("RATE_LIMIT_EXCEEDED", _): .rateLimitExceeded
+        case ("TIMED_OUT", _): .timedOut
+        case ("SERVER_DOWN", _): .serverDown
+        case ("ACCOUNT_MISSING", _): .accountMissing
+        case ("NOT_CONFIGURED", _), ("GOCARDLESS_NOT_CONFIGURED", _),
+             (_, "NOT_CONFIGURED"), (_, "GOCARDLESS_NOT_CONFIGURED"): .notConfigured
+        default: .failed
         }
     }
 }

@@ -692,7 +692,7 @@ extension LocalFirstActualStoreTests {
                             )
                         ],
                         startingBalance: nil,
-                        errorType: "provider_error",
+                        errorType: "TIMED_OUT",
                         errorCode: "TIMED_OUT"
                     )
                 ],

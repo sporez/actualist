@@ -49,12 +49,14 @@ final class EnableBankingWorkflows {
         let startDate: String
         /// The linked bank's `banks.name`, sent as `aspspName`.
         let aspspName: String?
+        /// The account's Import Pending choice; false asks for booked rows only.
+        let importPending: Bool
     }
 
     /// Error codes for an account whose request itself failed. The server
     /// sends its own codes for provider failures; these cover the request
     /// never getting an answer. `TIMED_OUT` stores `timed-out`, the others
-    /// `not-configured` and `failed` (`ActualBankSyncDurableStatus.from`).
+    /// `not-configured` and `failed`.
     enum RequestFailureCode {
         static let timedOut = "TIMED_OUT"
         /// The server has no Enable Banking routes (404 / 405 / 501).
@@ -109,7 +111,8 @@ final class EnableBankingWorkflows {
             }
             try requireCurrent(request, database: database, budgetID: budgetID,
                 sessionGeneration: sessionGeneration, generations: generations)
-            if ActualBankSyncDurableStatus.from(errorCode: download.errorCode) == .notConfigured {
+            if download.durableStatus == .notConfigured,
+               [download.errorType, download.errorCode].contains(RequestFailureCode.routesMissing) {
                 serverHasNoEnableBanking = download
             }
             downloads[request.accountID] = download
@@ -130,7 +133,8 @@ final class EnableBankingWorkflows {
                 token: token,
                 accountID: request.remoteAccountID,
                 startDate: request.startDate,
-                aspspName: request.aspspName
+                aspspName: request.aspspName,
+                importPending: request.importPending
             )
         }
         guard let deadline else { return try await send() }
@@ -154,7 +158,7 @@ final class EnableBankingWorkflows {
     }
 
     private static func failedDownload(code: String) -> BankSyncAccountDownload {
-        BankSyncAccountDownload(transactions: [], startingBalance: nil, errorType: nil, errorCode: code)
+        BankSyncAccountDownload(transactions: [], startingBalance: nil, errorType: code, errorCode: code)
     }
 
     /// The download error for a request that failed for this account only,

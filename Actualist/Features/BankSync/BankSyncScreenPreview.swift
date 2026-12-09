@@ -17,13 +17,13 @@ struct BankSyncScreenPreview {
     let lastRun: BankSyncLastRun
     let resultLines: [BankSyncViewModel.ResultLine]
 
-    /// The first open account syncs through SimpleFIN, the next two through
-    /// Enable Banking (one needs reconnecting in the Actual web app).
+    /// The accounts show an unreachable server, a pending sync, and a
+    /// connection that needs renewal in the Actual web app.
     init(accounts: [BankSyncWorkflows.BankSyncAccountStatusRow], now: Date = Date()) {
         let synced = Int64((now.timeIntervalSince1970 - 2 * 3_600) * 1_000)
         let links: [(source: String, status: String)] = [
-            (BankSyncLinkEligibility.simpleFINSource, "ok"),
-            (BankSyncLinkEligibility.enableBankingSource, "ok"),
+            (BankSyncLinkEligibility.simpleFINSource, ActualBankSyncDurableStatus.serverDown.rawValue),
+            (BankSyncLinkEligibility.enableBankingSource, "pending"),
             (BankSyncLinkEligibility.enableBankingSource, ActualBankSyncDurableStatus.reauthRequired.rawValue),
         ]
         rows = accounts.enumerated().map { index, account in

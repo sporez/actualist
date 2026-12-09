@@ -61,6 +61,17 @@ export function expectationFailures(record) {
     if (typeof data.configured !== 'boolean') failures.push('expected data.configured');
     return failures;
   }
+  const bookedOnly = scenario.request.body.importPending === false;
+  for (const call of record.providerCalls ?? []) {
+    if (!/\/transactions\?/.test(call.path)) continue;
+    if (call.path.includes('transaction_status=BOOK') !== bookedOnly) {
+      failures.push(`expected a ${bookedOnly ? 'booked-only' : 'unfiltered'} provider query`);
+    }
+  }
+  if (record.id.startsWith('import-pending-')) {
+    const unlabelled = (data.transactions?.all ?? []).some(row => row.status === undefined);
+    if (unlabelled === bookedOnly) failures.push('expected the row without a status only from an unfiltered query');
+  }
   if (ERROR_SCENARIOS.has(record.id)) {
     if (typeof data.error_code !== 'string') failures.push('expected data.error_code');
     if (typeof data.error_type !== 'string') failures.push('expected data.error_type');

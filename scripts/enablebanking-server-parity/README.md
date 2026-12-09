@@ -49,7 +49,9 @@ shared `handleError` wrapper and `isBlockedIp`.
 Replaced at the edges only:
 - `undici` `fetch`: answers each call to the Enable Banking API with the
   scenario's next payload, and records the method, path and PSU header names
-  (`providerCalls`).
+  (`providerCalls`). A transactions query with `transaction_status=BOOK`
+  (a request with `importPending: false`) is answered from the scenario's
+  `bookedTransactions` instead.
 - `secrets-service`: reports credentials present or absent per scenario.
 - `utils/jwt`: a fixed token instead of signing with a real key.
 - `util/middlewares`: the session check passes, as in upstream's own

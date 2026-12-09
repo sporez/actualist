@@ -20,7 +20,8 @@ protocol EnableBankingServerTransport: Sendable {
         token: String,
         accountID: String,
         startDate: String,
-        aspspName: String?
+        aspspName: String?,
+        importPending: Bool
     ) async throws -> BankSyncAccountDownload?
 }
 
@@ -53,12 +54,15 @@ actor ActualServerEnableBankingClient: EnableBankingServerTransport {
         token: String,
         accountID: String,
         startDate: String,
-        aspspName: String?
+        aspspName: String?,
+        importPending: Bool
     ) async throws -> BankSyncAccountDownload? {
         guard let data = try await post(
             path: "/enablebanking/transactions",
             token: token,
-            body: TransactionsPayload(accountId: accountID, startDate: startDate, aspspName: aspspName)
+            body: TransactionsPayload(
+                accountId: accountID, startDate: startDate, aspspName: aspspName, importPending: importPending
+            )
         ) else {
             return nil
         }
@@ -93,7 +97,7 @@ actor ActualServerEnableBankingClient: EnableBankingServerTransport {
               let payload = envelope.data else {
             throw ActualAPIError.decoding
         }
-        if let errorCode = payload.errorCode {
+        if let errorCode = payload.errorCode, !errorCode.isEmpty {
             return BankSyncAccountDownload(
                 transactions: [],
                 startingBalance: nil,
@@ -147,6 +151,8 @@ actor ActualServerEnableBankingClient: EnableBankingServerTransport {
         /// The linked bank's name; the server uses it to leave out PSU
         /// headers for banks that refuse them.
         let aspspName: String?
+        /// False makes the server ask the bank for booked rows only.
+        let importPending: Bool
     }
 
     private struct StatusEnvelope: Decodable {

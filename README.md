@@ -66,7 +66,7 @@ and iOS Liquid Glass controls.
   Report Explorer with filters and transaction drilldown.
 - When your server has no budgets, create a new one or import a budget ZIP as a
   new budget. Export the open budget as a ZIP under Settings → Budget & Data.
-- One-tap SimpleFIN Bank Sync, plus Apple Wallet import that adds your selection right away.
+- One-tap Bank Sync for SimpleFIN and Enable Banking, plus Apple Wallet import.
 - Payee and rule management under Settings → Budget & Data.
 - Widgets for account balances, category balances, the month overview, items
   that need attention, recent transactions, net worth, and quick actions.
@@ -154,14 +154,16 @@ results, and any skipped or blocked accounts shown on the Bank Sync page.
 
 ## Current Limitations
 
-- Bank Sync can download SimpleFIN transactions from your Actual server or a
-  device token. Other bank providers still arrive only after another Actual
-  client or the server imports them.
+- Bank Sync downloads SimpleFIN transactions through your Actual server or a
+  key saved on this device. Enable Banking requires a server connection set
+  up in the Actual web app. Transactions from other bank providers arrive
+  through regular budget sync after another client imports them.
 - You can delete an account only while it has no transactions. Actual's
   forced delete, which removes an account together with its transactions,
   is not supported.
-- Imported split rules run but cannot be edited here. Formula actions, some date
-  and recurrence options, and rules managed by schedules also remain read-only.
+- The Rules editor supports common conditions and actions, including split
+  allocations. Formula and template actions, Set Payee Name, Set Transfer,
+  and split definitions the editor cannot preserve remain read-only.
 - Template definitions written in a category note stay view-only. Unsupported
   newer fields, schedule formulas or splits, and cleanup templates are not
   available for editing here, so their stored definition is not rewritten.

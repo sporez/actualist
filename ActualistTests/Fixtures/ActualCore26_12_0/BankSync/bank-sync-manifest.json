@@ -32,7 +32,7 @@
     },
     {
       "path": "ActualistTests/Fixtures/ActualCore26_12_0/EnableBankingServer/enablebanking-server-contract.json",
-      "sha256": "bff36d966274a5a7776976746605749556f3e492907f4a24d34d7878e35ee5fd"
+      "sha256": "c513e86de70177e9d4bd7f6b57b868a8570e853f3def2c4466de626d8fe94bda"
     },
     {
       "path": "ActualistTests/Fixtures/ActualCore26_12_0/SimpleFINServer/simplefin-server-contract.json",

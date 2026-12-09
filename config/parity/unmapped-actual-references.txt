@@ -28,7 +28,6 @@ Actualist/Features/Budget/BudgetAssignmentHardwareInput.swift  no oracle yet: ar
 Actualist/Features/Budget/BudgetGroupExpansion.swift  no oracle yet: per-budget budget.collapsed local preference (display only)
 
 # Mentions that are not ports
-Actualist/Features/BankSync/BankSyncCopy.swift  not a port: user-facing copy about Actual's server
 Actualist/Models/BudgetModeIdentity.swift  not a port: Actualist's own cache identity around Actual's budget type
 Actualist/LocalFirst/Database/BudgetDatabase+LocalMigrations.swift  not a port: Actualist's own migration log, kept apart from Actual's schema
 Actualist/LocalFirst/Database/BudgetDatabase+MessagesTimestampIndex.swift  not a port: an Actualist index next to Actual's own

@@ -104,8 +104,13 @@ struct BankSyncAccountDownload: Equatable, Sendable {
         self.startingBalance = startingBalance
         self.minorUnitBalance = minorUnitBalance
         self.errorType = errorType
-        self.errorCode = errorCode
+        self.errorCode = errorCode?.isEmpty == false ? errorCode : nil
     }
 
     var hasError: Bool { errorCode != nil }
+
+    var durableStatus: ActualBankSyncDurableStatus {
+        guard let errorCode else { return .ok }
+        return .providerFailure(type: errorType, code: errorCode)
+    }
 }
