@@ -25,15 +25,19 @@ final class ReviewPromptCoordinator {
     @ObservationIgnored private var state: ReviewPromptState
     @ObservationIgnored private let defaults: UserDefaults
     @ObservationIgnored private let isEnabled: Bool
+    /// The development launch flag `-actualist-review-prompt-now`.
+    @ObservationIgnored private let ignoresUsageRules: Bool
     @ObservationIgnored private let isSuppressed: @MainActor () -> Bool
 
     init(
         defaults: UserDefaults = .standard,
         isEnabled: Bool = ReviewPromptCoordinator.isEnabledInThisBuild,
+        ignoresUsageRules: Bool = false,
         isSuppressed: @escaping @MainActor () -> Bool
     ) {
         self.defaults = defaults
-        self.isEnabled = isEnabled
+        self.isEnabled = isEnabled || ignoresUsageRules
+        self.ignoresUsageRules = ignoresUsageRules
         self.isSuppressed = isSuppressed
         state = defaults.data(forKey: Self.defaultsKey)
             .flatMap { try? JSONDecoder().decode(ReviewPromptState.self, from: $0) }
@@ -67,8 +71,9 @@ final class ReviewPromptCoordinator {
     }
 
     private func canRequest(now: Date) -> Bool {
-        isEnabled && !isSuppressed()
-            && ReviewPromptPolicy.isEligible(state, todayID: ActualDateOnly.today(now: now))
+        guard isEnabled else { return false }
+        return ignoresUsageRules || (!isSuppressed()
+            && ReviewPromptPolicy.isEligible(state, todayID: ActualDateOnly.today(now: now)))
     }
 
     private func save() {

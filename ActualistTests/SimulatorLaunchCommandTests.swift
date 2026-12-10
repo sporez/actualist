@@ -43,6 +43,10 @@ struct SimulatorLaunchCommandTests {
             arguments: ["/Actualist", "-actualist-screen", "uncategorized"]
         )
         #expect(uncategorized?.route == .uncategorized(month: ""))
+
+        let reviewPrompt = SimulatorLaunchCommand.parse(arguments: ["/Actualist", "-actualist-review-prompt-now"])
+        #expect(reviewPrompt?.reviewPromptNow == true)
+        #expect(reviewPrompt?.route == nil)
     }
 
     @Test func parsesSlashPathsAndSettingsShorthand() {

@@ -58,7 +58,10 @@ struct ActualistApp: App {
             )
         }
         _appState = State(initialValue: appState)
-        _reviewPrompt = State(initialValue: ReviewPromptCoordinator(isSuppressed: { appState.isDemoMode }))
+        _reviewPrompt = State(initialValue: ReviewPromptCoordinator(
+            ignoresUsageRules: simulatorLaunchCommand?.reviewPromptNow == true,
+            isSuppressed: { appState.isDemoMode }
+        ))
         self.simulatorLaunchCommand = simulatorLaunchCommand
         SpringboardQuickActionCoordinator.shared.configure(appState: appState)
         BackgroundTransactionRefreshCoordinator.shared.configure(appState: appState)

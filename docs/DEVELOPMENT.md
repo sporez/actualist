@@ -77,6 +77,12 @@ Screens include `budget`, `spending`, `accounts`, `reports`, `settings`, and
 `uncategorized`. Settings paths can be nested, such as `settings/appearance`.
 Screenshots are saved under `.artifacts/screenshots/`.
 
+Debug and Dev builds never ask for an App Store rating. Add
+`--review-prompt-now` (launch argument `-actualist-review-prompt-now`) to ask
+after every successful budget assignment, Move Money, Apply Templates or saved
+transaction, demo included. A development build always shows Apple's prompt,
+with Submit disabled.
+
 The tracking fixture contains July–September 2026. Past months show Saved or
 Overspent; current/future months show Projected Savings. Regenerate it with
 `python3 scripts/generate-demo-budget/generate_tracking_demo.py`.

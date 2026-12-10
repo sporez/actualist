@@ -35,6 +35,20 @@ struct ReviewPromptCoordinatorTests {
         #expect(relaunched.isRequestPending)
     }
 
+    @Test func launchFlagRequestsOnFirstUseEvenInADisabledBuildOrDemo() throws {
+        let coordinator = ReviewPromptCoordinator(
+            defaults: try Self.makeDefaults(),
+            isEnabled: false,
+            ignoresUsageRules: true,
+            isSuppressed: { true }
+        )
+
+        coordinator.recordSuccessfulAction(now: try Self.noon("2026-01-01"))
+
+        #expect(coordinator.isRequestPending)
+        #expect(coordinator.beginRequest(now: try Self.noon("2026-01-01")))
+    }
+
     @Test(arguments: [(false, false), (true, true)])
     func disabledBuildsAndDemoModeNeverRequest(isEnabled: Bool, isSuppressed: Bool) throws {
         let defaults = try Self.makeDefaults()
