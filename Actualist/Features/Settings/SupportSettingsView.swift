@@ -9,6 +9,7 @@ struct SupportSettingsView: View {
 
     private static let supportURL = URL(string: "https://actualist.app/support")!
     private static let privacyPolicyURL = URL(string: "https://actualist.app/privacy")!
+    private static let writeReviewURL = URL(string: "https://apps.apple.com/app/id6785973723?action=write-review")!
 
     var body: some View {
         List {
@@ -51,6 +52,11 @@ struct SupportSettingsView: View {
                 Link(destination: Self.supportURL) {
                     SettingsActionLabel(title: "Get Help", systemImage: "questionmark.bubble")
                 }
+
+                Link(destination: Self.writeReviewURL) {
+                    SettingsActionLabel(title: "Rate Actualist", systemImage: "star")
+                }
+                .accessibilityIdentifier("support-rate-actualist")
 
                 Link(destination: Self.privacyPolicyURL) {
                     SettingsActionLabel(title: "Privacy Policy", systemImage: "hand.raised")
