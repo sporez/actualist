@@ -2,6 +2,7 @@ import SwiftUI
 
 struct BudgetWorkspaceSheets: ViewModifier {
     @Environment(AppState.self) private var appState
+    @Environment(ReviewPromptCoordinator.self) private var reviewPrompt: ReviewPromptCoordinator?
     @Bindable var actions: BudgetWorkspaceActions
     let viewport: BudgetViewportModel
 
@@ -21,9 +22,11 @@ struct BudgetWorkspaceSheets: ViewModifier {
                 localDataRevision: appState.localDataRevision,
                 apply: { confirmation, reviewRevision, excluded in
                     Task {
-                        await actions.applyConfirmation(
+                        if await actions.applyConfirmation(
                             confirmation, reviewRevision: reviewRevision, excluding: excluded, using: appState
-                        )
+                        ) {
+                            reviewPrompt?.recordSuccessfulAction()
+                        }
                     }
                 }
             ))

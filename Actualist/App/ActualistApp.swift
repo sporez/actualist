@@ -34,6 +34,7 @@ struct ActualistApp: App {
     @UIApplicationDelegateAdaptor(ActualistApplicationDelegate.self) private var applicationDelegate
     @Environment(\.scenePhase) private var scenePhase
     @State private var appState: AppState
+    @State private var reviewPrompt: ReviewPromptCoordinator
     private let simulatorLaunchCommand: SimulatorLaunchCommand?
 
     init() {
@@ -57,6 +58,7 @@ struct ActualistApp: App {
             )
         }
         _appState = State(initialValue: appState)
+        _reviewPrompt = State(initialValue: ReviewPromptCoordinator(isSuppressed: { appState.isDemoMode }))
         self.simulatorLaunchCommand = simulatorLaunchCommand
         SpringboardQuickActionCoordinator.shared.configure(appState: appState)
         BackgroundTransactionRefreshCoordinator.shared.configure(appState: appState)
@@ -74,6 +76,8 @@ struct ActualistApp: App {
                 #endif
                 .appSwitcherPrivacyProtected(using: appState)
                 .appearanceColorScheme(appState.settings.appearance)
+                .environment(reviewPrompt)
+                .reviewPromptHost(reviewPrompt)
                 .onAppear {
                     BackgroundTransactionRefreshCoordinator.shared.scheduleIfNeeded(for: appState)
                 }
@@ -82,6 +86,7 @@ struct ActualistApp: App {
                 }
                 .task {
                     LaunchSignpost.event(LaunchStage.foregroundSessionStart)
+                    reviewPrompt.recordActiveDay()
                     BudgetCalendarCoordinator.shared.beginForeground()
                     #if DEBUG
                     await SyntheticCredentialFaultHarness.prepareCacheIfRequested(
@@ -101,6 +106,7 @@ struct ActualistApp: App {
                 .onChange(of: scenePhase) { _, phase in
                     if phase == .active {
                         BudgetCalendarCoordinator.shared.beginForeground()
+                        reviewPrompt.recordActiveDay()
                         appState.clearAppInitiatedSystemUIPresentationSuppression()
                         #if DEBUG
                         // The synthetic cached fixture must finish installation

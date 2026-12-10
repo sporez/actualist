@@ -139,3 +139,9 @@ patterns = ['DatabaseQueue\(path:', 'BudgetDatabase\(databaseURL:', '\bDatabaseQ
 paths = ["ActualistTests"]
 owners = ["ActualistTests/TestDatabaseFixtures.swift"]
 message = "A test gets its database from TestDatabaseFixtures (makeSQLiteFixture, makeOpenedWritableStoreBundle, TestDatabaseFixtures.openedDatabase): templates are cloned and opened off the main actor, so hundreds of tests do not block the main thread on DDL and fsync."
+
+[rules.review-request]
+patterns = ['\.requestReview\b', 'SKStoreReviewController', 'AppStore\.requestReview']
+paths = ["Actualist", "ActualistWidget"]
+owners = ["Actualist/App/ReviewPromptHost.swift"]
+message = "Report a successful action with ReviewPromptCoordinator.recordSuccessfulAction(); only ReviewPromptHost asks for an App Store rating, after the usage and 90-day checks."
