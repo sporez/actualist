@@ -17,22 +17,32 @@ struct ReviewPromptHost: ViewModifier {
             do {
                 try await Task.sleep(for: Self.settleDelay)
             } catch {
+                coordinator.recordSkippedRequest("the wait was cancelled")
                 return
             }
-            guard Self.isForegroundWithoutPresentation(), coordinator.beginRequest() else { return }
+            if let busy = Self.busyReason() {
+                coordinator.recordSkippedRequest(busy)
+                return
+            }
+            guard coordinator.beginRequest() else { return }
             requestReview()
         }
     }
 
-    /// The active window presents nothing. Every SwiftUI sheet, popover,
-    /// confirmation dialog and alert is a presented view controller.
-    private static func isForegroundWithoutPresentation() -> Bool {
-        let window = UIApplication.shared.connectedScenes
-            .compactMap { $0 as? UIWindowScene }
-            .first { $0.activationState == .foregroundActive }?
-            .keyWindow
-        guard let root = window?.rootViewController else { return false }
-        return root.presentedViewController == nil
+    /// Why the screen cannot take the prompt now, or nil when the active
+    /// window presents nothing. Every SwiftUI sheet, popover, confirmation
+    /// dialog and alert is a presented view controller.
+    private static func busyReason() -> String? {
+        guard let scene = UIApplication.shared.connectedScenes
+            .compactMap({ $0 as? UIWindowScene })
+            .first(where: { $0.activationState == .foregroundActive }) else {
+            return "the app is not in the foreground"
+        }
+        guard let root = scene.keyWindow?.rootViewController else { return "no key window" }
+        if let presented = root.presentedViewController {
+            return "\(type(of: presented)) is on screen"
+        }
+        return nil
     }
 }
 
