@@ -56,10 +56,8 @@ extension LocalFirstActualStore {
         let runToken = lane.beginBackgroundRun()
         defer { _ = lane.endBackgroundRun(runToken) }
         do {
-            try await pullAndReload(
-                budgetID: budgetID,
-                serverURLString: serverURLString
-            )
+            // A cold cached open has no server yet. Bind it for the following bank step.
+            try await refresh(budgetID: budgetID, serverURLString: serverURLString)
         } catch {
             // A pull that applied transactions and then failed still reports
             // them; the error travels with them.

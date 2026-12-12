@@ -9,6 +9,9 @@
 # below 800 that is still listed, and on one that no longer exists. Adding a
 # line needs the maintainer's approval.
 
+# Below threshold, reviewed at 790 lines. Keep LocalFirstActualStore+Sync.swift
+# together. Background pulls reuse the same refresh as foreground sync.
+
 # Wallet import has its own workflow. Keep the cohesive transaction feed and
 # editor read/write orchestration together.
 Actualist/LocalFirst/TransactionWorkflows.swift 981 keep
