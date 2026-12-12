@@ -79,7 +79,7 @@ export function expectationFailures(record) {
   } else {
     if (!Array.isArray(data.transactions?.all)) failures.push('expected data.transactions.all');
     if (!Array.isArray(data.balances)) failures.push('expected data.balances');
-    const noBalance = record.id === 'balances-empty';
+    const noBalance = record.id === 'balances-empty' || record.id === 'balances-failed';
     if (noBalance && data.startingBalance !== null) failures.push('expected a null data.startingBalance');
     if (!noBalance && typeof data.startingBalance !== 'number') failures.push('expected a numeric data.startingBalance');
     if ('error_code' in data) failures.push('a download carries no error_code');

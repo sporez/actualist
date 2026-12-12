@@ -728,7 +728,7 @@
         "Actualist/LocalFirst/Network/ActualServerResponse.swift",
         "Actualist/LocalFirst/EnableBankingWorkflows.swift"
       ],
-      "notes": "30 scenarios: synthetic raw Enable Banking API payloads, one captured from the Enable Banking sandbox (Mock ASPSP) and one matching the server's live answer after that sandbox session was revoked, run through the pinned sync-server routes (app-enablebanking.ts, enablebanking-service.ts, utils/errors.ts) with only the provider HTTP API, credentials, JWT and session middleware replaced. The Import Pending scenarios verify that the provider receives a booked-only query and omits an unlabelled pending row when the preference is off. EnableBankingClientTests replays every recorded response through the client: request shape, row and balance decoding, error envelopes and the durable status each one maps to."
+      "notes": "32 scenarios: synthetic raw Enable Banking API payloads, one captured from the Enable Banking sandbox (Mock ASPSP) and one matching the server's live answer after that sandbox session was revoked, run through the pinned sync-server routes (app-enablebanking.ts, enablebanking-service.ts, utils/errors.ts) with only the provider HTTP API, credentials, JWT and session middleware replaced. The Import Pending scenarios verify that the provider receives a booked-only query and omits an unlabelled pending row when the preference is off. Additional cases cover pending HOLD and SCHD transactions and successful downloads when balance access is denied. EnableBankingClientTests replays every recorded response through the client: request shape, row and balance decoding, error envelopes and the durable status each one maps to."
     },
     {
       "id": "simplefin-server",
