@@ -711,7 +711,7 @@ type calls, and one domain calling another's helpers.
   no gitignored files (`.artifacts/`, planning notes, audit evidence), and no
   device or simulator identifiers, hostnames, or IP addresses. Cite only
   tracked files or public upstream sources.
-- Cite code by type and member (`PayeeManagementSQL.renamePayeeMessages`), not
+- Cite code by type and member (`PayeeManagementSQL.renamePayeeMutation`), not
   by file path and line, in comments, `known-divergences.json`, skills and
   reference notes. Paths go stale when code moves; dozens of registry and
   checklist citations did. A commit that deletes or renames a file or type

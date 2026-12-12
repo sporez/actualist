@@ -40,14 +40,6 @@ enum SyncedPreferences {
         case available(hasTombstone: Bool)
     }
 
-    struct SetResult: Sendable {
-        /// Empty when the live value already equals the requested one.
-        let messages: [ActualSyncDecodedMessage]
-        /// The live value before the write; nil when there was no live row or
-        /// its value was NULL.
-        let previousValue: String?
-    }
-
     static func availability(
         in database: isolated BudgetDatabase,
         db: Database
@@ -80,7 +72,8 @@ enum SyncedPreferences {
         return result
     }
 
-    /// The messages that set `key` to `value`. Throws when the table or its
+    /// The messages that set `key` to `value`, empty when the live value already
+    /// equals it. Throws when the table or its
     /// `value` column is unavailable.
     static func setMessages(
         _ key: SyncedPreferenceKey,
@@ -88,17 +81,17 @@ enum SyncedPreferences {
         builder: inout LocalFirstSyncMessageBuilder,
         in database: isolated BudgetDatabase,
         db: Database
-    ) throws -> SetResult {
+    ) throws -> [ActualSyncDecodedMessage] {
         let columns = try database.requiredColumns(table: "preferences", required: ["id", "value"], db: db)
         let row = try liveRow(key, columns: columns, in: database, db: db)
         guard row?.value != value else {
-            return SetResult(messages: [], previousValue: row?.value)
+            return []
         }
         var messages = [try valueMessage(key, value, builder: &builder)]
         if row == nil, columns.contains("tombstone") {
             messages.append(try builder.revive(dataset: "preferences", row: key.id))
         }
-        return SetResult(messages: messages, previousValue: row?.value)
+        return messages
     }
 
     private struct LiveRow {
@@ -164,7 +157,7 @@ extension BudgetDatabase {
             for write in plan(current) {
                 drafts += try SyncedPreferences.setMessages(
                     write.key, to: write.value, builder: &builder, in: self, db: db
-                ).messages
+                )
             }
             return LocalCommitPlan(drafts: drafts, action: nil, outcome: ())
         }.appliedCount > 0

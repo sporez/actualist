@@ -664,7 +664,6 @@ extension LocalFirstActualStore {
         let payees = try await PayeeManagementSQL.fetchPayeeManagementSnapshot(in: database)
         try requireSyncSession(database: database, budgetID: budgetID, generation: generation)
         payeesByBudget[budgetID] = payees
-            .settingCanUndo(lastPayeeUndoMessagesByBudget[budgetID]?.isEmpty == false)
 
         try await transactions.refreshLoadedTransactionFeedCaches(database: database, budgetID: budgetID)
         try requireSyncSession(database: database, budgetID: budgetID, generation: generation)

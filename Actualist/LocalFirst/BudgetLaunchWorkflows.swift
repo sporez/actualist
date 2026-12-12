@@ -201,7 +201,6 @@ final class BudgetLaunchWorkflows {
                 let snapshot = try? await PayeeManagementSQL.fetchPayeeManagementSnapshot(in: database)
                 guard owns(database, budgetID: budgetID), let snapshot else { return }
                 store.payeesByBudget[budgetID] = snapshot
-                    .settingCanUndo(store.lastPayeeUndoMessagesByBudget[budgetID]?.isEmpty == false)
             }
             guard owns(database, budgetID: budgetID) else { return }
             await LaunchSignpost.measure(LaunchStage.diagnosticWarmup) {

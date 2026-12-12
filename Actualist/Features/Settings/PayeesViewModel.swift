@@ -22,6 +22,12 @@ final class PayeesViewModel {
     /// Incremented once per created, renamed, merged or deleted payee; never on failure.
     /// Undo and favorite/learning toggles do not count.
     private(set) var successFeedback = 0
+    /// The History record Undo acts on: the newest undoable action, while that is a
+    /// payee or category-learning change.
+    private var undoActionID: String?
+    @ObservationIgnored private var undoCandidateGeneration = OperationGeneration()
+
+    var canUndo: Bool { undoActionID != nil }
 
     var regularPayees: [ManagedPayee] {
         filtered(snapshot.payees.filter { payee in
@@ -60,14 +66,14 @@ final class PayeesViewModel {
     /// Confirmation text for deleting one payee: transactions keep their rows and lose the payee.
     func deleteMessage(for payee: ManagedPayee) -> String {
         payee.transactionCount > 0
-            ? "Transactions that use this payee will show no payee. You can undo this change while this budget stays open."
+            ? "Transactions that use this payee will show no payee. You can undo this from History."
             : "This payee is not used and will be deleted."
     }
 
     var bulkDeleteMessage: String {
         selectedPayees.contains { $0.transactionCount > 0 }
-            ? "Transactions that use these payees will show no payee. You can undo this change while this budget stays open."
-            : "The selected payees are not used and will be deleted. You can undo this change while this budget stays open."
+            ? "Transactions that use these payees will show no payee. You can undo this from History."
+            : "The selected payees are not used and will be deleted. You can undo this from History."
     }
 
     var selectedAreAllFavorites: Bool {
@@ -81,6 +87,7 @@ final class PayeesViewModel {
     func load(using appState: AppState) async {
         guard let context = context(using: appState) else {
             snapshot = .empty
+            undoActionID = nil
             isLoading = false
             return
         }
@@ -95,6 +102,7 @@ final class PayeesViewModel {
         } catch {
             errorMessage = error.userFacingMessage
         }
+        await refreshUndoCandidate(using: appState, budgetID: context.budgetID)
         isLoading = false
     }
 
@@ -110,6 +118,7 @@ final class PayeesViewModel {
         } catch {
             errorMessage = error.userFacingMessage
         }
+        await refreshUndoCandidate(using: appState, budgetID: context.budgetID)
     }
 
     func create(name: String, using appState: AppState) async -> Bool {
@@ -215,8 +224,27 @@ final class PayeesViewModel {
     }
 
     func undo(using appState: AppState) async -> Bool {
-        await mutate(using: appState) { repository, budgetID in
-            try await repository.undoLastPayeeMutationAndRefresh(budgetID: budgetID)
+        guard let undoActionID else { return false }
+        let history: any BudgetHistoryRepositoryProtocol = appState.localFirstStore.history
+        return await mutate(using: appState) { repository, budgetID in
+            try await history.undoBudgetActionAndRefresh(actionID: undoActionID, budgetID: budgetID)
+            // The undo is committed; a failed read here must not report it as failed.
+            try? await repository.refreshPayeeManagementSnapshot(budgetID: budgetID)
+        }
+    }
+
+    private func refreshUndoCandidate(using appState: AppState, budgetID: String) async {
+        let request = undoCandidateGeneration.begin()
+        let records = try? await appState.localFirstStore.history.recentBudgetActions(budgetID: budgetID)
+        guard undoCandidateGeneration.isCurrent(request, requiringNotCancelled: false) else { return }
+        undoActionID = Self.undoActionID(in: records ?? [])
+    }
+
+    static func undoActionID(in records: [BudgetActionRecord]) -> String? {
+        guard let candidate = BudgetActionUndoOrder.undoCandidate(in: records) else { return nil }
+        switch candidate.kind {
+        case .payee, .learningPref: return candidate.id
+        default: return nil
         }
     }
 
@@ -277,10 +305,12 @@ final class PayeesViewModel {
             try await operation(context.repository, context.budgetID)
             snapshot = context.repository.cachedPayeeManagementSnapshot(budgetID: context.budgetID) ?? snapshot
             appState.recordLocalDataMutation()
+            await refreshUndoCandidate(using: appState, budgetID: context.budgetID)
             isSubmitting = false
             return true
         } catch {
             errorMessage = error.userFacingMessage
+            await refreshUndoCandidate(using: appState, budgetID: context.budgetID)
             isSubmitting = false
             return false
         }

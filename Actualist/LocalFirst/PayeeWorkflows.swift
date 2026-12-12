@@ -1,9 +1,9 @@
 import Foundation
 
 /// Payees screen and Shortcuts payee access on the store: the payee
-/// management snapshot, its writes and the undo of the last write. The store
-/// owns it; the snapshot cache and the undo messages stay on the store,
-/// which clears them on `closeOpenBudget`.
+/// management snapshot and its writes, which `HistoryWorkflows` undoes. The
+/// store owns it; the snapshot cache stays on the store, which clears it on
+/// `closeOpenBudget`.
 @MainActor
 final class PayeeWorkflows {
     // The store creates this lazily and keeps it for its whole life, so the
@@ -30,7 +30,6 @@ final class PayeeWorkflows {
     func publishPayeeManagementSnapshot(database: BudgetDatabase, budgetID: String) async throws {
         let generation = store.budgetSessionGeneration
         let snapshot = try await PayeeManagementSQL.fetchPayeeManagementSnapshot(in: database)
-            .settingCanUndo(store.lastPayeeUndoMessagesByBudget[budgetID]?.isEmpty == false)
         #if DEBUG
         await store.testSeams?.payeeSnapshotReadHook?(budgetID)
         #endif
@@ -48,14 +47,12 @@ final class PayeeWorkflows {
             builder: &builder,
             in: database
         )
-        let undo = try PayeeManagementSQL.payeeUndoMessagesForCreate(payeeID: payeeID, builder: &builder)
 
         _ = try await database.commitUserAction(
             mutation.messages,
             descriptor: .payee(PayeeActionDescriptor(operation: .create, names: [name], writes: mutation.writes)),
             source: .ui
         )
-        store.lastPayeeUndoMessagesByBudget[budgetID] = undo
         try await store.finishCommittedWrite(database: database, budgetID: budgetID) {
             try await reloadAfterPayeeMutation(database: database, budgetID: budgetID)
         }
@@ -77,14 +74,12 @@ final class PayeeWorkflows {
         guard !mutation.messages.isEmpty else {
             return
         }
-        let undo = try await PayeeManagementSQL.payeeUndoMessagesForRename(payeeID: payeeID, builder: &builder, in: database)
 
         _ = try await database.commitUserAction(
             mutation.messages,
             descriptor: .payee(PayeeActionDescriptor(operation: .rename, names: [name], writes: mutation.writes)),
             source: .ui
         )
-        store.lastPayeeUndoMessagesByBudget[budgetID] = undo
         try await store.finishCommittedWrite(database: database, budgetID: budgetID) {
             try await reloadAfterPayeeMutation(database: database, budgetID: budgetID)
         }
@@ -101,7 +96,7 @@ final class PayeeWorkflows {
         #endif
         // Built inside the write so mapping rows a sync pull added since the
         // review are retargeted too, instead of left pointing at a tombstone.
-        let undo = try await database.commitUserActionPlan(source: .ui) { database, db in
+        _ = try await database.commitUserActionPlan(source: .ui) { database, db in
             var builder = LocalFirstSyncMessageBuilder()
             let mutation = try PayeeManagementSQL.mergePayeeMutation(
                 sourcePayeeIDs: sourcePayeeIDs,
@@ -110,19 +105,12 @@ final class PayeeWorkflows {
                 in: database,
                 db: db
             )
-            let undo = try PayeeManagementSQL.payeeUndoMessagesForMerge(
-                sourcePayeeIDs: sourcePayeeIDs,
-                builder: &builder,
-                in: database,
-                db: db
-            )
             return UserActionPlan(
                 drafts: mutation.messages,
                 descriptor: .payee(PayeeActionDescriptor(operation: .merge, names: [], writes: mutation.writes)),
-                outcome: undo
+                outcome: ()
             )
-        }.outcome
-        store.lastPayeeUndoMessagesByBudget[budgetID] = undo
+        }
         try await store.finishCommittedWrite(database: database, budgetID: budgetID) {
             try await reloadAfterPayeeMutation(database: database, budgetID: budgetID)
         }
@@ -140,7 +128,7 @@ final class PayeeWorkflows {
         #endif
         // The "unused payee" check runs inside the write, so a transaction a
         // sync pull attached to the payee since the review blocks the delete.
-        let undo = try await database.commitUserActionPlan(source: .ui) { database, db in
+        _ = try await database.commitUserActionPlan(source: .ui) { database, db in
             var builder = LocalFirstSyncMessageBuilder()
             let mutation = try PayeeManagementSQL.deletePayeesMutation(
                 payeeIDs: payeeIDs,
@@ -148,20 +136,12 @@ final class PayeeWorkflows {
                 in: database,
                 db: db
             )
-            var undo: [ActualSyncDecodedMessage] = []
-            for payeeID in payeeIDs.sorted() {
-                undo.append(contentsOf: try PayeeManagementSQL.payeeUndoMessagesForDelete(
-                    payeeID: payeeID,
-                    builder: &builder
-                ))
-            }
             return UserActionPlan(
                 drafts: mutation.messages,
                 descriptor: .payee(PayeeActionDescriptor(operation: .delete, names: [], writes: mutation.writes)),
-                outcome: undo
+                outcome: ()
             )
-        }.outcome
-        store.lastPayeeUndoMessagesByBudget[budgetID] = undo
+        }
         try await store.finishCommittedWrite(database: database, budgetID: budgetID) {
             try await reloadAfterPayeeMutation(database: database, budgetID: budgetID)
         }
@@ -173,7 +153,7 @@ final class PayeeWorkflows {
     ) async throws {
         let database = try store.requireDatabase(for: budgetID)
         var builder = LocalFirstSyncMessageBuilder()
-        let (mutation, undo) = try await PayeeManagementSQL.updatePayeesMutation(
+        let mutation = try await PayeeManagementSQL.updatePayeesMutation(
             updates: updates,
             builder: &builder,
             in: database
@@ -184,7 +164,6 @@ final class PayeeWorkflows {
             descriptor: .payee(PayeeActionDescriptor(operation: .update, names: [], writes: mutation.writes)),
             source: .ui
         )
-        store.lastPayeeUndoMessagesByBudget[budgetID] = undo
         try await store.finishCommittedWrite(database: database, budgetID: budgetID) {
             try await reloadAfterPayeeMutation(database: database, budgetID: budgetID)
         }
@@ -193,30 +172,17 @@ final class PayeeWorkflows {
     func setGlobalCategoryLearningAndRefresh(budgetID: String, enabled: Bool) async throws {
         let database = try store.requireDatabase(for: budgetID)
         var builder = LocalFirstSyncMessageBuilder()
-        let mutation = try await PayeeManagementSQL.setGlobalCategoryLearningMessages(
+        let messages = try await PayeeManagementSQL.setGlobalCategoryLearningMessages(
             enabled: enabled,
             builder: &builder,
             in: database
         )
-        guard !mutation.messages.isEmpty else { return }
+        guard !messages.isEmpty else { return }
         _ = try await database.commitUserAction(
-            mutation.messages,
+            messages,
             descriptor: .learningPref(LearningPrefActionDescriptor(after: enabled)),
             source: .ui
         )
-        store.lastPayeeUndoMessagesByBudget[budgetID] = mutation.undo
-        try await store.finishCommittedWrite(database: database, budgetID: budgetID) {
-            try await reloadAfterPayeeMutation(database: database, budgetID: budgetID)
-        }
-    }
-
-    func undoLastPayeeMutationAndRefresh(budgetID: String) async throws {
-        let database = try store.requireDatabase(for: budgetID)
-        guard let messages = store.lastPayeeUndoMessagesByBudget[budgetID], !messages.isEmpty else {
-            throw LocalFirstError.refusedChange("There is no payee change to undo.")
-        }
-        _ = try await database.commitLocalSyncMessagesAndEnqueue(messages)
-        store.lastPayeeUndoMessagesByBudget[budgetID] = nil
         try await store.finishCommittedWrite(database: database, budgetID: budgetID) {
             try await reloadAfterPayeeMutation(database: database, budgetID: budgetID)
         }

@@ -202,7 +202,7 @@ struct PayeesView: View {
                     }
                 }
 
-                if !viewModel.isSelecting && viewModel.snapshot.canUndo {
+                if !viewModel.isSelecting && viewModel.canUndo {
                     ToolbarItem(placement: .bottomBar) {
                         Button("Undo", systemImage: "arrow.uturn.backward") {
                             Task {

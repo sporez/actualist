@@ -737,7 +737,7 @@
       "fixtureCases": [
         "rename-to-existing"
       ],
-      "summary": "Renaming a payee to another payee's name (case-insensitive) is refused with 'A payee with that name already exists. Merge the duplicates instead.' Actual's payees-batch-change renames it, leaving two payees with the same name. Cause: PayeeManagementSQL.renamePayeeMessages (rejectDuplicatePayeeName).",
+      "summary": "Renaming a payee to another payee's name (case-insensitive) is refused with 'A payee with that name already exists. Merge the duplicates instead.' Actual's payees-batch-change renames it, leaving two payees with the same name. Cause: PayeeManagementSQL.renamePayeeMutation (rejectDuplicatePayeeName).",
       "opened": "2026-11-13",
       "status": "intended",
       "decided": "2026-11-13",
@@ -755,7 +755,7 @@
         "favorite-selection-mixed",
         "learn-selection-mixed"
       ],
-      "summary": "Payee writes skip cells whose value would not change: an unchanged rename writes nothing, and a selection favorite or category-learning toggle writes only the payees whose value changes. Actual's mobile rename and its selection toggles write every submitted cell. The stored rows end the same. Cause: PayeeManagementSQL.renamePayeeMessages (unchanged name) and PayeeManagementSQL.updatePayeeManagementMessages (unchanged favorite and learn_categories). Same pattern as intended OP-22 for account rename.",
+      "summary": "Payee writes skip cells whose value would not change: an unchanged rename writes nothing, and a selection favorite or category-learning toggle writes only the payees whose value changes. Actual's mobile rename and its selection toggles write every submitted cell. The stored rows end the same. Cause: PayeeManagementSQL.renamePayeeMutation (unchanged name) and PayeeManagementSQL.updatePayeesMutation (unchanged favorite and learn_categories). Same pattern as intended OP-22 for account rename.",
       "opened": "2026-11-13",
       "status": "intended",
       "decided": "2026-11-13",
