@@ -783,7 +783,7 @@
         "Actualist/Repositories/PayeeRepository.swift",
         "Actualist/Shared/String+ActualNormalisation.swift"
       ],
-      "notes": "31 cases from Actual's payee handlers as the desktop client calls them (read, create, rename, merge, delete, favorite, learning, global learning). PayeeOracleReplayTests replays net writes and rows through the store's payee commands; the recorded undo is not replayed."
+      "notes": "31 cases from Actual's payee handlers as the desktop client calls them (read, create, rename, merge, delete, favorite, learning, global learning). PayeeOracleReplayTests replays net writes and rows through the store's payee commands; the undo-history suite replays the recorded undo."
     },
     {
       "id": "payee-display",
@@ -951,12 +951,13 @@
         "Actualist/LocalFirst/HistoryWorkflows.swift",
         "Actualist/LocalFirst/Database/ActionLogSQL.swift",
         "Actualist/LocalFirst/Database/ActionLogStorageSQL.swift",
+        "Actualist/LocalFirst/Database/PayeeActionLogSQL.swift",
         "Actualist/LocalFirst/Database/TemplateActionLogSQL.swift",
         "Actualist/LocalFirst/Database/TransactionActionLogSQL.swift",
         "Actualist/LocalFirst/Database/TransactionCommandActionLogSQL.swift",
         "Actualist/LocalFirst/Database/TransactionUndoCellDiff.swift"
       ],
-      "notes": "10 cases (assign, move, create, edit, delete x3, categorize, batch delete and categorize) compare Actualist's History undo with loot-core undo(); the Payees fixture's recorded undo is replayed through the one-step payee undo. Duplicate and merge are covered by TransactionCommandOracleReplayTests; the template action and categories/account groups have no comparison."
+      "notes": "10 cases (assign, move, create, edit, delete x3, categorize, batch delete and categorize) compare Actualist's History undo with loot-core undo(); the Payees fixture's recorded undo is replayed through History undo too. Duplicate and merge are covered by TransactionCommandOracleReplayTests; the template action and categories/account groups have no comparison."
     },
     {
       "id": "encryption",

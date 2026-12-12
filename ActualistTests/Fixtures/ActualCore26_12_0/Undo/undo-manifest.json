@@ -7,7 +7,7 @@
   },
   "generator": {
     "command": "ACTUALIST_PARITY_ORACLE_ROOT=<pinned-actual> node scripts/undo-parity/generate.mjs",
-    "sha256": "dbf8a5d448df2718be4bad57cbc67515d82423f705e9950497aae394866a0138"
+    "sha256": "50b19c6c3a2a88116f4cebbb7bde3dae87200540d4d8dd10fa913822f78b46b3"
   },
   "helpers": [
     {

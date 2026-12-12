@@ -296,7 +296,7 @@ const manifestText = JSON.stringify({
   }],
   oracleOnly: [],
   // The Payees fixture records an undo() per case. UndoOracleReplayTests replays those below
-  // through the store's one-step payee undo; the rest are listed with why they are not.
+  // through History's undo; the rest are listed with why they are not.
   payeeUndo: {
     fixture: 'Payees',
     replayed: PAYEE_UNDO_REPLAYED,

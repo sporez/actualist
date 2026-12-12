@@ -271,8 +271,8 @@ enum HistoryRowPresentation {
         return "\(verb) \(amountText)"
     }
 
-    /// The undo review: category amounts, or per-transaction lines for gestures
-    /// that touched transactions. Privacy seeds are stable per action and line.
+    /// The undo review: category amounts, or per-transaction and per-payee lines
+    /// for gestures that touched those. Privacy seeds are stable per action and line.
     static func undoReview(
         from preview: BudgetActionUndoPreview,
         records: [BudgetActionRecord],
@@ -338,6 +338,9 @@ enum HistoryRowPresentation {
                 )
             }
         }
+        if entries.isEmpty {
+            entries = preview.payeeLines.map { payeeEntry(for: $0, privacyEnabled: privacyEnabled) }
+        }
         let summary = records.first { $0.id == preview.actionID }.map {
             gestureSummary(
                 for: $0,
@@ -351,6 +354,43 @@ enum HistoryRowPresentation {
             gestureSummary: summary,
             entries: entries,
             blockReason: preview.block?.userFacingReason
+        )
+    }
+
+    private static func payeeEntry(
+        for line: BudgetActionUndoPreview.PayeeLine,
+        privacyEnabled: Bool
+    ) -> HistoryUndoReviewPresentation.Entry {
+        func payee(_ name: String?) -> String {
+            displayPayee(name, fallbackID: line.payeeID, privacyEnabled: privacyEnabled) ?? "Payee"
+        }
+        let name: String
+        let current: String
+        let proposed: String
+        switch line.effect {
+        case .remove:
+            (name, current, proposed) = (payee(line.payeeName), "Added", "Deleted")
+        case .restore:
+            (name, current, proposed) = (payee(line.payeeName), "Deleted", "Restored")
+        case .unmerge:
+            (name, current, proposed) = (payee(line.payeeName), "Merged", "Restored")
+        case .rename(let currentName, let proposedName):
+            (name, current, proposed) = ("Payee", payee(currentName), payee(proposedName))
+        case .favorite(let favorite):
+            name = payee(line.payeeName)
+            (current, proposed) = favorite ? ("Not favorite", "Favorite") : ("Favorite", "Not favorite")
+        case .learnCategories(let learns):
+            name = payee(line.payeeName)
+            (current, proposed) = learns ? ("Learning off", "Learning on") : ("Learning on", "Learning off")
+        case .globalLearning(let enabled):
+            name = "Category learning"
+            (current, proposed) = enabled ? ("Off", "On") : ("On", "Off")
+        }
+        return HistoryUndoReviewPresentation.Entry(
+            categoryID: "\(line.payeeID)-\(name)-\(current)",
+            name: name,
+            currentText: current,
+            proposedText: proposed
         )
     }
 

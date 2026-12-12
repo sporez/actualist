@@ -130,13 +130,10 @@ final class HistoryViewModel {
     /// the only row offering Undo (automatic posts never do).
     /// After that row is undone, the previous applied row becomes undoable.
     private func rebuildRows() {
-        let undoableActionID = records.first {
-            $0.status == .applied && BudgetActionUndoOrder.participates($0)
-        }?.id
         rows = HistoryRowPresentation.rows(
             from: records,
             categoryNames: categoryNames,
-            undoableActionID: undoableActionID,
+            undoableActionID: BudgetActionUndoOrder.undoCandidate(in: records)?.id,
             currentModeIdentity: currentModeIdentity,
             currency: currency,
             privacyEnabled: privacyEnabled

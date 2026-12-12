@@ -32,8 +32,12 @@ enum BudgetActionUndoBlock: Equatable, Sendable {
     /// The action predates a budget conversion, or its legacy row has no
     /// trustworthy identity. Undo must never write into the active table.
     case budgetModeChanged
-    /// Phase 4 metadata is visible in History but v1 LIFO undo is money-flow only.
+    /// The row is only shown in History: it recorded nothing an undo could restore.
     case notOfferedFromHistory
+    /// A payee cell the action wrote changed later.
+    case payeeChanged
+    /// The category-learning preference changed later.
+    case learningPreferenceChanged
     /// Restoring would put a transaction into an account or category that was
     /// deleted since. A closed account that still exists is allowed.
     case referencedRowMissing
@@ -70,6 +74,10 @@ enum BudgetActionUndoBlock: Equatable, Sendable {
             "This budget changed after the action. Undo is not available for this older action."
         case .notOfferedFromHistory:
             "This change cannot be undone from History."
+        case .payeeChanged:
+            "Something changed this payee after this action. Undo would overwrite that newer change, so it was not done."
+        case .learningPreferenceChanged:
+            "Category learning was changed again after this action. Undo would overwrite that newer change, so it was not done."
         case .referencedRowMissing:
             "An account or category from this action was deleted. Undo would put transactions back into it, so it was not done."
         }
@@ -120,6 +128,10 @@ enum BudgetActionUndoPlan: Equatable, Sendable {
     )
     case tombstoneDuplicateTransactions(transactionIDs: [String])
     case restoreMergedTransactions(snapshots: [TransactionBatchTransactionSnapshot])
+    /// Every cell a payee action changed, back to its value before.
+    case restorePayeeCells([PayeeCellChange])
+    /// The stored category-learning preference before; nil when there was none.
+    case restoreLearningPreference(String?)
 }
 
 /// Result of running an inverse against live cells.
@@ -160,10 +172,29 @@ struct BudgetActionUndoPreview: Equatable, Sendable {
         var isLinkedEntry: Bool = false
     }
 
+    /// One thing the undo of a payee or category-learning action changes back.
+    struct PayeeLine: Equatable, Sendable {
+        enum Effect: Equatable, Sendable {
+            case remove
+            case restore
+            case unmerge
+            case rename(current: String?, proposed: String?)
+            case favorite(proposed: Bool)
+            case learnCategories(proposed: Bool)
+            case globalLearning(proposed: Bool)
+        }
+
+        /// Empty for the global preference.
+        var payeeID: String
+        var payeeName: String?
+        var effect: Effect
+    }
+
     var actionID: String
     var month: String
     var entries: [Entry]
     var transactionLines: [TransactionLine] = []
+    var payeeLines: [PayeeLine] = []
     var block: BudgetActionUndoBlock?
 
     var isUndoable: Bool {
@@ -183,6 +214,7 @@ enum BudgetActionUndo {
         record: BudgetActionRecord,
         liveBudgeted: [String: Int?],
         liveTemplateCells: [String: BudgetTemplateLiveCells?] = [:],
+        livePayeeCells: PayeeActionLiveCells = PayeeActionLiveCells(),
         currentModeIdentity: BudgetModeIdentity? = nil,
         liveTransactions: [String: TransactionUndoSnapshot?] = [:],
         liveTransactionBatchSnapshots: [String: TransactionBatchTransactionSnapshot?] = [:],
@@ -391,7 +423,26 @@ enum BudgetActionUndo {
             }
             return .clean(.restoreMergedTransactions(snapshots: merge.beforeSnapshots))
 
-        case .payee, .rule, .account, .carryover, .learningPref, .transactionMetadata:
+        case .payee(let payee):
+            guard let changes = payee.changes else {
+                return .blocked(.notOfferedFromHistory)
+            }
+            // A later change to a cell the action did not write stays and does not block.
+            guard changes.allSatisfy({ (livePayeeCells.cells[$0.cell] ?? .absent) == $0.change.after }) else {
+                return .blocked(.payeeChanged)
+            }
+            return .clean(.restorePayeeCells(changes))
+
+        case .learningPref(let learning):
+            guard let change = learning.changes else {
+                return .blocked(.notOfferedFromHistory)
+            }
+            guard livePayeeCells.learningPreference == change.after else {
+                return .blocked(.learningPreferenceChanged)
+            }
+            return .clean(.restoreLearningPreference(change.before))
+
+        case .rule, .account, .carryover, .transactionMetadata:
             return .blocked(.notOfferedFromHistory)
         }
     }

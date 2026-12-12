@@ -559,4 +559,61 @@ import Testing
         )
         #expect(evaluation == .blocked(.amountOutOfRange))
     }
+
+    private static let deletedPair = ["cafe", "market"].map {
+        payeeChange($0, .tombstone, before: .flag(false), after: .flag(true))
+    }
+    private static let merged = [
+        payeeChange("cafe", .mappingTarget, before: .text("cafe"), after: .text("market")),
+        payeeChange("cafe", .tombstone, before: .flag(false), after: .flag(true))
+    ]
+    private static let created = [
+        payeeChange("cafe", .name, before: .absent, after: .text("Cafe")),
+        payeeChange("cafe", .tombstone, before: .flag(true), after: .flag(false))
+    ]
+
+    /// One later change to any recorded cell blocks the whole payee undo.
+    @Test(arguments: [
+        (deletedPair, 1, PayeeCellValue.flag(false)),
+        (merged, 0, .text("grocer")),
+        (created, 0, .text("Corner Cafe")),
+        (created, 1, .flag(true))
+    ])
+    func payeeUndoBlocksWhenAnyRecordedCellChanged(changes: [PayeeCellChange], changedIndex: Int, newer: PayeeCellValue) {
+        let record = makeRecord(
+            inverse: .payee(PayeeBudgetAction(operation: .update, names: [], changes: changes)),
+            summary: .payee(PayeeBudgetAction(operation: .update, names: [])),
+            affectedCategoryIDs: []
+        )
+        var live = Dictionary(uniqueKeysWithValues: changes.map { ($0.cell, $0.change.after) })
+        #expect(BudgetActionUndo.evaluate(
+            record: record, liveBudgeted: [:], livePayeeCells: PayeeActionLiveCells(cells: live)
+        ) == .clean(.restorePayeeCells(changes)))
+
+        live[changes[changedIndex].cell] = newer
+        #expect(BudgetActionUndo.evaluate(
+            record: record, liveBudgeted: [:], livePayeeCells: PayeeActionLiveCells(cells: live)
+        ) == .blocked(.payeeChanged))
+    }
+
+    private static func payeeChange(
+        _ payeeID: String, _ column: PayeeActionCell.Column, before: PayeeCellValue, after: PayeeCellValue
+    ) -> PayeeCellChange {
+        PayeeCellChange(
+            cell: PayeeActionCell(payeeID: payeeID, column: column),
+            change: BudgetCellChange(before: before, after: after)
+        )
+    }
+
+    @Test func learningPreferenceUndoBlocksWhenThePreferenceChangedAgain() {
+        let learning = LearningPrefBudgetAction(after: false, changes: BudgetCellChange(before: "true", after: "false"))
+        let record = makeRecord(
+            inverse: .learningPref(learning),
+            summary: .learningPref(LearningPrefBudgetAction(after: false)),
+            affectedCategoryIDs: []
+        )
+        #expect(BudgetActionUndo.evaluate(
+            record: record, liveBudgeted: [:], livePayeeCells: PayeeActionLiveCells(learningPreference: "true")
+        ) == .blocked(.learningPreferenceChanged))
+    }
 }

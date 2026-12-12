@@ -109,7 +109,7 @@ enum ActionLogSQL {
                 ),
                 db: db
             )
-            try ActionLogStorageSQL.pruneActionLogKeepingMoneyFlowWindow(limit: ActionLogStorageSQL.actionLogRetentionLimit, db: db)
+            try ActionLogStorageSQL.pruneActionLogKeepingUndoWindow(limit: ActionLogStorageSQL.actionLogRetentionLimit, db: db)
         }
         return appliedCount
     }
@@ -161,7 +161,11 @@ enum ActionLogSQL {
         case .createTransaction, .editTransaction, .deleteTransaction, .categorize,
                 .transactionBatch, .transactionDuplicate, .transactionMerge:
             return try TransactionActionLogSQL.captureTransactionActionLogFacts(descriptor: descriptor, in: database, db: db)
-        case .payee, .rule, .account, .carryover, .learningPref, .transactionMetadata:
+        case .payee(let payee):
+            return try PayeeActionLogSQL.captureFacts(payee, in: database, db: db)
+        case .learningPref(let learning):
+            return try PayeeActionLogSQL.captureFacts(learning, in: database, db: db)
+        case .rule, .account, .carryover, .transactionMetadata:
             return try captureMetadataActionLogFacts(descriptor: descriptor)
         }
     }
@@ -262,6 +266,16 @@ enum ActionLogSQL {
                         transactionLines: TransactionActionLogSQL.undoPreviewLines(record: record, plan: plan),
                         block: nil
                     )
+                case .restorePayeeCells, .restoreLearningPreference:
+                    return BudgetActionUndoPreview(
+                        actionID: record.id,
+                        month: record.inverse.month,
+                        entries: [],
+                        payeeLines: try PayeeActionLogSQL.undoPreviewLines(
+                            record: record, plan: plan, in: database, db: db
+                        ),
+                        block: nil
+                    )
                 }
             case .blocked(let block):
                 return BudgetActionUndoPreview(
@@ -338,6 +352,7 @@ enum ActionLogSQL {
             record: record,
             liveBudgeted: liveBudgeted,
             liveTemplateCells: try TemplateActionLogSQL.liveCellsForUndo(record: record, in: database, db: db),
+            livePayeeCells: try PayeeActionLogSQL.liveCellsForUndo(record: record, in: database, db: db),
             currentModeIdentity: try BudgetModeSQL.budgetModeIdentity(in: database, db: db),
             liveTransactions: liveTransactions,
             liveTransactionBatchSnapshots: liveBatchSnapshots,
@@ -392,6 +407,10 @@ enum ActionLogSQL {
             return try TemplateActionLogSQL.undoMessages(
                 restores, month: record.inverse.month, builder: &builder, in: database, db: db
             )
+        case .restorePayeeCells(let changes):
+            return try PayeeActionLogSQL.undoMessages(changes, builder: &builder, in: database, db: db)
+        case .restoreLearningPreference(let value):
+            return try PayeeActionLogSQL.undoMessages(learningPreference: value, builder: &builder)
         case .tombstoneTransactions, .unTombstoneTransactions, .restoreSnapshots,
                 .restoreCategories, .restoreBatchTransactions,
                 .tombstoneDuplicateTransactions, .restoreMergedTransactions:
@@ -411,15 +430,6 @@ enum ActionLogSQL {
         descriptor: BudgetActionDescriptor
     ) throws -> ActionLogFacts {
         switch descriptor {
-        case .payee(let payee):
-            let payload = PayeeBudgetAction(operation: payee.operation, names: payee.names)
-            return ActionLogFacts(
-                kind: .payee,
-                month: "",
-                summary: .payee(payload),
-                inverse: .payee(payload),
-                affectedCategoryIDs: []
-            )
         case .rule(let rule):
             let payload = RuleBudgetAction(operation: rule.operation)
             return ActionLogFacts(
@@ -453,15 +463,6 @@ enum ActionLogSQL {
                 inverse: .carryover(payload),
                 affectedCategoryIDs: []
             )
-        case .learningPref(let learning):
-            let payload = LearningPrefBudgetAction(after: learning.after)
-            return ActionLogFacts(
-                kind: .learningPref,
-                month: "",
-                summary: .learningPref(payload),
-                inverse: .learningPref(payload),
-                affectedCategoryIDs: []
-            )
         case .transactionMetadata(let metadata):
             let payload = TransactionMetadataBudgetAction(
                 month: metadata.month,
@@ -477,8 +478,9 @@ enum ActionLogSQL {
                 affectedCategoryIDs: []
             )
         case .assign, .move, .template, .createTransaction, .editTransaction, .deleteTransaction,
-                .categorize, .transactionBatch, .transactionDuplicate, .transactionMerge:
-            throw LocalFirstError.invalidLocalWrite("unexpected money-flow action in metadata capture")
+                .categorize, .transactionBatch, .transactionDuplicate, .transactionMerge,
+                .payee, .learningPref:
+            throw LocalFirstError.invalidLocalWrite("unexpected undoable action in metadata capture")
         }
     }
 }

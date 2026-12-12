@@ -220,36 +220,39 @@ enum ActionLogStorageSQL {
         }
     }
 
-    /// Keep the newest 25 money-flow rows. Metadata in that time window stays
-    /// and does not consume a slot. If the log is metadata-only, keep 25 rows.
-    static func pruneActionLogKeepingMoneyFlowWindow(limit: Int, db: Database) throws {
+    /// Keep the newest 25 rows that take a slot (`BudgetActionUndoOrder.takesSlot`).
+    /// Display-only rows in that time window stay and do not consume a slot. If the
+    /// log holds only those, keep 25 rows.
+    static func pruneActionLogKeepingUndoWindow(limit: Int, db: Database) throws {
+        let slots = BudgetActionUndoOrder.slotRowsFilter
         let rows = try Row.fetchAll(
             db,
             sql: """
-                SELECT id, kind, created_at FROM actualist_action_log
+                SELECT id, kind, created_at, \(slots.sql) AS takes_slot FROM actualist_action_log
                 ORDER BY created_at DESC, id DESC
-                """
+                """,
+            arguments: StatementArguments(slots.arguments)
         )
         guard !rows.isEmpty else { return }
-        var moneyFlowIDs: [String] = []
+        var slotIDs: [String] = []
         var metadata: [(id: String, createdAt: String, idTie: String)] = []
         for row in rows {
             guard let id = row["id"] as String?,
                   let kindValue = row["kind"] as String?,
                   let createdAt = row["created_at"] as String?,
-                  let kind = BudgetActionKind(rawValue: kindValue) else {
+                  BudgetActionKind(rawValue: kindValue) != nil else {
                 continue
             }
-            if kind.isMoneyFlow {
-                if moneyFlowIDs.count < limit {
-                    moneyFlowIDs.append(id)
+            if SQLiteValueCoercion.flag(row, "takes_slot") == true {
+                if slotIDs.count < limit {
+                    slotIDs.append(id)
                 }
             } else {
                 metadata.append((id, createdAt, id))
             }
         }
-        var keep = Set(moneyFlowIDs)
-        if let oldestKept = moneyFlowIDs.last {
+        var keep = Set(slotIDs)
+        if let oldestKept = slotIDs.last {
             let oldestRow = rows.first { ($0["id"] as String?) == oldestKept }
             let oldestCreated = oldestRow?["created_at"] as String? ?? ""
             for item in metadata {

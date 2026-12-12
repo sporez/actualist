@@ -298,13 +298,6 @@ struct ScheduleAdvancementTests {
         #expect(after.first { $0.id == automatic.id }?.status == .applied)
     }
 
-    @Test func undoOrderPredicateExcludesAutomaticAndMetadataRows() {
-        #expect(BudgetActionUndoOrder.participates(kind: .createTransaction, source: .ui))
-        #expect(BudgetActionUndoOrder.participates(kind: .assign, source: .shortcuts))
-        #expect(!BudgetActionUndoOrder.participates(kind: .createTransaction, source: .automatic))
-        #expect(!BudgetActionUndoOrder.participates(kind: .payee, source: .ui))
-    }
-
     func makeDatabase(
         extraSQL: String = "",
         metadata: [String: Any]? = nil
