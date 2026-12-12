@@ -381,6 +381,24 @@ extension LocalFirstActualStoreTests {
         #expect(store.payees.cachedPayeeManagementSnapshot(budgetID: "group-1")?.globalCategoryLearningEnabled == true)
     }
 
+    @Test func undoKeepsANameAnotherDeviceChangedAfterTheRename() async throws {
+        let store = try await makeOpenedWritableStore()
+        try await store.payees.renamePayeeAndRefresh(budgetID: "group-1", payeeID: "coffee", name: "Store")
+        _ = try await store.requireDatabase(for: "group-1").applyRemoteSyncMessages([
+            ActualSyncDecodedMessage(
+                timestamp: "\(SyncTimestamp.wallTimeString(for: Date().addingTimeInterval(60)))-0000-0000000000000002",
+                dataset: "payees", row: "coffee", column: "name", serializedValue: "S:Corner Store"
+            )
+        ])
+
+        await #expect(throws: LocalFirstError.actionUndoBlocked(BudgetActionUndoBlock.payeeChanged.userFacingReason)) {
+            try await undoNewestAction(in: store)
+        }
+        try await store.payees.refreshPayeeManagementSnapshot(budgetID: "group-1")
+        let snapshot = try #require(store.payees.cachedPayeeManagementSnapshot(budgetID: "group-1"))
+        #expect(snapshot.payees.first { $0.id == "coffee" }?.name == "Corner Store")
+    }
+
     @Test func undoReviewNamesWhatEachPayeeActionRestores() async throws {
         let store = try await makeOpenedWritableStore(additionalFixtureSQL: """
             ALTER TABLE payees ADD COLUMN favorite INTEGER DEFAULT 0;

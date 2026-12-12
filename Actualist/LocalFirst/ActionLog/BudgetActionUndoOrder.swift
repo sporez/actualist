@@ -2,7 +2,7 @@ import Foundation
 import GRDB
 
 /// The one definition of which History rows take part in the strict-LIFO undo
-/// order. The view models pick the undoable row with `undoCandidate(in:)`; the
+/// order. `HistoryViewModel` picks the undoable row with `undoCandidate(in:)`; the
 /// commit-time check counts newer rows with `participatingRowsFilter`. Both derive
 /// from the same two facts: rows that recorded an undo, and sources that are user
 /// gestures.

@@ -201,19 +201,6 @@ struct PayeesView: View {
                         }
                     }
                 }
-
-                if !viewModel.isSelecting && viewModel.canUndo {
-                    ToolbarItem(placement: .bottomBar) {
-                        Button("Undo", systemImage: "arrow.uturn.backward") {
-                            Task {
-                                if await viewModel.undo(using: appState) {
-                                    ActualistHaptics.success()
-                                }
-                            }
-                        }
-                        .disabled(viewModel.isSubmitting)
-                    }
-                }
             }
         }
         .task {
