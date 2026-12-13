@@ -35,7 +35,7 @@ final class TemplateWorkflows {
         )
         let change = try await messages.isEmpty
             ? .none : database.commitLocalSyncMessagesAndEnqueue(messages).change
-        try await store.finishCommittedBudgetWrite(database: database, budgetID: budgetID, change: change)
+        await store.finishCommittedWrite(database: database, budgetID: budgetID, change: change)
         return try await store.budgetMonth(budgetID: budgetID, selectedMonth: month)
     }
 
@@ -119,3 +119,15 @@ final class TemplateWorkflows {
 }
 
 extension TemplateWorkflows: BudgetTemplateRepositoryProtocol { }
+
+extension TemplateWorkflows: BudgetCacheOwner {
+    /// The browser is read again when it next opens.
+    func refreshCaches(
+        _ caches: Set<BudgetCache>,
+        after change: BudgetDataChange,
+        database: BudgetDatabase,
+        budgetID: String
+    ) async throws {
+        store.templateBrowserByBudget[budgetID] = nil
+    }
+}

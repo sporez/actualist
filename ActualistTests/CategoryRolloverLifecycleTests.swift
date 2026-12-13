@@ -30,7 +30,8 @@ struct CategoryRolloverLifecycleTests {
         }
     }
 
-    @Test(arguments: ["sync", "transaction", "payee", "account", "calendar"])
+    /// A change to any table the feeds read replaces them; so does a whole-budget reload.
+    @Test(arguments: ["transactions", "payees", "accounts", "wholeBudget"])
     func refreshReplacesMembershipWithoutDroppingLoadedFeeds(source: String) async throws {
         let bundle = try await LocalFirstActualStoreTests().makeOpenedWritableStoreBundle(
             additionalFixtureSQL: TrackingBudgetLifecycleTests.sql
@@ -44,13 +45,8 @@ struct CategoryRolloverLifecycleTests {
             .init(timestamp: "2026-09-08T00:00:00.000Z-0000-0000000000000001", dataset: "transactions",
                 row: "txn", column: "category", serializedValue: "0:")
         ])
-        switch source {
-        case "sync": try await store.reloadAfterRemoteSync(database: database, budgetID: "group-1", change: .wholeBudget)
-        case "transaction": try await store.reloadAfterTransactionMutation(database: database, budgetID: "group-1", accountIDs: ["checking"])
-        case "payee": try await store.payees.reloadAfterPayeeMutation(database: database, budgetID: "group-1")
-        case "account": try await store.reloadAfterAccountMutation(database: database, budgetID: "group-1")
-        default: try await store.reloadSelectedBudgetCache(budgetID: "group-1")
-        }
+        let change = source == "wholeBudget" ? .wholeBudget : BudgetDataChange(tables: [source], scope: .tables)
+        try await store.cacheCoherence.apply(change, database: database, budgetID: "group-1")
         let category = try #require(store.transactions.cachedCategoryTransactions(budgetID: "group-1", categoryID: "groceries", month: "2026-07"))
         #expect(category.transactions.isEmpty)
         let uncategorized = try #require(store.transactions.cachedUncategorizedTransactions(budgetID: "group-1", month: "2026-07"))

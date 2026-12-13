@@ -1,9 +1,8 @@
 import Foundation
 
 /// Rules on the store: the rules cache refresh and its request revisions,
-/// editor options, matching transactions, and rule writes with their
-/// reloads. The store owns it; the rules cache (`rulesByBudget`) stays on
-/// the store, which publishes it.
+/// editor options, matching transactions, and rule writes. The store owns
+/// it; the rules cache (`rulesByBudget`) stays on the store, which publishes it.
 @MainActor
 final class RuleWorkflows {
     // The store creates this lazily and keeps it for its whole life, so the
@@ -54,9 +53,7 @@ final class RuleWorkflows {
             descriptor: .rule(RuleActionDescriptor(operation: .create)),
             source: .ui
         ).change
-        try await store.finishCommittedWrite(database: database, budgetID: budgetID, change: change) {
-            try await reloadAfterRuleMutation(database: database, budgetID: budgetID)
-        }
+        await store.finishCommittedWrite(database: database, budgetID: budgetID, change: change)
     }
 
     func updateRuleAndRefresh(budgetID: String, ruleID: String, draft: RuleDraft) async throws {
@@ -73,9 +70,7 @@ final class RuleWorkflows {
             descriptor: .rule(RuleActionDescriptor(operation: .update)),
             source: .ui
         ).change
-        try await store.finishCommittedWrite(database: database, budgetID: budgetID, change: change) {
-            try await reloadAfterRuleMutation(database: database, budgetID: budgetID)
-        }
+        await store.finishCommittedWrite(database: database, budgetID: budgetID, change: change)
     }
 
     func deleteRuleAndRefresh(budgetID: String, ruleID: String) async throws {
@@ -87,23 +82,7 @@ final class RuleWorkflows {
             descriptor: .rule(RuleActionDescriptor(operation: .delete)),
             source: .ui
         ).change
-        try await store.finishCommittedWrite(database: database, budgetID: budgetID, change: change) {
-            try await reloadAfterRuleMutation(database: database, budgetID: budgetID)
-        }
-    }
-
-    private func reloadAfterRuleMutation(database: BudgetDatabase, budgetID: String) async throws {
-        store.schedules.invalidateScheduleCache(budgetID: budgetID)
-        invalidateRulesCache(budgetID: budgetID)
-        try await refreshRulesCache(database: database, budgetID: budgetID)
-        try await store.payees.publishPayeeManagementSnapshot(database: database, budgetID: budgetID)
-        await store.history.refreshActionLogDiagnosticSnapshot(database: database)
-    }
-
-    func invalidateRulesCache(budgetID: String) {
-        store.rulesByBudget[budgetID] = nil
-        nextRulesCacheRevision &+= 1
-        rulesCacheRevisionByBudget[budgetID] = nextRulesCacheRevision
+        await store.finishCommittedWrite(database: database, budgetID: budgetID, change: change)
     }
 
     func refreshRulesCache(database: BudgetDatabase, budgetID: String) async throws {
@@ -122,24 +101,24 @@ final class RuleWorkflows {
         }
         store.rulesByBudget[budgetID] = loaded
     }
-
-    /// Rules and payee refresh inside a durable write tail, for writes that
-    /// create learning rules. A newer refresh superseding this one is success
-    /// because that refresh publishes; any other failure throws and the tail
-    /// reports `refreshPending`. Mirrors `refreshSchedulesAfterWrite`.
-    func refreshRulesAndPayeesAfterLearning(
-        learningIDs: Set<String>,
-        database: BudgetDatabase,
-        budgetID: String
-    ) async throws {
-        guard !learningIDs.isEmpty else { return }
-        do {
-            try await refreshRulesCache(database: database, budgetID: budgetID)
-        } catch is CancellationError where !Task.isCancelled {
-            // Superseded (or session retired, which the payee publish rechecks).
-        }
-        try await store.payees.publishPayeeManagementSnapshot(database: database, budgetID: budgetID)
-    }
 }
 
 extension RuleWorkflows: RuleRepositoryProtocol { }
+
+extension RuleWorkflows: BudgetCacheOwner {
+    /// Re-reads the rules whether or not a screen loaded them, so a read
+    /// already in flight is superseded rather than published. A newer refresh
+    /// superseding this one is success: that refresh publishes.
+    func refreshCaches(
+        _ caches: Set<BudgetCache>,
+        after change: BudgetDataChange,
+        database: BudgetDatabase,
+        budgetID: String
+    ) async throws {
+        do {
+            try await refreshRulesCache(database: database, budgetID: budgetID)
+        } catch is CancellationError where !Task.isCancelled && store.ownsSyncSession(database: database, budgetID: budgetID) {
+            // Superseded by a newer read, which publishes.
+        }
+    }
+}

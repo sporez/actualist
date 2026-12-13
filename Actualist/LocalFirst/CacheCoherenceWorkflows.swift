@@ -1,0 +1,152 @@
+import Foundation
+
+/// A cache the store keeps for the open budget, and the tables its reads use.
+/// The case order is the refresh order: the budget month (with the category
+/// and uncategorized feeds it republishes), reports, accounts, payees, rules,
+/// transaction feeds, schedules, the template browser, saved filters and the
+/// History diagnostics.
+enum BudgetCache: CaseIterable, Hashable, Sendable {
+    case monthList, categoryFeeds, uncategorizedFeeds, budgetMonth
+    case reports
+    case accounts, accountGroups
+    case payees
+    case rules
+    case transactionFeeds
+    case schedules
+    case templateBrowser
+    case savedFilters
+    case actionLogDiagnostics
+
+    /// Every table the cache's reads use, from their SQL: a change to any of
+    /// them makes the cache stale.
+    var tables: Set<String> {
+        switch self {
+        case .monthList:
+            ["preferences", "zero_budgets", "reflect_budgets", "transactions"]
+        case .categoryFeeds:
+            ["transactions", "accounts", "payees", "payee_mapping", "categories", "category_mapping"]
+        case .uncategorizedFeeds:
+            // Also the month read behind the category picker.
+            Self.budgetMonth.tables
+        case .budgetMonth:
+            [
+                "preferences", "zero_budgets", "reflect_budgets", "zero_budget_months", "transactions", "accounts",
+                "category_mapping", "categories", "category_groups", "notes", "payees", "payee_mapping"
+            ]
+        case .reports:
+            [
+                "transactions", "accounts", "categories", "category_groups", "category_mapping", "payee_mapping",
+                "payees", "zero_budgets", "reflect_budgets", "preferences", "dashboard"
+            ]
+        case .accounts:
+            ["accounts", "transactions", "notes"]
+        case .accountGroups:
+            ["account_groups"]
+        case .payees:
+            ["payees", "accounts", "transactions", "payee_mapping", "rules", "schedules", "preferences"]
+        case .rules:
+            ["rules", "schedules", "payee_mapping"]
+        case .transactionFeeds:
+            ["transactions", "accounts", "payees", "payee_mapping", "categories", "category_mapping", "preferences"]
+        case .schedules:
+            [
+                "schedules", "schedules_next_date", "rules", "accounts", "payees", "payee_mapping", "transactions",
+                "preferences", "actualist_schedule_auto_post_refusals"
+            ]
+        case .templateBrowser:
+            ["preferences", "categories", "category_groups", "notes"]
+        case .savedFilters:
+            ["transaction_filters"]
+        case .actionLogDiagnostics:
+            ["actualist_action_log"]
+        }
+    }
+
+    /// Tables a change can name that no cache reads. Listed so a table that
+    /// gains a reader, or a new synced table, must be classified.
+    static let tablesNoCacheReads: Set<String> = [
+        "banks", "cleanup_groups", "created_budgets", "custom_reports", "dashboard_pages", "payee_locations",
+        "pending_transactions", "schedules_json_paths", "tags", "actualist_pending_new_transactions"
+    ]
+
+    /// The caches `change` makes stale, in refresh order.
+    static func stale(after change: BudgetDataChange) -> [BudgetCache] {
+        if change.scope == .wholeBudget { return allCases }
+        return allCases.filter { !$0.tables.isDisjoint(with: change.tables) }
+    }
+}
+
+/// A workflow that keeps some of the store's caches. It brings them in line
+/// with the database after a change.
+@MainActor
+protocol BudgetCacheOwner: AnyObject {
+    /// Clears or re-reads `caches` of `budgetID`, as each cache's owner
+    /// decides, and publishes them only while the session is still open.
+    func refreshCaches(
+        _ caches: Set<BudgetCache>,
+        after change: BudgetDataChange,
+        database: BudgetDatabase,
+        budgetID: String
+    ) async throws
+}
+
+/// The one path from a change to the caches. Every write tail, History undo,
+/// every sync apply and the calendar day change call `apply`, which refreshes
+/// or clears each cache that reads a table the change touched. The store owns
+/// it; the caches stay on the store.
+@MainActor
+final class CacheCoherenceWorkflows {
+    // The store creates this lazily and keeps it for its whole life, so the
+    // store outlives every holder of it.
+    private unowned let store: LocalFirstActualStore
+
+    init(store: LocalFirstActualStore) {
+        self.store = store
+    }
+
+    /// Refreshes every cache `change` makes stale, one owner at a time in the
+    /// registry's order. A retired session stops the run between owners; its
+    /// caches were cleared when it closed, so nothing is half published.
+    func apply(_ change: BudgetDataChange, database: BudgetDatabase, budgetID: String) async throws {
+        let generation = store.budgetSessionGeneration
+        try store.requireSyncSession(database: database, budgetID: budgetID, generation: generation)
+        let stale = BudgetCache.stale(after: change)
+        guard !stale.isEmpty else { return }
+        // A read already in flight started before this change, so it must not publish.
+        store.cachePublicationRevision &+= 1
+        for (owner, caches) in ownerRuns(stale) {
+            try store.requireSyncSession(database: database, budgetID: budgetID, generation: generation)
+            try await owner.refreshCaches(caches, after: change, database: database, budgetID: budgetID)
+        }
+        try store.requireSyncSession(database: database, budgetID: budgetID, generation: generation)
+    }
+
+    /// Consecutive stale caches grouped by owner, in refresh order.
+    private func ownerRuns(_ stale: [BudgetCache]) -> [(any BudgetCacheOwner, Set<BudgetCache>)] {
+        var runs: [(any BudgetCacheOwner, Set<BudgetCache>)] = []
+        for cache in stale {
+            let owner = owner(of: cache)
+            if let last = runs.last, last.0 === owner {
+                runs[runs.count - 1].1.insert(cache)
+            } else {
+                runs.append((owner, [cache]))
+            }
+        }
+        return runs
+    }
+
+    private func owner(of cache: BudgetCache) -> any BudgetCacheOwner {
+        switch cache {
+        case .monthList, .categoryFeeds, .uncategorizedFeeds, .budgetMonth: store.budget
+        case .reports: store.reports
+        case .accounts, .accountGroups: store.accounts
+        case .payees: store.payees
+        case .rules: store.rules
+        case .transactionFeeds: store.transactions
+        case .schedules: store.schedules
+        case .templateBrowser: store.templates
+        case .savedFilters: store.savedFilters
+        case .actionLogDiagnostics: store.history
+        }
+    }
+}

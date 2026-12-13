@@ -230,15 +230,12 @@ final class ScheduleWorkflows {
             invalidatesFeedCachesOnFailure: false,
             requireSession: { [self] in try requireScheduleSession(context, database: database, stale: ScheduleMutationCommandError.reviewChanged) },
             reload: { [self] in
-                invalidateScheduleCache(budgetID: context.budgetID)
-                store.rules.invalidateRulesCache(budgetID: context.budgetID)
+                try await store.cacheCoherence.apply(commit.change, database: database, budgetID: context.budgetID)
                 #if DEBUG
                 try await store.testSeams?.scheduleMutationBeforeRefreshHook?()
                 #endif
                 try requireScheduleSession(context, database: database, stale: ScheduleMutationCommandError.reviewChanged)
                 try await refreshSchedulesAfterWrite(budgetID: context.budgetID, asOf: ActualDateOnly.today())
-                try requireScheduleSession(context, database: database, stale: ScheduleMutationCommandError.reviewChanged)
-                try await store.rules.refreshRulesCache(database: database, budgetID: context.budgetID)
             }
         )
         return ScheduleMutationOutcome(receipt: receipt, refreshPending: tail.refreshPending)
@@ -406,11 +403,10 @@ final class ScheduleWorkflows {
             change: commit.change,
             requireSession: { [self] in try requireScheduleSession(session, database: database, stale: SchedulePostingError.reviewChanged) },
             reload: { [self] in
-                invalidateScheduleCache(budgetID: session.budgetID)
-                try await store.reloadAfterTransactionMutation(
+                try await store.cacheCoherence.apply(
+                    commit.change.adding(accountIDs: receipt.affectedAccountIDs),
                     database: database,
-                    budgetID: session.budgetID,
-                    accountIDs: receipt.affectedAccountIDs
+                    budgetID: session.budgetID
                 )
                 try requireScheduleSession(session, database: database, stale: SchedulePostingError.reviewChanged)
                 try await refreshSchedulesAfterWrite(budgetID: session.budgetID, asOf: ActualDateOnly.today())
@@ -490,12 +486,10 @@ final class ScheduleWorkflows {
             change: commit.change,
             requireSession: { [self] in try requireScheduleSession(context, database: database, stale: ScheduleConversionError.reviewChanged) },
             reload: { [self] in
-                invalidateScheduleCache(budgetID: context.budgetID)
-                store.rules.invalidateRulesCache(budgetID: context.budgetID)
-                try await store.reloadAfterTransactionMutation(
+                try await store.cacheCoherence.apply(
+                    commit.change.adding(accountIDs: [committed.sourceAccountID]),
                     database: database,
-                    budgetID: context.budgetID,
-                    accountIDs: [committed.sourceAccountID]
+                    budgetID: context.budgetID
                 )
                 try requireScheduleSession(context, database: database, stale: ScheduleConversionError.reviewChanged)
                 #if DEBUG
@@ -506,8 +500,6 @@ final class ScheduleWorkflows {
                     budgetID: context.budgetID,
                     asOf: ActualDateOnly.today()
                 )
-                try requireScheduleSession(context, database: database, stale: ScheduleConversionError.reviewChanged)
-                try await store.rules.refreshRulesCache(database: database, budgetID: context.budgetID)
             }
         )
         let refreshPending = tail.refreshPending
@@ -581,14 +573,11 @@ final class ScheduleWorkflows {
         }
         do {
             try store.requireSyncSession(database: database, budgetID: budgetID, generation: generation)
-            invalidateScheduleCache(budgetID: budgetID)
-            if !result.receipts.isEmpty {
-                try await store.reloadAfterTransactionMutation(
-                    database: database,
-                    budgetID: budgetID,
-                    accountIDs: result.receipts.flatMap(\.affectedAccountIDs)
-                )
-            }
+            try await store.cacheCoherence.apply(
+                result.change.adding(accountIDs: result.receipts.flatMap(\.affectedAccountIDs)),
+                database: database,
+                budgetID: budgetID
+            )
             try store.requireSyncSession(database: database, budgetID: budgetID, generation: generation)
             try await refreshSchedulesAfterWrite(budgetID: budgetID, asOf: today)
             try store.requireSyncSession(database: database, budgetID: budgetID, generation: generation)
@@ -622,3 +611,15 @@ extension ScheduleWorkflows:
     ScheduleMutationRepositoryProtocol,
     SchedulePostingRepositoryProtocol,
     TransactionScheduleConversionRepositoryProtocol { }
+
+extension ScheduleWorkflows: BudgetCacheOwner {
+    /// Schedules are read for a day, so a stale list is dropped, not re-read.
+    func refreshCaches(
+        _ caches: Set<BudgetCache>,
+        after change: BudgetDataChange,
+        database: BudgetDatabase,
+        budgetID: String
+    ) async throws {
+        invalidateScheduleCache(budgetID: budgetID)
+    }
+}

@@ -15,9 +15,16 @@ struct BudgetDataChange: Hashable, Sendable {
     /// the merkle clock change with every write and are left out.
     private(set) var tables: Set<String>
     private(set) var scope: Scope
+    /// Accounts whose transaction feed the refresh reads even when no screen
+    /// has loaded it yet, so the account a write named opens fresh. A hint,
+    /// never a filter: every other loaded feed refreshes too.
+    private(set) var accountIDs: Set<String> = []
 
     static let none = Self(tables: [], scope: .tables)
     static let wholeBudget = Self(tables: [], scope: .wholeBudget)
+
+    /// Nothing changed, so no cache is stale.
+    var isEmpty: Bool { tables.isEmpty && scope == .tables }
 
     mutating func insert(table: String) {
         tables.insert(table.lowercased())
@@ -25,7 +32,14 @@ struct BudgetDataChange: Hashable, Sendable {
 
     mutating func formUnion(_ other: Self) {
         tables.formUnion(other.tables)
+        accountIDs.formUnion(other.accountIDs)
         if other.scope == .wholeBudget { scope = .wholeBudget }
+    }
+
+    func adding(accountIDs ids: some Sequence<String>) -> Self {
+        var result = self
+        result.accountIDs.formUnion(ids)
+        return result
     }
 
     func union(_ other: Self) -> Self {

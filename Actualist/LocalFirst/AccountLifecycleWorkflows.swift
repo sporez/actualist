@@ -1,8 +1,7 @@
 import Foundation
 
 /// Account close, delete, rename and reopen on the store: the review and the
-/// commit with its durable tail. The store owns it; the account caches and
-/// the action-log snapshot stay on the store, which publishes them.
+/// commit with its durable tail. The store owns it.
 @MainActor
 final class AccountLifecycleWorkflows {
     // The store creates this lazily and keeps it for its whole life, so the
@@ -103,16 +102,7 @@ final class AccountLifecycleWorkflows {
                 if let unlinkedAccountID {
                     store.bankSyncGenerationByAccount[unlinkedAccountID] = nil
                 }
-                try await store.reloadSelectedBudgetCache(budgetID: budgetID)
-                try store.requireSyncSession(database: database, budgetID: budgetID, generation: generation)
-                store.reports.invalidateReports(budgetID: budgetID)
-                try await store.reloadAccountCaches(database: database, budgetID: budgetID)
-                try store.requireSyncSession(database: database, budgetID: budgetID, generation: generation)
-                try await store.transactions.refreshLoadedTransactionFeedCaches(database: database, budgetID: budgetID)
-                try store.requireSyncSession(database: database, budgetID: budgetID, generation: generation)
-                let diagnostics = try await ActionLogStorageSQL.actionLogDiagnosticSnapshot(in: database)
-                try store.requireSyncSession(database: database, budgetID: budgetID, generation: generation)
-                store.actionLogDiagnosticSnapshot = diagnostics
+                try await store.cacheCoherence.apply(commit.change, database: database, budgetID: budgetID)
             }
         )
         return tail.refreshPending ? commit.outcome.markingRefreshPending() : commit.outcome

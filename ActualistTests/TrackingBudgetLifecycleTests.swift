@@ -24,8 +24,8 @@ struct TrackingBudgetLifecycleTests {
         let database = try #require(store.database)
         let tracking = try await store.budgetMonth(budgetID: "group-1", selectedMonth: "2026-07")
         for (index, type) in ["envelope", "tracking"].enumerated() {
-            _ = try await database.applyRemoteSyncMessages([conversion(type, index: index)])
-            try await store.reloadAfterRemoteSync(database: database, budgetID: "group-1", change: .wholeBudget)
+            let applied = try await database.applyRemoteSyncMessagesTrackingInserts([conversion(type, index: index)])
+            try await store.cacheCoherence.apply(applied.change, database: database, budgetID: "group-1")
             let cached = try #require(store.cachedBudgetMonth(budgetID: "group-1"))
             #expect(cached.isTrackingBudget == (type == "tracking"))
             #expect(cached.modeIdentity != tracking.modeIdentity)
@@ -42,8 +42,8 @@ struct TrackingBudgetLifecycleTests {
         let store = bundle.store
         let database = try #require(store.database)
         let before = try await store.budgetMonth(budgetID: "group-1", selectedMonth: "2026-08")
-        _ = try await database.applyRemoteSyncMessages([ActualSyncDecodedMessage(timestamp: "2026-09-08T00:00:00.000Z-0000-0000000000000001", dataset: "transactions", row: "txn", column: "amount", serializedValue: "N:-100")])
-        try await store.reloadAfterTransactionMutation(database: database, budgetID: "group-1", accountIDs: ["checking"])
+        let applied = try await database.applyRemoteSyncMessagesTrackingInserts([ActualSyncDecodedMessage(timestamp: "2026-09-08T00:00:00.000Z-0000-0000000000000001", dataset: "transactions", row: "txn", column: "amount", serializedValue: "N:-100")])
+        try await store.cacheCoherence.apply(applied.change, database: database, budgetID: "group-1")
         let cached = try #require(store.cachedBudgetMonth(budgetID: "group-1"))
         #expect(cached.month != before.month)
         #expect(cached.month.categoryGroups.first?.categories.first?.balance == 600)

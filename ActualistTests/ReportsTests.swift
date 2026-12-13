@@ -182,25 +182,6 @@ struct ReportsTests {
         #expect(store.reports.cachedReportsDashboard(budgetID: "budget", range: reportRange) == nil)
     }
 
-    @Test func mutationAndRemoteReloadPathsInvalidateReportCache() async throws {
-        let database = try await TestDatabaseFixtures.openedDatabase(at: makeReportsFixture())
-        let store = LocalFirstActualStore()
-        store.openedBudgetID = "budget"
-        store.database = database
-
-        _ = try await store.reports.refreshReportsDashboard(budgetID: "budget", range: reportRange)
-        try await store.reloadAfterBudgetMutation(database: database, budgetID: "budget")
-        #expect(store.reports.cachedReportsDashboard(budgetID: "budget", range: reportRange) == nil)
-
-        _ = try await store.reports.refreshReportsDashboard(budgetID: "budget", range: reportRange)
-        try await store.reloadAfterRemoteSync(database: database, budgetID: "budget", change: .wholeBudget)
-        #expect(store.reports.cachedReportsDashboard(budgetID: "budget", range: reportRange) == nil)
-
-        _ = try await store.reports.refreshReportsDashboard(budgetID: "budget", range: reportRange)
-        try await store.reloadAfterAccountMutation(database: database, budgetID: "budget")
-        #expect(store.reports.cachedReportsDashboard(budgetID: "budget", range: reportRange) == nil)
-    }
-
     @Test(arguments: CancellationTestCase.allCases)
     func cancelledInitialReportLoadDoesNotShowAnError(_ kind: CancellationTestCase) async throws {
         let model = ReportsViewModel()

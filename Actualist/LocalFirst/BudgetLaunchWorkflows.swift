@@ -194,7 +194,7 @@ final class BudgetLaunchWorkflows {
         guard let database = store.database, owns(database, budgetID: budgetID) else { return }
         await LaunchSignpost.measure(LaunchStage.launchWarmup) {
             await LaunchSignpost.measure(LaunchStage.accountWarmup) {
-                try? await store.reloadAccountCaches(database: database, budgetID: budgetID, bestEffort: true)
+                try? await store.accounts.reloadAccountCaches(database: database, budgetID: budgetID, bestEffort: true)
             }
             guard owns(database, budgetID: budgetID) else { return }
             await LaunchSignpost.measure(LaunchStage.payeeWarmup) {

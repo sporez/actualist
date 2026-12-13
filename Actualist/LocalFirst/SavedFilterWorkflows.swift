@@ -127,6 +127,10 @@ final class SavedFilterWorkflows {
             invalidatesFeedCachesOnFailure: false,
             requireSession: { [self] in try requireSavedFilterSession(database: database, context: context) },
             reload: { [self] in
+                try await store.cacheCoherence.apply(receipt.change, database: database, budgetID: context.budgetID)
+                if case .available(let filters) = store.savedTransactionFiltersByBudget[context.budgetID] {
+                    return filters
+                }
                 guard case .available(let filters) = try await refreshSavedTransactionFilters(budgetID: context.budgetID) else {
                     throw SavedFilterRefreshUnavailable()
                 }
@@ -184,6 +188,24 @@ final class SavedFilterWorkflows {
 }
 
 extension SavedFilterWorkflows: SavedTransactionFilterRepositoryProtocol { }
+
+extension SavedFilterWorkflows: BudgetCacheOwner {
+    /// Re-reads the filters whether or not a screen loaded them, so a read
+    /// already in flight is superseded rather than published. A newer read
+    /// superseding this one is success: that read publishes.
+    func refreshCaches(
+        _ caches: Set<BudgetCache>,
+        after change: BudgetDataChange,
+        database: BudgetDatabase,
+        budgetID: String
+    ) async throws {
+        do {
+            _ = try await refreshSavedTransactionFilters(budgetID: budgetID)
+        } catch is CancellationError where !Task.isCancelled && store.ownsSyncSession(database: database, budgetID: budgetID) {
+            // Superseded by a newer read, which publishes.
+        }
+    }
+}
 
 /// The refresh after a committed saved-filter write could not read the filters.
 private struct SavedFilterRefreshUnavailable: Error {}

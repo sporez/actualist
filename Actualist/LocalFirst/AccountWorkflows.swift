@@ -1,9 +1,8 @@
 import Foundation
 
-/// Accounts on the store: the account and account-group reads, creating an
-/// account and the account-group writes with the reload that follows. The
-/// store owns it; the account caches and their reload tail stay on the store,
-/// which other domains' writes also refresh.
+/// Accounts on the store: the account and account-group reads and their
+/// reload, creating an account and the account-group writes. The store owns
+/// it; the account caches stay on the store, which publishes them.
 @MainActor
 final class AccountWorkflows {
     // The store creates this lazily and keeps it for its whole life, so the
@@ -24,7 +23,35 @@ final class AccountWorkflows {
 
     func refreshAccountsWithBalances(budgetID: String) async throws {
         let database = try store.requireDatabase(for: budgetID)
-        try await store.reloadAccountCaches(database: database, budgetID: budgetID)
+        try await reloadAccountCaches(database: database, budgetID: budgetID)
+    }
+
+    /// Re-reads `caches` (accounts, account groups or both). `bestEffort`
+    /// keeps a cache's previous value when its read fails, for launch warmup.
+    func reloadAccountCaches(
+        database: BudgetDatabase,
+        budgetID: String,
+        caches: Set<BudgetCache> = [.accounts, .accountGroups],
+        bestEffort: Bool = false
+    ) async throws {
+        let generation = store.budgetSessionGeneration
+        if caches.contains(.accounts) {
+            let accounts: [AccountDisplay]?
+            if bestEffort { accounts = try? await AccountSQL.fetchAccountDisplays(in: database) }
+            else { accounts = try await AccountSQL.fetchAccountDisplays(in: database) }
+            #if DEBUG
+            if bestEffort { await store.testSeams?.launchWarmupSuspension?() }
+            #endif
+            try store.requireSyncSession(database: database, budgetID: budgetID, generation: generation)
+            if let accounts { store.accountsByBudget[budgetID] = accounts }
+        }
+        if caches.contains(.accountGroups) {
+            let groups: [ActualAccountGroup]?
+            if bestEffort { groups = try? await AccountGroupSQL.fetchAccountGroups(in: database) }
+            else { groups = try await AccountGroupSQL.fetchAccountGroups(in: database) }
+            try store.requireSyncSession(database: database, budgetID: budgetID, generation: generation)
+            if let groups { store.accountGroupsByBudget[budgetID] = groups }
+        }
     }
 
     func createAccountAndRefresh(
@@ -49,7 +76,7 @@ final class AccountWorkflows {
             descriptor: .account(AccountActionDescriptor(name: name, offbudget: offbudget)),
             source: actionSource
         ).change
-        try await store.finishCommittedAccountWrite(database: database, budgetID: budgetID, change: change)
+        await store.finishCommittedWrite(database: database, budgetID: budgetID, change: change)
     }
 
     func createAccountGroupAndRefresh(budgetID: String, name: String) async throws {
@@ -152,8 +179,20 @@ final class AccountWorkflows {
             return
         }
         let change = try await database.commitLocalSyncMessagesAndEnqueue(messages).change
-        try await store.finishCommittedAccountWrite(database: database, budgetID: budgetID, change: change)
+        await store.finishCommittedWrite(database: database, budgetID: budgetID, change: change)
     }
 }
 
 extension AccountWorkflows: AccountRepositoryProtocol { }
+
+extension AccountWorkflows: BudgetCacheOwner {
+    /// Re-reads the stale account caches whether or not a screen loaded them.
+    func refreshCaches(
+        _ caches: Set<BudgetCache>,
+        after change: BudgetDataChange,
+        database: BudgetDatabase,
+        budgetID: String
+    ) async throws {
+        try await reloadAccountCaches(database: database, budgetID: budgetID, caches: caches)
+    }
+}

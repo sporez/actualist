@@ -136,12 +136,11 @@ final class WalletImportWorkflows: WalletImportRepositoryProtocol {
 
         // A pending refresh invalidates the feed caches; the import itself
         // is complete and not repeatable, so its summary never reports it.
-        _ = await store.finishDurableTransactionWrite(
+        _ = await store.finishDurableWrite(
             database: database,
             budgetID: budgetID,
             generation: generation,
-            change: change,
-            accountIDs: Array(writes.affectedAccountIDs)
+            change: change.adding(accountIDs: writes.affectedAccountIDs)
         )
         return result
     }

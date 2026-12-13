@@ -57,6 +57,7 @@ final class LocalFirstActualStore {
     @ObservationIgnored private(set) lazy var history = HistoryWorkflows(store: self)
     @ObservationIgnored private(set) lazy var categoryLifecycle = CategoryLifecycleWorkflows(store: self)
     @ObservationIgnored private(set) lazy var templates = TemplateWorkflows(store: self)
+    @ObservationIgnored private(set) lazy var cacheCoherence = CacheCoherenceWorkflows(store: self)
     var budgetReadGeneration = 0
     @ObservationIgnored var syncStatusSequence = 0
     @ObservationIgnored var appliedPendingCountSequence = 0

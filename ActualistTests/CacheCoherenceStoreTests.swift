@@ -1,0 +1,205 @@
+import Foundation
+import GRDB
+import Testing
+@testable import Actualist
+
+/// After a change, each cache on the store holds what the database holds.
+@MainActor
+struct CacheCoherenceStoreTests {
+    private typealias Bundle = LocalFirstActualStoreTests.OpenedWritableStoreBundle
+    private static let budgetID = "group-1"
+
+    enum Change: String, CaseIterable, Sendable, CustomTestStringConvertible {
+        case remoteRuleEdit = "a remote rule edit refreshes the rules"
+        case remoteFilterEdit = "a remote saved-filter edit refreshes the saved filters"
+        case payeeRenameUndo = "undoing a payee rename refreshes the payees"
+        case accountCreate = "creating an account refreshes the payees"
+        case transactionDelete = "deleting a transaction refreshes the payees"
+        case payeeMerge = "merging payees refreshes the rules"
+        case learnedCategoryUndo = "undoing a learned category refreshes the rules"
+        case categoryNote = "a category note refreshes the template browser"
+
+        var testDescription: String { rawValue }
+    }
+
+    private enum CacheValue: Equatable {
+        /// Conditions and actions get a new `id` on every read, so rules compare by these fields.
+        case rules([String])
+        case payees(PayeeManagementSnapshot)
+        case filterNames([String])
+        /// Template drafts default to the current date, so the browser compares by each category's lock.
+        case templateLocks([String: BudgetTemplateCategoryLock])
+        case missing
+    }
+
+    private static let fixtureSQL = """
+        CREATE TABLE preferences (id TEXT PRIMARY KEY, value TEXT, tombstone INTEGER);
+        CREATE TABLE notes (id TEXT PRIMARY KEY, note TEXT);
+        CREATE TABLE rules (id TEXT PRIMARY KEY, stage TEXT, conditions TEXT, actions TEXT, conditions_op TEXT, tombstone INTEGER);
+        CREATE TABLE transaction_filters (
+            id TEXT PRIMARY KEY, name TEXT, conditions TEXT, conditions_op TEXT, tombstone INTEGER
+        );
+        INSERT INTO transaction_filters VALUES (
+            'filter', 'Before', '[{"field":"account","op":"is","value":"checking","type":"id"}]', 'and', 0
+        );
+        ALTER TABLE payees ADD COLUMN learn_categories INTEGER DEFAULT 1;
+        ALTER TABLE categories ADD COLUMN template_settings TEXT;
+        INSERT INTO payees (id, name, tombstone) VALUES ('cafe-a', 'Cafe A', 0), ('cafe-b', 'Cafe B', 0);
+        INSERT INTO payee_mapping VALUES ('cafe-a', 'cafe-a'), ('cafe-b', 'cafe-b');
+        INSERT INTO rules VALUES (
+            'rule', NULL,
+            '[{"field":"description","op":"is","value":"cafe-a","type":"id"}]',
+            '[{"field":"category","op":"set","value":"groceries","type":"id"}]', 'and', 0
+        );
+        INSERT INTO transactions (id, acct, date, amount, category, tombstone, description, cleared, is_parent) VALUES
+            ('hist-1', 'savings', 20260301, -900, 'groceries', 0, 'coffee', 1, 0),
+            ('hist-2', 'savings', 20260302, -800, 'groceries', 0, 'coffee', 1, 0),
+            ('edit-1', 'savings', 20260305, -700, NULL, 0, 'coffee', 0, 0);
+        """
+
+    @Test(arguments: Change.allCases)
+    func theStoreCacheMatchesTheDatabaseAfter(_ change: Change) async throws {
+        let server = MerkleAwareSyncTransport()
+        let bundle = try await LocalFirstActualStoreTests().makeOpenedWritableStoreBundle(
+            syncTransportFactory: { _ in server }, additionalFixtureSQL: Self.fixtureSQL
+        )
+        let store = bundle.store
+        let database = try store.requireDatabase(for: Self.budgetID)
+        try await prepare(change, store: store)
+        try await store.rules.refreshRules(budgetID: Self.budgetID)
+        try await store.payees.refreshPayeeManagementSnapshot(budgetID: Self.budgetID)
+        _ = try await store.savedFilters.refreshSavedTransactionFilters(budgetID: Self.budgetID)
+        _ = try await store.templates.categoryTemplateBrowserSnapshot(budgetID: Self.budgetID)
+        let before = try await cached(change, store: store)
+        #expect(try await stored(change, database: database, store: store) == before)
+
+        try await apply(change, bundle: bundle, server: server)
+
+        let stored = try await stored(change, database: database, store: store)
+        try #require(stored != before, "The change must alter what this cache reads")
+        #expect(try await cached(change, store: store) == stored)
+    }
+
+    @Test func aSessionRetiredMidApplyPublishesNothingAndStops() async throws {
+        let store = try await LocalFirstActualStoreTests().makeOpenedWritableStoreBundle(
+            additionalFixtureSQL: Self.fixtureSQL
+        ).store
+        let database = try store.requireDatabase(for: Self.budgetID)
+        try await store.payees.refreshPayeeManagementSnapshot(budgetID: Self.budgetID)
+        try await store.rules.refreshRules(budgetID: Self.budgetID)
+        store.seams.payeeSnapshotReadHook = { [store] _ in store.closeOpenBudget() }
+
+        await #expect(throws: CancellationError.self) {
+            try await store.cacheCoherence.apply(.wholeBudget, database: database, budgetID: Self.budgetID)
+        }
+
+        #expect(store.payees.cachedPayeeManagementSnapshot(budgetID: Self.budgetID) == nil)
+        // Neither the owner that was reading nor a later one republishes.
+        #expect(store.rules.cachedRules(budgetID: Self.budgetID) == nil)
+        #expect(store.accounts.accountDisplays(budgetID: Self.budgetID).isEmpty)
+    }
+
+    private func prepare(_ change: Change, store: LocalFirstActualStore) async throws {
+        switch change {
+        case .payeeRenameUndo:
+            try await store.payees.renamePayeeAndRefresh(budgetID: Self.budgetID, payeeID: "coffee", name: "Renamed")
+        case .learnedCategoryUndo:
+            let row = LocalFirstActualStoreTests().makeTransaction(
+                id: "edit-1", account: "savings", category: nil, payee: "coffee", date: "2026-03-05"
+            )
+            _ = try await store.transactions.categorizeTransactionAndRefresh(
+                row, categoryID: "groceries", budgetID: Self.budgetID
+            ) {}
+        default:
+            break
+        }
+    }
+
+    private func apply(_ change: Change, bundle: Bundle, server: MerkleAwareSyncTransport) async throws {
+        let store = bundle.store
+        let budgetID = Self.budgetID
+        switch change {
+        case .remoteRuleEdit:
+            try await pull("rules", "rule", "stage", "S:pre", bundle: bundle, server: server)
+        case .remoteFilterEdit:
+            try await pull("transaction_filters", "filter", "name", "S:After", bundle: bundle, server: server)
+        case .payeeRenameUndo, .learnedCategoryUndo:
+            let record = try #require(try await store.history.recentBudgetActions(budgetID: budgetID).first)
+            try await store.history.undoBudgetActionAndRefresh(actionID: record.id, budgetID: budgetID)
+        case .accountCreate:
+            try await store.accounts.createAccountAndRefresh(budgetID: budgetID, name: "Vacation", offbudget: false)
+        case .transactionDelete:
+            let row = LocalFirstActualStoreTests().makeTransaction(
+                id: "hist-1", account: "savings", category: "groceries", payee: "coffee", date: "2026-03-01"
+            )
+            _ = try await store.transactions.deleteTransactionAndRefresh(row, budgetID: budgetID) {}
+        case .payeeMerge:
+            try await store.payees.mergePayeesAndRefresh(
+                budgetID: budgetID, sourcePayeeIDs: ["cafe-a"], targetPayeeID: "cafe-b"
+            )
+        case .categoryNote:
+            let target = try #require(ActualNoteTarget.category(id: "groceries", title: "Groceries"))
+            try await store.entityNotes.setEntityNoteAndRefresh(
+                target: target, userBody: "#template 50", budgetID: budgetID
+            )
+        }
+    }
+
+    private func pull(
+        _ dataset: String, _ row: String, _ column: String, _ value: String,
+        bundle: Bundle, server: MerkleAwareSyncTransport
+    ) async throws {
+        try bundle.keychain.saveActualSyncToken("token")
+        await bundle.store.syncClient.configure(LocalFirstSyncConfiguration(
+            fileID: "file-1", groupID: Self.budgetID, nodeID: "node1", encryptionKeyID: nil, encryptionContext: nil
+        ))
+        try await server.seed([ActualSyncDecodedMessage(
+            timestamp: "2026-07-04T12:00:00.000Z-0000-00000000000000cc",
+            dataset: dataset, row: row, column: column, serializedValue: value
+        )])
+        try await bundle.store.refresh(budgetID: Self.budgetID, serverURLString: "https://sync.example")
+    }
+
+    private func cached(_ change: Change, store: LocalFirstActualStore) async throws -> CacheValue {
+        switch change {
+        case .remoteRuleEdit, .payeeMerge, .learnedCategoryUndo:
+            return store.rules.cachedRules(budgetID: Self.budgetID).map(ruleFacts) ?? .missing
+        case .payeeRenameUndo, .accountCreate, .transactionDelete:
+            return store.payees.cachedPayeeManagementSnapshot(budgetID: Self.budgetID).map(CacheValue.payees) ?? .missing
+        case .remoteFilterEdit:
+            return filterNames(store.savedTransactionFiltersByBudget[Self.budgetID])
+        case .categoryNote:
+            return templateLocks(try await store.templates.categoryTemplateBrowserSnapshot(budgetID: Self.budgetID))
+        }
+    }
+
+    private func stored(
+        _ change: Change, database: BudgetDatabase, store: LocalFirstActualStore
+    ) async throws -> CacheValue {
+        switch change {
+        case .remoteRuleEdit, .payeeMerge, .learnedCategoryUndo:
+            return ruleFacts(try await RuleSQL.fetchRules(in: database))
+        case .payeeRenameUndo, .accountCreate, .transactionDelete:
+            return .payees(try await PayeeManagementSQL.fetchPayeeManagementSnapshot(in: database))
+        case .remoteFilterEdit:
+            return filterNames(try await SavedFilterSQL.fetchSavedTransactionFilters(in: database))
+        case .categoryNote:
+            return templateLocks(try await TemplateAuthoringSQL.categoryTemplateBrowserSnapshot(in: database))
+        }
+    }
+
+    private func ruleFacts(_ rules: [ManagedRule]) -> CacheValue {
+        .rules(rules.map { rule in
+            "\(rule.id) \(rule.rawStage ?? "-") \(rule.rawActionsJSON) \(rule.payeeIDs.sorted()) \(rule.isCompletedScheduleRule)"
+        }.sorted())
+    }
+
+    private func templateLocks(_ snapshot: BudgetTemplateBrowserSnapshot) -> CacheValue {
+        .templateLocks(Dictionary(uniqueKeysWithValues: snapshot.categories.map { ($0.id, $0.lock) }))
+    }
+
+    private func filterNames(_ result: SavedTransactionFilterReadResult?) -> CacheValue {
+        guard case .available(let filters) = result else { return .missing }
+        return .filterNames(filters.map(\.name))
+    }
+}

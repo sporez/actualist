@@ -444,13 +444,11 @@ final class TransactionWorkflows {
         await didCreate()
 
         let uniqueAccounts = Array(Set(changedAccounts))
-        let tail = await store.finishDurableTransactionWrite(
+        let tail = await store.finishDurableWrite(
             database: database,
             budgetID: budgetID,
             generation: generation,
-            change: commit.change,
-            accountIDs: uniqueAccounts,
-            learningIDs: alreadyCommitted ? [] : learningIDs
+            change: commit.change.adding(accountIDs: uniqueAccounts)
         )
         return TransactionMutationResult(
             ok: true,
@@ -569,21 +567,19 @@ final class TransactionWorkflows {
                 drafts: settled.creationMessages + update.messages,
                 descriptor: descriptor,
                 learningTransactionIDs: learningIDs,
-                outcome: (update: update, learningIDs: learningIDs)
+                outcome: update
             )
         }
-        let (update, learningIDs) = committed.outcome
+        let update = committed.outcome
         await didUpdate()
 
         let changedAccounts = Array(Set(update.affectedAccountIDs + [originalAccountID, draft.accountID]))
         let changedMonths = Array(Set([originalMonth, draft.month.rawValue]))
-        let tail = await store.finishDurableTransactionWrite(
+        let tail = await store.finishDurableWrite(
             database: database,
             budgetID: budgetID,
             generation: generation,
-            change: committed.change,
-            accountIDs: changedAccounts,
-            learningIDs: learningIDs
+            change: committed.change.adding(accountIDs: changedAccounts)
         )
         return TransactionMutationResult(
             ok: true,
@@ -662,13 +658,11 @@ final class TransactionWorkflows {
             )
         }.change
         await didUpdate()
-        let tail = await store.finishDurableTransactionWrite(
+        let tail = await store.finishDurableWrite(
             database: database,
             budgetID: budgetID,
             generation: generation,
-            change: change,
-            accountIDs: selection.accountIDs,
-            learningIDs: learningIDs
+            change: change.adding(accountIDs: selection.accountIDs)
         )
         return TransactionMutationResult(
             ok: true,
@@ -749,12 +743,11 @@ final class TransactionWorkflows {
         await didDelete()
 
         let changedAccounts = Array(Set(delete.affectedAccountIDs + [transaction.account]))
-        let tail = await store.finishDurableTransactionWrite(
+        let tail = await store.finishDurableWrite(
             database: database,
             budgetID: budgetID,
             generation: generation,
-            change: committed.change,
-            accountIDs: changedAccounts
+            change: committed.change.adding(accountIDs: changedAccounts)
         )
         return TransactionMutationResult(
             ok: true,
@@ -963,9 +956,7 @@ final class TransactionWorkflows {
             )
         }
         guard written.appliedCount > 0 else { return }
-        try await store.finishCommittedWrite(database: database, budgetID: budgetID, change: written.change) {
-            try await refreshLoadedTransactionFeedCaches(database: database, budgetID: budgetID)
-        }
+        await store.finishCommittedWrite(database: database, budgetID: budgetID, change: written.change)
     }
 
     func previewRules(for draft: TransactionDraft, budgetID: String) async throws -> TransactionRulePreview {
@@ -975,3 +966,11 @@ final class TransactionWorkflows {
 }
 
 extension TransactionWorkflows: TransactionRepositoryProtocol { }
+
+extension TransactionWorkflows: BudgetCacheOwner {
+    /// Refreshes every loaded account and Spending page, and the feeds of the
+    /// accounts the change names (`BudgetDataChange.accountIDs`).
+    func refreshCaches(_ caches: Set<BudgetCache>, after change: BudgetDataChange, database: BudgetDatabase, budgetID: String) async throws {
+        try await refreshLoadedTransactionFeedCaches(database: database, budgetID: budgetID, accountIDs: change.accountIDs)
+    }
+}

@@ -86,7 +86,7 @@ struct CachedFeedReloadEquivalenceTests {
             try db.execute(sql: "UPDATE transactions SET category = NULL WHERE id = 'july-cat'")
             try db.execute(sql: "UPDATE transactions SET category = 'groceries' WHERE id = 'june-uncat'")
         }
-        try await store.reloadSelectedBudgetCache(budgetID: Self.budgetID)
+        try await refreshBudgetCaches(store, database: database)
 
         var compared = 0
         for (category, month) in Self.categoryScopes {
@@ -126,7 +126,7 @@ struct CachedFeedReloadEquivalenceTests {
         try await database.startStatementTraceForTesting(log)
         // A reload with no cached feeds still re-reads the selected month.
         let baseline = try await tableReads {
-            try await store.reloadSelectedBudgetCache(budgetID: Self.budgetID)
+            try await refreshBudgetCaches(store, database: database)
         }
         try await cacheEveryKey(store, categories: Self.categoryScopes.count, months: 1)
         // The cost of one single-key refresh of each kind.
@@ -138,7 +138,7 @@ struct CachedFeedReloadEquivalenceTests {
         }
         #expect(oneCategory > 0 && oneUncategorized > 0)
         let reload = try await tableReads {
-            try await store.reloadSelectedBudgetCache(budgetID: Self.budgetID)
+            try await refreshBudgetCaches(store, database: database)
         }
         try await database.stopStatementTraceForTesting()
         // Six category feeds and one uncategorized feed: the reload pays for
@@ -146,5 +146,16 @@ struct CachedFeedReloadEquivalenceTests {
         // (it was 6 * oneCategory + oneUncategorized).
         #expect(Self.categoryScopes.count == 6)
         #expect(reload - baseline == oneCategory + oneUncategorized, "reload \(reload), baseline \(baseline), category \(oneCategory), uncategorized \(oneUncategorized)")
+    }
+
+    /// The budget-month step of a change to `transactions`: the month and the
+    /// category and uncategorized feeds it republishes.
+    private func refreshBudgetCaches(_ store: LocalFirstActualStore, database: BudgetDatabase) async throws {
+        try await store.budget.refreshCaches(
+            [.categoryFeeds, .uncategorizedFeeds, .budgetMonth],
+            after: BudgetDataChange(tables: ["transactions"], scope: .tables),
+            database: database,
+            budgetID: Self.budgetID
+        )
     }
 }

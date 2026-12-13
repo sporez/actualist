@@ -117,11 +117,10 @@ final class ReconciliationWorkflows {
         accountID: String
     ) async throws -> AccountReconciliationMutationResult {
         if write.committed {
-            try await store.finishCommittedTransactionWrite(
+            await store.finishCommittedWrite(
                 database: database,
                 budgetID: budgetID,
-                change: write.change,
-                accountIDs: write.changed.accounts
+                change: write.change.adding(accountIDs: write.changed.accounts)
             )
         }
         let snapshot = try await ReconciliationSQL.accountReconciliationSnapshot(accountID: accountID, in: database)

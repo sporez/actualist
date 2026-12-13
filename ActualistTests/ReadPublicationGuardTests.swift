@@ -91,11 +91,11 @@ extension LocalFirstActualStoreTests {
                 budgetID: "group-1", categoryID: "groceries", month: "2026-07"
             )
         }, whileParked: {
-            _ = try await database.applyRemoteSyncMessages([ActualSyncDecodedMessage(
+            let applied = try await database.applyRemoteSyncMessagesTrackingInserts([ActualSyncDecodedMessage(
                 timestamp: "2026-07-04T12:00:00.000Z-0000-peernode0000001",
                 dataset: "transactions", row: "txn", column: "notes", serializedValue: "S:newer"
             )])
-            try await store.reloadSelectedBudgetCache(budgetID: "group-1")
+            try await store.cacheCoherence.apply(applied.change, database: database, budgetID: "group-1")
         })
 
         _ = try result.get()
@@ -117,11 +117,11 @@ extension LocalFirstActualStoreTests {
         let result = try await parkedRead(.uncategorizedFeed, on: store, read: {
             try await store.transactions.uncategorizedTransactions(budgetID: "group-1", month: "2026-07")
         }, whileParked: {
-            _ = try await database.applyRemoteSyncMessages([ActualSyncDecodedMessage(
+            let applied = try await database.applyRemoteSyncMessagesTrackingInserts([ActualSyncDecodedMessage(
                 timestamp: "2026-07-04T12:00:00.000Z-0000-peernode0000001",
                 dataset: "transactions", row: "loose", column: "notes", serializedValue: "S:newer"
             )])
-            try await store.reloadSelectedBudgetCache(budgetID: "group-1")
+            try await store.cacheCoherence.apply(applied.change, database: database, budgetID: "group-1")
         })
 
         _ = try result.get()

@@ -46,21 +46,11 @@ final class TransactionCommandWorkflows {
             authorization: authorization,
             in: database
         )
-        let tail = await store.finishDurableCommit(
+        let tail = await store.finishDurableWrite(
             database: database,
             budgetID: review.context.budgetID,
-            change: commit.change,
-            requireSession: { [self] in
-                try store.requireSyncSession(database: database, budgetID: review.context.budgetID, generation: generation)
-            },
-            reload: { [self] in
-                try store.requireSyncSession(database: database, budgetID: review.context.budgetID, generation: generation)
-                try await store.reloadAfterTransactionMutation(
-                    database: database,
-                    budgetID: review.context.budgetID,
-                    accountIDs: commit.outcome.changedAccountIDs
-                )
-            }
+            generation: generation,
+            change: commit.change.adding(accountIDs: commit.outcome.changedAccountIDs)
         )
         return TransactionBatchOutcome(
             receipt: commit.outcome,
@@ -97,20 +87,11 @@ final class TransactionCommandWorkflows {
 
         // Once SQLite commits, keep receipt delivery independent of caller
         // cancellation. Cache publication can be retried from the durable rows.
-        let tail = await store.finishDurableCommit(
+        let tail = await store.finishDurableWrite(
             database: database,
             budgetID: review.context.budgetID,
-            change: commit.change,
-            requireSession: { [self] in
-                try store.requireSyncSession(database: database, budgetID: review.context.budgetID, generation: generation)
-            },
-            reload: { [self] in
-                try await store.reloadAfterTransactionMutation(
-                    database: database,
-                    budgetID: review.context.budgetID,
-                    accountIDs: commit.outcome.changed.accounts
-                )
-            }
+            generation: generation,
+            change: commit.change.adding(accountIDs: commit.outcome.changed.accounts)
         )
         return TransactionDuplicateOutcome(
             receipt: commit.outcome,
@@ -149,20 +130,11 @@ final class TransactionCommandWorkflows {
             authorization: authorization,
             in: database
         )
-        let tail = await store.finishDurableCommit(
+        let tail = await store.finishDurableWrite(
             database: database,
             budgetID: review.context.budgetID,
-            change: commit.change,
-            requireSession: { [self] in
-                try store.requireSyncSession(database: database, budgetID: review.context.budgetID, generation: generation)
-            },
-            reload: { [self] in
-                try await store.reloadAfterTransactionMutation(
-                    database: database,
-                    budgetID: review.context.budgetID,
-                    accountIDs: commit.outcome.changedAccountIDs
-                )
-            }
+            generation: generation,
+            change: commit.change.adding(accountIDs: commit.outcome.changedAccountIDs)
         )
         return TransactionMergeOutcome(
             receipt: commit.outcome,
@@ -179,11 +151,10 @@ final class TransactionCommandWorkflows {
         let repair = try await SplitRepairSQL.repairSplitTransactionsMessages(builder: &builder, in: database)
         let change = try await repair.write.messages.isEmpty
             ? .none : database.commitLocalSyncMessagesAndEnqueue(repair.write.messages).change
-        try await store.finishCommittedTransactionWrite(
+        await store.finishCommittedWrite(
             database: database,
             budgetID: budgetID,
-            change: change,
-            accountIDs: repair.write.affectedAccountIDs
+            change: change.adding(accountIDs: repair.write.affectedAccountIDs)
         )
         return repair.result
     }

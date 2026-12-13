@@ -43,7 +43,7 @@ extension LocalFirstActualStoreTests {
 
         try await store.history.undoBudgetActionAndRefresh(actionID: row.id, budgetID: "group-1")
 
-        // `reloadSelectedBudgetCache` advances `budgetReadGeneration` once per reload.
+        // The budget-month refresh advances `budgetReadGeneration` once per apply.
         #expect(store.budgetReadGeneration == readGenerationBefore &+ 1)
     }
 

@@ -22,10 +22,10 @@ Actualist/LocalFirst/Database/BudgetDatabase.swift 21
 Actualist/LocalFirst/Database/SyncedPreferences.swift 1
 Actualist/LocalFirst/Database/TransactionImportSQL.swift 3
 Actualist/LocalFirst/BankSyncDiagnosticSnapshot.swift 1
-Actualist/LocalFirst/LocalFirstActualStore+CommitTail.swift 12
+Actualist/LocalFirst/LocalFirstActualStore+CommitTail.swift 4
 Actualist/LocalFirst/LocalFirstActualStore+Connection.swift 17
 Actualist/LocalFirst/LocalFirstActualStore+Reads.swift 9
-Actualist/LocalFirst/LocalFirstActualStore+Sync.swift 20
+Actualist/LocalFirst/LocalFirstActualStore+Sync.swift 19
 Actualist/LocalFirst/LocalFirstActualStore+SyncQuarantine.swift 1
 Actualist/LocalFirst/LocalFirstActualStore.swift 80
 Actualist/LocalFirst/StoreTestSeams.swift 1

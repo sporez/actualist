@@ -15,13 +15,17 @@ final class BudgetCalendarCoordinator: NSObject {
     private let now: @MainActor () -> Date
     private let currentTimeZoneID: @MainActor () -> String
     private let publishWidgets: @MainActor () -> Void
-    private let reloadCache: @MainActor (AppState, String, Date) async throws -> Void
+    private let reloadCache: @MainActor (AppState, String) async throws -> Void
 
+    /// A new day or time zone changes no table, so its reload is `.wholeBudget`.
     init(now: @escaping @MainActor () -> Date = { Date() },
          currentTimeZoneID: @escaping @MainActor () -> String = { TimeZone.autoupdatingCurrent.identifier },
          publishWidgets: @escaping @MainActor () -> Void = { WidgetSnapshotCoordinator.shared.refresh() },
-         reloadCache: @escaping @MainActor (AppState, String, Date) async throws -> Void = { appState, budgetID, date in
-             try await appState.localFirstStore.reloadSelectedBudgetCache(budgetID: budgetID, now: date)
+         reloadCache: @escaping @MainActor (AppState, String) async throws -> Void = { appState, budgetID in
+             let store = appState.localFirstStore
+             try await store.cacheCoherence.apply(
+                 .wholeBudget, database: store.requireDatabase(for: budgetID), budgetID: budgetID
+             )
          }) {
         self.reloadCache = reloadCache
         self.now = now
@@ -95,7 +99,7 @@ final class BudgetCalendarCoordinator: NSObject {
         let reloadedBudgetID = appState.settings.selectedBudgetID
         var reloaded = true
         if let reloadedBudgetID, appState.localFirstStore.isOpen(budgetID: reloadedBudgetID) {
-            do { try await reloadCache(appState, reloadedBudgetID, date) } catch { reloaded = false }
+            do { try await reloadCache(appState, reloadedBudgetID) } catch { reloaded = false }
         }
         guard generation.isCurrent(requested, requiringNotCancelled: true) else { return }
         // Only a completed reload of the still-selected budget advances the

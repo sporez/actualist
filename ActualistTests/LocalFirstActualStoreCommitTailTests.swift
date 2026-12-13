@@ -61,30 +61,30 @@ struct LocalFirstActualStoreCommitTailTests {
         #expect(try await store.pendingLocalSyncMessageCount(budgetID: "group-1") > 0)
     }
 
+    private static let transactionsChange = BudgetDataChange(tables: ["transactions"], scope: .tables)
+
     @Test func tailReportsRefreshPendingOnlyWhenReloadFails() async throws {
         let (store, fixture) = try await makeStore()
         let database = try store.requireDatabase(for: "group-1")
 
-        let ok = try await store.finishCommittedWrite(database: database, budgetID: "group-1", change: .none) {}
-        #expect(!ok)
+        let ok = await store.finishCommittedWrite(database: database, budgetID: "group-1", change: Self.transactionsChange)
+        #expect(ok == nil)
         #expect(fixture.queuedCount == 1)
 
-        let pending = try await store.finishCommittedWrite(database: database, budgetID: "group-1", change: .none) {
-            throw ReloadFailure()
-        }
-        #expect(pending)
+        fixture.failFeedReads = true
+        let pending = await store.finishCommittedWrite(database: database, budgetID: "group-1", change: Self.transactionsChange)
+        #expect(pending is ReloadFailure)
         #expect(fixture.queuedCount == 2)
     }
 
     @Test func attachedTailReportsCancelledReloadAsPendingAfterFlush() async throws {
         let (store, fixture) = try await makeStore()
         let database = try store.requireDatabase(for: "group-1")
+        fixture.onFeedRead = { throw CancellationError() }
 
-        let pending = try await store.finishCommittedWrite(database: database, budgetID: "group-1", change: .none) {
-            throw CancellationError()
-        }
+        let pending = await store.finishCommittedWrite(database: database, budgetID: "group-1", change: Self.transactionsChange)
 
-        #expect(pending)
+        #expect(pending is CancellationError)
         #expect(fixture.queuedCount == 1)
     }
 
@@ -120,7 +120,7 @@ struct LocalFirstActualStoreCommitTailTests {
         #expect(try await store.pendingLocalSyncMessageCount(budgetID: "group-1") > 0)
     }
 
-    @Test func cancelledCallerDuringReloadStillReportsMoveMoneyAsCommitted() async throws {
+    @Test func cancelledCallerAfterCommitStillGetsTheMoveMoneyMonth() async throws {
         let (store, fixture) = try await makeStore()
         let queuedBefore = fixture.queuedCount
         let caller = Task { @MainActor in
@@ -131,49 +131,16 @@ struct LocalFirstActualStoreCommitTailTests {
                 ),
                 budgetID: "group-1",
                 month: "2026-07"
-            ) {}
-        }
-        fixture.onFeedRead = {
-            caller.cancel()
-            throw CancellationError()
+            ) {
+                withUnsafeCurrentTask { $0?.cancel() }
+            }
         }
 
-        // Committed with the month not yet read back: nil, not a thrown cancellation.
+        // The durable tail keeps the caller's cancellation out of the refresh and the read.
         let loaded = try await caller.value
 
-        #expect(loaded == nil)
-        #expect(fixture.queuedCount == queuedBefore + 1)
-        #expect(try await store.pendingLocalSyncMessageCount(budgetID: "group-1") > 0)
-    }
-
-    @Test func cancelledCallerDuringReloadStillReportsHoldAsCommitted() async throws {
-        let (store, fixture) = try await makeStore(additionalFixtureSQL: """
-            CREATE TABLE zero_budget_months (id TEXT PRIMARY KEY, buffered INTEGER);
-            INSERT INTO category_groups VALUES ('income-group', 'Income', 1, 0, 0, 10);
-            INSERT INTO categories (id, name, cat_group, is_income, hidden, tombstone, sort_order, goal_def)
-                VALUES ('salary', 'Salary', 'income-group', 1, 0, 0, 1, NULL);
-            INSERT INTO category_mapping VALUES ('salary', 'salary');
-            INSERT INTO transactions
-                (id, acct, date, amount, category, tombstone, parent_id, is_parent,
-                 description, notes, cleared, transferred_id, isChild)
-                VALUES ('salary-jul', 'checking', 20260701, 200000, 'salary', 0, NULL, 0,
-                        NULL, NULL, 0, NULL, 0);
-            """)
-        let review = try await store.holds.budgetHoldReview(budgetID: "group-1", month: "2026-07")
-        let queuedBefore = fixture.queuedCount
-        let caller = Task { @MainActor in
-            try await store.holds.applyBudgetHoldAndRefresh(
-                command: .hold(amount: 25_000), review: review, budgetID: "group-1"
-            )
-        }
-        fixture.onFeedRead = {
-            caller.cancel()
-            throw CancellationError()
-        }
-
-        let loaded = try await caller.value
-
-        #expect(loaded == nil)
+        #expect(caller.isCancelled)
+        #expect(loaded?.selectedMonth == "2026-07")
         #expect(fixture.queuedCount == queuedBefore + 1)
         #expect(try await store.pendingLocalSyncMessageCount(budgetID: "group-1") > 0)
     }

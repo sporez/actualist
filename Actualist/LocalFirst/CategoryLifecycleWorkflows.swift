@@ -95,7 +95,7 @@ final class CategoryLifecycleWorkflows {
         let messages = try await messages(database, &builder)
         if !messages.isEmpty {
             let change = try await database.commitLocalSyncMessagesAndEnqueue(messages).change
-            try await store.finishCommittedBudgetWrite(database: database, budgetID: budgetID, change: change)
+            await store.finishCommittedWrite(database: database, budgetID: budgetID, change: change)
         }
         return try await store.budgetMonth(budgetID: budgetID, selectedMonth: month)
     }

@@ -5,8 +5,9 @@ import Foundation
 /// plus the month selection and mode reads. The money gestures commit with
 /// their action-log row in one transaction; the default source is `.ui`, while
 /// Shortcuts passes `.shortcuts`. The store owns it; the month cache and its
-/// read machinery stay on the store, which the commit tail, notes, launch and
-/// Shortcuts also use.
+/// read machinery stay on the store, which notes, launch and Shortcuts also
+/// use. It refreshes the month, the months list and the category and
+/// uncategorized feeds after a change.
 @MainActor
 final class BudgetWorkflows {
     // The store creates this lazily and keeps it for its whole life, so the
@@ -138,7 +139,7 @@ final class BudgetWorkflows {
             .category(categoryID), carryover: carryover, startMonth: startMonth, expectedMode: mode, in: database
         )
         await didSetCarryover()
-        try await store.finishCommittedBudgetWrite(database: database, budgetID: budgetID, change: change)
+        await store.finishCommittedWrite(database: database, budgetID: budgetID, change: change)
         return try await store.budgetMonth(budgetID: budgetID, selectedMonth: startMonth)
     }
 
@@ -152,7 +153,7 @@ final class BudgetWorkflows {
         let change = try await commitCarryover(
             .allExpenses, carryover: carryover, startMonth: startMonth, expectedMode: mode, in: database
         )
-        try await store.finishCommittedBudgetWrite(database: database, budgetID: budgetID, change: change)
+        await store.finishCommittedWrite(database: database, budgetID: budgetID, change: change)
         return try await store.budgetMonth(budgetID: budgetID, selectedMonth: startMonth)
     }
 
@@ -194,7 +195,7 @@ final class BudgetWorkflows {
         let change = try await messages.isEmpty
             ? .none : database.commitLocalSyncMessagesAndEnqueue(messages).change
         await didUpdate()
-        try await store.finishCommittedBudgetWrite(database: database, budgetID: budgetID, change: change)
+        await store.finishCommittedWrite(database: database, budgetID: budgetID, change: change)
         return try await store.budgetMonth(budgetID: budgetID, selectedMonth: month)
     }
 
@@ -216,7 +217,7 @@ final class BudgetWorkflows {
         let change = try await messages.isEmpty
             ? .none : database.commitLocalSyncMessagesAndEnqueue(messages).change
         await didUpdate()
-        try await store.finishCommittedBudgetWrite(database: database, budgetID: budgetID, change: change)
+        await store.finishCommittedWrite(database: database, budgetID: budgetID, change: change)
         return try await store.budgetMonth(budgetID: budgetID, selectedMonth: month)
     }
 
@@ -295,9 +296,77 @@ final class BudgetWorkflows {
             )
         }.change
         await didApply()
-        try await store.finishCommittedBudgetWrite(database: database, budgetID: budgetID, change: change)
+        await store.finishCommittedWrite(database: database, budgetID: budgetID, change: change)
         return try await store.budgetMonth(budgetID: budgetID, selectedMonth: month)
     }
 }
 
 extension BudgetWorkflows: BudgetRepositoryProtocol {}
+
+extension BudgetWorkflows: BudgetCacheOwner {
+    /// Clears the months list, replaces the loaded category and uncategorized
+    /// feeds, then re-reads the selected month even for a backdated change:
+    /// its balance can depend on any earlier rollover month. Open feeds
+    /// observe these snapshots, so they are replaced, never evicted.
+    func refreshCaches(
+        _ caches: Set<BudgetCache>,
+        after change: BudgetDataChange,
+        database: BudgetDatabase,
+        budgetID: String
+    ) async throws {
+        let generation = store.budgetSessionGeneration
+        if caches.contains(.budgetMonth) { store.budgetReadGeneration &+= 1 }
+        if caches.contains(.monthList) { store.monthsByBudget[budgetID] = nil }
+        try await republishFeeds(
+            categories: caches.contains(.categoryFeeds),
+            uncategorized: caches.contains(.uncategorizedFeeds),
+            database: database,
+            budgetID: budgetID,
+            generation: generation
+        )
+        guard caches.contains(.budgetMonth),
+              let selected = store.loadedBudgetMonthsByBudget[budgetID]?.selectedMonth else { return }
+        let loaded = try await store.readBudgetMonth(budgetID: budgetID, month: selected)
+        try store.requireSyncSession(database: database, budgetID: budgetID, generation: generation)
+        guard store.loadedBudgetMonthsByBudget[budgetID]?.selectedMonth == selected else { return }
+        store.loadedBudgetMonthsByBudget[budgetID] = loaded
+        store.currencyByBudget[budgetID] = loaded.currency
+    }
+
+    /// One name-map read and one table read serve every cached feed.
+    private func republishFeeds(
+        categories: Bool,
+        uncategorized: Bool,
+        database: BudgetDatabase,
+        budgetID: String,
+        generation: Int
+    ) async throws {
+        let categoryScopes = categories
+            ? store.categoryTransactionsByKey.keys.filter { $0.budgetID == budgetID } : []
+        let uncategorizedMonths = uncategorized
+            ? store.uncategorizedTransactionsByKey.keys.filter { $0.budgetID == budgetID }.map(\.month) : []
+        guard !categoryScopes.isEmpty || !uncategorizedMonths.isEmpty else { return }
+        let publicationRevision = store.cachePublicationRevision
+        let maps = try await TransactionReadSQL.nameMaps(database)
+        if !categoryScopes.isEmpty {
+            let transactions = try await TransactionReadSQL.fetchTransactions(in: database)
+            for scope in categoryScopes {
+                try store.requireSyncSession(database: database, budgetID: budgetID, generation: generation)
+                store.transactions.publishCategoryTransactions(
+                    budgetID: budgetID, categoryID: scope.categoryID, month: scope.month,
+                    allTransactions: transactions, maps: maps
+                )
+            }
+        }
+        if !uncategorizedMonths.isEmpty {
+            let rows = try await TransactionReadSQL.fetchUncategorizedTransactions(in: database)
+            for month in uncategorizedMonths {
+                _ = try await store.transactions.publishUncategorizedTransactions(
+                    database: database, budgetID: budgetID, month: month,
+                    generation: generation, revision: publicationRevision, rows: rows, maps: maps
+                )
+            }
+        }
+        try store.requireSyncSession(database: database, budgetID: budgetID, generation: generation)
+    }
+}

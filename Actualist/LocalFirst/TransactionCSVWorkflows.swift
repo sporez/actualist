@@ -163,12 +163,11 @@ extension TransactionCSVWorkflows: TransactionCSVImportRepositoryProtocol {
         }
         // The import is committed and cannot be repeated, so it finishes on the
         // durable tail; a pending refresh never turns it into a failure.
-        _ = await store.finishDurableTransactionWrite(
+        _ = await store.finishDurableWrite(
             database: database,
             budgetID: request.budgetID,
             generation: request.sessionGeneration,
-            change: change,
-            accountIDs: Array(writes.affectedAccountIDs)
+            change: change.adding(accountIDs: writes.affectedAccountIDs)
         )
         return TransactionCSVImportApplyResult(
             insertedCount: writes.insertedCount,

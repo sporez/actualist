@@ -1,8 +1,7 @@
 import Foundation
 
 /// Entity notes (category, category group, account and budget-month notes)
-/// on the store: the note read and its write with the reload that follows.
-/// The store owns it.
+/// on the store: the note read and its write. The store owns it.
 @MainActor
 final class EntityNoteWorkflows {
     // The store creates this lazily and keeps it for its whole life, so the
@@ -38,31 +37,7 @@ final class EntityNoteWorkflows {
             return
         }
 
-        try await store.finishCommittedWrite(database: database, budgetID: budgetID, change: commit.change) {
-            try await reloadAfterEntityNoteMutation(
-                target: target,
-                database: database,
-                budgetID: budgetID
-            )
-        }
-    }
-
-    private func reloadAfterEntityNoteMutation(
-        target: ActualNoteTarget,
-        database: BudgetDatabase,
-        budgetID: String
-    ) async throws {
-        switch target.kind {
-        case .account:
-            try await store.reloadAccountCaches(database: database, budgetID: budgetID)
-        case .budgetMonth:
-            _ = try await store.budgetMonth(budgetID: budgetID, selectedMonth: target.entityID)
-        case .category, .categoryGroup:
-            guard let selectedMonth = store.loadedBudgetMonthsByBudget[budgetID]?.selectedMonth else {
-                return
-            }
-            _ = try await store.budgetMonth(budgetID: budgetID, selectedMonth: selectedMonth)
-        }
+        await store.finishCommittedWrite(database: database, budgetID: budgetID, change: commit.change)
     }
 }
 

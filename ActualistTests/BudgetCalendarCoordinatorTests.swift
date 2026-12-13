@@ -139,7 +139,7 @@ struct BudgetCalendarCoordinatorTests {
         let coordinator = BudgetCalendarCoordinator(
             now: { Self.date("2026-07") },
             publishWidgets: {},
-            reloadCache: { _, _, _ in
+            reloadCache: { _, _ in
                 reloads += 1
                 if reloads == 1 { throw LocalFirstError.unsupportedWrite }
             }
@@ -166,7 +166,7 @@ struct BudgetCalendarCoordinatorTests {
         let coordinator = BudgetCalendarCoordinator(
             now: { Self.date("2026-07") },
             publishWidgets: {},
-            reloadCache: { appState, _, _ in
+            reloadCache: { appState, _ in
                 reloads += 1
                 if reloads == 1 { appState.settings.selectedBudgetID = "another-budget" }
             }

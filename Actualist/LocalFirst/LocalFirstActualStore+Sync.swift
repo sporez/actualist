@@ -261,9 +261,7 @@ extension LocalFirstActualStore {
                 onTicket: { ticket = $0 }
             )
             try requireSyncSession(database: database, budgetID: budgetID, generation: generation)
-            if result.appliedRemoteMessageCount > 0 {
-                try await reloadAfterRemoteSync(database: database, budgetID: budgetID, change: result.applied.change)
-            }
+            try await cacheCoherence.apply(result.applied.change, database: database, budgetID: budgetID)
             try requireSyncSession(database: database, budgetID: budgetID, generation: generation)
             if result.pushedMessageCount > 0 || result.appliedRemoteMessageCount > 0 {
                 await recordSyncStatus(
@@ -416,7 +414,7 @@ extension LocalFirstActualStore {
             )
             try requireSyncSession(database: database, budgetID: budgetID, generation: generation)
             await PartialSyncApply.settleAfterFailure(partialApply, lane: syncLane) {
-                try await reloadAfterRemoteSync(database: database, budgetID: budgetID, change: $0)
+                try await cacheCoherence.apply($0, database: database, budgetID: budgetID)
             }
             // Confirmed rows were already deleted; this failure is a pull failure.
             if await !confirmation.isConfirmed {
@@ -436,11 +434,14 @@ extension LocalFirstActualStore {
         }
     }
 
-    // Preserve each transaction feed's loaded window when rebuilding caches.
+    /// Flushes, pulls and refreshes the caches the sync changed. A sync the
+    /// user asked for, or one that opens a budget, passes `reloadsEverything`
+    /// so every loaded cache is re-read even when the server had nothing new.
     @discardableResult
     func pullAndReload(
         budgetID: String,
         serverURLString: String,
+        reloadsEverything: Bool = false,
         performsScheduleAdvancement: Bool = true
     ) async throws -> LocalFirstSyncResult {
         let database = try requireDatabase(for: budgetID)
@@ -448,7 +449,7 @@ extension LocalFirstActualStore {
         if isDemoBudgetActive {
             // Local-only: never touch transports. Reload caches from the local
             // database so a manual refresh still re-reads the local data.
-            try await reloadAfterRemoteSync(database: database, budgetID: budgetID, change: .wholeBudget)
+            try await cacheCoherence.apply(.wholeBudget, database: database, budgetID: budgetID)
             try requireSyncSession(database: database, budgetID: budgetID, generation: generation)
             await recordSyncStatus(
                 budgetID: budgetID,
@@ -509,7 +510,9 @@ extension LocalFirstActualStore {
 
             var result = flushedResult.merging(LocalFirstSyncResult(pushedMessageCount: 0, applied: pullResult))
             result.endpoint = pullEndpoint
-            try await reloadAfterRemoteSync(database: database, budgetID: budgetID, change: result.applied.change)
+            try await cacheCoherence.apply(
+                reloadsEverything ? .wholeBudget : result.applied.change, database: database, budgetID: budgetID
+            )
             try requireSyncSession(database: database, budgetID: budgetID, generation: generation)
             await recordSyncStatus(
                 budgetID: budgetID,
@@ -540,7 +543,7 @@ extension LocalFirstActualStore {
             )
             try requireSyncSession(database: database, budgetID: budgetID, generation: generation)
             await PartialSyncApply.settleAfterFailure(partialApply, lane: syncLane) {
-                try await reloadAfterRemoteSync(database: database, budgetID: budgetID, change: $0)
+                try await cacheCoherence.apply($0, database: database, budgetID: budgetID)
             }
             try requireSyncSession(database: database, budgetID: budgetID, generation: generation)
             await recordSyncStatus(
@@ -617,22 +620,6 @@ extension LocalFirstActualStore {
             return false
         }
         return remote.syncEncryptionKeyID != openedEncryptionContext?.keyID
-    }
-
-    func reloadAfterRemoteSync(database: BudgetDatabase, budgetID: String, change: BudgetDataChange) async throws {
-        let generation = budgetSessionGeneration
-        try requireSyncSession(database: database, budgetID: budgetID, generation: generation)
-        try await reloadSelectedBudgetCache(budgetID: budgetID)
-        try requireSyncSession(database: database, budgetID: budgetID, generation: generation)
-        reports.invalidateReports(budgetID: budgetID)
-        try await reloadAccountCaches(database: database, budgetID: budgetID)
-        try requireSyncSession(database: database, budgetID: budgetID, generation: generation)
-        let payees = try await PayeeManagementSQL.fetchPayeeManagementSnapshot(in: database)
-        try requireSyncSession(database: database, budgetID: budgetID, generation: generation)
-        payeesByBudget[budgetID] = payees
-
-        try await transactions.refreshLoadedTransactionFeedCaches(database: database, budgetID: budgetID)
-        try requireSyncSession(database: database, budgetID: budgetID, generation: generation)
     }
 
     /// Awaits first, then re-reads and replaces `syncStatus` in one synchronous

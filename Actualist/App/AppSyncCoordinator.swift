@@ -100,9 +100,11 @@ final class AppSyncCoordinator {
                 return .cancelledOrStale
             }
             do {
+                // A forced refresh is one the user asked for: it re-reads every loaded cache.
                 try await store.refresh(
                     budgetID: budgetID,
-                    serverURLString: serverURLString
+                    serverURLString: serverURLString,
+                    reloadsEverything: force
                 )
                 guard self.isCurrent(request), isBudgetCurrent() else {
                     return .cancelledOrStale

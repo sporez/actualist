@@ -53,9 +53,7 @@ final class PayeeWorkflows {
             descriptor: .payee(PayeeActionDescriptor(operation: .create, names: [name], writes: mutation.writes)),
             source: .ui
         ).change
-        try await store.finishCommittedWrite(database: database, budgetID: budgetID, change: change) {
-            try await reloadAfterPayeeMutation(database: database, budgetID: budgetID)
-        }
+        await store.finishCommittedWrite(database: database, budgetID: budgetID, change: change)
     }
 
     func renamePayeeAndRefresh(
@@ -80,9 +78,7 @@ final class PayeeWorkflows {
             descriptor: .payee(PayeeActionDescriptor(operation: .rename, names: [name], writes: mutation.writes)),
             source: .ui
         ).change
-        try await store.finishCommittedWrite(database: database, budgetID: budgetID, change: change) {
-            try await reloadAfterPayeeMutation(database: database, budgetID: budgetID)
-        }
+        await store.finishCommittedWrite(database: database, budgetID: budgetID, change: change)
     }
 
     func mergePayeesAndRefresh(
@@ -111,9 +107,7 @@ final class PayeeWorkflows {
                 outcome: ()
             )
         }.change
-        try await store.finishCommittedWrite(database: database, budgetID: budgetID, change: change) {
-            try await reloadAfterPayeeMutation(database: database, budgetID: budgetID)
-        }
+        await store.finishCommittedWrite(database: database, budgetID: budgetID, change: change)
     }
 
     func deletePayeeAndRefresh(budgetID: String, payeeID: String) async throws {
@@ -142,9 +136,7 @@ final class PayeeWorkflows {
                 outcome: ()
             )
         }.change
-        try await store.finishCommittedWrite(database: database, budgetID: budgetID, change: change) {
-            try await reloadAfterPayeeMutation(database: database, budgetID: budgetID)
-        }
+        await store.finishCommittedWrite(database: database, budgetID: budgetID, change: change)
     }
 
     func updatePayeesAndRefresh(
@@ -164,9 +156,7 @@ final class PayeeWorkflows {
             descriptor: .payee(PayeeActionDescriptor(operation: .update, names: [], writes: mutation.writes)),
             source: .ui
         ).change
-        try await store.finishCommittedWrite(database: database, budgetID: budgetID, change: change) {
-            try await reloadAfterPayeeMutation(database: database, budgetID: budgetID)
-        }
+        await store.finishCommittedWrite(database: database, budgetID: budgetID, change: change)
     }
 
     func setGlobalCategoryLearningAndRefresh(budgetID: String, enabled: Bool) async throws {
@@ -183,22 +173,20 @@ final class PayeeWorkflows {
             descriptor: .learningPref(LearningPrefActionDescriptor(after: enabled)),
             source: .ui
         ).change
-        try await store.finishCommittedWrite(database: database, budgetID: budgetID, change: change) {
-            try await reloadAfterPayeeMutation(database: database, budgetID: budgetID)
-        }
-    }
-
-    func reloadAfterPayeeMutation(
-        database: BudgetDatabase,
-        budgetID: String
-    ) async throws {
-        try await store.reloadSelectedBudgetCache(budgetID: budgetID)
-        try await publishPayeeManagementSnapshot(database: database, budgetID: budgetID)
-        store.reports.invalidateReports(budgetID: budgetID)
-
-        try await store.transactions.refreshLoadedTransactionFeedCaches(database: database, budgetID: budgetID)
-        await store.history.refreshActionLogDiagnosticSnapshot(database: database)
+        await store.finishCommittedWrite(database: database, budgetID: budgetID, change: change)
     }
 }
 
 extension PayeeWorkflows: PayeeRepositoryProtocol { }
+
+extension PayeeWorkflows: BudgetCacheOwner {
+    /// Re-reads the snapshot whether or not a screen loaded it.
+    func refreshCaches(
+        _ caches: Set<BudgetCache>,
+        after change: BudgetDataChange,
+        database: BudgetDatabase,
+        budgetID: String
+    ) async throws {
+        try await publishPayeeManagementSnapshot(database: database, budgetID: budgetID)
+    }
+}

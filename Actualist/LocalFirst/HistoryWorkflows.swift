@@ -69,9 +69,19 @@ final class HistoryWorkflows {
             throw LocalFirstError.refusedChange("This action is no longer in History.")
         }
         let change = try await database.commitActionUndo(record: record).change
-        // One reload covers budget, account and every loaded transaction feed.
-        try await store.finishCommittedBudgetWrite(database: database, budgetID: budgetID, change: change)
+        await store.finishCommittedWrite(database: database, budgetID: budgetID, change: change)
     }
 }
 
 extension HistoryWorkflows: BudgetHistoryRepositoryProtocol { }
+
+extension HistoryWorkflows: BudgetCacheOwner {
+    func refreshCaches(
+        _ caches: Set<BudgetCache>,
+        after change: BudgetDataChange,
+        database: BudgetDatabase,
+        budgetID: String
+    ) async throws {
+        await refreshActionLogDiagnosticSnapshot(database: database)
+    }
+}

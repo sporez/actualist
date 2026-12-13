@@ -71,7 +71,7 @@ final class BankSyncWorkflows: BankSyncRepositoryProtocol {
         )
         let change = try await database.commitLocalSyncMessagesAndEnqueue(messages).change
         store.bankSyncGenerationByAccount[localAccountID] = nil
-        try await store.finishCommittedAccountWrite(database: database, budgetID: budgetID, change: change)
+        await store.finishCommittedWrite(database: database, budgetID: budgetID, change: change)
     }
 
     /// loot-core `unlinkAccount`: clear a SimpleFIN link's columns and leave
@@ -93,7 +93,7 @@ final class BankSyncWorkflows: BankSyncRepositoryProtocol {
         )
         let change = try await database.commitLocalSyncMessagesAndEnqueue(messages).change
         store.bankSyncGenerationByAccount[localAccountID] = nil
-        try await store.finishCommittedAccountWrite(database: database, budgetID: budgetID, change: change)
+        await store.finishCommittedWrite(database: database, budgetID: budgetID, change: change)
     }
 
     // MARK: - Apply
@@ -109,7 +109,6 @@ final class BankSyncWorkflows: BankSyncRepositoryProtocol {
         backgroundNotificationID: String? = nil
     ) async throws -> BankSyncReview.ApplyResult {
         let database = try store.requireDatabase(for: budgetID)
-        let sessionGeneration = store.budgetSessionGeneration
         guard store.bankSyncGenerationByAccount[plan.link.accountID] == plan.generation else {
             throw BankSyncStoreError.staleGeneration
         }
@@ -236,27 +235,12 @@ final class BankSyncWorkflows: BankSyncRepositoryProtocol {
             skippedUnsupportedRule: plan.skippedUnsupportedRule
         )
         // A committed write cannot be reported as though it rolled back.
-        var reloadError: Error?
-        let refreshPending: Bool
-        do {
-            refreshPending = try await store.finishCommittedWrite(database: database, budgetID: budgetID, change: change) {
-                do {
-                    try store.requireSyncSession(database: database, budgetID: budgetID, generation: sessionGeneration)
-                    try await store.reloadAfterTransactionMutation(
-                        database: database,
-                        budgetID: budgetID,
-                        accountIDs: Array(affectedAccountIDs)
-                    )
-                } catch {
-                    reloadError = error
-                    throw error
-                }
-            }
-        } catch {
-            throw BankSyncCommittedRefreshError(result: result, underlyingError: error)
-        }
-        if refreshPending, let reloadError {
-            throw BankSyncCommittedRefreshError(result: result, underlyingError: reloadError)
+        if let refreshError = await store.finishCommittedWrite(
+            database: database,
+            budgetID: budgetID,
+            change: change.adding(accountIDs: affectedAccountIDs)
+        ) {
+            throw BankSyncCommittedRefreshError(result: result, underlyingError: refreshError)
         }
         return result
     }
@@ -311,7 +295,7 @@ final class BankSyncWorkflows: BankSyncRepositoryProtocol {
             guard ownsDownload() else { return }
             store.bankSyncGenerationByAccount[link.accountID] = nil
             let change = try await BankSyncRunSQL.commitBankSyncMessages(messages, expectedLink: link, in: database).change
-            try await store.finishCommittedAccountWrite(database: database, budgetID: budgetID, change: change)
+            await store.finishCommittedWrite(database: database, budgetID: budgetID, change: change)
         } catch {
             // Stale links and rolled-back status writes have no durable effects.
         }

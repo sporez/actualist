@@ -182,7 +182,11 @@ extension LocalFirstActualStore {
             }
             openedServerURLString = serverURLString
             do {
-                try await pullAndReload(budgetID: metadata.groupID ?? metadata.cloudFileID, serverURLString: serverURLString)
+                try await pullAndReload(
+                    budgetID: metadata.groupID ?? metadata.cloudFileID,
+                    serverURLString: serverURLString,
+                    reloadsEverything: true
+                )
             } catch let error as KeychainReadError {
                 // The imported database remains authoritative while device
                 // credentials are temporarily inaccessible.
@@ -269,7 +273,11 @@ extension LocalFirstActualStore {
         )
         BudgetOpenProgress.current?.tick()
         openedServerURLString = serverURLString
-        try await pullAndReload(budgetID: metadata.groupID ?? metadata.cloudFileID, serverURLString: serverURLString)
+        try await pullAndReload(
+            budgetID: metadata.groupID ?? metadata.cloudFileID,
+            serverURLString: serverURLString,
+            reloadsEverything: true
+        )
         return nil
     }
 
@@ -321,10 +329,13 @@ extension LocalFirstActualStore {
         return true
     }
 
-    func refresh(budgetID: String, serverURLString: String) async throws {
+    /// `reloadsEverything` is for a sync the user asked for (`pullAndReload`).
+    func refresh(budgetID: String, serverURLString: String, reloadsEverything: Bool = false) async throws {
         _ = try requireDatabase(for: budgetID)
         openedServerURLString = serverURLString
-        try await pullAndReload(budgetID: budgetID, serverURLString: serverURLString)
+        try await pullAndReload(
+            budgetID: budgetID, serverURLString: serverURLString, reloadsEverything: reloadsEverything
+        )
     }
 
     func reimportBudget(
@@ -432,7 +443,8 @@ extension LocalFirstActualStore {
             openedServerURLString = serverURLString
             try await pullAndReload(
                 budgetID: metadata.groupID ?? metadata.cloudFileID,
-                serverURLString: serverURLString
+                serverURLString: serverURLString,
+                reloadsEverything: true
             )
             try Task.checkCancellation()
             guard activeReimportID == operationID else { throw CancellationError() }

@@ -144,7 +144,10 @@ struct LocalFirstActualStoreScheduleConversionTests {
 
         #expect(receipt.refreshPending)
         #expect(store.transactions.cachedTransactions(budgetID: "group-1", scope: .account("checking"), query: TransactionFeedQuery()) == nil)
-        #expect(store.rules.cachedRules(budgetID: "group-1") == nil)
+        // Rules refresh before the feeds, so they already hold the new schedule's rule.
+        let storedRules = try await RuleSQL.fetchRules(in: try store.requireDatabase(for: "group-1"))
+        #expect(store.rules.cachedRules(budgetID: "group-1")?.map(\.id) == storedRules.map(\.id))
+        #expect(storedRules.count == 1)
         #expect(try readInt(
             "SELECT tombstone FROM transactions WHERE id='future'", databaseURL
         ) == 1)
