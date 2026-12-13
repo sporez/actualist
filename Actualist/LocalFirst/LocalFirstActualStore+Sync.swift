@@ -543,6 +543,7 @@ extension LocalFirstActualStore {
                 endpoint: pullEndpoint,
                 ticket: pullTicket
             )
+            await savedFilters.repairPayeeFieldsAfterSync(budgetID: budgetID, database: database, generation: generation)
             // Demo returns above. A failed pull throws above. Manual posting
             // passes false so this pull does not post the occurrence it is
             // about to write, and so advancement cannot re-enter this pull.

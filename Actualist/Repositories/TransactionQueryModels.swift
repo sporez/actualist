@@ -56,6 +56,63 @@ struct TransactionQueryDateCondition: Hashable, Sendable {
     let day: TransactionQueryDay
 }
 
+/// A whole month (`yyyy-MM`) or year (`yyyy`), the value Actual stores for its
+/// "Month" and "Year" date filters.
+struct TransactionQueryPeriod: RawRepresentable, Hashable, Sendable {
+    let rawValue: String
+
+    var isMonth: Bool { rawValue.count == 7 }
+
+    init?(rawValue: String) {
+        let parts = rawValue.split(separator: "-", omittingEmptySubsequences: false)
+        guard parts.count == 1 || parts.count == 2,
+              rawValue.allSatisfy({ $0 == "-" || ($0.isASCII && $0.isNumber) }),
+              parts[0].count == 4, let year = Int(parts[0]), year > 0 else { return nil }
+        if parts.count == 2 {
+            guard parts[1].count == 2, let month = Int(parts[1]), (1...12).contains(month) else { return nil }
+        }
+        self.rawValue = rawValue
+    }
+}
+
+enum TransactionQueryAmountOperation: String, CaseIterable, Hashable, Sendable {
+    case isEqual = "is"
+    case isApproximately = "isapprox"
+    case isGreater = "gt"
+    case isGreaterOrEqual = "gte"
+    case isLess = "lt"
+    case isLessOrEqual = "lte"
+}
+
+/// A comparison with one amount. An outflow compares positive magnitudes of
+/// amounts below zero, an inflow amounts above zero; unlike a range, neither
+/// includes zero.
+struct TransactionQueryAmountCondition: Hashable, Sendable {
+    let operation: TransactionQueryAmountOperation
+    /// Stored minor units.
+    let value: Double
+    let direction: RuleConditionRange.AmountDirection
+}
+
+enum TransactionQueryNameField: String, Hashable, Sendable {
+    case account
+    case payee
+    case category
+}
+
+enum TransactionQueryNameOperation: String, CaseIterable, Hashable, Sendable {
+    case contains
+    case doesNotContain
+    case matches
+}
+
+/// A text comparison with the name of the row's account, payee or category.
+struct TransactionQueryNameCondition: Hashable, Sendable {
+    let field: TransactionQueryNameField
+    let operation: TransactionQueryNameOperation
+    let text: String
+}
+
 enum TransactionQueryIDOperation: String, CaseIterable, Hashable, Sendable {
     case isEqual = "is"
     case isNotEqual = "isNot"
@@ -125,9 +182,14 @@ enum TransactionQueryCondition: Hashable, Sendable {
     case date(TransactionQueryDateCondition)
     /// An `isbetween` date or amount condition.
     case range(RuleConditionRange)
+    case period(TransactionQueryPeriod)
+    case amount(TransactionQueryAmountCondition)
     case account(TransactionQueryIDCondition)
     case payee(TransactionQueryIDCondition)
     case category(TransactionQueryIDCondition)
+    case name(TransactionQueryNameCondition)
+    /// The row's account is on (`true`) or off budget.
+    case accountOnBudget(Bool)
     /// Actual's `transfer` condition: the row carries a transfer link (`transfer_id`).
     case transfer(Bool)
     /// The row's live payee is a transfer payee (`payee.transfer_acct`), which is how
@@ -142,6 +204,14 @@ enum TransactionQueryCondition: Hashable, Sendable {
             return "date|isbetween|\(bounds.first.rawValue)|\(bounds.second.rawValue)"
         case .range(.amount(let bounds, let direction)):
             return "amount|isbetween|\(direction.rawValue)|\(bounds.first)|\(bounds.second)"
+        case .period(let period):
+            return "date|is|\(period.rawValue)"
+        case .amount(let condition):
+            return "amount|\(condition.operation.rawValue)|\(condition.direction.rawValue)|\(condition.value)"
+        case .name(let condition):
+            return "\(condition.field.rawValue)|\(condition.operation.rawValue)|\(condition.text)"
+        case .accountOnBudget(let isOnBudget):
+            return "account|onBudget|\(isOnBudget)"
         case .account(let condition):
             return idCanonicalKey(field: "account", condition: condition)
         case .payee(let condition):

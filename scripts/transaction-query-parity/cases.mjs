@@ -114,6 +114,31 @@ const AMOUNT_RANGE_WORLD = {
     row(`t-range-${amount}`, { account: 'acct-range', amount, date: 20260901, notes: `Amount ${amount}`, sortOrder: 700 - index * 100 })),
 };
 
+// Names that only match after Actual's normalisation, a transfer payee whose stored name is blank,
+// and rows with no payee, for contains, doesNotContain and matches.
+const NAMES_WORLD = {
+  accounts: [
+    { id: 'acct-names', name: 'Everyday Checking', offbudget: false },
+    { id: 'acct-names-savings', name: 'Café Savings', offbudget: true },
+  ],
+  payees: [
+    { id: 'payee-names-cafe', name: 'CAFÉ Łódź' },
+    { id: 'payee-names-percent', name: '50% Off' },
+    { id: 'payee-names-transfer', name: '', transferAccount: 'acct-names-savings' },
+    { id: 'payee-names-deleted', name: 'Cafe Closed', tombstone: true },
+  ],
+  payeeMappings: [],
+  categories: [{ id: 'category-names-dining', name: 'Dining (Out)' }],
+  categoryMappings: [],
+  transactions: [
+    row('t-names-cafe', { account: 'acct-names', category: 'category-names-dining', date: 20260901, payee: 'payee-names-cafe', sortOrder: 500 }),
+    row('t-names-percent', { account: 'acct-names', date: 20260902, payee: 'payee-names-percent', sortOrder: 400 }),
+    row('t-names-transfer', { account: 'acct-names', date: 20260903, payee: 'payee-names-transfer', sortOrder: 300 }),
+    row('t-names-deleted', { account: 'acct-names', date: 20260904, payee: 'payee-names-deleted', sortOrder: 200 }),
+    row('t-names-none', { account: 'acct-names-savings', date: 20260905, sortOrder: 100 }),
+  ],
+};
+
 const EMPTY_WORLD = {
   accounts: [], payees: [], payeeMappings: [], categories: [], categoryMappings: [], transactions: [],
 };
@@ -136,6 +161,7 @@ export const WORLDS = {
   empty: EMPTY_WORLD,
   'amount-range': AMOUNT_RANGE_WORLD,
   'deleted-payee': DELETED_PAYEE_WORLD,
+  names: NAMES_WORLD,
   'splitmodes-two-child-family': splitModeWorld([
     ['simple', { amount: -1000, category: 'groceries', payee: 'coffee', date: 20260820, sortOrder: 3 }],
     ['parent', { amount: -5000, isParent: true, notes: 'S01 parent', date: 20260815, sortOrder: 2 }],
@@ -174,12 +200,13 @@ function amountRangeCondition(num1, num2, options) {
   return { field: 'amount', op: 'isbetween', value: { num1, num2 }, type: 'number', ...(options ? { options } : {}) };
 }
 
+function amountCondition(op, value, options) {
+  return { field: 'amount', op, value, type: 'number', ...(options ? { options } : {}) };
+}
+
 function idCondition(field, op, value) {
   return { field, op, value, type: 'id' };
 }
-
-// Operators Actualist's structured filters do not model (user decision 2026-10-11).
-const FEATURE_GAP = 'feature gap: operator not supported by Actualist filters (user decision 2026-10-11)';
 
 function conditionCase(id, description, condition, oracleOnly = null, world = 'query') {
   return {
@@ -204,33 +231,54 @@ function conditionCases() {
       amountRangeCondition(500, -1, { inflow: true }), null, 'amount-range'),
     conditionCase('q1-amount-isbetween-outflow', 'outflow amount isbetween compares magnitudes, keeps zero and drops positive amounts',
       amountRangeCondition(500, -1, { outflow: true }), null, 'amount-range'),
-    conditionCase('q1-date-month-option', 'date is with the month option', dateCondition('is', '2026-09', { month: true }), FEATURE_GAP),
-    conditionCase('q1-date-year-option', 'date is with the year option', dateCondition('is', '2026', { year: true }), FEATURE_GAP),
+    conditionCase('q1-amount-is', 'amount is a signed amount', amountCondition('is', -500), null, 'amount-range'),
+    conditionCase('q1-amount-isapprox', 'amount isapprox allows 7.5 percent', amountCondition('isapprox', 520), null, 'amount-range'),
+    conditionCase('q1-amount-gt', 'amount gt is exclusive', amountCondition('gt', 1), null, 'amount-range'),
+    conditionCase('q1-amount-gte', 'amount gte is inclusive', amountCondition('gte', 1), null, 'amount-range'),
+    conditionCase('q1-amount-lt', 'amount lt is exclusive', amountCondition('lt', -500), null, 'amount-range'),
+    conditionCase('q1-amount-lte', 'amount lte is inclusive', amountCondition('lte', -500), null, 'amount-range'),
+    conditionCase('q1-amount-inflow-gt', 'inflow amount gt drops outflows', amountCondition('gt', 1, { inflow: true }), null, 'amount-range'),
+    conditionCase('q1-amount-inflow-lte', 'inflow amount lte drops zero', amountCondition('lte', 500, { inflow: true }), null, 'amount-range'),
+    conditionCase('q1-amount-inflow-is-zero', 'inflow amount is zero matches nothing', amountCondition('is', 0, { inflow: true }), null, 'amount-range'),
+    conditionCase('q1-amount-outflow-gte', 'outflow amount gte compares magnitudes', amountCondition('gte', 500, { outflow: true }), null, 'amount-range'),
+    conditionCase('q1-amount-outflow-lt', 'outflow amount lt drops zero', amountCondition('lt', 501, { outflow: true }), null, 'amount-range'),
+    conditionCase('q1-amount-outflow-isapprox', 'outflow amount isapprox compares magnitudes', amountCondition('isapprox', 480, { outflow: true }), null, 'amount-range'),
+    conditionCase('q1-date-month-option', 'date is with the month option', dateCondition('is', '2026-09', { month: true })),
+    conditionCase('q1-date-year-option', 'date is with the year option', dateCondition('is', '2026', { year: true })),
     conditionCase('q1-account-is', 'account is an id', idCondition('account', 'is', 'acct-on-1')),
     conditionCase('q1-account-is-not', 'account isNot an id', idCondition('account', 'isNot', 'acct-on-1')),
     conditionCase('q1-account-one-of', 'account oneOf ids', idCondition('account', 'oneOf', ['acct-on-1', 'acct-off'])),
     conditionCase('q1-account-not-one-of', 'account notOneOf ids', idCondition('account', 'notOneOf', ['acct-on-1', 'acct-off'])),
-    conditionCase('q1-account-contains-name', 'account contains a name fragment', idCondition('account', 'contains', 'Primary'), FEATURE_GAP),
-    conditionCase('q1-account-matches-name', 'account matches a name pattern', idCondition('account', 'matches', '^Primary'), FEATURE_GAP),
-    conditionCase('q1-account-does-not-contain-name', 'account doesNotContain a name fragment', idCondition('account', 'doesNotContain', 'Primary'), FEATURE_GAP),
-    conditionCase('q1-account-on-budget', 'account onBudget', idCondition('account', 'onBudget', null), FEATURE_GAP),
-    conditionCase('q1-account-off-budget', 'account offBudget', idCondition('account', 'offBudget', null), FEATURE_GAP),
+    conditionCase('q1-account-contains-name', 'account contains a name fragment', idCondition('account', 'contains', 'Primary')),
+    conditionCase('q1-account-matches-name', 'account matches a name pattern', idCondition('account', 'matches', '^Primary')),
+    conditionCase('q1-account-does-not-contain-name', 'account doesNotContain a name fragment', idCondition('account', 'doesNotContain', 'Primary')),
+    conditionCase('q1-account-on-budget', 'account onBudget', idCondition('account', 'onBudget', null)),
+    conditionCase('q1-account-off-budget', 'account offBudget', idCondition('account', 'offBudget', null)),
     conditionCase('q1-payee-is-mapped-id', 'payee is a merged-away id resolved through the mapping', idCondition('payee', 'is', 'payee-target')),
     conditionCase('q1-payee-is-not-null', 'payee isNot null', idCondition('payee', 'isNot', null)),
     conditionCase('q1-payee-one-of', 'payee oneOf ids', idCondition('payee', 'oneOf', ['payee-target', 'payee-after'])),
     conditionCase('q1-payee-not-one-of', 'payee notOneOf ids', idCondition('payee', 'notOneOf', ['payee-target', 'payee-after'])),
-    conditionCase('q1-payee-contains-name', 'payee contains a name fragment', idCondition('payee', 'contains', 'Mapped'), FEATURE_GAP),
-    conditionCase('q1-payee-matches-name', 'payee matches a name pattern', idCondition('payee', 'matches', '^Mapped'), FEATURE_GAP),
-    conditionCase('q1-payee-does-not-contain-name', 'payee doesNotContain a name fragment', idCondition('payee', 'doesNotContain', 'Mapped'), FEATURE_GAP),
+    conditionCase('q1-payee-contains-name', 'payee contains a name fragment', idCondition('payee', 'contains', 'Mapped')),
+    conditionCase('q1-payee-matches-name', 'payee matches a name pattern', idCondition('payee', 'matches', '^Mapped')),
+    conditionCase('q1-payee-does-not-contain-name', 'payee doesNotContain a name fragment', idCondition('payee', 'doesNotContain', 'Mapped')),
     conditionCase('q1-payee-is-null', 'payee is null', idCondition('payee', 'is', null)),
     conditionCase('q1-category-is-mapped-id', 'category is a merged-away id resolved through the mapping', idCondition('category', 'is', 'category-target')),
     conditionCase('q1-category-is-not-null', 'category isNot null', idCondition('category', 'isNot', null)),
     conditionCase('q1-category-one-of', 'category oneOf ids', idCondition('category', 'oneOf', ['category-target', 'category-after'])),
     conditionCase('q1-category-not-one-of', 'category notOneOf ids', idCondition('category', 'notOneOf', ['category-target', 'category-after'])),
-    conditionCase('q1-category-contains-name', 'category contains a name fragment', idCondition('category', 'contains', 'Mapped'), FEATURE_GAP),
-    conditionCase('q1-category-matches-name', 'category matches a name pattern', idCondition('category', 'matches', '^Mapped'), FEATURE_GAP),
-    conditionCase('q1-category-does-not-contain-name', 'category doesNotContain a name fragment', idCondition('category', 'doesNotContain', 'Mapped'), FEATURE_GAP),
+    conditionCase('q1-category-contains-name', 'category contains a name fragment', idCondition('category', 'contains', 'Mapped')),
+    conditionCase('q1-category-matches-name', 'category matches a name pattern', idCondition('category', 'matches', '^Mapped')),
+    conditionCase('q1-category-does-not-contain-name', 'category doesNotContain a name fragment', idCondition('category', 'doesNotContain', 'Mapped')),
     conditionCase('q1-category-is-null-uncategorized', 'category is null (uncategorized)', idCondition('category', 'is', null)),
+    conditionCase('names-payee-contains-normalised', 'payee contains ignores case and accents and reads a transfer as its account', idCondition('payee', 'contains', 'cafe'), null, 'names'),
+    conditionCase('names-payee-contains-wildcards', 'payee contains treats ? as any one character', idCondition('payee', 'contains', 'l?dz'), null, 'names'),
+    conditionCase('names-payee-contains-percent', 'payee contains treats % as any text', idCondition('payee', 'contains', '5%off'), null, 'names'),
+    conditionCase('names-payee-does-not-contain', 'payee doesNotContain keeps rows with no live payee', idCondition('payee', 'doesNotContain', 'cafe'), null, 'names'),
+    conditionCase('names-payee-matches-case', 'payee matches is case sensitive', idCondition('payee', 'matches', '^Caf'), null, 'names'),
+    conditionCase('names-payee-matches-empty', 'payee matches reads a missing payee as empty text', idCondition('payee', 'matches', '^$'), null, 'names'),
+    conditionCase('names-payee-matches-invalid', 'an invalid pattern matches nothing', idCondition('payee', 'matches', '('), null, 'names'),
+    conditionCase('names-category-contains-literal', 'category contains takes pattern characters literally', idCondition('category', 'contains', '(out)'), null, 'names'),
+    conditionCase('names-account-contains-normalised', 'account contains ignores accents', idCondition('account', 'contains', 'CAFE'), null, 'names'),
     conditionCase('condition-dp-payee-is-deleted', 'payee is a deleted payee', idCondition('payee', 'is', 'payee-dp-deleted'), null, 'deleted-payee'),
     conditionCase('condition-dp-payee-is-null', 'payee is null beside a deleted payee', idCondition('payee', 'is', null), null, 'deleted-payee'),
     conditionCase('condition-dp-payee-isnot-live', 'payee isNot a live payee beside a deleted payee', idCondition('payee', 'isNot', 'payee-dp-live'), null, 'deleted-payee'),
@@ -263,6 +311,9 @@ function familyCases() {
     }),
     familyCase('q3-amount-range-child-selects-family', 'a child inside an outflow range selects the family; the parent total is outside it', {
       kind: 'condition', condition: amountRangeCondition(1500, 500, { outflow: true }),
+    }),
+    familyCase('q3-amount-child-selects-family', 'a child below an outflow amount selects the family; the parent total is above it', {
+      kind: 'condition', condition: amountCondition('lt', 1500, { outflow: true }),
     }),
     familyCase('q3-free-text-grouped-versus-physical', 'free-text search over child notes', {
       kind: 'search', search: 'needle',

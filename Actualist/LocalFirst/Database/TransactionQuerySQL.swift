@@ -240,12 +240,14 @@ enum TransactionQuerySQL {
             var conditionArguments: [DatabaseValueConvertible] = []
             var predicates: [String] = []
             for condition in query.conditions {
-                predicates.append(structuredTransactionPredicate(
+                predicates.append(try TransactionConditionSQL.predicate(
                     condition,
                     split: split,
                     joins: joins,
                     normalizedDate: normalizedDate,
-                    arguments: &conditionArguments
+                    arguments: &conditionArguments,
+                    in: database,
+                    db: db
                 ))
             }
             let join = query.conditionsJoin == .and ? " AND " : " OR "
@@ -259,12 +261,7 @@ enum TransactionQuerySQL {
             arguments.append(contentsOf: Array(repeating: like, count: 4))
         }
 
-        let hasOnlyParentSafeConditions = query.conditions.allSatisfy { condition in
-            switch condition {
-            case .date, .range(.date), .account: true
-            case .range(.amount), .payee, .category, .transfer, .transferPayee: false
-            }
-        }
+        let hasOnlyParentSafeConditions = query.conditions.allSatisfy(TransactionConditionSQL.isParentSafe)
         let usesGroupedParentSelection = query.text == nil
             && query.status == .all
             && hasOnlyParentSafeConditions
@@ -589,166 +586,5 @@ enum TransactionQuerySQL {
         arguments.append(limit + 1)
         arguments.append(offset)
         return "LIMIT ? OFFSET ?"
-    }
-
-    private static func structuredTransactionPredicate(
-        _ condition: TransactionQueryCondition,
-        split: TransactionSplitQueryExpressions,
-        joins: TransactionReadJoins,
-        normalizedDate: String,
-        arguments: inout [DatabaseValueConvertible]
-    ) -> String {
-        switch condition {
-        case .date(let date):
-            return datePredicate(date, expression: normalizedDate, arguments: &arguments)
-        case .range(let range):
-            return rangePredicate(range, split: split, normalizedDate: normalizedDate, arguments: &arguments)
-        case .account(let ids):
-            return idPredicate(ids, expression: split.qualifiedAccount, arguments: &arguments)
-        case .payee(let ids):
-            return idPredicate(ids, expression: joins.livePayee, arguments: &arguments)
-        case .category(let ids):
-            let category = split.effectiveCategory(category: joins.liveCategory)
-            if ids.operation == .isEqual, ids.values == [nil] {
-                return """
-                    (\(category) IS NULL
-                     AND \(joins.transferIDExpression) IS NULL
-                     AND \(split.qualifiedIsParent) = 0)
-                    """
-            }
-            return idPredicate(
-                ids,
-                expression: category,
-                arguments: &arguments
-            )
-        case .transfer(let isTransfer):
-            // Actual compiles `transfer is true/false` to `transfer_id IS [NOT] NULL`
-            // (transaction-rules.ts conditionsToAQL); a transfer payee alone does not count.
-            return "\(joins.transferIDExpression) IS \(isTransfer ? "NOT " : "")NULL"
-        case .transferPayee(let isTransfer):
-            return "(\(joins.isTransferPayeeExpression)) = \(isTransfer ? 1 : 0)"
-        }
-    }
-
-    private static func datePredicate(
-        _ condition: TransactionQueryDateCondition,
-        expression: String,
-        arguments: inout [DatabaseValueConvertible]
-    ) -> String {
-        switch condition.operation {
-        case .isOn:
-            arguments.append(condition.day.rawValue)
-            return "\(expression) = ?"
-        case .isApproximately:
-            let bounds = approximateDateBounds(condition.day)
-            arguments.append(bounds.lower)
-            arguments.append(bounds.upper)
-            return "(\(expression) >= ? AND \(expression) <= ?)"
-        case .isAfter:
-            arguments.append(condition.day.rawValue)
-            return "\(expression) > ?"
-        case .isOnOrAfter:
-            arguments.append(condition.day.rawValue)
-            return "\(expression) >= ?"
-        case .isBefore:
-            arguments.append(condition.day.rawValue)
-            return "\(expression) < ?"
-        case .isOnOrBefore:
-            arguments.append(condition.day.rawValue)
-            return "\(expression) <= ?"
-        }
-    }
-
-    /// Actual's `isbetween` (transaction-rules.ts conditionsToAQL): both bounds are inclusive.
-    /// An outflow or inflow range keeps a zero amount, unlike the single-value comparisons.
-    private static func rangePredicate(
-        _ range: RuleConditionRange,
-        split: TransactionSplitQueryExpressions,
-        normalizedDate: String,
-        arguments: inout [DatabaseValueConvertible]
-    ) -> String {
-        switch range {
-        case .date(let bounds):
-            arguments.append(bounds.closed.lowerBound.rawValue)
-            arguments.append(bounds.closed.upperBound.rawValue)
-            return "(\(normalizedDate) >= ? AND \(normalizedDate) <= ?)"
-        case .amount(let bounds, let direction):
-            // Actual's transaction view reads a missing amount as zero.
-            let amount = "IFNULL(\(split.qualifiedAmount), 0)"
-            arguments.append(bounds.closed.lowerBound)
-            arguments.append(bounds.closed.upperBound)
-            switch direction {
-            case .signed:
-                return "(\(amount) >= ? AND \(amount) <= ?)"
-            case .inflow:
-                return "(\(amount) >= 0 AND \(amount) >= ? AND \(amount) <= ?)"
-            case .outflow:
-                return "(\(amount) <= 0 AND -\(amount) >= ? AND -\(amount) <= ?)"
-            }
-        }
-    }
-
-    /// `day` is validated by `TransactionQueryDay`, so the calendar lookups below
-    /// cannot fail in practice. Should one fail, the bounds collapse to the day
-    /// itself rather than trapping.
-    private static func approximateDateBounds(_ day: TransactionQueryDay) -> (lower: String, upper: String) {
-        guard let lower = ActualDateOnly.shiftedDayID(day.rawValue, byDays: -2),
-              let upper = ActualDateOnly.shiftedDayID(day.rawValue, byDays: 2) else {
-            return (day.rawValue, day.rawValue)
-        }
-        return (lower, upper)
-    }
-
-    private static func idPredicate(
-        _ condition: TransactionQueryIDCondition,
-        expression: String,
-        arguments: inout [DatabaseValueConvertible]
-    ) -> String {
-        switch condition.operation {
-        case .isEqual:
-            guard condition.values.count == 1 else { return "0 = 1" }
-            return idEqualityPredicate(
-                condition.values[0],
-                expression: expression,
-                negated: false,
-                arguments: &arguments
-            )
-        case .isNotEqual:
-            guard condition.values.count == 1 else { return "0 = 1" }
-            return idEqualityPredicate(
-                condition.values[0],
-                expression: expression,
-                negated: true,
-                arguments: &arguments
-            )
-        case .isOneOf, .isNotOneOf:
-            guard !condition.values.isEmpty else { return "0 = 1" }
-            let negated = condition.operation == .isNotOneOf
-            var predicates: [String] = []
-            for value in condition.values {
-                predicates.append(idEqualityPredicate(
-                    value,
-                    expression: expression,
-                    negated: negated,
-                    arguments: &arguments
-                ))
-            }
-            return "(\(predicates.joined(separator: negated ? " AND " : " OR ")))"
-        }
-    }
-
-    private static func idEqualityPredicate(
-        _ value: String?,
-        expression: String,
-        negated: Bool,
-        arguments: inout [DatabaseValueConvertible]
-    ) -> String {
-        guard let value else {
-            return negated ? "\(expression) IS NOT NULL" : "\(expression) IS NULL"
-        }
-        arguments.append(value)
-        return negated
-            ? "(\(expression) IS NULL OR \(expression) != ?)"
-            : "\(expression) = ?"
     }
 }

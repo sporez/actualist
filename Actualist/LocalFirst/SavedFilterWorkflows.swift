@@ -96,6 +96,19 @@ final class SavedFilterWorkflows {
         )
     }
 
+    /// Runs after a successful pull, so a filter just edited on another device is repaired from its
+    /// newest conditions. A failure changes nothing and the next sync tries again.
+    func repairPayeeFieldsAfterSync(budgetID: String, database: BudgetDatabase, generation: Int) async {
+        let context = SavedTransactionFilterMutationContext(budgetID: budgetID, generation: generation)
+        var builder = LocalFirstSyncMessageBuilder()
+        guard (try? requireSavedFilterSession(database: database, context: context)) != nil,
+              (try? await SavedFilterSQL.repairPayeeFields(builder: &builder, in: database)) == true else { return }
+        _ = await finishSavedTransactionFilterMutation(
+            receipt: SavedTransactionFilterCommitReceipt(changed: true, appliedMessageCount: 0),
+            database: database, context: context
+        )
+    }
+
     private func finishSavedTransactionFilterMutation(
         receipt: SavedTransactionFilterCommitReceipt,
         database: BudgetDatabase,

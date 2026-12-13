@@ -101,6 +101,7 @@ struct AccountTransactionsView: View {
             transactionFilterPresentation.present(
                 viewModel: viewModel,
                 budgetID: budgetID,
+                currency: budgetCurrency,
                 repository: transactionRepository
             )
         }
@@ -258,6 +259,7 @@ struct AccountTransactionsView: View {
                     ? .search(isLoading: viewModel.isSearchLoading(budgetID: budgetID), errorMessage: viewModel.searchErrorMessage)
                     : .browse,
                 statusFilter: viewModel.statusFilter,
+                hasStructuredConditions: viewModel.activeFeedQuery.hasStructuredConditions,
                 transactionCount: displayState.transactionCount,
                 reachedEnd: displayState.reachedEnd,
                 hasLoadedSnapshot: displayState.hasLoadedSnapshot,

@@ -24,7 +24,11 @@ final class SavedTransactionFiltersPresentation {
             mutationContext: mutationContext,
             repository: store.savedFilters,
             conditions: viewModel.activeFeedQuery.conditions,
-            join: viewModel.activeFeedQuery.conditionsJoin
+            join: viewModel.activeFeedQuery.conditionsJoin,
+            currency: store.budgetCurrency(budgetID: budgetID),
+            loadNames: { [repository = appState.ruleRepository] in
+                try? await repository.ruleEditorOptions(budgetID: budgetID)
+            }
         ) { [weak self] conditions, join in
             guard isCurrentSession() else { return }
             self?.dismiss()

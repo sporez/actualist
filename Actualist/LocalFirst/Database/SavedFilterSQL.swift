@@ -151,6 +151,34 @@ enum SavedFilterSQL {
         )
     }
 
+    /// Renames the payee field earlier versions stored (`SavedTransactionFilter.conditionsWithPublicPayeeField`)
+    /// in every live filter that has it. Returns whether anything changed.
+    static func repairPayeeFields(
+        builder: inout LocalFirstSyncMessageBuilder,
+        in database: isolated BudgetDatabase
+    ) throws -> Bool {
+        let needsRepair = try database.queue.read { db in
+            _ = try writableSavedFilterColumns(in: database, db: db)
+            return try liveSavedFilters(in: database, db: db).contains {
+                $0.rawConditionsJSON.flatMap(SavedTransactionFilter.conditionsWithPublicPayeeField) != nil
+            }
+        }
+        guard needsRepair else { return false }
+        return try commitSavedFilterPlan(in: database) { db in
+            let columns = try writableSavedFilterColumns(in: database, db: db)
+            var messages: [ActualSyncDecodedMessage] = []
+            for filter in try liveSavedFilters(in: database, db: db) {
+                guard let raw = filter.rawConditionsJSON,
+                      let repaired = SavedTransactionFilter.conditionsWithPublicPayeeField(raw) else { continue }
+                messages += try savedFilterMessages(
+                    id: filter.id, name: nil, conditions: repaired, join: nil, tombstone: nil,
+                    columns: columns, builder: &builder
+                )
+            }
+            return BudgetDatabase.LocalCommitPlan(drafts: messages, action: nil, outcome: !messages.isEmpty)
+        }.outcome
+    }
+
     static func deleteSavedTransactionFilter(
         id: String,
         builder: inout LocalFirstSyncMessageBuilder,

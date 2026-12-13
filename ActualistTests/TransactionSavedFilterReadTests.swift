@@ -58,7 +58,9 @@ struct TransactionSavedFilterReadTests {
             ("not json", "and", "Malformed"),
             ("[]", "xor", "Unknown join"),
             ("[{\"field\":\"future\",\"op\":\"is\",\"value\":\"x\",\"futureKey\":1}]", "and", "Unknown key"),
-            ("[{\"field\":\"date\",\"op\":\"is\",\"value\":\"2026-09\"}]", "and", "Unsupported date precision"),
+            ("[{\"field\":\"date\",\"op\":\"gt\",\"value\":\"2026-09\"}]", "and", "Month with a day operator"),
+            ("[{\"field\":\"amount\",\"op\":\"gt\",\"value\":\"100\"}]", "and", "Text amount"),
+            ("[{\"field\":\"notes\",\"op\":\"contains\",\"value\":\"x\"}]", "and", "Unsupported field"),
         ]
         // Each is joined by `or` with a valid condition, and the whole filter stays unsupported.
         for (name, body) in malformedRanges {

@@ -99,6 +99,31 @@ struct TransactionSavedFilterWriteTests {
         #expect(try await database.pendingLocalSyncMessageCount() == 4)
     }
 
+    @Test func payeeFieldRepairRenamesOnlyLiveFiltersThatNeedItAndRunsOnce() async throws {
+        let stored = #"[{"customName":"kept","field":"description","op":"oneOf","type":"id","value":["p"]},{"field":"notes","op":"is","value":"description"}]"#
+        let repaired = stored.replacingOccurrences(of: #""field":"description""#, with: #""field":"payee""#)
+        let clean = #"[{"field":"notes","op":"is","value":"description"}]"#
+        let url = try fixture(filterRows: """
+            INSERT INTO transaction_filters VALUES ('old', 'Old', '\(stored)', 'or', 0);
+            INSERT INTO transaction_filters VALUES ('clean', 'Clean', '\(clean)', 'and', 0);
+            INSERT INTO transaction_filters VALUES ('deleted', 'Deleted', '\(stored)', 'and', 1);
+            """)
+        let database = try await TestDatabaseFixtures.openedDatabase(at: url, localNodeID: "savedfilternode")
+        var builder = LocalFirstSyncMessageBuilder()
+
+        #expect(try await SavedFilterSQL.repairPayeeFields(builder: &builder, in: database))
+        let decoder = JSONDecoder()
+        let rewritten = try #require(try savedFilterRow("old", at: url).conditions)
+        let expected = try decoder.decode(RuleJSONValue.self, from: Data(repaired.utf8))
+        #expect(try decoder.decode(RuleJSONValue.self, from: Data(rewritten.utf8)) == expected)
+        #expect(try savedFilterRow("clean", at: url).conditions == clean)
+        #expect(try savedFilterRow("deleted", at: url).conditions == stored)
+        #expect(try support.storedCRDTMessages(at: url).map(\.column) == ["conditions"])
+
+        #expect(try await !SavedFilterSQL.repairPayeeFields(builder: &builder, in: database))
+        #expect(try support.storedCRDTMessages(at: url).count == 1)
+    }
+
     @Test func deleteTombstonesUnsupportedFilterWithoutRewritingItsRawConditions() async throws {
         let raw = #"[{"field":"future_condition","op":"is","value":{"opaque":true}}]"#
         let url = try fixture(filterRows: "INSERT INTO transaction_filters VALUES ('unsupported', 'Future', '\(raw)', 'and', 0);")

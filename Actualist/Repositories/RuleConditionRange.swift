@@ -24,6 +24,11 @@ enum RuleConditionRange: Hashable, Sendable {
     /// Bounds are stored minor units.
     case amount(Bounds<Double>, AmountDirection)
 
+    /// How far an "is approximately" amount may be off (`getApproxNumberThreshold`, shared/rules.ts).
+    static func approximateAmountThreshold(_ amount: Double) -> Double {
+        (abs(amount) * 0.075).rounded()
+    }
+
     static func hasValidBounds(_ condition: RuleCondition) -> Bool {
         guard condition.operation == "isbetween" else { return true }
         switch condition.field {

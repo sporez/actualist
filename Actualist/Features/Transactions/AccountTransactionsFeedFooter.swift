@@ -12,6 +12,7 @@ struct AccountTransactionsFeedFooter: View {
     @Environment(\.actualistDensity) private var density
     let mode: Mode
     let statusFilter: TransactionStatusFilter
+    let hasStructuredConditions: Bool
     let transactionCount: Int
     let reachedEnd: Bool
     let hasLoadedSnapshot: Bool
@@ -81,7 +82,7 @@ struct AccountTransactionsFeedFooter: View {
         if hasLoadedSnapshot {
             Group {
                 if transactionCount == 0 {
-                    Text(statusFilter.emptyMessage)
+                    Text(hasStructuredConditions ? "No matching transactions" : statusFilter.emptyMessage)
                         .font(ActualistTypography.rowBadge(for: density))
                         .foregroundStyle(ActualistTheme.secondaryText)
                 } else if reachedEnd {

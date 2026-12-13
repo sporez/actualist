@@ -54,6 +54,7 @@ enum RulePresentation {
         _ value: RuleJSONValue,
         field: String?,
         options: RuleEditorOptions?,
+        currency: BudgetCurrency = .usd,
         locale: Locale = .current
     ) -> String {
         guard let field else {
@@ -66,7 +67,7 @@ enum RulePresentation {
         case .id:
             return identifierValueText(value, field: normalizedField, options: options)
         case .number:
-            return amountValueText(value)
+            return amountValueText(value, currency: currency)
         case .boolean:
             if case .bool(let enabled) = value { return enabled ? "Yes" : "No" }
             return value == .null ? "None" : "Unsupported value"
@@ -122,18 +123,18 @@ enum RulePresentation {
         return choices.first { $0.id == id }?.name ?? deletedValueName(for: field)
     }
 
-    private static func amountValueText(_ value: RuleJSONValue) -> String {
+    private static func amountValueText(_ value: RuleJSONValue, currency: BudgetCurrency) -> String {
         switch value {
         case .number(let number):
-            return formattedAmount(number)
+            return formattedAmount(number, currency: currency)
         case .string(let number):
             guard let amount = Double(number) else { return "Unsupported value" }
-            return formattedAmount(amount)
+            return formattedAmount(amount, currency: currency)
         case .object(let range):
             guard let first = range["num1"], let second = range["num2"] else {
                 return "Unsupported value"
             }
-            return "\(amountValueText(first)) and \(amountValueText(second))"
+            return "\(amountValueText(first, currency: currency)) and \(amountValueText(second, currency: currency))"
         case .null:
             return "None"
         default:
@@ -193,10 +194,10 @@ enum RulePresentation {
         }
     }
 
-    private static func formattedAmount(_ number: Double) -> String {
+    private static func formattedAmount(_ number: Double, currency: BudgetCurrency) -> String {
         guard number.isFinite else { return "Unsupported value" }
         guard let minorUnits = Int(exactly: number.rounded()) else { return String(number) }
-        return BudgetCurrency.usd.formatted(minorUnits)
+        return currency.formatted(minorUnits)
     }
 
     static func splitIndexTitle(_ index: Int) -> String {

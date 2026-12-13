@@ -11,12 +11,14 @@ final class TransactionFilterPresentation {
     func present(
         viewModel: AccountTransactionsViewModel,
         budgetID: String?,
+        currency: BudgetCurrency,
         repository: any TransactionRepositoryProtocol
     ) {
         let model = viewModel
         workflow.configure(
             conditions: viewModel.activeFeedQuery.conditions,
             join: viewModel.activeFeedQuery.conditionsJoin,
+            currency: currency,
             onApply: { conditions, join in
                 Task {
                     await model.applyStructuredConditions(

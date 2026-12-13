@@ -4,134 +4,138 @@ import Testing
 
 @MainActor
 struct TransactionFilterWorkflowTests {
-    @Test func buildsDateAccountPayeeAndCategoryConditionsWithSelectedJoin() throws {
-        var applied: ([TransactionQueryCondition], TransactionQueryJoin)?
-        let workflow = TransactionFilterWorkflow(onApply: { applied = ($0, $1) })
-        workflow.conditionsJoin = .or
-        workflow.includesDate = true
-        workflow.date = try #require(Calendar(identifier: .gregorian).date(from: DateComponents(year: 2026, month: 9, day: 18)))
-        workflow.dateOperation = .isOnOrAfter
-        workflow.toggleSelection("checking", in: .account)
-        workflow.toggleSelection("market", in: .payee)
-        workflow.toggleSelection("groceries", in: .category)
+    nonisolated private static let day = TransactionQueryDay(rawValue: "2026-09-18")!
+    nonisolated private static let otherDay = TransactionQueryDay(rawValue: "2026-10-01")!
 
-        #expect(workflow.apply())
-        let conditions = try #require(applied?.0)
-        #expect(applied?.1 == .or)
-        #expect(conditions.contains(.date(TransactionQueryDateCondition(
-            operation: .isOnOrAfter,
-            day: try #require(TransactionQueryDay(rawValue: "2026-09-18"))
-        ))))
-        #expect(conditions.contains(.account(.oneOf(["checking"]))))
-        #expect(conditions.contains(.payee(.oneOf(["market"]))))
-        #expect(conditions.contains(.category(.oneOf(["groceries"]))))
+    nonisolated private static let editableConditions: [TransactionQueryCondition] = [
+        .date(TransactionQueryDateCondition(operation: .isOnOrAfter, day: day)),
+        .range(.date(.init(first: otherDay, second: day))),
+        .period(TransactionQueryPeriod(rawValue: "2026-09")!),
+        .period(TransactionQueryPeriod(rawValue: "2026")!),
+        .amount(.init(operation: .isLess, value: -5_000, direction: .signed)),
+        .amount(.init(operation: .isGreater, value: 100_000, direction: .inflow)),
+        .amount(.init(operation: .isApproximately, value: 1_050, direction: .outflow)),
+        .range(.amount(.init(first: 500, second: -500), .signed)),
+        .range(.amount(.init(first: 500, second: 0), .outflow)),
+        .account(.oneOf(["checking", "savings"])),
+        .account(.doesNotEqual("checking")),
+        .name(.init(field: .account, operation: .matches, text: "^Every")),
+        .accountOnBudget(false),
+        .payee(.equals(nil)),
+        .name(.init(field: .payee, operation: .contains, text: "café")),
+        .category(.notOneOf(["groceries"])),
+        .name(.init(field: .category, operation: .doesNotContain, text: "food")),
+    ]
+
+    /// Every condition the editor shows comes back unchanged, and is stored and read back as Actual
+    /// stores it; several on one field keep their own draft.
+    @Test func everyEditableConditionSurvivesTheEditorAndASave() throws {
+        let workflow = TransactionFilterWorkflow(conditions: Self.editableConditions, join: .or)
+        #expect(workflow.preservedConditionSummaries.isEmpty)
+        #expect(workflow.drafts.count == Self.editableConditions.count)
+        let edited = try #require(workflow.validatedConditions())
+        #expect(edited == Self.editableConditions)
+
+        let stored = try JSONEncoder().encode(edited.compactMap(RuleCondition.init(savedQueryCondition:)))
+        let reread = SavedTransactionFilter.project(
+            id: "all", name: "all", rawConditionsJSON: String(decoding: stored, as: UTF8.self),
+            conditionsOperation: "or", tombstone: false
+        )
+        #expect(reread.queryConditions == Self.editableConditions)
+    }
+
+    @Test func untouchedDraftsAddNoConditionAndEachAddedDraftAddsOne() throws {
+        let workflow = TransactionFilterWorkflow()
+        #expect(workflow.validatedConditions() == [])
+        #expect(!workflow.canRemove(workflow.drafts[0]))
+
+        workflow.addCondition(.payee)
+        let payees = workflow.drafts.filter { $0.field == .payee }
+        #expect(payees.count == 2)
+        workflow.toggleSelection("market", in: payees[0].id)
+        workflow.setNullSelection(in: payees[1].id, isSelected: true)
+        #expect(workflow.validatedConditions() == [.payee(.oneOf(["market"])), .payee(.equals(nil))])
+
+        workflow.removeCondition(payees[0].id)
+        #expect(workflow.validatedConditions() == [.payee(.equals(nil))])
+        #expect(!workflow.canRemove(payees[1]))
+    }
+
+    @Test func amountsAreReadInTheBudgetsCurrencyAndDirection() throws {
+        let workflow = TransactionFilterWorkflow()
+        workflow.drafts[1].amount.isIncluded = true
+        workflow.drafts[1].amount.operation = .isBetween
+        workflow.drafts[1].amount.text = "1,000"
+        #expect(workflow.validatedConditions() == nil)
+        #expect(workflow.validationMessage == "Enter an amount.")
+
+        // Actual offers no range for inflows and outflows, and compares them as positive amounts.
+        workflow.drafts[1].amount.choose(.outflow)
+        #expect(workflow.validationMessage == nil)
+        #expect(!workflow.drafts[1].amount.offeredOperations.contains(.isBetween))
+        workflow.drafts[1].amount.text = "-1,000.50"
+        #expect(workflow.validatedConditions()
+            == [.amount(.init(operation: .isEqual, value: 100_050, direction: .outflow))])
+        workflow.drafts[1].amount.text = "abc"
+        #expect(workflow.validatedConditions() == nil)
+        #expect(workflow.validationMessage == "Enter a valid amount.")
+    }
+
+    @Test func choosingMonthAndYearKeepsARealDay() throws {
+        var date = TransactionFilterDateDraft()
+        let lastOfJanuary = try #require(TransactionQueryDay(rawValue: "2028-01-31"))
+        date.date = try #require(TransactionFilterDateDraft.date(from: lastOfJanuary))
+        date.month = 2
+        date.year = 2027
+        #expect(date.year == 2027)
+        #expect(date.month == 2)
+        #expect(date.years(now: date.date).first == 2032)
     }
 
     @Test func authoringNullUsesOnlyScalarEqualsOrNotEquals() throws {
-        var applied: [TransactionQueryCondition] = []
-        let workflow = TransactionFilterWorkflow(onApply: { conditions, _ in applied = conditions })
-        workflow.setNullSelection(.payee, isSelected: true)
-        workflow.setNullSelection(.category, isSelected: true)
+        let workflow = TransactionFilterWorkflow()
+        let category = workflow.drafts[4].id
+        workflow.setNullSelection(in: category, isSelected: true)
+        #expect(workflow.drafts[4].identifier.operation == .isEqual)
 
-        #expect(workflow.operation(for: .payee) == .isEqual)
-        #expect(workflow.operation(for: .category) == .isEqual)
-        #expect(workflow.apply())
-        #expect(applied.contains(.payee(.equals(nil))))
-        #expect(applied.contains(.category(.equals(nil))))
+        workflow.drafts[4].identifier.operation = .isNotEqual
+        #expect(workflow.validatedConditions() == [.category(.doesNotEqual(nil))])
 
-        workflow.setOperation(.isNotEqual, for: .category)
-        #expect(workflow.apply())
-        #expect(applied.contains(.category(.doesNotEqual(nil))))
-        #expect(!applied.contains(.category(.oneOf([nil]))))
-
-        workflow.setOperation(.isOneOf, for: .category)
-        #expect(!workflow.apply())
-        #expect(workflow.includesUncategorized)
+        workflow.drafts[4].identifier.operation = .isOneOf
+        #expect(workflow.validatedConditions() == nil)
+        #expect(workflow.drafts[4].identifier.includesNull)
         #expect(workflow.validationMessage?.contains("Use “Is” or “Is not”") == true)
     }
 
-    @Test func accountNullIsNotOfferedAsAnAuthoredCondition() {
-        let workflow = TransactionFilterWorkflow()
-        workflow.setNullSelection(.account, isSelected: true)
-        #expect(workflow.apply())
-        #expect(workflow.selectedAccountIDs.isEmpty)
-    }
-
-    @Test func mixedNullAndUnresolvableConditionsRemainReadableAndUnchanged() throws {
-        let oldDate = try #require(TransactionQueryDay(rawValue: "2026-09-01"))
-        let reversedDays = RuleConditionRange.Bounds(
-            first: try #require(TransactionQueryDay(rawValue: "2026-10-01")), second: oldDate
-        )
-        let ranges: [TransactionQueryCondition] = [
-            .range(.date(reversedDays)),
-            .range(.amount(.init(first: 500, second: -500), .signed)),
-            .range(.amount(.init(first: 500, second: 0), .inflow)),
-            .range(.amount(.init(first: 500, second: 0), .outflow)),
-        ]
+    /// What the controls cannot show is kept as it was and named.
+    @Test func unshowableConditionsArePreservedInsteadOfBroadeningTheQuery() throws {
         let conditions: [TransactionQueryCondition] = [
-            .account(.oneOf(["closed-account", "missing-account"])),
-            .account(.doesNotEqual("legacy-account")),
             .account(.equals(nil)),
-            .date(TransactionQueryDateCondition(operation: .isBefore, day: try #require(TransactionQueryDay(rawValue: "2026-10-01")))),
-            .date(TransactionQueryDateCondition(operation: .isAfter, day: oldDate)),
+            .account(.oneOf([" "])),
+            .payee(.equals("\n")),
             .category(.oneOf([nil, "retired-category"])),
-            .payee(.equals(nil)),
+            .amount(.init(operation: .isEqual, value: 10.5, direction: .signed)),
+            .amount(.init(operation: .isGreater, value: -100, direction: .inflow)),
+            .name(.init(field: .payee, operation: .contains, text: "")),
             .transfer(false),
-        ] + ranges
+        ]
         let workflow = TransactionFilterWorkflow(conditions: conditions, join: .or)
-
-        #expect(workflow.selectedAccountIDs == ["closed-account", "missing-account"])
-        #expect(workflow.selectionSummary(for: .account).contains("Unavailable (missing-account)"))
-        #expect(workflow.selectionSummary(for: .payee) == "No payee")
-        #expect(workflow.selectionSummary(for: .category) == "Any")
-        #expect(workflow.preservedConditionSummaries.count == 9)
-        #expect(Set(workflow.preservedConditionSummaries).isSuperset(of: [
-            "Date range (not editable here)", "Amount range (not editable here)",
-            "Inflow amount range (not editable here)", "Outflow amount range (not editable here)",
-        ]))
-        // A saved filter written from these ranges reads back with the same bound order.
-        let stored = try JSONEncoder().encode(ranges.compactMap(RuleCondition.init(savedQueryCondition:)))
-        let reread = SavedTransactionFilter.project(
-            id: "ranges", name: "ranges", rawConditionsJSON: String(decoding: stored, as: UTF8.self),
-            conditionsOperation: "or", tombstone: false
-        )
-        #expect(reread.queryConditions == ranges)
+        #expect(workflow.preservedConditionSummaries.count == conditions.count)
         #expect(workflow.preservedConditionSummaries.contains { $0.contains("No category") })
-        #expect(workflow.preservedConditionSummaries.contains { $0.contains("No account") })
-
-        var applied: [TransactionQueryCondition] = []
-        workflow.configure(conditions: conditions, join: .or, onApply: { conditions, _ in applied = conditions })
-        #expect(workflow.apply())
-        #expect(TransactionFeedQuery(conditionsJoin: .or, conditions: applied)
-            == TransactionFeedQuery(conditionsJoin: .or, conditions: conditions))
-        #expect(workflow.conditionsJoin == .or)
+        #expect(workflow.validatedConditions() == conditions)
     }
 
     @Test func invalidScalarDraftCannotApplyOrLoseAnySelectedID() {
         var applied = false
         let workflow = TransactionFilterWorkflow(onApply: { _, _ in applied = true })
-        workflow.setOperation(.isEqual, for: .account)
-        workflow.toggleSelection("checking", in: .account)
-        workflow.toggleSelection("savings", in: .account)
+        workflow.drafts[2].identifier.operation = .isEqual
+        workflow.toggleSelection("checking", in: workflow.drafts[2].id)
+        workflow.toggleSelection("savings", in: workflow.drafts[2].id)
 
         #expect(!workflow.apply())
         #expect(workflow.validationMessage == "Choose one account for this condition.")
-        #expect(workflow.selectedAccountIDs == ["checking", "savings"])
+        #expect(workflow.drafts[2].identifier.selectedIDs == ["checking", "savings"])
         #expect(!applied)
-    }
-
-    @Test func emptyOperandsArePreservedInsteadOfBroadeningTheQuery() {
-        var applied: [TransactionQueryCondition] = []
-        let emptyAccount = TransactionQueryCondition.account(.oneOf([" "]))
-        let emptyPayee = TransactionQueryCondition.payee(.equals("\n"))
-        let workflow = TransactionFilterWorkflow(
-            conditions: [emptyAccount, emptyPayee],
-            onApply: { conditions, _ in applied = conditions }
-        )
-
-        #expect(workflow.preservedConditionSummaries.count == 2)
-        #expect(workflow.apply())
-        #expect(Set(applied) == Set([emptyAccount, emptyPayee]))
     }
 
     @Test func loadedClosedAccountOptionsRemainAvailableForSpendingFilters() async {
@@ -144,8 +148,8 @@ struct TransactionFilterWorkflowTests {
             availableAccounts: [closed]
         ).value
 
-        #expect(workflow.selectionSummary(for: .account) == "Any")
-        #expect(workflow.optionsForSelection(in: .account) == [
+        #expect(workflow.selectionSummary(for: workflow.drafts[2]) == "Any")
+        #expect(workflow.optionsForSelection(in: workflow.drafts[2]) == [
             TransactionFilterOption(id: "closed-id", title: "Old Account (Closed)")
         ])
     }
@@ -235,8 +239,8 @@ struct TransactionFilterWorkflowTests {
         }
         await load.value
 
-        #expect(workflow.optionsForSelection(in: .payee).map(\.id) == ["old-payee"])
-        #expect(workflow.selectionSummary(for: .payee) == "Unavailable (old-payee)")
+        #expect(workflow.optionsForSelection(in: workflow.drafts[3]).map(\.id) == ["old-payee"])
+        #expect(workflow.selectionSummary(for: workflow.drafts[3]) == "Unavailable (old-payee)")
         #expect(workflow.errorMessage == nil)
         #expect(!workflow.isLoading)
     }
@@ -256,7 +260,7 @@ struct TransactionFilterWorkflowTests {
         await first.value
 
         #expect(workflow.accounts.map(\.id) == ["new-account"])
-        #expect(workflow.selectionSummary(for: .account) == "New Account")
+        #expect(workflow.selectionSummary(for: workflow.drafts[2]) == "New Account")
         #expect(workflow.errorMessage == nil)
         #expect(!workflow.isLoading)
     }
@@ -270,7 +274,7 @@ struct TransactionFilterWorkflowTests {
         await first.value
 
         #expect(workflow.errorMessage?.contains("options unavailable") == true)
-        #expect(workflow.selectionSummary(for: .category) == "Unavailable (missing-category)")
+        #expect(workflow.selectionSummary(for: workflow.drafts[4]) == "Unavailable (missing-category)")
 
         let retry = workflow.loadOptions(
             budgetID: "budget",
@@ -282,8 +286,8 @@ struct TransactionFilterWorkflowTests {
         await retry.value
 
         #expect(workflow.errorMessage == nil)
-        #expect(workflow.selectionSummary(for: .category) == "Unavailable (missing-category)")
-        #expect(workflow.optionsForSelection(in: .category).map(\.id) == ["groceries", "missing-category"])
+        #expect(workflow.selectionSummary(for: workflow.drafts[4]) == "Unavailable (missing-category)")
+        #expect(workflow.optionsForSelection(in: workflow.drafts[4]).map(\.id) == ["groceries", "missing-category"])
     }
 
     @Test func reconfigurationClearsPriorBudgetOptionsAndSearch() async throws {
@@ -294,16 +298,16 @@ struct TransactionFilterWorkflowTests {
         repository.finishOptionsRequest(1, with: options(accountID: "old-account"))
         await load.value
         workflow.optionSearchText = "New"
-        #expect(workflow.visibleOptions(in: .account).map(\.id) == ["old-account"])
+        #expect(workflow.visibleOptions(in: workflow.drafts[2]).map(\.id) == ["old-account"])
 
         workflow.configure(conditions: [.account(.equals("missing"))], join: .and, onApply: { _, _ in })
         #expect(workflow.optionSearchText.isEmpty)
         #expect(workflow.accounts.isEmpty)
-        #expect(workflow.visibleOptions(in: .account) == [
+        #expect(workflow.visibleOptions(in: workflow.drafts[2]) == [
             TransactionFilterOption(id: "missing", title: "Unavailable (missing)", isUnavailable: true)
         ])
         workflow.optionSearchText = "No match"
-        #expect(workflow.visibleOptions(in: .account).isEmpty)
+        #expect(workflow.visibleOptions(in: workflow.drafts[2]).isEmpty)
     }
 
     @Test func cancelledCallerCannotSupersedeTheCurrentOptionLoad() async throws {
@@ -421,10 +425,10 @@ private final class HeldTransactionOptionsRepository: AccountTransactionsRecordi
         for item in cases {
             let zone = try #require(TimeZone(identifier: item.zone))
             let day = try #require(TransactionQueryDay(rawValue: item.day))
-            let date = try #require(TransactionFilterWorkflow.date(from: day, timeZone: zone))
+            let date = try #require(TransactionFilterDateDraft.date(from: day, timeZone: zone))
             let hour = ActualDateOnly.calendar(timeZone: zone).component(.hour, from: date)
             #expect(hour == 12, "\(item.zone) \(item.day)")
-            #expect(TransactionFilterWorkflow.day(for: date, timeZone: zone) == day, "\(item.zone) \(item.day)")
+            #expect(TransactionFilterDateDraft.day(for: date, timeZone: zone) == day, "\(item.zone) \(item.day)")
         }
     }
 }

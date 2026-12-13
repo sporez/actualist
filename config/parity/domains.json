@@ -502,6 +502,8 @@
         "TransactionSplitQueryTests"
       ],
       "paths": [
+        "Actualist/Features/Transactions/TransactionFilterConditionDraft.swift",
+        "Actualist/LocalFirst/Database/TransactionConditionSQL.swift",
         "Actualist/LocalFirst/Database/TransactionQuerySQL.swift",
         "Actualist/LocalFirst/Database/TransactionReadSQL.swift",
         "Actualist/LocalFirst/Database/SavedFilterSQL.swift",
@@ -509,9 +511,10 @@
         "Actualist/LocalFirst/Database/TransactionReadJoins.swift",
         "Actualist/Repositories/RuleConditionRange.swift",
         "Actualist/Repositories/SavedTransactionFilterModels.swift",
-        "Actualist/Repositories/TransactionQueryModels.swift"
+        "Actualist/Repositories/TransactionQueryModels.swift",
+        "Actualist/Shared/ActualNameMatcher.swift"
       ],
-      "notes": "61 cases (condition 41, family 6, saved filter 8, split modes 5, display 1) from real Actual filter handlers and queries; also generates Splits/grouped-query-cases.json. TransactionQueryOracleReplayTests replays 48; 13 are oracle-only (filter operators Actualist doesn't offer, a feature gap decided 2026-10-11)."
+      "notes": "83 cases (condition 62, family 7, saved filter 8, split modes 5, display 1) from real Actual filter handlers and queries; also generates Splits/grouped-query-cases.json. TransactionQueryOracleReplayTests replays all 83. Date, amount, account, payee and category conditions are covered; the notes, category group, transfer, cleared and reconciled fields are not offered by Actualist filters and have no cases."
     },
     {
       "id": "transactions",

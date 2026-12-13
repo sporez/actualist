@@ -118,11 +118,11 @@ struct DateOwnershipCharacterizationTests {
         for (hour, minute, second) in [(0, 0, 30), (12, 0, 0), (23, 59, 59)] {
             var applied: [TransactionQueryCondition] = []
             let workflow = TransactionFilterWorkflow(onApply: { conditions, _ in applied = conditions })
-            workflow.includesDate = true
-            workflow.date = Self.localDate(2026, 3, 15, hour, minute, second)
+            workflow.drafts[0].date.isIncluded = true
+            workflow.drafts[0].date.date = Self.localDate(2026, 3, 15, hour, minute, second)
             #expect(workflow.apply())
             #expect(applied.contains(.date(TransactionQueryDateCondition(
-                operation: workflow.dateOperation,
+                operation: .isOn,
                 day: try #require(TransactionQueryDay(rawValue: "2026-03-15"))
             ))))
         }
@@ -132,7 +132,7 @@ struct DateOwnershipCharacterizationTests {
                 conditions: [.date(TransactionQueryDateCondition(operation: .isOnOrAfter, day: day))],
                 join: .and
             )
-            let parts = Self.components(workflow.date, in: .current)
+            let parts = Self.components(workflow.drafts[0].date.date, in: .current)
             let expected = dayID.split(separator: "-").compactMap { Int($0) }
             #expect([parts.year, parts.month, parts.day] == expected, "\(dayID)")
             #expect(parts.hour == 12, "\(dayID)")
