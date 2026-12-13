@@ -94,31 +94,62 @@ protocol BudgetCacheOwner: AnyObject {
 /// every sync apply and the calendar day change call `apply`, which refreshes
 /// or clears each cache that reads a table the change touched. The store owns
 /// it; the caches stay on the store.
+///
+/// A change that reaches no successful `apply` is kept as the session's
+/// pending change and joins the next one: a refresh that failed or was
+/// cancelled, or a sync round that applied remote messages and then failed
+/// before its refresh. Closing the budget drops it with the caches.
 @MainActor
 final class CacheCoherenceWorkflows {
     // The store creates this lazily and keeps it for its whole life, so the
     // store outlives every holder of it.
     private unowned let store: LocalFirstActualStore
+    private var pending: (budgetID: String, generation: Int, change: BudgetDataChange)?
 
     init(store: LocalFirstActualStore) {
         self.store = store
     }
 
-    /// Refreshes every cache `change` makes stale, one owner at a time in the
-    /// registry's order. A retired session stops the run between owners; its
-    /// caches were cleared when it closed, so nothing is half published.
+    /// Called where the store clears its budget session.
+    func resetSession() { pending = nil }
+
+    /// Keeps `change` for the next `apply`, while the session that made it is open.
+    func recordPending(_ change: BudgetDataChange, database: BudgetDatabase, budgetID: String, generation: Int) {
+        guard !change.isEmpty,
+              store.ownsSyncSession(database: database, budgetID: budgetID, generation: generation) else { return }
+        var kept = change
+        if let pending, pending.budgetID == budgetID, pending.generation == generation {
+            kept.formUnion(pending.change)
+        }
+        pending = (budgetID, generation, kept)
+    }
+
+    /// Refreshes every cache `change` and the pending change make stale, one
+    /// owner at a time in the registry's order. A retired session stops the
+    /// run between owners; its caches were cleared when it closed, so nothing
+    /// is half published. Any other failure keeps the change pending.
     func apply(_ change: BudgetDataChange, database: BudgetDatabase, budgetID: String) async throws {
         let generation = store.budgetSessionGeneration
         try store.requireSyncSession(database: database, budgetID: budgetID, generation: generation)
-        let stale = BudgetCache.stale(after: change)
+        var combined = change
+        if let pending, pending.budgetID == budgetID, pending.generation == generation {
+            combined.formUnion(pending.change)
+        }
+        pending = nil
+        let stale = BudgetCache.stale(after: combined)
         guard !stale.isEmpty else { return }
         // A read already in flight started before this change, so it must not publish.
         store.cachePublicationRevision &+= 1
-        for (owner, caches) in ownerRuns(stale) {
+        do {
+            for (owner, caches) in ownerRuns(stale) {
+                try store.requireSyncSession(database: database, budgetID: budgetID, generation: generation)
+                try await owner.refreshCaches(caches, after: combined, database: database, budgetID: budgetID)
+            }
             try store.requireSyncSession(database: database, budgetID: budgetID, generation: generation)
-            try await owner.refreshCaches(caches, after: change, database: database, budgetID: budgetID)
+        } catch {
+            recordPending(combined, database: database, budgetID: budgetID, generation: generation)
+            throw error
         }
-        try store.requireSyncSession(database: database, budgetID: budgetID, generation: generation)
     }
 
     /// Consecutive stale caches grouped by owner, in refresh order.

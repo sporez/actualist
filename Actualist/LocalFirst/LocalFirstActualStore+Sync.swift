@@ -305,19 +305,27 @@ extension LocalFirstActualStore {
         return try await lane.run(.flush) { ticket in
             onTicket(ticket)
             var totalResult = LocalFirstSyncResult.empty
-            repeat {
-                try requireSyncSession(database: database, budgetID: budgetID, generation: generation)
-                lane.flushRequestedAgain = false
-                let result = try await flushPendingLocalMessages(
-                    database: database,
-                    budgetID: budgetID,
-                    serverURLString: serverURLString,
-                    token: token
+            do {
+                repeat {
+                    try requireSyncSession(database: database, budgetID: budgetID, generation: generation)
+                    lane.flushRequestedAgain = false
+                    let result = try await flushPendingLocalMessages(
+                        database: database,
+                        budgetID: budgetID,
+                        serverURLString: serverURLString,
+                        token: token
+                    )
+                    try requireSyncSession(database: database, budgetID: budgetID, generation: generation)
+                    lane.noteInserted(result.insertedTransactionIDsByAccount)
+                    totalResult = totalResult.merging(result)
+                } while lane.flushRequestedAgain
+            } catch {
+                // An earlier pass applied remote messages that no caller will refresh.
+                cacheCoherence.recordPending(
+                    totalResult.applied.change, database: database, budgetID: budgetID, generation: generation
                 )
-                try requireSyncSession(database: database, budgetID: budgetID, generation: generation)
-                lane.noteInserted(result.insertedTransactionIDsByAccount)
-                totalResult = totalResult.merging(result)
-            } while lane.flushRequestedAgain
+                throw error
+            }
             return totalResult
         }
     }
@@ -469,6 +477,7 @@ extension LocalFirstActualStore {
         var pullTicket: Int?
         var pullEndpoint: LocalFirstSyncDebugEvent.Endpoint?
         let partialApply = PartialSyncApplyRecorder()
+        var flushedChange = BudgetDataChange.none
         do {
             let flushedResult = try await flushPendingLocalMessagesSerialized(
                 database: database,
@@ -476,6 +485,7 @@ extension LocalFirstActualStore {
                 serverURLString: serverURLString,
                 token: token
             )
+            flushedChange = flushedResult.applied.change
             try requireSyncSession(database: database, budgetID: budgetID, generation: generation)
             let lane = syncLane
             let pullResult = try await lane.run(.pull) { ticket in
@@ -542,6 +552,8 @@ extension LocalFirstActualStore {
                 token: token
             )
             try requireSyncSession(database: database, budgetID: budgetID, generation: generation)
+            // The flush before the pull applied messages that only this refresh would show.
+            cacheCoherence.recordPending(flushedChange, database: database, budgetID: budgetID, generation: generation)
             await PartialSyncApply.settleAfterFailure(partialApply, lane: syncLane) {
                 try await cacheCoherence.apply($0, database: database, budgetID: budgetID)
             }

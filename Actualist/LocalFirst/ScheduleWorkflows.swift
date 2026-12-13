@@ -534,6 +534,11 @@ final class ScheduleWorkflows {
                 in: database
             )
         } catch {
+            if let interruption = error as? ScheduleAdvancementInterruption {
+                store.cacheCoherence.recordPending(
+                    interruption.change, database: database, budgetID: budgetID, generation: generation
+                )
+            }
             await refreshInterruptedScheduleAdvancement(
                 database: database,
                 budgetID: budgetID,

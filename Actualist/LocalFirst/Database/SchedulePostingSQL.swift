@@ -40,6 +40,13 @@ struct ScheduleAdvancementResult: Sendable {
     var hasSkippedRulePost: Bool { receipts.contains(where: \.skippedUnsupportedRule) }
 }
 
+/// A schedule run that failed after earlier schedules committed. `change`
+/// names what those commits wrote, so the caches still learn of it.
+struct ScheduleAdvancementInterruption: Error {
+    let change: BudgetDataChange
+    let underlying: any Error
+}
+
 enum SchedulePostingSQL {
     static func postScheduleOccurrence(
         review: ScheduleMutationReview,
@@ -384,6 +391,8 @@ enum SchedulePostingSQL {
                 )
             } catch is CancellationError {
                 return run
+            } catch {
+                throw ScheduleAdvancementInterruption(change: run.change, underlying: error)
             }
             if step == .stopRun {
                 return run

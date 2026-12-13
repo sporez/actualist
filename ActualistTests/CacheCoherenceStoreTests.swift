@@ -99,6 +99,30 @@ struct CacheCoherenceStoreTests {
         #expect(store.accounts.accountDisplays(budgetID: Self.budgetID).isEmpty)
     }
 
+    private struct RulesReadFailure: Error {}
+
+    @Test func aChangeWhoseRefreshFailedJoinsTheNextApply() async throws {
+        let store = try await LocalFirstActualStoreTests().makeOpenedWritableStoreBundle(
+            additionalFixtureSQL: Self.fixtureSQL
+        ).store
+        let database = try store.requireDatabase(for: Self.budgetID)
+        try await store.rules.refreshRules(budgetID: Self.budgetID)
+        let applied = try await database.applyRemoteSyncMessagesTrackingInserts([ActualSyncDecodedMessage(
+            timestamp: "2026-07-04T12:00:00.000Z-0000-00000000000000cc",
+            dataset: "rules", row: "rule", column: "stage", serializedValue: "S:pre"
+        )])
+        store.seams.rulesReadHook = { _ in throw RulesReadFailure() }
+        await #expect(throws: RulesReadFailure.self) {
+            try await store.cacheCoherence.apply(applied.change, database: database, budgetID: Self.budgetID)
+        }
+        store.seams.rulesReadHook = nil
+
+        try await store.cacheCoherence.apply(.none, database: database, budgetID: Self.budgetID)
+
+        let stored = ruleFacts(try await RuleSQL.fetchRules(in: database))
+        #expect(store.rules.cachedRules(budgetID: Self.budgetID).map(ruleFacts) == stored)
+    }
+
     private func prepare(_ change: Change, store: LocalFirstActualStore) async throws {
         switch change {
         case .payeeRenameUndo:

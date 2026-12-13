@@ -210,6 +210,7 @@ final class LocalFirstActualStore {
         database?.invalidateSessionWrites()
         schedules.resetRequestSession()
         transactions.resetRequestSession()
+        cacheCoherence.resetSession()
         budgetReadGeneration &+= 1
         budgetSessionGeneration &+= 1
         budgetDiscoveryGeneration &+= 1
