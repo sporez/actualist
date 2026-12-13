@@ -20,7 +20,7 @@ struct TransactionMergeMutationTests {
         #expect(review.droppedRow?.transactionID == "txn")
         #expect(review.canSubmit)
 
-        let receipt = try await TransactionMergeSQL.commitTransactionMerge(review: review, authorization: nil, in: database)
+        let receipt = try await TransactionMergeSQL.commitTransactionMerge(review: review, authorization: nil, in: database).outcome
         #expect(receipt.actionID == review.id)
         #expect(receipt.changedAccountIDs == ["checking"])
         #expect(receipt.changedMonths == ["2026-07"])
@@ -122,7 +122,7 @@ struct TransactionMergeMutationTests {
             reviewFingerprint: review.reviewFingerprint,
             reconciledTransactionIDs: review.reconciledTransactionIDs
         )
-        let receipt = try await TransactionMergeSQL.commitTransactionMerge(review: review, authorization: authorization, in: database)
+        let receipt = try await TransactionMergeSQL.commitTransactionMerge(review: review, authorization: authorization, in: database).outcome
         #expect(receipt.changedTransactionIDs == ["split-child", "split-peer", "split-root", "txn"])
         #expect(try readRows(bundle) { db in
             try String.fetchOne(db, sql: "SELECT parent_id FROM transactions WHERE id = 'split-child'")
@@ -483,7 +483,7 @@ struct TransactionMergeMutationTests {
                 review: cancelledReview,
                 authorization: nil,
                 in: cancelledDatabase
-            )
+            ).outcome
         }
         do {
             _ = try await task.value

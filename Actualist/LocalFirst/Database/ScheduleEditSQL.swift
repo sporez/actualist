@@ -18,7 +18,7 @@ private struct ScheduleWriteDecision: Sendable {
 }
 
 enum ScheduleEditSQL {
-    static func createSchedule(_ command: ScheduleCreateCommand, now: Date = Date(), in database: isolated BudgetDatabase) throws -> ScheduleMutationResult {
+    static func createSchedule(_ command: ScheduleCreateCommand, now: Date = Date(), in database: isolated BudgetDatabase) throws -> LocalCommitResult<ScheduleMutationResult> {
         try commitScheduleMutation(.create(command), now: now, in: database)
     }
 
@@ -28,19 +28,19 @@ enum ScheduleEditSQL {
         asOfDayID: String,
         now: Date,
         in database: isolated BudgetDatabase
-    ) throws -> ScheduleMutationResult {
+    ) throws -> LocalCommitResult<ScheduleMutationResult> {
         try commitScheduleMutation(.update(review, fields, asOfDayID, now), now: now, in: database)
     }
 
-    static func deleteSchedule(review: ScheduleMutationReview, now: Date = Date(), in database: isolated BudgetDatabase) throws -> ScheduleMutationResult {
+    static func deleteSchedule(review: ScheduleMutationReview, now: Date = Date(), in database: isolated BudgetDatabase) throws -> LocalCommitResult<ScheduleMutationResult> {
         try commitScheduleMutation(.delete(review), now: now, in: database)
     }
 
-    static func skipNextDate(review: ScheduleMutationReview, now: Date = Date(), in database: isolated BudgetDatabase) throws -> ScheduleMutationResult {
+    static func skipNextDate(review: ScheduleMutationReview, now: Date = Date(), in database: isolated BudgetDatabase) throws -> LocalCommitResult<ScheduleMutationResult> {
         try commitScheduleMutation(.skip(review, now), now: now, in: database)
     }
 
-    static func completeSchedule(review: ScheduleMutationReview, now: Date = Date(), in database: isolated BudgetDatabase) throws -> ScheduleMutationResult {
+    static func completeSchedule(review: ScheduleMutationReview, now: Date = Date(), in database: isolated BudgetDatabase) throws -> LocalCommitResult<ScheduleMutationResult> {
         try commitScheduleMutation(.complete(review), now: now, in: database)
     }
 
@@ -48,7 +48,7 @@ enum ScheduleEditSQL {
         _ command: ScheduleWriteCommand,
         now: Date,
         in database: isolated BudgetDatabase
-    ) throws -> ScheduleMutationResult {
+    ) throws -> LocalCommitResult<ScheduleMutationResult> {
         try Task.checkCancellation()
         let committed = try database.commitLocalPlan(now: now) { db in
             let decision = try prepareScheduleWrite(command, now: now, in: database, db: db)
@@ -61,10 +61,14 @@ enum ScheduleEditSQL {
         if committed.outcome.allowsAutoPostingAgainToday {
             SchedulePostingSQL.allowScheduleAutoPostingAgainToday(in: database)
         }
-        return ScheduleMutationResult(
-            scheduleID: committed.outcome.result.scheduleID,
-            kind: committed.outcome.result.kind,
-            appliedMessageCount: committed.appliedCount
+        return LocalCommitResult(
+            outcome: ScheduleMutationResult(
+                scheduleID: committed.outcome.result.scheduleID,
+                kind: committed.outcome.result.kind,
+                appliedMessageCount: committed.appliedCount
+            ),
+            appliedCount: committed.appliedCount,
+            change: committed.change
         )
     }
 

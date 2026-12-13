@@ -24,7 +24,7 @@ extension LocalFirstActualStoreTests {
         #expect(hideCategory.map(\.dataset) == ["categories"])
         #expect(hideCategory.map(\.row) == ["groceries"])
         #expect(hideCategory.map(\.serializedValue) == ["N:1"])
-        #expect(try await database.commitLocalSyncMessagesAndEnqueue(hideCategory) == 1)
+        #expect(try await database.commitLocalSyncMessagesAndEnqueue(hideCategory).appliedCount == 1)
 
         let showCategory = try await CategorySQL.setCategoryHiddenMessages(
             categoryID: "groceries",
@@ -33,7 +33,7 @@ extension LocalFirstActualStoreTests {
             in: database
         )
         #expect(showCategory.map(\.serializedValue) == ["N:0"])
-        #expect(try await database.commitLocalSyncMessagesAndEnqueue(showCategory) == 1)
+        #expect(try await database.commitLocalSyncMessagesAndEnqueue(showCategory).appliedCount == 1)
 
         let hideGroup = try await CategorySQL.setCategoryGroupHiddenMessages(
             groupID: "hidden-grp",
@@ -44,7 +44,7 @@ extension LocalFirstActualStoreTests {
         #expect(hideGroup.map(\.dataset) == ["category_groups"])
         #expect(hideGroup.map(\.column) == ["hidden"])
         #expect(hideGroup.map(\.row) == ["hidden-grp"])
-        #expect(try await database.commitLocalSyncMessagesAndEnqueue(hideGroup) == 1)
+        #expect(try await database.commitLocalSyncMessagesAndEnqueue(hideGroup).appliedCount == 1)
 
         let month = try await BudgetMonthSQL.fetchBudgetMonth(month: "2026-07", in: database)
         let secret = try #require(month.categoryGroups.first { $0.id == "hidden-grp" }?.categories.first)

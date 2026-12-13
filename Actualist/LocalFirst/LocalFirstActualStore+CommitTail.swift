@@ -30,6 +30,9 @@ struct DurableCommitTailOutcome<Value: Sendable>: Sendable {
 ///   cache, reported as `refreshPending`.
 /// - `ScheduleAdvancement` keeps its own tail: it runs in the background and
 ///   has no caller to attach to.
+///
+/// Every tail takes the `BudgetDataChange` its commit reported. The reload
+/// scopes below do not read it: each still picks its own caches.
 extension LocalFirstActualStore {
     /// Tail for last-write-wins writes that return to a still-attached caller.
     ///
@@ -42,6 +45,7 @@ extension LocalFirstActualStore {
     func finishCommittedWrite(
         database: BudgetDatabase,
         budgetID: String,
+        change: BudgetDataChange,
         reload: () async throws -> Void
     ) async throws -> Bool {
         do {
@@ -60,9 +64,10 @@ extension LocalFirstActualStore {
     func finishCommittedTransactionWrite(
         database: BudgetDatabase,
         budgetID: String,
+        change: BudgetDataChange,
         accountIDs: [String]
     ) async throws -> Bool {
-        try await finishCommittedWrite(database: database, budgetID: budgetID) {
+        try await finishCommittedWrite(database: database, budgetID: budgetID, change: change) {
             try await reloadAfterTransactionMutation(
                 database: database,
                 budgetID: budgetID,
@@ -73,16 +78,24 @@ extension LocalFirstActualStore {
 
     /// `finishCommittedWrite` for the budget-wide reload scope.
     @discardableResult
-    func finishCommittedBudgetWrite(database: BudgetDatabase, budgetID: String) async throws -> Bool {
-        try await finishCommittedWrite(database: database, budgetID: budgetID) {
+    func finishCommittedBudgetWrite(
+        database: BudgetDatabase,
+        budgetID: String,
+        change: BudgetDataChange
+    ) async throws -> Bool {
+        try await finishCommittedWrite(database: database, budgetID: budgetID, change: change) {
             try await reloadAfterBudgetMutation(database: database, budgetID: budgetID)
         }
     }
 
     /// `finishCommittedWrite` for the account reload scope.
     @discardableResult
-    func finishCommittedAccountWrite(database: BudgetDatabase, budgetID: String) async throws -> Bool {
-        try await finishCommittedWrite(database: database, budgetID: budgetID) {
+    func finishCommittedAccountWrite(
+        database: BudgetDatabase,
+        budgetID: String,
+        change: BudgetDataChange
+    ) async throws -> Bool {
+        try await finishCommittedWrite(database: database, budgetID: budgetID, change: change) {
             try await reloadAfterAccountMutation(database: database, budgetID: budgetID)
         }
     }
@@ -99,6 +112,7 @@ extension LocalFirstActualStore {
     func finishDurableCommit<Value: Sendable>(
         database: BudgetDatabase,
         budgetID: String,
+        change: BudgetDataChange,
         flushes: Bool = true,
         invalidatesFeedCachesOnFailure: Bool = true,
         requireSession: @escaping @MainActor () throws -> Void,
@@ -136,12 +150,14 @@ extension LocalFirstActualStore {
         database: BudgetDatabase,
         budgetID: String,
         generation: Int,
+        change: BudgetDataChange,
         accountIDs: [String],
         learningIDs: Set<String> = []
     ) async -> DurableCommitTailOutcome<Void> {
         await finishDurableCommit(
             database: database,
             budgetID: budgetID,
+            change: change,
             requireSession: { [self] in
                 try requireSyncSession(database: database, budgetID: budgetID, generation: generation)
             },
@@ -170,6 +186,7 @@ extension LocalFirstActualStore {
         database: BudgetDatabase,
         budgetID: String,
         generation: Int,
+        change: BudgetDataChange,
         month: String
     ) async -> LoadedBudgetMonth? {
         let requireSession: @MainActor () throws -> Void = { [self] in
@@ -178,6 +195,7 @@ extension LocalFirstActualStore {
         let tail: DurableCommitTailOutcome<LoadedBudgetMonth> = await finishDurableCommit(
             database: database,
             budgetID: budgetID,
+            change: change,
             requireSession: requireSession,
             reload: { [self] in
                 try await reloadAfterBudgetMutation(database: database, budgetID: budgetID)

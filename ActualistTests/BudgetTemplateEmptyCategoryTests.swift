@@ -39,7 +39,7 @@ struct BudgetTemplateEmptyCategoryTests {
         )
         #expect(Set(messages.map(\.dataset)) == ["categories"])
         #expect(Set(messages.map(\.column)) == ["goal_def", "template_settings"])
-        #expect(try await database.commitLocalSyncMessagesAndEnqueue(messages) == 2)
+        #expect(try await database.commitLocalSyncMessagesAndEnqueue(messages).appliedCount == 2)
         #expect(try await database.pendingLocalSyncMessageCount() == 2)
 
         let saved = try await TemplateAuthoringSQL.categoryTemplateEditorSnapshot(categoryID: "groceries", in: database)

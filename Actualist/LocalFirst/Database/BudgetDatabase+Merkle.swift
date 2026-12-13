@@ -187,7 +187,8 @@ extension BudgetDatabase.RemoteSyncApplyResult {
         return Self(
             appliedMessageCount: appliedMessageCount + later.appliedMessageCount,
             insertedTransactionIDsByAccount: ids.mapValues { $0.sorted() },
-            quarantinedTimestamps: quarantinedTimestamps + later.quarantinedTimestamps
+            quarantinedTimestamps: quarantinedTimestamps + later.quarantinedTimestamps,
+            change: change.union(later.change)
         )
     }
 }

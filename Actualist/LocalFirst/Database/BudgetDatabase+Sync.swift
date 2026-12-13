@@ -57,6 +57,7 @@ extension BudgetDatabase {
             var didAdvanceLaunchRevision = false
             var insertedTransactionIDs = Set<String>()
             var quarantinedTimestamps: [String] = []
+            var change = BudgetDataChange.none
 
             for message in sortedMessages {
                 // An exact duplicate is skipped: inserting it twice would cancel in the merkle XOR.
@@ -72,6 +73,11 @@ extension BudgetDatabase {
                 if !didAdvanceLaunchRevision {
                     try beforeBudgetDataMutation()
                     didAdvanceLaunchRevision = true
+                }
+
+                // Nothing here knows which screens read a table a newer Actual added.
+                if ActualSyncDatasetPolicy.isUnknown(message.dataset) {
+                    change.formUnion(.wholeBudget)
                 }
 
                 // Reserved datasets are stored for bookkeeping and never applied.
@@ -104,8 +110,9 @@ extension BudgetDatabase {
                     quarantinedTimestamps.append(message.timestamp)
                     continue
                 }
-                if message.dataset != "prefs" {
+                if message.dataset != ActualSyncDatasetPolicy.unappliedDataset {
                     try apply(message: message, value: value, rowExists: hasRow, db: db)
+                    change.insert(table: message.dataset)
                     insertedRows.insert(RowKey(message))
                     if message.dataset == "transactions", !hasRow {
                         insertedTransactionIDs.insert(message.row)
@@ -121,7 +128,8 @@ extension BudgetDatabase {
                     candidateIDs: insertedTransactionIDs,
                     db: db
                 ),
-                quarantinedTimestamps: quarantinedTimestamps
+                quarantinedTimestamps: quarantinedTimestamps,
+                change: change
             )
         }
         if var clock = localClock {

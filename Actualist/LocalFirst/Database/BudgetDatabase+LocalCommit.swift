@@ -31,7 +31,7 @@ extension BudgetDatabase {
         pendingNewTransactions: PendingNewTransactionCommit? = nil,
         expectedAbsentImportedIDs: ImportedIDAbsence? = nil,
         expectedMatchedRows: MatchedRowsUnchanged? = nil
-    ) throws -> Int {
+    ) throws -> LocalCommitResult<Void> {
         let review = LocalCommitReview(
             mode: expectedMode,
             bankLink: expectedBankLink,
@@ -45,7 +45,7 @@ extension BudgetDatabase {
             try queue.read { db in
                 try validateLocalCommit(review, drafts: drafts, action: actionLogCommit, db: db)
             }
-            return 0
+            return LocalCommitResult(outcome: (), appliedCount: 0, change: .none)
         }
         return try commitLocalPlan(now: now) { db in
             try validateLocalCommit(review, drafts: drafts, action: actionLogCommit, db: db)
@@ -55,7 +55,7 @@ extension BudgetDatabase {
                 outcome: (),
                 pendingNewTransactions: pendingNewTransactions
             )
-        }.appliedCount
+        }
     }
 
     struct LocalCommitPlan<Outcome: Sendable> {
@@ -75,16 +75,18 @@ extension BudgetDatabase {
     func commitLocalPlan<Outcome: Sendable>(
         now: Date = Date(),
         prepare: (Database) throws -> LocalCommitPlan<Outcome>
-    ) throws -> (outcome: Outcome, appliedCount: Int) {
+    ) throws -> LocalCommitResult<Outcome> {
         guard sessionWritesAllowed.load(ordering: .acquiring) else {
             throw LocalFirstError.budgetNotOpened
         }
         var committedClock = localClock
-        let result: (outcome: Outcome, appliedCount: Int)
+        let result: LocalCommitResult<Outcome>
         do {
             result = try writeTrackingMerkle { db in
                 let plan = try prepare(db)
-                guard !plan.drafts.isEmpty else { return (plan.outcome, 0) }
+                guard !plan.drafts.isEmpty else {
+                    return LocalCommitResult(outcome: plan.outcome, appliedCount: 0, change: .none)
+                }
                 guard var clock = committedClock else {
                     throw LocalFirstError.invalidLocalWrite("local clock is not configured")
                 }
@@ -101,7 +103,7 @@ extension BudgetDatabase {
                 let actionLogFacts = try plan.action.map {
                     try ActionLogSQL.captureActionLogFacts(descriptor: $0.descriptor, in: self, db: db)
                 }
-                let applied = try applyCommittedDrafts(
+                var applied = try applyCommittedDrafts(
                     plan.drafts,
                     clock: &clock,
                     now: now,
@@ -109,11 +111,12 @@ extension BudgetDatabase {
                     db: db
                 )
                 if let pendingNewTransactions = plan.pendingNewTransactions {
-                    try PendingNewTransactionSQL.recordPendingNewTransactions(pendingNewTransactions, in: self, db: db)
+                    applied.change.formUnion(
+                        try PendingNewTransactionSQL.recordPendingNewTransactions(pendingNewTransactions, in: self, db: db)
+                    )
                 }
-                let appliedCount: Int
                 if let actionLogCommit = plan.action {
-                    appliedCount = try ActionLogSQL.finishActionLogCommit(
+                    applied = try ActionLogSQL.finishActionLogCommit(
                         actionLogCommit,
                         facts: actionLogFacts,
                         applied: applied,
@@ -123,11 +126,11 @@ extension BudgetDatabase {
                         in: self,
                         db: db
                     )
-                } else {
-                    appliedCount = applied.appliedCount
                 }
                 committedClock = clock
-                return (plan.outcome, appliedCount)
+                return LocalCommitResult(
+                    outcome: plan.outcome, appliedCount: applied.appliedCount, change: applied.change
+                )
             }
         } catch let error as any LocalCommitPassthroughError {
             throw error
@@ -169,6 +172,7 @@ extension BudgetDatabase {
         var appliedCount: Int
         var firstTimestamp: String?
         var lastTimestamp: String?
+        var change: BudgetDataChange
     }
 
     /// Applies pending-timestamp drafts inside an already-open write
@@ -187,6 +191,7 @@ extension BudgetDatabase {
         var insertedRows = Set<RowKey>()
         var firstTimestamp: String?
         var lastTimestamp: String?
+        var change = BudgetDataChange.none
         for draft in drafts.sorted(by: { $0.timestamp < $1.timestamp }) {
             let message = ActualSyncDecodedMessage(
                 timestamp: try clock.next(now: now),
@@ -215,6 +220,7 @@ extension BudgetDatabase {
             let value = try ActualSyncSQLiteValue(serialized: message.serializedValue)
             try apply(message: message, value: value, rowExists: hasRow, db: db)
             insertedRows.insert(rowKey)
+            change.insert(table: message.dataset)
             try insertCRDTMessage(message, db: db)
             try insertLocalSyncOutboxMessage(
                 message,
@@ -230,7 +236,8 @@ extension BudgetDatabase {
         return CommittedDraftsResult(
             appliedCount: appliedCount,
             firstTimestamp: firstTimestamp,
-            lastTimestamp: lastTimestamp
+            lastTimestamp: lastTimestamp,
+            change: change
         )
     }
 
@@ -241,7 +248,7 @@ extension BudgetDatabase {
     /// itself records no log row in v1 (Q6): the original row is marked
     /// `undone`.
     @discardableResult
-    func commitActionUndo(record: BudgetActionRecord, now: Date = Date()) throws -> Int {
+    func commitActionUndo(record: BudgetActionRecord, now: Date = Date()) throws -> LocalCommitResult<Void> {
         switch record.inverse {
         case .transactionBatch, .transactionDuplicate, .transactionMerge:
             try Task.checkCancellation()
@@ -253,16 +260,16 @@ extension BudgetDatabase {
         return try performActionUndoCommit(record: record, now: now)
     }
 
-    private func performActionUndoCommit(record: BudgetActionRecord, now: Date) throws -> Int {
+    private func performActionUndoCommit(record: BudgetActionRecord, now: Date) throws -> LocalCommitResult<Void> {
         guard sessionWritesAllowed.load(ordering: .acquiring) else {
             throw LocalFirstError.budgetNotOpened
         }
         guard var clock = localClock else {
             throw LocalFirstError.invalidLocalWrite("local clock is not configured")
         }
-        let appliedCount: Int
+        let result: LocalCommitResult<Void>
         do {
-            appliedCount = try writeTrackingMerkle { db in
+            result = try writeTrackingMerkle { db in
                 try Task.checkCancellation()
                 guard try tableExists("messages_crdt", db: db) else {
                     throw LocalFirstError.invalidLocalWrite("missing messages_crdt table")
@@ -291,7 +298,7 @@ extension BudgetDatabase {
                     throw LocalFirstError.refusedChange("There is nothing to undo.")
                 }
                 try beforeBudgetDataMutation()
-                let applied = try applyCommittedDrafts(
+                var applied = try applyCommittedDrafts(
                     drafts,
                     clock: &clock,
                     now: now,
@@ -299,7 +306,8 @@ extension BudgetDatabase {
                     db: db
                 )
                 try ActionLogStorageSQL.markActionLogUndone(id: record.id, now: now, db: db)
-                return applied.appliedCount
+                applied.change.insert(table: "actualist_action_log")
+                return LocalCommitResult(outcome: (), appliedCount: applied.appliedCount, change: applied.change)
             }
         } catch let error as LocalFirstError {
             throw error
@@ -307,6 +315,6 @@ extension BudgetDatabase {
             throw LocalFirstError.invalidLocalWrite("the database transaction was rolled back")
         }
         localClock = clock
-        return appliedCount
+        return result
     }
 }

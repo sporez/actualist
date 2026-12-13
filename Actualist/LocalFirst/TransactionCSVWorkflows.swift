@@ -146,8 +146,9 @@ extension TransactionCSVWorkflows: TransactionCSVImportRepositoryProtocol {
             budgetID: request.budgetID,
             generation: request.sessionGeneration
         )
+        let change: BudgetDataChange
         do {
-            try await database.commitTransactionCSVImport(
+            change = try await database.commitTransactionCSVImport(
                 accountID: request.accountID,
                 messages: writes.messages,
                 matches: matches,
@@ -155,7 +156,7 @@ extension TransactionCSVWorkflows: TransactionCSVImportRepositoryProtocol {
                     accountID: request.accountID,
                     importedIDs: inserts.compactMap(\.financialID)
                 )
-            )
+            ).change
         } catch LocalFirstError.importedTransactionConflict {
             // Another writer imported one of these ids after the review.
             throw TransactionCSVImportError.reviewChanged
@@ -166,6 +167,7 @@ extension TransactionCSVWorkflows: TransactionCSVImportRepositoryProtocol {
             database: database,
             budgetID: request.budgetID,
             generation: request.sessionGeneration,
+            change: change,
             accountIDs: Array(writes.affectedAccountIDs)
         )
         return TransactionCSVImportApplyResult(

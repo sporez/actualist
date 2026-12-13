@@ -41,16 +41,17 @@ final class HoldWorkflows {
             in: database
         )
         try store.requireSyncSession(database: database, budgetID: budgetID, generation: generation)
-        _ = try await database.commitLocalSyncMessagesAndEnqueue(
+        let change = try await database.commitLocalSyncMessagesAndEnqueue(
             messages,
             expectedMode: review.modeIdentity,
             expectedHoldReview: review
-        )
+        ).change
 
         return await store.finishDurableBudgetWrite(
             database: database,
             budgetID: budgetID,
             generation: generation,
+            change: change,
             month: review.month
         )
     }

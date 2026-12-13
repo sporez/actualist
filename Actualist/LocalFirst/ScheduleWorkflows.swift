@@ -121,16 +121,16 @@ final class ScheduleWorkflows {
         #endif
         try Task.checkCancellation()
         try requireScheduleSession(context, database: database, stale: ScheduleMutationCommandError.reviewChanged)
-        let receipt: ScheduleMutationResult
+        let commit: LocalCommitResult<ScheduleMutationResult>
         do {
-            receipt = try await ScheduleEditSQL.createSchedule(command, in: database)
+            commit = try await ScheduleEditSQL.createSchedule(command, in: database)
         } catch LocalFirstError.budgetNotOpened {
             throw ScheduleMutationCommandError.reviewChanged
         }
         #if DEBUG
         await store.testSeams?.scheduleMutationAfterCommitHook?()
         #endif
-        return await finishScheduleMutation(receipt, database: database, context: context)
+        return await finishScheduleMutation(commit, database: database, context: context)
     }
 
     func updateSchedule(
@@ -173,7 +173,7 @@ final class ScheduleWorkflows {
 
     private func commitScheduleMutation(
         review: ReviewedScheduleMutation,
-        write: @escaping @MainActor (BudgetDatabase) async throws -> ScheduleMutationResult
+        write: @escaping @MainActor (BudgetDatabase) async throws -> LocalCommitResult<ScheduleMutationResult>
     ) async throws -> ScheduleMutationOutcome {
         try Task.checkCancellation()
         let context = review.context
@@ -187,16 +187,16 @@ final class ScheduleWorkflows {
         #endif
         try Task.checkCancellation()
         try requireScheduleSession(context, database: database, stale: ScheduleMutationCommandError.reviewChanged)
-        let receipt: ScheduleMutationResult
+        let commit: LocalCommitResult<ScheduleMutationResult>
         do {
-            receipt = try await write(database)
+            commit = try await write(database)
         } catch LocalFirstError.budgetNotOpened {
             throw ScheduleMutationCommandError.reviewChanged
         }
         #if DEBUG
         await store.testSeams?.scheduleMutationAfterCommitHook?()
         #endif
-        return await finishScheduleMutation(receipt, database: database, context: context)
+        return await finishScheduleMutation(commit, database: database, context: context)
     }
 
     /// The review's session is still the open one. A changed generation
@@ -212,10 +212,11 @@ final class ScheduleWorkflows {
     }
 
     private func finishScheduleMutation(
-        _ receipt: ScheduleMutationResult,
+        _ commit: LocalCommitResult<ScheduleMutationResult>,
         database: BudgetDatabase,
         context: ScheduleMutationSessionContext
     ) async -> ScheduleMutationOutcome {
+        let receipt = commit.outcome
         guard receipt.kind != .unchanged, receipt.appliedMessageCount > 0 else {
             return ScheduleMutationOutcome(receipt: receipt, refreshPending: false)
         }
@@ -225,6 +226,7 @@ final class ScheduleWorkflows {
         let tail = await store.finishDurableCommit(
             database: database,
             budgetID: context.budgetID,
+            change: commit.change,
             invalidatesFeedCachesOnFailure: false,
             requireSession: { [self] in try requireScheduleSession(context, database: database, stale: ScheduleMutationCommandError.reviewChanged) },
             reload: { [self] in
@@ -363,9 +365,9 @@ final class ScheduleWorkflows {
         try requireScheduleSession(session, database: database, stale: SchedulePostingError.reviewChanged)
         try Task.checkCancellation()
         onPhaseChange(.submitting)
-        let writeReceipt: SchedulePostingWriteReceipt
+        let commit: LocalCommitResult<SchedulePostingWriteReceipt>
         do {
-            writeReceipt = try await SchedulePostingSQL.postScheduleOccurrence(
+            commit = try await SchedulePostingSQL.postScheduleOccurrence(
                 review: currentReview,
                 draft: baseDraft,
                 transactionID: transactionID,
@@ -384,22 +386,24 @@ final class ScheduleWorkflows {
         await store.testSeams?.scheduleMutationAfterCommitHook?()
         #endif
         return await finishSchedulePosting(
-            writeReceipt,
+            commit,
             database: database,
             session: session
         )
     }
 
     private func finishSchedulePosting(
-        _ receipt: SchedulePostingWriteReceipt,
+        _ commit: LocalCommitResult<SchedulePostingWriteReceipt>,
         database: BudgetDatabase,
         session: ScheduleMutationSessionContext
     ) async -> SchedulePostingReceipt {
+        let receipt = commit.outcome
         // The retained finisher owns publication after commit. Cancellation of
         // the caller cannot turn a durable post into an apparent failed write.
         let tail = await store.finishDurableCommit(
             database: database,
             budgetID: session.budgetID,
+            change: commit.change,
             requireSession: { [self] in try requireScheduleSession(session, database: database, stale: SchedulePostingError.reviewChanged) },
             reload: { [self] in
                 invalidateScheduleCache(budgetID: session.budgetID)
@@ -460,9 +464,9 @@ final class ScheduleWorkflows {
         try Task.checkCancellation()
         try requireScheduleSession(context, database: database, stale: ScheduleConversionError.reviewChanged)
 
-        let committed: ScheduleConversionWriteReceipt
+        let commit: LocalCommitResult<ScheduleConversionWriteReceipt>
         do {
-            committed = try await ScheduleConversionSQL.convertFutureTransaction(review: review, in: database)
+            commit = try await ScheduleConversionSQL.convertFutureTransaction(review: review, in: database)
         } catch LocalFirstError.budgetNotOpened {
             throw ScheduleConversionError.reviewChanged
         } catch ScheduleMutationCommandError.identityConflict {
@@ -471,17 +475,19 @@ final class ScheduleWorkflows {
         #if DEBUG
         await store.testSeams?.scheduleMutationAfterCommitHook?()
         #endif
-        return await finishScheduleConversion(committed, database: database, context: context)
+        return await finishScheduleConversion(commit, database: database, context: context)
     }
 
     private func finishScheduleConversion(
-        _ committed: ScheduleConversionWriteReceipt,
+        _ commit: LocalCommitResult<ScheduleConversionWriteReceipt>,
         database: BudgetDatabase,
         context: ScheduleMutationSessionContext
     ) async -> ScheduleConversionReceipt {
+        let committed = commit.outcome
         let tail = await store.finishDurableCommit(
             database: database,
             budgetID: context.budgetID,
+            change: commit.change,
             requireSession: { [self] in try requireScheduleSession(context, database: database, stale: ScheduleConversionError.reviewChanged) },
             reload: { [self] in
                 invalidateScheduleCache(budgetID: context.budgetID)

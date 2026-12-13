@@ -82,7 +82,8 @@ enum SavedFilterSQL {
         }
         return SavedTransactionFilterCommitReceipt(
             changed: commit.outcome,
-            appliedMessageCount: commit.appliedCount
+            appliedMessageCount: commit.appliedCount,
+            change: commit.change
         )
     }
 
@@ -147,24 +148,25 @@ enum SavedFilterSQL {
         }
         return SavedTransactionFilterCommitReceipt(
             changed: commit.outcome,
-            appliedMessageCount: commit.appliedCount
+            appliedMessageCount: commit.appliedCount,
+            change: commit.change
         )
     }
 
     /// Renames the payee field earlier versions stored (`SavedTransactionFilter.conditionsWithPublicPayeeField`)
-    /// in every live filter that has it. Returns whether anything changed.
+    /// in every live filter that has it. Returns nil when no filter has it.
     static func repairPayeeFields(
         builder: inout LocalFirstSyncMessageBuilder,
         in database: isolated BudgetDatabase
-    ) throws -> Bool {
+    ) throws -> SavedTransactionFilterCommitReceipt? {
         let needsRepair = try database.queue.read { db in
             _ = try writableSavedFilterColumns(in: database, db: db)
             return try liveSavedFilters(in: database, db: db).contains {
                 $0.rawConditionsJSON.flatMap(SavedTransactionFilter.conditionsWithPublicPayeeField) != nil
             }
         }
-        guard needsRepair else { return false }
-        return try commitSavedFilterPlan(in: database) { db in
+        guard needsRepair else { return nil }
+        let commit = try commitSavedFilterPlan(in: database) { db in
             let columns = try writableSavedFilterColumns(in: database, db: db)
             var messages: [ActualSyncDecodedMessage] = []
             for filter in try liveSavedFilters(in: database, db: db) {
@@ -176,7 +178,11 @@ enum SavedFilterSQL {
                 )
             }
             return BudgetDatabase.LocalCommitPlan(drafts: messages, action: nil, outcome: !messages.isEmpty)
-        }.outcome
+        }
+        guard commit.outcome else { return nil }
+        return SavedTransactionFilterCommitReceipt(
+            changed: true, appliedMessageCount: commit.appliedCount, change: commit.change
+        )
     }
 
     static func deleteSavedTransactionFilter(
@@ -195,7 +201,8 @@ enum SavedFilterSQL {
         }
         return SavedTransactionFilterCommitReceipt(
             changed: commit.outcome,
-            appliedMessageCount: commit.appliedCount
+            appliedMessageCount: commit.appliedCount,
+            change: commit.change
         )
     }
 
@@ -213,7 +220,7 @@ enum SavedFilterSQL {
     private static func commitSavedFilterPlan<Outcome: Sendable>(
         in database: isolated BudgetDatabase,
         prepare: (Database) throws -> BudgetDatabase.LocalCommitPlan<Outcome>
-    ) throws -> (outcome: Outcome, appliedCount: Int) {
+    ) throws -> LocalCommitResult<Outcome> {
         try Task.checkCancellation()
         return try database.commitLocalPlan { db in
             try Task.checkCancellation()

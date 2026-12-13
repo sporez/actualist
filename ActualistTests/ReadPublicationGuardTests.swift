@@ -142,7 +142,7 @@ extension LocalFirstActualStoreTests {
             let draft = try builder.makeMessage(
                 dataset: "accounts", row: "warm-write", column: "name", value: .string("Warm")
             )
-            #expect(try await database.commitLocalSyncMessagesAndEnqueue([draft]) == 1)
+            #expect(try await database.commitLocalSyncMessagesAndEnqueue([draft]).appliedCount == 1)
             await store.recordSyncStatus(budgetID: "group-1", uploadedCount: nil, appliedCount: nil, error: nil)
         })
 

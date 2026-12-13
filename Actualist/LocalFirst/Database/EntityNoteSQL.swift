@@ -82,19 +82,19 @@ enum EntityNoteSQL {
     /// Checks the target and reads the current note in the transaction that writes, so the reserved
     /// lines kept are those of the row being replaced.
     ///
-    /// - Returns: the number of messages applied; zero when the stored note already matches.
+    /// Nothing is applied when the stored note already matches.
     static func setEntityNote(
         target: ActualNoteTarget,
         userBody: String,
         in database: isolated BudgetDatabase
-    ) throws -> Int {
+    ) throws -> LocalCommitResult<Void> {
         try database.commitLocalPlan { db in
             BudgetDatabase.LocalCommitPlan(
                 drafts: try noteMessages(target: target, userBody: userBody, in: database, db: db),
                 action: nil,
                 outcome: ()
             )
-        }.appliedCount
+        }
     }
 
     private static func noteMessages(

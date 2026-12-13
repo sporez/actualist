@@ -182,6 +182,7 @@ actor BudgetDatabase {
         /// Timestamps of decryptable messages whose value could not be read. They are
         /// stored in `messages_crdt` but never applied.
         var quarantinedTimestamps: [String] = []
+        var change = BudgetDataChange.none
 
         static let empty = RemoteSyncApplyResult(
             appliedMessageCount: 0,

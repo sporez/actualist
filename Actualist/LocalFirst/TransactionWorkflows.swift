@@ -398,20 +398,16 @@ final class TransactionWorkflows {
 
         let learningIDs = transactionMessages.categoryAssignedIDs(among: editedIDs)
         let typedPayeeName = trimmedPayeeName(draft.payeeName)
-        let creation: PendingPayeeCreation? = if !payeeResolution.messages.isEmpty,
-            let createdID = payeeResolution.payeeID,
-            let name = typedPayeeName {
-            PendingPayeeCreation(payeeID: createdID, name: name, messages: payeeResolution.messages)
-        } else {
-            nil
-        }
+        let creation = PendingPayeeCreation(
+            payeeID: payeeResolution.payeeID, name: typedPayeeName, messages: payeeResolution.messages
+        )
         let finalGraph = graph
         let finalAffectedIDs = affectedTransactionIDs
         let absence = callerTransactionID.map { TransactionCreationSQL.TransactionIDAbsence(transactionID: $0) }
         #if DEBUG
         await store.testSeams?.userActionBeforeCommitHook?()
         #endif
-        let alreadyCommitted = try await database.commitUserActionPlan(source: actionSource) { database, db in
+        let commit = try await database.commitUserActionPlan(source: actionSource) { database, db in
             if let absence, try absence.isViolated(in: database, db: db) {
                 return UserActionPlan(drafts: [], descriptor: nil, outcome: true)
             }
@@ -443,7 +439,8 @@ final class TransactionWorkflows {
                 learningTransactionIDs: learningIDs,
                 outcome: false
             )
-        }.outcome
+        }
+        let alreadyCommitted = commit.outcome
         await didCreate()
 
         let uniqueAccounts = Array(Set(changedAccounts))
@@ -451,6 +448,7 @@ final class TransactionWorkflows {
             database: database,
             budgetID: budgetID,
             generation: generation,
+            change: commit.change,
             accountIDs: uniqueAccounts,
             learningIDs: alreadyCommitted ? [] : learningIDs
         )
@@ -489,14 +487,10 @@ final class TransactionWorkflows {
             database: database,
             builder: &builder
         )
-        let creation: PendingPayeeCreation? = if !payeeResolution.messages.isEmpty,
-            let createdID = payeeResolution.payeeID,
-            let name = trimmedPayeeName(draft.payeeName) {
-            PendingPayeeCreation(payeeID: createdID, name: name, messages: payeeResolution.messages)
-        } else {
-            nil
-        }
         let typedPayeeName = trimmedPayeeName(draft.payeeName)
+        let creation = PendingPayeeCreation(
+            payeeID: payeeResolution.payeeID, name: typedPayeeName, messages: payeeResolution.messages
+        )
         let payeeBuilder = builder
         #if DEBUG
         await store.testSeams?.userActionBeforeCommitHook?()
@@ -577,9 +571,8 @@ final class TransactionWorkflows {
                 learningTransactionIDs: learningIDs,
                 outcome: (update: update, learningIDs: learningIDs)
             )
-        }.outcome
-        let update = committed.update
-        let learningIDs = committed.learningIDs
+        }
+        let (update, learningIDs) = committed.outcome
         await didUpdate()
 
         let changedAccounts = Array(Set(update.affectedAccountIDs + [originalAccountID, draft.accountID]))
@@ -588,6 +581,7 @@ final class TransactionWorkflows {
             database: database,
             budgetID: budgetID,
             generation: generation,
+            change: committed.change,
             accountIDs: changedAccounts,
             learningIDs: learningIDs
         )
@@ -647,7 +641,7 @@ final class TransactionWorkflows {
         #if DEBUG
         await store.testSeams?.userActionBeforeCommitHook?()
         #endif
-        _ = try await database.commitUserActionPlan(source: actionSource) { database, db in
+        let change = try await database.commitUserActionPlan(source: actionSource) { database, db in
             var builder = LocalFirstSyncMessageBuilder()
             var messages: [ActualSyncDecodedMessage] = []
             for transactionID in selection.transactionIDs {
@@ -666,12 +660,13 @@ final class TransactionWorkflows {
                 learningTransactionIDs: learningIDs,
                 outcome: ()
             )
-        }
+        }.change
         await didUpdate()
         let tail = await store.finishDurableTransactionWrite(
             database: database,
             budgetID: budgetID,
             generation: generation,
+            change: change,
             accountIDs: selection.accountIDs,
             learningIDs: learningIDs
         )
@@ -758,6 +753,7 @@ final class TransactionWorkflows {
             database: database,
             budgetID: budgetID,
             generation: generation,
+            change: committed.change,
             accountIDs: changedAccounts
         )
         return TransactionMutationResult(
@@ -966,8 +962,8 @@ final class TransactionWorkflows {
                 current: RunningBalancePreference.values(stored, accountID: accountID)
             )
         }
-        guard written else { return }
-        try await store.finishCommittedWrite(database: database, budgetID: budgetID) {
+        guard written.appliedCount > 0 else { return }
+        try await store.finishCommittedWrite(database: database, budgetID: budgetID, change: written.change) {
             try await refreshLoadedTransactionFeedCaches(database: database, budgetID: budgetID)
         }
     }

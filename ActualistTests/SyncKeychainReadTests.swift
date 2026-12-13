@@ -78,7 +78,7 @@ struct SyncKeychainReadTests {
         let draft = try builder.makeMessage(
             dataset: "accounts", row: "bulk-0", column: "name", value: .string("Bulk")
         )
-        #expect(try await database.commitLocalSyncMessagesAndEnqueue([draft]) == 1)
+        #expect(try await database.commitLocalSyncMessagesAndEnqueue([draft]).appliedCount == 1)
         // Warm the transport cache so only per-operation reads remain.
         _ = try await bundle.store.withSyncFailover(serverURLString: url) { transport in
             _ = try await transport.sync(data: Data(), token: "token")

@@ -58,7 +58,7 @@ struct BudgetTemplateReviewRevisionTests {
             serializedValue: "S:Groceries"
         )
         #expect(
-            try await database.commitLocalSyncMessagesAndEnqueue([unrelatedLocalWrite]) == 1
+            try await database.commitLocalSyncMessagesAndEnqueue([unrelatedLocalWrite]).appliedCount == 1
         )
         let before = try await sqliteState(at: url)
         var builder = LocalFirstSyncMessageBuilder()
@@ -201,7 +201,7 @@ struct BudgetTemplateReviewRevisionTests {
             ),
             source: .ui,
             expectedTemplateReviewRevision: revision
-        ) == apply.messages.count)
+        ).appliedCount == apply.messages.count)
 
         let state = try await sqliteState(at: url)
         #expect(state.budgetedAmount == projected)
@@ -247,7 +247,7 @@ struct BudgetTemplateReviewRevisionTests {
                 ),
                 source: .ui,
                 expectedTemplateReviewRevision: revision
-            ) == apply.messages.count
+            ).appliedCount == apply.messages.count
         )
     }
 

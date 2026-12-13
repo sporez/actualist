@@ -48,9 +48,9 @@ enum TransactionMergeSQL {
         authorization: TransactionMergeAuthorization?,
         now: Date = Date(),
         in database: isolated BudgetDatabase
-    ) throws -> TransactionMergeReceipt {
+    ) throws -> LocalCommitResult<TransactionMergeReceipt> {
         try Task.checkCancellation()
-        let committed = try database.commitLocalPlan(now: now) { db in
+        return try database.commitLocalPlan(now: now) { db in
             try Task.checkCancellation()
             let current = try transactionMergeDatabasePlan(
                 id: review.id,
@@ -101,7 +101,6 @@ enum TransactionMergeSQL {
                 outcome: receipt
             )
         }
-        return committed.outcome
     }
 
     private static func transactionMergeDatabasePlan(

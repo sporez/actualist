@@ -49,12 +49,12 @@ final class RuleWorkflows {
             builder: &builder,
             in: database
         )
-        _ = try await database.commitUserAction(
+        let change = try await database.commitUserAction(
             messages,
             descriptor: .rule(RuleActionDescriptor(operation: .create)),
             source: .ui
-        )
-        try await store.finishCommittedWrite(database: database, budgetID: budgetID) {
+        ).change
+        try await store.finishCommittedWrite(database: database, budgetID: budgetID, change: change) {
             try await reloadAfterRuleMutation(database: database, budgetID: budgetID)
         }
     }
@@ -68,12 +68,12 @@ final class RuleWorkflows {
             builder: &builder,
             in: database
         )
-        _ = try await database.commitUserAction(
+        let change = try await database.commitUserAction(
             messages,
             descriptor: .rule(RuleActionDescriptor(operation: .update)),
             source: .ui
-        )
-        try await store.finishCommittedWrite(database: database, budgetID: budgetID) {
+        ).change
+        try await store.finishCommittedWrite(database: database, budgetID: budgetID, change: change) {
             try await reloadAfterRuleMutation(database: database, budgetID: budgetID)
         }
     }
@@ -82,12 +82,12 @@ final class RuleWorkflows {
         let database = try store.requireDatabase(for: budgetID)
         var builder = LocalFirstSyncMessageBuilder()
         let messages = try await RuleSQL.deleteRuleMessages(ruleID: ruleID, builder: &builder, in: database)
-        _ = try await database.commitUserAction(
+        let change = try await database.commitUserAction(
             messages,
             descriptor: .rule(RuleActionDescriptor(operation: .delete)),
             source: .ui
-        )
-        try await store.finishCommittedWrite(database: database, budgetID: budgetID) {
+        ).change
+        try await store.finishCommittedWrite(database: database, budgetID: budgetID, change: change) {
             try await reloadAfterRuleMutation(database: database, budgetID: budgetID)
         }
     }

@@ -69,9 +69,9 @@ final class BankSyncWorkflows: BankSyncRepositoryProtocol {
             builder: &builder,
             in: database
         )
-        _ = try await database.commitLocalSyncMessagesAndEnqueue(messages)
+        let change = try await database.commitLocalSyncMessagesAndEnqueue(messages).change
         store.bankSyncGenerationByAccount[localAccountID] = nil
-        try await store.finishCommittedAccountWrite(database: database, budgetID: budgetID)
+        try await store.finishCommittedAccountWrite(database: database, budgetID: budgetID, change: change)
     }
 
     /// loot-core `unlinkAccount`: clear a SimpleFIN link's columns and leave
@@ -91,9 +91,9 @@ final class BankSyncWorkflows: BankSyncRepositoryProtocol {
             builder: &builder,
             in: database
         )
-        _ = try await database.commitLocalSyncMessagesAndEnqueue(messages)
+        let change = try await database.commitLocalSyncMessagesAndEnqueue(messages).change
         store.bankSyncGenerationByAccount[localAccountID] = nil
-        try await store.finishCommittedAccountWrite(database: database, budgetID: budgetID)
+        try await store.finishCommittedAccountWrite(database: database, budgetID: budgetID, change: change)
     }
 
     // MARK: - Apply
@@ -206,8 +206,9 @@ final class BankSyncWorkflows: BankSyncRepositoryProtocol {
                 notificationID: $0
             )
         }
+        let change: BudgetDataChange
         do {
-            _ = try await BankSyncRunSQL.commitBankSyncMessages(
+            change = try await BankSyncRunSQL.commitBankSyncMessages(
                 messages,
                 expectedLink: plan.link,
                 pendingNewTransactions: pendingCommit,
@@ -220,7 +221,7 @@ final class BankSyncWorkflows: BankSyncRepositoryProtocol {
                     reviewed: plan.reviewedRows
                 ),
                 in: database
-            )
+            ).change
         } catch LocalFirstError.importedTransactionConflict {
             // Another writer imported one of these rows after the plan was
             // reviewed. The generation is consumed, so a new download is required.
@@ -238,7 +239,7 @@ final class BankSyncWorkflows: BankSyncRepositoryProtocol {
         var reloadError: Error?
         let refreshPending: Bool
         do {
-            refreshPending = try await store.finishCommittedWrite(database: database, budgetID: budgetID) {
+            refreshPending = try await store.finishCommittedWrite(database: database, budgetID: budgetID, change: change) {
                 do {
                     try store.requireSyncSession(database: database, budgetID: budgetID, generation: sessionGeneration)
                     try await store.reloadAfterTransactionMutation(
@@ -309,8 +310,8 @@ final class BankSyncWorkflows: BankSyncRepositoryProtocol {
             )
             guard ownsDownload() else { return }
             store.bankSyncGenerationByAccount[link.accountID] = nil
-            _ = try await BankSyncRunSQL.commitBankSyncMessages(messages, expectedLink: link, in: database)
-            try await store.finishCommittedAccountWrite(database: database, budgetID: budgetID)
+            let change = try await BankSyncRunSQL.commitBankSyncMessages(messages, expectedLink: link, in: database).change
+            try await store.finishCommittedAccountWrite(database: database, budgetID: budgetID, change: change)
         } catch {
             // Stale links and rolled-back status writes have no durable effects.
         }

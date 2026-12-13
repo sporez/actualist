@@ -60,7 +60,7 @@ enum PendingNewTransactionSQL {
 
     static func recordPendingNewTransactions(_ commit: PendingNewTransactionCommit, in database: isolated BudgetDatabase) throws {
         guard !commit.transactionIDsByAccount.isEmpty else { return }
-        try database.queue.write { db in
+        _ = try database.queue.write { db in
             try recordPendingNewTransactions(commit, in: database, db: db)
         }
     }
@@ -91,11 +91,13 @@ enum PendingNewTransactionSQL {
         try BudgetDatabase.recordLocalMigration(Self.pendingNewTransactionLegacyMigration, in: db)
     }
 
+    @discardableResult
     static func recordPendingNewTransactions(
         _ commit: PendingNewTransactionCommit,
         in database: isolated BudgetDatabase,
         db: Database
-    ) throws {
+    ) throws -> BudgetDataChange {
+        var change = BudgetDataChange.none
         let now = Date().timeIntervalSince1970
         let acknowledgedAt: Double? = commit.notificationAlreadyAcknowledged ? now : nil
         for (accountID, transactionIDs) in commit.transactionIDsByAccount {
@@ -118,8 +120,10 @@ enum PendingNewTransactionSQL {
                         acknowledgedAt
                     ]
                 )
+                if db.changesCount > 0 { change.insert(table: "actualist_pending_new_transactions") }
             }
         }
+        return change
     }
 
     static func pendingNewTransactionIDsByAccount(in database: isolated BudgetDatabase) throws -> [String: [String]] {

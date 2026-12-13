@@ -19,7 +19,7 @@ struct AccountLifecycleWriteTests {
                 newName: "Savings"
             )),
             in: database
-        )
+        ).outcome
         guard case .applied(let exactOutcome) = exact else {
             Issue.record("Expected an applied exact-duplicate rename")
             return
@@ -41,7 +41,7 @@ struct AccountLifecycleWriteTests {
                 newName: "savings"
             )),
             in: database
-        )
+        ).outcome
         guard case .applied = caseVariant else {
             Issue.record("Expected an applied case-variant rename")
             return
@@ -65,7 +65,7 @@ struct AccountLifecycleWriteTests {
             UPDATE accounts SET closed = 1 WHERE id = 'checking';
             """), localNodeID: "lifecycle-test")
         let command = AccountReopenCommand(accountID: "checking", expectedClosed: true)
-        let result = try await AccountLifecycleCommitSQL.commitAccountLifecycleMutation(.reopen(command), in: database)
+        let result = try await AccountLifecycleCommitSQL.commitAccountLifecycleMutation(.reopen(command), in: database).outcome
 
         guard case .applied(let outcome) = result else {
             Issue.record("Expected a committed reopen")
@@ -85,7 +85,7 @@ struct AccountLifecycleWriteTests {
         _ = try await peerDatabase.applyRemoteSyncMessages([
             peerMessage(column: "closed", value: "N:0")
         ])
-        let decision = try await AccountLifecycleCommitSQL.commitAccountLifecycleMutation(.reopen(command), in: peerDatabase)
+        let decision = try await AccountLifecycleCommitSQL.commitAccountLifecycleMutation(.reopen(command), in: peerDatabase).outcome
         // Actual writes closed = 0 even when the account is already open.
         guard case .applied(let peerOutcome) = decision else {
             Issue.record("Expected a peer-completed reopen to write again")

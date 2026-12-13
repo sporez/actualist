@@ -128,7 +128,7 @@ extension LocalFirstActualStoreTests {
             value: .string("Assertion")
         )
         let database = try #require(bundle.store.database)
-        #expect(try await database.commitLocalSyncMessagesAndEnqueue([draft]) == 1)
+        #expect(try await database.commitLocalSyncMessagesAndEnqueue([draft]).appliedCount == 1)
         bundle.store.openedServerURLString = "https://sync.example"
         await bundle.store.schedulePendingLocalMessageFlush(database: database, budgetID: "group-1")
     }

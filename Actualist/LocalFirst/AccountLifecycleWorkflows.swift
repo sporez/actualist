@@ -44,7 +44,8 @@ final class AccountLifecycleWorkflows {
         let budgetID = reviewed.identity.budgetID
         let database = try store.requireDatabase(for: budgetID)
         let generation = store.budgetSessionGeneration
-        let result = try await AccountLifecycleCommitSQL.commitAccountLifecycleReview(reviewed, in: database)
+        let commit = try await AccountLifecycleCommitSQL.commitAccountLifecycleReview(reviewed, in: database)
+        let result = commit.outcome
         if case .reviewChanged = result {
             return result
         }
@@ -55,7 +56,7 @@ final class AccountLifecycleWorkflows {
             unlinkedAccountID = nil
         }
         return await finishAccountLifecycleCommit(
-            result,
+            commit,
             database: database,
             budgetID: budgetID,
             generation: generation,
@@ -70,10 +71,10 @@ final class AccountLifecycleWorkflows {
         try Task.checkCancellation()
         let database = try store.requireDatabase(for: budgetID)
         let generation = store.budgetSessionGeneration
-        let result = try await AccountLifecycleCommitSQL.commitAccountLifecycleMutation(command, in: database)
+        let commit = try await AccountLifecycleCommitSQL.commitAccountLifecycleMutation(command, in: database)
 
         return await finishAccountLifecycleCommit(
-            result,
+            commit,
             database: database,
             budgetID: budgetID,
             generation: generation,
@@ -82,7 +83,7 @@ final class AccountLifecycleWorkflows {
     }
 
     private func finishAccountLifecycleCommit<Result: AccountLifecycleRefreshMarkable>(
-        _ result: Result,
+        _ commit: LocalCommitResult<Result>,
         database: BudgetDatabase,
         budgetID: String,
         generation: Int,
@@ -93,6 +94,7 @@ final class AccountLifecycleWorkflows {
         let tail = await store.finishDurableCommit(
             database: database,
             budgetID: budgetID,
+            change: commit.change,
             invalidatesFeedCachesOnFailure: false,
             requireSession: { [self] in
                 try store.requireSyncSession(database: database, budgetID: budgetID, generation: generation)
@@ -113,7 +115,7 @@ final class AccountLifecycleWorkflows {
                 store.actionLogDiagnosticSnapshot = diagnostics
             }
         )
-        return tail.refreshPending ? result.markingRefreshPending() : result
+        return tail.refreshPending ? commit.outcome.markingRefreshPending() : commit.outcome
     }
 }
 

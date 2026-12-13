@@ -120,6 +120,7 @@ final class ReconciliationWorkflows {
             try await store.finishCommittedTransactionWrite(
                 database: database,
                 budgetID: budgetID,
+                change: write.change,
                 accountIDs: write.changed.accounts
             )
         }

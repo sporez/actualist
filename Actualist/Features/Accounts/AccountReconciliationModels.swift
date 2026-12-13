@@ -75,6 +75,7 @@ struct AccountReconciliationMutationResult: Hashable, Sendable {
 struct AccountReconciliationDatabaseWrite: Hashable, Sendable {
     let changed: ChangedResources
     let committed: Bool
+    let change: BudgetDataChange
 }
 
 struct AccountReconciliationAmountInput: Hashable, Sendable {

@@ -77,6 +77,7 @@ struct SavedTransactionFilterMutationResult: Sendable {
 struct SavedTransactionFilterCommitReceipt: Sendable {
     let changed: Bool
     let appliedMessageCount: Int
+    let change: BudgetDataChange
 }
 
 extension RuleCondition {

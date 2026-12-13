@@ -23,7 +23,7 @@ struct TransactionBatchMutationTests {
         #expect(reviewedRow.after.categoryID == "utilities")
         #expect(review.metadata.accountNames["checking"]?.isEmpty == false)
 
-        let result = try await TransactionBatchSQL.commitTransactionBatch(review: review, authorization: nil, in: database)
+        let result = try await TransactionBatchSQL.commitTransactionBatch(review: review, authorization: nil, in: database).outcome
         #expect(result.changedTransactionIDs == ["txn"])
         let records = try await ActionLogStorageSQL.recentBudgetActions(in: database)
         let record = try #require(records.first)
@@ -476,7 +476,7 @@ struct TransactionBatchMutationTests {
         let clockBefore = await database.localClock
         let cancelledCommit = Task {
             withUnsafeCurrentTask { $0?.cancel() }
-            return try await TransactionBatchSQL.commitTransactionBatch(review: review, authorization: nil, in: database)
+            return try await TransactionBatchSQL.commitTransactionBatch(review: review, authorization: nil, in: database).outcome
         }
         do {
             _ = try await cancelledCommit.value

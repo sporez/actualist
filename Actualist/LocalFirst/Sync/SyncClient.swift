@@ -22,26 +22,24 @@ struct PlaintextEnvelopeAuditEvent: Equatable, Sendable {
 
 struct LocalFirstSyncResult: Equatable, Sendable {
     let pushedMessageCount: Int
-    let appliedRemoteMessageCount: Int
-    let insertedTransactionIDsByAccount: [String: [String]]
-    /// Timestamps of remote values stored but not applied because they were unreadable.
-    let quarantinedTimestamps: [String]
+    let applied: BudgetDatabase.RemoteSyncApplyResult
     /// The endpoint the store used for this operation. Set by the store's sync
     /// lane, not by the sync client, so it never reflects a concurrent attempt.
     var endpoint: LocalFirstSyncDebugEvent.Endpoint?
 
-    init(
-        pushedMessageCount: Int,
-        appliedRemoteMessageCount: Int,
-        insertedTransactionIDsByAccount: [String: [String]] = [:],
-        quarantinedTimestamps: [String] = [],
-        endpoint: LocalFirstSyncDebugEvent.Endpoint? = nil
-    ) {
-        self.endpoint = endpoint
-        self.pushedMessageCount = pushedMessageCount
-        self.appliedRemoteMessageCount = appliedRemoteMessageCount
-        self.insertedTransactionIDsByAccount = insertedTransactionIDsByAccount
-        self.quarantinedTimestamps = quarantinedTimestamps
+    static let empty = Self(pushedMessageCount: 0, applied: .empty)
+
+    var appliedRemoteMessageCount: Int { applied.appliedMessageCount }
+    var insertedTransactionIDsByAccount: [String: [String]] { applied.insertedTransactionIDsByAccount }
+    var quarantinedTimestamps: [String] { applied.quarantinedTimestamps }
+
+    /// Totals with a later operation, whose endpoint wins when it has one.
+    func merging(_ later: Self) -> Self {
+        Self(
+            pushedMessageCount: pushedMessageCount + later.pushedMessageCount,
+            applied: applied.merging(later.applied),
+            endpoint: later.endpoint ?? endpoint
+        )
     }
 }
 
@@ -224,12 +222,7 @@ actor SyncClient {
             appliedRecorder: appliedRecorder
         )
 
-        return LocalFirstSyncResult(
-            pushedMessageCount: messages.count,
-            appliedRemoteMessageCount: applyResult.appliedMessageCount,
-            insertedTransactionIDsByAccount: applyResult.insertedTransactionIDsByAccount,
-            quarantinedTimestamps: applyResult.quarantinedTimestamps
-        )
+        return LocalFirstSyncResult(pushedMessageCount: messages.count, applied: applyResult)
     }
 
     /// The configuration a sync may send under. A budget that names a key needs that key in hand,

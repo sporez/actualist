@@ -68,9 +68,9 @@ final class HistoryWorkflows {
         guard let record = try await ActionLogStorageSQL.actionLogRecord(id: actionID, in: database) else {
             throw LocalFirstError.refusedChange("This action is no longer in History.")
         }
-        _ = try await database.commitActionUndo(record: record)
+        let change = try await database.commitActionUndo(record: record).change
         // One reload covers budget, account and every loaded transaction feed.
-        try await store.finishCommittedBudgetWrite(database: database, budgetID: budgetID)
+        try await store.finishCommittedBudgetWrite(database: database, budgetID: budgetID, change: change)
     }
 }
 

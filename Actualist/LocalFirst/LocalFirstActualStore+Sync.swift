@@ -262,7 +262,7 @@ extension LocalFirstActualStore {
             )
             try requireSyncSession(database: database, budgetID: budgetID, generation: generation)
             if result.appliedRemoteMessageCount > 0 {
-                try await reloadAfterRemoteSync(database: database, budgetID: budgetID)
+                try await reloadAfterRemoteSync(database: database, budgetID: budgetID, change: result.applied.change)
             }
             try requireSyncSession(database: database, budgetID: budgetID, generation: generation)
             if result.pushedMessageCount > 0 || result.appliedRemoteMessageCount > 0 {
@@ -306,7 +306,7 @@ extension LocalFirstActualStore {
         let lane = syncLane
         return try await lane.run(.flush) { ticket in
             onTicket(ticket)
-            var totalResult = LocalFirstSyncResult(pushedMessageCount: 0, appliedRemoteMessageCount: 0)
+            var totalResult = LocalFirstSyncResult.empty
             repeat {
                 try requireSyncSession(database: database, budgetID: budgetID, generation: generation)
                 lane.flushRequestedAgain = false
@@ -318,16 +318,7 @@ extension LocalFirstActualStore {
                 )
                 try requireSyncSession(database: database, budgetID: budgetID, generation: generation)
                 lane.noteInserted(result.insertedTransactionIDsByAccount)
-                totalResult = LocalFirstSyncResult(
-                    pushedMessageCount: totalResult.pushedMessageCount + result.pushedMessageCount,
-                    appliedRemoteMessageCount: totalResult.appliedRemoteMessageCount + result.appliedRemoteMessageCount,
-                    insertedTransactionIDsByAccount: mergedTransactionIDsByAccount(
-                        totalResult.insertedTransactionIDsByAccount,
-                        result.insertedTransactionIDsByAccount
-                    ),
-                    quarantinedTimestamps: totalResult.quarantinedTimestamps + result.quarantinedTimestamps,
-                    endpoint: result.endpoint ?? totalResult.endpoint
-                )
+                totalResult = totalResult.merging(result)
             } while lane.flushRequestedAgain
             return totalResult
         }
@@ -346,7 +337,7 @@ extension LocalFirstActualStore {
         let pending = try await database.pendingLocalSyncMessages()
         try requireSyncSession(database: database, budgetID: budgetID, generation: generation)
         guard !pending.isEmpty else {
-            return LocalFirstSyncResult(pushedMessageCount: 0, appliedRemoteMessageCount: 0)
+            return .empty
         }
         let resolvedToken = try knownToken ?? keychain.readActualSyncToken()
         guard let token = resolvedToken else {
@@ -375,12 +366,7 @@ extension LocalFirstActualStore {
                         sessionIsCurrent: sessionIsCurrent,
                         appliedRecorder: partialApply
                     )
-                    return LocalFirstSyncResult(
-                        pushedMessageCount: pending.count,
-                        appliedRemoteMessageCount: pull.appliedMessageCount,
-                        insertedTransactionIDsByAccount: pull.insertedTransactionIDsByAccount,
-                        quarantinedTimestamps: pull.quarantinedTimestamps
-                    )
+                    return LocalFirstSyncResult(pushedMessageCount: pending.count, applied: pull)
                 }
                 return try await self.syncClient.pushAndPull(
                     database: database,
@@ -430,7 +416,7 @@ extension LocalFirstActualStore {
             )
             try requireSyncSession(database: database, budgetID: budgetID, generation: generation)
             await PartialSyncApply.settleAfterFailure(partialApply, lane: syncLane) {
-                try await reloadAfterRemoteSync(database: database, budgetID: budgetID)
+                try await reloadAfterRemoteSync(database: database, budgetID: budgetID, change: $0)
             }
             // Confirmed rows were already deleted; this failure is a pull failure.
             if await !confirmation.isConfirmed {
@@ -462,7 +448,7 @@ extension LocalFirstActualStore {
         if isDemoBudgetActive {
             // Local-only: never touch transports. Reload caches from the local
             // database so a manual refresh still re-reads the local data.
-            try await reloadAfterRemoteSync(database: database, budgetID: budgetID)
+            try await reloadAfterRemoteSync(database: database, budgetID: budgetID, change: .wholeBudget)
             try requireSyncSession(database: database, budgetID: budgetID, generation: generation)
             await recordSyncStatus(
                 budgetID: budgetID,
@@ -470,7 +456,7 @@ extension LocalFirstActualStore {
                 appliedCount: 0,
                 error: nil
             )
-            return LocalFirstSyncResult(pushedMessageCount: 0, appliedRemoteMessageCount: 0)
+            return .empty
         }
         let token = try keychain.readActualSyncToken()
         guard let token else {
@@ -521,20 +507,10 @@ extension LocalFirstActualStore {
             print("[Actualist LocalFirst] Applied \(pullResult.appliedMessageCount) remote sync messages")
             #endif
 
-            try await reloadAfterRemoteSync(database: database, budgetID: budgetID)
+            var result = flushedResult.merging(LocalFirstSyncResult(pushedMessageCount: 0, applied: pullResult))
+            result.endpoint = pullEndpoint
+            try await reloadAfterRemoteSync(database: database, budgetID: budgetID, change: result.applied.change)
             try requireSyncSession(database: database, budgetID: budgetID, generation: generation)
-            let result = LocalFirstSyncResult(
-                pushedMessageCount: flushedResult.pushedMessageCount,
-                appliedRemoteMessageCount: (
-                    flushedResult.appliedRemoteMessageCount + pullResult.appliedMessageCount
-                ),
-                insertedTransactionIDsByAccount: mergedTransactionIDsByAccount(
-                    flushedResult.insertedTransactionIDsByAccount,
-                    pullResult.insertedTransactionIDsByAccount
-                ),
-                quarantinedTimestamps: flushedResult.quarantinedTimestamps + pullResult.quarantinedTimestamps,
-                endpoint: pullEndpoint
-            )
             await recordSyncStatus(
                 budgetID: budgetID,
                 uploadedCount: result.pushedMessageCount,
@@ -564,7 +540,7 @@ extension LocalFirstActualStore {
             )
             try requireSyncSession(database: database, budgetID: budgetID, generation: generation)
             await PartialSyncApply.settleAfterFailure(partialApply, lane: syncLane) {
-                try await reloadAfterRemoteSync(database: database, budgetID: budgetID)
+                try await reloadAfterRemoteSync(database: database, budgetID: budgetID, change: $0)
             }
             try requireSyncSession(database: database, budgetID: budgetID, generation: generation)
             await recordSyncStatus(
@@ -643,18 +619,7 @@ extension LocalFirstActualStore {
         return remote.syncEncryptionKeyID != openedEncryptionContext?.keyID
     }
 
-    func mergedTransactionIDsByAccount(
-        _ lhs: [String: [String]],
-        _ rhs: [String: [String]]
-    ) -> [String: [String]] {
-        var merged = lhs.mapValues(Set.init)
-        for (accountID, transactionIDs) in rhs {
-            merged[accountID, default: []].formUnion(transactionIDs)
-        }
-        return merged.mapValues { $0.sorted() }
-    }
-
-    func reloadAfterRemoteSync(database: BudgetDatabase, budgetID: String) async throws {
+    func reloadAfterRemoteSync(database: BudgetDatabase, budgetID: String, change: BudgetDataChange) async throws {
         let generation = budgetSessionGeneration
         try requireSyncSession(database: database, budgetID: budgetID, generation: generation)
         try await reloadSelectedBudgetCache(budgetID: budgetID)

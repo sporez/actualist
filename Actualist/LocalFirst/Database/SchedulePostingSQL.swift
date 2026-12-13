@@ -24,9 +24,11 @@ struct ScheduleAutoPostRefusal: Hashable, Sendable {
 }
 
 struct ScheduleAdvancementResult: Sendable {
-    let receipts: [SchedulePostingWriteReceipt]
-    let scheduleMutated: Bool
+    var receipts: [SchedulePostingWriteReceipt] = []
+    var scheduleMutated = false
     var refusals: [ScheduleAutoPostRefusal] = []
+    /// Every table the run's commits and its refusal set wrote.
+    var change = BudgetDataChange.none
     /// A finished posting run replaced the persisted refusal set with `refusals`.
     /// Interrupted and non-posting runs leave the earlier set untouched.
     var refusalsReplaced = false
@@ -48,7 +50,7 @@ enum SchedulePostingSQL {
         source: BudgetActionSource = .ui,
         now: Date = Date(),
         in database: isolated BudgetDatabase
-    ) throws -> SchedulePostingWriteReceipt {
+    ) throws -> LocalCommitResult<SchedulePostingWriteReceipt> {
         guard !transactionID.isEmpty,
               draft.scheduleID == review.scheduleID,
               ActualScheduleRecurrence.date(from: postedDayID) != nil,
@@ -74,16 +76,20 @@ enum SchedulePostingSQL {
             }
         }
         let planned = committed.outcome
-        return SchedulePostingWriteReceipt(
-            scheduleID: planned.scheduleID,
-            transactionID: planned.transactionID,
-            occurrenceDayID: planned.occurrenceDayID,
-            postedDayID: planned.postedDayID,
-            appliedMessageCount: committed.appliedCount,
-            affectedAccountIDs: planned.affectedAccountIDs,
-            affectedTransactionIDs: planned.affectedTransactionIDs,
-            affectedMonthIDs: planned.affectedMonthIDs,
-            skippedUnsupportedRule: planned.skippedUnsupportedRule
+        return LocalCommitResult(
+            outcome: SchedulePostingWriteReceipt(
+                scheduleID: planned.scheduleID,
+                transactionID: planned.transactionID,
+                occurrenceDayID: planned.occurrenceDayID,
+                postedDayID: planned.postedDayID,
+                appliedMessageCount: committed.appliedCount,
+                affectedAccountIDs: planned.affectedAccountIDs,
+                affectedTransactionIDs: planned.affectedTransactionIDs,
+                affectedMonthIDs: planned.affectedMonthIDs,
+                skippedUnsupportedRule: planned.skippedUnsupportedRule
+            ),
+            appliedCount: committed.appliedCount,
+            change: committed.change
         )
     }
 
@@ -354,18 +360,16 @@ enum SchedulePostingSQL {
         in database: isolated BudgetDatabase
     ) throws -> ScheduleAdvancementResult {
         if scheduleAdvancementDayMarker(in: database) == today {
-            return ScheduleAdvancementResult(receipts: [], scheduleMutated: false, skippedForToday: true)
+            return ScheduleAdvancementResult(skippedForToday: true)
         }
 
-        var receipts: [SchedulePostingWriteReceipt] = []
-        var refusals: [ScheduleAutoPostRefusal] = []
-        var scheduleMutated = false
+        var run = ScheduleAdvancementResult()
         let ordered = schedulesInAdvancementOrder(
             Array(try ScheduleSQL.fetchSchedules(budgetID: budgetID, today: today, in: database).detailsByID.values)
         )
         for detail in ordered {
             if Task.isCancelled {
-                return ScheduleAdvancementResult(receipts: receipts, scheduleMutated: scheduleMutated, refusals: refusals)
+                return run
             }
             let step: ScheduleAdvancementStep
             do {
@@ -375,34 +379,32 @@ enum SchedulePostingSQL {
                     today: today,
                     now: now,
                     postingAllowed: postingAllowed,
-                    receipts: &receipts,
-                    refusals: &refusals,
-                    scheduleMutated: &scheduleMutated,
+                    run: &run,
                     in: database
                 )
             } catch is CancellationError {
-                return ScheduleAdvancementResult(receipts: receipts, scheduleMutated: scheduleMutated, refusals: refusals)
+                return run
             }
             if step == .stopRun {
-                return ScheduleAdvancementResult(receipts: receipts, scheduleMutated: scheduleMutated, refusals: refusals)
+                return run
             }
         }
 
         if Task.isCancelled || !postingAllowed {
-            return ScheduleAdvancementResult(receipts: receipts, scheduleMutated: scheduleMutated, refusals: refusals)
+            return run
         }
         // A marker write failure must not hide committed posts. Leaving the
         // marker unset makes the next successful sync retry. The refusals are
         // stored first so a marked day never lacks its refusal set.
         do {
-            try replaceScheduleAutoPostRefusals(refusals, in: database)
+            try replaceScheduleAutoPostRefusals(run.refusals, in: database)
+            run.change.insert(table: "actualist_schedule_auto_post_refusals")
             try writeScheduleAdvancementDayMarker(today, in: database)
         } catch {
-            return ScheduleAdvancementResult(receipts: receipts, scheduleMutated: scheduleMutated, refusals: refusals)
+            return run
         }
-        return ScheduleAdvancementResult(
-            receipts: receipts, scheduleMutated: scheduleMutated, refusals: refusals, refusalsReplaced: true
-        )
+        run.refusalsReplaced = true
+        return run
     }
 
     static func scheduleAutoPostRefusals(in database: isolated BudgetDatabase) throws -> [ScheduleAutoPostRefusal] {
@@ -432,9 +434,7 @@ enum SchedulePostingSQL {
         today: String,
         now: Date,
         postingAllowed: Bool,
-        receipts: inout [SchedulePostingWriteReceipt],
-        refusals: inout [ScheduleAutoPostRefusal],
-        scheduleMutated: inout Bool,
+        run: inout ScheduleAdvancementResult,
         in database: isolated BudgetDatabase
     ) throws -> ScheduleAdvancementStep {
         for _ in 0..<Self.maximumOccurrencesPerSchedule {
@@ -459,15 +459,17 @@ enum SchedulePostingSQL {
                 let statusBefore = detail.status
                 let isRecurring = detail.dateRule.recurrence != nil
                 do {
-                    receipts.append(try postScheduledOccurrence(
+                    let posted = try postScheduledOccurrence(
                         detail,
                         budgetID: budgetID,
                         today: today,
                         now: now,
                         in: database
-                    ))
+                    )
+                    run.receipts.append(posted.outcome)
+                    run.change.formUnion(posted.change)
                 } catch let refusal as SchedulePostingRefusal {
-                    refusals.append(ScheduleAutoPostRefusal(
+                    run.refusals.append(ScheduleAutoPostRefusal(
                         scheduleID: scheduleID, scheduleName: detail.name,
                         occurrenceDayID: detail.effectiveNextDate ?? "", refusal: refusal
                     ))
@@ -475,7 +477,7 @@ enum SchedulePostingSQL {
                 } catch is ScheduleMutationCommandError {
                     // Review preconditions (shared rule, missing schema, changed
                     // review) are typed and deterministic per schedule.
-                    refusals.append(ScheduleAutoPostRefusal(
+                    run.refusals.append(ScheduleAutoPostRefusal(
                         scheduleID: scheduleID, scheduleName: detail.name,
                         occurrenceDayID: detail.effectiveNextDate ?? "", refusal: .unsupportedOccurrence
                     ))
@@ -493,7 +495,7 @@ enum SchedulePostingSQL {
                     budgetID: budgetID,
                     today: today,
                     now: now,
-                    scheduleMutated: &scheduleMutated,
+                    run: &run,
                     in: database
                 )
                 if moved == .stopRun || moved == .dateUnchanged {
@@ -505,7 +507,7 @@ enum SchedulePostingSQL {
                     budgetID: budgetID,
                     today: today,
                     now: now,
-                    scheduleMutated: &scheduleMutated,
+                    run: &run,
                     in: database
                 )
                 if moved != .dateChanged {
@@ -518,7 +520,7 @@ enum SchedulePostingSQL {
                     today: today,
                     now: now,
                     fromToday: true,
-                    scheduleMutated: &scheduleMutated,
+                    run: &run,
                     in: database
                 )
                 return moved == .stopRun ? .stopRun : .nextSchedule
@@ -529,8 +531,9 @@ enum SchedulePostingSQL {
                         now: now,
                         in: database
                     )
-                    if result.kind != .unchanged {
-                        scheduleMutated = true
+                    run.change.formUnion(result.change)
+                    if result.outcome.kind != .unchanged {
+                        run.scheduleMutated = true
                     }
                 } catch is CancellationError {
                     return .stopRun
@@ -555,7 +558,7 @@ enum SchedulePostingSQL {
         today: String,
         now: Date,
         in database: isolated BudgetDatabase
-    ) throws -> SchedulePostingWriteReceipt {
+    ) throws -> LocalCommitResult<SchedulePostingWriteReceipt> {
         guard let accountID = detail.account.id,
               let amount = detail.amount.postingAmount,
               let postedDayID = detail.effectiveNextDate,
@@ -594,7 +597,7 @@ enum SchedulePostingSQL {
         today: String,
         now: Date,
         fromToday: Bool = false,
-        scheduleMutated: inout Bool,
+        run: inout ScheduleAdvancementResult,
         in database: isolated BudgetDatabase
     ) throws -> RecurringAdvanceStep {
         try Task.checkCancellation()
@@ -611,7 +614,7 @@ enum SchedulePostingSQL {
         } catch {
             return .dateUnchanged
         }
-        let committed: (outcome: Bool, appliedCount: Int)
+        let committed: LocalCommitResult<Bool>
         do {
             committed = try database.commitLocalPlan(now: now) { db in
                 let current = try ScheduleReviewSQL.validateScheduleMutationReview(review, in: database, db: db)
@@ -643,8 +646,9 @@ enum SchedulePostingSQL {
         } catch {
             return .dateUnchanged
         }
+        run.change.formUnion(committed.change)
         if committed.appliedCount > 0 {
-            scheduleMutated = true
+            run.scheduleMutated = true
         }
         guard committed.outcome,
               let updated = try ScheduleSQL.fetchScheduleDetail(budgetID: budgetID, scheduleID: scheduleID, today: today, in: database)?.effectiveNextDate,

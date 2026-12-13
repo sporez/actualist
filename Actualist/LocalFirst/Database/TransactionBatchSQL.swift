@@ -36,9 +36,9 @@ enum TransactionBatchSQL {
         authorization: TransactionBatchAuthorization?,
         now: Date = Date(),
         in database: isolated BudgetDatabase
-    ) throws -> TransactionBatchResult {
+    ) throws -> LocalCommitResult<TransactionBatchResult> {
         try Task.checkCancellation()
-        let committed = try database.commitLocalPlan(now: now) { db in
+        return try database.commitLocalPlan(now: now) { db in
             try Task.checkCancellation()
             let plan = try transactionBatchPlan(
                 id: review.id,
@@ -77,7 +77,6 @@ enum TransactionBatchSQL {
                 )
             )
         }
-        return committed.outcome
     }
 
     private static func transactionBatchPlan(

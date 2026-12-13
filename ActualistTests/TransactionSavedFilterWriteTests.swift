@@ -111,7 +111,7 @@ struct TransactionSavedFilterWriteTests {
         let database = try await TestDatabaseFixtures.openedDatabase(at: url, localNodeID: "savedfilternode")
         var builder = LocalFirstSyncMessageBuilder()
 
-        #expect(try await SavedFilterSQL.repairPayeeFields(builder: &builder, in: database))
+        #expect(try await SavedFilterSQL.repairPayeeFields(builder: &builder, in: database) != nil)
         let decoder = JSONDecoder()
         let rewritten = try #require(try savedFilterRow("old", at: url).conditions)
         let expected = try decoder.decode(RuleJSONValue.self, from: Data(repaired.utf8))
@@ -120,7 +120,7 @@ struct TransactionSavedFilterWriteTests {
         #expect(try savedFilterRow("deleted", at: url).conditions == stored)
         #expect(try support.storedCRDTMessages(at: url).map(\.column) == ["conditions"])
 
-        #expect(try await !SavedFilterSQL.repairPayeeFields(builder: &builder, in: database))
+        #expect(try await SavedFilterSQL.repairPayeeFields(builder: &builder, in: database) == nil)
         #expect(try support.storedCRDTMessages(at: url).count == 1)
     }
 

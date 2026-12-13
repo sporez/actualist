@@ -144,12 +144,12 @@ enum SyncedPreferences {
 extension BudgetDatabase {
     /// Sets synced preferences in the same transaction that applies and
     /// enqueues their messages: `plan` receives the live values of `reading`
-    /// and returns the writes. Records no History entry. Returns whether a
-    /// message was written; unchanged values write nothing.
+    /// and returns the writes. Records no History entry. Unchanged values
+    /// write nothing.
     func commitSyncedPreferences(
         reading keys: [SyncedPreferenceKey],
         plan: @escaping @Sendable ([String: String]) -> [(key: SyncedPreferenceKey, value: String)]
-    ) throws -> Bool {
+    ) throws -> LocalCommitResult<Void> {
         try commitLocalPlan { db in
             var builder = LocalFirstSyncMessageBuilder()
             var drafts: [ActualSyncDecodedMessage] = []
@@ -160,6 +160,6 @@ extension BudgetDatabase {
                 )
             }
             return LocalCommitPlan(drafts: drafts, action: nil, outcome: ())
-        }.appliedCount > 0
+        }
     }
 }

@@ -23,7 +23,7 @@ enum AccountLifecycleCommitSQL {
         localDay: @Sendable () -> AccountLifecycleDay = { .localGregorian() },
         transferIDs: AccountClosingTransferIDs = .random(),
         in database: isolated BudgetDatabase
-    ) throws -> AccountLifecycleCommitResult {
+    ) throws -> LocalCommitResult<AccountLifecycleCommitResult> {
         try Task.checkCancellation()
         return try database.commitLocalPlan(now: now) { db in
             let request = AccountLifecycleReviewRequest(
@@ -120,7 +120,7 @@ enum AccountLifecycleCommitSQL {
                 ),
                 outcome: AccountLifecycleCommitResult.applied(outcome)
             )
-        }.outcome
+        }
     }
 
     private static func accountClosedMessage(
@@ -251,7 +251,7 @@ enum AccountLifecycleCommitSQL {
         actionID: String = UUID().uuidString,
         now: Date = Date(),
         in database: isolated BudgetDatabase
-    ) throws -> AccountLifecycleMutationResult {
+    ) throws -> LocalCommitResult<AccountLifecycleMutationResult> {
         try Task.checkCancellation()
         return try database.commitLocalPlan(now: now) { db in
             let decision = try validateAccountLifecycleMutation(precondition, in: database, db: db)
@@ -292,7 +292,7 @@ enum AccountLifecycleCommitSQL {
                     outcome: AccountLifecycleMutationResult.applied(outcome)
                 )
             }
-        }.outcome
+        }
     }
 
     private static func validateAccountLifecycleMutation(

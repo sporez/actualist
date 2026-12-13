@@ -33,10 +33,9 @@ final class TemplateWorkflows {
             builder: &builder,
             in: database
         )
-        if !messages.isEmpty {
-            _ = try await database.commitLocalSyncMessagesAndEnqueue(messages)
-        }
-        try await store.finishCommittedBudgetWrite(database: database, budgetID: budgetID)
+        let change = try await messages.isEmpty
+            ? .none : database.commitLocalSyncMessagesAndEnqueue(messages).change
+        try await store.finishCommittedBudgetWrite(database: database, budgetID: budgetID, change: change)
         return try await store.budgetMonth(budgetID: budgetID, selectedMonth: month)
     }
 

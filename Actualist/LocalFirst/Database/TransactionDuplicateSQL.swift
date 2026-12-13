@@ -36,10 +36,10 @@ enum TransactionDuplicateSQL {
         review: TransactionDuplicateReview,
         now: Date = Date(),
         in database: isolated BudgetDatabase
-    ) throws -> TransactionDuplicateReceipt {
+    ) throws -> LocalCommitResult<TransactionDuplicateReceipt> {
         try Task.checkCancellation()
         try Task.checkCancellation()
-        let committed = try database.commitLocalPlan(now: now) { db in
+        return try database.commitLocalPlan(now: now) { db in
             try Task.checkCancellation()
             let plan = try transactionDuplicatePlan(
                 id: review.id,
@@ -78,7 +78,6 @@ enum TransactionDuplicateSQL {
             )
             return BudgetDatabase.LocalCommitPlan(drafts: drafts, action: action, outcome: receipt)
         }
-        return committed.outcome
     }
 
     private static func transactionDuplicatePlan(

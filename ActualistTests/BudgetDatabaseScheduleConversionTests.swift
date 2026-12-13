@@ -19,7 +19,7 @@ struct BudgetDatabaseScheduleConversionTests {
         )
         let review = try await review(fixture, today: dates.today)
 
-        let receipt = try await ScheduleConversionSQL.convertFutureTransaction(review: review, in: fixture.database)
+        let receipt = try await ScheduleConversionSQL.convertFutureTransaction(review: review, in: fixture.database).outcome
 
         #expect(receipt.appliedMessageCount > 0)
         #expect(receipt.sourceTransactionIDs == ["future"])
@@ -56,7 +56,7 @@ struct BudgetDatabaseScheduleConversionTests {
         )
         let review = try await review(fixture, transactionID: "split-parent", today: dates.today)
 
-        let receipt = try await ScheduleConversionSQL.convertFutureTransaction(review: review, in: fixture.database)
+        let receipt = try await ScheduleConversionSQL.convertFutureTransaction(review: review, in: fixture.database).outcome
 
         #expect(receipt.sourceTransactionIDs == ["split-parent", "child-first", "child-second"])
         #expect(try readInt("SELECT COUNT(*) FROM transactions WHERE id IN ('split-parent','child-first','child-second') AND tombstone = 1", fixture.url) == 3)

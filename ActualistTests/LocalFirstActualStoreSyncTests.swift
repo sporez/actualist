@@ -25,7 +25,7 @@ extension LocalFirstActualStoreTests {
                     return try await database.commitLocalSyncMessagesAndEnqueue(
                         [draft],
                         now: fixedNow
-                    )
+                    ).appliedCount
                 }
             }
 
@@ -429,7 +429,7 @@ extension LocalFirstActualStoreTests {
             dataset: "transactions", row: "txn", column: "category", value: .string("gas")
         )
 
-        let appliedCount = try await database.commitLocalSyncMessagesAndEnqueue([draft])
+        let appliedCount = try await database.commitLocalSyncMessagesAndEnqueue([draft]).appliedCount
 
         let transactions = try await TransactionReadSQL.fetchTransactions(accountID: "checking", in: database)
         let transaction = try #require(transactions.first { $0.id == "txn" })
@@ -535,7 +535,7 @@ extension LocalFirstActualStoreTests {
             dataset: "transactions", row: "txn", column: "category", value: .string("gas")
         )
 
-        let appliedCount = try await database.commitLocalSyncMessagesAndEnqueue([draft])
+        let appliedCount = try await database.commitLocalSyncMessagesAndEnqueue([draft]).appliedCount
         let pending = try await database.pendingLocalSyncMessages()
         let transactions = try await TransactionReadSQL.fetchTransactions(accountID: "checking", in: database)
         let transaction = try #require(transactions.first { $0.id == "txn" })

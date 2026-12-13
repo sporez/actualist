@@ -19,7 +19,7 @@ struct AccountLifecycleCloseWriteTests {
             emptyReview,
             localDay: { localDay },
             in: empty
-        )
+        ).outcome
         guard case .applied(let emptyOutcome) = emptyResult else {
             Issue.record("Expected empty account deletion")
             return
@@ -45,7 +45,7 @@ struct AccountLifecycleCloseWriteTests {
             zeroReview,
             localDay: { localDay },
             in: zero
-        )
+        ).outcome
         guard case .applied(let zeroOutcome) = zeroResult else {
             Issue.record("Expected zero-balance close")
             return
@@ -199,7 +199,7 @@ struct AccountLifecycleCloseWriteTests {
                 review,
                 localDay: { localDay },
                 in: database
-            ) else {
+            ).outcome else {
                 Issue.record("A blocked bank link must not commit")
                 continue
             }
@@ -238,7 +238,7 @@ struct AccountLifecycleCloseWriteTests {
             review,
             localDay: { localDay },
             in: fixture.database
-        ) else {
+        ).outcome else {
             Issue.record("A SimpleFIN link missing a current unlink column must not commit")
             return
         }
@@ -263,7 +263,7 @@ struct AccountLifecycleCloseWriteTests {
             reviewed,
             localDay: { nextDay },
             in: database
-        )
+        ).outcome
 
         guard case .reviewChanged(let fresh) = result else {
             Issue.record("Expected local-day freshness replacement")

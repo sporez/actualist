@@ -46,7 +46,7 @@ struct BudgetTemplateWriteTests {
         #expect(messages.contains { $0.column == "goal_def" && $0.serializedValue.hasPrefix("S:") })
         #expect(!messages.contains { $0.dataset == "zero_budgets" })
 
-        #expect(try await database.commitLocalSyncMessagesAndEnqueue(messages) == 2)
+        #expect(try await database.commitLocalSyncMessagesAndEnqueue(messages).appliedCount == 2)
         let stored = try categoryTemplateState("groceries", at: fixtureURL)
         #expect(stored.goalDef == json)
         #expect(stored.settings == TemplateAuthoringSQL.uiTemplateSettingsJSON)
@@ -80,7 +80,7 @@ struct BudgetTemplateWriteTests {
         )
         #expect(messages.map(\.column) == ["goal_def"])
         #expect(messages.first?.serializedValue == "0:")
-        #expect(try await database.commitLocalSyncMessagesAndEnqueue(messages) == 1)
+        #expect(try await database.commitLocalSyncMessagesAndEnqueue(messages).appliedCount == 1)
 
         let stored = try categoryTemplateState("groceries", at: fixtureURL)
         #expect(stored.goalDef == nil)

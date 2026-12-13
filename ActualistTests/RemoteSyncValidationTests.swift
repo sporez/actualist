@@ -59,7 +59,7 @@ struct RemoteSyncValidationTests {
         }
         #expect(try await state() == before)
         let local = message(t1, "txn", "category", "S:local")
-        #expect(try await database.commitLocalSyncMessagesAndEnqueue([local], now: now) == 1)
+        #expect(try await database.commitLocalSyncMessagesAndEnqueue([local], now: now).appliedCount == 1)
 
         // The database's own clock counts too: a local write takes the last counter, then even an older
         // message is refused.

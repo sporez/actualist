@@ -108,11 +108,8 @@ final class SavedFilterWorkflows {
         let context = SavedTransactionFilterMutationContext(budgetID: budgetID, generation: generation)
         var builder = LocalFirstSyncMessageBuilder()
         guard (try? requireSavedFilterSession(database: database, context: context)) != nil,
-              (try? await SavedFilterSQL.repairPayeeFields(builder: &builder, in: database)) == true else { return }
-        _ = await finishSavedTransactionFilterMutation(
-            receipt: SavedTransactionFilterCommitReceipt(changed: true, appliedMessageCount: 0),
-            database: database, context: context
-        )
+              let receipt = try? await SavedFilterSQL.repairPayeeFields(builder: &builder, in: database) else { return }
+        _ = await finishSavedTransactionFilterMutation(receipt: receipt, database: database, context: context)
     }
 
     private func finishSavedTransactionFilterMutation(
@@ -125,6 +122,7 @@ final class SavedFilterWorkflows {
         let tail: DurableCommitTailOutcome<[SavedTransactionFilter]> = await store.finishDurableCommit(
             database: database,
             budgetID: context.budgetID,
+            change: receipt.change,
             flushes: receipt.changed,
             invalidatesFeedCachesOnFailure: false,
             requireSession: { [self] in try requireSavedFilterSession(database: database, context: context) },

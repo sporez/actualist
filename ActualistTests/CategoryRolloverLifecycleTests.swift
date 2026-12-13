@@ -45,7 +45,7 @@ struct CategoryRolloverLifecycleTests {
                 row: "txn", column: "category", serializedValue: "0:")
         ])
         switch source {
-        case "sync": try await store.reloadAfterRemoteSync(database: database, budgetID: "group-1")
+        case "sync": try await store.reloadAfterRemoteSync(database: database, budgetID: "group-1", change: .wholeBudget)
         case "transaction": try await store.reloadAfterTransactionMutation(database: database, budgetID: "group-1", accountIDs: ["checking"])
         case "payee": try await store.payees.reloadAfterPayeeMutation(database: database, budgetID: "group-1")
         case "account": try await store.reloadAfterAccountMutation(database: database, budgetID: "group-1")

@@ -58,17 +58,18 @@ final class BudgetWorkflows {
             in: database
         )
 
-        _ = try await database.commitUserAction(
+        let change = try await database.commitUserAction(
             messages,
             descriptor: .assign(month: month, categoryID: categoryID, budgeted: budgeted),
             source: actionSource,
             expectedMode: mode
-        )
+        ).change
         await didAssign()
         return await store.finishDurableBudgetWrite(
             database: database,
             budgetID: budgetID,
             generation: generation,
+            change: change,
             month: month
         )
     }
@@ -86,7 +87,7 @@ final class BudgetWorkflows {
         #if DEBUG
         await store.testSeams?.userActionBeforeCommitHook?()
         #endif
-        _ = try await database.commitUserActionPlan(
+        let change = try await database.commitUserActionPlan(
             source: actionSource,
             expectedMode: mode
         ) { database, db in
@@ -113,12 +114,13 @@ final class BudgetWorkflows {
                 ),
                 outcome: ()
             )
-        }
+        }.change
         await didMove()
         return await store.finishDurableBudgetWrite(
             database: database,
             budgetID: budgetID,
             generation: generation,
+            change: change,
             month: month
         )
     }
@@ -132,11 +134,11 @@ final class BudgetWorkflows {
     ) async throws -> LoadedBudgetMonth {
         let database = try store.requireDatabase(for: budgetID)
         let mode = try await BudgetModeSQL.requireBudgetMode(expectedMode, in: database)
-        try await commitCarryover(
+        let change = try await commitCarryover(
             .category(categoryID), carryover: carryover, startMonth: startMonth, expectedMode: mode, in: database
         )
         await didSetCarryover()
-        try await store.finishCommittedBudgetWrite(database: database, budgetID: budgetID)
+        try await store.finishCommittedBudgetWrite(database: database, budgetID: budgetID, change: change)
         return try await store.budgetMonth(budgetID: budgetID, selectedMonth: startMonth)
     }
 
@@ -147,10 +149,10 @@ final class BudgetWorkflows {
     ) async throws -> LoadedBudgetMonth {
         let database = try store.requireDatabase(for: budgetID)
         let mode = try await BudgetModeSQL.requireBudgetMode(expectedMode, in: database)
-        try await commitCarryover(
+        let change = try await commitCarryover(
             .allExpenses, carryover: carryover, startMonth: startMonth, expectedMode: mode, in: database
         )
-        try await store.finishCommittedBudgetWrite(database: database, budgetID: budgetID)
+        try await store.finishCommittedBudgetWrite(database: database, budgetID: budgetID, change: change)
         return try await store.budgetMonth(budgetID: budgetID, selectedMonth: startMonth)
     }
 
@@ -160,9 +162,9 @@ final class BudgetWorkflows {
         startMonth: String,
         expectedMode: BudgetModeIdentity,
         in database: BudgetDatabase
-    ) async throws {
+    ) async throws -> BudgetDataChange {
         let currentMonth = YearMonth(date: Date()).rawValue
-        _ = try await database.commitUserActionPlan(source: .ui, expectedMode: expectedMode) { database, db in
+        return try await database.commitUserActionPlan(source: .ui, expectedMode: expectedMode) { database, db in
             try BudgetCarryoverSQL.carryoverPlan(
                 scope: scope,
                 carryover: carryover,
@@ -171,7 +173,7 @@ final class BudgetWorkflows {
                 in: database,
                 db: db
             )
-        }
+        }.change
     }
 
     func setCategoryHiddenAndRefresh(
@@ -189,11 +191,10 @@ final class BudgetWorkflows {
             builder: &builder,
             in: database
         )
-        if !messages.isEmpty {
-            _ = try await database.commitLocalSyncMessagesAndEnqueue(messages)
-        }
+        let change = try await messages.isEmpty
+            ? .none : database.commitLocalSyncMessagesAndEnqueue(messages).change
         await didUpdate()
-        try await store.finishCommittedBudgetWrite(database: database, budgetID: budgetID)
+        try await store.finishCommittedBudgetWrite(database: database, budgetID: budgetID, change: change)
         return try await store.budgetMonth(budgetID: budgetID, selectedMonth: month)
     }
 
@@ -212,11 +213,10 @@ final class BudgetWorkflows {
             builder: &builder,
             in: database
         )
-        if !messages.isEmpty {
-            _ = try await database.commitLocalSyncMessagesAndEnqueue(messages)
-        }
+        let change = try await messages.isEmpty
+            ? .none : database.commitLocalSyncMessagesAndEnqueue(messages).change
         await didUpdate()
-        try await store.finishCommittedBudgetWrite(database: database, budgetID: budgetID)
+        try await store.finishCommittedBudgetWrite(database: database, budgetID: budgetID, change: change)
         return try await store.budgetMonth(budgetID: budgetID, selectedMonth: month)
     }
 
@@ -271,7 +271,7 @@ final class BudgetWorkflows {
         #if DEBUG
         await store.testSeams?.userActionBeforeCommitHook?()
         #endif
-        _ = try await database.commitUserActionPlan(
+        let change = try await database.commitUserActionPlan(
             source: actionSource,
             expectedMode: reviewRevision?.modeIdentity ?? mode,
             expectedTemplateReviewRevision: reviewRevision
@@ -293,9 +293,9 @@ final class BudgetWorkflows {
                     : .template(month: month, mode: command.mode, assignments: result.assignments, cells: result.cells),
                 outcome: ()
             )
-        }
+        }.change
         await didApply()
-        try await store.finishCommittedBudgetWrite(database: database, budgetID: budgetID)
+        try await store.finishCommittedBudgetWrite(database: database, budgetID: budgetID, change: change)
         return try await store.budgetMonth(budgetID: budgetID, selectedMonth: month)
     }
 }

@@ -25,7 +25,7 @@ struct TrackingBudgetLifecycleTests {
         let tracking = try await store.budgetMonth(budgetID: "group-1", selectedMonth: "2026-07")
         for (index, type) in ["envelope", "tracking"].enumerated() {
             _ = try await database.applyRemoteSyncMessages([conversion(type, index: index)])
-            try await store.reloadAfterRemoteSync(database: database, budgetID: "group-1")
+            try await store.reloadAfterRemoteSync(database: database, budgetID: "group-1", change: .wholeBudget)
             let cached = try #require(store.cachedBudgetMonth(budgetID: "group-1"))
             #expect(cached.isTrackingBudget == (type == "tracking"))
             #expect(cached.modeIdentity != tracking.modeIdentity)

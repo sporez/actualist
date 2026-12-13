@@ -16,7 +16,7 @@ actor PartialSyncApplyRecorder {
 enum PartialSyncApply {
     /// Called from a failed round's catch, before the error is rethrown. When
     /// nothing was applied it does nothing. Otherwise it credits the new
-    /// transaction IDs to the active background run and runs `reload`; a
+    /// transaction IDs to the active background run and runs `reload` with what changed; a
     /// failing or cancelled reload never replaces the round's own error.
     /// `lane` is the session's lane captured by the caller: an invalidated
     /// lane drops the IDs, and `reload` re-checks the session itself.
@@ -24,12 +24,12 @@ enum PartialSyncApply {
     static func settleAfterFailure(
         _ recorder: PartialSyncApplyRecorder,
         lane: ServerSyncLane,
-        reload: () async throws -> Void
+        reload: (BudgetDataChange) async throws -> Void
     ) async {
         let applied = await recorder.applied
         guard applied.appliedMessageCount > 0 else { return }
         lane.noteInserted(applied.insertedTransactionIDsByAccount)
-        try? await reload()
+        try? await reload(applied.change)
     }
 }
 

@@ -65,11 +65,11 @@ struct LocalFirstActualStoreCommitTailTests {
         let (store, fixture) = try await makeStore()
         let database = try store.requireDatabase(for: "group-1")
 
-        let ok = try await store.finishCommittedWrite(database: database, budgetID: "group-1") {}
+        let ok = try await store.finishCommittedWrite(database: database, budgetID: "group-1", change: .none) {}
         #expect(!ok)
         #expect(fixture.queuedCount == 1)
 
-        let pending = try await store.finishCommittedWrite(database: database, budgetID: "group-1") {
+        let pending = try await store.finishCommittedWrite(database: database, budgetID: "group-1", change: .none) {
             throw ReloadFailure()
         }
         #expect(pending)
@@ -80,7 +80,7 @@ struct LocalFirstActualStoreCommitTailTests {
         let (store, fixture) = try await makeStore()
         let database = try store.requireDatabase(for: "group-1")
 
-        let pending = try await store.finishCommittedWrite(database: database, budgetID: "group-1") {
+        let pending = try await store.finishCommittedWrite(database: database, budgetID: "group-1", change: .none) {
             throw CancellationError()
         }
 
@@ -189,6 +189,7 @@ struct LocalFirstActualStoreCommitTailTests {
         let failed: DurableCommitTailOutcome<Void> = await store.finishDurableCommit(
             database: database,
             budgetID: "group-1",
+            change: .none,
             requireSession: requireSession,
             reload: { throw ReloadFailure() }
         )
@@ -199,6 +200,7 @@ struct LocalFirstActualStoreCommitTailTests {
         let clean: DurableCommitTailOutcome<Int> = await store.finishDurableCommit(
             database: database,
             budgetID: "group-1",
+            change: .none,
             requireSession: requireSession,
             reload: { 7 }
         )
@@ -210,6 +212,7 @@ struct LocalFirstActualStoreCommitTailTests {
         let retired: DurableCommitTailOutcome<Void> = await store.finishDurableCommit(
             database: database,
             budgetID: "group-1",
+            change: .none,
             requireSession: requireSession,
             reload: {}
         )

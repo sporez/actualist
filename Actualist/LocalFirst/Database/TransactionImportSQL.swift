@@ -166,9 +166,9 @@ extension BudgetDatabase {
         matches: [TransactionImportSQL.Match],
         expectedAbsentImportedIDs: ImportedIDAbsence,
         now: Date = Date()
-    ) throws {
+    ) throws -> LocalCommitResult<Void> {
         try Task.checkCancellation()
-        _ = try commitLocalPlan(now: now) { db in
+        return try commitLocalPlan(now: now) { db in
             try Task.checkCancellation()
             try TransactionImportSQL.validateMatches(matches, accountID: accountID, in: self, db: db)
             try ImportedIDPreconditionSQL.validateImportedIDsAbsent(expectedAbsentImportedIDs, in: self, db: db)

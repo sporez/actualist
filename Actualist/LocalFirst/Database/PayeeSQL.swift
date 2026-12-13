@@ -6,6 +6,14 @@ struct PendingPayeeCreation: Sendable {
     let payeeID: String
     let name: String
     let messages: [ActualSyncDecodedMessage]
+
+    /// Nil when nothing is created: an existing payee was resolved, or no name was typed.
+    init?(payeeID: String?, name: String?, messages: [ActualSyncDecodedMessage]) {
+        guard !messages.isEmpty, let payeeID, let name else { return nil }
+        self.payeeID = payeeID
+        self.name = name
+        self.messages = messages
+    }
 }
 
 /// The payee a gesture settled on at commit time.

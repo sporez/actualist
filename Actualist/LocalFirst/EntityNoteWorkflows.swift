@@ -29,16 +29,16 @@ final class EntityNoteWorkflows {
         budgetID: String
     ) async throws {
         let database = try store.requireDatabase(for: budgetID)
-        let appliedCount = try await EntityNoteSQL.setEntityNote(
+        let commit = try await EntityNoteSQL.setEntityNote(
             target: target,
             userBody: userBody,
             in: database
         )
-        guard appliedCount > 0 else {
+        guard commit.appliedCount > 0 else {
             return
         }
 
-        try await store.finishCommittedWrite(database: database, budgetID: budgetID) {
+        try await store.finishCommittedWrite(database: database, budgetID: budgetID, change: commit.change) {
             try await reloadAfterEntityNoteMutation(
                 target: target,
                 database: database,

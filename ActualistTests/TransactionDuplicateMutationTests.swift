@@ -29,7 +29,7 @@ struct TransactionDuplicateMutationTests {
         let cloneID = try #require(review.allocations.first?.duplicateTransactionID)
         let allocatedOrder = try #require(review.allocations.first?.sortOrder)
         #expect(allocatedOrder.rounded(.towardZero) != allocatedOrder)
-        let receipt = try await TransactionDuplicateSQL.commitTransactionDuplicate(review: review, in: database)
+        let receipt = try await TransactionDuplicateSQL.commitTransactionDuplicate(review: review, in: database).outcome
 
         #expect(receipt.actionID == review.id)
         #expect(receipt.changed.accounts == ["checking"])
@@ -78,7 +78,7 @@ struct TransactionDuplicateMutationTests {
         #expect(review.groups.count == 1)
         #expect(review.groups[0].sourceTransactionIDs.count == 3)
         #expect(review.groups[0].duplicateTransactionIDs.count == 3)
-        let receipt = try await TransactionDuplicateSQL.commitTransactionDuplicate(review: review, in: database)
+        let receipt = try await TransactionDuplicateSQL.commitTransactionDuplicate(review: review, in: database).outcome
         let clones = try readCloneRows(review, bundle: bundle)
 
         #expect(clones.count == 3)
@@ -116,7 +116,7 @@ struct TransactionDuplicateMutationTests {
         let sourceCloneID = try #require(cloneBySource["source-transfer"])
         let peerCloneID = try #require(cloneBySource["source-transfer-peer"])
 
-        let receipt = try await TransactionDuplicateSQL.commitTransactionDuplicate(review: review, in: database)
+        let receipt = try await TransactionDuplicateSQL.commitTransactionDuplicate(review: review, in: database).outcome
 
         #expect(receipt.changed.accounts == ["checking", "credit"])
         #expect(receipt.changed.months == ["2026-07"])
@@ -291,7 +291,7 @@ struct TransactionDuplicateMutationTests {
         let pendingBefore = try await database.pendingLocalSyncMessageCount()
         let commit = Task {
             withUnsafeCurrentTask { $0?.cancel() }
-            return try await TransactionDuplicateSQL.commitTransactionDuplicate(review: review, in: database)
+            return try await TransactionDuplicateSQL.commitTransactionDuplicate(review: review, in: database).outcome
         }
 
         await #expect(throws: CancellationError.self) { try await commit.value }

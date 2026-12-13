@@ -166,7 +166,7 @@ struct TrackingBudgetWriteSafetyTests {
             descriptor: .assign(month: "2026-07", categoryID: "groceries", budgeted: -900),
             source: .ui,
             expectedMode: identity
-        ) == 1)
+        ).appliedCount == 1)
         #expect(try await sqliteState(at: url).trackingAmount == -900)
     }
 

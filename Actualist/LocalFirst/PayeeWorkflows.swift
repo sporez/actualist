@@ -48,12 +48,12 @@ final class PayeeWorkflows {
             in: database
         )
 
-        _ = try await database.commitUserAction(
+        let change = try await database.commitUserAction(
             mutation.messages,
             descriptor: .payee(PayeeActionDescriptor(operation: .create, names: [name], writes: mutation.writes)),
             source: .ui
-        )
-        try await store.finishCommittedWrite(database: database, budgetID: budgetID) {
+        ).change
+        try await store.finishCommittedWrite(database: database, budgetID: budgetID, change: change) {
             try await reloadAfterPayeeMutation(database: database, budgetID: budgetID)
         }
     }
@@ -75,12 +75,12 @@ final class PayeeWorkflows {
             return
         }
 
-        _ = try await database.commitUserAction(
+        let change = try await database.commitUserAction(
             mutation.messages,
             descriptor: .payee(PayeeActionDescriptor(operation: .rename, names: [name], writes: mutation.writes)),
             source: .ui
-        )
-        try await store.finishCommittedWrite(database: database, budgetID: budgetID) {
+        ).change
+        try await store.finishCommittedWrite(database: database, budgetID: budgetID, change: change) {
             try await reloadAfterPayeeMutation(database: database, budgetID: budgetID)
         }
     }
@@ -96,7 +96,7 @@ final class PayeeWorkflows {
         #endif
         // Built inside the write so mapping rows a sync pull added since the
         // review are retargeted too, instead of left pointing at a tombstone.
-        _ = try await database.commitUserActionPlan(source: .ui) { database, db in
+        let change = try await database.commitUserActionPlan(source: .ui) { database, db in
             var builder = LocalFirstSyncMessageBuilder()
             let mutation = try PayeeManagementSQL.mergePayeeMutation(
                 sourcePayeeIDs: sourcePayeeIDs,
@@ -110,8 +110,8 @@ final class PayeeWorkflows {
                 descriptor: .payee(PayeeActionDescriptor(operation: .merge, names: [], writes: mutation.writes)),
                 outcome: ()
             )
-        }
-        try await store.finishCommittedWrite(database: database, budgetID: budgetID) {
+        }.change
+        try await store.finishCommittedWrite(database: database, budgetID: budgetID, change: change) {
             try await reloadAfterPayeeMutation(database: database, budgetID: budgetID)
         }
     }
@@ -128,7 +128,7 @@ final class PayeeWorkflows {
         #endif
         // The "unused payee" check runs inside the write, so a transaction a
         // sync pull attached to the payee since the review blocks the delete.
-        _ = try await database.commitUserActionPlan(source: .ui) { database, db in
+        let change = try await database.commitUserActionPlan(source: .ui) { database, db in
             var builder = LocalFirstSyncMessageBuilder()
             let mutation = try PayeeManagementSQL.deletePayeesMutation(
                 payeeIDs: payeeIDs,
@@ -141,8 +141,8 @@ final class PayeeWorkflows {
                 descriptor: .payee(PayeeActionDescriptor(operation: .delete, names: [], writes: mutation.writes)),
                 outcome: ()
             )
-        }
-        try await store.finishCommittedWrite(database: database, budgetID: budgetID) {
+        }.change
+        try await store.finishCommittedWrite(database: database, budgetID: budgetID, change: change) {
             try await reloadAfterPayeeMutation(database: database, budgetID: budgetID)
         }
     }
@@ -159,12 +159,12 @@ final class PayeeWorkflows {
             in: database
         )
         guard !mutation.messages.isEmpty else { return }
-        _ = try await database.commitUserAction(
+        let change = try await database.commitUserAction(
             mutation.messages,
             descriptor: .payee(PayeeActionDescriptor(operation: .update, names: [], writes: mutation.writes)),
             source: .ui
-        )
-        try await store.finishCommittedWrite(database: database, budgetID: budgetID) {
+        ).change
+        try await store.finishCommittedWrite(database: database, budgetID: budgetID, change: change) {
             try await reloadAfterPayeeMutation(database: database, budgetID: budgetID)
         }
     }
@@ -178,12 +178,12 @@ final class PayeeWorkflows {
             in: database
         )
         guard !messages.isEmpty else { return }
-        _ = try await database.commitUserAction(
+        let change = try await database.commitUserAction(
             messages,
             descriptor: .learningPref(LearningPrefActionDescriptor(after: enabled)),
             source: .ui
-        )
-        try await store.finishCommittedWrite(database: database, budgetID: budgetID) {
+        ).change
+        try await store.finishCommittedWrite(database: database, budgetID: budgetID, change: change) {
             try await reloadAfterPayeeMutation(database: database, budgetID: budgetID)
         }
     }

@@ -131,7 +131,7 @@ struct NewBudgetStarterSchemaTests {
             ),
             now: Date(timeIntervalSince1970: 1_790_000_000),
             in: database
-        )
+        ).outcome
         #expect(created.kind == .created)
 
         var preferenceBuilder = LocalFirstSyncMessageBuilder()

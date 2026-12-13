@@ -122,7 +122,7 @@ final class WalletImportWorkflows: WalletImportRepositoryProtocol {
         guard store.ownsSyncSession(database: database, budgetID: budgetID, generation: generation) else {
             throw CancellationError()
         }
-        _ = try await database.commitLocalSyncMessagesAndEnqueue(
+        let change = try await database.commitLocalSyncMessagesAndEnqueue(
             writes.messages,
             expectedAbsentImportedIDs: ImportedIDAbsence(
                 accountID: accountID,
@@ -132,7 +132,7 @@ final class WalletImportWorkflows: WalletImportRepositoryProtocol {
                 accountID: accountID,
                 reviewed: outcome.reviewedRows
             )
-        )
+        ).change
 
         // A pending refresh invalidates the feed caches; the import itself
         // is complete and not repeatable, so its summary never reports it.
@@ -140,6 +140,7 @@ final class WalletImportWorkflows: WalletImportRepositoryProtocol {
             database: database,
             budgetID: budgetID,
             generation: generation,
+            change: change,
             accountIDs: Array(writes.affectedAccountIDs)
         )
         return result

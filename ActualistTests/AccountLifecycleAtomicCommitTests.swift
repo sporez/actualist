@@ -28,7 +28,7 @@ struct AccountLifecycleAtomicCommitTests {
             actionID: "rename-action",
             now: Date(timeIntervalSince1970: 1_800_000_000),
             in: database
-        )
+        ).outcome
 
         guard case .applied(let outcome) = result else {
             Issue.record("Expected an applied rename")
@@ -95,7 +95,7 @@ struct AccountLifecycleAtomicCommitTests {
             actionID: "reopen-action",
             now: Date(timeIntervalSince1970: 1_800_000_100),
             in: database
-        )
+        ).outcome
 
         guard case .applied(let outcome) = result else {
             Issue.record("Expected an applied reopen")
@@ -157,7 +157,7 @@ struct AccountLifecycleAtomicCommitTests {
                 newName: " Checking "
             )),
             in: unchangedDatabase
-        )
+        ).outcome
 
         guard case .noChange(let unchangedOutcome) = unchanged else {
             Issue.record("Expected unchanged rename to be a no-op")
@@ -185,7 +185,7 @@ struct AccountLifecycleAtomicCommitTests {
                 newName: "Daily Spending"
             )),
             in: peerDatabase
-        )
+        ).outcome
 
         guard case .noChange(let peerOutcome) = peerCompleted else {
             Issue.record("Expected peer-completed rename to be a no-op")

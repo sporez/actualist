@@ -94,21 +94,26 @@ extension LocalFirstActualStoreTests {
 
 @MainActor
 struct PartialSyncApplyRecorderTests {
-    private func applied(_ count: Int, ids: [String: [String]] = [:]) -> BudgetDatabase.RemoteSyncApplyResult {
-        BudgetDatabase.RemoteSyncApplyResult(appliedMessageCount: count, insertedTransactionIDsByAccount: ids)
+    private func applied(
+        _ count: Int, ids: [String: [String]] = [:], tables: Set<String> = []
+    ) -> BudgetDatabase.RemoteSyncApplyResult {
+        BudgetDatabase.RemoteSyncApplyResult(
+            appliedMessageCount: count, insertedTransactionIDsByAccount: ids,
+            change: BudgetDataChange(tables: tables, scope: .tables)
+        )
     }
 
-    @Test func settlingNotesTheIDsAndReloadsOnce() async {
+    @Test func settlingNotesTheIDsAndReloadsOnceWithEveryChange() async {
         let recorder = PartialSyncApplyRecorder()
-        await recorder.record(applied(2, ids: ["a": ["t1"]]))
-        await recorder.record(applied(1, ids: ["a": ["t2"], "b": ["t3"]]))
+        await recorder.record(applied(2, ids: ["a": ["t1"]], tables: ["transactions"]))
+        await recorder.record(applied(1, ids: ["a": ["t2"], "b": ["t3"]], tables: ["rules"]))
         let lane = ServerSyncLane()
         let token = lane.beginBackgroundRun()
-        var reloads = 0
+        var reloads: [BudgetDataChange] = []
 
-        await PartialSyncApply.settleAfterFailure(recorder, lane: lane) { reloads += 1 }
+        await PartialSyncApply.settleAfterFailure(recorder, lane: lane) { reloads.append($0) }
 
-        #expect(reloads == 1)
+        #expect(reloads.map(\.tables) == [["transactions", "rules"]])
         #expect(lane.endBackgroundRun(token) == ["a": ["t1", "t2"], "b": ["t3"]])
     }
 
@@ -119,7 +124,7 @@ struct PartialSyncApplyRecorderTests {
         let token = lane.beginBackgroundRun()
         var reloads = 0
 
-        await PartialSyncApply.settleAfterFailure(recorder, lane: lane) { reloads += 1 }
+        await PartialSyncApply.settleAfterFailure(recorder, lane: lane) { _ in reloads += 1 }
 
         #expect(reloads == 0)
         #expect(lane.endBackgroundRun(token).isEmpty)
@@ -131,7 +136,7 @@ struct PartialSyncApplyRecorderTests {
         let lane = ServerSyncLane()
         let token = lane.beginBackgroundRun()
 
-        await PartialSyncApply.settleAfterFailure(recorder, lane: lane) { throw CancellationError() }
+        await PartialSyncApply.settleAfterFailure(recorder, lane: lane) { _ in throw CancellationError() }
 
         #expect(lane.endBackgroundRun(token) == ["a": ["t1"]])
     }
@@ -143,7 +148,7 @@ struct PartialSyncApplyRecorderTests {
         let token = lane.beginBackgroundRun()
         lane.invalidate()
 
-        await PartialSyncApply.settleAfterFailure(recorder, lane: lane) {}
+        await PartialSyncApply.settleAfterFailure(recorder, lane: lane) { _ in }
 
         #expect(lane.endBackgroundRun(token).isEmpty)
     }

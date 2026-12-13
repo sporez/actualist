@@ -33,7 +33,7 @@ extension BudgetDatabase {
         reconciledMutationPrecondition: ReconciledTransactionMutationPrecondition? = nil,
         expectedTemplateReviewRevision: BudgetTemplateReviewRevision? = nil,
         build: @Sendable (isolated BudgetDatabase, Database) throws -> UserActionPlan<Outcome>
-    ) throws -> (outcome: Outcome, appliedCount: Int) {
+    ) throws -> LocalCommitResult<Outcome> {
         let review = LocalCommitReview(
             mode: expectedMode,
             bankLink: nil,
@@ -72,7 +72,7 @@ extension BudgetDatabase {
         expectedMode: BudgetModeIdentity? = nil,
         reconciledMutationPrecondition: ReconciledTransactionMutationPrecondition? = nil,
         expectedTemplateReviewRevision: BudgetTemplateReviewRevision? = nil
-    ) throws -> Int {
+    ) throws -> LocalCommitResult<Void> {
         try commitLocalSyncMessagesAndEnqueue(
             drafts,
             now: now,

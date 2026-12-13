@@ -131,7 +131,8 @@ enum ReconciliationSQL {
         if preview.deletesTransaction {
             return AccountReconciliationDatabaseWrite(
                 changed: ChangedResources(accounts: [], months: [], transactions: []),
-                committed: false
+                committed: false,
+                change: .none
             )
         }
         let defaultNotes = draft.notes
@@ -180,7 +181,7 @@ enum ReconciliationSQL {
         }
         let affectedAccounts = Set(write.affectedAccountIDs + [snapshot.accountID, draft.accountID])
         let affectedTransactions = Set(write.affectedTransactionIDs + [transactionID])
-        _ = try database.commitUserAction(
+        let change = try database.commitUserAction(
             write.messages,
             descriptor: .createTransaction(CreateTransactionDescriptor(
                 month: draft.month.rawValue,
@@ -194,14 +195,15 @@ enum ReconciliationSQL {
             )),
             source: .ui,
             now: now
-        )
+        ).change
         return AccountReconciliationDatabaseWrite(
             changed: ChangedResources(
                 accounts: affectedAccounts.sorted(),
                 months: [draft.month.rawValue],
                 transactions: affectedTransactions.sorted()
             ),
-            committed: true
+            committed: true,
+            change: change
         )
     }
 
@@ -243,14 +245,15 @@ enum ReconciliationSQL {
             now: now,
             builder: &builder
         ))
-        _ = try database.commitLocalSyncMessagesAndEnqueue(messages, now: now)
+        let change = try database.commitLocalSyncMessagesAndEnqueue(messages, now: now).change
         return AccountReconciliationDatabaseWrite(
             changed: ChangedResources(
                 accounts: [snapshot.accountID],
                 months: Set(rows.map(\.month)).sorted(),
                 transactions: rows.map(\.id).sorted()
             ),
-            committed: true
+            committed: true,
+            change: change
         )
     }
 
@@ -266,14 +269,15 @@ enum ReconciliationSQL {
             now: now,
             builder: &builder
         )
-        _ = try database.commitLocalSyncMessagesAndEnqueue([message], now: now)
+        let change = try database.commitLocalSyncMessagesAndEnqueue([message], now: now).change
         return AccountReconciliationDatabaseWrite(
             changed: ChangedResources(
                 accounts: [snapshot.accountID],
                 months: [],
                 transactions: []
             ),
-            committed: true
+            committed: true,
+            change: change
         )
     }
 
@@ -296,7 +300,8 @@ enum ReconciliationSQL {
         guard !reconciledRows.isEmpty else {
             return AccountReconciliationDatabaseWrite(
                 changed: ChangedResources(accounts: [], months: [], transactions: []),
-                committed: false
+                committed: false,
+                change: .none
             )
         }
 
@@ -309,14 +314,15 @@ enum ReconciliationSQL {
                 value: .bool(false)
             )
         }
-        _ = try database.commitLocalSyncMessagesAndEnqueue(messages, now: now)
+        let change = try database.commitLocalSyncMessagesAndEnqueue(messages, now: now).change
         return AccountReconciliationDatabaseWrite(
             changed: ChangedResources(
                 accounts: [snapshot.accountID],
                 months: Set(rows.map(\.month)).sorted(),
                 transactions: reconciledRows.map(\.id).sorted()
             ),
-            committed: true
+            committed: true,
+            change: change
         )
     }
 

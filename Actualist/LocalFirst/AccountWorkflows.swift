@@ -44,12 +44,12 @@ final class AccountWorkflows {
             in: database
         )
 
-        _ = try await database.commitUserAction(
+        let change = try await database.commitUserAction(
             messages,
             descriptor: .account(AccountActionDescriptor(name: name, offbudget: offbudget)),
             source: actionSource
-        )
-        try await store.finishCommittedAccountWrite(database: database, budgetID: budgetID)
+        ).change
+        try await store.finishCommittedAccountWrite(database: database, budgetID: budgetID, change: change)
     }
 
     func createAccountGroupAndRefresh(budgetID: String, name: String) async throws {
@@ -151,8 +151,8 @@ final class AccountWorkflows {
         guard !messages.isEmpty else {
             return
         }
-        _ = try await database.commitLocalSyncMessagesAndEnqueue(messages)
-        try await store.finishCommittedAccountWrite(database: database, budgetID: budgetID)
+        let change = try await database.commitLocalSyncMessagesAndEnqueue(messages).change
+        try await store.finishCommittedAccountWrite(database: database, budgetID: budgetID, change: change)
     }
 }
 

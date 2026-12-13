@@ -36,7 +36,7 @@ struct BudgetDatabaseScheduleWriteTests {
             asOfDayID: "2026-09-27",
             now: date(2026, 9, 27),
             in: fixture.database
-        )
+        ).outcome
 
         #expect(result.kind == .updated)
         #expect(try readString("SELECT conditions FROM rules WHERE id = 'rule'", fixture.url) == "{not-json")
@@ -203,7 +203,7 @@ struct BudgetDatabaseScheduleWriteTests {
             budgetID: "budget", scheduleID: "schedule",
             in: fixture.database
         )
-        let result = try await ScheduleEditSQL.skipNextDate(review: review, now: date(2026, 9, 27), in: fixture.database)
+        let result = try await ScheduleEditSQL.skipNextDate(review: review, now: date(2026, 9, 27), in: fixture.database).outcome
 
         #expect(result.kind == .skipped)
         #expect(try readString("SELECT local_next_date FROM schedules_next_date WHERE id = 'next'", fixture.url) == "20261009")
@@ -222,7 +222,7 @@ struct BudgetDatabaseScheduleWriteTests {
             budgetID: "budget", scheduleID: "schedule",
             in: fixture.database
         )
-        let result = try await ScheduleEditSQL.skipNextDate(review: review, now: date(2026, 10, 3), in: fixture.database)
+        let result = try await ScheduleEditSQL.skipNextDate(review: review, now: date(2026, 10, 3), in: fixture.database).outcome
 
         #expect(result.kind == .unchanged)
         #expect(result.appliedMessageCount == 0)
@@ -242,7 +242,7 @@ struct BudgetDatabaseScheduleWriteTests {
             asOfDayID: "2026-09-27",
             now: date(2026, 10, 1),
             in: fixture.database
-        )
+        ).outcome
         #expect(sameDate.kind == .unchanged)
         #expect(try readString("SELECT base_next_date_ts FROM schedules_next_date WHERE id = 'next'", fixture.url) == "100")
 
@@ -256,7 +256,7 @@ struct BudgetDatabaseScheduleWriteTests {
             asOfDayID: "2026-09-28",
             now: date(2026, 10, 1),
             in: fixture.database
-        )
+        ).outcome
         #expect(changedDate.kind == .updated)
         #expect(try readString("SELECT base_next_date FROM schedules_next_date WHERE id = 'next'", fixture.url) == "20261004")
         #expect(try readString("SELECT base_next_date_ts FROM schedules_next_date WHERE id = 'next'", fixture.url) == millisecondTimestamp(for: date(2026, 10, 1)))
@@ -268,13 +268,13 @@ struct BudgetDatabaseScheduleWriteTests {
             budgetID: "budget", scheduleID: "schedule",
             in: fixture.database
         )
-        let completed = try await ScheduleEditSQL.completeSchedule(review: review, in: fixture.database)
+        let completed = try await ScheduleEditSQL.completeSchedule(review: review, in: fixture.database).outcome
         #expect(completed.kind == .completed)
         let after = try await ScheduleReviewSQL.scheduleMutationReview(
             budgetID: "budget", scheduleID: "schedule",
             in: fixture.database
         )
-        let noOp = try await ScheduleEditSQL.completeSchedule(review: after, in: fixture.database)
+        let noOp = try await ScheduleEditSQL.completeSchedule(review: after, in: fixture.database).outcome
         #expect(noOp.kind == .unchanged)
         #expect(noOp.appliedMessageCount == 0)
         #expect(try readString("SELECT completed FROM schedules WHERE id = 'schedule'", fixture.url) == "1")
@@ -304,7 +304,7 @@ struct BudgetDatabaseScheduleWriteTests {
             asOfDayID: "2026-09-27",
             now: date(2026, 9, 27),
             in: fixture.database
-        )
+        ).outcome
 
         #expect(result.kind == .unchanged)
         #expect(result.appliedMessageCount == 0)
@@ -368,14 +368,14 @@ struct BudgetDatabaseScheduleWriteTests {
             asOfDayID: "2026-09-27",
             now: date(2026, 9, 27),
             in: metadata.database
-        )
+        ).outcome
         #expect(renamed.kind == .updated)
 
         let current = try await ScheduleReviewSQL.scheduleMutationReview(
             budgetID: "budget", scheduleID: "schedule",
             in: metadata.database
         )
-        let completed = try await ScheduleEditSQL.completeSchedule(review: current, in: metadata.database)
+        let completed = try await ScheduleEditSQL.completeSchedule(review: current, in: metadata.database).outcome
         #expect(completed.kind == .completed)
 
         let dateWrite = try await makeFixture(includeNextDate: false)
@@ -412,14 +412,14 @@ struct BudgetDatabaseScheduleWriteTests {
             asOfDayID: "2026-09-27",
             now: date(2026, 9, 27),
             in: fixture.database
-        )
+        ).outcome
         #expect(renamed.kind == .updated)
 
         let current = try await ScheduleReviewSQL.scheduleMutationReview(
             budgetID: "budget", scheduleID: "schedule",
             in: fixture.database
         )
-        #expect(try await ScheduleEditSQL.completeSchedule(review: current, in: fixture.database).kind == .completed)
+        #expect(try await ScheduleEditSQL.completeSchedule(review: current, in: fixture.database).outcome.kind == .completed)
     }
 
     @Test func staleScheduleNextDateBaseTimestampAndAccountReviewsAreRejected() async throws {
@@ -472,7 +472,7 @@ struct BudgetDatabaseScheduleWriteTests {
         )
         let task = Task {
             withUnsafeCurrentTask { $0?.cancel() }
-            return try await ScheduleEditSQL.completeSchedule(review: canceledReview, in: canceled.database)
+            return try await ScheduleEditSQL.completeSchedule(review: canceledReview, in: canceled.database).outcome
         }
         await #expect(throws: CancellationError.self) {
             try await task.value
@@ -537,7 +537,7 @@ struct BudgetDatabaseScheduleWriteTests {
             budgetID: "budget", scheduleID: "schedule",
             in: fixture.database
         )
-        let deleted = try await ScheduleEditSQL.deleteSchedule(review: review, in: fixture.database)
+        let deleted = try await ScheduleEditSQL.deleteSchedule(review: review, in: fixture.database).outcome
         #expect(deleted.kind == .deleted)
         #expect(try readString("SELECT tombstone FROM schedules WHERE id = 'schedule'", fixture.url) == "1")
         #expect(try readString("SELECT tombstone FROM rules WHERE id = 'rule'", fixture.url) == "1")
@@ -642,7 +642,7 @@ struct BudgetDatabaseScheduleWriteTests {
             customUpcomingLength: nil,
             asOfDayID: "2026-09-27"
         )
-        let created = try await ScheduleEditSQL.createSchedule(unique, now: date(2026, 9, 27), in: fixture.database)
+        let created = try await ScheduleEditSQL.createSchedule(unique, now: date(2026, 9, 27), in: fixture.database).outcome
         #expect(created.kind == .created)
         #expect(try readString("SELECT name FROM schedules WHERE id = 'new'", fixture.url) == "Utilities")
         #expect(try readString("SELECT local_next_date FROM schedules_next_date WHERE id = 'new-date'", fixture.url) == "20261001")

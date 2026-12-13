@@ -54,11 +54,9 @@ enum ActionLogSQL {
         baseTimestamp: String,
         in database: isolated BudgetDatabase,
         db: Database
-    ) throws -> Int {
+    ) throws -> BudgetDatabase.CommittedDraftsResult {
         var actionLogFacts = facts
-        var firstTimestamp = applied.firstTimestamp
-        var lastTimestamp = applied.lastTimestamp
-        var appliedCount = applied.appliedCount
+        var applied = applied
         if let facts {
             actionLogFacts = try TransactionActionLogSQL.completeActionLogFacts(
                 facts,
@@ -84,11 +82,12 @@ enum ActionLogSQL {
                     baseTimestamp: baseTimestamp,
                     db: db
                 )
-                appliedCount += learningApplied.appliedCount
-                if firstTimestamp == nil {
-                    firstTimestamp = learningApplied.firstTimestamp
+                applied.appliedCount += learningApplied.appliedCount
+                if applied.firstTimestamp == nil {
+                    applied.firstTimestamp = learningApplied.firstTimestamp
                 }
-                lastTimestamp = learningApplied.lastTimestamp ?? lastTimestamp
+                applied.lastTimestamp = learningApplied.lastTimestamp ?? applied.lastTimestamp
+                applied.change.formUnion(learningApplied.change)
                 let sideEffect = TransactionActionLogSQL.learningSideEffect(beforeRules: rulesBefore, messages: learning)
                 actionLogFacts = actionLogFacts?.appending(learning: sideEffect)
             }
@@ -104,14 +103,15 @@ enum ActionLogSQL {
                     id: commit.actionID,
                     createdAt: now,
                     source: commit.source,
-                    forwardTimestampStart: firstTimestamp,
-                    forwardTimestampEnd: lastTimestamp
+                    forwardTimestampStart: applied.firstTimestamp,
+                    forwardTimestampEnd: applied.lastTimestamp
                 ),
                 db: db
             )
             try ActionLogStorageSQL.pruneActionLogKeepingUndoWindow(limit: ActionLogStorageSQL.actionLogRetentionLimit, db: db)
+            applied.change.insert(table: "actualist_action_log")
         }
-        return appliedCount
+        return applied
     }
 
     static func captureActionLogFacts(descriptor: BudgetActionDescriptor, in database: isolated BudgetDatabase, db: Database) throws -> ActionLogFacts {

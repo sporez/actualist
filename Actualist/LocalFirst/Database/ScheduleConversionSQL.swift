@@ -52,14 +52,14 @@ enum ScheduleConversionSQL {
         review: ScheduleConversionReview,
         now: Date = Date(),
         in database: isolated BudgetDatabase
-    ) throws -> ScheduleConversionWriteReceipt {
+    ) throws -> LocalCommitResult<ScheduleConversionWriteReceipt> {
         guard !review.sourceTransactionID.isEmpty,
               !review.family.isEmpty,
               review.family.first?.transaction.id == review.sourceTransactionID else {
             throw ScheduleConversionError.reviewChanged
         }
         try Task.checkCancellation()
-        let committed: (outcome: ScheduleConversionWriteReceipt, appliedCount: Int)
+        let committed: LocalCommitResult<ScheduleConversionWriteReceipt>
         do {
             committed = try database.commitLocalPlan(now: now) { db in
                 let currentDay = ActualDateOnly.today()
@@ -148,12 +148,16 @@ enum ScheduleConversionSQL {
             throw ScheduleConversionError.unsupportedSource(reason)
         }
         let receipt = committed.outcome
-        return ScheduleConversionWriteReceipt(
-            scheduleID: receipt.scheduleID,
-            sourceTransactionIDs: receipt.sourceTransactionIDs,
-            sourceAccountID: receipt.sourceAccountID,
-            sourceMonthID: receipt.sourceMonthID,
-            appliedMessageCount: committed.appliedCount
+        return LocalCommitResult(
+            outcome: ScheduleConversionWriteReceipt(
+                scheduleID: receipt.scheduleID,
+                sourceTransactionIDs: receipt.sourceTransactionIDs,
+                sourceAccountID: receipt.sourceAccountID,
+                sourceMonthID: receipt.sourceMonthID,
+                appliedMessageCount: committed.appliedCount
+            ),
+            appliedCount: committed.appliedCount,
+            change: committed.change
         )
     }
 

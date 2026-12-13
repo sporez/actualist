@@ -20,7 +20,7 @@ struct BudgetDatabaseSchedulePostingTests {
             asOf: Self.today,
             now: Self.noon,
             in: fixture.database
-        )
+        ).outcome
 
         #expect(receipt.transactionID == "posted")
         #expect(receipt.appliedMessageCount > 0)
@@ -204,7 +204,7 @@ struct BudgetDatabaseSchedulePostingTests {
             review: review, draft: baseDraft, transactionID: "rule-changed",
             postedDayID: Self.today, asOf: Self.today, now: Self.noon,
             in: fixture.database
-        )
+        ).outcome
 
         #expect(receipt.occurrenceDayID == Self.today)
         #expect(receipt.postedDayID == shiftedDate)
@@ -229,7 +229,7 @@ struct BudgetDatabaseSchedulePostingTests {
             review: review, draft: draft(on: postDay), transactionID: "early-post",
             postedDayID: postDay, asOf: Self.today, now: Self.noon,
             in: fixture.database
-        )
+        ).outcome
 
         #expect(receipt.occurrenceDayID == occurrence)
         #expect(receipt.postedDayID == postDay)
@@ -258,7 +258,7 @@ struct BudgetDatabaseSchedulePostingTests {
             review: review, draft: draft(), transactionID: "far-today",
             postedDayID: Self.today, asOf: Self.today, now: Self.noon,
             in: fixture.database
-        )
+        ).outcome
         #expect(today.postedDayID == Self.today)
         #expect(try await ScheduleSQL.fetchSchedules(budgetID: "budget", today: Self.today, in: fixture.database)
             .detail(id: "rent")?.status == .completed)
@@ -299,7 +299,7 @@ struct BudgetDatabaseSchedulePostingTests {
             review: review, draft: draft(), transactionID: "approximate-boundary",
             postedDayID: Self.today, asOf: Self.today, now: Self.noon,
             in: fixture.database
-        )
+        ).outcome
 
         #expect(receipt.occurrenceDayID == occurrence)
         #expect(receipt.postedDayID == Self.today)
@@ -374,7 +374,7 @@ struct BudgetDatabaseSchedulePostingTests {
                 review: reassignedReview, draft: transfer, transactionID: "reassigned-transfer",
                 postedDayID: Self.today, asOf: Self.today, now: Self.noon,
                 in: reassignedTransferFixture.database
-            )
+            ).outcome
         }
         #expect(errorMessage.contains("changed the transaction's schedule link"))
         #expect(try readInt("SELECT COUNT(*) FROM messages_crdt", reassignedTransferFixture.url) == transferMessagesBefore)

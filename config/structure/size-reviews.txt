@@ -14,4 +14,4 @@
 
 # Wallet import has its own workflow. Keep the cohesive transaction feed and
 # editor read/write orchestration together.
-Actualist/LocalFirst/TransactionWorkflows.swift 981 keep
+Actualist/LocalFirst/TransactionWorkflows.swift 977 keep

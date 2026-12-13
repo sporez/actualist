@@ -118,7 +118,7 @@ extension LocalFirstActualStoreTests {
             value: .string("Late")
         )
         let database = try #require(bundle.store.database)
-        #expect(try await database.commitLocalSyncMessagesAndEnqueue([draft]) == 1)
+        #expect(try await database.commitLocalSyncMessagesAndEnqueue([draft]).appliedCount == 1)
         await bundle.store.schedulePendingLocalMessageFlush(database: database, budgetID: "group-1")
     }
 
@@ -136,7 +136,7 @@ extension LocalFirstActualStoreTests {
             )
         }
         let database = try #require(bundle.store.database)
-        #expect(try await database.commitLocalSyncMessagesAndEnqueue(drafts) == count)
+        #expect(try await database.commitLocalSyncMessagesAndEnqueue(drafts).appliedCount == count)
         #expect(try await bundle.store.pendingLocalSyncMessageCount(budgetID: "group-1") == count)
     }
 

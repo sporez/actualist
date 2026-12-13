@@ -53,7 +53,7 @@ struct AccountLifecycleFreshnessTests {
                 reviewed,
                 localDay: { localDay },
                 in: fixture.database
-            )
+            ).outcome
 
             guard case .reviewChanged(let fresh) = result else {
                 Issue.record("Expected replacement review after changed \(mutation.name)")

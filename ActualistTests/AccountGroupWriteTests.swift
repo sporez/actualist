@@ -19,7 +19,7 @@ extension LocalFirstActualStoreTests {
             builder: &builder,
             in: database
         )
-        #expect(try await database.commitLocalSyncMessagesAndEnqueue(created) == created.count)
+        #expect(try await database.commitLocalSyncMessagesAndEnqueue(created).appliedCount == created.count)
         #expect(try await AccountGroupSQL.fetchAccountGroups(in: database).map(\.id) == ["cash"])
     }
 
@@ -33,7 +33,7 @@ extension LocalFirstActualStoreTests {
             builder: &builder,
             in: database
         )
-        #expect(try await database.commitLocalSyncMessagesAndEnqueue(created) == created.count)
+        #expect(try await database.commitLocalSyncMessagesAndEnqueue(created).appliedCount == created.count)
 
         let groups = try await AccountGroupSQL.fetchAccountGroups(in: database)
         #expect(groups.map(\.id) == ["cash"])

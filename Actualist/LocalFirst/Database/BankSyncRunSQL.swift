@@ -9,7 +9,7 @@ enum BankSyncRunSQL {
         expectedAbsentImportedIDs: ImportedIDAbsence? = nil,
         expectedMatchedRows: MatchedRowsUnchanged? = nil,
         in database: isolated BudgetDatabase
-    ) throws -> Int {
+    ) throws -> LocalCommitResult<Void> {
         try Task.checkCancellation()
         return try database.commitLocalSyncMessagesAndEnqueue(
             messages,
