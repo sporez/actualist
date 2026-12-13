@@ -20,27 +20,33 @@ final class SavedTransactionFiltersPresentation {
             appState.settings.selectedBudgetID == budgetID
                 && store.budgetSessionGeneration == sessionGeneration
         }
+        let show: (SavedTransactionFilter) -> Void = { filter in
+            Task {
+                guard isCurrentSession(), let conditions = filter.queryConditions, let join = filter.queryJoin else { return }
+                await viewModel.applyStructuredConditions(
+                    conditions,
+                    join: join,
+                    savedFilterID: filter.id,
+                    budgetID: budgetID,
+                    repository: transactionRepository
+                )
+            }
+        }
         let coordinator = SavedTransactionFiltersCoordinator(
             mutationContext: mutationContext,
             repository: store.savedFilters,
             conditions: viewModel.activeFeedQuery.conditions,
             join: viewModel.activeFeedQuery.conditionsJoin,
+            activeFilterID: viewModel.activeSavedFilterID,
             currency: store.budgetCurrency(budgetID: budgetID),
             loadNames: { [repository = appState.ruleRepository] in
                 try? await repository.ruleEditorOptions(budgetID: budgetID)
-            }
-        ) { [weak self] conditions, join in
+            },
+            onActiveFilterSaved: show
+        ) { [weak self] filter in
             guard isCurrentSession() else { return }
             self?.dismiss()
-            Task {
-                guard isCurrentSession() else { return }
-                await viewModel.applyStructuredConditions(
-                    conditions,
-                    join: join,
-                    budgetID: budgetID,
-                    repository: transactionRepository
-                )
-            }
+            show(filter)
         }
         self.coordinator = coordinator
         isPresented = true

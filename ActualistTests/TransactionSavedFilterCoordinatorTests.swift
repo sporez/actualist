@@ -20,7 +20,7 @@ struct TransactionSavedFilterCoordinatorTests {
             repository: repository,
             conditions: [],
             join: .and,
-            onApply: { _, _ in }
+            onApply: { _ in }
         )
 
         let load = Task { await coordinator.load() }
@@ -181,7 +181,7 @@ struct TransactionSavedFilterCoordinatorTests {
             repository: bundle.store.savedFilters,
             conditions: [TransactionQueryCondition.account(.equals("checking"))],
             join: .and,
-            onApply: { _, _ in }
+            onApply: { _ in }
         )
         await coordinator.load()
         #expect(coordinator.filters.map(\.id) == ["existing"])
@@ -215,6 +215,7 @@ struct TransactionSavedFilterCoordinatorTests {
         let bundle = try await LocalFirstActualStoreTests().makeOpenedWritableStoreBundle(
             additionalFixtureSQL: Self.filterSchema
         )
+        var shown: [SavedTransactionFilter] = []
         let coordinator = SavedTransactionFiltersCoordinator(
             mutationContext: SavedTransactionFilterMutationContext(
                 budgetID: "group-1", generation: bundle.store.budgetSessionGeneration
@@ -222,7 +223,8 @@ struct TransactionSavedFilterCoordinatorTests {
             repository: bundle.store.savedFilters,
             conditions: [TransactionQueryCondition.account(.equals("checking"))],
             join: .and,
-            onApply: { _, _ in }
+            onActiveFilterSaved: { shown.append($0) },
+            onApply: { _ in }
         )
 
         coordinator.nameDraft = "Current session"
@@ -247,6 +249,9 @@ struct TransactionSavedFilterCoordinatorTests {
         #expect(edited.id == created.id)
         #expect(edited.queryConditions == [.account(.equals("checking")), .payee(.oneOf(["market"]))])
         #expect(edited.queryJoin == .or)
+        // The list follows the filter it shows: first as created, then as edited.
+        #expect(shown.map(\.id) == [created.id, created.id])
+        #expect(shown.last?.queryConditions == edited.queryConditions)
         // Actual reads a saved payee condition only under its public name.
         #expect(edited.conditions?.map(\.field) == ["account", "payee"])
 
@@ -275,6 +280,43 @@ struct TransactionSavedFilterCoordinatorTests {
             return
         }
         #expect(filters.first?.conditions?.map(\.field) == ["payee"])
+    }
+
+    @Test func updateSavesTheListsChangedConditionsOverItsFilter() async throws {
+        let bundle = try await LocalFirstActualStoreTests().makeOpenedWritableStoreBundle(
+            additionalFixtureSQL: Self.filterSchema + """
+                INSERT INTO transaction_filters VALUES
+                    ('active', 'Active', '[{"field":"account","op":"is","value":"checking","type":"id"}]', 'and', 0);
+                """
+        )
+        func coordinator(_ conditions: [TransactionQueryCondition], active: String?) async -> SavedTransactionFiltersCoordinator {
+            let coordinator = SavedTransactionFiltersCoordinator(
+                mutationContext: SavedTransactionFilterMutationContext(
+                    budgetID: "group-1", generation: bundle.store.budgetSessionGeneration
+                ),
+                repository: bundle.store.savedFilters,
+                conditions: conditions, join: .or, activeFilterID: active, onApply: { _ in }
+            )
+            await coordinator.load()
+            return coordinator
+        }
+        let changed: [TransactionQueryCondition] = [.account(.equals("checking")), .payee(.equals("p"))]
+
+        // Unchanged, emptied, and not from a saved filter: nothing to update.
+        #expect(await coordinator([changed[0]], active: "active").modifiedActiveFilter == nil)
+        #expect(await coordinator([], active: "active").modifiedActiveFilter == nil)
+        #expect(await coordinator(changed, active: nil).modifiedActiveFilter == nil)
+
+        let modified = await coordinator(changed, active: "active")
+        #expect(modified.modifiedActiveFilter?.id == "active")
+        await modified.updateActiveFilter()
+        #expect(modified.errorMessage == nil)
+        #expect(modified.modifiedActiveFilter == nil)
+        let saved = try #require(modified.filters.first)
+        #expect(modified.filters.count == 1)
+        #expect(saved.name == "Active")
+        #expect(saved.queryConditions == changed)
+        #expect(saved.queryJoin == .or)
     }
 
     @Test func cancelledSaveShowsNoMessageAndKeepsTheDraft() async {
@@ -328,7 +370,7 @@ struct TransactionSavedFilterCoordinatorTests {
             repository: repository,
             conditions: [TransactionQueryCondition.account(.equals("checking"))],
             join: .and,
-            onApply: { _, _ in }
+            onApply: { _ in }
         )
     }
 

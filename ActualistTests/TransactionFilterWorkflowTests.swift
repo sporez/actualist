@@ -204,6 +204,33 @@ struct TransactionFilterWorkflowTests {
         #expect(session.state.searchPage == nil)
     }
 
+    @Test func theListNamesItsSavedFilterUntilItIsCleared() async throws {
+        let filter = SavedTransactionFilter.project(
+            id: "big", name: "Big Credits",
+            rawConditionsJSON: #"[{"field":"payee","op":"is","value":"p"},{"field":"amount","op":"gt","value":100}]"#,
+            conditionsOperation: "and", tombstone: false
+        )
+        let conditions = try #require(filter.queryConditions)
+        let model = AccountTransactionsViewModel(scope: .spending)
+        func apply(_ conditions: [TransactionQueryCondition], _ join: TransactionQueryJoin) async {
+            await model.applyStructuredConditions(
+                conditions, join: join, savedFilterID: "big", budgetID: "budget",
+                repository: AccountTransactionsRecordingRepository()
+            )
+        }
+        func title() -> String { SavedTransactionFilterPresentation.activeTitle(of: filter, query: model.activeFeedQuery) }
+
+        await apply(conditions, .and)
+        #expect(model.activeSavedFilterID == "big")
+        #expect(title() == "Big Credits")
+        await apply(conditions, .or)
+        #expect(title() == "Big Credits (modified)")
+        await apply([conditions[0]], .and)
+        #expect(title() == "Big Credits (modified)")
+        await apply([], .and)
+        #expect(model.activeSavedFilterID == nil)
+    }
+
     @Test func applyingStructuredConditionsPreservesOuterStatusAndSearchIdentity() async throws {
         let repository = AccountTransactionsRecordingRepository()
         let model = AccountTransactionsViewModel(scope: .spending, searchDelay: .zero)
@@ -216,7 +243,7 @@ struct TransactionFilterWorkflowTests {
 
         #expect(workflow.apply())
         let command = try #require(applied)
-        await model.applyStructuredConditions(command.0, join: command.1, budgetID: "budget", repository: repository)
+        await model.applyStructuredConditions(command.0, join: command.1, savedFilterID: nil, budgetID: "budget", repository: repository)
 
         #expect(model.activeFeedQuery.status == .cleared)
         #expect(model.activeFeedQuery.text == "market")

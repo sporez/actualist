@@ -73,6 +73,7 @@ final class TransactionSavedFiltersUITests: XCTestCase {
 
         XCTAssertTrue(activeFilter.waitForExistence(timeout: 5))
         XCTAssertTrue(activeFilter.label.contains("1"))
+        XCTAssertTrue(app.buttons["transaction-filter-edit-structured"].label.contains(name))
         XCTAssertTrue(app.buttons["Clear Uncleared Filter"].exists)
         XCTAssertEqual(search.value as? String, "market")
 

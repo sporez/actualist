@@ -502,6 +502,7 @@
         "TransactionSplitQueryTests"
       ],
       "paths": [
+        "Actualist/Features/Transactions/SavedTransactionFilterPresentation.swift",
         "Actualist/Features/Transactions/TransactionFilterConditionDraft.swift",
         "Actualist/LocalFirst/Database/TransactionConditionSQL.swift",
         "Actualist/LocalFirst/Database/TransactionQuerySQL.swift",

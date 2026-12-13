@@ -115,6 +115,18 @@ struct SavedTransactionFiltersView: View {
                 .foregroundStyle(ActualistTheme.primaryText)
             if coordinator.hasCurrentConditions {
                 conditionList(coordinator.currentConditionTexts, join: coordinator.currentJoinText)
+                if let filter = coordinator.modifiedActiveFilter {
+                    Button {
+                        isNameFocused = false
+                        Task { await coordinator.updateActiveFilter() }
+                    } label: {
+                        Text("Update \(SavedTransactionFilterPresentation.name(of: filter))")
+                            .reviewSheetActionLabel()
+                    }
+                    .buttonStyle(.glass)
+                    .disabled(coordinator.isSaving)
+                    .accessibilityIdentifier("saved-transaction-filter-update")
+                }
                 TextField("Filter name", text: $coordinator.nameDraft)
                     .focused($isNameFocused)
                     .submitLabel(.done)
@@ -149,7 +161,7 @@ struct SavedTransactionFiltersView: View {
         HStack(spacing: 10) {
             Button { coordinator.apply(filter) } label: {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(filter.name.isEmpty ? "Unnamed Filter" : filter.name)
+                    Text(SavedTransactionFilterPresentation.name(of: filter))
                         .font(.headline)
                         .foregroundStyle(ActualistTheme.primaryText)
                     conditionList(coordinator.conditionTexts(of: filter), join: coordinator.joinText(of: filter))

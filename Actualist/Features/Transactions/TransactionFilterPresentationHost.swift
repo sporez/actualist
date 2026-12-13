@@ -24,6 +24,7 @@ final class TransactionFilterPresentation {
                     await model.applyStructuredConditions(
                         conditions,
                         join: join,
+                        savedFilterID: model.activeSavedFilterID,
                         budgetID: budgetID,
                         repository: repository
                     )

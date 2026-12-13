@@ -34,6 +34,12 @@ final class SavedFilterWorkflows {
         return result
     }
 
+    /// A live saved filter from the last read of the list.
+    func cachedSavedTransactionFilter(id: String, budgetID: String) -> SavedTransactionFilter? {
+        guard case .available(let filters) = store.savedTransactionFiltersByBudget[budgetID] else { return nil }
+        return filters.first { $0.id == id && !$0.tombstone }
+    }
+
     func createSavedTransactionFilter(
         context: SavedTransactionFilterMutationContext,
         draft: SavedTransactionFilterDraft

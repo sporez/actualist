@@ -12,7 +12,7 @@ struct SavedTransactionFilterEdit: Identifiable {
 @MainActor
 @Observable
 final class SavedTransactionFiltersCoordinator {
-    typealias ApplyHandler = ([TransactionQueryCondition], TransactionQueryJoin) -> Void
+    typealias FilterHandler = (SavedTransactionFilter) -> Void
 
     private(set) var filters: [SavedTransactionFilter] = []
     private(set) var isLoading = false
@@ -32,14 +32,33 @@ final class SavedTransactionFiltersCoordinator {
 
     private let mutationContext: SavedTransactionFilterMutationContext
     private let repository: any SavedTransactionFilterRepositoryProtocol
-    private let conditions: [RuleCondition]?
-    private let join: RuleConditionJoin
+    /// The list's conditions and how they are joined.
+    private var query: TransactionFeedQuery
+    /// The saved filter the list is showing.
+    private var activeFilterID: String?
     private let currency: BudgetCurrency
     private let loadNames: () async -> RuleEditorOptions?
-    private let onApply: ApplyHandler
+    private let onApply: FilterHandler
+    private let onActiveFilterSaved: FilterHandler
     @ObservationIgnored private var generation = OperationGeneration()
 
     var budgetID: String { mutationContext.budgetID }
+
+    /// `query`'s conditions as a saved filter stores them, nil when one cannot be saved.
+    private var conditions: [RuleCondition]? {
+        let stored = query.conditions.compactMap(RuleCondition.init(savedQueryCondition:))
+        return stored.count == query.conditions.count ? stored : nil
+    }
+
+    private var join: RuleConditionJoin { RuleConditionJoin(rawValue: query.conditionsJoin.rawValue) ?? .and }
+
+    /// The saved filter the list came from, once its conditions were changed there and can be saved over it.
+    var modifiedActiveFilter: SavedTransactionFilter? {
+        guard conditions?.isEmpty == false,
+              let active = filters.first(where: { $0.id == activeFilterID }),
+              SavedTransactionFilterPresentation.isModified(active, query: query) else { return nil }
+        return active
+    }
 
     /// What "Save Filter" would store. Empty while the list has no conditions.
     var currentConditionTexts: [String] {
@@ -74,17 +93,19 @@ final class SavedTransactionFiltersCoordinator {
         repository: any SavedTransactionFilterRepositoryProtocol,
         conditions: [TransactionQueryCondition],
         join: TransactionQueryJoin,
+        activeFilterID: String? = nil,
         currency: BudgetCurrency = .usd,
         loadNames: @escaping () async -> RuleEditorOptions? = { nil },
-        onApply: @escaping ApplyHandler
+        onActiveFilterSaved: @escaping FilterHandler = { _ in },
+        onApply: @escaping FilterHandler
     ) {
         self.mutationContext = mutationContext
         self.repository = repository
-        let decodedConditions = conditions.compactMap(RuleCondition.init(savedQueryCondition:))
-        self.conditions = decodedConditions.count == conditions.count ? decodedConditions : nil
-        self.join = RuleConditionJoin(rawValue: join.rawValue) ?? .and
+        self.query = TransactionFeedQuery(conditionsJoin: join, conditions: conditions)
+        self.activeFilterID = activeFilterID
         self.currency = currency
         self.loadNames = loadNames
+        self.onActiveFilterSaved = onActiveFilterSaved
         self.onApply = onApply
     }
 
@@ -124,10 +145,8 @@ final class SavedTransactionFiltersCoordinator {
     }
 
     func apply(_ filter: SavedTransactionFilter) {
-        guard filter.isSupported,
-              let conditions = filter.queryConditions,
-              let join = filter.queryJoin else { return }
-        onApply(conditions, join)
+        guard filter.isSupported else { return }
+        onApply(filter)
     }
 
     func saveCurrentConditions() async {
@@ -138,10 +157,19 @@ final class SavedTransactionFiltersCoordinator {
         switch await write(fallback: "The filter was not saved. Try again.", {
             try await repository.createSavedTransactionFilter(context: mutationContext, draft: draft)
         }) {
-        case .saved: nameDraft = ""
+        case .saved:
+            nameDraft = ""
+            // Names are unique among live filters.
+            if let created = filters.first(where: { $0.name == draft.name }) { activate(created) }
         case .refused(let message): errorMessage = message
         case .abandoned: break
         }
+    }
+
+    /// Saves the list's changed conditions over the filter they came from.
+    func updateActiveFilter() async {
+        guard !isSaving, let filter = modifiedActiveFilter, let conditions else { return }
+        if case .refused(let message) = await save(conditions, join: join, over: filter) { errorMessage = message }
     }
 
     // MARK: - Edit
@@ -164,13 +192,8 @@ final class SavedTransactionFiltersCoordinator {
         guard !isSaving, let edited = edit.workflow.validatedConditions() else { return false }
         let conditions = edited.compactMap(RuleCondition.init(savedQueryCondition:))
         guard conditions.count == edited.count else { return false }
-        let update = SavedTransactionFilterUpdate(
-            filterID: edit.filter.id, name: edit.filter.name, conditions: conditions,
-            join: RuleConditionJoin(rawValue: edit.workflow.conditionsJoin.rawValue)
-        )
-        switch await write(fallback: "The filter was not changed. Try again.", {
-            try await repository.updateSavedTransactionFilter(context: mutationContext, update: update)
-        }) {
+        let join = RuleConditionJoin(rawValue: edit.workflow.conditionsJoin.rawValue) ?? .and
+        switch await save(conditions, join: join, over: edit.filter) {
         case .saved: return true
         case .refused(let message): edit.workflow.showSaveFailure(message)
         case .abandoned: break
@@ -232,6 +255,15 @@ final class SavedTransactionFiltersCoordinator {
         }
     }
 
+    /// The list now shows this filter as it was just saved.
+    private func activate(_ filter: SavedTransactionFilter) {
+        activeFilterID = filter.id
+        query = TransactionFeedQuery(
+            conditionsJoin: filter.queryJoin ?? .and, conditions: filter.queryConditions ?? []
+        )
+        onActiveFilterSaved(filter)
+    }
+
     // MARK: - Writes
 
     private enum WriteOutcome {
@@ -239,6 +271,24 @@ final class SavedTransactionFiltersCoordinator {
         case refused(String)
         /// Cancelled, or the budget session it was made for is gone.
         case abandoned
+    }
+
+    private func save(
+        _ conditions: [RuleCondition],
+        join: RuleConditionJoin,
+        over filter: SavedTransactionFilter
+    ) async -> WriteOutcome {
+        let update = SavedTransactionFilterUpdate(
+            filterID: filter.id, name: filter.name, conditions: conditions, join: join
+        )
+        let outcome = await write(fallback: "The filter was not changed. Try again.") {
+            try await repository.updateSavedTransactionFilter(context: mutationContext, update: update)
+        }
+        if case .saved = outcome, filter.id == activeFilterID,
+           let saved = filters.first(where: { $0.id == filter.id }) {
+            activate(saved)
+        }
+        return outcome
     }
 
     private func write(

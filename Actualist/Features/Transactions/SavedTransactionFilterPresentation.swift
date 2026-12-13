@@ -17,6 +17,20 @@ enum SavedTransactionFilterPresentation {
         return join == .and ? "Match all" : "Match any"
     }
 
+    static func name(of filter: SavedTransactionFilter) -> String {
+        filter.name.isEmpty ? "Unnamed Filter" : filter.name
+    }
+
+    /// Actual names the active saved filter and marks it once the list's conditions differ from it.
+    static func activeTitle(of filter: SavedTransactionFilter, query: TransactionFeedQuery) -> String {
+        isModified(filter, query: query) ? "\(name(of: filter)) (modified)" : name(of: filter)
+    }
+
+    static func isModified(_ filter: SavedTransactionFilter, query: TransactionFeedQuery) -> Bool {
+        let saved = TransactionFeedQuery(conditions: filter.queryConditions ?? []).conditions
+        return saved != query.conditions || (saved.count > 1 && filter.queryJoin != query.conditionsJoin)
+    }
+
     private static func conditionText(
         _ condition: RuleCondition,
         options: RuleEditorOptions?,

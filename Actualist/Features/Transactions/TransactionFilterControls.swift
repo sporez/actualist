@@ -87,6 +87,8 @@ struct TransactionStatusFilterIndicator: View {
 
 struct TransactionStructuredFilterIndicator: View {
     let conditionCount: Int
+    /// The saved filter's name; nil for conditions that came from none.
+    let savedFilterTitle: String?
     let onEdit: () -> Void
     let onClear: () -> Void
 
@@ -96,17 +98,17 @@ struct TransactionStructuredFilterIndicator: View {
 
     var body: some View {
         TransactionFilterIndicatorRow(
-            clearAccessibilityLabel: "Clear More Filters, \(conditionSummary)",
+            clearAccessibilityLabel: "Clear \(savedFilterTitle ?? "More Filters"), \(conditionSummary)",
             clearAccessibilityIdentifier: "transaction-filter-clear-structured",
             onClear: onClear
         ) {
             Button(action: onEdit) {
                 TransactionFilterIndicatorLabel(
-                    systemImage: "slider.horizontal.3",
-                    title: "More Filters: \(conditionCount)"
+                    systemImage: savedFilterTitle == nil ? "slider.horizontal.3" : "bookmark",
+                    title: savedFilterTitle ?? "More Filters: \(conditionCount)"
                 )
             }
-            .accessibilityLabel("More Filters, \(conditionSummary)")
+            .accessibilityLabel("\(savedFilterTitle ?? "More Filters"), \(conditionSummary)")
             .accessibilityHint("Edits the filter conditions")
             .accessibilityIdentifier("transaction-filter-edit-structured")
         }
@@ -152,6 +154,7 @@ private struct TransactionFilterIndicatorLabel: View {
         HStack(spacing: 8) {
             Image(systemName: systemImage)
             Text(title)
+                .lineLimit(2)
             Image(systemName: "chevron.down")
                 .font(.caption.weight(.bold))
         }
@@ -166,6 +169,7 @@ private struct TransactionFilterIndicatorLabel: View {
 struct TransactionActiveFilterSections: View {
     let status: TransactionStatusFilter
     let structuredConditionCount: Int
+    let savedFilterTitle: String?
     let onSelectStatus: (TransactionStatusFilter) -> Void
     let onEditStructured: () -> Void
     let onClearStructured: () -> Void
@@ -182,6 +186,7 @@ struct TransactionActiveFilterSections: View {
                 Section {
                     TransactionStructuredFilterIndicator(
                         conditionCount: structuredConditionCount,
+                        savedFilterTitle: savedFilterTitle,
                         onEdit: onEditStructured,
                         onClear: onClearStructured
                     )
