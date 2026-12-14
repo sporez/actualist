@@ -82,7 +82,8 @@ final class PayeesViewModel {
         !selectedPayees.isEmpty && selectedPayees.allSatisfy(\.learnCategories)
     }
 
-    func load(using appState: AppState) async {
+    /// `keepingError` leaves the error of a write that just failed on screen.
+    func load(using appState: AppState, keepingError: Bool = false) async {
         guard let context = context(using: appState) else {
             snapshot = .empty
             isLoading = false
@@ -93,13 +94,13 @@ final class PayeesViewModel {
             snapshot = cached
         }
         isLoading = snapshot.payees.isEmpty
-        errorMessage = nil
+        if !keepingError { errorMessage = nil }
         do {
             try await context.repository.refreshPayeeManagementSnapshot(budgetID: context.budgetID)
             snapshot = context.repository.cachedPayeeManagementSnapshot(budgetID: context.budgetID) ?? snapshot
-        } catch {
+        } catch where !keepingError {
             errorMessage = error.userFacingMessage
-        }
+        } catch {}
         isLoading = false
     }
 
@@ -115,10 +116,10 @@ final class PayeesViewModel {
 
     /// Reloads once for a change newer than the list shows. A change that
     /// lands during the list's own write waits for it: the write reads the
-    /// list back.
-    func followChange(_ revision: UInt64?, using appState: AppState) async {
+    /// list back, and one that fails follows the change itself.
+    func followChange(_ revision: UInt64?, using appState: AppState, keepingError: Bool = false) async {
         guard !isSubmitting, changes.isStale(revision) else { return }
-        await load(using: appState)
+        await load(using: appState, keepingError: keepingError)
     }
 
     func create(name: String, using appState: AppState) async -> Bool {
@@ -290,6 +291,8 @@ final class PayeesViewModel {
         } catch {
             errorMessage = error.userFacingMessage
             isSubmitting = false
+            // Nothing was read back, so a change skipped meanwhile is read now.
+            await followChange(appState.dataRevision(of: Self.followedCaches), using: appState, keepingError: true)
             return false
         }
     }

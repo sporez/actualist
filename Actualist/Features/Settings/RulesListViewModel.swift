@@ -53,7 +53,8 @@ final class RulesListViewModel {
         }
     }
 
-    func load(scope: RulesListScope, using appState: AppState) async {
+    /// `keepingError` leaves the error of a write that just failed on screen.
+    func load(scope: RulesListScope, using appState: AppState, keepingError: Bool = false) async {
         guard let budgetID = appState.settings.selectedBudgetID else { return }
         changes.readStarting(latest: appState.localFirstStore.cacheCoherence.revisions.latest)
         if let cached = appState.ruleRepository.cachedRules(budgetID: budgetID) {
@@ -70,44 +71,30 @@ final class RulesListViewModel {
         do {
             try await appState.ruleRepository.refreshRules(budgetID: budgetID)
             rules = appState.ruleRepository.cachedRules(budgetID: budgetID) ?? rules
-            errorMessage = optionsError.flatMap { $0.isCancellation ? nil : $0.userFacingMessage }
-        } catch {
+            if !keepingError { errorMessage = optionsError.flatMap { $0.isCancellation ? nil : $0.userFacingMessage } }
+        } catch where !keepingError {
             errorMessage = error.userFacingMessage
-        }
+        } catch {}
         isLoading = false
     }
 
     /// Reloads once for a change newer than the list shows. A change that
     /// lands during the list's own write waits for it: the write reads the
-    /// rules back.
-    func followChange(_ revision: UInt64?, scope: RulesListScope, using appState: AppState) async {
+    /// rules back, and one that fails follows the change itself.
+    func followChange(
+        _ revision: UInt64?, scope: RulesListScope, using appState: AppState, keepingError: Bool = false
+    ) async {
         guard !isSubmitting, changes.isStale(revision) else { return }
-        await load(scope: scope, using: appState)
+        await load(scope: scope, using: appState, keepingError: keepingError)
     }
 
     func save(ruleID: String?, draft: RuleDraft, using appState: AppState) async -> Bool {
-        guard let budgetID = appState.settings.selectedBudgetID else { return false }
-        let latestAtStart = appState.localFirstStore.cacheCoherence.revisions.latest
-        isSubmitting = true
-        defer { isSubmitting = false }
-        do {
+        await submit(using: appState) { repository, budgetID in
             if let ruleID {
-                try await appState.ruleRepository.updateRuleAndRefresh(
-                    budgetID: budgetID,
-                    ruleID: ruleID,
-                    draft: draft
-                )
+                try await repository.updateRuleAndRefresh(budgetID: budgetID, ruleID: ruleID, draft: draft)
             } else {
-                try await appState.ruleRepository.createRuleAndRefresh(budgetID: budgetID, draft: draft)
+                try await repository.createRuleAndRefresh(budgetID: budgetID, draft: draft)
             }
-            rules = appState.ruleRepository.cachedRules(budgetID: budgetID) ?? rules
-            noteOwnWrite(latestAtStart: latestAtStart, using: appState)
-            errorMessage = nil
-            successFeedback += 1
-            return true
-        } catch {
-            errorMessage = error.userFacingMessage
-            return false
         }
     }
 
@@ -117,31 +104,38 @@ final class RulesListViewModel {
     }
 
     func delete(ruleID: String, using appState: AppState) async -> Bool {
-        guard let budgetID = appState.settings.selectedBudgetID else { return false }
-        let latestAtStart = appState.localFirstStore.cacheCoherence.revisions.latest
-        isSubmitting = true
-        defer { isSubmitting = false }
-        do {
-            try await appState.ruleRepository.deleteRuleAndRefresh(budgetID: budgetID, ruleID: ruleID)
-            rules = appState.ruleRepository.cachedRules(budgetID: budgetID) ?? rules
-            noteOwnWrite(latestAtStart: latestAtStart, using: appState)
-            errorMessage = nil
-            successFeedback += 1
-            return true
-        } catch {
-            errorMessage = error.userFacingMessage
-            return false
+        await submit(using: appState) { repository, budgetID in
+            try await repository.deleteRuleAndRefresh(budgetID: budgetID, ruleID: ruleID)
         }
     }
 
-    /// The rules just copied were refreshed before the write returned. A
-    /// change another source published during the write is read now; the
-    /// scope only filters what the list shows.
-    private func noteOwnWrite(latestAtStart: UInt64, using appState: AppState) {
-        changes.ownWriteReturnedFreshValue(
-            latestAtStart: latestAtStart, latest: appState.localFirstStore.cacheCoherence.revisions.latest
+    /// Runs one write, then reads a change another source published while it
+    /// ran. The scope only filters what the list shows.
+    private func submit(
+        using appState: AppState,
+        _ write: (any RuleRepositoryProtocol, String) async throws -> Void
+    ) async -> Bool {
+        guard let budgetID = appState.settings.selectedBudgetID else { return false }
+        let changeSignal = appState.localFirstStore.cacheCoherence
+        let latestAtStart = changeSignal.revisions.latest
+        let succeeded: Bool
+        isSubmitting = true
+        do {
+            try await write(appState.ruleRepository, budgetID)
+            rules = appState.ruleRepository.cachedRules(budgetID: budgetID) ?? rules
+            // The write refreshed the cache before it returned.
+            changes.ownWriteReturnedFreshValue(latestAtStart: latestAtStart, latest: changeSignal.revisions.latest)
+            errorMessage = nil
+            successFeedback += 1
+            succeeded = true
+        } catch {
+            errorMessage = error.userFacingMessage
+            succeeded = false
+        }
+        isSubmitting = false
+        await followChange(
+            appState.dataRevision(of: Self.followedCaches), scope: .all, using: appState, keepingError: !succeeded
         )
-        guard changes.isStale(appState.dataRevision(of: Self.followedCaches)) else { return }
-        Task { await load(scope: .all, using: appState) }
+        return succeeded
     }
 }

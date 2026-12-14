@@ -29,6 +29,8 @@ final class BudgetViewportModel {
     @ObservationIgnored private var budgetGeneration = OperationGeneration()
     /// The full re-read a reactivation started for the newest change it missed.
     @ObservationIgnored private var catchUp: (revision: UInt64, task: Task<Void, Never>)?
+    /// The newest change skipped while an assignment was being saved.
+    @ObservationIgnored private var skippedChange: UInt64?
     private var hardwareInputText = ""
     private var expansionInitializedBudgetID: String?
 
@@ -359,7 +361,11 @@ final class BudgetViewportModel {
                   selectedMonth: selectedCell.month,
                   budgetID: budgetID,
                   repository: repository
-              ) != nil else { return false }
+              ) != nil else {
+            // Nothing is read back; the draft keeps its input and its error.
+            await followChange(skippedChange)
+            return false
+        }
         guard budgetGeneration.isCurrent(context, requiringNotCancelled: false) else { return false }
         hardwareInputText = ""
         // Publish all displayed months together, including balances carried
@@ -459,9 +465,14 @@ final class BudgetViewportModel {
 
     /// Re-reads every column when a change at `changeRevision` is newer than
     /// one of them. A column the grid's own refresh already read covers it,
-    /// and an assignment being saved re-reads every column when it returns.
+    /// and an assignment being saved re-reads every column when it returns, or
+    /// follows the skipped change when it fails.
     func followChange(_ changeRevision: UInt64?) async {
-        guard !assignmentWorkflow.isSubmitting, showsOlderData(than: changeRevision) else { return }
+        guard !assignmentWorkflow.isSubmitting else {
+            skippedChange = changeRevision ?? skippedChange
+            return
+        }
+        guard showsOlderData(than: changeRevision) else { return }
         _ = await refreshVisibleMonths()
     }
 

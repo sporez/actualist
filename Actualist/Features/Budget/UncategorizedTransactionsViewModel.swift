@@ -113,21 +113,40 @@ final class UncategorizedTransactionsViewModel {
     /// The cache the sheet copies; it reloads when a change touches it.
     static let followedCaches: Set<BudgetCache> = [.uncategorizedFeeds]
 
-    func load(month: String, using appState: AppState) async {
+    func load(month: String, using appState: AppState, keepingError: Bool = false) async {
         guard let budgetID = appState.settings.selectedBudgetID else {
             return
         }
         let repository = appState.transactionRepository
         changes.readStarting(latest: appState.localFirstStore.cacheCoherence.revisions.latest)
-        await load(budgetID: budgetID, month: month, repository: repository)
+        await load(budgetID: budgetID, month: month, repository: repository, keepingError: keepingError)
     }
 
     /// Reloads once for a newer change than the list shows. A change that
     /// lands while the sheet categorizes waits for it: that write reads the
-    /// remaining rows back.
-    func followChange(_ revision: UInt64?, month: String, using appState: AppState) async {
+    /// remaining rows back, and one that fails follows the change itself.
+    func followChange(
+        _ revision: UInt64?, month: String, using appState: AppState, keepingError: Bool = false
+    ) async {
         guard !isCategorizing, changes.isStale(revision) else { return }
-        await load(month: month, using: appState)
+        await load(month: month, using: appState, keepingError: keepingError)
+    }
+
+    /// Follows a change published while a categorization ran. `latestAtStart`
+    /// is the published revision before it.
+    private func followChanges(
+        after result: CategorizationResult, latestAtStart: UInt64, month: String, using appState: AppState
+    ) async {
+        // The remaining rows were read after the write's own change was published.
+        if result.didChange, errorMessage == nil {
+            changes.ownWriteReturnedFreshValue(
+                latestAtStart: latestAtStart, latest: appState.localFirstStore.cacheCoherence.revisions.latest
+            )
+        }
+        await followChange(
+            appState.dataRevision(of: Self.followedCaches), month: month, using: appState,
+            keepingError: !result.didChange
+        )
     }
 
     func loadIfNeeded(month: String, using appState: AppState) async {
@@ -137,14 +156,16 @@ final class UncategorizedTransactionsViewModel {
         await load(month: month, using: appState)
     }
 
+    /// `keepingError` leaves the error of a write that just failed on screen.
     func load(
         budgetID: String,
         month: String,
-        repository: any TransactionRepositoryProtocol
+        repository: any TransactionRepositoryProtocol,
+        keepingError: Bool = false
     ) async {
         let generation = loadGeneration.begin()
         isLoading = true
-        errorMessage = nil
+        if !keepingError { errorMessage = nil }
 
         do {
             let loaded = try await repository.uncategorizedTransactions(budgetID: budgetID, month: month)
@@ -153,7 +174,7 @@ final class UncategorizedTransactionsViewModel {
             hasLoadedSnapshot = true
         } catch {
             guard loadGeneration.isCurrent(generation, requiringNotCancelled: false) else { return }
-            errorMessage = error.userFacingMessage
+            if !keepingError { errorMessage = error.userFacingMessage }
         }
 
         isLoading = false
@@ -173,13 +194,7 @@ final class UncategorizedTransactionsViewModel {
             budgetID: appState.settings.selectedBudgetID,
             repository: appState.transactionRepository
         )
-        // The remaining rows were read after the write's own change was published.
-        if result.didChange, errorMessage == nil {
-            changes.ownWriteReturnedFreshValue(
-                latestAtStart: latestAtStart, latest: appState.localFirstStore.cacheCoherence.revisions.latest
-            )
-        }
-        await followChange(appState.dataRevision(of: Self.followedCaches), month: month, using: appState)
+        await followChanges(after: result, latestAtStart: latestAtStart, month: month, using: appState)
         return result
     }
 
@@ -246,12 +261,7 @@ final class UncategorizedTransactionsViewModel {
             repository: appState.transactionRepository,
             reconciliationRepository: appState.reconciliationRepository
         )
-        if result.didChange, errorMessage == nil {
-            changes.ownWriteReturnedFreshValue(
-                latestAtStart: latestAtStart, latest: appState.localFirstStore.cacheCoherence.revisions.latest
-            )
-        }
-        await followChange(appState.dataRevision(of: Self.followedCaches), month: month, using: appState)
+        await followChanges(after: result, latestAtStart: latestAtStart, month: month, using: appState)
         return result
     }
 
@@ -386,12 +396,17 @@ final class UncategorizedTransactionsViewModel {
         guard let budgetID = appState.settings.selectedBudgetID else {
             return .failed
         }
-        return await confirmReconciledCategorization(
+        let latestAtStart = appState.localFirstStore.cacheCoherence.revisions.latest
+        let result = await confirmReconciledCategorization(
             pending,
             budgetID: budgetID,
             repository: appState.transactionRepository,
             reconciliationRepository: appState.reconciliationRepository
         )
+        if let month = pending.month {
+            await followChanges(after: result, latestAtStart: latestAtStart, month: month, using: appState)
+        }
+        return result
     }
 
     func confirmReconciledCategorization(

@@ -19,6 +19,7 @@ actor BudgetViewportTestRepository: BudgetRepositoryProtocol, BudgetHistoryRepos
     var pendingReads: [String: [CheckedContinuation<Void, Never>]] = [:]
     var blockedSignals: [String: [CheckedContinuation<Void, Never>]] = [:]
     var assignmentResult: LoadedBudgetMonth?
+    var assignmentError: Error?
     var currentReadError: Error?
     var assignmentBlocked = false
     var pendingAssignments: [CheckedContinuation<Void, Never>] = []
@@ -63,6 +64,7 @@ actor BudgetViewportTestRepository: BudgetRepositoryProtocol, BudgetHistoryRepos
         waiters.forEach { $0.resume() }
     }
 
+    func setAssignmentError(_ error: Error?) { assignmentError = error }
     func blockAssignment() { assignmentBlocked = true }
     func waitUntilAssignmentBlocked() async {
         if !pendingAssignments.isEmpty { return }
@@ -100,6 +102,7 @@ actor BudgetViewportTestRepository: BudgetRepositoryProtocol, BudgetHistoryRepos
             assignmentSignals.removeAll()
             await withCheckedContinuation { continuation in pendingAssignments.append(continuation) }
         }
+        if let assignmentError { throw assignmentError }
         await didAssign()
         let result = assignmentResult ?? BudgetViewportFixtures.loaded(month, categoryID: categoryID, budgeted: budgeted)
         responses[month] = result

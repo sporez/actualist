@@ -34,10 +34,10 @@ struct CacheCoherenceScreenTests {
         ALTER TABLE transactions ADD COLUMN sort_order REAL;
         """
 
-    private func makeBundle() async throws -> (Bundle, MerkleAwareSyncTransport) {
+    private func makeBundle(extraSQL: String = "") async throws -> (Bundle, MerkleAwareSyncTransport) {
         let server = MerkleAwareSyncTransport()
         let bundle = try await LocalFirstActualStoreTests().makeOpenedWritableStoreBundle(
-            syncTransportFactory: { _ in server }, additionalFixtureSQL: Self.fixtureSQL
+            syncTransportFactory: { _ in server }, additionalFixtureSQL: Self.fixtureSQL + extraSQL
         )
         try bundle.keychain.saveActualSyncToken("token")
         await bundle.store.syncClient.configure(LocalFirstSyncConfiguration(
@@ -46,9 +46,11 @@ struct CacheCoherenceScreenTests {
         return (bundle, server)
     }
 
-    private func remote(_ dataset: String, _ row: String, _ column: String, _ value: String) -> ActualSyncDecodedMessage {
+    private func remote(
+        _ dataset: String, _ row: String, _ column: String, _ value: String, counter: Int = 0
+    ) -> ActualSyncDecodedMessage {
         ActualSyncDecodedMessage(
-            timestamp: "2026-07-04T12:00:00.000Z-0000-00000000000000cc",
+            timestamp: "2026-07-04T12:00:00.000Z-000\(counter)-00000000000000cc",
             dataset: dataset, row: row, column: column, serializedValue: value
         )
     }
@@ -192,6 +194,121 @@ struct CacheCoherenceScreenTests {
         try #require(model.rules.map(\.rawStage) == ["post"])
         await follow()
         #expect(reads.value == afterSave)
+    }
+
+    enum FailedWrite: String, CaseIterable, Sendable, CustomTestStringConvertible {
+        case deletePayee = "deleting a payee"
+        case saveRule = "saving a rule"
+        case categorize = "categorizing a transaction"
+        case confirmReconciled = "categorizing a reconciled transaction after its review"
+        case assignInGrid = "assigning in the wide grid"
+
+        var testDescription: String { rawValue }
+    }
+
+    /// A screen skips a change that lands while its own write runs, because
+    /// the write reads the fresh value back. A write that fails reads nothing,
+    /// so the screen reads the skipped change itself and keeps the error.
+    @Test(arguments: FailedWrite.allCases)
+    func aFailedWriteShowsTheChangeItSkippedAndKeepsItsError(_ write: FailedWrite) async throws {
+        if write == .assignInGrid { return try await checkFailedGridAssignment() }
+        let (bundle, server) = try await makeBundle(extraSQL: """
+            INSERT INTO transactions (id, acct, date, amount, category, tombstone, description)
+                VALUES ('loose', 'checking', 20260705, -500, NULL, 0, 'coffee');
+            """)
+        let store = bundle.store
+        let appState = try LocalFirstActualStoreTests().makeAppState(for: bundle)
+        try await server.seed([
+            remote("payees", "coffee", "name", "S:Renamed Cafe"),
+            remote("rules", "rule", "stage", "S:pre", counter: 1)
+        ])
+        // The remote change lands while the write runs, and the open screen
+        // is told about it.
+        func landDuringWrite(_ follow: @escaping @MainActor @Sendable () async -> Void) {
+            store.seams.userActionBeforeCommitHook = {
+                store.seams.userActionBeforeCommitHook = nil
+                _ = await appState.refreshLocalFirstData(budgetID: Self.budgetID)
+                await follow()
+            }
+        }
+
+        switch write {
+        case .deletePayee:
+            let model = PayeesViewModel()
+            await model.load(using: appState)
+            landDuringWrite {
+                await model.followChange(appState.dataRevision(of: PayeesViewModel.followedCaches), using: appState)
+            }
+            #expect(await model.delete(payeeID: "missing", using: appState) == false)
+            #expect(model.snapshot.payees.first { $0.id == "coffee" }?.name == "Renamed Cafe")
+            #expect(model.errorMessage != nil)
+        case .saveRule:
+            let model = RulesListViewModel()
+            await model.load(scope: .all, using: appState)
+            let draft = try #require(model.rules.first?.draft)
+            // A rule save has no pause to land a change in; one the list has
+            // not followed yet when the save fails is the same.
+            try #require(await appState.refreshLocalFirstData(budgetID: Self.budgetID))
+            #expect(await model.save(ruleID: "missing", draft: draft, using: appState) == false)
+            #expect(model.rules.map(\.rawStage) == ["pre"])
+            #expect(model.errorMessage != nil)
+        case .categorize, .confirmReconciled:
+            let model = UncategorizedTransactionsViewModel()
+            await model.load(month: "2026-07", using: appState)
+            let row = try #require(model.transactions.first { $0.id == "loose" })
+            landDuringWrite {
+                await model.followChange(
+                    appState.dataRevision(of: UncategorizedTransactionsViewModel.followedCaches),
+                    month: "2026-07", using: appState
+                )
+            }
+            let result = if write == .categorize {
+                await model.categorize(
+                    row, as: TransactionEditorCategoryOption(id: "missing", title: "Gone", amount: nil, valueText: nil),
+                    month: "2026-07", using: appState
+                )
+            } else {
+                await model.confirmReconciledCategorization(
+                    UncategorizedReconciledCategorization(
+                        scope: .single(row), categoryID: "missing", month: "2026-07", reviews: []
+                    ),
+                    using: appState
+                )
+            }
+            #expect(result == .failed)
+            #expect(model.payeeNames["coffee"] == "Renamed Cafe")
+            #expect(model.errorMessage != nil)
+        case .assignInGrid:
+            break
+        }
+    }
+
+    private func checkFailedGridAssignment() async throws {
+        func month(budgeted: Int, changeRevision: UInt64) -> LoadedBudgetMonth {
+            var month = BudgetViewportFixtures.loaded("2026-07", budgeted: budgeted)
+            month.changeRevision = changeRevision
+            return month
+        }
+        let repository = BudgetViewportTestRepository()
+        await repository.set(month(budgeted: 100, changeRevision: 1))
+        let grid = BudgetViewportModel(repository: repository)
+        await grid.load(budgetID: "budget", anchorMonth: "2026-07")
+        grid.beginAssignmentEditing(categoryID: "groceries", month: "2026-07")
+        grid.appendKeypadDigit(7)
+        await repository.blockAssignment()
+        await repository.setAssignmentError(LocalFirstError.refusedChange("Not saved."))
+        let save = Task { await grid.submitAssignment() }
+        await repository.waitUntilAssignmentBlocked()
+        await repository.set(month(budgeted: 900, changeRevision: 2))
+        await grid.followChange(2)
+        #expect(grid.snapshot(for: "2026-07")?.month.totalBudgeted == 100)
+        await repository.releaseAssignment()
+
+        #expect(await save.value == false)
+        #expect(grid.snapshot(for: "2026-07")?.month.totalBudgeted == 900)
+        #expect(grid.assignmentWorkflow.errorMessage == "Not saved.")
+        #expect(grid.assignmentWorkflow.draft?.inputDigits == "7")
+        #expect(grid.selectedCell == .init(categoryID: "groceries", month: "2026-07"))
     }
 
     private func uncategorizedCount(_ month: LoadedBudgetMonth?) -> Int? {
