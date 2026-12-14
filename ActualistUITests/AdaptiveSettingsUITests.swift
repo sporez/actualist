@@ -237,6 +237,18 @@ final class AdaptiveSettingsUITests: XCTestCase {
         app.launch()
         guard app.frame.width >= 1100 else { throw XCTSkip("Requires a wide iPad") }
         XCTAssertTrue(app.navigationBars["Payees"].waitForExistence(timeout: 15))
+        app.navigationBars["Payees"].buttons["BackButton"].tap()
+        XCTAssertTrue(app.navigationBars["Budget & Data"].waitForExistence(timeout: 5))
+        app.cells.containing(.staticText, identifier: "Payees").firstMatch.tap()
+        XCTAssertTrue(app.navigationBars["Payees"].waitForExistence(timeout: 5))
+
+        // Leaving and reopening Settings rebuilds its container from the route,
+        // as a resize does; the opened page must be part of that route.
+        app.cells.containing(.staticText, identifier: "Budget").firstMatch.tap()
+        XCTAssertTrue(app.scrollViews["budget-grid"].waitForExistence(timeout: 10))
+        app.cells.containing(.staticText, identifier: "Settings").firstMatch.tap()
+        XCTAssertTrue(app.navigationBars["Payees"].waitForExistence(timeout: 10))
+
         app.cells.containing(.staticText, identifier: "Appearance").firstMatch.tap()
         XCTAssertTrue(app.navigationBars["Appearance"].waitForExistence(timeout: 5))
         XCTAssertFalse(app.navigationBars["Payees"].exists)

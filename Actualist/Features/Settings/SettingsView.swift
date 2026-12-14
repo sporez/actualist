@@ -2,6 +2,11 @@ import SwiftUI
 
 /// Slugs for Settings pages. Launch paths use these values (`appearance`,
 /// `settings/privacy`). Unique slugs also work as `-actualist-screen` shorthand.
+///
+/// Push these pages with `NavigationLink(value:)`. A window resize rebuilds the
+/// Settings container from `AppRouteCoordinator.settingsPath`, so a page pushed
+/// with a destination closure is lost. iPhone Duo resizes the window this way
+/// each time the app goes to the background.
 enum SettingsPage: String, CaseIterable, Hashable, Sendable {
     case connection
     case customHeaders = "custom-headers"
@@ -19,6 +24,7 @@ enum SettingsPage: String, CaseIterable, Hashable, Sendable {
     case developer
     #endif
     case support
+    case licenses
 
     static func stack(fromScreenPath path: [String]) -> [SettingsPage] {
         if path.first == "settings" {
@@ -233,6 +239,8 @@ struct SettingsView: View {
         #endif
         case .support:
             SupportSettingsView()
+        case .licenses:
+            OpenSourceLicensesView()
         }
     }
 
