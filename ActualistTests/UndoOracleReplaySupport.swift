@@ -6,8 +6,7 @@ import GRDB
 /// budget, performs the action through the production store write the UI uses, undoes the newest
 /// History record with `undoBudgetActionAndRefresh`, and compares the rows before, after the action
 /// and after the undo, the net writes of the undo, and whether the undo was offered and applied.
-/// `replayPayeeUndo` does the same for the Payees fixture's recorded `undo` through the store's
-/// one-step payee undo. The compared and excluded parts are in `scripts/undo-parity/README.md`.
+/// `replayPayeeUndo` does the same for the Payees fixture's recorded `undo`. The compared and excluded parts are in `scripts/undo-parity/README.md`.
 @MainActor
 enum UndoOracleReplay {
     private static let budgetID = "budget"
@@ -334,7 +333,7 @@ enum UndoOracleReplay {
     }
 
     /// Performs the Payees case through the store's payee command (the Payees suite's own seeding and
-    /// command), then calls the store's one-step payee undo and reads only what the undo appended.
+    /// command), then undoes the newest History record and reads only what the undo appended.
     static func replayPayeeUndo(entry: [String: Any], world: [String: Any]) async throws -> OracleValue {
         let permit = await TestFixtureGate.shared.acquire()
         defer { permit.release() }
@@ -360,11 +359,9 @@ enum UndoOracleReplay {
         let forward = try await database.pendingLocalSyncMessages(limit: 100_000).map(\.message)
         let includePreferences = kind == "global-learning"
         let rowsAfterAction = try await PayeeOracleReplay.readRows(database, includePreferences: includePreferences)
-        var outcome = "applied"
-        do {
-            try await store.payees.undoLastPayeeMutationAndRefresh(budgetID: budgetID)
-        } catch {
-            outcome = "refused"
+        var outcome = "refused"
+        if let record = BudgetActionUndoOrder.undoCandidate(in: try await store.history.recentBudgetActions(budgetID: budgetID)) {
+            outcome = await undoOutcome(actionID: record.id, store: store)
         }
         let undone = try await database.pendingLocalSyncMessages(limit: 100_000).map(\.message).dropFirst(forward.count)
         let rowsAfterUndo = try await PayeeOracleReplay.readRows(database, includePreferences: includePreferences)

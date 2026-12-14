@@ -1,51 +1,75 @@
 import SwiftUI
 
+/// Edits the filters on a transaction list, or with `savedFilter` a saved one.
 struct TransactionFilterSheet: View {
+    struct SavedFilter {
+        let name: String
+        let isSaving: Bool
+        /// Returns whether the filter was saved; a refusal shows in the sheet.
+        let save: @MainActor () async -> Bool
+    }
+
+    private static let validationMessageID = "transaction-filter-validation"
+
     @Environment(\.dismiss) private var dismiss
+    @FocusState private var focus: TransactionFilterFocus?
     @Bindable var workflow: TransactionFilterWorkflow
     let budgetID: String
     let repository: any TransactionRepositoryProtocol
     let availableAccounts: [ActualAccount]
+    var savedFilter: SavedFilter?
 
     var body: some View {
         NavigationStack {
-            ReviewSheetContent {
-                ReviewSheetHeader(
-                    title: "More Filters",
-                    subtitle: "Refine this transaction list."
-                )
-                Button("Reset Filters", systemImage: "arrow.counterclockwise") {
-                    workflow.resetDraft()
+            ScrollViewReader { proxy in
+                ReviewSheetContent {
+                    ReviewSheetHeader(
+                        title: savedFilter == nil ? "More Filters" : "Edit Filter",
+                        subtitle: savedFilter?.name ?? "Refine this transaction list."
+                    )
+                    Button("Reset Filters", systemImage: "arrow.counterclockwise") {
+                        workflow.resetDraft()
+                    }
+                    .buttonStyle(.glass)
+                    .controlSize(.small)
+                    .tint(ActualistTheme.accent)
+                    .accessibilityIdentifier("transaction-filter-reset")
+                    joinCard
+                    ForEach($workflow.drafts) { $draft in
+                        TransactionFilterConditionCard(workflow: workflow, draft: $draft, focus: $focus)
+                    }
+                    addConditionMenu
+                    preservedConditionsCard
+                    loadStateCard
+                    if let message = workflow.validationMessage {
+                        Label(message, systemImage: "exclamationmark.circle")
+                            .font(.footnote)
+                            .foregroundStyle(ActualistTheme.danger)
+                            .actualistReviewCard(padding: 12)
+                            .id(Self.validationMessageID)
+                    }
                 }
-                .buttonStyle(.glass)
-                .controlSize(.small)
-                .tint(ActualistTheme.accent)
-                .accessibilityIdentifier("transaction-filter-reset")
-                joinCard
-                dateCard
-                ForEach(TransactionFilterField.allCases, id: \.self) { field in
-                    fieldCard(field)
-                }
-                preservedConditionsCard
-                loadStateCard
-                if let message = workflow.validationMessage {
-                    Label(message, systemImage: "exclamationmark.circle")
-                        .font(.footnote)
-                        .foregroundStyle(ActualistTheme.danger)
-                        .actualistReviewCard(padding: 12)
+                .accessibilityIdentifier("transaction-filter-review-scroll")
+                .scrollDismissesKeyboard(.interactively)
+                .onTapGesture { focus = nil }
+                // The message is below the conditions, out of sight when Apply is tapped further up.
+                .onChange(of: workflow.validationMessage) { _, message in
+                    guard message != nil else { return }
+                    withAnimation { proxy.scrollTo(Self.validationMessageID, anchor: .bottom) }
                 }
             }
-            .accessibilityIdentifier("transaction-filter-review-scroll")
             .toolbar(.hidden, for: .navigationBar)
             .reviewSheetBottomBar {
                 ReviewSheetSecondaryButton { dismiss() }
                 .accessibilityIdentifier("transaction-filter-cancel")
 
                 ReviewSheetPrimaryButton {
-                    if workflow.apply() { dismiss() }
+                    focus = nil
+                    submit()
                 } label: {
-                    Text("Apply")
+                    Text(primaryTitle)
                 }
+                .disabled(savedFilter?.isSaving == true)
                 .accessibilityIdentifier("transaction-filter-apply")
             }
         }
@@ -63,112 +87,62 @@ struct TransactionFilterSheet: View {
         .onDisappear { workflow.cancelLoading() }
     }
 
+    private var primaryTitle: String {
+        guard let savedFilter else { return "Apply" }
+        return savedFilter.isSaving ? "Saving…" : "Save"
+    }
+
+    private func submit() {
+        guard let savedFilter else {
+            if workflow.apply() { dismiss() }
+            return
+        }
+        Task { if await savedFilter.save() { dismiss() } }
+    }
+
     private var joinCard: some View {
         VStack(alignment: .leading, spacing: 8) {
-            compactHeading("Match conditions", symbol: "line.3.horizontal.decrease")
+            TransactionFilterCardHeading(title: "Match conditions", symbol: "line.3.horizontal.decrease")
             Picker("Match conditions", selection: $workflow.conditionsJoin) {
                 Text("All (AND)").tag(TransactionQueryJoin.and)
                 Text("Any (OR)").tag(TransactionQueryJoin.or)
             }
             .pickerStyle(.segmented)
             .accessibilityIdentifier("transaction-filter-join")
-            Text("Your status and search filters also apply.")
-                .font(.footnote)
-                .foregroundStyle(ActualistTheme.secondaryText)
-        }
-        .actualistReviewCard()
-    }
-
-    private var dateCard: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Toggle(isOn: $workflow.includesDate) {
-                compactHeading("Date", symbol: "calendar")
-            }
-            .accessibilityIdentifier("transaction-filter-date-enabled")
-            if workflow.includesDate {
-                Picker("Date condition", selection: $workflow.dateOperation) {
-                    Text("Is").tag(TransactionQueryDateOperation.isOn)
-                    Text("Is approximately").tag(TransactionQueryDateOperation.isApproximately)
-                    Text("Is after").tag(TransactionQueryDateOperation.isAfter)
-                    Text("Is on or after").tag(TransactionQueryDateOperation.isOnOrAfter)
-                    Text("Is before").tag(TransactionQueryDateOperation.isBefore)
-                    Text("Is on or before").tag(TransactionQueryDateOperation.isOnOrBefore)
-                }
-                DatePicker("Date", selection: $workflow.date, displayedComponents: .date)
-                    .datePickerStyle(.compact)
-                    .accessibilityIdentifier("transaction-filter-date-value")
+            if savedFilter == nil {
+                Text("Your status and search filters also apply.")
+                    .font(.footnote)
+                    .foregroundStyle(ActualistTheme.secondaryText)
             }
         }
         .actualistReviewCard()
     }
 
-    private func fieldCard(_ field: TransactionFilterField) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            NavigationLink {
-                TransactionFilterOptionsView(workflow: workflow, field: field)
-            } label: {
-                HStack(spacing: 8) {
-                    ReviewSummaryRow(
-                        title: field.title,
-                        value: workflow.selectionSummary(for: field),
-                        symbol: field.symbol
-                    )
-                    Image(systemName: "chevron.right")
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(ActualistTheme.secondaryText)
-                        .accessibilityHidden(true)
-                }
-                .contentShape(Rectangle())
+    private var addConditionMenu: some View {
+        Menu {
+            ForEach(TransactionFilterField.allCases, id: \.self) { field in
+                Button(field.title, systemImage: field.symbol) { workflow.addCondition(field) }
             }
-            .buttonStyle(.plain)
-            .accessibilityIdentifier("transaction-filter-select-\(field.rawValue)")
-            .accessibilityElement(children: .combine)
-            .accessibilityLabel("\(field.title), \(workflow.selectionSummary(for: field))")
-
-            Picker("\(field.title) condition", selection: Binding(
-                get: { workflow.operation(for: field) },
-                set: { workflow.setOperation($0, for: field) }
-            )) {
-                Text("Is").tag(TransactionQueryIDOperation.isEqual)
-                Text("Is not").tag(TransactionQueryIDOperation.isNotEqual)
-                Text("Is one of").tag(TransactionQueryIDOperation.isOneOf)
-                Text("Is not one of").tag(TransactionQueryIDOperation.isNotOneOf)
-            }
-            .pickerStyle(.menu)
-            .accessibilityIdentifier("transaction-filter-operation-\(field.rawValue)")
+        } label: {
+            Label("Add Condition", systemImage: "plus")
         }
-        .actualistReviewCard(padding: 12)
+        .buttonStyle(.glass)
+        .controlSize(.small)
+        .tint(ActualistTheme.accent)
+        .accessibilityIdentifier("transaction-filter-add-condition")
     }
 
     @ViewBuilder
     private var preservedConditionsCard: some View {
         if !workflow.preservedConditionSummaries.isEmpty {
             VStack(alignment: .leading, spacing: 8) {
-                compactHeading("Other conditions on this filter", symbol: "info.circle")
+                TransactionFilterCardHeading(title: "Other conditions on this filter", symbol: "info.circle")
                 ForEach(Array(workflow.preservedConditionSummaries.enumerated()), id: \.offset) { _, summary in
                     ReviewSheetFootnote(summary)
                 }
             }
             .actualistReviewCard(padding: 12)
         }
-    }
-
-    private func compactHeading(_ title: String, symbol: String) -> some View {
-        HStack(alignment: .top, spacing: 10) {
-            Image(systemName: symbol)
-                // Fixed: the glyph sits in a fixed 24 pt tile.
-                .font(.system(size: 12, weight: .semibold))
-                .foregroundStyle(ActualistTheme.secondaryText)
-                .frame(width: 24, height: 24)
-                .background(ActualistTheme.control, in: RoundedRectangle(cornerRadius: 8))
-                .accessibilityHidden(true)
-            Text(title)
-                .font(.headline.weight(.semibold))
-                .foregroundStyle(ActualistTheme.primaryText)
-                .fixedSize(horizontal: false, vertical: true)
-                .padding(.top, 2)
-        }
-        .accessibilityElement(children: .combine)
     }
 
     @ViewBuilder

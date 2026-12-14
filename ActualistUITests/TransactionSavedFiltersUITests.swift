@@ -52,6 +52,7 @@ final class TransactionSavedFiltersUITests: XCTestCase {
 
         let savedName = app.staticTexts[name]
         XCTAssertTrue(savedName.waitForExistence(timeout: 10))
+        XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 5))
         app.buttons["Done"].tap()
         XCTAssertTrue(app.staticTexts["Saved Filters"].waitForNonExistence(timeout: 5))
 
@@ -72,6 +73,7 @@ final class TransactionSavedFiltersUITests: XCTestCase {
 
         XCTAssertTrue(activeFilter.waitForExistence(timeout: 5))
         XCTAssertTrue(activeFilter.label.contains("1"))
+        XCTAssertTrue(app.buttons["transaction-filter-edit-structured"].label.contains(name))
         XCTAssertTrue(app.buttons["Clear Uncleared Filter"].exists)
         XCTAssertEqual(search.value as? String, "market")
 
@@ -87,6 +89,47 @@ final class TransactionSavedFiltersUITests: XCTestCase {
         XCTAssertTrue(activeFilter.isHittable)
         activeFilter.tap()
         XCTAssertTrue(activeFilter.waitForNonExistence(timeout: 2))
+
+        openSpendingFilterMenu(in: app)
+        app.buttons["transaction-saved-filters"].tap()
+        editRenameAndDeleteSavedFilter(named: name, in: app)
+    }
+
+    /// Through the dialogs: SwiftUI clears what a dialog presents before its button's task runs.
+    private func editRenameAndDeleteSavedFilter(named name: String, in app: XCUIApplication) {
+        let actions = app.buttons["Actions for \(name)"]
+        XCTAssertTrue(actions.waitForExistence(timeout: 5))
+        actions.tap()
+        app.buttons["Edit"].tap()
+        XCTAssertTrue(app.staticTexts["Edit Filter"].waitForExistence(timeout: 5))
+        let amountSwitch = app.switches["transaction-filter-amount-enabled"].firstMatch
+        XCTAssertTrue(amountSwitch.waitForExistence(timeout: 5))
+        amountSwitch.switches.firstMatch.tap()
+        app.buttons["Inflow"].tap()
+        let amount = app.textFields["transaction-filter-amount-value"]
+        XCTAssertTrue(amount.waitForExistence(timeout: 5))
+        amount.tap()
+        amount.typeText("1000")
+        app.buttons["transaction-filter-apply"].tap()
+        XCTAssertTrue(app.staticTexts["Edit Filter"].waitForNonExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["Amount (inflow) is 1,000.00"].waitForExistence(timeout: 5))
+
+        actions.tap()
+        app.buttons["Rename"].tap()
+        let rename = app.alerts["Rename Saved Filter"]
+        XCTAssertTrue(rename.waitForExistence(timeout: 5))
+        rename.textFields.firstMatch.typeText(" 2")
+        rename.buttons["Save"].tap()
+        let renamed = app.buttons["Actions for \(name) 2"]
+        XCTAssertTrue(renamed.waitForExistence(timeout: 5))
+
+        renamed.tap()
+        app.buttons["Delete"].tap()
+        let confirm = app.buttons["Delete \(name) 2"]
+        XCTAssertTrue(confirm.waitForExistence(timeout: 5))
+        confirm.tap()
+        XCTAssertTrue(renamed.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["No Saved Filters"].exists)
     }
 
     private func selectFirstCategory(in app: XCUIApplication) {

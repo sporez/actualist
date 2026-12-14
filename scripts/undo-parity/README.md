@@ -98,7 +98,7 @@ compares `outcome` (`applied` or `blocked`), `rowsBefore`, `rowsAfterAction`, th
 | template-apply | `applyBudgetTemplateAndRefresh` with `BudgetTemplateCommand.overwrite`, `.fillEmpty` or `.category(id)` |
 
 The Payees fixture's recorded `undo` is replayed too (no new generation): the Payees suite's own
-seeding and command, then `undoLastPayeeMutationAndRefresh`, compared on the undo's net writes and the
+seeding and command, then History's `undoBudgetActionAndRefresh`, compared on the undo's net writes and the
 rows after it. The manifest's `payeeUndo` lists the Payees case ids replayed and the ones not, with
 reasons (no call sent, Actualist refuses the command, or Actual's undo failed: `learn-global-off`
 throws `SyncError: invalid-schema`).

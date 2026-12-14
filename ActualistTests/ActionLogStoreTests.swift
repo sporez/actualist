@@ -723,7 +723,7 @@ extension LocalFirstActualStoreTests {
         #expect(loaded.amount == -725)
     }
 
-    @Test func payeeCreateRecordsWithoutStealingMoneyFlowLIFO() async throws {
+    @Test func payeeCreateIsUndoneBeforeTheOlderAssignment() async throws {
         let store = try await makeOpenedWritableStore()
         _ = try await store.budget.assignCategoryBudgetAndRefresh(expectedMode: nil,
             categoryID: "groceries",
@@ -736,16 +736,41 @@ extension LocalFirstActualStoreTests {
         #expect(rows.count == 2)
         #expect(rows[0].kind == .payee)
         #expect(rows[1].kind == .assign)
-        let payees = try #require(store.payees.cachedPayeeManagementSnapshot(budgetID: "group-1"))
-        #expect(payees.canUndo)
+        await #expect(throws: LocalFirstError.actionUndoBlocked("Undo the newest action before this one.")) {
+            try await store.history.undoBudgetActionAndRefresh(actionID: rows[1].id, budgetID: "group-1")
+        }
+        try await store.history.undoBudgetActionAndRefresh(actionID: rows[0].id, budgetID: "group-1")
         try await store.history.undoBudgetActionAndRefresh(actionID: rows[1].id, budgetID: "group-1")
-        #expect(try await store.history.recentBudgetActions(budgetID: "group-1")[1].status == .undone)
-        try await store.payees.undoLastPayeeMutationAndRefresh(budgetID: "group-1")
-        let afterUndo = try #require(store.payees.cachedPayeeManagementSnapshot(budgetID: "group-1"))
-        #expect(!afterUndo.canUndo)
+        #expect(try await store.history.recentBudgetActions(budgetID: "group-1").map(\.status) == [.undone, .undone])
     }
 
-    @Test func metadataDoesNotConsumeMoneyFlowRetentionSlots() async throws {
+    /// A row recorded before payee undo existed has no `changes`.
+    @Test func legacyPayeeRowIsNotUndoableAndDoesNotBlockOlderUndo() async throws {
+        let store = try await makeOpenedWritableStore()
+        _ = try await store.budget.assignCategoryBudgetAndRefresh(expectedMode: nil,
+            categoryID: "groceries",
+            budgeted: 62_500,
+            budgetID: "group-1",
+            month: "2026-07"
+        ) {}
+        try await store.payees.createPayeeAndRefresh(budgetID: "group-1", name: "New Cafe")
+        let queue = try await store.requireDatabase(for: "group-1").queue
+        try await queue.write { db in
+            try db.execute(
+                sql: "UPDATE actualist_action_log SET inverse_json = ? WHERE kind = 'payee'",
+                arguments: [#"{"type":"payee","payload":{"payload":{"operation":"create","names":["New Cafe"]}}}"#]
+            )
+        }
+
+        let rows = try await store.history.recentBudgetActions(budgetID: "group-1")
+        #expect(rows.map(\.kind) == [.payee, .assign])
+        #expect(BudgetActionUndoOrder.undoCandidate(in: rows)?.kind == .assign)
+        let preview = try await store.history.budgetActionUndoPreview(actionID: rows[0].id, budgetID: "group-1")
+        #expect(preview.block == .notOfferedFromHistory)
+        try await store.history.undoBudgetActionAndRefresh(actionID: rows[1].id, budgetID: "group-1")
+    }
+
+    @Test func onlyUndoableRowsConsumeRetentionSlots() async throws {
         let store = try await makeOpenedWritableStore()
         let database = try store.requireDatabase(for: "group-1")
         for index in 1...25 {
@@ -765,11 +790,16 @@ extension LocalFirstActualStoreTests {
                 now: Date(timeIntervalSince1970: 1_700_000_000 + Double(index))
             )
         }
-        try await store.payees.createPayeeAndRefresh(budgetID: "group-1", name: "Late Payee")
-        let rows = try await ActionLogStorageSQL.recentBudgetActions(limit: 100, in: database)
+        try await store.accounts.createAccountAndRefresh(budgetID: "group-1", name: "New Cash", offbudget: false)
+        var rows = try await ActionLogStorageSQL.recentBudgetActions(limit: 100, in: database)
         #expect(rows.contains { $0.id == "money-1" })
-        #expect(rows.contains { $0.kind == .payee })
+        #expect(rows.contains { $0.kind == .account })
         #expect(rows.filter(\.kind.isMoneyFlow).count == 25)
+
+        try await store.payees.createPayeeAndRefresh(budgetID: "group-1", name: "Late Payee")
+        rows = try await ActionLogStorageSQL.recentBudgetActions(limit: 100, in: database)
+        #expect(!rows.contains { $0.id == "money-1" })
+        #expect(rows.filter(\.kind.isMoneyFlow).count == 24)
     }
 
     @Test func actionLogDiagnosticStatsAreCountAndAgeOnly() async throws {

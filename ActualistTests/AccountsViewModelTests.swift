@@ -90,7 +90,7 @@ struct AccountsViewModelTests {
         #expect(viewModel.errorMessage?.contains("already exists") == true)
     }
 
-    @Test func deleteReviewCancelDoesNotWrite() async {
+    @Test func confirmedDeleteWritesAfterItsDialogCloses() async {
         let repository = FakeAccountRepository()
         let viewModel = AccountsViewModel()
         let group = ActualAccountGroup(id: "cash", name: "Cash", sortOrder: 16_384)
@@ -110,11 +110,12 @@ struct AccountsViewModelTests {
             ]
         )
 
+        // SwiftUI clears the review as the dialog closes, before the button's task runs.
         viewModel.cancelDelete()
-        await viewModel.confirmDelete(budgetID: "group-1", repository: repository)
-
         #expect(viewModel.deleteReview == nil)
-        #expect(repository.deletedIDs.isEmpty)
+        await viewModel.confirmDelete(group, budgetID: "group-1", repository: repository)
+
+        #expect(repository.deletedIDs == ["cash"])
     }
 
     @Test func budgetSwitchDropsInFlightEditorAndDeleteReview() async {
@@ -162,7 +163,7 @@ struct AccountsViewModelTests {
             return Task { _ = await viewModel.submitGroupEditor(budgetID: "budget", repository: repository) }
         case .deleteGroup:
             viewModel.presentDelete(group, displays: [])
-            return Task { await viewModel.confirmDelete(budgetID: "budget", repository: repository) }
+            return Task { await viewModel.confirmDelete(group, budgetID: "budget", repository: repository) }
         case .moveAccount:
             return Task {
                 await viewModel.moveAccount(display, toGroupID: "cash", budgetID: "budget", repository: repository)

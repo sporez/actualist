@@ -24,20 +24,54 @@ struct TransactionQueryOracleReplayTests {
         "q1-amount-isbetween-signed-reversed",
         "q1-amount-isbetween-inflow",
         "q1-amount-isbetween-outflow",
+        "q1-amount-is",
+        "q1-amount-isapprox",
+        "q1-amount-gt",
+        "q1-amount-gte",
+        "q1-amount-lt",
+        "q1-amount-lte",
+        "q1-amount-inflow-gt",
+        "q1-amount-inflow-lte",
+        "q1-amount-inflow-is-zero",
+        "q1-amount-outflow-gte",
+        "q1-amount-outflow-lt",
+        "q1-amount-outflow-isapprox",
+        "q1-date-month-option",
+        "q1-date-year-option",
         "q1-account-is",
         "q1-account-is-not",
         "q1-account-one-of",
         "q1-account-not-one-of",
+        "q1-account-on-budget",
+        "q1-account-off-budget",
+        "q1-account-contains-name",
+        "q1-account-matches-name",
+        "q1-account-does-not-contain-name",
         "q1-payee-is-mapped-id",
         "q1-payee-is-not-null",
         "q1-payee-one-of",
         "q1-payee-not-one-of",
+        "q1-payee-contains-name",
+        "q1-payee-matches-name",
+        "q1-payee-does-not-contain-name",
         "q1-payee-is-null",
         "q1-category-is-mapped-id",
         "q1-category-is-not-null",
         "q1-category-one-of",
         "q1-category-not-one-of",
+        "q1-category-contains-name",
+        "q1-category-matches-name",
+        "q1-category-does-not-contain-name",
         "q1-category-is-null-uncategorized",
+        "names-payee-contains-normalised",
+        "names-payee-contains-wildcards",
+        "names-payee-contains-percent",
+        "names-payee-does-not-contain",
+        "names-payee-matches-case",
+        "names-payee-matches-empty",
+        "names-payee-matches-invalid",
+        "names-category-contains-literal",
+        "names-account-contains-normalised",
         "condition-dp-payee-is-deleted",
         "condition-dp-payee-is-null",
         "condition-dp-payee-isnot-live",
@@ -47,6 +81,7 @@ struct TransactionQueryOracleReplayTests {
         "q3-payee-child-selects-family",
         "q3-category-child-selects-family",
         "q3-amount-range-child-selects-family",
+        "q3-amount-child-selects-family",
         "q3-free-text-grouped-versus-physical",
     ]
 
@@ -142,12 +177,7 @@ struct TransactionQueryOracleReplayTests {
         let cases = try OracleFixtureCases(domain: Self.domain, fileName: Self.fileName, outputKey: "physical")
         let problems = manifest.partitionProblems(fixtureIDs: cases.ids, replayed: Self.replayedCaseIDs)
         #expect(problems.isEmpty, Comment(rawValue: problems.joined(separator: "; ")))
-        for (id, reason) in manifest.oracleOnly {
-            #expect(
-                reason == "feature gap: operator not supported by Actualist filters (user decision 2026-10-11)",
-                Comment(rawValue: "oracle-only case \(id) has an unexpected reason")
-            )
-        }
+        #expect(manifest.oracleOnly.isEmpty)
     }
 
     // MARK: - Comparison

@@ -78,6 +78,11 @@ evidence against the recorded body, error envelopes as per-account download
 errors, and the durable status loot-core's `getBankSyncStatusFromError`
 stores for each one.
 
+`held-and-scheduled` exercises the pending classification of `HOLD` and
+`SCHD` with Import Pending enabled. In `balances-failed` the bank denies
+balance access but returns transactions, so the client gets a booked row
+without a reported balance.
+
 The bank-sync-matching harness reads this fixture: its `enablebanking` cases
 take their downloads from these recorded responses, so loot-core is fed what
 the server really sends.

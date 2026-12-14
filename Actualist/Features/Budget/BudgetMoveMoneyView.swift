@@ -2,6 +2,7 @@ import SwiftUI
 
 struct BudgetMoveMoneyView: View {
     @Environment(AppState.self) private var appState
+    @Environment(ReviewPromptCoordinator.self) private var reviewPrompt: ReviewPromptCoordinator?
     @Environment(\.dismiss) private var dismiss
     @Environment(\.actualistDensity) private var density
     @Bindable var viewModel: BudgetViewModel
@@ -156,6 +157,7 @@ struct BudgetMoveMoneyView: View {
         Task {
             if await viewModel.submitMoveMoney(using: appState) {
                 ActualistHaptics.success()
+                reviewPrompt?.recordSuccessfulAction()
                 onSaved()
                 dismiss()
             }

@@ -315,6 +315,7 @@ struct AccountsView: View {
             Button("Delete Group", role: .destructive) {
                 Task {
                     await viewModel.confirmDelete(
+                        group,
                         budgetID: appState.settings.selectedBudgetID,
                         repository: appState.accountRepository
                     )

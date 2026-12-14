@@ -12,11 +12,11 @@
   "helpers": [
     {
       "path": "scripts/transaction-query-parity/cases.mjs",
-      "sha256": "0b7995765e7f7cd0176d6eb8c2ed2e6da5f3d63e68d9bba40845564332ee87af"
+      "sha256": "21b208d10b960896518abf62b7700afbd416f223ac63c7ef629c93dbd72279aa"
     },
     {
       "path": "scripts/transaction-query-parity/oracle-runner.template",
-      "sha256": "c6f716a3b622fa0e2d49e5230b15e26028e2aca50c3493ae649ebb4468d1e86f"
+      "sha256": "82f4653b8181ecc8035640aa2d93f4cf28b541fb44899eb76da8dde87a5f9050"
     },
     {
       "path": "scripts/parity/lib/oracle-pin.mjs",
@@ -30,13 +30,13 @@
   "seed": null,
   "timeZone": "UTC",
   "familyCounts": {
-    "condition": 41,
-    "family": 6,
+    "condition": 62,
+    "family": 7,
     "filter": 8,
     "splitmodes": 5,
     "display": 1
   },
-  "caseCount": 61,
+  "caseCount": 83,
   "amountUnits": "integer minor units; seeded dates are integer YYYYMMDD, conditions carry ISO day strings",
   "execution": "Actual filter handlers (filter-create, make-filters-from-conditions) and aqlQuery over an offline in-memory SQLite budget seeded from the plan worlds, in a vitest run with TZ pinned",
   "scope": "synthetic local data only; no server round trip",
@@ -103,8 +103,8 @@
   "fixtures": [
     {
       "path": "ActualistTests/Fixtures/ActualCore26_12_0/TransactionQuery/transaction-query-contract.json",
-      "sha256": "89c80ef62537ee9039ede06069f799b4dec028484fbd9af10fb3e0a8da8232d3",
-      "caseCount": 61,
+      "sha256": "5ae7b895cd7722e06535471063095ed6deaf2782a86a3098e34313a36fdf25af",
+      "caseCount": 83,
       "caseIDs": [
         "q1-date-is-day",
         "q1-date-isapprox-day",
@@ -116,6 +116,18 @@
         "q1-amount-isbetween-signed-reversed",
         "q1-amount-isbetween-inflow",
         "q1-amount-isbetween-outflow",
+        "q1-amount-is",
+        "q1-amount-isapprox",
+        "q1-amount-gt",
+        "q1-amount-gte",
+        "q1-amount-lt",
+        "q1-amount-lte",
+        "q1-amount-inflow-gt",
+        "q1-amount-inflow-lte",
+        "q1-amount-inflow-is-zero",
+        "q1-amount-outflow-gte",
+        "q1-amount-outflow-lt",
+        "q1-amount-outflow-isapprox",
         "q1-date-month-option",
         "q1-date-year-option",
         "q1-account-is",
@@ -143,6 +155,15 @@
         "q1-category-matches-name",
         "q1-category-does-not-contain-name",
         "q1-category-is-null-uncategorized",
+        "names-payee-contains-normalised",
+        "names-payee-contains-wildcards",
+        "names-payee-contains-percent",
+        "names-payee-does-not-contain",
+        "names-payee-matches-case",
+        "names-payee-matches-empty",
+        "names-payee-matches-invalid",
+        "names-category-contains-literal",
+        "names-account-contains-normalised",
         "condition-dp-payee-is-deleted",
         "condition-dp-payee-is-null",
         "condition-dp-payee-isnot-live",
@@ -152,6 +173,7 @@
         "q3-payee-child-selects-family",
         "q3-category-child-selects-family",
         "q3-amount-range-child-selects-family",
+        "q3-amount-child-selects-family",
         "q3-free-text-grouped-versus-physical",
         "q2-exact-condition-equivalence",
         "q2-reordered-condition-equivalence",
@@ -182,60 +204,7 @@
       ]
     }
   ],
-  "oracleOnly": [
-    {
-      "id": "q1-date-month-option",
-      "reason": "feature gap: operator not supported by Actualist filters (user decision 2026-10-11)"
-    },
-    {
-      "id": "q1-date-year-option",
-      "reason": "feature gap: operator not supported by Actualist filters (user decision 2026-10-11)"
-    },
-    {
-      "id": "q1-account-contains-name",
-      "reason": "feature gap: operator not supported by Actualist filters (user decision 2026-10-11)"
-    },
-    {
-      "id": "q1-account-matches-name",
-      "reason": "feature gap: operator not supported by Actualist filters (user decision 2026-10-11)"
-    },
-    {
-      "id": "q1-account-does-not-contain-name",
-      "reason": "feature gap: operator not supported by Actualist filters (user decision 2026-10-11)"
-    },
-    {
-      "id": "q1-account-on-budget",
-      "reason": "feature gap: operator not supported by Actualist filters (user decision 2026-10-11)"
-    },
-    {
-      "id": "q1-account-off-budget",
-      "reason": "feature gap: operator not supported by Actualist filters (user decision 2026-10-11)"
-    },
-    {
-      "id": "q1-payee-contains-name",
-      "reason": "feature gap: operator not supported by Actualist filters (user decision 2026-10-11)"
-    },
-    {
-      "id": "q1-payee-matches-name",
-      "reason": "feature gap: operator not supported by Actualist filters (user decision 2026-10-11)"
-    },
-    {
-      "id": "q1-payee-does-not-contain-name",
-      "reason": "feature gap: operator not supported by Actualist filters (user decision 2026-10-11)"
-    },
-    {
-      "id": "q1-category-contains-name",
-      "reason": "feature gap: operator not supported by Actualist filters (user decision 2026-10-11)"
-    },
-    {
-      "id": "q1-category-matches-name",
-      "reason": "feature gap: operator not supported by Actualist filters (user decision 2026-10-11)"
-    },
-    {
-      "id": "q1-category-does-not-contain-name",
-      "reason": "feature gap: operator not supported by Actualist filters (user decision 2026-10-11)"
-    }
-  ],
+  "oracleOnly": [],
   "oracleOnlyFields": [],
   "privacy": {
     "syntheticOnly": true,

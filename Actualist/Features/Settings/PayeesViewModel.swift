@@ -20,7 +20,7 @@ final class PayeesViewModel {
     var isSubmitting = false
     var errorMessage: String?
     /// Incremented once per created, renamed, merged or deleted payee; never on failure.
-    /// Undo and favorite/learning toggles do not count.
+    /// Favorite and learning toggles do not count.
     private(set) var successFeedback = 0
 
     var regularPayees: [ManagedPayee] {
@@ -60,14 +60,14 @@ final class PayeesViewModel {
     /// Confirmation text for deleting one payee: transactions keep their rows and lose the payee.
     func deleteMessage(for payee: ManagedPayee) -> String {
         payee.transactionCount > 0
-            ? "Transactions that use this payee will show no payee. You can undo this change while this budget stays open."
+            ? "Transactions that use this payee will show no payee. You can undo this from History."
             : "This payee is not used and will be deleted."
     }
 
     var bulkDeleteMessage: String {
         selectedPayees.contains { $0.transactionCount > 0 }
-            ? "Transactions that use these payees will show no payee. You can undo this change while this budget stays open."
-            : "The selected payees are not used and will be deleted. You can undo this change while this budget stays open."
+            ? "Transactions that use these payees will show no payee. You can undo this from History."
+            : "The selected payees are not used and will be deleted. You can undo this from History."
     }
 
     var selectedAreAllFavorites: Bool {
@@ -211,12 +211,6 @@ final class PayeesViewModel {
     func setGlobalCategoryLearning(_ enabled: Bool, using appState: AppState) async -> Bool {
         await mutate(using: appState) { repository, budgetID in
             try await repository.setGlobalCategoryLearningAndRefresh(budgetID: budgetID, enabled: enabled)
-        }
-    }
-
-    func undo(using appState: AppState) async -> Bool {
-        await mutate(using: appState) { repository, budgetID in
-            try await repository.undoLastPayeeMutationAndRefresh(budgetID: budgetID)
         }
     }
 

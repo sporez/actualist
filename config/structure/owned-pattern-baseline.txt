@@ -33,7 +33,6 @@ raw-error-description Actualist/App/AppState.swift 1
 raw-error-description Actualist/App/BackgroundTransactionWorkflow.swift 1
 raw-error-description Actualist/Features/Schedules/SchedulePostingCoordinator.swift 1
 raw-error-description Actualist/Features/Settings/CustomHeadersSettingsViewModel.swift 4
-raw-error-description Actualist/Features/Transactions/TransactionFilterWorkflow.swift 1
 raw-typed-cell Actualist/LocalFirst/Database/BankSyncRunSQL.swift 1
 raw-typed-cell Actualist/LocalFirst/Database/BudgetDatabase+Sync.swift 3
 raw-typed-cell Actualist/LocalFirst/Database/PayeeManagementSQL.swift 2

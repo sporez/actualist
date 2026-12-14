@@ -1,12 +1,26 @@
 import SwiftUI
 
 struct TransactionFilterOptionsView: View {
-    @Environment(\.actualistDensity) private var density
     @Bindable var workflow: TransactionFilterWorkflow
-    let field: TransactionFilterField
+    let draftID: TransactionFilterConditionDraft.ID
 
     var body: some View {
-        let options = workflow.visibleOptions(in: field)
+        // A pushed destination keeps the value it was made with, so the draft is read live.
+        if let draft = workflow.draft(draftID) {
+            TransactionFilterDraftOptions(workflow: workflow, draft: draft)
+        }
+    }
+}
+
+private struct TransactionFilterDraftOptions: View {
+    @Environment(\.actualistDensity) private var density
+    @Bindable var workflow: TransactionFilterWorkflow
+    let draft: TransactionFilterConditionDraft
+
+    private var field: TransactionFilterField { draft.field }
+
+    var body: some View {
+        let options = workflow.visibleOptions(in: draft)
         ReviewSheetContent {
             TextField("Search \(field.title)", text: $workflow.optionSearchText)
                 .font(ActualistTypography.body(for: density))
@@ -41,14 +55,14 @@ struct TransactionFilterOptionsView: View {
     private var nullOption: some View {
         let title = field == .category ? "No category" : "No payee"
         return Button {
-            workflow.setNullSelection(field, isSelected: !workflow.isNullSelected(in: field))
+            workflow.setNullSelection(in: draft.id, isSelected: !draft.identifier.includesNull)
         } label: {
             HStack(spacing: 12) {
                 Text(title)
                     .font(.body)
                     .foregroundStyle(ActualistTheme.primaryText)
                 Spacer()
-                if workflow.isNullSelected(in: field) {
+                if draft.identifier.includesNull {
                     Image(systemName: "checkmark.circle.fill")
                         .foregroundStyle(ActualistTheme.accent)
                 }
@@ -57,13 +71,13 @@ struct TransactionFilterOptionsView: View {
         }
         .buttonStyle(.plain)
         .accessibilityIdentifier("transaction-filter-null-option-\(field.rawValue)")
-        .accessibilityAddTraits(workflow.isNullSelected(in: field) ? .isSelected : [])
+        .accessibilityAddTraits(draft.identifier.includesNull ? .isSelected : [])
         .actualistReviewCard(padding: 12)
     }
 
     private func optionButton(_ option: TransactionFilterOption) -> some View {
         Button {
-            workflow.toggleSelection(option.id, in: field)
+            workflow.toggleSelection(option.id, in: draft.id)
         } label: {
             HStack(spacing: 12) {
                 Text(option.title)
@@ -72,7 +86,7 @@ struct TransactionFilterOptionsView: View {
                         ? ActualistTheme.secondaryText : ActualistTheme.primaryText)
                     .fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 8)
-                if workflow.isSelected(option.id, in: field) {
+                if draft.identifier.selectedIDs.contains(option.id) {
                     Image(systemName: "checkmark.circle.fill")
                         .foregroundStyle(ActualistTheme.accent)
                 }
@@ -81,6 +95,6 @@ struct TransactionFilterOptionsView: View {
         }
         .buttonStyle(.plain)
         .accessibilityIdentifier("transaction-filter-option-\(field.rawValue)-\(option.id)")
-        .accessibilityAddTraits(workflow.isSelected(option.id, in: field) ? .isSelected : [])
+        .accessibilityAddTraits(draft.identifier.selectedIDs.contains(option.id) ? .isSelected : [])
     }
 }

@@ -38,6 +38,7 @@ BOOT_IF_NEEDED=0
 CAPTURE_SCREENSHOT=0
 LAUNCH_APP=1
 RESET_APP=0
+REVIEW_PROMPT_NOW=0
 ENTER_DEMO=0
 TRACKING_DEMO=0
 SCREEN_NAME=""
@@ -61,6 +62,8 @@ Options:
   --reset             Uninstall first so demo starts from a clean onboarding.
   --screenshot        Capture a screenshot after the settle delay.
   --settle SECONDS    Wait after launch before screenshot (default 3, 5 with --demo).
+  --review-prompt-now Ask for an App Store rating after every successful
+                      budgeting action, skipping the usage rules.
   --no-launch         Build and install without launching.
   -h, --help          Show this help.
 
@@ -102,6 +105,9 @@ while [[ $# -gt 0 ]]; do
       LAUNCH_WAIT_SECONDS="${2:-}"
       [[ -n "$LAUNCH_WAIT_SECONDS" ]] || { echo "error: --settle requires seconds" >&2; exit 2; }
       shift
+      ;;
+    --review-prompt-now)
+      REVIEW_PROMPT_NOW=1
       ;;
     --no-launch)
       LAUNCH_APP=0
@@ -203,6 +209,9 @@ if [[ "${LAUNCH_APP}" == "1" ]]; then
   fi
   if [[ -n "${SCREEN_NAME}" ]]; then
     launch_args+=(-actualist-screen "${SCREEN_NAME}")
+  fi
+  if [[ "${REVIEW_PROMPT_NOW}" == "1" ]]; then
+    launch_args+=(-actualist-review-prompt-now)
   fi
   echo "Launching ${BUNDLE_ID} ${launch_args[*]:-}"
   xcrun simctl launch "${SIMULATOR_ID}" "${BUNDLE_ID}" "${launch_args[@]+"${launch_args[@]}"}"

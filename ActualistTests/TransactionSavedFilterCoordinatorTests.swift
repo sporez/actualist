@@ -20,7 +20,7 @@ struct TransactionSavedFilterCoordinatorTests {
             repository: repository,
             conditions: [],
             join: .and,
-            onApply: { _, _ in }
+            onApply: { _ in }
         )
 
         let load = Task { await coordinator.load() }
@@ -181,7 +181,7 @@ struct TransactionSavedFilterCoordinatorTests {
             repository: bundle.store.savedFilters,
             conditions: [TransactionQueryCondition.account(.equals("checking"))],
             join: .and,
-            onApply: { _, _ in }
+            onApply: { _ in }
         )
         await coordinator.load()
         #expect(coordinator.filters.map(\.id) == ["existing"])
@@ -196,11 +196,11 @@ struct TransactionSavedFilterCoordinatorTests {
 
         coordinator.nameDraft = "Created from retired session"
         await coordinator.saveCurrentConditions()
-        coordinator.beginRename(try #require(coordinator.filters.first))
-        coordinator.nameDraft = "Renamed from retired session"
-        await coordinator.confirmRename()
-        coordinator.requestDelete(try #require(coordinator.filters.first))
-        await coordinator.confirmDelete()
+        let retained = try #require(coordinator.filters.first)
+        coordinator.beginRename(retained)
+        coordinator.renameDraft = "Renamed from retired session"
+        await coordinator.confirmRename(retained)
+        await coordinator.confirmDelete(retained)
 
         #expect(coordinator.errorMessage == nil)
         #expect(!coordinator.isSaving)
@@ -215,6 +215,7 @@ struct TransactionSavedFilterCoordinatorTests {
         let bundle = try await LocalFirstActualStoreTests().makeOpenedWritableStoreBundle(
             additionalFixtureSQL: Self.filterSchema
         )
+        var shown: [SavedTransactionFilter] = []
         let coordinator = SavedTransactionFiltersCoordinator(
             mutationContext: SavedTransactionFilterMutationContext(
                 budgetID: "group-1", generation: bundle.store.budgetSessionGeneration
@@ -222,21 +223,100 @@ struct TransactionSavedFilterCoordinatorTests {
             repository: bundle.store.savedFilters,
             conditions: [TransactionQueryCondition.account(.equals("checking"))],
             join: .and,
-            onApply: { _, _ in }
+            onActiveFilterSaved: { shown.append($0) },
+            onApply: { _ in }
         )
 
         coordinator.nameDraft = "Current session"
         await coordinator.saveCurrentConditions()
         let created = try #require(coordinator.filters.first)
         #expect(created.name == "Current session")
+        // SwiftUI clears the presented filter as a dialog closes, before its button's task runs.
         coordinator.beginRename(created)
-        coordinator.nameDraft = "Renamed"
-        await coordinator.confirmRename()
-        #expect(coordinator.filters.first?.name == "Renamed")
-        coordinator.requestDelete(try #require(coordinator.filters.first))
-        await coordinator.confirmDelete()
+        coordinator.renameDraft = "Renamed"
+        coordinator.cancelRename()
+        await coordinator.confirmRename(created)
+        let renamed = try #require(coordinator.filters.first)
+        #expect(renamed.name == "Renamed")
+        #expect(coordinator.nameDraft.isEmpty)
+
+        coordinator.beginEdit(renamed)
+        let edit = try #require(coordinator.filterBeingEdited)
+        edit.workflow.drafts[3].identifier.toggle("market")
+        edit.workflow.conditionsJoin = .or
+        #expect(await coordinator.confirmEdit(edit))
+        let edited = try #require(coordinator.filters.first)
+        #expect(edited.id == created.id)
+        #expect(edited.queryConditions == [.account(.equals("checking")), .payee(.oneOf(["market"]))])
+        #expect(edited.queryJoin == .or)
+        // The list follows the filter it shows: first as created, then as edited.
+        #expect(shown.map(\.id) == [created.id, created.id])
+        #expect(shown.last?.queryConditions == edited.queryConditions)
+        // Actual reads a saved payee condition only under its public name.
+        #expect(edited.conditions?.map(\.field) == ["account", "payee"])
+
+        coordinator.requestDelete(edited)
+        coordinator.cancelDelete()
+        await coordinator.confirmDelete(edited)
         #expect(coordinator.filters.isEmpty)
         #expect(coordinator.errorMessage == nil)
+    }
+
+    @Test func aSyncRepairsAPayeeFieldFromAnEarlierVersion() async throws {
+        let transport = RecordingSyncTransport()
+        let bundle = try await LocalFirstActualStoreTests().makeOpenedWritableStoreBundle(
+            syncTransportFactory: { _ in transport },
+            additionalFixtureSQL: Self.filterSchema + """
+                INSERT INTO transaction_filters VALUES
+                    ('old', 'Old', '[{"field":"description","op":"is","value":"p","type":"id"}]', 'and', 0);
+                """
+        )
+        try bundle.keychain.saveActualSyncToken("token")
+
+        try await bundle.store.refresh(budgetID: "group-1", serverURLString: "https://sync.example")
+
+        guard case .available(let filters) = bundle.store.savedTransactionFiltersByBudget["group-1"] else {
+            Issue.record("Expected the repaired filters to be published")
+            return
+        }
+        #expect(filters.first?.conditions?.map(\.field) == ["payee"])
+    }
+
+    @Test func updateSavesTheListsChangedConditionsOverItsFilter() async throws {
+        let bundle = try await LocalFirstActualStoreTests().makeOpenedWritableStoreBundle(
+            additionalFixtureSQL: Self.filterSchema + """
+                INSERT INTO transaction_filters VALUES
+                    ('active', 'Active', '[{"field":"account","op":"is","value":"checking","type":"id"}]', 'and', 0);
+                """
+        )
+        func coordinator(_ conditions: [TransactionQueryCondition], active: String?) async -> SavedTransactionFiltersCoordinator {
+            let coordinator = SavedTransactionFiltersCoordinator(
+                mutationContext: SavedTransactionFilterMutationContext(
+                    budgetID: "group-1", generation: bundle.store.budgetSessionGeneration
+                ),
+                repository: bundle.store.savedFilters,
+                conditions: conditions, join: .or, activeFilterID: active, onApply: { _ in }
+            )
+            await coordinator.load()
+            return coordinator
+        }
+        let changed: [TransactionQueryCondition] = [.account(.equals("checking")), .payee(.equals("p"))]
+
+        // Unchanged, emptied, and not from a saved filter: nothing to update.
+        #expect(await coordinator([changed[0]], active: "active").modifiedActiveFilter == nil)
+        #expect(await coordinator([], active: "active").modifiedActiveFilter == nil)
+        #expect(await coordinator(changed, active: nil).modifiedActiveFilter == nil)
+
+        let modified = await coordinator(changed, active: "active")
+        #expect(modified.modifiedActiveFilter?.id == "active")
+        await modified.updateActiveFilter()
+        #expect(modified.errorMessage == nil)
+        #expect(modified.modifiedActiveFilter == nil)
+        let saved = try #require(modified.filters.first)
+        #expect(modified.filters.count == 1)
+        #expect(saved.name == "Active")
+        #expect(saved.queryConditions == changed)
+        #expect(saved.queryJoin == .or)
     }
 
     @Test func cancelledSaveShowsNoMessageAndKeepsTheDraft() async {
@@ -265,9 +345,9 @@ struct TransactionSavedFilterCoordinatorTests {
     @Test func refusedRenameShowsTheRenameFallbackAndKeepsTheRename() async {
         let coordinator = failingCoordinator(LocalFirstError.invalidLocalWrite("internal detail"))
         coordinator.beginRename(Self.existingFilter)
-        coordinator.nameDraft = "Renamed"
+        coordinator.renameDraft = "Renamed"
 
-        await coordinator.confirmRename()
+        await coordinator.confirmRename(Self.existingFilter)
 
         #expect(coordinator.errorMessage == "The filter was not renamed. Try again.")
         #expect(coordinator.filterBeingRenamed == Self.existingFilter)
@@ -276,9 +356,7 @@ struct TransactionSavedFilterCoordinatorTests {
 
     @Test func refusedDeleteShowsTheDeleteFallback() async {
         let coordinator = failingCoordinator(LocalFirstError.invalidLocalWrite("internal detail"))
-        coordinator.requestDelete(Self.existingFilter)
-
-        await coordinator.confirmDelete()
+        await coordinator.confirmDelete(Self.existingFilter)
 
         #expect(coordinator.errorMessage == "The filter was not deleted. Try again.")
         #expect(!coordinator.isSaving)
@@ -292,7 +370,7 @@ struct TransactionSavedFilterCoordinatorTests {
             repository: repository,
             conditions: [TransactionQueryCondition.account(.equals("checking"))],
             join: .and,
-            onApply: { _, _ in }
+            onApply: { _ in }
         )
     }
 

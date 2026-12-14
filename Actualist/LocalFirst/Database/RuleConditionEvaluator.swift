@@ -228,7 +228,7 @@ enum RuleConditionEvaluator {
             case "lt": return lhs < rhs
             case "lte": return lhs <= rhs
             default:
-                let threshold = (abs(rhs) * 0.075).rounded()
+                let threshold = RuleConditionRange.approximateAmountThreshold(rhs)
                 return lhs >= rhs - threshold && lhs <= rhs + threshold
             }
         default: return false

@@ -153,7 +153,8 @@ enum TransactionCommandActionLogSQL {
             }
             return messages
         case .assignments, .restoreTemplateCells, .tombstoneTransactions, .unTombstoneTransactions,
-                .restoreSnapshots, .restoreCategories, .restoreBatchTransactions:
+                .restoreSnapshots, .restoreCategories, .restoreBatchTransactions,
+                .restorePayeeCells, .restoreLearningPreference:
             throw LocalFirstError.invalidLocalWrite("unexpected plan in transaction command undo")
         }
     }

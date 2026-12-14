@@ -77,8 +77,8 @@ async function seedWorld(world) {
   }
   for (const payee of world.payees) {
     db.runQuery(
-      'INSERT INTO payees (id, name, transfer_acct, favorite, learn_categories, tombstone) VALUES (?, ?, NULL, 0, 0, 0)',
-      [payee.id, payee.name],
+      'INSERT INTO payees (id, name, transfer_acct, favorite, learn_categories, tombstone) VALUES (?, ?, ?, 0, 0, 0)',
+      [payee.id, payee.name, payee.transferAccount ?? null],
     );
     db.runQuery('INSERT INTO payee_mapping (id, targetId) VALUES (?, ?)', [payee.id, payee.mapsTo ?? payee.id]);
     if (payee.tombstone) db.runQuery('UPDATE payees SET tombstone = 1 WHERE id = ?', [payee.id]);

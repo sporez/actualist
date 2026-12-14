@@ -96,11 +96,19 @@ struct AccountTransactionsView: View {
         )
     }
 
+    private var activeSavedFilterTitle: String? {
+        guard let budgetID, let filterID = viewModel.activeSavedFilterID,
+              let filter = appState.localFirstStore.savedFilters
+                  .cachedSavedTransactionFilter(id: filterID, budgetID: budgetID) else { return nil }
+        return SavedTransactionFilterPresentation.activeTitle(of: filter, query: viewModel.activeFeedQuery)
+    }
+
     private var presentTransactionFilters: () -> Void {
         {
             transactionFilterPresentation.present(
                 viewModel: viewModel,
                 budgetID: budgetID,
+                currency: budgetCurrency,
                 repository: transactionRepository
             )
         }
@@ -169,6 +177,7 @@ struct AccountTransactionsView: View {
                 TransactionActiveFilterSections(
                     status: viewModel.statusFilter,
                     structuredConditionCount: viewModel.activeFeedQuery.conditions.count,
+                    savedFilterTitle: activeSavedFilterTitle,
                     onSelectStatus: { filter in
                         Task {
                             await viewModel.selectFilter(filter, budgetID: budgetID, repository: transactionRepository)
@@ -178,7 +187,7 @@ struct AccountTransactionsView: View {
                     onClearStructured: {
                         Task {
                             await viewModel.applyStructuredConditions(
-                                [], join: .and, budgetID: budgetID, repository: transactionRepository
+                                [], join: .and, savedFilterID: nil, budgetID: budgetID, repository: transactionRepository
                             )
                         }
                     }
@@ -258,6 +267,7 @@ struct AccountTransactionsView: View {
                     ? .search(isLoading: viewModel.isSearchLoading(budgetID: budgetID), errorMessage: viewModel.searchErrorMessage)
                     : .browse,
                 statusFilter: viewModel.statusFilter,
+                hasStructuredConditions: viewModel.activeFeedQuery.hasStructuredConditions,
                 transactionCount: displayState.transactionCount,
                 reachedEnd: displayState.reachedEnd,
                 hasLoadedSnapshot: displayState.hasLoadedSnapshot,

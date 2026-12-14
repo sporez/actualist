@@ -2,6 +2,7 @@ import SwiftUI
 
 struct BudgetView: View {
     @Environment(AppState.self) private var appState
+    @Environment(ReviewPromptCoordinator.self) private var reviewPrompt: ReviewPromptCoordinator?
     @Environment(\.actualistDensity) private var density
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @State private var viewModel: BudgetViewModel
@@ -219,6 +220,7 @@ struct BudgetView: View {
                 }
                 .refreshable { await viewModel.refresh(using: appState) }
                 .onChange(of: viewModel.assignmentWorkflow.completionRevision) {
+                    reviewPrompt?.recordSuccessfulAction()
                     Task { await viewModel.refreshSelectedMonth(using: appState) }
                 }
                 .onChange(of: appState.localDataRevision) {
@@ -370,7 +372,10 @@ struct BudgetView: View {
                 budgetID: budgetID,
                 repository: appState.budgetRepository
             )
-            if applied { ActualistHaptics.success() }
+            if applied {
+                ActualistHaptics.success()
+                reviewPrompt?.recordSuccessfulAction()
+            }
         }
     }
 

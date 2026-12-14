@@ -38,6 +38,8 @@ final class AccountTransactionsViewModel {
     private(set) var deleteIntentFeedback = 0
     private(set) var deleteSuccessFeedback = 0
     private(set) var isUpdatingRunningBalance = false
+    /// The saved filter the structured conditions came from, kept while they are edited.
+    private(set) var activeSavedFilterID: String?
 
     @ObservationIgnored private var deleteRequestGeneration = OperationGeneration()
     @ObservationIgnored private var runningBalanceGeneration = OperationGeneration()
@@ -72,6 +74,7 @@ final class AccountTransactionsViewModel {
 
     func resetFeedSelection() {
         readSession.cancelAndReset()
+        activeSavedFilterID = nil
         searchText = ""
     }
 
@@ -446,12 +449,14 @@ final class AccountTransactionsViewModel {
     func applyStructuredConditions(
         _ conditions: [TransactionQueryCondition],
         join: TransactionQueryJoin,
+        savedFilterID: String?,
         budgetID: String?,
         repository: any TransactionRepositoryProtocol
     ) async {
         guard !scope.isCategory,
               let budgetID,
               readSession.acceptsBudget(budgetID) else { return }
+        activeSavedFilterID = conditions.isEmpty ? nil : savedFilterID
         let query = activeFeedQuery.replacingConditions(join: join, conditions: conditions)
         let identity = TransactionFeedReadSession.Identity(
             budgetID: budgetID,

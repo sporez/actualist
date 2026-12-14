@@ -34,9 +34,6 @@ protocol PayeeRepositoryProtocol: Sendable {
 
     @MainActor
     func setGlobalCategoryLearningAndRefresh(budgetID: String, enabled: Bool) async throws
-
-    @MainActor
-    func undoLastPayeeMutationAndRefresh(budgetID: String) async throws
 }
 
 struct PayeeManagementUpdate: Hashable, Sendable {
@@ -110,7 +107,6 @@ struct PayeeManagementSnapshot: Hashable, Sendable {
     let supportsFavorite: Bool
     let supportsCategoryLearning: Bool
     let globalCategoryLearningEnabled: Bool
-    let canUndo: Bool
 
     init(
         payees: [ManagedPayee],
@@ -121,8 +117,7 @@ struct PayeeManagementSnapshot: Hashable, Sendable {
         hasUnreadableRuleReferences: Bool,
         supportsFavorite: Bool = false,
         supportsCategoryLearning: Bool = false,
-        globalCategoryLearningEnabled: Bool = true,
-        canUndo: Bool = false
+        globalCategoryLearningEnabled: Bool = true
     ) {
         self.payees = payees
         self.supportsCreate = supportsCreate
@@ -133,7 +128,6 @@ struct PayeeManagementSnapshot: Hashable, Sendable {
         self.supportsFavorite = supportsFavorite
         self.supportsCategoryLearning = supportsCategoryLearning
         self.globalCategoryLearningEnabled = globalCategoryLearningEnabled
-        self.canUndo = canUndo
     }
 
     static let empty = PayeeManagementSnapshot(
@@ -145,22 +139,6 @@ struct PayeeManagementSnapshot: Hashable, Sendable {
         hasUnreadableRuleReferences: false,
         supportsFavorite: false,
         supportsCategoryLearning: false,
-        globalCategoryLearningEnabled: true,
-        canUndo: false
+        globalCategoryLearningEnabled: true
     )
-
-    func settingCanUndo(_ canUndo: Bool) -> PayeeManagementSnapshot {
-        PayeeManagementSnapshot(
-            payees: payees,
-            supportsCreate: supportsCreate,
-            supportsRename: supportsRename,
-            supportsMerge: supportsMerge,
-            supportsDelete: supportsDelete,
-            hasUnreadableRuleReferences: hasUnreadableRuleReferences,
-            supportsFavorite: supportsFavorite,
-            supportsCategoryLearning: supportsCategoryLearning,
-            globalCategoryLearningEnabled: globalCategoryLearningEnabled,
-            canUndo: canUndo
-        )
-    }
 }

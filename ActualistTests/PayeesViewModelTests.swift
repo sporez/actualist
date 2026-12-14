@@ -2,9 +2,9 @@ import Foundation
 import Testing
 @testable import Actualist
 
-@Suite("Payees view model write guard")
+@Suite("Payees view model")
 @MainActor
-struct PayeesViewModelWriteGuardTests {
+struct PayeesViewModelTests {
     private let fixtures = LocalFirstActualStoreTests()
 
     @Test func secondTriggerWhileAWriteRunsIsRefusedAndOnlyOneWriteHappens() async throws {

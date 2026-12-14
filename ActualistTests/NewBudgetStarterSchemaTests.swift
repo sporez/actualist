@@ -140,7 +140,7 @@ struct NewBudgetStarterSchemaTests {
             in: database
         )
         _ = try await database.commitUserAction(
-            preference.messages,
+            preference,
             descriptor: .learningPref(LearningPrefActionDescriptor(after: false)),
             source: .ui
         )

@@ -34,6 +34,12 @@ final class SavedFilterWorkflows {
         return result
     }
 
+    /// A live saved filter from the last read of the list.
+    func cachedSavedTransactionFilter(id: String, budgetID: String) -> SavedTransactionFilter? {
+        guard case .available(let filters) = store.savedTransactionFiltersByBudget[budgetID] else { return nil }
+        return filters.first { $0.id == id && !$0.tombstone }
+    }
+
     func createSavedTransactionFilter(
         context: SavedTransactionFilterMutationContext,
         draft: SavedTransactionFilterDraft
@@ -93,6 +99,19 @@ final class SavedFilterWorkflows {
         #endif
         return await finishSavedTransactionFilterMutation(
             receipt: receipt, database: database, context: context
+        )
+    }
+
+    /// Runs after a successful pull, so a filter just edited on another device is repaired from its
+    /// newest conditions. A failure changes nothing and the next sync tries again.
+    func repairPayeeFieldsAfterSync(budgetID: String, database: BudgetDatabase, generation: Int) async {
+        let context = SavedTransactionFilterMutationContext(budgetID: budgetID, generation: generation)
+        var builder = LocalFirstSyncMessageBuilder()
+        guard (try? requireSavedFilterSession(database: database, context: context)) != nil,
+              (try? await SavedFilterSQL.repairPayeeFields(builder: &builder, in: database)) == true else { return }
+        _ = await finishSavedTransactionFilterMutation(
+            receipt: SavedTransactionFilterCommitReceipt(changed: true, appliedMessageCount: 0),
+            database: database, context: context
         )
     }
 

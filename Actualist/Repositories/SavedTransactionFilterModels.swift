@@ -86,10 +86,26 @@ extension RuleCondition {
             self.init(field: "date", operation: date.operation.rawValue, value: .string(date.day.rawValue), type: "date")
         case .range(let range):
             self.init(savedRange: range)
+        case .period(let period):
+            self.init(
+                field: "date", operation: "is", value: .string(period.rawValue), type: "date",
+                options: [period.isMonth ? "month" : "year": .bool(true)]
+            )
+        case .amount(let amount):
+            self.init(
+                field: "amount", operation: amount.operation.rawValue, value: .number(amount.value),
+                type: "number", options: amount.direction.savedOptions
+            )
+        case .name(let name):
+            self.init(field: name.field.rawValue, operation: name.operation.rawValue, value: .string(name.text), type: "id")
+        case .accountOnBudget(let isOnBudget):
+            self.init(field: "account", operation: isOnBudget ? "onBudget" : "offBudget", value: .null, type: "id")
         case .account(let id):
             self.init(savedIDCondition: id, field: "account")
         case .payee(let id):
-            self.init(savedIDCondition: id, field: "description")
+            // A saved filter keeps the public field name. Actual renames fields only in rules, and drops
+            // a filter condition on `description`.
+            self.init(savedIDCondition: id, field: "payee")
         case .category(let id):
             self.init(savedIDCondition: id, field: "category")
         case .transfer, .transferPayee:
@@ -112,7 +128,7 @@ extension RuleCondition {
                 operation: "isbetween",
                 value: .object(["num1": .number(bounds.first), "num2": .number(bounds.second)]),
                 type: "number",
-                options: direction == .signed ? nil : [direction.rawValue: .bool(true)]
+                options: direction.savedOptions
             )
         }
     }
@@ -270,6 +286,36 @@ extension SavedTransactionFilter {
     }
 }
 
+extension SavedTransactionFilter {
+    /// The stored conditions with each payee condition named `payee`, or nil when none needs it.
+    /// Earlier versions stored `description`, which Actual does not read in a filter. Everything
+    /// else in the conditions is kept.
+    static func conditionsWithPublicPayeeField(_ raw: String) -> String? {
+        guard var conditions = try? JSONDecoder().decode([[String: RuleJSONValue]].self, from: Data(raw.utf8)),
+              conditions.contains(where: { $0["field"] == .string("description") }) else { return nil }
+        for index in conditions.indices where conditions[index]["field"] == .string("description") {
+            conditions[index]["field"] = .string("payee")
+        }
+        return (try? JSONEncoder().encode(conditions)).map { String(decoding: $0, as: UTF8.self) }
+    }
+}
+
+private extension RuleConditionRange.AmountDirection {
+    var savedOptions: [String: RuleJSONValue]? {
+        self == .signed ? nil : [rawValue: .bool(true)]
+    }
+
+    /// Nil for options Actual does not write on an amount.
+    init?(savedOptions: [String: RuleJSONValue]?) {
+        let options = savedOptions ?? [:]
+        for (key, value) in options {
+            guard key == "inflow" || key == "outflow", case .bool = value else { return nil }
+        }
+        // Actual reads `outflow` first when both are set.
+        self = options["outflow"] == .bool(true) ? .outflow : options["inflow"] == .bool(true) ? .inflow : .signed
+    }
+}
+
 private extension TransactionQueryCondition {
     init?(savedRuleCondition condition: RuleCondition) {
         // Saved filters keep the public account name; rules store it as `acct`.
@@ -278,6 +324,24 @@ private extension TransactionQueryCondition {
         if condition.operation == "isbetween" {
             guard let range = RuleConditionRange(savedField: field, condition: condition) else { return nil }
             self = .range(range)
+            return
+        }
+        // `amount-inflow` and `amount-outflow` are editor names Actual never stores.
+        if field == "amount", condition.field == "amount" {
+            guard let operation = TransactionQueryAmountOperation(rawValue: condition.operation),
+                  case .number(let value) = condition.value, value.isFinite,
+                  let direction = RuleConditionRange.AmountDirection(savedOptions: condition.options) else { return nil }
+            self = .amount(TransactionQueryAmountCondition(operation: operation, value: value, direction: direction))
+            return
+        }
+        if field == "date", condition.operation == "is", case .string(let value) = condition.value,
+           let period = TransactionQueryPeriod(rawValue: value) {
+            // Actual reads the length of the value; its `month` and `year` options only label the field.
+            guard (condition.options ?? [:]).allSatisfy({ key, value in
+                guard case .bool = value else { return false }
+                return key == "month" || key == "year"
+            }) else { return nil }
+            self = .period(period)
             return
         }
         if field == "date" {
@@ -290,8 +354,19 @@ private extension TransactionQueryCondition {
         }
 
         guard ["account", "description", "category"].contains(field) else { return nil }
-        guard let operation = TransactionQueryIDOperation(rawValue: condition.operation),
-              condition.options == nil || condition.options?.isEmpty == true else { return nil }
+        guard condition.options == nil || condition.options?.isEmpty == true else { return nil }
+        // Actual leaves whatever value the field held before one of these was chosen.
+        if field == "account", condition.operation == "onBudget" || condition.operation == "offBudget" {
+            self = .accountOnBudget(condition.operation == "onBudget")
+            return
+        }
+        if let operation = TransactionQueryNameOperation(rawValue: condition.operation) {
+            guard case .string(let text) = condition.value,
+                  let nameField = TransactionQueryNameField(rawValue: RulePresentation.presentationField(field)) else { return nil }
+            self = .name(TransactionQueryNameCondition(field: nameField, operation: operation, text: text))
+            return
+        }
+        guard let operation = TransactionQueryIDOperation(rawValue: condition.operation) else { return nil }
 
         let values: [String?]
         switch (operation, condition.value) {
@@ -344,14 +419,8 @@ private extension RuleConditionRange {
             self = .date(bounds)
         // `amount-inflow` and `amount-outflow` are editor names Actual never stores.
         case "amount" where condition.field == "amount":
-            for (key, value) in options {
-                guard key == "inflow" || key == "outflow", case .bool = value else { return nil }
-            }
-            guard let bounds = Self.amountBounds(condition.value) else { return nil }
-            // Actual reads `outflow` first when both are set.
-            let direction: AmountDirection = options["outflow"] == .bool(true)
-                ? .outflow
-                : options["inflow"] == .bool(true) ? .inflow : .signed
+            guard let direction = AmountDirection(savedOptions: options),
+                  let bounds = Self.amountBounds(condition.value) else { return nil }
             self = .amount(bounds, direction)
         default:
             return nil

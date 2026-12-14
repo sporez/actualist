@@ -9,9 +9,9 @@ struct ActionLogDiagnosticSnapshot: Equatable, Sendable {
 }
 
 extension BudgetActionKind {
-    /// v1 History undo and the 25-row retention cap apply only to money-flow
-    /// gestures. Metadata rows are visible in the same log without consuming a
-    /// slot or stealing LIFO (Phase 4 / Q10).
+    /// Every money-flow row can be undone and takes one of the retained slots.
+    /// Payee and category-learning rows do too when they recorded what they
+    /// changed (`BudgetActionUndoOrder.takesSlot`). Other rows are only shown.
     var isMoneyFlow: Bool {
         switch self {
         case .assign, .move, .template,
@@ -50,6 +50,9 @@ enum PayeeBudgetOperation: String, Codable, Sendable {
 struct PayeeBudgetAction: Codable, Equatable, Sendable {
     var operation: PayeeBudgetOperation
     var names: [String]
+    /// Every cell the action changed, on the inverse only. Nil on History rows
+    /// recorded before payee undo existed, which cannot be undone.
+    var changes: [PayeeCellChange]? = nil
 }
 
 enum RuleBudgetOperation: String, Codable, Sendable {
@@ -77,6 +80,8 @@ struct CarryoverBudgetAction: Codable, Equatable, Sendable {
 
 struct LearningPrefBudgetAction: Codable, Equatable, Sendable {
     var after: Bool
+    /// The stored preference before and after, as in `PayeeBudgetAction.changes`.
+    var changes: BudgetCellChange<String?>? = nil
 }
 
 struct TransactionMetadataBudgetAction: Codable, Equatable, Sendable {
@@ -89,6 +94,7 @@ struct TransactionMetadataBudgetAction: Codable, Equatable, Sendable {
 struct PayeeActionDescriptor: Equatable, Sendable {
     var operation: PayeeBudgetOperation
     var names: [String]
+    var writes: [PayeeCellWrite]
 }
 
 struct RuleActionDescriptor: Equatable, Sendable {

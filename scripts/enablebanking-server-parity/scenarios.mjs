@@ -371,6 +371,21 @@ export function buildScenarios() {
       },
     },
     {
+      id: 'balances-failed',
+      description: 'The bank refuses balance access but returns a booked transaction.',
+      configured: true,
+      request: transactionsRequest('eb-acct-checking', '2026-07-18', 'Synthetic Bank'),
+      provider: {
+        balances: fail(403, { message: 'Forbidden', error: 'ACCESS_DENIED' }),
+        transactions: [page([debit({
+          entry_reference: 'eb-ref-7002',
+          transaction_amount: { currency: 'EUR', amount: '8.00' },
+          creditor: { name: 'Synthetic Bakery' },
+          booking_date: '2026-10-10',
+        })])],
+      },
+    },
+    {
       id: 'pagination',
       description: 'Two pages joined through continuation_key.',
       configured: true,
@@ -445,6 +460,31 @@ export function buildScenarios() {
           booking_date: '2026-10-11',
           value_date: '2026-10-10',
         })])],
+      },
+    },
+    {
+      id: 'held-and-scheduled',
+      description: 'Import Pending includes a card hold and a scheduled payment.',
+      configured: true,
+      request: transactionsRequest('eb-acct-checking', '2026-07-18', 'Synthetic Bank', true),
+      provider: {
+        balances: ok({ balances: [balance('CLAV', '200.00')] }),
+        transactions: [page([
+          debit({
+            status: 'HOLD',
+            transaction_id: 'eb-tx-hold-9003',
+            transaction_amount: { currency: 'EUR', amount: '30.00' },
+            creditor: { name: 'Synthetic Hotel' },
+            value_date: '2026-10-13',
+          }),
+          debit({
+            status: 'SCHD',
+            transaction_id: 'eb-tx-scheduled-9004',
+            transaction_amount: { currency: 'EUR', amount: '45.00' },
+            creditor: { name: 'Synthetic Utility' },
+            value_date: '2026-10-15',
+          }),
+        ])],
       },
     },
     {

@@ -75,45 +75,40 @@ struct SyncedPreferencesTests {
     private func set(
         _ database: BudgetDatabase,
         _ value: String
-    ) async throws -> SyncedPreferences.SetResult {
+    ) async throws -> [ActualSyncDecodedMessage] {
         try await read(database) { (database: isolated BudgetDatabase, db: Database) in
             var builder = LocalFirstSyncMessageBuilder()
             return try SyncedPreferences.setMessages(.learnCategories, to: value, builder: &builder, in: database, db: db)
         }
     }
 
-    private func cells(_ result: SyncedPreferences.SetResult) -> [String] {
-        result.messages.map { "\($0.dataset).\($0.row).\($0.column)" }
+    private func cells(_ messages: [ActualSyncDecodedMessage]) -> [String] {
+        messages.map { "\($0.dataset).\($0.row).\($0.column)" }
     }
 
     @Test func setMessagesForNewRowAddsTombstoneOnlyWhenColumnExists() async throws {
         let plain = try await set(makeDatabase(sql: plainTable), "false")
         #expect(cells(plain) == ["preferences.learn-categories.value"])
-        #expect(plain.previousValue == nil)
         let withTombstone = try await set(makeDatabase(sql: tombstoneTable), "false")
         #expect(cells(withTombstone) == ["preferences.learn-categories.value", "preferences.learn-categories.tombstone"])
-        #expect(withTombstone.previousValue == nil)
     }
 
-    @Test func setMessagesForExistingRowWritesValueOnlyAndReportsPrevious() async throws {
+    @Test func setMessagesForExistingRowWritesValueOnly() async throws {
         let database = try await makeDatabase(sql: tombstoneTable + "INSERT INTO preferences VALUES ('learn-categories', 'true', 0);")
         let result = try await set(database, "false")
         #expect(cells(result) == ["preferences.learn-categories.value"])
-        #expect(result.previousValue == "true")
     }
 
     @Test func setMessagesIsEmptyWhenUnchanged() async throws {
         let database = try await makeDatabase(sql: plainTable + "INSERT INTO preferences VALUES ('learn-categories', 'false');")
         let result = try await set(database, "false")
-        #expect(result.messages.isEmpty)
-        #expect(result.previousValue == "false")
+        #expect(result.isEmpty)
     }
 
     @Test func setMessagesTreatsTombstonedRowAsNew() async throws {
         let database = try await makeDatabase(sql: tombstoneTable + "INSERT INTO preferences VALUES ('learn-categories', 'false', 1);")
         let result = try await set(database, "false")
         #expect(cells(result).count == 2)
-        #expect(result.previousValue == nil)
     }
 
     @Test func setMessagesThrowsWhenUnavailable() async throws {

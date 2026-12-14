@@ -2,6 +2,7 @@ import SwiftUI
 
 struct BudgetWorkspaceView: View {
     @Environment(AppState.self) private var appState
+    @Environment(ReviewPromptCoordinator.self) private var reviewPrompt: ReviewPromptCoordinator?
     @Environment(\.budgetRootWidth) private var rootWidth
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Bindable var viewport: BudgetViewportModel
@@ -71,6 +72,7 @@ struct BudgetWorkspaceView: View {
             .background(ActualistTheme.background)
             .refreshable { await actions.refresh(using: appState) }
             .onChange(of: viewport.assignmentWorkflow.completionRevision) {
+                reviewPrompt?.recordSuccessfulAction()
                 Task { await viewport.refreshVisibleMonths() }
             }
             .onChange(of: appState.localDataRevision) {

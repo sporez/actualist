@@ -13,15 +13,20 @@ import Foundation
 /// `settings`, `history`, and `uncategorized`. Nested settings pages use the
 /// `SettingsPage` slug (`settings/appearance`). Unique slugs also work as
 /// shorthand (`appearance`). Unknown paths are kept but do not change routing.
+///
+/// `-actualist-review-prompt-now` makes every successful budgeting action ask
+/// for an App Store rating, skipping the usage and 90-day rules and the demo
+/// exclusion, so the prompt can be checked in a development build.
 struct SimulatorLaunchCommand: Equatable, Sendable {
     var enterDemo = false
     var trackingDemo = false
     var replaceDemoForUITesting = false
     var bankSyncPreview = false
+    var reviewPromptNow = false
     var screenPath: [String] = []
 
     var isEmpty: Bool {
-        !enterDemo && !replaceDemoForUITesting && !bankSyncPreview && screenPath.isEmpty
+        !enterDemo && !replaceDemoForUITesting && !bankSyncPreview && !reviewPromptNow && screenPath.isEmpty
     }
 
     static func parse(arguments: [String]) -> SimulatorLaunchCommand? {
@@ -38,6 +43,8 @@ struct SimulatorLaunchCommand: Equatable, Sendable {
                 command.replaceDemoForUITesting = true
             } else if argument == "-actualist-bank-sync-preview" {
                 command.bankSyncPreview = true
+            } else if argument == "-actualist-review-prompt-now" {
+                command.reviewPromptNow = true
             } else if argument == "-actualist-screen" {
                 let next = arguments.index(after: index)
                 guard next < arguments.endIndex else {

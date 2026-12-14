@@ -356,7 +356,7 @@ enum TransactionActionLogSQL {
         db: Database
     ) throws -> [ActualSyncDecodedMessage] {
         switch plan {
-        case .assignments, .restoreTemplateCells:
+        case .assignments, .restoreTemplateCells, .restorePayeeCells, .restoreLearningPreference:
             return []
         case .tombstoneTransactions(let transactionIDs, let createdPayeeID, let learning):
             var messages: [ActualSyncDecodedMessage] = []

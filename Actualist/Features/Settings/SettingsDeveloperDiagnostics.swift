@@ -4,6 +4,7 @@ import SwiftUI
 /// Settings → Developer, compiled into Debug and Dev builds only.
 struct DeveloperSettingsView: View {
     @Environment(AppState.self) private var appState
+    @Environment(ReviewPromptCoordinator.self) private var reviewPrompt: ReviewPromptCoordinator?
 
     @State private var isRetryingSync = false
     @State private var debugNotification = DebugNotificationViewModel()
@@ -61,6 +62,13 @@ struct DeveloperSettingsView: View {
                 }
             }
             .settingsSectionChrome()
+
+            if let reviewPrompt {
+                Section("Rating Prompt") {
+                    ReviewPromptDiagnosticRows(coordinator: reviewPrompt)
+                }
+                .settingsSectionChrome()
+            }
 
             Section("Background Refresh Logs") {
                 BackgroundRefreshDebugRows(debug: appState.settings.backgroundRefreshDebug)
@@ -449,7 +457,7 @@ private struct BackgroundRefreshDebugRunRow: View {
     }
 }
 
-private enum DiagnosticTimestamp {
+enum DiagnosticTimestamp {
     static func text(_ date: Date?, placeholder: String) -> String {
         date?.formatted(.dateTime.month(.abbreviated).day().hour().minute().second()) ?? placeholder
     }

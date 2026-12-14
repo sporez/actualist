@@ -502,6 +502,9 @@
         "TransactionSplitQueryTests"
       ],
       "paths": [
+        "Actualist/Features/Transactions/SavedTransactionFilterPresentation.swift",
+        "Actualist/Features/Transactions/TransactionFilterConditionDraft.swift",
+        "Actualist/LocalFirst/Database/TransactionConditionSQL.swift",
         "Actualist/LocalFirst/Database/TransactionQuerySQL.swift",
         "Actualist/LocalFirst/Database/TransactionReadSQL.swift",
         "Actualist/LocalFirst/Database/SavedFilterSQL.swift",
@@ -509,9 +512,10 @@
         "Actualist/LocalFirst/Database/TransactionReadJoins.swift",
         "Actualist/Repositories/RuleConditionRange.swift",
         "Actualist/Repositories/SavedTransactionFilterModels.swift",
-        "Actualist/Repositories/TransactionQueryModels.swift"
+        "Actualist/Repositories/TransactionQueryModels.swift",
+        "Actualist/Shared/ActualNameMatcher.swift"
       ],
-      "notes": "61 cases (condition 41, family 6, saved filter 8, split modes 5, display 1) from real Actual filter handlers and queries; also generates Splits/grouped-query-cases.json. TransactionQueryOracleReplayTests replays 48; 13 are oracle-only (filter operators Actualist doesn't offer, a feature gap decided 2026-10-11)."
+      "notes": "83 cases (condition 62, family 7, saved filter 8, split modes 5, display 1) from real Actual filter handlers and queries; also generates Splits/grouped-query-cases.json. TransactionQueryOracleReplayTests replays all 83. Date, amount, account, payee and category conditions are covered; the notes, category group, transfer, cleared and reconciled fields are not offered by Actualist filters and have no cases."
     },
     {
       "id": "transactions",
@@ -728,7 +732,7 @@
         "Actualist/LocalFirst/Network/ActualServerResponse.swift",
         "Actualist/LocalFirst/EnableBankingWorkflows.swift"
       ],
-      "notes": "30 scenarios: synthetic raw Enable Banking API payloads, one captured from the Enable Banking sandbox (Mock ASPSP) and one matching the server's live answer after that sandbox session was revoked, run through the pinned sync-server routes (app-enablebanking.ts, enablebanking-service.ts, utils/errors.ts) with only the provider HTTP API, credentials, JWT and session middleware replaced. The Import Pending scenarios verify that the provider receives a booked-only query and omits an unlabelled pending row when the preference is off. EnableBankingClientTests replays every recorded response through the client: request shape, row and balance decoding, error envelopes and the durable status each one maps to."
+      "notes": "32 scenarios: synthetic raw Enable Banking API payloads, one captured from the Enable Banking sandbox (Mock ASPSP) and one matching the server's live answer after that sandbox session was revoked, run through the pinned sync-server routes (app-enablebanking.ts, enablebanking-service.ts, utils/errors.ts) with only the provider HTTP API, credentials, JWT and session middleware replaced. The Import Pending scenarios verify that the provider receives a booked-only query and omits an unlabelled pending row when the preference is off. Additional cases cover pending HOLD and SCHD transactions and successful downloads when balance access is denied. EnableBankingClientTests replays every recorded response through the client: request shape, row and balance decoding, error envelopes and the durable status each one maps to."
     },
     {
       "id": "simplefin-server",
@@ -783,7 +787,7 @@
         "Actualist/Repositories/PayeeRepository.swift",
         "Actualist/Shared/String+ActualNormalisation.swift"
       ],
-      "notes": "31 cases from Actual's payee handlers as the desktop client calls them (read, create, rename, merge, delete, favorite, learning, global learning). PayeeOracleReplayTests replays net writes and rows through the store's payee commands; the recorded undo is not replayed."
+      "notes": "31 cases from Actual's payee handlers as the desktop client calls them (read, create, rename, merge, delete, favorite, learning, global learning). PayeeOracleReplayTests replays net writes and rows through the store's payee commands; the undo-history suite replays the recorded undo."
     },
     {
       "id": "payee-display",
@@ -951,12 +955,13 @@
         "Actualist/LocalFirst/HistoryWorkflows.swift",
         "Actualist/LocalFirst/Database/ActionLogSQL.swift",
         "Actualist/LocalFirst/Database/ActionLogStorageSQL.swift",
+        "Actualist/LocalFirst/Database/PayeeActionLogSQL.swift",
         "Actualist/LocalFirst/Database/TemplateActionLogSQL.swift",
         "Actualist/LocalFirst/Database/TransactionActionLogSQL.swift",
         "Actualist/LocalFirst/Database/TransactionCommandActionLogSQL.swift",
         "Actualist/LocalFirst/Database/TransactionUndoCellDiff.swift"
       ],
-      "notes": "10 cases (assign, move, create, edit, delete x3, categorize, batch delete and categorize) compare Actualist's History undo with loot-core undo(); the Payees fixture's recorded undo is replayed through the one-step payee undo. Duplicate and merge are covered by TransactionCommandOracleReplayTests; the template action and categories/account groups have no comparison."
+      "notes": "10 cases (assign, move, create, edit, delete x3, categorize, batch delete and categorize) compare Actualist's History undo with loot-core undo(); the Payees fixture's recorded undo is replayed through History undo too. Duplicate and merge are covered by TransactionCommandOracleReplayTests; the template action and categories/account groups have no comparison."
     },
     {
       "id": "encryption",

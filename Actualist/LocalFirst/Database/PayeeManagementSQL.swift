@@ -1,6 +1,13 @@
 import Foundation
 import GRDB
 
+/// One Payees screen write: its messages, and the cells they write for the
+/// action's History record.
+struct PayeeMutation: Sendable {
+    var messages: [ActualSyncDecodedMessage] = []
+    var writes: [PayeeCellWrite] = []
+}
+
 enum PayeeManagementSQL {
     static func fetchPayeeManagementSnapshot(in database: isolated BudgetDatabase) throws -> PayeeManagementSnapshot {
         try database.queue.read { db in
@@ -15,12 +22,12 @@ enum PayeeManagementSQL {
         }
     }
 
-    static func createPayeeMessages(
+    static func createPayeeMutation(
         name: String,
         payeeID: String,
         builder: inout LocalFirstSyncMessageBuilder,
         in database: isolated BudgetDatabase
-    ) throws -> [ActualSyncDecodedMessage] {
+    ) throws -> PayeeMutation {
         let trimmedName = try EntityName.validatedName(name, label: "payee")
         return try database.queue.read { db in
             _ = try database.requiredColumns(table: "payees", required: ["name"], db: db)
@@ -44,43 +51,52 @@ enum PayeeManagementSQL {
                     )
                 )
             }
-            return messages
+            return PayeeMutation(
+                messages: messages,
+                writes: [
+                    PayeeCellWrite(payeeID, .name, .text(trimmedName)),
+                    PayeeCellWrite(payeeID, .tombstone, .flag(false))
+                ]
+            )
         }
     }
 
-    static func renamePayeeMessages(
+    static func renamePayeeMutation(
         payeeID: String,
         name: String,
         builder: inout LocalFirstSyncMessageBuilder,
         in database: isolated BudgetDatabase
-    ) throws -> [ActualSyncDecodedMessage] {
+    ) throws -> PayeeMutation {
         let trimmedName = try EntityName.validatedName(name, label: "payee")
         return try database.queue.read { db in
             let payee = try requiredRegularPayee(payeeID, in: database, db: db)
             guard payee.name != trimmedName else {
-                return []
+                return PayeeMutation()
             }
             try rejectDuplicatePayeeName(trimmedName, excluding: payeeID, in: database, db: db)
-            return [
-                try builder.makeMessage(
-                    dataset: "payees",
-                    row: payeeID,
-                    column: "name",
-                    value: .string(trimmedName)
-                )
-            ]
+            return PayeeMutation(
+                messages: [
+                    try builder.makeMessage(
+                        dataset: "payees",
+                        row: payeeID,
+                        column: "name",
+                        value: .string(trimmedName)
+                    )
+                ],
+                writes: [PayeeCellWrite(payeeID, .name, .text(trimmedName))]
+            )
         }
     }
 
     /// Runs inside the caller's write transaction (`commitUserActionPlan`), so
     /// the mapping rows it retargets are the ones that exist at commit.
-    static func mergePayeeMessages(
+    static func mergePayeeMutation(
         sourcePayeeIDs: Set<String>,
         targetPayeeID: String,
         builder: inout LocalFirstSyncMessageBuilder,
         in database: isolated BudgetDatabase,
         db: Database
-    ) throws -> [ActualSyncDecodedMessage] {
+    ) throws -> PayeeMutation {
         guard !sourcePayeeIDs.isEmpty, !sourcePayeeIDs.contains(targetPayeeID) else {
             throw LocalFirstError.refusedChange("Choose at least one other payee to merge.")
         }
@@ -110,9 +126,9 @@ enum PayeeManagementSQL {
         var mappingIDs = Set(mappedRows.compactMap { $0["id"] as String? })
         mappingIDs.formUnion(sourcePayeeIDs)
 
-        var messages: [ActualSyncDecodedMessage] = []
+        var mutation = PayeeMutation()
         for mappingID in mappingIDs.sorted() {
-            messages.append(
+            mutation.messages.append(
                 try builder.makeMessage(
                     dataset: "payee_mapping",
                     row: mappingID,
@@ -120,42 +136,45 @@ enum PayeeManagementSQL {
                     value: .string(targetPayeeID)
                 )
             )
+            mutation.writes.append(PayeeCellWrite(mappingID, .mappingTarget, .text(targetPayeeID)))
         }
         for sourceID in sourcePayeeIDs.sorted() {
-            messages.append(
+            mutation.messages.append(
                 try builder.tombstone(dataset: "payees", row: sourceID)
             )
+            mutation.writes.append(PayeeCellWrite(sourceID, .tombstone, .flag(true)))
         }
-        return messages
+        return mutation
     }
 
-    static func deletePayeeMessages(
-        payeeID: String,
+    static func deletePayeesMutation(
+        payeeIDs: Set<String>,
         builder: inout LocalFirstSyncMessageBuilder,
         in database: isolated BudgetDatabase,
         db: Database
-    ) throws -> [ActualSyncDecodedMessage] {
+    ) throws -> PayeeMutation {
         _ = try database.requiredColumns(
             table: "payees",
             required: ["name", "tombstone"],
             db: db
         )
-        _ = try requiredRegularPayee(payeeID, in: database, db: db)
-
-        return [
-            try builder.tombstone(dataset: "payees", row: payeeID)
-        ]
+        var mutation = PayeeMutation()
+        for payeeID in payeeIDs.sorted() {
+            _ = try requiredRegularPayee(payeeID, in: database, db: db)
+            mutation.messages.append(try builder.tombstone(dataset: "payees", row: payeeID))
+            mutation.writes.append(PayeeCellWrite(payeeID, .tombstone, .flag(true)))
+        }
+        return mutation
     }
 
-    static func updatePayeeManagementMessages(
+    static func updatePayeesMutation(
         updates: [PayeeManagementUpdate],
         builder: inout LocalFirstSyncMessageBuilder,
         in database: isolated BudgetDatabase
-    ) throws -> (messages: [ActualSyncDecodedMessage], undo: [ActualSyncDecodedMessage]) {
+    ) throws -> PayeeMutation {
         try database.queue.read { db in
             let columns = try database.columnSet(for: "payees", db: db)
-            var messages: [ActualSyncDecodedMessage] = []
-            var undo: [ActualSyncDecodedMessage] = []
+            var mutation = PayeeMutation()
 
             for update in updates {
                 _ = try requiredRegularPayee(update.payeeID, in: database, db: db)
@@ -172,12 +191,10 @@ enum PayeeManagementSQL {
                     }
                     let oldValue = SQLiteValueCoercion.lenientBool(row["favorite"])
                     if oldValue != favorite {
-                        messages.append(try builder.makeMessage(
+                        mutation.messages.append(try builder.makeMessage(
                             dataset: "payees", row: update.payeeID, column: "favorite", value: .bool(favorite)
                         ))
-                        undo.append(try builder.makeMessage(
-                            dataset: "payees", row: update.payeeID, column: "favorite", value: .bool(oldValue)
-                        ))
+                        mutation.writes.append(PayeeCellWrite(update.payeeID, .favorite, .flag(favorite)))
                     }
                 }
                 if let learnCategories = update.learnCategories {
@@ -188,16 +205,14 @@ enum PayeeManagementSQL {
                         ? true
                         : SQLiteValueCoercion.lenientBool(row["learn_categories"])
                     if oldValue != learnCategories {
-                        messages.append(try builder.makeMessage(
+                        mutation.messages.append(try builder.makeMessage(
                             dataset: "payees", row: update.payeeID, column: "learn_categories", value: .bool(learnCategories)
                         ))
-                        undo.append(try builder.makeMessage(
-                            dataset: "payees", row: update.payeeID, column: "learn_categories", value: .bool(oldValue)
-                        ))
+                        mutation.writes.append(PayeeCellWrite(update.payeeID, .learnCategories, .flag(learnCategories)))
                     }
                 }
             }
-            return (messages, undo)
+            return mutation
         }
     }
 
@@ -205,88 +220,23 @@ enum PayeeManagementSQL {
         enabled: Bool,
         builder: inout LocalFirstSyncMessageBuilder,
         in database: isolated BudgetDatabase
-    ) throws -> (messages: [ActualSyncDecodedMessage], undo: [ActualSyncDecodedMessage]) {
+    ) throws -> [ActualSyncDecodedMessage] {
         try database.queue.read { db in
             // The effective value treats anything but "false" as on, so a
             // stored non-canonical value is not rewritten.
             // An unavailable table falls through so `setMessages` throws.
             if try SyncedPreferences.availability(in: database, db: db) != .unavailable,
                try (SyncedPreferences.value(.learnCategories, in: database, db: db).map { $0 != "false" } ?? true) == enabled {
-                return ([], [])
+                return []
             }
-            let result = try SyncedPreferences.setMessages(
+            return try SyncedPreferences.setMessages(
                 .learnCategories,
                 to: enabled ? "true" : "false",
                 builder: &builder,
                 in: database,
                 db: db
             )
-            let oldValue = result.previousValue.map { $0 != "false" } ?? true
-            let undo = [try SyncedPreferences.valueMessage(
-                .learnCategories, oldValue ? "true" : "false", builder: &builder
-            )]
-            return (result.messages, undo)
         }
-    }
-
-    static func payeeUndoMessagesForRename(
-        payeeID: String,
-        builder: inout LocalFirstSyncMessageBuilder,
-        in database: isolated BudgetDatabase
-    ) throws -> [ActualSyncDecodedMessage] {
-        try database.queue.read { db in
-            let payee = try requiredRegularPayee(payeeID, in: database, db: db)
-            return [try builder.makeMessage(
-                dataset: "payees", row: payeeID, column: "name", value: .string(payee.name)
-            )]
-        }
-    }
-
-    static func payeeUndoMessagesForDelete(
-        payeeID: String,
-        builder: inout LocalFirstSyncMessageBuilder
-    ) throws -> [ActualSyncDecodedMessage] {
-        [try builder.revive(dataset: "payees", row: payeeID)]
-    }
-
-    static func payeeUndoMessagesForCreate(
-        payeeID: String,
-        builder: inout LocalFirstSyncMessageBuilder
-    ) throws -> [ActualSyncDecodedMessage] {
-        [try builder.tombstone(dataset: "payees", row: payeeID)]
-    }
-
-    static func payeeUndoMessagesForMerge(
-        sourcePayeeIDs: Set<String>,
-        builder: inout LocalFirstSyncMessageBuilder,
-        in database: isolated BudgetDatabase,
-        db: Database
-    ) throws -> [ActualSyncDecodedMessage] {
-        guard let mapping = try PayeeSQL.usablePayeeMappingColumns(in: database, db: db) else {
-            throw LocalFirstError.refusedChange("This budget does not support merging payees.")
-        }
-        let placeholders = Array(repeating: "?", count: sourcePayeeIDs.count).joined(separator: ",")
-        let rows = try Row.fetchAll(
-            db,
-            sql: "SELECT \(database.quotedIdentifier(mapping.id)) AS id, \(database.quotedIdentifier(mapping.target)) AS target_id FROM payee_mapping WHERE \(database.quotedIdentifier(mapping.target)) IN (\(placeholders)) OR \(database.quotedIdentifier(mapping.id)) IN (\(placeholders))",
-            arguments: StatementArguments(Array(sourcePayeeIDs) + Array(sourcePayeeIDs))
-        )
-        var previousTargets = Dictionary(uniqueKeysWithValues: rows.compactMap { row -> (String, String)? in
-            guard let id = row["id"] as String?, let target = row["target_id"] as String? else { return nil }
-            return (id, target)
-        })
-        for sourceID in sourcePayeeIDs where previousTargets[sourceID] == nil {
-            previousTargets[sourceID] = sourceID
-        }
-        var messages = try previousTargets.sorted(by: { $0.key < $1.key }).map { id, target in
-            try builder.makeMessage(
-                dataset: "payee_mapping", row: id, column: mapping.target, value: .string(target)
-            )
-        }
-        for sourceID in sourcePayeeIDs.sorted() {
-            messages.append(try builder.revive(dataset: "payees", row: sourceID))
-        }
-        return messages
     }
 
     private static func fetchPayeeManagementSnapshot(in database: isolated BudgetDatabase, db: Database) throws -> PayeeManagementSnapshot {

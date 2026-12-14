@@ -46,6 +46,54 @@ struct EnableBankingBackgroundApplyTests {
         return bundle.store
     }
 
+    // Oracle gap: the server and matching replays do not run a background wake through AppState.
+    @Test func backgroundRefreshImportsSandboxDownloadOnceAcrossTwoWakes() async throws {
+        let download = try EnableBankingTestSupport.download("sandbox-mock-aspsp")
+        let bank = StubEnableBankingTransport(["eb-acct-checking": .success(download)])
+        let sync = RecordingSyncTransport()
+        let bundle = try await support.makeOpenedWritableStoreBundle(
+            syncTransportFactory: { _ in sync },
+            enableBankingTransportFactory: { _ in bank },
+            additionalFixtureSQL: LocalFirstActualStoreTests.bankSyncColumnsSQL
+        )
+        try bundle.keychain.saveActualSyncToken("test-sync-token")
+        try await EnableBankingTestSupport.link(
+            bundle.store, accountID: "credit", remoteAccountID: "eb-acct-checking", bankName: "Mock ASPSP"
+        )
+        bundle.store.reset()
+        let state = try support.makeAppState(for: bundle)
+        #expect(bundle.store.openedServerURLString == nil)
+        state.settings.simplefinBackgroundSyncEnabled = true
+        state.settings.backgroundTransactionRefreshEnabled = false
+
+        var firstIDs: Set<String> = []
+        for wake in 1...2 {
+            let success = await state.performBackgroundTransactionRefresh()
+            let details = try #require(state.settings.backgroundRefreshDebug.recentRuns.first?.diagnosticDetails)
+            #expect(success)
+            #expect(bundle.store.openedServerURLString == state.settings.localFirstServerURLString)
+            #expect(details.bankOutcome == .succeeded)
+            #expect(details.bankAccountCount == 1)
+            #expect(await bank.statusRequests == wake)
+            #expect(await bank.requests.count == wake)
+            #expect(try await EnableBankingTestSupport.storedStatus(bundle.store, accountID: "credit") == "ok")
+
+            let database = try bundle.store.requireDatabase(for: "group-1")
+            let rows = try await BankSyncMatchSQL.bankSyncExistingRows(
+                accountID: "credit", window: 0...99_999_999, in: database
+            )
+            #expect(rows.compactMap(\.financialID).sorted() == download.transactions.compactMap(\.id).sorted())
+            let ids = Set(rows.map(\.id))
+            if wake == 1 {
+                firstIDs = ids
+                #expect(details.bankInsertedCount == rows.count)
+            } else {
+                #expect(details.bankInsertedCount == 0)
+                #expect(ids == firstIDs)
+            }
+        }
+    }
+
     @Test(arguments: [true, false])
     func backgroundSyncsBothProviders(importPending: Bool) async throws {
         let enableBanking = StubEnableBankingTransport([

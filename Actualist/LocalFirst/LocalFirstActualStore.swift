@@ -38,7 +38,6 @@ final class LocalFirstActualStore {
     var accountsByBudget: [String: [AccountDisplay]] = [:]
     var accountGroupsByBudget: [String: [ActualAccountGroup]] = [:]
     var payeesByBudget: [String: PayeeManagementSnapshot] = [:]
-    var lastPayeeUndoMessagesByBudget: [String: [ActualSyncDecodedMessage]] = [:]
     var actionLogDiagnosticSnapshot = ActionLogDiagnosticSnapshot.empty
     var rulesByBudget: [String: [ManagedRule]] = [:]
     @ObservationIgnored private(set) lazy var rules = RuleWorkflows(store: self)
@@ -231,7 +230,6 @@ final class LocalFirstActualStore {
         launchSnapshotWrittenRevision = nil
         accountGroupsByBudget = [:]
         payeesByBudget = [:]
-        lastPayeeUndoMessagesByBudget = [:]
         actionLogDiagnosticSnapshot = .empty
         rulesByBudget = [:]
         rules.resetRequestSession()

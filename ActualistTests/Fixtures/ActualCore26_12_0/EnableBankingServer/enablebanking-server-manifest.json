@@ -12,11 +12,11 @@
   "helpers": [
     {
       "path": "scripts/enablebanking-server-parity/scenarios.mjs",
-      "sha256": "6c19acac93b9dea199cc1a59765db91d3cff1b1d79e8beb8650ae9bd05e879e1"
+      "sha256": "1e95d4cc699176b467720e34e1e65c8dc1bb869c07b2b5f1a3f6290add3d8919"
     },
     {
       "path": "scripts/enablebanking-server-parity/shape.mjs",
-      "sha256": "8bc93fbce10aea073a49ecec48cb4c39443ed13ab23de306b44a495cf62caa6d"
+      "sha256": "c81b66d60eaa256f7e43de51474bb93c58387ae8f9f0ef06e76782182d6914cf"
     },
     {
       "path": "scripts/enablebanking-server-parity/oracle-runner.template",
@@ -58,11 +58,11 @@
     }
   ],
   "today": "2026-10-15",
-  "scenarioCount": 30,
+  "scenarioCount": 32,
   "fixtures": [
     {
       "path": "ActualistTests/Fixtures/ActualCore26_12_0/EnableBankingServer/enablebanking-server-contract.json",
-      "sha256": "c513e86de70177e9d4bd7f6b57b868a8570e853f3def2c4466de626d8fe94bda",
+      "sha256": "c05f7c14d884f7d222f100ed32496c820f60a4f3dcd1fe47e244a65938302f35",
       "caseIDs": [
         "booked-and-pending",
         "missing-ids",
@@ -72,11 +72,13 @@
         "zero-decimal-currency",
         "balances-without-clav",
         "balances-empty",
+        "balances-failed",
         "pagination",
         "empty-download",
         "no-aspsp-name",
         "pending-before-booking",
         "pending-after-booking",
+        "held-and-scheduled",
         "import-pending-enabled",
         "import-pending-disabled",
         "sandbox-mock-aspsp",
@@ -95,7 +97,7 @@
         "status-not-configured",
         "routes-missing"
       ],
-      "caseCount": 30
+      "caseCount": 32
     }
   ]
 }

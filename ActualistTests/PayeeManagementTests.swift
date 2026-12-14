@@ -96,7 +96,7 @@ extension LocalFirstActualStoreTests {
         #expect(snapshot.payees.contains { $0.id == created.id && $0.name == "Neighborhood Market" })
         #expect(try await store.pendingLocalSyncMessageCount(budgetID: "group-1") >= 3)
 
-        try await store.payees.undoLastPayeeMutationAndRefresh(budgetID: "group-1")
+        try await undoNewestAction(in: store)
         snapshot = try #require(store.payees.cachedPayeeManagementSnapshot(budgetID: "group-1"))
         #expect(snapshot.payees.contains { $0.id == created.id && $0.name == "Corner Store" })
 
@@ -144,7 +144,7 @@ extension LocalFirstActualStoreTests {
         })
         #expect(!pending.contains { $0.dataset == "transactions" })
 
-        try await store.payees.undoLastPayeeMutationAndRefresh(budgetID: "group-1")
+        try await undoNewestAction(in: store)
         let restored = try #require(store.payees.cachedPayeeManagementSnapshot(budgetID: "group-1"))
         #expect(restored.payees.contains { $0.id == "cafe-a" })
         #expect(try await TransactionReadSQL.fetchTransactions(in: database).first { $0.id == "txn" }?.payee == "cafe-a")
@@ -195,7 +195,7 @@ extension LocalFirstActualStoreTests {
         #expect(store.payees.cachedPayeeManagementSnapshot(budgetID: "group-1")?.payees.contains {
             $0.id == "unused"
         } == false)
-        try await store.payees.undoLastPayeeMutationAndRefresh(budgetID: "group-1")
+        try await undoNewestAction(in: store)
         #expect(store.payees.cachedPayeeManagementSnapshot(budgetID: "group-1")?.payees.contains {
             $0.id == "unused"
         } == true)
@@ -350,7 +350,7 @@ extension LocalFirstActualStoreTests {
             ALTER TABLE payees ADD COLUMN favorite INTEGER DEFAULT 0;
             ALTER TABLE payees ADD COLUMN learn_categories INTEGER DEFAULT 1;
             CREATE TABLE preferences (id TEXT PRIMARY KEY, value TEXT);
-            INSERT INTO preferences VALUES ('learn-categories', 'true');
+            UPDATE payees SET learn_categories = NULL WHERE id = 'coffee';
             """)
 
         try await store.payees.refreshPayeeManagementSnapshot(budgetID: "group-1")
@@ -365,17 +365,78 @@ extension LocalFirstActualStoreTests {
         snapshot = try #require(store.payees.cachedPayeeManagementSnapshot(budgetID: "group-1"))
         #expect(snapshot.payees.first { $0.id == "coffee" }?.favorite == true)
         #expect(snapshot.payees.first { $0.id == "coffee" }?.learnCategories == false)
-        #expect(snapshot.canUndo)
 
-        try await store.payees.undoLastPayeeMutationAndRefresh(budgetID: "group-1")
+        try await undoNewestAction(in: store)
         snapshot = try #require(store.payees.cachedPayeeManagementSnapshot(budgetID: "group-1"))
         #expect(snapshot.payees.first { $0.id == "coffee" }?.favorite == false)
         #expect(snapshot.payees.first { $0.id == "coffee" }?.learnCategories == true)
-        #expect(!snapshot.canUndo)
+        let pending = try await #require(store.database).pendingLocalSyncMessages().map(\.message)
+        #expect(pending.last { $0.column == "learn_categories" }?.serializedValue == "0:")
 
+        // Oracle gap: Actual's own undo fails when the preference was never stored.
         try await store.payees.setGlobalCategoryLearningAndRefresh(budgetID: "group-1", enabled: false)
         snapshot = try #require(store.payees.cachedPayeeManagementSnapshot(budgetID: "group-1"))
         #expect(!snapshot.globalCategoryLearningEnabled)
+        try await undoNewestAction(in: store)
+        #expect(store.payees.cachedPayeeManagementSnapshot(budgetID: "group-1")?.globalCategoryLearningEnabled == true)
+    }
+
+    @Test func undoKeepsANameAnotherDeviceChangedAfterTheRename() async throws {
+        let store = try await makeOpenedWritableStore()
+        try await store.payees.renamePayeeAndRefresh(budgetID: "group-1", payeeID: "coffee", name: "Store")
+        _ = try await store.requireDatabase(for: "group-1").applyRemoteSyncMessages([
+            ActualSyncDecodedMessage(
+                timestamp: "\(SyncTimestamp.wallTimeString(for: Date().addingTimeInterval(60)))-0000-0000000000000002",
+                dataset: "payees", row: "coffee", column: "name", serializedValue: "S:Corner Store"
+            )
+        ])
+
+        await #expect(throws: LocalFirstError.actionUndoBlocked(BudgetActionUndoBlock.payeeChanged.userFacingReason)) {
+            try await undoNewestAction(in: store)
+        }
+        try await store.payees.refreshPayeeManagementSnapshot(budgetID: "group-1")
+        let snapshot = try #require(store.payees.cachedPayeeManagementSnapshot(budgetID: "group-1"))
+        #expect(snapshot.payees.first { $0.id == "coffee" }?.name == "Corner Store")
+    }
+
+    @Test func undoReviewNamesWhatEachPayeeActionRestores() async throws {
+        let store = try await makeOpenedWritableStore(additionalFixtureSQL: """
+            ALTER TABLE payees ADD COLUMN favorite INTEGER DEFAULT 0;
+            ALTER TABLE payees ADD COLUMN learn_categories INTEGER DEFAULT 1;
+            CREATE TABLE preferences (id TEXT PRIMARY KEY, value TEXT);
+            INSERT INTO payees (id, name, tombstone) VALUES ('cafe-a', 'Cafe A', 0), ('cafe-b', 'Cafe B', 0);
+            INSERT INTO payee_mapping VALUES ('cafe-a', 'cafe-a'), ('cafe-b', 'cafe-b');
+            """)
+        let payees = store.payees
+        let budgetID = "group-1"
+        func review() async throws -> [String] {
+            let record = try #require(try await store.history.recentBudgetActions(budgetID: budgetID).first)
+            let preview = try await store.history.budgetActionUndoPreview(actionID: record.id, budgetID: budgetID)
+            return HistoryRowPresentation.undoReview(
+                from: preview, records: [record], fallbackSummary: "", categoryNames: [:], currency: .usd, privacyEnabled: false
+            ).entries.map { "\($0.name): \($0.currentText) → \($0.proposedText)" }
+        }
+
+        try await payees.createPayeeAndRefresh(budgetID: budgetID, name: "Bakery")
+        #expect(try await review() == ["Bakery: Added → Deleted"])
+        try await payees.renamePayeeAndRefresh(budgetID: budgetID, payeeID: "coffee", name: "Store")
+        #expect(try await review() == ["Payee: Store → Coffee Shop"])
+        try await payees.updatePayeesAndRefresh(budgetID: budgetID, updates: [
+            PayeeManagementUpdate(payeeID: "cafe-a", favorite: true, learnCategories: false)
+        ])
+        #expect(try await review() == ["Cafe A: Favorite → Not favorite", "Cafe A: Learning off → Learning on"])
+        try await payees.mergePayeesAndRefresh(budgetID: budgetID, sourcePayeeIDs: ["cafe-a"], targetPayeeID: "cafe-b")
+        #expect(try await review() == ["Cafe A: Merged → Restored"])
+        try await payees.deletePayeesAndRefresh(budgetID: budgetID, payeeIDs: ["cafe-b", "coffee"])
+        #expect(try await review() == ["Cafe B: Deleted → Restored", "Store: Deleted → Restored"])
+        try await payees.setGlobalCategoryLearningAndRefresh(budgetID: budgetID, enabled: false)
+        #expect(try await review() == ["Category learning: Off → On"])
+    }
+
+    private func undoNewestAction(in store: LocalFirstActualStore) async throws {
+        let record = try #require(try await store.history.recentBudgetActions(budgetID: "group-1").first)
+        try await store.history.undoBudgetActionAndRefresh(actionID: record.id, budgetID: "group-1")
+        try await store.payees.refreshPayeeManagementSnapshot(budgetID: "group-1")
     }
 
     @Test func rulesRoundTripAndPreviewAgainstPayee() async throws {

@@ -18,7 +18,7 @@ struct EnableBankingClientTests {
         "booked-and-pending", "missing-ids", "date-fallbacks", "payee-and-sign", "non-eur-account",
         "zero-decimal-currency", "balances-without-clav", "balances-empty", "pagination", "empty-download",
         "no-aspsp-name", "pending-before-booking", "pending-after-booking", "sandbox-mock-aspsp",
-        "import-pending-enabled", "import-pending-disabled",
+        "import-pending-enabled", "import-pending-disabled", "held-and-scheduled", "balances-failed",
     ]
     nonisolated static let errorScenarios = [
         "expired-session-unauthorized", "expired-session-closed", "expired-session-on-transactions",
@@ -115,7 +115,7 @@ struct EnableBankingClientTests {
 
         let balances = try OracleJSON.objects(data["balances"], "balances")
         if balances.isEmpty {
-            #expect(download.minorUnitBalance == nil, "the server's 0 for no balance is not evidence")
+            #expect(download.minorUnitBalance == nil, "an empty balances list provides no balance evidence")
         } else {
             let preferred = balances.first { $0["balanceType"] as? String == "CLAV" } ?? balances[0]
             let preferredAmount = try OracleJSON.object(preferred["balanceAmount"], "balanceAmount")

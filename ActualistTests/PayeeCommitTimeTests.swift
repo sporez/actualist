@@ -1,4 +1,5 @@
 import Foundation
+import GRDB
 import Testing
 @testable import Actualist
 
@@ -41,7 +42,7 @@ extension LocalFirstActualStoreTests {
         #expect(!live.contains { $0.id == "late-use" })
     }
 
-    @Test func mergeRetargetsAMappingRowThatLandedBeforeCommit() async throws {
+    @Test func mergeAndItsUndoCoverAMappingRowThatLandedBeforeCommit() async throws {
         let store = try await makeOpenedWritableStore(additionalFixtureSQL: """
             INSERT INTO payees VALUES ('cafe-a', 'Cafe A', NULL, 0);
             INSERT INTO payees VALUES ('cafe-b', 'Cafe B', NULL, 0);
@@ -61,5 +62,19 @@ extension LocalFirstActualStoreTests {
             $0.dataset == "payee_mapping" && $0.row == "cafe-c"
                 && $0.column == "targetId" && $0.serializedValue == "S:cafe-b"
         })
+
+        // A rename elsewhere touches no cell the merge wrote, so it neither blocks the undo nor is lost.
+        _ = try await database.applyRemoteSyncMessages([payeeRemote("payees", "cafe-a", "name", "S:Cafe Alpha")])
+        let record = try #require(try await store.history.recentBudgetActions(budgetID: "group-1").first)
+        try await store.history.undoBudgetActionAndRefresh(actionID: record.id, budgetID: "group-1")
+
+        let queue = await database.queue
+        let targets = try await queue.read { db in
+            try Row.fetchAll(db, sql: "SELECT id, targetId FROM payee_mapping WHERE id LIKE 'cafe-%'")
+                .reduce(into: [String: String]()) { $0[$1["id"]] = $1["targetId"] }
+        }
+        #expect(targets == ["cafe-a": "cafe-a", "cafe-b": "cafe-b", "cafe-c": "cafe-a"])
+        let live = try await PayeeManagementSQL.fetchPayeeManagementSnapshot(in: database).payees
+        #expect(live.first { $0.id == "cafe-a" }?.name == "Cafe Alpha")
     }
 }

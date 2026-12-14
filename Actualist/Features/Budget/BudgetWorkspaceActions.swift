@@ -274,21 +274,22 @@ final class BudgetWorkspaceActions {
         self.confirmation = confirmation
     }
 
+    @discardableResult
     func applyConfirmation(
         _ confirmation: BudgetTemplateConfirmation,
         reviewRevision: BudgetTemplateReviewRevision,
         excluding excluded: Set<String> = [],
         using appState: AppState
-    ) async {
+    ) async -> Bool {
         guard let actionModel, let actionBudgetID, let actionMonth else {
             self.confirmation = nil
-            return
+            return false
         }
 
         self.confirmation = nil
         guard viewport.budgetID == actionBudgetID,
               appState.settings.selectedBudgetID == actionBudgetID,
-              actionMonth == reviewRevision.month else { return }
+              actionMonth == reviewRevision.month else { return false }
         let succeeded = await BudgetTemplateWorkflow.applyReviewed(
             confirmation,
             revision: reviewRevision,
@@ -301,6 +302,7 @@ final class BudgetWorkspaceActions {
         if succeeded, viewport.budgetID == actionBudgetID, viewport.snapshot(for: actionMonth) != nil {
             await viewport.refreshVisibleMonths()
         }
+        return succeeded
     }
 
     func setCategoryHidden(

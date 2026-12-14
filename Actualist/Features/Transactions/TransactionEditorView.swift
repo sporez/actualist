@@ -9,6 +9,7 @@ enum TransactionEditorField: Hashable {
 
 struct TransactionEditorView: View {
     @Environment(AppState.self) private var appState
+    @Environment(ReviewPromptCoordinator.self) private var reviewPrompt: ReviewPromptCoordinator?
     @Environment(\.dismiss) private var dismiss
     @Environment(\.actualistDensity) private var density
     @Bindable private var viewModel: TransactionEditorViewModel
@@ -420,6 +421,7 @@ struct TransactionEditorView: View {
     private func submitAndDismissIfSaved() async {
         if await session.submit(using: appState) {
             ActualistHaptics.success()
+            reviewPrompt?.recordSuccessfulAction()
             if session.savedRuleNotice == nil { dismiss() }
         }
     }

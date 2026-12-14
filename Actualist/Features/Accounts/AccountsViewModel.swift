@@ -214,11 +214,14 @@ final class AccountsViewModel {
         }
     }
 
+    /// Takes the group its dialog was built with: SwiftUI clears the presented item as the dialog
+    /// closes, before a task started by its button runs.
     func confirmDelete(
+        _ group: ActualAccountGroup,
         budgetID: String?,
         repository: any AccountRepositoryProtocol
     ) async {
-        guard let budgetID, let review = deleteReview, !isSubmitting else {
+        guard let budgetID, !isSubmitting else {
             return
         }
         let (operationID, generation) = beginOperation()
@@ -226,7 +229,7 @@ final class AccountsViewModel {
         do {
             try await repository.deleteAccountGroupAndRefresh(
                 budgetID: budgetID,
-                groupID: review.group.id
+                groupID: group.id
             )
             guard submitGeneration.isCurrent(generation, requiringNotCancelled: false) else {
                 return
