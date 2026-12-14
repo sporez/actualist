@@ -85,8 +85,7 @@ struct AdaptiveRootShell: View {
             if appState.requiresReauthentication { RootReauthenticationBanner() }
         }
         .onAppear {
-            appState.routeCoordinator.settingsHostRemoved()
-            synchronizeSelection(preservingSettings: true)
+            selection = AdaptiveRootRouting.selectionAfterPresenting(.sidebar, from: selection, using: appState)
             consumeShortcutRoute()
         }
         .onChange(of: appState.selectedTab) { _, tab in
@@ -209,11 +208,11 @@ struct AdaptiveRootShell: View {
         return appState.localFirstStore.budgetCurrency(budgetID: budgetID)
     }
 
-    private func synchronizeSelection(preservingSettings: Bool = false) {
+    private func synchronizeSelection() {
         selection = AdaptiveRootTransition.selection(
             for: .sidebar,
             appTab: appState.selectedTab,
-            preserving: selection == .settings && !preservingSettings ? nil : selection,
+            preserving: selection == .settings ? nil : selection,
             accountPath: appState.accountNavigationPath
         )
     }

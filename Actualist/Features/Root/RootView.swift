@@ -151,6 +151,14 @@ struct RootView: View {
             .onChange(of: mode) { _, newMode in
                 applyPresentationMode(newMode)
             }
+            .onChange(of: budgetSession?.presentedContext?.mode) { _, presentedMode in
+                guard presentedMode == .compact else { return }
+                adaptiveSelection = AdaptiveRootRouting.selectionAfterPresenting(
+                    .compact,
+                    from: adaptiveSelection,
+                    using: appState
+                )
+            }
             .onChange(of: budgetSession != nil) { _, ready in
                 guard ready else { return }
                 requestSessionUpdate(mode: mode)
@@ -178,11 +186,8 @@ struct RootView: View {
     }
 
     private func applyPresentationMode(_ mode: AdaptiveRootPresentationMode) {
-        if mode == .compact {
-            if let adaptiveSelection, adaptiveSelection.isAccount {
-                AdaptiveRootRouting.activate(adaptiveSelection, using: appState)
-            }
-            adaptiveSelection = AdaptiveRootDestination(tab: appState.selectedTab)
+        if mode == .compact, let adaptiveSelection, adaptiveSelection.isAccount {
+            AdaptiveRootRouting.activate(adaptiveSelection, using: appState)
         }
         requestSessionUpdate(mode: mode)
     }

@@ -41,6 +41,33 @@ struct AdaptiveRootRoutingTests {
         coordinator.afterDismissingSettings { count += 1 }
         #expect(count == 2)
     }
+
+    @Test(arguments: [
+        [SettingsPage.budgetData, .payees], [.budgetData, .rules], [.budgetData, .bankSync], [.rules], []
+    ])
+    func openSettingsPageSurvivesUnfoldingAndFolding(path: [SettingsPage]) throws {
+        let defaults = try #require(UserDefaults(suiteName: "ActualistTests.\(UUID())"))
+        let state = AppState(settingsStore: AppSettingsStore(defaults: defaults))
+        let routes = state.routeCoordinator
+        routes.presentSettings(path: path)
+
+        let unfolded = AdaptiveRootRouting.selectionAfterPresenting(.sidebar, from: .budget, using: state)
+        #expect(unfolded == .settings)
+        #expect(!routes.isSettingsPresented)
+        #expect(routes.settingsPath == path)
+
+        let folded = AdaptiveRootRouting.selectionAfterPresenting(.compact, from: unfolded, using: state)
+        #expect(folded == .budget)
+        #expect(routes.isSettingsPresented)
+        #expect(routes.settingsPath == path)
+
+        // Closing Settings on the folded screen must not reopen it later.
+        routes.setSettingsPresented(false)
+        #expect(AdaptiveRootRouting.selectionAfterPresenting(.sidebar, from: folded, using: state) == .budget)
+        #expect(AdaptiveRootRouting.selectionAfterPresenting(.compact, from: .budget, using: state) == .budget)
+        #expect(!routes.isSettingsPresented)
+    }
+
     @Test func sidebarDoesNotPushIntoTheDepartingCompactStack() throws {
         let defaults = try #require(UserDefaults(suiteName: "ActualistTests.\(UUID())"))
         let state = AppState(settingsStore: AppSettingsStore(defaults: defaults))

@@ -36,23 +36,17 @@ struct BudgetDataSettingsView: View {
                     SettingsActionLabel(title: "Change Budget", systemImage: "folder")
                 }
 
-                NavigationLink {
-                    PayeesView()
-                } label: {
+                NavigationLink(value: SettingsPage.payees) {
                     SettingsActionLabel(title: "Payees", systemImage: "person.2")
                 }
                 .disabled(appState.settings.selectedBudgetID == nil)
 
-                NavigationLink {
-                    BudgetRulesView()
-                } label: {
+                NavigationLink(value: SettingsPage.rules) {
                     SettingsActionLabel(title: "Rules", systemImage: "wand.and.stars")
                 }
                 .disabled(appState.settings.selectedBudgetID == nil)
 
-                NavigationLink {
-                    BankSyncView()
-                } label: {
+                NavigationLink(value: SettingsPage.bankSync) {
                     SettingsActionLabel(title: "Bank Sync", systemImage: "building.columns")
                 }
                 .disabled(appState.settings.selectedBudgetID == nil)

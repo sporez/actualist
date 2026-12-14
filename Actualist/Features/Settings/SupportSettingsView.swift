@@ -62,9 +62,7 @@ struct SupportSettingsView: View {
                     SettingsActionLabel(title: "Privacy Policy", systemImage: "hand.raised")
                 }
 
-                NavigationLink {
-                    OpenSourceLicensesView()
-                } label: {
+                NavigationLink(value: SettingsPage.licenses) {
                     SettingsActionLabel(title: "Open Source Licenses", systemImage: "doc.text")
                 }
             }

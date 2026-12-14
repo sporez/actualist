@@ -51,14 +51,18 @@ final class AppRouteCoordinator {
     }
 
     /// A width handoff removes the compact cover host; no UIKit dismissal
-    /// callback remains to release a queued widget navigation.
-    func settingsHostRemoved() {
+    /// callback remains to release a queued widget navigation. Returns whether
+    /// Settings was still open, so the next layout can show it.
+    @discardableResult
+    func settingsHostRemoved() -> Bool {
+        let wasOpen = isSettingsPresented
         if case .dismissing(let navigate) = settingsPresentation {
             settingsPresentation = .hidden
             navigate?()
         } else {
             settingsPresentation = .hidden
         }
+        return wasOpen
     }
 
     /// A session teardown (disconnect, erase, sign-in-again) removes every
