@@ -22,7 +22,11 @@ final class ReportsViewModel {
     private(set) var isPrivacyModeEnabled = false
     private(set) var currency: BudgetCurrency = .usd
     @ObservationIgnored private var loadGeneration = OperationGeneration()
+    @ObservationIgnored private var changes = BudgetChangeCursor()
     private var refreshToken = 0
+
+    /// The dashboard copies the reports cache; a change to it reloads.
+    static let followedCaches: Set<BudgetCache> = [.reports]
 
     func load(using appState: AppState, now: Date = ReportClock.now) async {
         guard let budgetID = appState.settings.selectedBudgetID else {
@@ -30,7 +34,7 @@ final class ReportsViewModel {
             return
         }
         let repository = appState.reportsRepository
-
+        changes.readStarting(latest: appState.localFirstStore.cacheCoherence.revisions.latest)
         await load(
             budgetID: budgetID,
             repository: repository,
@@ -47,8 +51,15 @@ final class ReportsViewModel {
 
         await refresh(
             sync: { _ = await appState.refreshLocalFirstData(budgetID: budgetID, force: true) },
-            reload: { await self.load(using: appState, now: now) }
+            // Shares the reload the sync's change signal asks for.
+            reload: { await self.followChange(appState.dataRevision(of: Self.followedCaches), using: appState, now: now) }
         )
+    }
+
+    /// Reloads once for a change newer than the dashboard shows.
+    func followChange(_ revision: UInt64?, using appState: AppState, now: Date = ReportClock.now) async {
+        guard changes.isStale(revision) else { return }
+        await load(using: appState, now: now)
     }
 
     /// `isRefreshing` belongs to the newest refresh: an earlier overlapping

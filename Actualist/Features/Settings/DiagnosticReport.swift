@@ -86,7 +86,7 @@ enum ActualistDiagnosticReportBuilder {
             "Sync credential: \(syncCredentialAvailability(appState.credentialAvailability))",
             "Discovered budget count: \(appState.budgets.count)",
             "Budget selected: \(yesNo(settings.selectedBudgetID != nil))",
-            "Local data revision: \(appState.localDataRevision)",
+            "Change revision: \(appState.localFirstStore.cacheCoherence.revisions.latest)",
             "Last app error: \(appState.lastErrorMessage.map(SafeSyncDiagnostic.storedError) ?? "none")",
             "",
             "[Preferences]",

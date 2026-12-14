@@ -209,8 +209,8 @@ struct PayeesView: View {
         .refreshable {
             await viewModel.refresh(using: appState)
         }
-        .onChange(of: appState.localDataRevision) {
-            Task { await viewModel.load(using: appState) }
+        .onChange(of: appState.dataRevision(of: PayeesViewModel.followedCaches)) { _, revision in
+            Task { await viewModel.followChange(revision, using: appState) }
         }
         .sensoryFeedback(.success, trigger: viewModel.successFeedback)
         .sheet(isPresented: $isCreatePresented) {

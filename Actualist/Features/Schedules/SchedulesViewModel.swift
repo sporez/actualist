@@ -18,6 +18,10 @@ final class SchedulesViewModel {
     var showsCompleted = false
 
     @ObservationIgnored private var loadGeneration = OperationGeneration()
+    @ObservationIgnored private var changes = BudgetChangeCursor()
+
+    /// The list and the pushed detail copy the schedules cache.
+    static let followedCaches: Set<BudgetCache> = [.schedules]
 
     init(context: SchedulesViewContext) {
         self.context = context
@@ -99,11 +103,25 @@ final class SchedulesViewModel {
         return snapshot.detail(id: id) == nil
     }
 
-    func load(
+    /// Reloads once for a change newer than the list shows.
+    func followChange(
+        _ revision: UInt64?,
         context: SchedulesViewContext,
         repository: any ScheduleRepositoryProtocol
     ) async {
+        guard changes.isStale(revision) else { return }
+        await load(context: context, repository: repository, changeRevision: revision)
+    }
+
+    /// `changeRevision` is the schedules' published revision when the load
+    /// starts; the load covers it.
+    func load(
+        context: SchedulesViewContext,
+        repository: any ScheduleRepositoryProtocol,
+        changeRevision: UInt64? = nil
+    ) async {
         guard !Task.isCancelled else { return }
+        changes.readStarting(latest: changeRevision ?? 0)
         let generation = loadGeneration.begin()
         let previousIdentity = loadedIdentity
         let identityChanged = previousIdentity != context.identity

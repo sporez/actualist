@@ -58,6 +58,9 @@ struct BudgetRulesView: View {
         }
         .task { await viewModel.load(scope: .all, using: appState) }
         .refreshable { await viewModel.load(scope: .all, using: appState) }
+        .onChange(of: appState.dataRevision(of: RulesListViewModel.followedCaches)) { _, revision in
+            Task { await viewModel.followChange(revision, scope: .all, using: appState) }
+        }
         .ruleEditorSheet(target: $editorTarget, viewModel: viewModel)
         .sensoryFeedback(.success, trigger: viewModel.successFeedback)
     }

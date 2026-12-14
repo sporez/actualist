@@ -399,7 +399,11 @@ struct AccountTransactionsView: View {
             }
         }
         .task {
-            await viewModel.loadLocal(budgetID: budgetID, repository: transactionRepository)
+            await viewModel.feedDidAppear(
+                budgetID: budgetID,
+                changeRevision: appState.dataRevision(of: AccountTransactionsViewModel.followedCaches),
+                repository: transactionRepository
+            )
         }
         .refreshable {
             await viewModel.refresh(
@@ -412,15 +416,14 @@ struct AccountTransactionsView: View {
                 onChanged: onChanged
             )
         }
-        .onChange(of: appState.localDataRevision) {
+        .onChange(of: appState.dataRevision(of: AccountTransactionsViewModel.followedCaches)) { _, revision in
             Task {
-                await viewModel.localDataDidChange(budgetID: budgetID, repository: transactionRepository)
-                if let reconciliationIdentity {
-                    reconciliationCoordinator.refreshIfActive(
-                        identity: reconciliationIdentity,
-                        repository: reconciliationRepository
-                    )
-                }
+                guard await viewModel.followChange(revision, budgetID: budgetID, repository: transactionRepository),
+                      let reconciliationIdentity else { return }
+                reconciliationCoordinator.refreshIfActive(
+                    identity: reconciliationIdentity,
+                    repository: reconciliationRepository
+                )
             }
         }
         .onSpendingSearchRoute(isSpendingFeed: scope == .spending, budgetID: budgetID) { query in
@@ -472,10 +475,7 @@ struct AccountTransactionsView: View {
         .modifier(TransactionFilterPresentationHost(presentation: transactionFilterPresentation))
         .modifier(TransactionScheduleConversionPresentationHost(
             coordinator: scheduleConversionCoordinator,
-            onCurrentSessionCommitted: {
-                appState.recordLocalDataMutation()
-                onChanged()
-            }
+            onCurrentSessionCommitted: onChanged
         ))
         .modifier(TransactionCSVExportPresentationHost(
             isPresented: $isCSVExportPresented,
@@ -661,7 +661,6 @@ struct AccountTransactionsView: View {
     }
 
     private func localDataDidMutate() {
-        appState.recordLocalDataMutation()
         onChanged()
     }
 

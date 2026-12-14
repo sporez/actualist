@@ -107,4 +107,41 @@ struct CacheCoherenceScreenTests {
         // Another budget's screens never see it.
         #expect(store.cacheCoherence.revision(of: caches, budgetID: "other-budget") == nil)
     }
+
+    @MainActor private final class ReadCount {
+        var value = 0
+    }
+
+    @Test func anOpenRulesListFollowsARemoteChangeOnceAndNotItsOwnSave() async throws {
+        let (bundle, server) = try await makeBundle()
+        let appState = try LocalFirstActualStoreTests().makeAppState(for: bundle)
+        let model = RulesListViewModel()
+        await model.load(scope: .all, using: appState)
+        try #require(model.rules.map(\.rawStage) == [nil])
+        let reads = ReadCount()
+        bundle.store.seams.rulesReadHook = { _ in reads.value += 1 }
+        // As the Rules screens do on each change.
+        func follow() async {
+            await model.followChange(
+                appState.dataRevision(of: RulesListViewModel.followedCaches), scope: .all, using: appState
+            )
+        }
+
+        try await server.seed([remote("rules", "rule", "stage", "S:pre")])
+        try #require(await appState.refreshLocalFirstData(budgetID: Self.budgetID))
+        let afterSync = reads.value
+        await follow()
+        await follow()
+        #expect(model.rules.map(\.rawStage) == ["pre"])
+        #expect(reads.value == afterSync + 1)
+
+        var draft = try #require(model.rules.first?.draft)
+        draft.stage = .post
+        #expect(await model.save(ruleID: "rule", draft: draft, using: appState))
+        let afterSave = reads.value
+        try #require(model.rules.map(\.rawStage) == ["post"])
+        await follow()
+        #expect(reads.value == afterSave)
+    }
+
 }

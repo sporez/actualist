@@ -66,6 +66,35 @@ struct AccountTransactionsViewModelTests {
         #expect(repository.refreshCalls == ["account:checking"])
     }
 
+    @Test func aHiddenFeedCatchesUpWhenItAppearsWithoutRereadingTheStoresPage() async {
+        let repository = AccountTransactionsRecordingRepository(
+            accountSnapshot: Self.loaded([Self.transaction(id: "cached", payee: "market")])
+        )
+        let model = AccountTransactionsViewModel(scope: .account(Self.account))
+        await model.feedDidAppear(budgetID: "budget", changeRevision: 1, repository: repository)
+        model.feedDidDisappear(editorIsPresented: false)
+
+        // Changes land while another tab shows.
+        #expect(await model.followChange(2, budgetID: "budget", repository: repository) == false)
+        #expect(await model.followChange(3, budgetID: "budget", repository: repository) == false)
+        await model.feedDidAppear(budgetID: "budget", changeRevision: 3, repository: repository)
+        #expect(await model.followChange(3, budgetID: "budget", repository: repository) == false)
+        // Shown, a newer change is followed once.
+        #expect(await model.followChange(4, budgetID: "budget", repository: repository))
+        #expect(await model.followChange(4, budgetID: "budget", repository: repository) == false)
+
+        // The store refreshes the page it holds, so none of this read it again.
+        #expect(repository.refreshCalls.isEmpty)
+        #expect(model.displayState(budgetID: "budget", repository: repository,
+                                   pendingNewTransactionIDs: [], privacyModeEnabled: false)
+            .groups.flatMap(\.rows).map(\.id) == ["cached"])
+        // A page the store does not hold is read when the feed appears.
+        let unloaded = AccountTransactionsRecordingRepository()
+        await AccountTransactionsViewModel(scope: .spending)
+            .feedDidAppear(budgetID: "budget", changeRevision: 4, repository: unloaded)
+        #expect(unloaded.refreshCalls == ["spending"])
+    }
+
     @Test func firstLoadFailureWithoutCacheShowsError() async {
         let repository = AccountTransactionsRecordingRepository(
             refreshError: FeedTestError("could not load")

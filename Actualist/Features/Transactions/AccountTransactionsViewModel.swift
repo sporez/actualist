@@ -45,6 +45,14 @@ final class AccountTransactionsViewModel {
     @ObservationIgnored private var runningBalanceGeneration = OperationGeneration()
     @ObservationIgnored private var displayMemo = AccountTransactionDisplayMemo()
     var displayProjectionCount: Int { displayMemo.projectionCount }
+    @ObservationIgnored private var changes = BudgetChangeCursor()
+    /// Between `feedDidAppear` and `feedDidDisappear`. A hidden feed follows
+    /// no change; it catches up when it appears.
+    @ObservationIgnored private var isShown = false
+
+    /// The feeds the screen shows from the store, which also hold the account
+    /// rows a reconciliation reads.
+    static let followedCaches: Set<BudgetCache> = [.transactionFeeds, .categoryFeeds]
 
     init(
         scope: TransactionFeedScope,
@@ -308,11 +316,6 @@ final class AccountTransactionsViewModel {
         onChanged()
     }
 
-    func localDataDidChange(budgetID: String?, repository: any TransactionRepositoryProtocol) async {
-        guard let budgetID, readSession.acceptsBudget(budgetID) else { return }
-        await refreshCurrentData(budgetID: budgetID, repository: repository)
-    }
-
     func budgetDidChange(to budgetID: String?, repository: any TransactionRepositoryProtocol) async {
         guard let budgetID else {
             resetFeedSelection()
@@ -326,7 +329,47 @@ final class AccountTransactionsViewModel {
         await loadLocal(identity, repository: repository)
     }
 
+    /// The store keeps every page it holds fresh, so a page it still holds
+    /// shows again without a read; only a page it does not hold is read.
+    func feedDidAppear(
+        budgetID: String?,
+        changeRevision: UInt64?,
+        repository: any TransactionRepositoryProtocol
+    ) async {
+        isShown = true
+        changes.readStarting(latest: changeRevision ?? 0)
+        guard let budgetID, readSession.acceptsBudget(budgetID),
+              let identity = readIdentity(budgetID: budgetID) else { return }
+        if identity.searchText == nil, cachedSnapshot(identity, repository: repository) != nil {
+            readSession.finish(readSession.beginLocalRead(identity, hasCachedPage: true), identity: identity)
+            return
+        }
+        await loadLocal(budgetID: budgetID, repository: repository)
+    }
+
+    /// Follows a change while the feed shows. The page it shows from the
+    /// store is already fresh, so only a search result, which the feed keeps
+    /// itself, or a page the store no longer holds is read again. Returns
+    /// whether the change was new to the feed.
+    func followChange(
+        _ revision: UInt64?,
+        budgetID: String?,
+        repository: any TransactionRepositoryProtocol
+    ) async -> Bool {
+        guard isShown, changes.isStale(revision) else { return false }
+        changes.readStarting(latest: revision ?? 0)
+        guard let budgetID, readSession.acceptsBudget(budgetID),
+              let identity = readIdentity(budgetID: budgetID) else { return true }
+        if identity.searchText != nil {
+            await readSession.refreshSearch(identity, scope: scope, repository: repository)
+        } else if cachedSnapshot(identity, repository: repository) == nil {
+            await loadLocal(identity, repository: repository)
+        }
+        return true
+    }
+
     func feedDidDisappear(editorIsPresented: Bool) {
+        isShown = false
         if editorIsPresented {
             readSession.cancelCurrentRequest()
         } else {

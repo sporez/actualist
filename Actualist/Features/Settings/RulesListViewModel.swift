@@ -24,6 +24,10 @@ final class RulesListViewModel {
     var errorMessage: String?
     /// Incremented once per saved, duplicated or deleted rule; never on failure.
     private(set) var successFeedback = 0
+    @ObservationIgnored private var changes = BudgetChangeCursor()
+
+    /// The list copies the rules cache; a change to it reloads the list.
+    static let followedCaches: Set<BudgetCache> = [.rules]
 
     func displayedRules(for scope: RulesListScope) -> [ManagedRule] {
         let scoped = rules.filter { rule in
@@ -51,6 +55,7 @@ final class RulesListViewModel {
 
     func load(scope: RulesListScope, using appState: AppState) async {
         guard let budgetID = appState.settings.selectedBudgetID else { return }
+        changes.readStarting(latest: appState.localFirstStore.cacheCoherence.revisions.latest)
         if let cached = appState.ruleRepository.cachedRules(budgetID: budgetID) {
             rules = cached
         }
@@ -72,8 +77,15 @@ final class RulesListViewModel {
         isLoading = false
     }
 
+    /// Reloads once for a change newer than the list shows.
+    func followChange(_ revision: UInt64?, scope: RulesListScope, using appState: AppState) async {
+        guard changes.isStale(revision) else { return }
+        await load(scope: scope, using: appState)
+    }
+
     func save(ruleID: String?, draft: RuleDraft, using appState: AppState) async -> Bool {
         guard let budgetID = appState.settings.selectedBudgetID else { return false }
+        let latestAtStart = appState.localFirstStore.cacheCoherence.revisions.latest
         isSubmitting = true
         defer { isSubmitting = false }
         do {
@@ -87,7 +99,7 @@ final class RulesListViewModel {
                 try await appState.ruleRepository.createRuleAndRefresh(budgetID: budgetID, draft: draft)
             }
             rules = appState.ruleRepository.cachedRules(budgetID: budgetID) ?? rules
-            appState.recordLocalDataMutation()
+            noteOwnWrite(latestAtStart: latestAtStart, using: appState)
             errorMessage = nil
             successFeedback += 1
             return true
@@ -104,12 +116,13 @@ final class RulesListViewModel {
 
     func delete(ruleID: String, using appState: AppState) async -> Bool {
         guard let budgetID = appState.settings.selectedBudgetID else { return false }
+        let latestAtStart = appState.localFirstStore.cacheCoherence.revisions.latest
         isSubmitting = true
         defer { isSubmitting = false }
         do {
             try await appState.ruleRepository.deleteRuleAndRefresh(budgetID: budgetID, ruleID: ruleID)
             rules = appState.ruleRepository.cachedRules(budgetID: budgetID) ?? rules
-            appState.recordLocalDataMutation()
+            noteOwnWrite(latestAtStart: latestAtStart, using: appState)
             errorMessage = nil
             successFeedback += 1
             return true
@@ -117,5 +130,12 @@ final class RulesListViewModel {
             errorMessage = error.userFacingMessage
             return false
         }
+    }
+
+    /// The rules just copied were refreshed before the write returned.
+    private func noteOwnWrite(latestAtStart: UInt64, using appState: AppState) {
+        changes.ownWriteReturnedFreshValue(
+            latestAtStart: latestAtStart, latest: appState.localFirstStore.cacheCoherence.revisions.latest
+        )
     }
 }

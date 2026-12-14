@@ -49,13 +49,12 @@ struct ReportsView: View {
             }
             .task { await viewModel.load(using: appState) }
             .refreshable { await viewModel.refresh(using: appState) }
-            .onChange(of: appState.localDataRevision) {
-                Task { await viewModel.load(using: appState) }
+            .onChange(of: appState.dataRevision(of: ReportsViewModel.followedCaches)) { _, revision in
+                Task { await viewModel.followChange(revision, using: appState) }
             }
             .onChange(of: appState.selectedTab) { _, tab in
-                if tab == .reports, viewModel.displaySnapshot != nil {
-                    Task { await viewModel.load(using: appState) }
-                }
+                guard tab == .reports, viewModel.displaySnapshot != nil else { return }
+                Task { await viewModel.followChange(appState.dataRevision(of: ReportsViewModel.followedCaches), using: appState) }
             }
             .onChange(of: appState.settings.randomizedDisplayValuesEnabled) { _, enabled in
                 viewModel.updatePrivacyMode(enabled)

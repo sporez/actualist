@@ -168,8 +168,8 @@ struct ReportExplorerView: View {
         .task(id: loadIdentity) {
             await viewModel.load(using: appState)
         }
-        .onChange(of: appState.localDataRevision) {
-            viewModel.reload()
+        .onChange(of: appState.dataRevision(of: ReportExplorerViewModel.followedCaches)) { _, revision in
+            viewModel.followChange(revision)
         }
         .onChange(of: appState.settings.randomizedDisplayValuesEnabled) { _, enabled in
             viewModel.updatePrivacyMode(enabled)

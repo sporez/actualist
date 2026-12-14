@@ -9,7 +9,6 @@ private enum SchedulesWorkflowSheet: String, Identifiable, Hashable {
 
 struct SchedulesLoadIdentity: Hashable, Sendable {
     let context: SchedulesViewContext
-    let refreshRevision: UInt64
     let manualRefreshGeneration: UInt64
 }
 
@@ -21,7 +20,7 @@ struct SchedulesView: View {
     private let postingRepository: any SchedulePostingRepositoryProtocol
     private let transactionRepository: any TransactionRepositoryProtocol
     private let context: SchedulesViewContext
-    private let refreshRevision: UInt64
+    private let changeSignal: CacheCoherenceWorkflows
     @State private var viewModel: SchedulesViewModel
     @State private var managementCoordinator = ScheduleManagementCoordinator()
     @State private var postingCoordinator = SchedulePostingCoordinator()
@@ -37,7 +36,7 @@ struct SchedulesView: View {
         budgetSessionGeneration: Int,
         currency: BudgetCurrency,
         isPrivacyModeEnabled: Bool,
-        refreshRevision: UInt64,
+        changeSignal: CacheCoherenceWorkflows,
         asOfDayID: String
     ) {
         let context = SchedulesViewContext(
@@ -54,7 +53,7 @@ struct SchedulesView: View {
         self.postingRepository = postingRepository
         self.transactionRepository = transactionRepository
         self.context = context
-        self.refreshRevision = refreshRevision
+        self.changeSignal = changeSignal
         _viewModel = State(initialValue: SchedulesViewModel(context: context))
     }
 
@@ -184,10 +183,12 @@ struct SchedulesView: View {
         }
         .task(id: SchedulesLoadIdentity(
             context: context,
-            refreshRevision: refreshRevision,
             manualRefreshGeneration: manualRefreshGeneration
         )) {
-            await viewModel.load(context: context, repository: repository)
+            await viewModel.load(context: context, repository: repository, changeRevision: changeRevision)
+        }
+        .onChange(of: changeRevision) { _, revision in
+            Task { await viewModel.followChange(revision, context: context, repository: repository) }
         }
         .sheet(item: workflowSheetBinding) { route in
             switch route {
@@ -351,12 +352,15 @@ struct SchedulesView: View {
         manualRefreshGeneration &+= 1
     }
 
+    private var changeRevision: UInt64? {
+        changeSignal.revision(of: SchedulesViewModel.followedCaches, budgetID: context.identity.budgetID)
+    }
+
     /// A commit usually lands while a schedule's detail is pushed over this
-    /// list, where the list's `.task(id:)` does not rerun until it reappears.
-    /// Reload directly so the pushed detail reflects the change; `load` keeps
-    /// only the newest result.
+    /// list. Follow its change directly so the pushed detail reflects it; the
+    /// change signal for the same commit then finds it covered.
     private func reloadAfterCommit() {
-        Task { await viewModel.load(context: context, repository: repository) }
+        Task { await viewModel.followChange(changeRevision, context: context, repository: repository) }
     }
 
     private var workflowSheetBinding: Binding<SchedulesWorkflowSheet?> {

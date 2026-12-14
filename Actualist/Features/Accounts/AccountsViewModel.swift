@@ -123,6 +123,20 @@ final class AccountsViewModel {
         noteContentChange()
     }
 
+    /// The account list observes these caches on the store.
+    static let followedCaches: Set<BudgetCache> = [.accounts, .accountGroups]
+
+    /// The store refreshes the observed accounts before it publishes a
+    /// change, so only a budget whose accounts were never read loads here.
+    func followChange(
+        budgetID: String?,
+        hasCachedAccounts: Bool,
+        repository: any AccountRepositoryProtocol
+    ) async {
+        guard !hasCachedAccounts else { return }
+        await loadLocal(budgetID: budgetID, hasCachedAccounts: false, repository: repository)
+    }
+
     func refresh(
         budgetID: String?,
         hasCachedAccounts: Bool,

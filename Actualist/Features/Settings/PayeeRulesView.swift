@@ -52,6 +52,9 @@ struct PayeeRulesView: View {
         }
         .task { await viewModel.load(scope: .payee(payee.id), using: appState) }
         .refreshable { await viewModel.load(scope: .payee(payee.id), using: appState) }
+        .onChange(of: appState.dataRevision(of: RulesListViewModel.followedCaches)) { _, revision in
+            Task { await viewModel.followChange(revision, scope: .payee(payee.id), using: appState) }
+        }
         .ruleEditorSheet(target: $editorTarget, viewModel: viewModel)
         .sensoryFeedback(.success, trigger: viewModel.successFeedback)
     }

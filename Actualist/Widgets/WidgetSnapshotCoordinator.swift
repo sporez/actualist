@@ -48,6 +48,7 @@ final class WidgetSnapshotCoordinator {
     private var hasSeededLastWritten = false
     /// Bumped by every clear, so a write that was in flight can remove what it just wrote.
     private var clearEpoch = 0
+    private var observedFinancialInputs: FinancialInputs?
 
     init(
         snapshotStore: WidgetSnapshotStore = .live,
@@ -92,18 +93,32 @@ final class WidgetSnapshotCoordinator {
         }
     }
 
+    /// What the financial snapshot depends on. The change revision covers the
+    /// month, the accounts and the recent transactions the widgets show.
+    private struct FinancialInputs: Equatable {
+        let budgetID: String?
+        let budgetName: String?
+        let randomized: Bool
+        let changeRevision: UInt64?
+
+        @MainActor init(_ appState: AppState) {
+            budgetID = appState.settings.selectedBudgetID
+            budgetName = appState.settings.selectedBudgetName
+            randomized = appState.settings.randomizedDisplayValuesEnabled
+            changeRevision = appState.dataRevision(of: [.budgetMonth, .accounts, .transactionFeeds])
+        }
+    }
+
     private func armFinancialObservation(generation: Int) {
         guard financialPublicationGate.accepts(generation), let appState else { return }
-        withObservationTracking {
-            _ = appState.settings.selectedBudgetID
-            _ = appState.settings.selectedBudgetName
-            _ = appState.settings.randomizedDisplayValuesEnabled
-            _ = appState.localDataRevision
+        observedFinancialInputs = withObservationTracking {
+            FinancialInputs(appState)
         } onChange: { [weak self] in
             Task { @MainActor [weak self] in
-                guard let self,
+                guard let self, let appState = self.appState,
                       self.financialPublicationGate.accepts(generation) else { return }
-                self.refresh()
+                // A change to a table the widgets do not read publishes too.
+                if FinancialInputs(appState) != self.observedFinancialInputs { self.refresh() }
                 self.armFinancialObservation(generation: generation)
             }
         }

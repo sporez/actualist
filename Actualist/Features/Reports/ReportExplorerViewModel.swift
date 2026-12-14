@@ -24,6 +24,10 @@ final class ReportExplorerViewModel {
     private(set) var currency: BudgetCurrency = .usd
     private(set) var isPrivacyModeEnabled = false
     @ObservationIgnored private var requestGeneration = OperationGeneration()
+    @ObservationIgnored private var changes = BudgetChangeCursor()
+
+    /// The explorer reads the same tables as the reports cache.
+    static let followedCaches: Set<BudgetCache> = [.reports]
     private var activeSessionIdentity: ReportExplorerSessionIdentity?
 
     init(
@@ -144,6 +148,12 @@ final class ReportExplorerViewModel {
         reload()
     }
 
+    /// Reloads once for a change newer than the report shows.
+    func followChange(_ revision: UInt64?) {
+        guard changes.isStale(revision) else { return }
+        reload()
+    }
+
     func updatePrivacyMode(_ isEnabled: Bool) {
         guard isPrivacyModeEnabled != isEnabled else { return }
         isPrivacyModeEnabled = isEnabled
@@ -171,6 +181,7 @@ final class ReportExplorerViewModel {
             loadState = .failed("No budget is open. Open a budget to see this report.")
             return
         }
+        changes.readStarting(latest: appState.localFirstStore.cacheCoherence.revisions.latest)
         await load(
             budgetID: budgetID,
             repository: appState.reportsRepository,

@@ -97,8 +97,14 @@ struct AccountsView: View {
             .onChange(of: appState.routeCoordinator.pendingRoute) {
                 applyShortcutRoute()
             }
-            .onChange(of: appState.localDataRevision) {
-                Task { await loadLocal() }
+            .onChange(of: appState.dataRevision(of: AccountsViewModel.followedCaches)) {
+                Task {
+                    await viewModel.followChange(
+                        budgetID: appState.settings.selectedBudgetID,
+                        hasCachedAccounts: !accounts.isEmpty,
+                        repository: appState.accountRepository
+                    )
+                }
                 applyShortcutRoute()
             }
             .onChange(of: appState.settings.selectedBudgetID) {

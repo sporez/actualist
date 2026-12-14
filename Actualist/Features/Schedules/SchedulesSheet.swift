@@ -18,7 +18,7 @@ struct SchedulesSheet: View {
                         budgetSessionGeneration: appState.localFirstStore.budgetSessionGeneration,
                         currency: appState.localFirstStore.budgetCurrency(budgetID: budgetID),
                         isPrivacyModeEnabled: appState.settings.randomizedDisplayValuesEnabled,
-                        refreshRevision: appState.localDataRevision,
+                        changeSignal: appState.localFirstStore.cacheCoherence,
                         asOfDayID: SchedulesViewContext.currentDay()
                     )
                 } else {

@@ -22,6 +22,10 @@ final class PayeesViewModel {
     /// Incremented once per created, renamed, merged or deleted payee; never on failure.
     /// Favorite and learning toggles do not count.
     private(set) var successFeedback = 0
+    @ObservationIgnored private var changes = BudgetChangeCursor()
+
+    /// The list copies the payee cache; a change to it reloads the list.
+    static let followedCaches: Set<BudgetCache> = [.payees]
 
     var regularPayees: [ManagedPayee] {
         filtered(snapshot.payees.filter { payee in
@@ -84,6 +88,7 @@ final class PayeesViewModel {
             isLoading = false
             return
         }
+        changes.readStarting(latest: appState.localFirstStore.cacheCoherence.revisions.latest)
         if let cached = context.repository.cachedPayeeManagementSnapshot(budgetID: context.budgetID) {
             snapshot = cached
         }
@@ -104,12 +109,14 @@ final class PayeesViewModel {
         }
         errorMessage = nil
         _ = await appState.refreshLocalFirstData(budgetID: context.budgetID)
-        do {
-            try await context.repository.refreshPayeeManagementSnapshot(budgetID: context.budgetID)
-            snapshot = context.repository.cachedPayeeManagementSnapshot(budgetID: context.budgetID) ?? snapshot
-        } catch {
-            errorMessage = error.userFacingMessage
-        }
+        // Shares the reload the sync's change signal asks for.
+        await followChange(appState.dataRevision(of: Self.followedCaches), using: appState)
+    }
+
+    /// Reloads once for a change newer than the list shows.
+    func followChange(_ revision: UInt64?, using appState: AppState) async {
+        guard changes.isStale(revision) else { return }
+        await load(using: appState)
     }
 
     func create(name: String, using appState: AppState) async -> Bool {
@@ -267,10 +274,13 @@ final class PayeesViewModel {
         guard !isSubmitting else { return false }
         isSubmitting = true
         errorMessage = nil
+        let changeSignal = appState.localFirstStore.cacheCoherence
+        let latestAtStart = changeSignal.revisions.latest
         do {
             try await operation(context.repository, context.budgetID)
             snapshot = context.repository.cachedPayeeManagementSnapshot(budgetID: context.budgetID) ?? snapshot
-            appState.recordLocalDataMutation()
+            // The write refreshed the cache before it returned.
+            changes.ownWriteReturnedFreshValue(latestAtStart: latestAtStart, latest: changeSignal.revisions.latest)
             isSubmitting = false
             return true
         } catch {
