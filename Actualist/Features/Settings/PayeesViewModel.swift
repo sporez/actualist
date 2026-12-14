@@ -113,9 +113,11 @@ final class PayeesViewModel {
         await followChange(appState.dataRevision(of: Self.followedCaches), using: appState)
     }
 
-    /// Reloads once for a change newer than the list shows.
+    /// Reloads once for a change newer than the list shows. A change that
+    /// lands during the list's own write waits for it: the write reads the
+    /// list back.
     func followChange(_ revision: UInt64?, using appState: AppState) async {
-        guard changes.isStale(revision) else { return }
+        guard !isSubmitting, changes.isStale(revision) else { return }
         await load(using: appState)
     }
 
@@ -282,6 +284,8 @@ final class PayeesViewModel {
             // The write refreshed the cache before it returned.
             changes.ownWriteReturnedFreshValue(latestAtStart: latestAtStart, latest: changeSignal.revisions.latest)
             isSubmitting = false
+            // Another change published during the write.
+            await followChange(appState.dataRevision(of: Self.followedCaches), using: appState)
             return true
         } catch {
             errorMessage = error.userFacingMessage

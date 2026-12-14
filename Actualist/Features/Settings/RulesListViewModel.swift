@@ -77,9 +77,11 @@ final class RulesListViewModel {
         isLoading = false
     }
 
-    /// Reloads once for a change newer than the list shows.
+    /// Reloads once for a change newer than the list shows. A change that
+    /// lands during the list's own write waits for it: the write reads the
+    /// rules back.
     func followChange(_ revision: UInt64?, scope: RulesListScope, using appState: AppState) async {
-        guard changes.isStale(revision) else { return }
+        guard !isSubmitting, changes.isStale(revision) else { return }
         await load(scope: scope, using: appState)
     }
 
@@ -132,10 +134,14 @@ final class RulesListViewModel {
         }
     }
 
-    /// The rules just copied were refreshed before the write returned.
+    /// The rules just copied were refreshed before the write returned. A
+    /// change another source published during the write is read now; the
+    /// scope only filters what the list shows.
     private func noteOwnWrite(latestAtStart: UInt64, using appState: AppState) {
         changes.ownWriteReturnedFreshValue(
             latestAtStart: latestAtStart, latest: appState.localFirstStore.cacheCoherence.revisions.latest
         )
+        guard changes.isStale(appState.dataRevision(of: Self.followedCaches)) else { return }
+        Task { await load(scope: .all, using: appState) }
     }
 }

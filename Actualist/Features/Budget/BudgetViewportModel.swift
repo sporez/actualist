@@ -27,6 +27,8 @@ final class BudgetViewportModel {
     private(set) var monthErrors: [String: String] = [:]
     @ObservationIgnored private var generation = OperationGeneration()
     @ObservationIgnored private var budgetGeneration = OperationGeneration()
+    /// The full re-read a reactivation started for the newest change it missed.
+    @ObservationIgnored private var catchUp: (revision: UInt64, task: Task<Void, Never>)?
     private var hardwareInputText = ""
     private var expansionInitializedBudgetID: String?
 
@@ -129,9 +131,20 @@ final class BudgetViewportModel {
     ) async {
         let sameBudget = self.budgetID == budgetID && anchorMonth != nil
         setResolvedMonthCount(monthCount)
-        if sameBudget, showsOlderData(than: changeRevision) {
-            // Changes landed while hidden: read every column once.
-            _ = await refreshVisibleMonths()
+        if sameBudget, let changeRevision, showsOlderData(than: changeRevision) {
+            // Changes landed while hidden: read every column once. The view
+            // can activate again while its layout settles; that joins the
+            // read already running for the same change.
+            if let catchUp, catchUp.revision >= changeRevision {
+                await catchUp.task.value
+            } else {
+                let task = Task { _ = await self.refreshVisibleMonths() }
+                catchUp = (changeRevision, task)
+                await task.value
+            }
+            if catchUp?.revision == changeRevision { catchUp = nil }
+            // A wider layout may retain columns the catch-up did not read.
+            _ = await refreshVisibleMonths(preservingLoadedMonths: true)
         } else if sameBudget {
             // The anchor month is already presented; hydrate only the columns
             // that are still missing instead of re-reading the workspace's
@@ -445,9 +458,10 @@ final class BudgetViewportModel {
     }
 
     /// Re-reads every column when a change at `changeRevision` is newer than
-    /// one of them. A column the grid's own refresh already read covers it.
+    /// one of them. A column the grid's own refresh already read covers it,
+    /// and an assignment being saved re-reads every column when it returns.
     func followChange(_ changeRevision: UInt64?) async {
-        guard showsOlderData(than: changeRevision) else { return }
+        guard !assignmentWorkflow.isSubmitting, showsOlderData(than: changeRevision) else { return }
         _ = await refreshVisibleMonths()
     }
 

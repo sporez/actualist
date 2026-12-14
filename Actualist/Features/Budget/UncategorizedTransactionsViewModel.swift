@@ -122,9 +122,11 @@ final class UncategorizedTransactionsViewModel {
         await load(budgetID: budgetID, month: month, repository: repository)
     }
 
-    /// Reloads once for a newer change than the list shows.
+    /// Reloads once for a newer change than the list shows. A change that
+    /// lands while the sheet categorizes waits for it: that write reads the
+    /// remaining rows back.
     func followChange(_ revision: UInt64?, month: String, using appState: AppState) async {
-        guard changes.isStale(revision) else { return }
+        guard !isCategorizing, changes.isStale(revision) else { return }
         await load(month: month, using: appState)
     }
 
@@ -177,6 +179,7 @@ final class UncategorizedTransactionsViewModel {
                 latestAtStart: latestAtStart, latest: appState.localFirstStore.cacheCoherence.revisions.latest
             )
         }
+        await followChange(appState.dataRevision(of: Self.followedCaches), month: month, using: appState)
         return result
     }
 
@@ -248,6 +251,7 @@ final class UncategorizedTransactionsViewModel {
                 latestAtStart: latestAtStart, latest: appState.localFirstStore.cacheCoherence.revisions.latest
             )
         }
+        await followChange(appState.dataRevision(of: Self.followedCaches), month: month, using: appState)
         return result
     }
 
