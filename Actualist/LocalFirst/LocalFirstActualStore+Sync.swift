@@ -650,6 +650,7 @@ extension LocalFirstActualStore {
         guard ownsSyncSession(database: database, budgetID: budgetID, generation: generation) else { return }
         var success: LocalFirstSyncStatusUpdate.Success?
         var errorDescription: String?
+        var syncBlock: BudgetSyncBlock?
         if let appliedCount, let uploadedCount {
             let lastSyncedAt = Date()
             let usedFallback = (endpoint ?? lastSyncEndpoint) == .fallback
@@ -681,6 +682,7 @@ extension LocalFirstActualStore {
             }
         } else if let error, !error.isCancellation {
             errorDescription = SafeSyncDiagnostic.description(for: error)
+            syncBlock = BudgetSyncBlock(error)
         }
         guard ownsSyncSession(database: database, budgetID: budgetID, generation: generation) else { return }
         // An update from an older lane operation than one already applied is
@@ -695,7 +697,8 @@ extension LocalFirstActualStore {
                 encryptionKeyID: openedEncryptionContext?.keyID,
                 pendingLocalMessageCount: acceptsPendingCount ? pendingCount : nil,
                 success: success,
-                errorDescription: errorDescription
+                errorDescription: errorDescription,
+                syncBlock: syncBlock
             ))
     }
 

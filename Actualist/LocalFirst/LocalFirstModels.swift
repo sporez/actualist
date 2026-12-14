@@ -14,6 +14,9 @@ struct LocalFirstSyncStatus: Equatable, Sendable {
     /// the fallback endpoint. Reflects the last successful sync only; failed
     /// attempts do not change it.
     var lastSyncUsedFallback: Bool = false
+    /// Why the server refuses this copy. Only a successful sync clears it: an
+    /// unreachable server says nothing about the refusal.
+    var syncBlock: BudgetSyncBlock?
 
     init(
         fileID: String,

@@ -16,7 +16,7 @@ extension LocalFirstActualStore {
     func stageConnection(
         serverURLString: String,
         password: String,
-        selectedBudgetID: String?
+        selectedFileID: String?
     ) async throws -> StagedLocalFirstConnection {
         guard !password.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
             throw LocalFirstError.missingPassword
@@ -28,14 +28,14 @@ extension LocalFirstActualStore {
             return try await self.stageAuthenticatedConnection(
                 client: client,
                 token: response.token,
-                selectedBudgetID: selectedBudgetID
+                selectedFileID: selectedFileID
             )
         }
     }
 
     func stageOpenIDConnection(
         serverURLString: String,
-        selectedBudgetID: String?,
+        selectedFileID: String?,
         browserSession: @escaping ActualOpenIDBrowserSession
     ) async throws -> StagedLocalFirstConnection {
         return try await withConnectionFailover(serverURLString: serverURLString) { client in
@@ -51,7 +51,7 @@ extension LocalFirstActualStore {
             return try await self.stageAuthenticatedConnection(
                 client: client,
                 token: token,
-                selectedBudgetID: selectedBudgetID
+                selectedFileID: selectedFileID
             )
         }
     }
@@ -59,7 +59,7 @@ extension LocalFirstActualStore {
     private func stageAuthenticatedConnection(
         client: any ActualServerConnectionTransport,
         token: String,
-        selectedBudgetID: String?
+        selectedFileID: String?
     ) async throws -> StagedLocalFirstConnection {
         guard !token.isEmpty else {
             throw LocalFirstError.missingSyncToken
@@ -70,10 +70,11 @@ extension LocalFirstActualStore {
         // An authenticated account with no files is a successful connection:
         // it routes to the picker's empty state (Create / Import). A stale
         // selection is only an error when other budgets exist to choose from,
-        // so it cannot mask the empty case.
-        if let selectedBudgetID,
+        // so it cannot mask the empty case. The file ID identifies it: a sync
+        // reset changes the group ID.
+        if let selectedFileID,
            !budgets.isEmpty,
-           !budgets.contains(where: { $0.syncID == selectedBudgetID }) {
+           !budgets.contains(where: { $0.localFirstFileID == selectedFileID }) {
             throw LocalFirstError.selectedBudgetUnavailable
         }
 
@@ -120,11 +121,16 @@ extension LocalFirstActualStore {
             return false
         }
 
+        let isDownloaded = fileManager.importedDatabaseExists(fileID: fileID)
+        let metadata = try? fileManager.loadMetadata(fileID: fileID)
         let remoteKeyID = remoteFilesByFileID[fileID].flatMap { remote in
             remote.requiresEncryptionPassword ? remote.syncEncryptionKeyID : nil
         }
-        let importedKeyID = (try? fileManager.loadMetadata(fileID: fileID))?.encryptionKeyID
-        guard let keyID = remoteKeyID ?? importedKeyID else {
+        // A downloaded copy opens with its own key, whatever key the server has now.
+        let keyID = isDownloaded && metadata != nil
+            ? metadata?.encryptionKeyID
+            : remoteKeyID ?? metadata?.encryptionKeyID
+        guard let keyID else {
             return false
         }
         return try keychain.readLocalFirstEncryptionKey(fileID: fileID, keyID: keyID) == nil
@@ -144,7 +150,11 @@ extension LocalFirstActualStore {
         // Reopening would discard the current database actor and caches.
         if openedBudgetID == budget.syncID, database != nil {
             openedServerURLString = serverURLString
-            try await refresh(budgetID: budget.syncID, serverURLString: serverURLString)
+            do {
+                try await refresh(budgetID: budget.syncID, serverURLString: serverURLString)
+            } catch where BudgetSyncBlock(error) != nil {
+                // The copy stays usable; `syncStatus` carries the block.
+            }
             return nil
         }
 
@@ -191,6 +201,8 @@ extension LocalFirstActualStore {
                 // The imported database remains authoritative while device
                 // credentials are temporarily inaccessible.
                 return error
+            } catch where BudgetSyncBlock(error) != nil {
+                // The copy stays usable; `syncStatus` carries the block.
             }
             return nil
         }
@@ -338,14 +350,16 @@ extension LocalFirstActualStore {
         )
     }
 
+    /// Returns the budget as it is open now: after a sync reset its ID is new.
+    @discardableResult
     func reimportBudget(
         _ budget: ActualBudget,
         serverURLString: String,
         encryptionPassword: String? = nil
-    ) async throws {
+    ) async throws -> ActualBudget {
         if isDemoBudgetActive {
             // Demo mode is local-only; there is no server copy to re-download.
-            return
+            return budget
         }
         guard let fileID = budget.localFirstFileID else {
             throw LocalFirstError.missingBudgetFileID
@@ -423,13 +437,18 @@ extension LocalFirstActualStore {
         try requireSyncSession(database: sourceDatabase, budgetID: budget.syncID, generation: sourceGeneration)
 
         let closingDatabase = database
-        reset()
-        await closingDatabase?.quiesce()
+        closeOpenBudget()
         let operationID = UUID()
         activeReimportID = operationID
         let commitGeneration = budgetSessionGeneration
+        await closingDatabase?.quiesce()
+        // A sign-out, server change or other open during the wait owns the files now.
+        guard activeReimportID == operationID, commitGeneration == budgetSessionGeneration else {
+            throw CancellationError()
+        }
         var didSwap = false
         do {
+            try Task.checkCancellation()
             try fileManager.commitReimport(workspace, fileID: fileID)
             didSwap = true
             try await openImportedBudget(
@@ -449,11 +468,16 @@ extension LocalFirstActualStore {
             try Task.checkCancellation()
             guard activeReimportID == operationID else { throw CancellationError() }
             activeReimportID = nil
+            remoteFilesByFileID[fileID] = remote
+            return ActualBudget(
+                budgetID: fileID, cloudFileId: fileID, groupId: metadata.groupID,
+                name: metadata.budgetName, state: nil
+            )
         } catch {
             // Only this operation may restore the backup. Logout or a newer
             // session has already taken ownership of the files and selection.
             guard activeReimportID == operationID else { throw error }
-            reset()
+            closeOpenBudget()
             if didSwap {
                 // A failed rollback keeps the backup; the next open restores it.
                 do {
@@ -464,12 +488,17 @@ extension LocalFirstActualStore {
             }
             if fileManager.importedDatabaseExists(fileID: fileID) {
                 let rollbackGeneration = budgetSessionGeneration
-                if (try? await openImportedBudget(
-                    fileID: fileID, metadata: originalMetadata,
-                    expectedGeneration: rollbackGeneration
-                )) != nil, !Task.isCancelled {
+                // An unstructured task is not cancelled with the reimport, so a
+                // cancelled one also leaves the old copy open.
+                await Task { @MainActor in
+                    guard (try? await openImportedBudget(
+                        fileID: fileID, metadata: originalMetadata,
+                        expectedGeneration: rollbackGeneration
+                    )) != nil else { return }
                     openedServerURLString = serverURLString
-                }
+                    // No sync follows to fill the account lists and the unsynced change count.
+                    await budgetLaunch.warmLaunchCaches(budgetID: budget.syncID)
+                }.value
             }
             throw error
         }

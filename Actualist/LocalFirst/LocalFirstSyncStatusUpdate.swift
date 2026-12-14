@@ -20,6 +20,8 @@ struct LocalFirstSyncStatusUpdate: Equatable, Sendable {
     var success: Success?
     /// Applied only when `success` is nil.
     var errorDescription: String?
+    /// Applied with `errorDescription`. Nil keeps the current block.
+    var syncBlock: BudgetSyncBlock?
 }
 
 extension LocalFirstSyncStatus {
@@ -38,9 +40,11 @@ extension LocalFirstSyncStatus {
                 status.lastUploadedMessageCount = success.uploadedCount
             }
             status.lastError = nil
+            status.syncBlock = nil
             status.lastSyncUsedFallback = success.usedFallback
         } else if let errorDescription = update.errorDescription {
             status.lastError = errorDescription
+            status.syncBlock = update.syncBlock ?? status.syncBlock
         }
         return status
     }

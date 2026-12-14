@@ -21,11 +21,13 @@ struct LocalFirstSyncStatusUpdateTests {
     private func update(
         pending: Int? = nil,
         success: LocalFirstSyncStatusUpdate.Success? = nil,
-        error: String? = nil
+        error: String? = nil,
+        block: BudgetSyncBlock? = nil
     ) -> LocalFirstSyncStatusUpdate {
         LocalFirstSyncStatusUpdate(
             fileID: "file-1", groupID: "group-1", encryptionKeyID: "key",
-            pendingLocalMessageCount: pending, success: success, errorDescription: error
+            pendingLocalMessageCount: pending, success: success, errorDescription: error,
+            syncBlock: block
         )
     }
 
@@ -47,20 +49,24 @@ struct LocalFirstSyncStatusUpdateTests {
         let success = LocalFirstSyncStatusUpdate.Success(
             lastSyncedAt: Date(timeIntervalSince1970: 900), appliedCount: 3, uploadedCount: 0, usedFallback: true
         )
-        let merged = current().merging(update(pending: 0, success: success))
+        let merged = current().merging(update(error: "reset", block: .reset))
+            .merging(update(pending: 0, success: success))
 
         #expect(merged.lastSyncedAt == Date(timeIntervalSince1970: 900))
         #expect(merged.lastAppliedMessageCount == 3)
         #expect(merged.lastUploadedMessageCount == 9)
         #expect(merged.lastError == nil)
+        #expect(merged.syncBlock == nil)
         #expect(merged.lastSyncUsedFallback)
         #expect(merged.lastSyncAttemptAt == Date(timeIntervalSince1970: 500))
     }
 
     @Test func errorUpdateSetsLastErrorAndLeavesSuccessFieldsAlone() {
-        let merged = current().merging(update(error: "boom"))
+        // "boom" stands for an unreachable server: the refusal before it still holds.
+        let merged = current().merging(update(error: "reset", block: .reset)).merging(update(error: "boom"))
 
         #expect(merged.lastError == "boom")
+        #expect(merged.syncBlock == .reset)
         #expect(merged.lastSyncedAt == Date(timeIntervalSince1970: 100))
         #expect(merged.lastUploadedMessageCount == 9)
     }

@@ -5,8 +5,8 @@ enum AppSyncFailureReason: Equatable, Sendable {
     case general
     /// The session is no longer valid; the user must sign in again.
     case authenticationRequired
-    /// The server was reachable but refused this budget's sync (for example its
-    /// encryption changed on the server). The connection itself is healthy.
+    /// The server was reachable but refused this copy of the budget
+    /// (`BudgetSyncBlock`). The connection itself is healthy.
     case budgetSyncRejected
     /// A Keychain read needed for this operation failed without invalidating the local budget.
     case credentialUnavailable(KeychainReadError)
@@ -132,7 +132,7 @@ final class AppSyncCoordinator {
         if (error as? ActualAPIError)?.isAuthenticationFailure == true {
             return .authenticationRequired
         }
-        if (error as? LocalFirstError) == .budgetEncryptionChanged {
+        if BudgetSyncBlock(error) != nil {
             return .budgetSyncRejected
         }
         return .general

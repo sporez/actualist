@@ -47,7 +47,7 @@ struct SettingsBudgetPickerSheet: View {
 
                                 Spacer()
 
-                                if appState.settings.selectedBudgetID == budget.syncID {
+                                if appState.settings.selectedLocalFirstFileID == budget.localFirstFileID {
                                     Image(systemName: "checkmark.circle.fill")
                                         .foregroundStyle(ActualistTheme.accent)
                                 } else {

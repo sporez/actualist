@@ -10,10 +10,9 @@ enum ServerConnectionStatus: Equatable {
     case online
     case connecting
     case offline
-    /// The server is reachable, but the open budget's sync was rejected for a
-    /// budget-specific reason (for example its encryption changed on the
-    /// server). Distinct from `.offline`, which means the server could not be
-    /// reached at all.
+    /// The server is reachable, but it refuses to sync the open copy of the
+    /// budget (`BudgetSyncBlock`). Distinct from `.offline`, which means the
+    /// server could not be reached at all.
     case syncBlocked
 }
 

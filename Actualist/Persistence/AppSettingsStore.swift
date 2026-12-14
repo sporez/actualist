@@ -246,6 +246,35 @@ struct AppSettings: Codable, Equatable {
         backgroundTransactionRefreshEnabled || simplefinBackgroundSyncEnabled
     }
 
+    /// Makes `budget` the selection; nil clears it. A sync reset on the server
+    /// gives the same file a new budget ID; the settings kept per budget then
+    /// move to it. Nothing moves for another file.
+    mutating func selectBudget(_ budget: ActualBudget?) {
+        if let previousID = selectedBudgetID, let budget, previousID != budget.syncID,
+           let fileID = selectedLocalFirstFileID, fileID == budget.localFirstFileID {
+            movePerBudgetEntries(from: previousID, to: budget.syncID)
+        }
+        selectedBudgetID = budget?.syncID
+        selectedBudgetName = budget?.name
+        selectedLocalFirstFileID = budget?.localFirstFileID
+        selectedLocalFirstGroupID = budget?.groupId
+    }
+
+    private mutating func movePerBudgetEntries(from oldID: String, to newID: String) {
+        func move<Value>(_ entries: inout [String: Value]) {
+            if let entry = entries.removeValue(forKey: oldID) { entries[newID] = entry }
+        }
+        move(&accountOrderByBudgetID)
+        move(&defaultAccountIDByBudgetID)
+        move(&walletAccountLinksByBudgetID)
+        move(&categoryGroupExpansionByBudgetID)
+        // Keyed by `<budget ID>|<account ID>`.
+        for (key, transactionIDs) in pendingNewTransactionIDsByAccount where key.hasPrefix("\(oldID)|") {
+            pendingNewTransactionIDsByAccount[key] = nil
+            pendingNewTransactionIDsByAccount[newID + key.dropFirst(oldID.count)] = transactionIDs
+        }
+    }
+
     /// The installation whose link form a shared transaction uses.
     func shareLinkInstallation(current: AppInstallationIdentity = .current) -> AppInstallationIdentity {
         current == .development && devSharesAppStoreLinks ? .production : current

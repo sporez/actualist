@@ -118,7 +118,7 @@ extension LocalFirstActualStoreTests {
         let staged = try await store.stageConnection(
             serverURLString: "https://sync.example",
             password: "password",
-            selectedBudgetID: "group-1"
+            selectedFileID: "file-1"
         )
 
         #expect(staged.token == "openid-token")
@@ -141,7 +141,7 @@ extension LocalFirstActualStoreTests {
         let staged = try await store.stageConnection(
             serverURLString: "https://sync.example",
             password: "password",
-            selectedBudgetID: "stale-group"
+            selectedFileID: "stale-file"
         )
 
         #expect(staged.token == "empty-account-token")

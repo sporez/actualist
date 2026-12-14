@@ -10,8 +10,8 @@ enum ReadPublicationSite: Sendable {
 
 /// Every optional test hook on `LocalFirstActualStore`. Debug builds only:
 /// Release carries no hook property, type or awaited call site. The store holds
-/// one optional instance (`testSeams`), created on first use. `reset()` keeps
-/// it: reimport and reconnect call `reset()` mid-flow, and a test that parked
+/// one optional instance (`testSeams`), created on first use. Closing the budget
+/// keeps it: reimport and reconnect close it mid-flow, and a test that parked
 /// such a flow on a hook needs the hook to survive.
 @MainActor
 final class StoreTestSeams {

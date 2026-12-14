@@ -134,7 +134,8 @@ final class AppSessionRecovery {
 
     func openedBudgetStatus(
         keychain: KeychainStore,
-        credentialError: KeychainReadError? = nil
+        credentialError: KeychainReadError? = nil,
+        syncBlock: BudgetSyncBlock?
     ) -> (ServerConnectionStatus, String?) {
         if let credentialError {
             noteFailure(credentialError, hasOpenBudget: true)
@@ -143,7 +144,7 @@ final class AppSessionRecovery {
         switch refreshCredentialAvailability(keychain: keychain) {
         case .available:
             clear()
-            return (.online, nil)
+            return (syncBlock == nil ? .online : .syncBlocked, nil)
         case .absent:
             return (.offline, nil)
         case .unavailable(let error):
@@ -176,9 +177,24 @@ final class AppSessionRecovery {
     }
 
     enum ReimportOutcome {
-        case succeeded
-        case failed(Error, ServerConnectionStatus)
+        /// The budget as the store opened it, with its ID after the download.
+        case succeeded(ActualBudget)
+        case failed(Error)
         case superseded
+    }
+
+    /// A budget of the server's list under the ID of its copy on this device.
+    /// A sync reset gives the server's file a new group ID, or none until its
+    /// upload, while the copy keeps the one it was downloaded with. Without a
+    /// copy the server's entry is returned unchanged.
+    func localBudget(for budget: ActualBudget, store: LocalFirstActualStore) -> ActualBudget {
+        guard let fileID = budget.localFirstFileID,
+              store.fileManager.importedDatabaseExists(fileID: fileID),
+              let metadata = try? store.fileManager.loadMetadata(fileID: fileID) else { return budget }
+        return ActualBudget(
+            budgetID: budget.budgetID, cloudFileId: budget.cloudFileId, groupId: metadata.groupID,
+            name: budget.name, state: budget.state
+        )
     }
 
     func reimport(
@@ -189,19 +205,33 @@ final class AppSessionRecovery {
     ) async -> ReimportOutcome {
         let identity = generation.current
         do {
-            try await store.reimportBudget(
+            let reimported = try await store.reimportBudget(
                 budget, serverURLString: serverURLString, encryptionPassword: encryptionPassword
             )
-            guard generation.isCurrent(identity, requiringNotCancelled: true) else { return .superseded }
-            return .succeeded
+            // The download is committed, so a late cancellation or a new sign-in
+            // to the same server does not undo it. A teardown closed the budget.
+            return store.isOpen(budgetID: reimported.syncID) ? .succeeded(reimported) : .superseded
         } catch {
-            guard generation.isCurrent(identity, requiringNotCancelled: true), !error.isCancellation else { return .superseded }
-            let isOpen = store.isOpen(budgetID: budget.syncID)
-            noteFailure(error, hasOpenBudget: isOpen)
-            let status: ServerConnectionStatus = (error as? LocalFirstError) == .budgetEncryptionChanged
-                ? .syncBlocked : (isOpen ? .online : .offline)
-            return .failed(error, status)
+            guard generation.isCurrent(identity, requiringNotCancelled: false), !error.isCancellation else { return .superseded }
+            noteFailure(error, hasOpenBudget: store.isOpen(budgetID: budget.syncID))
+            return .failed(error)
         }
+    }
+
+    /// The connection status after a reimport that kept the old copy: the one
+    /// from before it started, unless another operation published one meanwhile.
+    func statusAfterUnfinishedReimport(
+        error: Error?,
+        current: ServerConnectionStatus,
+        previous: ServerConnectionStatus,
+        store: LocalFirstActualStore
+    ) -> ServerConnectionStatus {
+        if let error, BudgetSyncBlock(error) != nil { return .syncBlocked }
+        guard current == .connecting else { return current }
+        guard store.hasOpenBudget else { return .offline }
+        // The reimport cancelled the refresh that was still connecting.
+        guard previous == .connecting else { return previous }
+        return store.syncStatus?.syncBlock == nil ? .online : .syncBlocked
     }
 
     private(set) var state: State = .idle

@@ -49,8 +49,8 @@ final class BudgetSessionTransitionCoordinator {
         return current.budgetID != budgetID || current.kind == .reimport
     }
 
-    /// A budget switch that keeps the current budget's shell on screen until
-    /// the replacement opens or the previous budget is restored.
+    /// A budget switch or reimport that keeps the current budget's shell on
+    /// screen until the new copy opens or the previous one is restored.
     var keepsShell: Bool { current?.keepsShell == true }
 
     /// Returns `nil` when the request is refused as busy.

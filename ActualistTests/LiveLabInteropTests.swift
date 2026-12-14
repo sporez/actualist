@@ -57,7 +57,7 @@ enum LiveLab {
         let staged = try await store.stageConnection(
             serverURLString: try #require(url),
             password: try #require(password),
-            selectedBudgetID: nil
+            selectedFileID: nil
         )
         try store.commitConnection(staged)
         return staged

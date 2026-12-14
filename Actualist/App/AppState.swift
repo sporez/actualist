@@ -148,10 +148,7 @@ final class AppState {
                 guard localFirstStore.isOpen(budgetID: budget.syncID) else {
                     throw LocalFirstError.budgetNotOpened
                 }
-                settings.selectedBudgetID = budget.syncID
-                settings.selectedBudgetName = DemoBudget.name
-                settings.selectedLocalFirstFileID = DemoBudget.fileID
-                settings.selectedLocalFirstGroupID = DemoBudget.groupID
+                settings.selectBudget(budget)
                 settings.backgroundTransactionRefreshEnabled = false
                 settings.simplefinBackgroundSyncEnabled = false
                 settings.pendingNewTransactionIDsByAccount = [:]
@@ -175,7 +172,7 @@ final class AppState {
               selectedBudget?.syncID == selectedBudgetID else {
             return false
         }
-        // A switch keeps the current budget's tabs until the replacement opens.
+        // A switch or a reimport keeps the current tabs until a budget is open again.
         return budgetSessionTransitions.keepsShell || localFirstStore.isOpen(budgetID: selectedBudgetID)
     }
 
@@ -203,11 +200,11 @@ final class AppState {
     }
 
     func saveLocalFirstConnection(serverURLString: String, password: String) async -> Bool {
-        await saveLocalFirstConnection(serverURLString: serverURLString) { normalized, targetBudgetID in
+        await saveLocalFirstConnection(serverURLString: serverURLString) { normalized, targetFileID in
             try await self.localFirstStore.stageConnection(
                 serverURLString: normalized,
                 password: password,
-                selectedBudgetID: targetBudgetID
+                selectedFileID: targetFileID
             )
         }
     }
@@ -216,10 +213,10 @@ final class AppState {
         serverURLString: String,
         browserSession: @escaping ActualOpenIDBrowserSession
     ) async -> Bool {
-        await saveLocalFirstConnection(serverURLString: serverURLString) { normalized, targetBudgetID in
+        await saveLocalFirstConnection(serverURLString: serverURLString) { normalized, targetFileID in
             try await self.localFirstStore.stageOpenIDConnection(
                 serverURLString: normalized,
-                selectedBudgetID: targetBudgetID,
+                selectedFileID: targetFileID,
                 browserSession: browserSession
             )
         }
@@ -241,16 +238,17 @@ final class AppState {
 
         let previousServerURLString = settings.localFirstServerURLString
         let serverChanged = !previousServerURLString.isEmpty && previousServerURLString != normalized
-        let targetBudgetID = serverChanged ? nil : settings.selectedBudgetID
+        // A sync reset changes the budget's ID on the server, never its file ID.
+        let targetFileID = serverChanged ? nil : settings.selectedLocalFirstFileID
         let recoveryIdentity = sessionRecovery.identity
         var activeIdentity = recoveryIdentity
 
         do {
-            let staged = try await stage(normalized, targetBudgetID)
+            let staged = try await stage(normalized, targetFileID)
             guard sessionRecovery.isCurrent(recoveryIdentity) else { return false }
+            let target = targetFileID.flatMap { fileID in staged.budgets.first { $0.localFirstFileID == fileID } }
             var canRestoreTargetBudget = false
-            if let targetBudgetID,
-               let target = staged.budgets.first(where: { $0.syncID == targetBudgetID }) {
+            if let target {
                 canRestoreTargetBudget = try await localFirstStore.validateCachedBudgetCanOpen(target)
                 guard sessionRecovery.isCurrent(recoveryIdentity) else { return false }
             }
@@ -270,20 +268,15 @@ final class AppState {
                 localFirstStore.remoteFilesByFileID = staged.remoteFilesByFileID
                 localFirstStore.cachedBudgets = staged.budgets
             }
-            if serverChanged || (targetBudgetID != nil && !canRestoreTargetBudget) {
-                settings.selectedBudgetID = nil
-                settings.selectedBudgetName = nil
-                settings.selectedLocalFirstFileID = nil
-                settings.selectedLocalFirstGroupID = nil
+            if serverChanged || (settings.selectedBudgetID != nil && !canRestoreTargetBudget) {
+                settings.selectBudget(nil)
                 accountNavigationPath = []
                 routeCoordinator.reset()
                 selectedBudget = nil
             }
             settingsStore.save(settings)
 
-            if canRestoreTargetBudget,
-               let targetBudgetID,
-               let target = budgets.first(where: { $0.syncID == targetBudgetID }) {
+            if canRestoreTargetBudget, let target, let targetBudgetID = settings.selectedBudgetID {
                 if !localFirstStore.isOpen(budgetID: targetBudgetID) {
                     _ = try await localFirstStore.openCachedBudget(
                         target, expectedGeneration: localFirstStore.budgetSessionGeneration
@@ -291,7 +284,7 @@ final class AppState {
                     guard sessionRecovery.isCurrent(activeIdentity) else { return false }
                 }
                 if localFirstStore.isOpen(budgetID: targetBudgetID) {
-                    selectedBudget = target
+                    selectedBudget = sessionRecovery.localBudget(for: target, store: localFirstStore)
                     setupPhase = .ready
                 } else {
                     selectedBudget = nil
@@ -304,7 +297,7 @@ final class AppState {
                 localFirstStore.clearLastSyncError()
             }
             requiresReauthentication = false
-            connectionStatus = .online
+            connectionStatus = localFirstStore.syncStatus?.syncBlock == nil ? .online : .syncBlocked
             lastErrorMessage = nil
             return true
         } catch where error.isCancellation {
@@ -360,10 +353,7 @@ final class AppState {
         settings.localFirstServerURLString = ""
         settings.fallbackServerURLString = ""
         localFirstStore.fallbackServerURLString = nil
-        settings.selectedBudgetID = nil
-        settings.selectedBudgetName = nil
-        settings.selectedLocalFirstFileID = nil
-        settings.selectedLocalFirstGroupID = nil
+        settings.selectBudget(nil)
         settings.pendingNewTransactionIDsByAccount = [:]
         settings.accountOrderByBudgetID = [:]
         settings.defaultAccountIDByBudgetID = [:]
@@ -491,29 +481,39 @@ final class AppState {
 
     @discardableResult
     func reimportLocalFirstBudget(encryptionPassword: String? = nil) async -> BudgetOpenOutcome {
-        guard let budget = selectedBudget else {
-            return .superseded
-        }
+        guard let budget = selectedBudget else { return .superseded }
+        return await budgetSessionTransitions.run(
+            .reimport, budgetID: budget.syncID, keepsShell: canRestoreSelectedBudget
+        ) { [self] in
+            await reimportSelection(budget, encryptionPassword: encryptionPassword)
+        } ?? .busy
+    }
 
-        switch await budgetSessionTransitions.run(.reimport, budgetID: budget.syncID, operation: { [self] in
-            appSyncCoordinator.cancelRefresh()
-            connectionStatus = .connecting
-            return await sessionRecovery.reimport(
-                budget, serverURLString: settings.localFirstServerURLString,
-                encryptionPassword: encryptionPassword, store: localFirstStore
-            )
-        }) {
-        case nil: return .busy
-        case .succeeded:
+    private func reimportSelection(_ budget: ActualBudget, encryptionPassword: String?) async -> BudgetOpenOutcome {
+        appSyncCoordinator.cancelRefresh()
+        let previousStatus = connectionStatus
+        connectionStatus = .connecting
+        var failure: Error?
+        switch await sessionRecovery.reimport(
+            budget, serverURLString: settings.localFirstServerURLString,
+            encryptionPassword: encryptionPassword, store: localFirstStore
+        ) {
+        case .succeeded(let reimported):
+            if settings.selectedBudgetID != reimported.syncID { accountNavigationPath = [] }
+            settings.selectBudget(reimported)
+            settingsStore.save(settings)
+            selectedBudget = reimported
+            budgets = budgets.map { $0.localFirstFileID == reimported.localFirstFileID ? reimported : $0 }
             connectionStatus = .online
             lastErrorMessage = nil
             return .opened
-        case .failed(let error, let status):
-            connectionStatus = status
-            return recordOpenFailure(error)
-        case .superseded:
-            return .superseded
+        case .failed(let error): failure = error
+        case .superseded: break
         }
+        connectionStatus = sessionRecovery.statusAfterUnfinishedReimport(
+            error: failure, current: connectionStatus, previous: previousStatus, store: localFirstStore
+        )
+        return failure.map(recordOpenFailure) ?? .superseded
     }
 
     /// Publishes a failed open and classifies it. A missing encryption
@@ -531,6 +531,7 @@ final class AppState {
     func selectBudgetForCurrentBackend(
         _ budget: ActualBudget, encryptionPassword: String? = nil
     ) async -> BudgetOpenOutcome {
+        let budget = sessionRecovery.localBudget(for: budget, store: localFirstStore)
         do {
             if encryptionPassword?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty != false,
                try localFirstStore.requiresEncryptionPasswordToOpen(budget) {
@@ -571,16 +572,13 @@ final class AppState {
         ) {
         case .opened(let credentialError):
             selectedBudget = budget
-            settings.selectedBudgetID = budget.syncID
-            settings.selectedBudgetName = budget.name
-            settings.selectedLocalFirstFileID = budget.localFirstFileID
-            settings.selectedLocalFirstGroupID = budget.groupId
+            settings.selectBudget(budget)
             settings.backgroundTransactionRefreshEnabled = false
             settings.simplefinBackgroundSyncEnabled = false
             settingsStore.save(settings)
             setupPhase = .ready
             (connectionStatus, lastErrorMessage) = sessionRecovery.openedBudgetStatus(
-                keychain: keychain, credentialError: credentialError
+                keychain: keychain, credentialError: credentialError, syncBlock: localFirstStore.syncStatus?.syncBlock
             )
             return .opened
         case .restored(let error):
@@ -704,17 +702,17 @@ final class AppState {
         budgets = discovery.budgets
         if budgets.count == 1, let budget = budgets.first, settings.selectedBudgetID == nil {
             _ = await selectBudgetForCurrentBackend(budget)
-        } else if let budget = discovery.selectedBudget {
+        } else if let budget = discovery.selectedBudget, discovery.selectedIsOpen {
             selectedBudget = budget
-            setupPhase = discovery.selectedIsOpen ? .ready : .selectingBudget
-            if discovery.selectedIsOpen {
-                (connectionStatus, lastErrorMessage) = sessionRecovery.openedBudgetStatus(
-                    keychain: keychain, credentialError: discovery.credentialError
-                )
-            } else {
-                connectionStatus = .online
-            }
-        } else {
+            setupPhase = .ready
+            (connectionStatus, lastErrorMessage) = sessionRecovery.openedBudgetStatus(
+                keychain: keychain, credentialError: discovery.credentialError,
+                syncBlock: localFirstStore.syncStatus?.syncBlock
+            )
+        } else if !isReadyForMainTabs {
+            // An open budget stays when the list lacks its ID: its sync was
+            // reset, or it was deleted on the server.
+            if let budget = discovery.selectedBudget { selectedBudget = budget }
             connectionStatus = .online
             setupPhase = .selectingBudget
         }

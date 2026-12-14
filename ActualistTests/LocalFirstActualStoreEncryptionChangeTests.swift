@@ -9,7 +9,7 @@ import Testing
 @MainActor
 extension LocalFirstActualStoreTests {
     private static let localKeyID = "local-key"
-    private static let remoteKeyID = "remote-key"
+    private nonisolated static let remoteKeyID = "remote-key"
 
     private var localEncryptionContext: ActualBudgetEncryptionContext {
         ActualBudgetEncryptionContext(
@@ -198,18 +198,26 @@ extension LocalFirstActualStoreTests {
         #expect(bundle.store.syncStatus(budgetID: "group-1")?.lastError == nil)
     }
 
-    @Test func refreshPublishesSyncBlockedStatusForEncryptionChange() async throws {
+    @Test(arguments: [
+        (ActualSyncRejectionReason.fileHasReset, remoteKeyID as String?, LocalFirstError.budgetEncryptionChanged as any Error),
+        (.fileHasReset, nil, ActualAPIError.syncRejected(status: 400, reason: .fileHasReset)),
+        (.fileHasNewKey, remoteKeyID, LocalFirstError.budgetEncryptionChanged),
+        (.fileNeedsUpload, nil, ActualAPIError.syncRejected(status: 400, reason: .fileNeedsUpload))
+    ])
+    func refreshPublishesSyncBlockedStatusForARejectedCopy(
+        reason: ActualSyncRejectionReason, remoteKeyID: String?, shown: any Error
+    ) async throws {
         let bundle = try await makeEncryptionChangeBundle(
             openedEncryptionContext: nil,
-            remoteFile: remoteFile(encryptKeyID: Self.remoteKeyID),
-            syncError: .syncRejected(status: 400, reason: .fileHasReset)
+            remoteFile: remoteFile(encryptKeyID: remoteKeyID),
+            syncError: .syncRejected(status: 400, reason: reason)
         )
         let state = try makeAppState(for: bundle)
 
         _ = await state.refreshLocalFirstData(budgetID: "group-1", force: true)
 
         #expect(state.connectionStatus == .syncBlocked)
-        #expect(state.lastErrorMessage == LocalFirstError.budgetEncryptionChanged.localizedDescription)
+        #expect(state.lastErrorMessage == shown.localizedDescription)
     }
 
     @Test func refreshPublishesOfflineStatusForTransportFailure() async throws {
