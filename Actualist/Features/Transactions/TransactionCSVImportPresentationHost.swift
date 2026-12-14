@@ -54,8 +54,7 @@ struct TransactionCSVImportPresentationHost: ViewModifier {
                 repository: appState.localFirstStore.transactionCSV,
                 currency: appState.localFirstStore.budgetCurrency(budgetID: budgetID),
                 isPrivacyModeEnabled: appState.settings.randomizedDisplayValuesEnabled,
-                onCancel: { coordinator.reset() },
-                onImported: { appState.recordLocalDataMutation() }
+                onCancel: { coordinator.reset() }
             )
             .appSwitcherPrivacyProtected(using: appState)
         } else {

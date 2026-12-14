@@ -105,7 +105,6 @@ final class TransactionEditorSession: Identifiable {
               await model.submit(budgetID: context.budgetID, repository: appState.transactionRepository),
               isCurrent(Context(appState: appState)) else { return false }
         lifecycle = .saved
-        appState.recordLocalDataMutation()
         return true
     }
 
@@ -114,7 +113,6 @@ final class TransactionEditorSession: Identifiable {
               await model.confirmRuleDelete(using: appState),
               isCurrent(Context(appState: appState)) else { return false }
         lifecycle = .saved
-        appState.recordLocalDataMutation()
         return true
     }
 
@@ -127,10 +125,7 @@ final class TransactionEditorSession: Identifiable {
         switch outcome {
         case .saved:
             lifecycle = .saved
-            appState.recordLocalDataMutation()
-        case .unlocked:
-            appState.recordLocalDataMutation()
-        case .awaitingReview, .failed, .cancelled:
+        case .unlocked, .awaitingReview, .failed, .cancelled:
             break
         }
         return outcome

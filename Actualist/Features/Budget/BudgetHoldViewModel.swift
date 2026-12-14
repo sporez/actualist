@@ -245,7 +245,6 @@ final class BudgetHoldViewModel {
     }
 
     private func finish(_ outcome: SubmitOutcome, using appState: AppState) -> Bool {
-        if outcome != .failed { appState.recordLocalDataMutation() }
         guard contextIsCurrent(appState) else { invalidate(); return false }
         return outcome == .completed
     }

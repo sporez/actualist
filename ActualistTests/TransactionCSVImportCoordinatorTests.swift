@@ -98,7 +98,7 @@ struct TransactionCSVImportCoordinatorTests {
         #expect(coordinator.skippedRuleNotice == SkippedRuleNotice.message)
     }
 
-    @Test func onImportedRunsOnceAfterACommittedImport() async throws {
+    @Test func aCommittedImportClosesWithFeedback() async throws {
         let repository = FakeTransactionCSVImportRepository()
         let coordinator = TransactionCSVImportCoordinator()
         await coordinator.load(
@@ -107,9 +107,7 @@ struct TransactionCSVImportCoordinatorTests {
             budgetID: "group-1",
             repository: repository
         )
-        var importedCount = 0
-        await coordinator.submit(repository: repository, onImported: { importedCount += 1 })
-        #expect(importedCount == 1)
+        await coordinator.submit(repository: repository)
         #expect(coordinator.state == .idle)
         #expect(coordinator.importFeedback == 1)
         // The apply request carries the review's session generation.
@@ -132,7 +130,7 @@ struct TransactionCSVImportCoordinatorTests {
         #expect(coordinator.importFeedback == 0)
     }
 
-    @Test func onImportedDoesNotRunWhenTheImportFails() async throws {
+    @Test func aFailedImportSaysNothingWasImported() async throws {
         let repository = FakeTransactionCSVImportRepository()
         repository.applyError = TransactionCSVImportError.matchChanged(line: 1)
         let coordinator = TransactionCSVImportCoordinator()
@@ -142,9 +140,7 @@ struct TransactionCSVImportCoordinatorTests {
             budgetID: "group-1",
             repository: repository
         )
-        var importedCount = 0
-        await coordinator.submit(repository: repository, onImported: { importedCount += 1 })
-        #expect(importedCount == 0)
+        await coordinator.submit(repository: repository)
         #expect(coordinator.importFeedback == 0)
         #expect(coordinator.failureMessage?.contains("Nothing was imported") == true)
     }

@@ -9,7 +9,6 @@ struct TransactionCSVImportReviewView: View {
     let currency: BudgetCurrency
     let isPrivacyModeEnabled: Bool
     let onCancel: () -> Void
-    let onImported: () -> Void
 
     var body: some View {
         switch coordinator.state {
@@ -72,7 +71,7 @@ struct TransactionCSVImportReviewView: View {
             ReviewSheetSecondaryButton(action: onCancel)
                 .accessibilityIdentifier("transaction-csv-import-cancel")
             ReviewSheetPrimaryButton {
-                Task { await coordinator.submit(repository: repository, onImported: onImported) }
+                Task { await coordinator.submit(repository: repository) }
             } label: {
                 Text(coordinator.submitTitle)
             }

@@ -185,6 +185,7 @@ extension LocalFirstActualStoreTests {
         let bundle = try await makeOpenedWritableStoreBundle { _ in transport }
         try bundle.keychain.saveActualSyncToken("token")
         let appState = try makeAppState(for: bundle)
+        let published = bundle.store.cacheCoherence.revisions.latest
 
         let firstRefresh = Task { @MainActor in
             await appState.refreshLocalFirstData(budgetID: "group-1", force: true)
@@ -196,7 +197,8 @@ extension LocalFirstActualStoreTests {
         #expect(await firstRefresh.value)
         #expect(await secondRefresh.value)
         #expect(await transport.messageCounts() == [0])
-        #expect(appState.localDataRevision == 1)
+        // One sync, so the screens reload once.
+        #expect(bundle.store.cacheCoherence.revisions.latest == published + 1)
         #expect(appState.connectionStatus == .online)
     }
 
@@ -378,7 +380,6 @@ extension LocalFirstActualStoreTests {
             selectedMonth: "2026-07"
         )
         #expect(appState.connectionStatus == .offline)
-        #expect(appState.localDataRevision == 1)
         #expect(loaded.month.categoryGroups.flatMap(\.categories).contains { $0.id == "groceries" })
     }
 

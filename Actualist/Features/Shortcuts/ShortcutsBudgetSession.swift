@@ -130,10 +130,6 @@ final class ShortcutsBudgetSession {
         }
     }
 
-    func recordSuccessfulWrite() {
-        appState.recordLocalDataMutation()
-    }
-
     func enqueueRoute(_ route: AppRoute) throws {
         try requireEnabled()
         appState.routeCoordinator.enqueue(route)

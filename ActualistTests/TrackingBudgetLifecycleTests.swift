@@ -96,11 +96,11 @@ struct TrackingBudgetLifecycleTests {
         let coordinator = BudgetCalendarCoordinator(now: { clock }, publishWidgets: { publications += 1 })
         coordinator.configure(appState: state)
         await coordinator.refresh(force: true)
-        let before = state.localDataRevision
+        let before = state.localFirstStore.cacheCoherence.revisions.latest
         clock = date("2026-08")
         await coordinator.refresh()
         #expect(coordinator.currentMonth == "2026-08")
-        #expect(state.localDataRevision == before + 1)
+        #expect(state.localFirstStore.cacheCoherence.revisions.latest == before + 1)
         #expect(publications == 2)
         await coordinator.refresh()
         #expect(publications == 2)

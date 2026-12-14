@@ -34,7 +34,7 @@ struct ShortcutTransactionCommandTests {
 
     @Test func logSpendUsesNegativeAmountAndPayeeName() async throws {
         let (session, appState) = try await makeSession()
-        let before = appState.localDataRevision
+        let before = appState.dataRevision(of: [.transactionFeeds]) ?? 0
         let transaction = try await ShortcutTransactionCommand.log(
             .init(
                 amountMinorUnits: 1_250,
@@ -50,7 +50,8 @@ struct ShortcutTransactionCommandTests {
         #expect(transaction.amount?.amount == Decimal(string: "-12.50"))
         #expect(transaction.category == "Groceries")
         #expect(!transaction.cleared)
-        #expect(appState.localDataRevision == before + 1)
+        // Open screens follow the write.
+        #expect((appState.dataRevision(of: [.transactionFeeds]) ?? 0) > before)
     }
 
     @Test func logInflowUsesPositiveAmount() async throws {

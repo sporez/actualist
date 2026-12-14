@@ -25,7 +25,6 @@ struct AccountLifecycleRoutingTests {
         #expect(selection == .accounts)
         #expect(state.accountNavigationPath.isEmpty)
         #expect(state.routeCoordinator.pendingAccountLifecycleReceipt == nil)
-        #expect(state.localDataRevision == 1)
     }
 
     @Test func removalPreservesUnrelatedNavigation() throws {
@@ -77,12 +76,10 @@ struct AccountLifecycleRoutingTests {
         completion(.init(budgetID: "other", accountID: "account"), outcome(.close))
         completion(.init(budgetID: "budget", accountID: "other"), outcome(.close))
         #expect(state.routeCoordinator.pendingAccountLifecycleReceipt == nil)
-        #expect(state.localDataRevision == 0)
 
         state.localFirstStore.closeOpenBudget()
         completion(identity(), outcome(.close))
         #expect(state.routeCoordinator.pendingAccountLifecycleReceipt == nil)
-        #expect(state.localDataRevision == 0)
     }
 
     @Test func receiptCannotNavigateAReplacementSessionOrBudget() throws {

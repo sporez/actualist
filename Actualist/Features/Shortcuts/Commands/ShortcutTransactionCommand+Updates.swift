@@ -26,7 +26,6 @@ extension ShortcutTransactionCommand {
                 actionSource: .shortcuts,
                 didUpdate: {}
             )
-            session.recordSuccessfulWrite()
             return try await session.transaction(id: transactionID)
         }
     }
@@ -65,7 +64,6 @@ extension ShortcutTransactionCommand {
             actionSource: .shortcuts,
             didUpdate: {}
         )
-        session.recordSuccessfulWrite()
         return try await session.transaction(id: input.transactionID)
     }
 
@@ -85,7 +83,6 @@ extension ShortcutTransactionCommand {
                 actionSource: .shortcuts,
                 didDelete: {}
             )
-            session.recordSuccessfulWrite()
             guard let snapshot else {
                 throw ShortcutsError.transactionNotFound
             }

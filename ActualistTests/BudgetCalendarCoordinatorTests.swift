@@ -16,12 +16,12 @@ struct BudgetCalendarCoordinatorTests {
         coordinator.configure(appState: appState)
 
         await coordinator.beginForeground()?.value
-        let revisionAfterFirstRefresh = appState.localDataRevision
+        let revisionAfterFirstRefresh = appState.localFirstStore.cacheCoherence.revisions.latest
         coordinator.endForeground()
 
         await coordinator.beginForeground()?.value
 
-        #expect(appState.localDataRevision == revisionAfterFirstRefresh)
+        #expect(appState.localFirstStore.cacheCoherence.revisions.latest == revisionAfterFirstRefresh)
         #expect(publications == 1)
         #expect(coordinator.currentMonth == "2026-07")
         #expect(coordinator.currentDay != nil)
@@ -44,14 +44,14 @@ struct BudgetCalendarCoordinatorTests {
 
         await coordinator.beginForeground()?.value
         coordinator.endForeground()
-        let revisionBeforeReturn = appState.localDataRevision
+        let revisionBeforeReturn = appState.localFirstStore.cacheCoherence.revisions.latest
         clock = Self.dayDate("2026-07-02", timeZoneID: timeZoneID)
 
         await coordinator.beginForeground()?.value
 
         #expect(coordinator.currentMonth == "2026-07")
         #expect(coordinator.currentDay == "2026-07-02")
-        #expect(appState.localDataRevision == revisionBeforeReturn + 1)
+        #expect(appState.localFirstStore.cacheCoherence.revisions.latest == revisionBeforeReturn + 1)
         #expect(publications == 2)
         coordinator.endForeground()
     }
@@ -70,13 +70,13 @@ struct BudgetCalendarCoordinatorTests {
 
         await coordinator.beginForeground()?.value
         coordinator.endForeground()
-        let revisionBeforeReturn = appState.localDataRevision
+        let revisionBeforeReturn = appState.localFirstStore.cacheCoherence.revisions.latest
         clock = Self.date("2026-08")
 
         await coordinator.beginForeground()?.value
 
         #expect(coordinator.currentMonth == "2026-08")
-        #expect(appState.localDataRevision == revisionBeforeReturn + 1)
+        #expect(appState.localFirstStore.cacheCoherence.revisions.latest == revisionBeforeReturn + 1)
         #expect(publications == 2)
         coordinator.endForeground()
     }
@@ -95,14 +95,14 @@ struct BudgetCalendarCoordinatorTests {
         coordinator.configure(appState: appState)
 
         await coordinator.refresh()
-        let revisionAfterInitialRefresh = appState.localDataRevision
+        let revisionAfterInitialRefresh = appState.localFirstStore.cacheCoherence.revisions.latest
         zone.id = "Pacific/Auckland"
         await coordinator.refresh()
-        #expect(appState.localDataRevision == revisionAfterInitialRefresh + 1)
+        #expect(appState.localFirstStore.cacheCoherence.revisions.latest == revisionAfterInitialRefresh + 1)
         #expect(publications == 2)
 
         await coordinator.refresh(force: true)
-        #expect(appState.localDataRevision == revisionAfterInitialRefresh + 2)
+        #expect(appState.localFirstStore.cacheCoherence.revisions.latest == revisionAfterInitialRefresh + 2)
         #expect(publications == 3)
     }
 
@@ -116,17 +116,18 @@ struct BudgetCalendarCoordinatorTests {
             publishWidgets: { publications += 1 }
         )
         coordinator.configure(appState: appState)
+        let published = appState.localFirstStore.cacheCoherence.revisions.latest
 
         let refresh = coordinator.beginForeground()
         coordinator.endForeground()
         await refresh?.value
 
-        #expect(appState.localDataRevision == 0)
+        #expect(appState.localFirstStore.cacheCoherence.revisions.latest == published)
         #expect(publications == 0)
         #expect(coordinator.currentMonth == nil)
 
         await coordinator.beginForeground()?.value
-        #expect(appState.localDataRevision == 1)
+        #expect(appState.localFirstStore.cacheCoherence.revisions.latest == published + 1)
         #expect(publications == 1)
         coordinator.endForeground()
     }

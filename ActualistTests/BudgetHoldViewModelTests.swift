@@ -283,8 +283,7 @@ struct BudgetHoldViewModelTests {
         #expect(model.isSaving)
         model.invalidate()
         release.trip()
-        // The write committed even though the sheet was invalidated, so the
-        // caller must still publish localDataRevision.
+        // The write committed even though the sheet was invalidated.
         #expect(await task.value == .committedButInvalidated)
         #expect(model.draft == nil)
     }

@@ -109,9 +109,6 @@ final class BudgetCalendarCoordinator: NSObject {
             currentDay = day
             timeZoneID = zone
         }
-        // Also redraw cached summaries if a local read failed. Their typed
-        // planned/actual values can select the new headline without SQLite.
-        appState.recordLocalDataMutation()
         publishWidgets()
     }
 

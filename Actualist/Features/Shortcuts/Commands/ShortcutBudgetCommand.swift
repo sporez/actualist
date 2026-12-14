@@ -70,7 +70,6 @@ enum ShortcutBudgetCommand {
                 actionSource: .shortcuts,
                 didMove: {}
             )
-            session.recordSuccessfulWrite()
             if let toCategoryID {
                 return try await session.category(id: toCategoryID, month: monthID)
             }
@@ -99,7 +98,6 @@ enum ShortcutBudgetCommand {
                 actionSource: .shortcuts,
                 didApply: {}
             )
-            session.recordSuccessfulWrite()
             return try await session.budgetSummary(month: monthID)
         }
     }
@@ -121,7 +119,6 @@ enum ShortcutBudgetCommand {
                 startMonth: monthID,
                 didSetCarryover: {}
             )
-            session.recordSuccessfulWrite()
             return try await session.category(id: categoryID, month: monthID)
         }
     }
@@ -135,7 +132,6 @@ enum ShortcutBudgetCommand {
         return try await session.withExclusiveWrite { prepared in
             let before = Set(try await session.payees(includeTransfers: false).map(\.id))
             try await prepared.store.payees.createPayeeAndRefresh(budgetID: prepared.budgetID, name: trimmed)
-            session.recordSuccessfulWrite()
             let after = try await session.payees(includeTransfers: false)
             if let created = after.first(where: { !before.contains($0.id) }) {
                 return created
@@ -162,7 +158,6 @@ enum ShortcutBudgetCommand {
                 offbudget: offBudget,
                 actionSource: .shortcuts
             )
-            session.recordSuccessfulWrite()
             let after = try await session.accounts(includeClosed: true)
             if let created = after.first(where: { !before.contains($0.id) }) {
                 return created
@@ -188,7 +183,6 @@ enum ShortcutBudgetCommand {
             actionSource: .shortcuts,
             didAssign: {}
         )
-        session.recordSuccessfulWrite()
         return try await session.category(id: categoryID, month: loaded.selectedMonth)
     }
 }

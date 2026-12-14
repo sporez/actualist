@@ -185,8 +185,8 @@ final class HistoryViewModel {
     }
 
     /// Confirm: commit the undo, then reload rows so the undone marker and the
-    /// new "newest applied" row reflect storage. Budget and other tabs refresh
-    /// through `localDataRevision` after this method publishes the mutation.
+    /// new "newest applied" row reflect storage. Budget and other screens follow
+    /// the undo's change signal.
     @discardableResult
     func confirmUndo(using appState: AppState) async -> Bool {
         guard case .reviewing(let presentation) = undoState,
@@ -200,7 +200,6 @@ final class HistoryViewModel {
                 actionID: presentation.actionID,
                 budgetID: budgetID
             )
-            appState.recordLocalDataMutation()
             guard preparationGeneration.isCurrent(generation, requiringNotCancelled: false),
                   undoState == .committing(presentation) else {
                 return false

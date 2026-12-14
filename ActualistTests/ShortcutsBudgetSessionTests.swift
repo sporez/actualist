@@ -177,15 +177,21 @@ struct ShortcutsBudgetSessionTests {
         }
     }
 
-    @Test func successfulWriteBumpsLocalDataRevision() async throws {
+    /// Shortcuts read the store's caches when they hold a value, so a change
+    /// made in the app must reach those caches.
+    @Test func aReadAfterAChangeMadeInTheAppShowsIt() async throws {
         let bundle = try await fixtures.makeOpenedWritableStoreBundle()
         let appState = try fixtures.makeAppState(for: bundle)
         let session = ShortcutsBudgetSession(appState: appState)
-        try await session.prepare()
-        let before = appState.localDataRevision
+        let payeesBefore = try await session.payees(includeTransfers: true).count
+        _ = try await session.accounts(includeClosed: true)
 
-        session.recordSuccessfulWrite()
+        try await bundle.store.accounts.createAccountAndRefresh(
+            budgetID: "group-1", name: "Vacation", offbudget: false
+        )
 
-        #expect(appState.localDataRevision == before + 1)
+        #expect(try await session.accounts(includeClosed: true).contains { $0.name == "Vacation" })
+        // The new account's transfer payee.
+        #expect(try await session.payees(includeTransfers: true).count == payeesBefore + 1)
     }
 }

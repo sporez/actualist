@@ -149,7 +149,6 @@ enum ShortcutTransactionCommand {
             actionSource: .shortcuts,
             didCreate: {}
         )
-        session.recordSuccessfulWrite()
         guard let transactionID = result.changed.transactions.first else {
             throw ShortcutsError.transactionNotFound
         }

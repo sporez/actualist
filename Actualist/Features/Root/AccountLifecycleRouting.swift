@@ -26,7 +26,6 @@ enum AccountLifecycleRouting {
                     operation: outcome.operation
                 )
             )
-            appState.recordLocalDataMutation()
         }
     }
 

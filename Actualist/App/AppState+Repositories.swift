@@ -14,7 +14,4 @@ extension AppState {
         localFirstStore.cacheCoherence.revision(of: caches, budgetID: settings.selectedBudgetID)
     }
 
-    func recordLocalDataMutation() {
-        localDataRevision &+= 1
-    }
 }

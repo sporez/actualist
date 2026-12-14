@@ -387,7 +387,7 @@ struct BudgetTemplateApplyPreviewViewModelTests {
         #expect(await repository.previewPairCallCount() == 2)
     }
 
-    @Test func foregroundCalendarAndSyncCauseOnlyOneReviewReload() async throws {
+    @Test func foregroundReturnWithoutAChangeKeepsTheReview() async throws {
         let fixtures = LocalFirstActualStoreTests()
         let transport = RecordingSyncTransport()
         let bundle = try await fixtures.makeOpenedWritableStoreBundle { _ in transport }
@@ -408,15 +408,19 @@ struct BudgetTemplateApplyPreviewViewModelTests {
             overwrite: .ready(preview(assigned: 20_000, modeIdentity: nil))
         ))
         let model = BudgetTemplateApplyPreviewViewModel()
+        // As the review sheet reads it.
+        func revision() -> UInt64 {
+            appState.dataRevision(of: BudgetTemplateApplyPreviewViewModel.followedCaches) ?? 0
+        }
         func updateReview() async {
-            await model.loadIfNeeded(revision: appState.localDataRevision,
+            await model.loadIfNeeded(revision: revision(),
                                      confirmation: .monthFillEmpty, categoryID: nil,
                                      month: "2026-07", budgetID: "group-1",
                                      randomized: false, repository: repository)
         }
         await updateReview()
         model.selectMode(.overwrite)
-        let beforeReturn = appState.localDataRevision
+        let beforeReturn = revision()
         #expect(await repository.previewPairCallCount() == 1)
 
         calendar.endForeground()
@@ -426,15 +430,16 @@ struct BudgetTemplateApplyPreviewViewModelTests {
         // first so a redundant revision cannot hide through update coalescing.
         await calendar.beginForeground()?.value
         await updateReview()
-        #expect(appState.localDataRevision == beforeReturn)
+        #expect(revision() == beforeReturn)
         #expect(await repository.previewPairCallCount() == 1)
 
         await appState.beginForegroundSession()
         await appState.budgetDidPresent("group-1")?.value
         await updateReview()
-        #expect(appState.localDataRevision == beforeReturn + 1)
+        // A sync that changed nothing publishes nothing, so the review stays.
+        #expect(revision() == beforeReturn)
         #expect(await transport.messageCounts() == [0, 0])
-        #expect(await repository.previewPairCallCount() == 2)
+        #expect(await repository.previewPairCallCount() == 1)
         #expect(model.selectedMode == .overwrite)
         #expect(model.canApply)
     }

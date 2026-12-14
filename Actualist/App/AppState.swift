@@ -14,7 +14,6 @@ final class AppState {
     var lastErrorMessage: String?
     var connectionStatus: ServerConnectionStatus = .connecting
     var requiresReauthentication = false
-    var localDataRevision: UInt64 = 0
     var themeRevision = 0
     private(set) var isAppSwitcherCoverSuppressedForSystemUI = false
     let routeCoordinator = AppRouteCoordinator()
@@ -162,7 +161,6 @@ final class AppState {
                 setupPhase = .ready
                 connectionStatus = .offline
                 lastErrorMessage = nil
-                localDataRevision &+= 1
                 settingsStore.save(settings)
             } catch {
                 lastErrorMessage = error.userFacingMessage
@@ -381,7 +379,6 @@ final class AppState {
         setupPhase = .needsConnection
         connectionStatus = .offline
         lastErrorMessage = nil
-        localDataRevision &+= 1
         BackgroundTransactionRefreshCoordinator.shared.cancel()
     }
 
@@ -440,7 +437,6 @@ final class AppState {
                 budgetID: budgetID,
                 serverURLString: settings.localFirstServerURLString
             )
-            localDataRevision &+= 1
             return true
         }
 
@@ -464,7 +460,6 @@ final class AppState {
                 connectionStatus = .online
                 lastErrorMessage = nil
                 sessionRecovery.clear()
-                localDataRevision &+= 1
             }
             return true
         case .alreadyRequested:
@@ -512,7 +507,6 @@ final class AppState {
         case .succeeded:
             connectionStatus = .online
             lastErrorMessage = nil
-            localDataRevision &+= 1
             return .opened
         case .failed(let error, let status):
             connectionStatus = status
@@ -588,7 +582,6 @@ final class AppState {
             (connectionStatus, lastErrorMessage) = sessionRecovery.openedBudgetStatus(
                 keychain: keychain, credentialError: credentialError
             )
-            localDataRevision &+= 1
             return .opened
         case .restored(let error):
             let outcome = recordOpenFailure(error)
@@ -666,7 +659,6 @@ final class AppState {
             LaunchSignpost.event(LaunchStage.setupReady)
             connectionStatus = status
             lastErrorMessage = sessionRecovery.message
-            localDataRevision &+= 1
         case .discovered(let discovery):
             await presentDiscoveredBudgets(discovery, identity: identity)
         case .blocked(let error):
