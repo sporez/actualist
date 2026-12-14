@@ -577,7 +577,7 @@ final class ScheduleWorkflows {
             return
         }
         do {
-            try store.requireSyncSession(database: database, budgetID: budgetID, generation: generation)
+            // `apply` keeps the change when the run was cancelled after a commit.
             try await store.cacheCoherence.apply(
                 result.change.adding(accountIDs: result.receipts.flatMap(\.affectedAccountIDs)),
                 database: database,

@@ -107,10 +107,9 @@ struct CacheCoherenceStoreTests {
         ).store
         let database = try store.requireDatabase(for: Self.budgetID)
         try await store.rules.refreshRules(budgetID: Self.budgetID)
-        let applied = try await database.applyRemoteSyncMessagesTrackingInserts([ActualSyncDecodedMessage(
-            timestamp: "2026-07-04T12:00:00.000Z-0000-00000000000000cc",
-            dataset: "rules", row: "rule", column: "stage", serializedValue: "S:pre"
-        )])
+        let applied = try await database.applyRemoteSyncMessagesTrackingInserts(
+            [remoteEdit("rules", "rule", "stage", "S:pre")]
+        )
         store.seams.rulesReadHook = { _ in throw RulesReadFailure() }
         await #expect(throws: RulesReadFailure.self) {
             try await store.cacheCoherence.apply(applied.change, database: database, budgetID: Self.budgetID)
@@ -121,6 +120,82 @@ struct CacheCoherenceStoreTests {
 
         let stored = ruleFacts(try await RuleSQL.fetchRules(in: database))
         #expect(store.rules.cachedRules(budgetID: Self.budgetID).map(ruleFacts) == stored)
+    }
+
+    enum CancelledRound: String, CaseIterable, Sendable, CustomTestStringConvertible {
+        case pull = "a pull cancelled after it applied messages"
+        case pullAfterFlush = "a pull cancelled after its flush applied messages"
+        case flush = "a flush cancelled after it applied messages"
+        case refresh = "a refresh whose caller is already cancelled"
+
+        var testDescription: String { rawValue }
+    }
+
+    @Test(arguments: CancelledRound.allCases)
+    func aCancelledRoundKeepsItsChangeForTheNextApply(_ round: CancelledRound) async throws {
+        let server = MerkleAwareSyncTransport()
+        let bundle = try await LocalFirstActualStoreTests().makeOpenedWritableStoreBundle(
+            syncTransportFactory: { _ in server }, additionalFixtureSQL: Self.fixtureSQL
+        )
+        let store = bundle.store
+        let database = try store.requireDatabase(for: Self.budgetID)
+        try await store.rules.refreshRules(budgetID: Self.budgetID)
+        let before = try await cached(.remoteRuleEdit, store: store)
+        if round == .flush || round == .pullAfterFlush {
+            _ = try await database.commitLocalSyncMessagesAndEnqueue([ActualSyncDecodedMessage(
+                timestamp: "2026-07-05T12:00:00.000Z-0000-0123456789abcdef",
+                dataset: "payees", row: "cafe-a", column: "name", serializedValue: "S:Local"
+            )])
+        }
+        if round == .pull || round == .flush {
+            // A timestamp no client can supply, so the round asks again after applying.
+            await server.addPhantom("2026-07-04T11:00:00.000Z-0000-0000000000000099")
+        }
+        // The first request delivers the rule edit. The second one is cancelled.
+        await server.setOnRequest { request in
+            if request == 2 { withUnsafeCurrentTask { $0?.cancel() } }
+        }
+
+        // Its own task, so cancelling the round does not cancel the test.
+        await Task {
+            switch round {
+            case .pull, .pullAfterFlush:
+                await #expect(throws: CancellationError.self) {
+                    try await pull("rules", "rule", "stage", "S:pre", bundle: bundle, server: server)
+                }
+            case .flush:
+                await #expect(throws: Never.self) {
+                    try await seed("rules", "rule", "stage", "S:pre", bundle: bundle, server: server)
+                }
+                let outcome = await store.flushPendingLocalMessagesIfPossible(
+                    database: database, budgetID: Self.budgetID, serverURLString: "https://sync.example"
+                )
+                #expect(outcome == .cancelled)
+            case .refresh:
+                await #expect(throws: CancellationError.self) {
+                    let applied = try await database.applyRemoteSyncMessagesTrackingInserts(
+                        [remoteEdit("rules", "rule", "stage", "S:pre")]
+                    )
+                    withUnsafeCurrentTask { $0?.cancel() }
+                    try await store.cacheCoherence.apply(applied.change, database: database, budgetID: Self.budgetID)
+                }
+            }
+        }.value
+        let stored = try await stored(.remoteRuleEdit, database: database, store: store)
+        try #require(stored != before, "The round must apply the rule edit before it is cancelled")
+
+        try await store.cacheCoherence.apply(.none, database: database, budgetID: Self.budgetID)
+
+        #expect(try await cached(.remoteRuleEdit, store: store) == stored)
+    }
+
+    private func remoteEdit(
+        _ dataset: String, _ row: String, _ column: String, _ value: String
+    ) -> ActualSyncDecodedMessage {
+        ActualSyncDecodedMessage(
+            timestamp: "2026-07-04T12:00:00.000Z-0000-00000000000000cc",
+            dataset: dataset, row: row, column: column, serializedValue: value
+        )
     }
 
     private func prepare(_ change: Change, store: LocalFirstActualStore) async throws {
@@ -173,15 +248,19 @@ struct CacheCoherenceStoreTests {
         _ dataset: String, _ row: String, _ column: String, _ value: String,
         bundle: Bundle, server: MerkleAwareSyncTransport
     ) async throws {
+        try await seed(dataset, row, column, value, bundle: bundle, server: server)
+        try await bundle.store.refresh(budgetID: Self.budgetID, serverURLString: "https://sync.example")
+    }
+
+    private func seed(
+        _ dataset: String, _ row: String, _ column: String, _ value: String,
+        bundle: Bundle, server: MerkleAwareSyncTransport
+    ) async throws {
         try bundle.keychain.saveActualSyncToken("token")
         await bundle.store.syncClient.configure(LocalFirstSyncConfiguration(
             fileID: "file-1", groupID: Self.budgetID, nodeID: "node1", encryptionKeyID: nil, encryptionContext: nil
         ))
-        try await server.seed([ActualSyncDecodedMessage(
-            timestamp: "2026-07-04T12:00:00.000Z-0000-00000000000000cc",
-            dataset: dataset, row: row, column: column, serializedValue: value
-        )])
-        try await bundle.store.refresh(budgetID: Self.budgetID, serverURLString: "https://sync.example")
+        try await server.seed([remoteEdit(dataset, row, column, value)])
     }
 
     private func cached(_ change: Change, store: LocalFirstActualStore) async throws -> CacheValue {

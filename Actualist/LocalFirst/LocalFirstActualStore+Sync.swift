@@ -260,8 +260,8 @@ extension LocalFirstActualStore {
                 serverURLString: serverURLString,
                 onTicket: { ticket = $0 }
             )
-            try requireSyncSession(database: database, budgetID: budgetID, generation: generation)
-            try await cacheCoherence.apply(result.applied.change, database: database, budgetID: budgetID)
+            // The flush left what it applied pending.
+            try await cacheCoherence.apply(.none, database: database, budgetID: budgetID)
             try requireSyncSession(database: database, budgetID: budgetID, generation: generation)
             if result.pushedMessageCount > 0 || result.appliedRemoteMessageCount > 0 {
                 await recordSyncStatus(
@@ -292,6 +292,7 @@ extension LocalFirstActualStore {
 
     /// Runs the flush as one lane operation. `onTicket` receives the run's
     /// status ticket so the caller's status update is ordered against later ones.
+    /// What the flush applied stays pending; the caller refreshes the caches.
     func flushPendingLocalMessagesSerialized(
         database: BudgetDatabase,
         budgetID: String,
@@ -305,27 +306,19 @@ extension LocalFirstActualStore {
         return try await lane.run(.flush) { ticket in
             onTicket(ticket)
             var totalResult = LocalFirstSyncResult.empty
-            do {
-                repeat {
-                    try requireSyncSession(database: database, budgetID: budgetID, generation: generation)
-                    lane.flushRequestedAgain = false
-                    let result = try await flushPendingLocalMessages(
-                        database: database,
-                        budgetID: budgetID,
-                        serverURLString: serverURLString,
-                        token: token
-                    )
-                    try requireSyncSession(database: database, budgetID: budgetID, generation: generation)
-                    lane.noteInserted(result.insertedTransactionIDsByAccount)
-                    totalResult = totalResult.merging(result)
-                } while lane.flushRequestedAgain
-            } catch {
-                // An earlier pass applied remote messages that no caller will refresh.
-                cacheCoherence.recordPending(
-                    totalResult.applied.change, database: database, budgetID: budgetID, generation: generation
+            repeat {
+                try requireSyncSession(database: database, budgetID: budgetID, generation: generation)
+                lane.flushRequestedAgain = false
+                let result = try await flushPendingLocalMessages(
+                    database: database,
+                    budgetID: budgetID,
+                    serverURLString: serverURLString,
+                    token: token
                 )
-                throw error
-            }
+                try requireSyncSession(database: database, budgetID: budgetID, generation: generation)
+                lane.noteInserted(result.insertedTransactionIDsByAccount)
+                totalResult = totalResult.merging(result)
+            } while lane.flushRequestedAgain
             return totalResult
         }
     }
@@ -353,7 +346,9 @@ extension LocalFirstActualStore {
         status.lastSyncAttemptAt = Date()
         syncStatus = status
         let confirmation = UploadConfirmation()
-        let partialApply = PartialSyncApplyRecorder()
+        let partialApply = PartialSyncApplyRecorder { [self] in
+            cacheCoherence.recordPending($0, database: database, budgetID: budgetID, generation: generation)
+        }
         var usedEndpoint = lastSyncEndpoint
         do {
             var result = try await withSyncFailover(
@@ -422,7 +417,7 @@ extension LocalFirstActualStore {
             )
             try requireSyncSession(database: database, budgetID: budgetID, generation: generation)
             await PartialSyncApply.settleAfterFailure(partialApply, lane: syncLane) {
-                try await cacheCoherence.apply($0, database: database, budgetID: budgetID)
+                try await cacheCoherence.apply(.none, database: database, budgetID: budgetID)
             }
             // Confirmed rows were already deleted; this failure is a pull failure.
             if await !confirmation.isConfirmed {
@@ -476,8 +471,9 @@ extension LocalFirstActualStore {
         syncStatus = status
         var pullTicket: Int?
         var pullEndpoint: LocalFirstSyncDebugEvent.Endpoint?
-        let partialApply = PartialSyncApplyRecorder()
-        var flushedChange = BudgetDataChange.none
+        let partialApply = PartialSyncApplyRecorder { [self] in
+            cacheCoherence.recordPending($0, database: database, budgetID: budgetID, generation: generation)
+        }
         do {
             let flushedResult = try await flushPendingLocalMessagesSerialized(
                 database: database,
@@ -485,7 +481,6 @@ extension LocalFirstActualStore {
                 serverURLString: serverURLString,
                 token: token
             )
-            flushedChange = flushedResult.applied.change
             try requireSyncSession(database: database, budgetID: budgetID, generation: generation)
             let lane = syncLane
             let pullResult = try await lane.run(.pull) { ticket in
@@ -520,8 +515,9 @@ extension LocalFirstActualStore {
 
             var result = flushedResult.merging(LocalFirstSyncResult(pushedMessageCount: 0, applied: pullResult))
             result.endpoint = pullEndpoint
+            // The flush and the pull left what they applied pending.
             try await cacheCoherence.apply(
-                reloadsEverything ? .wholeBudget : result.applied.change, database: database, budgetID: budgetID
+                reloadsEverything ? .wholeBudget : .none, database: database, budgetID: budgetID
             )
             try requireSyncSession(database: database, budgetID: budgetID, generation: generation)
             await recordSyncStatus(
@@ -552,10 +548,8 @@ extension LocalFirstActualStore {
                 token: token
             )
             try requireSyncSession(database: database, budgetID: budgetID, generation: generation)
-            // The flush before the pull applied messages that only this refresh would show.
-            cacheCoherence.recordPending(flushedChange, database: database, budgetID: budgetID, generation: generation)
             await PartialSyncApply.settleAfterFailure(partialApply, lane: syncLane) {
-                try await cacheCoherence.apply($0, database: database, budgetID: budgetID)
+                try await cacheCoherence.apply(.none, database: database, budgetID: budgetID)
             }
             try requireSyncSession(database: database, budgetID: budgetID, generation: generation)
             await recordSyncStatus(

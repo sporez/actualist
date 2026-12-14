@@ -103,52 +103,54 @@ struct PartialSyncApplyRecorderTests {
         )
     }
 
-    @Test func settlingNotesTheIDsAndReloadsOnceWithEveryChange() async {
-        let recorder = PartialSyncApplyRecorder()
+    @Test func settlingKeepsEveryChangeNotesTheIDsAndReloadsOnce() async {
+        var kept: [Set<String>] = []
+        let recorder = PartialSyncApplyRecorder { kept.append($0.tables) }
         await recorder.record(applied(2, ids: ["a": ["t1"]], tables: ["transactions"]))
         await recorder.record(applied(1, ids: ["a": ["t2"], "b": ["t3"]], tables: ["rules"]))
         let lane = ServerSyncLane()
         let token = lane.beginBackgroundRun()
-        var reloads: [BudgetDataChange] = []
+        var reloads = 0
 
-        await PartialSyncApply.settleAfterFailure(recorder, lane: lane) { reloads.append($0) }
+        await PartialSyncApply.settleAfterFailure(recorder, lane: lane) { reloads += 1 }
 
-        #expect(reloads.map(\.tables) == [["transactions", "rules"]])
+        #expect(kept == [["transactions"], ["rules"]])
+        #expect(reloads == 1)
         #expect(lane.endBackgroundRun(token) == ["a": ["t1", "t2"], "b": ["t3"]])
     }
 
     @Test func settlingAfterNothingWasAppliedDoesNothing() async {
-        let recorder = PartialSyncApplyRecorder()
+        let recorder = PartialSyncApplyRecorder { _ in }
         await recorder.record(applied(0))
         let lane = ServerSyncLane()
         let token = lane.beginBackgroundRun()
         var reloads = 0
 
-        await PartialSyncApply.settleAfterFailure(recorder, lane: lane) { _ in reloads += 1 }
+        await PartialSyncApply.settleAfterFailure(recorder, lane: lane) { reloads += 1 }
 
         #expect(reloads == 0)
         #expect(lane.endBackgroundRun(token).isEmpty)
     }
 
     @Test func aFailingReloadStillNotesTheIDs() async {
-        let recorder = PartialSyncApplyRecorder()
+        let recorder = PartialSyncApplyRecorder { _ in }
         await recorder.record(applied(1, ids: ["a": ["t1"]]))
         let lane = ServerSyncLane()
         let token = lane.beginBackgroundRun()
 
-        await PartialSyncApply.settleAfterFailure(recorder, lane: lane) { _ in throw CancellationError() }
+        await PartialSyncApply.settleAfterFailure(recorder, lane: lane) { throw CancellationError() }
 
         #expect(lane.endBackgroundRun(token) == ["a": ["t1"]])
     }
 
     @Test func anEndedSessionsLaneDropsTheIDs() async {
-        let recorder = PartialSyncApplyRecorder()
+        let recorder = PartialSyncApplyRecorder { _ in }
         await recorder.record(applied(1, ids: ["a": ["t1"]]))
         let lane = ServerSyncLane()
         let token = lane.beginBackgroundRun()
         lane.invalidate()
 
-        await PartialSyncApply.settleAfterFailure(recorder, lane: lane) { _ in }
+        await PartialSyncApply.settleAfterFailure(recorder, lane: lane) {}
 
         #expect(lane.endBackgroundRun(token).isEmpty)
     }

@@ -95,10 +95,10 @@ protocol BudgetCacheOwner: AnyObject {
 /// or clears each cache that reads a table the change touched. The store owns
 /// it; the caches stay on the store.
 ///
-/// A change that reaches no successful `apply` is kept as the session's
-/// pending change and joins the next one: a refresh that failed or was
-/// cancelled, or a sync round that applied remote messages and then failed
-/// before its refresh. Closing the budget drops it with the caches.
+/// A change is the session's pending change until a refresh that covers it
+/// succeeds. A sync round records it as soon as its messages are in SQLite and
+/// `apply` records it before anything can throw, so a failed or cancelled
+/// round loses nothing. Closing the budget drops it with the caches.
 @MainActor
 final class CacheCoherenceWorkflows {
     // The store creates this lazily and keeps it for its whole life, so the
@@ -125,16 +125,15 @@ final class CacheCoherenceWorkflows {
     }
 
     /// Refreshes every cache `change` and the pending change make stale, one
-    /// owner at a time in the registry's order. A retired session stops the
-    /// run between owners; its caches were cleared when it closed, so nothing
-    /// is half published. Any other failure keeps the change pending.
+    /// owner at a time in the registry's order. `.none` refreshes only what is
+    /// pending. A retired session stops the run between owners; its caches were
+    /// cleared when it closed, so nothing is half published. Any other failure
+    /// keeps the change pending.
     func apply(_ change: BudgetDataChange, database: BudgetDatabase, budgetID: String) async throws {
         let generation = store.budgetSessionGeneration
+        recordPending(change, database: database, budgetID: budgetID, generation: generation)
         try store.requireSyncSession(database: database, budgetID: budgetID, generation: generation)
-        var combined = change
-        if let pending, pending.budgetID == budgetID, pending.generation == generation {
-            combined.formUnion(pending.change)
-        }
+        guard let combined = pending?.change else { return }
         pending = nil
         let stale = BudgetCache.stale(after: combined)
         guard !stale.isEmpty else { return }
