@@ -3,10 +3,10 @@ import SwiftUI
 /// Slugs for Settings pages. Launch paths use these values (`appearance`,
 /// `settings/privacy`). Unique slugs also work as `-actualist-screen` shorthand.
 ///
-/// Push these pages with `NavigationLink(value:)`. A window resize rebuilds the
-/// Settings container from `AppRouteCoordinator.settingsPath`, so a page pushed
-/// with a destination closure is lost. iPhone Duo resizes the window this way
-/// each time the app goes to the background.
+/// Push these pages with `NavigationLink(value:)`. A resize across
+/// `SettingsContainerLayout.splitMinimumWidth`, or unfolding or folding iPhone
+/// Duo, rebuilds Settings from `AppRouteCoordinator.settingsPath`, so a page
+/// pushed with a destination closure is lost.
 enum SettingsPage: String, CaseIterable, Hashable, Sendable {
     case connection
     case customHeaders = "custom-headers"
@@ -37,9 +37,27 @@ enum SettingsPage: String, CaseIterable, Hashable, Sendable {
     }
 }
 
+/// Chooses the adaptive Settings container: a split view from 700 pt wide, a
+/// stack below. A change of container rebuilds every Settings page, closing
+/// its sheets and dropping what was typed, so the container on screen stays
+/// while the scene is not active. A folded iPhone Duo lays the app out wider
+/// for its background snapshot and back again before it returns; a real
+/// resize that happens in the background applies once the scene is active.
+enum SettingsContainerLayout {
+    private static let splitMinimumWidth: CGFloat = 700
+
+    static func isSplit(width: CGFloat, scenePhase: ScenePhase, shown: Bool?) -> Bool {
+        if scenePhase != .active, let shown { return shown }
+        return width >= splitMinimumWidth
+    }
+}
+
 struct SettingsView: View {
     @Environment(AppState.self) private var appState
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.scenePhase) private var scenePhase
+    /// The adaptive container on screen, held while the scene is not active.
+    @State private var shownSplit: Bool?
     enum Presentation {
         case adaptive, directory, detail
     }
@@ -61,22 +79,33 @@ struct SettingsView: View {
                 detail
             case .adaptive:
                 GeometryReader { geometry in
-                    if geometry.size.width >= 700 {
-                        NavigationSplitView {
-                            directory(isSplit: true)
-                                .navigationSplitViewColumnWidth(min: 280, ideal: 300, max: 340)
-                        } detail: {
-                            detail
-                        }
-                        .navigationSplitViewStyle(.balanced)
-                    } else {
-                        @Bindable var routes = appState.routeCoordinator
-                        NavigationStack(path: $routes.settingsPath) {
-                            directory(isSplit: false)
-                                .navigationDestination(for: SettingsPage.self) { destination($0) }
-                        }
-                    }
+                    let isSplit = SettingsContainerLayout.isSplit(
+                        width: geometry.size.width,
+                        scenePhase: scenePhase,
+                        shown: shownSplit
+                    )
+                    adaptiveContainer(isSplit: isSplit)
+                        .onChange(of: isSplit, initial: true) { _, isSplit in shownSplit = isSplit }
                 }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func adaptiveContainer(isSplit: Bool) -> some View {
+        if isSplit {
+            NavigationSplitView {
+                directory(isSplit: true)
+                    .navigationSplitViewColumnWidth(min: 280, ideal: 300, max: 340)
+            } detail: {
+                detail
+            }
+            .navigationSplitViewStyle(.balanced)
+        } else {
+            @Bindable var routes = appState.routeCoordinator
+            NavigationStack(path: $routes.settingsPath) {
+                directory(isSplit: false)
+                    .navigationDestination(for: SettingsPage.self) { destination($0) }
             }
         }
     }
