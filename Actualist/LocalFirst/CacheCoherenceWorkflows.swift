@@ -1,4 +1,5 @@
 import Foundation
+import Observation
 
 /// A cache the store keeps for the open budget, and the tables its reads use.
 /// The case order is the refresh order: the budget month (with the category
@@ -90,10 +91,13 @@ protocol BudgetCacheOwner: AnyObject {
     ) async throws
 }
 
-/// The one path from a change to the caches. Every write tail, History undo,
-/// every sync apply and the calendar day change call `apply`, which refreshes
-/// or clears each cache that reads a table the change touched. The store owns
-/// it; the caches stay on the store.
+/// The one path from a change to the caches and the screens. Every write
+/// tail, History undo, every sync apply and the calendar day change call
+/// `apply`, which refreshes or clears each cache that reads a table the change
+/// touched, then publishes the change in `revisions`. A screen that copies a
+/// cache refetches when its caches' revision moves (`BudgetChangeCursor`),
+/// never from a signal of its own. The store owns it; the caches stay on the
+/// store.
 ///
 /// A change is the session's pending change until a refresh that covers it
 /// succeeds. A sync round records it as soon as its messages are in SQLite and
@@ -104,12 +108,17 @@ protocol BudgetCacheOwner: AnyObject {
 /// then, so an overlapping change neither drops the running refresh nor
 /// publishes before it.
 @MainActor
+@Observable
 final class CacheCoherenceWorkflows {
     // The store creates this lazily and keeps it for its whole life, so the
     // store outlives every holder of it.
-    private unowned let store: LocalFirstActualStore
-    private var pending: (budgetID: String, generation: Int, change: BudgetDataChange)?
-    private var refreshGate = CacheRefreshGate()
+    @ObservationIgnored private unowned let store: LocalFirstActualStore
+    @ObservationIgnored private var pending: (budgetID: String, generation: Int, change: BudgetDataChange)?
+    @ObservationIgnored private var refreshGate = CacheRefreshGate()
+    /// Published once per finished refresh, whether or not it succeeded: the
+    /// change is in SQLite either way. A session that opens publishes the whole
+    /// budget; one that closes publishes nothing.
+    private(set) var revisions = BudgetChangeRevisions()
 
     init(store: LocalFirstActualStore) {
         self.store = store
@@ -120,6 +129,20 @@ final class CacheCoherenceWorkflows {
         pending = nil
         // A refresh the old session left running must not delay the new one.
         refreshGate = CacheRefreshGate()
+        revisions.closeSession()
+    }
+
+    /// Called once a session's database is open, so every screen of the
+    /// budget reads it afresh.
+    func publishOpenedSession(budgetID: String) {
+        revisions.publish(.wholeBudget, budgetID: budgetID)
+    }
+
+    /// The newest change to `budgetID` that touched one of `caches`
+    /// (`BudgetChangeRevisions.revision`). Observed: a view that reads it
+    /// updates only when that value moves.
+    func revision(of caches: Set<BudgetCache>, budgetID: String?) -> UInt64? {
+        revisions.revision(of: caches, budgetID: budgetID)
     }
 
     /// Keeps `change` for the next `apply`, while the session that made it is open.
@@ -154,6 +177,13 @@ final class CacheCoherenceWorkflows {
         guard !stale.isEmpty else { return }
         // A read already in flight started before this change, so it must not publish.
         store.cachePublicationRevision &+= 1
+        // Screens refetch after a failed refresh too: the change is durable.
+        // A retired session publishes nothing, so no screen reads a closed budget.
+        defer {
+            if store.ownsSyncSession(database: database, budgetID: budgetID, generation: generation) {
+                revisions.publish(combined, budgetID: budgetID)
+            }
+        }
         do {
             for (owner, caches) in ownerRuns(stale) {
                 try store.requireSyncSession(database: database, budgetID: budgetID, generation: generation)

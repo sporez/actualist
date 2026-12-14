@@ -589,6 +589,7 @@ extension LocalFirstActualStore {
         }
         try Task.checkCancellation()
         guard generation == budgetSessionGeneration, self.database === database else { throw CancellationError() }
+        cacheCoherence.publishOpenedSession(budgetID: budgetID)
     }
 
     func encryptionContext(metadata: LocalFirstBudgetMetadata) throws -> ActualBudgetEncryptionContext? {
