@@ -235,8 +235,17 @@ struct SettingsView: View {
         }
     }
 
-    @ViewBuilder
+    /// Passes `AppState` to the page itself. When the root split view collapses
+    /// or expands (an unfolded iPhone Duo's background snapshot is laid out at
+    /// the folded width) while a pushed page's search is active, SwiftUI hosts
+    /// that page again and evaluates it once before it inherits the environment.
     private func destination(_ page: SettingsPage) -> some View {
+        pageContent(page)
+            .environment(appState)
+    }
+
+    @ViewBuilder
+    private func pageContent(_ page: SettingsPage) -> some View {
         switch page {
         case .connection:
             ConnectionSyncSettingsView()
