@@ -717,4 +717,5 @@ final class AppState {
             connectionStatus = .online
             setupPhase = .selectingBudget
         }
-    }}
+    }
+}
