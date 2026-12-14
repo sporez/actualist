@@ -563,7 +563,7 @@ enum ActualAPIError: LocalizedError {
             case .fileOldVersion:
                 "This budget is out of date for the server. Reimport the budget to continue syncing."
             case .fileNeedsUpload:
-                "The server needs a fresh copy of this budget. Upload it again to continue syncing."
+                "Sync is being reset for this budget on the server. Finish the reset in Actual, then sync again."
             case .clockDrift:
                 LocalFirstError.clockDrift.localizedDescription
             case .invalidTimestamp:

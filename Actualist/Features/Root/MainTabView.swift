@@ -49,6 +49,8 @@ struct MainTabView: View {
         ) {
             SettingsView(showsDismissButton: true)
                 .id(appState.themeIdentity)
+                // Sync Now and Change Budget live here, so the alert shows over Settings.
+                .syncResetHost(depth: 1)
                 .appSwitcherPrivacyProtected(using: appState)
         }
         // The width-selected compact shell keeps native tabs at the bottom on iPad.

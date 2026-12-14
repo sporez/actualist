@@ -15,7 +15,7 @@ import Observation
 ///   waits: the restore it may run inside could be waiting on that discovery.
 /// - The owner task is unstructured, so a cancelled caller cannot abandon a
 ///   transition. Only `cancel()` (sign-out, erase, the onboarding open
-///   timeout) cancels it.
+///   timeout) and `cancelReimport(of:)` cancel it.
 @MainActor
 @Observable
 final class BudgetSessionTransitionCoordinator {
@@ -98,8 +98,17 @@ final class BudgetSessionTransitionCoordinator {
         return try result?.get()
     }
 
+    /// Sign-out and erase: the transition is dropped at once.
     func cancel() {
         current?.cancel()
         current = nil
+    }
+
+    /// The user's Cancel of the reimport of `budgetID`, and of no other
+    /// transition. It stays the transition in flight until its rollback has
+    /// reopened the old copy, so the shell stays up and opens stay refused.
+    func cancelReimport(of budgetID: String) {
+        guard let current, current.kind == .reimport, current.budgetID == budgetID else { return }
+        current.cancel()
     }
 }

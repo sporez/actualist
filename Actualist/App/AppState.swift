@@ -17,6 +17,7 @@ final class AppState {
     var themeRevision = 0
     private(set) var isAppSwitcherCoverSuppressedForSystemUI = false
     let routeCoordinator = AppRouteCoordinator()
+    let syncReset = SyncResetCoordinator()
 
     let settingsStore: AppSettingsStore
     let keychain: KeychainStore
@@ -179,15 +180,7 @@ final class AppState {
     func loadLocalFirstLoginMethods(
         serverURLString: String
     ) async -> ActualLoginMethodsResponse? {
-        let normalized = ActualServerURLNormalizer.normalize(serverURLString)
-        guard !normalized.isEmpty else {
-            lastErrorMessage = LocalFirstError.missingServerURL.localizedDescription
-            return nil
-        }
-        if let rejection = ActualServerConnectionSecurity.rejection(for: normalized) {
-            lastErrorMessage = rejection
-            return nil
-        }
+        guard let normalized = usableServerURL(serverURLString) else { return nil }
 
         do {
             let response = try await localFirstStore.loginMethods(serverURLString: normalized)
@@ -197,6 +190,15 @@ final class AppState {
             lastErrorMessage = error.userFacingMessage
             return nil
         }
+    }
+
+    /// The normalized address, or nil after publishing why it cannot be used.
+    private func usableServerURL(_ serverURLString: String) -> String? {
+        let normalized = ActualServerURLNormalizer.normalize(serverURLString)
+        guard let rejection = normalized.isEmpty ? LocalFirstError.missingServerURL.localizedDescription
+                : ActualServerConnectionSecurity.rejection(for: normalized) else { return normalized }
+        lastErrorMessage = rejection
+        return nil
     }
 
     func saveLocalFirstConnection(serverURLString: String, password: String) async -> Bool {
@@ -226,15 +228,7 @@ final class AppState {
         serverURLString: String,
         stage: (String, String?) async throws -> StagedLocalFirstConnection
     ) async -> Bool {
-        let normalized = ActualServerURLNormalizer.normalize(serverURLString)
-        guard !normalized.isEmpty else {
-            lastErrorMessage = LocalFirstError.missingServerURL.localizedDescription
-            return false
-        }
-        if let rejection = ActualServerConnectionSecurity.rejection(for: normalized) {
-            lastErrorMessage = rejection
-            return false
-        }
+        guard let normalized = usableServerURL(serverURLString) else { return false }
 
         let previousServerURLString = settings.localFirstServerURLString
         let serverChanged = !previousServerURLString.isEmpty && previousServerURLString != normalized
@@ -246,7 +240,10 @@ final class AppState {
         do {
             let staged = try await stage(normalized, targetFileID)
             guard sessionRecovery.isCurrent(recoveryIdentity) else { return false }
-            let target = targetFileID.flatMap { fileID in staged.budgets.first { $0.localFirstFileID == fileID } }
+            // An open or reimport in flight owns the session and selection, even after its swap.
+            let transitionOwnsSession = !serverChanged && budgetSessionTransitions.isTransitionInFlight
+            let target = transitionOwnsSession ? nil
+                : targetFileID.flatMap { fileID in staged.budgets.first { $0.localFirstFileID == fileID } }
             var canRestoreTargetBudget = false
             if let target {
                 canRestoreTargetBudget = try await localFirstStore.validateCachedBudgetCanOpen(target)
@@ -268,7 +265,7 @@ final class AppState {
                 localFirstStore.remoteFilesByFileID = staged.remoteFilesByFileID
                 localFirstStore.cachedBudgets = staged.budgets
             }
-            if serverChanged || (settings.selectedBudgetID != nil && !canRestoreTargetBudget) {
+            if serverChanged || (settings.selectedBudgetID != nil && !canRestoreTargetBudget && !transitionOwnsSession) {
                 settings.selectBudget(nil)
                 accountNavigationPath = []
                 routeCoordinator.reset()
@@ -276,7 +273,9 @@ final class AppState {
             }
             settingsStore.save(settings)
 
-            if canRestoreTargetBudget, let target, let targetBudgetID = settings.selectedBudgetID {
+            if transitionOwnsSession {
+                if budgetSessionTransitions.keepsShell { setupPhase = .ready }
+            } else if canRestoreTargetBudget, let target, let targetBudgetID = settings.selectedBudgetID {
                 if !localFirstStore.isOpen(budgetID: targetBudgetID) {
                     _ = try await localFirstStore.openCachedBudget(
                         target, expectedGeneration: localFirstStore.budgetSessionGeneration
@@ -297,7 +296,9 @@ final class AppState {
                 localFirstStore.clearLastSyncError()
             }
             requiresReauthentication = false
-            connectionStatus = localFirstStore.syncStatus?.syncBlock == nil ? .online : .syncBlocked
+            if !transitionOwnsSession {
+                connectionStatus = localFirstStore.syncStatus?.syncBlock == nil ? .online : .syncBlocked
+            }
             lastErrorMessage = nil
             return true
         } catch where error.isCancellation {
@@ -373,16 +374,14 @@ final class AppState {
     }
 
     var localFirstSyncStatus: LocalFirstSyncStatus? {
-        guard let budgetID = settings.selectedBudgetID else {
-            return nil
-        }
-        return localFirstStore.syncStatus(budgetID: budgetID)
+        settings.selectedBudgetID.flatMap(localFirstStore.syncStatus(budgetID:))
     }
 
     func beginForegroundSession() async {
         guard appSyncCoordinator.beginForegroundSession() else {
             return
         }
+        syncReset.observe(self)
         launchWarmupCoordinator.beginForeground(appState: self)
         refreshCredentialAvailability()
 
@@ -460,6 +459,7 @@ final class AppState {
             if result.shouldPublish {
                 lastErrorMessage = message
                 connectionStatus = reason.connectionStatus
+                syncReset.report(reason.syncBlock, budgetID: budgetID)
                 if case .credentialUnavailable(let error) = reason {
                     sessionRecovery.noteFailure(error, hasOpenBudget: true)
                 }
@@ -513,7 +513,7 @@ final class AppState {
         connectionStatus = sessionRecovery.statusAfterUnfinishedReimport(
             error: failure, current: connectionStatus, previous: previousStatus, store: localFirstStore
         )
-        return failure.map(recordOpenFailure) ?? .superseded
+        return failure.map(SyncResetCoordinator.outcome(after:)) ?? .superseded
     }
 
     /// Publishes a failed open and classifies it. A missing encryption
@@ -577,9 +577,11 @@ final class AppState {
             settings.simplefinBackgroundSyncEnabled = false
             settingsStore.save(settings)
             setupPhase = .ready
+            let syncBlock = localFirstStore.syncStatus?.syncBlock
             (connectionStatus, lastErrorMessage) = sessionRecovery.openedBudgetStatus(
-                keychain: keychain, credentialError: credentialError, syncBlock: localFirstStore.syncStatus?.syncBlock
+                keychain: keychain, credentialError: credentialError, syncBlock: syncBlock
             )
+            syncReset.report(syncBlock, budgetID: budget.syncID)
             return .opened
         case .restored(let error):
             let outcome = recordOpenFailure(error)
@@ -615,8 +617,7 @@ final class AppState {
     }
 
     var canCancelReauthentication: Bool {
-        guard let budgetID = settings.selectedBudgetID else { return false }
-        return localFirstStore.isOpen(budgetID: budgetID)
+        settings.selectedBudgetID.map(localFirstStore.isOpen(budgetID:)) == true
     }
 
     /// Demo replaces the open session and the saved selection, so it is
@@ -716,6 +717,4 @@ final class AppState {
             connectionStatus = .online
             setupPhase = .selectingBudget
         }
-    }
-
-}
+    }}

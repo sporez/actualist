@@ -7,7 +7,7 @@ enum AppSyncFailureReason: Equatable, Sendable {
     case authenticationRequired
     /// The server was reachable but refused this copy of the budget
     /// (`BudgetSyncBlock`). The connection itself is healthy.
-    case budgetSyncRejected
+    case budgetSyncRejected(BudgetSyncBlock)
     /// A Keychain read needed for this operation failed without invalidating the local budget.
     case credentialUnavailable(KeychainReadError)
 }
@@ -27,6 +27,10 @@ extension AppSyncFailureReason {
         case .budgetSyncRejected: .syncBlocked
         case .authenticationRequired, .general, .credentialUnavailable: .offline
         }
+    }
+
+    var syncBlock: BudgetSyncBlock? {
+        if case .budgetSyncRejected(let block) = self { block } else { nil }
     }
 }
 
@@ -132,8 +136,8 @@ final class AppSyncCoordinator {
         if (error as? ActualAPIError)?.isAuthenticationFailure == true {
             return .authenticationRequired
         }
-        if BudgetSyncBlock(error) != nil {
-            return .budgetSyncRejected
+        if let block = BudgetSyncBlock(error) {
+            return .budgetSyncRejected(block)
         }
         return .general
     }

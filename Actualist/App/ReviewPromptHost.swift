@@ -1,6 +1,5 @@
 import StoreKit
 import SwiftUI
-import UIKit
 
 /// Makes the rating request `ReviewPromptCoordinator` marks, after the screen
 /// that reported the success has settled. A sheet, popover or dialog still on
@@ -30,19 +29,12 @@ struct ReviewPromptHost: ViewModifier {
     }
 
     /// Why the screen cannot take the prompt now, or nil when the active
-    /// window presents nothing. Every SwiftUI sheet, popover, confirmation
-    /// dialog and alert is a presented view controller.
+    /// window presents nothing.
     private static func busyReason() -> String? {
-        guard let scene = UIApplication.shared.connectedScenes
-            .compactMap({ $0 as? UIWindowScene })
-            .first(where: { $0.activationState == .foregroundActive }) else {
-            return "the app is not in the foreground"
+        switch PresentedScreens.current() {
+        case .unavailable(let reason): reason
+        case .presented(let names): names.first.map { "\($0) is on screen" }
         }
-        guard let root = scene.keyWindow?.rootViewController else { return "no key window" }
-        if let presented = root.presentedViewController {
-            return "\(type(of: presented)) is on screen"
-        }
-        return nil
     }
 }
 

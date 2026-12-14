@@ -51,9 +51,13 @@ struct SyncResetRecoveryTests {
         let listed = try #require(state.budgets.first)
 
         // The second selection finds the budget open and only refreshes it.
+        // Each one makes the alert due for a reset, never for a pending upload.
+        let alert: SyncResetCoordinator.State = block == .reset ? .due(budgetID: "group-1") : .idle
         for _ in 0..<2 {
             #expect(await state.selectBudgetForCurrentBackend(listed) == .opened)
             #expect(state.connectionStatus == .syncBlocked)
+            #expect(state.syncReset.state == alert)
+            state.syncReset.dismiss(alert)
         }
 
         #expect(bundle.store.syncStatus(budgetID: "group-1")?.syncBlock == block)
@@ -92,10 +96,44 @@ struct SyncResetRecoveryTests {
         #expect(state.isReadyForMainTabs)
     }
 
-    /// Signing in during the download starts a new app session, but the
-    /// finished reimport still owns the selected budget.
-    @Test(arguments: [false, true])
-    func reimportUnderANewIDKeepsTheBudgetSelected(signsInDuringDownload: Bool) async throws {
+    @Test(arguments: [ActualSyncRejectionReason.fileHasReset, .fileNeedsUpload])
+    func anEditsSyncRaisesTheAlertOnceAndARefreshRaisesItAgain(reason: ActualSyncRejectionReason) async throws {
+        let (bundle, state) = try await makeSession(
+            syncError: .syncRejected(status: 400, reason: reason),
+            server: ConfigurableConnectionTransport(files: [Self.serverFile(groupID: "group-2")])
+        )
+        bundle.store.openedServerURLString = "https://sync.example"
+        let due = SyncResetCoordinator.State.due(budgetID: "group-1")
+        let alert: SyncResetCoordinator.State = reason == .fileHasReset ? due : .idle
+        func editAndSync(budgeted: Int) async throws {
+            _ = try await bundle.store.budget.assignCategoryBudgetAndRefresh(
+                expectedMode: nil, categoryID: "groceries", budgeted: budgeted,
+                budgetID: "group-1", month: "2026-07"
+            ) {}
+            await bundle.store.retryPendingLocalMessageFlush()
+        }
+
+        try await editAndSync(budgeted: 62_500)
+        #expect(bundle.store.syncStatus?.syncBlock == BudgetSyncBlock(ActualAPIError.syncRejected(status: 400, reason: reason)))
+        if reason == .fileHasReset { await ObservedTestState { state.syncReset.state == due }.wait() }
+        #expect(state.syncReset.state == alert)
+
+        // Continue: the next edit's sync finds the same block and stays quiet.
+        state.syncReset.dismiss(alert)
+        try await editAndSync(budgeted: 70_000)
+        #expect(state.syncReset.state == .idle)
+
+        await state.refreshLocalFirstData(budgetID: "group-1")
+        #expect(state.syncReset.state == alert)
+    }
+
+    /// Signing in to the same server during the download, or after its file
+    /// swap, renews the credentials only: the reimport still owns the session
+    /// and selects the budget under its new ID.
+    enum SignIn: CaseIterable { case none, beforeSwap, afterSwap }
+
+    @Test(arguments: SignIn.allCases)
+    func reimportUnderANewIDKeepsTheBudgetSelected(signIn: SignIn) async throws {
         let gate = StubConnectionWaitGate()
         let archive = try support.makeArchiveData(databaseURL: support.makeSQLiteFixture())
         let (bundle, state) = try await makeSession(syncError: nil, server: StubConnectionTransport(
@@ -105,16 +143,22 @@ struct SyncResetRecoveryTests {
         state.settings.simplefinBackgroundSyncEnabled = true
         state.setDefaultAccountID("checking", budgetID: "group-1")
         var shellStayedUp = false
-        bundle.store.seams.budgetOpenSuspension = { shellStayedUp = state.isReadyForMainTabs }
+        bundle.store.seams.budgetOpenSuspension = {
+            shellStayedUp = state.isReadyForMainTabs
+            if signIn == .afterSwap {
+                #expect(await state.saveLocalFirstConnection(serverURLString: "https://sync.example", password: "password"))
+            }
+        }
 
-        let reimport = Task { await state.reimportLocalFirstBudget() }
+        let download = Task { await state.syncReset.download(budgetID: "group-1", appState: state) }
         await gate.waitForEntry()
-        if signsInDuringDownload {
+        if signIn == .beforeSwap {
             #expect(await state.saveLocalFirstConnection(serverURLString: "https://sync.example", password: "password"))
         }
         await gate.release()
 
-        #expect(await reimport.value == .opened)
+        #expect(await download.value)
+        #expect(state.syncReset.state == .idle)
         #expect(shellStayedUp)
         #expect(state.isReadyForMainTabs)
         #expect(state.connectionStatus == .online)
@@ -129,6 +173,8 @@ struct SyncResetRecoveryTests {
         #expect(saved.simplefinBackgroundSyncEnabled)
     }
 
+    /// Cancel keeps the transition, the shell and the download cover until
+    /// the old copy is open again.
     @Test(arguments: [false, true])
     func unfinishedReimportAfterTheSwapRestoresTheOldCopyAndStatus(isCancelled: Bool) async throws {
         let archive = try support.makeArchiveData(databaseURL: support.makeSQLiteFixture(
@@ -140,15 +186,30 @@ struct SyncResetRecoveryTests {
         )
         state.connectionStatus = .syncBlocked
         var openCount = 0
+        var heldThroughRollback = false
         bundle.store.seams.budgetOpenSuspension = {
             openCount += 1
-            if openCount == 1, isCancelled { state.budgetSessionTransitions.cancel() }
+            guard case .downloading(let download) = state.syncReset.state else { return }
+            if openCount == 1, isCancelled {
+                state.syncReset.cancel(download, transitions: state.budgetSessionTransitions)
+            } else if openCount == 2 {
+                heldThroughRollback = state.isReadyForMainTabs && state.budgetSessionTransitions.isTransitionInFlight
+            }
         }
 
-        let outcome = await state.reimportLocalFirstBudget()
+        #expect(await !state.syncReset.download(budgetID: "group-1", appState: state))
 
-        #expect(isCancelled == (outcome == .superseded))
         #expect(openCount == 2)
+        #expect(heldThroughRollback)
+        if isCancelled {
+            #expect(state.syncReset.state == .idle)
+        } else {
+            guard case .failed("group-1", let message) = state.syncReset.state else {
+                Issue.record("Expected the failure alert, got \(state.syncReset.state)")
+                return
+            }
+            #expect(message.hasSuffix("Your copy on this device has not changed."))
+        }
         #expect(state.connectionStatus == .syncBlocked)
         #expect(state.settings.selectedBudgetID == "group-1")
         #expect(state.isReadyForMainTabs)

@@ -49,6 +49,7 @@ struct RootView: View {
         .tint(theme.chromeForeground)
         .environment(\.actualistDensity, appState.settings.displayDensity)
         .environment(transactionPresenter)
+        .syncResetHost(depth: 0, isEnabled: appState.isReadyForMainTabs)
         .onChange(of: appState.settings.selectedBudgetID) {
             reconcileTransactionPresenter()
         }

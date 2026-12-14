@@ -10,11 +10,8 @@ struct BudgetDataSettingsView: View {
     @State private var carryoverViewModel = BulkCategoryCarryoverViewModel()
     @State private var isBudgetPickerPresented = false
     @State private var isAccountOrderPresented = false
-    @State private var isReimporting = false
     @State private var exportWorkflow = PortableBudgetExportWorkflow()
     @State private var isReimportConfirmationPresented = false
-    @State private var isReimportPasswordPresented = false
-    @State private var reimportPassword = ""
     @State private var isCarryoverConfirmationPresented = false
 
     var body: some View {
@@ -107,13 +104,19 @@ struct BudgetDataSettingsView: View {
                     .confirmationDialog(
                         "Reimport Budget?",
                         isPresented: $isReimportConfirmationPresented,
-                        titleVisibility: .visible
-                    ) {
+                        titleVisibility: .visible,
+                        presenting: appState.settings.selectedBudgetID
+                    ) { budgetID in
                         Button("Reimport", role: .destructive) {
-                            Task { await reimport() }
+                            // The download, its password prompt and its failure belong to SyncResetHost.
+                            Task {
+                                if await appState.syncReset.download(budgetID: budgetID, appState: appState) {
+                                    ActualistHaptics.success()
+                                }
+                            }
                         }
                         Button("Cancel", role: .cancel) {}
-                    } message: {
+                    } message: { _ in
                         Text(reimportConfirmationMessage)
                     }
                 } header: {
@@ -225,17 +228,6 @@ struct BudgetDataSettingsView: View {
         .sheet(isPresented: $isAccountOrderPresented) {
             SettingsAccountOrderSheet()
                 .environment(appState)
-        }
-        .alert("Encryption Password", isPresented: $isReimportPasswordPresented) {
-            SecureField("Encryption password", text: $reimportPassword)
-            Button("Unlock") {
-                let password = reimportPassword
-                reimportPassword = ""
-                Task { await reimport(encryptionPassword: password) }
-            }
-            Button("Cancel", role: .cancel) { reimportPassword = "" }
-        } message: {
-            Text("This budget's encryption changed on the server. Enter its current encryption password to reimport it.")
         }
     }
 
@@ -395,19 +387,7 @@ struct BudgetDataSettingsView: View {
         )
     }
 
-    private func reimport(encryptionPassword: String? = nil) async {
-        guard !isReimporting else {
-            return
-        }
-        isReimporting = true
-        let outcome = await appState.reimportLocalFirstBudget(encryptionPassword: encryptionPassword)
-        isReimporting = false
-        if outcome == .opened { ActualistHaptics.success() }
-
-        guard outcome == .needsEncryptionPassword else {
-            return
-        }
-        reimportPassword = ""
-        isReimportPasswordPresented = true
+    private var isReimporting: Bool {
+        if case .downloading = appState.syncReset.state { true } else { false }
     }
 }
