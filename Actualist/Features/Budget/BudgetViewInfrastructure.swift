@@ -62,7 +62,6 @@ struct BudgetTemplateConfirmationModifier: ViewModifier {
     var categoryID: String?
     var month: String?
     var modeIdentity: BudgetModeIdentity?
-    var localDataRevision: UInt64
     let apply: (BudgetTemplateConfirmation, BudgetTemplateReviewRevision, Set<String>) -> Void
 
     func body(content: Content) -> some View {
@@ -72,7 +71,6 @@ struct BudgetTemplateConfirmationModifier: ViewModifier {
                 categoryID: categoryID,
                 month: month ?? "",
                 modeIdentity: modeIdentity,
-                localDataRevision: localDataRevision,
                 cancel: {
                     self.confirmation = nil
                 },

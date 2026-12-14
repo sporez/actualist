@@ -117,15 +117,22 @@ final class BudgetViewportModel {
 
     /// Reconciles the workspace task identity without creating another budget
     /// model. Existing viewport state wins when it already belongs to this
-    /// budget; compact state seeds only a new budget/window.
+    /// budget; compact state seeds only a new budget/window. `changeRevision`
+    /// is the store's revision for the months (`BudgetViewModel.followedCaches`):
+    /// the grid leaves the view tree while another sidebar item shows, so it
+    /// compares what it missed here.
     func activate(
         budgetID: String,
         compactModel: BudgetViewModel,
-        monthCount: Int
+        monthCount: Int,
+        changeRevision: UInt64? = nil
     ) async {
         let sameBudget = self.budgetID == budgetID && anchorMonth != nil
         setResolvedMonthCount(monthCount)
-        if sameBudget {
+        if sameBudget, showsOlderData(than: changeRevision) {
+            // Changes landed while hidden: read every column once.
+            _ = await refreshVisibleMonths()
+        } else if sameBudget {
             // The anchor month is already presented; hydrate only the columns
             // that are still missing instead of re-reading the workspace's
             // initial month.
@@ -435,6 +442,20 @@ final class BudgetViewportModel {
                         .map { SelectedCell(categoryID: $0.id, month: month) }
                 }
         }
+    }
+
+    /// Re-reads every column when a change at `changeRevision` is newer than
+    /// one of them. A column the grid's own refresh already read covers it.
+    func followChange(_ changeRevision: UInt64?) async {
+        guard showsOlderData(than: changeRevision) else { return }
+        _ = await refreshVisibleMonths()
+    }
+
+    /// Whether a retained column was read before the change at `revision`
+    /// was published (`LoadedBudgetMonth.changeRevision`).
+    private func showsOlderData(than revision: UInt64?) -> Bool {
+        guard let revision else { return false }
+        return retainedMonths.contains { monthSnapshots[$0].map { $0.changeRevision < revision } ?? false }
     }
 
     /// Re-reads the visible months from the repository. `preservingLoadedMonths`

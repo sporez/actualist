@@ -40,6 +40,10 @@ final class CategoryMonthDetailsViewModel {
     @ObservationIgnored private var carryoverGeneration = OperationGeneration()
     @ObservationIgnored private var noteLoadGeneration = OperationGeneration()
     @ObservationIgnored private var templateDoorGeneration = OperationGeneration()
+    @ObservationIgnored private var changes = BudgetChangeCursor()
+
+    /// The month, its notes and the category's templates.
+    static let followedCaches: Set<BudgetCache> = [.budgetMonth, .templateBrowser]
 
     init(details: CategoryMonthDetails) {
         self.details = details
@@ -57,6 +61,12 @@ final class CategoryMonthDetailsViewModel {
         await refresh(budgetID: budgetID, repository: repository)
         await refreshNote(using: appState)
         await refreshTemplateDoor(using: appState)
+    }
+
+    /// Refreshes once for a change newer than the month it shows.
+    func followChange(_ revision: UInt64?, using appState: AppState) async {
+        guard changes.isStale(revision) else { return }
+        await refresh(using: appState)
     }
 
     func refreshTemplateDoor(using appState: AppState) async {
@@ -227,6 +237,7 @@ final class CategoryMonthDetailsViewModel {
     }
 
     private func apply(_ loaded: LoadedBudgetMonth) {
+        changes.readStarting(latest: loaded.changeRevision)
         guard let category = loaded.month.categoryGroups
             .flatMap(\.categories)
             .first(where: { $0.id == details.category.id }) else {

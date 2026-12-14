@@ -251,14 +251,9 @@ final class BudgetViewModel {
         guard let budgetID = appState.settings.selectedBudgetID else {
             return
         }
-        let repository = appState.budgetRepository
-
         _ = await appState.refreshLocalFirstData(budgetID: budgetID, force: true)
-        if let selectedMonth {
-            await selectMonth(selectedMonth, budgetID: budgetID, repository: repository)
-        } else {
-            await load(budgetID: budgetID, repository: repository)
-        }
+        // Shares the read the sync's change signal starts.
+        await refreshSelectedMonth(using: appState)
     }
 
     func load(
@@ -761,6 +756,7 @@ final class BudgetViewModel {
             assignmentWorkflow.reconcile(budgetID: budgetID, categoryIDs: Set(loadedMonth.month.categoryGroups.flatMap(\.categories).map(\.id)))
         }
         templateWorkflow.noteSelectionChange()
+        refreshCoalescer.noteShown(changeRevision: loadedMonth.changeRevision)
         let modeChanged = isTrackingBudget != loadedMonth.isTrackingBudget
         let currentMonth = budgetMonth?.month ?? selectedMonth
         let isSameMonth = currentMonth == loadedMonth.month.month

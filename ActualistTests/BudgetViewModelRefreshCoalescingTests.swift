@@ -53,4 +53,31 @@ struct BudgetViewModelRefreshCoalescingTests {
         // The only read began before the newer commit.
         #expect(model.budgetMonth?.totalBudgeted == 100)
     }
+
+    @Test func aChangeTheShownMonthCoversIsNotReadAgain() async {
+        let repository = BudgetViewportTestRepository()
+        var month = BudgetViewportFixtures.loaded("2026-07", budgeted: 100)
+        // As a write returns it: read after the write's change 5 was published.
+        month.changeRevision = 5
+        await repository.set(month)
+        let model = BudgetViewModel()
+        await model.selectMonth("2026-07", budgetID: "budget", repository: repository)
+        func follow(_ revision: UInt64) async {
+            await model.refreshSelectedMonth(
+                budgetID: "budget", repository: repository, revision: revision, latest: { revision }
+            )
+        }
+
+        // The write's change signal and the screen's refresh after the write.
+        await follow(5)
+        await follow(5)
+        #expect(await repository.budgetMonthReadCount(for: "2026-07") == 1)
+
+        month.changeRevision = 6
+        await repository.set(month)
+        await follow(6)
+        await follow(6)
+        #expect(await repository.budgetMonthReadCount(for: "2026-07") == 2)
+    }
+
 }

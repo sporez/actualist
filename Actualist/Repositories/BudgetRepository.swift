@@ -130,6 +130,11 @@ struct LoadedBudgetMonth: Equatable {
     /// overspent hidden-category rule: envelope keeps hidden overspent in the
     /// alert and Cover sheet; tracking drops them, matching Actual web.
     var isTrackingBudget: Bool = false
+    /// The newest change the store had published when the read began
+    /// (`BudgetChangeRevisions.latest`); the month reflects it and every
+    /// earlier one. 0 for a month the store did not read, such as the launch
+    /// snapshot.
+    var changeRevision: UInt64 = 0
 }
 
 struct BudgetMoveMoneyCommand: Hashable, Sendable {

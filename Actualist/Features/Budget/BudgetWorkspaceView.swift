@@ -75,8 +75,8 @@ struct BudgetWorkspaceView: View {
                 reviewPrompt?.recordSuccessfulAction()
                 Task { await viewport.refreshVisibleMonths() }
             }
-            .onChange(of: appState.localDataRevision) {
-                Task { await viewport.refreshVisibleMonths() }
+            .onChange(of: appState.dataRevision(of: BudgetViewModel.followedCaches)) { _, revision in
+                Task { await viewport.followChange(revision) }
             }
             .onChange(of: appState.settings.showHiddenCategories, initial: true) { _, showHidden in
                 viewport.setShowHidden(showHidden)

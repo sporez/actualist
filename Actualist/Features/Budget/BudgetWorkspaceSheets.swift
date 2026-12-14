@@ -19,7 +19,6 @@ struct BudgetWorkspaceSheets: ViewModifier {
                 categoryID: actions.actionCategoryID,
                 month: actions.actionMonth,
                 modeIdentity: viewport.modeIdentity,
-                localDataRevision: appState.localDataRevision,
                 apply: { confirmation, reviewRevision, excluded in
                     Task {
                         if await actions.applyConfirmation(

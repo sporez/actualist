@@ -21,6 +21,7 @@ final class UncategorizedTransactionsViewModel {
     private(set) var hasLoadedSnapshot = false
     /// Only the newest `load` may publish, so an older one finishing last cannot win.
     @ObservationIgnored private var loadGeneration = OperationGeneration()
+    @ObservationIgnored private var changes = BudgetChangeCursor()
     private(set) var reconciledCategorization: UncategorizedReconciledCategorization?
 
     init(cachedSnapshot: LoadedUncategorizedTransactions? = nil) {
@@ -109,13 +110,22 @@ final class UncategorizedTransactionsViewModel {
         }
     }
 
+    /// The cache the sheet copies; it reloads when a change touches it.
+    static let followedCaches: Set<BudgetCache> = [.uncategorizedFeeds]
+
     func load(month: String, using appState: AppState) async {
         guard let budgetID = appState.settings.selectedBudgetID else {
             return
         }
         let repository = appState.transactionRepository
-
+        changes.readStarting(latest: appState.localFirstStore.cacheCoherence.revisions.latest)
         await load(budgetID: budgetID, month: month, repository: repository)
+    }
+
+    /// Reloads once for a newer change than the list shows.
+    func followChange(_ revision: UInt64?, month: String, using appState: AppState) async {
+        guard changes.isStale(revision) else { return }
+        await load(month: month, using: appState)
     }
 
     func loadIfNeeded(month: String, using appState: AppState) async {
@@ -153,13 +163,21 @@ final class UncategorizedTransactionsViewModel {
         month: String,
         using appState: AppState
     ) async -> CategorizationResult {
-        return await categorize(
+        let latestAtStart = appState.localFirstStore.cacheCoherence.revisions.latest
+        let result = await categorize(
             transaction,
             as: option,
             month: month,
             budgetID: appState.settings.selectedBudgetID,
             repository: appState.transactionRepository
         )
+        // The remaining rows were read after the write's own change was published.
+        if result.didChange, errorMessage == nil {
+            changes.ownWriteReturnedFreshValue(
+                latestAtStart: latestAtStart, latest: appState.localFirstStore.cacheCoherence.revisions.latest
+            )
+        }
+        return result
     }
 
     func categorize(
@@ -217,13 +235,20 @@ final class UncategorizedTransactionsViewModel {
         month: String,
         using appState: AppState
     ) async -> CategorizationResult {
-        await categorizeSelection(
+        let latestAtStart = appState.localFirstStore.cacheCoherence.revisions.latest
+        let result = await categorizeSelection(
             as: option,
             month: month,
             budgetID: appState.settings.selectedBudgetID,
             repository: appState.transactionRepository,
             reconciliationRepository: appState.reconciliationRepository
         )
+        if result.didChange, errorMessage == nil {
+            changes.ownWriteReturnedFreshValue(
+                latestAtStart: latestAtStart, latest: appState.localFirstStore.cacheCoherence.revisions.latest
+            )
+        }
+        return result
     }
 
     func categorizeSelection(

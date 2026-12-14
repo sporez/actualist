@@ -6,7 +6,6 @@ struct BudgetTemplateConfirmationSheet: View {
     let categoryID: String?
     let month: String
     let modeIdentity: BudgetModeIdentity?
-    let localDataRevision: UInt64
     let cancel: () -> Void
     let apply: (BudgetTemplateConfirmation, BudgetTemplateReviewRevision, Set<String>) -> Void
 
@@ -19,7 +18,7 @@ struct BudgetTemplateConfirmationSheet: View {
         let month: String
         let modeIdentity: BudgetModeIdentity?
         let budgetID: String?
-        let localDataRevision: UInt64
+        let dataRevision: UInt64
         let randomized: Bool
         let skippedCategoryIDs: Set<String>
     }
@@ -31,10 +30,14 @@ struct BudgetTemplateConfirmationSheet: View {
             month: month,
             modeIdentity: modeIdentity,
             budgetID: appState.settings.selectedBudgetID,
-            localDataRevision: localDataRevision,
+            dataRevision: dataRevision,
             randomized: appState.settings.randomizedDisplayValuesEnabled,
             skippedCategoryIDs: viewModel.skippedCategoryIDs
         )
+    }
+
+    private var dataRevision: UInt64 {
+        appState.dataRevision(of: BudgetTemplateApplyPreviewViewModel.followedCaches) ?? 0
     }
 
     private var isMonthConfirmation: Bool {
@@ -116,7 +119,7 @@ struct BudgetTemplateConfirmationSheet: View {
 
     private func load() async {
         await viewModel.loadIfNeeded(
-            revision: localDataRevision,
+            revision: dataRevision,
             confirmation: confirmation,
             categoryID: categoryID,
             month: month,

@@ -64,7 +64,10 @@ final class BudgetWorkspaceActions {
 
     func activate(using appState: AppState, compactModel: BudgetViewModel, monthCount: Int) async {
         guard let budgetID = appState.settings.selectedBudgetID else { return }
-        await viewport.activate(budgetID: budgetID, compactModel: compactModel, monthCount: monthCount)
+        await viewport.activate(
+            budgetID: budgetID, compactModel: compactModel, monthCount: monthCount,
+            changeRevision: appState.dataRevision(of: BudgetViewModel.followedCaches)
+        )
         guard !Task.isCancelled, appState.settings.selectedBudgetID == budgetID else { return }
         await applyRoute(using: appState)
     }

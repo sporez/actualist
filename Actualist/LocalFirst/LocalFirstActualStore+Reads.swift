@@ -13,7 +13,9 @@ extension LocalFirstActualStore {
         budgetID: String,
         selectedMonth: String
     ) async throws -> LoadedBudgetMonth {
-        let loaded = try await readBudgetMonth(budgetID: budgetID, month: selectedMonth)
+        let changeRevision = cacheCoherence.revisions.latest
+        var loaded = try await readBudgetMonth(budgetID: budgetID, month: selectedMonth)
+        loaded.changeRevision = changeRevision
         loadedBudgetMonthsByBudget[budgetID] = loaded
         currencyByBudget[budgetID] = loaded.currency
         return loaded

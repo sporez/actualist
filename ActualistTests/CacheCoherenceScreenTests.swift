@@ -108,6 +108,38 @@ struct CacheCoherenceScreenTests {
         #expect(store.cacheCoherence.revision(of: caches, budgetID: "other-budget") == nil)
     }
 
+    @Test func aReactivatedGridReadsAChangeMadeWhileItWasHiddenOnce() async throws {
+        let (bundle, _) = try await makeBundle()
+        let store = bundle.store
+        let anchor = try await store.budget.budgetMonth(budgetID: Self.budgetID, selectedMonth: "2026-07")
+        let grid = BudgetViewportModel(repository: store.budget)
+        let compact = BudgetViewModel(initialMonth: anchor, initialBudgetID: Self.budgetID)
+        func reactivate() async {
+            await grid.activate(
+                budgetID: Self.budgetID, compactModel: compact, monthCount: 2,
+                changeRevision: store.cacheCoherence.revision(of: BudgetViewModel.followedCaches, budgetID: Self.budgetID)
+            )
+        }
+        await reactivate()
+        try #require(uncategorizedCount(grid.snapshot(for: "2026-07")) == nil)
+
+        // Two changes while another sidebar item shows.
+        try await importFromWallet(store)
+        _ = try await store.budget.assignCategoryBudgetAndRefresh(
+            categoryID: "groceries", budgeted: 61_000, budgetID: Self.budgetID, month: "2026-07"
+        ) {}
+        await reactivate()
+
+        let stored = try await store.budget.budgetMonth(budgetID: Self.budgetID, selectedMonth: "2026-07")
+        try #require(uncategorizedCount(stored) == 1)
+        #expect(uncategorizedCount(grid.snapshot(for: "2026-07")) == 1)
+        #expect(grid.snapshot(for: "2026-07")?.month == stored.month)
+        // One read covered both changes, so activating again reads nothing.
+        let shown = grid.snapshot(for: "2026-07")?.changeRevision
+        await reactivate()
+        #expect(grid.snapshot(for: "2026-07")?.changeRevision == shown)
+    }
+
     @MainActor private final class ReadCount {
         var value = 0
     }
@@ -142,6 +174,10 @@ struct CacheCoherenceScreenTests {
         try #require(model.rules.map(\.rawStage) == ["post"])
         await follow()
         #expect(reads.value == afterSave)
+    }
+
+    private func uncategorizedCount(_ month: LoadedBudgetMonth?) -> Int? {
+        month?.alerts.first { $0.kind == "uncategorizedTransactions" }?.count
     }
 
 }

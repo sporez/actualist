@@ -4,6 +4,10 @@ import Observation
 @MainActor
 @Observable
 final class BudgetTemplateApplyPreviewViewModel {
+    /// What the preview reads: the month, the templates and the schedules a
+    /// schedule template spends from. A change to any of them reloads it.
+    static let followedCaches: Set<BudgetCache> = [.budgetMonth, .templateBrowser, .schedules]
+
     enum Mode: String, CaseIterable, Equatable, Identifiable, Sendable {
         case fillEmpty
         case overwrite

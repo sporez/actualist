@@ -223,7 +223,7 @@ struct BudgetView: View {
                     reviewPrompt?.recordSuccessfulAction()
                     Task { await viewModel.refreshSelectedMonth(using: appState) }
                 }
-                .onChange(of: appState.localDataRevision) {
+                .onChange(of: appState.dataRevision(of: BudgetViewModel.followedCaches)) {
                     Task { await viewModel.refreshSelectedMonth(using: appState) }
                 }
                 .onChange(of: appState.selectedTab) { _, tab in
@@ -340,7 +340,6 @@ struct BudgetView: View {
                         categoryID: viewModel.activeAssignmentCategoryID,
                         month: viewModel.selectedMonth,
                         modeIdentity: viewModel.modeIdentity,
-                        localDataRevision: appState.localDataRevision,
                         apply: applyTemplate
                     )
                 )

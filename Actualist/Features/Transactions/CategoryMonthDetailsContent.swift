@@ -53,8 +53,8 @@ struct CategoryMonthDetailsContent: View {
             presentation: presentation
         )
         .task { await viewModel.refresh(using: appState) }
-        .onChange(of: appState.localDataRevision) {
-            Task { await viewModel.refresh(using: appState) }
+        .onChange(of: appState.dataRevision(of: CategoryMonthDetailsViewModel.followedCaches)) { _, revision in
+            Task { await viewModel.followChange(revision, using: appState) }
         }
         .onChange(of: appState.settings.randomizedDisplayValuesEnabled) {
             Task {

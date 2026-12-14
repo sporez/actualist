@@ -77,8 +77,8 @@ struct UncategorizedTransactionsView: View {
         .task {
             await viewModel.loadIfNeeded(month: month, using: appState)
         }
-        .onChange(of: appState.localDataRevision) {
-            Task { await viewModel.load(month: month, using: appState) }
+        .onChange(of: appState.dataRevision(of: UncategorizedTransactionsViewModel.followedCaches)) { _, revision in
+            Task { await viewModel.followChange(revision, month: month, using: appState) }
         }
         .sheet(item: $selectedTransaction) { selection in
             TransactionCategorySelectionView(
