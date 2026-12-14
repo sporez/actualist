@@ -316,7 +316,6 @@ extension LocalFirstActualStore {
                     token: token
                 )
                 try requireSyncSession(database: database, budgetID: budgetID, generation: generation)
-                lane.noteInserted(result.insertedTransactionIDsByAccount)
                 totalResult = totalResult.merging(result)
             } while lane.flushRequestedAgain
             return totalResult
@@ -346,8 +345,11 @@ extension LocalFirstActualStore {
         status.lastSyncAttemptAt = Date()
         syncStatus = status
         let confirmation = UploadConfirmation()
-        let partialApply = PartialSyncApplyRecorder { [self] in
-            cacheCoherence.recordPending($0, database: database, budgetID: budgetID, generation: generation)
+        let lane = syncLane
+        // Each apply's change and new transactions are kept as it lands.
+        let partialApply = PartialSyncApplyRecorder { [self] applied in
+            cacheCoherence.recordPending(applied.change, database: database, budgetID: budgetID, generation: generation)
+            lane.noteInserted(applied.insertedTransactionIDsByAccount)
         }
         var usedEndpoint = lastSyncEndpoint
         do {
@@ -416,9 +418,8 @@ extension LocalFirstActualStore {
                 token: token
             )
             try requireSyncSession(database: database, budgetID: budgetID, generation: generation)
-            await PartialSyncApply.settleAfterFailure(partialApply, lane: syncLane) {
-                try await cacheCoherence.apply(.none, database: database, budgetID: budgetID)
-            }
+            // Shows what this round, or an earlier one, applied before it failed.
+            try? await cacheCoherence.apply(.none, database: database, budgetID: budgetID)
             // Confirmed rows were already deleted; this failure is a pull failure.
             if await !confirmation.isConfirmed {
                 try? await database.markPendingLocalSyncMessagesFailed(pending, error: resolvedError)
@@ -471,8 +472,11 @@ extension LocalFirstActualStore {
         syncStatus = status
         var pullTicket: Int?
         var pullEndpoint: LocalFirstSyncDebugEvent.Endpoint?
-        let partialApply = PartialSyncApplyRecorder { [self] in
-            cacheCoherence.recordPending($0, database: database, budgetID: budgetID, generation: generation)
+        let sessionLane = syncLane
+        // Each apply's change and new transactions are kept as it lands.
+        let partialApply = PartialSyncApplyRecorder { [self] applied in
+            cacheCoherence.recordPending(applied.change, database: database, budgetID: budgetID, generation: generation)
+            sessionLane.noteInserted(applied.insertedTransactionIDsByAccount)
         }
         do {
             let flushedResult = try await flushPendingLocalMessagesSerialized(
@@ -504,7 +508,6 @@ extension LocalFirstActualStore {
                     )
                 }
                 try requireSyncSession(database: database, budgetID: budgetID, generation: generation)
-                lane.noteInserted(pulled.insertedTransactionIDsByAccount)
                 return pulled
             }
             try requireSyncSession(database: database, budgetID: budgetID, generation: generation)
@@ -548,9 +551,8 @@ extension LocalFirstActualStore {
                 token: token
             )
             try requireSyncSession(database: database, budgetID: budgetID, generation: generation)
-            await PartialSyncApply.settleAfterFailure(partialApply, lane: syncLane) {
-                try await cacheCoherence.apply(.none, database: database, budgetID: budgetID)
-            }
+            // Shows what the pull, or the flush before it, applied before it failed.
+            try? await cacheCoherence.apply(.none, database: database, budgetID: budgetID)
             try requireSyncSession(database: database, budgetID: budgetID, generation: generation)
             await recordSyncStatus(
                 budgetID: budgetID,

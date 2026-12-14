@@ -16,6 +16,7 @@ struct CacheCoherenceScreenTests {
         case walletImport = "a Wallet import"
         case accountCreate = "a new account"
         case outboxFlushPull = "a remote change the outbox flush pulled"
+        case flushBeforeAFailedPull = "a remote change a flush pulled before the pull failed"
 
         var testDescription: String { rawValue }
     }
@@ -68,7 +69,8 @@ struct CacheCoherenceScreenTests {
     func aChangeMadeAnywhereSignalsTheScreensThatReadIt(_ write: Write) async throws {
         let (bundle, server) = try await makeBundle()
         let store = bundle.store
-        let caches: Set<BudgetCache> = write == .outboxFlushPull ? [.accounts] : [.budgetMonth, .accounts]
+        let remoteOnly = write == .outboxFlushPull || write == .flushBeforeAFailedPull
+        let caches: Set<BudgetCache> = remoteOnly ? [.accounts] : [.budgetMonth, .accounts]
         var before = store.cacheCoherence.revision(of: caches, budgetID: Self.budgetID)
 
         switch write {
@@ -100,6 +102,22 @@ struct CacheCoherenceScreenTests {
             await store.syncLane.scheduledFlushTask?.value
             let names = store.accounts.accountDisplays(budgetID: Self.budgetID).map(\.account.name)
             try #require(names.contains("Rainy Day"), "The flush must have pulled the remote change")
+        case .flushBeforeAFailedPull:
+            try await server.seed([remote("accounts", "savings", "name", "S:Rainy Day")])
+            let database = try store.requireDatabase(for: Self.budgetID)
+            _ = try await database.commitLocalSyncMessagesAndEnqueue([ActualSyncDecodedMessage(
+                timestamp: "2026-07-05T12:00:00.000Z-0000-0123456789abcdef",
+                dataset: "payees", row: "coffee", column: "name", serializedValue: "S:Local"
+            )])
+            // The flush's round pulls the rename; the pull after it fails.
+            await server.setOnRequest { request in
+                if request == 2 { throw URLError(.notConnectedToInternet) }
+            }
+            await #expect(throws: (any Error).self) {
+                try await store.refresh(budgetID: Self.budgetID, serverURLString: "https://sync.example")
+            }
+            let names = store.accounts.accountDisplays(budgetID: Self.budgetID).map(\.account.name)
+            #expect(names.contains("Rainy Day"))
         }
 
         let after = try #require(store.cacheCoherence.revision(of: caches, budgetID: Self.budgetID))
