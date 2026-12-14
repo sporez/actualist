@@ -8,7 +8,9 @@ final class RuleWorkflows {
     // The store creates this lazily and keeps it for its whole life, so the
     // store outlives every holder of it.
     private unowned let store: LocalFirstActualStore
-    private var rulesCacheRevisionByBudget: [String: UInt64] = [:]
+    /// The newest read published per budget, so an older read cannot replace it.
+    /// A newer read that only started does not count: it may still fail.
+    private var publishedRulesRevisionByBudget: [String: UInt64] = [:]
     private var nextRulesCacheRevision: UInt64 = 0
 
     init(store: LocalFirstActualStore) {
@@ -16,7 +18,7 @@ final class RuleWorkflows {
     }
 
     /// Called where the store clears its budget session.
-    func resetRequestSession() { rulesCacheRevisionByBudget = [:] }
+    func resetRequestSession() { publishedRulesRevisionByBudget = [:] }
 
     func cachedRules(budgetID: String) -> [ManagedRule]? {
         store.rulesByBudget[budgetID]
@@ -90,15 +92,15 @@ final class RuleWorkflows {
         try store.requireSyncSession(database: database, budgetID: budgetID, generation: generation)
         nextRulesCacheRevision &+= 1
         let revision = nextRulesCacheRevision
-        rulesCacheRevisionByBudget[budgetID] = revision
         let loaded = try await RuleSQL.fetchRules(in: database)
         #if DEBUG
         try await store.testSeams?.rulesReadHook?(budgetID)
         #endif
         try store.requireSyncSession(database: database, budgetID: budgetID, generation: generation)
-        guard rulesCacheRevisionByBudget[budgetID] == revision else {
+        guard revision > publishedRulesRevisionByBudget[budgetID, default: 0] else {
             throw CancellationError()
         }
+        publishedRulesRevisionByBudget[budgetID] = revision
         store.rulesByBudget[budgetID] = loaded
     }
 }
@@ -107,8 +109,8 @@ extension RuleWorkflows: RuleRepositoryProtocol { }
 
 extension RuleWorkflows: BudgetCacheOwner {
     /// Re-reads the rules whether or not a screen loaded them, so a read
-    /// already in flight is superseded rather than published. A newer refresh
-    /// superseding this one is success: that refresh publishes.
+    /// already in flight is superseded rather than published. Losing to a
+    /// newer read is success: that read has published.
     func refreshCaches(
         _ caches: Set<BudgetCache>,
         after change: BudgetDataChange,
@@ -118,7 +120,7 @@ extension RuleWorkflows: BudgetCacheOwner {
         do {
             try await refreshRulesCache(database: database, budgetID: budgetID)
         } catch is CancellationError where !Task.isCancelled && store.ownsSyncSession(database: database, budgetID: budgetID) {
-            // Superseded by a newer read, which publishes.
+            // A newer read has published.
         }
     }
 }

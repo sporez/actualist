@@ -360,6 +360,9 @@ extension BudgetWorkflows: BudgetCacheOwner {
         }
         if !uncategorizedMonths.isEmpty {
             let rows = try await TransactionReadSQL.fetchUncategorizedTransactions(in: database)
+            #if DEBUG
+            await store.testSeams?.readPublicationHook?(.uncategorizedFeed)
+            #endif
             for month in uncategorizedMonths {
                 _ = try await store.transactions.publishUncategorizedTransactions(
                     database: database, budgetID: budgetID, month: month,

@@ -189,11 +189,103 @@ struct CacheCoherenceStoreTests {
         #expect(try await cached(.remoteRuleEdit, store: store) == stored)
     }
 
+    enum Overlap: String, CaseIterable, Sendable, CustomTestStringConvertible {
+        case unrelatedApply = "an unrelated change during a feed refresh"
+        case cancelledNewerRead = "a newer rules read that is cancelled during a refresh"
+        case firstFeedRead = "an unrelated change during a feed's first read"
+
+        var testDescription: String { rawValue }
+    }
+
+    @Test(arguments: Overlap.allCases)
+    func anOverlapNeverDropsARefresh(_ overlap: Overlap) async throws {
+        let store = try await LocalFirstActualStoreTests().makeOpenedWritableStoreBundle(
+            additionalFixtureSQL: Self.fixtureSQL
+        ).store
+        let database = try store.requireDatabase(for: Self.budgetID)
+        let month = "2026-03"
+        let entered = TestLatch()
+        let release = TestLatch()
+        defer { release.trip() }
+        var reads = 0
+        // Parks the first read after its database fetch, and cancels a newer one at the same point.
+        let park: @MainActor () async -> Void = {
+            reads += 1
+            guard reads == 1 else {
+                if overlap == .cancelledNewerRead { withUnsafeCurrentTask { $0?.cancel() } }
+                return
+            }
+            entered.trip()
+            await release.wait()
+        }
+        let refresh: Task<Void, any Error>
+        switch overlap {
+        case .unrelatedApply:
+            _ = try await store.transactions.uncategorizedTransactions(budgetID: Self.budgetID, month: month)
+            store.seams.readPublicationHook = { if $0 == .uncategorizedFeed { await park() } }
+            refresh = Task { try await applyRemote(remoteEdit("transactions", "edit-1", "notes", "S:newer"), store, database) }
+        case .cancelledNewerRead:
+            try await store.rules.refreshRules(budgetID: Self.budgetID)
+            store.seams.rulesReadHook = { _ in await park() }
+            refresh = Task { try await applyRemote(remoteEdit("rules", "rule", "stage", "S:pre"), store, database) }
+        case .firstFeedRead:
+            store.seams.readPublicationHook = { if $0 == .categoryFeed { await park() } }
+            refresh = Task {
+                try await store.transactions.refreshCategoryTransactions(
+                    budgetID: Self.budgetID, categoryID: "groceries", month: month
+                )
+            }
+        }
+        try #require(await entered.wait { release.trip() }, "The refresh never reached its publication point")
+
+        let overlapping = TestLatch()
+        let other = Task {
+            if overlap == .cancelledNewerRead {
+                await #expect(throws: CancellationError.self) {
+                    try await store.rules.refreshRules(budgetID: Self.budgetID)
+                }
+                overlapping.trip()
+            } else {
+                let applied = try await database.applyRemoteSyncMessagesTrackingInserts(
+                    [remoteEdit("transaction_filters", "filter", "name", "S:After", counter: 1)]
+                )
+                // `apply` runs to its first suspension before the main actor gets back to the test.
+                overlapping.trip()
+                try await store.cacheCoherence.apply(applied.change, database: database, budgetID: Self.budgetID)
+            }
+        }
+        try #require(await overlapping.wait { release.trip() })
+        release.trip()
+        try await refresh.value
+        try await other.value
+
+        switch overlap {
+        case .unrelatedApply:
+            let feed = store.transactions.cachedUncategorizedTransactions(budgetID: Self.budgetID, month: month)
+            #expect(feed?.transactions.first { $0.id == "edit-1" }?.notes == "newer")
+        case .cancelledNewerRead:
+            let stored = try await stored(.remoteRuleEdit, database: database, store: store)
+            #expect(try await cached(.remoteRuleEdit, store: store) == stored)
+        case .firstFeedRead:
+            let feed = store.transactions.cachedCategoryTransactions(
+                budgetID: Self.budgetID, categoryID: "groceries", month: month
+            )
+            #expect(feed?.transactions.isEmpty == false)
+        }
+    }
+
+    private func applyRemote(
+        _ message: ActualSyncDecodedMessage, _ store: LocalFirstActualStore, _ database: BudgetDatabase
+    ) async throws {
+        let applied = try await database.applyRemoteSyncMessagesTrackingInserts([message])
+        try await store.cacheCoherence.apply(applied.change, database: database, budgetID: Self.budgetID)
+    }
+
     private func remoteEdit(
-        _ dataset: String, _ row: String, _ column: String, _ value: String
+        _ dataset: String, _ row: String, _ column: String, _ value: String, counter: Int = 0
     ) -> ActualSyncDecodedMessage {
         ActualSyncDecodedMessage(
-            timestamp: "2026-07-04T12:00:00.000Z-0000-00000000000000cc",
+            timestamp: "2026-07-04T12:00:00.000Z-000\(counter)-00000000000000cc",
             dataset: dataset, row: row, column: column, serializedValue: value
         )
     }

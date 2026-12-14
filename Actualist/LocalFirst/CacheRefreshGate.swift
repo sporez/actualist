@@ -1,7 +1,9 @@
 import Foundation
 
+/// Lets one cache refresh run at a time, in request order. `acquire` ignores
+/// cancellation, so the holder is always the one that releases.
 @MainActor
-final class TransactionFeedCacheRefreshGate {
+final class CacheRefreshGate {
     private var isHeld = false
     private var waiters: [CheckedContinuation<Void, Never>] = []
 

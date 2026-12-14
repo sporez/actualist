@@ -99,19 +99,28 @@ protocol BudgetCacheOwner: AnyObject {
 /// succeeds. A sync round records it as soon as its messages are in SQLite and
 /// `apply` records it before anything can throw, so a failed or cancelled
 /// round loses nothing. Closing the budget drops it with the caches.
+///
+/// Refreshes run one at a time. One that waited covers everything pending by
+/// then, so an overlapping change neither drops the running refresh nor
+/// publishes before it.
 @MainActor
 final class CacheCoherenceWorkflows {
     // The store creates this lazily and keeps it for its whole life, so the
     // store outlives every holder of it.
     private unowned let store: LocalFirstActualStore
     private var pending: (budgetID: String, generation: Int, change: BudgetDataChange)?
+    private var refreshGate = CacheRefreshGate()
 
     init(store: LocalFirstActualStore) {
         self.store = store
     }
 
     /// Called where the store clears its budget session.
-    func resetSession() { pending = nil }
+    func resetSession() {
+        pending = nil
+        // A refresh the old session left running must not delay the new one.
+        refreshGate = CacheRefreshGate()
+    }
 
     /// Keeps `change` for the next `apply`, while the session that made it is open.
     func recordPending(_ change: BudgetDataChange, database: BudgetDatabase, budgetID: String, generation: Int) {
@@ -129,10 +138,16 @@ final class CacheCoherenceWorkflows {
     /// pending. A retired session stops the run between owners; its caches were
     /// cleared when it closed, so nothing is half published. Any other failure
     /// keeps the change pending.
+    ///
+    /// No owner may call this from `refreshCaches`: it would wait for itself.
     func apply(_ change: BudgetDataChange, database: BudgetDatabase, budgetID: String) async throws {
         let generation = store.budgetSessionGeneration
         recordPending(change, database: database, budgetID: budgetID, generation: generation)
+        let gate = refreshGate
+        await gate.acquire()
+        defer { gate.release() }
         try store.requireSyncSession(database: database, budgetID: budgetID, generation: generation)
+        // Nothing is left when the refresh this one waited for also covered its change.
         guard let combined = pending?.change else { return }
         pending = nil
         let stale = BudgetCache.stale(after: combined)

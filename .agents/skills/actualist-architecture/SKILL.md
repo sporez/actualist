@@ -91,7 +91,7 @@ Do not add a feature workflow to `AppState`. Put it in the feature view model or
 
 - Spending tab: `SpendingTransactionsView.swift`, hosted by `MainTabView` and `AdaptiveRootShell`. It is not a separate feature directory.
 - Account feed and summaries: `AccountTransactionsView.swift`, `AccountTransactionsViewModel.swift`, `AccountTransactionFeedProjection.swift`, and presentation siblings.
-- Cached feed reads: `TransactionWorkflows.swift` (`store.transactions`), with `TransactionFeedCacheKey.swift` and `TransactionFeedCacheRefreshGate.swift`. Do not add a second feed cache in the view model.
+- Cached feed reads: `TransactionWorkflows.swift` (`store.transactions`), with `TransactionFeedCacheKey.swift`. Do not add a second feed cache in the view model.
 - Editor UI/state: `TransactionEditorView.swift`, `TransactionEditorViewModel.swift`, `TransactionEditorSession.swift`. Shell presentation is `RootTransactionEditorPresenter.swift`.
 - Submission and guarded mutation: `TransactionEditorSubmissionCoordinator.swift`, `TransactionEditorMutationCoordinator.swift`, and reconciled-mutation presentation files.
 - Protocol/model seam: `Actualist/Repositories/TransactionRepository.swift` and `TransactionModels.swift`.

@@ -9,7 +9,9 @@ final class SavedFilterWorkflows {
     // The store creates this lazily and keeps it for its whole life, so the
     // store outlives every holder of it.
     private unowned let store: LocalFirstActualStore
-    private var savedTransactionFilterReadRevisionByBudget: [String: UInt64] = [:]
+    /// The newest read published per budget, so an older read cannot replace it.
+    /// A newer read that only started does not count: it may still fail.
+    private var publishedFilterRevisionByBudget: [String: UInt64] = [:]
     private var nextSavedTransactionFilterReadRevision: UInt64 = 0
 
     init(store: LocalFirstActualStore) {
@@ -17,19 +19,19 @@ final class SavedFilterWorkflows {
     }
 
     /// Called where the store clears its budget session.
-    func resetRequestSession() { savedTransactionFilterReadRevisionByBudget = [:] }
+    func resetRequestSession() { publishedFilterRevisionByBudget = [:] }
 
     func refreshSavedTransactionFilters(budgetID: String) async throws -> SavedTransactionFilterReadResult {
         let database = try store.requireDatabase(for: budgetID)
         let generation = store.budgetSessionGeneration
         nextSavedTransactionFilterReadRevision &+= 1
         let revision = nextSavedTransactionFilterReadRevision
-        savedTransactionFilterReadRevisionByBudget[budgetID] = revision
         let result = try await SavedFilterSQL.fetchSavedTransactionFilters(in: database)
         try requireSavedFilterSession(database: database, budgetID: budgetID, generation: generation)
-        guard savedTransactionFilterReadRevisionByBudget[budgetID] == revision else {
+        guard revision > publishedFilterRevisionByBudget[budgetID, default: 0] else {
             throw CancellationError()
         }
+        publishedFilterRevisionByBudget[budgetID] = revision
         store.savedTransactionFiltersByBudget[budgetID] = result
         return result
     }
@@ -191,8 +193,8 @@ extension SavedFilterWorkflows: SavedTransactionFilterRepositoryProtocol { }
 
 extension SavedFilterWorkflows: BudgetCacheOwner {
     /// Re-reads the filters whether or not a screen loaded them, so a read
-    /// already in flight is superseded rather than published. A newer read
-    /// superseding this one is success: that read publishes.
+    /// already in flight is superseded rather than published. Losing to a
+    /// newer read is success: that read has published.
     func refreshCaches(
         _ caches: Set<BudgetCache>,
         after change: BudgetDataChange,
@@ -202,7 +204,7 @@ extension SavedFilterWorkflows: BudgetCacheOwner {
         do {
             _ = try await refreshSavedTransactionFilters(budgetID: budgetID)
         } catch is CancellationError where !Task.isCancelled && store.ownsSyncSession(database: database, budgetID: budgetID) {
-            // Superseded by a newer read, which publishes.
+            // A newer read has published.
         }
     }
 }

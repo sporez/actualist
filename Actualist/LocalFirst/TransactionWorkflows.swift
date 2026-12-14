@@ -4,8 +4,7 @@ import Foundation
 /// with their page cache refresh, the category and uncategorized feeds, the
 /// transaction writes and editor reads. The store owns it;
 /// the observed feed caches and their reload tail stay on the store, which
-/// other domains' writes also refresh. Only the store creates it, so the
-/// refresh gate has one instance.
+/// other domains' writes also refresh.
 @MainActor
 final class TransactionWorkflows {
     // The store creates this lazily and keeps it for its whole life, so the
@@ -14,7 +13,6 @@ final class TransactionWorkflows {
     private typealias TransactionFeedPage = LocalFirstActualStore.TransactionFeedPage
 
     let transactionPageSize = 100
-    private let transactionFeedCacheRefreshGate = TransactionFeedCacheRefreshGate()
     /// Identifies each feed read so a superseded or pre-reset read cannot publish.
     private(set) var feedRequestIdentity = TransactionFeedRequestIdentity()
 
@@ -260,9 +258,6 @@ final class TransactionWorkflows {
         budgetID: String,
         accountIDs: Set<String>? = nil
     ) async throws {
-        await transactionFeedCacheRefreshGate.acquire()
-        defer { transactionFeedCacheRefreshGate.release() }
-
         while true {
             try Task.checkCancellation()
             guard store.ownsSyncSession(database: database, budgetID: budgetID) else {
@@ -819,19 +814,24 @@ final class TransactionWorkflows {
     ) async throws {
         let database = try store.requireDatabase(for: budgetID)
         let generation = store.budgetSessionGeneration
-        let revision = store.cachePublicationRevision
-        let maps = try await TransactionReadSQL.nameMaps(database)
-        let transactions = try await TransactionReadSQL.fetchTransactions(in: database)
-        #if DEBUG
-        await store.testSeams?.readPublicationHook?(.categoryFeed)
-        #endif
-        try store.requireSyncSession(database: database, budgetID: budgetID, generation: generation)
-        // A write reload since this read began already published fresher rows.
-        guard revision == store.cachePublicationRevision else { return }
-        publishCategoryTransactions(
-            budgetID: budgetID, categoryID: categoryID, month: month,
-            allTransactions: transactions, maps: maps
-        )
+        while true {
+            let revision = store.cachePublicationRevision
+            let maps = try await TransactionReadSQL.nameMaps(database)
+            let transactions = try await TransactionReadSQL.fetchTransactions(in: database)
+            #if DEBUG
+            await store.testSeams?.readPublicationHook?(.categoryFeed)
+            #endif
+            try store.requireSyncSession(database: database, budgetID: budgetID, generation: generation)
+            if revision == store.cachePublicationRevision {
+                publishCategoryTransactions(
+                    budgetID: budgetID, categoryID: categoryID, month: month,
+                    allTransactions: transactions, maps: maps
+                )
+                return
+            }
+            // A change since this read began refreshed the feed, unless nothing had loaded it yet.
+            if cachedCategoryTransactions(budgetID: budgetID, categoryID: categoryID, month: month) != nil { return }
+        }
     }
 
     /// Filters an already-fetched transaction table into one category feed, so a
