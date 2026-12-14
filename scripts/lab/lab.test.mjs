@@ -7,6 +7,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 import * as api from '@harness/api';
+import { runEdit } from './edit.mjs';
 import { buildBasic, buildLarge, buildPair, setAnchor } from './profiles.mjs';
 import { buildStandard } from './standard.mjs';
 import { buildTemplates } from './templates.mjs';
@@ -266,6 +267,18 @@ async function actualApply(rest) {
   });
 }
 
+// Makes one edit as a second client and syncs it. The printed time is when the
+// server had it, so a check can measure how long another client takes to show it.
+async function edit(rest) {
+  const [name, kind, ...values] = rest;
+  if (!isManaged(name)) throw new Error(`refusing to edit "${name}": only budgets named "${MANAGED_PREFIX}..." are managed`);
+  await withClient(name, async () => {
+    const summary = await runEdit(kind, values);
+    await api.sync();
+    out(`${new Date().toISOString()}  ${summary}`);
+  });
+}
+
 test(`lab ${args[0]}`, async () => {
   if (!url) throw new Error('ACTUAL_LAB_URL is not set');
   fs.mkdirSync(scratchRoot, { recursive: true });
@@ -278,5 +291,6 @@ test(`lab ${args[0]}`, async () => {
   else if (cmd === 'month') await month(rest);
   else if (cmd === 'snapshot') await snapshot(rest);
   else if (cmd === 'apply') await actualApply(rest);
+  else if (cmd === 'edit') await edit(rest);
   else throw new Error(`unknown command ${cmd}`);
 });

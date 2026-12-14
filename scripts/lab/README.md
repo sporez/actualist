@@ -18,6 +18,7 @@ scripts/lab/budgets.sh download "<name>" <dir>
 scripts/lab/budgets.sh month "<name>" YYYY-MM   # read a month through Actual's own client
 scripts/lab/budgets.sh snapshot "<name>" <dir>  # db.sqlite as a freshly synced client sees it
 scripts/lab/budgets.sh apply "<name>" YYYY-MM "<cat>,<cat>"   # run Actual's engine on those categories
+scripts/lab/budgets.sh edit "<name>" <kind> <values>          # one edit by a second client, then a sync
 ```
 
 ## Configuration
@@ -88,6 +89,27 @@ web app or Actualist synced since. `snapshot "<name>" <dir>` opens the budget
 in a fresh upstream client, syncs, and copies its `db.sqlite` into `<dir>`.
 It makes no writes, so it shows what a Bank Sync in either app stored.
 
+## edit
+
+`edit` opens a managed budget in a fresh upstream client, makes one change,
+syncs it and prints when the server had it. Use it to check that a screen open
+in Actualist shows another client's change after a sync. Names are exact and
+amounts are in cents.
+
+| Kind | Values | Change |
+| --- | --- | --- |
+| `rule` | `"<category>" "<new category>"` | The first rule that sets the category sets the new one. |
+| `payee` | `"<name>" "<new name>"` | Renames the payee. |
+| `filter` | `"<name>" "<payee>"` | The saved filter matches the payee; created if missing. |
+| `note` | `"<category>" "<text>"` | Replaces the category's note. |
+| `transaction` | `"<account>" <amount> "<notes>"` | The account's newest plain transaction gets the amount and notes. |
+| `budget` | `YYYY-MM "<category>" <amount>` | Sets the budgeted amount. |
+
+```sh
+scripts/lab/budgets.sh edit "Lab · Standard" payee "Luna Cafe" "Luna Bistro"
+scripts/lab/budgets.sh edit "Lab · Standard" budget 2026-12 "Groceries" 81000
+```
+
 ## Comparing an Apply Templates run with Actual
 
 Create the scenario twice, apply in Actualist to one copy and with `apply` to
@@ -116,5 +138,5 @@ only the categories Fill Empty would touch.
   counterpart rows are created by reading back the inserted rows.
 - Files: `budgets.sh` (entry point, env, oracle checks), `lab.test.mjs`
   (commands), `profiles.mjs` (shared helpers, basic/pair/large),
-  `standard.mjs`, `templates.mjs` (Apply Templates profiles, envelope and tracking),
+  `edit.mjs` (the `edit` kinds), `standard.mjs`, `templates.mjs` (Apply Templates profiles, envelope and tracking),
   `vitest.config.mjs`.

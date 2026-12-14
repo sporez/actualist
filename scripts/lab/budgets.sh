@@ -9,6 +9,7 @@
 #   budgets.sh month <name> YYYY-MM
 #   budgets.sh snapshot <name> <dir>   (db.sqlite as a synced client sees it)
 #   budgets.sh apply <name> YYYY-MM <category,category>
+#   budgets.sh edit <name> <rule|payee|filter|note|transaction|budget> <values>   (one edit by a second client)
 set -euo pipefail
 # /bin/pwd returns the on-disk case; bash's builtin keeps a mistyped one (cc vs CC),
 # and vitest then matches no test file.
@@ -29,7 +30,7 @@ unset env_url env_password env_oracle
 export ACTUALIST_PARITY_ORACLE_ROOT
 : "${ACTUAL_LAB_URL:?set ACTUAL_LAB_URL (or scripts/lib/lab.env); see scripts/lab/README.md}"
 : "${ACTUAL_LAB_PASSWORD:?set ACTUAL_LAB_PASSWORD (or scripts/lib/lab.env)}"
-usage() { sed -n '2,12p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2; }
+usage() { sed -n '2,13p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2; }
 [ $# -ge 1 ] || usage
 CMD="$1"; shift
 
@@ -105,5 +106,9 @@ case "$CMD" in
     [ $# -eq 3 ] || usage
     announce
     run_node "$(json_args apply "$1" "$2" "$3")" ;;
+  edit)
+    [ $# -ge 3 ] || usage
+    announce
+    run_node "$(json_args edit "$@")" ;;
   *) usage ;;
 esac
