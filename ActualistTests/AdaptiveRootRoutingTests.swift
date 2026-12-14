@@ -68,6 +68,16 @@ struct AdaptiveRootRoutingTests {
         #expect(!routes.isSettingsPresented)
     }
 
+    /// A folded iPhone Duo lays the app out at 867 pt for its background
+    /// snapshot, then returns to 382 pt before it is active again.
+    @Test func settingsContainerHoldsWhileTheSceneIsNotActive() {
+        #expect(!SettingsContainerLayout.isSplit(width: 382, scenePhase: .active, shown: nil))
+        #expect(SettingsContainerLayout.isSplit(width: 867, scenePhase: .active, shown: false))
+        #expect(!SettingsContainerLayout.isSplit(width: 867, scenePhase: .background, shown: false))
+        #expect(SettingsContainerLayout.isSplit(width: 382, scenePhase: .inactive, shown: true))
+        #expect(SettingsContainerLayout.isSplit(width: 867, scenePhase: .background, shown: nil))
+    }
+
     @Test func sidebarDoesNotPushIntoTheDepartingCompactStack() throws {
         let defaults = try #require(UserDefaults(suiteName: "ActualistTests.\(UUID())"))
         let state = AppState(settingsStore: AppSettingsStore(defaults: defaults))
