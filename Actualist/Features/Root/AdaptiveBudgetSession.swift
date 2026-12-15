@@ -63,6 +63,8 @@ final class AdaptiveBudgetSession {
         guard let budgetID = context.budgetID else { return }
         var restoredMonth: LoadedBudgetMonth?
         if compactModel.loadedBudgetID != budgetID {
+            // A budget switch keeps the month on screen; a first budget opens on the current one.
+            let keptMonth = compactModel.loadedBudgetID == nil ? nil : viewedMonth
             viewport.assignmentWorkflow.invalidate()
             // Consume the month the cached-budget restore already read instead of
             // recalculating it for the first frame. Only the selected budget's own
@@ -70,6 +72,7 @@ final class AdaptiveBudgetSession {
             // budget is ignored.
             if appState.settings.selectedBudgetID == budgetID {
                 restoredMonth = appState.localFirstStore.cachedBudgetMonth(budgetID: budgetID)
+                    .flatMap { keptMonth == nil || $0.selectedMonth == keptMonth ? $0 : nil }
             }
             compactModel = BudgetViewModel(
                 initialMonth: restoredMonth,
@@ -80,7 +83,7 @@ final class AdaptiveBudgetSession {
             compactModel.includeCarryoverCategoriesInOverspentAlerts =
                 appState.settings.includeCarryoverCategoriesInOverspentAlerts
             if restoredMonth == nil {
-                await compactModel.load(budgetID: budgetID, repository: viewport.repository)
+                await loadCompactModel(budgetID: budgetID, keeping: keptMonth)
             }
         }
         compactModel.includeCarryoverCategoriesInOverspentAlerts =
@@ -97,5 +100,20 @@ final class AdaptiveBudgetSession {
                 await viewport.adoptCompactState(compactModel, budgetID: budgetID, seed: restoredMonth)
             }
         }
+    }
+
+    /// The month on screen: the wide layout's first month, or the compact one's.
+    private var viewedMonth: String? {
+        lastPresentedContext?.mode == .sidebar ? viewport.anchorMonth : compactModel.selectedMonth
+    }
+
+    /// `currentBudgetMonth` answers a month the budget lacks with its last
+    /// month. A kept month it lacks falls back to the current month instead.
+    private func loadCompactModel(budgetID: String, keeping keptMonth: String?) async {
+        await compactModel.load(budgetID: budgetID, repository: viewport.repository, preferredMonth: keptMonth)
+        let currentMonth = compactModel.preferredMonth
+        guard let keptMonth, keptMonth != currentMonth, compactModel.loadedBudgetID == budgetID,
+              compactModel.selectedMonth != keptMonth, !Task.isCancelled else { return }
+        await compactModel.load(budgetID: budgetID, repository: viewport.repository, preferredMonth: currentMonth)
     }
 }

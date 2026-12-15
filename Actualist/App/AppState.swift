@@ -285,7 +285,7 @@ final class AppState {
                     guard sessionRecovery.isCurrent(activeIdentity) else { return false }
                 }
                 if localFirstStore.isOpen(budgetID: targetBudgetID) {
-                    selectedBudget = sessionRecovery.localBudget(for: target, store: localFirstStore)
+                    selectedBudget = AppSessionRecovery.localBudget(for: target, store: localFirstStore)
                     setupPhase = .ready
                 } else {
                     selectedBudget = nil
@@ -548,7 +548,7 @@ final class AppState {
     func selectBudgetForCurrentBackend(
         _ budget: ActualBudget, encryptionPassword: String? = nil
     ) async -> BudgetOpenOutcome {
-        let budget = sessionRecovery.localBudget(for: budget, store: localFirstStore)
+        let budget = AppSessionRecovery.localBudget(for: budget, store: localFirstStore)
         do {
             if encryptionPassword?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty != false,
                try localFirstStore.requiresEncryptionPasswordToOpen(budget) {

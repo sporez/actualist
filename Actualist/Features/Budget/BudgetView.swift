@@ -7,6 +7,7 @@ struct BudgetView: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @State private var viewModel: BudgetViewModel
     @Environment(RootTransactionEditorPresenter.self) private var transactionPresenter
+    @Environment(BudgetSwitcherModel.self) private var budgetSwitcher
     @State private var isHistoryPresented = false
     @State private var isSchedulesPresented = false
     @State private var isMonthPickerPresented = false
@@ -121,6 +122,8 @@ struct BudgetView: View {
 
                     ToolbarItem(placement: .topBarTrailing) {
                         Menu {
+                            BudgetSwitcherMenu()
+
                             Menu {
                                 if !appState.settings.randomizedDisplayValuesEnabled {
                                     Button {
@@ -353,7 +356,7 @@ struct BudgetView: View {
             || pendingTemplateConfirmation != nil || templateEditorTarget != nil || noteTarget != nil
             || holdTarget != nil || categoryLifecycleSheet != nil
             || transactionPresenter.presentation != nil || appState.routeCoordinator.isSettingsPresented
-            || categoryFlagWorkflow.isSubmitting || categoryLifecycle.isSubmitting
+            || categoryFlagWorkflow.isSubmitting || categoryLifecycle.isSubmitting || budgetSwitcher.isActive
     }
 
     private func applyTemplate(

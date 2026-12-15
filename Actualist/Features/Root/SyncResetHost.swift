@@ -5,10 +5,15 @@ import SwiftUI
 /// the Settings cover at depth 1, so a sheet, popover or dialog above either
 /// makes the alert wait; it never closes one. SwiftUI does not retry a
 /// presentation it dropped, so the host checks what UIKit presents itself.
+///
+/// At depth 0 it also shows the Switch Budget menu's password prompt,
+/// download cover and failure (`BudgetSwitcherModel`), which start only from
+/// the Budget screen with nothing presented over it.
 struct SyncResetHost: ViewModifier {
     static let recheckInterval: Duration = .seconds(1)
 
     @Environment(AppState.self) private var appState
+    @Environment(BudgetSwitcherModel.self) private var switcher: BudgetSwitcherModel?
     let depth: Int
     let isEnabled: Bool
     @State private var shown: SyncResetCoordinator.State?
@@ -30,7 +35,33 @@ struct SyncResetHost: ViewModifier {
                     BudgetDownloadOverlay(isCancelling: download.isCancelling) {
                         coordinator.cancel(download, transitions: appState.budgetSessionTransitions)
                     }
+                } else if let switcher = menuSwitcher, let download = switcher.download {
+                    BudgetDownloadOverlay(isCancelling: download.isCancelling) {
+                        switcher.cancelDownload(using: appState)
+                    }
                 }
+            }
+            .sheet(item: .presentedItem({ menuSwitcher?.prompt(for: .budgetMenu) }, onDismiss: {
+                menuSwitcher?.dismissPrompt()
+            })) { _ in
+                if let switcher = menuSwitcher {
+                    @Bindable var switcher = switcher
+                    EncryptedBudgetUnlockSheet(
+                        encryptionPassword: $switcher.encryptionPassword,
+                        isUnlocking: switcher.isUnlocking,
+                        errorMessage: switcher.prompt(for: .budgetMenu)?.error,
+                        onCancel: switcher.dismissPrompt,
+                        onUnlock: { Task { await switcher.unlock(using: appState) } }
+                    )
+                    .appSwitcherPrivacyProtected(using: appState)
+                }
+            }
+            .alert("Budget Not Opened", isPresented: .presented(
+                when: { menuSwitcher?.failureMessage != nil }, onDismiss: { menuSwitcher?.dismissFailure() }
+            )) {
+                Button("OK", role: .cancel) { menuSwitcher?.dismissFailure() }
+            } message: {
+                Text(menuSwitcher?.failureMessage ?? "")
             }
             .task(id: WaitKey(state: coordinator.state, isEnabled: isEnabled, closedAlerts: closedAlerts)) {
                 await showWhenFree()
@@ -67,6 +98,11 @@ struct SyncResetHost: ViewModifier {
             } message: { state in
                 if case .failed(_, let message) = state { Text(message) }
             }
+    }
+
+    /// The switcher whose menu presentations this host shows: the root shell's.
+    private var menuSwitcher: BudgetSwitcherModel? {
+        depth == 0 && isEnabled ? switcher : nil
     }
 
     /// Shows the coordinator's alert once exactly this host's presentations

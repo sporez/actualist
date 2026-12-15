@@ -145,3 +145,9 @@ patterns = ['\.requestReview\b', 'SKStoreReviewController', 'AppStore\.requestRe
 paths = ["Actualist", "ActualistWidget"]
 owners = ["Actualist/App/ReviewPromptHost.swift"]
 message = "Report a successful action with ReviewPromptCoordinator.recordSuccessfulAction(); only ReviewPromptHost asks for an App Store rating, after the usage and 90-day checks."
+
+[rules.budget-open-watchdog]
+patterns = ['BudgetOpenProgress\(\)', '\.markStalled\(\)']
+paths = ["Actualist"]
+owners = ["Actualist/Shared/BudgetOpenWatchdog.swift", "Actualist/LocalFirst/BudgetOpenProgress.swift"]
+message = "Run a budget open under BudgetOpenWatchdog.run (Shared/BudgetOpenWatchdog.swift), never a second idle timer around an open."

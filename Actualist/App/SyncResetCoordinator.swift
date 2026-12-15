@@ -162,7 +162,7 @@ final class SyncResetCoordinator {
         guard case .downloading(var current) = state, current.id == download.id, !current.isCancelling else { return }
         current.isCancelling = true
         state = .downloading(current)
-        transitions.cancelReimport(of: current.budgetID)
+        transitions.cancel(.reimport, of: current.budgetID)
     }
 
     /// How a download that kept the old copy ends: a password prompt, or the

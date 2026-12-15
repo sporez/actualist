@@ -4,6 +4,7 @@ struct SettingsBudgetPickerSheet: View {
     @Environment(AppState.self) private var appState
     @Environment(\.actualistDensity) private var density
     @Environment(\.dismiss) private var dismiss
+    @Environment(BudgetSwitcherModel.self) private var switcher
 
     @Bindable var viewModel: SettingsViewModel
     @Binding var isPresented: Bool
@@ -26,7 +27,7 @@ struct SettingsBudgetPickerSheet: View {
                     ForEach(appState.budgets) { budget in
                         Button {
                             Task {
-                                if await viewModel.selectBudget(budget, using: appState) {
+                                if await switcher.select(budget, using: appState) {
                                     isPresented = false
                                 }
                             }
@@ -89,15 +90,18 @@ struct SettingsBudgetPickerSheet: View {
             let succeeded = await viewModel.loadBudgetsForSelection(using: appState)
             emptyBudgetCoordinator.recordDiscovery(succeeded: succeeded)
         }
-        .sheet(item: $viewModel.encryptedBudgetPrompt, onDismiss: viewModel.dismissEncryptedBudgetPrompt) { budget in
+        .sheet(item: .presentedItem(
+            { switcher.prompt(for: .settings) }, onDismiss: { switcher.dismissPrompt() }
+        )) { _ in
+            @Bindable var switcher = switcher
             EncryptedBudgetUnlockSheet(
-                encryptionPassword: $viewModel.encryptionPassword,
-                isUnlocking: viewModel.isUnlockingEncryptedBudget,
-                errorMessage: appState.lastErrorMessage,
-                onCancel: viewModel.dismissEncryptedBudgetPrompt,
+                encryptionPassword: $switcher.encryptionPassword,
+                isUnlocking: switcher.isUnlocking,
+                errorMessage: switcher.prompt(for: .settings)?.error,
+                onCancel: switcher.dismissPrompt,
                 onUnlock: {
                     Task {
-                        if await viewModel.unlockEncryptedBudget(budget, using: appState) {
+                        if await switcher.unlock(using: appState) {
                             isPresented = false
                         }
                     }

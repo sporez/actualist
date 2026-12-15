@@ -157,6 +157,7 @@ struct BudgetWorkspaceView: View {
                 .accessibilityLabel("Current month")
             }
             Menu("Budget Actions", systemImage: "ellipsis") {
+                BudgetSwitcherMenu()
                 if !appState.settings.randomizedDisplayValuesEnabled {
                     Button("New Category…", systemImage: "plus") {
                         actions.openCreateCategory()

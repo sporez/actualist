@@ -176,13 +176,7 @@ final class BudgetPickerViewModel {
         self.openIdleTimeout = openIdleTimeout
     }
 
-    /// Idle window for a budget-open attempt: the open is cancelled when this
-    /// long passes with no download chunk or stage completing. The Actual
-    /// download path uses a 30s per-request timeout, but a black-holed cellular
-    /// connection can hold an idle socket well past that with no data flow.
-    /// Without a limit a stalled open leaves the picker at "connecting"
-    /// indefinitely, which reads as a dead tap; a slow but moving download is
-    /// allowed to finish.
+    /// Idle window for a budget-open attempt (`BudgetOpenWatchdog`).
     private let openIdleTimeout: Duration
 
     private(set) var openTask: Task<Void, Never>?
@@ -252,52 +246,24 @@ final class BudgetPickerViewModel {
         using appState: AppState,
         generation: Int
     ) async {
-        // The open runs on AppState/store; an idle watchdog cancels it when no
-        // progress arrives for a window, so a stalled network cannot pin the
-        // picker forever. The open is owned by the session-transition
-        // coordinator, which cancels the download itself. A cancelled caller
-        // (a newer open replacing this one) cancels it the same way.
-        let progress = BudgetOpenProgress()
-        let work = Task { @MainActor in
-            await BudgetOpenProgress.$current.withValue(progress) {
-                await appState.selectBudgetForCurrentBackend(budget, encryptionPassword: password)
-            }
+        // A cancelled caller (a newer open replacing this one) cancels the
+        // transition the same way the watchdog does.
+        let transitions = appState.budgetSessionTransitions
+        let result = await BudgetOpenWatchdog.run(
+            idleTimeout: openIdleTimeout, cancel: { transitions.cancel() }
+        ) {
+            await appState.selectBudgetForCurrentBackend(budget, encryptionPassword: password)
         }
-        let timeout = openIdleTimeout
-        let watchdog = Task { @MainActor in
-            var lastTicks = progress.ticks
-            while true {
-                do { try await Task.sleep(for: timeout) } catch { return }
-                let ticks = progress.ticks
-                if ticks == lastTicks {
-                    progress.markStalled()
-                    work.cancel()
-                    appState.budgetSessionTransitions.cancel()
-                    return
-                }
-                lastTicks = ticks
-            }
-        }
-        let outcome = await withTaskCancellationHandler {
-            await work.value
-        } onCancel: {
-            Task { @MainActor in
-                work.cancel()
-                appState.budgetSessionTransitions.cancel()
-            }
-        }
-        watchdog.cancel()
 
         // A newer open (or dismissal) should own the screen state; bail before
         // overwriting it with a stale result.
         guard openGeneration.isCurrent(generation, requiringNotCancelled: false), !Task.isCancelled else { return }
 
-        if progress.didStall {
-            let message = "Opening this budget is taking too long. Check your connection and try again."
-            appState.lastErrorMessage = message
-            openState = .failed(message: message)
+        if result.didStall {
+            appState.lastErrorMessage = BudgetOpenWatchdog.stallMessage
+            openState = .failed(message: BudgetOpenWatchdog.stallMessage)
         } else {
-            switch outcome {
+            switch result.outcome {
             case .needsEncryptionPassword:
                 openState = .needsEncryptionPassword(budget)
             case .failed(let message?):

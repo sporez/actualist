@@ -258,9 +258,10 @@ final class BudgetViewModel {
 
     func load(
         budgetID: String,
-        repository: any BudgetRepositoryProtocol
+        repository: any BudgetRepositoryProtocol,
+        preferredMonth requested: String? = nil
     ) async {
-        let preferred = loadedBudgetID == budgetID ? selectedMonth ?? preferredMonth : preferredMonth
+        let preferred = requested ?? (loadedBudgetID == budgetID ? selectedMonth ?? preferredMonth : preferredMonth)
         await loadMonth(budgetID: budgetID, showsLoading: budgetMonth == nil) {
             try await repository.currentBudgetMonth(budgetID: budgetID, preferredMonth: preferred)
         }

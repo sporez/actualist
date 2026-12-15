@@ -13,6 +13,7 @@ struct RootView: View {
     @Environment(\.colorScheme) private var colorScheme
     @State private var budgetSession: AdaptiveBudgetSession?
     @State private var transactionPresenter = RootTransactionEditorPresenter()
+    @State private var budgetSwitcher = BudgetSwitcherModel()
     @State private var adaptiveSelection: AdaptiveRootDestination? = .budget
     @State private var isLaunchPlaceholderRevealed = false
     @State private var launchPlaceholderRevealTask: Task<Void, Never>?
@@ -50,6 +51,8 @@ struct RootView: View {
         .environment(\.actualistDensity, appState.settings.displayDensity)
         .environment(transactionPresenter)
         .syncResetHost(depth: 0, isEnabled: appState.isReadyForMainTabs)
+        // After the host, which shows the switcher's menu presentations.
+        .environment(budgetSwitcher)
         .onChange(of: appState.settings.selectedBudgetID) {
             reconcileTransactionPresenter()
         }

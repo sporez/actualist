@@ -189,7 +189,7 @@ final class AppSessionRecovery {
     /// A sync reset gives the server's file a new group ID, or none until its
     /// upload, while the copy keeps the one it was downloaded with. Without a
     /// copy the server's entry is returned unchanged.
-    func localBudget(for budget: ActualBudget, store: LocalFirstActualStore) -> ActualBudget {
+    static func localBudget(for budget: ActualBudget, store: LocalFirstActualStore) -> ActualBudget {
         guard let fileID = budget.localFirstFileID,
               store.fileManager.importedDatabaseExists(fileID: fileID),
               let metadata = try? store.fileManager.loadMetadata(fileID: fileID) else { return budget }

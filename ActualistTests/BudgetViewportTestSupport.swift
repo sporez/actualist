@@ -76,10 +76,15 @@ actor BudgetViewportTestRepository: BudgetRepositoryProtocol, BudgetHistoryRepos
         pendingAssignments.removeAll()
     }
 
+    /// When set, `currentBudgetMonth` answers a month outside it with the last one, as the store does.
+    private var availableMonths: [String]?
+    func setAvailableMonths(_ months: [String]?) { availableMonths = months }
+
     func currentBudgetMonth(budgetID: String, preferredMonth: String) async throws -> LoadedBudgetMonth {
         currentMonthReads += 1
         if let currentReadError { throw currentReadError }
-        return try await budgetMonth(budgetID: budgetID, selectedMonth: preferredMonth)
+        let month = availableMonths.map { $0.contains(preferredMonth) ? preferredMonth : $0.last ?? preferredMonth }
+        return try await budgetMonth(budgetID: budgetID, selectedMonth: month ?? preferredMonth)
     }
 
     func budgetMonth(budgetID: String, selectedMonth: String) async throws -> LoadedBudgetMonth {
