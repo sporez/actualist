@@ -203,7 +203,7 @@ final class AppSessionRecovery {
         encryptionPassword: String?,
         store: LocalFirstActualStore
     ) async -> ReimportOutcome {
-        let identity = generation.current
+        let identity = sessionGeneration.current
         do {
             let reimported = try await store.reimportBudget(
                 budget, serverURLString: serverURLString, encryptionPassword: encryptionPassword
@@ -212,7 +212,7 @@ final class AppSessionRecovery {
             // to the same server does not undo it. A teardown closed the budget.
             return store.isOpen(budgetID: reimported.syncID) ? .succeeded(reimported) : .superseded
         } catch {
-            guard generation.isCurrent(identity, requiringNotCancelled: false), !error.isCancellation else { return .superseded }
+            guard sessionGeneration.isCurrent(identity, requiringNotCancelled: false), !error.isCancellation else { return .superseded }
             noteFailure(error, hasOpenBudget: store.isOpen(budgetID: budget.syncID))
             return .failed(error)
         }
@@ -237,6 +237,9 @@ final class AppSessionRecovery {
     private(set) var state: State = .idle
     @ObservationIgnored let transitions = BudgetSessionTransitionCoordinator()
     @ObservationIgnored private var generation = OperationGeneration()
+    /// What an open or reimport checks after its await. It moves with
+    /// `generation`, except for a sign-in that leaves the session to them.
+    @ObservationIgnored private var sessionGeneration = OperationGeneration()
     @ObservationIgnored private var discoveryTask: Task<BudgetDiscovery, Error>?
     /// Callers currently awaiting `discoveryTask`. The shared task is cancelled
     /// when the last one is cancelled, not when only one of several joiners is.
@@ -245,8 +248,12 @@ final class AppSessionRecovery {
     var identity: Int { generation.current }
     func isCurrent(_ identity: Int) -> Bool { generation.isCurrent(identity, requiringNotCancelled: false) }
 
-    func invalidate() {
+    /// `keepingTransition` is a sign-in to the same server while a transition
+    /// owns the session: earlier sign-ins, discoveries and restores go stale,
+    /// and the open or reimport in flight still publishes its outcome.
+    func invalidate(keepingTransition: Bool = false) {
         generation.begin()
+        if !keepingTransition { sessionGeneration.begin() }
         discoveryTask?.cancel()
         discoveryTask = nil
         state = .idle
@@ -352,16 +359,16 @@ final class AppSessionRecovery {
         canRestorePreviousBudget: Bool,
         store: LocalFirstActualStore
     ) async -> SelectionOutcome {
-        let identity = generation.current
+        let identity = sessionGeneration.current
         do {
             let credentialError = try await store.openBudget(
                 budget, serverURLString: serverURLString, encryptionPassword: encryptionPassword
             )
-            guard generation.isCurrent(identity, requiringNotCancelled: true) else { return .superseded }
+            guard sessionGeneration.isCurrent(identity, requiringNotCancelled: true) else { return .superseded }
             guard store.isOpen(budgetID: budget.syncID) else { throw LocalFirstError.budgetNotOpened }
             return .opened(credentialError)
         } catch {
-            guard generation.isCurrent(identity, requiringNotCancelled: false) else { return .superseded }
+            guard sessionGeneration.isCurrent(identity, requiringNotCancelled: false) else { return .superseded }
             // A cancellation that did not come from a teardown (sign-out and
             // erase invalidate this identity) is the picker's stall watchdog or
             // a replaced open. `openSelection` already closed the previous
@@ -376,7 +383,7 @@ final class AppSessionRecovery {
                         previousBudget, expectedGeneration: store.budgetSessionGeneration
                     )) == true
                 }.value
-                guard generation.isCurrent(identity, requiringNotCancelled: false) else { return .superseded }
+                guard sessionGeneration.isCurrent(identity, requiringNotCancelled: false) else { return .superseded }
                 if restored { return .restored(error) }
             }
             return cancelled ? .superseded : .failed(error)

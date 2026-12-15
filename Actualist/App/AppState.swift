@@ -252,7 +252,7 @@ final class AppState {
 
             try localFirstStore.commitConnection(staged)
             refreshCredentialAvailability()
-            sessionRecovery.invalidate()
+            sessionRecovery.invalidate(keepingTransition: transitionOwnsSession)
             activeIdentity = sessionRecovery.identity
             settings.localFirstServerURLString = normalized
             budgets = AppBudgetList.unique(staged.budgets)

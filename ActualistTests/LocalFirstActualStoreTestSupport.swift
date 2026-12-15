@@ -226,6 +226,24 @@ extension LocalFirstActualStoreTests {
         )
     }
 
+    /// A second downloaded budget: a copy of `file-1` under its own file and group IDs.
+    func installCachedBudget(
+        in bundle: OpenedWritableStoreBundle, fileID: String, groupID: String
+    ) throws -> ActualBudget {
+        let directory = try bundle.fileManager.budgetDirectory(fileID: fileID)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        try FileManager.default.copyItem(
+            at: bundle.fileManager.databaseURL(fileID: "file-1"),
+            to: bundle.fileManager.databaseURL(fileID: fileID)
+        )
+        let metadata = LocalFirstBudgetMetadata(
+            localBudgetID: fileID, cloudFileID: fileID, groupID: groupID,
+            budgetName: "Budget \(groupID)", encryptionKeyID: nil, nodeID: "node\(fileID.suffix(1))"
+        )
+        try JSONEncoder.actual.encode(metadata).write(to: bundle.fileManager.metadataURL(fileID: fileID))
+        return ActualBudget(budgetID: fileID, cloudFileId: fileID, groupId: groupID, name: "Budget \(groupID)", state: nil)
+    }
+
     func makeRestoredSelectionAppState(
         savedServerURLString: String = "https://sync.example",
         connectionTransportFactory: @escaping @Sendable (URL) -> any ActualServerConnectionTransport,

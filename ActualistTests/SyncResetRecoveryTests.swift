@@ -105,10 +105,10 @@ struct SyncResetRecoveryTests {
         bundle.store.openedServerURLString = "https://sync.example"
         let due = SyncResetCoordinator.State.due(budgetID: "group-1")
         let alert: SyncResetCoordinator.State = reason == .fileHasReset ? due : .idle
-        func editAndSync(budgeted: Int) async throws {
+        func editAndSync(budgeted: Int, budgetID: String = "group-1") async throws {
             _ = try await bundle.store.budget.assignCategoryBudgetAndRefresh(
                 expectedMode: nil, categoryID: "groceries", budgeted: budgeted,
-                budgetID: "group-1", month: "2026-07"
+                budgetID: budgetID, month: "2026-07"
             ) {}
             await bundle.store.retryPendingLocalMessageFlush()
         }
@@ -125,6 +125,21 @@ struct SyncResetRecoveryTests {
 
         await state.refreshLocalFirstData(budgetID: "group-1")
         #expect(state.syncReset.state == alert)
+
+        // Switching to another blocked budget while the alert still waits
+        // (a sheet is up): it goes, and the new budget's shows once.
+        let other = try support.installCachedBudget(in: bundle, fileID: "file-2", groupID: "group-2")
+        #expect(await state.selectBudgetForCurrentBackend(other) == .opened)
+        if reason == .fileHasReset { await ObservedTestState { state.syncReset.state != due }.wait() }
+        let switched: SyncResetCoordinator.State = reason == .fileHasReset ? .due(budgetID: "group-2") : .idle
+        #expect(state.syncReset.state == switched)
+        // The old alert's buttons were built for group-1 and do nothing now.
+        state.syncReset.dismiss(due)
+        #expect(await !state.syncReset.download(budgetID: "group-1", appState: state))
+        #expect(state.syncReset.state == switched)
+        state.syncReset.dismiss(switched)
+        try await editAndSync(budgeted: 80_000, budgetID: "group-2")
+        #expect(state.syncReset.state == .idle)
     }
 
     /// Signing in to the same server during the download, or after its file
@@ -173,16 +188,29 @@ struct SyncResetRecoveryTests {
         #expect(saved.simplefinBackgroundSyncEnabled)
     }
 
+    /// A download that keeps the old copy: a failure after the file swap, the
+    /// user's Cancel after it, or a wrong encryption password before it.
     /// Cancel keeps the transition, the shell and the download cover until
-    /// the old copy is open again.
-    @Test(arguments: [false, true])
-    func unfinishedReimportAfterTheSwapRestoresTheOldCopyAndStatus(isCancelled: Bool) async throws {
+    /// the old copy is open again. A sign-in to the same server during the
+    /// download renews the credentials and changes none of these endings.
+    enum Ending: CaseIterable { case failed, cancelled, wrongPassword }
+
+    @Test(arguments: Ending.allCases, [false, true])
+    func unfinishedReimportRestoresTheOldCopyAndStatus(ending: Ending, signsIn: Bool) async throws {
         let archive = try support.makeArchiveData(databaseURL: support.makeSQLiteFixture(
             extraSQL: "INSERT INTO accounts VALUES ('replacement', 'Replacement', 0, 0, 0, 2)"
         ))
+        let gate = StubConnectionWaitGate()
+        let encrypted = ending == .wrongPassword
         let (bundle, state) = try await makeSession(
             syncError: .transport(.notConnectedToInternet),
-            server: StubConnectionTransport(files: [Self.serverFile(groupID: "group-2")], downloadData: archive)
+            server: StubConnectionTransport(
+                files: [Self.serverFile(groupID: "group-2", keyID: encrypted ? "new-key" : nil)],
+                downloadData: archive,
+                downloadGate: encrypted ? nil : gate,
+                userKeyGate: encrypted ? gate : nil,
+                userKeyResponse: try makeUserKeyResponse(password: "current", keyID: "new-key", salt: "server-salt")
+            )
         )
         state.connectionStatus = .syncBlocked
         var openCount = 0
@@ -190,31 +218,49 @@ struct SyncResetRecoveryTests {
         bundle.store.seams.budgetOpenSuspension = {
             openCount += 1
             guard case .downloading(let download) = state.syncReset.state else { return }
-            if openCount == 1, isCancelled {
+            if openCount == 1, ending == .cancelled {
                 state.syncReset.cancel(download, transitions: state.budgetSessionTransitions)
             } else if openCount == 2 {
                 heldThroughRollback = state.isReadyForMainTabs && state.budgetSessionTransitions.isTransitionInFlight
             }
         }
 
-        #expect(await !state.syncReset.download(budgetID: "group-1", appState: state))
+        let download = Task {
+            await state.syncReset.download(
+                budgetID: "group-1", encryptionPassword: encrypted ? "wrong" : nil, appState: state
+            )
+        }
+        await gate.waitForEntry()
+        if signsIn {
+            #expect(await state.saveLocalFirstConnection(serverURLString: "https://sync.example", password: "password"))
+        }
+        await gate.release()
+        #expect(await !download.value)
 
-        #expect(openCount == 2)
-        #expect(heldThroughRollback)
-        if isCancelled {
+        #expect(openCount == (encrypted ? 0 : 2))
+        #expect(heldThroughRollback != encrypted)
+        switch ending {
+        case .cancelled:
             #expect(state.syncReset.state == .idle)
-        } else {
+        case .wrongPassword:
+            #expect(state.syncReset.state == .needsPassword(
+                budgetID: "group-1", error: LocalFirstError.invalidEncryptionPassword.userFacingMessage
+            ))
+        case .failed:
             guard case .failed("group-1", let message) = state.syncReset.state else {
                 Issue.record("Expected the failure alert, got \(state.syncReset.state)")
                 return
             }
             #expect(message.hasSuffix("Your copy on this device has not changed."))
         }
+        #expect(try bundle.keychain.readActualSyncToken() == (signsIn ? "staged-token" : "token"))
         #expect(state.connectionStatus == .syncBlocked)
         #expect(state.settings.selectedBudgetID == "group-1")
         #expect(state.isReadyForMainTabs)
+        #expect(bundle.store.isOpen(budgetID: "group-1"))
+        // Only a reopened copy has reloaded its account list.
         let accounts = bundle.store.accounts.accountDisplays(budgetID: "group-1").map(\.account.id)
-        #expect(accounts.contains("checking"))
+        #expect(accounts.contains("checking") != encrypted)
         #expect(!accounts.contains("replacement"))
     }
 

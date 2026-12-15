@@ -52,8 +52,10 @@ final class SyncResetCoordinator {
     /// A sync the app or user started, or an open, ended with `block`.
     func report(_ block: BudgetSyncBlock?, budgetID: String) {
         guard block == .reset else { return }
-        announcedBudgetID = budgetID
         if state == .idle { state = .due(budgetID: budgetID) }
+        // Another budget's alert waits until the selection change drops it;
+        // the observer then raises this one, so it is not announced yet.
+        if state.alertBudgetID == budgetID { announcedBudgetID = budgetID }
     }
 
     /// Starts following the selected budget and its block. Called once per

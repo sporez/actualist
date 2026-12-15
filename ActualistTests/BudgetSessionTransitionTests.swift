@@ -13,7 +13,7 @@ struct BudgetSessionTransitionTests {
     @Test func doubleSelectOfOneBudgetOpensOnceAndBothCallersSeeOpened() async throws {
         let bundle = try await syncingBundle()
         let appState = try readyAppState(for: bundle)
-        let target = try installCachedBudget(in: bundle, fileID: "file-2", groupID: "group-2")
+        let target = try fixtures.installCachedBudget(in: bundle, fileID: "file-2", groupID: "group-2")
         let probe = OpenProbe(store: bundle.store)
 
         let first = Task { await appState.selectBudgetForCurrentBackend(target) }
@@ -53,8 +53,8 @@ struct BudgetSessionTransitionTests {
     @Test func selectingAnotherBudgetDuringASwitchIsRefusedAsBusy() async throws {
         let bundle = try await syncingBundle()
         let appState = try readyAppState(for: bundle)
-        let budgetB = try installCachedBudget(in: bundle, fileID: "file-2", groupID: "group-2")
-        let budgetC = try installCachedBudget(in: bundle, fileID: "file-3", groupID: "group-3")
+        let budgetB = try fixtures.installCachedBudget(in: bundle, fileID: "file-2", groupID: "group-2")
+        let budgetC = try fixtures.installCachedBudget(in: bundle, fileID: "file-3", groupID: "group-3")
         let probe = OpenProbe(store: bundle.store)
 
         let toB = Task { await appState.selectBudgetForCurrentBackend(budgetB) }
@@ -93,7 +93,7 @@ struct BudgetSessionTransitionTests {
     @Test func reimportIsRefusedWhileAnotherBudgetOpens() async throws {
         let bundle = try await syncingBundle()
         let appState = try readyAppState(for: bundle)
-        let target = try installCachedBudget(in: bundle, fileID: "file-2", groupID: "group-2")
+        let target = try fixtures.installCachedBudget(in: bundle, fileID: "file-2", groupID: "group-2")
         let probe = OpenProbe(store: bundle.store)
 
         let select = Task { await appState.selectBudgetForCurrentBackend(target) }
@@ -117,21 +117,41 @@ struct BudgetSessionTransitionTests {
         #expect(!appState.budgetSessionTransitions.isTransitionInFlight)
     }
 
-    @Test func eraseCancelsAnInFlightSwitch() async throws {
-        let bundle = try await syncingBundle()
+    /// Erase ends a switch in flight. A sign-in to the same server only renews
+    /// the credentials: the switch still owns the session and selects its budget.
+    @Test(arguments: [false, true])
+    func eraseCancelsAnInFlightSwitchAndASignInDoesNot(signsIn: Bool) async throws {
+        let server = ConfigurableConnectionTransport(files: [fixtures.testRemoteFile()], token: "renewed")
+        let bundle = try await fixtures.makeOpenedWritableStoreBundle(
+            syncTransportFactory: { _ in RecordingSyncTransport() },
+            connectionTransportFactory: { _ in server }
+        )
+        try bundle.keychain.saveActualSyncToken("token")
         let appState = try readyAppState(for: bundle)
-        let target = try installCachedBudget(in: bundle, fileID: "file-2", groupID: "group-2")
+        let target = try fixtures.installCachedBudget(in: bundle, fileID: "file-2", groupID: "group-2")
         let probe = OpenProbe(store: bundle.store)
 
         let select = Task { await appState.selectBudgetForCurrentBackend(target) }
         await probe.parked.wait()
-        await appState.disconnectAndEraseLocalData()
-        #expect(!appState.budgetSessionTransitions.isTransitionInFlight)
+        if signsIn {
+            #expect(await appState.saveLocalFirstConnection(serverURLString: "https://sync.example", password: "password"))
+            #expect(appState.budgetSessionTransitions.isTransitionInFlight)
+        } else {
+            await appState.disconnectAndEraseLocalData()
+            #expect(!appState.budgetSessionTransitions.isTransitionInFlight)
+        }
         probe.release()
 
-        #expect(await select.value == .superseded)
-        #expect(appState.setupPhase == .needsConnection)
-        #expect(!bundle.store.hasOpenBudget)
+        #expect(await select.value == (signsIn ? .opened : .superseded))
+        if signsIn {
+            #expect(try bundle.keychain.readActualSyncToken() == "renewed")
+            #expect(appState.settings.selectedBudgetID == "group-2")
+            #expect(bundle.store.isOpen(budgetID: "group-2"))
+            #expect(appState.isReadyForMainTabs)
+        } else {
+            #expect(appState.setupPhase == .needsConnection)
+            #expect(!bundle.store.hasOpenBudget)
+        }
     }
 
     /// Selecting a cached budget pulls after the open, so it needs a token
@@ -171,23 +191,6 @@ struct BudgetSessionTransitionTests {
         appState.setupPhase = .ready
         appState.connectionStatus = .online
         return appState
-    }
-
-    private func installCachedBudget(
-        in bundle: LocalFirstActualStoreTests.OpenedWritableStoreBundle, fileID: String, groupID: String
-    ) throws -> ActualBudget {
-        let directory = try bundle.fileManager.budgetDirectory(fileID: fileID)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        try FileManager.default.copyItem(
-            at: bundle.fileManager.databaseURL(fileID: "file-1"),
-            to: bundle.fileManager.databaseURL(fileID: fileID)
-        )
-        let metadata = LocalFirstBudgetMetadata(
-            localBudgetID: fileID, cloudFileID: fileID, groupID: groupID,
-            budgetName: "Budget \(groupID)", encryptionKeyID: nil, nodeID: "node\(fileID.suffix(1))"
-        )
-        try JSONEncoder.actual.encode(metadata).write(to: bundle.fileManager.metadataURL(fileID: fileID))
-        return ActualBudget(budgetID: fileID, cloudFileId: fileID, groupId: groupID, name: "Budget \(groupID)", state: nil)
     }
 }
 
