@@ -15,6 +15,13 @@ final class ObservedTestState {
         await reached.wait()
     }
 
+    /// Whether the condition held within `timeout`; a missing change fails the
+    /// caller's expectation instead of hanging the run.
+    func holds(within timeout: Duration = TestWait.defaultTimeout) async -> Bool {
+        arm()
+        return await reached.wait(timeout: timeout)
+    }
+
     private func arm() {
         let satisfied = withObservationTracking {
             condition()

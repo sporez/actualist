@@ -28,7 +28,8 @@ struct LocalFirstSyncStatus: Equatable, Sendable {
         lastError: String? = nil,
         encryptionKeyID: String? = nil,
         pendingLocalMessageCount: Int = 0,
-        lastSyncUsedFallback: Bool = false
+        lastSyncUsedFallback: Bool = false,
+        syncBlock: BudgetSyncBlock? = nil
     ) {
         self.fileID = fileID
         self.groupID = groupID
@@ -40,6 +41,7 @@ struct LocalFirstSyncStatus: Equatable, Sendable {
         self.encryptionKeyID = encryptionKeyID
         self.pendingLocalMessageCount = pendingLocalMessageCount
         self.lastSyncUsedFallback = lastSyncUsedFallback
+        self.syncBlock = syncBlock
     }
 }
 

@@ -436,6 +436,8 @@ extension LocalFirstActualStore {
         try await validationDatabase.validateImportedBudget()
         try requireSyncSession(database: sourceDatabase, budgetID: budget.syncID, generation: sourceGeneration)
 
+        // A copy put back after a failed or cancelled reimport is still refused.
+        let blockBeforeSwap = syncStatus?.syncBlock
         let closingDatabase = database
         closeOpenBudget()
         let operationID = UUID()
@@ -488,11 +490,12 @@ extension LocalFirstActualStore {
             }
             if fileManager.importedDatabaseExists(fileID: fileID) {
                 let rollbackGeneration = budgetSessionGeneration
+                let syncBlock = BudgetSyncBlock(error) ?? blockBeforeSwap
                 // An unstructured task is not cancelled with the reimport, so a
                 // cancelled one also leaves the old copy open.
                 await Task { @MainActor in
                     guard (try? await openImportedBudget(
-                        fileID: fileID, metadata: originalMetadata,
+                        fileID: fileID, metadata: originalMetadata, syncBlock: syncBlock,
                         expectedGeneration: rollbackGeneration
                     )) != nil else { return }
                     openedServerURLString = serverURLString
@@ -531,6 +534,7 @@ extension LocalFirstActualStore {
         fileID: String,
         metadata: LocalFirstBudgetMetadata,
         encryptionContext providedEncryptionContext: ActualBudgetEncryptionContext? = nil,
+        syncBlock: BudgetSyncBlock? = nil,
         expectedGeneration: Int? = nil
     ) async throws {
         let expectedGeneration = expectedGeneration ?? budgetSessionGeneration
@@ -582,7 +586,8 @@ extension LocalFirstActualStore {
         syncStatus = LocalFirstSyncStatus(
             fileID: budgetID,
             groupID: metadata.groupID,
-            encryptionKeyID: encryptionContext?.keyID
+            encryptionKeyID: encryptionContext?.keyID,
+            syncBlock: syncBlock
         )
         await LaunchSignpost.measure(LaunchStage.syncClientConfiguration) {
             await syncClient.configure(

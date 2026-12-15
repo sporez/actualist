@@ -16,22 +16,22 @@ struct SyncResetRecoveryTests {
         )
     }
 
-    /// The open budget `group-1`, and the app state of a session showing it.
+    /// The open budget `group-1`, the app state of a session showing it, and
+    /// the server's sync, which refuses with `refusal` until it is changed.
     private func makeSession(
-        syncError: ActualAPIError?,
+        refusal: ActualSyncRejectionReason?,
         server: any ActualServerConnectionTransport
-    ) async throws -> (bundle: LocalFirstActualStoreTests.OpenedWritableStoreBundle, state: AppState) {
+    ) async throws -> (bundle: LocalFirstActualStoreTests.OpenedWritableStoreBundle, state: AppState, sync: RefusingSyncTransport) {
+        let sync = RefusingSyncTransport(refusal: refusal)
         let bundle = try await support.makeOpenedWritableStoreBundle(
-            syncTransportFactory: { _ in
-                if let syncError { ErroringSyncTransport(error: syncError) } else { RecordingSyncTransport() }
-            },
+            syncTransportFactory: { _ in sync },
             connectionTransportFactory: { _ in server }
         )
         try bundle.keychain.saveActualSyncToken("token")
         let state = try support.makeAppState(for: bundle)
         await state.beginForegroundSession()
         #expect(state.isReadyForMainTabs)
-        return (bundle, state)
+        return (bundle, state, sync)
     }
 
     @Test(arguments: [
@@ -42,9 +42,8 @@ struct SyncResetRecoveryTests {
     func downloadedBudgetOpensWhileItsSyncIsBlocked(
         reason: ActualSyncRejectionReason, file: ActualSyncRemoteFile, block: BudgetSyncBlock
     ) async throws {
-        let (bundle, state) = try await makeSession(
-            syncError: .syncRejected(status: 400, reason: reason),
-            server: ConfigurableConnectionTransport(files: [file])
+        let (bundle, state, _) = try await makeSession(
+            refusal: reason, server: ConfigurableConnectionTransport(files: [file])
         )
         bundle.store.closeOpenBudget()
         try await state.loadBudgets()
@@ -66,8 +65,8 @@ struct SyncResetRecoveryTests {
     }
 
     @Test func openBudgetSurvivesAListThatNoLongerHasItsID() async throws {
-        let (_, state) = try await makeSession(
-            syncError: .syncRejected(status: 400, reason: .fileHasReset),
+        let (_, state, _) = try await makeSession(
+            refusal: .fileHasReset,
             server: ConfigurableConnectionTransport(files: [Self.serverFile(groupID: "group-2")])
         )
         await state.refreshLocalFirstData(budgetID: "group-1")
@@ -81,8 +80,8 @@ struct SyncResetRecoveryTests {
     }
 
     @Test func signingInAgainKeepsAResetBudgetOpen() async throws {
-        let (bundle, state) = try await makeSession(
-            syncError: .syncRejected(status: 400, reason: .fileHasReset),
+        let (bundle, state, _) = try await makeSession(
+            refusal: .fileHasReset,
             server: ConfigurableConnectionTransport(files: [Self.serverFile(groupID: "group-2")], token: "renewed")
         )
         await state.refreshLocalFirstData(budgetID: "group-1")
@@ -96,13 +95,17 @@ struct SyncResetRecoveryTests {
         #expect(state.isReadyForMainTabs)
     }
 
+    /// The status turns from online to blocked with the first refused edit
+    /// sync and stays blocked; only a reset raises the alert.
     @Test(arguments: [ActualSyncRejectionReason.fileHasReset, .fileNeedsUpload])
     func anEditsSyncRaisesTheAlertOnceAndARefreshRaisesItAgain(reason: ActualSyncRejectionReason) async throws {
-        let (bundle, state) = try await makeSession(
-            syncError: .syncRejected(status: 400, reason: reason),
-            server: ConfigurableConnectionTransport(files: [Self.serverFile(groupID: "group-2")])
+        let (bundle, state, sync) = try await makeSession(
+            refusal: nil, server: ConfigurableConnectionTransport(files: [Self.serverFile(groupID: "group-2")])
         )
         bundle.store.openedServerURLString = "https://sync.example"
+        await state.refreshLocalFirstData(budgetID: "group-1")
+        #expect(state.connectionStatus == .online)
+        await sync.refuse(with: reason)
         let due = SyncResetCoordinator.State.due(budgetID: "group-1")
         let alert: SyncResetCoordinator.State = reason == .fileHasReset ? due : .idle
         func editAndSync(budgeted: Int, budgetID: String = "group-1") async throws {
@@ -115,13 +118,14 @@ struct SyncResetRecoveryTests {
 
         try await editAndSync(budgeted: 62_500)
         #expect(bundle.store.syncStatus?.syncBlock == BudgetSyncBlock(ActualAPIError.syncRejected(status: 400, reason: reason)))
-        if reason == .fileHasReset { await ObservedTestState { state.syncReset.state == due }.wait() }
+        #expect(await ObservedTestState { state.connectionStatus == .syncBlocked }.holds())
         #expect(state.syncReset.state == alert)
 
         // Continue: the next edit's sync finds the same block and stays quiet.
         state.syncReset.dismiss(alert)
         try await editAndSync(budgeted: 70_000)
         #expect(state.syncReset.state == .idle)
+        #expect(state.connectionStatus == .syncBlocked)
 
         await state.refreshLocalFirstData(budgetID: "group-1")
         #expect(state.syncReset.state == alert)
@@ -140,20 +144,29 @@ struct SyncResetRecoveryTests {
         state.syncReset.dismiss(switched)
         try await editAndSync(budgeted: 80_000, budgetID: "group-2")
         #expect(state.syncReset.state == .idle)
+
+        // A sync the server accepts again clears the block and the status.
+        await sync.refuse(with: nil)
+        await state.refreshLocalFirstData(budgetID: "group-2")
+        #expect(state.connectionStatus == .online)
+        #expect(bundle.store.syncStatus?.syncBlock == nil)
     }
 
-    /// Signing in to the same server during the download, or after its file
-    /// swap, renews the credentials only: the reimport still owns the session
-    /// and selects the budget under its new ID.
+    /// Download Again from a reset copy. Signing in to the same server during
+    /// the download, or after its file swap, renews the credentials only: the
+    /// reimport still owns the session and selects the budget under its new ID.
     enum SignIn: CaseIterable { case none, beforeSwap, afterSwap }
 
     @Test(arguments: SignIn.allCases)
     func reimportUnderANewIDKeepsTheBudgetSelected(signIn: SignIn) async throws {
         let gate = StubConnectionWaitGate()
         let archive = try support.makeArchiveData(databaseURL: support.makeSQLiteFixture())
-        let (bundle, state) = try await makeSession(syncError: nil, server: StubConnectionTransport(
+        let (bundle, state, sync) = try await makeSession(refusal: .fileHasReset, server: StubConnectionTransport(
             files: [Self.serverFile(groupID: "group-2")], downloadData: archive, downloadGate: gate
         ))
+        await state.refreshLocalFirstData(budgetID: "group-1")
+        #expect(state.connectionStatus == .syncBlocked)
+        await sync.refuse(with: nil)
         state.settings.backgroundTransactionRefreshEnabled = true
         state.settings.simplefinBackgroundSyncEnabled = true
         state.setDefaultAccountID("checking", budgetID: "group-1")
@@ -177,6 +190,7 @@ struct SyncResetRecoveryTests {
         #expect(shellStayedUp)
         #expect(state.isReadyForMainTabs)
         #expect(state.connectionStatus == .online)
+        #expect(bundle.store.syncStatus?.syncBlock == nil)
         #expect(bundle.store.isOpen(budgetID: "group-2"))
         #expect(state.selectedBudget?.syncID == "group-2")
         #expect(state.budgets.map(\.syncID) == ["group-2"])
@@ -188,11 +202,13 @@ struct SyncResetRecoveryTests {
         #expect(saved.simplefinBackgroundSyncEnabled)
     }
 
-    /// A download that keeps the old copy: a failure after the file swap, the
-    /// user's Cancel after it, or a wrong encryption password before it.
-    /// Cancel keeps the transition, the shell and the download cover until
-    /// the old copy is open again. A sign-in to the same server during the
-    /// download renews the credentials and changes none of these endings.
+    /// A download that keeps the old copy, refused by the server: a failure
+    /// after the file swap (the reset's upload is still pending), the user's
+    /// Cancel after it, or a wrong encryption password before it. Cancel keeps
+    /// the transition, the shell and the download cover until the old copy is
+    /// open again. The copy keeps its block, so signing in again afterwards
+    /// stays blocked. A sign-in to the same server during the download renews
+    /// the credentials and changes none of these endings.
     enum Ending: CaseIterable { case failed, cancelled, wrongPassword }
 
     @Test(arguments: Ending.allCases, [false, true])
@@ -202,8 +218,9 @@ struct SyncResetRecoveryTests {
         ))
         let gate = StubConnectionWaitGate()
         let encrypted = ending == .wrongPassword
-        let (bundle, state) = try await makeSession(
-            syncError: .transport(.notConnectedToInternet),
+        let refusal: ActualSyncRejectionReason = ending == .failed ? .fileNeedsUpload : .fileHasReset
+        let (bundle, state, _) = try await makeSession(
+            refusal: refusal,
             server: StubConnectionTransport(
                 files: [Self.serverFile(groupID: "group-2", keyID: encrypted ? "new-key" : nil)],
                 downloadData: archive,
@@ -212,7 +229,8 @@ struct SyncResetRecoveryTests {
                 userKeyResponse: try makeUserKeyResponse(password: "current", keyID: "new-key", salt: "server-salt")
             )
         )
-        state.connectionStatus = .syncBlocked
+        await state.refreshLocalFirstData(budgetID: "group-1")
+        #expect(state.connectionStatus == .syncBlocked)
         var openCount = 0
         var heldThroughRollback = false
         bundle.store.seams.budgetOpenSuspension = {
@@ -255,6 +273,11 @@ struct SyncResetRecoveryTests {
         }
         #expect(try bundle.keychain.readActualSyncToken() == (signsIn ? "staged-token" : "token"))
         #expect(state.connectionStatus == .syncBlocked)
+        #expect(bundle.store.syncStatus?.syncBlock == BudgetSyncBlock(ActualAPIError.syncRejected(status: 400, reason: refusal)))
+        let ended = state.syncReset.state
+        #expect(await state.saveLocalFirstConnection(serverURLString: "https://sync.example", password: "password"))
+        #expect(state.connectionStatus == .syncBlocked)
+        #expect(state.syncReset.state == ended)
         #expect(state.settings.selectedBudgetID == "group-1")
         #expect(state.isReadyForMainTabs)
         #expect(bundle.store.isOpen(budgetID: "group-1"))
@@ -297,5 +320,25 @@ struct SyncResetRecoveryTests {
             "\(moves ? "group-2" : "group-1")|checking": ["txn"], "group-1-b|checking": ["other-txn"]
         ]
         #expect(settings == expected)
+    }
+}
+
+/// A sync server that refuses this copy with `refusal` while it is set, and
+/// otherwise syncs like `RecordingSyncTransport`.
+actor RefusingSyncTransport: ActualSyncTransport {
+    private var refusal: ActualSyncRejectionReason?
+    private let accepted = RecordingSyncTransport()
+
+    init(refusal: ActualSyncRejectionReason?) {
+        self.refusal = refusal
+    }
+
+    func refuse(with refusal: ActualSyncRejectionReason?) {
+        self.refusal = refusal
+    }
+
+    func sync(data: Data, token: String) async throws -> Data {
+        if let refusal { throw ActualAPIError.syncRejected(status: 400, reason: refusal) }
+        return try await accepted.sync(data: data, token: token)
     }
 }

@@ -8,10 +8,12 @@ import Observation
 /// The alert becomes due when a sync the app or the user started gets the
 /// reset answer (`report`), and when the selected budget's block turns into a
 /// reset that nothing reported, which covers the sync after an edit. Later
-/// edit syncs leave the block as it is, so they do not raise it again; a
-/// reopened copy starts without one. A report while any alert is due or
-/// showing changes nothing, and a change of the selected budget drops an alert
-/// that belongs to the old one.
+/// edit syncs leave the block as it is, so they do not raise it again; a copy
+/// reopened after its download starts without one, a copy put back after a
+/// failed download keeps it. A report while any alert is due or showing
+/// changes nothing, and a change of the selected budget drops an alert that
+/// belongs to the old one. A block that a sync after an edit finds also turns
+/// the connection status from online to blocked, as a refresh would.
 @MainActor
 @Observable
 final class SyncResetCoordinator {
@@ -41,6 +43,9 @@ final class SyncResetCoordinator {
 
     private struct Observed: Equatable {
         let budgetID: String?
+        /// False while the selected budget is not open, as between closing a
+        /// copy and opening the one that replaces it.
+        let isOpen: Bool
         let block: BudgetSyncBlock?
     }
 
@@ -67,9 +72,9 @@ final class SyncResetCoordinator {
 
     private func arm(_ appState: AppState) {
         let current = withObservationTracking {
-            Observed(
-                budgetID: appState.settings.selectedBudgetID,
-                block: appState.localFirstSyncStatus?.syncBlock
+            let status = appState.localFirstSyncStatus
+            return Observed(
+                budgetID: appState.settings.selectedBudgetID, isOpen: status != nil, block: status?.syncBlock
             )
         } onChange: { [weak self, weak appState] in
             Task { @MainActor in
@@ -77,18 +82,25 @@ final class SyncResetCoordinator {
                 self.arm(appState)
             }
         }
-        if let previous = observed { apply(from: previous, to: current) }
+        if let previous = observed { apply(from: previous, to: current, appState: appState) }
         observed = current
     }
 
-    private func apply(from previous: Observed, to current: Observed) {
+    private func apply(from previous: Observed, to current: Observed, appState: AppState) {
         if current.budgetID != previous.budgetID, let budgetID = state.alertBudgetID, budgetID != current.budgetID {
             state = .idle
         }
+        // Closing and reopening a copy says nothing new about its block.
+        guard current.isOpen else { return }
         if current.block != .reset {
             announcedBudgetID = nil
         } else if let budgetID = current.budgetID, announcedBudgetID != budgetID {
             report(.reset, budgetID: budgetID)
+        }
+        // A refresh, an open and a download publish their own status.
+        if previous.isOpen, previous.budgetID == current.budgetID, previous.block == nil, current.block != nil,
+           appState.connectionStatus == .online {
+            appState.connectionStatus = .syncBlocked
         }
     }
 
