@@ -143,30 +143,28 @@ final class BackgroundTransactionWorkflow {
         case authorizationDenied
         /// Keychain credential promotion failed; setting disabled.
         case credentialPromotionFailed(String)
+        /// The request stopped applying while the prompt was up; nothing changed.
+        case superseded
     }
 
-    /// Requests notification authorization and promotes keychain items to
-    /// after-first-unlock accessibility before enabling. Returns an outcome
-    /// only; `AppState` owns the authoritative `settings` mutation,
-    /// persistence, `lastErrorMessage` surfacing, and BGTask scheduler
-    /// coordination. This mirrors `AppSyncCoordinator`, whose async `refresh`
-    /// returns an outcome rather than mutating actor-isolated `settings`
-    /// inout across an await.
-    func enable(
-        _ isEnabled: Bool,
-        keychain: KeychainStore
-    ) async -> EnableOutcome {
-        guard isEnabled else {
-            return .disabled
-        }
+    /// Ends when a server change, erase or demo replaces the connection
+    /// (`BackgroundPermissionRequest`). Budget switches keep it.
+    private(set) var connection = OperationGeneration()
+    func endConnection() { connection.begin() }
 
+    /// Requests notification authorization, then promotes Keychain items to
+    /// after-first-unlock. `stillApplies` runs right after the answer: a
+    /// request that no longer applies promotes nothing and returns
+    /// `.superseded`. `AppState` applies the outcome to its settings.
+    func enable(_ isEnabled: Bool, keychain: KeychainStore, stillApplies: () -> Bool) async -> EnableOutcome {
+        guard isEnabled else { return .disabled }
         do {
             let granted = try await notificationAuthorizationRequester()
-            guard granted else {
-                return .authorizationDenied
-            }
+            guard stillApplies() else { return .superseded }
+            guard granted else { return .authorizationDenied }
             try keychain.promoteAllItemsForBackgroundRefresh()
         } catch {
+            guard stillApplies() else { return .superseded }
             return error.userFacingMessage.map(EnableOutcome.credentialPromotionFailed) ?? .disabled
         }
         return .enabled

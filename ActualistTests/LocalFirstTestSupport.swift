@@ -9,7 +9,8 @@ enum LocalFirstTestSyncError: Error, Equatable {
 actor StubConnectionWaitGate {
     private(set) var didEnter = false
     private var continuation: CheckedContinuation<Void, Never>?
-    private let entered = TestLatch()
+    /// Trips when a caller reaches `wait()`; tests take its bounded `wait(onTimeout:)`.
+    nonisolated let entered = TestLatch()
 
     func wait() async {
         didEnter = true

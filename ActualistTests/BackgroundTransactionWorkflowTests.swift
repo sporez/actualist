@@ -24,7 +24,7 @@ struct BackgroundTransactionWorkflowTests {
 
         let (workflow, _) = makeWorkflow()
 
-        let outcome = await workflow.enable(true, keychain: keychain)
+        let outcome = await workflow.enable(true, keychain: keychain, stillApplies: { true })
 
         #expect(outcome == .enabled)
         for item in backend.storedItemAttributes(service: Self.service) {
@@ -39,7 +39,7 @@ struct BackgroundTransactionWorkflowTests {
         let keychain = makeKeychain()
         let (workflow, _) = makeWorkflow(authorizationRequester: { false })
 
-        let outcome = await workflow.enable(true, keychain: keychain)
+        let outcome = await workflow.enable(true, keychain: keychain, stillApplies: { true })
 
         #expect(outcome == .authorizationDenied)
     }
@@ -53,7 +53,7 @@ struct BackgroundTransactionWorkflowTests {
 
         let (workflow, _) = makeWorkflow()
 
-        let outcome = await workflow.enable(true, keychain: keychain)
+        let outcome = await workflow.enable(true, keychain: keychain, stillApplies: { true })
 
         let expectedMessage = LocalFirstError.keychainFailure(
             "promote credentials for background refresh",
@@ -73,7 +73,7 @@ struct BackgroundTransactionWorkflowTests {
 
         let (workflow, _) = makeWorkflow()
 
-        let outcome = await workflow.enable(false, keychain: keychain)
+        let outcome = await workflow.enable(false, keychain: keychain, stillApplies: { true })
 
         #expect(outcome == .disabled)
         #expect(backend.updateCallCount == 0)

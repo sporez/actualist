@@ -151,41 +151,108 @@ extension LocalFirstActualStoreTests {
     }
 
     /// The answer to the notification prompt belongs to the budget that
-    /// asked. A switch while it is up leaves the new budget's alerts alone;
-    /// an erase leaves nothing to turn on.
-    enum LatePermissionAnswer: CaseIterable { case afterSwitch, afterErase }
+    /// asked. A switch or a sign-in to the same server keeps the request; a
+    /// server change, erase or demo ends it, even when the same server and
+    /// budget ID come back, so the answer writes nothing, not even the
+    /// Keychain. Either way the badge follows the selection.
+    enum LatePermissionAnswer: CaseIterable {
+        case afterSwitch, afterFailedSignIn, afterSameServerSignInWithoutLocalCopy, afterErase
+        case afterServerChange, whileServerChangeSaves, afterEraseAndReconnect, afterServerRoundTrip
+    }
 
     @Test(arguments: LatePermissionAnswer.allCases)
     func aLatePermissionAnswerOnlyEnablesTheBudgetThatAsked(_ ending: LatePermissionAnswer) async throws {
         let asked = TestLatch()
         let answer = TestLatch()
-        let bundle = try await makeOpenedWritableStoreBundle { _ in RecordingSyncTransport() }
+        defer { answer.trip() }
+        let gate = StubConnectionWaitGate()
+        let download = try makeArchiveData(databaseURL: makeSQLiteFixture())
+        let home = StubConnectionTransport(files: [testRemoteFile()], token: "home-2", downloadData: download)
+        // The other server lists a budget with the same ID.
+        let other = StubConnectionTransport(files: [testRemoteFile()], token: "other", downloadData: download,
+            listUserFilesGate: ending == .whileServerChangeSaves ? gate : nil)
+        let down = StubConnectionTransport(failurePoint: .login)
+        let backend = FakeKeychainBackend()
+        let bundle = try await makeOpenedWritableStoreBundle(
+            syncTransportFactory: { _ in RecordingSyncTransport() }, keychainBackend: backend,
+            connectionTransportFactory: { url in
+                switch url.host() { case "other.example": other; case "down.example": down; default: home }
+            }
+        )
         try bundle.keychain.saveActualSyncToken("token")
+        var badges: [Int] = []
         let state = try makeAppState(for: bundle, notificationAuthorizationRequester: {
             asked.trip()
             await answer.wait()
             return true
-        })
+        }, applicationBadgeUpdater: { badges.append($0) })
         await state.beginForegroundSession()
         let second = try installCachedBudget(in: bundle, fileID: "file-2", groupID: "group-2")
+        state.settings.pendingNewTransactionIDsByAccount = ["group-1|checking": ["new-1", "new-2"]]
+        state.updateApplicationBadge()
+        func signIn(_ host: String) async -> Bool {
+            await state.saveLocalFirstConnection(serverURLString: "https://\(host)", password: "password")
+        }
+        // Selects the same budget ID again, which writes its entry anew.
+        func reselectFirstBudget() async throws {
+            let reused = try #require(state.budgets.first { $0.syncID == "group-1" })
+            #expect(await state.selectBudgetForCurrentBackend(reused) == .opened)
+            await state.updateBackgroundBankSyncEnabled(false)
+        }
 
+        // Save Connection can start first and finish while the prompt is up.
+        let save = ending == .whileServerChangeSaves ? Task { await signIn("other.example") } : nil
+        if save != nil { #expect(await gate.entered.wait(onTimeout: { _ = Task { await gate.release() } })) }
         let toggle = Task { await state.updateBackgroundTransactionRefreshEnabled(true) }
         #expect(await asked.wait(onTimeout: { answer.trip() }))
         switch ending {
         case .afterSwitch:
             #expect(await state.selectBudgetForCurrentBackend(second) == .opened)
+        case .afterFailedSignIn:
+            #expect(await !signIn("down.example"))
+        case .afterSameServerSignInWithoutLocalCopy:
+            try FileManager.default.removeItem(at: bundle.fileManager.budgetDirectory(fileID: "file-1"))
+            #expect(await signIn("sync.example"))
         case .afterErase:
             await state.disconnectAndEraseLocalData()
+        case .afterServerChange:
+            #expect(await signIn("other.example"))
+        case .whileServerChangeSaves:
+            await gate.release()
+            #expect(await save?.value == true)
+        case .afterEraseAndReconnect:
+            await state.disconnectAndEraseLocalData()
+            #expect(await signIn("sync.example"))
+            try await reselectFirstBudget()
+        case .afterServerRoundTrip:
+            #expect(await signIn("other.example"))
+            #expect(await signIn("sync.example"))
+            try await reselectFirstBudget()
         }
+        let errorBeforeAnswer = state.lastErrorMessage
+        backend.resetUpdateCallCount()
         answer.trip()
         await toggle.value
 
+        let applies = [LatePermissionAnswer.afterSwitch, .afterFailedSignIn, .afterSameServerSignInWithoutLocalCopy]
+            .contains(ending)
+        let stillSelected = ending == .afterFailedSignIn
+        let renewed = [.afterEraseAndReconnect, .afterServerRoundTrip].contains(ending) ? BackgroundPreferences() : nil
         let saved = state.settingsStore.load()
-        #expect(!state.settings.backgroundTransactionRefreshEnabled)
-        #expect(!saved.backgroundTransactionRefreshEnabled)
-        let asker = ending == .afterSwitch ? BackgroundPreferences(transactionAlertsEnabled: true) : nil
-        #expect(saved.backgroundPreferencesByBudgetID["group-1"] == asker)
+        let token = backend.storedItemAttributes(service: bundle.keychain.service)
+            .first { $0[kSecAttrAccount as String] as? String == bundle.keychain.account }
+        let tokenAccessibility = applies ? kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
+            : kSecAttrAccessibleWhenUnlockedThisDeviceOnly
+        #expect(token?[kSecAttrAccessible as String] as? String
+            == (ending == .afterErase ? nil : tokenAccessibility as String))
+        #expect((backend.updateCallCount > 0) == applies)
+        #expect(state.lastErrorMessage == errorBeforeAnswer)
+        #expect(state.settings.backgroundTransactionRefreshEnabled == stillSelected)
+        #expect(saved.backgroundTransactionRefreshEnabled == stillSelected)
+        #expect(saved.backgroundPreferencesByBudgetID["group-1"]
+            == (applies ? BackgroundPreferences(transactionAlertsEnabled: true) : renewed))
         #expect(saved.backgroundPreferencesByBudgetID["group-2"] == nil)
+        #expect(badges.last == (stillSelected ? 2 : 0))
     }
 
     /// The badge counts the open budget's new transactions only, and a

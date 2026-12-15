@@ -150,7 +150,7 @@ final class AppState {
                     throw LocalFirstError.budgetNotOpened
                 }
                 settings.selectBudget(budget)
-                settings.clearBackgroundPreferences()
+                forgetBackgroundSettingsForNewConnection()
                 settings.pendingNewTransactionIDsByAccount = [:]
                 updateApplicationBadge()
                 budgets = [budget]
@@ -257,8 +257,7 @@ final class AppState {
             budgets = AppBudgetList.unique(staged.budgets)
             if serverChanged {
                 settings.pendingNewTransactionIDsByAccount = [:]
-                updateApplicationBadge()
-                settings.clearBackgroundPreferences()
+                forgetBackgroundSettingsForNewConnection()
                 localFirstStore.reset()
                 localFirstStore.remoteFilesByFileID = staged.remoteFilesByFileID
                 localFirstStore.cachedBudgets = staged.budgets
@@ -268,6 +267,7 @@ final class AppState {
                 accountNavigationPath = []
                 routeCoordinator.reset()
                 selectedBudget = nil
+                backgroundBudgetDidChange()
             }
             settingsStore.save(settings)
 
@@ -358,7 +358,7 @@ final class AppState {
         settings.defaultAccountIDByBudgetID = [:]
         settings.categoryGroupExpansionByBudgetID = [:]
         updateApplicationBadge()
-        settings.clearBackgroundPreferences()
+        forgetBackgroundSettingsForNewConnection()
         settingsStore.save(settings)
         selectedBudget = nil
         budgets = []
