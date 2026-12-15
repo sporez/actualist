@@ -266,7 +266,7 @@ enum BankSyncCopy {
         } else {
             pacing = ""
         }
-        return "After a background sync, linked bank accounts download automatically.\(pacing) You will not get a notification."
+        return "After a background sync, Actualist downloads transactions from this budget’s linked bank accounts.\(pacing) You will not get a notification."
     }
 
     /// "Sync All · 2h ago" / "Background sync · just now".

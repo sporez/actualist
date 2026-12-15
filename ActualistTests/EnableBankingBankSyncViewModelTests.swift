@@ -185,7 +185,7 @@ struct EnableBankingBankSyncViewModelTests {
         #expect(BankSyncCopy.providerText(support: nil, hasDeviceKey: false, enableBanking: .notConfigured, isDemoMode: false)
             == "Not connected")
         #expect(BankSyncCopy.backgroundSyncFooter(support: .notConfigured, enableBanking: .configured, phase: .ready, isDemoMode: false)
-            == "After a background sync, linked bank accounts download automatically. You will not get a notification.")
+            == "After a background sync, Actualist downloads transactions from this budget’s linked bank accounts. You will not get a notification.")
         #expect(BankSyncCopy.backgroundSyncFooter(support: .notConfigured, phase: .ready, isDemoMode: false)
             == "Works when SimpleFIN or Enable Banking is set up on your Actual server, or a SimpleFIN key is saved on this device.")
         #expect(BankSyncCopy.statusText(durableStatus: "reauth-required", provider: .simpleFIN) == "Reconnect required")

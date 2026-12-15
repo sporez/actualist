@@ -150,8 +150,7 @@ final class AppState {
                     throw LocalFirstError.budgetNotOpened
                 }
                 settings.selectBudget(budget)
-                settings.backgroundTransactionRefreshEnabled = false
-                settings.simplefinBackgroundSyncEnabled = false
+                settings.clearBackgroundPreferences()
                 settings.pendingNewTransactionIDsByAccount = [:]
                 updateApplicationBadge()
                 budgets = [budget]
@@ -259,8 +258,7 @@ final class AppState {
             if serverChanged {
                 settings.pendingNewTransactionIDsByAccount = [:]
                 updateApplicationBadge()
-                settings.backgroundTransactionRefreshEnabled = false
-                settings.simplefinBackgroundSyncEnabled = false
+                settings.clearBackgroundPreferences()
                 localFirstStore.reset()
                 localFirstStore.remoteFilesByFileID = staged.remoteFilesByFileID
                 localFirstStore.cachedBudgets = staged.budgets
@@ -360,8 +358,7 @@ final class AppState {
         settings.defaultAccountIDByBudgetID = [:]
         settings.categoryGroupExpansionByBudgetID = [:]
         updateApplicationBadge()
-        settings.backgroundTransactionRefreshEnabled = false
-        settings.simplefinBackgroundSyncEnabled = false
+        settings.clearBackgroundPreferences()
         settingsStore.save(settings)
         selectedBudget = nil
         budgets = []
@@ -573,9 +570,8 @@ final class AppState {
         case .opened(let credentialError):
             selectedBudget = budget
             settings.selectBudget(budget)
-            settings.backgroundTransactionRefreshEnabled = false
-            settings.simplefinBackgroundSyncEnabled = false
             settingsStore.save(settings)
+            if isChangingBudget { backgroundBudgetDidChange() }
             setupPhase = .ready
             let syncBlock = localFirstStore.syncStatus?.syncBlock
             (connectionStatus, lastErrorMessage) = sessionRecovery.openedBudgetStatus(

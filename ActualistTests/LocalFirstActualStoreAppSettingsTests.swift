@@ -240,6 +240,27 @@ extension LocalFirstActualStoreTests {
         #expect(!settings.wantsBackgroundAppRefresh)
     }
 
+    /// Settings saved before background settings were kept per budget give
+    /// theirs to the selected budget. A saved map is read as it is, and a
+    /// malformed value is read leniently.
+    @Test(arguments: [
+        (#"{"selectedBudgetID":"group-1","backgroundTransactionRefreshEnabled":true,"simplefinBackgroundSyncEnabled":false}"#,
+         ["group-1": BackgroundPreferences(transactionAlertsEnabled: true)]),
+        (#"{"backgroundTransactionRefreshEnabled":true,"simplefinBackgroundSyncEnabled":true}"#,
+         [:]),
+        (#"{"selectedBudgetID":"group-1","simplefinBackgroundSyncEnabled":true,"backgroundPreferencesByBudgetID":{"group-1":{"bankSyncEnabled":true},"group-2":{"transactionAlertsEnabled":"yes"}}}"#,
+         ["group-1": BackgroundPreferences(bankSyncEnabled: true), "group-2": BackgroundPreferences()]),
+        (#"{"selectedBudgetID":"group-1","simplefinBackgroundSyncEnabled":true,"backgroundPreferencesByBudgetID":[]}"#,
+         ["group-1": BackgroundPreferences(bankSyncEnabled: true)])
+    ])
+    func backgroundSettingsMoveIntoTheSelectedBudget(json: String, expected: [String: BackgroundPreferences]) throws {
+        let settings = try JSONDecoder.actual.decode(AppSettings.self, from: Data(json.utf8))
+        #expect(settings.backgroundPreferencesByBudgetID == expected)
+
+        let reloaded = try JSONDecoder.actual.decode(AppSettings.self, from: JSONEncoder.actual.encode(settings))
+        #expect(reloaded == settings)
+    }
+
     @Test func reportCardOrderPersistsAndRepairsMissingCards() throws {
         let defaults = try #require(UserDefaults(suiteName: "ActualistTests.\(UUID().uuidString)"))
         let store = AppSettingsStore(defaults: defaults)

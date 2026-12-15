@@ -244,6 +244,7 @@ extension LocalFirstActualStoreTests {
             keychain: keychain,
             notificationAuthorizationRequester: { true }
         )
+        state.settings.selectedBudgetID = "group-1"
 
         await state.updateBackgroundTransactionRefreshEnabled(true)
 
@@ -285,6 +286,7 @@ extension LocalFirstActualStoreTests {
             keychain: keychain,
             notificationAuthorizationRequester: { true }
         )
+        state.settings.selectedBudgetID = "group-1"
 
         await state.updateBackgroundTransactionRefreshEnabled(true)
         #expect(state.settings.backgroundTransactionRefreshEnabled)

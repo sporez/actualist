@@ -67,6 +67,10 @@ struct AppSettings: Codable, Equatable {
     /// may use the key saved on this device; demo mode never runs it. New
     /// Transaction Alerts do not depend on this flag.
     var simplefinBackgroundSyncEnabled: Bool = false
+    /// Each budget's alerts and Background Bank Sync. The two flags above are
+    /// the selected budget's copy, which background work reads;
+    /// `selectBudget(_:)` loads them and the toggles write both.
+    var backgroundPreferencesByBudgetID: [String: BackgroundPreferences] = [:]
     /// Dev install only: share App Store links (`/t`) instead of `/dev/t`, so
     /// a recipient without the Dev app can open them.
     var devSharesAppStoreLinks: Bool = false
@@ -102,6 +106,7 @@ struct AppSettings: Codable, Equatable {
         reportCardOrder: [ReportCardKind] = ReportCardOrderPreference.defaultOrder,
         backgroundTransactionRefreshEnabled: Bool = false,
         simplefinBackgroundSyncEnabled: Bool = false,
+        backgroundPreferencesByBudgetID: [String: BackgroundPreferences] = [:],
         backgroundRefreshDebug: BackgroundRefreshDebugInfo = BackgroundRefreshDebugInfo(),
         localFirstSyncDebug: LocalFirstSyncDebugInfo = LocalFirstSyncDebugInfo(),
         pendingNewTransactionIDsByAccount: [String: [String]] = [:]
@@ -133,6 +138,7 @@ struct AppSettings: Codable, Equatable {
         self.reportCardOrder = ReportCardOrderPreference.normalized(reportCardOrder)
         self.backgroundTransactionRefreshEnabled = backgroundTransactionRefreshEnabled
         self.simplefinBackgroundSyncEnabled = simplefinBackgroundSyncEnabled
+        self.backgroundPreferencesByBudgetID = backgroundPreferencesByBudgetID
         self.backgroundRefreshDebug = backgroundRefreshDebug
         self.localFirstSyncDebug = localFirstSyncDebug
         self.pendingNewTransactionIDsByAccount = pendingNewTransactionIDsByAccount
@@ -233,6 +239,12 @@ struct AppSettings: Codable, Equatable {
             [String: [String]].self,
             forKey: .pendingNewTransactionIDsByAccount
         ) ?? [:]
+        // Settings saved before the map held one pair for every budget: it
+        // becomes the selected budget's.
+        backgroundPreferencesByBudgetID = container.lenient(
+            [String: BackgroundPreferences].self,
+            forKey: .backgroundPreferencesByBudgetID
+        ) ?? selectedBudgetID.map { [$0: backgroundPreferences] } ?? [:]
     }
 
     /// The one value every theme reader uses.
@@ -246,11 +258,40 @@ struct AppSettings: Codable, Equatable {
         backgroundTransactionRefreshEnabled || simplefinBackgroundSyncEnabled
     }
 
+    /// The selected budget's background settings.
+    var backgroundPreferences: BackgroundPreferences {
+        BackgroundPreferences(
+            transactionAlertsEnabled: backgroundTransactionRefreshEnabled,
+            bankSyncEnabled: simplefinBackgroundSyncEnabled
+        )
+    }
+
+    /// Saves one budget's background settings. The selected budget's take
+    /// effect at once; another budget's wait until it is selected.
+    mutating func setBackgroundPreferences(_ preferences: BackgroundPreferences, budgetID: String) {
+        backgroundPreferencesByBudgetID[budgetID] = preferences
+        if budgetID == selectedBudgetID { useBackgroundPreferences(preferences) }
+    }
+
+    /// A server change, erase or demo forgets every budget's background settings.
+    mutating func clearBackgroundPreferences() {
+        backgroundPreferencesByBudgetID = [:]
+        useBackgroundPreferences(BackgroundPreferences())
+    }
+
+    private mutating func useBackgroundPreferences(_ preferences: BackgroundPreferences) {
+        backgroundTransactionRefreshEnabled = preferences.transactionAlertsEnabled
+        simplefinBackgroundSyncEnabled = preferences.bankSyncEnabled
+    }
+
     /// Makes `budget` the selection; nil clears it. A sync reset on the server
     /// gives the same file a new budget ID; the settings kept per budget then
-    /// move to it. Nothing moves for another file.
+    /// move to it. Nothing moves for another file. Another budget brings its
+    /// own background settings, off when it has none. With no selection,
+    /// background work stays off.
     mutating func selectBudget(_ budget: ActualBudget?) {
-        if let previousID = selectedBudgetID, let budget, previousID != budget.syncID,
+        let previousID = selectedBudgetID
+        if let previousID, let budget, previousID != budget.syncID,
            let fileID = selectedLocalFirstFileID, fileID == budget.localFirstFileID {
             movePerBudgetEntries(from: previousID, to: budget.syncID)
         }
@@ -258,6 +299,10 @@ struct AppSettings: Codable, Equatable {
         selectedBudgetName = budget?.name
         selectedLocalFirstFileID = budget?.localFirstFileID
         selectedLocalFirstGroupID = budget?.groupId
+        if selectedBudgetID != previousID {
+            let preferences = selectedBudgetID.flatMap { backgroundPreferencesByBudgetID[$0] }
+            useBackgroundPreferences(preferences ?? BackgroundPreferences())
+        }
     }
 
     private mutating func movePerBudgetEntries(from oldID: String, to newID: String) {
@@ -268,6 +313,7 @@ struct AppSettings: Codable, Equatable {
         move(&defaultAccountIDByBudgetID)
         move(&walletAccountLinksByBudgetID)
         move(&categoryGroupExpansionByBudgetID)
+        move(&backgroundPreferencesByBudgetID)
         // Keyed by `<budget ID>|<account ID>`.
         for (key, transactionIDs) in pendingNewTransactionIDsByAccount where key.hasPrefix("\(oldID)|") {
             pendingNewTransactionIDsByAccount[key] = nil
@@ -278,6 +324,23 @@ struct AppSettings: Codable, Equatable {
     /// The installation whose link form a shared transaction uses.
     func shareLinkInstallation(current: AppInstallationIdentity = .current) -> AppInstallationIdentity {
         current == .development && devSharesAppStoreLinks ? .production : current
+    }
+}
+
+/// One budget's background work. Both are off until turned on for that budget.
+struct BackgroundPreferences: Codable, Equatable {
+    var transactionAlertsEnabled = false
+    var bankSyncEnabled = false
+
+    init(transactionAlertsEnabled: Bool = false, bankSyncEnabled: Bool = false) {
+        self.transactionAlertsEnabled = transactionAlertsEnabled
+        self.bankSyncEnabled = bankSyncEnabled
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        transactionAlertsEnabled = container.lenient(Bool.self, forKey: .transactionAlertsEnabled) ?? false
+        bankSyncEnabled = container.lenient(Bool.self, forKey: .bankSyncEnabled) ?? false
     }
 }
 

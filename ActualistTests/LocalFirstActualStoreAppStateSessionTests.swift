@@ -522,6 +522,8 @@ extension LocalFirstActualStoreTests {
         )
         let fixture = try makeRestoredSelectionAppState { _ in connectionTransport }
         let appState = fixture.appState
+        let alertsOn = BackgroundPreferences(transactionAlertsEnabled: true)
+        appState.settings.setBackgroundPreferences(alertsOn, budgetID: "group-1")
 
         #expect(appState.setupPhase == .restoringBudget)
         #expect(try fixture.keychain.readActualSyncToken() == nil)
@@ -540,6 +542,10 @@ extension LocalFirstActualStoreTests {
         #expect(appState.settings.selectedBudgetID == nil)
         #expect(appState.settings.selectedLocalFirstFileID == nil)
         #expect(fixture.settingsStore.load().selectedBudgetID == nil)
+        // The same server keeps each budget's background settings; with no
+        // budget selected none runs.
+        #expect(appState.settings.backgroundPreferencesByBudgetID == ["group-1": alertsOn])
+        #expect(!appState.settings.backgroundTransactionRefreshEnabled)
         #expect(try fixture.keychain.readActualSyncToken() == "renewed-token")
     }
 
@@ -579,6 +585,7 @@ extension LocalFirstActualStoreTests {
             savedServerURLString: "https://old.example",
             connectionTransportFactory: { _ in connectionTransport }
         )
+        fixture.appState.settings.setBackgroundPreferences(.init(bankSyncEnabled: true), budgetID: "group-1")
 
         let authenticated = await fixture.appState.saveLocalFirstConnection(
             serverURLString: "https://new.example",
@@ -587,6 +594,8 @@ extension LocalFirstActualStoreTests {
 
         #expect(authenticated)
         #expect(fixture.appState.settings.localFirstServerURLString == "https://new.example")
+        #expect(fixture.settingsStore.load().backgroundPreferencesByBudgetID.isEmpty)
+        #expect(!fixture.appState.settings.simplefinBackgroundSyncEnabled)
         #expect(fixture.appState.settings.selectedBudgetID == nil)
         #expect(fixture.appState.settings.selectedLocalFirstFileID == nil)
         #expect(fixture.appState.setupPhase == .selectingBudget)
@@ -749,6 +758,7 @@ extension LocalFirstActualStoreTests {
 
         // Reproduce: Settings open in Connection & Sync when the user erases.
         appState.routeCoordinator.presentSettings(path: [.connection])
+        appState.settings.setBackgroundPreferences(.init(transactionAlertsEnabled: true), budgetID: "group-1")
         await appState.disconnectAndEraseLocalData()
 
         #expect(appState.setupPhase == .needsConnection)
@@ -769,6 +779,9 @@ extension LocalFirstActualStoreTests {
 
         #expect(appState.setupPhase == .ready)
         #expect(appState.isReadyForMainTabs)
+        // The erase forgot the budget's alerts; reconnecting does not bring them back.
+        #expect(appState.settings.backgroundPreferencesByBudgetID.isEmpty)
+        #expect(!appState.settings.backgroundTransactionRefreshEnabled)
         #expect(!appState.routeCoordinator.isSettingsPresented)
         #expect(appState.routeCoordinator.settingsPath.isEmpty)
         #expect(appState.routeCoordinator.pendingRoute == nil)

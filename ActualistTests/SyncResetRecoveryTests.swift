@@ -167,8 +167,9 @@ struct SyncResetRecoveryTests {
         await state.refreshLocalFirstData(budgetID: "group-1")
         #expect(state.connectionStatus == .syncBlocked)
         await sync.refuse(with: nil)
-        state.settings.backgroundTransactionRefreshEnabled = true
-        state.settings.simplefinBackgroundSyncEnabled = true
+        state.settings.setBackgroundPreferences(
+            .init(transactionAlertsEnabled: true, bankSyncEnabled: true), budgetID: "group-1"
+        )
         state.setDefaultAccountID("checking", budgetID: "group-1")
         var shellStayedUp = false
         bundle.store.seams.budgetOpenSuspension = {
@@ -200,6 +201,7 @@ struct SyncResetRecoveryTests {
         #expect(saved.defaultAccountIDByBudgetID == ["group-2": "checking"])
         #expect(saved.backgroundTransactionRefreshEnabled)
         #expect(saved.simplefinBackgroundSyncEnabled)
+        #expect(saved.backgroundPreferencesByBudgetID.keys.sorted() == ["group-2"])
     }
 
     /// A download that keeps the old copy, refused by the server: a failure
@@ -291,7 +293,7 @@ struct SyncResetRecoveryTests {
     func selectingABudgetMovesPerBudgetSettingsOnlyForTheSameFile(
         fileID: String, groupID: String, moves: Bool
     ) {
-        func makeSettings(selected: ActualBudget, entriesUnder id: String) -> AppSettings {
+        func makeSettings(selected: ActualBudget, entriesUnder id: String, backgroundOn: Bool = true) -> AppSettings {
             AppSettings(
                 selectedBudgetID: selected.syncID,
                 selectedBudgetName: selected.name,
@@ -301,8 +303,11 @@ struct SyncResetRecoveryTests {
                 defaultAccountIDByBudgetID: [id: "checking", "other": "cash"],
                 walletAccountLinksByBudgetID: [id: ["card": "checking"], "other": ["card": "cash"]],
                 categoryGroupExpansionByBudgetID: [id: BudgetGroupExpansion(choices: ["bills": false])],
-                backgroundTransactionRefreshEnabled: true,
-                simplefinBackgroundSyncEnabled: true,
+                backgroundTransactionRefreshEnabled: backgroundOn,
+                simplefinBackgroundSyncEnabled: backgroundOn,
+                backgroundPreferencesByBudgetID: [
+                    id: .init(transactionAlertsEnabled: true, bankSyncEnabled: true), "other": .init(bankSyncEnabled: true)
+                ],
                 pendingNewTransactionIDsByAccount: ["\(id)|checking": ["txn"], "\(id)-b|checking": ["other-txn"]]
             )
         }
@@ -314,7 +319,10 @@ struct SyncResetRecoveryTests {
 
         settings.selectBudget(target)
 
-        var expected = makeSettings(selected: target, entriesUnder: moves ? "group-2" : "group-1")
+        // Another budget brings its own background settings: none, so off.
+        var expected = makeSettings(
+            selected: target, entriesUnder: moves ? "group-2" : "group-1", backgroundOn: moves || groupID == "group-1"
+        )
         // A different budget whose ID starts with the moved one keeps its entry.
         expected.pendingNewTransactionIDsByAccount = [
             "\(moves ? "group-2" : "group-1")|checking": ["txn"], "group-1-b|checking": ["other-txn"]

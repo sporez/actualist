@@ -1,19 +1,25 @@
 import Foundation
 
 extension AppState {
+    /// The answer to the notification prompt belongs to the budget that asked,
+    /// whichever budget is open by then. Its entry is the check: a server
+    /// change, erase or demo removes every entry, so a late answer turns
+    /// nothing back on.
     func updateBackgroundTransactionRefreshEnabled(_ isEnabled: Bool) async {
+        guard let budgetID = settings.selectedBudgetID else { return }
+        settings.setBackgroundPreferences(settings.backgroundPreferences, budgetID: budgetID)
         let outcome = await backgroundTransactionWorkflow.enable(isEnabled, keychain: keychain)
-        settings.backgroundTransactionRefreshEnabled = (outcome == .enabled)
-        await backgroundTransactionWorkflow.suppressDeliveriesIfNeeded(alertsEnabled:
-            settings.backgroundTransactionRefreshEnabled, budgetID: settings.selectedBudgetID, store: localFirstStore)
+        guard var preferences = settings.backgroundPreferencesByBudgetID[budgetID] else { return }
+        preferences.transactionAlertsEnabled = outcome == .enabled
+        settings.setBackgroundPreferences(preferences, budgetID: budgetID)
         settingsStore.save(settings)
-        switch outcome {
-        case .enabled:
+        if case .credentialPromotionFailed(let message) = outcome { lastErrorMessage = message }
+        guard settings.selectedBudgetID == budgetID else { return }
+        await backgroundTransactionWorkflow.suppressDeliveriesIfNeeded(alertsEnabled:
+            preferences.transactionAlertsEnabled, budgetID: budgetID, store: localFirstStore)
+        if outcome == .enabled {
             BackgroundTransactionRefreshCoordinator.shared.scheduleIfNeeded(for: self)
-        case .disabled, .authorizationDenied:
-            BackgroundTransactionRefreshCoordinator.shared.cancelOrReschedule(for: self)
-        case .credentialPromotionFailed(let message):
-            lastErrorMessage = message
+        } else {
             BackgroundTransactionRefreshCoordinator.shared.cancelOrReschedule(for: self)
         }
     }
@@ -23,17 +29,28 @@ extension AppState {
     /// authorization — it posts nothing. One toggle covers every provider;
     /// the stored setting keeps its original SimpleFIN name.
     func updateBackgroundBankSyncEnabled(_ isEnabled: Bool) async {
+        guard let budgetID = settings.selectedBudgetID else { return }
         let outcome = backgroundTransactionWorkflow.enableBankSync(isEnabled, keychain: keychain)
         if case .credentialPromotionFailed(let message) = outcome {
             lastErrorMessage = message
         }
-        settings.simplefinBackgroundSyncEnabled = (outcome == .enabled)
+        var preferences = settings.backgroundPreferences
+        preferences.bankSyncEnabled = outcome == .enabled
+        settings.setBackgroundPreferences(preferences, budgetID: budgetID)
         settingsStore.save(settings)
         if outcome == .enabled {
             BackgroundTransactionRefreshCoordinator.shared.scheduleIfNeeded(for: self)
         } else {
             BackgroundTransactionRefreshCoordinator.shared.cancelOrReschedule(for: self)
         }
+    }
+
+    /// A switch loaded the new budget's background settings
+    /// (`AppSettings.selectBudget(_:)`). Only the open budget is checked in the
+    /// background, so its badge and the background task follow it.
+    func backgroundBudgetDidChange() {
+        updateApplicationBadge()
+        BackgroundTransactionRefreshCoordinator.shared.cancelOrReschedule(for: self)
     }
 
     func prepareBackgroundTransactionNotifications() async {

@@ -117,7 +117,7 @@ struct BackgroundTransactionWorkflowTests {
             },
             badgeUpdater: { badgeCounts.append($0) }
         )
-        var settings = AppSettings(backgroundTransactionRefreshEnabled: true)
+        var settings = AppSettings(selectedBudgetID: "budget", backgroundTransactionRefreshEnabled: true)
         settings.pendingNewTransactionIDsByAccount = [
             "budget|checking": ["txn-1", "txn-2"]
         ]
@@ -171,20 +171,17 @@ struct BackgroundTransactionWorkflowTests {
         #expect(ids == Set(["txn-1", "txn-2", "txn-3"]))
     }
 
-    @Test func updateApplicationBadgeReflectsDeduplicatedPendingCount() {
+    @Test func updateApplicationBadgeCountsTheOpenBudgetsUniquePendingIDs() {
         var badgeCounts: [Int] = []
         let (workflow, _) = makeWorkflow(badgeUpdater: { badgeCounts.append($0) })
-        let settings = makeSettings(
-            pendingNewTransactionIDsByAccount: [
-                "budget|checking": ["txn-1", "txn-2"],
-                "budget|credit": ["txn-2", "txn-3"]
-            ]
-        )
+        var settings = makeSettings(pendingNewTransactionIDsByAccount: [
+            "budget|checking": ["txn-1", "txn-2"], "budget|credit": ["txn-2", "txn-3"], "other-budget|checking": ["txn-4"]
+        ])
 
-        let count = workflow.updateApplicationBadge(in: settings)
-
-        #expect(count == 3)
-        #expect(badgeCounts == [3])
+        #expect(workflow.updateApplicationBadge(in: settings) == 0)
+        settings.selectedBudgetID = "budget"
+        #expect(workflow.updateApplicationBadge(in: settings) == 3)
+        #expect(badgeCounts == [0, 3])
     }
 
     @Test func applyingReviewOutcomeOnlyMutatesOwnedPendingProjection() {

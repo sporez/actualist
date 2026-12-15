@@ -18,17 +18,6 @@ struct AppFeatureTests {
         #expect(content.userInfo["budgetID"] as? String == "budget")
     }
 
-    @Test func pendingHighlightCountDeduplicatesTransactionIDsAcrossAccounts() {
-        let coordinator = NewTransactionNotificationCoordinator()
-
-        let count = coordinator.pendingIDCount(in: [
-            "budget|checking": ["txn-1", "txn-2"],
-            "budget|credit": ["txn-2", "txn-3"]
-        ])
-
-        #expect(count == 3)
-    }
-
     @Test func backgroundBankSyncToggleDoesNotClearAlerts() async throws {
         let defaults = try #require(UserDefaults(suiteName: "ActualistTests.\(UUID().uuidString)"))
         let settingsStore = AppSettingsStore(defaults: defaults)
@@ -40,6 +29,7 @@ struct AppFeatureTests {
         )
         try keychain.saveActualSyncToken("token")
         let state = AppState(settingsStore: settingsStore, keychain: keychain)
+        state.settings.selectedBudgetID = "budget"
         state.settings.backgroundTransactionRefreshEnabled = true
 
         await state.updateBackgroundBankSyncEnabled(true)
@@ -151,7 +141,8 @@ struct AppFeatureTests {
         await state.prepareBackgroundTransactionNotifications()
 
         #expect(authorizationRequestCount == 1)
-        #expect(badgeCounts == [2])
+        // No budget is open, so none of its new transactions count.
+        #expect(badgeCounts == [0])
     }
 
     @Test func staleDisappearReviewCannotClearAnotherBudget() async {

@@ -29,12 +29,6 @@ struct NewTransactionNotificationCoordinator {
         }
     }
 
-    func pendingIDCount(in storage: [String: [String]]) -> Int {
-        storage.values.reduce(into: Set<String>()) { result, transactionIDs in
-            result.formUnion(transactionIDs)
-        }.count
-    }
-
     func post(
         budgetID: String,
         requestIdentifier: String,

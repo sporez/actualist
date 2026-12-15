@@ -770,11 +770,12 @@ final class BackgroundTransactionWorkflow {
         }
     }
 
+    /// Counts only the open budget's new transactions.
     @discardableResult
     func updateApplicationBadge(in settings: AppSettings) -> Int {
-        let badgeCount = notifications.pendingIDCount(
-            in: settings.pendingNewTransactionIDsByAccount
-        )
+        let badgeCount = settings.selectedBudgetID.map {
+            notifications.pendingIDs(in: settings.pendingNewTransactionIDsByAccount, budgetID: $0).count
+        } ?? 0
         applicationBadgeUpdater(badgeCount)
         return badgeCount
     }

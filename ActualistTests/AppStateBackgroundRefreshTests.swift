@@ -116,6 +116,106 @@ extension LocalFirstActualStoreTests {
         #expect(state.selectedTab == .spending)
         #expect(state.settings.pendingNewTransactionIDsByAccount["group-1|checking"] == ["tapped-new"])
     }
+
+    /// Each budget keeps its own alerts and Background Bank Sync: a switch
+    /// loads the other budget's, and selecting the open budget again keeps them.
+    @Test func eachBudgetKeepsItsBackgroundSettingsAcrossSwitches() async throws {
+        let bundle = try await makeOpenedWritableStoreBundle { _ in RecordingSyncTransport() }
+        try bundle.keychain.saveActualSyncToken("token")
+        let state = try makeAppState(for: bundle)
+        await state.beginForegroundSession()
+        let first = try #require(state.selectedBudget)
+        let second = try installCachedBudget(in: bundle, fileID: "file-2", groupID: "group-2")
+        await state.updateBackgroundTransactionRefreshEnabled(true)
+        await state.updateBackgroundBankSyncEnabled(true)
+
+        #expect(await state.selectBudgetForCurrentBackend(second) == .opened)
+        #expect(!state.settings.backgroundTransactionRefreshEnabled)
+        #expect(!state.settings.simplefinBackgroundSyncEnabled)
+        await state.updateBackgroundBankSyncEnabled(true)
+        #expect(await state.selectBudgetForCurrentBackend(first) == .opened)
+        #expect(state.settings.backgroundTransactionRefreshEnabled)
+        #expect(state.settings.simplefinBackgroundSyncEnabled)
+        #expect(await state.selectBudgetForCurrentBackend(first) == .opened)
+        #expect(state.settings.backgroundTransactionRefreshEnabled)
+        #expect(state.settings.simplefinBackgroundSyncEnabled)
+        #expect(await state.selectBudgetForCurrentBackend(second) == .opened)
+
+        let saved = state.settingsStore.load()
+        #expect(!saved.backgroundTransactionRefreshEnabled)
+        #expect(saved.simplefinBackgroundSyncEnabled)
+        #expect(saved.backgroundPreferencesByBudgetID == [
+            "group-1": .init(transactionAlertsEnabled: true, bankSyncEnabled: true),
+            "group-2": .init(bankSyncEnabled: true)
+        ])
+    }
+
+    /// The answer to the notification prompt belongs to the budget that
+    /// asked. A switch while it is up leaves the new budget's alerts alone;
+    /// an erase leaves nothing to turn on.
+    enum LatePermissionAnswer: CaseIterable { case afterSwitch, afterErase }
+
+    @Test(arguments: LatePermissionAnswer.allCases)
+    func aLatePermissionAnswerOnlyEnablesTheBudgetThatAsked(_ ending: LatePermissionAnswer) async throws {
+        let asked = TestLatch()
+        let answer = TestLatch()
+        let bundle = try await makeOpenedWritableStoreBundle { _ in RecordingSyncTransport() }
+        try bundle.keychain.saveActualSyncToken("token")
+        let state = try makeAppState(for: bundle, notificationAuthorizationRequester: {
+            asked.trip()
+            await answer.wait()
+            return true
+        })
+        await state.beginForegroundSession()
+        let second = try installCachedBudget(in: bundle, fileID: "file-2", groupID: "group-2")
+
+        let toggle = Task { await state.updateBackgroundTransactionRefreshEnabled(true) }
+        #expect(await asked.wait(onTimeout: { answer.trip() }))
+        switch ending {
+        case .afterSwitch:
+            #expect(await state.selectBudgetForCurrentBackend(second) == .opened)
+        case .afterErase:
+            await state.disconnectAndEraseLocalData()
+        }
+        answer.trip()
+        await toggle.value
+
+        let saved = state.settingsStore.load()
+        #expect(!state.settings.backgroundTransactionRefreshEnabled)
+        #expect(!saved.backgroundTransactionRefreshEnabled)
+        let asker = ending == .afterSwitch ? BackgroundPreferences(transactionAlertsEnabled: true) : nil
+        #expect(saved.backgroundPreferencesByBudgetID["group-1"] == asker)
+        #expect(saved.backgroundPreferencesByBudgetID["group-2"] == nil)
+    }
+
+    /// The badge counts the open budget's new transactions only, and a
+    /// background run that a switch overtakes does not badge its budget.
+    @Test func aSwitchDuringABackgroundRunBadgesOnlyTheOpenBudget() async throws {
+        let gate = StubConnectionWaitGate()
+        let transport = PendingAlertGatedTransport(gate: gate)
+        let bundle = try await makeOpenedWritableStoreBundle { _ in transport }
+        try bundle.keychain.saveActualSyncToken("token")
+        var badges: [Int] = []
+        let state = try makeAppState(for: bundle, applicationBadgeUpdater: { badges.append($0) })
+        state.settings.backgroundTransactionRefreshEnabled = true
+        state.settings.pendingNewTransactionIDsByAccount = [
+            "group-1|checking": ["first-1", "first-2"], "group-2|checking": ["second-1"]
+        ]
+        state.setupPhase = .ready
+        state.selectedBudget = bundle.budget
+        state.connectionStatus = .online
+        let second = try installCachedBudget(in: bundle, fileID: "file-2", groupID: "group-2")
+
+        let background = Task { await state.performBackgroundTransactionRefresh() }
+        await gate.waitForEntry()
+        let switching = Task { await state.selectBudgetForCurrentBackend(second) }
+        #expect(await ObservedTestState { state.connectionStatus == .connecting }.holds())
+        await gate.release()
+
+        #expect(await !background.value)
+        #expect(await switching.value == .opened)
+        #expect(badges == [1])
+    }
 }
 
 /// Holds the first pull until released, then serves the seeded server messages.

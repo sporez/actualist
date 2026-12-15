@@ -58,11 +58,13 @@ struct DemoModeSessionTests {
         )
 
         #expect(state.setupPhase == .needsConnection)
+        state.settings.setBackgroundPreferences(.init(transactionAlertsEnabled: true), budgetID: "earlier-budget")
 
         await state.enterDemoMode()
 
         #expect(state.setupPhase == .ready)
         #expect(state.isDemoMode)
+        #expect(state.settings.backgroundPreferencesByBudgetID.isEmpty)
         #expect(state.selectedBudget?.syncID == DemoBudget.groupID)
         #expect(state.settings.selectedBudgetID == DemoBudget.groupID)
         #expect(state.settings.selectedLocalFirstFileID == DemoBudget.fileID)

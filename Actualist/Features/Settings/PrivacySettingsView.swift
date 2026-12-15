@@ -105,6 +105,6 @@ struct PrivacySettingsView: View {
         if appState.isDemoMode {
             return "Transaction alerts are not available in demo mode."
         }
-        return "Actualist checks for new transactions in the background. To see alerts, allow notifications for Actualist in the iOS Settings app."
+        return "Actualist checks this budget for new transactions in the background. To see alerts, allow notifications for Actualist in the iOS Settings app."
     }
 }

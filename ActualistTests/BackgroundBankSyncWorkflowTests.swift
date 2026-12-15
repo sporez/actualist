@@ -261,7 +261,8 @@ struct BackgroundBankSyncWorkflowTests {
             badgeUpdates: { badgeCalls.append($0) },
             pendingStore: pendingStore
         )
-        let settings = makeSettings(alerts: true, backgroundBankSync: true)
+        var settings = makeSettings(alerts: true, backgroundBankSync: true)
+        settings.selectedBudgetID = "group-1"  // The badge counts the open budget.
 
         let output = await workflow.performRefresh(
             timeLimit: .seconds(25),

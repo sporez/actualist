@@ -156,6 +156,7 @@ extension LocalFirstActualStoreTests {
             selectedLocalFirstFileID: "file-old",
             selectedLocalFirstGroupID: "group-old",
             backgroundTransactionRefreshEnabled: true,
+            backgroundPreferencesByBudgetID: ["group-old": .init(transactionAlertsEnabled: true)],
             pendingNewTransactionIDsByAccount: ["group-old:checking": ["txn-old"]]
         )
         settingsStore.save(previousSettings)

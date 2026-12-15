@@ -283,13 +283,13 @@ extension LocalFirstActualStoreTests {
             support: .configured,
             phase: .ready,
             isDemoMode: false
-        ) == "After a background sync, linked bank accounts download automatically. SimpleFIN accounts download at most every 4 hours. You will not get a notification.")
+        ) == "After a background sync, Actualist downloads transactions from this budget’s linked bank accounts. SimpleFIN accounts download at most every 4 hours. You will not get a notification.")
         #expect(BankSyncCopy.backgroundSyncFooter(
             support: .notConfigured,
             hasDeviceKey: true,
             phase: .ready,
             isDemoMode: false
-        ) == "After a background sync, linked bank accounts download automatically. SimpleFIN uses the key saved on this device, at most every 4 hours. You will not get a notification.")
+        ) == "After a background sync, Actualist downloads transactions from this budget’s linked bank accounts. SimpleFIN uses the key saved on this device, at most every 4 hours. You will not get a notification.")
     }
 
     @MainActor
