@@ -431,8 +431,8 @@ struct BudgetView: View {
 
     private var moveMoneyPresentationBinding: Binding<Bool> {
         .presented(
-            when: { viewModel.isMoveMoneyPresented },
-            onDismiss: { viewModel.cancelMoveMoney() }
+            when: { viewModel.moveMoneyWorkflow.isPresented(from: .budget) },
+            onDismiss: { viewModel.cancelMoveMoney(from: .budget) }
         )
     }
 

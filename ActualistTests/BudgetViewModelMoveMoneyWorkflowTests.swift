@@ -66,6 +66,8 @@ struct BudgetViewModelMoveMoneyWorkflowTests {
         model.beginAssignmentEditing(for: category)
         model.beginMoveMoney()
 
+        #expect(model.moveMoneyWorkflow.isPresented(from: .budget))
+        #expect(!model.moveMoneyWorkflow.isPresented(from: .overspentCover))
         #expect(model.moveMoneyDraft?.direction == .intoFocusedCategory)
         #expect(model.moveMoneyDraft?.amount == 0)
         #expect(model.moveMoneyWorkflow.hasPendingCoverIntro)
@@ -99,8 +101,13 @@ struct BudgetViewModelMoveMoneyWorkflowTests {
         model.budgetMonth = month
 
         let option = try #require(model.overspentCategoryOptions.first)
-        model.beginMoveMoney(for: option.id)
+        #expect(model.handleOverspentCategoryTap(option) == .handled)
 
+        // Only the Cover sheet presents its draft, and a late dismissal from the
+        // Budget screen's presenter leaves it open.
+        #expect(model.moveMoneyWorkflow.isPresented(from: .overspentCover))
+        #expect(!model.moveMoneyWorkflow.isPresented(from: .budget))
+        model.cancelMoveMoney(from: .budget)
         #expect(option.categoryName == "Mortgage")
         #expect(option.amountText(using: model.currency).contains("76.93"))
         #expect(model.assignmentWorkflow.draft == nil)
@@ -244,6 +251,56 @@ struct BudgetViewModelMoveMoneyWorkflowTests {
         // Money moved once; the draft must not stay resubmittable.
         #expect(model.moveMoneyDraft == nil)
         #expect(await repository.recordedMoves().count == 1)
+    }
+
+    /// The Budget screen follows the save's own change signal, so the month
+    /// with the move applied can arrive while the Cover's draft still saves.
+    @Test(arguments: [false, true])
+    func aMonthRefreshedDuringTheCoverSaveKeepsItsPreviewAndPresenter(saveFails: Bool) async throws {
+        let refreshed = LoadedBudgetMonth(
+            availableMonths: ["2026-06"],
+            selectedMonth: "2026-06",
+            month: try BudgetViewModelFixtures.decodeBudgetMonth(
+                visibleCategoryBalance: 0, hiddenCategoryBalance: 0, toBudget: 4_307, lastMonthOverspent: 0
+            ),
+            alerts: []
+        )
+        let repository = RecordingBudgetRepository(
+            loadedMonth: refreshed, suspendsWrites: true, moveError: saveFails ? TestError("transfer failed") : nil
+        )
+        let model = BudgetViewModel(initialBudgetID: "budget")
+        model.selectedMonth = "2026-06"
+        model.budgetMonth = try BudgetViewModelFixtures.decodeBudgetMonth(
+            visibleCategoryBalance: -7_693, hiddenCategoryBalance: 0, toBudget: 12_000, lastMonthOverspent: 0
+        )
+        _ = model.handleOverspentCategoryTap(try #require(model.overspentCategoryOptions.first))
+        model.selectMoveMoneyDestination(.toBudget)
+        await finishCoverIntro(model)
+        let slider = model.moveMoneySliderSpec()
+        #expect(model.moveMoneyCounterpartyAvailableDisplayAmount() == 4_307)
+
+        let submit = Task { @MainActor in
+            await model.submitMoveMoney(budgetID: "budget", repository: repository)
+        }
+        await repository.writeEntered.wait()
+        await model.refreshSelectedMonth(budgetID: "budget", repository: repository)
+
+        #expect(model.overspentCategoryOptions.isEmpty)
+        #expect(model.moveMoneyWorkflow.isPresented(from: .overspentCover))
+        #expect(model.moveMoneyCounterpartyAvailableDisplayAmount() == 4_307)
+        #expect(model.moveMoneySliderSpec() == slider)
+
+        repository.writeRelease.trip()
+        #expect(await submit.value == !saveFails)
+        #expect(model.budgetMonth?.toBudget == 4_307)
+        if saveFails {
+            // The refreshed month stays; the open draft previews against it again.
+            #expect(model.activeMoveMoneyErrorMessage == "transfer failed")
+            #expect(model.moveMoneyWorkflow.isPresented(from: .overspentCover))
+            #expect(model.moveMoneyCounterpartyAvailableDisplayAmount() == 4_307 - 7_693)
+        } else {
+            #expect(model.moveMoneyDraft == nil)
+        }
     }
 
     @Test func cancellingTheCoverIntroWhileItSleepsStopsItWithoutChangingTheDraft() async throws {

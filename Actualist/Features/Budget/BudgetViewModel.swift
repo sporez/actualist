@@ -347,7 +347,7 @@ final class BudgetViewModel {
                 toggleOverspentCoverSelection(option)
             }
         } else {
-            beginMoveMoney(for: option.id)
+            beginMoveMoney(for: option.id, origin: .overspentCover)
         }
         return .handled
     }
@@ -498,7 +498,7 @@ final class BudgetViewModel {
         )
     }
 
-    func beginMoveMoney(for categoryID: String) {
+    func beginMoveMoney(for categoryID: String, origin: BudgetMoveMoneyWorkflow.Origin = .budget) {
         guard !isTrackingBudget else { return }
         guard let category = actionCategory(for: categoryID) else {
             return
@@ -507,14 +507,15 @@ final class BudgetViewModel {
         assignmentWorkflow.cancel()
         moveMoneyWorkflow.begin(
             for: category,
+            origin: origin,
             budgetID: loadedBudgetID,
             month: selectedMonth,
             modeIdentity: modeIdentity
         )
     }
 
-    func cancelMoveMoney() {
-        moveMoneyWorkflow.cancel()
+    func cancelMoveMoney(from origin: BudgetMoveMoneyWorkflow.Origin? = nil) {
+        moveMoneyWorkflow.cancel(from: origin)
     }
 
     func appendMoveMoneyDigit(_ digit: Int) {
@@ -709,7 +710,8 @@ final class BudgetViewModel {
     ) async -> Bool {
         guard let selectedMonth,
               let completion = await moveMoneyWorkflow.submit(
-                selectedMonth: selectedMonth, budgetID: budgetID, repository: repository
+                selectedMonth: selectedMonth, budgetID: budgetID,
+                budgetMonth: budgetMonth, visibleGroups: visibleGroups, repository: repository
               ) else {
             return false
         }

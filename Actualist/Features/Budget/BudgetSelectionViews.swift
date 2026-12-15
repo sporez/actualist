@@ -78,8 +78,11 @@ struct BudgetOverspentCategoriesView: View {
         .appSwitcherPrivacyAwareDragIndicator()
         .presentationBackground(ActualistTheme.background)
         .appSwitcherPrivacyProtected(using: appState)
-        .onChange(of: displayedOptions.count) { _, count in
-            if count == 0 {
+        // A refreshed month can drop the last row while a nested Move Money
+        // is still open or saving; the sheet closes once that draft ends.
+        .onChange(of: displayedOptions.isEmpty && !viewModel.moveMoneyWorkflow.isPresented(from: .overspentCover)) {
+            _, isDone in
+            if isDone {
                 dismiss()
             }
         }
@@ -109,8 +112,8 @@ struct BudgetOverspentCategoriesView: View {
         }
         .sheet(
             isPresented: .presented(
-                when: { viewModel.isMoveMoneyPresented },
-                onDismiss: { viewModel.cancelMoveMoney() }
+                when: { viewModel.moveMoneyWorkflow.isPresented(from: .overspentCover) },
+                onDismiss: { viewModel.cancelMoveMoney(from: .overspentCover) }
             )
         ) {
             BudgetMoveMoneyView(
@@ -118,11 +121,6 @@ struct BudgetOverspentCategoriesView: View {
                 onSaved: {}
             )
             .appSwitcherPrivacyProtected(using: appState)
-            .onDisappear {
-                if displayedOptions.isEmpty {
-                    dismiss()
-                }
-            }
         }
     }
 

@@ -80,6 +80,8 @@ struct BudgetMoveMoneyView: View {
         }
         .reviewSheetDetents([.large])
         .presentationDragIndicator(.hidden)
+        // cancel() ignores a dismissal while the save runs.
+        .interactiveDismissDisabled(viewModel.isSubmittingMoveMoney)
         .sheet(isPresented: $isDestinationPickerPresented) {
             BudgetMoveMoneyDestinationPicker(viewModel: viewModel)
         }

@@ -62,7 +62,9 @@ struct TrackingBudgetDelayedWorkflowTests {
         workflow.setAmountDollars(1, currency: .usd)
 
         let submission = Task {
-            await workflow.submit(selectedMonth: "2026-07", budgetID: "budget", repository: repository)
+            await workflow.submit(
+                selectedMonth: "2026-07", budgetID: "budget", budgetMonth: nil, visibleGroups: [], repository: repository
+            )
         }
         await repository.waitForMove()
 

@@ -15,6 +15,17 @@ final class BudgetMoveMoneyWorkflow {
         let categoryID: String
     }
     private var capturedContext: Context?
+    /// The surface that started the draft. Only it presents Move Money, for
+    /// the draft's whole life, so a second presenter never queues a copy.
+    enum Origin: Equatable { case budget, overspentCover }
+    private var origin = Origin.budget
+    /// The month a save was confirmed on. While the save runs, a refreshed
+    /// month can already include the move, so the preview keeps this one.
+    private struct ProjectionBasis {
+        let budgetMonth: BudgetMonth?
+        let visibleGroups: [BudgetMonthCategoryGroup]
+    }
+    private var submittedBasis: ProjectionBasis?
     private var sliderDetent = BudgetMoveMoneySliderDetent()
     private var coverIntroTarget: Int?
     @ObservationIgnored private var coverIntroGeneration = OperationGeneration()
@@ -23,6 +34,7 @@ final class BudgetMoveMoneyWorkflow {
     func invalidate() {
         cancelCoverIntro()
         capturedContext = nil
+        submittedBasis = nil
         draft = nil
     }
     func reconcile(budgetID: String, month: String? = nil, modeIdentity: BudgetModeIdentity? = nil) {
@@ -37,6 +49,10 @@ final class BudgetMoveMoneyWorkflow {
 
     var isPresented: Bool {
         draft != nil
+    }
+
+    func isPresented(from origin: Origin) -> Bool {
+        draft != nil && self.origin == origin
     }
 
     var canSubmit: Bool {
@@ -95,6 +111,7 @@ final class BudgetMoveMoneyWorkflow {
 
     func begin(
         for category: BudgetMonthCategory,
+        origin: Origin = .budget,
         budgetID: String? = nil,
         month: String? = nil,
         modeIdentity: BudgetModeIdentity? = nil
@@ -115,6 +132,7 @@ final class BudgetMoveMoneyWorkflow {
         }
 
         sliderDetent = BudgetMoveMoneySliderDetent()
+        self.origin = origin
         capturedContext = budgetID.flatMap { budget in
             month.map {
                 Context(
@@ -128,14 +146,17 @@ final class BudgetMoveMoneyWorkflow {
         draft = newDraft
     }
 
-    func cancel() {
-        guard draft?.isSubmitting != true else {
+    /// With an `origin`, only a draft that surface started is cancelled, so a
+    /// late dismissal from one presenter never closes the other's draft.
+    func cancel(from origin: Origin? = nil) {
+        guard draft?.isSubmitting != true, origin.map({ $0 == self.origin }) ?? true else {
             return
         }
 
         cancelCoverIntro()
         sliderDetent = BudgetMoveMoneySliderDetent()
         capturedContext = nil
+        submittedBasis = nil
         draft = nil
     }
 
@@ -453,11 +474,12 @@ final class BudgetMoveMoneyWorkflow {
             return 0
         }
 
+        let basis = projectionBasis(budgetMonth: budgetMonth, visibleGroups: visibleGroups)
         return BudgetMoveMoneySliderMetrics.maximumAmount(
             baselineAmount: draft.scaleBaseline(
                 for: allocationID,
-                budgetMonth: budgetMonth,
-                visibleGroups: visibleGroups
+                budgetMonth: basis.budgetMonth,
+                visibleGroups: basis.visibleGroups
             ),
             currentAmount: sliderAmount(for: allocationID),
             currency: currency
@@ -473,12 +495,13 @@ final class BudgetMoveMoneyWorkflow {
             return 0
         }
 
+        let basis = projectionBasis(budgetMonth: budgetMonth, visibleGroups: visibleGroups)
         return max(
             0,
             draft.payingAvailable(
                 for: allocationID,
-                budgetMonth: budgetMonth,
-                visibleGroups: visibleGroups
+                budgetMonth: basis.budgetMonth,
+                visibleGroups: basis.visibleGroups
             )
         )
     }
@@ -520,10 +543,11 @@ final class BudgetMoveMoneyWorkflow {
             counterparty = (destination, draft.amount)
         }
 
+        let basis = projectionBasis(budgetMonth: budgetMonth, visibleGroups: visibleGroups)
         let destinationAvailable = BudgetMoveMoneyDraft.availableAmount(
             for: counterparty.destination,
-            budgetMonth: budgetMonth,
-            visibleGroups: visibleGroups
+            budgetMonth: basis.budgetMonth,
+            visibleGroups: basis.visibleGroups
         )
         switch draft.direction {
         case .outOfFocusedCategory:
@@ -580,6 +604,8 @@ final class BudgetMoveMoneyWorkflow {
     func submit(
         selectedMonth: String,
         budgetID: String,
+        budgetMonth: BudgetMonth?,
+        visibleGroups: [BudgetMonthCategoryGroup],
         repository: any BudgetRepositoryProtocol
     ) async -> BudgetDraftSubmission.Completion? {
         guard let context,
@@ -596,6 +622,7 @@ final class BudgetMoveMoneyWorkflow {
         }
 
         draft.submissionState = .submitting
+        submittedBasis = ProjectionBasis(budgetMonth: budgetMonth, visibleGroups: visibleGroups)
         self.draft = draft
 
         let outcome = await BudgetDraftSubmission.run(
@@ -612,6 +639,9 @@ final class BudgetMoveMoneyWorkflow {
                 didMove: didMove
             )
         }
+        // Every outcome but `.superseded` still belongs to this draft's
+        // context, so only those release the basis; a superseded save's
+        // context was already invalidated, and a newer save owns the basis.
         switch outcome {
         case .superseded:
             return nil
@@ -619,12 +649,15 @@ final class BudgetMoveMoneyWorkflow {
             invalidate()
             return nil
         case .loaded(let loadedMonth):
+            submittedBasis = nil
             self.draft = nil
             return .loaded(loadedMonth)
         case .committedRefreshPending:
+            submittedBasis = nil
             self.draft = nil
             return .refreshPending
         case .failed(let state):
+            submittedBasis = nil
             draft.submissionState = state
             self.draft = draft
             return nil
@@ -635,6 +668,14 @@ final class BudgetMoveMoneyWorkflow {
         guard var currentDraft = draft, self.context == context else { return }
         currentDraft.submissionState = .refetching
         draft = currentDraft
+    }
+
+    private func projectionBasis(
+        budgetMonth: BudgetMonth?,
+        visibleGroups: [BudgetMonthCategoryGroup]
+    ) -> ProjectionBasis {
+        if draft?.isSubmitting == true, let submittedBasis { return submittedBasis }
+        return ProjectionBasis(budgetMonth: budgetMonth, visibleGroups: visibleGroups)
     }
 
     private var editableDraft: BudgetMoveMoneyDraft? {
