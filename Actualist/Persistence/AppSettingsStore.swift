@@ -77,6 +77,8 @@ struct AppSettings: Codable, Equatable {
     var backgroundRefreshDebug = BackgroundRefreshDebugInfo()
     var localFirstSyncDebug = LocalFirstSyncDebugInfo()
     var pendingNewTransactionIDsByAccount: [String: [String]] = [:]
+    /// The server's budget list as last received (`ServerBudgetListCoordinator`).
+    var serverBudgetList: SavedServerBudgetList?
 
     init(
         localFirstServerURLString: String = "",
@@ -109,7 +111,8 @@ struct AppSettings: Codable, Equatable {
         backgroundPreferencesByBudgetID: [String: BackgroundPreferences] = [:],
         backgroundRefreshDebug: BackgroundRefreshDebugInfo = BackgroundRefreshDebugInfo(),
         localFirstSyncDebug: LocalFirstSyncDebugInfo = LocalFirstSyncDebugInfo(),
-        pendingNewTransactionIDsByAccount: [String: [String]] = [:]
+        pendingNewTransactionIDsByAccount: [String: [String]] = [:],
+        serverBudgetList: SavedServerBudgetList? = nil
     ) {
         self.localFirstServerURLString = localFirstServerURLString
         self.fallbackServerURLString = fallbackServerURLString
@@ -142,6 +145,7 @@ struct AppSettings: Codable, Equatable {
         self.backgroundRefreshDebug = backgroundRefreshDebug
         self.localFirstSyncDebug = localFirstSyncDebug
         self.pendingNewTransactionIDsByAccount = pendingNewTransactionIDsByAccount
+        self.serverBudgetList = serverBudgetList
     }
 
     /// A mistyped or unknown value in one field falls back to that field's
@@ -239,6 +243,7 @@ struct AppSettings: Codable, Equatable {
             [String: [String]].self,
             forKey: .pendingNewTransactionIDsByAccount
         ) ?? [:]
+        serverBudgetList = container.lenient(SavedServerBudgetList.self, forKey: .serverBudgetList)
         // Settings saved before the map held one pair for every budget: it
         // becomes the selected budget's.
         backgroundPreferencesByBudgetID = container.lenient(
@@ -325,6 +330,13 @@ struct AppSettings: Codable, Equatable {
     func shareLinkInstallation(current: AppInstallationIdentity = .current) -> AppInstallationIdentity {
         current == .development && devSharesAppStoreLinks ? .production : current
     }
+}
+
+/// The server's budget list and the server it came from. Each entry holds a
+/// budget's IDs, name and state only; nothing that opens it.
+struct SavedServerBudgetList: Codable, Equatable {
+    let serverURLString: String
+    let budgets: [ActualBudget]
 }
 
 /// One budget's background work. Both are off until turned on for that budget.

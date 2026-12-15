@@ -30,6 +30,7 @@ struct LiveLabFileInteropTests {
         do {
             let budget = try #require(staged.budgets.first { $0.cloudFileId == sourceFileID })
             try await store.openBudget(budget, serverURLString: serverURL)
+            try await store.refresh(budgetID: budget.syncID, serverURLString: serverURL)
             result["sourceAccounts"] = try await LiveLabFileInterop.accounts(of: store, budgetID: budget.syncID)
             try LiveLabFileInterop.snapshot(store, fileID: sourceFileID, to: "actualist-source.sqlite")
 
@@ -79,6 +80,7 @@ struct LiveLabFileInteropTests {
             let budgets = try await store.loadBudgets(serverURLString: serverURL)
             let imported = try #require(budgets.first { $0.cloudFileId == creation.fileID })
             try await store.openBudget(imported, serverURLString: serverURL)
+            try await store.refresh(budgetID: imported.syncID, serverURLString: serverURL)
             result["importedAccounts"] = try await LiveLabFileInterop.accounts(of: store, budgetID: imported.syncID)
             try LiveLabFileInterop.snapshot(store, fileID: creation.fileID, to: "actualist-imported.sqlite")
         } catch {
@@ -104,6 +106,7 @@ struct LiveLabFileInteropTests {
         let staged = try await LiveLab.signIn(store)
         let budget = try #require(staged.budgets.first { $0.cloudFileId == importedFileID })
         try await store.openBudget(budget, serverURLString: serverURL)
+        try await store.refresh(budgetID: budget.syncID, serverURLString: serverURL)
 
         var imports: [[String: Any]] = []
         var errors: [String: String] = [:]

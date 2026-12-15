@@ -390,7 +390,11 @@ struct BudgetTemplateApplyPreviewViewModelTests {
     @Test func foregroundReturnWithoutAChangeKeepsTheReview() async throws {
         let fixtures = LocalFirstActualStoreTests()
         let transport = RecordingSyncTransport()
-        let bundle = try await fixtures.makeOpenedWritableStoreBundle { _ in transport }
+        // The warmup also refreshes the budget list.
+        let server = StubConnectionTransport(files: [fixtures.testRemoteFile()])
+        let bundle = try await fixtures.makeOpenedWritableStoreBundle(
+            syncTransportFactory: { _ in transport }, connectionTransportFactory: { _ in server }
+        )
         try bundle.keychain.saveActualSyncToken("token")
         let appState = try fixtures.makeAppState(for: bundle)
         let calendar = BudgetCalendarCoordinator(publishWidgets: {})

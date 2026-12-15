@@ -3,7 +3,8 @@ import Testing
 @testable import Actualist
 
 /// Erasing local data also forgets every budget's account order, default
-/// account and group expansion, in memory and in the saved settings.
+/// account and group expansion, and the server's budget list, in memory and
+/// in the saved settings.
 @MainActor
 struct SessionErasePerBudgetSettingsTests {
     private struct Fixture {
@@ -21,6 +22,9 @@ struct SessionErasePerBudgetSettingsTests {
         seeded.accountOrderByBudgetID = ["budget-a": ["account-2", "account-1"], "budget-b": ["account-3"]]
         seeded.defaultAccountIDByBudgetID = ["budget-a": "account-1"]
         seeded.categoryGroupExpansionByBudgetID = ["budget-a": BudgetGroupExpansion(choices: ["group-1": false])]
+        seeded.serverBudgetList = SavedServerBudgetList(serverURLString: "https://sync.example", budgets: [
+            ActualBudget(budgetID: "file-a", cloudFileId: "file-a", groupId: "budget-a", name: "A", state: nil)
+        ])
         settingsStore.save(seeded)
         let keychain = KeychainStore(
             service: "com.sporez.actualist.tests", account: UUID().uuidString, backend: FakeKeychainBackend()
@@ -42,6 +46,7 @@ struct SessionErasePerBudgetSettingsTests {
             #expect(settings.accountOrderByBudgetID.isEmpty)
             #expect(settings.defaultAccountIDByBudgetID.isEmpty)
             #expect(settings.categoryGroupExpansionByBudgetID.isEmpty)
+            #expect(settings.serverBudgetList == nil)
         }
     }
 

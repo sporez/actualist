@@ -132,19 +132,19 @@ final class AppSessionRecovery {
         return nil
     }
 
+    /// `synced` is false for a budget that opened without a sync: it stays
+    /// connecting until the sync that follows its presentation, unless its
+    /// block is already known.
     func openedBudgetStatus(
         keychain: KeychainStore,
-        credentialError: KeychainReadError? = nil,
-        syncBlock: BudgetSyncBlock?
+        syncBlock: BudgetSyncBlock?,
+        synced: Bool
     ) -> (ServerConnectionStatus, String?) {
-        if let credentialError {
-            noteFailure(credentialError, hasOpenBudget: true)
-            return (.offline, credentialError.localizedDescription)
-        }
         switch refreshCredentialAvailability(keychain: keychain) {
         case .available:
             clear()
-            return (syncBlock == nil ? .online : .syncBlocked, nil)
+            if syncBlock != nil { return (.syncBlocked, nil) }
+            return (synced ? .online : .connecting, nil)
         case .absent:
             return (.offline, nil)
         case .unavailable(let error):
@@ -170,8 +170,10 @@ final class AppSessionRecovery {
     }
 
     enum SelectionOutcome {
-        case opened(KeychainReadError?)
-        case restored(Error)
+        case opened
+        /// The open failed and the budget open before it is open now: it was
+        /// never closed, or a cancellation after the swap put it back.
+        case keptPreviousBudget(Error)
         case failed(Error)
         case superseded
     }
@@ -361,30 +363,37 @@ final class AppSessionRecovery {
     ) async -> SelectionOutcome {
         let identity = sessionGeneration.current
         do {
-            let credentialError = try await store.openBudget(
+            try await store.openBudget(
                 budget, serverURLString: serverURLString, encryptionPassword: encryptionPassword
             )
             guard sessionGeneration.isCurrent(identity, requiringNotCancelled: true) else { return .superseded }
             guard store.isOpen(budgetID: budget.syncID) else { throw LocalFirstError.budgetNotOpened }
-            return .opened(credentialError)
+            return .opened
         } catch {
             guard sessionGeneration.isCurrent(identity, requiringNotCancelled: false) else { return .superseded }
             // A cancellation that did not come from a teardown (sign-out and
             // erase invalidate this identity) is the picker's stall watchdog or
-            // a replaced open. `openSelection` already closed the previous
-            // budget, so put it back instead of leaving no budget open.
+            // a replaced open.
             let cancelled = Task.isCancelled || error.isCancellation
             if canRestorePreviousBudget, let previousBudget {
+                // The store replaces the open budget only once the new copy is
+                // open, so a failed download or open leaves it as it was.
+                if store.isOpen(budgetID: previousBudget.syncID) { return .keptPreviousBudget(error) }
+                // A cancellation after the swap: put the previous budget back
+                // instead of leaving the cancelled one, or none, open.
                 store.closeOpenBudget()
                 // An unstructured task is not cancelled with this one, so the
                 // restore can run to completion after a cancelled open.
                 let restored = await Task { @MainActor in
-                    (try? await store.openCachedBudget(
+                    guard (try? await store.openCachedBudget(
                         previousBudget, expectedGeneration: store.budgetSessionGeneration
-                    )) == true
+                    )) == true else { return false }
+                    store.openedServerURLString = serverURLString
+                    await store.budgetLaunch.warmLaunchCaches(budgetID: previousBudget.syncID)
+                    return true
                 }.value
                 guard sessionGeneration.isCurrent(identity, requiringNotCancelled: false) else { return .superseded }
-                if restored { return .restored(error) }
+                if restored { return .keptPreviousBudget(error) }
             }
             return cancelled ? .superseded : .failed(error)
         }
@@ -405,7 +414,8 @@ final class AppSessionRecovery {
         let budgets: [ActualBudget]
         let selectedBudget: ActualBudget?
         let selectedIsOpen: Bool
-        let credentialError: KeychainReadError?
+        /// The discovery opened the selected budget, which has not synced yet.
+        let openedSelection: Bool
     }
 
     func discoverBudgets(settings: AppSettings, store: LocalFirstActualStore) async throws -> BudgetDiscovery {
@@ -453,23 +463,24 @@ final class AppSessionRecovery {
         guard generation.isCurrent(identity, requiringNotCancelled: false) else { throw CancellationError() }
         guard let selectedBudgetID = settings.selectedBudgetID,
               let selected = budgets.first(where: { $0.syncID == selectedBudgetID }) else {
-            return BudgetDiscovery(budgets: budgets, selectedBudget: nil, selectedIsOpen: false, credentialError: nil)
+            return BudgetDiscovery(budgets: budgets, selectedBudget: nil, selectedIsOpen: false, openedSelection: false)
         }
-        var credentialError: KeychainReadError?
-        if !store.isOpen(budgetID: selectedBudgetID) {
+        let wasOpen = store.isOpen(budgetID: selectedBudgetID)
+        if !wasOpen {
             // Refused while another transition is in flight: the picker then
             // shows the selection as not open.
-            credentialError = try await transitions.runThrowing(.discovery, budgetID: selectedBudgetID) {
+            _ = try await transitions.runThrowing(.discovery, budgetID: selectedBudgetID) {
                 try await store.openBudget(selected, serverURLString: settings.localFirstServerURLString)
-            } ?? nil
+            }
         }
         try Task.checkCancellation()
         guard generation.isCurrent(identity, requiringNotCancelled: false) else { throw CancellationError() }
+        let selectedIsOpen = store.isOpen(budgetID: selectedBudgetID)
         return BudgetDiscovery(
             budgets: budgets,
             selectedBudget: selected,
-            selectedIsOpen: store.isOpen(budgetID: selectedBudgetID),
-            credentialError: credentialError
+            selectedIsOpen: selectedIsOpen,
+            openedSelection: selectedIsOpen && !wasOpen
         )
     }
 }

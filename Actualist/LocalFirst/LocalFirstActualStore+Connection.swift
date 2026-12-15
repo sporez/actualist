@@ -89,12 +89,17 @@ extension LocalFirstActualStore {
 
     func commitConnection(_ staged: StagedLocalFirstConnection) throws {
         try keychain.saveActualSyncToken(staged.token)
+        // A quiet list refresh still loading is older than this list.
+        budgetDiscoveryGeneration &+= 1
         remoteFilesByFileID = staged.remoteFilesByFileID
         cachedBudgets = staged.budgets
     }
 
-    func loadBudgets(serverURLString: String) async throws -> [ActualBudget] {
-        budgetDiscoveryGeneration &+= 1
+    /// `supersedesDiscovery: false` is a quiet refresh of the list: it leaves a
+    /// discovery in flight alone, and drops its own result when a discovery,
+    /// sign-in or session change starts or finishes meanwhile.
+    func loadBudgets(serverURLString: String, supersedesDiscovery: Bool = true) async throws -> [ActualBudget] {
+        if supersedesDiscovery { budgetDiscoveryGeneration &+= 1 }
         let identity = budgetDiscoveryGeneration
         let token = try keychain.readActualSyncToken()
         guard let token else {
@@ -106,6 +111,7 @@ extension LocalFirstActualStore {
         }
         try Task.checkCancellation()
         guard identity == budgetDiscoveryGeneration else { throw CancellationError() }
+        if supersedesDiscovery { budgetDiscoveryGeneration &+= 1 }
         remoteFilesByFileID = files.reduce(into: [:]) { cache, file in
             cache[file.fileID] = file
         }
@@ -136,12 +142,17 @@ extension LocalFirstActualStore {
         return try keychain.readLocalFirstEncryptionKey(fileID: fileID, keyID: keyID) == nil
     }
 
-    @discardableResult
+    /// Opens `budget` and binds it to the server. A budget already open
+    /// refreshes before this returns. Any other budget opens from the copy
+    /// on this device, or downloads first, and returns without waiting for
+    /// a sync: the app pulls it once presented (`LaunchWarmupCoordinator`),
+    /// so being offline or a refused sync never fails the open. The open
+    /// budget is replaced only once the new copy is open.
     func openBudget(
         _ budget: ActualBudget,
         serverURLString: String,
         encryptionPassword: String? = nil
-    ) async throws -> KeychainReadError? {
+    ) async throws {
         let originalGeneration = budgetSessionGeneration
         guard let fileID = budget.localFirstFileID else {
             throw LocalFirstError.missingBudgetFileID
@@ -155,7 +166,7 @@ extension LocalFirstActualStore {
             } catch where BudgetSyncBlock(error) != nil {
                 // The copy stays usable; `syncStatus` carries the block.
             }
-            return nil
+            return
         }
 
         if fileManager.importedDatabaseExists(fileID: fileID),
@@ -191,20 +202,7 @@ extension LocalFirstActualStore {
                 )
             }
             openedServerURLString = serverURLString
-            do {
-                try await pullAndReload(
-                    budgetID: metadata.groupID ?? metadata.cloudFileID,
-                    serverURLString: serverURLString,
-                    reloadsEverything: true
-                )
-            } catch let error as KeychainReadError {
-                // The imported database remains authoritative while device
-                // credentials are temporarily inaccessible.
-                return error
-            } catch where BudgetSyncBlock(error) != nil {
-                // The copy stays usable; `syncStatus` carries the block.
-            }
-            return nil
+            return
         }
 
         let token = try keychain.readActualSyncToken()
@@ -285,12 +283,6 @@ extension LocalFirstActualStore {
         )
         BudgetOpenProgress.current?.tick()
         openedServerURLString = serverURLString
-        try await pullAndReload(
-            budgetID: metadata.groupID ?? metadata.cloudFileID,
-            serverURLString: serverURLString,
-            reloadsEverything: true
-        )
-        return nil
     }
 
     func openCachedBudget(_ budget: ActualBudget, expectedGeneration: Int? = nil) async throws -> Bool {
@@ -527,6 +519,9 @@ extension LocalFirstActualStore {
         }
 
         try await openBudget(budget, serverURLString: serverURLString)
+        // A download becomes the baseline only once synced; otherwise the next
+        // run would alert on every change since the server's last upload.
+        try await refresh(budgetID: budget.syncID, serverURLString: serverURLString, reloadsEverything: true)
         return false
     }
 
@@ -565,7 +560,8 @@ extension LocalFirstActualStore {
         let localClockWallTime = await database.localClockTimestamp.flatMap { SyncTimestamp.parse($0)?.wallTime }
         try Task.checkCancellation()
         guard expectedGeneration == budgetSessionGeneration else { throw CancellationError() }
-        if self.database != nil { closeOpenBudget() }
+        let closingDatabase = self.database
+        if closingDatabase != nil { closeOpenBudget() }
         budgetReadGeneration &+= 1
         budgetSessionGeneration &+= 1
         let generation = budgetSessionGeneration
@@ -589,6 +585,9 @@ extension LocalFirstActualStore {
             encryptionKeyID: encryptionContext?.keyID,
             syncBlock: syncBlock
         )
+        // A commit still running on the replaced copy finishes first, so going
+        // straight back to that budget does not wait on its SQLite lock.
+        await closingDatabase?.quiesce()
         await LaunchSignpost.measure(LaunchStage.syncClientConfiguration) {
             await syncClient.configure(
                 LocalFirstSyncConfiguration(

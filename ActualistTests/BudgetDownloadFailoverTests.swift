@@ -66,6 +66,8 @@ struct BudgetDownloadFailoverTests {
         let store = try makeFirstDownloadStore(primary: primary, fallback: fallback)
 
         try await store.openBudget(testDownloadBudget(), serverURLString: primaryServerURLString)
+        // What the app does after presenting it; the open itself does not sync.
+        await store.budgetLaunch.warmLaunchCaches(budgetID: "group-1")
 
         #expect(store.isOpen(budgetID: "group-1"))
         let accounts = store.accounts.accountDisplays(budgetID: "group-1").map(\.account.id)
@@ -133,6 +135,39 @@ struct BudgetDownloadFailoverTests {
 
         #expect(bundle.store.isOpen(budgetID: "group-1"))
         #expect(await fallback.recordedMethods() == [.userKey])
+    }
+
+    @Test("a switch whose download fails keeps the open budget, its caches and its server")
+    func failedSwitchDownloadKeepsTheOpenBudgetItsCachesAndServer() async throws {
+        let target = ActualSyncRemoteFile(fileID: "file-2", groupID: "group-2", name: "Not Downloaded")
+        let server = ConfigurableConnectionTransport(
+            methodErrors: [.downloadUserFile: .transport(.notConnectedToInternet)], files: [target]
+        )
+        let bundle = try await fixtures.makeOpenedWritableStoreBundle(
+            syncTransportFactory: { _ in RecordingSyncTransport() },
+            connectionTransportFactory: { _ in server }
+        )
+        try bundle.keychain.saveActualSyncToken("token")
+        let state = try fixtures.makeAppState(for: bundle)
+        await state.beginForegroundSession()
+        await bundle.store.budgetLaunch.warmLaunchCaches(budgetID: "group-1")
+        #expect(await state.refreshLocalFirstData(budgetID: "group-1"))
+        let database = try #require(bundle.store.database)
+        let accounts = bundle.store.accounts.accountDisplays(budgetID: "group-1").map(\.account.id)
+        #expect(!accounts.isEmpty)
+
+        let outcome = await state.selectBudgetForCurrentBackend(target.actualBudget)
+
+        #expect(await server.recordedMethods() == [.userFileInfo, .downloadUserFile])
+        #expect(outcome == .failed(message: state.lastErrorMessage))
+        #expect(state.lastErrorMessage != nil)
+        #expect(bundle.store.database === database)
+        #expect(bundle.store.openedServerURLString == "https://sync.example")
+        #expect(bundle.store.accounts.accountDisplays(budgetID: "group-1").map(\.account.id) == accounts)
+        #expect(state.connectionStatus == .online)
+        #expect(state.selectedBudget?.syncID == "group-1")
+        #expect(state.settingsStore.load().selectedBudgetID == "group-1")
+        #expect(state.isReadyForMainTabs)
     }
 
     @Test("reimportBudget fails over to fallback when primary is unreachable")

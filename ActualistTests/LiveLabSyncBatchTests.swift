@@ -57,6 +57,7 @@ struct LiveLabSyncBatchTests {
         let budget = try #require(try await store.loadBudgets(serverURLString: serverURL)
             .first { $0.cloudFileId == creation.fileID })
         try await store.openBudget(budget, serverURLString: serverURL)
+        try await store.refresh(budgetID: budget.syncID, serverURLString: serverURL)
         return (store, budget, try store.requireDatabase(for: budget.syncID))
     }
 

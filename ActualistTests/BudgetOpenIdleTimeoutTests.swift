@@ -3,8 +3,8 @@ import Testing
 @testable import Actualist
 
 /// Concurrency 5.5c (audit CA-19): the picker's open uses an idle timeout, a
-/// cancelled caller cancels the download, and a cancelled switch puts the
-/// previous budget back.
+/// cancelled caller cancels the download, and a cancelled switch leaves the
+/// previous budget open.
 @MainActor
 struct BudgetOpenIdleTimeoutTests {
     private let fixtures = LocalFirstActualStoreTests()
@@ -80,22 +80,49 @@ struct BudgetOpenIdleTimeoutTests {
         appState.budgetSessionTransitions.cancel()
     }
 
-    @Test func aCancelledSwitchRestoresThePreviousBudget() async throws {
+    /// Cancelled during the download, the previous budget was never closed.
+    /// Cancelled once the new copy replaced it, the previous budget opens again,
+    /// bound to the server with its caches.
+    @Test(arguments: [false, true])
+    func aCancelledSwitchLeavesThePreviousBudgetOpen(afterSwap: Bool) async throws {
         let (budget, remote) = target()
-        let server = StubConnectionTransport(files: [remote], downloadDelay: .seconds(30))
+        let archive = try fixtures.makeArchiveData(databaseURL: fixtures.makeSQLiteFixture())
+        let server = StubConnectionTransport(
+            files: [remote], downloadData: archive, downloadDelay: afterSwap ? .zero : .seconds(30)
+        )
         let (appState, bundle) = try await readyState(server: server, remote: remote)
+        bundle.store.openedServerURLString = "https://sync.example"
+        await bundle.store.budgetLaunch.warmLaunchCaches(budgetID: "group-1")
+        let database = bundle.store.database
         #expect(bundle.store.isOpen(budgetID: "group-1"))
+        // What the picker's watchdog does when the open stalls.
+        var cancelled = false
+        if afterSwap {
+            bundle.store.seams.budgetOpenSuspension = {
+                guard !cancelled else { return }
+                cancelled = true
+                #expect(bundle.store.isOpen(budgetID: "group-2"))
+                appState.budgetSessionTransitions.cancel()
+            }
+        }
 
         let select = Task { await appState.selectBudgetForCurrentBackend(budget) }
-        let started = await server.downloadStarted.wait(timeout: .seconds(20))
-        #expect(started)
-        #expect(!bundle.store.hasOpenBudget)
-        // What the picker's watchdog does when the open stalls.
-        appState.budgetSessionTransitions.cancel()
+        if !afterSwap {
+            let started = await server.downloadStarted.wait(timeout: .seconds(20))
+            #expect(started)
+            #expect(bundle.store.isOpen(budgetID: "group-1"))
+            appState.budgetSessionTransitions.cancel()
+        }
         _ = await select.value
 
+        #expect(cancelled == afterSwap)
         #expect(bundle.store.isOpen(budgetID: "group-1"))
+        #expect((bundle.store.database === database) != afterSwap)
+        #expect(bundle.store.openedServerURLString == "https://sync.example")
+        #expect(!bundle.store.accounts.accountDisplays(budgetID: "group-1").isEmpty)
         #expect(appState.setupPhase == .ready)
         #expect(appState.selectedBudget?.syncID == "group-1")
+        #expect(appState.settings.selectedBudgetID == "group-1")
+        #expect(appState.connectionStatus == .online)
     }
 }

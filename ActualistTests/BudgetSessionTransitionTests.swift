@@ -90,6 +90,41 @@ struct BudgetSessionTransitionTests {
         #expect(run.succeeded == true)
     }
 
+    /// A → B → A while A's first sync is parked: going back opens a new copy
+    /// of A, which gets its own sync. The parked one, failing late, changes nothing.
+    @Test func goingBackWhileAPullIsParkedSyncsOnlyTheNewCopy() async throws {
+        let gate = StubConnectionWaitGate()
+        let sync = FirstPullGatedTransport(gate: gate, failsFirstPull: true)
+        let server = StubConnectionTransport(files: [fixtures.testRemoteFile()])
+        let bundle = try await fixtures.makeOpenedWritableStoreBundle(
+            syncTransportFactory: { _ in sync }, connectionTransportFactory: { _ in server }
+        )
+        try bundle.keychain.saveActualSyncToken("token")
+        let appState = try fixtures.makeAppState(for: bundle)
+        await appState.beginForegroundSession()
+        let budgetA = try #require(appState.selectedBudget)
+        let budgetB = try fixtures.installCachedBudget(in: bundle, fileID: "file-2", groupID: "group-2")
+        let parkedWarmup = try #require(appState.budgetDidPresent("group-1"))
+        await gate.waitForEntry()
+        let parkedCopy = bundle.store.database
+
+        #expect(await appState.selectBudgetForCurrentBackend(budgetB) == .opened)
+        #expect(await appState.selectBudgetForCurrentBackend(budgetA) == .opened)
+        #expect(bundle.store.database !== parkedCopy)
+        #expect(appState.connectionStatus == .connecting)
+        await appState.budgetDidPresent("group-1")?.value
+        #expect(await sync.calls == 2)
+        #expect(appState.connectionStatus == .online)
+
+        await gate.release()
+        await parkedWarmup.value
+        #expect(appState.connectionStatus == .online)
+        #expect(appState.lastErrorMessage == nil)
+        #expect(bundle.store.syncStatus(budgetID: "group-1")?.lastError == nil)
+        #expect(bundle.store.isOpen(budgetID: "group-1"))
+        #expect(appState.settings.selectedBudgetID == "group-1")
+    }
+
     @Test func reimportIsRefusedWhileAnotherBudgetOpens() async throws {
         let bundle = try await syncingBundle()
         let appState = try readyAppState(for: bundle)
@@ -229,18 +264,24 @@ private final class OpenProbe {
     }
 }
 
-/// Holds the first pull until released; later syncs answer at once.
+/// Holds the first pull until released, then answers it or fails it as if
+/// offline; later syncs answer at once.
 private actor FirstPullGatedTransport: ActualSyncTransport {
     let gate: StubConnectionWaitGate
-    private var calls = 0
+    let failsFirstPull: Bool
+    private(set) var calls = 0
 
-    init(gate: StubConnectionWaitGate) {
+    init(gate: StubConnectionWaitGate, failsFirstPull: Bool = false) {
         self.gate = gate
+        self.failsFirstPull = failsFirstPull
     }
 
     func sync(data: Data, token: String) async throws -> Data {
         calls += 1
-        if calls == 1 { await gate.wait() }
+        if calls == 1 {
+            await gate.wait()
+            if failsFirstPull { throw URLError(.notConnectedToInternet) }
+        }
         return try ActualSync_SyncResponse().serializedData()
     }
 }

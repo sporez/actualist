@@ -43,6 +43,8 @@ struct AppSyncRefreshResult: Equatable, Sendable {
 final class AppSyncCoordinator {
     struct RefreshRequest: Equatable, Sendable {
         let budgetID: String
+        /// The store session of the budget's open copy (`budgetSessionGeneration`).
+        let session: Int
         fileprivate let id: UUID
         fileprivate let sessionID: UUID?
     }
@@ -52,8 +54,16 @@ final class AppSyncCoordinator {
         let task: Task<AppSyncOperationOutcome, Never>
     }
 
+    /// One open copy of a budget. Going back to a budget opens a new copy,
+    /// which gets its own automatic refresh.
+    private struct BudgetSession: Hashable {
+        let budgetID: String
+        let session: Int
+    }
+
     private var foregroundSessionID: UUID?
-    private var automaticRefreshRequested = false
+    /// The open copies that have had their automatic refresh this foreground session.
+    private var automaticRefreshes: Set<BudgetSession> = []
     private var activeRefresh: ActiveRefresh?
 
     func beginForegroundSession() -> Bool {
@@ -61,13 +71,13 @@ final class AppSyncCoordinator {
             return false
         }
         foregroundSessionID = UUID()
-        automaticRefreshRequested = false
+        automaticRefreshes = []
         return true
     }
 
     func endForegroundSession() {
         foregroundSessionID = nil
-        automaticRefreshRequested = false
+        automaticRefreshes = []
         cancelRefresh()
     }
 
@@ -95,8 +105,14 @@ final class AppSyncCoordinator {
         onStart: @escaping @MainActor @Sendable () -> Void,
         isBudgetCurrent: @escaping @MainActor @Sendable () -> Bool
     ) async -> AppSyncRefreshResult {
-        await refresh(
+        let session = store.budgetSessionGeneration
+        // A refresh of a copy that was closed, even for the same budget opened again, is stale.
+        let copyIsCurrent = { @MainActor @Sendable in
+            isBudgetCurrent() && store.budgetSessionGeneration == session
+        }
+        return await refresh(
             budgetID: budgetID,
+            session: session,
             force: force,
             onStart: onStart
         ) { [weak self] request in
@@ -110,14 +126,14 @@ final class AppSyncCoordinator {
                     serverURLString: serverURLString,
                     reloadsEverything: force
                 )
-                guard self.isCurrent(request), isBudgetCurrent() else {
+                guard self.isCurrent(request), copyIsCurrent() else {
                     return .cancelledOrStale
                 }
                 return .succeeded
             } catch where error.isCancellation {
                 return .cancelledOrStale
             } catch {
-                guard isBudgetCurrent() else {
+                guard copyIsCurrent() else {
                     return .cancelledOrStale
                 }
                 return .failed(
@@ -144,6 +160,7 @@ final class AppSyncCoordinator {
 
     func refresh(
         budgetID: String,
+        session: Int = 0,
         force: Bool,
         onStart: @escaping @MainActor @Sendable () -> Void = {},
         operation: @escaping @MainActor @Sendable (RefreshRequest) async -> AppSyncOperationOutcome
@@ -152,13 +169,12 @@ final class AppSyncCoordinator {
             guard foregroundSessionID != nil else {
                 return AppSyncRefreshResult(outcome: .cancelledOrStale, shouldPublish: false)
             }
-            guard !automaticRefreshRequested else {
+            guard automaticRefreshes.insert(BudgetSession(budgetID: budgetID, session: session)).inserted else {
                 return AppSyncRefreshResult(outcome: .alreadyRequested, shouldPublish: false)
             }
-            automaticRefreshRequested = true
         }
 
-        if let activeRefresh, activeRefresh.request.budgetID == budgetID {
+        if let activeRefresh, activeRefresh.request.budgetID == budgetID, activeRefresh.request.session == session {
             return AppSyncRefreshResult(
                 outcome: await activeRefresh.task.value,
                 shouldPublish: false
@@ -171,6 +187,7 @@ final class AppSyncCoordinator {
 
         let request = RefreshRequest(
             budgetID: budgetID,
+            session: session,
             id: UUID(),
             sessionID: foregroundSessionID
         )

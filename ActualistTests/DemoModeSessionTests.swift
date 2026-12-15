@@ -59,12 +59,16 @@ struct DemoModeSessionTests {
 
         #expect(state.setupPhase == .needsConnection)
         state.settings.setBackgroundPreferences(.init(transactionAlertsEnabled: true), budgetID: "earlier-budget")
+        state.settings.serverBudgetList = SavedServerBudgetList(serverURLString: "https://sync.example", budgets: [
+            ActualBudget(budgetID: "file-1", cloudFileId: "file-1", groupId: "earlier-budget", name: "Earlier", state: nil)
+        ])
 
         await state.enterDemoMode()
 
         #expect(state.setupPhase == .ready)
         #expect(state.isDemoMode)
         #expect(state.settings.backgroundPreferencesByBudgetID.isEmpty)
+        #expect(settingsStore.load().serverBudgetList == nil)
         #expect(state.selectedBudget?.syncID == DemoBudget.groupID)
         #expect(state.settings.selectedBudgetID == DemoBudget.groupID)
         #expect(state.settings.selectedLocalFirstFileID == DemoBudget.fileID)

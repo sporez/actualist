@@ -157,7 +157,8 @@ struct AppSyncCoordinatorTests {
         }
         await gate.waitForPause()
 
-        let rejected = await coordinator.refresh(budgetID: "replacement", force: false) { _ in
+        // Automatic refreshes are one per open copy of a budget: "first" has had its own.
+        let rejected = await coordinator.refresh(budgetID: "first", force: false) { _ in
             Issue.record("A consumed automatic request must not run")
             return .succeeded
         }

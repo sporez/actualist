@@ -170,26 +170,45 @@ extension LocalFirstActualStoreTests {
         #expect(updateResult.insertedTransactionIDsByAccount.isEmpty)
     }
 
-    @Test func backgroundSyncUsesAppliedInsertIDsWithoutSnapshotDiffing() async throws {
+    /// A budget downloaded by a background run is its baseline only after
+    /// its pull: that run reports nothing, and neither does the next.
+    @Test(arguments: [false, true])
+    func backgroundSyncUsesAppliedInsertIDsWithoutSnapshotDiffing(firstDownload: Bool) async throws {
         let transport = RecordingSyncTransport()
         try await transport.seedServerMessages([
             remoteMessage(index: 0, row: "background-new", column: "acct", value: .string("checking")),
             remoteMessage(index: 1, row: "background-new", column: "amount", value: .int(-4_200)),
             remoteMessage(index: 2, row: "txn", column: "amount", value: .int(-13_000))
         ])
+        let server = StubConnectionTransport(
+            files: [testRemoteFile()], downloadData: try makeArchiveData(databaseURL: makeSQLiteFixture())
+        )
         let bundle = try await makeOpenedWritableStoreBundle(
-            syncTransportFactory: { _ in transport }
+            syncTransportFactory: { _ in transport }, connectionTransportFactory: { _ in server }
         )
         try bundle.keychain.saveActualSyncToken("token")
+        if firstDownload {
+            bundle.store.reset()
+            try bundle.fileManager.deleteImportedBudget(fileID: "file-1")
+            let baseline = try await bundle.store.syncAndFindNewTransactions(
+                budget: bundle.budget, serverURLString: "https://sync.example"
+            )
+            #expect(baseline.isEmpty)
+            #expect(bundle.store.isOpen(budgetID: "group-1"))
+        }
 
         let results = try await bundle.store.syncAndFindNewTransactions(
             budget: bundle.budget,
             serverURLString: "https://sync.example"
         )
 
-        #expect(results.count == 1)
-        #expect(results.first?.account.id == "checking")
-        #expect(results.first?.newTransactionIDs == ["background-new"])
+        if firstDownload {
+            #expect(results.isEmpty)
+        } else {
+            #expect(results.count == 1)
+            #expect(results.first?.account.id == "checking")
+            #expect(results.first?.newTransactionIDs == ["background-new"])
+        }
     }
 
     @Test func successfulSyncCheckpointSurvivesOfflineCachedBudgetReopen() async throws {

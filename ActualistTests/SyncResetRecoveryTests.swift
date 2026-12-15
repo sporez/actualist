@@ -49,11 +49,18 @@ struct SyncResetRecoveryTests {
         try await state.loadBudgets()
         let listed = try #require(state.budgets.first)
 
-        // The second selection finds the budget open and only refreshes it.
-        // Each one makes the alert due for a reset, never for a pending upload.
+        // The first selection opens the copy without the server; the sync after
+        // its presentation finds the block. The second finds the budget open and
+        // only refreshes it. Each one makes the alert due for a reset, never for
+        // a pending upload.
         let alert: SyncResetCoordinator.State = block == .reset ? .due(budgetID: "group-1") : .idle
-        for _ in 0..<2 {
+        for selection in 0..<2 {
             #expect(await state.selectBudgetForCurrentBackend(listed) == .opened)
+            if selection == 0 {
+                #expect(state.connectionStatus == .connecting)
+                #expect(state.syncReset.state == .idle)
+                await state.budgetDidPresent("group-1")?.value
+            }
             #expect(state.connectionStatus == .syncBlocked)
             #expect(state.syncReset.state == alert)
             state.syncReset.dismiss(alert)
@@ -134,6 +141,8 @@ struct SyncResetRecoveryTests {
         // (a sheet is up): it goes, and the new budget's shows once.
         let other = try support.installCachedBudget(in: bundle, fileID: "file-2", groupID: "group-2")
         #expect(await state.selectBudgetForCurrentBackend(other) == .opened)
+        // The switch opens the copy without the server; the sync after its presentation finds the block.
+        await state.budgetDidPresent("group-2")?.value
         if reason == .fileHasReset { await ObservedTestState { state.syncReset.state != due }.wait() }
         let switched: SyncResetCoordinator.State = reason == .fileHasReset ? .due(budgetID: "group-2") : .idle
         #expect(state.syncReset.state == switched)

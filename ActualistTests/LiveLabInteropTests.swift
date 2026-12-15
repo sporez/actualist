@@ -197,6 +197,8 @@ struct LiveLabInteropTests {
         let serverURL = try #require(LiveLab.url)
 
         try await store.openBudget(budget, serverURLString: serverURL)
+
+        try await store.refresh(budgetID: budget.syncID, serverURLString: serverURL)
         let requestsAfterOpen = counter.count
         let afterOpen = try await snapshot(of: store)
 
@@ -240,8 +242,9 @@ struct LiveLabInteropTests {
         let budget = try #require(staged.budgets.first { $0.cloudFileId == fileID })
         let serverURL = try #require(LiveLab.url)
 
-        // Opening pulls: the requests counted here are the pull's round trips.
+        // The open and its pull: the requests counted here are the pull's round trips.
         try await store.openBudget(budget, serverURLString: serverURL)
+        try await store.refresh(budgetID: budget.syncID, serverURLString: serverURL)
         let requestsAfterOpen = counter.count
         try await store.refresh(budgetID: budget.syncID, serverURLString: serverURL)
         let after = try await snapshot(of: store)

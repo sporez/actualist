@@ -19,7 +19,8 @@ struct AppSettingsLenientDecodingTests {
           "theme": "no-such-theme",
           "backgroundRefreshDebug": "not an object",
           "shortcutsEnabled": "yes",
-          "showTotalAssigned": true
+          "showTotalAssigned": true,
+          "serverBudgetList": {"serverURLString": "https://sync.example", "budgets": "not a list"}
         }
         """
         defaults.set(Data(json.utf8), forKey: key)
@@ -33,6 +34,7 @@ struct AppSettingsLenientDecodingTests {
         #expect(settings.backgroundRefreshDebug == BackgroundRefreshDebugInfo())
         #expect(settings.shortcutsEnabled)
         #expect(settings.showTotalAssigned)
+        #expect(settings.serverBudgetList == nil)
         #expect(defaults.data(forKey: AppSettingsStore.corruptBackupKey) == nil)
     }
 
@@ -63,6 +65,8 @@ struct AppSettingsLenientDecodingTests {
         #expect(settings.localFirstServerURLString == "https://sync.example")
         #expect(settings.selectedBudgetID == "group-1")
         #expect(settings.localFirstSyncDebug == LocalFirstSyncDebugInfo())
+        // Settings saved before the budget list was kept have none.
+        #expect(settings.serverBudgetList == nil)
     }
 
     @Test func nonJSONBlobIsBackedUpAndNotOverwrittenByLaterCorruption() throws {

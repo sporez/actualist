@@ -37,11 +37,16 @@ extension LocalFirstActualStoreTests {
         )
         try bundle.keychain.saveActualSyncToken("synthetic-token")
         let state = try makeAppState(for: bundle)
+        await state.beginForegroundSession()
         bundle.store.reset()
         backend.copyFailureAccountStatuses["custom-http-headers"] = errSecAuthFailed
         let budget = ActualBudget(budgetID: "file-1", cloudFileId: "file-1", groupId: "group-1", name: "Budget", state: nil)
         await state.selectBudgetForCurrentBackend(budget)
         #expect(state.setupPhase == .ready)
+        #expect(bundle.store.isOpen(budgetID: "group-1"))
+        // The open needs no server; the sync after its presentation reads the headers.
+        #expect(state.connectionStatus == .connecting)
+        await state.budgetDidPresent("group-1")?.value
         #expect(bundle.store.isOpen(budgetID: "group-1"))
         #expect(state.connectionStatus == .offline)
         #expect(state.credentialRecoveryMessage == KeychainReadError.unavailable(errSecAuthFailed).localizedDescription)
@@ -202,9 +207,14 @@ extension LocalFirstActualStoreTests {
         #expect(appState.connectionStatus == .online)
     }
 
+    /// The warmup also refreshes the server's budget list, once per foreground session.
     @Test func postPresentationWorkRunsOncePerForegroundSession() async throws {
         let transport = RecordingSyncTransport()
-        let bundle = try await makeOpenedWritableStoreBundle { _ in transport }
+        let listed = [testRemoteFile(), ActualSyncRemoteFile(fileID: "file-2", groupID: "group-2", name: "Second")]
+        let server = StubConnectionTransport(files: listed)
+        let bundle = try await makeOpenedWritableStoreBundle(
+            syncTransportFactory: { _ in transport }, connectionTransportFactory: { _ in server }
+        )
         try bundle.keychain.saveActualSyncToken("token")
         var notificationPreparationCount = 0
         let appState = try makeAppState(
@@ -227,11 +237,15 @@ extension LocalFirstActualStoreTests {
         await firstWarmup.value
         #expect(await transport.messageCounts() == [0])
         #expect(notificationPreparationCount == 1)
+        #expect(await server.listUserFilesRequestCount == 1)
+        #expect(appState.budgets == listed.map(\.actualBudget))
+        #expect(appState.settingsStore.load().serverBudgetList?.budgets == appState.budgets)
 
         let duplicate = try #require(appState.budgetDidPresent("group-1"))
         await duplicate.value
         #expect(await transport.messageCounts() == [0])
         #expect(notificationPreparationCount == 1)
+        #expect(await server.listUserFilesRequestCount == 1)
 
         appState.endForegroundSession()
         await appState.beginForegroundSession()
@@ -240,6 +254,7 @@ extension LocalFirstActualStoreTests {
 
         #expect(await transport.messageCounts() == [0, 0])
         #expect(notificationPreparationCount == 2)
+        #expect(await server.listUserFilesRequestCount == 2)
     }
 
     @Test func appStateRequiresTheSelectedBudgetDatabaseBeforeShowingMainTabs() async throws {
@@ -306,8 +321,7 @@ extension LocalFirstActualStoreTests {
     }
 
     @Test func budgetSwitchKeepsMainTabsReadyWhileReplacementOpens() async throws {
-        let transport = RecordingSyncTransport(delayNanoseconds: 300_000_000)
-        let bundle = try await makeOpenedWritableStoreBundle { _ in transport }
+        let bundle = try await makeOpenedWritableStoreBundle { _ in RecordingSyncTransport() }
         try bundle.keychain.saveActualSyncToken("token")
         let appState = try makeAppState(for: bundle)
         appState.selectedBudget = bundle.budget
@@ -340,11 +354,20 @@ extension LocalFirstActualStoreTests {
             state: nil
         )
 
+        // The replacement is open in the store, its selection not yet made.
+        let swapped = TestLatch()
+        let finishOpen = TestLatch()
+        bundle.store.seams.budgetOpenSuspension = {
+            swapped.trip()
+            await finishOpen.wait()
+        }
         let selectionTask = Task {
             await appState.selectBudgetForCurrentBackend(targetBudget)
         }
-        await ObservedTestState { appState.budgetSessionTransitions.keepsShell }.wait()
+        await swapped.wait()
 
+        #expect(bundle.store.isOpen(budgetID: "group-2"))
+        #expect(appState.settings.selectedBudgetID == "group-1")
         #expect(appState.budgetSessionTransitions.keepsShell)
         #expect(appState.setupPhase == .ready)
         #expect(appState.isReadyForMainTabs)
@@ -352,6 +375,7 @@ extension LocalFirstActualStoreTests {
             try await ShortcutsBudgetSession(appState: appState).prepare()
         }
 
+        finishOpen.trip()
         _ = await selectionTask.value
 
         #expect(!appState.budgetSessionTransitions.keepsShell)
@@ -586,6 +610,10 @@ extension LocalFirstActualStoreTests {
             connectionTransportFactory: { _ in connectionTransport }
         )
         fixture.appState.settings.setBackgroundPreferences(.init(bankSyncEnabled: true), budgetID: "group-1")
+        fixture.appState.settings.serverBudgetList = SavedServerBudgetList(
+            serverURLString: "https://old.example",
+            budgets: [ActualBudget(budgetID: "file-1", cloudFileId: "file-1", groupId: "group-1", name: "Old", state: nil)]
+        )
 
         let authenticated = await fixture.appState.saveLocalFirstConnection(
             serverURLString: "https://new.example",
@@ -595,6 +623,9 @@ extension LocalFirstActualStoreTests {
         #expect(authenticated)
         #expect(fixture.appState.settings.localFirstServerURLString == "https://new.example")
         #expect(fixture.settingsStore.load().backgroundPreferencesByBudgetID.isEmpty)
+        #expect(fixture.settingsStore.load().serverBudgetList == SavedServerBudgetList(
+            serverURLString: "https://new.example", budgets: [remoteFile.actualBudget]
+        ))
         #expect(!fixture.appState.settings.simplefinBackgroundSyncEnabled)
         #expect(fixture.appState.settings.selectedBudgetID == nil)
         #expect(fixture.appState.settings.selectedLocalFirstFileID == nil)

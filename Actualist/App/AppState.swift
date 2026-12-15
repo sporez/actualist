@@ -27,6 +27,7 @@ final class AppState {
     @ObservationIgnored private let sessionRecovery = AppSessionRecovery()
     @ObservationIgnored private let appSyncCoordinator = AppSyncCoordinator()
     @ObservationIgnored private let launchWarmupCoordinator = LaunchWarmupCoordinator()
+    @ObservationIgnored private let serverBudgetList = ServerBudgetListCoordinator()
     @ObservationIgnored let backgroundTransactionWorkflow: BackgroundTransactionWorkflow
     @ObservationIgnored private let providedLocalFirstStore: LocalFirstActualStore?
 
@@ -151,6 +152,7 @@ final class AppState {
                 }
                 settings.selectBudget(budget)
                 forgetBackgroundSettingsForNewConnection()
+                serverBudgetList.endConnection(in: &settings)
                 settings.pendingNewTransactionIDsByAccount = [:]
                 updateApplicationBadge()
                 budgets = [budget]
@@ -258,10 +260,12 @@ final class AppState {
             if serverChanged {
                 settings.pendingNewTransactionIDsByAccount = [:]
                 forgetBackgroundSettingsForNewConnection()
+                serverBudgetList.endConnection(in: &settings)
                 localFirstStore.reset()
                 localFirstStore.remoteFilesByFileID = staged.remoteFilesByFileID
                 localFirstStore.cachedBudgets = staged.budgets
             }
+            serverBudgetList.record(budgets, in: &settings)
             if serverChanged || (settings.selectedBudgetID != nil && !canRestoreTargetBudget && !transitionOwnsSession) {
                 settings.selectBudget(nil)
                 accountNavigationPath = []
@@ -359,6 +363,7 @@ final class AppState {
         settings.categoryGroupExpansionByBudgetID = [:]
         updateApplicationBadge()
         forgetBackgroundSettingsForNewConnection()
+        serverBudgetList.endConnection(in: &settings)
         settingsStore.save(settings)
         selectedBudget = nil
         budgets = []
@@ -408,6 +413,20 @@ final class AppState {
         syncDebugHistory.flush()
         launchWarmupCoordinator.endForeground()
         appSyncCoordinator.endForegroundSession()
+        serverBudgetList.endForeground()
+    }
+
+    /// Once per foreground session, after the open budget's sync reached the
+    /// server. Quiet: no error, status, setup phase or selection changes.
+    func refreshServerBudgetListQuietly() async {
+        guard setupPhase == .ready, !isDemoMode, hasSyncCredentials,
+              !budgetSessionTransitions.isTransitionInFlight,
+              let listed = await serverBudgetList.refreshOnce(
+                  serverURLString: settings.localFirstServerURLString, store: localFirstStore
+              ) else { return }
+        budgets = listed
+        serverBudgetList.record(listed, in: &settings)
+        settingsStore.save(settings)
     }
 
     @discardableResult
@@ -498,9 +517,10 @@ final class AppState {
         case .succeeded(let reimported):
             if settings.selectedBudgetID != reimported.syncID { accountNavigationPath = [] }
             settings.selectBudget(reimported)
-            settingsStore.save(settings)
             selectedBudget = reimported
             budgets = budgets.map { $0.localFirstFileID == reimported.localFirstFileID ? reimported : $0 }
+            serverBudgetList.record(budgets, in: &settings)
+            settingsStore.save(settings)
             connectionStatus = .online
             lastErrorMessage = nil
             return .opened
@@ -550,16 +570,16 @@ final class AppState {
             && settings.selectedBudgetID.map { localFirstStore.isOpen(budgetID: $0) } == true
     }
 
+    /// The current budget stays open, with its caches and server, until the
+    /// new one is open; a failed open leaves it as it was.
     private func openSelection(_ budget: ActualBudget, encryptionPassword: String?) async -> BudgetOpenOutcome {
         sessionRecovery.invalidate()
         let previousBudget = selectedBudget
+        let previousStatus = connectionStatus
         let isChangingBudget = settings.selectedBudgetID != budget.syncID
         let canRestorePreviousBudget = isChangingBudget && canRestoreSelectedBudget
-        if isChangingBudget {
-            appSyncCoordinator.cancelRefresh()
-            localFirstStore.closeOpenBudget()
-            accountNavigationPath = []
-        }
+        // Only an open budget syncs before the open returns (`LocalFirstActualStore.openBudget`).
+        let syncsBeforeReturn = localFirstStore.isOpen(budgetID: budget.syncID)
 
         connectionStatus = .connecting
         switch await sessionRecovery.openSelectedBudget(
@@ -567,7 +587,11 @@ final class AppState {
             encryptionPassword: encryptionPassword, previousBudget: previousBudget,
             canRestorePreviousBudget: canRestorePreviousBudget, store: localFirstStore
         ) {
-        case .opened(let credentialError):
+        case .opened:
+            if isChangingBudget {
+                appSyncCoordinator.cancelRefresh()
+                accountNavigationPath = []
+            }
             selectedBudget = budget
             settings.selectBudget(budget)
             settingsStore.save(settings)
@@ -575,14 +599,22 @@ final class AppState {
             setupPhase = .ready
             let syncBlock = localFirstStore.syncStatus?.syncBlock
             (connectionStatus, lastErrorMessage) = sessionRecovery.openedBudgetStatus(
-                keychain: keychain, credentialError: credentialError, syncBlock: syncBlock
+                keychain: keychain, syncBlock: syncBlock, synced: syncsBeforeReturn
             )
             syncReset.report(syncBlock, budgetID: budget.syncID)
             return .opened
-        case .restored(let error):
+        case .keptPreviousBudget(let error):
             let outcome = recordOpenFailure(error)
             sessionRecovery.noteFailure(error, hasOpenBudget: true)
-            connectionStatus = .offline
+            // The kept budget's status stands, unless a refresh of it published
+            // one meanwhile or the credentials themselves failed.
+            let credentialsFailed = error is KeychainReadError
+                || (error as? ActualAPIError)?.isAuthenticationFailure == true
+            if credentialsFailed {
+                connectionStatus = .offline
+            } else if connectionStatus == .connecting {
+                connectionStatus = previousStatus
+            }
             selectedBudget = previousBudget
             setupPhase = .ready
             return outcome
@@ -649,7 +681,7 @@ final class AppState {
         ) {
         case .opened(let budget, let status):
             selectedBudget = budget
-            budgets = AppBudgetList.unique([budget] + budgets)
+            budgets = serverBudgetList.launchBudgets(opened: budget, settings: settings)
             setupPhase = .ready
             LaunchSignpost.event(LaunchStage.setupReady)
             connectionStatus = status
@@ -697,14 +729,16 @@ final class AppState {
     ) async {
         guard !Task.isCancelled, sessionRecovery.isCurrent(identity) else { return }
         budgets = discovery.budgets
+        serverBudgetList.record(budgets, in: &settings)
+        settingsStore.save(settings)
         if budgets.count == 1, let budget = budgets.first, settings.selectedBudgetID == nil {
             _ = await selectBudgetForCurrentBackend(budget)
         } else if let budget = discovery.selectedBudget, discovery.selectedIsOpen {
             selectedBudget = budget
             setupPhase = .ready
             (connectionStatus, lastErrorMessage) = sessionRecovery.openedBudgetStatus(
-                keychain: keychain, credentialError: discovery.credentialError,
-                syncBlock: localFirstStore.syncStatus?.syncBlock
+                keychain: keychain, syncBlock: localFirstStore.syncStatus?.syncBlock,
+                synced: !discovery.openedSelection
             )
         } else if !isReadyForMainTabs {
             // An open budget stays when the list lacks its ID: its sync was

@@ -30,6 +30,7 @@ struct LiveLabActual2611Tests {
         let serverURL = try #require(LiveLab.url)
         let budget = try #require(try await store.loadBudgets(serverURLString: serverURL).first { $0.cloudFileId == fileID })
         try await store.openBudget(budget, serverURLString: serverURL)
+        try await store.refresh(budgetID: budget.syncID, serverURLString: serverURL)
         return budget
     }
 
