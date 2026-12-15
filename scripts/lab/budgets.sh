@@ -10,6 +10,7 @@
 #   budgets.sh snapshot <name> <dir>   (db.sqlite as a synced client sees it)
 #   budgets.sh apply <name> YYYY-MM <category,category>
 #   budgets.sh edit <name> <rule|payee|filter|note|transaction|budget> <values>   (one edit by a second client)
+#   budgets.sh reset-sync <name> [--password <new> | --no-upload] [--current-password <p>]   (Actual's Reset sync; keeps the data)
 set -euo pipefail
 # /bin/pwd returns the on-disk case; bash's builtin keeps a mistyped one (cc vs CC),
 # and vitest then matches no test file.
@@ -110,5 +111,9 @@ case "$CMD" in
     [ $# -ge 3 ] || usage
     announce
     run_node "$(json_args edit "$@")" ;;
+  reset-sync)
+    [ $# -ge 1 ] || usage
+    announce
+    run_node "$(json_args reset-sync "$@")" ;;
   *) usage ;;
 esac

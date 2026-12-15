@@ -200,13 +200,14 @@ async function download(rest) {
 // Opens a budget in a fresh upstream client, so it sees everything on the
 // server: unlike `download`, this includes messages other clients synced after
 // the last file upload.
-async function withClient(name, body) {
+// An encrypted budget needs its encryption password (budgetPassword).
+async function withClient(name, body, { budgetPassword } = {}) {
   const f = (await listFiles()).find(x => x.name === name);
   if (!f) throw new Error(`no budget named "${name}"`);
   const dataDir = fs.mkdtempSync(path.join(scratchRoot, 'client-'));
   await api.init({ dataDir, serverURL: url, password });
   try {
-    await api.downloadBudget(f.groupId);
+    await api.downloadBudget(f.groupId, { password: budgetPassword });
     await api.sync();
     await body(dataDir);
   } finally {
@@ -279,6 +280,70 @@ async function edit(rest) {
   });
 }
 
+// A file left waiting for its upload (--no-upload) has no group ID, and every
+// sync of it answers file-needs-upload. Upstream's download-budget loads the
+// file before that sync fails, so the reset can still run on the loaded copy.
+async function withPendingUploadClient(f, body, budgetPassword) {
+  const dataDir = fs.mkdtempSync(path.join(scratchRoot, 'client-'));
+  await api.init({ dataDir, serverURL: url, password });
+  try {
+    if (f.encryptKeyId) {
+      if (!budgetPassword) throw new Error(`"${f.name}" is encrypted; pass --current-password`);
+      const key = await api.internal.send('key-test', { cloudFileId: f.fileId, password: budgetPassword });
+      if (key?.error) throw new Error(`key-test failed: ${key.error.reason}`);
+    }
+    const result = await api.internal.send('download-budget', { cloudFileId: f.fileId });
+    if (result?.error && result.error.reason !== 'file-needs-upload') throw new Error(`download failed: ${result.error.reason}`);
+    await body(dataDir);
+  } finally {
+    try { await api.shutdown(); } catch {}
+    fs.rmSync(dataDir, { recursive: true, force: true });
+  }
+}
+
+// Resets sync on a managed budget the way Actual's Settings does, so other
+// clients get file-has-reset (see README.md, "reset-sync"). Unlike `reset`, the
+// budget and its data stay; only its group ID and the server's message log change.
+//   default        Actual's sync-reset: reset-user-file, then the client uploads again.
+//   --password p   Actual's key-make: a new encryption key, then the same reset.
+//   --no-upload    only reset-user-file, so the file waits for its upload and
+//                  other clients get file-needs-upload until a later reset-sync.
+// --current-password opens a budget that is already encrypted.
+async function resetSyncCommand(rest) {
+  const [name, ...flags] = rest;
+  if (!isManaged(name)) throw new Error(`refusing to reset sync of "${name}": only budgets named "${MANAGED_PREFIX}..." are managed`);
+  const known = new Set(['--password', '--current-password', '--no-upload']);
+  for (let i = 0; i < flags.length; i++) {
+    if (!known.has(flags[i])) throw new Error(`unknown reset-sync option "${flags[i]}"`);
+    if (flags[i] !== '--no-upload') i++;
+  }
+  const newPassword = opt(flags, '--password', null);
+  const budgetPassword = opt(flags, '--current-password', undefined);
+  const noUpload = flags.includes('--no-upload');
+  if (noUpload && newPassword) throw new Error('--no-upload and --password cannot be combined');
+  const before = (await listFiles()).find(f => f.name === name);
+  if (!before) throw new Error(`no budget named "${name}"`);
+  if (noUpload) {
+    await serverFetch('/sync/reset-user-file', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ fileId: before.fileId }),
+    });
+  } else {
+    const reset = async () => {
+      const result = newPassword
+        ? await api.internal.send('key-make', { password: newPassword })
+        : await api.internal.send('sync-reset');
+      if (result?.error) throw new Error(`${newPassword ? 'key-make' : 'sync-reset'} failed: ${result.error.reason}`);
+    };
+    if (before.groupId) await withClient(name, reset, { budgetPassword });
+    else await withPendingUploadClient(before, reset, budgetPassword);
+  }
+  const after = (await listFiles()).find(f => f.fileId === before.fileId);
+  const mode = noUpload ? 'waiting for its upload' : newPassword ? 'uploaded with a new encryption key' : 'uploaded';
+  out(`reset sync of "${name}" (${mode})  fileId=${before.fileId}  groupId ${before.groupId ?? '-'} -> ${after?.groupId ?? '-'}  encrypted=${after?.encryptKeyId ? 'yes' : 'no'}`);
+}
+
 test(`lab ${args[0]}`, async () => {
   if (!url) throw new Error('ACTUAL_LAB_URL is not set');
   fs.mkdirSync(scratchRoot, { recursive: true });
@@ -292,5 +357,6 @@ test(`lab ${args[0]}`, async () => {
   else if (cmd === 'snapshot') await snapshot(rest);
   else if (cmd === 'apply') await actualApply(rest);
   else if (cmd === 'edit') await edit(rest);
+  else if (cmd === 'reset-sync') await resetSyncCommand(rest);
   else throw new Error(`unknown command ${cmd}`);
 });

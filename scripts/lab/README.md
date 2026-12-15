@@ -1,6 +1,6 @@
 # Lab budget tool
 
-Create, list, delete, download and reset **test budgets on the disposable lab
+Create, list, delete, download, reset and reset-sync **test budgets on the disposable lab
 Actual server**, so test data can be rebuilt whenever you test. The client is
 upstream Actual's own code (`@actual-app/api` over loot-core, run through
 vitest like `scripts/parity/live-lab-interop/`), so every budget is written
@@ -108,6 +108,33 @@ amounts are in cents.
 ```sh
 scripts/lab/budgets.sh edit "Lab · Standard" payee "Luna Cafe" "Luna Bistro"
 scripts/lab/budgets.sh edit "Lab · Standard" budget 2026-12 "Groceries" 81000
+```
+
+## reset-sync
+
+`reset-sync "<name>"` resets sync on one managed budget the way Actual's
+Settings → Reset sync does. It is not `reset`: the budget and its data stay on
+the server, and nothing else is deleted or rebuilt. A fresh upstream client
+downloads the budget and runs Actual's own handler, which empties the server's
+message log and uploads the file again under a new group ID. Every other client
+then gets `file-has-reset`, and an app has to download the budget again.
+
+| Option | Runs | Other clients get |
+| --- | --- | --- |
+| (none) | `sync-reset` | `file-has-reset` |
+| `--password <new>` | `key-make`: a new encryption key, then the same reset | `file-has-new-key` or `file-has-reset`, and need the new password to download |
+| `--no-upload` | only `/sync/reset-user-file`; no client, no upload | `file-needs-upload` until a later `reset-sync` uploads the file |
+| `--current-password <p>` | opens a budget that is already encrypted; combine with either of the first two | |
+
+It prints the file ID and the old and new group IDs. `--no-upload` leaves the
+group ID empty until a later `reset-sync` (with or without `--password`) uploads
+the file again. A key set with `--password` cannot be removed; to get an
+unencrypted budget back, delete it and create the profile again.
+
+```sh
+scripts/lab/budgets.sh reset-sync "Lab · Pair A"
+scripts/lab/budgets.sh reset-sync "Lab · Pair B" --no-upload
+scripts/lab/budgets.sh reset-sync "Lab · Pair B" --password "<new password>"
 ```
 
 ## Comparing an Apply Templates run with Actual
