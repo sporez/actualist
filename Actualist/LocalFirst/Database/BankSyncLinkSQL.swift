@@ -342,6 +342,25 @@ enum BankSyncLinkSQL {
         }
     }
 
+    static func commitLink(
+        _ messages: [ActualSyncDecodedMessage], accountID: String, walletScope: String?,
+        in database: isolated BudgetDatabase
+    ) throws {
+        try Task.checkCancellation()
+        _ = try database.commitLocalPlan { db in
+            let columns = try database.columnSet(for: "accounts", db: db)
+            guard try AccountSQL.isOpenAccount(accountID, columns: columns, db: db) else {
+                throw WalletAccessError.destinationChanged
+            }
+            try WalletLinkSQL.requireUnoccupied(accountID: accountID, scope: walletScope, db: db)
+            try database.validateLocalCommit(.init(
+                mode: nil, bankLink: nil, reconciledMutation: nil, templateRevision: nil, hold: nil,
+                absentImportedIDs: nil
+            ), drafts: messages, action: nil, db: db)
+            return BudgetDatabase.LocalCommitPlan(drafts: messages, action: nil, outcome: ())
+        }
+    }
+
     /// loot-core `unlinkAccount`: clear the web-visible link columns and
     /// leave transactions alone.
     static func makeBankSyncUnlinkMessages(

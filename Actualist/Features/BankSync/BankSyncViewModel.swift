@@ -103,7 +103,7 @@ final class BankSyncViewModel {
     var isSyncing: Bool { phase == .downloading || phase == .applying }
 
     var canSyncAll: Bool {
-        accountLines.contains(where: isDownloadable)
+        (hasWallet || accountLines.contains(where: isDownloadable))
             && (phase == .ready || isFailed)
             && sessionIsCurrent
             && !isDemoMode
@@ -122,7 +122,27 @@ final class BankSyncViewModel {
     /// Background bank sync downloads from the server's providers, or from
     /// SimpleFIN with the key saved on this device.
     var canEnableBackgroundSync: Bool {
-        simpleFINAvailable || enableBankingSupport == .configured
+        hasWallet || simpleFINAvailable || enableBankingSupport == .configured
+    }
+
+    var hasWallet: Bool { wallet?.syncableLinks.isEmpty == false }
+
+    var providerText: String {
+        let other = BankSyncCopy.providerText(
+            support: serverSupport, hasDeviceKey: hasDeviceKey,
+            enableBanking: enableBankingSupport, isDemoMode: isDemoMode
+        )
+        guard hasWallet else { return other }
+        return simpleFINAvailable || enableBankingSupport == .configured ? "Apple Wallet · " + other : "Apple Wallet"
+    }
+
+    var connectionFooter: String? {
+        if hasWallet && !simpleFINAvailable && enableBankingSupport != .configured {
+            return "Apple Wallet syncs on this device. You can also connect other banks with SimpleFIN."
+        }
+        return BankSyncCopy.connectionFooter(
+            support: serverSupport, hasDeviceKey: hasDeviceKey, enableBanking: enableBankingSupport, isDemoMode: isDemoMode
+        )
     }
 
     /// A SimpleFIN setup token can be entered whenever the server does not
@@ -170,6 +190,7 @@ final class BankSyncViewModel {
     private let currency: BudgetCurrency
     let isDemoMode: Bool
     private let sessionGeneration: Int
+    private var scopeAccountID: String?
     private var loadGeneration = 0
     /// Identifies the latest remote-accounts request so a superseded one only
     /// resets `.loading` when no newer request owns it.
@@ -239,7 +260,7 @@ final class BankSyncViewModel {
             }
             applyCachedSession()
             if phase != .ready {
-                phase = .loading
+                phase = hasWallet ? .ready : .loading
             }
             do {
                 let support = try await simpleFIN.support(budgetID: budgetID)
@@ -254,7 +275,7 @@ final class BankSyncViewModel {
                     serverSupport = nil
                     applyCachedRemoteAccounts()
                     phase = .ready
-                } else if simpleFIN.cachedSupport() != nil {
+                } else if hasWallet || simpleFIN.cachedSupport() != nil {
                     phase = .ready
                 } else {
                     phase = error.userFacingMessage.map(Phase.failed) ?? .ready
@@ -361,15 +382,78 @@ final class BankSyncViewModel {
         return false
     }
 
-    /// Preflight the whole download before the first write, as the background
-    /// path does. Each account still commits through the store's guarded writer.
+    /// The account menu reads local eligibility only. Capability probes and
+    /// provider credentials belong to the explicit sync action.
+    func prepareAccount(_ id: String) async -> Bool {
+        guard !isDemoMode, sessionIsCurrent, !isSyncing else { return false }
+        scopeAccountID = id
+        await wallet?.refresh()
+        guard sessionIsCurrent, !Task.isCancelled,
+              let rows = try? await bankSync.bankSyncAccountRows(budgetID: budgetID),
+              let row = rows.first(where: { $0.id == id }),
+              sessionIsCurrent, !Task.isCancelled else { return false }
+        accountLines = [row.toLine(lastRunFailure: nil)]
+        phase = .ready
+        return accountLines.first?.isSyncable == true || wallet?.syncableLinks.contains { $0.accountID == id } == true
+    }
+
+    func syncAccount(_ id: String) async -> String? {
+        guard scopeAccountID == id, phase == .ready || isFailed, sessionIsCurrent, !isDemoMode else { return nil }
+        phase = .downloading
+        do {
+            if let provider = accountLines.first(where: { $0.id == id })?.provider {
+                // The planner resolves the same SimpleFIN server/device key route as Sync All.
+                if provider == .enableBanking, try await enableBanking.support(budgetID: budgetID) != .configured {
+                    phase = .failed("Enable Banking is unavailable. Check your Actual server.")
+                } else {
+                    await sync(remoteIDs: [id], links: [])
+                }
+            } else if let link = wallet?.syncableLinks.first(where: { $0.accountID == id }) {
+                await sync(remoteIDs: [], links: [link])
+            } else {
+                phase = .failed("This account is no longer linked.")
+            }
+        } catch {
+            phase = error.userFacingMessage.map(Phase.failed) ?? .ready
+        }
+        guard sessionIsCurrent, !Task.isCancelled else { return nil }
+        if case .failed(let message) = phase { return message }
+        return lastRun?.summary
+    }
+
     func syncAll() async {
-        guard canSyncAll else { return }
+        guard scopeAccountID == nil, canSyncAll else { return }
+        await sync(remoteIDs: accountLines.filter(isDownloadable).map(\.id), links: wallet?.syncableLinks ?? [])
+    }
+
+    private func sync(remoteIDs: [String], links: [WalletLink]) async {
+        guard sessionIsCurrent, !Task.isCancelled else { return }
         loadGeneration += 1
         phase = .downloading
         lastRun = nil
         resultLines = []
-        let syncableAccountIDs = accountLines.filter(isDownloadable).map(\.id)
+        if !remoteIDs.isEmpty { await syncRemote(remoteIDs) }
+        guard sessionIsCurrent, !Task.isCancelled, let wallet, !links.isEmpty else { return }
+        let remotePhase = phase
+        phase = .applying
+        do {
+            let result = try await wallet.run(links)
+            guard sessionIsCurrent else { return }
+            await recordRun(result.summary(alongside: lastRun?.summary), failure: lastRun?.failure)
+            if let error = result.failure {
+                phase = .failed(error.sanitizedMessage(fallback: "Couldn’t sync Apple Wallet."))
+            } else if case .failed = remotePhase {
+                phase = remotePhase
+            } else {
+                phase = .ready
+            }
+        } catch {
+            phase = error.userFacingMessage.map(Phase.failed) ?? .ready
+        }
+    }
+
+    /// Preflight every remote plan before applying the first account.
+    private func syncRemote(_ syncableAccountIDs: [String]) async {
         var tally = BankSyncRunTally()
         var applyingAccountName: String?
         do {
@@ -380,8 +464,15 @@ final class BankSyncViewModel {
                 beforeSimpleFINRequest: nil,
                 enableBankingDeadline: nil
             )
-            let plans = run.plans
+            let selected = Set(syncableAccountIDs)
+            let plans = run.plans.filter { selected.contains($0.link.accountID) }
             guard sessionIsCurrent else { return }
+            guard plans.allSatisfy({ plan in
+                accountLines.contains { line in
+                    line.id == plan.link.accountID && line.remoteAccountID == plan.link.remoteAccountID
+                        && line.provider == BankSyncProviderKind(syncSource: plan.link.syncSource)
+                }
+            }) else { throw BankSyncWorkflows.BankSyncStoreError.staleGeneration }
             try Task.checkCancellation()
             guard !plans.isEmpty else {
                 if let failure = run.simpleFINFailure { throw failure }
@@ -468,7 +559,9 @@ final class BankSyncViewModel {
     /// a failed save keeps the run's own outcome.
     private func recordRun(_ summary: String?, failure: BankSyncWholeRequestFailure? = nil) async {
         guard let summary, sessionIsCurrent else { return }
-        let run = BankSyncLastRun(finishedAt: Date(), trigger: .manual, summary: summary, failure: failure)
+        let run = BankSyncLastRun(
+            finishedAt: Date(), trigger: scopeAccountID == nil ? .manual : .account, summary: summary, failure: failure
+        )
         lastRun = run
         try? await bankSync.recordBankSyncLastRun(run, budgetID: budgetID)
     }
@@ -547,7 +640,7 @@ final class BankSyncViewModel {
     }
 
     func link(selectedRemote remote: SimpleFINRemoteAccount) async {
-        guard let accountID = selectedAccountID, !isLinkWriteInFlight else {
+        guard let accountID = selectedAccountID, !isLinkWriteInFlight, wallet?.occupied(accountID) != true else {
             return
         }
         isLinkWriteInFlight = true

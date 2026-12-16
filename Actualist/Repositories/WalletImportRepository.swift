@@ -20,6 +20,14 @@ struct WalletLinkSnapshot: Sendable {
     let links: [WalletLink]
     let destinations: [ActualAccount]
     let currency: BudgetCurrency
+
+    var syncableLinks: [WalletLink] {
+        links.filter { link in
+            currency.accepts(link.source.currency) && destinations.contains {
+                $0.id == link.accountID && !$0.closed && !$0.bankSyncLinked
+            }
+        }
+    }
 }
 
 enum WalletAccessError: LocalizedError, Equatable {

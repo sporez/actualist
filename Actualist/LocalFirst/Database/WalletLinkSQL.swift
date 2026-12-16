@@ -15,6 +15,17 @@ enum WalletLinkSQL {
         }
     }
 
+    /// Checked inside the SimpleFIN link commit, including when two sheets
+    /// were opened before either of them saved its selection.
+    static func requireUnoccupied(accountID: String, scope: String?, db: Database) throws {
+        guard try SQLiteSchema.tableExists("actualist_wallet_links", in: db) else { return }
+        if try Int.fetchOne(db, sql: """
+            SELECT 1 FROM actualist_wallet_links WHERE destination = ? AND (? IS NULL OR scope = ?) LIMIT 1
+            """, arguments: [accountID, scope, scope]) != nil {
+            throw WalletAccessError.destinationChanged
+        }
+    }
+
     static func save(_ links: [WalletLink], scope: String, in database: isolated BudgetDatabase) throws {
         try Task.checkCancellation()
         guard database.sessionWritesAllowed.load(ordering: .acquiring) else { throw CancellationError() }
@@ -47,13 +58,33 @@ enum WalletLinkSQL {
         }
     }
 
-    private static func requireCurrent(_ link: WalletLink, scope: String, db: Database) throws {
+    private static func current(_ link: WalletLink, scope: String, db: Database) throws -> WalletLink {
         guard let payload = try Data.fetchOne(db, sql: """
             SELECT payload FROM actualist_wallet_links WHERE scope = ? AND id = ?
-            """, arguments: [scope, link.id.uuidString]),
-              try JSONDecoder().decode(WalletLink.self, from: payload) == link else {
-            throw WalletAccessError.destinationChanged
+            """, arguments: [scope, link.id.uuidString]) else { throw WalletAccessError.destinationChanged }
+        return try JSONDecoder().decode(WalletLink.self, from: payload)
+    }
+
+    /// A mounted screen can predate a background result. Start from the
+    /// latest status, but never follow a replacement authorization.
+    static func consent(
+        _ link: WalletLink, scope: String, in database: isolated BudgetDatabase
+    ) throws -> WalletLink {
+        try database.queue.read { db in
+            let saved = try current(link, scope: scope, db: db)
+            guard saved.id == link.id, saved.source == link.source,
+                  saved.accountID == link.accountID, saved.cutoff == link.cutoff else {
+                throw WalletAccessError.destinationChanged
+            }
+            try validateDestination(saved, in: database, db: db)
+            return saved
         }
+    }
+
+    /// Once a download has begun its exact baseline protects against a
+    /// concurrent commit, including a successful run without new activity.
+    private static func requireCurrent(_ link: WalletLink, scope: String, db: Database) throws {
+        guard try current(link, scope: scope, db: db) == link else { throw WalletAccessError.destinationChanged }
     }
 
     static func validate(_ link: WalletLink, scope: String, in database: isolated BudgetDatabase) throws {

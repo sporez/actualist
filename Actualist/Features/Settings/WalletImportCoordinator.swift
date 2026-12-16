@@ -58,6 +58,8 @@ final class WalletImportCoordinator {
                 status = "Account closed or removed. Unlink to choose another."
             } else if destination?.bankSyncLinked == true {
                 status = "Another feed is linked. Wallet sync paused."
+            } else if snapshot?.currency.accepts(link.source.currency) != true {
+                status = WalletAccessError.currency.localizedDescription
             } else if !isAvailable {
                 status = "Wallet unavailable on this device."
             } else {
@@ -65,6 +67,18 @@ final class WalletImportCoordinator {
             }
             return Row(link: link, name: destination?.name ?? "Unavailable account", status: status)
         }
+    }
+
+    var syncableLinks: [WalletLink] {
+        guard sessionIsCurrent, isAvailable else { return [] }
+        return snapshot?.syncableLinks ?? []
+    }
+
+    func run(_ links: [WalletLink]) async throws -> WalletBankSyncRun {
+        guard sessionIsCurrent else { throw CancellationError() }
+        let result = try await WalletBankSyncRun.apply(links, repository: repository, budgetID: budgetID)
+        await refresh()
+        return result
     }
 
     func destinationName(for source: WalletAccount) -> String {

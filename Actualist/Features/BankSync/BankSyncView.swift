@@ -8,11 +8,22 @@ struct BankSyncView: View {
     @Environment(\.bankSyncScreenSource) private var screenSource
     @State private var viewModel: BankSyncViewModel?
 
+    private struct Session: Hashable {
+        let generation: Int
+        let server: String?
+        let budgetID: String?
+    }
+
     var body: some View {
+        let sessionID = Session(
+            generation: appState.localFirstStore.budgetSessionGeneration,
+            server: appState.localFirstStore.openedServerURLString,
+            budgetID: appState.settings.selectedBudgetID
+        )
         Group {
             if let viewModel {
                 BankSyncScreen(viewModel: viewModel)
-                    .id(appState.localFirstStore.budgetSessionGeneration)
+                    .id(sessionID)
             } else {
                 ProgressView()
             }
@@ -20,7 +31,7 @@ struct BankSyncView: View {
         .themedList()
         .navigationTitle("Bank Sync")
         .navigationBarTitleDisplayMode(.inline)
-        .task(id: appState.localFirstStore.budgetSessionGeneration) {
+        .task(id: sessionID) {
             viewModel = nil
             guard let budgetID = appState.settings.selectedBudgetID else {
                 return
@@ -84,12 +95,7 @@ private struct BankSyncScreen: View {
     private var serverSection: some View {
         Section {
             LabeledContent("Provider") {
-                Text(BankSyncCopy.providerText(
-                    support: viewModel.serverSupport,
-                    hasDeviceKey: viewModel.hasDeviceKey,
-                    enableBanking: viewModel.enableBankingSupport,
-                    isDemoMode: isDemoMode
-                ))
+                Text(viewModel.providerText)
                 .foregroundStyle(ActualistTheme.secondaryText)
                 .multilineTextAlignment(.trailing)
             }
@@ -135,12 +141,7 @@ private struct BankSyncScreen: View {
         } header: {
             Text("Bank Connection")
         } footer: {
-            if let footer = BankSyncCopy.connectionFooter(
-                support: viewModel.serverSupport,
-                hasDeviceKey: viewModel.hasDeviceKey,
-                enableBanking: viewModel.enableBankingSupport,
-                isDemoMode: isDemoMode
-            ) {
+            if let footer = viewModel.connectionFooter {
                 Text(footer)
                     .font(.caption)
                     .foregroundStyle(ActualistTheme.secondaryText)
@@ -152,7 +153,7 @@ private struct BankSyncScreen: View {
     private var backgroundSyncSection: some View {
         Section {
             Toggle("Background Bank Sync", isOn: backgroundSyncSelection)
-                .disabled(isDemoMode || !viewModel.canEnableBackgroundSync)
+                .disabled(isDemoMode || (!viewModel.canEnableBackgroundSync && !backgroundSyncSelection.wrappedValue))
         } header: {
             Text("Background Sync")
         } footer: {
@@ -161,6 +162,7 @@ private struct BankSyncScreen: View {
                 enableBanking: viewModel.enableBankingSupport,
                 hasDeviceKey: viewModel.hasDeviceKey,
                 phase: viewModel.phase,
+                hasWallet: viewModel.hasWallet,
                 isDemoMode: isDemoMode
             ))
             .font(.caption)

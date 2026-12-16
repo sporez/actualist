@@ -1,7 +1,9 @@
 import CryptoKit
 import Foundation
+import Observation
 
 @MainActor
+@Observable
 final class WalletImportWorkflows: WalletImportRepositoryProtocol {
     private unowned let store: LocalFirstActualStore
 
@@ -12,11 +14,12 @@ final class WalletImportWorkflows: WalletImportRepositoryProtocol {
         self.client = client
     }
 
+    private(set) var linkRevision = 0
     var isAvailable: Bool { client.isAvailable }
     var generation: Int { store.budgetSessionGeneration }
     var server: String? { store.openedServerURLString }
 
-    private func scope(_ budgetID: String) throws -> String {
+    func scope(_ budgetID: String) throws -> String {
         guard let server = store.openedServerURLString, !server.isEmpty,
               let file = store.openedCloudFileID, let node = store.openedNodeID else {
             throw LocalFirstError.missingServerURL
@@ -59,12 +62,14 @@ final class WalletImportWorkflows: WalletImportRepositoryProtocol {
         try store.requireSyncSession(database: database, budgetID: budgetID, generation: generation)
         guard try scope(budgetID) == key else { throw CancellationError() }
         try await WalletLinkSQL.save(links, scope: key, in: database)
+        linkRevision &+= 1
     }
 
     func unlink(_ link: WalletLink, budgetID: String, generation: Int) async throws {
         let database = try store.requireDatabase(for: budgetID)
         try store.requireSyncSession(database: database, budgetID: budgetID, generation: generation)
         try await WalletLinkSQL.remove(link, scope: scope(budgetID), in: database)
+        linkRevision &+= 1
     }
 
     private struct Download {
@@ -83,17 +88,18 @@ final class WalletImportWorkflows: WalletImportRepositoryProtocol {
         }) else { throw WalletAccessError.accountChanged }
     }
 
-    private var activeLinks: Set<UUID> = []
+    @ObservationIgnored private var activeLinks: Set<UUID> = []
 
     func sync(
-        _ link: WalletLink, budgetID: String, notificationID: String? = nil
+        _ requested: WalletLink, budgetID: String, notificationID: String? = nil
     ) async throws -> BankSyncReview.ApplyResult {
         let database = try store.requireDatabase(for: budgetID)
         let generation = generation
         let key = try scope(budgetID)
         let through = Date()
-        guard activeLinks.insert(link.id).inserted else { throw BankSyncWorkflows.BankSyncStoreError.staleGeneration }
-        defer { activeLinks.remove(link.id) }
+        guard activeLinks.insert(requested.id).inserted else { throw BankSyncWorkflows.BankSyncStoreError.staleGeneration }
+        defer { activeLinks.remove(requested.id) }
+        let link = try await WalletLinkSQL.consent(requested, scope: key, in: database)
         func validateSession() throws {
             try Task.checkCancellation()
             try store.requireSyncSession(database: database, budgetID: budgetID, generation: generation)

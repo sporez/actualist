@@ -349,6 +349,7 @@ struct AccountTransactionsView: View {
                                 repository: transactionRepository,
                                 runningBalanceSetting: displayState.runningBalanceSetting,
                                 onReconcile: startReconciliation,
+                                onBankSync: localDataDidMutate,
                                 onMoreFilters: presentTransactionFilters,
                                 onSavedFilters: presentSavedTransactionFilters,
                                 onSelectTransactions: {

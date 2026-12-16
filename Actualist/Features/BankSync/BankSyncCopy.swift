@@ -246,6 +246,7 @@ enum BankSyncCopy {
         enableBanking: BankSyncServerSupport? = nil,
         hasDeviceKey: Bool = false,
         phase: BankSyncViewModel.Phase,
+        hasWallet: Bool = false,
         isDemoMode: Bool
     ) -> String {
         if isDemoMode {
@@ -254,7 +255,7 @@ enum BankSyncCopy {
         if phase == .idle || phase == .loading {
             return "Checking your server…"
         }
-        guard support == .configured || enableBanking == .configured || hasDeviceKey else {
+        guard hasWallet || support == .configured || enableBanking == .configured || hasDeviceKey else {
             return "Works when SimpleFIN or Enable Banking is set up on your Actual server, or a SimpleFIN key is saved on this device."
         }
         let hours = Int(SimpleFINRequestLimits.minimumBackgroundInterval / 3_600)
@@ -266,12 +267,19 @@ enum BankSyncCopy {
         } else {
             pacing = ""
         }
+        if hasWallet {
+            return "After a background sync, linked accounts including Apple Wallet download automatically.\(pacing)"
+        }
         return "After a background sync, linked bank accounts download automatically.\(pacing) You will not get a notification."
     }
 
     /// "Sync All · 2h ago" / "Background sync · just now".
     static func lastRunCaption(_ run: BankSyncLastRun, now: Date) -> String {
-        let source = run.trigger == .background ? "Background sync" : "Sync All"
+        let source = switch run.trigger {
+        case .manual: "Sync All"
+        case .account: "Bank Sync Now"
+        case .background: "Background sync"
+        }
         return "\(source) · \(CompactAgeText.text(since: run.finishedAt, now: now))"
     }
 
