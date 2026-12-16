@@ -44,9 +44,11 @@ profile cannot authorize App Groups. Select `Actualist Dev` and automatic
 signing with your team to create the separate profiles; keep the regular app's
 identifiers and App Group unchanged.
 
-Wallet transaction import is not provisioned in the Dev app because its
-transaction-picker entitlement is intentionally omitted. Use the regular app
-for Wallet import development.
+Only the regular app requests FinanceKit financial data access. It retains
+the transaction picker entitlement for compatibility. The Dev app and both
+widgets omit both entitlements. Use the demo Bank Sync preview for synthetic
+UI checks. Real Wallet access needs an eligible device and a provisioning
+profile that authorizes the regular app’s FinanceKit entitlements.
 
 Select the same scheme explicitly when running tests against the Dev app:
 

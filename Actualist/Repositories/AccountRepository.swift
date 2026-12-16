@@ -11,12 +11,13 @@ protocol AccountRepositoryProtocol: Sendable {
     func refreshAccountsWithBalances(budgetID: String) async throws
 
     @MainActor
+    @discardableResult
     func createAccountAndRefresh(
         budgetID: String,
         name: String,
         offbudget: Bool,
         actionSource: BudgetActionSource
-    ) async throws
+    ) async throws -> String
 
     @MainActor
     func createAccountGroupAndRefresh(budgetID: String, name: String) async throws
@@ -44,7 +45,8 @@ protocol AccountRepositoryProtocol: Sendable {
 
 extension AccountRepositoryProtocol {
     @MainActor
-    func createAccountAndRefresh(budgetID: String, name: String, offbudget: Bool) async throws {
+    @discardableResult
+    func createAccountAndRefresh(budgetID: String, name: String, offbudget: Bool) async throws -> String {
         try await createAccountAndRefresh(
             budgetID: budgetID,
             name: name,

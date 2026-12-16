@@ -23,35 +23,6 @@ final class BankSyncViewModel {
         case failed(String)
     }
 
-    /// One account line on the screen, pre-formatted for display.
-    struct AccountLine: Identifiable, Equatable {
-        let id: String
-        let name: String
-        let isLinked: Bool
-        /// The provider the link downloads through; nil when unlinked or
-        /// linked to a provider Actualist cannot sync (GoCardless and others).
-        let provider: BankSyncProviderKind?
-        /// Provider-side account id when linked.
-        let remoteAccountID: String?
-        let lastSyncText: String
-        let statusText: String?
-        /// A line under the account, e.g. where to reconnect a failing link.
-        let statusHintText: String?
-        let statusColorKind: StatusColorKind
-        /// The account sheet's footer for a linked account.
-        let linkedFooterText: String
-
-        /// Linked to a provider Actualist downloads from.
-        var isSyncable: Bool { provider != nil }
-        /// Only SimpleFIN links are made and removed here; Enable Banking
-        /// links belong to the Actual web app.
-        var canUnlink: Bool { provider == .simpleFIN }
-
-        enum StatusColorKind {
-            case none, healthy, pending, failed
-        }
-    }
-
     struct ReviewMatchLine: Identifiable, Equatable {
         let id: String
         let title: String
@@ -87,7 +58,7 @@ final class BankSyncViewModel {
     /// Pasted setup token draft. Presentation-only; the store claims it and
     /// stores only the derived access key in the Keychain.
     var draftSetupToken = ""
-    private(set) var accountLines: [AccountLine] = []
+    private(set) var accountLines: [BankSyncAccountLine] = []
     private(set) var remoteAccounts: [SimpleFINRemoteAccount] = []
     private(set) var remoteAccountsStatus: RemoteAccountsStatus = .idle
     private(set) var resultLines: [ResultLine] = []
@@ -103,7 +74,7 @@ final class BankSyncViewModel {
     var isSyncing: Bool { phase == .downloading || phase == .applying }
 
     var canSyncAll: Bool {
-        accountLines.contains(where: isDownloadable)
+        (hasWallet || accountLines.contains(where: isDownloadable))
             && (phase == .ready || isFailed)
             && sessionIsCurrent
             && !isDemoMode
@@ -122,7 +93,27 @@ final class BankSyncViewModel {
     /// Background bank sync downloads from the server's providers, or from
     /// SimpleFIN with the key saved on this device.
     var canEnableBackgroundSync: Bool {
-        simpleFINAvailable || enableBankingSupport == .configured
+        hasWallet || simpleFINAvailable || enableBankingSupport == .configured
+    }
+
+    var hasWallet: Bool { wallet?.syncableLinks.isEmpty == false }
+
+    var providerText: String {
+        let other = BankSyncCopy.providerText(
+            support: serverSupport, hasDeviceKey: hasDeviceKey,
+            enableBanking: enableBankingSupport, isDemoMode: isDemoMode
+        )
+        guard hasWallet else { return other }
+        return simpleFINAvailable || enableBankingSupport == .configured ? "Apple Wallet · " + other : "Apple Wallet"
+    }
+
+    var connectionFooter: String? {
+        if hasWallet && !simpleFINAvailable && enableBankingSupport != .configured {
+            return "Apple Wallet syncs on this device. You can also connect other banks with SimpleFIN."
+        }
+        return BankSyncCopy.connectionFooter(
+            support: serverSupport, hasDeviceKey: hasDeviceKey, enableBanking: enableBankingSupport, isDemoMode: isDemoMode
+        )
     }
 
     /// A SimpleFIN setup token can be entered whenever the server does not
@@ -145,7 +136,7 @@ final class BankSyncViewModel {
     }
 
     /// Whether Sync All downloads this account now.
-    private func isDownloadable(_ line: AccountLine) -> Bool {
+    private func isDownloadable(_ line: BankSyncAccountLine) -> Bool {
         switch line.provider {
         case .simpleFIN: simpleFINAvailable
         case .enableBanking: enableBankingSupport == .configured
@@ -161,6 +152,7 @@ final class BankSyncViewModel {
         }
     }
 
+    let wallet: WalletImportCoordinator?
     private let bankSync: any BankSyncRepositoryProtocol
     private let runs: any BankSyncRunRepositoryProtocol
     private let simpleFIN: any SimpleFINRepositoryProtocol
@@ -169,6 +161,8 @@ final class BankSyncViewModel {
     private let currency: BudgetCurrency
     let isDemoMode: Bool
     private let sessionGeneration: Int
+    private let backgroundExecution: (any BackgroundExecutionAssertion)?
+    private var scopeAccountID: String?
     private var loadGeneration = 0
     /// Identifies the latest remote-accounts request so a superseded one only
     /// resets `.loading` when no newer request owns it.
@@ -188,8 +182,12 @@ final class BankSyncViewModel {
         enableBanking: any EnableBankingRepositoryProtocol,
         budgetID: String,
         currency: BudgetCurrency,
-        isDemoMode: Bool = false
+        isDemoMode: Bool = false,
+        wallet: WalletImportCoordinator? = nil,
+        backgroundExecution: (any BackgroundExecutionAssertion)? = nil
     ) {
+        self.wallet = wallet
+        self.backgroundExecution = backgroundExecution
         self.bankSync = bankSync
         self.runs = runs
         self.simpleFIN = simpleFIN
@@ -202,6 +200,8 @@ final class BankSyncViewModel {
 
     func load() async {
         guard !isSyncing, sessionIsCurrent else { return }
+        await wallet?.refresh()
+        guard sessionIsCurrent else { return }
         loadGeneration += 1
         let generation = loadGeneration
         // Do not start in `.loading` when a cached provider can enable Sync
@@ -234,7 +234,7 @@ final class BankSyncViewModel {
             }
             applyCachedSession()
             if phase != .ready {
-                phase = .loading
+                phase = hasWallet ? .ready : .loading
             }
             do {
                 let support = try await simpleFIN.support(budgetID: budgetID)
@@ -249,7 +249,7 @@ final class BankSyncViewModel {
                     serverSupport = nil
                     applyCachedRemoteAccounts()
                     phase = .ready
-                } else if simpleFIN.cachedSupport() != nil {
+                } else if hasWallet || simpleFIN.cachedSupport() != nil {
                     phase = .ready
                 } else {
                     phase = error.userFacingMessage.map(Phase.failed) ?? .ready
@@ -356,15 +356,101 @@ final class BankSyncViewModel {
         return false
     }
 
-    /// Preflight the whole download before the first write, as the background
-    /// path does. Each account still commits through the store's guarded writer.
+    /// The account menu reads local eligibility only. Capability probes and
+    /// provider credentials belong to the explicit sync action.
+    func prepareAccount(_ id: String) async -> Bool {
+        guard !isDemoMode, sessionIsCurrent, !isSyncing else { return false }
+        scopeAccountID = id
+        await wallet?.refresh()
+        guard sessionIsCurrent, !Task.isCancelled,
+              let rows = try? await bankSync.bankSyncAccountRows(budgetID: budgetID),
+              let row = rows.first(where: { $0.id == id }),
+              sessionIsCurrent, !Task.isCancelled else { return false }
+        accountLines = [row.toLine(lastRunFailure: nil)]
+        phase = .ready
+        return accountLines.first?.isSyncable == true || wallet?.syncableLinks.contains { $0.accountID == id } == true
+    }
+
+    func syncAccount(_ id: String) async -> String? {
+        guard scopeAccountID == id, phase == .ready || isFailed, sessionIsCurrent, !isDemoMode else { return nil }
+        return await runManualSync()
+    }
+
     func syncAll() async {
-        guard canSyncAll else { return }
+        guard scopeAccountID == nil, canSyncAll else { return }
+        _ = await runManualSync()
+    }
+
+    /// Reserve the run before yielding. Only this user-initiated attempt gets
+    /// extra time, including the provider check before a single-account pull.
+    private func runManualSync() async -> String? {
+        guard !Task.isCancelled else { return nil }
         loadGeneration += 1
         phase = .downloading
+        let attempt = Task { [self] () -> String? in
+            defer { if sessionIsCurrent, isSyncing { phase = .ready } }
+            guard sessionIsCurrent, !Task.isCancelled else { return nil }
+            if let id = scopeAccountID { return await performAccountSync(id) }
+            await sync(remoteIDs: accountLines.filter(isDownloadable).map(\.id), links: wallet?.syncableLinks ?? [])
+            return nil
+        }
+        let handle = backgroundExecution?.begin(name: "Actualist manual bank sync") { attempt.cancel() }
+        defer { handle?.end() }
+        return await withTaskCancellationHandler {
+            await attempt.value
+        } onCancel: {
+            attempt.cancel()
+        }
+    }
+
+    private func performAccountSync(_ id: String) async -> String? {
+        do {
+            if let provider = accountLines.first(where: { $0.id == id })?.provider {
+                // The planner resolves the same SimpleFIN server/device key route as Sync All.
+                if provider == .enableBanking, try await enableBanking.support(budgetID: budgetID) != .configured {
+                    phase = .failed("Enable Banking is unavailable. Check your Actual server.")
+                } else {
+                    await sync(remoteIDs: [id], links: [])
+                }
+            } else if let link = wallet?.syncableLinks.first(where: { $0.accountID == id }) {
+                await sync(remoteIDs: [], links: [link])
+            } else {
+                phase = .failed("This account is no longer linked.")
+            }
+        } catch {
+            phase = error.userFacingMessage.map(Phase.failed) ?? .ready
+        }
+        guard sessionIsCurrent, !Task.isCancelled else { return nil }
+        if case .failed(let message) = phase { return message }
+        return lastRun?.summary
+    }
+
+    private func sync(remoteIDs: [String], links: [WalletLink]) async {
+        guard sessionIsCurrent, !Task.isCancelled else { return }
         lastRun = nil
         resultLines = []
-        let syncableAccountIDs = accountLines.filter(isDownloadable).map(\.id)
+        if !remoteIDs.isEmpty { await syncRemote(remoteIDs) }
+        guard sessionIsCurrent, !Task.isCancelled, let wallet, !links.isEmpty else { return }
+        let remotePhase = phase
+        phase = .applying
+        do {
+            let result = try await wallet.run(links)
+            guard sessionIsCurrent else { return }
+            await recordRun(result.summary(alongside: lastRun?.summary), failure: lastRun?.failure)
+            if let error = result.failure {
+                phase = .failed(error.sanitizedMessage(fallback: "Couldn’t sync Apple Wallet."))
+            } else if case .failed = remotePhase {
+                phase = remotePhase
+            } else {
+                phase = .ready
+            }
+        } catch {
+            phase = error.userFacingMessage.map(Phase.failed) ?? .ready
+        }
+    }
+
+    /// Preflight every remote plan before applying the first account.
+    private func syncRemote(_ syncableAccountIDs: [String]) async {
         var tally = BankSyncRunTally()
         var applyingAccountName: String?
         do {
@@ -375,8 +461,15 @@ final class BankSyncViewModel {
                 beforeSimpleFINRequest: nil,
                 enableBankingDeadline: nil
             )
-            let plans = run.plans
+            let selected = Set(syncableAccountIDs)
+            let plans = run.plans.filter { selected.contains($0.link.accountID) }
             guard sessionIsCurrent else { return }
+            guard plans.allSatisfy({ plan in
+                accountLines.contains { line in
+                    line.id == plan.link.accountID && line.remoteAccountID == plan.link.remoteAccountID
+                        && line.provider == BankSyncProviderKind(syncSource: plan.link.syncSource)
+                }
+            }) else { throw BankSyncWorkflows.BankSyncStoreError.staleGeneration }
             try Task.checkCancellation()
             guard !plans.isEmpty else {
                 if let failure = run.simpleFINFailure { throw failure }
@@ -463,9 +556,13 @@ final class BankSyncViewModel {
     /// a failed save keeps the run's own outcome.
     private func recordRun(_ summary: String?, failure: BankSyncWholeRequestFailure? = nil) async {
         guard let summary, sessionIsCurrent else { return }
-        let run = BankSyncLastRun(finishedAt: Date(), trigger: .manual, summary: summary, failure: failure)
+        let run = BankSyncLastRun(
+            finishedAt: Date(), trigger: scopeAccountID == nil ? .manual : .account, summary: summary, failure: failure
+        )
         lastRun = run
-        try? await bankSync.recordBankSyncLastRun(run, budgetID: budgetID)
+        // The account alert already has context. Identify its account on a later Settings visit.
+        let saved = accountLines.first { $0.id == scopeAccountID }?.scopedResult(run) ?? run
+        try? await bankSync.recordBankSyncLastRun(saved, budgetID: budgetID)
     }
 
     // MARK: - Device token (Phase 5)
@@ -510,14 +607,19 @@ final class BankSyncViewModel {
         selectedAccountID = nil
     }
 
-    var selectedLine: AccountLine? {
-        accountLines.first { $0.id == selectedAccountID }
+    var displayedAccounts: [BankSyncAccountLine] {
+        BankSyncAccountLine.displayed(accounts: accountLines, wallet: wallet?.rows ?? [])
+    }
+
+    var selectedLine: BankSyncAccountLine? {
+        displayedAccounts.first { $0.id == selectedAccountID }
     }
 
     /// SimpleFIN's user-facing account name for a linked remote identity.
     /// If fresh remote metadata is unavailable, retain friendly local copy;
     /// the opaque account id is deliberately never a display fallback.
-    func linkedAccountDisplayName(for line: AccountLine) -> String {
+    func linkedAccountDisplayName(for line: BankSyncAccountLine) -> String {
+        if let row = line.walletRow { return row.link.source.name }
         guard line.canUnlink,
               let remoteAccountID = line.remoteAccountID,
               let remote = remoteAccounts.first(where: { $0.accountID == remoteAccountID }) else {
@@ -542,7 +644,7 @@ final class BankSyncViewModel {
     }
 
     func link(selectedRemote remote: SimpleFINRemoteAccount) async {
-        guard let accountID = selectedAccountID, !isLinkWriteInFlight else {
+        guard let accountID = selectedAccountID, !isLinkWriteInFlight, wallet?.occupied(accountID) != true else {
             return
         }
         isLinkWriteInFlight = true
@@ -558,6 +660,15 @@ final class BankSyncViewModel {
 
     func unlinkSelected() async {
         guard let line = selectedLine, !isLinkWriteInFlight else {
+            return
+        }
+        if let row = line.walletRow, let wallet {
+            await wallet.unlink(row.link)
+            // An inline-created account may not be in the original bank snapshot.
+            if !wallet.occupied(row.link.accountID) {
+                selectedAccountID = nil
+                await refreshAccountRowsAfterRun()
+            }
             return
         }
         guard line.canUnlink else {
@@ -580,34 +691,6 @@ final class BankSyncViewModel {
 
     private var accountNames: [String: String] {
         Dictionary(uniqueKeysWithValues: accountLines.map { ($0.id, $0.name) })
-    }
-}
-
-private extension BankSyncAccountStatusRow {
-    func toLine(lastRunFailure: BankSyncWholeRequestFailure?) -> BankSyncViewModel.AccountLine {
-        let provider = isLinked ? BankSyncProviderKind(syncSource: syncSource) : nil
-        return BankSyncViewModel.AccountLine(
-            id: id,
-            name: name,
-            isLinked: isLinked,
-            provider: provider,
-            remoteAccountID: remoteAccountID,
-            lastSyncText: BankSyncCopy.lastSyncText(
-                epochMilliseconds: lastSyncEpochMilliseconds,
-                isLinked: isLinked
-            ),
-            statusText: BankSyncCopy.statusText(
-                durableStatus: durableStatus,
-                lastRunFailure: lastRunFailure,
-                provider: provider
-            ),
-            statusHintText: BankSyncCopy.failedHint(durableStatus: durableStatus, provider: provider),
-            statusColorKind: BankSyncCopy.statusColorKind(
-                durableStatus: durableStatus,
-                isLinked: isLinked
-            ),
-            linkedFooterText: BankSyncCopy.linkedFooter(provider: provider, durableStatus: durableStatus)
-        )
     }
 }
 

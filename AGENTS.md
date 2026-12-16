@@ -109,7 +109,7 @@ permits more work or easier validation.
   (`localFirstStore.budget`, `.transactions`, ...); Bank Sync receives its
   account/write, download, SimpleFIN, and Enable Banking seams separately.
   Reconciled-row review and unlock use `.reconciliation`; Wallet import uses
-  `.walletImport`. There are no concrete repository structs.
+  `.walletImport` for Apple Wallet access, linking and imports. There are no concrete repository structs.
 - `Actualist/LocalFirst/`: the observable store, cached local source of truth,
   CRDT write orchestration, sync, imports, and connection lifecycle.
 - `Actualist/LocalFirst/Database/`: GRDB/SQLite reads, schema compatibility,

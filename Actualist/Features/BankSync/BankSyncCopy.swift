@@ -4,17 +4,6 @@ import Foundation
 /// decision-log wording (server-shared connection, never a token) lives in
 /// one place.
 enum BankSyncCopy {
-    static func lastSyncText(epochMilliseconds: Int64?, isLinked: Bool) -> String {
-        guard isLinked else {
-            return "Not linked"
-        }
-        guard let epochMilliseconds else {
-            return "Never synced"
-        }
-        let date = Date(timeIntervalSince1970: TimeInterval(epochMilliseconds) / 1_000)
-        return "Synced " + CompactAgeText.text(since: date, now: Date())
-    }
-
     /// When the last result already explains a whole-request failure, its
     /// generic or server-down account rows read "Not synced".
     /// Enable Banking consent is renewed only in the Actual web app.
@@ -65,7 +54,7 @@ enum BankSyncCopy {
         return "If this keeps happening, reconnect it in the Actual web app."
     }
 
-    static func statusColorKind(durableStatus: String?, isLinked: Bool) -> BankSyncViewModel.AccountLine.StatusColorKind {
+    static func statusColorKind(durableStatus: String?, isLinked: Bool) -> BankSyncAccountLine.StatusColorKind {
         guard isLinked else {
             return .none
         }
@@ -246,6 +235,7 @@ enum BankSyncCopy {
         enableBanking: BankSyncServerSupport? = nil,
         hasDeviceKey: Bool = false,
         phase: BankSyncViewModel.Phase,
+        hasWallet: Bool = false,
         isDemoMode: Bool
     ) -> String {
         if isDemoMode {
@@ -254,7 +244,7 @@ enum BankSyncCopy {
         if phase == .idle || phase == .loading {
             return "Checking your server…"
         }
-        guard support == .configured || enableBanking == .configured || hasDeviceKey else {
+        guard hasWallet || support == .configured || enableBanking == .configured || hasDeviceKey else {
             return "Works when SimpleFIN or Enable Banking is set up on your Actual server, or a SimpleFIN key is saved on this device."
         }
         let hours = Int(SimpleFINRequestLimits.minimumBackgroundInterval / 3_600)
@@ -266,13 +256,20 @@ enum BankSyncCopy {
         } else {
             pacing = ""
         }
+        if hasWallet {
+            return "Syncs this budget’s linked accounts, including Apple Wallet, in the background.\(pacing)"
+        }
         return "After a background sync, Actualist downloads transactions from this budget’s linked bank accounts.\(pacing) You will not get a notification."
     }
 
     /// "Sync All · 2h ago" / "Background sync · just now".
     static func lastRunCaption(_ run: BankSyncLastRun, now: Date) -> String {
-        let source = run.trigger == .background ? "Background sync" : "Sync All"
-        return "\(source) · \(CompactAgeText.text(since: run.finishedAt, now: now))"
+        let age = CompactAgeText.text(since: run.finishedAt, now: now)
+        switch run.trigger {
+        case .manual: return "Sync All · \(age)"
+        case .account: return age
+        case .background: return "Background sync · \(age)"
+        }
     }
 
 }

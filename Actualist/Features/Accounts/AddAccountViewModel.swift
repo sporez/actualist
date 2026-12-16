@@ -53,7 +53,9 @@ final class AddAccountViewModel {
 
     func submit(
         budgetID: String?,
-        repository: (any AccountRepositoryProtocol)?
+        repository: (any AccountRepositoryProtocol)?,
+        sessionIsCurrent: () -> Bool = { true },
+        onCreated: (String) -> Void = { _ in }
     ) async -> Bool {
         errorMessage = nil
 
@@ -61,7 +63,7 @@ final class AddAccountViewModel {
             return false
         }
 
-        guard let budgetID else {
+        guard let budgetID, sessionIsCurrent() else {
             errorMessage = "Choose a budget before adding an account."
             return false
         }
@@ -81,12 +83,13 @@ final class AddAccountViewModel {
         defer { isSubmitting = false }
 
         do {
-            try await repository.createAccountAndRefresh(
+            let accountID = try await repository.createAccountAndRefresh(
                 budgetID: budgetID,
                 name: accountName,
                 offbudget: kind.offbudget
             )
             clearDraft()
+            onCreated(accountID)
             return true
         } catch {
             errorMessage = error.userFacingMessage

@@ -8,10 +8,22 @@ struct BankSyncView: View {
     @Environment(\.bankSyncScreenSource) private var screenSource
     @State private var viewModel: BankSyncViewModel?
 
+    private struct Session: Hashable {
+        let generation: Int
+        let server: String?
+        let budgetID: String?
+    }
+
     var body: some View {
+        let sessionID = Session(
+            generation: appState.localFirstStore.budgetSessionGeneration,
+            server: appState.localFirstStore.openedServerURLString,
+            budgetID: appState.settings.selectedBudgetID
+        )
         Group {
             if let viewModel {
                 BankSyncScreen(viewModel: viewModel)
+                    .id(sessionID)
             } else {
                 ProgressView()
             }
@@ -19,10 +31,8 @@ struct BankSyncView: View {
         .themedList()
         .navigationTitle("Bank Sync")
         .navigationBarTitleDisplayMode(.inline)
-        .task {
-            guard viewModel == nil else {
-                return
-            }
+        .task(id: sessionID) {
+            viewModel = nil
             guard let budgetID = appState.settings.selectedBudgetID else {
                 return
             }
@@ -35,9 +45,8 @@ struct BankSyncView: View {
 
 private struct BankSyncScreen: View {
     @Environment(AppState.self) private var appState
-    @State var viewModel: BankSyncViewModel
-    @State private var isWalletPickerPresented = false
-    @State private var walletImport = WalletImportCoordinator()
+    @Environment(\.scenePhase) private var scenePhase
+    @Bindable var viewModel: BankSyncViewModel
     private var isDemoMode: Bool { viewModel.isDemoMode }
 
     var body: some View {
@@ -48,12 +57,6 @@ private struct BankSyncScreen: View {
                     .disabled(viewModel.isSyncing)
             }
             backgroundSyncSection
-            if WalletImportAvailability.isFinancialDataAvailable {
-                WalletImportSettingsSection(
-                    isWalletPickerPresented: $isWalletPickerPresented,
-                    coordinator: walletImport
-                )
-            }
             accountsSection
             if !viewModel.resultLines.isEmpty {
                 Section("Sync Results") {
@@ -62,6 +65,11 @@ private struct BankSyncScreen: View {
                     }
                 }
                 .settingsSectionChrome()
+            }
+        }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active {
+                Task { await viewModel.wallet?.returnedFromSettings() }
             }
         }
         .sheet(item: Binding(
@@ -75,20 +83,23 @@ private struct BankSyncScreen: View {
             BankSyncAccountSheet(viewModel: viewModel, line: line)
                 .environment(appState)
         }
-        .walletImportPresentation(isPickerPresented: $isWalletPickerPresented, coordinator: walletImport)
+        .sheet(isPresented: .presented(
+            when: { viewModel.wallet?.isPresented == true },
+            onDismiss: { viewModel.wallet?.cancel() }
+        )) {
+            if let wallet = viewModel.wallet {
+                WalletImportAccountSheet(coordinator: wallet)
+                    .environment(appState)
+            }
+        }
     }
 
     private var serverSection: some View {
         Section {
             LabeledContent("Provider") {
-                Text(BankSyncCopy.providerText(
-                    support: viewModel.serverSupport,
-                    hasDeviceKey: viewModel.hasDeviceKey,
-                    enableBanking: viewModel.enableBankingSupport,
-                    isDemoMode: isDemoMode
-                ))
-                .foregroundStyle(ActualistTheme.secondaryText)
-                .multilineTextAlignment(.trailing)
+                Text(viewModel.providerText)
+                    .foregroundStyle(ActualistTheme.secondaryText)
+                    .multilineTextAlignment(viewModel.hasWallet ? .leading : .trailing)
             }
 
             if let lastRun = viewModel.lastRun {
@@ -132,12 +143,7 @@ private struct BankSyncScreen: View {
         } header: {
             Text("Bank Connection")
         } footer: {
-            if let footer = BankSyncCopy.connectionFooter(
-                support: viewModel.serverSupport,
-                hasDeviceKey: viewModel.hasDeviceKey,
-                enableBanking: viewModel.enableBankingSupport,
-                isDemoMode: isDemoMode
-            ) {
+            if let footer = viewModel.connectionFooter {
                 Text(footer)
                     .font(.caption)
                     .foregroundStyle(ActualistTheme.secondaryText)
@@ -149,7 +155,7 @@ private struct BankSyncScreen: View {
     private var backgroundSyncSection: some View {
         Section {
             Toggle("Background Bank Sync", isOn: backgroundSyncSelection)
-                .disabled(isDemoMode || !viewModel.canEnableBackgroundSync)
+                .disabled(isDemoMode || (!viewModel.canEnableBackgroundSync && !backgroundSyncSelection.wrappedValue))
         } header: {
             Text("Background Sync")
         } footer: {
@@ -158,6 +164,7 @@ private struct BankSyncScreen: View {
                 enableBanking: viewModel.enableBankingSupport,
                 hasDeviceKey: viewModel.hasDeviceKey,
                 phase: viewModel.phase,
+                hasWallet: viewModel.hasWallet,
                 isDemoMode: isDemoMode
             ))
             .font(.caption)
@@ -212,12 +219,17 @@ private struct BankSyncScreen: View {
     }
 
     private var accountsSection: some View {
-        Section {
-            if viewModel.accountLines.isEmpty {
+        let accounts = viewModel.displayedAccounts
+        return Section {
+            if let wallet = viewModel.wallet {
+                WalletLinkAction(coordinator: wallet)
+                    .disabled(viewModel.isSyncing)
+            }
+            if accounts.isEmpty {
                 Text(viewModel.phase == .loading ? "Loading accounts…" : "No accounts in this budget.")
                     .foregroundStyle(ActualistTheme.secondaryText)
             }
-            ForEach(viewModel.accountLines) { line in
+            ForEach(accounts) { line in
                 Button {
                     viewModel.selectAccount(line.id)
                 } label: {
@@ -242,36 +254,56 @@ private struct BankSyncScreen: View {
 }
 
 private struct BankSyncAccountRow: View {
-    let line: BankSyncViewModel.AccountLine
+    let line: BankSyncAccountLine
 
     var body: some View {
         HStack(spacing: 10) {
             Circle()
                 .fill(dotColor)
                 .frame(width: 8, height: 8)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(line.name)
-                    .foregroundStyle(ActualistTheme.primaryText)
-                Text(line.lastSyncText)
-                    .font(.caption)
-                    .foregroundStyle(ActualistTheme.secondaryText)
-                if let hint = line.statusHintText {
-                    Text(hint)
-                        .font(.caption)
-                        .foregroundStyle(ActualistTheme.secondaryText)
+            if let status = line.statusText {
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 8) {
+                        accountLabel
+                        Spacer(minLength: 0)
+                        statusLabel(status)
+                    }
+                    VStack(alignment: .leading, spacing: 2) {
+                        accountLabel
+                        statusLabel(status)
+                    }
                 }
-            }
-            Spacer()
-            if let statusText = line.statusText {
-                Text(statusText)
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(dotColor)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            } else {
+                accountLabel
+                    .frame(maxWidth: .infinity, alignment: .leading)
             }
             Image(systemName: "chevron.right")
                 .font(.caption.weight(.semibold))
                 .foregroundStyle(ActualistTheme.secondaryText)
         }
         .contentShape(Rectangle())
+    }
+
+    private var accountLabel: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(line.name)
+                .foregroundStyle(ActualistTheme.primaryText)
+            Text(line.subtitle)
+                .font(.caption)
+                .foregroundStyle(ActualistTheme.secondaryText)
+            if let hint = line.statusHintText {
+                Text(hint)
+                    .font(.caption)
+                    .foregroundStyle(ActualistTheme.secondaryText)
+            }
+        }
+    }
+
+    private func statusLabel(_ status: String) -> some View {
+        Text(status)
+            .font(.caption.weight(.semibold))
+            .foregroundStyle(dotColor)
     }
 
     private var dotColor: Color {

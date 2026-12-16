@@ -5,6 +5,7 @@ import Foundation
 struct BankSyncLastRun: Equatable, Sendable {
     enum Trigger: String, Sendable {
         case manual
+        case account
         case background
     }
 
@@ -101,6 +102,10 @@ struct BankSyncRunTally: Equatable, Sendable {
             + (completedCount == skippedCount ? "No transactions imported." : changesText)
             + skippedSuffix
         return withSkippedRuleNotice(summary)
+    }
+
+    var walletSummary: String {
+        withSkippedRuleNotice(completedSummary(plannedCount: completedCount))
     }
 
     private func withSkippedRuleNotice(_ summary: String) -> String {

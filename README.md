@@ -66,7 +66,7 @@ and iOS Liquid Glass controls.
   Report Explorer with filters and transaction drilldown.
 - When your server has no budgets, create a new one or import a budget ZIP as a
   new budget. Export the open budget as a ZIP under Settings → Budget & Data.
-- One-tap Bank Sync for SimpleFIN and Enable Banking, plus Apple Wallet import.
+- One-tap Bank Sync for SimpleFIN, Enable Banking and linked Apple Wallet accounts.
 - Payee and rule management under Settings → Budget & Data.
 - Widgets for account balances, category balances, the month overview, items
   that need attention, recent transactions, net worth, and quick actions.
@@ -144,13 +144,19 @@ changes are lost if the app or local data is removed, or the device is lost.**
 Before erasing or replacing a device, connect and confirm **Waiting to Upload: Nothing**
 in Settings. Synced changes can be restored from your Actual server.
 
-**Background Bank Sync** is off by default on the Settings → Budget & Data →
-Bank Sync page. Enabling it automatically saves bank changes downloaded through
-your Actual server, or from SimpleFIN with the key saved on this device when the
-server does not serve SimpleFIN. Background SimpleFIN downloads run at most
-every 4 hours, or less often if your budget's bank sync interval is longer.
-Manual **Sync All** downloads and saves changes in one tap, with progress,
-results, and any skipped or blocked accounts shown on the Bank Sync page.
+Under **Settings → Budget & Data → Bank Sync**, choose **Link Apple Wallet**
+on a supported device. Choose which accounts to share and a budget account
+for each one. Imports start at link time unless you turn on **Include last
+14 days**. Links stay on this device. Imported activity becomes part of your
+budget and syncs to your Actual server if you use sync. Anyone who shares
+the budget can see it. Unlinking stops future imports and keeps past entries.
+
+**Sync All** downloads and saves changes for linked accounts. To sync just
+one, choose **Bank Sync Now** in that account’s **…** menu. **Background
+Bank Sync** is off by default. When enabled, it includes linked Wallet
+accounts during background refresh. iOS controls when refresh runs.
+Background SimpleFIN downloads run at most every 4 hours, or less often if
+your budget's bank sync interval is longer.
 
 ## Current Limitations
 

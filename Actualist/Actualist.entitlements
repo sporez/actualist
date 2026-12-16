@@ -6,6 +6,10 @@
 	<array>
 		<string>applinks:actualist.app</string>
 	</array>
+	<key>com.apple.developer.financekit</key>
+	<array>
+		<string>financial-data</string>
+	</array>
 	<key>com.apple.developer.financekit.transaction-picker</key>
 	<true/>
 	<key>com.apple.security.application-groups</key>

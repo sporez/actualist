@@ -11,8 +11,11 @@ final class BankSyncWorkflows: BankSyncRepositoryProtocol {
     // store outlives every holder of it.
     private unowned let store: LocalFirstActualStore
 
-    init(store: LocalFirstActualStore) {
+    private let wallet: any WalletImportRepositoryProtocol
+
+    init(store: LocalFirstActualStore, wallet: (any WalletImportRepositoryProtocol)? = nil) {
         self.store = store
+        self.wallet = wallet ?? store.walletImport
     }
 
     var sessionGeneration: Int { store.budgetSessionGeneration }
@@ -42,11 +45,11 @@ final class BankSyncWorkflows: BankSyncRepositoryProtocol {
             case .notSimpleFINLinked:
                 return "Only SimpleFIN-linked accounts can sync here."
             case .unsupportedProvider:
-                return "Only SimpleFIN and Enable Banking accounts can sync here."
+                return "This bank provider is not supported."
             case .notConfigured:
                 return "Connect SimpleFIN on your server or add a setup token on this device."
             case .serverCannotBankSync:
-                return "Bank Sync cannot run in the background without SimpleFIN or Enable Banking on your server, or a SimpleFIN key on this device."
+                return "Link Apple Wallet or set up SimpleFIN or Enable Banking for background sync."
             }
         }
     }
@@ -69,7 +72,9 @@ final class BankSyncWorkflows: BankSyncRepositoryProtocol {
             builder: &builder,
             in: database
         )
-        let change = try await database.commitLocalSyncMessagesAndEnqueue(messages).change
+        let change = try await BankSyncLinkSQL.commitLink(
+            messages, accountID: localAccountID, walletScope: try? store.walletImport.scope(budgetID), in: database
+        ).change
         store.bankSyncGenerationByAccount[localAccountID] = nil
         await store.finishCommittedWrite(database: database, budgetID: budgetID, change: change)
     }
@@ -326,6 +331,56 @@ final class BankSyncWorkflows: BankSyncRepositoryProtocol {
     ) async throws -> BankSyncBackgroundApplyResult {
         let budgetID = request.budgetID
         let database = try store.requireDatabase(for: budgetID)
+        let generation = sessionGeneration
+        let deadline = request.timeLimit.map { ContinuousClock.now.advanced(by: $0 - Self.backgroundApplyReserve) }
+        let links = (try? await wallet.snapshot(budgetID: budgetID).syncableLinks) ?? []
+        try Task.checkCancellation()
+        try store.requireSyncSession(database: database, budgetID: budgetID, generation: generation)
+        guard !links.isEmpty, wallet.isAvailable else {
+            return try await backgroundRemote(request, database: database, deadline: deadline, hasWallet: false)
+        }
+
+        // A provider failure or a paced SimpleFIN batch must not suppress
+        // Wallet. Preserve committed notifications even if a later link fails.
+        let before = try? await BankSyncRunSQL.bankSyncLastRun(in: database)
+        var remote = BankSyncBackgroundApplyResult(accountCount: 0, insertedTransactionIDsByAccount: [:])
+        var remoteFailure: (any Error)?
+        do {
+            remote = try await backgroundRemote(request, database: database, deadline: deadline, hasWallet: true)
+        } catch {
+            if error.isCancellation { throw error }
+            remoteFailure = error
+        }
+        try store.requireSyncSession(database: database, budgetID: budgetID, generation: generation)
+        let result = try await WalletBankSyncRun.apply(
+            links, repository: wallet, budgetID: budgetID, notificationID: request.notificationID, deadline: deadline
+        )
+        try store.requireSyncSession(database: database, budgetID: budgetID, generation: generation)
+        if result.count > 0 || result.failure != nil {
+            let last = try? await BankSyncRunSQL.bankSyncLastRun(in: database)
+            let current = last == before ? nil : last
+            let summary = current?.summary ?? (remoteFailure == nil ? nil : "Bank download failed.")
+            await recordBackgroundBankSyncRun(
+                result.summary(alongside: summary), failure: current?.failure,
+                keepingSimpleFINFailureOf: current == nil ? before : nil, in: database
+            )
+        }
+        if let remoteFailure { throw remoteFailure }
+        if let failure = result.failure { throw failure }
+        return BankSyncBackgroundApplyResult(
+            accountCount: remote.accountCount + result.count,
+            insertedTransactionIDsByAccount: remote.insertedTransactionIDsByAccount.merging(
+                result.inserted, uniquingKeysWith: +
+            )
+        )
+    }
+
+    private func backgroundRemote(
+        _ request: BankSyncBackgroundApplyRequest, database: BudgetDatabase,
+        deadline: ContinuousClock.Instant?, hasWallet: Bool
+    ) async throws -> BankSyncBackgroundApplyResult {
+        let budgetID = request.budgetID
+        let generation = sessionGeneration
         let openAccountIDs = try await AccountSQL.fetchAccounts(in: database)
             .filter { !$0.closed }
             .map(\.id)
@@ -334,6 +389,10 @@ final class BankSyncWorkflows: BankSyncRepositoryProtocol {
                 BankSyncProviderKind(syncSource: $0.syncSource) != nil
                     && openAccountIDs.contains($0.id)
             }
+        try store.requireSyncSession(database: database, budgetID: budgetID, generation: generation)
+        if linked.isEmpty && hasWallet {
+            return BankSyncBackgroundApplyResult(accountCount: 0, insertedTransactionIDsByAccount: [:])
+        }
         let isEnableBanking = { (account: BankSyncLinkSQL.BankSyncLinkedAccount) in
             BankSyncProviderKind(syncSource: account.syncSource) == .enableBanking
         }
@@ -379,6 +438,7 @@ final class BankSyncWorkflows: BankSyncRepositoryProtocol {
         var insertedTransactionIDsByAccount: [String: [String]] = [:]
         let run: BankSyncDownloadRun
         do {
+            try store.requireSyncSession(database: database, budgetID: budgetID, generation: generation)
             run = try await store.bankSyncPlans.downloadBankSyncRun(
                 accountIDs: linked.map(\.id),
                 budgetID: budgetID,
@@ -386,9 +446,7 @@ final class BankSyncWorkflows: BankSyncRepositoryProtocol {
                 beforeSimpleFINRequest: {
                     try await BankSyncRunSQL.saveSimpleFINBackgroundAttempt(Date(), in: database)
                 },
-                enableBankingDeadline: request.timeLimit.map {
-                    ContinuousClock.now.advanced(by: $0 - Self.backgroundApplyReserve)
-                }
+                enableBankingDeadline: deadline
             )
             if run.omittedSimpleFIN {
                 linked.removeAll { !isEnableBanking($0) }

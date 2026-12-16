@@ -1,13 +1,13 @@
 import SwiftUI
 
-/// Half-sheet for one account: link it to a remote SimpleFIN account, or
-/// unlink it. An Enable Banking link is shown with where to manage it.
+/// Shared details for Wallet and bank feeds. Enable Banking links
+/// are managed in the Actual web app.
 /// Presenting-only; intents live in `BankSyncViewModel`.
 struct BankSyncAccountSheet: View {
     @Environment(AppState.self) private var appState
     @Environment(\.dismiss) private var dismiss
     let viewModel: BankSyncViewModel
-    let line: BankSyncViewModel.AccountLine
+    let line: BankSyncAccountLine
 
     @State private var selectedRemoteID: String?
 
@@ -25,7 +25,7 @@ struct BankSyncAccountSheet: View {
             ReviewSheetSecondaryButton(title: "Close", role: nil) { dismiss() }
         }
         .task(id: viewModel.canLinkAccounts) {
-            await viewModel.ensureRemoteAccounts()
+            if line.walletRow == nil { await viewModel.ensureRemoteAccounts() }
         }
         .onDisappear {
             viewModel.dismissAccountSheet()
@@ -35,14 +35,20 @@ struct BankSyncAccountSheet: View {
 
     private var linkedSection: some View {
         Section {
-            LabeledContent("Bank account") {
+            LabeledContent(line.walletRow == nil ? "Bank account" : "Apple Wallet") {
                 Text(viewModel.linkedAccountDisplayName(for: line))
                     .foregroundStyle(ActualistTheme.secondaryText)
                     .lineLimit(2)
             }
             LabeledContent("Last synced") {
-                Text(line.lastSyncText)
+                Text(line.lastSyncAge)
                     .foregroundStyle(ActualistTheme.secondaryText)
+            }
+            if let row = line.walletRow {
+                Text(row.status)
+                    .font(.subheadline)
+                    .foregroundStyle(row.needsAttention ? ActualistTheme.danger : ActualistTheme.secondaryText)
+                    .fixedSize(horizontal: false, vertical: true)
             }
             if line.canUnlink {
                 Button(role: .destructive) {
@@ -51,7 +57,10 @@ struct BankSyncAccountSheet: View {
                         dismiss()
                     }
                 } label: {
-                    SettingsActionLabel(title: "Unlink Bank Account", systemImage: "link.badge.plus")
+                    SettingsActionLabel(
+                        title: line.walletRow == nil ? "Unlink Bank Account" : "Unlink Apple Wallet",
+                        systemImage: "minus.circle"
+                    )
                 }
             }
         } footer: {

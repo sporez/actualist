@@ -1,6 +1,10 @@
 import SwiftUI
 
 struct AccountTransactionActionsMenu: View {
+    @Environment(AppState.self) private var appState
+    @Environment(\.bankSyncScreenSource) private var bankSyncSource
+    @Environment(\.scenePhase) private var scenePhase
+    @State private var bankSync = AccountBankSyncCoordinator()
     let accountID: String
     let lifecycleCoordinator: AccountLifecycleCoordinator
     let viewModel: AccountTransactionsViewModel
@@ -9,6 +13,7 @@ struct AccountTransactionActionsMenu: View {
     /// Nil when the budget has no synced preferences; the item is hidden.
     let runningBalanceSetting: Bool?
     let onReconcile: () -> Void
+    let onBankSync: @MainActor () -> Void
     let onMoreFilters: () -> Void
     let onSavedFilters: () -> Void
     let onSelectTransactions: () -> Void
@@ -16,10 +21,24 @@ struct AccountTransactionActionsMenu: View {
     let onImportCSV: () -> Void
 
     var body: some View {
+        let identity = AccountBankSyncCoordinator.Identity(
+            budgetID: budgetID, accountID: accountID, generation: appState.localFirstStore.budgetSessionGeneration,
+            server: appState.localFirstStore.openedServerURLString,
+            linkRevision: appState.localFirstStore.walletImport.linkRevision
+        )
         Menu {
             AccountLifecycleMenu(accountID: accountID, coordinator: lifecycleCoordinator)
             Button(action: onReconcile) {
                 Label("Reconcile", systemImage: "checkmark.seal")
+            }
+            if bankSync.isLinked(identity) {
+                Button {
+                    Task { await bankSync.sync(identity, onCompleted: onBankSync) }
+                } label: {
+                    Label(bankSync.title, systemImage: "arrow.triangle.2.circlepath")
+                }
+                .disabled(bankSync.isSyncing)
+                .accessibilityIdentifier("account-bank-sync-now")
             }
             if let runningBalanceSetting {
                 Button {
@@ -65,5 +84,21 @@ struct AccountTransactionActionsMenu: View {
             Image(systemName: "ellipsis")
         }
         .accessibilityLabel("Account Actions")
+        .task(id: identity) {
+            await bankSync.prepare(identity) {
+                bankSyncSource.makeSession(appState: appState, budgetID: $0).model
+            }
+        }
+        .onDisappear { bankSync.dismiss() }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .background { bankSync.dismiss() }
+        }
+        .alert("Bank Sync", isPresented: .presented(
+            when: { bankSync.message != nil }, onDismiss: { bankSync.dismiss() }
+        )) {
+            Button("OK", role: .cancel) { bankSync.dismiss() }
+        } message: {
+            Text(bankSync.message ?? "")
+        }
     }
 }
