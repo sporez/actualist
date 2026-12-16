@@ -30,7 +30,7 @@ struct WalletLinkSnapshot: Sendable {
     }
 }
 
-enum WalletAccessError: LocalizedError, Equatable {
+enum WalletAccessError: LocalizedError, Equatable, CaseIterable {
     case unavailable, denied, cancelled, accountChanged, destinationChanged, currency, failed
 
     var errorDescription: String? {

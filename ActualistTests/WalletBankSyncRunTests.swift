@@ -59,6 +59,9 @@ struct WalletBankSyncRunTests {
         let model = fixture.model()
         await model.load()
         #expect(model.canSyncAll && model.canEnableBackgroundSync && model.providerText == "Apple Wallet")
+        let initial = try #require(model.displayedAccounts.first { $0.walletRow != nil })
+        #expect(initial.subtitle == "Apple Wallet · Never synced")
+        #expect(!model.displayedAccounts.contains { $0.id == "savings" })
         let first = try await fixture.bank.backgroundBankSyncApply(
             request: .init(budgetID: "group-1", notificationID: "background")
         )
@@ -69,6 +72,9 @@ struct WalletBankSyncRunTests {
         // The view still holds the pre-background result for this authorization.
         await model.syncAll()
         #expect(model.phase == .ready && model.lastRun?.summary.contains("already matches") == true)
+        let synced = try #require(model.displayedAccounts.first { $0.id == initial.id })
+        #expect(synced.subtitle == "Apple Wallet · Synced just now")
+        #expect(synced.statusColorKind == .healthy && synced.canUnlink)
         #expect(fixture.client.queries.count == 2 && !fixture.client.requests.contains(true))
         #expect(await fixture.simple.transactionsRequests.isEmpty)
         await #expect(throws: WalletAccessError.destinationChanged) {
@@ -86,6 +92,13 @@ struct WalletBankSyncRunTests {
         #expect(await fixture.simple.statusRequests == 0)
         let message = await model.syncAccount(account)
         #expect(message != nil && model.phase == .ready && model.lastRun?.trigger == .account)
+        let saved = try #require(try await fixture.bank.bankSyncLastRun(budgetID: "group-1"))
+        let name = try #require(model.accountLines.first { $0.id == account }?.name)
+        let provider = account == "savings" ? "Apple Wallet" : account == "checking" ? "SimpleFIN" : "Enable Banking"
+        #expect(saved.summary.hasPrefix("\(name) · \(provider) · "))
+        #expect(BankSyncCopy.lastRunCaption(saved, now: saved.finishedAt) == "just now")
+        let diagnostic = try #require(await fixture.store.bankSyncDiagnosticSnapshot())
+        #expect(diagnostic.lastRun?.summary == "")
         #expect(fixture.client.queries.count == (account == "savings" ? 1 : 0))
         let simpleRequests = await fixture.simple.transactionsRequests
         let enableRequests = await fixture.enable.requests
@@ -103,7 +116,10 @@ struct WalletBankSyncRunTests {
         let model = fixture.model()
         await model.load()
         await model.syncAll()
-        #expect(model.lastRun?.summary.contains("Wallet accounts couldn’t sync") == true)
+        let blocked = try #require(model.displayedAccounts.first { $0.walletRow != nil })
+        #expect(blocked.statusColorKind == .failed && blocked.statusText == "Needs attention")
+        #expect(blocked.walletRow?.status == WalletAccessError.denied.errorDescription)
+        #expect(model.lastRun?.summary.contains("\nSome Wallet accounts couldn’t sync") == true)
         #expect(await fixture.simple.transactionsRequests.count == 1)
         #expect(await fixture.enable.requests.count == 1)
         fixture.client.error = nil

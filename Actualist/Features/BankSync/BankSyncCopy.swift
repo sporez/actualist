@@ -4,17 +4,6 @@ import Foundation
 /// decision-log wording (server-shared connection, never a token) lives in
 /// one place.
 enum BankSyncCopy {
-    static func lastSyncText(epochMilliseconds: Int64?, isLinked: Bool) -> String {
-        guard isLinked else {
-            return "Not linked"
-        }
-        guard let epochMilliseconds else {
-            return "Never synced"
-        }
-        let date = Date(timeIntervalSince1970: TimeInterval(epochMilliseconds) / 1_000)
-        return "Synced " + CompactAgeText.text(since: date, now: Date())
-    }
-
     /// When the last result already explains a whole-request failure, its
     /// generic or server-down account rows read "Not synced".
     /// Enable Banking consent is renewed only in the Actual web app.
@@ -65,7 +54,7 @@ enum BankSyncCopy {
         return "If this keeps happening, reconnect it in the Actual web app."
     }
 
-    static func statusColorKind(durableStatus: String?, isLinked: Bool) -> BankSyncViewModel.AccountLine.StatusColorKind {
+    static func statusColorKind(durableStatus: String?, isLinked: Bool) -> BankSyncAccountLine.StatusColorKind {
         guard isLinked else {
             return .none
         }
@@ -268,19 +257,19 @@ enum BankSyncCopy {
             pacing = ""
         }
         if hasWallet {
-            return "After a background sync, linked accounts including Apple Wallet download automatically.\(pacing)"
+            return "Syncs linked accounts, including Apple Wallet, in the background.\(pacing)"
         }
         return "After a background sync, linked bank accounts download automatically.\(pacing) You will not get a notification."
     }
 
     /// "Sync All · 2h ago" / "Background sync · just now".
     static func lastRunCaption(_ run: BankSyncLastRun, now: Date) -> String {
-        let source = switch run.trigger {
-        case .manual: "Sync All"
-        case .account: "Bank Sync Now"
-        case .background: "Background sync"
+        let age = CompactAgeText.text(since: run.finishedAt, now: now)
+        switch run.trigger {
+        case .manual: return "Sync All · \(age)"
+        case .account: return age
+        case .background: return "Background sync · \(age)"
         }
-        return "\(source) · \(CompactAgeText.text(since: run.finishedAt, now: now))"
     }
 
 }

@@ -20,7 +20,8 @@ struct BankSyncScreenSession {
                 budgetID: budgetID,
                 budgetName: appState.settings.selectedBudgetName ?? "your budget",
                 suggestions: appState.walletAccountLinks(budgetID: budgetID)
-            )
+            ),
+            backgroundExecution: store.backgroundExecution
         )
         return Self(model: model, load: model.load)
     }

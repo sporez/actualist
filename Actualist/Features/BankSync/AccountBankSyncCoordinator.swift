@@ -14,6 +14,7 @@ final class AccountBankSyncCoordinator {
         let linkRevision: Int
     }
 
+    private var presentation = OperationGeneration()
     private var identity: Identity?
     private var model: BankSyncViewModel?
     private(set) var message: String?
@@ -35,11 +36,19 @@ final class AccountBankSyncCoordinator {
 
     func sync(_ expected: Identity, onCompleted: @MainActor () -> Void) async {
         guard isLinked(expected), let model, !isSyncing else { return }
+        let request = presentation.begin()
         let result = await model.syncAccount(expected.accountID)
         guard identity == expected, self.model === model, let result else { return }
-        message = result
+        // The write and refresh still count if the original menu went away.
+        // Returning to it later must not resurrect its completion alert.
+        if presentation.isCurrent(request, requiringNotCancelled: true) {
+            message = result
+        }
         onCompleted()
     }
 
-    func dismiss() { message = nil }
+    func dismiss() {
+        presentation.begin()
+        message = nil
+    }
 }

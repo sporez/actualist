@@ -255,6 +255,52 @@ extension LocalFirstActualStoreTests {
         #expect(try financialIDs(in: bundle) == ["only-once"])
     }
 
+    // iOS execution time and leaving the account screen are outside the server oracle.
+    @Test(arguments: [false, true])
+    func accountSyncOutlivesItsMenuUntilExpiration(expires: Bool) async throws {
+        let remote = oneTapRemoteAccount(id: "delayed", name: "Savings")
+        let transport = SuspendedOneTapTransport(response: SimpleFINTransactionsResponse(
+            downloads: [remote.accountID: oneTapDownload(transactions: [
+                oneTapTransaction(id: "late", remoteAccountID: remote.accountID, amount: "-4.00")
+            ])], errorType: nil, errorCode: nil
+        ))
+        let (_, bundle) = try await makeOneTapModel(transport: transport, links: [("savings", remote)])
+        let store = bundle.store
+        let execution = FakeBackgroundExecution()
+        let coordinator = AccountBankSyncCoordinator()
+        let identity = AccountBankSyncCoordinator.Identity(
+            budgetID: "group-1", accountID: "savings", generation: store.budgetSessionGeneration,
+            server: store.openedServerURLString, linkRevision: 0
+        )
+        await coordinator.prepare(identity) { id in
+            BankSyncViewModel(
+                bankSync: store.bankSync, runs: store.bankSyncPlans, simpleFIN: store.simpleFIN,
+                enableBanking: store.enableBanking, budgetID: id, currency: .usd, backgroundExecution: execution
+            )
+        }
+        var refreshed = false
+        let run = Task { @MainActor in await coordinator.sync(identity) { refreshed = true } }
+        defer { transport.releaseTransactions() }
+        do {
+            try await transport.waitUntilTransactionRequested()
+        } catch {
+            run.cancel()
+            transport.releaseTransactions()
+            await run.value
+            throw error
+        }
+        #expect(execution.active == 1 && coordinator.isSyncing)
+        coordinator.dismiss()
+        if expires { execution.expirationHandlers.first?() }
+        transport.releaseTransactions()
+        await run.value
+        #expect(execution.begins == 1 && execution.ends == 1 && !coordinator.isSyncing)
+        #expect(coordinator.message == nil && refreshed == !expires)
+        #expect(try financialIDs(in: bundle) == (expires ? [] : ["late"]))
+        let saved = try await store.bankSync.bankSyncLastRun(budgetID: "group-1")
+        #expect(expires ? saved == nil : saved?.trigger == .account)
+    }
+
     @Test func cancelledDownloadCannotApplyItsCancellationInsensitiveResponse() async throws {
         let remote = oneTapRemoteAccount(id: "one-tap-cancelled", name: "Savings")
         let transport = SuspendedOneTapTransport(response: SimpleFINTransactionsResponse(

@@ -45,6 +45,7 @@ struct BankSyncView: View {
 
 private struct BankSyncScreen: View {
     @Environment(AppState.self) private var appState
+    @Environment(\.scenePhase) private var scenePhase
     @Bindable var viewModel: BankSyncViewModel
     private var isDemoMode: Bool { viewModel.isDemoMode }
 
@@ -56,10 +57,6 @@ private struct BankSyncScreen: View {
                     .disabled(viewModel.isSyncing)
             }
             backgroundSyncSection
-            if let wallet = viewModel.wallet, wallet.isAvailable || !wallet.rows.isEmpty {
-                WalletImportSettingsSection(coordinator: wallet)
-                    .disabled(viewModel.isSyncing)
-            }
             accountsSection
             if !viewModel.resultLines.isEmpty {
                 Section("Sync Results") {
@@ -68,6 +65,11 @@ private struct BankSyncScreen: View {
                     }
                 }
                 .settingsSectionChrome()
+            }
+        }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active {
+                Task { await viewModel.wallet?.returnedFromSettings() }
             }
         }
         .sheet(item: Binding(
@@ -217,23 +219,24 @@ private struct BankSyncScreen: View {
     }
 
     private var accountsSection: some View {
-        Section {
-            if viewModel.accountLines.isEmpty {
+        let accounts = viewModel.displayedAccounts
+        return Section {
+            if let wallet = viewModel.wallet {
+                WalletLinkAction(coordinator: wallet)
+                    .disabled(viewModel.isSyncing)
+            }
+            if accounts.isEmpty {
                 Text(viewModel.phase == .loading ? "Loading accounts…" : "No accounts in this budget.")
                     .foregroundStyle(ActualistTheme.secondaryText)
             }
-            ForEach(viewModel.accountLines) { line in
+            ForEach(accounts) { line in
                 Button {
                     viewModel.selectAccount(line.id)
                 } label: {
-                    if viewModel.wallet?.occupied(line.id) == true && !line.isLinked {
-                        LabeledContent(line.name, value: "Unlink Apple Wallet first")
-                    } else {
-                        BankSyncAccountRow(line: line)
-                    }
+                    BankSyncAccountRow(line: line)
                 }
                 .buttonStyle(.plain)
-                .disabled(viewModel.isSyncing || (viewModel.wallet?.occupied(line.id) == true && !line.isLinked))
+                .disabled(viewModel.isSyncing)
             }
         } header: {
             Text("Accounts")
@@ -251,36 +254,56 @@ private struct BankSyncScreen: View {
 }
 
 private struct BankSyncAccountRow: View {
-    let line: BankSyncViewModel.AccountLine
+    let line: BankSyncAccountLine
 
     var body: some View {
         HStack(spacing: 10) {
             Circle()
                 .fill(dotColor)
                 .frame(width: 8, height: 8)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(line.name)
-                    .foregroundStyle(ActualistTheme.primaryText)
-                Text(line.lastSyncText)
-                    .font(.caption)
-                    .foregroundStyle(ActualistTheme.secondaryText)
-                if let hint = line.statusHintText {
-                    Text(hint)
-                        .font(.caption)
-                        .foregroundStyle(ActualistTheme.secondaryText)
+            if let status = line.statusText {
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 8) {
+                        accountLabel
+                        Spacer(minLength: 0)
+                        statusLabel(status)
+                    }
+                    VStack(alignment: .leading, spacing: 2) {
+                        accountLabel
+                        statusLabel(status)
+                    }
                 }
-            }
-            Spacer()
-            if let statusText = line.statusText {
-                Text(statusText)
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(dotColor)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            } else {
+                accountLabel
+                    .frame(maxWidth: .infinity, alignment: .leading)
             }
             Image(systemName: "chevron.right")
                 .font(.caption.weight(.semibold))
                 .foregroundStyle(ActualistTheme.secondaryText)
         }
         .contentShape(Rectangle())
+    }
+
+    private var accountLabel: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(line.name)
+                .foregroundStyle(ActualistTheme.primaryText)
+            Text(line.subtitle)
+                .font(.caption)
+                .foregroundStyle(ActualistTheme.secondaryText)
+            if let hint = line.statusHintText {
+                Text(hint)
+                    .font(.caption)
+                    .foregroundStyle(ActualistTheme.secondaryText)
+            }
+        }
+    }
+
+    private func statusLabel(_ status: String) -> some View {
+        Text(status)
+            .font(.caption.weight(.semibold))
+            .foregroundStyle(dotColor)
     }
 
     private var dotColor: Color {

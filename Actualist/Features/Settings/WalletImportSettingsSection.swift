@@ -1,43 +1,41 @@
 import SwiftUI
 
-struct WalletImportSettingsSection: View {
+struct WalletLinkAction: View {
+    @Environment(\.openURL) private var openURL
     let coordinator: WalletImportCoordinator
 
     var body: some View {
-        Section {
-            if coordinator.isAvailable {
-                Button {
-                    Task { await coordinator.begin() }
-                } label: {
-                    SettingsActionLabel(title: "Link Apple Wallet", systemImage: "wallet.bifold")
-                }
-            }
-            if coordinator.phase == .authorizing { ProgressView() }
-            if let message = coordinator.message, !coordinator.isPresented {
-                SettingsErrorText(message: message)
-            }
-            ForEach(coordinator.rows) { row in
+        if coordinator.isAvailable {
+            Button {
+                Task { await coordinator.begin() }
+            } label: {
                 HStack {
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text(row.link.source.name)
-                        Text("To \(row.name)")
-                        Text(row.status)
-                            .font(.caption)
-                            .foregroundStyle(ActualistTheme.secondaryText)
-                    }
-                    Spacer()
-                    Button("Unlink", role: .destructive) {
-                        Task { await coordinator.unlink(row.link) }
-                    }
-                    .buttonStyle(.borderless)
+                    SettingsActionLabel(title: "Link Apple Wallet", systemImage: "wallet.bifold")
+                    if coordinator.phase == .authorizing { ProgressView() }
                 }
             }
-        } header: {
-            Text("Apple Wallet")
-        } footer: {
-            Text("Link eligible accounts such as Apple Cash or Apple Card on this device. Unlinking stops imports and keeps transactions already in your budget.")
+            .disabled(coordinator.phase != .idle)
+            .alert(coordinator.settingsTitle, isPresented: .presented(
+                when: { coordinator.offersSettings },
+                onDismiss: { coordinator.dismissSettingsPrompt() }
+            )) {
+                Button("Cancel", role: .cancel) { coordinator.dismissSettingsPrompt() }
+                Button("Open Settings") {
+                    coordinator.openingSettings()
+                    guard let url = URL(string: UIApplication.openSettingsURLString) else {
+                        coordinator.settingsUnavailable()
+                        return
+                    }
+                    openURL(url) { opened in
+                        if !opened { Task { @MainActor in coordinator.settingsUnavailable() } }
+                    }
+                }
+            } message: {
+                Text("In Settings, tap Wallet and choose the accounts to share.")
+            }
         }
-        .settingsSectionChrome()
-        .disabled(coordinator.phase != .idle)
+        if let message = coordinator.message, !coordinator.isPresented {
+            SettingsErrorText(message: message)
+        }
     }
 }

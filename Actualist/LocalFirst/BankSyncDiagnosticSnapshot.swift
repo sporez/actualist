@@ -39,7 +39,10 @@ struct BankSyncDiagnosticSnapshot: Equatable, Sendable {
                         .map { Date(timeIntervalSince1970: TimeInterval($0) / 1_000) }
                 )
             },
-            lastRun: lastRun
+            // The local summary can identify a manually synced account.
+            lastRun: lastRun.map {
+                BankSyncLastRun(finishedAt: $0.finishedAt, trigger: $0.trigger, summary: "", failure: $0.failure)
+            }
         )
     }
 }
