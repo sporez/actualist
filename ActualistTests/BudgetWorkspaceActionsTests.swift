@@ -52,13 +52,14 @@ struct BudgetWorkspaceActionsTests {
         let compact = BudgetViewModel()
         await compact.selectMonth("2026-07", budgetID: "group-1", repository: repository)
         let viewport = BudgetViewportModel(repository: repository)
+        await viewport.adoptCompactState(compact, budgetID: "group-1")
         let actions = BudgetWorkspaceActions(viewport: viewport)
         state.routeCoordinator.enqueue(.category(id: "groceries", month: "2026-07"))
-        await actions.activate(using: state, compactModel: compact, monthCount: 1)
+        await actions.activate(budgetID: "group-1", using: state, monthCount: 1)
         #expect(viewport.selectedCategoryDetails?.category.id == "groceries")
         #expect(state.routeCoordinator.pendingRoute == nil)
         viewport.closeInspector()
-        await actions.activate(using: state, compactModel: compact, monthCount: 1)
+        await actions.activate(budgetID: "group-1", using: state, monthCount: 1)
         #expect(viewport.selectedCategoryDetails == nil)
     }
 

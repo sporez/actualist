@@ -62,13 +62,14 @@ final class BudgetWorkspaceActions {
         actionModel?.includeCarryoverCategoriesInOverspentAlerts = enabled
     }
 
-    func activate(using appState: AppState, compactModel: BudgetViewModel, monthCount: Int) async {
-        guard let budgetID = appState.settings.selectedBudgetID else { return }
+    func activate(budgetID: String?, using appState: AppState, monthCount: Int) async {
+        // A view still tearing down may receive a layout or route update.
+        guard !Task.isCancelled, let budgetID, budgetID == appState.settings.selectedBudgetID else { return }
         await viewport.activate(
-            budgetID: budgetID, compactModel: compactModel, monthCount: monthCount,
+            budgetID: budgetID, monthCount: monthCount,
             changeRevision: appState.dataRevision(of: BudgetViewModel.followedCaches)
         )
-        guard !Task.isCancelled, appState.settings.selectedBudgetID == budgetID else { return }
+        guard !Task.isCancelled, appState.settings.selectedBudgetID == budgetID, viewport.budgetID == budgetID else { return }
         await applyRoute(using: appState)
     }
 

@@ -6,14 +6,14 @@ struct BudgetWorkspaceView: View {
     @Environment(\.budgetRootWidth) private var rootWidth
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Bindable var viewport: BudgetViewportModel
-    let compactModel: BudgetViewModel
+    let budgetID: String?
     @State private var actions: BudgetWorkspaceActions
     @State private var isMonthPickerPresented = false
     @State private var monthsThatFit = 1
 
-    init(viewport: BudgetViewportModel, compactModel: BudgetViewModel) {
+    init(viewport: BudgetViewportModel, budgetID: String?) {
         self.viewport = viewport
-        self.compactModel = compactModel
+        self.budgetID = budgetID
         _actions = State(initialValue: BudgetWorkspaceActions(viewport: viewport))
     }
 
@@ -65,8 +65,8 @@ struct BudgetWorkspaceView: View {
                 .onChange(of: BudgetLayoutMetrics.monthsThatFit(inputs), initial: true) { _, count in
                     monthsThatFit = count
                 }
-                .task(id: LoadID(budgetID: appState.settings.selectedBudgetID, count: capacity.visibleMonthCount, route: appState.routeCoordinator.pendingRoute)) {
-                    await actions.activate(using: appState, compactModel: compactModel, monthCount: capacity.visibleMonthCount)
+                .task(id: LoadID(budgetID: budgetID, count: capacity.visibleMonthCount, route: appState.routeCoordinator.pendingRoute)) {
+                    await actions.activate(budgetID: budgetID, using: appState, monthCount: capacity.visibleMonthCount)
                 }
             }
             .background(ActualistTheme.background)

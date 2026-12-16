@@ -131,7 +131,7 @@ struct RootView: View {
                         AdaptiveRootShell(
                             selection: $adaptiveSelection,
                             viewport: budgetSession.viewport,
-                            budgetViewModel: budgetSession.compactModel,
+                            budgetID: context.budgetID,
                             rootWidth: proxy.size.width
                         )
                         .transition(hasPresentedInitialBudget ? .opacity : .identity)

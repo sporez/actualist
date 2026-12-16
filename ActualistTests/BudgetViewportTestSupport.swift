@@ -15,9 +15,8 @@ actor BudgetViewportTestRepository: BudgetRepositoryProtocol, BudgetHistoryRepos
     var currentModeIdentity: BudgetModeIdentity?
     var responses: [String: LoadedBudgetMonth] = [:]
     var readErrors: [String: Error] = [:]
-    var blockedMonths: Set<String> = []
+    private var blockedMonths: [String: TestLatch] = [:]
     var pendingReads: [String: [CheckedContinuation<Void, Never>]] = [:]
-    var blockedSignals: [String: [CheckedContinuation<Void, Never>]] = [:]
     var assignmentResult: LoadedBudgetMonth?
     var assignmentError: Error?
     var currentReadError: Error?
@@ -47,19 +46,23 @@ actor BudgetViewportTestRepository: BudgetRepositoryProtocol, BudgetHistoryRepos
         if let error { readErrors[month] = error } else { readErrors.removeValue(forKey: month) }
     }
     func setCurrentReadError(_ error: Error?) { currentReadError = error }
-    func block(_ month: String) { blockedMonths.insert(month) }
+    @discardableResult
+    func block(_ month: String) -> TestLatch {
+        let entered = TestLatch()
+        blockedMonths[month] = entered
+        return entered
+    }
     /// When set, a read returns the response stored when the read began, like
     /// a database read that began before a later commit.
     func setReadsSnapshotAtStart(_ enabled: Bool) { readsSnapshotAtStart = enabled }
     private var readsSnapshotAtStart = false
 
     func waitUntilReadBlocked(_ month: String) async {
-        if !pendingReads[month, default: []].isEmpty { return }
-        await withCheckedContinuation { continuation in blockedSignals[month, default: []].append(continuation) }
+        await blockedMonths[month]?.wait()
     }
 
     func release(_ month: String) {
-        blockedMonths.remove(month)
+        blockedMonths.removeValue(forKey: month)
         let waiters = pendingReads.removeValue(forKey: month) ?? []
         waiters.forEach { $0.resume() }
     }
@@ -90,8 +93,8 @@ actor BudgetViewportTestRepository: BudgetRepositoryProtocol, BudgetHistoryRepos
     func budgetMonth(budgetID: String, selectedMonth: String) async throws -> LoadedBudgetMonth {
         budgetMonthReads[selectedMonth, default: 0] += 1
         let startResponse = responses[selectedMonth]
-        if blockedMonths.contains(selectedMonth) {
-            blockedSignals.removeValue(forKey: selectedMonth)?.forEach { $0.resume() }
+        if let entered = blockedMonths[selectedMonth] {
+            entered.trip()
             await withCheckedContinuation { continuation in
                 pendingReads[selectedMonth, default: []].append(continuation)
             }

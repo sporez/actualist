@@ -134,9 +134,10 @@ struct CacheCoherenceScreenTests {
         let anchor = try await store.budget.budgetMonth(budgetID: Self.budgetID, selectedMonth: "2026-07")
         let grid = BudgetViewportModel(repository: store.budget)
         let compact = BudgetViewModel(initialMonth: anchor, initialBudgetID: Self.budgetID)
+        await grid.adoptCompactState(compact, budgetID: Self.budgetID, seed: anchor)
         func reactivate() async {
             await grid.activate(
-                budgetID: Self.budgetID, compactModel: compact, monthCount: 2,
+                budgetID: Self.budgetID, monthCount: 2,
                 changeRevision: store.cacheCoherence.revision(of: BudgetViewModel.followedCaches, budgetID: Self.budgetID)
             )
         }

@@ -33,7 +33,7 @@ struct BudgetViewportModelTests {
         let compact = BudgetViewModel(initialMonth: anchor, initialBudgetID: "budget")
         await model.adoptCompactState(compact, budgetID: "budget", seed: anchor)
 
-        await model.activate(budgetID: "budget", compactModel: compact, monthCount: 3)
+        await model.activate(budgetID: "budget", monthCount: 3)
 
         #expect(model.visibleMonths == ["2026-07", "2026-08", "2026-09"])
         #expect(model.snapshot(for: "2026-09") != nil)
@@ -42,7 +42,7 @@ struct BudgetViewportModelTests {
         #expect(await repository.budgetMonthReadCount(for: "2026-09") == 1)
     }
 
-    @Test func activatingAnUnseededWorkspaceReadsTheAnchorNormally() async throws {
+    @Test func anUnseededWorkspaceHandoffReadsTheAnchorOnceBeforeHydratingOtherMonths() async throws {
         let repository = BudgetViewportTestRepository()
         let anchor = BudgetViewportFixtures.loaded("2026-07")
         await repository.set(anchor)
@@ -50,7 +50,8 @@ struct BudgetViewportModelTests {
         let model = BudgetViewportModel(repository: repository)
         let compact = BudgetViewModel(initialMonth: anchor, initialBudgetID: "budget")
 
-        await model.activate(budgetID: "budget", compactModel: compact, monthCount: 2)
+        await model.adoptCompactState(compact, budgetID: "budget")
+        await model.activate(budgetID: "budget", monthCount: 2)
 
         #expect(model.snapshot(for: "2026-07") == anchor)
         #expect(model.snapshot(for: "2026-08") != nil)

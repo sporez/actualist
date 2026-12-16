@@ -59,12 +59,7 @@ extension LocalFirstActualStoreTests {
         let appState = try makeAppState(for: bundle)
         let session = AdaptiveBudgetSession(repository: bundle.store.budget)
 
-        await session.update(mode: .compact, budgetID: "group-1", appState: appState).value
-        await session.viewport.activate(
-            budgetID: "group-1",
-            compactModel: session.compactModel,
-            monthCount: 1
-        )
+        await session.update(mode: .sidebar, budgetID: "group-1", appState: appState).value
 
         await session.update(mode: .sidebar, budgetID: "missing-budget", appState: appState).value
 
@@ -125,8 +120,10 @@ extension LocalFirstActualStoreTests {
         #expect(session.compactModel.budgetMonth == otherMonth.month)
     }
 
-    @Test @MainActor
-    func aLaunchThatRacedTheDatabaseOpenStillPresentsTheRestoredMonth() async throws {
+    @Test(arguments: [AdaptiveRootPresentationMode.compact, .sidebar]) @MainActor
+    func aLaunchThatRacedTheDatabaseOpenStillPresentsTheRestoredMonth(
+        _ mode: AdaptiveRootPresentationMode
+    ) async throws {
         let bundle = try await makeOpenedWritableStoreBundle()
         let appState = try makeAppState(for: bundle)
         let restored = try #require(bundle.store.cachedBudgetMonth(budgetID: "group-1"))
@@ -139,18 +136,23 @@ extension LocalFirstActualStoreTests {
         #expect(bundle.store.cachedBudgetMonth(budgetID: "group-1") == nil)
         await repository.setCurrentReadError(LocalFirstError.budgetNotOpened)
 
-        await session.update(mode: .compact, budgetID: "group-1", appState: appState).value
+        await session.update(mode: mode, budgetID: "group-1", appState: appState).value
         #expect(session.compactModel.budgetMonth == nil)
         #expect(session.compactModel.errorMessage != nil)
+        #expect(session.viewport.visibleSnapshots.isEmpty)
+        let failedReads = await repository.currentBudgetMonthReadCount()
 
         // The store finishes opening; the next presentation request must retry
         // instead of presenting the empty model.
         _ = try await bundle.store.openCachedBudget(bundle.budget)
         await repository.setCurrentReadError(nil)
-        await session.update(mode: .compact, budgetID: "group-1", appState: appState).value
+        await session.update(mode: mode, budgetID: "group-1", appState: appState).value
 
         #expect(session.compactModel.budgetMonth == restored.month)
         #expect(session.compactModel.loadedBudgetID == "group-1")
-        #expect(await repository.currentBudgetMonthReadCount() == 1)
+        if mode == .sidebar {
+            #expect(session.viewport.snapshot(for: restored.month.month)?.month == restored.month)
+        }
+        #expect(await repository.currentBudgetMonthReadCount() == failedReads)
     }
 }

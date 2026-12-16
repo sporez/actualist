@@ -241,19 +241,69 @@ struct BudgetSwitcherModelTests {
         let session = AdaptiveBudgetSession(repository: repository)
         let appState = makeAppState()
         let mode: AdaptiveRootPresentationMode = monthCase.wide ? .sidebar : .compact
+        appState.settings.selectBudget(household)
 
-        await session.update(mode: mode, budgetID: "group-a", appState: appState).value
+        await session.update(mode: mode, budgetID: household.syncID, appState: appState).value
         if monthCase.wide {
-            await session.viewport.load(budgetID: "group-a", anchorMonth: month(monthCase.viewed))
+            await session.viewport.load(budgetID: household.syncID, anchorMonth: month(monthCase.viewed))
         } else {
-            await session.compactModel.selectMonth(month(monthCase.viewed), budgetID: "group-a", repository: repository)
+            await session.compactModel.selectMonth(
+                month(monthCase.viewed), budgetID: household.syncID, repository: repository
+            )
         }
-        await session.update(mode: mode, budgetID: "group-b", appState: appState).value
+        appState.settings.selectBudget(personal)
+        let outgoingWorkspace = BudgetWorkspaceActions(viewport: session.viewport)
+        if monthCase.wide {
+            // The old workspace can still run after the selected budget is published.
+            await outgoingWorkspace.activate(budgetID: household.syncID, using: appState, monthCount: 2)
+            await session.viewport.activate(budgetID: personal.syncID, monthCount: 2)
+            #expect(session.viewport.budgetID == household.syncID)
+            #expect(session.viewport.anchorMonth == month(monthCase.viewed))
+            #expect(session.viewport.resolvedMonthCount == 1)
+        }
+        await session.update(mode: mode, budgetID: personal.syncID, appState: appState).value
 
-        #expect(session.compactModel.loadedBudgetID == "group-b")
+        #expect(session.compactModel.loadedBudgetID == personal.syncID)
         #expect(session.compactModel.selectedMonth == month(monthCase.expected))
         if monthCase.wide {
+            await outgoingWorkspace.activate(budgetID: household.syncID, using: appState, monthCount: 2)
+            #expect(session.viewport.budgetID == personal.syncID)
             #expect(session.viewport.anchorMonth == month(monthCase.expected))
+            #expect(session.viewport.resolvedMonthCount == 1)
         }
+    }
+
+    @Test func aResizeDuringASwitchKeepsTheOutgoingMonth() async {
+        let current = YearMonth(date: Date()).rawValue
+        let previous = YearMonth.shiftedID(current, by: -1)
+        let repository = BudgetViewportTestRepository()
+        await repository.set(BudgetViewportFixtures.loaded(current, budgeted: 100))
+        await repository.set(BudgetViewportFixtures.loaded(previous, budgeted: 200))
+        let session = AdaptiveBudgetSession(repository: repository)
+        let appState = makeAppState()
+        appState.settings.selectBudget(household)
+        await session.update(mode: .sidebar, budgetID: household.syncID, appState: appState).value
+        await session.viewport.load(budgetID: household.syncID, anchorMonth: previous)
+
+        await repository.set(BudgetViewportFixtures.loaded(previous, budgeted: 300))
+        let entered = await repository.block(previous)
+        appState.settings.selectBudget(personal)
+        let opening = session.update(mode: .sidebar, budgetID: personal.syncID, appState: appState)
+        let readStarted = await entered.wait(timeout: TestWait.defaultTimeout)
+        #expect(readStarted)
+        guard readStarted else {
+            opening.cancel()
+            await repository.release(previous)
+            await opening.value
+            return
+        }
+        let folding = session.update(mode: .compact, budgetID: personal.syncID, appState: appState)
+        await repository.release(previous)
+        await opening.value
+        await folding.value
+
+        #expect(session.presentedContext == .init(mode: .compact, budgetID: personal.syncID))
+        #expect(session.compactModel.selectedMonth == previous)
+        #expect(session.compactModel.budgetMonth?.totalBudgeted == 300)
     }
 }

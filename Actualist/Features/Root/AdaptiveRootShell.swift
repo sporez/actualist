@@ -36,7 +36,7 @@ struct AdaptiveRootShell: View {
     @Environment(AppState.self) private var appState
     @Binding var selection: AdaptiveRootDestination?
     @Bindable var viewport: BudgetViewportModel
-    let budgetViewModel: BudgetViewModel
+    let budgetID: String?
     let rootWidth: CGFloat
 
     @Environment(RootTransactionEditorPresenter.self) private var transactionPresenter
@@ -169,7 +169,7 @@ struct AdaptiveRootShell: View {
     private var detailView: some View {
         switch selection ?? .budget {
         case .budget:
-            BudgetWorkspaceView(viewport: viewport, compactModel: budgetViewModel)
+            BudgetWorkspaceView(viewport: viewport, budgetID: budgetID)
         case .spending:
             SpendingTransactionsView()
         case .reports:

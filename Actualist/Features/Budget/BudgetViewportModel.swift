@@ -119,42 +119,37 @@ final class BudgetViewportModel {
         trimCache()
     }
 
-    /// Reconciles the workspace task identity without creating another budget
-    /// model. Existing viewport state wins when it already belongs to this
-    /// budget; compact state seeds only a new budget/window. `changeRevision`
-    /// is the store's revision for the months (`BudgetViewModel.followedCaches`):
-    /// the grid leaves the view tree while another sidebar item shows, so it
-    /// compares what it missed here.
+    /// Hydrates the workspace for the budget the session has already adopted.
+    /// The grid leaves the view tree while another sidebar item shows, so it
+    /// also catches up to the store's month revision on reactivation.
     func activate(
         budgetID: String,
-        compactModel: BudgetViewModel,
         monthCount: Int,
         changeRevision: UInt64? = nil
     ) async {
-        let sameBudget = self.budgetID == budgetID && anchorMonth != nil
+        guard !Task.isCancelled, self.budgetID == budgetID else { return }
+        let activeBudget = budgetGeneration.current
         setResolvedMonthCount(monthCount)
-        if sameBudget, let changeRevision, showsOlderData(than: changeRevision) {
+        if let changeRevision, showsOlderData(than: changeRevision) {
             // Changes landed while hidden: read every column once. The view
             // can activate again while its layout settles; that joins the
             // read already running for the same change.
             if let catchUp, catchUp.revision >= changeRevision {
                 await catchUp.task.value
             } else {
-                let task = Task { _ = await self.refreshVisibleMonths() }
+                let task = Task {
+                    guard self.budgetGeneration.isCurrent(activeBudget, requiringNotCancelled: true) else { return }
+                    _ = await self.refreshVisibleMonths()
+                }
                 catchUp = (changeRevision, task)
                 await task.value
             }
+            guard budgetGeneration.isCurrent(activeBudget, requiringNotCancelled: false) else { return }
             if catchUp?.revision == changeRevision { catchUp = nil }
-            // A wider layout may retain columns the catch-up did not read.
-            _ = await refreshVisibleMonths(preservingLoadedMonths: true)
-        } else if sameBudget {
-            // The anchor month is already presented; hydrate only the columns
-            // that are still missing instead of re-reading the workspace's
-            // initial month.
-            _ = await refreshVisibleMonths(preservingLoadedMonths: true)
-        } else {
-            await adoptCompactState(compactModel, budgetID: budgetID)
         }
+        // A wider layout may retain columns the initial frame or catch-up did not read.
+        guard !Task.isCancelled, self.budgetID == budgetID else { return }
+        _ = await refreshVisibleMonths(preservingLoadedMonths: true)
     }
 
     func load(
@@ -173,6 +168,8 @@ final class BudgetViewportModel {
         self.anchorMonth = anchorMonth
         if previousBudgetID != budgetID {
             budgetGeneration.begin()
+            catchUp?.task.cancel()
+            catchUp = nil
             monthSnapshots = [:]
             expandedGroupIDs = []
             inspectedCell = nil

@@ -10,10 +10,15 @@ final class AdaptiveBudgetSession {
         let budgetID: String?
     }
 
+    private struct Transition {
+        let context: Context
+        let keptMonth: String?
+    }
+
     private(set) var compactModel: BudgetViewModel
     let viewport: BudgetViewportModel
     private(set) var presentedContext: Context?
-    private var requestedContext: Context?
+    private var requestedTransition: Transition?
     private var lastPresentedContext: Context?
     private var transitionTask: Task<Void, Never>?
     private let expansionStore: (any BudgetGroupExpansionStore)?
@@ -28,8 +33,15 @@ final class AdaptiveBudgetSession {
     @discardableResult
     func update(mode: AdaptiveRootPresentationMode, budgetID: String?, appState: AppState) -> Task<Void, Never> {
         let context = Context(mode: mode, budgetID: budgetID)
-        if context == requestedContext, isPrepared(for: context), let transitionTask { return transitionTask }
-        requestedContext = context
+        if requestedTransition?.context == context, isPrepared(for: context), let transitionTask { return transitionTask }
+        // Capture the outgoing month before a switch changes either model.
+        // A resize during the switch inherits that month from the pending request.
+        let keptMonth = if let presentedContext {
+            presentedContext.budgetID != nil && presentedContext.budgetID != budgetID ? viewedMonth : nil
+        } else {
+            requestedTransition?.keptMonth
+        }
+        requestedTransition = Transition(context: context, keptMonth: keptMonth)
         // Keep the current host until a same-budget resize is ready to present.
         // A budget switch must immediately stop presenting the previous budget.
         if presentedContext?.budgetID != budgetID { presentedContext = nil }
@@ -37,11 +49,11 @@ final class AdaptiveBudgetSession {
         previous?.cancel()
         let task = Task { [weak self] in
             await previous?.value
-            guard let self, !Task.isCancelled, self.requestedContext == context else { return }
+            guard let self, !Task.isCancelled, self.requestedTransition?.context == context else { return }
             await LaunchSignpost.measure(LaunchStage.sessionPrepare) {
-                await self.prepare(context, appState: appState)
+                await self.prepare(context, keeping: keptMonth, appState: appState)
             }
-            guard !Task.isCancelled, self.requestedContext == context else { return }
+            guard !Task.isCancelled, self.requestedTransition?.context == context else { return }
             self.viewport.assignmentHost = context.mode
             self.presentedContext = context
             self.lastPresentedContext = context
@@ -50,21 +62,18 @@ final class AdaptiveBudgetSession {
         return task
     }
 
-    /// A request is satisfied once the compact model owns a snapshot for the
-    /// requested budget. Before that — a launch racing the database open, or a
-    /// budget switch — the same request has to be prepared again instead of
-    /// presenting an empty model.
+    /// Identical requests share a preparation once its models have snapshots.
+    /// Until then, another request can retry if launch raced the database open.
     private func isPrepared(for context: Context) -> Bool {
         guard let budgetID = context.budgetID else { return true }
-        return compactModel.loadedBudgetID == budgetID && compactModel.budgetMonth != nil
+        guard compactModel.loadedBudgetID == budgetID, compactModel.budgetMonth != nil else { return false }
+        return context.mode == .compact || (viewport.budgetID == budgetID && !viewport.visibleSnapshots.isEmpty)
     }
 
-    private func prepare(_ context: Context, appState: AppState) async {
+    private func prepare(_ context: Context, keeping keptMonth: String?, appState: AppState) async {
         guard let budgetID = context.budgetID else { return }
         var restoredMonth: LoadedBudgetMonth?
         if compactModel.loadedBudgetID != budgetID {
-            // A budget switch keeps the month on screen; a first budget opens on the current one.
-            let keptMonth = compactModel.loadedBudgetID == nil ? nil : viewedMonth
             viewport.assignmentWorkflow.invalidate()
             // Consume the month the cached-budget restore already read instead of
             // recalculating it for the first frame. Only the selected budget's own
@@ -92,11 +101,12 @@ final class AdaptiveBudgetSession {
         guard !Task.isCancelled else { return }
         switch context.mode {
         case .compact:
-            if viewport.budgetID == budgetID {
+            if lastPresentedContext?.budgetID == budgetID, viewport.budgetID == budgetID {
                 await viewport.prepareCompactState(compactModel)
             }
         case .sidebar:
-            if viewport.budgetID != budgetID || lastPresentedContext?.mode == .compact {
+            if lastPresentedContext?.budgetID != budgetID || viewport.budgetID != budgetID
+                || lastPresentedContext?.mode == .compact || viewport.visibleSnapshots.isEmpty {
                 await viewport.adoptCompactState(compactModel, budgetID: budgetID, seed: restoredMonth)
             }
         }
