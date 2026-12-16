@@ -69,6 +69,7 @@ final class BankSyncPreviewRepository: BankSyncRepositoryProtocol, BankSyncRunRe
 
     func sync(_ link: WalletLink, budgetID: String, notificationID: String?) async throws -> BankSyncReview.ApplyResult {
         guard let index = walletLinks.firstIndex(where: { $0.id == link.id }) else { throw WalletAccessError.accountChanged }
+        walletLinks[index].lastSync = Date()
         walletLinks[index].result = "Everything already matches."
         return BankSyncReview.ApplyResult(
             insertedCount: 0, updatedCount: 0, openingBalanceInserted: false, insertedTransactionIDsByAccount: [:]

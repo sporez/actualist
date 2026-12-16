@@ -104,12 +104,7 @@ final class BankSyncUITests: XCTestCase {
             XCTAssertTrue(occupied.waitForExistence(timeout: 5))
             XCTAssertFalse(occupied.isEnabled)
             capture(app, "wallet-menu-\(appearance)")
-            app.buttons["Create Account"].firstMatch.tap()
-            let name = app.textFields["Checking"]
-            XCTAssertTrue(name.waitForExistence(timeout: 5))
-            name.tap()
-            name.typeText("Wallet Cash")
-            app.buttons["Create Account"].firstMatch.tap()
+            createWalletDestination("Wallet Cash", in: app)
             let link = app.buttons["Link Accounts"]
             XCTAssertTrue(link.wait(for: \.isEnabled, toEqual: true, timeout: 8))
             if appearance == "dark" {
@@ -121,12 +116,52 @@ final class BankSyncUITests: XCTestCase {
             XCTAssertEqual(cash.value as? String, "Wallet Cash")
             capture(app, "wallet-link-\(appearance)")
             link.tap()
-            let unlink = app.buttons["Unlink"].firstMatch
-            XCTAssertTrue(unlink.waitForExistence(timeout: 8))
-            XCTAssertTrue(app.staticTexts["To Wallet Cash"].exists)
+            let wallet = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Wallet Cash'")).firstMatch
+            XCTAssertTrue(wallet.waitForExistence(timeout: 8))
+            XCTAssertTrue(wallet.label.contains("Apple Wallet · Never synced"))
+            XCTAssertFalse(app.staticTexts["Unlink Apple Wallet first"].exists)
+
+            start.tap()
+            let card = app.buttons["Apple Card"]
+            XCTAssertTrue(card.waitForExistence(timeout: 5))
+            XCTAssertFalse(cash.exists)
+            card.tap()
+            createWalletDestination("Wallet Card", in: app)
+            XCTAssertTrue(link.wait(for: \.isEnabled, toEqual: true, timeout: 8))
+            link.tap()
+            let linkedCard = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Wallet Card'")).firstMatch
+            XCTAssertTrue(linkedCard.waitForExistence(timeout: 8))
+            start.tap()
+            let prompt = app.alerts["Share another account?"]
+            XCTAssertTrue(prompt.waitForExistence(timeout: 5))
+            XCTAssertTrue(prompt.buttons["Open Settings"].isEnabled)
+            capture(app, "wallet-sharing-\(appearance)")
+            prompt.buttons["Cancel"].tap()
+            XCTAssertTrue(prompt.waitForNonExistence(timeout: 5))
+            XCTAssertTrue(wallet.exists && linkedCard.exists)
+
+            app.buttons["Sync All"].tap()
+            let synced = app.buttons.matching(NSPredicate(
+                format: "label BEGINSWITH 'Wallet Cash' AND label CONTAINS 'Apple Wallet · Synced'"
+            )).firstMatch
+            XCTAssertTrue(synced.waitForExistence(timeout: 8))
+            capture(app, "wallet-result-\(appearance)")
+            if app.frame.width < 792 {
+                let list = app.collectionViews.firstMatch
+                let start = list.coordinate(withNormalizedOffset: CGVector(dx: 0.7, dy: 0.72))
+                let end = list.coordinate(withNormalizedOffset: CGVector(dx: 0.7, dy: 0.32))
+                start.press(forDuration: 0.1, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 0.25)
+            }
             capture(app, "wallet-linked-\(appearance)")
+            synced.tap()
+            let unlink = app.buttons["Unlink Apple Wallet"].firstMatch
+            XCTAssertTrue(unlink.waitForExistence(timeout: 5))
+            XCTAssertTrue(app.staticTexts["Apple Wallet, Apple Cash"].exists)
+            XCTAssertTrue(app.staticTexts["Everything already matches."].exists)
+            capture(app, "wallet-detail-\(appearance)")
             unlink.tap()
             XCTAssertTrue(unlink.waitForNonExistence(timeout: 5))
+            XCTAssertTrue(synced.waitForNonExistence(timeout: 5))
             app.terminate()
         }
     }
@@ -157,6 +192,15 @@ final class BankSyncUITests: XCTestCase {
             result.buttons["OK"].tap()
             app.terminate()
         }
+    }
+
+    private func createWalletDestination(_ title: String, in app: XCUIApplication) {
+        app.buttons["Create Account"].firstMatch.tap()
+        let name = app.textFields["Checking"]
+        XCTAssertTrue(name.waitForExistence(timeout: 5))
+        name.tap()
+        name.typeText(title)
+        app.buttons["Create Account"].firstMatch.tap()
     }
 
     private func launchPreview(_ app: XCUIApplication, appearance: String, screen: String) {

@@ -3,6 +3,7 @@ import SwiftUI
 struct AccountTransactionActionsMenu: View {
     @Environment(AppState.self) private var appState
     @Environment(\.bankSyncScreenSource) private var bankSyncSource
+    @Environment(\.scenePhase) private var scenePhase
     @State private var bankSync = AccountBankSyncCoordinator()
     let accountID: String
     let lifecycleCoordinator: AccountLifecycleCoordinator
@@ -87,6 +88,10 @@ struct AccountTransactionActionsMenu: View {
             await bankSync.prepare(identity) {
                 bankSyncSource.makeSession(appState: appState, budgetID: $0).model
             }
+        }
+        .onDisappear { bankSync.dismiss() }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .background { bankSync.dismiss() }
         }
         .alert("Bank Sync", isPresented: .presented(
             when: { bankSync.message != nil }, onDismiss: { bankSync.dismiss() }

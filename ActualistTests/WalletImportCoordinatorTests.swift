@@ -97,6 +97,47 @@ struct WalletImportCoordinatorTests {
         #expect(model.rows.isEmpty && !model.canSave)
     }
 
+    @Test func returningFromWalletSettingsOffersOnlyNewAccountsOnce() async throws {
+        let store = try await LocalFirstActualStoreTests().makeOpenedWritableStore()
+        store.openedServerURLString = "https://budget.example.com"
+        let client = TestWalletClient()
+        let repository = WalletImportWorkflows(store: store, client: client)
+        let model = WalletImportCoordinator(repository: repository, budgetID: "group-1", budgetName: "Home", suggestions: [:])
+        let existing = WalletLink(source: client.shared[0], accountID: "checking", cutoff: Date())
+        try await repository.link([existing], budgetID: "group-1", generation: repository.generation)
+        await model.begin()
+        #expect(model.offersSettings && model.message == nil)
+        model.dismissSettingsPrompt()
+        let beforeReturn = client.requests
+        await model.returnedFromSettings()
+        #expect(client.requests == beforeReturn)
+        await model.begin()
+        model.openingSettings()
+        model.dismissSettingsPrompt()
+        await model.returnedFromSettings()
+        #expect(model.phase == .idle && client.requests.last == false)
+        await model.begin()
+        model.openingSettings()
+        let card = WalletAccount(id: UUID(), name: "Card", currency: "USD")
+        client.shared.append(card)
+        await model.returnedFromSettings()
+        #expect(model.sources == [card] && model.isPresented && !model.canSave && !model.includeHistory)
+        model.select("checking", for: card)
+        #expect(!model.canSave)
+        model.select("savings", for: card)
+        await model.returnedFromSettings()
+        #expect(model.canSave)
+        await model.save()
+        #expect(model.rows.map(\.link.accountID) == ["checking", "savings"])
+        #expect(model.rows.first?.link.id == existing.id)
+        await model.begin()
+        model.openingSettings()
+        let priorRequests = client.requests
+        store.reset()
+        await model.returnedFromSettings()
+        #expect(client.requests == priorRequests && !model.isPresented)
+    }
+
     @Test func anExistingFeedRefusesTheEntireSelection() async throws {
         let store = try await LocalFirstActualStoreTests().makeOpenedWritableStore()
         store.openedServerURLString = "https://budget.example.com"

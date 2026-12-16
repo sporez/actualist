@@ -4,15 +4,16 @@ import Observation
 @MainActor
 @Observable
 final class WalletImportCoordinator {
-    struct Row: Identifiable {
+    struct Row: Identifiable, Equatable {
         var id: UUID { link.id }
         let link: WalletLink
         let name: String
         let status: String
+        let needsAttention: Bool
     }
 
     enum Phase {
-        case idle, authorizing, choosing, saving, unlinking
+        case idle, authorizing, offeringSettings, awaitingReturn, choosing, saving, unlinking
     }
 
     private let repository: any WalletImportRepositoryProtocol
@@ -53,19 +54,26 @@ final class WalletImportCoordinator {
         guard sessionIsCurrent else { return [] }
         return (snapshot?.links ?? []).map { link in
             let destination = destinations.first { $0.id == link.accountID }
-            let status: String
+            let problem: String?
             if destination == nil {
-                status = "Account closed or removed. Unlink to choose another."
+                problem = "Account closed or removed. Unlink to choose another."
             } else if destination?.bankSyncLinked == true {
-                status = "Another feed is linked. Wallet sync paused."
+                problem = "Another feed is linked. Wallet sync paused."
             } else if snapshot?.currency.accepts(link.source.currency) != true {
-                status = WalletAccessError.currency.localizedDescription
+                problem = WalletAccessError.currency.localizedDescription
             } else if !isAvailable {
-                status = "Wallet unavailable on this device."
+                problem = "Wallet unavailable on this device."
             } else {
-                status = link.result ?? "Linked. Use Sync All to import activity."
+                // The local link stores either an import summary or WalletAccessError copy.
+                problem = link.result.flatMap { result in
+                    WalletAccessError.allCases.contains { $0.errorDescription == result } ? result : nil
+                }
             }
-            return Row(link: link, name: destination?.name ?? "Unavailable account", status: status)
+            return Row(
+                link: link, name: destination?.name ?? "Unavailable account",
+                status: problem ?? link.result ?? "Use Sync All to import activity.",
+                needsAttention: problem != nil
+            )
         }
     }
 
@@ -126,14 +134,41 @@ final class WalletImportCoordinator {
         select(accountID, for: source)
     }
 
+    var offersSettings: Bool { sessionIsCurrent && phase == .offeringSettings }
+    var settingsTitle: String { snapshot?.links.isEmpty == false ? "Share another account?" : "Share a Wallet account?" }
+
+    func dismissSettingsPrompt() {
+        if phase == .offeringSettings { phase = .idle }
+    }
+
+    func openingSettings() {
+        guard sessionIsCurrent, phase == .offeringSettings || phase == .idle else { return }
+        phase = .awaitingReturn
+    }
+
+    func settingsUnavailable() {
+        guard phase == .awaitingReturn else { return }
+        phase = .idle
+        message = "Open Settings → Apps → Actualist → Wallet to share accounts."
+    }
+
+    func returnedFromSettings() async {
+        guard phase == .awaitingReturn, sessionIsCurrent else { return }
+        await findAccounts(requestAccess: false)
+    }
+
     func begin() async {
         guard phase == .idle, sessionIsCurrent else { return }
+        await findAccounts(requestAccess: true)
+    }
+
+    private func findAccounts(requestAccess: Bool) async {
         let request = revision.begin()
         phase = .authorizing
         message = nil
         defer { if request == revision.current && phase == .authorizing { phase = .idle } }
         do {
-            let shared = try await repository.sharedAccounts(requestAccess: true)
+            let shared = try await repository.sharedAccounts(requestAccess: requestAccess)
             guard current(request) else { return }
             let value = try await repository.snapshot(budgetID: budgetID)
             guard current(request) else { return }
@@ -141,9 +176,11 @@ final class WalletImportCoordinator {
             let unlinked = shared.filter { source in !value.links.contains { $0.source.id == source.id } }
             sources = unlinked.filter { value.currency.accepts($0.currency) }
             guard !sources.isEmpty else {
-                message = shared.isEmpty ? "Share an eligible Wallet account with Actualist in Settings."
-                    : unlinked.isEmpty ? "All shared Wallet accounts are linked."
-                    : WalletAccessError.currency.localizedDescription
+                if !unlinked.isEmpty {
+                    message = WalletAccessError.currency.localizedDescription
+                } else if requestAccess {
+                    phase = .offeringSettings
+                }
                 return
             }
             includeHistory = false

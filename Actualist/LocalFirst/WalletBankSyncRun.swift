@@ -15,7 +15,7 @@ struct WalletBankSyncRun {
             parts.append("Apple Wallet · " + tally.walletSummary)
         }
         if failure != nil { parts.append("Some Wallet accounts couldn’t sync.") }
-        return parts.isEmpty ? nil : parts.joined(separator: " ")
+        return parts.isEmpty ? nil : parts.joined(separator: "\n")
     }
 
     @MainActor

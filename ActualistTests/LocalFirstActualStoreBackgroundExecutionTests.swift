@@ -3,7 +3,7 @@ import Testing
 @testable import Actualist
 
 @MainActor
-private final class FakeBackgroundExecution: BackgroundExecutionAssertion {
+final class FakeBackgroundExecution: BackgroundExecutionAssertion {
     private(set) var begins = 0
     private(set) var ends = 0
     private(set) var active = 0
