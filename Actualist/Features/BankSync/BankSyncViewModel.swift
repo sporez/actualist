@@ -161,6 +161,7 @@ final class BankSyncViewModel {
         }
     }
 
+    let wallet: WalletImportCoordinator?
     private let bankSync: any BankSyncRepositoryProtocol
     private let runs: any BankSyncRunRepositoryProtocol
     private let simpleFIN: any SimpleFINRepositoryProtocol
@@ -188,8 +189,10 @@ final class BankSyncViewModel {
         enableBanking: any EnableBankingRepositoryProtocol,
         budgetID: String,
         currency: BudgetCurrency,
-        isDemoMode: Bool = false
+        isDemoMode: Bool = false,
+        wallet: WalletImportCoordinator? = nil
     ) {
+        self.wallet = wallet
         self.bankSync = bankSync
         self.runs = runs
         self.simpleFIN = simpleFIN
@@ -202,6 +205,8 @@ final class BankSyncViewModel {
 
     func load() async {
         guard !isSyncing, sessionIsCurrent else { return }
+        await wallet?.refresh()
+        guard sessionIsCurrent else { return }
         loadGeneration += 1
         let generation = loadGeneration
         // Do not start in `.loading` when a cached provider can enable Sync

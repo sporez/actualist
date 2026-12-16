@@ -41,7 +41,6 @@ staleness-counter Actualist/Features/Accounts/AccountReconciliationCoordinator.s
 staleness-counter Actualist/Features/BankSync/BankSyncViewModel.swift 2
 staleness-counter Actualist/Features/Budget/OverspentCoverSelectionWorkflow.swift 2
 staleness-counter Actualist/Features/Schedules/SchedulesView.swift 1
-staleness-counter Actualist/Features/Settings/WalletImportCoordinator.swift 2
 staleness-counter Actualist/Features/Templates/BudgetTemplateApplyPreviewViewModel.swift 2
 staleness-counter Actualist/Features/Transactions/ReviewCommandCoordinator.swift 2
 store-in-feature Actualist/Features/Settings/CustomHeadersSettingsViewModel.swift 1

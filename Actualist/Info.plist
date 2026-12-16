@@ -49,7 +49,7 @@
 		<true/>
 	</dict>
 	<key>NSFinancialDataUsageDescription</key>
-	<string>Actualist adds Apple Wallet transactions you choose to the selected budget.</string>
+	<string>Actualist reads transactions from the Apple Wallet accounts you link to import them into your budget. If you sync this budget, Actualist also sends those transactions to your Actual server.</string>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>Actualist connects to your Actual Budget server on your local network.</string>
 	<key>NSSiriUsageDescription</key>

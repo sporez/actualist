@@ -307,8 +307,9 @@ private final class FakeAccountRepository: AccountRepositoryProtocol {
         name: String,
         offbudget: Bool,
         actionSource: BudgetActionSource
-    ) async throws {
+    ) async throws -> String {
         await record("createAccount")
+        return "created-id"
     }
     func createAccountGroupAndRefresh(budgetID: String, name: String) async throws {
         await record("createGroup")

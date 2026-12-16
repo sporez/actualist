@@ -12,6 +12,7 @@ struct BankSyncView: View {
         Group {
             if let viewModel {
                 BankSyncScreen(viewModel: viewModel)
+                    .id(appState.localFirstStore.budgetSessionGeneration)
             } else {
                 ProgressView()
             }
@@ -19,10 +20,8 @@ struct BankSyncView: View {
         .themedList()
         .navigationTitle("Bank Sync")
         .navigationBarTitleDisplayMode(.inline)
-        .task {
-            guard viewModel == nil else {
-                return
-            }
+        .task(id: appState.localFirstStore.budgetSessionGeneration) {
+            viewModel = nil
             guard let budgetID = appState.settings.selectedBudgetID else {
                 return
             }
@@ -35,9 +34,7 @@ struct BankSyncView: View {
 
 private struct BankSyncScreen: View {
     @Environment(AppState.self) private var appState
-    @State var viewModel: BankSyncViewModel
-    @State private var isWalletPickerPresented = false
-    @State private var walletImport = WalletImportCoordinator()
+    @Bindable var viewModel: BankSyncViewModel
     private var isDemoMode: Bool { viewModel.isDemoMode }
 
     var body: some View {
@@ -48,11 +45,9 @@ private struct BankSyncScreen: View {
                     .disabled(viewModel.isSyncing)
             }
             backgroundSyncSection
-            if WalletImportAvailability.isFinancialDataAvailable {
-                WalletImportSettingsSection(
-                    isWalletPickerPresented: $isWalletPickerPresented,
-                    coordinator: walletImport
-                )
+            if let wallet = viewModel.wallet, wallet.isAvailable || !wallet.rows.isEmpty {
+                WalletImportSettingsSection(coordinator: wallet)
+                    .disabled(viewModel.isSyncing)
             }
             accountsSection
             if !viewModel.resultLines.isEmpty {
@@ -75,7 +70,15 @@ private struct BankSyncScreen: View {
             BankSyncAccountSheet(viewModel: viewModel, line: line)
                 .environment(appState)
         }
-        .walletImportPresentation(isPickerPresented: $isWalletPickerPresented, coordinator: walletImport)
+        .sheet(isPresented: .presented(
+            when: { viewModel.wallet?.isPresented == true },
+            onDismiss: { viewModel.wallet?.cancel() }
+        )) {
+            if let wallet = viewModel.wallet {
+                WalletImportAccountSheet(coordinator: wallet)
+                    .environment(appState)
+            }
+        }
     }
 
     private var serverSection: some View {
@@ -221,10 +224,14 @@ private struct BankSyncScreen: View {
                 Button {
                     viewModel.selectAccount(line.id)
                 } label: {
-                    BankSyncAccountRow(line: line)
+                    if viewModel.wallet?.occupied(line.id) == true && !line.isLinked {
+                        LabeledContent(line.name, value: "Unlink Apple Wallet first")
+                    } else {
+                        BankSyncAccountRow(line: line)
+                    }
                 }
                 .buttonStyle(.plain)
-                .disabled(viewModel.isSyncing)
+                .disabled(viewModel.isSyncing || (viewModel.wallet?.occupied(line.id) == true && !line.isLinked))
             }
         } header: {
             Text("Accounts")

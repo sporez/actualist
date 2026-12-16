@@ -244,29 +244,3 @@ struct WalletTransactionMappingTests {
         )
     }
 }
-
-struct WalletImportAccountPreferenceTests {
-    @Test func prefersTheConfiguredDefaultWhenItIsOpen() {
-        #expect(
-            WalletImportPlanning.suggestedAccountID(
-                defaultAccountID: "credit",
-                openAccountIDs: ["checking", "credit", "savings"]
-            ) == "credit"
-        )
-    }
-
-    @Test func fallsBackToTheFirstOpenAccountWhenDefaultIsMissing() {
-        #expect(
-            WalletImportPlanning.suggestedAccountID(
-                defaultAccountID: nil,
-                openAccountIDs: ["checking", "credit"]
-            ) == "checking"
-        )
-        #expect(
-            WalletImportPlanning.suggestedAccountID(
-                defaultAccountID: "closed",
-                openAccountIDs: ["checking", "credit"]
-            ) == "checking"
-        )
-    }
-}

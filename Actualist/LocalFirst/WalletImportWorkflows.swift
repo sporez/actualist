@@ -1,11 +1,70 @@
+import CryptoKit
 import Foundation
 
 @MainActor
 final class WalletImportWorkflows: WalletImportRepositoryProtocol {
     private unowned let store: LocalFirstActualStore
 
-    init(store: LocalFirstActualStore) {
+    private let client: any WalletFinanceClient
+
+    init(store: LocalFirstActualStore, client: any WalletFinanceClient = SystemWalletFinanceClient()) {
         self.store = store
+        self.client = client
+    }
+
+    var isAvailable: Bool { client.isAvailable }
+    var generation: Int { store.budgetSessionGeneration }
+    var server: String? { store.openedServerURLString }
+
+    private func scope(_ budgetID: String) throws -> String {
+        guard let server = store.openedServerURLString, !server.isEmpty,
+              let file = store.openedCloudFileID, let node = store.openedNodeID else {
+            throw LocalFirstError.missingServerURL
+        }
+        let identity = try JSONEncoder().encode([ActualServerURLNormalizer.normalize(server), file, budgetID, node])
+        return Data(SHA256.hash(data: identity)).base64EncodedString()
+    }
+
+    func snapshot(budgetID: String) async throws -> WalletLinkSnapshot {
+        let database = try store.requireDatabase(for: budgetID)
+        let generation = generation
+        let key = try scope(budgetID)
+        let links = try await WalletLinkSQL.links(scope: key, in: database)
+        let accounts = try await AccountSQL.fetchAccounts(in: database)
+        let currency = try await BudgetCurrencySQL.fetchBudgetCurrency(in: database)
+        try store.requireSyncSession(database: database, budgetID: budgetID, generation: generation)
+        guard try scope(budgetID) == key else { throw CancellationError() }
+        return WalletLinkSnapshot(links: links, destinations: accounts.filter { !$0.closed }, currency: currency)
+    }
+
+    func sharedAccounts(requestAccess: Bool) async throws -> [WalletAccount] {
+        guard isAvailable else { throw WalletAccessError.unavailable }
+        do {
+            return try await client.accounts(requestAccess: requestAccess)
+        } catch let error as WalletAccessError {
+            throw error
+        } catch {
+            if error.isCancellation { throw CancellationError() }
+            throw WalletAccessError.failed
+        }
+    }
+
+    func link(_ links: [WalletLink], budgetID: String, generation: Int) async throws {
+        let database = try store.requireDatabase(for: budgetID)
+        let key = try scope(budgetID)
+        let shared = try await sharedAccounts(requestAccess: false)
+        guard !links.isEmpty, links.allSatisfy({ shared.contains($0.source) }) else {
+            throw WalletAccessError.accountChanged
+        }
+        try store.requireSyncSession(database: database, budgetID: budgetID, generation: generation)
+        guard try scope(budgetID) == key else { throw CancellationError() }
+        try await WalletLinkSQL.save(links, scope: key, in: database)
+    }
+
+    func unlink(_ link: WalletLink, budgetID: String, generation: Int) async throws {
+        let database = try store.requireDatabase(for: budgetID)
+        try store.requireSyncSession(database: database, budgetID: budgetID, generation: generation)
+        try await WalletLinkSQL.remove(link, scope: scope(budgetID), in: database)
     }
 
     /// Wallet uses the synced-account match (`reconcileTransactions` in

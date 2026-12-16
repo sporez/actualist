@@ -117,7 +117,7 @@ Do not add a feature workflow to `AppState`. Put it in the feature view model or
 - Provider clients: `Actualist/LocalFirst/Network/ActualServerSimpleFINClient.swift`, `ActualServerEnableBankingClient.swift` (both post through `ActualServerBankSyncPost`) and `SimpleFINBridgeClient.swift`. `SimpleFINServerConversion` turns a SimpleFIN Bridge answer into what Actual's server sends; both are read by `SimpleFINDownloadDecoder`.
 - Pure reconciliation/mapping: `Actualist/Shared/BankSyncReconciler.swift`, `BankSyncFieldMapping.swift`, `BankSyncSupport.swift`, and `WalletTransactionMapping.swift`.
 - Atomic persistence: the stateless `BankSyncLinkSQL` (link schema, banks, link and unlink, linked-account settings), `BankSyncMatchSQL` (match-window rows and matched-row updates, shared with CSV import) and `BankSyncRunSQL` (the commit entry, completion and opening-balance messages, and the device-local last run) in `Actualist/LocalFirst/Database/`.
-- Wallet import UI: `Actualist/Features/Settings/WalletImportSettingsSection.swift`, `WalletImportCoordinator.swift`, and `WalletImportAccountSheet.swift`. Apply path: `TransactionWorkflows.swift` (`importWalletTransactions`) plus shared wallet mapping.
+- Wallet import UI: `Actualist/Features/Settings/WalletImportSettingsSection.swift`, `WalletImportCoordinator.swift`, and `WalletImportAccountSheet.swift`. The coordinator requests access through WalletImportRepositoryProtocol. WalletImportWorkflows owns the FinanceKit client, device-local links (WalletLinkSQL) and the shared import path.
 
 ### Schedules
 
@@ -172,7 +172,7 @@ Do not add a feature workflow to `AppState`. Put it in the feature view model or
 - `+Connection` — authenticate, select/open/import/reset budget sessions. The database is built off the main actor with `BudgetDatabase.open` (`@concurrent`); `init` stays for tests and records main-thread construction in DEBUG.
 - `+Sync`, `+SyncQuarantine` — pull/apply/flush through the session's `ServerSyncLane`, quarantine diagnostics. Endpoint failover lives in `LocalFirstActualStore.swift`.
 - `+Reads` — cached budget-month reads.
-- `TransactionWorkflows` (`LocalFirst/TransactionWorkflows.swift`, the store's `transactions`) — the transaction repository: cached account, Spending, category and uncategorized feeds, the transaction writes, editor reads and Wallet import. The observed feed caches stay on the store. Do not duplicate this cache.
+- `TransactionWorkflows` (`LocalFirst/TransactionWorkflows.swift`, the store's `transactions`) — the transaction repository: cached account, Spending, category and uncategorized feeds, the transaction writes and editor reads. The observed feed caches stay on the store. Do not duplicate this cache.
 - `BudgetLaunchWorkflows` — the launch snapshot and store-side cache warming after open.
 - `+CommitTail` — the shared post-commit tail for local CRDT writes, including `reloadSelectedBudgetCache`.
 - `TransactionCommandWorkflows` (`LocalFirst/TransactionCommandWorkflows.swift`, the store's `transactionCommands`: batch, duplicate and merge review and commit), `TransactionCSVWorkflows` (the store's `transactionCSV`: CSV export, prepare and apply), `PendingTransactionWorkflows` (the store's `pendingTransactions`: new-transaction alert rows, conforming to `BackgroundPendingTransactionPersisting`, over `PendingNewTransactionSQL`) — transaction-list actions, saved filters, and CSV.

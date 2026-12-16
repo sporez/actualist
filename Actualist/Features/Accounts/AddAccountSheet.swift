@@ -5,6 +5,8 @@ struct AddAccountSheet: View {
     @Environment(\.dismiss) private var dismiss
 
     @Bindable var viewModel: AddAccountViewModel
+    var sessionIsCurrent: () -> Bool = { true }
+    var onCreated: (String) -> Void = { _ in }
 
     var body: some View {
         ReviewSheetContent {
@@ -68,7 +70,9 @@ struct AddAccountSheet: View {
     private func submit() async {
         guard await viewModel.submit(
             budgetID: appState.settings.selectedBudgetID,
-            repository: appState.accountRepository
+            repository: appState.accountRepository,
+            sessionIsCurrent: sessionIsCurrent,
+            onCreated: onCreated
         ) else {
             return
         }

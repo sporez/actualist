@@ -27,12 +27,13 @@ final class AccountWorkflows {
         try await store.reloadAccountCaches(database: database, budgetID: budgetID)
     }
 
+    @discardableResult
     func createAccountAndRefresh(
         budgetID: String,
         name: String,
         offbudget: Bool,
         actionSource: BudgetActionSource = .ui
-    ) async throws {
+    ) async throws -> String {
         let database = try store.requireDatabase(for: budgetID)
         let accountID = UUID().uuidString
         var builder = LocalFirstSyncMessageBuilder()
@@ -50,6 +51,7 @@ final class AccountWorkflows {
             source: actionSource
         )
         try await store.finishCommittedAccountWrite(database: database, budgetID: budgetID)
+        return accountID
     }
 
     func createAccountGroupAndRefresh(budgetID: String, name: String) async throws {

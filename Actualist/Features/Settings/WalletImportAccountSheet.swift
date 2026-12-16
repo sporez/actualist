@@ -1,118 +1,80 @@
-import FinanceKit
 import SwiftUI
 
-enum WalletImportAvailability {
-    static var isFinancialDataAvailable: Bool {
-        FinanceStore.isDataAvailable(.financialData)
-    }
-}
-
-/// The one question Wallet import asks: which account a Wallet account's
-/// activity goes to. Shown only for a Wallet account with no remembered link.
 struct WalletImportAccountSheet: View {
     @Environment(AppState.self) private var appState
-    let coordinator: WalletImportCoordinator
+    @Bindable var coordinator: WalletImportCoordinator
+    @State private var creatingFor: WalletAccount?
+    @State private var creation = AddAccountViewModel()
 
     var body: some View {
         Form {
-            ReviewSheetListHeader(title: "Choose an Account")
+            ReviewSheetListHeader(title: "Link Apple Wallet")
             Section {
-                let accounts = WalletImportCoordinator.openAccounts(from: appState)
-                Picker("Account", selection: accountSelection) {
-                    if accounts.isEmpty {
-                        Text("No Open Accounts")
-                            .tag("")
-                    }
-                    ForEach(accounts) { account in
-                        Text(account.name)
-                            .tag(account.id)
+                ForEach(coordinator.sources) { source in
+                    Menu {
+                        Button("Skip") { coordinator.select(nil, for: source) }
+                        ForEach(coordinator.destinations) { account in
+                            let reason = coordinator.unavailableReason(account, for: source)
+                            Button {
+                                coordinator.select(account.id, for: source)
+                            } label: {
+                                Text(account.name)
+                                if let reason {
+                                    Text(reason)
+                                } else if coordinator.isSuggestion(account, for: source) {
+                                    Text("Previously used")
+                                }
+                            }
+                            .disabled(reason != nil)
+                        }
+                        Button("Create Account", systemImage: "plus") { creatingFor = source }
+                    } label: {
+                        LabeledContent(source.name) {
+                            Text(coordinator.destinationName(for: source))
+                            Image(systemName: "chevron.up.chevron.down")
+                        }
                     }
                 }
+            } header: {
+                Text("Choose accounts in \(coordinator.budgetName)")
             } footer: {
-                Text(footerText)
-                    .font(.caption)
-                    .foregroundStyle(ActualistTheme.secondaryText)
+                Text("Skip any accounts you don’t want to link. Unlink an existing feed before choosing its destination.")
+            }
+            .settingsSectionChrome()
+            Section {
+                Toggle("Include last 14 days", isOn: $coordinator.includeHistory)
+            } footer: {
+                Text("Otherwise, imports start when you link. Bank Sync matches existing transactions within the dates you share.")
+            }
+            .settingsSectionChrome()
+            Section {
+                Text("Bank Sync imports activity into \(coordinator.budgetName). If this budget syncs, transactions and the starting balance go to your Actual server and are visible to anyone who shares the budget.")
+                    .font(.footnote)
+                if let message = coordinator.message { SettingsErrorText(message: message) }
             }
             .settingsSectionChrome()
         }
         .themedList()
+        .disabled(coordinator.phase == .saving)
+        .interactiveDismissDisabled(coordinator.phase == .saving)
         .reviewSheetBottomBar {
             ReviewSheetSecondaryButton(title: "Cancel", role: nil) { coordinator.cancel() }
+                .disabled(coordinator.phase == .saving)
             ReviewSheetPrimaryButton {
-                Task {
-                    await coordinator.confirmAccount(appState: appState)
-                }
+                Task { await coordinator.save() }
             } label: {
-                Text("Add")
+                Text("Link Accounts")
             }
-            .disabled(request?.selectedAccountID == nil)
+            .disabled(!coordinator.canSave)
         }
-        // One question: half height, which also clears iPhone Duo's sheet bar.
-        .reviewSheetPresentation(detents: [.medium], appState: appState)
-    }
-
-    private var request: WalletImportCoordinator.AccountRequest? {
-        if case .needsAccount(let request) = coordinator.state { return request }
-        return nil
-    }
-
-    private var footerText: String {
-        let count = request?.transactionCount ?? 0
-        let activity = count == 1 ? "1 transaction" : "\(count) transactions"
-        return "\(activity) from this Wallet account will go here, matched against what is already in the account. Actualist remembers this account on this device."
-    }
-
-    private var accountSelection: Binding<String> {
-        Binding(
-            get: { request?.selectedAccountID ?? "" },
-            set: { coordinator.selectAccount($0.isEmpty ? nil : $0) }
-        )
-    }
-}
-
-extension WalletTransactionFields {
-    init(transaction: FinanceKit.Transaction) {
-        self.init(
-            id: transaction.id,
-            amount: transaction.transactionAmount.amount,
-            creditDebitIndicator: WalletCreditDebitIndicator(transaction.creditDebitIndicator),
-            merchantName: transaction.merchantName,
-            transactionDescription: transaction.transactionDescription,
-            transactionDate: transaction.transactionDate,
-            status: WalletTransactionStatus(transaction.status),
-            walletAccountID: transaction.accountID.uuidString.lowercased()
-        )
-    }
-}
-
-private extension WalletCreditDebitIndicator {
-    init(_ indicator: FinanceKit.CreditDebitIndicator) {
-        switch indicator {
-        case .credit:
-            self = .credit
-        case .debit:
-            self = .debit
-        @unknown default:
-            self = .debit
+        .sheet(item: $creatingFor) { source in
+            AddAccountSheet(viewModel: creation, sessionIsCurrent: {
+                coordinator.canCreateAccount(in: appState.settings.selectedBudgetID)
+            }) { id in
+                Task { await coordinator.created(id, for: source) }
+            }
+            .environment(appState)
         }
-    }
-}
-
-private extension WalletTransactionStatus {
-    init(_ status: FinanceKit.TransactionStatus) {
-        switch status {
-        case .authorized:
-            self = .authorized
-        case .memo:
-            self = .memo
-        case .pending:
-            self = .pending
-        case .booked:
-            self = .booked
-        case .rejected:
-            self = .rejected
-        @unknown default:
-            self = .pending
-        }
+        .reviewSheetPresentation(appState: appState)
     }
 }

@@ -14,7 +14,13 @@ struct BankSyncScreenSession {
             enableBanking: store.enableBanking,
             budgetID: budgetID,
             currency: store.budgetCurrency(budgetID: budgetID),
-            isDemoMode: appState.isDemoMode
+            isDemoMode: appState.isDemoMode,
+            wallet: appState.isDemoMode || AppInstallationIdentity.current != .production ? nil : WalletImportCoordinator(
+                repository: appState.walletImportRepository,
+                budgetID: budgetID,
+                budgetName: appState.settings.selectedBudgetName ?? "your budget",
+                suggestions: appState.walletAccountLinks(budgetID: budgetID)
+            )
         )
         return Self(model: model, load: model.load)
     }
