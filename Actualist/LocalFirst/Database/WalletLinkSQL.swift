@@ -1,6 +1,8 @@
 import Foundation
 import GRDB
 
+extension WalletAccessError: LocalCommitPassthroughError {}
+
 /// This per-budget table is excluded from exports and sync. Neither a picker
 /// suggestion nor a remote change can create a Wallet authorization.
 enum WalletLinkSQL {
@@ -42,6 +44,80 @@ enum WalletLinkSQL {
         try database.queue.write { db in
             try db.execute(sql: "DELETE FROM actualist_wallet_links WHERE scope = ? AND id = ?",
                            arguments: [scope, link.id.uuidString])
+        }
+    }
+
+    private static func requireCurrent(_ link: WalletLink, scope: String, db: Database) throws {
+        guard let payload = try Data.fetchOne(db, sql: """
+            SELECT payload FROM actualist_wallet_links WHERE scope = ? AND id = ?
+            """, arguments: [scope, link.id.uuidString]),
+              try JSONDecoder().decode(WalletLink.self, from: payload) == link else {
+            throw WalletAccessError.destinationChanged
+        }
+    }
+
+    static func validate(_ link: WalletLink, scope: String, in database: isolated BudgetDatabase) throws {
+        try database.queue.read { db in
+            try requireCurrent(link, scope: scope, db: db)
+            try validateDestination(link, in: database, db: db)
+        }
+    }
+
+    static func recordFailure(
+        _ error: WalletAccessError, for link: WalletLink, scope: String, in database: isolated BudgetDatabase
+    ) throws {
+        try Task.checkCancellation()
+        guard database.sessionWritesAllowed.load(ordering: .acquiring) else { throw CancellationError() }
+        try database.queue.write { db in
+            try requireCurrent(link, scope: scope, db: db)
+            var failed = link
+            failed.result = error.errorDescription
+            try update(failed, db: db)
+        }
+    }
+
+    private static func update(_ link: WalletLink, db: Database) throws {
+        try db.execute(sql: "UPDATE actualist_wallet_links SET payload = ? WHERE id = ?",
+                       arguments: [try JSONEncoder().encode(link), link.id.uuidString])
+    }
+
+    static func commit(
+        _ messages: [ActualSyncDecodedMessage], link: WalletLink, scope: String, syncDate: Date, summary: String,
+        openingBalance: Bool, importPending: Bool, absent: ImportedIDAbsence, matched: MatchedRowsUnchanged,
+        pending: PendingNewTransactionCommit?, in database: isolated BudgetDatabase
+    ) throws {
+        try Task.checkCancellation()
+        _ = try database.commitLocalPlan { db in
+            try Task.checkCancellation()
+            try requireCurrent(link, scope: scope, db: db)
+            try validateDestination(link, in: database, db: db)
+            let preference = try SyncedPreferences.value(
+                SyncedPreferenceKey("sync-import-pending-\(link.accountID)"), in: database, db: db
+            )
+            guard ((preference ?? "true") == "true") == importPending else {
+                throw LocalFirstError.importedTransactionConflict
+            }
+            if openingBalance {
+                let columns = try database.columnSet(for: "transactions", db: db)
+                let split = TransactionSplitQueryExpressions(columns: columns)
+                guard try Int.fetchOne(db, sql: """
+                    SELECT 1 FROM transactions
+                    WHERE \(split.account) = ? AND \(database.predicateForLiveRows(columns: columns)) LIMIT 1
+                    """, arguments: [link.accountID]) == nil else {
+                    throw LocalFirstError.importedTransactionConflict
+                }
+            }
+            try database.validateLocalCommit(.init(
+                mode: nil, bankLink: nil, reconciledMutation: nil, templateRevision: nil,
+                hold: nil, absentImportedIDs: absent, matchedRows: matched
+            ), drafts: messages, action: nil, db: db)
+            var saved = link
+            saved.lastSync = syncDate
+            saved.result = summary
+            try update(saved, db: db)
+            return BudgetDatabase.LocalCommitPlan(
+                drafts: messages, action: nil, outcome: (), pendingNewTransactions: pending
+            )
         }
     }
 

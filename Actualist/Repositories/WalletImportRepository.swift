@@ -4,6 +4,7 @@ struct WalletAccount: Identifiable, Equatable, Codable, Sendable {
     let id: UUID
     let name: String
     let currency: String
+    var isLiability = false
 }
 
 struct WalletLink: Identifiable, Equatable, Codable, Sendable {
@@ -45,5 +46,6 @@ protocol WalletImportRepositoryProtocol {
     func snapshot(budgetID: String) async throws -> WalletLinkSnapshot
     func sharedAccounts(requestAccess: Bool) async throws -> [WalletAccount]
     func link(_ links: [WalletLink], budgetID: String, generation: Int) async throws
+    func sync(_ link: WalletLink, budgetID: String, notificationID: String?) async throws -> BankSyncReview.ApplyResult
     func unlink(_ link: WalletLink, budgetID: String, generation: Int) async throws
 }

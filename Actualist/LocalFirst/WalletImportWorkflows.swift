@@ -67,12 +67,96 @@ final class WalletImportWorkflows: WalletImportRepositoryProtocol {
         try await WalletLinkSQL.remove(link, scope: scope(budgetID), in: database)
     }
 
-    /// Wallet uses the synced-account match (`reconcileTransactions` in
-    /// sync.ts). A new device's ID can still match the same purchase by
-    /// amount and date. Import rules never teach a category.
-    ///
-    /// Retry once if a concurrent writer imports the same ID or changes a
-    /// matched row between the read and commit.
+    private struct Download {
+        let link: WalletLink
+        let scope: String
+        let through: Date
+        let importPending: Bool
+        let currentBalance: Int?
+        let notificationID: String?
+    }
+
+    private func requireAccess(_ account: WalletAccount) async throws {
+        let shared = try await sharedAccounts(requestAccess: false)
+        guard shared.contains(where: {
+            $0.id == account.id && $0.currency == account.currency && $0.isLiability == account.isLiability
+        }) else { throw WalletAccessError.accountChanged }
+    }
+
+    private var activeLinks: Set<UUID> = []
+
+    func sync(
+        _ link: WalletLink, budgetID: String, notificationID: String? = nil
+    ) async throws -> BankSyncReview.ApplyResult {
+        let database = try store.requireDatabase(for: budgetID)
+        let generation = generation
+        let key = try scope(budgetID)
+        let through = Date()
+        guard activeLinks.insert(link.id).inserted else { throw BankSyncWorkflows.BankSyncStoreError.staleGeneration }
+        defer { activeLinks.remove(link.id) }
+        func validateSession() throws {
+            try Task.checkCancellation()
+            try store.requireSyncSession(database: database, budgetID: budgetID, generation: generation)
+            guard try scope(budgetID) == key else { throw CancellationError() }
+        }
+        do {
+            try validateSession()
+            try await requireAccess(link.source)
+            try validateSession()
+            try await WalletLinkSQL.validate(link, scope: key, in: database)
+            try validateSession()
+            // FinanceKit can publish a booking with an arbitrarily old purchase
+            // date and no postedDate. Replay the authorized interval, including
+            // pending rows skipped on earlier runs. lastSync is display-only.
+            let fields = try await client.transactions(for: link.source, since: link.cutoff, through: through)
+            let sourceID = link.source.id.uuidString.lowercased()
+            for attempt in 1...2 {
+                try validateSession()
+                let currency = try await BudgetCurrencySQL.fetchBudgetCurrency(in: database)
+                let preferences = try await BankSyncLinkSQL.bankSyncImportPreferences(accountID: link.accountID, in: database)
+                let eligible = fields.filter {
+                    $0.walletAccountID == sourceID &&
+                    $0.transactionDate >= link.cutoff && $0.transactionDate <= through &&
+                    (preferences.importPending || $0.status == .booked)
+                }
+                let candidates = eligible.compactMap { WalletTransactionMapper.map($0, currency: currency) }
+                var balance: Int?
+                if try await BankSyncLinkSQL.bankSyncOldestLiveTransactionDayID(
+                    accountID: link.accountID, todayDayID: "99999999", in: database
+                ) == nil {
+                    try validateSession()
+                    try await WalletLinkSQL.validate(link, scope: key, in: database)
+                    try validateSession()
+                    balance = try await client.balance(
+                        for: link.source, includingPending: candidates.contains { !$0.isCleared }, currency: currency
+                    )
+                }
+                try validateSession()
+                let download = Download(
+                    link: link, scope: key, through: through, importPending: preferences.importPending,
+                    currentBalance: balance, notificationID: notificationID
+                )
+                do {
+                    return try await importWalletTransactionsOnce(
+                        candidates, intoAccountID: link.accountID, budgetID: budgetID, attempt: attempt, download: download
+                    ).applied
+                } catch LocalFirstError.importedTransactionConflict where attempt == 1 {
+                    continue
+                }
+            }
+            throw LocalFirstError.importedTransactionConflict
+        } catch {
+            try validateSession()
+            if error.isCancellation { throw CancellationError() }
+            let failure = error as? WalletAccessError ?? .failed
+            try? await WalletLinkSQL.recordFailure(failure, for: link, scope: key, in: database)
+            throw failure
+        }
+    }
+
+    #if DEBUG
+    /// Existing mapper/reconciliation fixtures exercise the write path without
+    /// needing FinanceKit access or manufacturing a persistent authorization.
     func importWalletTransactions(
         _ candidates: [WalletTransactionCandidate],
         intoAccountID accountID: String,
@@ -80,21 +164,23 @@ final class WalletImportWorkflows: WalletImportRepositoryProtocol {
     ) async throws -> WalletTransactionImportResult {
         do {
             return try await importWalletTransactionsOnce(
-                candidates, intoAccountID: accountID, budgetID: budgetID, attempt: 1
-            )
+                candidates, intoAccountID: accountID, budgetID: budgetID, attempt: 1, download: nil
+            ).summary
         } catch LocalFirstError.importedTransactionConflict {
             return try await importWalletTransactionsOnce(
-                candidates, intoAccountID: accountID, budgetID: budgetID, attempt: 2
-            )
+                candidates, intoAccountID: accountID, budgetID: budgetID, attempt: 2, download: nil
+            ).summary
         }
     }
+    #endif
 
     private func importWalletTransactionsOnce(
         _ walletCandidates: [WalletTransactionCandidate],
         intoAccountID accountID: String,
         budgetID: String,
-        attempt: Int
-    ) async throws -> WalletTransactionImportResult {
+        attempt: Int,
+        download: Download?
+    ) async throws -> (summary: WalletTransactionImportResult, applied: BankSyncReview.ApplyResult) {
         guard !accountID.isEmpty else {
             throw LocalFirstError.invalidLocalWrite("missing account")
         }
@@ -109,10 +195,9 @@ final class WalletImportWorkflows: WalletImportRepositoryProtocol {
                 payeeID: payeeIDsByName[$0.payeeName.lowercased()]
             )
         }
-        // Wallet days are local calendar days, so rules read them in the device's zone.
         let previews = try await RulePreviewSQL.previewRules(
             for: candidates.map { ImportReconcileProjection.previewDraft(for: $0, accountID: accountID) },
-            dateTimeZone: .autoupdatingCurrent,
+            dateTimeZone: ImportReconcileProjection.ruleDateTimeZone,
             in: database
         )
         guard previews.count == candidates.count else {
@@ -124,6 +209,9 @@ final class WalletImportWorkflows: WalletImportRepositoryProtocol {
             accountID: accountID,
             accountIsOffBudget: accountIsOffBudget
         )
+        if download != nil && !projection.movedSources.isEmpty {
+            throw BankSyncWorkflows.BankSyncStoreError.unresolvedProblems
+        }
         let outcome = try await ImportReconcileSteps.reconcileProjectedImport(
             database: database,
             accountID: accountID,
@@ -155,44 +243,72 @@ final class WalletImportWorkflows: WalletImportRepositoryProtocol {
             skippedCount: walletCandidates.count - inserts.count - matchedCount,
             skippedUnsupportedRule: !projection.sourcesWithSkippedRules.isEmpty
         )
-        guard !inserts.isEmpty || !matched.isEmpty else {
-            return result
-        }
-
         var builder = LocalFirstSyncMessageBuilder()
         let sortOrderBase = Date().timeIntervalSince1970 * 1_000
-        let writes = try await ImportReconcileSteps.importReconcileWrites(
+        var openingID: String?
+        var messages: [ActualSyncDecodedMessage] = []
+        if let current = download?.currentBalance,
+           let opening = BankSyncReconciliation.openingBalance(
+               currentBalanceMinorUnits: current, inserts: inserts,
+               earliestDayID: candidates.map(\.dayID).min(), accountHadLiveTransactions: false
+           ) {
+            let id = UUID().uuidString
+            openingID = id
+            messages = try await BankSyncRunSQL.makeBankSyncOpeningBalanceMessages(
+                transactionID: id, accountID: accountID, openingBalance: opening, onBudget: !accountIsOffBudget,
+                sortOrder: sortOrderBase, builder: &builder, in: database
+            )
+        }
+        var writes = try await ImportReconcileSteps.importReconcileWrites(
             database: database,
             accountID: accountID,
             accountIsOffBudget: accountIsOffBudget,
             updates: matched,
             inserts: inserts,
             options: .bankSync,
-            sortOrder: { sortOrderBase + Double($0) },
+            sortOrder: { sortOrderBase + Double($0 + 1) },
             builder: &builder
         )
-        guard !writes.messages.isEmpty else {
-            return result
-        }
+        messages.append(contentsOf: writes.messages)
+        if let openingID { writes.insertedIDsByAccount[accountID, default: []].insert(openingID, at: 0) }
+        let applied = BankSyncReview.ApplyResult(
+            insertedCount: writes.insertedCount, updatedCount: writes.updatedCount,
+            openingBalanceInserted: openingID != nil, insertedTransactionIDsByAccount: writes.insertedIDsByAccount,
+            skippedUnsupportedRule: result.skippedUnsupportedRule
+        )
+        let absent = ImportedIDAbsence(accountID: accountID, importedIDs: inserts.compactMap(\.financialID))
+        let reviewed = MatchedRowsUnchanged(accountID: accountID, reviewed: outcome.reviewedRows)
 
         #if DEBUG
-        await store.testSeams?.walletImportBeforeCommitHook?(attempt)
+        if !messages.isEmpty { await store.testSeams?.walletImportBeforeCommitHook?(attempt) }
         #endif
-        guard store.ownsSyncSession(database: database, budgetID: budgetID, generation: generation) else {
-            throw CancellationError()
-        }
-        _ = try await database.commitLocalSyncMessagesAndEnqueue(
-            writes.messages,
-            expectedAbsentImportedIDs: ImportedIDAbsence(
-                accountID: accountID,
-                importedIDs: inserts.compactMap(\.financialID)
-            ),
-            expectedMatchedRows: MatchedRowsUnchanged(
-                accountID: accountID,
-                reviewed: outcome.reviewedRows
+        try Task.checkCancellation()
+        try store.requireSyncSession(database: database, budgetID: budgetID, generation: generation)
+        if let download {
+            try await requireAccess(download.link.source)
+            try store.requireSyncSession(database: database, budgetID: budgetID, generation: generation)
+            guard try scope(budgetID) == download.scope else { throw CancellationError() }
+            let pending = download.notificationID.map {
+                PendingNewTransactionCommit(
+                    transactionIDsByAccount: writes.insertedIDsByAccount, source: .bankSync, notificationID: $0
+                )
+            }
+            try await WalletLinkSQL.commit(
+                messages, link: download.link, scope: download.scope, syncDate: download.through,
+                summary: result.summaryText, openingBalance: openingID != nil, importPending: download.importPending,
+                absent: absent, matched: reviewed, pending: pending, in: database
             )
-        )
+        } else {
+            #if DEBUG
+            _ = try await database.commitLocalSyncMessagesAndEnqueue(
+                messages, expectedAbsentImportedIDs: absent, expectedMatchedRows: reviewed
+            )
+            #else
+            throw WalletAccessError.accountChanged
+            #endif
+        }
 
+        guard !messages.isEmpty else { return (result, applied) }
         // A pending refresh invalidates the feed caches; the import itself
         // is complete and not repeatable, so its summary never reports it.
         _ = await store.finishDurableTransactionWrite(
@@ -201,6 +317,6 @@ final class WalletImportWorkflows: WalletImportRepositoryProtocol {
             generation: generation,
             accountIDs: Array(writes.affectedAccountIDs)
         )
-        return result
+        return (result, applied)
     }
 }

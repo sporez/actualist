@@ -9,6 +9,22 @@ final class TestWalletClient: WalletFinanceClient {
     var requests: [Bool] = []
     var error: WalletAccessError?
     var onAccess: (() -> Void)?
+    var fields: [WalletTransactionFields] = []
+    var currentBalance: Int?
+    var queries: [(UUID, Date)] = []
+    var balanceRequests = 0
+
+    func transactions(
+        for account: WalletAccount, since cutoff: Date, through end: Date
+    ) async throws -> [WalletTransactionFields] {
+        queries.append((account.id, cutoff))
+        return fields
+    }
+
+    func balance(for account: WalletAccount, includingPending: Bool, currency: BudgetCurrency) async throws -> Int? {
+        balanceRequests += 1
+        return currentBalance
+    }
 
     func accounts(requestAccess: Bool) async throws -> [WalletAccount] {
         requests.append(requestAccess)
