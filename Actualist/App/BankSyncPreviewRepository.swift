@@ -5,7 +5,7 @@ import Foundation
 /// provider responses and writes are simulated in memory.
 @MainActor
 final class BankSyncPreviewRepository: BankSyncRepositoryProtocol, BankSyncRunRepositoryProtocol,
-    SimpleFINRepositoryProtocol, EnableBankingRepositoryProtocol {
+    SimpleFINRepositoryProtocol, EnableBankingRepositoryProtocol, WalletImportRepositoryProtocol {
     private let accounts: any BankSyncRepositoryProtocol
     private let now = Date()
     private var lastRun: BankSyncLastRun?
@@ -29,12 +29,50 @@ final class BankSyncPreviewRepository: BankSyncRepositoryProtocol, BankSyncRunRe
             simpleFIN: fixture,
             enableBanking: fixture,
             budgetID: budgetID,
-            currency: store.budgetCurrency(budgetID: budgetID)
+            currency: store.budgetCurrency(budgetID: budgetID),
+            wallet: WalletImportCoordinator(
+                repository: fixture, budgetID: budgetID, budgetName: "Demo Budget", suggestions: [:]
+            )
         )
         return BankSyncScreenSession(model: model) {
             await model.load()
             await model.syncAll()
         }
+    }
+
+    // Synthetic Wallet data lives only for the lifetime of this demo screen.
+    private let sources = [
+        WalletAccount(id: UUID(), name: "Apple Cash", currency: "USD"),
+        WalletAccount(id: UUID(), name: "Apple Card", currency: "USD", isLiability: true)
+    ]
+    private var walletLinks: [WalletLink] = []
+    var isAvailable: Bool { true }
+    var generation: Int { sessionGeneration }
+    var server: String? { nil }
+
+    func sharedAccounts(requestAccess: Bool) async throws -> [WalletAccount] { sources }
+
+    func snapshot(budgetID: String) async throws -> WalletLinkSnapshot {
+        let destinations = try await bankSyncAccountRows(budgetID: budgetID).map {
+            ActualAccount(id: $0.id, name: $0.name, offbudget: false, closed: false, bankSyncLinked: $0.isLinked)
+        }
+        return WalletLinkSnapshot(links: walletLinks, destinations: destinations, currency: .usd)
+    }
+
+    func link(_ links: [WalletLink], budgetID: String, generation: Int) async throws {
+        walletLinks.append(contentsOf: links)
+    }
+
+    func unlink(_ link: WalletLink, budgetID: String, generation: Int) async throws {
+        walletLinks.removeAll { $0.id == link.id }
+    }
+
+    func sync(_ link: WalletLink, budgetID: String, notificationID: String?) async throws -> BankSyncReview.ApplyResult {
+        guard let index = walletLinks.firstIndex(where: { $0.id == link.id }) else { throw WalletAccessError.accountChanged }
+        walletLinks[index].result = "Everything already matches."
+        return BankSyncReview.ApplyResult(
+            insertedCount: 0, updatedCount: 0, openingBalanceInserted: false, insertedTransactionIDsByAccount: [:]
+        )
     }
 
     var sessionGeneration: Int { accounts.sessionGeneration }

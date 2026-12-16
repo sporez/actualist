@@ -83,4 +83,99 @@ final class BankSyncUITests: XCTestCase {
             app.terminate()
         }
     }
+
+    func testLinkWalletThroughCreateAccount() throws {
+        let app = XCUIApplication()
+        XCUIDevice.shared.orientation = .portrait
+        for appearance in ["light", "dark"] {
+            launchPreview(app, appearance: appearance, screen: "settings/budget-data/bank-sync")
+            let start = app.buttons["Link Apple Wallet"]
+            XCTAssertTrue(start.waitForExistence(timeout: 10))
+            start.tap()
+            let cash = app.buttons["Apple Cash"]
+            XCTAssertTrue(cash.waitForExistence(timeout: 5))
+            let history = app.switches["Include last 14 days"].firstMatch
+            XCTAssertTrue(history.waitForExistence(timeout: 5))
+            XCTAssertEqual(history.value as? String, "0")
+            XCTAssertFalse(app.buttons["Link Accounts"].isEnabled)
+            capture(app, "wallet-destinations-\(appearance)")
+            cash.tap()
+            let occupied = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Everyday Checking'")).firstMatch
+            XCTAssertTrue(occupied.waitForExistence(timeout: 5))
+            XCTAssertFalse(occupied.isEnabled)
+            capture(app, "wallet-menu-\(appearance)")
+            app.buttons["Create Account"].firstMatch.tap()
+            let name = app.textFields["Checking"]
+            XCTAssertTrue(name.waitForExistence(timeout: 5))
+            name.tap()
+            name.typeText("Wallet Cash")
+            app.buttons["Create Account"].firstMatch.tap()
+            let link = app.buttons["Link Accounts"]
+            XCTAssertTrue(link.wait(for: \.isEnabled, toEqual: true, timeout: 8))
+            if appearance == "dark" {
+                let control = history.switches.firstMatch
+                (control.exists ? control : history).tap()
+                let enabled = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == '1'"), object: history)
+                XCTAssertEqual(XCTWaiter.wait(for: [enabled], timeout: 5), .completed)
+            }
+            XCTAssertEqual(cash.value as? String, "Wallet Cash")
+            capture(app, "wallet-link-\(appearance)")
+            link.tap()
+            let unlink = app.buttons["Unlink"].firstMatch
+            XCTAssertTrue(unlink.waitForExistence(timeout: 8))
+            XCTAssertTrue(app.staticTexts["To Wallet Cash"].exists)
+            capture(app, "wallet-linked-\(appearance)")
+            unlink.tap()
+            XCTAssertTrue(unlink.waitForNonExistence(timeout: 5))
+            app.terminate()
+        }
+    }
+
+    func testBankSyncNowInAccountActions() throws {
+        let app = XCUIApplication()
+        XCUIDevice.shared.orientation = .portrait
+        for appearance in ["light", "dark"] {
+            launchPreview(app, appearance: appearance, screen: "accounts")
+            XCTAssertTrue(app.navigationBars["Accounts"].waitForExistence(timeout: 15))
+            let checking = app.frame.width >= 792
+                ? app.collectionViews["Sidebar"].staticTexts["Everyday Checking"]
+                : app.buttons["account-row-checking"]
+            XCTAssertTrue(checking.waitForExistence(timeout: 8))
+            checking.tap()
+            let actions = app.buttons["Account Actions"]
+            XCTAssertTrue(actions.waitForExistence(timeout: 8))
+            actions.tap()
+            let sync = app.buttons["account-bank-sync-now"]
+            XCTAssertTrue(sync.waitForExistence(timeout: 5))
+            XCTAssertEqual(sync.label, "Bank Sync Now")
+            XCTAssertTrue(app.buttons["Reconcile"].exists)
+            capture(app, "account-bank-sync-\(appearance)")
+            sync.tap()
+            let result = app.alerts["Bank Sync"]
+            XCTAssertTrue(result.waitForExistence(timeout: 8))
+            XCTAssertTrue(result.staticTexts["Added 2 transactions"].exists)
+            result.buttons["OK"].tap()
+            app.terminate()
+        }
+    }
+
+    private func launchPreview(_ app: XCUIApplication, appearance: String, screen: String) {
+        app.launchArguments = [
+            "-actualist-demo", "-actualist-replace-demo-for-ui-testing", "-actualist-screen", "settings/appearance"
+        ]
+        app.launch()
+        XCTAssertTrue(app.navigationBars["Appearance"].waitForExistence(timeout: 15))
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Theme'")).firstMatch.tap()
+        app.buttons["Actual Purple (\(appearance))"].tap()
+        app.terminate()
+        app.launchArguments = ["-actualist-demo", "-actualist-screen", screen, "-actualist-bank-sync-preview"]
+        app.launch()
+    }
+
+    private func capture(_ app: XCUIApplication, _ name: String) {
+        let shot = XCTAttachment(screenshot: app.screenshot())
+        shot.name = name
+        shot.lifetime = .keepAlways
+        add(shot)
+    }
 }

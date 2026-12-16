@@ -96,8 +96,8 @@ private struct BankSyncScreen: View {
         Section {
             LabeledContent("Provider") {
                 Text(viewModel.providerText)
-                .foregroundStyle(ActualistTheme.secondaryText)
-                .multilineTextAlignment(.trailing)
+                    .foregroundStyle(ActualistTheme.secondaryText)
+                    .multilineTextAlignment(viewModel.hasWallet ? .leading : .trailing)
             }
 
             if let lastRun = viewModel.lastRun {

@@ -30,10 +30,17 @@ struct WalletImportAccountSheet: View {
                         Button("Create Account", systemImage: "plus") { creatingFor = source }
                     } label: {
                         LabeledContent(source.name) {
-                            Text(coordinator.destinationName(for: source))
-                            Image(systemName: "chevron.up.chevron.down")
+                            HStack(spacing: 6) {
+                                Text(coordinator.destinationName(for: source))
+                                    .multilineTextAlignment(.trailing)
+                                Image(systemName: "chevron.up.chevron.down")
+                                    .font(.caption.weight(.semibold))
+                            }
+                            .foregroundStyle(ActualistTheme.secondaryText)
                         }
                     }
+                    .accessibilityLabel(Text(source.name))
+                    .accessibilityValue(Text(coordinator.destinationName(for: source)))
                 }
             } header: {
                 Text("Choose accounts in \(coordinator.budgetName)")

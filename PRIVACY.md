@@ -17,9 +17,22 @@ with the Actual Budget server you choose. Your saved sign-in details and
 budget encryption keys stay in the system Keychain.
 
 Optional connections run only when you choose them and contact only your server,
-a service you configure, or an Apple-provided system picker. The developer does
-not receive that data. App extensions use limited on-device data without your
+a service you configure, or an Apple system service. The developer does not
+receive that data. App extensions use limited on-device data without your
 sign-in details, and notifications are generated locally.
+
+## Apple Wallet
+
+If you allow access, Actualist lists the Wallet accounts you share. For
+accounts you link, Bank Sync reads transactions within the dates you allow
+and may read a balance to set a starting balance in an empty account. If
+you enable Background Bank Sync, these imports can run in the background.
+
+Wallet links stay on this device. Imported transactions and starting
+balances become part of the budget you choose. They can sync to your Actual
+server and are visible to anyone who shares that budget. Unlink an account
+in Bank Sync to stop importing it or change access in iOS Settings. Neither
+action removes entries already in your budget.
 
 ## Exports
 
