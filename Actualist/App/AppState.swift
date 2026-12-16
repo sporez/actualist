@@ -416,17 +416,46 @@ final class AppState {
         serverBudgetList.endForeground()
     }
 
-    /// Once per foreground session, after the open budget's sync reached the
-    /// server. Quiet: no error, status, setup phase or selection changes.
     func refreshServerBudgetListQuietly() async {
-        guard setupPhase == .ready, !isDemoMode, hasSyncCredentials,
-              !budgetSessionTransitions.isTransitionInFlight,
-              let listed = await serverBudgetList.refreshOnce(
-                  serverURLString: settings.localFirstServerURLString, store: localFirstStore
-              ) else { return }
-        budgets = listed
-        serverBudgetList.record(listed, in: &settings)
-        settingsStore.save(settings)
+        guard let budgetID = settings.selectedBudgetID else { return }
+        await refreshServerBudgetList(.foreground, isCurrent: budgetRefreshScope(budgetID))
+    }
+
+    func refreshBudgetFromPull(budgetID: String, reload: () async -> Void) async {
+        let isCurrent = budgetRefreshScope(budgetID)
+        guard isCurrent() else { return }
+        let synced = await refreshLocalFirstData(budgetID: budgetID)
+        guard isCurrent() else { return }
+        await reload()
+        if synced { await refreshServerBudgetList(.pullToRefresh, isCurrent: isCurrent) }
+    }
+
+    /// Quiet discovery publishes the list and its saved copy together.
+    private func refreshServerBudgetList(
+        _ trigger: ServerBudgetListCoordinator.Trigger, isCurrent: @escaping @MainActor () -> Bool
+    ) async {
+        await serverBudgetList.refresh(
+            trigger, serverURLString: settings.localFirstServerURLString, store: localFirstStore,
+            isCurrent: { [self] in
+                isCurrent() && setupPhase == .ready && !isDemoMode && hasSyncCredentials
+                    && !budgetSessionTransitions.isTransitionInFlight
+            }
+        ) { [self] listed in
+            budgets = listed
+            serverBudgetList.record(listed, in: &settings)
+            settingsStore.save(settings)
+        }
+    }
+
+    private func budgetRefreshScope(_ budgetID: String) -> @MainActor () -> Bool {
+        let identity = sessionRecovery.identity
+        let generation = localFirstStore.budgetSessionGeneration
+        let foreground = serverBudgetList.foregroundIdentity
+        return { [self] in
+            !Task.isCancelled && sessionRecovery.isCurrent(identity) && settings.selectedBudgetID == budgetID
+                && localFirstStore.budgetSessionGeneration == generation && localFirstStore.isOpen(budgetID: budgetID)
+                && serverBudgetList.foregroundIdentity == foreground
+        }
     }
 
     @discardableResult

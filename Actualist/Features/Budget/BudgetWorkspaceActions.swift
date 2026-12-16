@@ -74,11 +74,11 @@ final class BudgetWorkspaceActions {
     }
 
     func refresh(using appState: AppState) async {
-        guard let budgetID = viewport.budgetID,
-              budgetID == appState.settings.selectedBudgetID else { return }
-        _ = await appState.refreshLocalFirstData(budgetID: budgetID, force: true)
-        guard viewport.budgetID == budgetID else { return }
-        await viewport.refreshVisibleMonths()
+        guard let budgetID = viewport.budgetID else { return }
+        await appState.refreshBudgetFromPull(budgetID: budgetID) {
+            guard viewport.budgetID == budgetID else { return }
+            await viewport.refreshVisibleMonths()
+        }
     }
 
     func openAlert(_ alert: BudgetAlert, month: String) {

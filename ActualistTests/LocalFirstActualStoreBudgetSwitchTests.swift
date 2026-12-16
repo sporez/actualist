@@ -103,4 +103,114 @@ extension LocalFirstActualStoreTests {
         #expect(state.settingsStore.load().serverBudgetList == expected)
         #expect(state.budgets == expected.budgets)
     }
+
+    enum BudgetPull: CaseIterable, Sendable {
+        case compact, wide, wideWhileForegroundDiscoveryIsLoading
+    }
+
+    @Test(arguments: BudgetPull.allCases)
+    func budgetPullRefreshFindsAnotherBudgetInTheSameForeground(_ pull: BudgetPull) async throws {
+        let budgetID = "group-1"
+        let month = "2026-07"
+        let original = ActualSyncRemoteFile(fileID: "file-1", groupID: budgetID, name: "Writable Budget")
+        let added = ActualSyncRemoteFile(fileID: "file-2", groupID: "group-2", name: "Another Budget")
+        let overlapsForeground = pull == .wideWhileForegroundDiscoveryIsLoading
+        let foregroundStarted = TestLatch()
+        let releaseForeground = TestLatch()
+        let foregroundAnswered = TestLatch()
+        let pullStarted = TestLatch()
+        let releasePull = TestLatch()
+        defer {
+            releaseForeground.trip()
+            releasePull.trip()
+        }
+        let server = StubConnectionTransport()
+        await server.setListUserFilesHandler { request in
+            switch request {
+            case 1:
+                foregroundStarted.trip()
+                if overlapsForeground {
+                    try await releaseForeground.waitOrThrow(timeoutError: LocalFirstTestSyncError.failed)
+                }
+                foregroundAnswered.trip()
+                return [original]
+            case 2:
+                pullStarted.trip()
+                #expect(foregroundAnswered.isOpen)
+                try await releasePull.waitOrThrow(timeoutError: LocalFirstTestSyncError.failed)
+                return [original, added]
+            default:
+                throw LocalFirstTestSyncError.failed
+            }
+        }
+        let bundle = try await makeOpenedWritableStoreBundle(
+            syncTransportFactory: { _ in RecordingSyncTransport() },
+            connectionTransportFactory: { _ in server }
+        )
+        try bundle.keychain.saveActualSyncToken("token")
+        let state = try makeAppState(for: bundle)
+        await state.beginForegroundSession()
+        defer { state.endForegroundSession() }
+        let warmup = try #require(state.budgetDidPresent(budgetID))
+        try #require(await foregroundStarted.wait(timeout: TestWait.defaultTimeout))
+        if !overlapsForeground {
+            await warmup.value
+            #expect(state.budgets == [original.actualBudget])
+            #expect(await state.refreshLocalFirstData(budgetID: budgetID))
+            #expect(await server.listUserFilesRequestCount == 1)
+        }
+
+        let compact = BudgetViewModel()
+        await compact.selectMonth(month, using: state)
+        let repository = BudgetViewportTestRepository()
+        await repository.set(BudgetViewportFixtures.loaded(month, budgeted: 100))
+        let viewport = BudgetViewportModel(repository: repository)
+        await viewport.load(budgetID: budgetID, anchorMonth: month)
+        let wide = BudgetWorkspaceActions(viewport: viewport)
+        await repository.set(BudgetViewportFixtures.loaded(month, budgeted: 200))
+        let compactRevision = compact.refreshCoalescer.cursor.shownRevision
+        let visibleRead = overlapsForeground ? await repository.block(month) : nil
+        let refresh = Task {
+            if pull == .compact {
+                await compact.refresh(using: state)
+            } else {
+                await wide.refresh(using: state)
+            }
+        }
+        if let visibleRead {
+            let began = await visibleRead.wait(timeout: TestWait.defaultTimeout)
+            await repository.release(month)
+            releaseForeground.trip()
+            try #require(began)
+        }
+        try #require(await pullStarted.wait(timeout: TestWait.defaultTimeout))
+        #expect(state.budgets == [original.actualBudget])
+        if pull == .compact {
+            #expect(compact.selectedMonth == month)
+            #expect(compact.refreshCoalescer.cursor.shownRevision > compactRevision)
+        } else {
+            #expect(viewport.anchorMonth == month)
+            #expect(viewport.snapshot(for: month)?.month.totalBudgeted == 200)
+        }
+        releasePull.trip()
+        await refresh.value
+        await warmup.value
+
+        let expected = [original.actualBudget, added.actualBudget]
+        #expect(state.budgets == expected)
+        #expect(bundle.store.cachedBudgets == expected)
+        #expect(state.settingsStore.load().serverBudgetList?.budgets == expected)
+        #expect(state.settings.selectedBudgetID == budgetID)
+        #expect(state.selectedBudget?.syncID == budgetID)
+        await state.refreshServerBudgetListQuietly()
+        #expect(await server.listUserFilesRequestCount == 2)
+
+        // The next pull syncs successfully, but its list request fails quietly.
+        await compact.refresh(using: state)
+        #expect(await server.listUserFilesRequestCount == 3)
+        #expect(state.budgets == expected)
+        #expect(state.settingsStore.load().serverBudgetList?.budgets == expected)
+        #expect(state.connectionStatus == .online)
+        #expect(state.lastErrorMessage == nil)
+    }
 }

@@ -5,15 +5,23 @@ import Foundation
 /// from, so a launch that opens the copy on this device, offline or before
 /// any list loads, still knows every budget. Budget folders on disk are never
 /// listed instead: a server change leaves them, and their metadata names no
-/// server. Each foreground session refreshes the list once, quietly: a
-/// failure publishes nothing and nothing opens or changes screen.
+/// server. The list refreshes quietly on foreground and on Budget pull to
+/// refresh. A failure publishes nothing and leaves the current screen open.
 @MainActor
 final class ServerBudgetListCoordinator {
+    enum Trigger: Equatable {
+        case foreground, pullToRefresh
+    }
+
     /// Moves whenever a list is saved or cleared. A quiet refresh still
     /// loading then saves nothing: a newer list came in, or the connection
     /// ended, even when the same server and budget IDs come back.
     private var listGeneration = OperationGeneration()
+    private var foregroundGeneration = OperationGeneration()
     private var refreshedThisForeground = false
+    private var activeRefresh: Task<Void, Never>?
+
+    var foregroundIdentity: Int { foregroundGeneration.current }
 
     /// The budgets to offer after a launch opened `opened` from this device.
     /// A copy whose sync was reset matches its entry by file ID.
@@ -41,18 +49,39 @@ final class ServerBudgetListCoordinator {
     }
 
     func endForeground() {
+        foregroundGeneration.begin()
         refreshedThisForeground = false
+        activeRefresh?.cancel()
     }
 
-    /// The server's list, once per foreground session; nil when it already
-    /// loaded, failed, or a newer list or another connection came meanwhile.
-    /// It leaves a discovery in flight alone (`loadBudgets(supersedesDiscovery:)`).
-    func refreshOnce(serverURLString: String, store: LocalFirstActualStore) async -> [ActualBudget]? {
-        guard !refreshedThisForeground else { return nil }
+    /// Serialize quiet reads through publication because each also updates
+    /// the store's list. A pull waits for an older read and fetches again.
+    func refresh(
+        _ trigger: Trigger, serverURLString: String, store: LocalFirstActualStore,
+        isCurrent: @escaping @MainActor () -> Bool, publish: @escaping @MainActor ([ActualBudget]) -> Void
+    ) async {
+        @MainActor func canRefresh() -> Bool {
+            !Task.isCancelled && (trigger == .pullToRefresh || !refreshedThisForeground) && isCurrent()
+        }
+        while let activeRefresh, canRefresh() {
+            await activeRefresh.value
+        }
+        guard canRefresh() else { return }
+
         let generation = listGeneration.current
-        guard let budgets = try? await store.loadBudgets(serverURLString: serverURLString, supersedesDiscovery: false),
-              listGeneration.isCurrent(generation, requiringNotCancelled: true) else { return nil }
-        refreshedThisForeground = true
-        return AppBudgetList.unique(budgets)
+        let task = Task { @MainActor in
+            defer { activeRefresh = nil }
+            guard canRefresh(),
+                  let listed = try? await store.loadBudgets(serverURLString: serverURLString, supersedesDiscovery: false),
+                  listGeneration.isCurrent(generation, requiringNotCancelled: true), canRefresh() else { return }
+            refreshedThisForeground = true
+            publish(AppBudgetList.unique(listed))
+        }
+        activeRefresh = task
+        await withTaskCancellationHandler {
+            await task.value
+        } onCancel: {
+            task.cancel()
+        }
     }
 }

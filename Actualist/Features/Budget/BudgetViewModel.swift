@@ -251,9 +251,9 @@ final class BudgetViewModel {
         guard let budgetID = appState.settings.selectedBudgetID else {
             return
         }
-        _ = await appState.refreshLocalFirstData(budgetID: budgetID, force: true)
-        // Shares the read the sync's change signal starts.
-        await refreshSelectedMonth(using: appState)
+        await appState.refreshBudgetFromPull(budgetID: budgetID) {
+            await refreshSelectedMonth(using: appState)
+        }
     }
 
     func load(

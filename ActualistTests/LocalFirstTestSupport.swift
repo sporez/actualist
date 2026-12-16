@@ -63,6 +63,7 @@ actor StubConnectionTransport: ActualServerConnectionTransport {
     private(set) var listUserFilesRequestCount = 0
     private var loginMethodsStarted = TestLatch()
     private var listUserFilesStarted: [Int: TestLatch] = [:]
+    private var listUserFilesHandler: (@Sendable (Int) async throws -> [ActualSyncRemoteFile])?
     private(set) var capturedOpenIDReturnURL: URL?
     private(set) var capturedFirstTimeLoginPassword: String?
 
@@ -139,12 +140,17 @@ actor StubConnectionTransport: ActualServerConnectionTransport {
     func listUserFiles(token: String) async throws -> [ActualSyncRemoteFile] {
         listUserFilesRequestCount += 1
         listUserFilesStarted[listUserFilesRequestCount]?.trip()
+        if let listUserFilesHandler { return try await listUserFilesHandler(listUserFilesRequestCount) }
         if listUserFilesDelay > .zero { try await Task.sleep(for: listUserFilesDelay) }
         if let listUserFilesGate { await listUserFilesGate.wait() }
         if failurePoint == .listBudgets {
             throw LocalFirstTestSyncError.failed
         }
         return files
+    }
+
+    func setListUserFilesHandler(_ handler: @escaping @Sendable (Int) async throws -> [ActualSyncRemoteFile]) {
+        listUserFilesHandler = handler
     }
 
     func waitForLoginMethodsRequest() async {
