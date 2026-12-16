@@ -277,6 +277,9 @@ struct BudgetPickerView: View {
     @State private var emptyBudgetCoordinator = EmptyBudgetPickerCoordinator()
 
     var body: some View {
+        let names = PrivacyDisplay.BudgetNames(
+            budgets: appState.budgets, enabled: appState.settings.randomizedDisplayValuesEnabled
+        )
         NavigationStack {
             List {
                 if let message = bannerErrorMessage {
@@ -296,7 +299,7 @@ struct BudgetPickerView: View {
                             } label: {
                                 HStack {
                                     VStack(alignment: .leading, spacing: 4) {
-                                        Text(budgetDisplayName(budget))
+                                        Text(names[budget])
                                             .font(ActualistTypography.rowTitle(for: density))
                                         if !appState.settings.randomizedDisplayValuesEnabled {
                                             Text(budget.syncID)
@@ -394,13 +397,5 @@ struct BudgetPickerView: View {
 
     private func clearEncryptedBudgetPassword() {
         encryptionPassword = ""
-    }
-
-    private func budgetDisplayName(_ budget: ActualBudget) -> String {
-        guard appState.settings.randomizedDisplayValuesEnabled else {
-            return budget.name
-        }
-
-        return PrivacyDisplay.sampleName(for: .budget, id: budget.syncID)
     }
 }

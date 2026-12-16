@@ -30,11 +30,43 @@ enum PrivacyDisplayKind {
 }
 
 enum PrivacyDisplay {
+    /// Resolve against the full server list so a filtered picker shows the
+    /// same sample names as the picker that shows every entry.
+    struct BudgetNames {
+        private let enabled: Bool
+        private let collisionNames: [String: String]
+
+        init(budgets: [ActualBudget], enabled: Bool) {
+            self.enabled = enabled
+            guard enabled else {
+                collisionNames = [:]
+                return
+            }
+            let idsByName = Dictionary(grouping: Set(budgets.map(\.syncID))) {
+                PrivacyDisplay.sampleName(for: .budget, id: $0)
+            }
+            var names: [String: String] = [:]
+            for (name, ids) in idsByName where ids.count > 1 {
+                for (index, id) in ids.sorted().enumerated() {
+                    names[id] = "\(name) (\(index + 1))"
+                }
+            }
+            collisionNames = names
+        }
+
+        subscript(budget: ActualBudget) -> String {
+            collisionNames[budget.syncID]
+                ?? PrivacyDisplay.name(budget.name, enabled: enabled, kind: .budget, id: budget.syncID)
+        }
+    }
+
     /// Resolves the displayed name of the currently selected budget, applying
     /// the sample-values privacy toggle when enabled.
     static func selectedBudgetName(
         name: String?,
         id: String?,
+        fileID: String?,
+        budgets: [ActualBudget],
         randomized: Bool
     ) -> String {
         guard let name else {
@@ -42,6 +74,9 @@ enum PrivacyDisplay {
         }
         guard randomized else {
             return name
+        }
+        if let fileID, let budget = budgets.first(where: { $0.localFirstFileID == fileID }) {
+            return BudgetNames(budgets: budgets, enabled: true)[budget]
         }
         return sampleName(for: .budget, id: id ?? name)
     }

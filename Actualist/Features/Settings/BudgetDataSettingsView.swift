@@ -335,6 +335,8 @@ struct BudgetDataSettingsView: View {
         PrivacyDisplay.selectedBudgetName(
             name: appState.settings.selectedBudgetName,
             id: appState.settings.selectedBudgetID,
+            fileID: appState.settings.selectedLocalFirstFileID,
+            budgets: appState.budgets,
             randomized: appState.settings.randomizedDisplayValuesEnabled
         )
     }

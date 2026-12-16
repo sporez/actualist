@@ -11,6 +11,9 @@ struct SettingsBudgetPickerSheet: View {
     @State private var emptyBudgetCoordinator = EmptyBudgetPickerCoordinator()
 
     var body: some View {
+        let names = PrivacyDisplay.BudgetNames(
+            budgets: appState.budgets, enabled: appState.settings.randomizedDisplayValuesEnabled
+        )
         List {
             ReviewSheetListHeader(title: "Budgets")
             if viewModel.isLoadingBudgets {
@@ -34,7 +37,7 @@ struct SettingsBudgetPickerSheet: View {
                         } label: {
                             HStack(spacing: 12) {
                                 VStack(alignment: .leading, spacing: 4) {
-                                    Text(budgetDisplayName(budget))
+                                    Text(names[budget])
                                         .font(ActualistTypography.rowTitle(for: density))
                                         .foregroundStyle(ActualistTheme.primaryText)
                                     if !appState.settings.randomizedDisplayValuesEnabled {
@@ -110,13 +113,5 @@ struct SettingsBudgetPickerSheet: View {
             .environment(appState)
         }
         .reviewSheetPresentation(appState: appState)
-    }
-
-    private func budgetDisplayName(_ budget: ActualBudget) -> String {
-        guard appState.settings.randomizedDisplayValuesEnabled else {
-            return budget.name
-        }
-
-        return PrivacyDisplay.sampleName(for: .budget, id: budget.syncID)
     }
 }

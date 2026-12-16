@@ -93,6 +93,30 @@ struct BudgetSwitcherModelTests {
         #expect(rows.map { ExpectedRow(title: $0.title, isCurrent: $0.isCurrent, isEnabled: $0.isEnabled) } == rowsCase.expected)
     }
 
+    @Test func collidingSampleNamesMatchAcrossPickersAndSettings() {
+        let first = Self.budget("a", name: "Household", group: "group-5")
+        let second = Self.budget("b", name: "Personal", group: "group-10")
+        let unlisted = ActualBudget(budgetID: nil, cloudFileId: nil, groupId: "group-c", name: "Unregistered", state: nil)
+        let budgets = [first, second, unlisted]
+        let names = PrivacyDisplay.BudgetNames(budgets: budgets, enabled: true)
+        let reversed = PrivacyDisplay.BudgetNames(budgets: Array(budgets.reversed()), enabled: true)
+        let rows = BudgetSwitcherModel.rows(
+            budgets: budgets, selectedFileID: second.localFirstFileID, isDemo: false,
+            privacy: true, isOffline: false, isBusy: false, isDownloaded: { _ in false }
+        )
+
+        #expect(names[first] == "Sample Budget 61 (2)")
+        #expect(names[second] == "Sample Budget 61 (1)")
+        #expect(names[unlisted] == PrivacyDisplay.sampleName(for: .budget, id: unlisted.syncID))
+        #expect(budgets.map { names[$0] } == budgets.map { reversed[$0] })
+        #expect(rows.map(\.title) == [names[first], names[second]])
+        #expect(rows.first(where: \.isCurrent)?.title == PrivacyDisplay.selectedBudgetName(
+            name: second.name, id: "previous-sync-group", fileID: second.localFirstFileID,
+            budgets: budgets, randomized: true
+        ))
+        #expect(PrivacyDisplay.BudgetNames(budgets: budgets, enabled: false)[second] == second.name)
+    }
+
     @Test func pickingTheCheckedRowRequestsARefresh() async {
         let appState = makeAppState()
         appState.settings.selectedLocalFirstFileID = household.localFirstFileID

@@ -139,11 +139,12 @@ final class BudgetSwitcherModel {
             budget.localFirstFileID.map { seenFileIDs.insert($0).inserted } ?? false
         }
         guard eligible.count >= 2 else { return [] }
+        let names = PrivacyDisplay.BudgetNames(budgets: budgets, enabled: privacy)
         return eligible.map { budget in
             let fileID = budget.localFirstFileID
             return Row(
                 budget: budget,
-                title: PrivacyDisplay.name(budget.name, enabled: privacy, kind: .budget, id: budget.syncID),
+                title: names[budget],
                 isCurrent: fileID == selectedFileID,
                 isEnabled: !isBusy && (!isOffline || fileID.map(isDownloaded) == true)
             )
