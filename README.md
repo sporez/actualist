@@ -48,8 +48,9 @@ and iOS Liquid Glass controls.
 - Share a transaction from the transaction editor or by pressing and holding
   it. Messages shows a card with its payee, amount, and date, and the link
   opens that transaction in Actualist on another device with the same budget.
-- CSV import into an account with a review before anything is saved, and CSV
-  export of the transactions you are viewing.
+- Review CSV transactions before import. Import Settings lets you choose columns,
+  dates, and amount formats. A successful import saves the account’s mapping
+  for next time. You can also export the transactions you are viewing as CSV.
 - Schedules in the Budget actions menu: create, edit, skip, complete, delete,
   and post them, and turn a transaction into a schedule.
 - Accounts with on-budget, off-budget, and closed balances, plus notes. Add,

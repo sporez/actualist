@@ -1,5 +1,12 @@
 import Foundation
 
+extension ImportSettings {
+    var fileOptions: TransactionCSVParser.Options {
+        .init(delimiter: delimiter, hasHeaderRow: hasHeaderRow, encoding: encoding,
+              skipStartLines: skipStartLines, skipEndLines: skipEndLines)
+    }
+}
+
 /// Import size caps. They bound memory and the time spent
 /// on parse and match; a larger file is rejected before prepare is called.
 enum TransactionCSVImportLimits {
@@ -46,20 +53,65 @@ enum TransactionCSVImportPipeline {
         maxBytes: Int = TransactionCSVImportLimits.maxFileBytes,
         maxRows: Int = TransactionCSVImportLimits.maxRows
     ) async throws -> [TransactionCSVImportRow] {
+        let table = try parse(data, settings: settings, maxBytes: maxBytes, maxRows: maxRows)
+        return try TransactionCSVImportMapper.map(table, settings: settings).rows
+    }
+
+    /// Refresh the column pickers without running rules or matching rows.
+    @concurrent
+    static func sample(
+        from data: Data, settings: ImportSettings, generation: Int
+    ) async throws -> TransactionCSVConfiguration {
+        do {
+            let table = try parse(data, settings: settings)
+            let first = TransactionCSVParser.Table(headers: table.headers, rows: Array(table.rows.prefix(1)))
+            return TransactionCSVImportMapper.Input(first, settings: settings).configuration(generation)
+        } catch let error as TransactionCSVImportError {
+            return .init(settings: settings, sample: nil, problem: error.message, sessionGeneration: generation)
+        }
+    }
+
+    @concurrent
+    static func prepare(
+        from data: Data, settings: ImportSettings, generation: Int
+    ) async throws -> (rows: [TransactionCSVImportRow], configuration: TransactionCSVConfiguration) {
+        let table: TransactionCSVParser.Table
+        do {
+            table = try parse(data, settings: settings)
+        } catch let error as TransactionCSVImportError {
+            switch error {
+            case .unreadableFile, .invalidDelimiter:
+                throw TransactionCSVImportError.needsSettings(.init(
+                    settings: settings, sample: nil, problem: error.message, sessionGeneration: generation
+                ))
+            default: throw error
+            }
+        }
+        let input = TransactionCSVImportMapper.Input(table, settings: settings)
+        if case .unreadable = settings.mapping {
+            throw TransactionCSVImportError.needsSettings(input.configuration(
+                generation, problem: TransactionCSVImportError.unreadableSavedMapping.message
+            ))
+        }
+        do {
+            return (try TransactionCSVImportMapper.map(input).rows, input.configuration(generation))
+        } catch let error as TransactionCSVImportError {
+            throw TransactionCSVImportError.needsSettings(input.configuration(generation, problem: error.message))
+        }
+    }
+
+    private static func parse(
+        _ data: Data, settings: ImportSettings,
+        maxBytes: Int = TransactionCSVImportLimits.maxFileBytes,
+        maxRows: Int = TransactionCSVImportLimits.maxRows
+    ) throws -> TransactionCSVParser.Table {
+        try Task.checkCancellation()
         guard data.count <= maxBytes else {
             throw TransactionCSVImportError.fileTooLarge
         }
         let table: TransactionCSVParser.Table
         do {
-            table = try TransactionCSVParser(
-                options: TransactionCSVParser.Options(
-                    delimiter: settings.delimiter,
-                    hasHeaderRow: settings.hasHeaderRow,
-                    encoding: settings.encoding,
-                    skipStartLines: settings.skipStartLines,
-                    skipEndLines: settings.skipEndLines
-                )
-            ).parse(data)
+            table = try TransactionCSVParser(options: settings.fileOptions).parse(data)
         } catch TransactionCSVParser.ParseError.invalidDelimiter {
             throw TransactionCSVImportError.invalidDelimiter
         } catch let error as TransactionCSVParser.ParseError {
@@ -68,6 +120,15 @@ enum TransactionCSVImportPipeline {
         guard table.rows.count <= maxRows else {
             throw TransactionCSVImportError.tooManyRows
         }
-        return try TransactionCSVImportMapper.map(table, settings: settings).rows
+        try Task.checkCancellation()
+        return table
+    }
+}
+
+private extension TransactionCSVImportMapper.Input {
+    func configuration(_ generation: Int, problem: String? = nil) -> TransactionCSVConfiguration {
+        TransactionCSVConfiguration(
+            settings: settings, sample: sources.first, problem: problem, sessionGeneration: generation
+        )
     }
 }

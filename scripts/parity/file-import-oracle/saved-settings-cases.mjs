@@ -500,6 +500,10 @@ function pipelineSavedNamed() {
       prefs: [pref('inOutMode', 'true'), pref('outValue', 'out'), pref('flip', 'true'), pref('parseDate', 'dd mm yyyy'),
         pref('mappings', json({ date: 'date', payee: 'payee', amount: 'amount', inOut: 'type' }))],
     }),
+    pipeline('unicode-header/configured', 'the saved payee uses the second of two canonically equivalent headers', {
+      csv: table(['Date', 'Amount', 'Café', 'Cafe\u0301'], [['2026-11-08', '18.33', 'First', 'Second']]),
+      prefs: [pref('mappings', JSON.stringify({ date: 'Date', amount: 'Amount', payee: 'Cafe\u0301' })), pref('parseDate', 'yyyy mm dd')],
+    }),
     pipeline('every-pref-defaults', 'every saved setting at its default value', {
       csv: std,
       prefs: [pref('mappings', json(STD_MAPPING)), pref('delimiter', ','), pref('encoding', 'auto'), pref('header', 'true'), pref('skipStart', '0'), pref('skipEnd', '0'),

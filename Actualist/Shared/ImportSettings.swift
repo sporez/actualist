@@ -1,7 +1,7 @@
 import Foundation
 
 /// Every setting a CSV import reads. `saved(preferences:accountID:fileName:)`
-/// is how Actual's import modal starts (pinned v26.11.0,
+/// is how Actual's import modal starts (pinned v26.12.0,
 /// `ImportTransactionsModal.tsx` state set-up and `parse`): from the
 /// account's synced preferences, falling back to defaults and guesses.
 struct ImportSettings: Equatable, Sendable {
@@ -29,6 +29,14 @@ struct ImportSettings: Equatable, Sendable {
     var flipAmount = false
     /// The modal's multiplier text; empty means 1. Never saved.
     var multiplier = ""
+    /// Both switches start on every time the modal opens. Only Import Notes
+    /// is written back, and the modal never reads it.
+    var importNotes = true
+    var clearTransactions = true
+
+    static func mappingKey(accountID: String) -> String {
+        "csv-mappings-\(accountID)"
+    }
 
     /// The synced preference keys the modal reads for a CSV on this account.
     /// `import-notes-<account>-csv` is saved by Actual but never read (import
@@ -38,7 +46,7 @@ struct ImportSettings: Equatable, Sendable {
             "csv-delimiter-\(accountID)", "csv-encoding-\(accountID)", "csv-has-header-\(accountID)",
             "csv-skip-start-lines-\(accountID)", "csv-skip-end-lines-\(accountID)",
             "csv-in-out-mode-\(accountID)", "csv-out-value-\(accountID)",
-            "csv-mappings-\(accountID)", "parse-date-\(accountID)-csv", "flip-amount-\(accountID)-csv",
+            mappingKey(accountID: accountID), "parse-date-\(accountID)-csv", "flip-amount-\(accountID)-csv",
         ]
     }
 
@@ -61,10 +69,61 @@ struct ImportSettings: Equatable, Sendable {
         settings.hasHeaderRow = pref("csv-has-header-\(accountID)") != "false"
         settings.flipAmount = pref("flip-amount-\(accountID)-csv") == "true"
         settings.savedDateFormat = truthy("parse-date-\(accountID)-csv")
-        if let json = truthy("csv-mappings-\(accountID)") {
+        if let json = truthy(mappingKey(accountID: accountID)) {
             settings.mapping = mappingSource(json: json)
         }
         return settings
+    }
+
+    /// The CSV-specific `savePrefs` calls in Actual's `onImport`. The review
+    /// must have resolved both guesses before it can be applied.
+    func preferences(accountID: String, currentMapping: String? = nil) throws -> [String: String] {
+        guard case .saved(let fields) = mapping, let savedDateFormat,
+              let format = ImportDateFormat(rawValue: savedDateFormat) else {
+            throw TransactionCSVImportError.reviewChanged
+        }
+        // Preserve the web client's key order and any extra fields when the
+        // mapping has not changed, avoiding a needless synced edit.
+        let json: String
+        if let currentMapping, Self.mappingSource(json: currentMapping) == mapping {
+            json = currentMapping
+        } else {
+            json = try Self.mappingJSON(fields)
+        }
+        return [
+            "parse-date-\(accountID)-csv": format.rawValue,
+            Self.mappingKey(accountID: accountID): json,
+            "csv-delimiter-\(accountID)": delimiter,
+            "csv-encoding-\(accountID)": encoding,
+            "csv-has-header-\(accountID)": String(hasHeaderRow),
+            "csv-skip-start-lines-\(accountID)": String(skipStartLines),
+            "csv-skip-end-lines-\(accountID)": String(skipEndLines),
+            "csv-in-out-mode-\(accountID)": String(inOutMode),
+            "csv-out-value-\(accountID)": outValue,
+            "flip-amount-\(accountID)-csv": String(flipAmount),
+            "import-notes-\(accountID)-csv": String(importNotes),
+        ]
+    }
+
+    /// `JSON.stringify(fieldMappings)` in the modal's field order. A null
+    /// field and a missing field have different fallback behavior.
+    private static func mappingJSON(_ mapping: ImportFieldMapping) throws -> String {
+        let encoder = JSONEncoder()
+        var members: [String] = []
+        for field in ImportField.allCases {
+            guard let target = mapping.targets[field] else { continue }
+            let value: String
+            switch target {
+            case .null: value = "null"
+            // Preserve JS truthiness for non-string targets in edited mappings.
+            case .key("0", false): value = "0"
+            case .key("false", false): value = "false"
+            case .key("", true): value = "[]"
+            case .key(let key, _): value = String(decoding: try encoder.encode(key), as: UTF8.self)
+            }
+            members.append("\"\(field.rawValue)\":\(value)")
+        }
+        return "{" + members.joined(separator: ",") + "}"
     }
 
     /// The date format the import uses: the saved one when set (an unknown

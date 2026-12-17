@@ -6,6 +6,7 @@ import Testing
 final class FakeTransactionCSVImportRepository: TransactionCSVImportRepositoryProtocol {
     private(set) var prepareCallCount = 0
     private(set) var applyRequests: [TransactionCSVImportApplyRequest] = []
+    var prepare: ((TransactionCSVImportPreparationRequest) async throws -> TransactionCSVImportReview)?
     var applyError: (any Error)?
     var applyResult = TransactionCSVImportApplyResult(insertedCount: 1, updatedCount: 0)
     var rowsWithSkippedRules: Set<Int> = []
@@ -22,6 +23,7 @@ final class FakeTransactionCSVImportRepository: TransactionCSVImportRepositoryPr
         _ request: TransactionCSVImportPreparationRequest
     ) async throws -> TransactionCSVImportReview {
         prepareCallCount += 1
+        if let prepare { return try await prepare(request) }
         let rows = outcomes.enumerated().map { index, outcome in
             TransactionCSVImportReviewRow(
                 row: TransactionCSVImportRow(
@@ -58,6 +60,87 @@ struct TransactionCSVImportCoordinatorTests {
             .appending(path: "csv-coordinator-\(UUID().uuidString).csv")
         try Data(text.utf8).write(to: url)
         return url
+    }
+
+    // Oracle gap: a failed row can be corrected in the same file, and cancelling
+    // another settings edit must keep the last accepted review and its selections.
+    @Test func correctionRebuildsTheReviewAndCancelRestoresIt() async throws {
+        let file = try writeCSV("Date,Posted,Payee,Amount,Notes\nbad,03/04/2026,Market,42.37,Receipt\n")
+        defer { try? FileManager.default.removeItem(at: file) }
+        let bundle = try await LocalFirstActualStoreTests().makeOpenedWritableStoreBundle(
+            additionalFixtureSQL: TransactionCSVImportRevalidationTests.fixtureSQL
+        )
+        let repository = bundle.store.transactionCSV
+        let coordinator = TransactionCSVImportCoordinator()
+        await coordinator.load(contentsOf: file, accountID: "checking", budgetID: "group-1", repository: repository)
+        guard case .configuring(let editor, nil) = coordinator.state else {
+            Issue.record("Expected a correctable date")
+            return
+        }
+        #expect(!coordinator.canSubmit)
+        editor.selectColumn(1, for: .date)
+        editor.setDateFormat(.ddMMyyyy)
+        editor.setFlipAmount(true)
+        editor.clearTransactions = false
+        editor.importNotes = false
+        await coordinator.reviewSettings(repository: repository)
+        guard case .reviewing(let review) = coordinator.state else {
+            Issue.record("Expected a review")
+            return
+        }
+        let row = try #require(review.rows.first)
+        #expect(row.row.dateText == "2026-04-03")
+        #expect(row.row.amountMinorUnits == -4237)
+        #expect(row.row.cleared == false)
+        #expect(row.row.notes == nil)
+        coordinator.toggleIncluded(row)
+        coordinator.editSettings()
+        guard case .configuring(let next, _) = coordinator.state else {
+            Issue.record("Expected settings from the review")
+            return
+        }
+        next.setFlipAmount(false)
+        coordinator.cancelSettings()
+        #expect(coordinator.state == .reviewing(review))
+        #expect(!coordinator.isIncluded(row))
+    }
+
+    // Oracle gap: a reparse may finish after the sheet closes and a new file opens.
+    @Test func lateReparseCannotReplaceAnotherFile() async throws {
+        let file = try writeCSV()
+        defer { try? FileManager.default.removeItem(at: file) }
+        let repository = FakeTransactionCSVImportRepository()
+        let coordinator = TransactionCSVImportCoordinator()
+        let entered = TestLatch()
+        let release = TestLatch()
+        repository.prepare = { request in
+            let parsed = try await TransactionCSVImportPipeline.prepare(
+                from: request.data, settings: request.settings ?? ImportSettings(), generation: 7
+            )
+            if request.settings != nil {
+                #expect(request.sessionGeneration == 7)
+                entered.trip()
+                await release.wait()
+                #expect(Task.isCancelled)
+            }
+            return TransactionCSVImportReview(rows: [], sessionGeneration: 7, configuration: parsed.configuration)
+        }
+        await coordinator.load(contentsOf: file, accountID: "checking", budgetID: "group-1", repository: repository)
+        coordinator.editSettings()
+        let task = Task { await coordinator.reviewSettings(repository: repository) }
+        let started = await entered.wait(timeout: TestWait.defaultTimeout) { release.trip() }
+        #expect(started)
+        coordinator.reset()
+        repository.prepare = nil
+        await coordinator.load(contentsOf: file, accountID: "other", budgetID: "group-1", repository: repository)
+        release.trip()
+        await task.value
+        #expect(coordinator.canSubmit)
+        repository.applyError = CancellationError()
+        await coordinator.submit(repository: repository)
+        #expect(coordinator.state == .idle)
+        #expect(coordinator.importFeedback == 0)
+        #expect(repository.applyRequests.map(\.accountID) == ["other"])
     }
 
     @Test func reviewSummaryCountsReconciledSkipsSeparatelyFromDuplicates() async throws {

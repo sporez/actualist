@@ -1,0 +1,214 @@
+import Foundation
+import Observation
+
+/// Owns the editable settings and the first-row preview. The import coordinator
+/// owns the file and supplies a new sample when the parser options change.
+@MainActor
+@Observable
+final class TransactionCSVSettingsEditor: Equatable {
+    enum AmountMode: String, CaseIterable {
+        case single = "One Column"
+        case split = "Split Columns"
+        case inOut = "In/Out"
+    }
+
+    private var draft: ImportSettings
+    private var loadedOptions: TransactionCSVParser.Options
+    private var sample: ImportSourceRow?
+    private var problem: String?
+    // A split with neither column picked yet cannot be inferred from the mapping.
+    private(set) var amountMode: AmountMode
+    private(set) var multiplierEnabled: Bool
+
+    init(configuration: TransactionCSVConfiguration) {
+        let settings = configuration.settings
+        draft = settings
+        loadedOptions = settings.fileOptions
+        sample = configuration.sample
+        problem = configuration.problem
+        amountMode = Self.mode(for: settings)
+        multiplierEnabled = !settings.multiplier.isEmpty
+    }
+
+    nonisolated static func == (lhs: TransactionCSVSettingsEditor, rhs: TransactionCSVSettingsEditor) -> Bool {
+        lhs === rhs
+    }
+
+    private static func mode(for settings: ImportSettings) -> AmountMode {
+        if settings.inOutMode { return .inOut }
+        if case .saved(let mapping) = settings.mapping, mapping.isSplit { return .split }
+        return .single
+    }
+
+    var fileOptions: TransactionCSVParser.Options { draft.fileOptions }
+    var isUpdatingSample: Bool { fileOptions != loadedOptions }
+    var hasSample: Bool { sample != nil }
+
+    /// Only a trailing skip leaves the first row and its column identities
+    /// intact. Project the reset so reverting pending edits restores the draft.
+    var settings: ImportSettings {
+        var result = draft
+        if !fileOptions.preservesRowIdentity(of: loadedOptions) {
+            result.mapping = .guess
+            result.savedDateFormat = nil
+        }
+        return result
+    }
+
+    func updateSample(_ configuration: TransactionCSVConfiguration) {
+        let resolved = configuration.settings
+        guard resolved.fileOptions == fileOptions else { return }
+        loadedOptions = resolved.fileOptions
+        sample = configuration.sample
+        problem = configuration.problem
+        draft.mapping = resolved.mapping
+        draft.savedDateFormat = resolved.savedDateFormat
+        amountMode = Self.mode(for: draft)
+    }
+
+    func message(isPrivacyModeEnabled: Bool) -> String? {
+        guard !isUpdatingSample else { return nil }
+        if let problem {
+            return isPrivacyModeEnabled ? "Check the file settings, date column and date format." : problem
+        }
+        if !hasSample { return "No data rows found. Check the header and skipped lines." }
+        return nil
+    }
+
+    private var mapping: ImportFieldMapping {
+        if case .saved(let mapping) = draft.mapping { return mapping }
+        return ImportFieldMapping()
+    }
+
+    private var columns: [ImportSourceRow.Entry] {
+        sample.map(ImportFieldMappingRules.columns) ?? []
+    }
+
+    /// Use positional picker tags because distinct CSV keys can compare equal
+    /// under Swift's Unicode normalization.
+    func columnLabels(isPrivacyModeEnabled: Bool) -> [String] {
+        columns.enumerated().map { index, column in
+            let position = "Column \(index + 1)"
+            guard !isPrivacyModeEnabled else { return position }
+            if loadedOptions.hasHeaderRow { return column.key.isEmpty ? position : column.key }
+            return column.value.isEmpty ? position : "\(position) (\(column.value))"
+        }
+    }
+
+    func selectedColumn(for field: ImportField) -> Int? {
+        guard case .key(let key, true) = mapping.targets[field] else { return nil }
+        return columns.firstIndex { JavaScriptText.identical($0.key, key) }
+    }
+
+    func selectColumn(_ index: Int?, for field: ImportField) {
+        guard !isUpdatingSample else { return }
+        var fields = mapping
+        if let index {
+            let choices = columns
+            guard choices.indices.contains(index) else { return }
+            fields.targets[field] = .column(choices[index].key)
+        } else {
+            // A null target would still read a column named like the field.
+            fields.targets.removeValue(forKey: field)
+        }
+        draft.mapping = .saved(fields)
+        if field == .date { problem = nil }
+    }
+
+    var dateFormat: ImportDateFormat {
+        draft.dateFormat { ImportFieldMappingRules.initialDateFormat(sample.map { [$0] } ?? [], mapping: mapping) }
+    }
+
+    func setDateFormat(_ format: ImportDateFormat) {
+        guard !isUpdatingSample else { return }
+        draft.savedDateFormat = format.rawValue
+        problem = nil
+    }
+
+    private var dateCell: String? {
+        sample.flatMap { ImportFieldMappingRules.apply(mapping, to: $0).date }
+    }
+
+    private var parsedDate: String? {
+        ImportDateParsing.parseDate(dateCell, format: dateFormat)
+    }
+
+    func datePreview(isPrivacyModeEnabled: Bool) -> String {
+        if isUpdatingSample { return "Updating row 1…" }
+        guard let dateCell, !dateCell.isEmpty else { return "Choose a date column with a value in row 1." }
+        guard let parsedDate else { return "Row 1 doesn’t match this date format." }
+        guard !isPrivacyModeEnabled else { return "Row 1 has a valid date." }
+        let day = TransactionCommandReviewFormatting.dateText(parsedDate, locale: .current)
+        return "Row 1 reads \(dateCell) as \(day)."
+    }
+
+    var needsSplitColumn: Bool { amountMode == .split && !mapping.isSplit }
+
+    var canReview: Bool {
+        !isUpdatingSample && parsedDate != nil && !needsSplitColumn
+    }
+
+    func setAmountMode(_ mode: AmountMode) {
+        guard mode != amountMode, !isUpdatingSample, let sample else { return }
+        var fields = mapping
+        if mode == .split || amountMode == .split || fields.isSplit {
+            let guess = ImportFieldMappingRules.initialMappings([sample])?.targets[.amount] ?? .null
+            fields.targets[.amount] = mode == .split ? .null : guess
+            fields.targets[.outflow] = mode == .split ? guess : .null
+            fields.targets[.inflow] = .null
+            draft.mapping = .saved(fields)
+        }
+        amountMode = mode
+        draft.inOutMode = mode == .inOut
+    }
+
+    func setFlipAmount(_ enabled: Bool) { draft.flipAmount = enabled }
+    func setHeaderRow(_ enabled: Bool) { draft.hasHeaderRow = enabled }
+
+    func setMultiplierEnabled(_ enabled: Bool) {
+        multiplierEnabled = enabled
+        draft.multiplier = ""
+    }
+
+    func setMultiplier(_ text: String) {
+        guard multiplierEnabled else { return }
+        let value = text.replacingOccurrences(of: Locale.current.decimalSeparator ?? ".", with: ".")
+        guard value.isEmpty || value.range(of: #"^[0-9]+(\.[0-9]{0,4})?\z"#, options: .regularExpression) != nil else { return }
+        draft.multiplier = value
+    }
+
+    var outValue: String {
+        get { draft.outValue }
+        set { draft.outValue = newValue }
+    }
+
+    var importNotes: Bool {
+        get { draft.importNotes }
+        set { draft.importNotes = newValue }
+    }
+
+    var clearTransactions: Bool {
+        get { draft.clearTransactions }
+        set { draft.clearTransactions = newValue }
+    }
+
+    var delimiter: String {
+        get { draft.delimiter }
+        set { draft.delimiter = newValue }
+    }
+
+    var encoding: String {
+        get { draft.encoding }
+        set { draft.encoding = newValue }
+    }
+
+    var skipStartLines: Int {
+        get { max(0, draft.skipStartLines) }
+        set { draft.skipStartLines = max(0, newValue) }
+    }
+
+    var skipEndLines: Int {
+        get { max(0, draft.skipEndLines) }
+        set { draft.skipEndLines = max(0, newValue) }
+    }
+}

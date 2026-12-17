@@ -155,6 +155,9 @@ its format at any time. The plain case is what a new user gets (no saved setting
 (delimiter, skipped lines, header row, encoding, mapping including Debit/Credit or in/out
 columns, date format, flip). The `uk-money-in-out/ambiguous-dates` variant has every day
 12 or less, so day-first dates also read month-first.
+Three additional `/configured/escaped` cases feed Actual the same mappings with
+JSONEncoder's escaped slashes. The Swift replay compares the saved setting
+strings against those inputs and checks the parsed transactions for both spellings.
 
 ## `decodeCsvBytes`: bytes to text
 

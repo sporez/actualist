@@ -395,6 +395,18 @@ export function bankLayoutCases() {
       description: `${layout.source}; synthetic values; saved settings: ${layout.configuredNote}`,
       input: input(layout.configured),
     });
+    // Foundation's JSONEncoder escapes slashes in column names. Exercise both
+    // wire representations through Actual's parser with otherwise identical data.
+    if (layout.configured.some(([key, value]) => key === PREF.mappings && value.includes('/'))) {
+      const escaped = layout.configured.map(([key, value]) =>
+        [key, key === PREF.mappings ? value.replaceAll('/', '\\/') : value]);
+      cases.push({
+        id: 'pipeline/bank-layout/' + layout.id + '/configured/escaped',
+        source: 'named',
+        description: layout.source + '; saved mapping with escaped slashes',
+        input: input(escaped),
+      });
+    }
   }
   return cases;
 }

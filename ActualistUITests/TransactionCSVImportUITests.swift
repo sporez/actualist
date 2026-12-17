@@ -1,0 +1,119 @@
+import XCTest
+
+@MainActor
+final class TransactionCSVImportUITests: XCTestCase {
+    override func setUpWithError() throws { continueAfterFailure = false }
+
+    // Oracle gap: entry into settings, the displayed sign and returning to the last good review.
+    func testImportSettingsRebuildReviewAndRecoverUnreadableDate() {
+        XCUIDevice.shared.orientation = .portrait
+        let app = XCUIApplication()
+        openImport(in: app, fixture: "clean", resetDemo: true)
+        assertPreview(in: app, negative: false, capture: "clean")
+        tap(app.buttons["transaction-csv-import-settings"])
+        let review = app.buttons["csv-settings-review"]
+        XCTAssertTrue(review.waitForExistence(timeout: 5))
+        capture("settings", in: app)
+        let flip = app.switches["csv-settings-flip"].firstMatch
+        if !flip.isHittable { XCTAssertTrue(flip.scrollClearOfScreenEdges(in: app)) }
+        XCTAssertEqual(flip.value as? String, "0")
+        // A Form toggle can expose its whole row as the switch.
+        flip.coordinate(withNormalizedOffset: CGVector(dx: 1, dy: 0.5))
+            .withOffset(CGVector(dx: -30, dy: 0)).tap()
+        XCTAssertEqual(flip.value as? String, "1")
+        capture("flipped", in: app)
+        reviewThenCancel(in: app, negative: true, capture: "flipped-review")
+        app.terminate()
+
+        app.launchArguments = ["-actualist-demo", "-actualist-screen", "settings/appearance"]
+        app.launch()
+        XCTAssertTrue(app.navigationBars["Appearance"].waitForExistence(timeout: 15))
+        tap(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Theme'")).firstMatch)
+        tap(app.buttons["Actual Purple (light)"])
+        app.terminate()
+
+        openImport(in: app, fixture: "invalid-date", accessibility: true)
+        XCTAssertTrue(review.waitForExistence(timeout: 10))
+        XCTAssertFalse(review.isEnabled)
+        let problem = app.descendants(matching: .any)["csv-settings-problem"].firstMatch
+        XCTAssertTrue(problem.waitForExistence(timeout: 5))
+        capture("invalid-date-light-accessibility", in: app)
+        let date = app.buttons["csv-settings-field-date"].firstMatch
+        if !date.isHittable { XCTAssertTrue(date.scrollClearOfScreenEdges(in: app)) }
+        date.tap()
+        tap(app.buttons["Posted"])
+        XCTAssertTrue(problem.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(review.wait(for: \.isEnabled, toEqual: true, timeout: 5))
+        capture("corrected-settings-light-accessibility", in: app)
+        reviewThenCancel(in: app, negative: false, capture: "corrected-review-light-accessibility")
+    }
+
+    private func openImport(in app: XCUIApplication, fixture: String, resetDemo: Bool = false, accessibility: Bool = false) {
+        app.launchArguments = ["-actualist-demo", "-actualist-screen", "accounts/csv-import-fixture/\(fixture)"]
+        if resetDemo { app.launchArguments.append("-actualist-replace-demo-for-ui-testing") }
+        if accessibility {
+            app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityM"]
+        }
+        app.launch()
+        XCTAssertTrue(app.navigationBars["Accounts"].waitForExistence(timeout: 15))
+        let checking = app.usesCompactLayout
+            ? app.buttons["account-row-checking"]
+            : app.collectionViews["Sidebar"].staticTexts["Everyday Checking"]
+        tap(checking)
+        XCTAssertTrue(app.navigationBars["Everyday Checking"].waitForExistence(timeout: 8))
+        tap(app.buttons["Account Actions"])
+        tap(app.buttons["account-import-export-menu"])
+        // The Duo submenu exposes the visible button label without its identifier.
+        tap(app.buttons.matching(NSPredicate(
+            format: "identifier == %@ OR label == %@", "account-import-csv", "Import CSV…"
+        )).firstMatch)
+    }
+
+    private func reviewThenCancel(in app: XCUIApplication, negative: Bool, capture name: String) {
+        tap(app.buttons["csv-settings-review"])
+        assertPreview(in: app, negative: negative, capture: name)
+        let settings = app.buttons["transaction-csv-import-settings"]
+        tap(settings)
+        tap(app.buttons["csv-settings-cancel"])
+        assertPreview(in: app, negative: negative)
+        tap(app.buttons["transaction-csv-import-cancel"])
+        XCTAssertTrue(settings.waitForNonExistence(timeout: 5))
+    }
+
+    private func assertPreview(in app: XCUIApplication, negative: Bool, capture name: String? = nil) {
+        let settings = app.buttons["transaction-csv-import-settings"]
+        XCTAssertTrue(settings.waitForExistence(timeout: 10))
+        XCTAssertTrue(settings.isHittable, "Import Settings must be visible without scrolling.")
+        let row = app.buttons["transaction-csv-import-row-csv-row-1"]
+        XCTAssertTrue(row.waitForExistence(timeout: 5))
+        let label = row.label
+        XCTAssertTrue(label.contains("Sample Market"), label)
+        XCTAssertTrue(label.contains("42.37") || label.contains("42,37"), label)
+        let minus = label.range(of: #"[-−]\s*(?:US)?\$?\s*42[.,]37"#, options: .regularExpression)
+        XCTAssertEqual(minus != nil, negative, label)
+        if let name {
+            if !row.isHittable {
+                capture("\(name)-top", in: app)
+                let scroll = app.scrollViews.containing(.button, identifier: row.identifier).firstMatch
+                for _ in 0..<3 where !row.isHittable { scroll.swipeUp() }
+                XCTAssertTrue(row.isHittable)
+                capture(name, in: app)
+                if !settings.isHittable { scroll.swipeDown() }
+            } else {
+                capture(name, in: app)
+            }
+        }
+    }
+
+    private func tap(_ element: XCUIElement) {
+        XCTAssertTrue(element.waitForExistence(timeout: 8))
+        element.tap()
+    }
+
+    private func capture(_ name: String, in app: XCUIApplication) {
+        let attachment = XCTAttachment(screenshot: app.screenshot())
+        attachment.name = "csv-import-\(name)"
+        attachment.lifetime = .keepAlways
+        add(attachment)
+    }
+}

@@ -318,7 +318,7 @@ struct FileImportOracleReplayTests {
 
     // MARK: - Whole files
 
-    /// A CSV file through Actual's default-settings import: parse, guess the
+    /// A CSV file through Actual's import: parse, resolve saved or guessed
     /// columns and date format, the preview's sort, then each row as
     /// `onImport` sends it. Payee and notes are compared after the server's
     /// own normalization (trim; empty is none), which the bank-sync oracle
@@ -326,20 +326,21 @@ struct FileImportOracleReplayTests {
     @Test
     func pipelineMatchesActual() throws {
         var mismatches: [String] = []
-        for testCase in try cases("pipeline") {
+        let files = try cases("pipeline")
+        let defaultsCase = try #require(files.first { $0.id == "pipeline/saved/every-pref-defaults" })
+        let defaults = try pipelinePreferences(defaultsCase.input)
+        for testCase in files {
             let output = try OracleJSON.object(testCase.output, "output")
             let matcher = ImportCategoryMatcher(categories: try categories(testCase.input["categories"]))
-            let settings = try pipelineSettings(testCase.input)
+            let preferences = try pipelinePreferences(testCase.input)
+            let accountID = try OracleJSON.string(testCase.input, "accountId")
+            let fileName = try OracleJSON.string(testCase.input, "fileName")
+            let settings = ImportSettings.saved(preferences: preferences, accountID: accountID, fileName: fileName)
             let theirError = (output["error"] as? [String: Any])?["kind"] as? String
             let result: TransactionCSVImportMapper.Result
+            let parsed: TransactionCSVParser.Table
             do {
-                let parsed = try TransactionCSVParser(options: TransactionCSVParser.Options(
-                    delimiter: settings.delimiter,
-                    hasHeaderRow: settings.hasHeaderRow,
-                    encoding: settings.encoding,
-                    skipStartLines: settings.skipStartLines,
-                    skipEndLines: settings.skipEndLines
-                )).parse(try inputData(testCase.input))
+                parsed = try TransactionCSVParser(options: settings.fileOptions).parse(try inputData(testCase.input))
                 result = try TransactionCSVImportMapper.map(parsed, settings: settings)
             } catch {
                 let ourError: String
@@ -379,12 +380,33 @@ struct FileImportOracleReplayTests {
             } else if ours != theirs {
                 mismatches.append("\(testCase.id):\n  ours   \(ours)\n  Actual \(theirs)")
             }
+
+            guard !transactions.isEmpty else { continue }
+            let resolved = TransactionCSVImportMapper.Input(parsed, settings: settings)
+            let emitted = try resolved.settings.preferences(accountID: accountID)
+            let reopened = ImportSettings.saved(preferences: emitted, accountID: accountID, fileName: fileName)
+            guard case .saved(let mapping) = reopened.mapping,
+                  sameMapping(mapping, resolved.mapping), reopened == resolved.settings else {
+                mismatches.append("\(testCase.id): reopening the saved settings changed the import")
+                continue
+            }
+            // The configured CSVs supply both mappings and date format.
+            // Fill only omitted keys from the fixture's complete set of defaults.
+            if testCase.id.hasSuffix("/configured") || testCase.id == defaultsCase.id {
+                // For headers containing a slash the generator also ran Actual
+                // against the exact JSON spelling emitted by Foundation.
+                let wire = files.first { $0.id == testCase.id + "/escaped" } ?? testCase
+                let actual = defaults.merging(try pipelinePreferences(wire.input)) { _, value in value }
+                if emitted.count != actual.count || emitted.contains(where: { !sameText($0.value, actual[$0.key]) }) {
+                    mismatches.append("\(testCase.id): saved preferences differ from Actual's parse inputs")
+                }
+            }
         }
         report(mismatches)
     }
 
     /// The pipeline's starting settings, from the account's synced prefs.
-    private func pipelineSettings(_ input: [String: Any]) throws -> ImportSettings {
+    private func pipelinePreferences(_ input: [String: Any]) throws -> [String: String] {
         guard let pairs = input["prefs"] as? [[Any]] else {
             throw OracleReplayError.malformedFixture("pipeline case without prefs")
         }
@@ -395,11 +417,7 @@ struct FileImportOracleReplayTests {
             }
             preferences[key] = value
         }
-        return .saved(
-            preferences: preferences,
-            accountID: try OracleJSON.string(input, "accountId"),
-            fileName: try OracleJSON.string(input, "fileName")
-        )
+        return preferences
     }
 
     // MARK: - Helpers

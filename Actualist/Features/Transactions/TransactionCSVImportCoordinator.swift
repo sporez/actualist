@@ -10,6 +10,7 @@ final class TransactionCSVImportCoordinator {
     enum State: Equatable {
         case idle
         case loading
+        case configuring(TransactionCSVSettingsEditor, previous: TransactionCSVImportReview?)
         case reviewing(TransactionCSVImportReview)
         case submitting(TransactionCSVImportReview)
         case failed(String)
@@ -25,8 +26,8 @@ final class TransactionCSVImportCoordinator {
     /// review list re-renders from it.
     private var excludedRowIDs: Set<String> = []
     @ObservationIgnored private var generation = OperationGeneration()
-    @ObservationIgnored private var loadedAccountID: String?
-    @ObservationIgnored private var loadedBudgetID: String?
+    @ObservationIgnored private var source: TransactionCSVImportPreparationRequest?
+    @ObservationIgnored private var preparation: Task<TransactionCSVImportReview, Error>?
 
     @ObservationIgnored private let maxFileBytes: Int
 
@@ -64,7 +65,7 @@ final class TransactionCSVImportCoordinator {
     var isPresenting: Bool {
         switch state {
         case .idle: return false
-        case .loading, .reviewing, .submitting, .failed: return true
+        case .loading, .configuring, .reviewing, .submitting, .failed: return true
         }
     }
 
@@ -77,26 +78,102 @@ final class TransactionCSVImportCoordinator {
         guard canStartWorkflow else { return }
         let loadGeneration = generation.begin()
         excludedRowIDs = []
-        loadedAccountID = accountID
-        loadedBudgetID = budgetID
+        source = nil
         state = .loading
         do {
-            // Off the main actor, with security-scoped access held for the
-            // read. An oversized file throws before prepare is called.
             let data = try await TransactionCSVImportPipeline.readFile(at: url, maxBytes: maxFileBytes)
-            let review = try await repository.prepareTransactionCSVImport(
-                TransactionCSVImportPreparationRequest(
-                    budgetID: budgetID,
-                    accountID: accountID,
-                    data: data,
-                    fileName: url.lastPathComponent
-                )
+            try Task.checkCancellation()
+            guard generation.isCurrent(loadGeneration, requiringNotCancelled: false) else { return }
+            let request = TransactionCSVImportPreparationRequest(
+                budgetID: budgetID, accountID: accountID, data: data, fileName: url.lastPathComponent
             )
-            guard generation.isCurrent(loadGeneration, requiringNotCancelled: false), !Task.isCancelled else { return }
+            await prepare(request, previous: nil, repository: repository)
+        } catch {
+            guard generation.isCurrent(loadGeneration, requiringNotCancelled: false) else { return }
+            if error.isCancellation { return clearWorkflow() }
+            state = .failed(Self.failureMessage(for: error))
+        }
+    }
+
+    func editSettings() {
+        guard case .reviewing(let review) = state, let configuration = review.configuration else { return }
+        state = .configuring(TransactionCSVSettingsEditor(configuration: configuration), previous: review)
+    }
+
+    func cancelSettings() {
+        guard case .configuring(_, let previous) = state else { return }
+        generation.begin()
+        if let previous {
+            state = .reviewing(previous)
+        } else {
+            clearWorkflow()
+        }
+    }
+
+    /// The sheet cancels the previous sample task when file options change.
+    func refreshSample() async {
+        guard case .configuring(let editor, _) = state, editor.isUpdatingSample,
+              let source, let session = source.sessionGeneration else { return }
+        let ticket = generation.begin()
+        do {
+            let sample = try await TransactionCSVImportPipeline.sample(
+                from: source.data, settings: editor.settings, generation: session
+            )
+            guard generation.isCurrent(ticket, requiringNotCancelled: true) else { return }
+            editor.updateSample(sample)
+        } catch {
+            guard generation.isCurrent(ticket, requiringNotCancelled: true) else { return }
+            state = .failed(Self.failureMessage(for: error))
+        }
+    }
+
+    func reviewSettings(repository: any TransactionCSVImportRepositoryProtocol) async {
+        guard case .configuring(let editor, let previous) = state, editor.canReview, var request = source else {
+            return
+        }
+        request.settings = editor.settings
+        await prepare(request, previous: previous, repository: repository)
+    }
+
+    private func prepare(
+        _ request: TransactionCSVImportPreparationRequest,
+        previous: TransactionCSVImportReview?,
+        repository: any TransactionCSVImportRepositoryProtocol
+    ) async {
+        let ticket = generation.begin()
+        state = .loading
+        preparation?.cancel()
+        let task = Task { try await repository.prepareTransactionCSVImport(request) }
+        preparation = task
+        defer { if generation.isCurrent(ticket, requiringNotCancelled: false) { preparation = nil } }
+        do {
+            let review = try await withTaskCancellationHandler {
+                try await task.value
+            } onCancel: {
+                task.cancel()
+            }
+            try Task.checkCancellation()
+            guard generation.isCurrent(ticket, requiringNotCancelled: false) else { return }
+            source = request
+            source?.sessionGeneration = review.sessionGeneration
+            // A parser change can make the same line ID refer to a different transaction.
+            if let old = previous?.settings, let new = review.settings,
+               !new.fileOptions.preservesRowIdentity(of: old.fileOptions) {
+                excludedRowIDs = []
+            }
             state = .reviewing(review)
         } catch {
-            guard generation.isCurrent(loadGeneration, requiringNotCancelled: false), !Task.isCancelled, !error.isCancellation else { return }
-            state = .failed(Self.failureMessage(for: error))
+            guard generation.isCurrent(ticket, requiringNotCancelled: false) else { return }
+            if error.isCancellation {
+                clearWorkflow()
+            } else if case TransactionCSVImportError.needsSettings(let configuration) = error {
+                source = request
+                source?.sessionGeneration = configuration.sessionGeneration
+                state = .configuring(TransactionCSVSettingsEditor(configuration: configuration), previous: previous)
+            } else {
+                source = nil
+                state = .failed(Self.failureMessage(for: error))
+            }
         }
     }
 
@@ -171,7 +248,7 @@ final class TransactionCSVImportCoordinator {
 
     func submit(repository: any TransactionCSVImportRepositoryProtocol) async {
         guard case .reviewing(let review) = state, canSubmit,
-              let accountID = loadedAccountID, let budgetID = loadedBudgetID else {
+              let source else {
             return
         }
         let submitGeneration = generation.begin()
@@ -180,17 +257,19 @@ final class TransactionCSVImportCoordinator {
         do {
             let result = try await repository.applyTransactionCSVImport(
                 TransactionCSVImportApplyRequest(
-                    budgetID: budgetID,
-                    accountID: accountID,
+                    budgetID: source.budgetID,
+                    accountID: source.accountID,
                     sessionGeneration: review.sessionGeneration,
-                    rows: selections
+                    rows: selections,
+                    settings: review.settings
                 )
             )
-            guard generation.isCurrent(submitGeneration, requiringNotCancelled: false), !Task.isCancelled else { return }
+            guard generation.isCurrent(submitGeneration, requiringNotCancelled: false) else { return }
             if result.insertedCount + result.updatedCount > 0 { importFeedback &+= 1 }
             clearWorkflow()
         } catch {
-            guard generation.isCurrent(submitGeneration, requiringNotCancelled: false), !Task.isCancelled, !error.isCancellation else { return }
+            guard generation.isCurrent(submitGeneration, requiringNotCancelled: false) else { return }
+            if error.isCancellation { return clearWorkflow() }
             state = .failed(Self.failureMessage(for: error))
         }
     }
@@ -204,14 +283,15 @@ final class TransactionCSVImportCoordinator {
         generation.begin()
         state = .idle
         excludedRowIDs = []
-        loadedAccountID = nil
-        loadedBudgetID = nil
+        preparation?.cancel()
+        preparation = nil
+        source = nil
     }
 
     private var canStartWorkflow: Bool {
         switch state {
         case .idle, .failed: return true
-        case .loading, .reviewing, .submitting: return false
+        case .loading, .configuring, .reviewing, .submitting: return false
         }
     }
 

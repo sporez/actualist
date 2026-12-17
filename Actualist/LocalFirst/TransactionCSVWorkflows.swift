@@ -47,6 +47,7 @@ extension TransactionCSVWorkflows: TransactionCSVImportRepositoryProtocol {
         let sessionID = store.transactions.feedRequestIdentity.sessionID
         let generation = store.budgetSessionGeneration
 
+        if let expected = request.sessionGeneration, generation != expected { throw CancellationError() }
         let settings: ImportSettings
         if let chosen = request.settings {
             settings = chosen
@@ -56,7 +57,17 @@ extension TransactionCSVWorkflows: TransactionCSVImportRepositoryProtocol {
             )
             settings = .saved(preferences: preferences, accountID: request.accountID, fileName: request.fileName)
         }
-        let rows = try await TransactionCSVImportPipeline.rows(from: request.data, settings: settings)
+        let prepared: (rows: [TransactionCSVImportRow], configuration: TransactionCSVConfiguration)
+        do {
+            prepared = try await TransactionCSVImportPipeline.prepare(
+                from: request.data, settings: settings, generation: generation
+            )
+        } catch {
+            try store.requireSyncSession(database: database, budgetID: request.budgetID, generation: generation)
+            throw error
+        }
+        try store.requireSyncSession(database: database, budgetID: request.budgetID, generation: generation)
+        let rows = prepared.rows
 
         let payees = try await PayeeSQL.fetchPayees(orderedForPicker: false, in: database)
         let categories = try await database.importCategoryList()
@@ -106,7 +117,8 @@ extension TransactionCSVWorkflows: TransactionCSVImportRepositoryProtocol {
                 reconciled: reconciled,
                 transferPayeeIDs: lookup.transferPayeeIDs
             ),
-            sessionGeneration: generation
+            sessionGeneration: generation,
+            configuration: prepared.configuration
         )
     }
 
@@ -155,7 +167,9 @@ extension TransactionCSVWorkflows: TransactionCSVImportRepositoryProtocol {
                 expectedAbsentImportedIDs: ImportedIDAbsence(
                     accountID: request.accountID,
                     importedIDs: inserts.compactMap(\.financialID)
-                )
+                ),
+                settings: request.settings,
+                builder: builder
             ).change
         } catch LocalFirstError.importedTransactionConflict {
             // Another writer imported one of these ids after the review.

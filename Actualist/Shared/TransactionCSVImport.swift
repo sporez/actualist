@@ -21,9 +21,7 @@ struct TransactionCSVImportRow: Identifiable, Hashable, Sendable {
     /// The category text as the file has it; matched to a category by
     /// `ImportCategoryMatcher`.
     let categoryName: String?
-    /// The CSV mapper always sends `true` (Actual's "Clear transactions on
-    /// import", on by default). `nil` only for other import sources that do
-    /// not say.
+    /// Clear transactions on import starts on. Other sources can omit it.
     let cleared: Bool?
     /// Never set by the CSV mapper: Actual's modal sends no import ID for a
     /// CSV. Other `importTransactions` callers may.
@@ -60,6 +58,8 @@ enum TransactionCSVImportRowError: Error, Equatable {
 }
 
 enum TransactionCSVImportError: Error, Equatable {
+    /// The file is still available for correction in the settings step.
+    case needsSettings(TransactionCSVConfiguration)
     case invalidDelimiter
     /// The file is not CSV that Actual's parser reads; nothing is imported.
     case unreadableFile(TransactionCSVParser.ParseError)
@@ -80,6 +80,8 @@ enum TransactionCSVImportError: Error, Equatable {
 
     var message: String {
         switch self {
+        case .needsSettings(let configuration):
+            return configuration.problem ?? "Check the import settings."
         case .invalidDelimiter:
             return "The file could not be split into columns."
         case .unreadableFile(let reason):
@@ -119,20 +121,42 @@ enum TransactionCSVImportMapper {
     }
 
     static func map(_ table: TransactionCSVParser.Table, settings: ImportSettings = ImportSettings()) throws -> Result {
-        let sources = ImportFieldMappingRules.sourceRows(from: table)
+        if case .unreadable = settings.mapping { throw TransactionCSVImportError.unreadableSavedMapping }
+        return try map(Input(table, settings: settings))
+    }
+
+    /// Resolve guesses once so the settings shown for a row are also the
+    /// ones used to parse it, including when the date fails validation.
+    struct Input {
+        let sources: [ImportSourceRow]
+        let settings: ImportSettings
         let mapping: ImportFieldMapping
-        switch settings.mapping {
-        case .guess:
-            // `getInitialMappings` gives `{}` for no rows.
-            mapping = ImportFieldMappingRules.initialMappings(sources) ?? ImportFieldMapping()
-        case .saved(let saved):
-            mapping = saved
-        case .unreadable:
-            throw TransactionCSVImportError.unreadableSavedMapping
+        let dateFormat: ImportDateFormat
+
+        init(_ table: TransactionCSVParser.Table, settings: ImportSettings) {
+            let rows = ImportFieldMappingRules.sourceRows(from: table)
+            let mapping: ImportFieldMapping
+            if case .saved(let saved) = settings.mapping {
+                mapping = saved
+            } else {
+                mapping = ImportFieldMappingRules.initialMappings(rows) ?? ImportFieldMapping()
+            }
+            let format = settings.dateFormat { ImportFieldMappingRules.initialDateFormat(rows, mapping: mapping) }
+            var resolved = settings
+            resolved.mapping = .saved(mapping)
+            resolved.savedDateFormat = format.rawValue
+            self.sources = rows
+            self.settings = resolved
+            self.mapping = mapping
+            dateFormat = format
         }
-        let dateFormat = settings.dateFormat {
-            ImportFieldMappingRules.initialDateFormat(sources, mapping: mapping)
-        }
+    }
+
+    static func map(_ input: Input) throws -> Result {
+        let sources = input.sources
+        let settings = input.settings
+        let mapping = input.mapping
+        let dateFormat = input.dateFormat
         let modes = ImportAmountParsing.AmountModes(
             splitMode: mapping.isSplit,
             inOutMode: settings.inOutMode,
@@ -147,6 +171,7 @@ enum TransactionCSVImportMapper {
         var dates: [String] = []
         dates.reserveCapacity(mapped.count)
         for (index, row) in mapped.enumerated() {
+            if index.isMultiple(of: 512) { try Task.checkCancellation() }
             guard let date = ImportDateParsing.parseDate(row.date, format: dateFormat) else {
                 let reason: TransactionCSVImportRowError = row.date.map {
                     .unparseableDate(text: $0, format: dateFormat)
@@ -166,9 +191,9 @@ enum TransactionCSVImportMapper {
                 dateText: dates[index],
                 amountMinorUnits: amount,
                 payeeName: row.payeeName.map(JavaScriptText.trim) ?? "",
-                notes: row.notes.flatMap { $0.isEmpty ? nil : $0 },
+                notes: settings.importNotes ? row.notes.flatMap { $0.isEmpty ? nil : $0 } : nil,
                 categoryName: row.category,
-                cleared: true,
+                cleared: settings.clearTransactions,
                 importedID: nil,
                 payeeCellWasEmpty: row.payeeName == "",
                 amountWarning: amount == 0

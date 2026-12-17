@@ -37,6 +37,15 @@ enum ImportMappingTarget: Equatable, Sendable {
     case null
     case key(String, isTruthy: Bool)
 
+    // Column keys use the same exact JS equality when saving as when reading the file.
+    static func == (lhs: Self, rhs: Self) -> Bool {
+        switch (lhs, rhs) {
+        case (.null, .null): true
+        case let (.key(a, first), .key(b, second)): first == second && JavaScriptText.identical(a, b)
+        default: false
+        }
+    }
+
     static func column(_ name: String) -> ImportMappingTarget {
         .key(name, isTruthy: !name.isEmpty)
     }
@@ -134,13 +143,17 @@ enum ImportFieldMappingRules {
         "existing", "ignored", "selected", "selected_merge", "trx_id", "tombstone",
     ]
 
+    static func columns(_ row: ImportSourceRow) -> [ImportSourceRow.Entry] {
+        row.entries.filter { entry in
+            !previewKeys.contains { JavaScriptText.identical($0, entry.key) }
+        }
+    }
+
     /// `getInitialMappings`: guesses each field's column from the first row,
     /// by header name and then by value shape. `nil` for no rows (`{}`).
     static func initialMappings(_ rows: [ImportSourceRow]) -> ImportFieldMapping? {
         guard let first = rows.first else { return nil }
-        let fields = first.entries.filter { entry in
-            !previewKeys.contains { JavaScriptText.identical($0, entry.key) }
-        }
+        let fields = columns(first)
         func named(_ needle: String) -> String? {
             fields.first { JavaScriptText.lowercasedContains($0.key, asciiNeedle: needle) }?.key
         }

@@ -84,7 +84,8 @@ enum SyncedPreferences {
     ) throws -> [ActualSyncDecodedMessage] {
         let columns = try database.requiredColumns(table: "preferences", required: ["id", "value"], db: db)
         let row = try liveRow(key, columns: columns, in: database, db: db)
-        guard row?.value != value else {
+        // A preference can contain JS object keys, including distinct Unicode spellings of a CSV header.
+        if let current = row?.value, JavaScriptText.identical(current, value) {
             return []
         }
         var messages = [try valueMessage(key, value, builder: &builder)]

@@ -19,6 +19,14 @@ struct TransactionCSVImportReviewView: View {
                 title: "Reading File",
                 message: "Checking the file against this account…"
             )
+        case .configuring(let editor, _):
+            TransactionCSVSettingsView(
+                editor: editor,
+                isPrivacyModeEnabled: isPrivacyModeEnabled,
+                onCancel: coordinator.cancelSettings,
+                onReview: { Task { await coordinator.reviewSettings(repository: repository) } },
+                onFileChange: coordinator.refreshSample
+            )
         case .reviewing(let review):
             reviewSheet(review)
         case .submitting:
@@ -38,6 +46,13 @@ struct TransactionCSVImportReviewView: View {
                 subtitle: "Review the transactions before anything is added to this account."
             )
             .accessibilityIdentifier("transaction-csv-import-review")
+
+            Button(action: coordinator.editSettings) {
+                Label("Import Settings", systemImage: "slider.horizontal.3")
+                    .frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.glass)
+            .accessibilityIdentifier("transaction-csv-import-settings")
 
             if !coordinator.summaryLines.isEmpty {
                 VStack(spacing: 8) {
@@ -79,8 +94,8 @@ struct TransactionCSVImportReviewView: View {
             .accessibilityIdentifier("transaction-csv-import-confirm")
         }
         .background(ActualistTheme.background)
-        .toolbarlessSheetDetents([.medium, .large])
-        .presentationDragIndicator(.visible)
+        .reviewSheetDetents([.large])
+        .appSwitcherPrivacyAwareDragIndicator()
     }
 
     @ViewBuilder

@@ -20,7 +20,7 @@
     },
     {
       "path": "scripts/parity/file-import-oracle/bank-layout-cases.mjs",
-      "sha256": "043a2d01f7f5497e8b4dae9a8bc1caba412974de235749318878de6703ab085f"
+      "sha256": "5cff016d0827aaa3cde3e276a37ded7ded37b2fb2f770291b2b008c7dcb1b08f"
     },
     {
       "path": "scripts/parity/file-import-oracle/case-kit.mjs",
@@ -56,7 +56,7 @@
     },
     {
       "path": "scripts/parity/file-import-oracle/saved-settings-cases.mjs",
-      "sha256": "fcc4d63d8cef23159e7161770315a8f9ca76ff9842f2d1ce67030aaf0950fbcc"
+      "sha256": "38057d3acb80992ccc9d4492342eafa92c9b069effb8813620426e5880a48666"
     },
     {
       "path": "scripts/parity/file-import-oracle/readonly-oracle.sb",
@@ -126,8 +126,8 @@
       "derivedCaseCount": 0
     },
     "pipeline": {
-      "caseCount": 837,
-      "namedCaseCount": 227,
+      "caseCount": 841,
+      "namedCaseCount": 231,
       "generatedCaseCount": 610,
       "derivedCaseCount": 0
     },
@@ -144,7 +144,7 @@
       "derivedCaseCount": 0
     }
   },
-  "caseCount": 12432,
+  "caseCount": 12436,
   "execution": "Each registered function is extracted from its frozen Actual source file, evaluated in an isolated vm context with its real dependencies, and called for every case under vitest in a sandbox that denies writes to the checkout; V8 precise coverage records the blocks reached",
   "coverage": {
     "looselyParseAmount": {
@@ -274,8 +274,8 @@
   "fixtures": [
     {
       "path": "ActualistTests/Fixtures/ActualCore26_12_0/FileImport/file-import-contract.json",
-      "sha256": "0def3527d6e1d59faf99ec60a0a6b14b9373fff341c35000f73f1fe3f4fb4d62",
-      "caseCount": 12432,
+      "sha256": "0ef40cd1e330842f55c173255c1679cea73d34fed8d91afdeece5d478182b023",
+      "caseCount": 12436,
       "caseIDs": [
         "looselyParseAmount/currency-grouped",
         "looselyParseAmount/comma-decimal",
@@ -9039,6 +9039,7 @@
         "pipeline/saved/import-notes-true",
         "pipeline/saved/bank-preamble-all-settings",
         "pipeline/saved/tsv-in-out-flip",
+        "pipeline/saved/unicode-header/configured",
         "pipeline/saved/every-pref-defaults",
         "pipeline/saved/no-categories-with-prefs",
         "pipeline/saved-gen-001",
@@ -9380,10 +9381,13 @@
         "pipeline/bank-layout/monzo/configured",
         "pipeline/bank-layout/ing-netherlands",
         "pipeline/bank-layout/ing-netherlands/configured",
+        "pipeline/bank-layout/ing-netherlands/configured/escaped",
         "pipeline/bank-layout/sparkasse-de",
         "pipeline/bank-layout/sparkasse-de/configured",
+        "pipeline/bank-layout/sparkasse-de/configured/escaped",
         "pipeline/bank-layout/deutsche-bank-de",
         "pipeline/bank-layout/deutsche-bank-de/configured",
+        "pipeline/bank-layout/deutsche-bank-de/configured/escaped",
         "pipeline/bank-layout/uk-money-in-out",
         "pipeline/bank-layout/uk-money-in-out/configured",
         "pipeline/bank-layout/barclays-uk",

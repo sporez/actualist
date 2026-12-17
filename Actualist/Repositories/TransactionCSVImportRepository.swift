@@ -10,6 +10,17 @@ struct TransactionCSVImportPreparationRequest: Sendable {
     /// `nil` starts from the account's settings saved in Actual (its synced
     /// preferences), as Actual's import does.
     var settings: ImportSettings?
+    /// A reparse must still belong to the original opening.
+    var sessionGeneration: Int?
+}
+
+/// The first source row stays in memory for column selection. Only the
+/// resolved settings travel with the final import.
+struct TransactionCSVConfiguration: Equatable, Sendable {
+    let settings: ImportSettings
+    let sample: ImportSourceRow?
+    let problem: String?
+    let sessionGeneration: Int
 }
 
 /// One parsed row with the outcome the shared import reconcile decided for it
@@ -65,6 +76,8 @@ struct TransactionCSVImportReview: Equatable, Sendable {
     /// Store session the review was matched against. Apply rejects a review
     /// from an earlier session.
     let sessionGeneration: Int
+    var configuration: TransactionCSVConfiguration?
+    var settings: ImportSettings? { configuration?.settings }
 }
 
 /// Already-decided rows for the apply step. Rows the reviewer excluded are
@@ -74,6 +87,7 @@ struct TransactionCSVImportApplyRequest: Sendable {
     let accountID: String
     let sessionGeneration: Int
     let rows: [TransactionCSVImportReviewRow]
+    var settings: ImportSettings?
 }
 
 struct TransactionCSVImportApplyResult: Equatable, Sendable {

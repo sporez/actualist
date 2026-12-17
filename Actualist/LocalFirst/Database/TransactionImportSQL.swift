@@ -62,6 +62,29 @@ enum TransactionImportSQL {
         try SyncedPreferences.values(keys.map(SyncedPreferenceKey.init), in: database, db: db)
     }
 
+    /// Older budgets without synced preferences can still import rows.
+    static func preferenceMessages(
+        _ settings: ImportSettings,
+        accountID: String,
+        builder: LocalFirstSyncMessageBuilder,
+        in database: isolated BudgetDatabase,
+        db: Database
+    ) throws -> [ActualSyncDecodedMessage] {
+        guard case .available = try SyncedPreferences.availability(in: database, db: db) else { return [] }
+        let currentMapping = try SyncedPreferences.value(
+            SyncedPreferenceKey(ImportSettings.mappingKey(accountID: accountID)), in: database, db: db
+        )
+        let values = try settings.preferences(accountID: accountID, currentMapping: currentMapping)
+        var builder = builder
+        var drafts: [ActualSyncDecodedMessage] = []
+        for (key, value) in values.sorted(by: { $0.key < $1.key }) {
+            drafts += try SyncedPreferences.setMessages(
+                SyncedPreferenceKey(key), to: value, builder: &builder, in: database, db: db
+            )
+        }
+        return drafts
+    }
+
     /// Re-checks every reviewed match against the live rows.
     static func validateMatches(
         _ matches: [Match],
@@ -165,6 +188,8 @@ extension BudgetDatabase {
         messages: [ActualSyncDecodedMessage],
         matches: [TransactionImportSQL.Match],
         expectedAbsentImportedIDs: ImportedIDAbsence,
+        settings: ImportSettings? = nil,
+        builder: LocalFirstSyncMessageBuilder,
         now: Date = Date()
     ) throws -> LocalCommitResult<Void> {
         try Task.checkCancellation()
@@ -172,7 +197,13 @@ extension BudgetDatabase {
             try Task.checkCancellation()
             try TransactionImportSQL.validateMatches(matches, accountID: accountID, in: self, db: db)
             try ImportedIDPreconditionSQL.validateImportedIDsAbsent(expectedAbsentImportedIDs, in: self, db: db)
-            return LocalCommitPlan(drafts: messages, action: nil, outcome: ())
+            var drafts = messages
+            if !messages.isEmpty, let settings {
+                drafts += try TransactionImportSQL.preferenceMessages(
+                    settings, accountID: accountID, builder: builder, in: self, db: db
+                )
+            }
+            return LocalCommitPlan(drafts: drafts, action: nil, outcome: ())
         }
     }
 }

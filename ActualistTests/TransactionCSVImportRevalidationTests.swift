@@ -17,10 +17,9 @@ struct TransactionCSVImportRevalidationTests {
         INSERT INTO payee_mapping VALUES ('to-savings', 'to-savings');
         """
 
-    private func makeBundle() async throws -> Bundle {
-        try await LocalFirstActualStoreTests().makeOpenedWritableStoreBundle(
-            additionalFixtureSQL: Self.fixtureSQL
-        )
+    private func makeBundle(preferences: Bool = true) async throws -> Bundle {
+        let table = preferences ? "CREATE TABLE preferences (id TEXT PRIMARY KEY, value TEXT);" : ""
+        return try await LocalFirstActualStoreTests().makeOpenedWritableStoreBundle(additionalFixtureSQL: Self.fixtureSQL + table)
     }
 
     /// Matches the fixture row `txn` (-123.45 on 2026-07-03, no payee) and
@@ -32,12 +31,15 @@ struct TransactionCSVImportRevalidationTests {
 
         """.utf8)
 
-    private func review(_ bundle: Bundle, _ data: Data) async throws -> TransactionCSVImportReview {
+    private func review(
+        _ bundle: Bundle, _ data: Data, settings: ImportSettings? = nil
+    ) async throws -> TransactionCSVImportReview {
         try await bundle.store.transactionCSV.prepareTransactionCSVImport(
             TransactionCSVImportPreparationRequest(
                 budgetID: "group-1",
                 accountID: "checking",
-                data: data
+                data: data,
+                settings: settings
             )
         )
     }
@@ -50,7 +52,8 @@ struct TransactionCSVImportRevalidationTests {
             budgetID: "group-1",
             accountID: "checking",
             sessionGeneration: generation ?? review.sessionGeneration,
-            rows: review.rows.filter { $0.outcome.writes }
+            rows: review.rows.filter { $0.outcome.writes },
+            settings: review.settings
         )
     }
 
@@ -80,6 +83,9 @@ struct TransactionCSVImportRevalidationTests {
         }
         #expect(try await pendingCount(bundle) == pendingBefore)
         #expect(try await transactionCount(bundle) == countBefore)
+        let database = try #require(bundle.store.database)
+        let keys = ImportSettings.preferenceKeys(accountID: "checking") + ["import-notes-checking-csv"]
+        #expect(try await database.importPreferences(keys: keys).isEmpty)
     }
 
     @Test func reviewCarriesTheSessionItWasMatchedAgainst() async throws {
@@ -165,10 +171,88 @@ struct TransactionCSVImportRevalidationTests {
     }
 
     @Test func untouchedMatchStillAppliesAfterRevalidation() async throws {
-        let bundle = try await makeBundle()
+        let bundle = try await makeBundle(preferences: false)
         let reviewed = try await review(bundle, matchAndInsertCSV)
         let result = try await bundle.store.transactionCSV.applyTransactionCSVImport(applyRequest(reviewed))
         #expect(result.updatedCount == 1)
         #expect(result.insertedCount == 1)
+    }
+
+    // Oracle gap: the review's resolved settings must reach SQLite and the outbox only with selected rows.
+    @Test func selectedRowsSaveOnlyChangedAccountSettingsForTheNextImport() async throws {
+        let bundle = try await makeBundle()
+        let database = try #require(bundle.store.database)
+        try mutate(bundle, "INSERT INTO preferences VALUES ('csv-encoding-checking', 'windows-1252')")
+        let csv = Data("Preamble\n27/09/2026;Sample;12.50;Memo;D\nFooter".utf8)
+        let options = ImportSettings(
+            delimiter: ";", encoding: "windows-1252", hasHeaderRow: false, skipStartLines: 1, skipEndLines: 1,
+            inOutMode: true, outValue: "D", flipAmount: true, multiplier: "2", importNotes: false, clearTransactions: false
+        )
+        let reviewed = try await review(bundle, csv, settings: options)
+        _ = try await bundle.store.transactionCSV.applyTransactionCSVImport(TransactionCSVImportApplyRequest(
+            budgetID: "group-1", accountID: "checking", sessionGeneration: reviewed.sessionGeneration,
+            rows: [], settings: reviewed.settings
+        ))
+        #expect(try await pendingCount(bundle) == 0)
+
+        let result = try await bundle.store.transactionCSV.applyTransactionCSVImport(applyRequest(reviewed))
+        #expect(result.insertedCount == 1)
+        let expected = [
+            "csv-delimiter-checking": ";", "csv-encoding-checking": "windows-1252", "csv-has-header-checking": "false",
+            "csv-skip-start-lines-checking": "1", "csv-skip-end-lines-checking": "1",
+            "csv-in-out-mode-checking": "true", "csv-out-value-checking": "D", "flip-amount-checking-csv": "true",
+            "import-notes-checking-csv": "false", "parse-date-checking-csv": "dd mm yyyy",
+            "csv-mappings-checking": #"{"date":"0","amount":"2","payee":"1","notes":"3","inOut":"4","category":null}"#,
+        ]
+        #expect(try await database.importPreferences(keys: Array(expected.keys)) == expected)
+        let pending = try await database.pendingLocalSyncMessages().map(\.message).filter { $0.dataset == "preferences" }
+        #expect(pending.map(\.row).sorted() == expected.keys.filter { $0 != "csv-encoding-checking" }.sorted())
+        let reopened = try await review(bundle, csv)
+        var restored = try #require(reviewed.settings)
+        restored.importNotes = true
+        restored.clearTransactions = true
+        restored.multiplier = ""
+        #expect(reopened.settings == restored)
+
+        // A web client can save the same fields in another order between review and commit.
+        let webMapping = #"{"amount":"2","date":"0","payee":"1","notes":"3","inOut":"4","category":null}"#
+        try mutate(bundle, "UPDATE preferences SET value = '\(webMapping)' WHERE id = 'csv-mappings-checking'")
+        let next = try await bundle.store.transactionCSV.applyTransactionCSVImport(applyRequest(reopened))
+        #expect(next.insertedCount == 1)
+        let saved = try await database.importPreferences(keys: ["csv-mappings-checking", "import-notes-checking-csv"])
+        #expect(saved == ["csv-mappings-checking": webMapping, "import-notes-checking-csv": "true"])
+
+        // Swift string equality alone would retain the first header even after selecting the second.
+        let accents = Data("Date,Amount,Café,Cafe\u{301}\n2026-11-08,18.33,First,Second\n".utf8)
+        var custom = ImportSettings()
+        custom.mapping = .saved(ImportFieldMapping([.date: .column("Date"), .amount: .column("Amount"),
+                                                    .payee: .column("Cafe\u{301}")]))
+        let revised = try await review(bundle, accents, settings: custom)
+        try mutate(bundle, """
+            UPDATE preferences SET value = '{"date":"Date","amount":"Amount","payee":"Café"}'
+            WHERE id = 'csv-mappings-checking'
+            """)
+        _ = try await bundle.store.transactionCSV.applyTransactionCSVImport(applyRequest(revised))
+        let reread = try await review(bundle, accents)
+        #expect(reread.rows.first?.row.payeeName == "Second")
+    }
+
+    // Oracle gap: a failure writing preferences must roll back the imported rows and all queued messages.
+    @Test func preferenceFailureRollsBackTheWholeImport() async throws {
+        let bundle = try await makeBundle()
+        let reviewed = try await review(bundle, matchAndInsertCSV)
+        let before = try await transactionCount(bundle)
+        try mutate(bundle, """
+            CREATE TRIGGER reject_import_setting BEFORE INSERT ON preferences
+            WHEN NEW.id = 'import-notes-checking-csv'
+            BEGIN SELECT RAISE(ABORT, 'injected import preference failure'); END;
+            """)
+        await #expect(throws: LocalFirstError.self) {
+            _ = try await bundle.store.transactionCSV.applyTransactionCSVImport(applyRequest(reviewed))
+        }
+        #expect(try await transactionCount(bundle) == before)
+        #expect(try await pendingCount(bundle) == 0)
+        let database = try #require(bundle.store.database)
+        #expect(try await database.importPreferences(keys: ImportSettings.preferenceKeys(accountID: "checking")).isEmpty)
     }
 }

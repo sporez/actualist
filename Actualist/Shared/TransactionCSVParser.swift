@@ -14,13 +14,20 @@ import Foundation
 /// UTF-8 sequence, and none starts with a continuation byte, so both find the
 /// same tokens.
 struct TransactionCSVParser {
-    struct Options: Sendable {
+    struct Options: Hashable, Sendable {
         var delimiter: String
         var hasHeaderRow: Bool
         /// A `TextDecoder` label, or `auto`.
         var encoding: String
         var skipStartLines: Int
         var skipEndLines: Int
+
+        /// Skipping lines at the end keeps the remaining row numbers and column keys intact.
+        func preservesRowIdentity(of other: Self) -> Bool {
+            var comparable = other
+            comparable.skipEndLines = skipEndLines
+            return self == comparable
+        }
 
         init(
             delimiter: String = ",",
