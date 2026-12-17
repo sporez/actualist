@@ -245,7 +245,7 @@ extension LocalFirstActualStoreTests {
                 cancel()
             }
         )
-        bundle.store.database = database
+        bundle.store.installTestSession(database: database, budgetID: try #require(bundle.store.openedBudgetID))
         let review = try await bundle.store.holds.budgetHoldReview(budgetID: "group-1", month: "2026-07")
 
         let operation = Task { @MainActor in

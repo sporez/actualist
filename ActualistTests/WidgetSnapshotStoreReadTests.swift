@@ -7,8 +7,7 @@ extension LocalFirstActualStoreTests {
     @Test func uncachedWidgetMonthReadDoesNotReplaceBudgetScreenCache() async throws {
         let database = try await TestDatabaseFixtures.openedDatabase(at: makeSQLiteFixture())
         let store = makeStore()
-        store.openedBudgetID = "group-1"
-        store.database = database
+        store.installTestSession(database: database, budgetID: "group-1")
         let loaded = try await store.budgetMonth(
             budgetID: "group-1",
             selectedMonth: "2026-07"
@@ -27,8 +26,7 @@ extension LocalFirstActualStoreTests {
     @Test func widgetFleetUsesLocalFinancialReadsWithoutReplacingScreenCaches() async throws {
         let database = try await TestDatabaseFixtures.openedDatabase(at: makeSQLiteFixture())
         let store = makeStore()
-        store.openedBudgetID = "group-1"
-        store.database = database
+        store.installTestSession(database: database, budgetID: "group-1")
         let loaded = try await store.budgetMonth(budgetID: "group-1", selectedMonth: "2026-07")
         let now = try #require(ReportCalendar.date(fromDayID: "2026-08-15", calendar: ReportCalendar.gregorianLocal))
         let source = try await store.widgetSource.fetchWidgetSource(budgetID: "group-1", now: now)

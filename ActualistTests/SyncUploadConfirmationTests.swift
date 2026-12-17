@@ -6,11 +6,11 @@ extension LocalFirstActualStoreTests {
     @Test(arguments: [1, 2])
     func encryptedUploadRetryDrainsOutboxAfterLostResponse(lostResponseAtCall: Int) async throws {
         let transport = RecordingSyncTransport(lostResponseAtCall: lostResponseAtCall)
-        let bundle = try await makeOpenedWritableStoreBundle { _ in transport }
+        let bundle = try await makeOpenedWritableStoreBundle(
+            syncTransportFactory: { _ in transport },
+            encryptionContext: uploadConfirmationEncryptionContext
+        )
         try bundle.keychain.saveActualSyncToken("token")
-        let context = uploadConfirmationEncryptionContext
-        bundle.store.openedEncryptionContext = context
-        await bundle.store.syncClient.configure(uploadConfirmationConfiguration(context: context))
 
         _ = try await bundle.store.budget.assignCategoryBudgetAndRefresh(expectedMode: nil,
             categoryID: "groceries",

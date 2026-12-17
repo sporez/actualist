@@ -90,7 +90,8 @@ struct CustomHTTPHeaderTransportTests {
         _ = try await store.transports.simpleFINTransport(for: url).simpleFINStatus(fileID: "file-id", token: "token")
         var updated = try configuration()
         updated.primary = try EndpointCustomHTTPHeaders(url: url, headers: [.init(name: "X-Primary", value: "replacement-secret")])
-        store.openedBudgetID = "preserved-budget"
+        let database = try await TestDatabaseFixtures.openedDatabase(at: TestDatabaseFixtures.makeLedgerFixture())
+        store.installTestSession(database: database, budgetID: "preserved-budget")
         try store.saveCustomHTTPHeaders(updated)
         #expect(store.openedBudgetID == "preserved-budget")
         _ = try await store.transports.connectionTransport(for: url).loginMethods()
@@ -112,10 +113,9 @@ struct CustomHTTPHeaderTransportTests {
         let store = LocalFirstActualStore(keychain: keychain, transportSession: session)
         try store.saveCustomHTTPHeaders(configuration())
         store.fallbackServerURLString = "https://fallback.example"
+        let database = try await TestDatabaseFixtures.openedDatabase(at: LocalFirstActualStoreTests().makeSQLiteFixture())
+        store.installTestSession(database: database, budgetID: "group-1", fileID: "file-1")
         store.openedServerURLString = "https://primary.example"
-        store.openedBudgetID = "group-1"
-        store.openedCloudFileID = "file-1"
-        store.database = try await TestDatabaseFixtures.openedDatabase(at: LocalFirstActualStoreTests().makeSQLiteFixture())
         HeaderTransportURLProtocol.mode = .failPrimary
         _ = try await store.withSyncFailover(serverURLString: "https://primary.example") { transport in
             try await transport.sync(data: Data(), token: "actual-token")

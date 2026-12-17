@@ -49,10 +49,8 @@ enum BankSyncApplyOracleReplay {
         let keychain = KeychainStore(service: UUID().uuidString, account: "token", backend: FakeKeychainBackend())
         try keychain.saveActualSyncToken("synthetic-token")
         let store = LocalFirstActualStore(keychain: keychain, simpleFINTransportFactory: { _ in transport })
-        store.openedBudgetID = budgetID
-        store.database = database
+        store.installTestSession(database: database, budgetID: budgetID, fileID: "budget-file-1")
         store.openedServerURLString = "https://sync.example"
-        store.openedCloudFileID = "budget-file-1"
 
         switch path {
         case .review:

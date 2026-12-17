@@ -35,7 +35,13 @@ extension LocalFirstActualStoreTests {
         let task = Task { try await read() }
         let parked = await gate.entered.wait(timeout: .seconds(20)) { gate.release.trip() }
         #expect(parked, "the read never reached its publication point")
-        try await whileParked()
+        do {
+            try await whileParked()
+        } catch {
+            gate.release.trip()
+            _ = await task.result
+            throw error
+        }
         gate.release.trip()
         return await task.result
     }
@@ -68,6 +74,46 @@ extension LocalFirstActualStoreTests {
 
         #expect(throws: CancellationError.self) { try result.get() }
         #expect(bundle.store.monthsByBudget["group-1"] == nil)
+    }
+
+    /// A retained viewport reads through the same repository after switching
+    /// away and back. Only the committed edit can cross that boundary.
+    @Test func retainedBudgetRepositoryFollowsTheCurrentOpening() async throws {
+        let bundle = try await makeOpenedWritableStoreBundle { _ in RecordingSyncTransport() }
+        let store = bundle.store
+        let repository = store.budget
+        let first = try #require(store.session)
+        let other = try installCachedBudget(in: bundle, fileID: "file-2", groupID: "group-2")
+        let month = "2026-07"
+        let original = try await repository.budgetMonth(budgetID: first.budgetID, selectedMonth: month)
+        store.monthsByBudget[first.budgetID] = nil
+
+        let result = try await parkedRead(.availableMonths, on: store, read: {
+            try await repository.currentBudgetMonth(budgetID: first.budgetID, preferredMonth: month)
+        }, whileParked: {
+            let edited = try await repository.assignCategoryBudgetAndRefresh(
+                categoryID: "groceries", budgeted: 62_500, budgetID: first.budgetID, month: month
+            ) {}
+            let committed = try #require(edited)
+            #expect(committed.month != original.month)
+
+            try #require(try await store.openCachedBudget(other))
+            let second = try await repository.budgetMonth(budgetID: other.syncID, selectedMonth: month)
+            #expect(second.month == original.month)
+
+            try #require(try await store.openCachedBudget(bundle.budget))
+            let reopened = try #require(store.session)
+            #expect(reopened !== first)
+            #expect(reopened.generation > first.generation)
+            #expect(store.budget === repository)
+            let restored = try await repository.budgetMonth(budgetID: first.budgetID, selectedMonth: month)
+            #expect(restored.month == committed.month)
+
+            try bundle.keychain.saveActualSyncToken("token")
+            try await store.openBudget(bundle.budget, serverURLString: "https://sync.example")
+            #expect(store.session === reopened)
+        })
+        #expect(throws: CancellationError.self) { try result.get() }
     }
 
     @Test func templateBrowserReadFromAClosedSessionIsNotPublished() async throws {

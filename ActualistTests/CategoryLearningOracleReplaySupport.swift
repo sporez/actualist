@@ -85,8 +85,7 @@ enum CategoryLearningOracleReplay {
         let store = LocalFirstActualStore(
             keychain: KeychainStore(service: UUID().uuidString, account: "token", backend: FakeKeychainBackend())
         )
-        store.openedBudgetID = budgetID
-        store.database = database
+        store.installTestSession(database: database, budgetID: budgetID)
 
         var outcome = "ok"
         do {

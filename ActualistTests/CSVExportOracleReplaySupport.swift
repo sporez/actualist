@@ -90,8 +90,7 @@ enum CSVExportOracleReplay {
 
         let keychain = KeychainStore(service: UUID().uuidString, account: "token", backend: FakeKeychainBackend())
         let store = LocalFirstActualStore(keychain: keychain)
-        store.openedBudgetID = budgetID
-        store.database = database
+        store.installTestSession(database: database, budgetID: budgetID)
 
         let exportSpec = try OracleJSON.object(entry["export"], "export")
         let workflow = TransactionCSVExportWorkflow()

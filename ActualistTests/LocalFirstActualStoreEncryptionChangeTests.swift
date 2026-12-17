@@ -42,22 +42,11 @@ extension LocalFirstActualStoreTests {
             ?? ConfigurableConnectionTransport(files: remoteFile.map { [$0] } ?? [])
         let bundle = try await makeOpenedWritableStoreBundle(
             syncTransportFactory: { _ in ErroringSyncTransport(error: syncError) },
+            encryptionContext: context,
             connectionTransportFactory: { _ in connection },
             pendingLocalMessageFlushRetryDelays: pendingLocalMessageFlushRetryDelays
         )
         try bundle.keychain.saveActualSyncToken("token")
-        if let context {
-            bundle.store.openedEncryptionContext = context
-            await bundle.store.syncClient.configure(
-                LocalFirstSyncConfiguration(
-                    fileID: "file-1",
-                    groupID: "group-1",
-                    nodeID: "node1",
-                    encryptionKeyID: context.keyID,
-                    encryptionContext: context
-                )
-            )
-        }
         return bundle
     }
 
@@ -175,23 +164,13 @@ extension LocalFirstActualStoreTests {
 
     @Test func matchingEncryptionMetadataKeepsSuccessfulEncryptedSync() async throws {
         let transport = RecordingSyncTransport()
-        let context = localEncryptionContext
         let connection = ConfigurableConnectionTransport(files: [remoteFile(encryptKeyID: Self.localKeyID)])
         let bundle = try await makeOpenedWritableStoreBundle(
             syncTransportFactory: { _ in transport },
+            encryptionContext: localEncryptionContext,
             connectionTransportFactory: { _ in connection }
         )
         try bundle.keychain.saveActualSyncToken("token")
-        bundle.store.openedEncryptionContext = context
-        await bundle.store.syncClient.configure(
-            LocalFirstSyncConfiguration(
-                fileID: "file-1",
-                groupID: "group-1",
-                nodeID: "node1",
-                encryptionKeyID: context.keyID,
-                encryptionContext: context
-            )
-        )
 
         _ = try await bundle.store.refresh(budgetID: "group-1", serverURLString: "https://sync.example")
 

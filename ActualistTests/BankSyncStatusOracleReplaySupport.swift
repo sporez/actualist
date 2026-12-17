@@ -131,10 +131,8 @@ enum BankSyncStatusOracleReplay {
             simpleFINTransportFactory: { _ in simpleFIN },
             enableBankingTransportFactory: { _ in enableBanking }
         )
-        store.openedBudgetID = budgetID
-        store.database = database
+        store.installTestSession(database: database, budgetID: budgetID, fileID: "budget-file-1")
         store.openedServerURLString = "https://sync.example"
-        store.openedCloudFileID = "budget-file-1"
 
         var results: [OracleValue] = []
         for step in steps {

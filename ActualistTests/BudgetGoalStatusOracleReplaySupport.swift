@@ -125,8 +125,7 @@ enum BudgetGoalStatusOracleReplay {
         let store = LocalFirstActualStore(
             keychain: KeychainStore(service: UUID().uuidString, account: "token", backend: FakeKeychainBackend())
         )
-        store.openedBudgetID = budgetID
-        store.database = database
+        store.installTestSession(database: database, budgetID: budgetID)
 
         var states = [try await state(database, months: months, categoryIDs: categoryIDs)]
         for step in steps {

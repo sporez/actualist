@@ -76,8 +76,7 @@ enum UndoOracleReplay {
         let store = LocalFirstActualStore(
             keychain: KeychainStore(service: UUID().uuidString, account: "token", backend: FakeKeychainBackend())
         )
-        store.openedBudgetID = budgetID
-        store.database = database
+        store.installTestSession(database: database, budgetID: budgetID)
 
         let rowsBefore = try await readRows(database)
         var outcome: String
@@ -352,8 +351,7 @@ enum UndoOracleReplay {
         let store = LocalFirstActualStore(
             keychain: KeychainStore(service: UUID().uuidString, account: "token", backend: FakeKeychainBackend())
         )
-        store.openedBudgetID = budgetID
-        store.database = database
+        store.installTestSession(database: database, budgetID: budgetID)
         try await PayeeOracleReplay.perform(kind: kind, input: input, call: entry["handlerCall"], store: store)
 
         let forward = try await database.pendingLocalSyncMessages(limit: 100_000).map(\.message)

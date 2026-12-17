@@ -249,8 +249,7 @@ enum RunningBalancesOracleReplay {
         let store = LocalFirstActualStore(
             keychain: KeychainStore(service: UUID().uuidString, account: "token", backend: FakeKeychainBackend())
         )
-        store.openedBudgetID = budgetID
-        store.database = database
+        store.installTestSession(database: database, budgetID: budgetID)
         try await store.transactions.setShowsRunningBalance(budgetID: budgetID, accountID: accountID, enabled: enabled)
 
         let after: [String: String] = try await queue.read { db in

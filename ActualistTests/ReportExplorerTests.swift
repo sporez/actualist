@@ -492,10 +492,7 @@ struct ReportExplorerTests {
     @Test func storeBridgesExplorerReadWithoutAddingASecondReportCache() async throws {
         let database = try await TestDatabaseFixtures.openedDatabase(at: makeFixture())
         let store = await LocalFirstActualStore()
-        await MainActor.run {
-            store.openedBudgetID = "budget"
-            store.database = database
-        }
+        await store.installTestSession(database: database, budgetID: "budget")
         let query = ReportExplorerQuery(
             metric: .spending,
             startDay: "2026-01-01",
@@ -527,9 +524,7 @@ struct ReportExplorerTests {
         let secondDatabase = try await TestDatabaseFixtures.openedDatabase(at: makeFixture())
         let store = await LocalFirstActualStore()
         await MainActor.run {
-            store.openedBudgetID = "budget"
-            store.database = firstDatabase
-            store.budgetSessionGeneration = 7
+            store.installTestSession(database: firstDatabase, budgetID: "budget", generation: 7)
 
             #expect(store.ownsSyncSession(
                 database: firstDatabase,
@@ -537,15 +532,14 @@ struct ReportExplorerTests {
                 generation: 7
             ))
 
-            store.database = secondDatabase
+            store.installTestSession(database: secondDatabase, budgetID: "budget", generation: 7)
             #expect(!store.ownsSyncSession(
                 database: firstDatabase,
                 budgetID: "budget",
                 generation: 7
             ))
 
-            store.database = firstDatabase
-            store.budgetSessionGeneration = 8
+            store.installTestSession(database: firstDatabase, budgetID: "budget", generation: 8)
             #expect(!store.ownsSyncSession(
                 database: firstDatabase,
                 budgetID: "budget",

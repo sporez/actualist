@@ -87,8 +87,7 @@ enum SplitEditorOracleReplay {
 
         let keychain = KeychainStore(service: UUID().uuidString, account: "token", backend: FakeKeychainBackend())
         let store = LocalFirstActualStore(keychain: keychain)
-        store.openedBudgetID = budgetID
-        store.database = database
+        store.installTestSession(database: database, budgetID: budgetID)
         let defaults = try require(UserDefaults(suiteName: "ActualistTests.SplitEditor.\(UUID().uuidString)"), "defaults")
         let settings = AppSettingsStore(defaults: defaults)
         settings.save(AppSettings(selectedBudgetID: budgetID))

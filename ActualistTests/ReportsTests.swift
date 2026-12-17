@@ -171,8 +171,7 @@ struct ReportsTests {
     @Test func storeCachesReportsAndInvalidatesThemExplicitly() async throws {
         let database = try await TestDatabaseFixtures.openedDatabase(at: makeReportsFixture())
         let store = LocalFirstActualStore()
-        store.openedBudgetID = "budget"
-        store.database = database
+        store.installTestSession(database: database, budgetID: "budget")
 
         #expect(store.reports.cachedReportsDashboard(budgetID: "budget", range: reportRange) == nil)
         let loaded = try await store.reports.refreshReportsDashboard(budgetID: "budget", range: reportRange)

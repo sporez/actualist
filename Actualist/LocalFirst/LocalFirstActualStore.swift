@@ -17,22 +17,23 @@ final class LocalFirstActualStore {
     /// Plaintext budget ZIPs awaiting a share. Tests point it at a scratch directory.
     @ObservationIgnored var portableExportFiles = PortableExportFiles()
 
-    var openedBudgetID: String?
-    var openedGroupID: String?
-    /// Server file ID of the open budget. `openedBudgetID` prefers the group ID.
-    var openedCloudFileID: String?
-    var database: BudgetDatabase?
+    var session: BudgetSession?
+    var openedBudgetID: String? { session?.budgetID }
+    var openedGroupID: String? { session?.groupID }
+    var openedCloudFileID: String? { session?.cloudFileID }
+    var openedNodeID: String? { session?.nodeID }
+    var database: BudgetDatabase? { session?.database }
+    var openedEncryptionContext: ActualBudgetEncryptionContext? { session?.encryptionContext }
+    var isOpenBudgetEncrypted: Bool { openedEncryptionContext != nil }
+    var isDemoBudgetActive: Bool { session?.isDemo == true }
+
     var launchSnapshotFiles: BudgetLaunchSnapshotFiles?
     var launchSnapshotContext: BudgetLaunchSnapshotContext?
     var launchSnapshotWrittenRevision: UInt64?
-    var openedNodeID: String?
-    /// UTC wall time of the newest stored change when the budget opened; diagnostics only.
-    var openedLocalClockWallTime: String?
+    /// A cached budget can open before its connection is available.
     var openedServerURLString: String? {
         didSet { refreshEndpointHealthDisplay() }
     }
-    var openedEncryptionContext: ActualBudgetEncryptionContext?
-    var isOpenBudgetEncrypted: Bool { openedEncryptionContext != nil }
     var cachedBudgets: [ActualBudget] = []
     var remoteFilesByFileID: [String: ActualSyncRemoteFile] = [:]
     var accountsByBudget: [String: [AccountDisplay]] = [:]
@@ -106,12 +107,6 @@ final class LocalFirstActualStore {
     }
 
     var syncStatus: LocalFirstSyncStatus?
-    /// `true` while the open budget is the bundled demo budget. Set inside
-    /// `openImportedBudget` when `metadata.cloudFileID == DemoBudget.fileID`
-    /// and cleared in `closeOpenBudget()`, so the store layer is demo-aware
-    /// even on the generic cached-restore path. Sync/flush guards key off
-    /// this so demo mode never touches a transport.
-    var isDemoBudgetActive = false
     /// Endpoint used by the most recent sync/connection attempt. Set by the
     /// failover wrappers before each transport attempt so success and failure
     /// paths can attribute the result. Read by sync-status and debug-event
@@ -188,11 +183,11 @@ final class LocalFirstActualStore {
     }
 
     var hasOpenBudget: Bool {
-        database != nil
+        session != nil
     }
 
     func isOpen(budgetID: String) -> Bool {
-        openedBudgetID == budgetID && database != nil
+        session?.budgetID == budgetID
     }
 
     func reset() {
@@ -218,14 +213,8 @@ final class LocalFirstActualStore {
         Task { await syncClient.invalidate(generation: generation) }
         syncLane.invalidate()
         syncLane = ServerSyncLane()
-        openedBudgetID = nil
-        openedGroupID = nil
-        openedCloudFileID = nil
-        openedNodeID = nil
-        openedLocalClockWallTime = nil
+        session = nil
         openedServerURLString = nil
-        openedEncryptionContext = nil
-        database = nil
         launchSnapshotFiles = nil
         launchSnapshotContext = nil
         accountsByBudget = [:]
@@ -253,7 +242,6 @@ final class LocalFirstActualStore {
         currencyByBudget = [:]
         bankSyncGenerationByAccount = [:]
         syncStatus = nil
-        isDemoBudgetActive = false
     }
 
     func eraseLocalData() async throws {
@@ -327,13 +315,10 @@ final class LocalFirstActualStore {
     }
 
     func requireDatabase(for budgetID: String) throws -> BudgetDatabase {
-        guard let database else {
+        guard let session, session.budgetID == budgetID else {
             throw LocalFirstError.budgetNotOpened
         }
-        guard openedBudgetID == budgetID else {
-            throw LocalFirstError.budgetNotOpened
-        }
-        return database
+        return session.database
     }
 }
 

@@ -66,8 +66,7 @@ enum CategoryOracleReplay {
         let store = LocalFirstActualStore(
             keychain: KeychainStore(service: UUID().uuidString, account: "token", backend: FakeKeychainBackend())
         )
-        store.openedBudgetID = budgetID
-        store.database = database
+        store.installTestSession(database: database, budgetID: budgetID)
 
         if kind.hasPrefix("read-") {
             return try await read(kind: kind, input: input, world: world, store: store, database: database)

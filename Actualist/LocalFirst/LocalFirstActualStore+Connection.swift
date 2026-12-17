@@ -159,7 +159,7 @@ extension LocalFirstActualStore {
         }
 
         // Reopening would discard the current database actor and caches.
-        if openedBudgetID == budget.syncID, database != nil {
+        if isOpen(budgetID: budget.syncID) {
             openedServerURLString = serverURLString
             do {
                 try await refresh(budgetID: budget.syncID, serverURLString: serverURLString)
@@ -452,10 +452,10 @@ extension LocalFirstActualStore {
                 expectedGeneration: commitGeneration
             )
             try Task.checkCancellation()
-            guard activeReimportID == operationID else { throw CancellationError() }
+            guard activeReimportID == operationID, let session else { throw CancellationError() }
             openedServerURLString = serverURLString
             try await pullAndReload(
-                budgetID: metadata.groupID ?? metadata.cloudFileID,
+                budgetID: session.budgetID,
                 serverURLString: serverURLString,
                 reloadsEverything: true
             )
@@ -564,30 +564,39 @@ extension LocalFirstActualStore {
         if closingDatabase != nil { closeOpenBudget() }
         budgetReadGeneration &+= 1
         budgetSessionGeneration &+= 1
-        let generation = budgetSessionGeneration
-        self.database = database
+        let opening = BudgetSession(
+            database: database,
+            generation: budgetSessionGeneration,
+            budgetID: metadata.groupID ?? metadata.cloudFileID,
+            cloudFileID: metadata.cloudFileID,
+            groupID: metadata.groupID,
+            nodeID: metadata.nodeID,
+            localClockWallTime: localClockWallTime,
+            encryptionContext: encryptionContext
+        )
+        session = opening
         launchSnapshotFiles = launchFiles
-        openedBudgetID = metadata.groupID ?? metadata.cloudFileID
-        openedGroupID = metadata.groupID
-        openedCloudFileID = metadata.cloudFileID
-        openedNodeID = metadata.nodeID
-        openedLocalClockWallTime = localClockWallTime
-        openedEncryptionContext = encryptionContext
-        isDemoBudgetActive = (metadata.cloudFileID == DemoBudget.fileID)
-        let budgetID = metadata.groupID ?? metadata.cloudFileID
         // Account balances/groups, payee management, action-log diagnostics,
         // sync checkpoint/outbox diagnostics, and currency cache population are
         // not needed before the first Budget frame. The snapshot below supplies
         // its own currency; everything else loads in `warmLaunchCaches`.
         syncStatus = LocalFirstSyncStatus(
-            fileID: budgetID,
+            fileID: opening.budgetID,
             groupID: metadata.groupID,
             encryptionKeyID: encryptionContext?.keyID,
             syncBlock: syncBlock
         )
+
+        func requireCurrentOpening() throws {
+            try requireSyncSession(database: database, budgetID: opening.budgetID, generation: opening.generation)
+            guard session === opening else { throw CancellationError() }
+        }
+
         // A commit still running on the replaced copy finishes first, so going
         // straight back to that budget does not wait on its SQLite lock.
         await closingDatabase?.quiesce()
+        // A cancelled caller still owes the live opening its sync configuration.
+        guard session === opening else { throw CancellationError() }
         await LaunchSignpost.measure(LaunchStage.syncClientConfiguration) {
             await syncClient.configure(
                 LocalFirstSyncConfiguration(
@@ -597,16 +606,14 @@ extension LocalFirstActualStore {
                     encryptionKeyID: encryptionContext?.keyID,
                     encryptionContext: encryptionContext
                 ),
-                generation: generation
+                generation: opening.generation
             )
         }
-        try Task.checkCancellation()
-        guard generation == budgetSessionGeneration, self.database === database else { throw CancellationError() }
+        try requireCurrentOpening()
         #if DEBUG
         await testSeams?.budgetOpenSuspension?()
+        try requireCurrentOpening()
         #endif
-        try Task.checkCancellation()
-        guard generation == budgetSessionGeneration, self.database === database else { throw CancellationError() }
 
         // Seed the first Budget frame before foreground sync begins. A valid
         // materialized projection is authoritative for its unchanged revision;
@@ -616,13 +623,12 @@ extension LocalFirstActualStore {
                 database: database,
                 files: launchFiles,
                 metadata: metadata,
-                budgetID: budgetID,
+                budgetID: opening.budgetID,
                 preferredCalendarMonth: YearMonth(date: Date()).rawValue
             )
         }
-        try Task.checkCancellation()
-        guard generation == budgetSessionGeneration, self.database === database else { throw CancellationError() }
-        cacheCoherence.publishOpenedSession(budgetID: budgetID)
+        try requireCurrentOpening()
+        cacheCoherence.publishOpenedSession(budgetID: opening.budgetID)
     }
 
     func encryptionContext(metadata: LocalFirstBudgetMetadata) throws -> ActualBudgetEncryptionContext? {

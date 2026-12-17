@@ -168,6 +168,17 @@ Do not add a feature workflow to `AppState`. Put it in the feature view model or
 
 ### Store facade
 
+`LocalFirstActualStore.session` holds one `BudgetSession` per open. The store
+publishes the database, generation, file and budget identity, node, opening
+clock, encryption context and demo status together. Reopening a file replaces
+the session even when its budget ID stays the same. A refresh keeps it.
+The store owns the generation counter and the ticket that guards reimport
+while no database is open. It can bind the server URL after a cached open.
+Keep repository instances stable. Resolve the database for each operation.
+Use `requireSyncSession`
+or `ownsSyncSession` with the captured generation before publishing late work.
+Closing still retires the write fence and sync lane and clears the store caches.
+
 `Actualist/LocalFirst/LocalFirstActualStore.swift` defines the observable store: session state, the observed caches, owned dependencies and the declarations of its `<Domain>Workflows` collaborators. The few remaining extensions are infrastructure; domains live in the collaborators:
 
 - `+Connection` — authenticate, select/open/import/reset budget sessions. The database is built off the main actor with `BudgetDatabase.open` (`@concurrent`); `init` stays for tests and records main-thread construction in DEBUG.

@@ -290,6 +290,7 @@ extension LocalFirstActualStoreTests {
 
     func makeOpenedWritableStoreBundle(
         syncTransportFactory: @escaping @Sendable (URL) -> any ActualSyncTransport = { ActualServerSyncClient(baseURL: $0) },
+        encryptionContext: ActualBudgetEncryptionContext? = nil,
         // Synthetic store fixtures do not need the real system Keychain.
         // A fresh fake is created for each omitted argument. Explicit backends
         // are still forwarded. This fake is not a general thread-safe store.
@@ -328,7 +329,7 @@ extension LocalFirstActualStoreTests {
             cloudFileID: fileID,
             groupID: "group-1",
             budgetName: "Writable Budget",
-            encryptionKeyID: nil,
+            encryptionKeyID: encryptionContext?.keyID,
             nodeID: "node1"
         )
         // The database clone, directories and metadata are file system work:
@@ -345,6 +346,11 @@ extension LocalFirstActualStoreTests {
             simplefinAccessKeyAccount: UUID().uuidString,
             backend: keychainBackend
         )
+        if let encryptionContext {
+            try keychain.saveLocalFirstEncryptionKey(
+                encryptionContext.keyData, fileID: fileID, keyID: encryptionContext.keyID
+            )
+        }
         let store = TestDatabaseFixtures.onMain(file: file) {
             LocalFirstActualStore(
                 keychain: keychain,
@@ -504,6 +510,32 @@ extension BankSyncPlanWorkflows {
 }
 
 extension LocalFirstActualStore {
+    /// Install an already-open fixture actor without running the production open or close path.
+    /// A same-budget actor swap keeps omitted metadata and the current generation. Tests that
+    /// switch budgets call closeOpenBudget() first so the previous session is retired.
+    func installTestSession(
+        database: BudgetDatabase,
+        budgetID: String,
+        generation: Int? = nil,
+        fileID: String? = nil,
+        groupID: String? = nil,
+        nodeID: String? = nil,
+        localClockWallTime: String? = nil
+    ) {
+        precondition(openedBudgetID == nil || openedBudgetID == budgetID)
+        if let generation { budgetSessionGeneration = generation }
+        session = BudgetSession(
+            database: database,
+            generation: budgetSessionGeneration,
+            budgetID: budgetID,
+            cloudFileID: fileID ?? session?.cloudFileID,
+            groupID: groupID ?? session?.groupID,
+            nodeID: nodeID ?? session?.nodeID,
+            localClockWallTime: localClockWallTime ?? session?.localClockWallTime,
+            encryptionContext: session?.encryptionContext
+        )
+    }
+
     /// One account's download plan through the batched planner.
     func downloadBankSyncPlan(
         accountID: String,

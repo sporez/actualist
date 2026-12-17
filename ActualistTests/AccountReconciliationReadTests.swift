@@ -89,8 +89,7 @@ struct AccountReconciliationReadTests {
             ALTER TABLE transactions ADD COLUMN reconciled INTEGER DEFAULT 0;
             """))
         let store = support.makeStore()
-        store.openedBudgetID = "budget"
-        store.database = database
+        store.installTestSession(database: database, budgetID: "budget")
 
         let snapshot = try await store.reconciliation.accountReconciliationSnapshot(
             budgetID: "budget",

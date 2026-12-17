@@ -220,14 +220,15 @@ struct PortableBudgetExportLifecycleTests {
     }
 
     @Test func openBudgetEncryptionFollowsTheOpenedContext() async throws {
-        let (bundle, _) = try await makeBundle()
-        #expect(!bundle.store.isOpenBudgetEncrypted)
-
-        bundle.store.openedEncryptionContext = ActualBudgetEncryptionContext(
+        let context = ActualBudgetEncryptionContext(
             keyID: "key-1",
             keyData: Data(repeating: 1, count: 32)
         )
-
+        let bundle = try await support.makeOpenedWritableStoreBundle(encryptionContext: context)
         #expect(bundle.store.isOpenBudgetEncrypted)
+
+        let plain = try support.installCachedBudget(in: bundle, fileID: "file-2", groupID: "group-2")
+        try #require(try await bundle.store.openCachedBudget(plain))
+        #expect(!bundle.store.isOpenBudgetEncrypted)
     }
 }

@@ -599,6 +599,13 @@ What may live on the central types:
   the actor state it needs any other way, and the commit message names that
   state.
 
+Each successful budget open installs one `BudgetSession` in the observable
+store. The session pairs the database with its identity and encryption context.
+Reopening the same file creates a new session. Refreshing it in place keeps the
+current one. Keep repositories stable across switches. Capture the database
+and generation for each operation and recheck ownership after suspension before
+publishing results. Keep only value identifiers in long-lived review models.
+
 Where domain code goes:
 
 - **Database side.** A stateless `enum <Concept>SQL` in

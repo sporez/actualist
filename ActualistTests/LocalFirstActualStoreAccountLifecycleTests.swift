@@ -140,9 +140,15 @@ struct LocalFirstActualStoreAccountLifecycleTests {
     @Test func sessionReplacementDuringRefreshCannotRepublishOldFeedsOrDiagnostics() async throws {
         let (store, hook) = try await makeStoreWithFeedHook()
         let originalDatabase = try #require(store.database)
+        let replacement = try await TestDatabaseFixtures.openedDatabase(at: support.makeSQLiteFixture())
         hook.action = { [weak store] in
             store?.closeOpenBudget()
-            store?.openedBudgetID = "replacement-budget"
+            store?.installTestSession(
+                database: replacement,
+                budgetID: "replacement-budget",
+                fileID: "replacement-file",
+                groupID: "replacement-budget"
+            )
         }
 
         let result = try await store.accountLifecycle.renameAccountAndRefresh(

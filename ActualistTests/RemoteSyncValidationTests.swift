@@ -170,7 +170,7 @@ struct RemoteSyncValidationTests {
             INSERT INTO messages_crdt VALUES ('\(stored)', 'transactions', 'txn', 'category', 'S:future');
             """)
 
-        #expect(bundle.store.openedLocalClockWallTime == String(stored.prefix(24)))
+        #expect(bundle.store.session?.localClockWallTime == String(stored.prefix(24)))
     }
 
     @Test func clockNextAcceptsAFewMinutesOfDrift() throws {

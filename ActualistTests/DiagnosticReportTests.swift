@@ -27,7 +27,8 @@ struct DiagnosticReportTests {
         #expect(!result.contains("\n"))
     }
 
-    @Test func reportIncludesComprehensiveStateWithoutUserData() throws {
+    @Test func reportIncludesComprehensiveStateWithoutUserData() async throws {
+        let database = try await TestDatabaseFixtures.openedDatabase(at: TestDatabaseFixtures.makeLedgerFixture())
         let state = makeAppState()
         state.setupPhase = .ready
         state.connectionStatus = .offline
@@ -95,10 +96,13 @@ struct DiagnosticReportTests {
         state.selectedBudget = state.budgets[0]
 
         let store = state.localFirstStore
-        store.openedBudgetID = "private-budget-id"
-        store.openedGroupID = "private-group-id"
-        store.openedNodeID = "private-node-id"
-        store.openedLocalClockWallTime = "2027-10-07T12:00:00.000Z"
+        store.installTestSession(
+            database: database,
+            budgetID: "private-budget-id",
+            groupID: "private-group-id",
+            nodeID: "private-node-id",
+            localClockWallTime: "2027-10-07T12:00:00.000Z"
+        )
         store.openedServerURLString = "https://actual.private.example"
         store.cachedBudgets = state.budgets
         store.accountsByBudget = [

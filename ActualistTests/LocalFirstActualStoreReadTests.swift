@@ -75,8 +75,7 @@ extension LocalFirstActualStoreTests {
         let fixtureURL = try makeSQLiteFixture(extraSQL: bulkSQL)
         let database = try await TestDatabaseFixtures.openedDatabase(at: fixtureURL)
         let store = makeStore()
-        store.openedBudgetID = "group-1"
-        store.database = database
+        store.installTestSession(database: database, budgetID: "group-1")
         store.accountsByBudget["group-1"] = try await AccountSQL.fetchAccountDisplays(in: database)
 
         try await store.transactions.refreshTransactions(budgetID: "group-1", scope: .account("checking"), query: TransactionFeedQuery())

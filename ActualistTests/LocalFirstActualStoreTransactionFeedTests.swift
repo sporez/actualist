@@ -7,8 +7,7 @@ extension LocalFirstActualStoreTests {
     @Test func structuredQueryCachesRemainDistinctAndBulkRefreshUsesTheirTypedKeys() async throws {
         let database = try await TransactionStatusFilterTestSupport.database()
         let store = makeStore()
-        store.openedBudgetID = "status-budget"
-        store.database = database
+        store.installTestSession(database: database, budgetID: "status-budget")
         store.accountsByBudget["status-budget"] = try await AccountSQL.fetchAccountDisplays(in: database)
         let categoryQuery = TransactionFeedQuery(
             conditions: [.category(.equals("groceries"))]
@@ -59,8 +58,7 @@ extension LocalFirstActualStoreTests {
     @Test func filteredFeedCachesRemainDistinctAcrossSearchPaginationAndCacheRefresh() async throws {
         let database = try await TransactionStatusFilterTestSupport.database()
         let store = makeStore()
-        store.openedBudgetID = "status-budget"
-        store.database = database
+        store.installTestSession(database: database, budgetID: "status-budget")
         store.accountsByBudget["status-budget"] = try await AccountSQL.fetchAccountDisplays(in: database)
 
         try await store.transactions.refreshTransactions(budgetID: "status-budget", scope: .account("checking"), query: TransactionFeedQuery())
@@ -121,8 +119,7 @@ extension LocalFirstActualStoreTests {
         store.seams.transactionFeedPageReadHook = { key, query, limit, offset in
             await gate.pauseIfRequested(key: key, query: query, limit: limit, offset: offset)
         }
-        store.openedBudgetID = "status-budget"
-        store.database = database
+        store.installTestSession(database: database, budgetID: "status-budget")
         store.accountsByBudget["status-budget"] = try await AccountSQL.fetchAccountDisplays(in: database)
         try await store.transactions.refreshTransactions(budgetID: "status-budget", scope: .account("checking"), query: TransactionFeedQuery())
 
@@ -163,8 +160,7 @@ extension LocalFirstActualStoreTests {
         store.seams.transactionFeedPageReadHook = { key, query, limit, offset in
             await gate.pauseIfRequested(key: key, query: query, limit: limit, offset: offset)
         }
-        store.openedBudgetID = "status-budget"
-        store.database = database
+        store.installTestSession(database: database, budgetID: "status-budget")
         store.accountsByBudget["status-budget"] = try await AccountSQL.fetchAccountDisplays(in: database)
         try await store.transactions.refreshTransactions(budgetID: "status-budget", scope: .account("checking"), query: TransactionFeedQuery())
 
@@ -209,8 +205,7 @@ extension LocalFirstActualStoreTests {
         store.seams.transactionFeedPageReadHook = { key, query, limit, offset in
             await gate.pauseIfRequested(key: key, query: query, limit: limit, offset: offset)
         }
-        store.openedBudgetID = "status-budget"
-        store.database = database
+        store.installTestSession(database: database, budgetID: "status-budget")
         store.accountsByBudget["status-budget"] = try await AccountSQL.fetchAccountDisplays(in: database)
         try await store.transactions.refreshTransactions(budgetID: "status-budget", scope: .account("checking"), query: TransactionFeedQuery())
         try await store.transactions.refreshTransactions(
@@ -256,8 +251,7 @@ extension LocalFirstActualStoreTests {
         store.seams.transactionFeedPageReadHook = { key, query, limit, offset in
             await gate.pauseIfRequested(key: key, query: query, limit: limit, offset: offset)
         }
-        store.openedBudgetID = "status-budget"
-        store.database = database
+        store.installTestSession(database: database, budgetID: "status-budget")
         store.accountsByBudget["status-budget"] = try await AccountSQL.fetchAccountDisplays(in: database)
 
         gate.holdNextRead { key, query, _, _ in
@@ -277,8 +271,7 @@ extension LocalFirstActualStoreTests {
         }
         await gate.waitUntilSuspended()
         store.closeOpenBudget()
-        store.openedBudgetID = "status-budget"
-        store.database = database
+        store.installTestSession(database: database, budgetID: "status-budget")
         gate.release()
 
         await #expect(throws: CancellationError.self) { _ = try await search.value }

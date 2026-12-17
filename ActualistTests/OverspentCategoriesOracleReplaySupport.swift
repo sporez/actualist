@@ -146,8 +146,7 @@ enum OverspentCategoriesOracleReplay {
         let store = LocalFirstActualStore(
             keychain: KeychainStore(service: UUID().uuidString, account: "token", backend: FakeKeychainBackend())
         )
-        store.openedBudgetID = budgetID
-        store.database = database
+        store.installTestSession(database: database, budgetID: budgetID)
         let session = try makeSession(store: store)
 
         var results: [OracleValue] = []
