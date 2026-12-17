@@ -105,6 +105,47 @@ struct TransactionCSVImportCoordinatorTests {
         #expect(!coordinator.isIncluded(row))
     }
 
+    // Oracle gap: review choices, reparse and cancellation must agree with submission.
+    @Test func matchedRowChoicesAndDateCutoffFollowTheReview() async throws {
+        let file = try writeCSV("Date,Payee,Amount\n2026-07-03,Sample,-123.45\n2026-07-03,Sample,-123.45\n")
+        defer { try? FileManager.default.removeItem(at: file) }
+        let bundle = try await LocalFirstActualStoreTests().makeOpenedWritableStoreBundle(
+            additionalFixtureSQL: TransactionCSVImportRevalidationTests.fixtureSQL
+        )
+        let repository = bundle.store.transactionCSV
+        let coordinator = TransactionCSVImportCoordinator()
+        await coordinator.load(contentsOf: file, accountID: "checking", budgetID: "group-1", repository: repository)
+        guard case .reviewing(let review) = coordinator.state else { Issue.record("Missing review"); return }
+        let match = try #require(review.rows.first { $0.outcome.kind == .update })
+        #expect(coordinator.summary?.insert == 1)
+        coordinator.choose(.skip, for: match)
+        #expect(coordinator.summary?.insert == 1)
+        #expect(coordinator.summary?.update == 0)
+        #expect(coordinator.summary?.excluded == 1)
+        coordinator.choose(.addAsNew, for: match)
+        #expect(coordinator.summary?.insert == 2)
+        coordinator.editSettings()
+        coordinator.cancelSettings()
+        #expect(coordinator.choice(for: match) == .addAsNew)
+        coordinator.editSettings()
+        guard case .configuring(let editor, _) = coordinator.state else { Issue.record("Missing editor"); return }
+        editor.startDateEnabled = true
+        editor.startDate = try #require(ActualDateOnly.noonDate(fromDayID: "2026-07-04"))
+        await coordinator.reviewSettings(repository: repository)
+        #expect(!coordinator.canSubmit)
+        #expect(coordinator.summary?.insert == 0)
+        coordinator.editSettings()
+        guard case .configuring(let retry, _) = coordinator.state else { Issue.record("Missing editor"); return }
+        retry.startDateEnabled = false
+        await coordinator.reviewSettings(repository: repository)
+        #expect(coordinator.choice(for: match) == .automatic)
+        #expect(coordinator.summary?.update == 1)
+        coordinator.choose(.addAsNew, for: match)
+        let capture = FakeTransactionCSVImportRepository()
+        await coordinator.submit(repository: capture)
+        #expect(capture.applyRequests.first?.rows.map(\.outcome.kind) == [.insert, .insert])
+    }
+
     // Oracle gap: a reparse may finish after the sheet closes and a new file opens.
     @Test func lateReparseCannotReplaceAnotherFile() async throws {
         let file = try writeCSV()

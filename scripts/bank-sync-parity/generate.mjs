@@ -23,6 +23,7 @@ const scriptDirectory = dirname(scriptPath);
 const repositoryRoot = resolve(scriptDirectory, '..', '..');
 const helperPaths = [
   'scripts/bank-sync-parity/cases.mjs',
+  'scripts/bank-sync-parity/csv-choice-cases.mjs',
   'scripts/bank-sync-parity/oracle-runner.template',
   'scripts/parity/lib/oracle-pin.mjs',
   'scripts/parity/lib/fixture-diff.mjs',
@@ -37,6 +38,10 @@ const SCHEMA_VERSION = 1;
 const contractName = 'bank-sync-contract.json';
 const manifestName = 'bank-sync-manifest.json';
 const expectedSourceHashes = {
+  'packages/desktop-client/src/accounts/mutations.ts':
+    '5beb4df24b74049e4bd66ce39252d01dd7feb6317dda6d9a60ee042cf6077b9b',
+  'packages/loot-core/src/server/api.ts':
+    '22892e3ff8c464d72b9a71c174b8002ac24ec8f61337a513105a1b1fa4003265',
   'packages/loot-core/src/server/accounts/app.ts':
     '11d9c88775fb067397354d6c214b6841f4f4b88b44b8dba403638c9b1eb8cd87',
   'packages/loot-core/src/server/accounts/sync.ts':
@@ -229,7 +234,7 @@ const manifestText = JSON.stringify({
   amountUnits: 'integer minor units in reconcile calls and recorded rows; provider downloads carry SimpleFIN decimal strings',
   execution: 'Actual reconcileTransactions (isBankSyncAccount false for file imports, true for a direct provider call) and simpleFinBatchSync over a mocked provider response (the full bank-sync path including the first-sync Starting Balance row), on an offline in-memory SQLite database; rules are inserted with insertRule and loaded with loadRules; schedules are created with createSchedule',
   scope: 'synthetic local reconcile only; no server round trip',
-  callKinds: { csv: 'reconcileTransactions, isBankSyncAccount false', bank: 'reconcileTransactions, isBankSyncAccount true', simplefin: 'simpleFinBatchSync, mocked provider response' },
+  callKinds: { csv: 'reconcileTransactions, isBankSyncAccount false, or addTransactions with both API flags false when reconcile is false', bank: 'reconcileTransactions, isBankSyncAccount true', simplefin: 'simpleFinBatchSync, mocked provider response' },
   normalization: [
     'ids Actual mints (new payees, new rows, transfer legs) are uuid-N by first appearance in result then after-tables, per case; setup ids are explicit',
     'rows of each dumped table are sorted by primary key; _ts and sort_order columns are dropped (sort_order derives from the fake clock)',

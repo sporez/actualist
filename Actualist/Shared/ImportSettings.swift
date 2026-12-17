@@ -33,6 +33,20 @@ struct ImportSettings: Equatable, Sendable {
     /// is written back, and the modal never reads it.
     var importNotes = true
     var clearTransactions = true
+    var mergeExisting = true
+    var reimportDeleted = true
+    /// Inclusive ISO day. Like the merge switch, this only applies to the current file.
+    var startDate: String?
+
+    /// With merging disabled Actual routes files to addTransactions, which
+    /// preserves the original spelling of new payees.
+    var reconcileOptions: ImportReconcileOptions {
+        var options = ImportReconcileOptions.csv
+        options.mergeExisting = mergeExisting
+        options.reimportDeleted = reimportDeleted
+        if !mergeExisting { options.payeeNameNormalization = .original }
+        return options
+    }
 
     static func mappingKey(accountID: String) -> String {
         "csv-mappings-\(accountID)"
@@ -45,6 +59,7 @@ struct ImportSettings: Equatable, Sendable {
         [
             "csv-delimiter-\(accountID)", "csv-encoding-\(accountID)", "csv-has-header-\(accountID)",
             "csv-skip-start-lines-\(accountID)", "csv-skip-end-lines-\(accountID)",
+            "import-reimport-deleted-\(accountID)",
             "csv-in-out-mode-\(accountID)", "csv-out-value-\(accountID)",
             mappingKey(accountID: accountID), "parse-date-\(accountID)-csv", "flip-amount-\(accountID)-csv",
         ]
@@ -68,6 +83,7 @@ struct ImportSettings: Equatable, Sendable {
         settings.outValue = pref("csv-out-value-\(accountID)") ?? ""
         settings.hasHeaderRow = pref("csv-has-header-\(accountID)") != "false"
         settings.flipAmount = pref("flip-amount-\(accountID)-csv") == "true"
+        settings.reimportDeleted = (truthy("import-reimport-deleted-\(accountID)") ?? "true") == "true"
         settings.savedDateFormat = truthy("parse-date-\(accountID)-csv")
         if let json = truthy(mappingKey(accountID: accountID)) {
             settings.mapping = mappingSource(json: json)
@@ -91,6 +107,7 @@ struct ImportSettings: Equatable, Sendable {
             json = try Self.mappingJSON(fields)
         }
         return [
+            "import-reimport-deleted-\(accountID)": String(reimportDeleted),
             "parse-date-\(accountID)-csv": format.rawValue,
             Self.mappingKey(accountID: accountID): json,
             "csv-delimiter-\(accountID)": delimiter,

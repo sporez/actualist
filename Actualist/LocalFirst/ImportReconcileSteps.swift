@@ -69,19 +69,26 @@ enum ImportReconcileSteps {
         projected: [BankSyncReconciliation.Candidate],
         options: ImportReconcileOptions
     ) async throws -> ImportReconcileOutcome {
-        let existing = try await BankSyncMatchSQL.bankSyncExistingRows(
-            accountID: accountID,
-            window: BankSyncPlanWorkflows.monthWidenedWindow(candidateDayIDs: candidateDayIDs),
-            orImportedIDs: importedIDs,
-            in: database
-        )
+        let existing: [BankSyncReconciliation.Existing]
         let suppressed: Set<String>
-        switch options.reimportDeleted {
-        case true?: suppressed = []
-        case false?: suppressed = try await BankSyncLinkSQL.bankSyncSuppressedFinancialIDs(
-            accountID: accountID, ignoringPreference: true, in: database
-        )
-        case nil: suppressed = try await BankSyncLinkSQL.bankSyncSuppressedFinancialIDs(accountID: accountID, in: database)
+        if options.mergeExisting {
+            existing = try await BankSyncMatchSQL.bankSyncExistingRows(
+                accountID: accountID,
+                window: BankSyncPlanWorkflows.monthWidenedWindow(candidateDayIDs: candidateDayIDs),
+                orImportedIDs: importedIDs,
+                in: database
+            )
+            switch options.reimportDeleted {
+            case true?: suppressed = []
+            case false?: suppressed = try await BankSyncLinkSQL.bankSyncSuppressedFinancialIDs(
+                accountID: accountID, ignoringPreference: true, in: database
+            )
+            case nil: suppressed = try await BankSyncLinkSQL.bankSyncSuppressedFinancialIDs(accountID: accountID, in: database)
+            }
+        } else {
+            // Actual's addTransactions runs rules but skips matching and deleted-ID checks.
+            existing = []
+            suppressed = []
         }
         var options = options
         if options.updateDates == nil {

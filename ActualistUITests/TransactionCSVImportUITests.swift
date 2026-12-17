@@ -4,7 +4,7 @@ import XCTest
 final class TransactionCSVImportUITests: XCTestCase {
     override func setUpWithError() throws { continueAfterFailure = false }
 
-    // Oracle gap: entry into settings, the displayed sign and returning to the last good review.
+    // Oracle gap: conditional settings controls, the displayed sign and returning to the last good review.
     func testImportSettingsRebuildReviewAndRecoverUnreadableDate() {
         XCUIDevice.shared.orientation = .portrait
         let app = XCUIApplication()
@@ -14,13 +14,26 @@ final class TransactionCSVImportUITests: XCTestCase {
         let review = app.buttons["csv-settings-review"]
         XCTAssertTrue(review.waitForExistence(timeout: 5))
         capture("settings", in: app)
-        let flip = app.switches["csv-settings-flip"].firstMatch
-        if !flip.isHittable { XCTAssertTrue(flip.scrollClearOfScreenEdges(in: app)) }
-        XCTAssertEqual(flip.value as? String, "0")
-        // A Form toggle can expose its whole row as the switch.
-        flip.coordinate(withNormalizedOffset: CGVector(dx: 1, dy: 0.5))
-            .withOffset(CGVector(dx: -30, dy: 0)).tap()
-        XCTAssertEqual(flip.value as? String, "1")
+        let reimport = app.switches["csv-settings-reimport"].firstMatch
+        XCTAssertTrue(reimport.scrollClearOfScreenEdges(in: app))
+        XCTAssertEqual(reimport.value as? String, "1")
+        toggle("csv-settings-merge", on: false, in: app)
+        XCTAssertTrue(reimport.waitForNonExistence(timeout: 5))
+        toggle("csv-settings-merge", on: true, in: app)
+        XCTAssertTrue(reimport.waitForExistence(timeout: 5))
+        XCTAssertEqual(reimport.value as? String, "1")
+        let start = app.datePickers["csv-settings-start-date"].firstMatch
+        toggle("csv-settings-since", on: true, in: app)
+        XCTAssertTrue(start.scrollClearOfScreenEdges(in: app))
+        capture("import-options", in: app)
+        toggle("csv-settings-since", on: false, in: app)
+        XCTAssertTrue(start.waitForNonExistence(timeout: 5))
+
+        // Reopen at the top instead of scrolling back through a lazy Form.
+        tap(app.buttons["csv-settings-cancel"])
+        tap(app.buttons["transaction-csv-import-settings"])
+        XCTAssertTrue(review.waitForExistence(timeout: 5))
+        toggle("csv-settings-flip", on: true, in: app)
         capture("flipped", in: app)
         reviewThenCancel(in: app, negative: true, capture: "flipped-review")
         app.terminate()
@@ -46,6 +59,23 @@ final class TransactionCSVImportUITests: XCTestCase {
         XCTAssertTrue(review.wait(for: \.isEnabled, toEqual: true, timeout: 5))
         capture("corrected-settings-light-accessibility", in: app)
         reviewThenCancel(in: app, negative: false, capture: "corrected-review-light-accessibility")
+        app.terminate()
+
+        // Import once into the disposable demo and offer the same file again.
+        openImport(in: app, fixture: "clean", resetDemo: true)
+        let confirm = app.buttons["transaction-csv-import-confirm"]
+        tap(confirm)
+        XCTAssertTrue(confirm.waitForNonExistence(timeout: 8))
+        presentFile(in: app)
+        let match = app.buttons["transaction-csv-import-row-csv-row-1"].firstMatch
+        tap(match)
+        XCTAssertTrue(app.buttons["Add as New"].waitForExistence(timeout: 5))
+        capture("match-actions", in: app)
+        tap(app.buttons["Add as New"])
+        XCTAssertTrue(confirm.wait(for: \.isEnabled, toEqual: true, timeout: 5))
+        XCTAssertTrue(match.label.localizedCaseInsensitiveContains("Add as new"), match.label)
+        capture("separate-insert", in: app)
+        tap(app.buttons["transaction-csv-import-cancel"])
     }
 
     private func openImport(in app: XCUIApplication, fixture: String, resetDemo: Bool = false, accessibility: Bool = false) {
@@ -61,6 +91,10 @@ final class TransactionCSVImportUITests: XCTestCase {
             : app.collectionViews["Sidebar"].staticTexts["Everyday Checking"]
         tap(checking)
         XCTAssertTrue(app.navigationBars["Everyday Checking"].waitForExistence(timeout: 8))
+        presentFile(in: app)
+    }
+
+    private func presentFile(in app: XCUIApplication) {
         tap(app.buttons["Account Actions"])
         tap(app.buttons["account-import-export-menu"])
         // The Duo submenu exposes the visible button label without its identifier.
@@ -103,6 +137,17 @@ final class TransactionCSVImportUITests: XCTestCase {
                 capture(name, in: app)
             }
         }
+    }
+
+    private func toggle(_ identifier: String, on: Bool, in app: XCUIApplication) {
+        let control = app.switches[identifier].firstMatch
+        XCTAssertTrue(control.scrollClearOfScreenEdges(in: app))
+        XCTAssertEqual(control.value as? String, on ? "0" : "1")
+        // A Form toggle can expose its whole row as the switch.
+        control.coordinate(withNormalizedOffset: CGVector(dx: 1, dy: 0.5))
+            .withOffset(CGVector(dx: -30, dy: 0)).tap()
+        let changed = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", on ? "1" : "0"), object: control)
+        XCTAssertEqual(XCTWaiter.wait(for: [changed], timeout: 5), .completed)
     }
 
     private func tap(_ element: XCUIElement) {

@@ -34,6 +34,20 @@ struct TransactionCSVSettingsView: View {
             }
             fileSection
             Section("Import Options") {
+                ReviewFormToggleRow(title: "Merge with Existing Transactions", isOn: $editor.mergeExisting)
+                    .accessibilityIdentifier("csv-settings-merge")
+                if editor.mergeExisting {
+                    ReviewFormToggleRow(title: "Reimport Deleted Transactions", isOn: $editor.reimportDeleted)
+                        .accessibilityIdentifier("csv-settings-reimport")
+                }
+                ReviewFormToggleRow(title: "Only Import Since", isOn: $editor.startDateEnabled)
+                    .accessibilityIdentifier("csv-settings-since")
+                if editor.startDateEnabled {
+                    DatePicker("Start Date", selection: $editor.startDate, displayedComponents: .date)
+                        .font(.subheadline)
+                        .foregroundStyle(ActualistTheme.primaryText)
+                        .accessibilityIdentifier("csv-settings-start-date")
+                }
                 ReviewFormToggleRow(title: "Import Notes", isOn: $editor.importNotes)
                     .accessibilityIdentifier("csv-settings-notes")
                 ReviewFormToggleRow(title: "Clear Transactions on Import", isOn: $editor.clearTransactions)

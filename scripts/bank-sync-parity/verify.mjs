@@ -25,6 +25,7 @@ const contractName = 'bank-sync-contract.json';
 const manifestName = 'bank-sync-manifest.json';
 const helperPaths = [
   'scripts/bank-sync-parity/cases.mjs',
+  'scripts/bank-sync-parity/csv-choice-cases.mjs',
   'scripts/bank-sync-parity/oracle-runner.template',
   'scripts/parity/lib/oracle-pin.mjs',
   'scripts/parity/lib/fixture-diff.mjs',
@@ -161,7 +162,12 @@ if (!Array.isArray(contract.cases) || contract.cases.length !== plan.cases.lengt
       if (dumped && Number(dumped.tombstone) !== 1) note(`${where}: ${planned.id} is not a tombstone in the input dump`);
     }
     const providerError = planCase.tags.includes('provider-error');
-    if (record.error === null && record.call.kind !== 'simplefin' && !providerError) {
+    if (record.call.kind === 'csv' && record.call.options.reconcile === false) {
+      // addTransactions returns just the added IDs. No reconcile preview runs.
+      if (!sameJSON(Object.keys(record.result ?? {}), ['added']) || !Array.isArray(record.result?.added)) {
+        note(`${where}: expected only the IDs returned by addTransactions`);
+      }
+    } else if (record.error === null && record.call.kind !== 'simplefin' && !providerError) {
       for (const field of ['added', 'updated', 'updatedPreview']) {
         if (!Array.isArray(record.result?.[field])) note(`${where}: result.${field} is missing`);
       }

@@ -319,7 +319,7 @@ struct FileImportOracleReplayTests {
     // MARK: - Whole files
 
     /// A CSV file through Actual's import: parse, resolve saved or guessed
-    /// columns and date format, the preview's sort, then each row as
+    /// columns and date format, filter by start date, sort, then each row as
     /// `onImport` sends it. Payee and notes are compared after the server's
     /// own normalization (trim; empty is none), which the bank-sync oracle
     /// covers.
@@ -335,8 +335,10 @@ struct FileImportOracleReplayTests {
             let preferences = try pipelinePreferences(testCase.input)
             let accountID = try OracleJSON.string(testCase.input, "accountId")
             let fileName = try OracleJSON.string(testCase.input, "fileName")
-            let settings = ImportSettings.saved(preferences: preferences, accountID: accountID, fileName: fileName)
-            let theirError = (output["error"] as? [String: Any])?["kind"] as? String
+            var settings = ImportSettings.saved(preferences: preferences, accountID: accountID, fileName: fileName)
+            settings.startDate = testCase.input["startDate"] as? String
+            let failure = output["error"] as? [String: Any]
+            let theirError = failure?["kind"] as? String
             let result: TransactionCSVImportMapper.Result
             let parsed: TransactionCSVParser.Table
             do {
@@ -345,7 +347,11 @@ struct FileImportOracleReplayTests {
             } catch {
                 let ourError: String
                 switch error {
-                case TransactionCSVImportError.invalidRow: ourError = "date"
+                case TransactionCSVImportError.invalidRow(let line, _):
+                    ourError = "date"
+                    if let index = OracleJSON.int(failure?["sourceIndex"]), line != index + 1 {
+                        mismatches.append("\(testCase.id): invalid date reported on row \(line) instead of \(index + 1)")
+                    }
                 case TransactionCSVImportError.unreadableSavedMapping: ourError = "mappings-json"
                 case is TransactionCSVParser.ParseError: ourError = "parse"
                 default: throw error
@@ -361,6 +367,9 @@ struct FileImportOracleReplayTests {
             }
             let theirs = try transactions.map { try PipelineRow(actual: OracleJSON.object($0, "transaction")) }
             let ours = result.rows.map { PipelineRow(ours: $0, matcher: matcher) }
+            if settings.startDate != nil, result.rows.contains(where: { $0.id != "csv-row-\($0.sourceLine)" }) {
+                mismatches.append("\(testCase.id): filtered row lost its original identity")
+            }
             let engineDefinedOrder = output["engineDefinedOrder"] as? Bool == true
             if result.orderIsEngineDefined != engineDefinedOrder {
                 mismatches.append("\(testCase.id): engine-defined order ours \(result.orderIsEngineDefined), Actual \(engineDefinedOrder)")
@@ -383,10 +392,14 @@ struct FileImportOracleReplayTests {
 
             guard !transactions.isEmpty else { continue }
             let resolved = TransactionCSVImportMapper.Input(parsed, settings: settings)
-            let emitted = try resolved.settings.preferences(accountID: accountID)
+            var saving = resolved.settings
+            saving.mergeExisting = false
+            let emitted = try saving.preferences(accountID: accountID)
             let reopened = ImportSettings.saved(preferences: emitted, accountID: accountID, fileName: fileName)
+            var expected = resolved.settings
+            expected.startDate = nil
             guard case .saved(let mapping) = reopened.mapping,
-                  sameMapping(mapping, resolved.mapping), reopened == resolved.settings else {
+                  sameMapping(mapping, resolved.mapping), reopened == expected else {
                 mismatches.append("\(testCase.id): reopening the saved settings changed the import")
                 continue
             }

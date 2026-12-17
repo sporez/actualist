@@ -7,7 +7,7 @@
 // category, outflow, inflow (a key can be absent, which is not null); a value is a string, '',
 // null, a number, or a boolean, the shapes a hand-edited or old preference could hold.
 //
-// A pipeline input is { accountId, fileName, prefs, csv | bytesBase64, categories }: `prefs` holds
+// A pipeline input is { accountId, fileName, prefs, csv | bytesBase64, categories, startDate? }: `prefs` holds
 // the account's synced preferences as the strings Actual stores them, as [key, value] pairs.
 import { mulberry32 } from '../sync-merkle/cases.mjs';
 import { base64, between, chance, delimitedText, encodeText, named, pad, pick, table } from './case-kit.mjs';
@@ -25,6 +25,7 @@ export const PREF = {
   parseDate: `parse-date-${ACCOUNT_ID}-csv`,
   flip: `flip-amount-${ACCOUNT_ID}-csv`,
   importNotes: `import-notes-${ACCOUNT_ID}-csv`,
+  reimportDeleted: `import-reimport-deleted-${ACCOUNT_ID}`,
 };
 const OTHER_ACCOUNT = 'acct-other-02';
 
@@ -218,9 +219,9 @@ function dateFormatSavedGenerated() {
 // ---------------------------------------------------------------------------
 // pipeline with synced preferences
 
-export function pipelineSettingsInput({ csv, bytes, fileName = 'bank.csv', prefs = [], categories = PIPELINE_CATEGORIES }) {
+export function pipelineSettingsInput({ csv, bytes, fileName = 'bank.csv', prefs = [], categories = PIPELINE_CATEGORIES, startDate }) {
   const source = bytes === undefined ? { csv } : { bytesBase64: base64(bytes) };
-  return { accountId: ACCOUNT_ID, fileName, prefs, ...source, categories };
+  return { accountId: ACCOUNT_ID, fileName, prefs, ...source, categories, ...(startDate ? { startDate } : {}) };
 }
 
 const STD_HEADER = ['Date', 'Amount', 'Payee', 'Notes', 'Category'];
@@ -485,6 +486,26 @@ function pipelineSavedNamed() {
     pipeline('date-pref-invalid-lowercase-sort', 'the invalid format and a raw date column that the preview sorts by', { csv: lower, prefs: [pref('parseDate', 'yyyy-mm-dd')] }),
     pipeline('date-pref-valid-lowercase-sort', 'a valid format and a raw date column that the preview sorts by', { csv: lower, prefs: [pref('parseDate', 'yyyy mm dd')] }),
 
+    // The date cutoff belongs to the current import. Reimport deleted is saved per account.
+    pipeline('since-inclusive/configured', 'include the cutoff day and later rows with reimport deleted off', {
+      csv: std, startDate: '2026-01-06',
+      prefs: [pref('mappings', json(STD_MAPPING)), pref('parseDate', 'yyyy mm dd'), pref('reimportDeleted', 'false')],
+    }),
+    pipeline('since-empty', 'all rows precede the cutoff', { csv: std, startDate: '2026-01-08' }),
+    pipeline('since-guess', 'an excluded first row resolves the ambiguous day and month of the next', {
+      csv: table(['Date', 'Amount'], [['31/12/2025', '1'], ['01/02/2026', '2']]), startDate: '2026-02-01',
+    }),
+    pipeline('since-invalid', 'unreadable mapped dates still fail even if the raw date precedes the cutoff', {
+      csv: table(['date', 'Posted', 'Amount'], [['2026-01-03', '2026-01-04', '1'], ['2026-01-05', 'bad', '2']]),
+      startDate: '2026-01-06', prefs: [pref('mappings', json({ date: 'Posted', amount: 'Amount' })), pref('parseDate', 'yyyy mm dd')],
+    }),
+    pipeline('since-mapped-order', 'filter by Posted before sorting surviving rows by raw date', {
+      csv: table(['date', 'Posted', 'Amount'], [
+        ['bad', '2026-01-05', '1'], ['2026-01-01', '2026-01-07', '2'], ['2026-01-04', '2026-01-06', '3'],
+      ]),
+      startDate: '2026-01-06', prefs: [pref('mappings', json({ date: 'Posted', amount: 'Amount' })), pref('parseDate', 'yyyy mm dd')],
+    }),
+
     // Import notes: the preference is written by the modal but never read.
     pipeline('import-notes-false', 'a saved import-notes false does not drop notes: nothing reads the preference', { csv: std, prefs: [pref('importNotes', 'false')] }),
     pipeline('import-notes-true', 'a saved import-notes true', { csv: std, prefs: [pref('importNotes', 'true')] }),
@@ -507,7 +528,8 @@ function pipelineSavedNamed() {
     pipeline('every-pref-defaults', 'every saved setting at its default value', {
       csv: std,
       prefs: [pref('mappings', json(STD_MAPPING)), pref('delimiter', ','), pref('encoding', 'auto'), pref('header', 'true'), pref('skipStart', '0'), pref('skipEnd', '0'),
-        pref('inOutMode', 'false'), pref('outValue', ''), pref('parseDate', 'yyyy mm dd'), pref('flip', 'false'), pref('importNotes', 'true')],
+        pref('inOutMode', 'false'), pref('outValue', ''), pref('parseDate', 'yyyy mm dd'), pref('flip', 'false'), pref('importNotes', 'true'),
+        pref('reimportDeleted', 'true')],
     }),
     pipeline('no-categories-with-prefs', 'no categories in the budget', { csv: std, prefs: [pref('mappings', json(STD_MAPPING))], categories: [] }),
   ];

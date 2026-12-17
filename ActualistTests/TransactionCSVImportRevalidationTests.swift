@@ -96,6 +96,32 @@ struct TransactionCSVImportRevalidationTests {
         #expect(reviewed.rows[0].outcome.kind == .update, "expected the first row to match txn")
     }
 
+    // Oracle gap: verify the review choices through SQLite and the normal outbox.
+    @Test func separateInsertsLeaveTheReconciledOriginalAlone() async throws {
+        let bundle = try await makeBundle()
+        try mutate(bundle, "UPDATE transactions SET reconciled = 1, imported_id = 'source' WHERE id = 'txn'")
+        let csv = Data("Date,Payee,Amount\n2026-07-03,CITY MARKET,-123.45\n".utf8)
+        let matched = try await review(bundle, csv)
+        let locked = try #require(matched.rows.first)
+        #expect(locked.outcome.kind == .reconciled)
+        #expect(locked.resolved(for: .automatic) == nil)
+        let added = try #require(locked.resolved(for: .addAsNew))
+        let before = try await transactionCount(bundle)
+        let forced = TransactionCSVImportApplyRequest(
+            budgetID: "group-1", accountID: "checking", sessionGeneration: matched.sessionGeneration,
+            rows: [added], settings: matched.settings
+        )
+        let result = try await bundle.store.transactionCSV.applyTransactionCSVImport(forced)
+        #expect(result.insertedCount == 1 && result.updatedCount == 0)
+        let unmerged = try await review(bundle, csv, settings: ImportSettings(mergeExisting: false))
+        #expect(unmerged.rows.first?.outcome.kind == .insert)
+        let second = try await bundle.store.transactionCSV.applyTransactionCSVImport(applyRequest(unmerged))
+        #expect(second.insertedCount == 1 && second.updatedCount == 0)
+        #expect(try await transactionCount(bundle) == before + 2)
+        #expect(try await storedImportedID(bundle) == "source")
+        #expect(try await pendingCount(bundle) > 0)
+    }
+
     @Test func staleSessionGenerationThrowsAndWritesNothing() async throws {
         let bundle = try await makeBundle()
         let reviewed = try await review(bundle, matchAndInsertCSV)
@@ -186,7 +212,8 @@ struct TransactionCSVImportRevalidationTests {
         let csv = Data("Preamble\n27/09/2026;Sample;12.50;Memo;D\nFooter".utf8)
         let options = ImportSettings(
             delimiter: ";", encoding: "windows-1252", hasHeaderRow: false, skipStartLines: 1, skipEndLines: 1,
-            inOutMode: true, outValue: "D", flipAmount: true, multiplier: "2", importNotes: false, clearTransactions: false
+            inOutMode: true, outValue: "D", flipAmount: true, multiplier: "2", importNotes: false, clearTransactions: false,
+            mergeExisting: false, reimportDeleted: false, startDate: "2026-09-27"
         )
         let reviewed = try await review(bundle, csv, settings: options)
         _ = try await bundle.store.transactionCSV.applyTransactionCSVImport(TransactionCSVImportApplyRequest(
@@ -202,6 +229,7 @@ struct TransactionCSVImportRevalidationTests {
             "csv-skip-start-lines-checking": "1", "csv-skip-end-lines-checking": "1",
             "csv-in-out-mode-checking": "true", "csv-out-value-checking": "D", "flip-amount-checking-csv": "true",
             "import-notes-checking-csv": "false", "parse-date-checking-csv": "dd mm yyyy",
+            "import-reimport-deleted-checking": "false",
             "csv-mappings-checking": #"{"date":"0","amount":"2","payee":"1","notes":"3","inOut":"4","category":null}"#,
         ]
         #expect(try await database.importPreferences(keys: Array(expected.keys)) == expected)
@@ -209,6 +237,8 @@ struct TransactionCSVImportRevalidationTests {
         #expect(pending.map(\.row).sorted() == expected.keys.filter { $0 != "csv-encoding-checking" }.sorted())
         let reopened = try await review(bundle, csv)
         var restored = try #require(reviewed.settings)
+        restored.mergeExisting = true
+        restored.startDate = nil
         restored.importNotes = true
         restored.clearTransactions = true
         restored.multiplier = ""

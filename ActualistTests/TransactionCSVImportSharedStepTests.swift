@@ -144,6 +144,35 @@ struct TransactionCSVImportSharedStepTests {
         #expect(try count(bundle, "SELECT COUNT(*) FROM transactions WHERE amount = -400") == 1)
     }
 
+    // Oracle gap: disabling matching must still use Actualist's guarded transfer writer.
+    @Test func mergeOffKeepsPairedTransfersAndHonorsDeleteRules() async throws {
+        let bundle = try await makeBundle()
+        let csv = """
+            Date,Payee,Amount
+            2026-07-03,To Savings,-123.45
+            2026-07-04,Delete Me,-3.00
+            2026-07-05,CITY MARKET,-4.50
+
+            """
+        let repository = bundle.store.transactionCSV
+        let review = try await repository.prepareTransactionCSVImport(TransactionCSVImportPreparationRequest(
+            budgetID: "group-1", accountID: "checking", data: Data(csv.utf8), settings: ImportSettings(mergeExisting: false)
+        ))
+        #expect(review.rows.map(\.outcome.kind) == [.insert, .skippedByRule, .insert])
+        let result = try await repository.applyTransactionCSVImport(TransactionCSVImportApplyRequest(
+            budgetID: "group-1", accountID: "checking", sessionGeneration: review.sessionGeneration,
+            rows: review.rows.filter { $0.outcome.writes }, settings: review.settings
+        ))
+        #expect(result.insertedCount == 2 && result.updatedCount == 0)
+        #expect(try scalar(bundle, "SELECT transferred_id FROM transactions WHERE id = 'txn'") == nil)
+        #expect(try count(bundle, """
+            SELECT COUNT(*) FROM transactions a JOIN transactions b ON a.transferred_id = b.id
+            WHERE a.acct = 'checking' AND b.acct = 'savings' AND b.transferred_id = a.id AND a.amount = -12345
+            """) == 1)
+        #expect(try count(bundle, "SELECT COUNT(*) FROM transactions WHERE amount = -300") == 0)
+        #expect(try count(bundle, "SELECT COUNT(*) FROM payees WHERE name = 'CITY MARKET'") == 1)
+    }
+
     @Test func aRuleThatMovesTheRowToAnotherAccountRefusesTheWholeImport() async throws {
         let bundle = try await makeBundle()
         let before = try count(bundle, "SELECT COUNT(*) FROM transactions")

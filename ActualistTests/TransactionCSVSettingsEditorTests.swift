@@ -36,6 +36,13 @@ struct TransactionCSVSettingsEditorTests {
         #expect(editor.settings.multiplier == "2.1234")
         editor.setMultiplierEnabled(false)
         #expect(editor.settings.multiplier.isEmpty)
+
+        #expect(editor.mergeExisting && editor.reimportDeleted)
+        editor.reimportDeleted = false
+        editor.mergeExisting = false
+        #expect(!editor.settings.mergeExisting)
+        editor.mergeExisting = true
+        #expect(editor.settings.mergeExisting && !editor.settings.reimportDeleted)
     }
 
     // Oracle gap: correcting row 1 in the editor, privacy masking and in-place file refresh.
@@ -51,6 +58,13 @@ struct TransactionCSVSettingsEditorTests {
         #expect(editor.datePreview(isPrivacyModeEnabled: false) != monthFirst)
         #expect(!editor.datePreview(isPrivacyModeEnabled: true).contains("2026"))
         #expect(editor.columnLabels(isPrivacyModeEnabled: true) == ["Column 1", "Column 2", "Column 3"])
+
+        #expect(!editor.startDateEnabled && editor.settings.startDate == nil)
+        editor.startDateEnabled = true
+        #expect(editor.settings.startDate == TestLocalDay.today())
+        let leapDay = try #require(ActualDateOnly.noonDate(fromDayID: "2024-02-29"))
+        editor.startDate = leapDay
+        #expect(editor.settings.startDate == "2024-02-29")
 
         let revised = editor.settings
         editor.skipEndLines = 1
@@ -73,6 +87,10 @@ struct TransactionCSVSettingsEditorTests {
         #expect(editor.selectedColumn(for: .date) == 1)
         #expect(editor.columnLabels(isPrivacyModeEnabled: false).first == "Column 1 (private)")
         #expect(editor.columnLabels(isPrivacyModeEnabled: true).first == "Column 1")
+        #expect(editor.startDate == leapDay)
+        editor.startDateEnabled = false
+        editor.startDate = leapDay
+        #expect(!editor.startDateEnabled && editor.settings.startDate == nil)
 
         editor.skipStartLines = 10
         editor.updateSample(try await TransactionCSVImportPipeline.sample(from: data, settings: editor.settings, generation: 1))

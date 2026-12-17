@@ -21,10 +21,8 @@ final class TransactionCSVImportCoordinator {
     /// haptic from it because the review sheet closes on commit. An import
     /// that changed nothing closes silently.
     private(set) var importFeedback = 0
-    /// Rows the reviewer deselected. Rows that write nothing are
-    /// fixed-excluded; new and update rows start included. Observed: the
-    /// review list re-renders from it.
-    private var excludedRowIDs: Set<String> = []
+    typealias Choice = TransactionCSVImportReviewRow.Choice
+    private var choices: [String: Choice] = [:]
     @ObservationIgnored private var generation = OperationGeneration()
     @ObservationIgnored private var source: TransactionCSVImportPreparationRequest?
     @ObservationIgnored private var preparation: Task<TransactionCSVImportReview, Error>?
@@ -53,7 +51,7 @@ final class TransactionCSVImportCoordinator {
         case .reviewing(let current), .submitting(let current): review = current
         default: return nil
         }
-        return review.rows.contains { $0.skippedUnsupportedRule && !excludedRowIDs.contains($0.id) }
+        return review.rows.contains { $0.skippedUnsupportedRule && isIncluded($0) }
             ? SkippedRuleNotice.message : nil
     }
 
@@ -77,7 +75,7 @@ final class TransactionCSVImportCoordinator {
     ) async {
         guard canStartWorkflow else { return }
         let loadGeneration = generation.begin()
-        excludedRowIDs = []
+        choices = [:]
         source = nil
         state = .loading
         do {
@@ -158,8 +156,13 @@ final class TransactionCSVImportCoordinator {
             source?.sessionGeneration = review.sessionGeneration
             // A parser change can make the same line ID refer to a different transaction.
             if let old = previous?.settings, let new = review.settings,
-               !new.fileOptions.preservesRowIdentity(of: old.fileOptions) {
-                excludedRowIDs = []
+               old.mergeExisting == new.mergeExisting,
+               new.fileOptions.preservesRowIdentity(of: old.fileOptions) {
+                // Keep explicit exclusions. A new projection can match a different
+                // existing row, so a forced insertion must be confirmed again.
+                choices = choices.filter { $0.value == .skip }
+            } else {
+                choices = [:]
             }
             state = .reviewing(review)
         } catch {
@@ -177,28 +180,44 @@ final class TransactionCSVImportCoordinator {
         }
     }
 
-    func toggleIncluded(_ row: TransactionCSVImportReviewRow) {
-        guard case .reviewing = state, row.outcome.writes else { return }
-        let id = row.id
-        if excludedRowIDs.contains(id) {
-            excludedRowIDs.remove(id)
-        } else {
-            excludedRowIDs.insert(id)
+    func choice(for row: TransactionCSVImportReviewRow) -> Choice {
+        let choice = choices[row.id] ?? .automatic
+        // A reparse can turn a skipped update into a rule exclusion or a locked match.
+        return choice == .skip && !row.outcome.writes ? .automatic : choice
+    }
+
+    func choose(_ choice: Choice, for row: TransactionCSVImportReviewRow) {
+        guard case .reviewing = state else { return }
+        switch choice {
+        case .automatic: choices.removeValue(forKey: row.id)
+        case .skip where row.outcome.writes: choices[row.id] = .skip
+        case .addAsNew where row.separateInsert != nil: choices[row.id] = .addAsNew
+        default: return
         }
     }
 
-    func isToggleable(_ row: TransactionCSVImportReviewRow) -> Bool {
-        row.outcome.writes
+    func toggleIncluded(_ row: TransactionCSVImportReviewRow) {
+        guard row.outcome.writes else { return }
+        choose(isIncluded(row) ? .skip : .automatic, for: row)
     }
 
     func isIncluded(_ row: TransactionCSVImportReviewRow) -> Bool {
-        row.outcome.writes && !excludedRowIDs.contains(row.id)
+        row.resolved(for: choice(for: row)) != nil
     }
 
-    var summary: (insert: Int, update: Int, ignored: Int, skipped: Int, byRule: Int)? {
+    var summary: (insert: Int, update: Int, ignored: Int, skipped: Int, byRule: Int, excluded: Int)? {
         guard case .reviewing(let review) = state else { return nil }
-        var summary = (insert: 0, update: 0, ignored: 0, skipped: 0, byRule: 0)
+        var summary = (insert: 0, update: 0, ignored: 0, skipped: 0, byRule: 0, excluded: 0)
         for row in review.rows {
+            switch choice(for: row) {
+            case .skip:
+                summary.excluded += 1
+                continue
+            case .addAsNew:
+                summary.insert += 1
+                continue
+            case .automatic: break
+            }
             switch row.outcome.kind {
             case .insert: summary.insert += 1
             case .update: summary.update += 1
@@ -232,6 +251,9 @@ final class TransactionCSVImportCoordinator {
         if summary.byRule > 0 {
             lines.append(SummaryLine(title: "Skipped by a rule", count: summary.byRule, symbol: "minus.circle"))
         }
+        if summary.excluded > 0 {
+            lines.append(SummaryLine(title: "Skipped", count: summary.excluded, symbol: "minus.circle"))
+        }
         return lines
     }
 
@@ -252,7 +274,7 @@ final class TransactionCSVImportCoordinator {
             return
         }
         let submitGeneration = generation.begin()
-        let selections = review.rows.filter { isIncluded($0) }
+        let selections = review.rows.compactMap { $0.resolved(for: choice(for: $0)) }
         state = .submitting(review)
         do {
             let result = try await repository.applyTransactionCSVImport(
@@ -282,7 +304,7 @@ final class TransactionCSVImportCoordinator {
     private func clearWorkflow() {
         generation.begin()
         state = .idle
-        excludedRowIDs = []
+        choices = [:]
         preparation?.cancel()
         preparation = nil
         source = nil

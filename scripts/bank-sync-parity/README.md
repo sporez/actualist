@@ -9,7 +9,7 @@ is separate.
   diffs against the committed fixture.
 - `verify.mjs`: checks the committed fixture against the manifest and the plan.
   Needs no oracle.
-- `cases.mjs`: the plan (named and seeded cases). Pure data, no expectations.
+- `cases.mjs` and `csv-choice-cases.mjs` hold the named and seeded case inputs.
 - `oracle-runner.template`: the vitest test copied into a git-ignored folder of
   the oracle's loot-core package for one run, with the package's vitest config
   widened to it, and removed afterwards.
@@ -31,7 +31,7 @@ Generation takes about 7 seconds.
 
 ## What a case is
 
-One synthetic budget, optional rules, and one reconcile call.
+One synthetic budget, optional rules, and one import call.
 
 - **World** (`world`, once at the top of the contract): three accounts
   (checking, savings, off-budget brokerage, each linked as a SimpleFIN account
@@ -51,7 +51,10 @@ One synthetic budget, optional rules, and one reconcile call.
     `transactions-import` (file import) runs. `options` are the keys of
     upstream's options object (`isPreview`, `strictIdChecking`,
     `defaultCleared`, `updateDates`, `reimportDeleted`,
-    `payeeNameNormalization`); an absent key was absent in the call.
+    `payeeNameNormalization`). When `reconcile` is false, the desktop client
+    chooses `api/transactions-add`. The oracle calls its `addTransactions`
+    implementation with `runTransfers` and `learnCategories` both false, as
+    the API does, and records the returned IDs under `added`.
   - `bank`: `reconcileTransactions` with `isBankSyncAccount: true`, the same
     option keys, and provider-shaped transactions (`transactionAmount.amount` as
     a decimal string, `transactionId`, `booked`, `payeeName`).
@@ -123,9 +126,9 @@ One synthetic budget, optional rules, and one reconcile call.
 
 ## Cases
 
-504 cases, seed `20261011`.
+544 cases, seed `20261011`.
 
-- **Named (124)**: from known upstream behavior.
+- **Named (164)**: from known upstream behavior.
   - Rules before matching: account-moving rules, no category learning, transfer
     payees from a rule (insert and matched plain row), off-budget category
     stripping (insert, match, split children), matched transfers keeping a nil
@@ -145,7 +148,10 @@ One synthetic budget, optional rules, and one reconcile call.
     `defaultCleared`, import identity cleared or kept.
   - Splits: parent match cascading cleared and date, match by imported id,
     child-amount collisions, split inserts.
-  - Preview vs commit pair, force-add, errors, payee creation and resolution.
+  - Preview vs commit pair, errors, payee creation and resolution.
+  - CSV choices cover adding a match or duplicate as new, a skipped purchase
+    reserving its match, a row without an imported ID beside a deleted row,
+    and rule application with original payee spelling when merging is off.
   - Enable Banking (22): booked and pending rows, rows without any ID (new,
     matching earlier imports, and matching a row that has an imported ID), a
     captured sandbox download synced and then synced again, the `value_date` / `transaction_date` fallback,
@@ -170,26 +176,22 @@ One synthetic budget, optional rules, and one reconcile call.
   - 30 update-dates: `updateDates` or `sync-update-dates-*` on and off, with
     plain and split-parent rows (the only seeded cases that turn it on).
 
-## Oracle-only cases (19)
+## Oracle-only cases (13)
 
 Listed with their reasons in the manifest (`oracleOnly`). They stay in the
 fixture and are skipped by the replay:
 
-- account-moving rules (2): Actualist fails closed;
-- imported splits (4): no import path supplies subtransactions;
-- provider mapping (6): `named-import-pending-off`, `named-import-notes-off`,
-  `named-import-notes-hash-escape`, `named-custom-mapping`,
-  `named-provider-category-valid`, `named-provider-zero-amount` test only the
-  provider-side mapping, which the replay takes from the oracle;
-- a provider row without a payee, an `internalTransactionId`-only row,
-  `forceAddTransaction`, a fractional CSV amount, a dateless CSV row, a CSV row
-  that carries a payee id: no Actualist input equivalent;
-- the opening balance of an empty download: its date reads the real clock.
+- Two account-moving rules fail closed in Actualist.
+- Four imported split cases supply subtransactions that no import path accepts.
+- A provider category, a provider row without a payee, an
+  `internalTransactionId`-only row, a fractional CSV amount, a dateless CSV
+  row and a CSV row carrying a payee ID have no Actualist input equivalent.
+- The opening balance of an empty download reads the real clock.
 
 ## Swift replay
 
 `BankSyncOracleReplayTests` (with `BankSyncOracleReplaySupport`,
-`BankSyncOracleFixture`, `BankSyncOracleReplayCaseIDs`) replays the 485 other
+`BankSyncOracleFixture`, `BankSyncOracleReplayCaseIDs`) replays the 531 other
 cases through the production import reconcile CSV import and Bank Sync share.
 
 - **Entry point.** A starter database seeded with the fixture's upstream rows
@@ -200,7 +202,10 @@ cases through the production import reconcile CSV import and Bank Sync share.
   `importReconcileWrites` (plus `BankSyncReconciliation.openingBalance` and
   `makeBankSyncOpeningBalanceMessages` for a first-sync `simplefin` case),
   committed with `commitLocalSyncMessagesAndEnqueue`, then the rows read back.
-  A preview case stops after the plan.
+  A preview case stops after the plan. CSV overrides use
+  `TransactionImportEngine.reviewRows` and `resolved(for:)` after all rows
+  have claimed their matches. Explicit merge and reimport settings use
+  `ImportSettings.reconcileOptions`.
 - **Candidates.** `csv`: a `TransactionCSVImportRow` per upstream row (a known
   category id is given as its name), mapped by the production
   `TransactionCSVImportCandidates` with `ImportReconcileOptions.csv` and the

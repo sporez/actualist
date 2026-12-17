@@ -82,6 +82,7 @@ enum BankSyncOracleReplay {
 
         var candidateMismatches: [ReplayMismatch] = []
         let candidates: [BankSyncReconciliation.Candidate]
+        var csvChoices: [(row: TransactionCSVImportRow, choice: TransactionCSVImportReviewRow.Choice)] = []
         var balanceDisposition: BankSyncReview.BalanceDisposition?
         var simpleFINOpeningBalance: Int?
         if let enableBankingDownload {
@@ -96,9 +97,15 @@ enum BankSyncOracleReplay {
             )
         } else if kind == "csv" {
             let transactions = try OracleJSON.objects(call["transactions"], "transactions")
+            let rows = try Self.csvRows(transactions, categories: categories)
+            csvChoices = zip(rows, transactions).map { row, transaction in
+                if transaction["skipTransaction"] as? Bool == true { return (row, .skip) }
+                if transaction["forceAddTransaction"] as? Bool == true { return (row, .addAsNew) }
+                return (row, .automatic)
+            }
             let lookup = Self.lookup(payees: payees, categories: categories, transferPayeeIDs: transferPayeeIDs)
             candidates = TransactionCSVImportCandidates.candidates(
-                rows: try Self.csvRows(transactions, categories: categories),
+                rows: rows,
                 lookup: lookup,
                 options: reconcileOptions
             )
@@ -145,7 +152,7 @@ enum BankSyncOracleReplay {
         }
         // Both sources match by imported id wherever the stored row sits.
         let importedIDs = Set(candidates.compactMap(\.financialID))
-        let outcome = try await ImportReconcileSteps.reconcileProjectedImport(
+        var outcome = try await ImportReconcileSteps.reconcileProjectedImport(
             database: database,
             accountID: accountID,
             accountIsOffBudget: accountIsOffBudget,
@@ -154,6 +161,31 @@ enum BankSyncOracleReplay {
             projected: projection.candidates,
             options: reconcileOptions
         )
+        if csvChoices.contains(where: { $0.choice != .automatic }) {
+            // As in sync.ts, resolve choices only after the full batch has claimed its matches.
+            let review = TransactionImportEngine.reviewRows(
+                rows: csvChoices.map { $0.row }, projection: projection, reconciled: outcome,
+                transferPayeeIDs: transferPayeeIDs
+            )
+            var entries: [BankSyncReconciliation.Entry] = []
+            var sources: [Int] = []
+            for (entry, source) in zip(outcome.plan.entries, outcome.plan.sources) {
+                let index = projection.sources[source]
+                let choice = csvChoices[index].choice
+                if choice == .automatic {
+                    entries.append(entry)
+                } else if let row = review[index].resolved(for: choice) {
+                    guard case .insert(let candidate, _) = row.outcome else {
+                        throw OracleReplayError.malformedFixture("unexpected write for a CSV row override")
+                    }
+                    entries.append(.insert(candidate))
+                } else {
+                    continue
+                }
+                sources.append(source)
+            }
+            outcome = ImportReconcileOutcome(plan: .init(entries: entries, sources: sources), existing: outcome.existing)
+        }
         if kind == "simplefin" || kind == "enablebanking" {
             candidateMismatches += Self.matchReviewMismatches(outcome)
         }
@@ -319,6 +351,15 @@ enum BankSyncOracleReplay {
     /// `csv` call passes the option (production's file import never sets it).
     private static func reconcileOptions(kind: String, options: [String: Any]) -> ImportReconcileOptions {
         var result: ImportReconcileOptions = kind == "csv" ? .csv : .bankSync
+        let reimport = options["reimportDeleted"] as? Bool
+        if kind == "csv", options["reconcile"] as? Bool == false || reimport != nil {
+            result = ImportSettings(
+                mergeExisting: options["reconcile"] as? Bool ?? true,
+                reimportDeleted: reimport ?? true
+            ).reconcileOptions
+        } else if let reimport {
+            result.reimportDeleted = reimport
+        }
         // A direct `bank` call is a provider whose accounts use upstream's default strict id checking.
         // Actualist has only SimpleFIN, whose accounts turn it off, so `simplefin` keeps `.bankSync`.
         if kind == "bank" {
@@ -327,7 +368,6 @@ enum BankSyncOracleReplay {
         }
         if let updateDates = options["updateDates"] as? Bool { result.updateDates = updateDates }
         if let strict = options["strictIdChecking"] as? Bool { result.strictIdChecking = strict }
-        if let reimport = options["reimportDeleted"] as? Bool { result.reimportDeleted = reimport }
         if let cleared = options["defaultCleared"] as? Bool { result.defaultCleared = cleared }
         switch options["payeeNameNormalization"] as? String {
         case "original": result.payeeNameNormalization = .original

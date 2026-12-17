@@ -54,7 +54,10 @@ struct TransactionCSVImportReviewView: View {
             .buttonStyle(.glass)
             .accessibilityIdentifier("transaction-csv-import-settings")
 
-            if !coordinator.summaryLines.isEmpty {
+            if review.rows.isEmpty {
+                Text("No transactions on or after the selected date.")
+                    .foregroundStyle(ActualistTheme.secondaryText)
+            } else {
                 VStack(spacing: 8) {
                     ForEach(coordinator.summaryLines) { line in
                         ReviewSummaryRow(
@@ -100,6 +103,39 @@ struct TransactionCSVImportReviewView: View {
 
     @ViewBuilder
     private func importRow(_ row: TransactionCSVImportReviewRow) -> some View {
+        let identifier = "transaction-csv-import-row-\(row.id)"
+        if row.separateInsert != nil {
+            Menu {
+                Picker("Import Action", selection: Binding(
+                    get: { coordinator.choice(for: row) },
+                    set: { coordinator.choose($0, for: row) }
+                )) {
+                    Text(row.outcome.writes ? "Merge" : "Leave Unchanged")
+                        .tag(TransactionCSVImportReviewRow.Choice.automatic)
+                    Text("Add as New").tag(TransactionCSVImportReviewRow.Choice.addAsNew)
+                    if row.outcome.writes {
+                        Text("Skip").tag(TransactionCSVImportReviewRow.Choice.skip)
+                    }
+                }
+            } label: {
+                rowLabel(row)
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier(identifier)
+        } else if row.outcome.writes {
+            Button { coordinator.toggleIncluded(row) } label: {
+                rowLabel(row)
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier(identifier)
+        } else {
+            rowLabel(row)
+                .accessibilityElement(children: .combine)
+                .accessibilityIdentifier(identifier)
+        }
+    }
+
+    private func rowLabel(_ row: TransactionCSVImportReviewRow) -> some View {
         let amount = TransactionCommandReviewFormatting.amountText(
             row.row.amountMinorUnits,
             seed: row.id,
@@ -107,63 +143,47 @@ struct TransactionCSVImportReviewView: View {
             isPrivacyModeEnabled: isPrivacyModeEnabled
         )
         let context = "\(TransactionCommandReviewFormatting.dateText(row.row.dateText, locale: .current)) · \(amount)"
-        if coordinator.isIncluded(row) || coordinator.isToggleable(row) {
-            Button {
-                coordinator.toggleIncluded(row)
-            } label: {
-                HStack(alignment: .firstTextBaseline, spacing: 10) {
-                    Image(systemName: coordinator.isIncluded(row) ? "checkmark.circle.fill" : "circle")
-                        .actualistScaledSymbol(size: 14, weight: .semibold, relativeTo: .subheadline)
-                        .foregroundStyle(coordinator.isIncluded(row) ? ActualistTheme.accent : ActualistTheme.secondaryText)
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text(Self.outcomeTitle(row.outcome))
-                            .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(ActualistTheme.primaryText)
-                        Text(context)
-                            .font(.caption)
-                            .monospacedDigit()
-                            .foregroundStyle(ActualistTheme.secondaryText)
-                        if let payee = TransactionCommandReviewFormatting.note(
-                            row.row.payeeName.isEmpty ? nil : row.row.payeeName,
-                            isPrivacyModeEnabled: isPrivacyModeEnabled
-                        ) {
-                            Text(payee)
-                                .font(.caption)
-                                .foregroundStyle(ActualistTheme.secondaryText)
-                        }
-                        if let warning = row.row.amountWarning {
-                            Label(Self.amountWarningText(warning), systemImage: "exclamationmark.triangle.fill")
-                                .font(.caption)
-                                .foregroundStyle(ActualistTheme.warning)
-                        }
-                    }
-                    Spacer(minLength: 0)
-                }
-                .font(.subheadline)
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityIdentifier("transaction-csv-import-row-\(row.id)")
-        } else {
-            HStack(alignment: .firstTextBaseline, spacing: 10) {
-                Image(systemName: "minus.circle")
-                    .actualistScaledSymbol(size: 14, weight: .semibold, relativeTo: .subheadline)
-                    .foregroundStyle(ActualistTheme.secondaryText)
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(Self.outcomeTitle(row.outcome))
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(ActualistTheme.secondaryText)
-                    Text(context)
-                        .font(.caption)
-                        .monospacedDigit()
-                        .foregroundStyle(ActualistTheme.secondaryText)
-                }
-                Spacer(minLength: 0)
-            }
-            .font(.subheadline)
-            .accessibilityElement(children: .combine)
-            .accessibilityIdentifier("transaction-csv-import-row-\(row.id)")
+        let included = coordinator.isIncluded(row)
+        let title = switch coordinator.choice(for: row) {
+        case .automatic: Self.outcomeTitle(row.outcome)
+        case .addAsNew: "Add as new"
+        case .skip: "Skipped"
         }
+        return HStack(alignment: .firstTextBaseline, spacing: 10) {
+            Image(systemName: included ? "checkmark.circle.fill" : (row.outcome.writes ? "circle" : "minus.circle"))
+                .actualistScaledSymbol(size: 14, weight: .semibold, relativeTo: .subheadline)
+                .foregroundStyle(included ? ActualistTheme.accent : ActualistTheme.secondaryText)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(title)
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(included ? ActualistTheme.primaryText : ActualistTheme.secondaryText)
+                Text(context)
+                    .font(.caption)
+                    .monospacedDigit()
+                    .foregroundStyle(ActualistTheme.secondaryText)
+                if let payee = TransactionCommandReviewFormatting.note(
+                    row.row.payeeName.isEmpty ? nil : row.row.payeeName,
+                    isPrivacyModeEnabled: isPrivacyModeEnabled
+                ) {
+                    Text(payee)
+                        .font(.caption)
+                        .foregroundStyle(ActualistTheme.secondaryText)
+                }
+                if let warning = row.row.amountWarning {
+                    Label(Self.amountWarningText(warning), systemImage: "exclamationmark.triangle.fill")
+                        .font(.caption)
+                        .foregroundStyle(ActualistTheme.warning)
+                }
+            }
+            Spacer(minLength: 0)
+            if row.separateInsert != nil {
+                Image(systemName: "chevron.up.chevron.down")
+                    .foregroundStyle(ActualistTheme.secondaryText)
+                    .accessibilityHidden(true)
+            }
+        }
+        .font(.subheadline)
+        .contentShape(Rectangle())
     }
 
     private func failureSheet(_ message: String) -> some View {

@@ -26,7 +26,9 @@ struct TransactionCSVConfiguration: Equatable, Sendable {
 /// One parsed row with the outcome the shared import reconcile decided for it
 /// (the same rules and matching Bank Sync uses).
 struct TransactionCSVImportReviewRow: Identifiable, Equatable, Sendable {
-    enum Outcome: Equatable, Sendable {
+    // Reviews can hold 50,000 rows. Box payloads so an absent alternative
+    // does not reserve space for another full matched update on every row.
+    indirect enum Outcome: Equatable, Sendable {
         /// Unmatched; inserted. The candidate is the row after rules, and
         /// `isTransfer` is true when it resolved to a transfer payee, the only
         /// way a CSV row becomes a transfer.
@@ -64,11 +66,28 @@ struct TransactionCSVImportReviewRow: Identifiable, Equatable, Sendable {
         }
     }
 
+    enum Choice: Hashable, Sendable {
+        case automatic, addAsNew, skip
+    }
+
     let row: TransactionCSVImportRow
     let outcome: Outcome
     var skippedUnsupportedRule = false
 
+    /// A separate insert uses the same rule projection as the original match.
+    var separateInsert: Outcome?
+
     var id: String { row.id }
+
+    func resolved(for choice: Choice) -> Self? {
+        switch choice {
+        case .automatic: return outcome.writes ? self : nil
+        case .skip: return nil
+        case .addAsNew:
+            guard let separateInsert, case .insert = separateInsert else { return nil }
+            return Self(row: row, outcome: separateInsert, skippedUnsupportedRule: skippedUnsupportedRule)
+        }
+    }
 }
 
 struct TransactionCSVImportReview: Equatable, Sendable {

@@ -30,15 +30,17 @@ enum TransactionImportEngine {
         let existingByID = Dictionary(
             reconciled.existing.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first }
         )
+        func insert(_ candidate: BankSyncReconciliation.Candidate) -> TransactionCSVImportReviewRow.Outcome {
+            .insert(candidate, isTransfer: candidate.payeeID.map(transferPayeeIDs.contains) ?? false)
+        }
+        var alternatives: [Int: TransactionCSVImportReviewRow.Outcome] = [:]
         var outcomes = [TransactionCSVImportReviewRow.Outcome?](repeating: nil, count: rows.count)
         for (entry, projectedIndex) in zip(reconciled.plan.entries, reconciled.plan.sources) {
             let rowIndex = projection.sources[projectedIndex]
             switch entry {
             case .insert(let candidate):
-                outcomes[rowIndex] = .insert(
-                    candidate,
-                    isTransfer: candidate.payeeID.map(transferPayeeIDs.contains) ?? false
-                )
+                outcomes[rowIndex] = insert(candidate)
+                continue
             case .update(let update):
                 if let existing = existingByID[update.existingID] {
                     outcomes[rowIndex] = .update(update, existing: existing)
@@ -50,14 +52,19 @@ enum TransactionImportEngine {
             case .skippedDeleted:
                 // The account's reimport-deleted preference suppressed this deleted row's id.
                 outcomes[rowIndex] = .unchanged
+                continue
             }
+            // Reserve the original match even if the reviewer skips or adds separately.
+            let projected = projection.candidates[projectedIndex]
+            if !projected.deletedByRule { alternatives[rowIndex] = insert(projected) }
         }
         return zip(rows, outcomes).enumerated().map { index, pair in
             let (row, outcome) = pair
             return TransactionCSVImportReviewRow(
                 row: row,
                 outcome: outcome ?? .skippedByRule,
-                skippedUnsupportedRule: projection.sourcesWithSkippedRules.contains(index)
+                skippedUnsupportedRule: projection.sourcesWithSkippedRules.contains(index),
+                separateInsert: alternatives[index]
             )
         }
     }

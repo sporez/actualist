@@ -11,7 +11,7 @@ import { expect, test, vi } from 'vitest';
 
 import * as asyncStorage from '#platform/server/asyncStorage';
 import { app as accountsApp } from '#server/accounts/app';
-import { reconcileTransactions, simpleFinBatchSync } from '#server/accounts/sync';
+import { addTransactions, reconcileTransactions, simpleFinBatchSync } from '#server/accounts/sync';
 import * as db from '#server/db';
 import { loadMappings } from '#server/db/mappings';
 import { createSchedule } from '#server/schedules/app';
@@ -285,6 +285,15 @@ async function runCall(planned, world, extra) {
     } finally {
       delete handlers['/simplefin/transactions'];
     }
+  }
+  if (planned.kind === 'csv' && planned.options.reconcile === false) {
+    // accounts/mutations.ts sends api/transactions-add. Use api.ts's defaults
+    // and record the IDs from the underlying call before the API discards them.
+    const added = await addTransactions(planned.accountId, transactions, {
+      runTransfers: false,
+      learnCategories: false,
+    });
+    return { added };
   }
   return reconcileTransactions(planned.accountId, transactions, {
     isBankSyncAccount: planned.kind === 'bank',

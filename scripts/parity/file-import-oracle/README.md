@@ -87,12 +87,15 @@ can be the boolean `true` (a mapping that names the preview's `selected` flag).
 the guessed mappings, as before).
 
 `pipeline` is the one composite entry: the modal's CSV import for one account. Its
-input is `{ accountId, fileName, prefs, csv | bytesBase64, categories }`, where
+input is `{ accountId, fileName, prefs, csv | bytesBase64, categories, startDate? }`, where
 `prefs` is `[[key, value], ...]` holding the account's synced preferences as the
 strings Actual stores them: `csv-mappings-<account>`, `csv-delimiter-<account>`,
 `csv-encoding-<account>`, `csv-has-header-<account>`, `csv-skip-start-lines-<account>`,
 `csv-skip-end-lines-<account>`, `csv-in-out-mode-<account>`, `csv-out-value-<account>`,
-`parse-date-<account>-csv`, `flip-amount-<account>-csv` and `import-notes-<account>-csv`.
+`parse-date-<account>-csv`, `flip-amount-<account>-csv`, `import-notes-<account>-csv`
+and `import-reimport-deleted-<account>`. The Swift replay checks that reimporting
+deleted transactions defaults to on and that the account can save it as off.
+The start date and merge choice apply only to the current import.
 Its `call` in `registry.mjs` writes the modal out literally, with modal line numbers:
 state from the preferences (`delimiter = pref || (fileName.endsWith('.tsv') ? '\t' : ',')`,
 `encoding = pref || 'auto'`, skips by `parseInt(pref, 10) || 0`, `inOutMode =
@@ -100,7 +103,8 @@ String(pref) === 'true'`, `outValue = pref ?? ''`, `hasHeaderRow = String(pref) 
 'false'`), `parseFile` with `getParseOptions`, the saved mapping (`JSON.parse`) or
 `getInitialMappings`, split mode from `outflow || inflow`, the saved date format or
 `getInitialDateFormat` (then `isDateFormat(x) ? x : null`), flip from its preference,
-the preview sort of the raw rows by the column literally named `date`, then
+`filterByStartDate` on the mapped day, the preview sort of the remaining
+raw rows by the column literally named `date`, then
 `applyFieldMappings`, `parseDate`, `parseAmountFields`, `parseCategoryFields`,
 `amountToInteger` per row. The `import-notes-<account>-csv` preference is written by
 `onImport` but never read anywhere in v26.11.0 (only `sync-import-notes-` for Bank
@@ -118,7 +122,8 @@ the cases record what the code then does.
 `engineDefinedOrder: true` marks a file whose `date`-column parse results mix
 unreadable and readable rows: the comparator is then inconsistent and V8's order
 is engine-defined, so a port cannot be expected to match it (a known divergence).
-Such cases stay in the fixture.
+Such cases stay in the fixture. A date error with a start date also records
+`sourceIndex` so the replay can check the row number after filtering.
 
 `parseDate` takes `{ text, format }` where `format` is one of the six values, or
 `null` (the modal passes null when a saved format is invalid; Actual then reads

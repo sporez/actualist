@@ -15,8 +15,8 @@ struct ImportReconcileOptions: Equatable, Sendable {
     /// when the incoming row has one (`(imported_id IS NULL OR ? IS NULL)`).
     var strictIdChecking: Bool
     /// `nil` reads the account's `sync-reimport-deleted-<id>` preference (Bank
-    /// Sync and CSV import, as upstream's `reconcileTransactions` does). `true`
-    /// re-imports rows the user deleted, so no deleted id is suppressed.
+    /// Sync or a direct reconcile call). File imports pass the modal's
+    /// separate import preference explicitly. When true, no deleted ID is suppressed.
     var reimportDeleted: Bool?
     /// An inserted row whose source did not say whether it is cleared takes
     /// this value (`trans.cleared ?? defaultCleared`).
@@ -27,6 +27,8 @@ struct ImportReconcileOptions: Equatable, Sendable {
     /// reads the account's `sync-update-dates-<id>` preference, which defaults
     /// to off; only Bank Sync leaves it `nil`, file import never moves dates.
     var updateDates: Bool? = false
+    /// File import can add each row after running rules, without looking up matches.
+    var mergeExisting = true
 
     /// Bank Sync as shipped in 0.8.1.
     static let bankSync = ImportReconcileOptions(

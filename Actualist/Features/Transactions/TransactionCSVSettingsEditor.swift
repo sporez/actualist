@@ -182,6 +182,32 @@ final class TransactionCSVSettingsEditor: Equatable {
         set { draft.outValue = newValue }
     }
 
+    var mergeExisting: Bool {
+        get { draft.mergeExisting }
+        set { draft.mergeExisting = newValue }
+    }
+
+    var reimportDeleted: Bool {
+        get { draft.reimportDeleted }
+        set { draft.reimportDeleted = newValue }
+    }
+
+    var startDateEnabled: Bool {
+        get { draft.startDate != nil }
+        set {
+            guard newValue != startDateEnabled else { return }
+            draft.startDate = newValue ? ActualDateOnly.today() : nil
+        }
+    }
+
+    var startDate: Date {
+        get { draft.startDate.flatMap { ActualDateOnly.noonDate(fromDayID: $0) } ?? .now }
+        set {
+            guard startDateEnabled else { return }
+            draft.startDate = ActualDateOnly.dayID(from: newValue, timeZone: .autoupdatingCurrent)
+        }
+    }
+
     var importNotes: Bool {
         get { draft.importNotes }
         set { draft.importNotes = newValue }

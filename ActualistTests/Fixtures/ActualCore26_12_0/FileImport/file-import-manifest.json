@@ -44,7 +44,7 @@
     },
     {
       "path": "scripts/parity/file-import-oracle/registry.mjs",
-      "sha256": "9288fb7df83c39185aa828bf5e63e18b1c1e8b7b1a1cd228d91746e6d5b83b3f"
+      "sha256": "977ecd8c9534ae26de1d19f64590761800e0387ddd3d759732331aee0eb9785a"
     },
     {
       "path": "scripts/parity/file-import-oracle/oracle-runner.test.ts",
@@ -56,7 +56,7 @@
     },
     {
       "path": "scripts/parity/file-import-oracle/saved-settings-cases.mjs",
-      "sha256": "38057d3acb80992ccc9d4492342eafa92c9b069effb8813620426e5880a48666"
+      "sha256": "ce9b28786af6cf4ec524d60b0fc064724fce68017a2df7ecac0febc0ea640076"
     },
     {
       "path": "scripts/parity/file-import-oracle/readonly-oracle.sb",
@@ -126,8 +126,8 @@
       "derivedCaseCount": 0
     },
     "pipeline": {
-      "caseCount": 841,
-      "namedCaseCount": 231,
+      "caseCount": 846,
+      "namedCaseCount": 236,
       "generatedCaseCount": 610,
       "derivedCaseCount": 0
     },
@@ -144,7 +144,7 @@
       "derivedCaseCount": 0
     }
   },
-  "caseCount": 12436,
+  "caseCount": 12441,
   "execution": "Each registered function is extracted from its frozen Actual source file, evaluated in an isolated vm context with its real dependencies, and called for every case under vitest in a sandbox that denies writes to the checkout; V8 precise coverage records the blocks reached",
   "coverage": {
     "looselyParseAmount": {
@@ -274,8 +274,8 @@
   "fixtures": [
     {
       "path": "ActualistTests/Fixtures/ActualCore26_12_0/FileImport/file-import-contract.json",
-      "sha256": "0ef40cd1e330842f55c173255c1679cea73d34fed8d91afdeece5d478182b023",
-      "caseCount": 12436,
+      "sha256": "5b73242eebfc695b4d3544e4f4971b6fc88f37c8cf9fa039f2288fee042aa257",
+      "caseCount": 12441,
       "caseIDs": [
         "looselyParseAmount/currency-grouped",
         "looselyParseAmount/comma-decimal",
@@ -9035,6 +9035,11 @@
         "pipeline/saved/date-pref-empty",
         "pipeline/saved/date-pref-invalid-lowercase-sort",
         "pipeline/saved/date-pref-valid-lowercase-sort",
+        "pipeline/saved/since-inclusive/configured",
+        "pipeline/saved/since-empty",
+        "pipeline/saved/since-guess",
+        "pipeline/saved/since-invalid",
+        "pipeline/saved/since-mapped-order",
         "pipeline/saved/import-notes-false",
         "pipeline/saved/import-notes-true",
         "pipeline/saved/bank-preamble-all-settings",

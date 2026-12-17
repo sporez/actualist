@@ -169,12 +169,13 @@ export const REGISTRY = [
     call: (fn, input) => fn({ ...input.trans }, input.splitMode, input.inOutMode, input.outValue, input.flipAmount, input.multiplierAmount),
   },
   {
-    // The modal's CSV import for one account: saved settings, parse, guess, sort, map, convert.
+    // The modal's CSV import for one account: saved settings, parse, guess, filter, sort, map, convert.
     name: 'pipeline',
     composite: true,
     uses: ['getInitialMappings', 'getInitialDateFormat'],
     imports: {
       isDateFormat: { from: UTILS, export: 'isDateFormat' },
+      filterByStartDate: { from: UTILS, export: 'filterByStartDate' },
       parseDate: { from: UTILS, export: 'parseDate' },
       applyFieldMappings: { from: UTILS, export: 'applyFieldMappings' },
       parseAmountFields: { from: UTILS, export: 'parseAmountFields' },
@@ -243,12 +244,15 @@ export const REGISTRY = [
       const savedFormat = prefs[`parse-date-${accountId}-csv`] || fns.getInitialDateFormat(transactions, mappings);
       const format = real.isDateFormat(savedFormat) ? savedFormat : null;
 
-      // 302-313: getImportPreview sorts the RAW parsed rows in place, newest first,
+      // Filter by the mapped day after guessing from the full file. CSV dates still need parsing.
+      const filtered = real.filterByStartDate(transactions, input.startDate ?? '', false, mappings, format);
+
+      // getImportPreview sorts the RAW parsed rows in place, newest first,
       // by the column literally named `date`, not the mapped one.
       const rawDate = transaction => real.parseDate(transaction.date, format);
-      const rawResults = transactions.map(rawDate);
+      const rawResults = filtered.map(rawDate);
       const engineDefinedOrder = rawResults.some(date => date === null) && rawResults.some(date => date !== null);
-      transactions.sort((a, b) => {
+      filtered.sort((a, b) => {
         const aDate = rawDate(a);
         const bDate = rawDate(b);
         return aDate < bDate ? 1 : aDate === bDate ? 0 : -1;
@@ -256,11 +260,12 @@ export const REGISTRY = [
 
       const imported = [];
       // 637-722: onImport, reconcile on, every row selected, multiplier empty.
-      for (const row of transactions) {
+      for (const row of filtered) {
         const trans = real.applyFieldMappings(row, mappings); // 654
         const date = real.parseDate(trans.date, format); // 659
         if (date == null) {
           const error = { kind: 'date', text: trans.date ?? null };
+          if (input.startDate) error.sourceIndex = Number(row.trx_id);
           return engineDefinedOrder ? { error, engineDefinedOrder } : { error };
         }
         const { amount } = real.parseAmountFields(trans, splitMode, inOutMode, outValue, flipAmount, ''); // 668

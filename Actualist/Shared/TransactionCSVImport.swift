@@ -105,9 +105,9 @@ enum TransactionCSVImportError: Error, Equatable {
 }
 
 /// Maps a parsed table onto import rows the way Actual's import modal does
-/// (pinned v26.11.0, `ImportTransactionsModal.tsx` `parse`, `getImportPreview`
-/// and `onImport`): the saved or guessed column mapping and date format,
-/// the preview's row order, then each row read with the amount modes.
+/// (pinned v26.12.0, `ImportTransactionsModal.tsx` and `utils.ts`): the saved
+/// or guessed column mapping and date format, the start date filter, the
+/// preview's row order, then each row read with the amount modes.
 /// All-or-nothing: a row whose date does not read rejects the file, as
 /// Actual's import does.
 enum TransactionCSVImportMapper {
@@ -181,8 +181,13 @@ enum TransactionCSVImportMapper {
             dates.append(date)
         }
 
-        let order = previewOrder(sources, dateFormat: dateFormat)
-        let rows = (order ?? Array(sources.indices)).map { index in
+        // `filterByStartDate` keeps unreadable dates for validation above.
+        // Filter by mapped ISO day and keep original row numbers through sorting.
+        let included = dates.indices.filter { index in
+            settings.startDate.map { dates[index] >= $0 } ?? true
+        }
+        let order = previewOrder(sources, indices: included, dateFormat: dateFormat)
+        let rows = (order ?? included).map { index in
             let row = mapped[index]
             let amount = ImportAmountParsing.minorUnits(row, modes: modes)
             return TransactionCSVImportRow(
@@ -247,15 +252,17 @@ enum TransactionCSVImportMapper {
     /// column reads for some rows but not others, Actual's comparator is
     /// inconsistent and V8's resulting order is engine-defined, so this
     /// returns `nil`.
-    private static func previewOrder(_ sources: [ImportSourceRow], dateFormat: ImportDateFormat) -> [Int]? {
-        let keys = sources.map { ImportDateParsing.parseDate($0.value("date"), format: dateFormat) }
-        let readable = keys.filter { $0 != nil }.count
-        guard readable == 0 || readable == keys.count else { return nil }
-        return Array(sources.indices).sorted { lhs, rhs in
-            let left = keys[lhs] ?? ""
-            let right = keys[rhs] ?? ""
+    private static func previewOrder(
+        _ sources: [ImportSourceRow], indices: [Int], dateFormat: ImportDateFormat
+    ) -> [Int]? {
+        let readable = indices.compactMap { ImportDateParsing.parseDate(sources[$0].value("date"), format: dateFormat) }
+        guard !readable.isEmpty else { return indices }
+        guard readable.count == indices.count else { return nil }
+        return readable.indices.sorted { lhs, rhs in
+            let left = readable[lhs]
+            let right = readable[rhs]
             // ISO days compare correctly as text; ties keep file order.
             return left != right ? left > right : lhs < rhs
-        }
+        }.map { indices[$0] }
     }
 }

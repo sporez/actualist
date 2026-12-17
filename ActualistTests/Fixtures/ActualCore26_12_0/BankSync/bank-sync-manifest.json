@@ -7,16 +7,20 @@
   },
   "generator": {
     "command": "ACTUALIST_PARITY_ORACLE_ROOT=<pinned-actual> node scripts/bank-sync-parity/generate.mjs",
-    "sha256": "2f172203ee5a583c638ae4d8984d6298685051c08677cc77e3a9e1ba3a1ee916"
+    "sha256": "5bca3134edf34afc00629ed5565c9cccd52de019100cf67febb8c3beb3297876"
   },
   "helpers": [
     {
       "path": "scripts/bank-sync-parity/cases.mjs",
-      "sha256": "cc58cdc11e7978acba55a5f15e56383a926a0c043bae78662fceb9e0bb216397"
+      "sha256": "2ffde7c2389cfb0b215a99be6d8275a4225a2261adf2303b94a9a964a8508782"
+    },
+    {
+      "path": "scripts/bank-sync-parity/csv-choice-cases.mjs",
+      "sha256": "73d5a355b48b11160cbc616b1c35b38d9e97f63098549dfbc0e69edf08f79cb8"
     },
     {
       "path": "scripts/bank-sync-parity/oracle-runner.template",
-      "sha256": "86481975d9e6dda1af44f42ece59a8c92cc6c6f2275b20cebcad21f8bbab7961"
+      "sha256": "c221bfa735848e5f3cc1cb1f04784e7f72554d988d14fb8f6b00e247b83dbca9"
     },
     {
       "path": "scripts/parity/lib/oracle-pin.mjs",
@@ -43,13 +47,13 @@
   "today": "2026-10-15",
   "timeZone": "America/New_York",
   "generatedCaseCount": 380,
-  "namedCaseCount": 160,
-  "caseCount": 540,
+  "namedCaseCount": 164,
+  "caseCount": 544,
   "amountUnits": "integer minor units in reconcile calls and recorded rows; provider downloads carry SimpleFIN decimal strings",
   "execution": "Actual reconcileTransactions (isBankSyncAccount false for file imports, true for a direct provider call) and simpleFinBatchSync over a mocked provider response (the full bank-sync path including the first-sync Starting Balance row), on an offline in-memory SQLite database; rules are inserted with insertRule and loaded with loadRules; schedules are created with createSchedule",
   "scope": "synthetic local reconcile only; no server round trip",
   "callKinds": {
-    "csv": "reconcileTransactions, isBankSyncAccount false",
+    "csv": "reconcileTransactions, isBankSyncAccount false, or addTransactions with both API flags false when reconcile is false",
     "bank": "reconcileTransactions, isBankSyncAccount true",
     "simplefin": "simpleFinBatchSync, mocked provider response"
   },
@@ -62,6 +66,14 @@
     "amounts in recorded rows are never normalized"
   ],
   "sourceFiles": [
+    {
+      "path": "packages/desktop-client/src/accounts/mutations.ts",
+      "sha256": "5beb4df24b74049e4bd66ce39252d01dd7feb6317dda6d9a60ee042cf6077b9b"
+    },
+    {
+      "path": "packages/loot-core/src/server/api.ts",
+      "sha256": "22892e3ff8c464d72b9a71c174b8002ac24ec8f61337a513105a1b1fa4003265"
+    },
     {
       "path": "packages/loot-core/src/server/accounts/app.ts",
       "sha256": "11d9c88775fb067397354d6c214b6841f4f4b88b44b8dba403638c9b1eb8cd87"
@@ -146,8 +158,8 @@
   "fixtures": [
     {
       "path": "ActualistTests/Fixtures/ActualCore26_12_0/BankSync/bank-sync-contract.json",
-      "sha256": "7dd001611c5dc8fa4e4d86c90ba2f119320ea55ce51918dc75cb0bda32c75bac",
-      "caseCount": 540,
+      "sha256": "51e87648950ee5b106c7cb1f2b03a70019534bd1700032211b32c16ca3d32c96",
+      "caseCount": 544,
       "caseIDs": [
         "named-rule-moves-account-csv",
         "named-rule-moves-account-simplefin",
@@ -247,6 +259,10 @@
         "named-commit",
         "named-preview-reconciled-and-unchanged",
         "named-force-add-transaction",
+        "named-force-add-duplicate",
+        "named-skip-reserves-match",
+        "named-csv-merge-off",
+        "named-csv-reimport-off-no-id",
         "named-csv-non-integer-amount",
         "named-csv-missing-date",
         "named-payee-missing",
@@ -732,10 +748,6 @@
     {
       "id": "named-import-split-matches-existing",
       "reason": "no Actualist import path (CSV or Bank Sync) supplies subtransactions; imported splits come only from rules"
-    },
-    {
-      "id": "named-force-add-transaction",
-      "reason": "forceAddTransaction is a transactions-import flag the CSV review does not use; Actualist has no equivalent input"
     },
     {
       "id": "named-csv-non-integer-amount",

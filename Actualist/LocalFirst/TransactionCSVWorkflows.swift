@@ -72,7 +72,7 @@ extension TransactionCSVWorkflows: TransactionCSVImportRepositoryProtocol {
         let payees = try await PayeeSQL.fetchPayees(orderedForPicker: false, in: database)
         let categories = try await database.importCategoryList()
         let accountIsOffBudget = try await AccountSQL.accountIsOffBudget(request.accountID, in: database)
-        let options = ImportReconcileOptions.csv
+        let options = settings.reconcileOptions
         let lookup = TransactionImportEngine.lookup(payees: payees, categories: categories)
         let candidates = TransactionCSVImportCandidates.candidates(
             rows: rows,
@@ -149,7 +149,7 @@ extension TransactionCSVWorkflows: TransactionCSVImportRepositoryProtocol {
             accountIsOffBudget: accountIsOffBudget,
             updates: matches.map { (update: $0.update, existing: $0.existing) },
             inserts: inserts,
-            options: .csv,
+            options: request.settings?.reconcileOptions ?? .csv,
             sortOrder: { sortOrderBase - Double($0) },
             builder: &builder
         )

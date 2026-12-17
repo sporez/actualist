@@ -13,6 +13,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { pinnedFixtureDirectory } from '../parity/lib/oracle-pin.mjs';
+import { addCSVChoiceCases } from './csv-choice-cases.mjs';
 
 export const SEED = 20261011;
 export const TODAY = '2026-10-15';
@@ -146,7 +147,7 @@ export const bankTx = (date, cents, payeeName, transactionId, extras = {}) => ({
   ...extras,
 });
 
-// kind: csv = reconcileTransactions with isBankSyncAccount false;
+// kind: csv = reconcileTransactions with isBankSyncAccount false, or addTransactions when merging is off;
 //       bank = reconcileTransactions with isBankSyncAccount true;
 //       simplefin = simpleFinBatchSync over a mocked provider response, which is
 //       the whole bank-sync path including first-sync opening balance.
@@ -1033,14 +1034,7 @@ function namedCases() {
     ], { isPreview: true, payeeNameNormalization: 'original' }),
     tags: ['preview'],
   });
-  add({
-    id: 'named-force-add-transaction',
-    description: 'forceAddTransaction inserts even when a row matches',
-    setup: world({ transactions: [row('ex-1', { date: '2026-10-10', amount: -1500 })] }),
-    call: call('csv', [csvTx('2026-10-10', -1500, 'Synthetic Market', { forceAddTransaction: true })], {}),
-    oracleOnly: 'forceAddTransaction is a transactions-import flag the CSV review does not use; Actualist has no equivalent input',
-    tags: ['force-add'],
-  });
+  addCSVChoiceCases(add, { call, csvTx, row, world, deletedPref, rule, condition, set });
   add({
     id: 'named-csv-non-integer-amount',
     description: 'A fractional amount is rejected by upstream (a TransactionError)',
