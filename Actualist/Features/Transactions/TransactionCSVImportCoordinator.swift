@@ -1,7 +1,7 @@
 import Foundation
 import Observation
 
-/// Owns the CSV import workflow state: file read, parse/match preparation,
+/// Owns the transaction file import workflow state: file read, parse/match preparation,
 /// per-row review inclusion, submission, and completion. Views call intents
 /// and display state; no money math or payload decisions live in the view.
 @MainActor
@@ -205,9 +205,9 @@ final class TransactionCSVImportCoordinator {
         row.resolved(for: choice(for: row)) != nil
     }
 
-    var summary: (insert: Int, update: Int, ignored: Int, skipped: Int, byRule: Int, excluded: Int)? {
+    var summary: (insert: Int, update: Int, ignored: Int, skipped: Int, byRule: Int, deleted: Int, excluded: Int)? {
         guard case .reviewing(let review) = state else { return nil }
-        var summary = (insert: 0, update: 0, ignored: 0, skipped: 0, byRule: 0, excluded: 0)
+        var summary = (insert: 0, update: 0, ignored: 0, skipped: 0, byRule: 0, deleted: 0, excluded: 0)
         for row in review.rows {
             switch choice(for: row) {
             case .skip:
@@ -223,6 +223,7 @@ final class TransactionCSVImportCoordinator {
             case .update: summary.update += 1
             case .unchanged: summary.ignored += 1
             case .reconciled: summary.skipped += 1
+            case .skippedDeleted: summary.deleted += 1
             case .skippedByRule: summary.byRule += 1
             }
         }
@@ -247,6 +248,9 @@ final class TransactionCSVImportCoordinator {
         ]
         if summary.skipped > 0 {
             lines.append(SummaryLine(title: "Matches reconciled transactions", count: summary.skipped, symbol: "lock.circle"))
+        }
+        if summary.deleted > 0 {
+            lines.append(SummaryLine(title: "Previously deleted", count: summary.deleted, symbol: "trash"))
         }
         if summary.byRule > 0 {
             lines.append(SummaryLine(title: "Skipped by a rule", count: summary.byRule, symbol: "minus.circle"))
@@ -319,12 +323,15 @@ final class TransactionCSVImportCoordinator {
 
     private static func failureMessage(for error: Error) -> String {
         if let importError = error as? TransactionCSVImportError {
+            if case .invalidRow(let line, .missingDate) = importError {
+                return "Transaction \(line) is missing its posting date. Nothing was imported."
+            }
             var message = importError.message
             if case .invalidRow = importError {
                 message += " Nothing was imported."
             }
             return message
         }
-        return "The CSV could not be imported. Your budget has not been changed."
+        return "The file could not be imported. Your budget has not been changed."
     }
 }

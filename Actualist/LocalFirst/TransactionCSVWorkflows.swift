@@ -1,6 +1,6 @@
 import Foundation
 
-/// Transaction CSV export and import. The store owns it and injects it as the
+/// Transaction CSV export and file import. The store owns it and injects it as the
 /// export and import repositories; the feed caches stay on the store.
 @MainActor
 final class TransactionCSVWorkflows {
@@ -32,7 +32,7 @@ extension TransactionCSVWorkflows: TransactionCSVExportRepositoryProtocol {
     }
 }
 
-/// CSV import prepare/apply. Prepare is read-only: parse, all-or-nothing
+/// File import prepare/apply. Prepare is read-only: parse, all-or-nothing
 /// validation, then the shared import reconcile (rules, matching) for review.
 /// Apply receives the decided rows and writes them through the same shared step
 /// as Bank Sync (`ImportReconcileSteps.importReconcileWrites`) in one atomic commit, with the
@@ -48,12 +48,14 @@ extension TransactionCSVWorkflows: TransactionCSVImportRepositoryProtocol {
         let generation = store.budgetSessionGeneration
 
         if let expected = request.sessionGeneration, generation != expected { throw CancellationError() }
+        let format = TransactionImportFormat(fileName: request.fileName)
         let settings: ImportSettings
-        if let chosen = request.settings {
+        if var chosen = request.settings {
+            chosen.format = format
             settings = chosen
         } else {
             let preferences = try await database.importPreferences(
-                keys: ImportSettings.preferenceKeys(accountID: request.accountID)
+                keys: ImportSettings.preferenceKeys(accountID: request.accountID, format: format)
             )
             settings = .saved(preferences: preferences, accountID: request.accountID, fileName: request.fileName)
         }
@@ -96,12 +98,15 @@ extension TransactionCSVWorkflows: TransactionCSVImportRepositoryProtocol {
         if let moved = projection.movedSources.first {
             throw TransactionCSVImportError.unsupportedAccountMove(line: rows[moved].sourceLine)
         }
+        let importedIDs = Set(candidates.compactMap(\.financialID))
+        let unmergedOwners: [String: Set<String>] = options.mergeExisting || importedIDs.isEmpty ? [:] :
+            try await TransactionImportSQL.importedIDOwners(importedIDs, accountID: request.accountID, in: database)
         let reconciled = try await ImportReconcileSteps.reconcileProjectedImport(
             database: database,
             accountID: request.accountID,
             accountIsOffBudget: accountIsOffBudget,
             candidateDayIDs: candidates.map(\.dayID),
-            importedIDs: Set(candidates.compactMap(\.financialID)),
+            importedIDs: importedIDs,
             projected: projection.candidates,
             options: options
         )
@@ -115,7 +120,8 @@ extension TransactionCSVWorkflows: TransactionCSVImportRepositoryProtocol {
                 rows: rows,
                 projection: projection,
                 reconciled: reconciled,
-                transferPayeeIDs: lookup.transferPayeeIDs
+                transferPayeeIDs: lookup.transferPayeeIDs,
+                unmergedOwners: unmergedOwners
             ),
             sessionGeneration: generation,
             configuration: prepared.configuration
@@ -133,7 +139,7 @@ extension TransactionCSVWorkflows: TransactionCSVImportRepositoryProtocol {
             generation: request.sessionGeneration
         )
 
-        let (inserts, matches) = TransactionImportEngine.writePlan(for: request.rows)
+        let (inserts, matches, owners) = TransactionImportEngine.writePlan(for: request.rows)
         guard !inserts.isEmpty || !matches.isEmpty else {
             return TransactionCSVImportApplyResult(insertedCount: 0, updatedCount: 0)
         }
@@ -164,10 +170,7 @@ extension TransactionCSVWorkflows: TransactionCSVImportRepositoryProtocol {
                 accountID: request.accountID,
                 messages: writes.messages,
                 matches: matches,
-                expectedAbsentImportedIDs: ImportedIDAbsence(
-                    accountID: request.accountID,
-                    importedIDs: inserts.compactMap(\.financialID)
-                ),
+                reviewedImportedIDs: owners,
                 settings: request.settings,
                 builder: builder
             ).change

@@ -43,6 +43,10 @@ const MODAL_DIRECTORY = 'packages/desktop-client/src/components/modals/ImportTra
 const UTILS = `${MODAL_DIRECTORY}/utils.ts`;
 const MODAL = `${MODAL_DIRECTORY}/ImportTransactionsModal.tsx`;
 export const PARSE_FILE = 'packages/loot-core/src/server/transactions/import/parse-file.ts';
+const OFX = 'packages/loot-core/src/server/transactions/import/ofx2json.ts';
+const FS = 'packages/loot-core/src/platform/server/fs/index.api.ts';
+const MONTHS = 'packages/loot-core/src/shared/months.ts';
+const XML = 'node_modules/xml2js/lib/xml2js.js';
 const CSV_PARSE = 'node_modules/csv-parse/lib';
 
 // A saved mapping arrives as [key, value] pairs in JSON.parse order; this is the object
@@ -63,6 +67,13 @@ export const FROZEN_SOURCES = {
   [UTILS]: 'fba1908a04fe623ae0944275c368452151679f66137593b3018d7a068f7150f8',
   [MODAL]: '117eaa957a7fcf7444ff48b0b686c8419ccdaa69e61fe5a57358fcac3e0bf976',
   [PARSE_FILE]: '93bde02e2264b3ec9796b58b3120bfec615245bd52cc280e0e94c5ead9ff7f50',
+  [OFX]: 'e39561d612f0d7a481b903f17578734b1b538108339c50cd95ea857cb541c005',
+  [FS]: '92c2a57bb5a2d22896b2b272c78028194eb54307f39036b217a33f2b374ea228',
+  [MONTHS]: '7fb8010b085fb87c0dfcd09f24acc1d7d5ec958e7981b2a335917491328a2aa5',
+  [XML]: '084d4a06521b7040e97a7eb33a65094e562d8a5766c80dc2baafd3b936a9ed04',
+  'node_modules/xml2js/lib/parser.js': '828ebdb4e95c04c4cea5e821193b441b5f7c8de34c6631a9e693b9207062072c',
+  'node_modules/xml2js/lib/defaults.js': '1ca452c48115925ea1630f9ac5643cb9283814bf95279c9288373ebd5d056731',
+  'node_modules/sax/lib/sax.js': 'c2207f82988a8399333037eb8363b01d284e726083bf7940a53aa3b9c7f41dc8',
   // csv-parse 7.0.3, which parseFile calls. Frozen because node_modules is not part of the
   // pinned commit; `parseCsvRecords` records its behavior on Actual's option set.
   [`${CSV_PARSE}/sync.js`]: '9ed8d621ef0dcbd64ba216e9ea60173a59ff9960af8194e15532feed1a365ec5',
@@ -326,6 +337,50 @@ export const REGISTRY = [
       const decodeFailed = result.error !== undefined && parsed.errors[0]?.message === `Failed parsing: ${result.error}`;
       if (result.error !== undefined && !decodeFailed) throw new Error('parseFile did not fail to decode where the extracted copy threw');
       if (result.error === undefined && parsed.errors[0]?.message?.includes('encoding')) throw new Error('parseFile failed to decode where the extracted copy did not');
+    },
+  },
+  {
+    name: 'parseOFX',
+    source: PARSE_FILE,
+    reads: [FS],
+    deps: {
+      fs: { module: FS, namespace: true },
+      TextDecoder: { global: 'TextDecoder' },
+      parseStringPromise: { from: XML, export: 'parseStringPromise' },
+      dayFromDate: { from: MONTHS, export: 'dayFromDate' },
+      filterByStartDate: { from: UTILS, export: 'filterByStartDate' },
+      parseAmountFields: { from: UTILS, export: 'parseAmountFields' },
+      amountToInteger: { from: UTIL, export: 'amountToInteger' },
+      parseOfxAmount: { from: PARSE_FILE, function: 'parseOfxAmount', measure: true },
+      ...Object.fromEntries([
+        'sgml2Xml', 'html2Plain', 'parseXml', 'getStmtTrn', 'getBankStmtTrn', 'getCcStmtTrn', 'getInvStmtTrn',
+        'getAsArray', 'mapOfxTransaction', 'decodeOfxBytes', 'ofx2json',
+      ].map(name => [name, { from: OFX, function: name, measure: true }])),
+    },
+    coverageGate: 'enforce',
+    call: async (fn, input, env) => {
+      const { fallbackMissingPayeeToMemo, swapPayeeAndMemo, importNotes, clearTransactions } = input;
+      const parsed = await env.parseRaw(input, { fallbackMissingPayeeToMemo, swapPayeeAndMemo, importNotes }, fn);
+      if (!parsed.transactions) return { error: parsed.errors[0].message };
+
+      // parseFile reports amounts that failed to parse but gives no row index. Use Actual's
+      // own amount reader on the same statement to associate each warning with its source.
+      const { ofx2json, decodeOfxBytes, parseOfxAmount, filterByStartDate, parseAmountFields, amountToInteger } = env.helpers;
+      const raw = await ofx2json(decodeOfxBytes(Buffer.from(input.bytesBase64, 'base64')));
+      const rows = parsed.transactions.map((row, sourceIndex) => ({
+        ...row, sourceIndex, unreadable: parseOfxAmount(raw.transactions[sourceIndex].amount) === null,
+      }));
+      if (rows.filter(row => row.unreadable).length !== parsed.errors.length) throw new Error('OFX amount errors disagree');
+      const filtered = filterByStartDate(rows, input.startDate ?? '', true, null, null);
+      filtered.sort((a, b) => a.date < b.date ? 1 : a.date === b.date ? 0 : -1);
+      return { transactions: filtered.map(row => {
+        const { amount } = parseAmountFields(row, false, false, '', false, '');
+        return {
+          sourceIndex: row.sourceIndex, date: row.date, amount: amountToInteger(amount), unreadable: row.unreadable,
+          imported_id: row.imported_id ?? null, payee_name: row.payee_name ?? null,
+          notes: importNotes ? row.notes : null, cleared: clearTransactions,
+        };
+      }) };
     },
   },
 ];

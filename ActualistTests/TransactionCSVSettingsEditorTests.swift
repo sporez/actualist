@@ -96,5 +96,21 @@ struct TransactionCSVSettingsEditorTests {
         editor.updateSample(try await TransactionCSVImportPipeline.sample(from: data, settings: editor.settings, generation: 1))
         #expect(!editor.isUpdatingSample && !editor.canReview)
         #expect(editor.message(isPrivacyModeEnabled: true) != nil)
+
+        // A statement without a column sample is ready for review.
+        for format in [TransactionImportFormat.ofx, .qfx] {
+            let statement = TransactionCSVSettingsEditor(configuration: .init(
+                settings: ImportSettings(format: format), sample: nil, problem: nil, sessionGeneration: 1
+            ))
+            #expect(!statement.hasSample && statement.canReview)
+            #expect(statement.message(isPrivacyModeEnabled: true) == nil)
+            #expect(statement.fallbackMissingPayeeToMemo && !statement.swapPayeeAndMemo)
+            statement.fallbackMissingPayeeToMemo = false
+            statement.swapPayeeAndMemo = true
+            statement.importNotes = false
+            #expect(!statement.settings.fallbackMissingPayeeToMemo && statement.settings.swapPayeeAndMemo)
+            #expect(!statement.settings.importNotes && statement.settings.clearTransactions)
+            #expect(!statement.isUpdatingSample && statement.canReview)
+        }
     }
 }

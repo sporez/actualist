@@ -25,13 +25,20 @@ enum TransactionImportEngine {
         rows: [TransactionCSVImportRow],
         projection: ImportReconcileProjection.Result,
         reconciled: ImportReconcileOutcome,
-        transferPayeeIDs: Set<String>
+        transferPayeeIDs: Set<String>,
+        unmergedOwners: [String: Set<String>] = [:]
     ) -> [TransactionCSVImportReviewRow] {
         let existingByID = Dictionary(
             reconciled.existing.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first }
         )
         func insert(_ candidate: BankSyncReconciliation.Candidate) -> TransactionCSVImportReviewRow.Outcome {
             .insert(candidate, isTransfer: candidate.payeeID.map(transferPayeeIDs.contains) ?? false)
+        }
+        var owners = unmergedOwners
+        if rows.contains(where: { $0.importedID != nil }) {
+            for existing in reconciled.existing {
+                if let id = existing.financialID { owners[id, default: []].insert(existing.id) }
+            }
         }
         var alternatives: [Int: TransactionCSVImportReviewRow.Outcome] = [:]
         var outcomes = [TransactionCSVImportReviewRow.Outcome?](repeating: nil, count: rows.count)
@@ -51,7 +58,7 @@ enum TransactionImportEngine {
                 outcomes[rowIndex] = existingByID[id]?.reconciled == true ? .reconciled : .unchanged
             case .skippedDeleted:
                 // The account's reimport-deleted preference suppressed this deleted row's id.
-                outcomes[rowIndex] = .unchanged
+                outcomes[rowIndex] = .skippedDeleted
                 continue
             }
             // Reserve the original match even if the reviewer skips or adds separately.
@@ -64,7 +71,8 @@ enum TransactionImportEngine {
                 row: row,
                 outcome: outcome ?? .skippedByRule,
                 skippedUnsupportedRule: projection.sourcesWithSkippedRules.contains(index),
-                separateInsert: alternatives[index]
+                separateInsert: alternatives[index],
+                importedIDOwners: row.importedID.flatMap { owners[$0] } ?? []
             )
         }
     }
@@ -73,22 +81,29 @@ enum TransactionImportEngine {
     /// dropped; a match carries its file line for the commit's re-check.
     static func writePlan(
         for rows: [TransactionCSVImportReviewRow]
-    ) -> (inserts: [BankSyncReconciliation.Candidate], matches: [TransactionImportSQL.Match]) {
+    ) -> (inserts: [BankSyncReconciliation.Candidate], matches: [TransactionImportSQL.Match], owners: [String: Set<String>]) {
+        var owners: [String: Set<String>] = [:]
         var inserts: [BankSyncReconciliation.Candidate] = []
         var matches: [TransactionImportSQL.Match] = []
         for reviewRow in rows {
+            let financialID: String?
             switch reviewRow.outcome {
             case .insert(let candidate, _):
                 inserts.append(candidate)
+                financialID = candidate.financialID
             case .update(let update, let existing):
+                financialID = update.financialID
                 matches.append(TransactionImportSQL.Match(
                     line: reviewRow.row.sourceLine, update: update, existing: existing
                 ))
-            case .unchanged, .reconciled, .skippedByRule:
+            case .unchanged, .reconciled, .skippedDeleted, .skippedByRule:
                 continue
             }
+            if let id = financialID.flatMap(ImportedIDPreconditionSQL.normalizedImportedID) {
+                owners[id] = reviewRow.importedIDOwners
+            }
         }
-        return (inserts, matches)
+        return (inserts, matches, owners)
     }
 
     private static func payeeIDByName(_ payees: [ActualPayee]) -> [String: String] {

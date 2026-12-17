@@ -80,7 +80,7 @@ from pathlib import Path
 
 # --- Identity (must match DemoBudget.swift) ---------------------------------
 
-DEMO_FILE_ID = "actualist-demo-budget-v10"
+DEMO_FILE_ID = "actualist-demo-budget-v11"
 DEMO_GROUP_ID = "actualist-demo-group-v1"
 DEMO_NODE_ID = "demo-node-00000001"
 DEMO_BUDGET_NAME = "Demo Budget"
@@ -149,6 +149,7 @@ CREATE TABLE transactions (
     notes TEXT,
     cleared INTEGER NOT NULL DEFAULT 0,
     reconciled INTEGER NOT NULL DEFAULT 0,
+    financial_id TEXT,
     imported_description TEXT,
     sort_order REAL,
     transferred_id TEXT,

@@ -60,6 +60,7 @@ enum TransactionCSVImportRowError: Error, Equatable {
 enum TransactionCSVImportError: Error, Equatable {
     /// The file is still available for correction in the settings step.
     case needsSettings(TransactionCSVConfiguration)
+    case unreadableStatement
     case invalidDelimiter
     /// The file is not CSV that Actual's parser reads; nothing is imported.
     case unreadableFile(TransactionCSVParser.ParseError)
@@ -82,6 +83,8 @@ enum TransactionCSVImportError: Error, Equatable {
         switch self {
         case .needsSettings(let configuration):
             return configuration.problem ?? "Check the import settings."
+        case .unreadableStatement:
+            return "The statement could not be read. Choose a valid OFX or QFX file. Nothing was imported."
         case .invalidDelimiter:
             return "The file could not be split into columns."
         case .unreadableFile(let reason):

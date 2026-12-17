@@ -78,6 +78,54 @@ final class TransactionCSVImportUITests: XCTestCase {
         tap(app.buttons["transaction-csv-import-cancel"])
     }
 
+    // Oracle gap: the statement controls, review label and saved choice across two file presentations.
+    func testQFXSettingsAndRepeatImport() {
+        XCUIDevice.shared.orientation = .portrait
+        let app = XCUIApplication()
+        openImport(in: app, fixture: "qfx", resetDemo: true)
+        let title = app.staticTexts.matching(NSPredicate(format: "label == 'Import QFX'")).firstMatch
+        XCTAssertTrue(title.waitForExistence(timeout: 10))
+        let row = app.buttons["transaction-csv-import-row-ofx-row-1"].firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 5))
+        XCTAssertTrue(row.label.contains("Sample Market"), row.label)
+        let settings = app.buttons["transaction-csv-import-settings"]
+        tap(settings)
+        let fallback = app.switches["ofx-settings-fallback"].firstMatch
+        XCTAssertTrue(fallback.waitForExistence(timeout: 5))
+        XCTAssertEqual(fallback.value as? String, "1")
+        XCTAssertFalse(app.buttons["csv-settings-field-date"].exists)
+        XCTAssertFalse(app.switches["csv-settings-header"].exists)
+        XCTAssertFalse(app.switches["csv-settings-clear"].exists)
+        toggle("ofx-settings-swap", on: true, in: app)
+        capture("qfx-settings", in: app)
+        tap(app.buttons["csv-settings-review"])
+        XCTAssertTrue(row.waitForExistence(timeout: 8))
+        XCTAssertTrue(row.label.contains("Sample Memo"), row.label)
+        XCTAssertFalse(row.label.contains("Sample Market"), row.label)
+        capture("qfx-review", in: app)
+        let confirm = app.buttons["transaction-csv-import-confirm"]
+        tap(confirm)
+        XCTAssertTrue(confirm.waitForNonExistence(timeout: 8))
+        // Both progress and failure replace the review. Wait for the account
+        // to be interactive again before trying to present a second file.
+        XCTAssertTrue(app.buttons["Account Actions"].wait(for: \.isHittable, toEqual: true, timeout: 8))
+        XCTAssertFalse(app.staticTexts["Could Not Import"].exists)
+
+        presentFile(in: app)
+        XCTAssertTrue(row.waitForExistence(timeout: 8))
+        XCTAssertTrue(row.label.contains("Duplicate, unchanged"), row.label)
+        XCTAssertTrue(row.label.contains("Sample Memo"), row.label)
+        XCTAssertTrue(confirm.waitForExistence(timeout: 5))
+        XCTAssertFalse(confirm.isEnabled)
+        capture("qfx-repeat", in: app)
+        tap(settings)
+        let swap = app.switches["ofx-settings-swap"].firstMatch
+        XCTAssertTrue(swap.waitForExistence(timeout: 5))
+        XCTAssertEqual(swap.value as? String, "1")
+        tap(app.buttons["csv-settings-cancel"])
+        tap(app.buttons["transaction-csv-import-cancel"])
+    }
+
     private func openImport(in app: XCUIApplication, fixture: String, resetDemo: Bool = false, accessibility: Bool = false) {
         app.launchArguments = ["-actualist-demo", "-actualist-screen", "accounts/csv-import-fixture/\(fixture)"]
         if resetDemo { app.launchArguments.append("-actualist-replace-demo-for-ui-testing") }
@@ -99,7 +147,7 @@ final class TransactionCSVImportUITests: XCTestCase {
         tap(app.buttons["account-import-export-menu"])
         // The Duo submenu exposes the visible button label without its identifier.
         tap(app.buttons.matching(NSPredicate(
-            format: "identifier == %@ OR label == %@", "account-import-csv", "Import CSV…"
+            format: "identifier == %@ OR label == %@", "account-import-csv", "Import Transactions…"
         )).firstMatch)
     }
 

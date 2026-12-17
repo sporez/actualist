@@ -33,18 +33,39 @@ enum ImportedIDPreconditionSQL {
 
     /// Live imported ids on an account, trimmed (see `normalizedImportedID`).
     static func existingImportedIDs(accountID: String, in database: isolated BudgetDatabase, db: Database) throws -> Set<String> {
+        var result: Set<String> = []
+        try visitImportedIDs(accountID: accountID, in: database, db: db) { id, _ in result.insert(id) }
+        return result
+    }
+
+    /// An explicit second copy may share a statement ID with a reviewed row.
+    /// Include the local IDs so a third copy appearing during review still conflicts.
+    static func owners(
+        of ids: Set<String>, accountID: String, in database: isolated BudgetDatabase, db: Database
+    ) throws -> [String: Set<String>] {
+        guard !ids.isEmpty else { return [:] }
+        var owners: [String: Set<String>] = [:]
+        try visitImportedIDs(accountID: accountID, in: database, db: db) { id, owner in
+            if ids.contains(id) { owners[id, default: []].insert(owner) }
+        }
+        return owners
+    }
+
+    private static func visitImportedIDs(
+        accountID: String, in database: isolated BudgetDatabase, db: Database, visit: (String, String) -> Void
+    ) throws {
         guard try database.tableExists("transactions", db: db) else {
-            return []
+            return
         }
         let columns = try database.columnSet(for: "transactions", db: db)
         guard let importedIDColumn = TransactionRowColumns.importedID(in: columns),
               let accountColumn = TransactionRowColumns.account(in: columns) else {
-            return []
+            return
         }
-        let values = try String.fetchAll(
+        let cursor = try Row.fetchCursor(
             db,
             sql: """
-                SELECT \(importedIDColumn)
+                SELECT id, \(importedIDColumn)
                 FROM transactions
                 WHERE \(accountColumn) = ?
                   AND \(importedIDColumn) IS NOT NULL
@@ -52,7 +73,11 @@ enum ImportedIDPreconditionSQL {
                 """,
             arguments: [accountID]
         )
-        return Set(values.compactMap(Self.normalizedImportedID))
+        while let row = try cursor.next() {
+            guard let rawID: String = row[1], let id = normalizedImportedID(rawID),
+                  let owner: String = row[0] else { continue }
+            visit(id, owner)
+        }
     }
 
     static func validateImportedIDsAbsent(_ expected: ImportedIDAbsence?, in database: isolated BudgetDatabase, db: Database) throws {

@@ -53,6 +53,15 @@ enum TransactionImportSQL {
         }
     }
 
+    /// With matching disabled there is no match window to supply the reviewed owners.
+    static func importedIDOwners(
+        _ ids: Set<String>, accountID: String, in database: isolated BudgetDatabase
+    ) throws -> [String: Set<String>] {
+        try database.queue.read { db in
+            try ImportedIDPreconditionSQL.owners(of: ids, accountID: accountID, in: database, db: db)
+        }
+    }
+
     /// The live synced preferences among `keys`, as Actual stores them.
     static func preferences(
         keys: [String],
@@ -71,7 +80,7 @@ enum TransactionImportSQL {
         db: Database
     ) throws -> [ActualSyncDecodedMessage] {
         guard case .available = try SyncedPreferences.availability(in: database, db: db) else { return [] }
-        let currentMapping = try SyncedPreferences.value(
+        let currentMapping = settings.format.isOFX ? nil : try SyncedPreferences.value(
             SyncedPreferenceKey(ImportSettings.mappingKey(accountID: accountID)), in: database, db: db
         )
         let values = try settings.preferences(accountID: accountID, currentMapping: currentMapping)
@@ -187,7 +196,7 @@ extension BudgetDatabase {
         accountID: String,
         messages: [ActualSyncDecodedMessage],
         matches: [TransactionImportSQL.Match],
-        expectedAbsentImportedIDs: ImportedIDAbsence,
+        reviewedImportedIDs: [String: Set<String>],
         settings: ImportSettings? = nil,
         builder: LocalFirstSyncMessageBuilder,
         now: Date = Date()
@@ -196,7 +205,14 @@ extension BudgetDatabase {
         return try commitLocalPlan(now: now) { db in
             try Task.checkCancellation()
             try TransactionImportSQL.validateMatches(matches, accountID: accountID, in: self, db: db)
-            try ImportedIDPreconditionSQL.validateImportedIDsAbsent(expectedAbsentImportedIDs, in: self, db: db)
+            if !reviewedImportedIDs.isEmpty {
+                let owners = try ImportedIDPreconditionSQL.owners(
+                    of: Set(reviewedImportedIDs.keys), accountID: accountID, in: self, db: db
+                )
+                for (id, expected) in reviewedImportedIDs where owners[id, default: []] != expected {
+                    throw LocalFirstError.importedTransactionConflict
+                }
+            }
             var drafts = messages
             if !messages.isEmpty, let settings {
                 drafts += try TransactionImportSQL.preferenceMessages(

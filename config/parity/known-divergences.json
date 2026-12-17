@@ -2,6 +2,21 @@
   "schemaVersion": 1,
   "divergences": [
     {
+      "id": "OP-268",
+      "domain": "file-import",
+      "cases": [
+        "FileImportOracleReplayTests/parseOFXMatchesActual"
+      ],
+      "fixtureCases": [
+        "parseOFX/missing-date"
+      ],
+      "summary": "A missing OFX or QFX posting date rejects the entire statement in Actualist. Actual converts the missing date to the Unix epoch, which can fall on December 31, 1969 or January 1, 1970 in local time.",
+      "opened": "2026-12-17",
+      "status": "intended",
+      "decided": "2026-12-17",
+      "reason": "User decision 2026-12-17: reject the file and identify the missing posting date so no transaction receives an invented date."
+    },
+    {
       "id": "OP-22",
       "domain": "account-lifecycle",
       "status": "intended",

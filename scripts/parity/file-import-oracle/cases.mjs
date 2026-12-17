@@ -18,6 +18,7 @@ import {
   between, chance, generatedAmount, groupedInteger, named, pad, pick, table,
 } from './case-kit.mjs';
 import { parseAmountFieldsCases } from './amount-fields-cases.mjs';
+import { ofxCases, ofxFailures } from './ofx-cases.mjs';
 import { actualSampleCases } from './actual-sample-cases.mjs';
 import { bankLayoutCases } from './bank-layout-cases.mjs';
 import { checkCsvParseChecklist, parseCsvRecordsCases } from './csv-parse-cases.mjs';
@@ -26,7 +27,6 @@ import {
   PIPELINE_CATEGORIES, PREF, pipelineSettingsInput, savedApplyFieldMappingsCases, savedGetInitialDateFormatCases, savedPipelineCases,
 } from './saved-settings-cases.mjs';
 import { REGISTRY } from './registry.mjs';
-
 export { mulberry32 };
 export const SEED = 20261109;
 
@@ -977,8 +977,6 @@ function pipelineLarge() {
   });
 }
 
-// ---------------------------------------------------------------------------
-
 // One builder per registry entry; the plan refuses an entry without one.
 export const CASE_BUILDERS = {
   looselyParseAmount: () => [...looselyParseAmountNamed(), ...looselyParseAmountGenerated()],
@@ -996,6 +994,7 @@ export const CASE_BUILDERS = {
   pipeline: () => [...pipelineNamed(), ...pipelineGenerated(), ...pipelineLarge(), ...savedPipelineCases(), ...actualSampleCases(), ...bankLayoutCases()],
   parseCsvRecords: parseCsvRecordsCases,
   decodeCsvBytes: decodeCsvBytesCases,
+  parseOFX: () => ofxCases(SEED + 13),
 };
 
 function checkRegexChecklist(cases) {
@@ -1118,6 +1117,7 @@ export function expectationFailures(record, planCase) {
         failures.push('a record is not an array of strings');
       }
       break;
+    case 'parseOFX': return failures.concat(ofxFailures(output, planCase));
     case 'pipeline':
       if (!isObject(output)) failures.push('output is not an object');
       else if (output.error === undefined && !Array.isArray(output.transactions)) failures.push('output has neither error nor transactions');

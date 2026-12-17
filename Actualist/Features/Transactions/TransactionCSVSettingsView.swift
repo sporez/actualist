@@ -21,18 +21,28 @@ struct TransactionCSVSettingsView: View {
                     .settingsRowChrome()
                     .accessibilityIdentifier("csv-settings-problem")
             }
-            if editor.hasSample {
-                dateSection
-                amountsSection
-                Section("Details") {
-                    columnPicker("Payee", field: .payee)
-                    columnPicker("Notes", field: .notes)
-                    columnPicker("Category", field: .category)
+            if editor.format.isOFX {
+                Section(editor.format.title) {
+                    ReviewFormToggleRow(title: "Use Memo for Missing Payees", isOn: $editor.fallbackMissingPayeeToMemo)
+                        .accessibilityIdentifier("ofx-settings-fallback")
+                    ReviewFormToggleRow(title: "Swap Payee and Memo", isOn: $editor.swapPayeeAndMemo)
+                        .accessibilityIdentifier("ofx-settings-swap")
                 }
-                .disabled(editor.isUpdatingSample)
                 .settingsSectionChrome()
+            } else {
+                if editor.hasSample {
+                    dateSection
+                    amountsSection
+                    Section("Details") {
+                        columnPicker("Payee", field: .payee)
+                        columnPicker("Notes", field: .notes)
+                        columnPicker("Category", field: .category)
+                    }
+                    .disabled(editor.isUpdatingSample)
+                    .settingsSectionChrome()
+                }
+                fileSection
             }
-            fileSection
             Section("Import Options") {
                 ReviewFormToggleRow(title: "Merge with Existing Transactions", isOn: $editor.mergeExisting)
                     .accessibilityIdentifier("csv-settings-merge")
@@ -50,8 +60,10 @@ struct TransactionCSVSettingsView: View {
                 }
                 ReviewFormToggleRow(title: "Import Notes", isOn: $editor.importNotes)
                     .accessibilityIdentifier("csv-settings-notes")
-                ReviewFormToggleRow(title: "Clear Transactions on Import", isOn: $editor.clearTransactions)
-                    .accessibilityIdentifier("csv-settings-clear")
+                if !editor.format.isOFX {
+                    ReviewFormToggleRow(title: "Clear Transactions on Import", isOn: $editor.clearTransactions)
+                        .accessibilityIdentifier("csv-settings-clear")
+                }
             }
             .settingsSectionChrome()
         }

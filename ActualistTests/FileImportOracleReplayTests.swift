@@ -318,6 +318,60 @@ struct FileImportOracleReplayTests {
 
     // MARK: - Whole files
 
+    /// Actual's parseFile, followed by the modal's date cutoff, order and amount conversion.
+    @Test
+    func parseOFXMatchesActual() throws {
+        var mismatches: [String] = []
+        for testCase in try cases("parseOFX") {
+            let input = testCase.input
+            let output = try OracleJSON.object(testCase.output, "output")
+            let settings = ImportSettings(
+                importNotes: input["importNotes"] as? Bool ?? true,
+                clearTransactions: input["clearTransactions"] as? Bool ?? true,
+                startDate: input["startDate"] as? String,
+                format: TransactionImportFormat(fileName: try OracleJSON.string(input, "fileName")),
+                fallbackMissingPayeeToMemo: input["fallbackMissingPayeeToMemo"] as? Bool ?? true,
+                swapPayeeAndMemo: input["swapPayeeAndMemo"] as? Bool ?? false
+            )
+            let data = try inputData(input)
+            let result = Result {
+                try ImportOFXParser.rows(from: data, settings: settings, maxRows: TransactionCSVImportLimits.maxRows)
+            }
+            if testCase.id == "parseOFX/missing-date" {
+                #expect(throws: TransactionCSVImportError.invalidRow(line: 1, reason: .missingDate)) {
+                    _ = try result.get()
+                }
+                withKnownIssue("OP-268: Actual assigns the Unix epoch to a missing posting date") {
+                    #expect((try? result.get())?.count == (output["transactions"] as? [Any])?.count)
+                }
+                continue
+            }
+            if output["error"] != nil {
+                #expect(throws: TransactionCSVImportError.unreadableStatement, "\(testCase.id)") {
+                    _ = try result.get()
+                }
+                continue
+            }
+            guard let expected = output["transactions"] as? [[String: Any]],
+                  case .success(let rows) = result, rows.count == expected.count else {
+                mismatches.append("\(testCase.id): Actual returned \(String(describing: output["transactions"])), ours \(result)")
+                continue
+            }
+            for (row, record) in zip(rows, expected) {
+                let warning: TransactionCSVImportAmountWarning? = record["unreadable"] as? Bool == true ? .unreadable : nil
+                guard OracleJSON.int(record["sourceIndex"]) == row.sourceLine - 1, row.id == "ofx-row-\(row.sourceLine)",
+                      row.dateText == record["date"] as? String, Double(row.amountMinorUnits) == JSValue(record["amount"]).number,
+                      sameText(row.payeeName, record["payee_name"] as? String ?? ""), sameText(row.notes, record["notes"] as? String),
+                      sameText(row.importedID, record["imported_id"] as? String), row.categoryName == nil,
+                      row.cleared == record["cleared"] as? Bool, row.amountWarning == warning else {
+                    mismatches.append("\(testCase.id): ours \(row), Actual \(record)")
+                    break
+                }
+            }
+        }
+        report(mismatches)
+    }
+
     /// A CSV file through Actual's import: parse, resolve saved or guessed
     /// columns and date format, filter by start date, sort, then each row as
     /// `onImport` sends it. Payee and notes are compared after the server's

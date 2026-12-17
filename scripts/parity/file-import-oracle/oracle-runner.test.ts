@@ -53,7 +53,7 @@ function decode(value: any): unknown {
   return Array.isArray(value) ? value.map(decode) : value;
 }
 
-// The declaration's text from its `function` keyword to its closing brace.
+// The declaration's text from its `async` or `function` keyword to its closing brace.
 function extractFunction(file: string, name: string) {
   const source = readFileSync(path.join(root, file), 'utf8');
   const sourceFile = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true,
@@ -64,7 +64,8 @@ function extractFunction(file: string, name: string) {
   assert.equal(matches.length, 1, `${file} must declare exactly one top-level function ${name}, found ${matches.length}`);
   const node = matches[0];
   const keyword = node.getChildren(sourceFile).find((child: any) => child.kind === ts.SyntaxKind.FunctionKeyword);
-  const start = keyword.getStart(sourceFile);
+  const asyncKeyword = node.modifiers?.find((modifier: any) => modifier.kind === ts.SyntaxKind.AsyncKeyword);
+  const start = (asyncKeyword ?? keyword).getStart(sourceFile);
   const text = source.slice(start, node.end);
   const stripped = stripTypeScriptTypes(text, { mode: 'strip' });
   assert.equal(stripped.length, text.length, `type stripping moved characters in ${name}`);
@@ -154,10 +155,7 @@ test('file import oracle', async () => {
     const fn = (context as any)[entry.name];
     assert.equal(typeof fn, 'function', `${entry.name} did not evaluate to a function`);
     const real = entry.crossCheck ? await loadExport(entry.crossCheck.from, entry.crossCheck.export) : null;
-    const helpers: Record<string, unknown> = {};
-    for (const [globalName, dependency] of Object.entries<any>(entry.deps)) {
-      if (dependency.function) helpers[globalName] = sandbox[globalName];
-    }
+    const helpers = Object.fromEntries(Object.keys(entry.deps).map(name => [name, sandbox[name]]));
     functions.set(entry.name, { entry, fn, real, helpers, ...extracted });
   }
   for (const entry of REGISTRY.filter((candidate: any) => candidate.composite)) {
@@ -171,7 +169,7 @@ test('file import oracle', async () => {
   // (ImportTransactionsModal.tsx 397-406) numbering and selecting every row.
   const parseFile = await loadExport(PARSE_FILE, 'parseFile');
   const scratch = mkdtempSync(path.join(os.tmpdir(), 'actualist-file-import-'));
-  // The same call for every CSV family. `bytesBase64` supplies raw file bytes (byte order
+  // The same call for every file family. `bytesBase64` supplies raw file bytes (byte order
   // marks, invalid UTF-8); otherwise the text is written as UTF-8.
   // `fileName` only supplies the extension parseFile dispatches on (default .csv); `encoding`,
   // `skipStartLines` and `skipEndLines` default to the modal's initial 'auto', 0 and 0.
@@ -179,17 +177,27 @@ test('file import oracle', async () => {
     csv?: string; bytesBase64?: string; fileName?: string; hasHeaderRow: boolean; delimiter: string;
     encoding?: string; skipStartLines?: number; skipEndLines?: number;
   };
-  const parseRaw = async (input: RawInput) => {
+  const parseRaw = async (input: RawInput, options = {}, extracted?: typeof parseFile) => {
     const extension = input.fileName?.match(/\.[^.]*$/)?.[0] ?? '.csv';
     const file = path.join(scratch, `import${extension}`);
     writeFileSync(file, input.bytesBase64 !== undefined ? Buffer.from(input.bytesBase64, 'base64') : Buffer.from(input.csv as string, 'utf8'));
-    return parseFile(file, {
+    const settings = {
       delimiter: input.delimiter,
       encoding: input.encoding ?? 'auto',
       hasHeaderRow: input.hasHeaderRow,
       skipStartLines: input.skipStartLines ?? 0,
       skipEndLines: input.skipEndLines ?? 0,
-    });
+      ...options,
+    };
+    const parsed = await parseFile(file, settings);
+    // Compare row values and public parse errors only. Internal stacks contain scratch paths.
+    if (extracted) {
+      const comparable = ({ transactions, errors }: any) => JSON.stringify(encode({
+        transactions, errors: errors.map((error: any) => error.message),
+      }));
+      assert.equal(comparable(await extracted(file, settings)), comparable(parsed), 'extraction differs from parseFile');
+    }
+    return parsed;
   };
   const parseCsv = async (input: { csv: string; hasHeaderRow: boolean; delimiter: string }) => {
     const parsed = await parseRaw(input);

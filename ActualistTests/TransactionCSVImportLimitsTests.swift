@@ -22,6 +22,47 @@ struct TransactionCSVImportLimitsTests {
         return Data(text.utf8)
     }
 
+    // Oracle gap: untrusted statement limits, all-or-nothing rejection and the review error.
+    @Test func statementLimitsAndMissingDateRejectTheEntireFile() async throws {
+        let rows = """
+            <OFX><BANKMSGSRSV1><STMTTRNRS><STMTRS><BANKTRANLIST>
+            <STMTTRN><DTPOSTED>20260101</DTPOSTED><TRNAMT>10</TRNAMT></STMTTRN>
+            <STMTTRN><TRNAMT>1</TRNAMT></STMTTRN>
+            </BANKTRANLIST></STMTRS></STMTTRNRS></BANKMSGSRSV1></OFX>
+            """
+        let data = Data(rows.utf8)
+        let options = ImportSettings(startDate: "2026-03-01", format: .ofx)
+        for blank in ["<DTPOSTED>   </DTPOSTED>", "<DTPOSTED>\n"] {
+            let qfx = rows.replacingOccurrences(of: "<STMTTRN><TRNAMT>", with: "<STMTTRN>" + blank + "<TRNAMT>")
+            await #expect(throws: TransactionCSVImportError.invalidRow(line: 2, reason: .missingDate)) {
+                _ = try await TransactionCSVImportPipeline.rows(from: Data(qfx.utf8), settings: .init(format: .qfx))
+            }
+        }
+        await #expect(throws: TransactionCSVImportError.tooManyRows) {
+            _ = try await TransactionCSVImportPipeline.rows(from: data, settings: options, maxRows: 1)
+        }
+        await #expect(throws: TransactionCSVImportError.fileTooLarge) {
+            _ = try await TransactionCSVImportPipeline.rows(from: data, settings: options, maxBytes: data.count - 1)
+        }
+        for malformed in ["<!DOCTYPE OFX>" + rows, String(rows.dropLast(6))] {
+            await #expect(throws: TransactionCSVImportError.unreadableStatement) {
+                _ = try await TransactionCSVImportPipeline.rows(from: Data(malformed.utf8), settings: options)
+            }
+        }
+        let file = FileManager.default.temporaryDirectory.appending(path: "\(UUID().uuidString).ofx")
+        try data.write(to: file)
+        defer { try? FileManager.default.removeItem(at: file) }
+        let repo = FakeTransactionCSVImportRepository()
+        repo.prepare = { request in
+            _ = try await TransactionCSVImportPipeline.prepare(from: request.data, settings: options, generation: 1)
+            return TransactionCSVImportReview(rows: [], sessionGeneration: 1)
+        }
+        let coordinator = TransactionCSVImportCoordinator()
+        await coordinator.load(contentsOf: file, accountID: "checking", budgetID: "group-1", repository: repo)
+        #expect(coordinator.failureMessage == "Transaction 2 is missing its posting date. Nothing was imported.")
+        #expect(!coordinator.canSubmit && repo.applyRequests.isEmpty)
+    }
+
     @Test func capsMatchTheDecision() {
         #expect(TransactionCSVImportLimits.maxFileBytes == 10 * 1_024 * 1_024)
         #expect(TransactionCSVImportLimits.maxRows == 50_000)

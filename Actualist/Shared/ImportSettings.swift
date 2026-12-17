@@ -1,6 +1,19 @@
 import Foundation
 
-/// Every setting a CSV import reads. `saved(preferences:accountID:fileName:)`
+/// OFX and QFX share one statement parser. Delimited and plain text files
+/// retain the existing CSV settings, including the TSV separator default.
+enum TransactionImportFormat: String, Sendable {
+    case csv, ofx, qfx
+
+    init(fileName: String) {
+        self = Self(rawValue: (fileName as NSString).pathExtension.lowercased()) ?? .csv
+    }
+
+    var isOFX: Bool { self == .ofx || self == .qfx }
+    var title: String { rawValue.uppercased() }
+}
+
+/// Every setting a file import reads. `saved(preferences:accountID:fileName:)`
 /// is how Actual's import modal starts (pinned v26.12.0,
 /// `ImportTransactionsModal.tsx` state set-up and `parse`): from the
 /// account's synced preferences, falling back to defaults and guesses.
@@ -37,6 +50,9 @@ struct ImportSettings: Equatable, Sendable {
     var reimportDeleted = true
     /// Inclusive ISO day. Like the merge switch, this only applies to the current file.
     var startDate: String?
+    var format: TransactionImportFormat = .csv
+    var fallbackMissingPayeeToMemo = true
+    var swapPayeeAndMemo = false
 
     /// With merging disabled Actual routes files to addTransactions, which
     /// preserves the original spelling of new payees.
@@ -52,11 +68,17 @@ struct ImportSettings: Equatable, Sendable {
         "csv-mappings-\(accountID)"
     }
 
-    /// The synced preference keys the modal reads for a CSV on this account.
+    /// The synced preference keys the modal reads for the selected format.
     /// `import-notes-<account>-csv` is saved by Actual but never read (import
     /// notes always start on), so it is not here.
-    static func preferenceKeys(accountID: String) -> [String] {
-        [
+    static func preferenceKeys(accountID: String, format: TransactionImportFormat = .csv) -> [String] {
+        if format.isOFX {
+            return [
+                "ofx-fallback-missing-payee-\(accountID)", "ofx-swap-payee-memo-\(accountID)",
+                "import-reimport-deleted-\(accountID)",
+            ]
+        }
+        return [
             "csv-delimiter-\(accountID)", "csv-encoding-\(accountID)", "csv-has-header-\(accountID)",
             "csv-skip-start-lines-\(accountID)", "csv-skip-end-lines-\(accountID)",
             "import-reimport-deleted-\(accountID)",
@@ -71,7 +93,13 @@ struct ImportSettings: Equatable, Sendable {
         func pref(_ key: String) -> String? { preferences[key] }
         // `prefs[key] || fallback`: an empty string falls back too.
         func truthy(_ key: String) -> String? { pref(key).flatMap { $0.isEmpty ? nil : $0 } }
-        var settings = ImportSettings()
+        var settings = ImportSettings(format: TransactionImportFormat(fileName: fileName))
+        settings.reimportDeleted = (truthy("import-reimport-deleted-\(accountID)") ?? "true") == "true"
+        if settings.format.isOFX {
+            settings.fallbackMissingPayeeToMemo = pref("ofx-fallback-missing-payee-\(accountID)") != "false"
+            settings.swapPayeeAndMemo = pref("ofx-swap-payee-memo-\(accountID)") == "true"
+            return settings
+        }
         // `filename.endsWith('.tsv')` is case-sensitive.
         settings.delimiter = truthy("csv-delimiter-\(accountID)") ?? (fileName.hasSuffix(".tsv") ? "\t" : ",")
         settings.encoding = truthy("csv-encoding-\(accountID)") ?? "auto"
@@ -83,7 +111,6 @@ struct ImportSettings: Equatable, Sendable {
         settings.outValue = pref("csv-out-value-\(accountID)") ?? ""
         settings.hasHeaderRow = pref("csv-has-header-\(accountID)") != "false"
         settings.flipAmount = pref("flip-amount-\(accountID)-csv") == "true"
-        settings.reimportDeleted = (truthy("import-reimport-deleted-\(accountID)") ?? "true") == "true"
         settings.savedDateFormat = truthy("parse-date-\(accountID)-csv")
         if let json = truthy(mappingKey(accountID: accountID)) {
             settings.mapping = mappingSource(json: json)
@@ -91,9 +118,16 @@ struct ImportSettings: Equatable, Sendable {
         return settings
     }
 
-    /// The CSV-specific `savePrefs` calls in Actual's `onImport`. The review
-    /// must have resolved both guesses before it can be applied.
+    /// Actual saves both statement switches for OFX and QFX. Only CSV needs
+    /// a resolved column mapping and date format.
     func preferences(accountID: String, currentMapping: String? = nil) throws -> [String: String] {
+        if format.isOFX {
+            return [
+                "ofx-fallback-missing-payee-\(accountID)": String(fallbackMissingPayeeToMemo),
+                "ofx-swap-payee-memo-\(accountID)": String(swapPayeeAndMemo),
+                "import-reimport-deleted-\(accountID)": String(reimportDeleted),
+            ]
+        }
         guard case .saved(let fields) = mapping, let savedDateFormat,
               let format = ImportDateFormat(rawValue: savedDateFormat) else {
             throw TransactionCSVImportError.reviewChanged

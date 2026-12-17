@@ -32,13 +32,14 @@ struct TransactionCSVImportRevalidationTests {
         """.utf8)
 
     private func review(
-        _ bundle: Bundle, _ data: Data, settings: ImportSettings? = nil
+        _ bundle: Bundle, _ data: Data, settings: ImportSettings? = nil, fileName: String = "import.csv"
     ) async throws -> TransactionCSVImportReview {
         try await bundle.store.transactionCSV.prepareTransactionCSVImport(
             TransactionCSVImportPreparationRequest(
                 budgetID: "group-1",
                 accountID: "checking",
                 data: data,
+                fileName: fileName,
                 settings: settings
             )
         )
@@ -86,6 +87,81 @@ struct TransactionCSVImportRevalidationTests {
         let database = try #require(bundle.store.database)
         let keys = ImportSettings.preferenceKeys(accountID: "checking") + ["import-notes-checking-csv"]
         #expect(try await database.importPreferences(keys: keys).isEmpty)
+    }
+
+    private let statement = Data("""
+        <OFX><BANKMSGSRSV1><STMTTRNRS><STMTRS><BANKTRANLIST>
+        <STMTTRN><DTPOSTED>20260821</DTPOSTED><TRNAMT>-19.25</TRNAMT><FITID>Bank-9</FITID>
+        <NAME>Shop</NAME><MEMO>Market</MEMO></STMTTRN>
+        </BANKTRANLIST></STMTRS></STMTTRNRS></BANKMSGSRSV1></OFX>
+        """.utf8)
+
+    // Oracle gap: persisted account settings, ID ownership and repeat imports through the store.
+    @Test func statementIDsAndMemoSettingsSurviveReopeningEitherFormat() async throws {
+        let bundle = try await makeBundle()
+        let database = try #require(bundle.store.database)
+        try mutate(bundle, "INSERT INTO preferences VALUES ('csv-mappings-checking', 'invalid')")
+        var choices = ImportSettings(reimportDeleted: false, fallbackMissingPayeeToMemo: false, swapPayeeAndMemo: true)
+        let first = try await review(bundle, statement, settings: choices, fileName: "test.QFX")
+        #expect(first.settings?.format == .qfx)
+        #expect(first.rows.first?.row.payeeName == "Market")
+        #expect(first.rows.first?.row.notes == "Shop")
+        let repo = bundle.store.transactionCSV
+        let result = try await repo.applyTransactionCSVImport(applyRequest(first))
+        #expect(result.insertedCount == 1)
+        let messages = try await database.pendingLocalSyncMessages().map(\.message)
+        let keys = messages.filter { $0.dataset == "preferences" }.map(\.row)
+        #expect(Set(keys) == Set(ImportSettings.preferenceKeys(accountID: "checking", format: .ofx)))
+        try mutate(bundle, "UPDATE transactions SET date = 20240101 WHERE imported_id = 'Bank-9'")
+        let second = try await review(bundle, statement, fileName: "test.ofx")
+        choices.format = .ofx
+        #expect(second.settings == choices)
+        let duplicate = try #require(second.rows.first)
+        #expect(duplicate.outcome.kind == .unchanged)
+        #expect(duplicate.importedIDOwners.count == 1)
+        let separate = try #require(duplicate.resolved(for: .addAsNew))
+        let copy = TransactionCSVImportApplyRequest(
+            budgetID: "group-1", accountID: "checking", sessionGeneration: second.sessionGeneration,
+            rows: [separate], settings: second.settings
+        )
+        let added = try await repo.applyTransactionCSVImport(copy)
+        #expect(added.insertedCount == 1)
+        await #expect(throws: TransactionCSVImportError.reviewChanged) {
+            _ = try await repo.applyTransactionCSVImport(copy)
+        }
+        choices.mergeExisting = false
+        let unmerged = try await review(bundle, statement, settings: choices, fileName: "test.ofx")
+        let another = try await repo.applyTransactionCSVImport(applyRequest(unmerged))
+        #expect(another.insertedCount == 1)
+    }
+
+    // Oracle gap: a remote import can arrive after local review, including a fuzzy match.
+    @Test func statementRechecksIDsAndRespectsDeletedTransactions() async throws {
+        let bundle = try await makeBundle()
+        let initial = try await review(bundle, statement, fileName: "file.ofx")
+        #expect(initial.rows.first?.outcome.kind == .insert)
+        try mutate(bundle, "UPDATE transactions SET date = 20260821, amount = -1925 WHERE id = 'txn'")
+        let matched = try await review(bundle, statement, fileName: "file.ofx")
+        #expect(matched.rows.first?.outcome.kind == .update)
+        // The exact ID arrives elsewhere while the matched local row stays unchanged.
+        try mutate(bundle, """
+            INSERT INTO transactions (id, acct, date, amount, imported_id)
+            VALUES ('remote', 'checking', 20260821, -1925, 'Bank-9')
+            """)
+        for stale in [initial, matched] {
+            await #expect(throws: TransactionCSVImportError.reviewChanged) {
+                _ = try await bundle.store.transactionCSV.applyTransactionCSVImport(applyRequest(stale))
+            }
+        }
+        #expect(try await pendingCount(bundle) == 0)
+        try mutate(bundle, "UPDATE transactions SET tombstone = 1 WHERE id IN ('txn', 'remote')")
+        let off = try await review(bundle, statement, settings: ImportSettings(reimportDeleted: false), fileName: "file.ofx")
+        #expect(off.rows.first?.outcome.kind == .skippedDeleted)
+        #expect(off.rows.first?.resolved(for: .addAsNew) == nil)
+        let on = try await review(bundle, statement, fileName: "file.ofx")
+        #expect(on.rows.first?.outcome.kind == .insert)
+        let result = try await bundle.store.transactionCSV.applyTransactionCSVImport(applyRequest(on))
+        #expect(result.insertedCount == 1)
     }
 
     @Test func reviewCarriesTheSessionItWasMatchedAgainst() async throws {

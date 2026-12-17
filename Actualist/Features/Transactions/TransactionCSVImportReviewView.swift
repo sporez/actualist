@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Review surface for the CSV import workflow. Displays already-decided
+/// Review surface for file imports. Displays already-decided
 /// outcomes and calls coordinator intents; amounts come pre-decided from
 /// the parsed rows through the shared review formatting helper.
 struct TransactionCSVImportReviewView: View {
@@ -42,7 +42,7 @@ struct TransactionCSVImportReviewView: View {
     private func reviewSheet(_ review: TransactionCSVImportReview) -> some View {
         ReviewSheetContent {
             ReviewSheetHeader(
-                title: "Import CSV",
+                title: "Import \((review.settings?.format ?? .csv).title)",
                 subtitle: "Review the transactions before anything is added to this account."
             )
             .accessibilityIdentifier("transaction-csv-import-review")
@@ -55,7 +55,9 @@ struct TransactionCSVImportReviewView: View {
             .accessibilityIdentifier("transaction-csv-import-settings")
 
             if review.rows.isEmpty {
-                Text("No transactions on or after the selected date.")
+                Text(review.settings?.startDate == nil
+                     ? "No transactions found in this file."
+                     : "No transactions on or after the selected date.")
                     .foregroundStyle(ActualistTheme.secondaryText)
             } else {
                 VStack(spacing: 8) {
@@ -223,6 +225,8 @@ struct TransactionCSVImportReviewView: View {
             return "Duplicate, unchanged"
         case .reconciled:
             return "Matches a reconciled transaction"
+        case .skippedDeleted:
+            return "Previously deleted, skipped"
         case .skippedByRule:
             return "Skipped by a rule"
         }

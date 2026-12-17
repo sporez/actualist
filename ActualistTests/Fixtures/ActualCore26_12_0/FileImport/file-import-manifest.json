@@ -7,7 +7,7 @@
   },
   "generator": {
     "command": "ACTUALIST_PARITY_ORACLE_ROOT=<pinned-actual> node scripts/parity/file-import-oracle/generate.mjs",
-    "sha256": "e29a7bdf9871b924683c16781a375a9d76236adb9508cc02cb0793875ff5cb98"
+    "sha256": "b683f8dd10c49154468b4c7caa8dbe2b08598b01d357fbfc4498c07973a4f49b"
   },
   "helpers": [
     {
@@ -28,7 +28,7 @@
     },
     {
       "path": "scripts/parity/file-import-oracle/cases.mjs",
-      "sha256": "df6fb934f0f37c6650d13a501be60e9d95373065d238476a88f94dfa0b932978"
+      "sha256": "34442be2f1322a22575393775641c97b47c8afb1703b07837d5e30b09b1e42e7"
     },
     {
       "path": "scripts/parity/file-import-oracle/csv-file-option-cases.mjs",
@@ -43,12 +43,16 @@
       "sha256": "b2658ca2f034b3e60e75e12b0ef3ca5bd690aad64ba44583ead24b0adf0e4d7b"
     },
     {
+      "path": "scripts/parity/file-import-oracle/ofx-cases.mjs",
+      "sha256": "8e4bb8583ffac2e16a8a4e1ffca0909080402eadd1a7aadd628491323ee1d77e"
+    },
+    {
       "path": "scripts/parity/file-import-oracle/registry.mjs",
-      "sha256": "977ecd8c9534ae26de1d19f64590761800e0387ddd3d759732331aee0eb9785a"
+      "sha256": "5ed709be9e8d19176066292f80827f3bc40db45930dc4a8c868808d66df00981"
     },
     {
       "path": "scripts/parity/file-import-oracle/oracle-runner.test.ts",
-      "sha256": "0c96c1e030488eff90fb7d1d6af6fe46900650691d1a58c3e1ef601ee5ff888b"
+      "sha256": "89a5d1d2c68b39c6f16d5e92aa7ec4487b5fe7f63b2c0b642124dee0e69c7ccc"
     },
     {
       "path": "scripts/parity/file-import-oracle/oracle.vitest.config.mjs",
@@ -142,9 +146,15 @@
       "namedCaseCount": 633,
       "generatedCaseCount": 300,
       "derivedCaseCount": 0
+    },
+    "parseOFX": {
+      "caseCount": 90,
+      "namedCaseCount": 26,
+      "generatedCaseCount": 64,
+      "derivedCaseCount": 0
     }
   },
-  "caseCount": 12441,
+  "caseCount": 12531,
   "execution": "Each registered function is extracted from its frozen Actual source file, evaluated in an isolated vm context with its real dependencies, and called for every case under vitest in a sandbox that denies writes to the checkout; V8 precise coverage records the blocks reached",
   "coverage": {
     "looselyParseAmount": {
@@ -188,6 +198,11 @@
       "waived": []
     },
     "decodeCsvBytes": {
+      "gate": "enforce",
+      "uncovered": [],
+      "waived": []
+    },
+    "parseOFX": {
       "gate": "enforce",
       "uncovered": [],
       "waived": []
@@ -251,6 +266,34 @@
       "sha256": "93bde02e2264b3ec9796b58b3120bfec615245bd52cc280e0e94c5ead9ff7f50"
     },
     {
+      "path": "packages/loot-core/src/server/transactions/import/ofx2json.ts",
+      "sha256": "e39561d612f0d7a481b903f17578734b1b538108339c50cd95ea857cb541c005"
+    },
+    {
+      "path": "packages/loot-core/src/platform/server/fs/index.api.ts",
+      "sha256": "92c2a57bb5a2d22896b2b272c78028194eb54307f39036b217a33f2b374ea228"
+    },
+    {
+      "path": "packages/loot-core/src/shared/months.ts",
+      "sha256": "7fb8010b085fb87c0dfcd09f24acc1d7d5ec958e7981b2a335917491328a2aa5"
+    },
+    {
+      "path": "node_modules/xml2js/lib/xml2js.js",
+      "sha256": "084d4a06521b7040e97a7eb33a65094e562d8a5766c80dc2baafd3b936a9ed04"
+    },
+    {
+      "path": "node_modules/xml2js/lib/parser.js",
+      "sha256": "828ebdb4e95c04c4cea5e821193b441b5f7c8de34c6631a9e693b9207062072c"
+    },
+    {
+      "path": "node_modules/xml2js/lib/defaults.js",
+      "sha256": "1ca452c48115925ea1630f9ac5643cb9283814bf95279c9288373ebd5d056731"
+    },
+    {
+      "path": "node_modules/sax/lib/sax.js",
+      "sha256": "c2207f82988a8399333037eb8363b01d284e726083bf7940a53aa3b9c7f41dc8"
+    },
+    {
       "path": "node_modules/csv-parse/lib/sync.js",
       "sha256": "9ed8d621ef0dcbd64ba216e9ea60173a59ff9960af8194e15532feed1a365ec5"
     },
@@ -274,8 +317,8 @@
   "fixtures": [
     {
       "path": "ActualistTests/Fixtures/ActualCore26_12_0/FileImport/file-import-contract.json",
-      "sha256": "5b73242eebfc695b4d3544e4f4971b6fc88f37c8cf9fa039f2288fee042aa257",
-      "caseCount": 12441,
+      "sha256": "01d8c288a8276a58126ba15ca935258c86dae0fb2af28f6dc0815993fec80e12",
+      "caseCount": 12531,
       "caseIDs": [
         "looselyParseAmount/currency-grouped",
         "looselyParseAmount/comma-decimal",
@@ -12717,7 +12760,97 @@
         "decodeCsvBytes/gen-297",
         "decodeCsvBytes/gen-298",
         "decodeCsvBytes/gen-299",
-        "decodeCsvBytes/gen-300"
+        "decodeCsvBytes/gen-300",
+        "parseOFX/bank",
+        "parseOFX/credit",
+        "parseOFX/bank-multiple",
+        "parseOFX/investment",
+        "parseOFX/investment-single",
+        "parseOFX/card-first",
+        "parseOFX/empty",
+        "parseOFX/no-statements",
+        "parseOFX/no-since",
+        "parseOFX/sgml",
+        "parseOFX/entities",
+        "parseOFX/latin1",
+        "parseOFX/cp1252",
+        "parseOFX/utf8",
+        "parseOFX/root-space",
+        "parseOFX/blank-ids",
+        "parseOFX/fallback",
+        "parseOFX/no-fallback",
+        "parseOFX/swap",
+        "parseOFX/no-notes",
+        "parseOFX/amounts",
+        "parseOFX/date-rollover",
+        "parseOFX/missing-date",
+        "parseOFX/bad-date",
+        "parseOFX/cut-short",
+        "parseOFX/no-root",
+        "parseOFX/seeded-0001",
+        "parseOFX/seeded-0002",
+        "parseOFX/seeded-0003",
+        "parseOFX/seeded-0004",
+        "parseOFX/seeded-0005",
+        "parseOFX/seeded-0006",
+        "parseOFX/seeded-0007",
+        "parseOFX/seeded-0008",
+        "parseOFX/seeded-0009",
+        "parseOFX/seeded-0010",
+        "parseOFX/seeded-0011",
+        "parseOFX/seeded-0012",
+        "parseOFX/seeded-0013",
+        "parseOFX/seeded-0014",
+        "parseOFX/seeded-0015",
+        "parseOFX/seeded-0016",
+        "parseOFX/seeded-0017",
+        "parseOFX/seeded-0018",
+        "parseOFX/seeded-0019",
+        "parseOFX/seeded-0020",
+        "parseOFX/seeded-0021",
+        "parseOFX/seeded-0022",
+        "parseOFX/seeded-0023",
+        "parseOFX/seeded-0024",
+        "parseOFX/seeded-0025",
+        "parseOFX/seeded-0026",
+        "parseOFX/seeded-0027",
+        "parseOFX/seeded-0028",
+        "parseOFX/seeded-0029",
+        "parseOFX/seeded-0030",
+        "parseOFX/seeded-0031",
+        "parseOFX/seeded-0032",
+        "parseOFX/seeded-0033",
+        "parseOFX/seeded-0034",
+        "parseOFX/seeded-0035",
+        "parseOFX/seeded-0036",
+        "parseOFX/seeded-0037",
+        "parseOFX/seeded-0038",
+        "parseOFX/seeded-0039",
+        "parseOFX/seeded-0040",
+        "parseOFX/seeded-0041",
+        "parseOFX/seeded-0042",
+        "parseOFX/seeded-0043",
+        "parseOFX/seeded-0044",
+        "parseOFX/seeded-0045",
+        "parseOFX/seeded-0046",
+        "parseOFX/seeded-0047",
+        "parseOFX/seeded-0048",
+        "parseOFX/seeded-0049",
+        "parseOFX/seeded-0050",
+        "parseOFX/seeded-0051",
+        "parseOFX/seeded-0052",
+        "parseOFX/seeded-0053",
+        "parseOFX/seeded-0054",
+        "parseOFX/seeded-0055",
+        "parseOFX/seeded-0056",
+        "parseOFX/seeded-0057",
+        "parseOFX/seeded-0058",
+        "parseOFX/seeded-0059",
+        "parseOFX/seeded-0060",
+        "parseOFX/seeded-0061",
+        "parseOFX/seeded-0062",
+        "parseOFX/seeded-0063",
+        "parseOFX/seeded-0064"
       ]
     }
   ],

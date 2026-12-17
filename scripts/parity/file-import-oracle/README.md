@@ -64,6 +64,33 @@ snippets, and are stored in the manifest. Each registry entry sets
 generator and `verify.mjs`. Limits: V8 covers statements, branches, `||`/`&&`/`?.`
 operands, and functions, but not alternatives inside a regular expression.
 
+## OFX and QFX statements
+
+`ofx-cases.mjs` supplies 26 named files and 64 seeded files with 32 rows
+each (seed `SEED + 13`). It covers XML and SGML, bank and card accounts,
+investment cash movements, mixed statements, entity decoding, header
+encodings, optional or empty transaction IDs, posting dates, amount
+warnings, cutoff dates, and memo and clearing settings. It checks the
+presence of both root spellings and the entity and SGML repair examples
+that V8 cannot measure inside regular expressions.
+
+The generator writes each file's bytes to a temporary path with the
+fixture extension and calls Actual's real `parseFile`. It compares the
+transactions and public errors with the extracted `parseOFX` on the same
+file. The V8 gate includes that function, `parseOfxAmount`, `ofx2json`
+and its local helpers. The parser sources for xml2js and sax are frozen
+but their library code is outside the V8 gate.
+
+Actual reports invalid amounts without a source index and still returns
+those transactions with a zero amount. The generator runs the frozen
+amount parser on the original values to identify those rows and checks
+the warning count against `parseFile`. It then uses Actual's date filter,
+the modal's newest-first ordering and Actual's amount functions. The Swift
+replay checks the original indices, final values and warnings, including
+the distinction between valid zero and an unreadable amount. A missing
+posting date becomes the Unix epoch in the pinned importer. Actualist
+requires a date and tests that refusal independently.
+
 ## CSV cases and the pipeline
 
 Functions that read a file (`getInitialMappings`, `getInitialDateFormat`,

@@ -40,8 +40,9 @@ final class TransactionCSVSettingsEditor: Equatable {
         return .single
     }
 
+    var format: TransactionImportFormat { draft.format }
     var fileOptions: TransactionCSVParser.Options { draft.fileOptions }
-    var isUpdatingSample: Bool { fileOptions != loadedOptions }
+    var isUpdatingSample: Bool { !format.isOFX && fileOptions != loadedOptions }
     var hasSample: Bool { sample != nil }
 
     /// Only a trailing skip leaves the first row and its column identities
@@ -71,7 +72,7 @@ final class TransactionCSVSettingsEditor: Equatable {
         if let problem {
             return isPrivacyModeEnabled ? "Check the file settings, date column and date format." : problem
         }
-        if !hasSample { return "No data rows found. Check the header and skipped lines." }
+        if !format.isOFX && !hasSample { return "No data rows found. Check the header and skipped lines." }
         return nil
     }
 
@@ -145,7 +146,9 @@ final class TransactionCSVSettingsEditor: Equatable {
     var needsSplitColumn: Bool { amountMode == .split && !mapping.isSplit }
 
     var canReview: Bool {
-        !isUpdatingSample && parsedDate != nil && !needsSplitColumn
+        // A statement already has dates and amounts. Only CSV needs a column sample.
+        if format.isOFX { return problem == nil }
+        return !isUpdatingSample && parsedDate != nil && !needsSplitColumn
     }
 
     func setAmountMode(_ mode: AmountMode) {
@@ -180,6 +183,16 @@ final class TransactionCSVSettingsEditor: Equatable {
     var outValue: String {
         get { draft.outValue }
         set { draft.outValue = newValue }
+    }
+
+    var fallbackMissingPayeeToMemo: Bool {
+        get { draft.fallbackMissingPayeeToMemo }
+        set { draft.fallbackMissingPayeeToMemo = newValue }
+    }
+
+    var swapPayeeAndMemo: Bool {
+        get { draft.swapPayeeAndMemo }
+        set { draft.swapPayeeAndMemo = newValue }
     }
 
     var mergeExisting: Bool {

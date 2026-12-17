@@ -40,11 +40,13 @@ struct TransactionCSVImportReviewRow: Identifiable, Equatable, Sendable {
         case unchanged
         /// Matched a reconciled row; it is locked, so nothing is written.
         case reconciled
+        /// The account excludes previously deleted statement IDs.
+        case skippedDeleted
         /// A delete-transaction rule drops the row.
         case skippedByRule
 
         enum Kind: Equatable, Sendable {
-            case insert, update, unchanged, reconciled, skippedByRule
+            case insert, update, unchanged, reconciled, skippedDeleted, skippedByRule
         }
 
         var kind: Kind {
@@ -53,6 +55,7 @@ struct TransactionCSVImportReviewRow: Identifiable, Equatable, Sendable {
             case .update: .update
             case .unchanged: .unchanged
             case .reconciled: .reconciled
+            case .skippedDeleted: .skippedDeleted
             case .skippedByRule: .skippedByRule
             }
         }
@@ -61,7 +64,7 @@ struct TransactionCSVImportReviewRow: Identifiable, Equatable, Sendable {
         var writes: Bool {
             switch self {
             case .insert, .update: true
-            case .unchanged, .reconciled, .skippedByRule: false
+            case .unchanged, .reconciled, .skippedDeleted, .skippedByRule: false
             }
         }
     }
@@ -76,6 +79,8 @@ struct TransactionCSVImportReviewRow: Identifiable, Equatable, Sendable {
 
     /// A separate insert uses the same rule projection as the original match.
     var separateInsert: Outcome?
+    /// Live local rows carrying this statement ID when it was reviewed.
+    var importedIDOwners: Set<String> = []
 
     var id: String { row.id }
 
@@ -85,7 +90,10 @@ struct TransactionCSVImportReviewRow: Identifiable, Equatable, Sendable {
         case .skip: return nil
         case .addAsNew:
             guard let separateInsert, case .insert = separateInsert else { return nil }
-            return Self(row: row, outcome: separateInsert, skippedUnsupportedRule: skippedUnsupportedRule)
+            return Self(
+                row: row, outcome: separateInsert, skippedUnsupportedRule: skippedUnsupportedRule,
+                importedIDOwners: importedIDOwners
+            )
         }
     }
 }

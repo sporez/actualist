@@ -58,7 +58,7 @@ struct AccountTransactionActionsMenu: View {
             }
             Menu {
                 Button(action: onImportCSV) {
-                    Label("Import CSV…", systemImage: "square.and.arrow.down")
+                    Label("Import Transactions…", systemImage: "square.and.arrow.down")
                 }
                 .accessibilityIdentifier("account-import-csv")
                 Button(action: onExportCSV) {
