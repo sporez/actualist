@@ -89,10 +89,46 @@ struct TransactionCSVImportRevalidationTests {
         #expect(try await database.importPreferences(keys: keys).isEmpty)
     }
 
+    // Oracle gap: settings isolation and imported payee spelling through SQLite and the outbox.
+    @Test func qifSettingsAndOriginalMemoSurviveTheSharedImport() async throws {
+        let bundle = try await makeBundle()
+        let database = try #require(bundle.store.database)
+        try mutate(bundle, """
+            INSERT INTO preferences VALUES ('csv-mappings-checking', 'invalid'),
+                ('parse-date-checking-csv', 'mm dd yyyy'), ('parse-date-checking-qif', 'dd mm yyyy'),
+                ('ofx-swap-payee-memo-checking', 'true');
+            """)
+        let data = Data("!Type:Bank\nD03/07/2026\nT-9.75\nPSample Payee\nMCORNER MARKET\nLFood:Groceries\n^\n".utf8)
+        let first = try await review(bundle, data, fileName: "sample.QIF")
+        let row = try #require(first.rows.first?.row)
+        #expect(row.dateText == "2026-07-03" && row.payeeName == "Sample Payee")
+        #expect(row.categoryName == "Groceries" && row.amountMinorUnits == -975)
+        var settings = try #require(first.settings)
+        settings.swapPayeeAndMemo = true
+        settings.flipAmount = true
+        settings.importNotes = false
+        let edited = try await review(bundle, data, settings: settings, fileName: "sample.qif")
+        let result = try await bundle.store.transactionCSV.applyTransactionCSVImport(applyRequest(edited))
+        #expect(result.insertedCount == 1)
+        let saved = try await TransactionReadSQL.fetchTransactions(accountID: "checking", in: database)
+        let stored = try #require(saved.first { $0.importedPayee == "CORNER MARKET" })
+        #expect(stored.amount == 975 && stored.category == "groceries" && stored.notes == nil)
+        let messages = try await database.pendingLocalSyncMessages().map(\.message)
+        let keys = Set(messages.filter { $0.dataset == "preferences" }.map(\.row))
+        #expect(keys == ["flip-amount-checking-qif", "import-notes-checking-qif",
+                         "qif-swap-payee-memo-checking", "import-reimport-deleted-checking"])
+        let reopened = try await review(bundle, data, fileName: "sample.qif")
+        // Actual saves the notes option but starts every new file with it on.
+        settings.importNotes = true
+        #expect(reopened.settings == settings)
+        #expect(reopened.rows.first?.row.notes == "Sample Payee")
+        #expect(reopened.rows.first?.outcome.kind != .insert)
+    }
+
     private let statement = Data("""
         <OFX><BANKMSGSRSV1><STMTTRNRS><STMTRS><BANKTRANLIST>
         <STMTTRN><DTPOSTED>20260821</DTPOSTED><TRNAMT>-19.25</TRNAMT><FITID>Bank-9</FITID>
-        <NAME>Shop</NAME><MEMO>Market</MEMO></STMTTRN>
+        <NAME>Shop</NAME><MEMO>MARKET</MEMO></STMTTRN>
         </BANKTRANLIST></STMTRS></STMTTRNRS></BANKMSGSRSV1></OFX>
         """.utf8)
 
@@ -104,11 +140,13 @@ struct TransactionCSVImportRevalidationTests {
         var choices = ImportSettings(reimportDeleted: false, fallbackMissingPayeeToMemo: false, swapPayeeAndMemo: true)
         let first = try await review(bundle, statement, settings: choices, fileName: "test.QFX")
         #expect(first.settings?.format == .qfx)
-        #expect(first.rows.first?.row.payeeName == "Market")
+        #expect(first.rows.first?.row.payeeName == "MARKET")
         #expect(first.rows.first?.row.notes == "Shop")
         let repo = bundle.store.transactionCSV
         let result = try await repo.applyTransactionCSVImport(applyRequest(first))
         #expect(result.insertedCount == 1)
+        let saved = try await TransactionReadSQL.fetchTransactions(accountID: "checking", in: database)
+        #expect(saved.contains { $0.importedPayee == "MARKET" && $0.amount == -1925 })
         let messages = try await database.pendingLocalSyncMessages().map(\.message)
         let keys = messages.filter { $0.dataset == "preferences" }.map(\.row)
         #expect(Set(keys) == Set(ImportSettings.preferenceKeys(accountID: "checking", format: .ofx)))

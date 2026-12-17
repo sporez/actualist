@@ -32,8 +32,8 @@ enum TransactionCSVImportCandidates {
         options: ImportReconcileOptions
     ) -> BankSyncReconciliation.Candidate {
         // `normalizeTransactions`: the payee name is trimmed and normalized,
-        // an empty one is a null payee, and imported_payee is that same text
-        // ('' for an exactly empty cell, as upstream stores it).
+        // an empty one is a null payee. A statement's imported_payee takes
+        // precedence over the normalized name (accounts/sync.ts).
         let payeeName = row.payeeName.isEmpty ? nil : options.payeeNameNormalization.normalize(row.payeeName)
         return BankSyncReconciliation.Candidate(
             financialID: row.importedID.flatMap { $0.isEmpty ? nil : $0 },
@@ -45,7 +45,7 @@ enum TransactionCSVImportCandidates {
             notes: row.notes,
             categoryID: lookup.categories.categoryID(forText: row.categoryName),
             cleared: row.cleared ?? false,
-            importedPayee: payeeName ?? (row.payeeCellWasEmpty ? "" : nil),
+            importedPayee: row.statementPayee ?? payeeName ?? (row.payeeCellWasEmpty ? "" : nil),
             clearedIsExplicit: row.cleared != nil
         )
     }

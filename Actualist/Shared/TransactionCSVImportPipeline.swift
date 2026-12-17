@@ -53,9 +53,12 @@ enum TransactionCSVImportPipeline {
         maxBytes: Int = TransactionCSVImportLimits.maxFileBytes,
         maxRows: Int = TransactionCSVImportLimits.maxRows
     ) async throws -> [TransactionCSVImportRow] {
-        if settings.format.isOFX {
+        if settings.format != .csv {
             try Task.checkCancellation()
             guard data.count <= maxBytes else { throw TransactionCSVImportError.fileTooLarge }
+            if settings.format == .qif {
+                return try ImportQIFParser.prepare(from: data, settings: settings, generation: 0, maxRows: maxRows).rows
+            }
             return try ImportOFXParser.rows(from: data, settings: settings, maxRows: maxRows)
         }
         let table = try parse(data, settings: settings, maxBytes: maxBytes, maxRows: maxRows)
@@ -80,6 +83,11 @@ enum TransactionCSVImportPipeline {
     static func prepare(
         from data: Data, settings: ImportSettings, generation: Int
     ) async throws -> (rows: [TransactionCSVImportRow], configuration: TransactionCSVConfiguration) {
+        if settings.format == .qif {
+            return try ImportQIFParser.prepare(
+                from: data, settings: settings, generation: generation, maxRows: TransactionCSVImportLimits.maxRows
+            )
+        }
         if settings.format.isOFX {
             let parsed = try await rows(from: data, settings: settings)
             try Task.checkCancellation()

@@ -31,6 +31,7 @@ const helperPaths = [
   'scripts/parity/file-import-oracle/csv-parse-cases.mjs',
   'scripts/parity/file-import-oracle/decode-cases.mjs',
   'scripts/parity/file-import-oracle/ofx-cases.mjs',
+  'scripts/parity/file-import-oracle/qif-cases.mjs',
   'scripts/parity/file-import-oracle/registry.mjs',
   'scripts/parity/file-import-oracle/oracle-runner.test.ts',
   'scripts/parity/file-import-oracle/oracle.vitest.config.mjs',

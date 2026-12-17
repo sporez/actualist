@@ -63,6 +63,31 @@ struct TransactionCSVImportLimitsTests {
         #expect(!coordinator.canSubmit && repo.applyRequests.isEmpty)
     }
 
+    // Oracle gap: the input cap counts incomplete records before QIF discards them.
+    @Test func qifLimitsApplyBeforeFilteringAndDateCorrection() async throws {
+        let data = Data("!Type:Bank\nT2\n^\nD19/01/2026\nT-4.75\n^\n".utf8)
+        let settings = ImportSettings(savedDateFormat: "mm dd yyyy", format: .qif)
+        await #expect(throws: TransactionCSVImportError.fileTooLarge) {
+            _ = try await TransactionCSVImportPipeline.rows(from: data, settings: settings, maxBytes: data.count - 1)
+        }
+        await #expect(throws: TransactionCSVImportError.tooManyRows) {
+            _ = try await TransactionCSVImportPipeline.rows(from: data, settings: settings, maxRows: 1)
+        }
+        do {
+            _ = try await TransactionCSVImportPipeline.prepare(from: data, settings: settings, generation: 7)
+            Issue.record("The saved month-first format should require correction")
+        } catch TransactionCSVImportError.needsSettings(let configuration) {
+            #expect(configuration.sessionGeneration == 7)
+            let editor = TransactionCSVSettingsEditor(configuration: configuration)
+            #expect(!editor.canReview)
+            editor.setDateFormat(.ddMMyyyy)
+            #expect(editor.canReview)
+            let rows = try await TransactionCSVImportPipeline.rows(from: data, settings: editor.settings, maxRows: 2)
+            #expect(rows.map(\.dateText) == ["2026-01-19"])
+            #expect(rows.first?.sourceLine == 2)
+        }
+    }
+
     @Test func capsMatchTheDecision() {
         #expect(TransactionCSVImportLimits.maxFileBytes == 10 * 1_024 * 1_024)
         #expect(TransactionCSVImportLimits.maxRows == 50_000)

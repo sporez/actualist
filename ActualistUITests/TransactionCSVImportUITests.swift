@@ -103,6 +103,43 @@ final class TransactionCSVImportUITests: XCTestCase {
         XCTAssertTrue(row.label.contains("Sample Memo"), row.label)
         XCTAssertFalse(row.label.contains("Sample Market"), row.label)
         capture("qfx-review", in: app)
+        assertRepeatImport(in: app, row: row, fixture: "qfx", swapID: "ofx-settings-swap")
+    }
+
+    // Oracle gap: QIF settings rebuild the review and survive reopening the same file.
+    func testQIFSettingsAndRepeatImport() {
+        XCUIDevice.shared.orientation = .portrait
+        let app = XCUIApplication()
+        openImport(in: app, fixture: "qif", resetDemo: true)
+        let title = app.staticTexts.matching(NSPredicate(format: "label == 'Import QIF'")).firstMatch
+        XCTAssertTrue(title.waitForExistence(timeout: 10))
+        let row = app.buttons["transaction-csv-import-row-qif-row-1"].firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 5))
+        XCTAssertTrue(row.label.contains("Sample Market"), row.label)
+        assertSampleAmount(row.label, negative: false)
+
+        tap(app.buttons["transaction-csv-import-settings"])
+        let preview = app.descendants(matching: .any)["csv-settings-date-preview"].firstMatch
+        XCTAssertTrue(preview.waitForExistence(timeout: 5))
+        XCTAssertTrue(preview.label.contains("01/19/2026"), preview.label)
+        XCTAssertFalse(app.buttons["csv-settings-field-date"].exists)
+        XCTAssertFalse(app.buttons["csv-settings-amount-mode"].exists)
+        XCTAssertFalse(app.switches["csv-settings-header"].exists)
+        XCTAssertFalse(app.switches["csv-settings-clear"].exists)
+        XCTAssertFalse(app.switches["csv-settings-merge"].exists)
+        toggle("csv-settings-flip", on: true, in: app)
+        toggle("qif-settings-swap", on: true, in: app)
+        capture("qif-settings", in: app)
+        tap(app.buttons["csv-settings-review"])
+        XCTAssertTrue(row.waitForExistence(timeout: 8))
+        XCTAssertTrue(row.label.contains("Sample Memo"), row.label)
+        XCTAssertFalse(row.label.contains("Sample Market"), row.label)
+        assertSampleAmount(row.label, negative: true)
+        capture("qif-review", in: app)
+        assertRepeatImport(in: app, row: row, fixture: "qif", swapID: "qif-settings-swap")
+    }
+
+    private func assertRepeatImport(in app: XCUIApplication, row: XCUIElement, fixture: String, swapID: String) {
         let confirm = app.buttons["transaction-csv-import-confirm"]
         tap(confirm)
         XCTAssertTrue(confirm.waitForNonExistence(timeout: 8))
@@ -115,11 +152,12 @@ final class TransactionCSVImportUITests: XCTestCase {
         XCTAssertTrue(row.waitForExistence(timeout: 8))
         XCTAssertTrue(row.label.contains("Duplicate, unchanged"), row.label)
         XCTAssertTrue(row.label.contains("Sample Memo"), row.label)
+        if fixture == "qif" { assertSampleAmount(row.label, negative: true) }
         XCTAssertTrue(confirm.waitForExistence(timeout: 5))
         XCTAssertFalse(confirm.isEnabled)
-        capture("qfx-repeat", in: app)
-        tap(settings)
-        let swap = app.switches["ofx-settings-swap"].firstMatch
+        capture("\(fixture)-repeat", in: app)
+        tap(app.buttons["transaction-csv-import-settings"])
+        let swap = app.switches[swapID].firstMatch
         XCTAssertTrue(swap.waitForExistence(timeout: 5))
         XCTAssertEqual(swap.value as? String, "1")
         tap(app.buttons["csv-settings-cancel"])
@@ -170,9 +208,7 @@ final class TransactionCSVImportUITests: XCTestCase {
         XCTAssertTrue(row.waitForExistence(timeout: 5))
         let label = row.label
         XCTAssertTrue(label.contains("Sample Market"), label)
-        XCTAssertTrue(label.contains("42.37") || label.contains("42,37"), label)
-        let minus = label.range(of: #"[-−]\s*(?:US)?\$?\s*42[.,]37"#, options: .regularExpression)
-        XCTAssertEqual(minus != nil, negative, label)
+        assertSampleAmount(label, negative: negative)
         if let name {
             if !row.isHittable {
                 capture("\(name)-top", in: app)
@@ -185,6 +221,12 @@ final class TransactionCSVImportUITests: XCTestCase {
                 capture(name, in: app)
             }
         }
+    }
+
+    private func assertSampleAmount(_ label: String, negative: Bool) {
+        XCTAssertTrue(label.contains("42.37") || label.contains("42,37"), label)
+        let minus = label.range(of: #"[-−]\s*(?:US)?\$?\s*42[.,]37"#, options: .regularExpression)
+        XCTAssertEqual(minus != nil, negative, label)
     }
 
     private func toggle(_ identifier: String, on: Bool, in app: XCUIApplication) {

@@ -3,7 +3,7 @@ import Foundation
 /// OFX and QFX share one statement parser. Delimited and plain text files
 /// retain the existing CSV settings, including the TSV separator default.
 enum TransactionImportFormat: String, Sendable {
-    case csv, ofx, qfx
+    case csv, ofx, qfx, qif
 
     init(fileName: String) {
         self = Self(rawValue: (fileName as NSString).pathExtension.lowercased()) ?? .csv
@@ -69,9 +69,15 @@ struct ImportSettings: Equatable, Sendable {
     }
 
     /// The synced preference keys the modal reads for the selected format.
-    /// `import-notes-<account>-csv` is saved by Actual but never read (import
+    /// The import-notes key is saved by Actual but never read (import
     /// notes always start on), so it is not here.
     static func preferenceKeys(accountID: String, format: TransactionImportFormat = .csv) -> [String] {
+        if format == .qif {
+            return [
+                "parse-date-\(accountID)-qif", "flip-amount-\(accountID)-qif",
+                "qif-swap-payee-memo-\(accountID)", "import-reimport-deleted-\(accountID)",
+            ]
+        }
         if format.isOFX {
             return [
                 "ofx-fallback-missing-payee-\(accountID)", "ofx-swap-payee-memo-\(accountID)",
@@ -95,6 +101,12 @@ struct ImportSettings: Equatable, Sendable {
         func truthy(_ key: String) -> String? { pref(key).flatMap { $0.isEmpty ? nil : $0 } }
         var settings = ImportSettings(format: TransactionImportFormat(fileName: fileName))
         settings.reimportDeleted = (truthy("import-reimport-deleted-\(accountID)") ?? "true") == "true"
+        if settings.format == .qif {
+            settings.savedDateFormat = truthy("parse-date-\(accountID)-qif")
+            settings.flipAmount = pref("flip-amount-\(accountID)-qif") == "true"
+            settings.swapPayeeAndMemo = pref("qif-swap-payee-memo-\(accountID)") == "true"
+            return settings
+        }
         if settings.format.isOFX {
             settings.fallbackMissingPayeeToMemo = pref("ofx-fallback-missing-payee-\(accountID)") != "false"
             settings.swapPayeeAndMemo = pref("ofx-swap-payee-memo-\(accountID)") == "true"
@@ -118,8 +130,7 @@ struct ImportSettings: Equatable, Sendable {
         return settings
     }
 
-    /// Actual saves both statement switches for OFX and QFX. Only CSV needs
-    /// a resolved column mapping and date format.
+    /// Both CSV and QIF save the resolved date format. Only CSV has a column mapping.
     func preferences(accountID: String, currentMapping: String? = nil) throws -> [String: String] {
         if format.isOFX {
             return [
@@ -128,10 +139,19 @@ struct ImportSettings: Equatable, Sendable {
                 "import-reimport-deleted-\(accountID)": String(reimportDeleted),
             ]
         }
-        guard case .saved(let fields) = mapping, let savedDateFormat,
-              let format = ImportDateFormat(rawValue: savedDateFormat) else {
+        guard let savedDateFormat, let dateFormat = ImportDateFormat(rawValue: savedDateFormat) else {
             throw TransactionCSVImportError.reviewChanged
         }
+        if format == .qif {
+            return [
+                "parse-date-\(accountID)-qif": dateFormat.rawValue,
+                "flip-amount-\(accountID)-qif": String(flipAmount),
+                "import-notes-\(accountID)-qif": String(importNotes),
+                "qif-swap-payee-memo-\(accountID)": String(swapPayeeAndMemo),
+                "import-reimport-deleted-\(accountID)": String(reimportDeleted),
+            ]
+        }
+        guard case .saved(let fields) = mapping else { throw TransactionCSVImportError.reviewChanged }
         // Preserve the web client's key order and any extra fields when the
         // mapping has not changed, avoiding a needless synced edit.
         let json: String
@@ -142,7 +162,7 @@ struct ImportSettings: Equatable, Sendable {
         }
         return [
             "import-reimport-deleted-\(accountID)": String(reimportDeleted),
-            "parse-date-\(accountID)-csv": format.rawValue,
+            "parse-date-\(accountID)-csv": dateFormat.rawValue,
             Self.mappingKey(accountID: accountID): json,
             "csv-delimiter-\(accountID)": delimiter,
             "csv-encoding-\(accountID)": encoding,

@@ -1,7 +1,7 @@
 import Foundation
 import Observation
 
-/// Owns the editable settings and the first-row preview. The import coordinator
+/// Owns the editable settings and the sample preview. The import coordinator
 /// owns the file and supplies a new sample when the parser options change.
 @MainActor
 @Observable
@@ -42,14 +42,14 @@ final class TransactionCSVSettingsEditor: Equatable {
 
     var format: TransactionImportFormat { draft.format }
     var fileOptions: TransactionCSVParser.Options { draft.fileOptions }
-    var isUpdatingSample: Bool { !format.isOFX && fileOptions != loadedOptions }
+    var isUpdatingSample: Bool { format == .csv && fileOptions != loadedOptions }
     var hasSample: Bool { sample != nil }
 
     /// Only a trailing skip leaves the first row and its column identities
     /// intact. Project the reset so reverting pending edits restores the draft.
     var settings: ImportSettings {
         var result = draft
-        if !fileOptions.preservesRowIdentity(of: loadedOptions) {
+        if format == .csv && !fileOptions.preservesRowIdentity(of: loadedOptions) {
             result.mapping = .guess
             result.savedDateFormat = nil
         }
@@ -70,13 +70,17 @@ final class TransactionCSVSettingsEditor: Equatable {
     func message(isPrivacyModeEnabled: Bool) -> String? {
         guard !isUpdatingSample else { return nil }
         if let problem {
+            if format == .qif && isPrivacyModeEnabled { return "Check the QIF date format." }
             return isPrivacyModeEnabled ? "Check the file settings, date column and date format." : problem
         }
-        if !format.isOFX && !hasSample { return "No data rows found. Check the header and skipped lines." }
+        if format == .qif && !hasSample { return "No transactions with both a date and an amount were found." }
+        if format == .csv && !hasSample { return "No data rows found. Check the header and skipped lines." }
         return nil
     }
 
     private var mapping: ImportFieldMapping {
+        // A QIF sample carries a fixed date field, independent of CSV preferences.
+        if format == .qif { return ImportFieldMapping([.date: .column("date")]) }
         if case .saved(let mapping) = draft.mapping { return mapping }
         return ImportFieldMapping()
     }
@@ -136,18 +140,24 @@ final class TransactionCSVSettingsEditor: Equatable {
 
     func datePreview(isPrivacyModeEnabled: Bool) -> String {
         if isUpdatingSample { return "Updating row 1…" }
-        guard let dateCell, !dateCell.isEmpty else { return "Choose a date column with a value in row 1." }
-        guard let parsedDate else { return "Row 1 doesn’t match this date format." }
-        guard !isPrivacyModeEnabled else { return "Row 1 has a valid date." }
+        guard let dateCell, !dateCell.isEmpty else {
+            return format == .qif ? "A transaction date is empty." : "Choose a date column with a value in row 1."
+        }
+        // A QIF sample can be the date that failed later in the file.
+        let source = format == .qif ? "This transaction" : "Row 1"
+        guard let parsedDate else { return "\(source) doesn’t match this date format." }
+        guard !isPrivacyModeEnabled else { return "\(source) has a valid date." }
         let day = TransactionCommandReviewFormatting.dateText(parsedDate, locale: .current)
+        if format == .qif { return "\(dateCell) reads as \(day)." }
         return "Row 1 reads \(dateCell) as \(day)."
     }
 
     var needsSplitColumn: Bool { amountMode == .split && !mapping.isSplit }
 
     var canReview: Bool {
-        // A statement already has dates and amounts. Only CSV needs a column sample.
+        // OFX dates are already parsed. QIF can correct a date without mapping columns.
         if format.isOFX { return problem == nil }
+        if format == .qif { return parsedDate != nil && problem == nil }
         return !isUpdatingSample && parsedDate != nil && !needsSplitColumn
     }
 

@@ -44,6 +44,7 @@ const UTILS = `${MODAL_DIRECTORY}/utils.ts`;
 const MODAL = `${MODAL_DIRECTORY}/ImportTransactionsModal.tsx`;
 export const PARSE_FILE = 'packages/loot-core/src/server/transactions/import/parse-file.ts';
 const OFX = 'packages/loot-core/src/server/transactions/import/ofx2json.ts';
+const QIF = 'packages/loot-core/src/server/transactions/import/qif2json.ts';
 const FS = 'packages/loot-core/src/platform/server/fs/index.api.ts';
 const MONTHS = 'packages/loot-core/src/shared/months.ts';
 const XML = 'node_modules/xml2js/lib/xml2js.js';
@@ -68,6 +69,7 @@ export const FROZEN_SOURCES = {
   [MODAL]: '117eaa957a7fcf7444ff48b0b686c8419ccdaa69e61fe5a57358fcac3e0bf976',
   [PARSE_FILE]: '93bde02e2264b3ec9796b58b3120bfec615245bd52cc280e0e94c5ead9ff7f50',
   [OFX]: 'e39561d612f0d7a481b903f17578734b1b538108339c50cd95ea857cb541c005',
+  [QIF]: '7c6abd673e43c01bf37f10240553a1bc4de2da58f148ea014de53a754f6530e4',
   [FS]: '92c2a57bb5a2d22896b2b272c78028194eb54307f39036b217a33f2b374ea228',
   [MONTHS]: '7fb8010b085fb87c0dfcd09f24acc1d7d5ec958e7981b2a335917491328a2aa5',
   [XML]: '084d4a06521b7040e97a7eb33a65094e562d8a5766c80dc2baafd3b936a9ed04',
@@ -379,6 +381,59 @@ export const REGISTRY = [
           sourceIndex: row.sourceIndex, date: row.date, amount: amountToInteger(amount), unreadable: row.unreadable,
           imported_id: row.imported_id ?? null, payee_name: row.payee_name ?? null,
           notes: importNotes ? row.notes : null, cleared: clearTransactions,
+        };
+      }) };
+    },
+  },
+  {
+    name: 'parseQIF',
+    source: PARSE_FILE,
+    reads: [FS],
+    deps: {
+      fs: { module: FS, namespace: true },
+      qif2json: { from: QIF, function: 'qif2json', measure: true },
+      looselyParseAmount: { from: UTIL, export: 'looselyParseAmount' },
+      dateFormats: { from: UTILS, export: 'dateFormats' },
+      parseDate: { from: UTILS, export: 'parseDate' },
+      getInitialDateFormat: { from: MODAL, function: 'getInitialDateFormat' },
+      filterByStartDate: { from: UTILS, export: 'filterByStartDate' },
+      parseAmountFields: { from: UTILS, export: 'parseAmountFields' },
+      parseCategoryFields: { from: UTILS, export: 'parseCategoryFields' },
+      amountToInteger: { from: UTIL, export: 'amountToInteger' },
+    },
+    coverageGate: 'enforce',
+    call: async (fn, input, env) => {
+      const { importNotes, clearTransactions, multiplier, accountId } = input;
+      const prefs = Object.fromEntries(input.prefs);
+      const swapPayeeAndMemo = prefs[`qif-swap-payee-memo-${accountId}`] === 'true';
+      const flipAmount = prefs[`flip-amount-${accountId}-qif`] === 'true';
+      // The pinned modal disables CSV's in/out mode only for OFX, even when QIF has no such field.
+      const inOutMode = prefs[`csv-in-out-mode-${accountId}`] === 'true';
+      const outValue = prefs[`csv-out-value-${accountId}`] ?? '';
+      const parsed = await env.parseRaw(input, { swapPayeeAndMemo, importNotes }, fn);
+      if (parsed.errors.length) return { error: { kind: 'parse', message: parsed.errors[0].message } };
+
+      // parseQIF drops records before the modal assigns transient IDs. Keep the original
+      // record position for Swift's row identity. All reviewed values come from parseFile.
+      const { qif2json, looselyParseAmount, getInitialDateFormat, filterByStartDate, parseDate,
+        parseAmountFields, parseCategoryFields, amountToInteger } = env.helpers;
+      const raw = qif2json(Buffer.from(input.bytesBase64, 'base64').toString('utf8'));
+      const positions = raw.transactions.flatMap((row, index) =>
+        row.date != null && row.amount != null && looselyParseAmount(row.amount) != null ? [index] : []);
+      if (positions.length !== parsed.transactions.length) throw new Error('QIF record positions disagree');
+      const rows = parsed.transactions.map((row, i) => ({ ...row, sourceIndex: positions[i] }));
+      const format = prefs[`parse-date-${accountId}-qif`] || getInitialDateFormat(rows, { date: 'date' });
+      const filtered = filterByStartDate(rows, input.startDate ?? '', false, null, format);
+      const ordered = filtered.map(row => ({ ...row, date: parseDate(row.date, format) }));
+      // The modal rejects any invalid date, including one retained by the start date filter.
+      if (ordered.some(row => row.date === null)) return { format, error: { kind: 'date' } };
+      ordered.sort((a, b) => a.date < b.date ? 1 : a.date === b.date ? 0 : -1);
+      return { format, transactions: ordered.map(row => {
+        const { amount } = parseAmountFields(row, false, inOutMode, outValue, flipAmount, multiplier);
+        return {
+          sourceIndex: row.sourceIndex, date: row.date, amount: amountToInteger(amount),
+          payee_name: row.payee_name, notes: importNotes ? row.notes : null, cleared: clearTransactions,
+          category: parseCategoryFields(row, input.categories), categoryName: row.category,
         };
       }) };
     },

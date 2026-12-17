@@ -19,6 +19,7 @@ import {
 } from './case-kit.mjs';
 import { parseAmountFieldsCases } from './amount-fields-cases.mjs';
 import { ofxCases, ofxFailures } from './ofx-cases.mjs';
+import { qifCases, qifFailures } from './qif-cases.mjs';
 import { actualSampleCases } from './actual-sample-cases.mjs';
 import { bankLayoutCases } from './bank-layout-cases.mjs';
 import { checkCsvParseChecklist, parseCsvRecordsCases } from './csv-parse-cases.mjs';
@@ -995,6 +996,7 @@ export const CASE_BUILDERS = {
   parseCsvRecords: parseCsvRecordsCases,
   decodeCsvBytes: decodeCsvBytesCases,
   parseOFX: () => ofxCases(SEED + 13),
+  parseQIF: () => qifCases(SEED + 14),
 };
 
 function checkRegexChecklist(cases) {
@@ -1118,6 +1120,7 @@ export function expectationFailures(record, planCase) {
       }
       break;
     case 'parseOFX': return failures.concat(ofxFailures(output, planCase));
+    case 'parseQIF': return failures.concat(qifFailures(output, planCase));
     case 'pipeline':
       if (!isObject(output)) failures.push('output is not an object');
       else if (output.error === undefined && !Array.isArray(output.transactions)) failures.push('output has neither error nor transactions');

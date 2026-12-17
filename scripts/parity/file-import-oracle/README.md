@@ -91,6 +91,25 @@ the distinction between valid zero and an unreadable amount. A missing
 posting date becomes the Unix epoch in the pinned importer. Actualist
 requires a date and tests that refusal independently.
 
+## QIF statements
+
+`qif-cases.mjs` supplies 33 named files and 48 files of 24 seeded records
+each (seed `SEED + 14`). The runner gives the bytes to Actual's `parseFile`
+and compares its rows and public errors with the extracted `parseQIF`.
+The V8 gate covers both `parseQIF` and `qif2json`. The latter also provides
+the source position for each record that survives filtering. A missing date
+or an unreadable amount removes a record, while an explicitly empty date
+reaches the modal for correction. A real zero survives.
+
+The cases cover UTF-8 decoding, the type header, field codes, repeated fields,
+optional final terminators, unsupported codes, category and subcategory,
+and the way Actual uses T and ignores U and split details. The modal helpers
+apply the saved or guessed date format, inclusive cutoff, newest-first order,
+category lookup and amount conversion. The replay checks original record
+positions, cleared state, memo options and both raw and resolved categories.
+The `csv-in-out-mode` case records how the pinned modal can turn a negative
+QIF amount positive when the account previously used CSV direction columns.
+
 ## CSV cases and the pipeline
 
 Functions that read a file (`getInitialMappings`, `getInitialDateFormat`,

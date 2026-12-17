@@ -7,7 +7,7 @@
   },
   "generator": {
     "command": "ACTUALIST_PARITY_ORACLE_ROOT=<pinned-actual> node scripts/parity/file-import-oracle/generate.mjs",
-    "sha256": "b683f8dd10c49154468b4c7caa8dbe2b08598b01d357fbfc4498c07973a4f49b"
+    "sha256": "2c50f99ed620603eedcf5890678a11af22940c16ba138fad8634e3bc1d432c1c"
   },
   "helpers": [
     {
@@ -28,7 +28,7 @@
     },
     {
       "path": "scripts/parity/file-import-oracle/cases.mjs",
-      "sha256": "34442be2f1322a22575393775641c97b47c8afb1703b07837d5e30b09b1e42e7"
+      "sha256": "145db78d0b3a3017605813db98f42d1010a7e9e1ce8b1572ed7203e806112c8a"
     },
     {
       "path": "scripts/parity/file-import-oracle/csv-file-option-cases.mjs",
@@ -47,8 +47,12 @@
       "sha256": "8e4bb8583ffac2e16a8a4e1ffca0909080402eadd1a7aadd628491323ee1d77e"
     },
     {
+      "path": "scripts/parity/file-import-oracle/qif-cases.mjs",
+      "sha256": "ab7f340a9bc43f729663096f5ae0044a769d2fecd85aedf5b6c015f0d29affd2"
+    },
+    {
       "path": "scripts/parity/file-import-oracle/registry.mjs",
-      "sha256": "5ed709be9e8d19176066292f80827f3bc40db45930dc4a8c868808d66df00981"
+      "sha256": "e4c58c247c9ab8d6c733569b2fbe381c1d4cd945db2f301185b18ae753162375"
     },
     {
       "path": "scripts/parity/file-import-oracle/oracle-runner.test.ts",
@@ -152,9 +156,15 @@
       "namedCaseCount": 26,
       "generatedCaseCount": 64,
       "derivedCaseCount": 0
+    },
+    "parseQIF": {
+      "caseCount": 81,
+      "namedCaseCount": 33,
+      "generatedCaseCount": 48,
+      "derivedCaseCount": 0
     }
   },
-  "caseCount": 12531,
+  "caseCount": 12612,
   "execution": "Each registered function is extracted from its frozen Actual source file, evaluated in an isolated vm context with its real dependencies, and called for every case under vitest in a sandbox that denies writes to the checkout; V8 precise coverage records the blocks reached",
   "coverage": {
     "looselyParseAmount": {
@@ -203,6 +213,11 @@
       "waived": []
     },
     "parseOFX": {
+      "gate": "enforce",
+      "uncovered": [],
+      "waived": []
+    },
+    "parseQIF": {
       "gate": "enforce",
       "uncovered": [],
       "waived": []
@@ -270,6 +285,10 @@
       "sha256": "e39561d612f0d7a481b903f17578734b1b538108339c50cd95ea857cb541c005"
     },
     {
+      "path": "packages/loot-core/src/server/transactions/import/qif2json.ts",
+      "sha256": "7c6abd673e43c01bf37f10240553a1bc4de2da58f148ea014de53a754f6530e4"
+    },
+    {
       "path": "packages/loot-core/src/platform/server/fs/index.api.ts",
       "sha256": "92c2a57bb5a2d22896b2b272c78028194eb54307f39036b217a33f2b374ea228"
     },
@@ -317,8 +336,8 @@
   "fixtures": [
     {
       "path": "ActualistTests/Fixtures/ActualCore26_12_0/FileImport/file-import-contract.json",
-      "sha256": "01d8c288a8276a58126ba15ca935258c86dae0fb2af28f6dc0815993fec80e12",
-      "caseCount": 12531,
+      "sha256": "6fd0c45a68005c6a04eed2b6e9ea6c10588e954eb8b310427fc43d315bb97e69",
+      "caseCount": 12612,
       "caseIDs": [
         "looselyParseAmount/currency-grouped",
         "looselyParseAmount/comma-decimal",
@@ -12850,7 +12869,88 @@
         "parseOFX/seeded-0061",
         "parseOFX/seeded-0062",
         "parseOFX/seeded-0063",
-        "parseOFX/seeded-0064"
+        "parseOFX/seeded-0064",
+        "parseQIF/header",
+        "parseQIF/empty",
+        "parseQIF/no-header",
+        "parseQIF/bad-header",
+        "parseQIF/unknown",
+        "parseQIF/second-header",
+        "parseQIF/whitespace",
+        "parseQIF/blanks",
+        "parseQIF/nonterminated",
+        "parseQIF/crlf",
+        "parseQIF/splits",
+        "parseQIF/duplicate-field",
+        "parseQIF/drops",
+        "parseQIF/none",
+        "parseQIF/bad-date",
+        "parseQIF/empty-date",
+        "parseQIF/bad-cutoff",
+        "parseQIF/cutoff",
+        "parseQIF/all-before",
+        "parseQIF/swap",
+        "parseQIF/no-notes",
+        "parseQIF/no-payee",
+        "parseQIF/amounts",
+        "parseQIF/csv-in-out-mode",
+        "parseQIF/utf8-bom",
+        "parseQIF/latin1",
+        "parseQIF/utf16",
+        "parseQIF/date-mm-dd-yyyy",
+        "parseQIF/date-dd-mm-yyyy",
+        "parseQIF/date-yyyy-mm-dd",
+        "parseQIF/date-mm-dd-yy",
+        "parseQIF/date-dd-mm-yy",
+        "parseQIF/date-yy-mm-dd",
+        "parseQIF/seeded-0001",
+        "parseQIF/seeded-0002",
+        "parseQIF/seeded-0003",
+        "parseQIF/seeded-0004",
+        "parseQIF/seeded-0005",
+        "parseQIF/seeded-0006",
+        "parseQIF/seeded-0007",
+        "parseQIF/seeded-0008",
+        "parseQIF/seeded-0009",
+        "parseQIF/seeded-0010",
+        "parseQIF/seeded-0011",
+        "parseQIF/seeded-0012",
+        "parseQIF/seeded-0013",
+        "parseQIF/seeded-0014",
+        "parseQIF/seeded-0015",
+        "parseQIF/seeded-0016",
+        "parseQIF/seeded-0017",
+        "parseQIF/seeded-0018",
+        "parseQIF/seeded-0019",
+        "parseQIF/seeded-0020",
+        "parseQIF/seeded-0021",
+        "parseQIF/seeded-0022",
+        "parseQIF/seeded-0023",
+        "parseQIF/seeded-0024",
+        "parseQIF/seeded-0025",
+        "parseQIF/seeded-0026",
+        "parseQIF/seeded-0027",
+        "parseQIF/seeded-0028",
+        "parseQIF/seeded-0029",
+        "parseQIF/seeded-0030",
+        "parseQIF/seeded-0031",
+        "parseQIF/seeded-0032",
+        "parseQIF/seeded-0033",
+        "parseQIF/seeded-0034",
+        "parseQIF/seeded-0035",
+        "parseQIF/seeded-0036",
+        "parseQIF/seeded-0037",
+        "parseQIF/seeded-0038",
+        "parseQIF/seeded-0039",
+        "parseQIF/seeded-0040",
+        "parseQIF/seeded-0041",
+        "parseQIF/seeded-0042",
+        "parseQIF/seeded-0043",
+        "parseQIF/seeded-0044",
+        "parseQIF/seeded-0045",
+        "parseQIF/seeded-0046",
+        "parseQIF/seeded-0047",
+        "parseQIF/seeded-0048"
       ]
     }
   ],

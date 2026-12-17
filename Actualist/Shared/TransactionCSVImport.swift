@@ -7,9 +7,9 @@ import Foundation
 /// `ImportReconcileSteps.importReconcileWrites`). Pure
 /// value logic only; no repository access and no message construction.
 struct TransactionCSVImportRow: Identifiable, Hashable, Sendable {
-    /// Stable review identity, one row per CSV data row in file order.
+    /// Stable review identity in original file order.
     let id: String
-    /// 1-based CSV data row number, for review and error messages.
+    /// 1-based source record number, for review and error messages.
     let sourceLine: Int
     /// ISO `yyyy-MM-dd`.
     let dateText: String
@@ -26,6 +26,9 @@ struct TransactionCSVImportRow: Identifiable, Hashable, Sendable {
     /// Never set by the CSV mapper: Actual's modal sends no import ID for a
     /// CSV. Other `importTransactions` callers may.
     let importedID: String?
+    /// A statement can supply imported_payee separately from the display name.
+    /// Retain its original spelling for rules even when the payee is title-cased.
+    var statementPayee: String? = nil
     /// The file has a Payee cell and it is exactly empty. Upstream stores that
     /// as an empty imported payee; an absent or whitespace-only cell is null.
     var payeeCellWasEmpty = false
@@ -61,6 +64,7 @@ enum TransactionCSVImportError: Error, Equatable {
     /// The file is still available for correction in the settings step.
     case needsSettings(TransactionCSVConfiguration)
     case unreadableStatement
+    case unreadableQIF
     case invalidDelimiter
     /// The file is not CSV that Actual's parser reads; nothing is imported.
     case unreadableFile(TransactionCSVParser.ParseError)
@@ -85,6 +89,8 @@ enum TransactionCSVImportError: Error, Equatable {
             return configuration.problem ?? "Check the import settings."
         case .unreadableStatement:
             return "The statement could not be read. Choose a valid OFX or QFX file. Nothing was imported."
+        case .unreadableQIF:
+            return "The QIF file could not be read. Choose a file that starts with a transaction type such as !Type:Bank. Nothing was imported."
         case .invalidDelimiter:
             return "The file could not be split into columns."
         case .unreadableFile(let reason):

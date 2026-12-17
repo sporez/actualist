@@ -97,6 +97,31 @@ struct TransactionCSVSettingsEditorTests {
         #expect(!editor.isUpdatingSample && !editor.canReview)
         #expect(editor.message(isPrivacyModeEnabled: true) != nil)
 
+        // QIF supplies its own date, which may come from a later failing
+        // record. Correct it without a column picker or another sample read.
+        let qifSettings = ImportSettings(savedDateFormat: ImportDateFormat.mmDDyyyy.rawValue, format: .qif)
+        let qif = TransactionCSVSettingsEditor(configuration: .init(
+            settings: qifSettings, sample: .init(entries: [.init(key: "date", value: "19/01/2026")]),
+            problem: "Record 2 has an invalid date 19/01/2026.", sessionGeneration: 1
+        ))
+        #expect(!qif.canReview)
+        #expect(qif.message(isPrivacyModeEnabled: true) == "Check the QIF date format.")
+        #expect(!qif.datePreview(isPrivacyModeEnabled: true).contains("2026"))
+        qif.setDateFormat(.ddMMyyyy)
+        #expect(qif.message(isPrivacyModeEnabled: false) == nil)
+        #expect(qif.datePreview(isPrivacyModeEnabled: false).contains("19/01/2026"))
+        #expect(!qif.datePreview(isPrivacyModeEnabled: true).contains("2026"))
+        qif.swapPayeeAndMemo = true
+        qif.setFlipAmount(true)
+        #expect(qif.canReview && !qif.isUpdatingSample)
+        #expect(qif.settings.mapping == .guess && qif.settings.savedDateFormat == "dd mm yyyy")
+        #expect(qif.settings.flipAmount && qif.settings.swapPayeeAndMemo)
+        let emptyQIF = TransactionCSVSettingsEditor(configuration: .init(
+            settings: qifSettings, sample: nil, problem: nil, sessionGeneration: 1
+        ))
+        #expect(!emptyQIF.canReview)
+        #expect(emptyQIF.message(isPrivacyModeEnabled: false) == "No transactions with both a date and an amount were found.")
+
         // A statement without a column sample is ready for review.
         for format in [TransactionImportFormat.ofx, .qfx] {
             let statement = TransactionCSVSettingsEditor(configuration: .init(

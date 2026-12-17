@@ -80,7 +80,7 @@ enum TransactionImportSQL {
         db: Database
     ) throws -> [ActualSyncDecodedMessage] {
         guard case .available = try SyncedPreferences.availability(in: database, db: db) else { return [] }
-        let currentMapping = settings.format.isOFX ? nil : try SyncedPreferences.value(
+        let currentMapping = settings.format != .csv ? nil : try SyncedPreferences.value(
             SyncedPreferenceKey(ImportSettings.mappingKey(accountID: accountID)), in: database, db: db
         )
         let values = try settings.preferences(accountID: accountID, currentMapping: currentMapping)

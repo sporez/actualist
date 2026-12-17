@@ -27,12 +27,14 @@ enum ImportOFXParser {
             let payeeSource = settings.swapPayeeAndMemo ? memo : name
             let memoSource = settings.swapPayeeAndMemo ? name : memo
             let fallback = payeeSource.isEmpty && settings.fallbackMissingPayeeToMemo
+            let payee = fallback ? memoSource : payeeSource
             rows.append(TransactionCSVImportRow(
                 id: "ofx-row-\(line)", sourceLine: line, dateText: date,
-                amountMinorUnits: cents, payeeName: fallback ? memoSource : payeeSource,
+                amountMinorUnits: cents, payeeName: payee,
                 notes: settings.importNotes && !fallback && !memoSource.isEmpty ? memoSource : nil,
                 categoryName: nil, cleared: settings.clearTransactions,
-                importedID: transaction["FITID"], amountWarning: amount == nil ? .unreadable : nil
+                importedID: transaction["FITID"], statementPayee: payee.isEmpty ? nil : payee,
+                amountWarning: amount == nil ? .unreadable : nil
             ))
         }
         // getImportPreview sorts newest first, with equal days in file order.

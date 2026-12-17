@@ -9,8 +9,7 @@ import Testing
 /// `JSONSerialization` (see `FixtureJSON`). The tests build no database, so
 /// they do not take `TestFixtureGate`; a replay that builds one must.
 struct FileImportOracleReplayTests {
-    private static let domain = "FileImport"
-    private static let fileName = "file-import-contract.json"
+    private typealias Fixture = FileImportOracleFixture
     private static let mismatchReportLimit = 20
     /// Known divergences, by fixture case (`config/parity/known-divergences.json`).
     private static let op91Cases: Set<String> = ["pipeline/posting-date-plus-date"]
@@ -22,39 +21,10 @@ struct FileImportOracleReplayTests {
 
     // MARK: - Fixture structure
 
-    // Invariant: the lazy static initializer runs once, and the Foundation
-    // graph it builds is never mutated afterwards, so sharing it between test
-    // tasks is safe.
-    nonisolated(unsafe) private static let contract: Result<[String: Any], Error> = Result {
-        let url = try ParityOraclePin.fixtureURL(domain).appending(path: fileName)
-        let decoded = try JSONDecoder().decode(FixtureJSON.self, from: Data(contentsOf: url))
-        return try OracleJSON.object(decoded.foundationValue, fileName)
-    }
-
-    private func header() throws -> [String: Any] {
-        try Self.contract.get()
-    }
-
-    private func cases(_ function: String) throws -> [(id: String, input: [String: Any], output: Any?)] {
-        let root = try Self.contract.get()
-        guard let list = root["cases"] as? [[String: Any]] else {
-            throw OracleReplayError.malformedFixture("no cases array")
-        }
-        let selected = try list.filter { ($0["function"] as? String) == function }.map { entry in
-            (
-                id: try OracleJSON.string(entry, "id"),
-                input: try OracleJSON.object(entry["input"], "input"),
-                output: entry["output"]
-            )
-        }
-        guard !selected.isEmpty else { throw OracleReplayError.malformedFixture("no \(function) cases") }
-        return selected
-    }
-
     @Test
     func fixtureMatchesThePinnedOracle() throws {
         let pin = try ParityOraclePin.load()
-        let oracle = try OracleJSON.object(try header()["oracle"], "oracle")
+        let oracle = try OracleJSON.object(try Fixture.header()["oracle"], "oracle")
         #expect(oracle["tag"] as? String == pin.tag)
         #expect(oracle["commit"] as? String == pin.commit)
         #expect(oracle["packageVersion"] as? String == pin.packageVersion)
@@ -62,7 +32,7 @@ struct FileImportOracleReplayTests {
 
     @Test
     func fixtureIsSyntheticAndSeeded() throws {
-        let header = try header()
+        let header = try Fixture.header()
         let synthetic = try OracleJSON.object(header["syntheticData"], "syntheticData")
         #expect(synthetic["only"] as? Bool == true)
         #expect(OracleJSON.int(header["seed"]) != nil)
@@ -70,8 +40,8 @@ struct FileImportOracleReplayTests {
 
     @Test
     func everyRecordedFunctionHasCases() throws {
-        let cases = try OracleFixtureCases(domain: Self.domain, fileName: Self.fileName, outputKey: "output")
-        let sections = try OracleJSON.object(try header()["functions"], "functions")
+        let cases = try OracleFixtureCases(domain: Fixture.domain, fileName: Fixture.fileName, outputKey: "output")
+        let sections = try OracleJSON.object(try Fixture.header()["functions"], "functions")
         var total = 0
         for (name, value) in sections {
             let section = try OracleJSON.object(value, name)
@@ -89,7 +59,7 @@ struct FileImportOracleReplayTests {
     @Test
     func looselyParseAmountMatchesActual() throws {
         var mismatches: [String] = []
-        for testCase in try cases("looselyParseAmount") {
+        for testCase in try Fixture.cases("looselyParseAmount") {
             let text = try OracleJSON.string(testCase.input, "text")
             let ours = ImportAmountParsing.looselyParseAmount(text)
             let theirs = JSValue(testCase.output)
@@ -103,7 +73,7 @@ struct FileImportOracleReplayTests {
     @Test
     func amountToIntegerMatchesActual() throws {
         var mismatches: [String] = []
-        for testCase in try cases("amountToInteger") {
+        for testCase in try Fixture.cases("amountToInteger") {
             guard let amount = JSValue(testCase.input["amount"]).number else {
                 throw OracleReplayError.malformedFixture("\(testCase.id): amount is not a number")
             }
@@ -120,7 +90,7 @@ struct FileImportOracleReplayTests {
     @Test
     func parseAmountFieldsMatchesActual() throws {
         var mismatches: [String] = []
-        for testCase in try cases("parseAmountFields") {
+        for testCase in try Fixture.cases("parseAmountFields") {
             let trans = try OracleJSON.object(testCase.input["trans"], "trans")
             let modes = ImportAmountParsing.AmountModes(
                 splitMode: testCase.input["splitMode"] as? Bool ?? false,
@@ -154,7 +124,7 @@ struct FileImportOracleReplayTests {
     @Test
     func decodeCsvBytesMatchesActual() throws {
         var mismatches: [String] = []
-        for testCase in try cases("decodeCsvBytes") {
+        for testCase in try Fixture.cases("decodeCsvBytes") {
             let base64 = try OracleJSON.string(testCase.input, "bytesBase64")
             guard let bytes = Data(base64Encoded: base64) else {
                 throw OracleReplayError.malformedFixture("\(testCase.id): bad bytesBase64")
@@ -180,7 +150,7 @@ struct FileImportOracleReplayTests {
     @Test
     func parseDateMatchesActual() throws {
         var mismatches: [String] = []
-        for testCase in try cases("parseDate") {
+        for testCase in try Fixture.cases("parseDate") {
             let text = testCase.input["text"] as? String
             let format = try dateFormat(testCase.input["format"])
             let ours = ImportDateParsing.parseDate(text, format: format)
@@ -195,7 +165,7 @@ struct FileImportOracleReplayTests {
     @Test
     func getInitialDateFormatMatchesActual() throws {
         var mismatches: [String] = []
-        for testCase in try cases("getInitialDateFormat") {
+        for testCase in try Fixture.cases("getInitialDateFormat") {
             let sources = try sourceRows(testCase.input)
             let mapping = try testCase.input["mappings"].map(fieldMapping)
                 ?? ImportFieldMappingRules.initialMappings(sources) ?? ImportFieldMapping()
@@ -213,7 +183,7 @@ struct FileImportOracleReplayTests {
     @Test
     func getInitialMappingsMatchesActual() throws {
         var mismatches: [String] = []
-        for testCase in try cases("getInitialMappings") {
+        for testCase in try Fixture.cases("getInitialMappings") {
             let ours = ImportFieldMappingRules.initialMappings(try sourceRows(testCase.input))
             let output = try OracleJSON.object(testCase.output, "output")
             let theirs: ImportFieldMapping? = output.isEmpty ? nil : try fieldMapping(output)
@@ -227,7 +197,7 @@ struct FileImportOracleReplayTests {
     @Test
     func applyFieldMappingsMatchesActual() throws {
         var mismatches: [String] = []
-        for testCase in try cases("applyFieldMappings") {
+        for testCase in try Fixture.cases("applyFieldMappings") {
             let mapping = try fieldMapping(testCase.input["mappings"] as Any)
             let ours = try sourceRows(testCase.input).map { ImportFieldMappingRules.apply(mapping, to: $0) }
             guard let rows = testCase.output as? [Any] else {
@@ -256,7 +226,7 @@ struct FileImportOracleReplayTests {
     @Test
     func parseCategoryFieldsMatchesActual() throws {
         var mismatches: [String] = []
-        for testCase in try cases("parseCategoryFields") {
+        for testCase in try Fixture.cases("parseCategoryFields") {
             let matcher = ImportCategoryMatcher(categories: try categories(testCase.input["categories"]))
             let text = testCase.input["category"] as? String
             let ours = matcher.categoryID(forText: text)
@@ -275,7 +245,7 @@ struct FileImportOracleReplayTests {
     @Test
     func parseCsvRecordsMatchesActual() throws {
         var mismatches: [String] = []
-        for testCase in try cases("parseCsvRecords") {
+        for testCase in try Fixture.cases("parseCsvRecords") {
             let output = try OracleJSON.object(testCase.output, "output")
             let table: TransactionCSVParser.Table
             do {
@@ -322,7 +292,7 @@ struct FileImportOracleReplayTests {
     @Test
     func parseOFXMatchesActual() throws {
         var mismatches: [String] = []
-        for testCase in try cases("parseOFX") {
+        for testCase in try Fixture.cases("parseOFX") {
             let input = testCase.input
             let output = try OracleJSON.object(testCase.output, "output")
             let settings = ImportSettings(
@@ -372,6 +342,58 @@ struct FileImportOracleReplayTests {
         report(mismatches)
     }
 
+    @Test
+    func parseQIFMatchesActual() throws {
+        var mismatches: [String] = []
+        for (id, input, result) in try Fixture.cases("parseQIF") {
+            let output = try OracleJSON.object(result, "output")
+            let failure = (output["error"] as? [String: Any])?["kind"] as? String
+            var settings = try ImportSettings.saved(
+                preferences: pipelinePreferences(input), accountID: OracleJSON.string(input, "accountId"),
+                fileName: OracleJSON.string(input, "fileName")
+            )
+            settings.startDate = input["startDate"] as? String
+            settings.multiplier = try OracleJSON.string(input, "multiplier")
+            settings.importNotes = input["importNotes"] as? Bool ?? true
+            settings.clearTransactions = input["clearTransactions"] as? Bool ?? true
+            let data = try inputData(input)
+            let rows: [TransactionCSVImportRow]
+            do {
+                let prepared = try ImportQIFParser.prepare(from: data, settings: settings, generation: 1, maxRows: TransactionCSVImportLimits.maxRows)
+                rows = prepared.rows
+                #expect(prepared.configuration.settings.savedDateFormat == output["format"] as? String, "\(id)")
+            } catch TransactionCSVImportError.unreadableQIF where failure == "parse" {
+                continue
+            } catch TransactionCSVImportError.needsSettings(let config) where failure == "date" {
+                #expect(config.problem != nil && config.settings.savedDateFormat == output["format"] as? String, "\(id)")
+                continue
+            } catch {
+                mismatches.append("\(id): ours refused (\(error)), Actual \(failure ?? "imported")")
+                continue
+            }
+            guard let expected = output["transactions"] as? [[String: Any]], rows.count == expected.count else {
+                mismatches.append("\(id): ours imported \(rows.count) rows, Actual \(output)")
+                continue
+            }
+            let matcher = ImportCategoryMatcher(categories: try categories(input["categories"]))
+            for (row, record) in zip(rows, expected) {
+                let ours = PipelineRow(ours: row, matcher: matcher)
+                let theirs = try PipelineRow(actual: record)
+                #expect(row.id == "qif-row-\(row.sourceLine)" && row.importedID == nil && row.amountWarning == nil, "\(id)")
+                #expect(sameText(row.categoryName, record["categoryName"] as? String) && sameText(row.statementPayee, theirs.payee), "\(id)")
+                if id == "parseQIF/csv-in-out-mode" {
+                    #expect(ours.amount == -475 && ours.sameFieldsExceptAmount(theirs))
+                    withKnownIssue("OP-269: Actual applies a saved CSV in/out setting to a signed QIF amount") {
+                        #expect(ours.amount == theirs.amount)
+                    }
+                } else if ours != theirs {
+                    mismatches.append("\(id): ours \(ours), Actual \(theirs)")
+                }
+            }
+        }
+        report(mismatches)
+    }
+
     /// A CSV file through Actual's import: parse, resolve saved or guessed
     /// columns and date format, filter by start date, sort, then each row as
     /// `onImport` sends it. Payee and notes are compared after the server's
@@ -380,7 +402,7 @@ struct FileImportOracleReplayTests {
     @Test
     func pipelineMatchesActual() throws {
         var mismatches: [String] = []
-        let files = try cases("pipeline")
+        let files = try Fixture.cases("pipeline")
         let defaultsCase = try #require(files.first { $0.id == "pipeline/saved/every-pref-defaults" })
         let defaults = try pipelinePreferences(defaultsCase.input)
         for testCase in files {
@@ -525,9 +547,12 @@ struct FileImportOracleReplayTests {
         }
 
         static func == (lhs: PipelineRow, rhs: PipelineRow) -> Bool {
-            lhs.sourceIndex == rhs.sourceIndex && lhs.date == rhs.date && lhs.amount == rhs.amount
-                && sameText(lhs.payee, rhs.payee) && sameText(lhs.notes, rhs.notes)
-                && sameText(lhs.category, rhs.category) && lhs.cleared == rhs.cleared
+            lhs.amount == rhs.amount && lhs.sameFieldsExceptAmount(rhs)
+        }
+
+        func sameFieldsExceptAmount(_ other: PipelineRow) -> Bool {
+            sourceIndex == other.sourceIndex && date == other.date && cleared == other.cleared
+                && sameText(payee, other.payee) && sameText(notes, other.notes) && sameText(category, other.category)
         }
 
         var description: String {
@@ -688,47 +713,6 @@ struct FileImportOracleReplayTests {
                 && sameText(left.payeeName, right.payeeName) && sameText(left.notes, right.notes)
                 && sameText(left.inOut, right.inOut) && sameText(left.category, right.category)
                 && sameText(left.outflow, right.outflow) && sameText(left.inflow, right.inflow)
-        }
-    }
-}
-
-/// A fixture value decoded with `JSONDecoder`. `JSONSerialization` drops a
-/// leading U+FEFF from every string it decodes, which would change the very
-/// inputs and outputs this oracle pins. Converted to the Foundation shapes
-/// `OracleJSON` reads (`NSNumber` for numbers and booleans, `NSNull`).
-private enum FixtureJSON: Decodable {
-    case null
-    case bool(Bool)
-    case number(Double)
-    case string(String)
-    case array([FixtureJSON])
-    case object([String: FixtureJSON])
-
-    init(from decoder: Decoder) throws {
-        let container = try decoder.singleValueContainer()
-        if container.decodeNil() {
-            self = .null
-        } else if let value = try? container.decode(Bool.self) {
-            self = .bool(value)
-        } else if let value = try? container.decode(Double.self) {
-            self = .number(value)
-        } else if let value = try? container.decode(String.self) {
-            self = .string(value)
-        } else if let value = try? container.decode([FixtureJSON].self) {
-            self = .array(value)
-        } else {
-            self = .object(try container.decode([String: FixtureJSON].self))
-        }
-    }
-
-    var foundationValue: Any {
-        switch self {
-        case .null: return NSNull()
-        case .bool(let value): return NSNumber(value: value)
-        case .number(let value): return NSNumber(value: value)
-        case .string(let value): return value
-        case .array(let values): return values.map(\.foundationValue)
-        case .object(let values): return values.mapValues(\.foundationValue)
         }
     }
 }

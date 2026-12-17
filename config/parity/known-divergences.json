@@ -2,6 +2,21 @@
   "schemaVersion": 1,
   "divergences": [
     {
+      "id": "OP-269",
+      "domain": "file-import",
+      "cases": [
+        "FileImportOracleReplayTests/parseQIFMatchesActual"
+      ],
+      "fixtureCases": [
+        "parseQIF/csv-in-out-mode"
+      ],
+      "summary": "ImportSettings keeps CSV direction columns out of QIF imports. Actual applies the previous CSV In/Out switch even though QIF lacks that column, which can turn spending into income.",
+      "opened": "2026-12-17",
+      "status": "intended",
+      "decided": "2026-12-17",
+      "reason": "User decision 2026-12-17: keep the QIF amount sign unless Flip Amounts is on. A saved CSV In/Out column has no meaning in a QIF statement."
+    },
+    {
       "id": "OP-268",
       "domain": "file-import",
       "cases": [

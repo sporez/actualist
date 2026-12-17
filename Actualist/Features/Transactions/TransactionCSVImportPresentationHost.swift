@@ -1,7 +1,7 @@
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// File-picker and review presentation for CSV import. Mirrors the export
+/// File-picker and review presentation for transaction imports. Mirrors the export
 /// host: the view only flips `isPresented`; the coordinator owns the workflow
 /// state and the store does all parsing, matching, and writing.
 struct TransactionCSVImportPresentationHost: ViewModifier {
@@ -11,7 +11,7 @@ struct TransactionCSVImportPresentationHost: ViewModifier {
     @State private var coordinator = TransactionCSVImportCoordinator()
 
     private static let importTypes: [UTType] = {
-        let statements = ["ofx", "qfx"].compactMap { UTType(filenameExtension: $0) }
+        let statements = ["ofx", "qfx", "qif"].compactMap { UTType(filenameExtension: $0) }
         return [.commaSeparatedText, .tabSeparatedText, .plainText] + statements
     }()
 
@@ -71,6 +71,8 @@ struct TransactionCSVImportPresentationHost: ViewModifier {
             return ("csv", "Date,Payee,Amount\n2026-01-19,Sample Market,42.37\n")
         case ["accounts", "csv-import-fixture", "invalid-date"]:
             return ("csv", "Date,Payee,Amount,Notes,Posted\nunknown,Sample Market,42.37,Receipt,01/19/2026\n")
+        case ["accounts", "csv-import-fixture", "qif"]:
+            return ("qif", "!Type:Bank\nD01/19/2026\nT42.37\nPSample Market\nMSample Memo\n^\n")
         case ["accounts", "csv-import-fixture", "qfx"]:
             return ("qfx", """
                 <OFX><BANKMSGSRSV1><STMTTRNRS><STMTRS><BANKTRANLIST>

@@ -48,12 +48,14 @@ and iOS Liquid Glass controls.
 - Share a transaction from the transaction editor or by pressing and holding
   it. Messages shows a card with its payee, amount, and date, and the link
   opens that transaction in Actualist on another device with the same budget.
-- Import CSV, TSV, OFX, or QFX files from an account’s Import / Export menu.
+- Import CSV, TSV, OFX, QFX, or QIF files from an account’s Import / Export menu.
   Choose a start date, review matches, and skip a match or add it separately.
   CSV and TSV imports remember column mappings and date and amount formats.
   OFX and QFX imports use bank transaction IDs and let you swap payees and
   memos. If a posting date is missing, the whole statement is rejected.
-  You can also export the transactions you are viewing as CSV.
+  QIF lets you adjust the date format, swap payees and memos, and flip amounts.
+  It skips entries without a date or a readable amount. You can also export
+  the transactions you are viewing as CSV.
 - Schedules in the Budget actions menu: create, edit, skip, complete, delete,
   and post them, and turn a transaction into a schedule.
 - Accounts with on-budget, off-budget, and closed balances, plus notes. Add,

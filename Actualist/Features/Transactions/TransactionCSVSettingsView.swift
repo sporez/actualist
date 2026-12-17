@@ -25,30 +25,35 @@ struct TransactionCSVSettingsView: View {
                 Section(editor.format.title) {
                     ReviewFormToggleRow(title: "Use Memo for Missing Payees", isOn: $editor.fallbackMissingPayeeToMemo)
                         .accessibilityIdentifier("ofx-settings-fallback")
-                    ReviewFormToggleRow(title: "Swap Payee and Memo", isOn: $editor.swapPayeeAndMemo)
-                        .accessibilityIdentifier("ofx-settings-swap")
+                    swapPayeeAndMemo
                 }
                 .settingsSectionChrome()
             } else {
                 if editor.hasSample {
                     dateSection
                     amountsSection
-                    Section("Details") {
-                        columnPicker("Payee", field: .payee)
-                        columnPicker("Notes", field: .notes)
-                        columnPicker("Category", field: .category)
+                    if editor.format == .csv {
+                        Section("Details") {
+                            columnPicker("Payee", field: .payee)
+                            columnPicker("Notes", field: .notes)
+                            columnPicker("Category", field: .category)
+                        }
+                        .disabled(editor.isUpdatingSample)
+                        .settingsSectionChrome()
                     }
-                    .disabled(editor.isUpdatingSample)
-                    .settingsSectionChrome()
                 }
-                fileSection
+                if editor.format == .csv { fileSection }
             }
             Section("Import Options") {
-                ReviewFormToggleRow(title: "Merge with Existing Transactions", isOn: $editor.mergeExisting)
-                    .accessibilityIdentifier("csv-settings-merge")
-                if editor.mergeExisting {
-                    ReviewFormToggleRow(title: "Reimport Deleted Transactions", isOn: $editor.reimportDeleted)
-                        .accessibilityIdentifier("csv-settings-reimport")
+                if editor.format == .qif {
+                    swapPayeeAndMemo
+                } else {
+                    ReviewFormToggleRow(title: "Merge with Existing Transactions", isOn: $editor.mergeExisting)
+                        .accessibilityIdentifier("csv-settings-merge")
+                    if editor.mergeExisting {
+                        ReviewFormToggleRow(title: "Reimport Deleted Transactions", isOn: $editor.reimportDeleted)
+                            .accessibilityIdentifier("csv-settings-reimport")
+                    }
                 }
                 ReviewFormToggleRow(title: "Only Import Since", isOn: $editor.startDateEnabled)
                     .accessibilityIdentifier("csv-settings-since")
@@ -60,7 +65,7 @@ struct TransactionCSVSettingsView: View {
                 }
                 ReviewFormToggleRow(title: "Import Notes", isOn: $editor.importNotes)
                     .accessibilityIdentifier("csv-settings-notes")
-                if !editor.format.isOFX {
+                if editor.format == .csv {
                     ReviewFormToggleRow(title: "Clear Transactions on Import", isOn: $editor.clearTransactions)
                         .accessibilityIdentifier("csv-settings-clear")
                 }
@@ -86,12 +91,19 @@ struct TransactionCSVSettingsView: View {
         .reviewSheetDetents([.large])
         .appSwitcherPrivacyAwareDragIndicator()
         .presentationBackground(ActualistTheme.background)
-        .task(id: editor.fileOptions) { await onFileChange() }
+        .task(id: editor.fileOptions) {
+            if editor.isUpdatingSample { await onFileChange() }
+        }
+    }
+
+    private var swapPayeeAndMemo: some View {
+        ReviewFormToggleRow(title: "Swap Payee and Memo", isOn: $editor.swapPayeeAndMemo)
+            .accessibilityIdentifier(editor.format.isOFX ? "ofx-settings-swap" : "qif-settings-swap")
     }
 
     private var dateSection: some View {
         Section {
-            columnPicker("Date", field: .date)
+            if editor.format == .csv { columnPicker("Date", field: .date) }
             Picker("Date Format", selection: Binding(get: { editor.dateFormat }, set: editor.setDateFormat)) {
                 ForEach(ImportDateFormat.allCases, id: \.self) { format in
                     Text(format.label).tag(format)
@@ -110,39 +122,7 @@ struct TransactionCSVSettingsView: View {
 
     private var amountsSection: some View {
         Section("Amounts") {
-            Picker("Layout", selection: Binding(get: { editor.amountMode }, set: editor.setAmountMode)) {
-                ForEach(TransactionCSVSettingsEditor.AmountMode.allCases, id: \.self) { mode in
-                    Text(mode.rawValue).tag(mode)
-                }
-            }
-            .pickerStyle(.menu)
-            .accessibilityIdentifier("csv-settings-amount-mode")
-            if editor.amountMode == .split {
-                columnPicker("Outflow", field: .outflow)
-                columnPicker("Inflow", field: .inflow)
-                if editor.needsSplitColumn {
-                    Text("Choose an outflow or inflow column.")
-                        .font(.footnote)
-                        .foregroundStyle(ActualistTheme.warning)
-                }
-            } else {
-                columnPicker("Amount", field: .amount)
-                if editor.amountMode == .inOut {
-                    columnPicker("In/Out", field: .inOut)
-                    ReviewFormFieldRow(title: "Outflow Value") {
-                        if isPrivacyModeEnabled {
-                            Text("Hidden in Sample Values")
-                        } else {
-                            TextField("For example, DEBIT", text: $editor.outValue)
-                                .autocorrectionDisabled()
-                                .textInputAutocapitalization(.never)
-                                .focused($focus, equals: .outValue)
-                                .accessibilityLabel("Outflow Value")
-                                .accessibilityIdentifier("csv-settings-out-value")
-                        }
-                    }
-                }
-            }
+            if editor.format == .csv { amountColumns }
             ReviewFormToggleRow(
                 title: "Flip Amounts",
                 isOn: Binding(get: { editor.settings.flipAmount }, set: editor.setFlipAmount)
@@ -167,6 +147,43 @@ struct TransactionCSVSettingsView: View {
         }
         .disabled(editor.isUpdatingSample)
         .settingsSectionChrome()
+    }
+
+    @ViewBuilder
+    private var amountColumns: some View {
+        Picker("Layout", selection: Binding(get: { editor.amountMode }, set: editor.setAmountMode)) {
+            ForEach(TransactionCSVSettingsEditor.AmountMode.allCases, id: \.self) { mode in
+                Text(mode.rawValue).tag(mode)
+            }
+        }
+        .pickerStyle(.menu)
+        .accessibilityIdentifier("csv-settings-amount-mode")
+        if editor.amountMode == .split {
+            columnPicker("Outflow", field: .outflow)
+            columnPicker("Inflow", field: .inflow)
+            if editor.needsSplitColumn {
+                Text("Choose an outflow or inflow column.")
+                    .font(.footnote)
+                    .foregroundStyle(ActualistTheme.warning)
+            }
+        } else {
+            columnPicker("Amount", field: .amount)
+            if editor.amountMode == .inOut {
+                columnPicker("In/Out", field: .inOut)
+                ReviewFormFieldRow(title: "Outflow Value") {
+                    if isPrivacyModeEnabled {
+                        Text("Hidden in Sample Values")
+                    } else {
+                        TextField("For example, DEBIT", text: $editor.outValue)
+                            .autocorrectionDisabled()
+                            .textInputAutocapitalization(.never)
+                            .focused($focus, equals: .outValue)
+                            .accessibilityLabel("Outflow Value")
+                            .accessibilityIdentifier("csv-settings-out-value")
+                    }
+                }
+            }
+        }
     }
 
     private func columnPicker(_ title: String, field: ImportField) -> some View {
