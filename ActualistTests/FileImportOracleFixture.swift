@@ -3,6 +3,47 @@ import Foundation
 /// The file import oracle preserves every Unicode scalar in the raw inputs,
 /// including a byte order mark at the beginning of a transaction string.
 enum FileImportOracleFixture {
+    /// A fixture value with the harness's `{"$js": tag}` encoding for values
+    /// JSON cannot carry.
+    struct JSValue: CustomStringConvertible {
+        let raw: Any?
+
+        init(_ raw: Any?) { self.raw = raw }
+
+        private var tag: String? { (raw as? [String: Any])?["$js"] as? String }
+        var isUndefined: Bool { tag == "undefined" }
+
+        var number: Double? {
+            if let tag {
+                switch tag {
+                case "-0": return -0.0
+                case "NaN": return .nan
+                case "Infinity": return .infinity
+                case "-Infinity": return -.infinity
+                default: return nil
+                }
+            }
+            // `JSONSerialization` gives 0 and 1 as `NSNumber`s that Swift's
+            // `is Bool` also accepts; only the CF boolean type is a JSON bool.
+            guard let number = raw as? NSNumber, CFGetTypeID(number) != CFBooleanGetTypeID() else { return nil }
+            return number.doubleValue
+        }
+
+        var string: String? { raw as? String }
+
+        /// Same value and, for zero, the same sign; `nil` is JS `null`.
+        func equalsNumber(_ value: Double?) -> Bool {
+            guard let value else { return raw == nil || raw is NSNull }
+            guard let number else { return false }
+            if number.isNaN { return value.isNaN }
+            return number == value && number.sign == value.sign
+        }
+
+        var description: String {
+            tag.map { "<\($0)>" } ?? String(describing: raw ?? "null")
+        }
+    }
+
     static let domain = "FileImport"
     static let fileName = "file-import-contract.json"
 

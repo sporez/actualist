@@ -89,6 +89,48 @@ struct TransactionCSVImportRevalidationTests {
         #expect(try await database.importPreferences(keys: keys).isEmpty)
     }
 
+    // Oracle gap: the signed amount, bank ID and account-specific XML preference through the shared write.
+    @Test func camtSavesItsOwnSwapPreferenceAndRecognizesTheBankReference() async throws {
+        let bundle = try await makeBundle()
+        let database = try #require(bundle.store.database)
+        try mutate(bundle, """
+            INSERT INTO preferences VALUES ('csv-mappings-checking', 'invalid'),
+                ('csv-in-out-mode-checking', 'true'), ('ofx-swap-payee-memo-checking', 'true'),
+                ('camt-swap-payee-memo-savings', 'true');
+            """)
+        let data = Data("""
+            <Document><BkToCstmrStmt><Stmt><Ntry>
+            <Amt Ccy="USD">19.25</Amt><CdtDbtInd>DBIT</CdtDbtInd><AcctSvcrRef>sample-reference</AcctSvcrRef>
+            <ValDt><DtTm>2026-08-21T23:45:00-07:00</DtTm></ValDt><BookgDt><Dt>2026-08-22</Dt></BookgDt>
+            <NtryDtls><TxDtls><RltdPties><Cdtr><Pty><Nm>Sample Shop</Nm></Pty></Cdtr></RltdPties>
+            <RmtInf><Ustrd>CORNER</Ustrd><Ustrd>MARKET</Ustrd></RmtInf></TxDtls></NtryDtls>
+            </Ntry></Stmt></BkToCstmrStmt></Document>
+            """.utf8)
+        let initial = try await review(bundle, data, fileName: "sample.053.XML")
+        let row = try #require(initial.rows.first?.row)
+        #expect(row.payeeName == "Sample Shop" && row.dateText == "2026-08-21")
+        #expect(row.amountMinorUnits == -1925 && row.importedID == "sample-reference")
+        var choices = try #require(initial.settings)
+        #expect(choices.format == .camt && !choices.swapPayeeAndMemo)
+        choices.swapPayeeAndMemo = true
+        let edited = try await review(bundle, data, settings: choices, fileName: "sample.xml")
+        let request = applyRequest(edited)
+        let result = try await bundle.store.transactionCSV.applyTransactionCSVImport(request)
+        #expect(result.insertedCount == 1)
+        let saved = try await TransactionReadSQL.fetchTransactions(accountID: "checking", in: database)
+        let stored = try #require(saved.first { $0.importedPayee == "CORNER MARKET" })
+        #expect(stored.amount == -1925 && stored.notes == "Sample Shop")
+        let messages = try await database.pendingLocalSyncMessages().map(\.message)
+        let keys = Set(messages.filter { $0.dataset == "preferences" }.map(\.row))
+        #expect(keys == ["camt-swap-payee-memo-checking", "import-reimport-deleted-checking"])
+        await #expect(throws: TransactionCSVImportError.reviewChanged) {
+            _ = try await bundle.store.transactionCSV.applyTransactionCSVImport(request)
+        }
+        try mutate(bundle, "UPDATE transactions SET date = 20240101 WHERE imported_id = 'sample-reference'")
+        let reopened = try await review(bundle, data, fileName: "again.xml")
+        #expect(reopened.settings == choices && reopened.rows.first?.outcome.kind == .unchanged)
+    }
+
     // Oracle gap: settings isolation and imported payee spelling through SQLite and the outbox.
     @Test func qifSettingsAndOriginalMemoSurviveTheSharedImport() async throws {
         let bundle = try await makeBundle()

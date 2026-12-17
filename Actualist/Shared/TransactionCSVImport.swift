@@ -48,12 +48,21 @@ enum TransactionCSVImportAmountWarning: Equatable, Hashable, Sendable {
 
 enum TransactionCSVImportRowError: Error, Equatable {
     case missingDate
+    case invalidCAMTDate
+    case invalidCAMTAmount
+    case invalidCAMTDirection
     case unparseableDate(text: String, format: ImportDateFormat)
 
     var message: String {
         switch self {
         case .missingDate:
             return "a date is required"
+        case .invalidCAMTDate:
+            return "the value date or booking date is missing or invalid"
+        case .invalidCAMTAmount:
+            return "the amount is missing or invalid"
+        case .invalidCAMTDirection:
+            return "the debit or credit indicator is missing or invalid"
         case .unparseableDate(let text, let format):
             return "the date \"\(text)\" does not match the date format \(format.label)"
         }
@@ -64,6 +73,7 @@ enum TransactionCSVImportError: Error, Equatable {
     /// The file is still available for correction in the settings step.
     case needsSettings(TransactionCSVConfiguration)
     case unreadableStatement
+    case unreadableCAMT
     case unreadableQIF
     case invalidDelimiter
     /// The file is not CSV that Actual's parser reads; nothing is imported.
@@ -89,6 +99,8 @@ enum TransactionCSVImportError: Error, Equatable {
             return configuration.problem ?? "Check the import settings."
         case .unreadableStatement:
             return "The statement could not be read. Choose a valid OFX or QFX file. Nothing was imported."
+        case .unreadableCAMT:
+            return "The XML file could not be read. Choose a CAMT.053 bank statement. Nothing was imported."
         case .unreadableQIF:
             return "The QIF file could not be read. Choose a file that starts with a transaction type such as !Type:Bank. Nothing was imported."
         case .invalidDelimiter:
@@ -100,6 +112,11 @@ enum TransactionCSVImportError: Error, Equatable {
         case .tooManyRows:
             return "The file has more than \(TransactionCSVImportLimits.maxRows.formatted()) rows, which is more than an import can take."
         case .invalidRow(let line, let reason):
+            switch reason {
+            case .invalidCAMTDate, .invalidCAMTAmount, .invalidCAMTDirection:
+                return "Transaction \(line) could not be read because \(reason.message)."
+            default: break
+            }
             return "Row \(line) could not be read because \(reason.message)."
         case .unreadableSavedMapping:
             return "The column settings saved for this account could not be read. Nothing was imported."

@@ -7,7 +7,7 @@
   },
   "generator": {
     "command": "ACTUALIST_PARITY_ORACLE_ROOT=<pinned-actual> node scripts/parity/file-import-oracle/generate.mjs",
-    "sha256": "2c50f99ed620603eedcf5890678a11af22940c16ba138fad8634e3bc1d432c1c"
+    "sha256": "df66706f2135a7add75b0644aeb8852892adeac71f25bcb85225893ff7291685"
   },
   "helpers": [
     {
@@ -23,12 +23,16 @@
       "sha256": "5cff016d0827aaa3cde3e276a37ded7ded37b2fb2f770291b2b008c7dcb1b08f"
     },
     {
+      "path": "scripts/parity/file-import-oracle/camt-cases.mjs",
+      "sha256": "5d907d1e3d97d81645aea0ad661a55a9b0d5927c6b70ce6306d997335a6bf2fb"
+    },
+    {
       "path": "scripts/parity/file-import-oracle/case-kit.mjs",
       "sha256": "2f6b624870599a7209c37d87df02c2e51ff8e87d1d90b6303742c4c0140089dc"
     },
     {
       "path": "scripts/parity/file-import-oracle/cases.mjs",
-      "sha256": "145db78d0b3a3017605813db98f42d1010a7e9e1ce8b1572ed7203e806112c8a"
+      "sha256": "c0cd376eedc0bab10ca5e8e74172006e12429cdb233fade0943b91b62c736039"
     },
     {
       "path": "scripts/parity/file-import-oracle/csv-file-option-cases.mjs",
@@ -52,7 +56,7 @@
     },
     {
       "path": "scripts/parity/file-import-oracle/registry.mjs",
-      "sha256": "e4c58c247c9ab8d6c733569b2fbe381c1d4cd945db2f301185b18ae753162375"
+      "sha256": "fb92760230f58ab244061573fa6dcd06043564ce2a164faa1954559cb4babaab"
     },
     {
       "path": "scripts/parity/file-import-oracle/oracle-runner.test.ts",
@@ -162,9 +166,15 @@
       "namedCaseCount": 33,
       "generatedCaseCount": 48,
       "derivedCaseCount": 0
+    },
+    "parseCAMT": {
+      "caseCount": 56,
+      "namedCaseCount": 24,
+      "generatedCaseCount": 32,
+      "derivedCaseCount": 0
     }
   },
-  "caseCount": 12612,
+  "caseCount": 12668,
   "execution": "Each registered function is extracted from its frozen Actual source file, evaluated in an isolated vm context with its real dependencies, and called for every case under vitest in a sandbox that denies writes to the checkout; V8 precise coverage records the blocks reached",
   "coverage": {
     "looselyParseAmount": {
@@ -221,6 +231,18 @@
       "gate": "enforce",
       "uncovered": [],
       "waived": []
+    },
+    "parseCAMT": {
+      "gate": "enforce",
+      "uncovered": [],
+      "waived": [
+        {
+          "startLine": 48,
+          "endLine": 48,
+          "snippet": "continue;",
+          "reason": "findKeys skips inherited enumerable properties. The plain xml2js results have none."
+        }
+      ]
     },
     "pipeline": {
       "gate": "none",
@@ -289,6 +311,14 @@
       "sha256": "7c6abd673e43c01bf37f10240553a1bc4de2da58f148ea014de53a754f6530e4"
     },
     {
+      "path": "packages/loot-core/src/server/transactions/import/xmlcamt2json.ts",
+      "sha256": "42b68200f78a7ce2a03b5986c1bf1a7c024f8cef2fa1ff54086e81e82fad4e89"
+    },
+    {
+      "path": "packages/loot-core/src/platform/server/log/index.ts",
+      "sha256": "3f7cfc19bde2d5b593be62c30cb429f06f4bfa75aaa8d6d9aef66c76df299405"
+    },
+    {
       "path": "packages/loot-core/src/platform/server/fs/index.api.ts",
       "sha256": "92c2a57bb5a2d22896b2b272c78028194eb54307f39036b217a33f2b374ea228"
     },
@@ -336,8 +366,8 @@
   "fixtures": [
     {
       "path": "ActualistTests/Fixtures/ActualCore26_12_0/FileImport/file-import-contract.json",
-      "sha256": "6fd0c45a68005c6a04eed2b6e9ea6c10588e954eb8b310427fc43d315bb97e69",
-      "caseCount": 12612,
+      "sha256": "c0a128156390a1e96ad7712d856ed1bd7230ffd5af3d3f032d1b0c649a932056",
+      "caseCount": 12668,
       "caseIDs": [
         "looselyParseAmount/currency-grouped",
         "looselyParseAmount/comma-decimal",
@@ -12950,7 +12980,63 @@
         "parseQIF/seeded-0045",
         "parseQIF/seeded-0046",
         "parseQIF/seeded-0047",
-        "parseQIF/seeded-0048"
+        "parseQIF/seeded-0048",
+        "parseCAMT/debit-credit",
+        "parseCAMT/dates",
+        "parseCAMT/cutoff",
+        "parseCAMT/all-before",
+        "parseCAMT/booked-time",
+        "parseCAMT/memo",
+        "parseCAMT/fallback",
+        "parseCAMT/swap",
+        "parseCAMT/no-notes",
+        "parseCAMT/batches",
+        "parseCAMT/multiple-groups",
+        "parseCAMT/single-detail",
+        "parseCAMT/amounts",
+        "parseCAMT/utf8",
+        "parseCAMT/latin1",
+        "parseCAMT/unsupported",
+        "parseCAMT/empty",
+        "parseCAMT/invalid-xml",
+        "parseCAMT/missing-date",
+        "parseCAMT/missing-debit-amount",
+        "parseCAMT/bad-credit-amount",
+        "parseCAMT/negative-debit",
+        "parseCAMT/missing-direction",
+        "parseCAMT/csv-in-out-mode",
+        "parseCAMT/seeded-0001",
+        "parseCAMT/seeded-0002",
+        "parseCAMT/seeded-0003",
+        "parseCAMT/seeded-0004",
+        "parseCAMT/seeded-0005",
+        "parseCAMT/seeded-0006",
+        "parseCAMT/seeded-0007",
+        "parseCAMT/seeded-0008",
+        "parseCAMT/seeded-0009",
+        "parseCAMT/seeded-0010",
+        "parseCAMT/seeded-0011",
+        "parseCAMT/seeded-0012",
+        "parseCAMT/seeded-0013",
+        "parseCAMT/seeded-0014",
+        "parseCAMT/seeded-0015",
+        "parseCAMT/seeded-0016",
+        "parseCAMT/seeded-0017",
+        "parseCAMT/seeded-0018",
+        "parseCAMT/seeded-0019",
+        "parseCAMT/seeded-0020",
+        "parseCAMT/seeded-0021",
+        "parseCAMT/seeded-0022",
+        "parseCAMT/seeded-0023",
+        "parseCAMT/seeded-0024",
+        "parseCAMT/seeded-0025",
+        "parseCAMT/seeded-0026",
+        "parseCAMT/seeded-0027",
+        "parseCAMT/seeded-0028",
+        "parseCAMT/seeded-0029",
+        "parseCAMT/seeded-0030",
+        "parseCAMT/seeded-0031",
+        "parseCAMT/seeded-0032"
       ]
     }
   ],

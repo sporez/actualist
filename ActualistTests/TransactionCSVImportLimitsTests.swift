@@ -63,6 +63,62 @@ struct TransactionCSVImportLimitsTests {
         #expect(!coordinator.canSubmit && repo.applyRequests.isEmpty)
     }
 
+    // Oracle gap: expansion must respect the review limit even for filtered batches.
+    @Test func camtLimitsApplyBeforeTheCutoffAndRejectUnsafeXML() async throws {
+        let detail = "<TxDtls><Amt Ccy=\"USD\">1.50</Amt></TxDtls>"
+        let batch = """
+            <Document><Ntry><CdtDbtInd>DBIT</CdtDbtInd><ValDt><Dt>2026-01-03</Dt></ValDt>
+            <AcctSvcrRef>batch</AcctSvcrRef><NtryDtls>\(detail)\(detail)</NtryDtls></Ntry></Document>
+            """
+        let data = Data(batch.utf8)
+        var settings = ImportSettings(format: .camt)
+        let rows = try await TransactionCSVImportPipeline.rows(from: data, settings: settings, maxRows: 2)
+        #expect(rows.map(\.amountMinorUnits) == [-150, -150])
+        #expect(rows.map(\.sourceLine) == [1, 2] && rows.allSatisfy { $0.importedID == nil })
+        settings.startDate = "2026-02-01"
+        await #expect(throws: TransactionCSVImportError.tooManyRows) {
+            _ = try await TransactionCSVImportPipeline.rows(from: data, settings: settings, maxRows: 1)
+        }
+        await #expect(throws: TransactionCSVImportError.fileTooLarge) {
+            _ = try await TransactionCSVImportPipeline.rows(from: data, settings: settings, maxBytes: data.count - 1)
+        }
+        for malformed in ["<!DOCTYPE Document>" + batch, String(batch.dropLast(11))] {
+            await #expect(throws: TransactionCSVImportError.unreadableCAMT) {
+                _ = try await TransactionCSVImportPipeline.rows(from: Data(malformed.utf8), settings: settings)
+            }
+        }
+    }
+
+    // Oracle gap: the first invalid transaction stops the review, even before the cutoff.
+    @Test func camtReportsTheFirstBadTransactionWithoutSubmitting() async throws {
+        let file = FileManager.default.temporaryDirectory.appending(path: "\(UUID().uuidString).xml")
+        defer { try? FileManager.default.removeItem(at: file) }
+        let entry = """
+            <Ntry><Amt Ccy="USD">9.50</Amt><CdtDbtInd>DBIT</CdtDbtInd>
+            <BookgDt><Dt>2026-01-03</Dt></BookgDt></Ntry>
+            """
+        let repo = FakeTransactionCSVImportRepository()
+        repo.prepare = { request in
+            let settings = ImportSettings(startDate: "2026-02-01", format: .camt)
+            _ = try await TransactionCSVImportPipeline.prepare(from: request.data, settings: settings, generation: 1)
+            return TransactionCSVImportReview(rows: [], sessionGeneration: 1)
+        }
+        let coordinator = TransactionCSVImportCoordinator()
+        for (value, replacement, field) in [
+            ("9.50", "invalid", "amount"), ("DBIT", "invalid", "debit or credit"), ("2026-01-03", "2026-02-29", "date"),
+            ("9.50", "9.50</Amt><Amt Ccy=\"USD\">1.00", "amount"),
+            ("DBIT", "DBIT</CdtDbtInd><CdtDbtInd>CRDT", "debit or credit"),
+            ("2026-01-03", "2026-01-03</Dt><Dt>2026-01-04", "date"),
+        ] {
+            let invalid = entry.replacingOccurrences(of: value, with: replacement)
+            try Data("<Document>\(entry)\(invalid)<Ntry/></Document>".utf8).write(to: file)
+            await coordinator.load(contentsOf: file, accountID: "checking", budgetID: "group-1", repository: repo)
+            let message = try #require(coordinator.failureMessage)
+            #expect(message.contains("Transaction 2") && message.contains(field) && message.contains("Nothing was imported"))
+            #expect(!coordinator.canSubmit && repo.applyRequests.isEmpty)
+        }
+    }
+
     // Oracle gap: the input cap counts incomplete records before QIF discards them.
     @Test func qifLimitsApplyBeforeFilteringAndDateCorrection() async throws {
         let data = Data("!Type:Bank\nT2\n^\nD19/01/2026\nT-4.75\n^\n".utf8)

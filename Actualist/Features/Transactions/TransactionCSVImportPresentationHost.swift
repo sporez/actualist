@@ -12,7 +12,7 @@ struct TransactionCSVImportPresentationHost: ViewModifier {
 
     private static let importTypes: [UTType] = {
         let statements = ["ofx", "qfx", "qif"].compactMap { UTType(filenameExtension: $0) }
-        return [.commaSeparatedText, .tabSeparatedText, .plainText] + statements
+        return [.commaSeparatedText, .tabSeparatedText, .plainText, .xml] + statements
     }()
 
     func body(content: Content) -> some View {
@@ -73,6 +73,15 @@ struct TransactionCSVImportPresentationHost: ViewModifier {
             return ("csv", "Date,Payee,Amount,Notes,Posted\nunknown,Sample Market,42.37,Receipt,01/19/2026\n")
         case ["accounts", "csv-import-fixture", "qif"]:
             return ("qif", "!Type:Bank\nD01/19/2026\nT42.37\nPSample Market\nMSample Memo\n^\n")
+        case ["accounts", "csv-import-fixture", "camt"]:
+            return ("xml", """
+                <Document><BkToCstmrStmt><Stmt><Ntry>
+                <Amt Ccy="USD">42.37</Amt><CdtDbtInd>DBIT</CdtDbtInd>
+                <BookgDt><Dt>2026-01-19</Dt></BookgDt><AcctSvcrRef>sample-camt-1</AcctSvcrRef>
+                <NtryDtls><TxDtls><RltdPties><Cdtr><Nm>Sample Market</Nm></Cdtr></RltdPties>
+                <RmtInf><Ustrd>Sample Memo</Ustrd></RmtInf></TxDtls></NtryDtls>
+                </Ntry></Stmt></BkToCstmrStmt></Document>
+                """)
         case ["accounts", "csv-import-fixture", "qfx"]:
             return ("qfx", """
                 <OFX><BANKMSGSRSV1><STMTTRNRS><STMTRS><BANKTRANLIST>

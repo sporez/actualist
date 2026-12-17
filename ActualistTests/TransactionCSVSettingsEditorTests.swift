@@ -123,17 +123,21 @@ struct TransactionCSVSettingsEditorTests {
         #expect(emptyQIF.message(isPrivacyModeEnabled: false) == "No transactions with both a date and an amount were found.")
 
         // A statement without a column sample is ready for review.
-        for format in [TransactionImportFormat.ofx, .qfx] {
+        for format in [TransactionImportFormat.ofx, .qfx, .camt] {
             let statement = TransactionCSVSettingsEditor(configuration: .init(
                 settings: ImportSettings(format: format), sample: nil, problem: nil, sessionGeneration: 1
             ))
             #expect(!statement.hasSample && statement.canReview)
             #expect(statement.message(isPrivacyModeEnabled: true) == nil)
-            #expect(statement.fallbackMissingPayeeToMemo && !statement.swapPayeeAndMemo)
-            statement.fallbackMissingPayeeToMemo = false
+            #expect(!statement.swapPayeeAndMemo)
+            if format.isOFX {
+                #expect(statement.fallbackMissingPayeeToMemo)
+                statement.fallbackMissingPayeeToMemo = false
+                #expect(!statement.settings.fallbackMissingPayeeToMemo)
+            }
             statement.swapPayeeAndMemo = true
             statement.importNotes = false
-            #expect(!statement.settings.fallbackMissingPayeeToMemo && statement.settings.swapPayeeAndMemo)
+            #expect(statement.settings.swapPayeeAndMemo)
             #expect(!statement.settings.importNotes && statement.settings.clearTransactions)
             #expect(!statement.isUpdatingSample && statement.canReview)
         }

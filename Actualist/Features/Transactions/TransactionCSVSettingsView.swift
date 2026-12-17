@@ -21,11 +21,14 @@ struct TransactionCSVSettingsView: View {
                     .settingsRowChrome()
                     .accessibilityIdentifier("csv-settings-problem")
             }
-            if editor.format.isOFX {
+            if editor.format.hasStatementDates {
                 Section(editor.format.title) {
-                    ReviewFormToggleRow(title: "Use Memo for Missing Payees", isOn: $editor.fallbackMissingPayeeToMemo)
-                        .accessibilityIdentifier("ofx-settings-fallback")
+                    if editor.format.isOFX {
+                        ReviewFormToggleRow(title: "Use Memo for Missing Payees", isOn: $editor.fallbackMissingPayeeToMemo)
+                            .accessibilityIdentifier("ofx-settings-fallback")
+                    }
                     swapPayeeAndMemo
+                        .accessibilityIdentifier(editor.format.isOFX ? "ofx-settings-swap" : "camt-settings-swap")
                 }
                 .settingsSectionChrome()
             } else {
@@ -47,6 +50,7 @@ struct TransactionCSVSettingsView: View {
             Section("Import Options") {
                 if editor.format == .qif {
                     swapPayeeAndMemo
+                        .accessibilityIdentifier("qif-settings-swap")
                 } else {
                     ReviewFormToggleRow(title: "Merge with Existing Transactions", isOn: $editor.mergeExisting)
                         .accessibilityIdentifier("csv-settings-merge")
@@ -98,7 +102,6 @@ struct TransactionCSVSettingsView: View {
 
     private var swapPayeeAndMemo: some View {
         ReviewFormToggleRow(title: "Swap Payee and Memo", isOn: $editor.swapPayeeAndMemo)
-            .accessibilityIdentifier(editor.format.isOFX ? "ofx-settings-swap" : "qif-settings-swap")
     }
 
     private var dateSection: some View {

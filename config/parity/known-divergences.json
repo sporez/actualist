@@ -2,19 +2,40 @@
   "schemaVersion": 1,
   "divergences": [
     {
-      "id": "OP-269",
+      "id": "OP-270",
       "domain": "file-import",
       "cases": [
-        "FileImportOracleReplayTests/parseQIFMatchesActual"
+        "FileImportOracleReplayTests/parseCAMTMatchesActual"
       ],
       "fixtureCases": [
-        "parseQIF/csv-in-out-mode"
+        "parseCAMT/missing-date",
+        "parseCAMT/missing-debit-amount",
+        "parseCAMT/bad-credit-amount",
+        "parseCAMT/missing-direction",
+        "parseCAMT/negative-debit"
       ],
-      "summary": "ImportSettings keeps CSV direction columns out of QIF imports. Actual applies the previous CSV In/Out switch even though QIF lacks that column, which can turn spending into income.",
+      "summary": "ImportCAMTParser rejects the statement at the first malformed transaction. Actual can skip the entry, turn it into a zero debit or reverse its direction.",
       "opened": "2026-12-17",
       "status": "intended",
       "decided": "2026-12-17",
-      "reason": "User decision 2026-12-17: keep the QIF amount sign unless Flip Amounts is on. A saved CSV In/Out column has no meaning in a QIF statement."
+      "reason": "User decision 2026-12-17: reject the file and identify the first bad transaction so a malformed statement cannot silently change the account balance."
+    },
+    {
+      "id": "OP-269",
+      "domain": "file-import",
+      "cases": [
+        "FileImportOracleReplayTests/parseQIFMatchesActual",
+        "FileImportOracleReplayTests/parseCAMTMatchesActual"
+      ],
+      "fixtureCases": [
+        "parseQIF/csv-in-out-mode",
+        "parseCAMT/csv-in-out-mode"
+      ],
+      "summary": "ImportSettings keeps CSV direction columns out of QIF and CAMT imports. Actual applies the previous CSV In/Out switch even though these files lack that column, which can turn spending into income.",
+      "opened": "2026-12-17",
+      "status": "intended",
+      "decided": "2026-12-17",
+      "reason": "User decision 2026-12-17: keep the QIF amount sign unless Flip Amounts is on. The same CSV setting has no meaning in CAMT, where the bank supplies the direction."
     },
     {
       "id": "OP-268",

@@ -18,6 +18,7 @@ import {
   between, chance, generatedAmount, groupedInteger, named, pad, pick, table,
 } from './case-kit.mjs';
 import { parseAmountFieldsCases } from './amount-fields-cases.mjs';
+import { camtCases, camtFailures } from './camt-cases.mjs';
 import { ofxCases, ofxFailures } from './ofx-cases.mjs';
 import { qifCases, qifFailures } from './qif-cases.mjs';
 import { actualSampleCases } from './actual-sample-cases.mjs';
@@ -997,6 +998,7 @@ export const CASE_BUILDERS = {
   decodeCsvBytes: decodeCsvBytesCases,
   parseOFX: () => ofxCases(SEED + 13),
   parseQIF: () => qifCases(SEED + 14),
+  parseCAMT: () => camtCases(SEED + 15),
 };
 
 function checkRegexChecklist(cases) {
@@ -1119,6 +1121,7 @@ export function expectationFailures(record, planCase) {
         failures.push('a record is not an array of strings');
       }
       break;
+    case 'parseCAMT': return failures.concat(camtFailures(output, planCase));
     case 'parseOFX': return failures.concat(ofxFailures(output, planCase));
     case 'parseQIF': return failures.concat(qifFailures(output, planCase));
     case 'pipeline':

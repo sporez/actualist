@@ -110,6 +110,30 @@ positions, cleared state, memo options and both raw and resolved categories.
 The `csv-in-out-mode` case records how the pinned modal can turn a negative
 QIF amount positive when the account previously used CSV direction columns.
 
+## CAMT.053 statements
+
+`camt-cases.mjs` supplies 24 named files and 32 files of 12 seeded entries
+each (seed `SEED + 15`). The runner compares Actual's real `parseFile` on
+the XML bytes with the extracted `parseCAMT`. It also checks that the
+converter produces the same results for bytes and the text decoded by
+Actual's `decodeXmlContent`. The V8 gate covers `parseCAMT`, `xmlCAMT2json`
+and its helpers. The only waiver is the `continue` in `findKeys` for
+inherited enumerable keys. The plain objects and arrays produced by
+xml2js have no such keys.
+
+Cases include UTF-8, a Latin-1 declaration, an unknown encoding label,
+malformed XML, optional bank references, creditor and debtor selection,
+memo fallbacks, multiple remittance lines, and payment batches. The
+generator applies Actual's inclusive date filter before the preview sort.
+The preview reads ISO dates with a null date format, so the comparisons
+tie and preserve file order. The final import uses the original ISO dates.
+
+The replay checks signed amounts independently of saved CSV direction
+settings. Five malformed cases pin Actual's handling of missing dates,
+unreadable or missing amounts, negative debits and missing directions.
+The Swift test separately checks that Actualist identifies the invalid
+field and refuses the file.
+
 ## CSV cases and the pipeline
 
 Functions that read a file (`getInitialMappings`, `getInitialDateFormat`,

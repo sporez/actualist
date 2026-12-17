@@ -155,8 +155,8 @@ final class TransactionCSVSettingsEditor: Equatable {
     var needsSplitColumn: Bool { amountMode == .split && !mapping.isSplit }
 
     var canReview: Bool {
-        // OFX dates are already parsed. QIF can correct a date without mapping columns.
-        if format.isOFX { return problem == nil }
+        // OFX, QFX and CAMT dates arrive parsed. QIF can correct a date without mapping columns.
+        if format.hasStatementDates { return problem == nil }
         if format == .qif { return parsedDate != nil && problem == nil }
         return !isUpdatingSample && parsedDate != nil && !needsSplitColumn
     }

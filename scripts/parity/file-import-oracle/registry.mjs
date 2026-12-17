@@ -45,6 +45,8 @@ const MODAL = `${MODAL_DIRECTORY}/ImportTransactionsModal.tsx`;
 export const PARSE_FILE = 'packages/loot-core/src/server/transactions/import/parse-file.ts';
 const OFX = 'packages/loot-core/src/server/transactions/import/ofx2json.ts';
 const QIF = 'packages/loot-core/src/server/transactions/import/qif2json.ts';
+const CAMT = 'packages/loot-core/src/server/transactions/import/xmlcamt2json.ts';
+const LOG = 'packages/loot-core/src/platform/server/log/index.ts';
 const FS = 'packages/loot-core/src/platform/server/fs/index.api.ts';
 const MONTHS = 'packages/loot-core/src/shared/months.ts';
 const XML = 'node_modules/xml2js/lib/xml2js.js';
@@ -70,6 +72,8 @@ export const FROZEN_SOURCES = {
   [PARSE_FILE]: '93bde02e2264b3ec9796b58b3120bfec615245bd52cc280e0e94c5ead9ff7f50',
   [OFX]: 'e39561d612f0d7a481b903f17578734b1b538108339c50cd95ea857cb541c005',
   [QIF]: '7c6abd673e43c01bf37f10240553a1bc4de2da58f148ea014de53a754f6530e4',
+  [CAMT]: '42b68200f78a7ce2a03b5986c1bf1a7c024f8cef2fa1ff54086e81e82fad4e89',
+  [LOG]: '3f7cfc19bde2d5b593be62c30cb429f06f4bfa75aaa8d6d9aef66c76df299405',
   [FS]: '92c2a57bb5a2d22896b2b272c78028194eb54307f39036b217a33f2b374ea228',
   [MONTHS]: '7fb8010b085fb87c0dfcd09f24acc1d7d5ec958e7981b2a335917491328a2aa5',
   [XML]: '084d4a06521b7040e97a7eb33a65094e562d8a5766c80dc2baafd3b936a9ed04',
@@ -434,6 +438,62 @@ export const REGISTRY = [
           sourceIndex: row.sourceIndex, date: row.date, amount: amountToInteger(amount),
           payee_name: row.payee_name, notes: importNotes ? row.notes : null, cleared: clearTransactions,
           category: parseCategoryFields(row, input.categories), categoryName: row.category,
+        };
+      }) };
+    },
+  },
+  {
+    name: 'parseCAMT',
+    source: PARSE_FILE,
+    reads: [FS, MODAL],
+    deps: {
+      fs: { module: FS, namespace: true },
+      logger: { from: LOG, export: 'logger' },
+      // The binary fs.readFile result is from Node's realm, outside the extracted parser's VM.
+      Uint8Array: { global: 'Uint8Array' },
+      TextDecoder: { global: 'TextDecoder' },
+      parseStringPromise: { from: XML, export: 'parseStringPromise' },
+      filterByStartDate: { from: UTILS, export: 'filterByStartDate' },
+      parseDate: { from: UTILS, export: 'parseDate' },
+      parseAmountFields: { from: UTILS, export: 'parseAmountFields' },
+      amountToInteger: { from: UTIL, export: 'amountToInteger' },
+      ...Object.fromEntries([
+        'findKeys', 'getPayeeNameFromTxDtls', 'getNotesFromTxDtls', 'convertToNumberOrNull',
+        'getDtOrDtTm', 'decodeXmlContent', 'xmlCAMT2json',
+      ].map(name => [name, { from: CAMT, function: name, measure: true }])),
+    },
+    coverageGate: 'enforce',
+    waivers: [{
+      snippet: 'continue;',
+      reason: 'findKeys skips inherited enumerable properties. The plain xml2js results have none.',
+    }],
+    call: async (fn, input, env) => {
+      const { importNotes, clearTransactions, accountId } = input;
+      const prefs = Object.fromEntries(input.prefs);
+      const swapPayeeAndMemo = prefs[`camt-swap-payee-memo-${accountId}`] === 'true';
+      const parsed = await env.parseRaw(input, { swapPayeeAndMemo, importNotes }, fn);
+      if (!parsed.transactions) return { error: parsed.errors[0].message };
+      const { filterByStartDate, parseDate, parseAmountFields, amountToInteger, xmlCAMT2json, decodeXmlContent } = env.helpers;
+      // The exported converter takes both bytes and decoded text. Check both against the same input.
+      const bytes = Buffer.from(input.bytesBase64, 'base64');
+      const fromText = await xmlCAMT2json(decodeXmlContent(bytes));
+      if (JSON.stringify(await xmlCAMT2json(bytes)) !== JSON.stringify(fromText)) throw new Error('CAMT decoder paths disagree');
+      const rows = parsed.transactions.map((row, sourceIndex) => ({ ...row, sourceIndex }));
+      const filtered = filterByStartDate(rows, input.startDate ?? '', true, null, null);
+      // The preview sorts by parseDate(date, null) even on CAMT. onImport uses the ISO date itself.
+      filtered.sort((a, b) => {
+        const left = parseDate(a.date, null);
+        const right = parseDate(b.date, null);
+        return left < right ? 1 : left === right ? 0 : -1;
+      });
+      const inOutMode = prefs[`csv-in-out-mode-${accountId}`] === 'true';
+      const outValue = prefs[`csv-out-value-${accountId}`] ?? '';
+      return { transactions: filtered.map(row => {
+        const { amount } = parseAmountFields(row, false, inOutMode, outValue, false, '');
+        return {
+          sourceIndex: row.sourceIndex, date: row.date, amount: amountToInteger(amount),
+          imported_id: row.imported_id ?? null, payee_name: row.payee_name, imported_payee: row.imported_payee,
+          notes: importNotes ? row.notes : null, cleared: clearTransactions,
         };
       }) };
     },

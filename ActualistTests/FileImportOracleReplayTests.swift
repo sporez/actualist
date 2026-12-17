@@ -10,6 +10,7 @@ import Testing
 /// they do not take `TestFixtureGate`; a replay that builds one must.
 struct FileImportOracleReplayTests {
     private typealias Fixture = FileImportOracleFixture
+    private typealias JSValue = FileImportOracleFixture.JSValue
     private static let mismatchReportLimit = 20
     /// Known divergences, by fixture case (`config/parity/known-divergences.json`).
     private static let op91Cases: Set<String> = ["pipeline/posting-date-plus-date"]
@@ -394,6 +395,67 @@ struct FileImportOracleReplayTests {
         report(mismatches)
     }
 
+    // Oracle gap: the XML reader must identify a malformed transaction before offering to import the file.
+    @Test
+    func parseCAMTMatchesActual() throws {
+        let malformed: [String: TransactionCSVImportRowError] = [
+            "parseCAMT/missing-date": .invalidCAMTDate,
+            "parseCAMT/missing-debit-amount": .invalidCAMTAmount,
+            "parseCAMT/bad-credit-amount": .invalidCAMTAmount,
+            "parseCAMT/negative-debit": .invalidCAMTAmount,
+            "parseCAMT/missing-direction": .invalidCAMTDirection,
+        ]
+        let matcher = ImportCategoryMatcher(categories: [])
+        var mismatches: [String] = []
+        for (id, input, value) in try Fixture.cases("parseCAMT") {
+            let output = try OracleJSON.object(value, "output")
+            var settings = try ImportSettings.saved(
+                preferences: pipelinePreferences(input), accountID: OracleJSON.string(input, "accountId"),
+                fileName: OracleJSON.string(input, "fileName")
+            )
+            #expect(settings.format == .camt, "\(id)")
+            settings.startDate = input["startDate"] as? String
+            settings.importNotes = input["importNotes"] as? Bool ?? true
+            settings.clearTransactions = input["clearTransactions"] as? Bool ?? true
+            let data = try inputData(input)
+            let result = Result {
+                try ImportCAMTParser.rows(from: data, settings: settings, maxRows: TransactionCSVImportLimits.maxRows)
+            }
+            if let reason = malformed[id] {
+                #expect(throws: TransactionCSVImportError.invalidRow(line: 1, reason: reason), "\(id)") { _ = try result.get() }
+                withKnownIssue("OP-270: Actual accepts a CAMT statement with a missing or invalid transaction field") {
+                    #expect((try? result.get())?.count == (output["transactions"] as? [Any])?.count, "\(id)")
+                }
+                continue
+            }
+            if output["error"] != nil {
+                #expect(throws: TransactionCSVImportError.unreadableCAMT, "\(id)") { _ = try result.get() }
+                continue
+            }
+            guard let expected = output["transactions"] as? [[String: Any]],
+                  case .success(let rows) = result, rows.count == expected.count else {
+                mismatches.append("\(id): Actual returned \(output), ours \(result)")
+                continue
+            }
+            for (row, record) in zip(rows, expected) {
+                let ours = PipelineRow(ours: row, matcher: matcher)
+                let theirs = try PipelineRow(actual: record)
+                #expect(row.id == "camt-row-\(row.sourceLine)" && row.categoryName == nil && row.amountWarning == nil, "\(id)")
+                #expect(sameText(row.importedID, record["imported_id"] as? String), "\(id)")
+                #expect(sameText(row.statementPayee, (record["imported_payee"] as? String).map(JavaScriptText.trim)), "\(id)")
+                if id == "parseCAMT/csv-in-out-mode" {
+                    #expect(ours.amount == -475 && ours.sameFieldsExceptAmount(theirs))
+                    withKnownIssue("OP-269: Actual applies a saved CSV in/out setting to a signed CAMT amount") {
+                        #expect(ours.amount == theirs.amount)
+                    }
+                } else if ours != theirs {
+                    mismatches.append("\(id): ours \(ours), Actual \(theirs)")
+                }
+            }
+        }
+        report(mismatches)
+    }
+
     /// A CSV file through Actual's import: parse, resolve saved or guessed
     /// columns and date format, filter by start date, sort, then each row as
     /// `onImport` sends it. Payee and notes are compared after the server's
@@ -557,47 +619,6 @@ struct FileImportOracleReplayTests {
 
         var description: String {
             "#\(sourceIndex) \(date) \(amount) \(payee ?? "∅") | \(notes ?? "∅") | \(category ?? "∅") \(cleared ? "C" : "-")"
-        }
-    }
-
-    /// A fixture value with the harness's `{"$js": tag}` encoding for values
-    /// JSON cannot carry.
-    private struct JSValue: CustomStringConvertible {
-        let raw: Any?
-
-        init(_ raw: Any?) { self.raw = raw }
-
-        private var tag: String? { (raw as? [String: Any])?["$js"] as? String }
-        var isUndefined: Bool { tag == "undefined" }
-
-        var number: Double? {
-            if let tag {
-                switch tag {
-                case "-0": return -0.0
-                case "NaN": return .nan
-                case "Infinity": return .infinity
-                case "-Infinity": return -.infinity
-                default: return nil
-                }
-            }
-            // `JSONSerialization` gives 0 and 1 as `NSNumber`s that Swift's
-            // `is Bool` also accepts; only the CF boolean type is a JSON bool.
-            guard let number = raw as? NSNumber, CFGetTypeID(number) != CFBooleanGetTypeID() else { return nil }
-            return number.doubleValue
-        }
-
-        var string: String? { raw as? String }
-
-        /// Same value and, for zero, the same sign; `nil` is JS `null`.
-        func equalsNumber(_ value: Double?) -> Bool {
-            guard let value else { return raw == nil || raw is NSNull }
-            guard let number else { return false }
-            if number.isNaN { return value.isNaN }
-            return number == value && number.sign == value.sign
-        }
-
-        var description: String {
-            tag.map { "<\($0)>" } ?? String(describing: raw ?? "null")
         }
     }
 

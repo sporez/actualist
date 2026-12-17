@@ -80,30 +80,49 @@ final class TransactionCSVImportUITests: XCTestCase {
 
     // Oracle gap: the statement controls, review label and saved choice across two file presentations.
     func testQFXSettingsAndRepeatImport() {
+        assertStatementImport(fixture: "qfx", title: "Import QFX", family: "ofx", negative: false)
+    }
+
+    // Oracle gap: the XML file route, CAMT controls and saved choice on the duplicate review.
+    func testCAMTSettingsAndRepeatImport() {
+        assertStatementImport(fixture: "camt", title: "Import CAMT.053", family: "camt", negative: true)
+    }
+
+    private func assertStatementImport(fixture: String, title: String, family: String, negative: Bool) {
         XCUIDevice.shared.orientation = .portrait
         let app = XCUIApplication()
-        openImport(in: app, fixture: "qfx", resetDemo: true)
-        let title = app.staticTexts.matching(NSPredicate(format: "label == 'Import QFX'")).firstMatch
-        XCTAssertTrue(title.waitForExistence(timeout: 10))
-        let row = app.buttons["transaction-csv-import-row-ofx-row-1"].firstMatch
+        openImport(in: app, fixture: fixture, resetDemo: true)
+        let header = app.staticTexts.matching(NSPredicate(format: "label == %@", title)).firstMatch
+        XCTAssertTrue(header.waitForExistence(timeout: 10))
+        let row = app.buttons["transaction-csv-import-row-\(family)-row-1"].firstMatch
         XCTAssertTrue(row.waitForExistence(timeout: 5))
         XCTAssertTrue(row.label.contains("Sample Market"), row.label)
-        let settings = app.buttons["transaction-csv-import-settings"]
-        tap(settings)
+        assertSampleAmount(row.label, negative: negative)
+
+        tap(app.buttons["transaction-csv-import-settings"])
+        let swapID = "\(family)-settings-swap"
+        XCTAssertTrue(app.switches[swapID].firstMatch.waitForExistence(timeout: 5))
         let fallback = app.switches["ofx-settings-fallback"].firstMatch
-        XCTAssertTrue(fallback.waitForExistence(timeout: 5))
-        XCTAssertEqual(fallback.value as? String, "1")
+        if family == "ofx" {
+            XCTAssertTrue(fallback.waitForExistence(timeout: 5))
+            XCTAssertEqual(fallback.value as? String, "1")
+        } else {
+            XCTAssertFalse(fallback.exists)
+        }
+        XCTAssertTrue(app.switches["csv-settings-merge"].firstMatch.waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["csv-settings-date-format"].exists)
         XCTAssertFalse(app.buttons["csv-settings-field-date"].exists)
         XCTAssertFalse(app.switches["csv-settings-header"].exists)
         XCTAssertFalse(app.switches["csv-settings-clear"].exists)
-        toggle("ofx-settings-swap", on: true, in: app)
-        capture("qfx-settings", in: app)
+        toggle(swapID, on: true, in: app)
+        capture("\(fixture)-settings", in: app)
         tap(app.buttons["csv-settings-review"])
         XCTAssertTrue(row.waitForExistence(timeout: 8))
         XCTAssertTrue(row.label.contains("Sample Memo"), row.label)
         XCTAssertFalse(row.label.contains("Sample Market"), row.label)
-        capture("qfx-review", in: app)
-        assertRepeatImport(in: app, row: row, fixture: "qfx", swapID: "ofx-settings-swap")
+        assertSampleAmount(row.label, negative: negative)
+        capture("\(fixture)-review", in: app)
+        assertRepeatImport(in: app, row: row, fixture: fixture, swapID: swapID, negative: negative)
     }
 
     // Oracle gap: QIF settings rebuild the review and survive reopening the same file.
@@ -136,10 +155,12 @@ final class TransactionCSVImportUITests: XCTestCase {
         XCTAssertFalse(row.label.contains("Sample Market"), row.label)
         assertSampleAmount(row.label, negative: true)
         capture("qif-review", in: app)
-        assertRepeatImport(in: app, row: row, fixture: "qif", swapID: "qif-settings-swap")
+        assertRepeatImport(in: app, row: row, fixture: "qif", swapID: "qif-settings-swap", negative: true)
     }
 
-    private func assertRepeatImport(in app: XCUIApplication, row: XCUIElement, fixture: String, swapID: String) {
+    private func assertRepeatImport(
+        in app: XCUIApplication, row: XCUIElement, fixture: String, swapID: String, negative: Bool
+    ) {
         let confirm = app.buttons["transaction-csv-import-confirm"]
         tap(confirm)
         XCTAssertTrue(confirm.waitForNonExistence(timeout: 8))
@@ -152,7 +173,7 @@ final class TransactionCSVImportUITests: XCTestCase {
         XCTAssertTrue(row.waitForExistence(timeout: 8))
         XCTAssertTrue(row.label.contains("Duplicate, unchanged"), row.label)
         XCTAssertTrue(row.label.contains("Sample Memo"), row.label)
-        if fixture == "qif" { assertSampleAmount(row.label, negative: true) }
+        assertSampleAmount(row.label, negative: negative)
         XCTAssertTrue(confirm.waitForExistence(timeout: 5))
         XCTAssertFalse(confirm.isEnabled)
         capture("\(fixture)-repeat", in: app)

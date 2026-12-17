@@ -59,6 +59,9 @@ enum TransactionCSVImportPipeline {
             if settings.format == .qif {
                 return try ImportQIFParser.prepare(from: data, settings: settings, generation: 0, maxRows: maxRows).rows
             }
+            if settings.format == .camt {
+                return try ImportCAMTParser.rows(from: data, settings: settings, maxRows: maxRows)
+            }
             return try ImportOFXParser.rows(from: data, settings: settings, maxRows: maxRows)
         }
         let table = try parse(data, settings: settings, maxBytes: maxBytes, maxRows: maxRows)
@@ -88,7 +91,7 @@ enum TransactionCSVImportPipeline {
                 from: data, settings: settings, generation: generation, maxRows: TransactionCSVImportLimits.maxRows
             )
         }
-        if settings.format.isOFX {
+        if settings.format.hasStatementDates {
             let parsed = try await rows(from: data, settings: settings)
             try Task.checkCancellation()
             return (parsed, .init(settings: settings, sample: nil, problem: nil, sessionGeneration: generation))

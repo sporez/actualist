@@ -3,14 +3,15 @@ import Foundation
 /// OFX and QFX share one statement parser. Delimited and plain text files
 /// retain the existing CSV settings, including the TSV separator default.
 enum TransactionImportFormat: String, Sendable {
-    case csv, ofx, qfx, qif
+    case csv, ofx, qfx, qif, camt = "xml"
 
     init(fileName: String) {
         self = Self(rawValue: (fileName as NSString).pathExtension.lowercased()) ?? .csv
     }
 
     var isOFX: Bool { self == .ofx || self == .qfx }
-    var title: String { rawValue.uppercased() }
+    var hasStatementDates: Bool { isOFX || self == .camt }
+    var title: String { self == .camt ? "CAMT.053" : rawValue.uppercased() }
 }
 
 /// Every setting a file import reads. `saved(preferences:accountID:fileName:)`
@@ -72,6 +73,9 @@ struct ImportSettings: Equatable, Sendable {
     /// The import-notes key is saved by Actual but never read (import
     /// notes always start on), so it is not here.
     static func preferenceKeys(accountID: String, format: TransactionImportFormat = .csv) -> [String] {
+        if format == .camt {
+            return ["camt-swap-payee-memo-\(accountID)", "import-reimport-deleted-\(accountID)"]
+        }
         if format == .qif {
             return [
                 "parse-date-\(accountID)-qif", "flip-amount-\(accountID)-qif",
@@ -101,6 +105,10 @@ struct ImportSettings: Equatable, Sendable {
         func truthy(_ key: String) -> String? { pref(key).flatMap { $0.isEmpty ? nil : $0 } }
         var settings = ImportSettings(format: TransactionImportFormat(fileName: fileName))
         settings.reimportDeleted = (truthy("import-reimport-deleted-\(accountID)") ?? "true") == "true"
+        if settings.format == .camt {
+            settings.swapPayeeAndMemo = pref("camt-swap-payee-memo-\(accountID)") == "true"
+            return settings
+        }
         if settings.format == .qif {
             settings.savedDateFormat = truthy("parse-date-\(accountID)-qif")
             settings.flipAmount = pref("flip-amount-\(accountID)-qif") == "true"
@@ -132,6 +140,12 @@ struct ImportSettings: Equatable, Sendable {
 
     /// Both CSV and QIF save the resolved date format. Only CSV has a column mapping.
     func preferences(accountID: String, currentMapping: String? = nil) throws -> [String: String] {
+        if format == .camt {
+            return [
+                "camt-swap-payee-memo-\(accountID)": String(swapPayeeAndMemo),
+                "import-reimport-deleted-\(accountID)": String(reimportDeleted),
+            ]
+        }
         if format.isOFX {
             return [
                 "ofx-fallback-missing-payee-\(accountID)": String(fallbackMissingPayeeToMemo),
