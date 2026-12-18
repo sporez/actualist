@@ -128,7 +128,8 @@ extension LocalFirstActualStoreTests {
         #expect(try financialIDs(in: bundle).isEmpty)
     }
 
-    @Test func laterApplyFailureKeepsCommittedSummaryAndRetryIsIdempotent() async throws {
+    @Test(arguments: [false, true])
+    func laterApplyFailureKeepsCommittedSummaryAndRetryIsIdempotent(cancelDuringRefresh: Bool) async throws {
         let firstRemote = oneTapRemoteAccount(id: "one-tap-1", name: "Checking")
         let secondRemote = oneTapRemoteAccount(id: "one-tap-2", name: "Savings")
         let transport = StubSimpleFINTransport(
@@ -164,35 +165,49 @@ extension LocalFirstActualStoreTests {
         let queue = try DatabaseQueue(
             path: bundle.fileManager.databaseURL(fileID: "file-1").path
         )
-        try await queue.write { db in
-            try db.execute(sql: """
-                CREATE TRIGGER reject_second_one_tap_apply
-                BEFORE UPDATE OF bank_sync_status ON accounts
-                WHEN OLD.id = 'savings'
-                BEGIN SELECT RAISE(ABORT, 'synthetic second-account failure'); END
-                """)
+        if cancelDuringRefresh {
+            // The first account has committed when its payee cache reloads.
+            bundle.store.seams.payeeSnapshotReadHook = { _ in withUnsafeCurrentTask { $0?.cancel() } }
+        } else {
+            try await queue.write { db in
+                try db.execute(sql: """
+                    CREATE TRIGGER reject_second_one_tap_apply
+                    BEFORE UPDATE OF bank_sync_status ON accounts
+                    WHEN OLD.id = 'savings'
+                    BEGIN SELECT RAISE(ABORT, 'synthetic second-account failure'); END
+                    """)
+            }
         }
 
         await model.syncAll()
 
-        guard case .failed = model.phase else {
+        if cancelDuringRefresh {
+            bundle.store.seams.payeeSnapshotReadHook = nil
+            #expect(model.phase == .ready && model.canSyncAll)
+        } else if case .failed = model.phase {
+            try await queue.write { db in
+                try db.execute(sql: "DROP TRIGGER reject_second_one_tap_apply")
+            }
+        } else {
             Issue.record("Expected the second account apply to fail")
             return
         }
-        #expect(model.lastRun?.summary.hasPrefix("Sync stopped after 1 of 2 accounts. ") == true)
-        #expect(model.lastRun?.summary.contains("Added 1 transaction") == true)
+        let stopped = "Sync stopped after 1 of 2 accounts. Added 1 transaction"
+        #expect(model.lastRun?.summary == stopped)
+        #expect(try await bundle.store.bankSync.bankSyncLastRun(budgetID: "group-1")?.summary == stopped)
         #expect(model.resultLines.map(\.id) == ["checking"])
+        #expect(model.resultLines.map(\.addedCount) == [1])
+        #expect(model.resultLines.map(\.updatedCount) == [0])
         #expect(try financialIDs(in: bundle) == ["committed-before-failure"])
         #expect(try startingBalanceCount(in: bundle) == 0)
 
-        try await queue.write { db in
-            try db.execute(sql: "DROP TRIGGER reject_second_one_tap_apply")
-        }
         await model.syncAll()
 
         #expect(model.phase == .ready)
-        #expect(model.lastRun?.summary.contains("Added 1 transaction") == true)
-        #expect(model.lastRun?.summary.contains("Added 1 opening balance") == true)
+        #expect(model.resultLines.map(\.id) == ["checking", "savings"])
+        #expect(model.resultLines.map(\.addedCount) == [0, 2])
+        #expect(model.resultLines.map(\.updatedCount) == [0, 0])
+        #expect(model.lastRun?.summary == "Added 1 transaction · Added 1 opening balance")
         #expect(try financialIDs(in: bundle) == [
             "committed-before-failure", "rolled-back-second"
         ])

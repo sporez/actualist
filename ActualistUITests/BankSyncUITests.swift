@@ -146,13 +146,33 @@ final class BankSyncUITests: XCTestCase {
             )).firstMatch
             XCTAssertTrue(synced.waitForExistence(timeout: 8))
             capture(app, "wallet-result-\(appearance)")
+            // Bind the detail list by index while its link button is visible.
+            // An app-wide swipe lands in the Settings column on iPad.
+            let list = try XCTUnwrap(app.collectionViews.allElementsBoundByIndex.first {
+                $0.buttons["Link Apple Wallet"].exists
+            })
             if app.frame.width < 792 {
-                let list = app.collectionViews.firstMatch
                 let start = list.coordinate(withNormalizedOffset: CGVector(dx: 0.7, dy: 0.72))
                 let end = list.coordinate(withNormalizedOffset: CGVector(dx: 0.7, dy: 0.32))
                 start.press(forDuration: 0.1, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 0.25)
             }
             capture(app, "wallet-linked-\(appearance)")
+            let hint = "Everything already matches."
+            let results = list.cells.containing(NSPredicate(
+                format: "label == %@ OR label == %@ OR label == %@", hint, "Wallet Cash, \(hint)", "Wallet Card, \(hint)"
+            ))
+            for _ in 0..<5 where results.count < 2 || !results.element(boundBy: 1).isHittable {
+                list.swipeUp()
+            }
+            capture(app, "wallet-sync-results-\(appearance)")
+            XCTAssertEqual(results.count, 2)
+            for (index, name) in ["Wallet Cash", "Wallet Card"].enumerated() {
+                let row = results.element(boundBy: index)
+                XCTAssertTrue(row.isHittable)
+                let labels = row.staticTexts.allElementsBoundByIndex.map(\.label)
+                XCTAssertTrue(labels.contains("\(name), \(hint)") || (labels.contains(name) && labels.contains(hint)), "\(labels)")
+            }
+            for _ in 0..<5 where !synced.isHittable { list.swipeDown() }
             synced.tap()
             let unlink = app.buttons["Unlink Apple Wallet"].firstMatch
             XCTAssertTrue(unlink.waitForExistence(timeout: 5))

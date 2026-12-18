@@ -47,6 +47,8 @@ struct BankSyncAccountLine: Identifiable, Equatable {
         return BankSyncLastRun(finishedAt: run.finishedAt, trigger: run.trigger, summary: summary, failure: run.failure)
     }
 
+    static func walletID(_ linkID: UUID) -> String { "wallet-\(linkID)" }
+
     /// Local Wallet links can survive a destination closing or gaining a
     /// server feed. Keep those links reachable for unlinking.
     static func displayed(accounts: [Self], wallet: [WalletImportCoordinator.Row]) -> [Self] {
@@ -54,7 +56,7 @@ struct BankSyncAccountLine: Identifiable, Equatable {
         let occupied = Set(wallet.map { $0.link.accountID })
         let local = wallet.map { row in
             Self(
-                id: "wallet-\(row.id)", name: row.name, isLinked: true, provider: nil, remoteAccountID: nil,
+                id: walletID(row.id), name: row.name, isLinked: true, provider: nil, remoteAccountID: nil,
                 lastSync: row.link.lastSync,
                 statusText: row.needsAttention ? "Needs attention" : nil, statusHintText: nil,
                 statusColorKind: row.needsAttention ? .failed : .healthy,

@@ -12,8 +12,10 @@ struct WalletBankSyncRunTests {
         let client = TestWalletClient()
         let wallet: WalletImportWorkflows
         let store: LocalFirstActualStore
+        let budget: ActualBudget
         let bank: BankSyncWorkflows
         let link: WalletLink
+        let card: WalletLink
 
         init(mixed: Bool) async throws {
             let support = LocalFirstActualStoreTests()
@@ -25,13 +27,19 @@ struct WalletBankSyncRunTests {
                 downloads: ["sfin-1": download, "sfin-2": download], errorType: nil, errorCode: nil
             ))
             enable = .init(["eb": .success(try EnableBankingTestSupport.download("empty-download"))])
-            store = try await EnableBankingTestSupport.makeStore(
-                support: support, simpleFIN: simple, enableBanking: enable
-            ).store
+            let bundle = try await EnableBankingTestSupport.makeStore(
+                support: support, simpleFIN: simple, enableBanking: enable,
+                additionalFixtureSQL: "INSERT INTO accounts VALUES ('card', 'Travel Card', 0, 0, 0, 5);"
+            )
+            store = bundle.store
+            budget = bundle.budget
             wallet = WalletImportWorkflows(store: store, client: client)
             bank = BankSyncWorkflows(store: store, wallet: wallet)
             link = WalletLink(source: client.shared[0], accountID: "savings", cutoff: Date().addingTimeInterval(-10))
-            try await wallet.link([link], budgetID: "group-1", generation: wallet.generation)
+            let source = WalletAccount(id: UUID(), name: "Apple Card", currency: "USD", isLiability: true)
+            client.shared.append(source)
+            card = WalletLink(source: source, accountID: "card", cutoff: link.cutoff)
+            try await wallet.link([link, card], budgetID: "group-1", generation: wallet.generation)
             client.fields = [WalletTransactionFields(
                 id: UUID(), amount: 13, creditDebitIndicator: .credit, merchantName: "Gift",
                 transactionDescription: "Gift", transactionDate: link.cutoff, status: .booked,
@@ -42,6 +50,14 @@ struct WalletBankSyncRunTests {
                 try await bank.linkBankAccount("tracking", to: support.remoteAccount(id: "sfin-2"), budgetID: "group-1")
                 try await EnableBankingTestSupport.link(store, accountID: "credit", remoteAccountID: "eb", bankName: nil)
             }
+        }
+
+        func addPendingCardPurchase() {
+            client.fields.append(WalletTransactionFields(
+                id: UUID(), amount: 8, creditDebitIndicator: .debit, merchantName: "Cafe",
+                transactionDescription: "Coffee", transactionDate: card.cutoff, status: .pending,
+                walletAccountID: card.source.id.uuidString.lowercased()
+            ))
         }
 
         func model() -> BankSyncViewModel {
@@ -65,17 +81,37 @@ struct WalletBankSyncRunTests {
         let first = try await fixture.bank.backgroundBankSyncApply(
             request: .init(budgetID: "group-1", notificationID: "background")
         )
-        #expect(first.accountCount == 1 && first.insertedTransactionIDsByAccount["savings"]?.count == 1)
+        #expect(first.accountCount == 2 && first.insertedTransactionIDsByAccount["savings"]?.count == 1)
         let database = try fixture.store.requireDatabase(for: "group-1")
         let pending = try await PendingNewTransactionSQL.pendingNewTransactionIDsByAccount(in: database)
         #expect(pending == first.insertedTransactionIDsByAccount)
         // The view still holds the pre-background result for this authorization.
         await model.syncAll()
         #expect(model.phase == .ready && model.lastRun?.summary.contains("already matches") == true)
+        let ids = ["wallet-\(fixture.link.id)", "wallet-\(fixture.card.id)"]
+        #expect(model.resultLines.map(\.id) == ids)
+        #expect(model.resultLines.map(\.accountName) == ["Savings", "Travel Card"])
+        #expect(model.resultLines.allSatisfy {
+            $0.addedCount == 0 && $0.updatedCount == 0 && $0.unchangedCount == 0 &&
+            $0.statusText == nil && $0.statusHintText == "Everything already matches."
+        })
         let synced = try #require(model.displayedAccounts.first { $0.id == initial.id })
         #expect(synced.subtitle == "Apple Wallet · Synced just now")
         #expect(synced.statusColorKind == .healthy && synced.canUnlink)
-        #expect(fixture.client.queries.count == 2 && !fixture.client.requests.contains(true))
+        #expect(fixture.client.queries.count == 4 && !fixture.client.requests.contains(true))
+        fixture.addPendingCardPurchase()
+        fixture.client.currentBalance = -1_000
+        await model.syncAll()
+        #expect(model.resultLines.map(\.id) == ids)
+        #expect(model.resultLines.map(\.addedCount) == [0, 2])
+        #expect(model.lastRun?.summary == "Apple Wallet · Added 1 transaction · Added 1 opening balance")
+        fixture.client.fields[1].status = .booked
+        await model.syncAll()
+        #expect(model.resultLines.map(\.id) == ids)
+        #expect(model.resultLines.map(\.addedCount) == [0, 0])
+        #expect(model.resultLines.map(\.updatedCount) == [0, 1])
+        #expect(model.resultLines.last?.statusHintText == nil)
+        #expect(model.lastRun?.summary == "Apple Wallet · Updated 1 match")
         #expect(await fixture.simple.transactionsRequests.isEmpty)
         await #expect(throws: WalletAccessError.destinationChanged) {
             try await fixture.bank.linkBankAccount(
@@ -94,11 +130,14 @@ struct WalletBankSyncRunTests {
         #expect(message != nil && model.phase == .ready && model.lastRun?.trigger == .account)
         let saved = try #require(try await fixture.bank.bankSyncLastRun(budgetID: "group-1"))
         let name = try #require(model.accountLines.first { $0.id == account }?.name)
+        #expect(model.resultLines.map(\.id) == [account == "savings" ? "wallet-\(fixture.link.id)" : account])
+        #expect(model.resultLines.map(\.accountName) == [name])
         let provider = account == "savings" ? "Apple Wallet" : account == "checking" ? "SimpleFIN" : "Enable Banking"
         #expect(saved.summary.hasPrefix("\(name) · \(provider) · "))
         #expect(BankSyncCopy.lastRunCaption(saved, now: saved.finishedAt) == "just now")
         let diagnostic = try #require(await fixture.store.bankSyncDiagnosticSnapshot())
         #expect(diagnostic.lastRun?.summary == "")
+        #expect(diagnostic.accounts.count == 3)
         #expect(fixture.client.queries.count == (account == "savings" ? 1 : 0))
         let simpleRequests = await fixture.simple.transactionsRequests
         let enableRequests = await fixture.enable.requests
@@ -112,20 +151,72 @@ struct WalletBankSyncRunTests {
 
     @Test func walletDenialLeavesOtherProvidersUsableAndPacingDoesNotBlockWallet() async throws {
         let fixture = try await Fixture(mixed: true)
-        fixture.client.error = .denied
+        fixture.addPendingCardPurchase()
+        let client = fixture.client
+        client.requests.removeAll()
+        client.onAccess = { [weak client] in client?.error = client?.requests.count == 1 ? .denied : nil }
         let model = fixture.model()
         await model.load()
         await model.syncAll()
         let blocked = try #require(model.displayedAccounts.first { $0.walletRow != nil })
         #expect(blocked.statusColorKind == .failed && blocked.statusText == "Needs attention")
         #expect(blocked.walletRow?.status == WalletAccessError.denied.errorDescription)
-        #expect(model.lastRun?.summary.contains("\nSome Wallet accounts couldn’t sync") == true)
+        let remoteIDs = ["checking", "credit", "tracking"]
+        #expect(model.resultLines.map(\.id) == remoteIDs + ["wallet-\(fixture.link.id)", "wallet-\(fixture.card.id)"])
+        #expect(model.resultLines.map(\.accountName) == ["Checking", "Credit Card", "Tracking", "Savings", "Travel Card"])
+        let skipped = try #require(model.resultLines.first { $0.id == blocked.id })
+        #expect(skipped.statusText == "Skipped · Needs attention" && skipped.statusHintText == blocked.walletRow?.status)
+        #expect(skipped.addedCount == 0 && skipped.updatedCount == 0 && skipped.unchangedCount == 0)
+        let saved = try #require(model.resultLines.last)
+        #expect(saved.addedCount == 1 && saved.statusText == nil && saved.statusHintText == nil)
+        #expect(model.resultLines.map(\.addedCount) == [1, 1, 1, 0, 1])
+        #expect(model.resultLines.map(\.updatedCount) == [0, 0, 0, 0, 0])
+        #expect(model.lastRun?.summary == """
+            Added 2 transactions · Added 1 opening balance
+            Apple Wallet · Added 1 transaction
+            Some Wallet accounts couldn’t sync.
+            """)
         #expect(await fixture.simple.transactionsRequests.count == 1)
         #expect(await fixture.enable.requests.count == 1)
-        fixture.client.error = nil
+        client.onAccess = nil
         let background = try await fixture.bank.backgroundBankSyncApply(budgetID: "group-1")
         #expect(background.insertedTransactionIDsByAccount["savings"]?.count == 1)
         #expect(await fixture.simple.transactionsRequests.count == 1)
+
+        client.error = .cancelled
+        await model.syncAll()
+        #expect(model.phase == .ready && model.resultLines.map(\.id) == remoteIDs)
+        #expect(model.lastRun?.summary == "Everything already matches.")
+        client.error = nil
+
+        // The first Wallet attempt finishes before the final link is interrupted.
+        client.fields[1].status = .booked
+        fixture.store.seams.walletImportBeforeCommitHook = { _ in withUnsafeCurrentTask { $0?.cancel() } }
+        await model.syncAll()
+        #expect(model.phase == .ready && model.canSyncAll)
+        #expect(model.resultLines.map(\.id) == remoteIDs + ["wallet-\(fixture.link.id)"])
+        let stopped = """
+            Everything already matches.
+            Apple Wallet · Sync stopped after 1 of 2 accounts. Everything already matches.
+            """
+        #expect(model.lastRun?.summary == stopped)
+        #expect(try await fixture.bank.bankSyncLastRun(budgetID: "group-1")?.summary == stopped)
+
+        fixture.store.seams.walletImportBeforeCommitHook = { [weak store = fixture.store, budget = fixture.budget] _ in
+            guard let store else { return }
+            store.closeOpenBudget()
+            do {
+                #expect(try await store.openCachedBudget(budget))
+                store.openedServerURLString = "https://sync.example"
+            } catch { Issue.record(error) }
+        }
+        await model.syncAll()
+        #expect(model.phase == .applying && !model.canSyncAll)
+        #expect(model.resultLines.map(\.id) == remoteIDs)
+        #expect(model.lastRun?.summary.contains("Wallet") == false)
+        let replacement = fixture.model()
+        await replacement.load()
+        #expect(replacement.canSyncAll && replacement.resultLines.isEmpty)
     }
 
     @Test func overlappingWalletRunCannotCommitTwice() async throws {
@@ -139,6 +230,6 @@ struct WalletBankSyncRunTests {
         }
         let result = try await fixture.bank.backgroundBankSyncApply(budgetID: "group-1")
         #expect(result.insertedTransactionIDsByAccount["savings"]?.count == 1)
-        #expect(fixture.client.queries.count == 1)
+        #expect(fixture.client.queries.map(\.0) == [link.source.id, fixture.card.source.id])
     }
 }

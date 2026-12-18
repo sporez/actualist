@@ -84,8 +84,10 @@ final class WalletImportCoordinator {
 
     func run(_ links: [WalletLink]) async throws -> WalletBankSyncRun {
         guard sessionIsCurrent else { throw CancellationError() }
-        let result = try await WalletBankSyncRun.apply(links, repository: repository, budgetID: budgetID)
+        let result = try await WalletBankSyncRun.apply(links, repository: repository, budgetID: budgetID, foreground: true)
+        guard sessionIsCurrent else { throw CancellationError() }
         await refresh()
+        guard sessionIsCurrent else { throw CancellationError() }
         return result
     }
 

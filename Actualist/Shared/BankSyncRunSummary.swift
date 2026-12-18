@@ -21,6 +21,7 @@ struct BankSyncLastRun: Equatable, Sendable {
 /// share it so both record the same summary wording.
 struct BankSyncRunTally: Equatable, Sendable {
     static let nothingSavedSummary = "Sync did not finish. Nothing was saved."
+    static let noChangesSummary = "Everything already matches."
 
     private(set) var completedCount = 0
     private(set) var skippedCount = 0
@@ -123,7 +124,7 @@ struct BankSyncRunTally: Equatable, Sendable {
         if openingBalanceCount > 0 {
             parts.append("Added \(CountedNoun.text(openingBalanceCount, "opening balance"))")
         }
-        return parts.isEmpty ? "Everything already matches." : parts.joined(separator: " · ")
+        return parts.isEmpty ? Self.noChangesSummary : parts.joined(separator: " · ")
     }
 
     private var skippedSuffix: String {
