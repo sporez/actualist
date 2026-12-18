@@ -45,10 +45,13 @@ transactions and the open account with the most transactions and no splits.
 4. `swiftB` (Actualist): import each `actual-<key>.csv` into a new account of
    the imported budget through `prepareTransactionCSVImport` and
    `applyTransactionCSVImport` (every row accepted), snapshot, then sync.
+   Record the initial category mapping in `swift-b.json`, then select
+   `Category` in Import Settings to match the peer. An Actual CSV export
+   puts `Category_Group` first, which can affect automatic column selection.
 5. `verifyCSV` (Node): compare the two CSVs of each account, import both into
    new accounts of a local Actual copy with the import modal's steps and
-   defaults, then compare those rows with Actualist's local import and with
-   the server copy after Actualist's sync.
+   explicit column names, then compare those rows with Actualist's local
+   import and with the server copy after Actualist's sync.
 6. `cleanup`: delete the server file Actualist registered in step 2.
 
 ## What is compared
@@ -61,9 +64,8 @@ transactions and the open account with the most transactions and no splits.
   balances on the copy and Actualist's account balances.
 - **CSV rows**: date, amount, payee name, notes, category name, cleared,
   parent and child flags, as a multiset. Starting balance rows are left out.
-  Actual's import modal clears every row by default; Actualist keeps each
-  row's Cleared value, so the import comparison is also reported ignoring
-  cleared.
+  Both imports clear every row by default. The report also compares rows
+  without the cleared flag to help isolate any difference in that field.
 
 The reports are `report-zip.json` and `report-csv.json`; `summary.mjs` prints
 one PASS/FAIL line per check and sets the exit status.

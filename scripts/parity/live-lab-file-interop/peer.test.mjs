@@ -103,9 +103,8 @@ function accountRows(db, accountID) {
   ).map(r => JSON.stringify([r.date, r.amount, r.payee ?? '', r.notes ?? '', r.category ?? '', r.cleared, r.isParent, r.isChild]));
 }
 
-// Actual's import modal clears every row by default ("Clear transactions on
-// import"); Actualist keeps each row's Cleared value. Row comparisons are
-// reported with and without the cleared field so one does not hide the other.
+// Both imports clear every row by default. Report a second comparison to
+// distinguish a cleared flag difference from other changes.
 const withoutCleared = rows => rows.map(line => {
   const fields = JSON.parse(line);
   fields.splice(5, 1);
@@ -138,7 +137,7 @@ function compareRows(expected, actual) {
 // ---- CSV ----
 
 // The steps Actual's import modal runs on Import for a headered CSV with the
-// default field mapping, date format, cleared and notes settings
+// explicit export columns and default date format, cleared and notes settings
 // (ImportTransactionsModal.tsx onImport, without the preview UI).
 async function importCSVLikeActual(lib, csvPath, accountId) {
   const parsed = await lib.send('transactions-parse-file', {

@@ -119,11 +119,23 @@ struct LiveLabFileInteropTests {
                     store.accounts.accountDisplays(budgetID: budget.syncID).first { $0.account.name == name }?.id
                 )
                 record["accountID"] = accountID
-                let review = try await store.transactionCSV.prepareTransactionCSVImport(TransactionCSVImportPreparationRequest(
+                var request = TransactionCSVImportPreparationRequest(
                     budgetID: budget.syncID,
                     accountID: accountID,
                     data: try Data(contentsOf: handoff.appending(path: "actual-\(account.key).csv"))
-                ))
+                )
+                // The peer selects Category explicitly. An Actual export also has
+                // Category_Group, so record the initial guess before matching that choice.
+                let initial = try await store.transactionCSV.prepareTransactionCSVImport(request)
+                let editor = TransactionCSVSettingsEditor(configuration: try #require(initial.configuration))
+                let labels = editor.columnLabels(isPrivacyModeEnabled: false)
+                let category = try #require(labels.firstIndex(of: "Category"))
+                let guess = try #require(editor.selectedColumn(for: .category))
+                record["initialCategoryColumn"] = labels[guess]
+                editor.selectColumn(category, for: .category)
+                request.settings = editor.settings
+                request.sessionGeneration = initial.sessionGeneration
+                let review = try await store.transactionCSV.prepareTransactionCSVImport(request)
                 record["reviewRows"] = review.rows.count
                 record["outcomes"] = Dictionary(grouping: review.rows, by: { "\($0.outcome.kind)" })
                     .mapValues(\.count)
@@ -131,7 +143,8 @@ struct LiveLabFileInteropTests {
                     budgetID: budget.syncID,
                     accountID: accountID,
                     sessionGeneration: review.sessionGeneration,
-                    rows: review.rows
+                    rows: review.rows,
+                    settings: review.settings
                 ))
                 record["inserted"] = applied.insertedCount
                 record["updated"] = applied.updatedCount
