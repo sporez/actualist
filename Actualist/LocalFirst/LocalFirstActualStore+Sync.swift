@@ -682,19 +682,24 @@ extension LocalFirstActualStore {
         let merged = sync.status.merging(update)
         sync.status = merged
         guard let success = update.success else { return }
-        do {
-            try await opening.database.saveLocalSyncCheckpoint(.init(
-                lastSyncedAt: success.lastSyncedAt,
-                lastAppliedMessageCount: merged.lastAppliedMessageCount,
-                lastUploadedMessageCount: merged.lastUploadedMessageCount
-            ))
-        } catch {
+        await sync.queueCheckpointSave {
             #if DEBUG
-            if session === opening {
-                print("[Actualist LocalFirst] Could not persist the last sync checkpoint")
-            }
+            await self.testSeams?.checkpointSaveHook?()
             #endif
-        }
+            do {
+                try await opening.database.saveLocalSyncCheckpoint(.init(
+                    lastSyncedAt: success.lastSyncedAt,
+                    lastAppliedMessageCount: merged.lastAppliedMessageCount,
+                    lastUploadedMessageCount: merged.lastUploadedMessageCount
+                ))
+            } catch {
+                #if DEBUG
+                if self.session === opening {
+                    print("[Actualist LocalFirst] Could not persist the last sync checkpoint")
+                }
+                #endif
+            }
+        }.value
     }
 
     func recordSyncDebugEvent(

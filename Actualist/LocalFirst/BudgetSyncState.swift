@@ -9,6 +9,7 @@ final class BudgetSyncState {
     var status: LocalFirstSyncStatus
     @ObservationIgnored private var syncStatusSequence = 0
     @ObservationIgnored private var appliedPendingCountSequence = 0
+    @ObservationIgnored private var lastCheckpointSave: Task<Void, Never>?
 
     init(budgetID: String, groupID: String?, encryptionKeyID: String?, syncBlock: BudgetSyncBlock?) {
         status = LocalFirstSyncStatus(
@@ -25,6 +26,18 @@ final class BudgetSyncState {
         guard let count, sequence > appliedPendingCountSequence else { return nil }
         appliedPendingCountSequence = sequence
         return count
+    }
+
+    /// Runs `save` after this opening's earlier saves. Queue in the same
+    /// main-actor step that merges the status, so both keep the same order.
+    func queueCheckpointSave(_ save: @escaping @MainActor () async -> Void) -> Task<Void, Never> {
+        let previous = lastCheckpointSave
+        let task = Task {
+            await previous?.value
+            await save()
+        }
+        lastCheckpointSave = task
+        return task
     }
 
     func restore(checkpoint: BudgetDatabase.LocalSyncCheckpoint?, pending: Int?, sequence: Int) {

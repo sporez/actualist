@@ -238,6 +238,35 @@ extension LocalFirstActualStoreTests {
         #expect(await transport.messageCounts().count == requestCount)
     }
 
+    @Test func anEarlierSyncCannotSaveItsCheckpointOverANewerOne() async throws {
+        let bundle = try await makeOpenedWritableStoreBundle()
+        let store = bundle.store
+        let database = try #require(store.database)
+        let entered = TestLatch()
+        let release = TestLatch()
+        defer { release.trip() }
+        store.seams.checkpointSaveHook = {
+            guard !entered.isOpen else { return }
+            entered.trip()
+            await release.wait()
+        }
+        let older = Task {
+            await store.recordSyncStatus(budgetID: "group-1", uploadedCount: 1, appliedCount: 2, error: nil)
+        }
+        #expect(await entered.wait { release.trip() })
+        let newer = Task {
+            await store.recordSyncStatus(budgetID: "group-1", uploadedCount: 3, appliedCount: 4, error: nil)
+        }
+        #expect(await ObservedTestState { store.syncStatus(budgetID: "group-1")?.lastUploadedMessageCount == 3 }.holds())
+        release.trip()
+        await older.value
+        await newer.value
+
+        let checkpoint = try #require(try await database.localSyncCheckpoint())
+        #expect(checkpoint.lastAppliedMessageCount == 4)
+        #expect(checkpoint.lastUploadedMessageCount == 3)
+    }
+
     @Test func localFirstSyncMessageEnvelopeRoundTripsThroughProtobuf() async throws {
         let message = ActualSyncDecodedMessage(
             timestamp: "2026-07-04T12:34:56.789Z-0000-node1",

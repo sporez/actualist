@@ -36,6 +36,8 @@ final class StoreTestSeams {
     /// transaction opens. Tests land a remote change here to prove the write
     /// builds from live rows rather than from the earlier read.
     var userActionBeforeCommitHook: UserActionBeforeCommitHook?
+    /// Runs before a sync's checkpoint is written, after earlier saves of the opening.
+    var checkpointSaveHook: CheckpointSaveHook?
 }
 
 typealias TransactionFeedPageReadHook = @MainActor @Sendable (
@@ -52,6 +54,7 @@ typealias ScheduleMutationHook = @MainActor @Sendable () async -> Void
 typealias ScheduleMutationRefreshHook = @MainActor @Sendable () async throws -> Void
 typealias WalletImportBeforeCommitHook = @MainActor @Sendable (_ attempt: Int) async -> Void
 typealias UserActionBeforeCommitHook = @MainActor @Sendable () async -> Void
+typealias CheckpointSaveHook = @MainActor @Sendable () async -> Void
 
 extension LocalFirstActualStore {
     /// The hooks, created on first access. Call sites read `testSeams?` so an
