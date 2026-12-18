@@ -182,6 +182,13 @@ final class BankSyncUITests: XCTestCase {
             unlink.tap()
             XCTAssertTrue(unlink.waitForNonExistence(timeout: 5))
             XCTAssertTrue(synced.waitForNonExistence(timeout: 5))
+            if app.frame.width >= 792 {
+                let remote = app.buttons.matching(NSPredicate(format: "label CONTAINS 'SimpleFIN · Synced'")).firstMatch
+                XCTAssertTrue(remote.waitForExistence(timeout: 5))
+                remote.tap()
+                XCTAssertTrue(app.buttons["Unlink Bank Account"].waitForExistence(timeout: 5))
+                capture(app, "remote-detail-\(appearance)")
+            }
             app.terminate()
         }
     }

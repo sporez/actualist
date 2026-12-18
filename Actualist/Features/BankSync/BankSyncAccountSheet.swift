@@ -30,7 +30,14 @@ struct BankSyncAccountSheet: View {
         .onDisappear {
             viewModel.dismissAccountSheet()
         }
-        .reviewSheetPresentation(detents: [.medium, .large], appState: appState)
+        // On iPad, medium can be 364 pt; Wallet's extra row would sit under Close.
+        .reviewSheetPresentation(
+            detents: [
+                line.walletRow != nil && UIDevice.current.userInterfaceIdiom == .pad ? .height(460) : .medium,
+                .large
+            ],
+            appState: appState
+        )
     }
 
     private var linkedSection: some View {
