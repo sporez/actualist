@@ -3,7 +3,7 @@ import Testing
 @testable import Actualist
 
 extension LocalFirstActualStoreTests {
-    private func assignGroceries(
+    func assignGroceries(
         _ store: LocalFirstActualStore,
         budgeted: Int
     ) async throws {
@@ -90,8 +90,11 @@ extension LocalFirstActualStoreTests {
         #expect(review.entries.first?.currentText == "625.00")
         #expect(review.entries.first?.proposedText == "500.00")
 
+        let history = bundle.store.history
+        #expect(history.actionLogDiagnosticStats().count == 1)
         let revisionBeforeConfirm = appState.localFirstStore.cacheCoherence.revisions.latest
         #expect(await viewModel.confirmUndo(using: appState))
+        #expect(history.actionLogDiagnosticStats().count == 1)
         #expect(appState.localFirstStore.cacheCoherence.revisions.latest == revisionBeforeConfirm + 1)
 
         #expect(await viewModel.confirmUndo(using: appState) == false)
@@ -107,6 +110,15 @@ extension LocalFirstActualStoreTests {
             loaded.month.categoryGroups.flatMap(\.categories).first { $0.id == "groceries" }
         )
         #expect(groceries.budgeted == 50_000)
+
+        try await assignGroceries(bundle.store, budgeted: 61_000)
+        let database = try bundle.store.requireDatabase(for: "group-1")
+        let stored = try await ActionLogStorageSQL.actionLogDiagnosticSnapshot(in: database)
+        #expect(stored.count == 2)
+        #expect(history.actionLogDiagnosticStats().count == stored.count)
+        let report = ActualistDiagnosticReportBuilder.make(appState: appState)
+        #expect(report.text.contains("History row count: 2"))
+        #expect(!report.text.contains(row.id))
     }
 
     @Test func beginUndoOnABlockedGestureShowsTheReasonWithoutConfirm() async throws {

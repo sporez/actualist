@@ -16,6 +16,7 @@ final class BudgetSession {
     let cacheRefresh = CacheRefreshState()
     let rules = RuleCacheState()
     let savedFilters = SavedFilterCacheState()
+    let history = HistoryDiagnosticState()
 
     init(
         database: BudgetDatabase,

@@ -603,8 +603,9 @@ Each successful budget open installs one `BudgetSession` in the observable
 store. The session pairs the database with its identity, encryption context,
 observable `BudgetSyncState` (lane, status and pending-count ordering),
 `CacheRefreshState` (pending changes, gate and read publication revision)
-and observable `RuleCacheState` and `SavedFilterCacheState` (Rules and saved
-filter results, each with its own read ordering).
+and observable `RuleCacheState`, `SavedFilterCacheState` and
+`HistoryDiagnosticState` (Rules, saved filters and History diagnostics,
+each with its own read ordering).
 `CacheCoherenceWorkflows.revisions` counts up across openings.
 Reopening the same file creates a new session. Refreshing it in place keeps the
 current one. Keep repositories stable across switches. Capture the database
@@ -819,6 +820,7 @@ can be found with a regex adds its rule in the commit that creates it.
 | Weekday names | `ActualScheduleWeekday.fullName` (`Features/Schedules/SchedulePresentation.swift`); a site abbreviates or words it itself | A second weekday switch |
 | Editing a recurrence and its stored value | `ScheduleRecurrenceControls` over `ScheduleEditorDraft` (`Features/Schedules/`), used by the schedule editor and a rule's recurring date condition. `ScheduleRuleProjection.recurrence(from:)` reads the stored value and `ScheduleRuleMutation.recurrenceConfig` writes it | A second set of repeat controls, recurrence decoder or encoder |
 | Store write tail | `finish*` helpers (`LocalFirst/LocalFirstActualStore+CommitTail.swift`) | A hand-written commit, reload and flush sequence |
+| History diagnostics and read ordering | `BudgetSession.history` (`HistoryDiagnosticState` in `LocalFirst/HistoryWorkflows.swift`). The stable `HistoryWorkflows` publishes the newest successful count and timestamp across launch warmup and refresh. | A separate warmup publisher or a store copy |
 | Saved filters and read ordering | `BudgetSession.savedFilters` (`SavedFilterCacheState` in `LocalFirst/SavedFilterWorkflows.swift`). The stable `SavedFilterWorkflows` publishes the newest successful result, including unavailable. | Treating an unread or unavailable list as a supported empty one |
 | Rules cache and read ordering | `BudgetSession.rules` (`RuleCacheState` in `LocalFirst/RuleWorkflows.swift`). The stable `RuleWorkflows` repository publishes the newest successful read for that opening. | A budget-keyed copy or a newer failed read suppressing an earlier success |
 | Which caches a change refreshes | `CacheCoherenceWorkflows.apply` (`LocalFirst/CacheCoherenceWorkflows.swift`), reached through the `finish*` tails, every sync apply, History undo and the calendar day change. `BudgetCache` lists each store cache with the tables its reads use, in refresh order; a cache's owner conforms to `BudgetCacheOwner`. A table no cache reads is in `BudgetCache.tablesNoCacheReads`. `CacheCoherenceRegistryTests` checks that every synced table is classified | A reload scope that picks caches by hand, a cache refreshed outside `apply` after a change |

@@ -206,9 +206,7 @@ final class BudgetLaunchWorkflows {
             }
             guard store.session === opening, !Task.isCancelled else { return }
             await LaunchSignpost.measure(LaunchStage.diagnosticWarmup) {
-                let snapshot = try? await ActionLogStorageSQL.actionLogDiagnosticSnapshot(in: database)
-                guard store.session === opening, !Task.isCancelled, let snapshot else { return }
-                store.actionLogDiagnosticSnapshot = snapshot
+                await store.history.refreshActionLogDiagnosticSnapshot(database: database, bestEffort: true)
             }
             guard store.session === opening, !Task.isCancelled else { return }
             await LaunchSignpost.measure(LaunchStage.syncStatusRestore) {

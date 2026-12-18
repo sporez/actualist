@@ -808,17 +808,14 @@ extension LocalFirstActualStoreTests {
         #expect(before.count == 0)
         #expect(before.newestAgeSeconds == nil)
 
-        _ = try await store.budget.assignCategoryBudgetAndRefresh(expectedMode: nil,
-            categoryID: "groceries",
-            budgeted: 62_500,
-            budgetID: "group-1",
-            month: "2026-07"
-        ) {}
-
-        let after = store.history.actionLogDiagnosticStats()
-        #expect(after.count == 1)
-        #expect(after.newestAgeSeconds != nil)
-        #expect((after.newestAgeSeconds ?? 0) >= 0)
+        try await assignGroceries(store, budgeted: 62_500)
+        let database = try store.requireDatabase(for: "group-1")
+        let stored = try await ActionLogStorageSQL.actionLogDiagnosticSnapshot(in: database)
+        let newest = try #require(stored.newestCreatedAt)
+        let after = store.history.actionLogDiagnosticStats(now: newest.addingTimeInterval(15))
+        #expect(after.count == 1 && after.count == stored.count)
+        #expect(after.newestAgeSeconds == 15)
+        #expect(store.history.actionLogDiagnosticStats(now: newest.addingTimeInterval(-1)).newestAgeSeconds == 0)
     }
 
     @Test func createAccountRecordsAHistoryRow() async throws {

@@ -190,6 +190,10 @@ Each opening constructs observable `RuleCacheState` and `SavedFilterCacheState`
 for Rules and saved filters. Each orders its own successful reads. The stable
 `SavedFilterWorkflows` reads `BudgetSession.savedFilters`, keeping an unavailable
 result distinct from an unread or empty list.
+`BudgetSession.history` owns observable `HistoryDiagnosticState`. Launch warmup
+and cache refresh publish through `HistoryWorkflows`, which orders successful
+reads together. A failed warmup preserves the snapshot. A failed refresh
+falls back to an empty snapshot.
 A direct cache read observes both the store's current session and
 that session's values. The store keeps its workflow collaborators across
 openings as the only production repository conformers.

@@ -313,24 +313,56 @@ extension LocalFirstActualStoreTests {
 
     @Test func logoutDuringLaunchWarmupCannotRepublishOldAccountsOrDiagnostics() async throws {
         let bundle = try await makeOpenedWritableStoreBundle()
-        var resumeWarmup: CheckedContinuation<Void, Never>?
-        let warmupPaused = TestLatch()
-        bundle.store.seams.launchWarmupSuspension = {
-            await withCheckedContinuation { continuation in
-                resumeWarmup = continuation
-                warmupPaused.trip()
-            }
+        let store = bundle.store
+        let history = store.history
+        try await assignGroceries(store, budgeted: 62_500)
+        let row = try #require(try await history.recentBudgetActions(budgetID: "group-1").first)
+        let entered = TestLatch()
+        let release = TestLatch()
+        store.seams.launchWarmupSuspension = {
+            entered.trip()
+            #expect(await release.wait(timeout: TestWait.defaultTimeout))
         }
-        let pending = Task { await bundle.store.budgetLaunch.warmLaunchCaches(budgetID: "group-1") }
-        await warmupPaused.wait()
-        let resume = try #require(resumeWarmup)
-        bundle.store.closeOpenBudget()
-        resume.resume()
+        let pending = Task { await store.budgetLaunch.warmLaunchCaches(budgetID: "group-1") }
+        #expect(await entered.wait(timeout: TestWait.defaultTimeout) { release.trip() })
+        store.closeOpenBudget()
+        release.trip()
         await pending.value
-        #expect(bundle.store.accountsByBudget.isEmpty)
-        #expect(bundle.store.accountGroupsByBudget.isEmpty)
-        #expect(bundle.store.payeesByBudget.isEmpty)
-        #expect(bundle.store.actionLogDiagnosticSnapshot == .empty)
+        store.seams.launchWarmupSuspension = nil
+        #expect(store.accountsByBudget.isEmpty)
+        #expect(store.accountGroupsByBudget.isEmpty)
+        #expect(store.payeesByBudget.isEmpty)
+        let closed = history.actionLogDiagnosticStats()
+        #expect(closed.count == 0 && closed.newestAgeSeconds == nil)
+
+        try #require(try await store.openCachedBudget(bundle.budget))
+        let late = try await parkedRead(.actionLogDiagnostics, on: store, read: {
+            await store.budgetLaunch.warmLaunchCaches(budgetID: "group-1")
+        }) { try await reopenSameBudget(bundle) }
+        try late.get()
+        #expect(history === store.history)
+        #expect(history.actionLogDiagnosticStats().count == 0)
+        await store.budgetLaunch.warmLaunchCaches(budgetID: "group-1")
+        #expect(history.actionLogDiagnosticStats().count == 1)
+
+        let preview = try await parkedRead(.historyUndoRecord, on: store, read: {
+            try await history.budgetActionUndoPreview(actionID: row.id, budgetID: "group-1")
+        }) { store.closeOpenBudget() }
+        #expect(throws: CancellationError.self) { try preview.get() }
+        try #require(try await store.openCachedBudget(bundle.budget))
+        let undo = try await parkedRead(.historyUndoRecord, on: store, read: {
+            try await history.undoBudgetActionAndRefresh(actionID: row.id, budgetID: "group-1")
+        }) { try await reopenSameBudget(bundle) }
+        #expect(throws: CancellationError.self) { try undo.get() }
+        #expect(try await history.recentBudgetActions(budgetID: "group-1").first?.status == .applied)
+
+        // Retirement during the refresh cannot turn a committed undo into a failure.
+        let committed = try await parkedRead(.actionLogDiagnostics, on: store, read: {
+            try await history.undoBudgetActionAndRefresh(actionID: row.id, budgetID: "group-1")
+        }) { try await reopenSameBudget(bundle) }
+        try committed.get()
+        #expect(history.actionLogDiagnosticStats().count == 0)
+        #expect(try await history.recentBudgetActions(budgetID: "group-1").first?.status == .undone)
     }
 
     @Test func logoutDuringCachedRestoreCannotReconfigureSyncOrPublishOldBudget() async throws {

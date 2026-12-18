@@ -25,7 +25,7 @@ struct LocalFirstActualStoreAccountLifecycleTests {
         #expect(!outcome.refreshPending)
         #expect(store.accounts.accountDisplays(budgetID: "group-1").first { $0.id == "checking" }?.account.name == "Daily Spending")
         #expect(store.transactions.cachedTransactions(budgetID: "group-1", scope: .account("checking"), query: TransactionFeedQuery())?.accountNames["checking"] == "Daily Spending")
-        #expect(store.actionLogDiagnosticSnapshot.count == 1)
+        #expect(store.history.actionLogDiagnosticStats().count == 1)
         #expect(try await store.pendingLocalSyncMessageCount(budgetID: "group-1") == 1)
         #expect(feed.displayState(
             budgetID: "group-1", repository: store.transactions,
@@ -162,7 +162,8 @@ struct LocalFirstActualStoreAccountLifecycleTests {
         #expect(store.openedBudgetID == "replacement-budget")
         #expect(store.accountsByBudget.isEmpty)
         #expect(store.transactionFeedPagesByKey.isEmpty)
-        #expect(store.actionLogDiagnosticSnapshot == .empty)
+        let stats = store.history.actionLogDiagnosticStats()
+        #expect(stats.count == 0 && stats.newestAgeSeconds == nil)
         #expect(store.syncLane?.scheduledFlushTask == nil)
         #expect(try await AccountSQL.fetchAccounts(in: originalDatabase).first { $0.id == "checking" }?.name == "Daily Spending")
         #expect(try await originalDatabase.pendingLocalSyncMessageCount() == 1)
@@ -198,7 +199,7 @@ struct LocalFirstActualStoreAccountLifecycleTests {
         #expect(submission.isCancelled)
         #expect(!outcome.refreshPending)
         #expect(store.transactions.cachedTransactions(budgetID: "group-1", scope: .account("checking"), query: TransactionFeedQuery())?.accountNames["checking"] == "Daily Spending")
-        #expect(store.actionLogDiagnosticSnapshot.count == 1)
+        #expect(store.history.actionLogDiagnosticStats().count == 1)
         #expect(try await store.pendingLocalSyncMessageCount(budgetID: "group-1") == 1)
     }
 

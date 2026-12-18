@@ -46,7 +46,7 @@ extension LocalFirstActualStoreTests {
         return await task.result
     }
 
-    private func reopenSameBudget(_ bundle: OpenedWritableStoreBundle) async throws {
+    func reopenSameBudget(_ bundle: OpenedWritableStoreBundle) async throws {
         bundle.store.reset()
         #expect(try await bundle.store.openCachedBudget(bundle.budget))
     }

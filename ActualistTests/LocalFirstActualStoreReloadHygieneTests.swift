@@ -7,13 +7,34 @@ import Testing
 extension LocalFirstActualStoreTests {
     @Test func staleDatabaseCannotOverwriteTheActionLogDiagnosticSnapshot() async throws {
         let store = try await makeOpenedWritableStore()
-        let current = ActionLogDiagnosticSnapshot(count: 5, newestCreatedAt: Date(timeIntervalSince1970: 1_000))
-        store.actionLogDiagnosticSnapshot = current
+        let history = store.history
+        let database = try store.requireDatabase(for: "group-1")
+        let late = try await parkedRead(.actionLogDiagnostics, on: store, read: {
+            await store.budgetLaunch.warmLaunchCaches(budgetID: "group-1")
+        }) {
+            try await assignGroceries(store, budgeted: 62_500)
+            #expect(history.actionLogDiagnosticStats().count == 1)
+        }
+        try late.get()
+        #expect(history.actionLogDiagnosticStats().count == 1)
         let staleDatabase = try await TestDatabaseFixtures.openedDatabase(at: makeSQLiteFixture(), localNodeID: "stale-node")
+        await history.refreshActionLogDiagnosticSnapshot(database: staleDatabase)
+        #expect(history.actionLogDiagnosticStats().count == 1)
 
-        await store.history.refreshActionLogDiagnosticSnapshot(database: staleDatabase)
-
-        #expect(store.actionLogDiagnosticSnapshot == current)
+        // Break the timestamp query after an earlier successful read has fetched its row.
+        let earlier = try await parkedRead(.actionLogDiagnostics, on: store, read: {
+            await history.refreshActionLogDiagnosticSnapshot(database: database)
+        }) {
+            try await database.queue.write { db in
+                try db.execute(sql: "ALTER TABLE actualist_action_log RENAME COLUMN created_at TO missing_timestamp")
+            }
+            await store.budgetLaunch.warmLaunchCaches(budgetID: "group-1")
+            #expect(history.actionLogDiagnosticStats().count == 1)
+            await history.refreshActionLogDiagnosticSnapshot(database: database)
+            #expect(history.actionLogDiagnosticStats().count == 0)
+        }
+        try earlier.get()
+        #expect(history.actionLogDiagnosticStats().count == 1)
     }
 
     @Test func pullWithoutAConfiguredSessionThrowsInsteadOfReportingSuccess() async throws {

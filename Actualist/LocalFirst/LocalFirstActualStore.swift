@@ -39,7 +39,6 @@ final class LocalFirstActualStore {
     var accountsByBudget: [String: [AccountDisplay]] = [:]
     var accountGroupsByBudget: [String: [ActualAccountGroup]] = [:]
     var payeesByBudget: [String: PayeeManagementSnapshot] = [:]
-    var actionLogDiagnosticSnapshot = ActionLogDiagnosticSnapshot.empty
     @ObservationIgnored private(set) lazy var rules = RuleWorkflows(store: self)
     @ObservationIgnored private(set) lazy var savedFilters = SavedFilterWorkflows(store: self)
     @ObservationIgnored private(set) lazy var transactionCommands = TransactionCommandWorkflows(store: self)
@@ -217,7 +216,6 @@ final class LocalFirstActualStore {
         launchSnapshotWrittenRevision = nil
         accountGroupsByBudget = [:]
         payeesByBudget = [:]
-        actionLogDiagnosticSnapshot = .empty
         #if DEBUG
         testSeams?.savedFilterBeforeCommitHook = nil
         testSeams?.savedFilterAfterCommitHook = nil

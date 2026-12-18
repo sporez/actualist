@@ -34,7 +34,7 @@ struct LocalFirstActualStoreCommitTailSessionTests {
             BudgetDataChange(tables: ["actualist_action_log"], scope: .tables),
             database: database, budgetID: "group-1"
         )
-        #expect(store.actionLogDiagnosticSnapshot.count == 1)
+        #expect(store.history.actionLogDiagnosticStats().count == 1)
         let revision = store.cacheCoherence.revisions.latest
         #expect(revision > reopenedRevision)
         let query = TransactionFeedQuery()
