@@ -123,6 +123,7 @@ final class BudgetLaunchWorkflows {
         preferredCalendarMonth: String,
         expectedRevision: UInt64?
     ) async {
+        guard owns(database, budgetID: budgetID) else { return }
         let loaded = try? await LaunchSignpost.measure(LaunchStage.launchLiveProjectionFallback) {
             try await store.budget.currentBudgetMonth(
                 budgetID: budgetID,

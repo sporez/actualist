@@ -552,6 +552,7 @@ extension LocalFirstActualStore {
                 }
             )
         }
+        guard expectedGeneration == budgetSessionGeneration else { throw CancellationError() }
         // Opening SQLite creates sidecar files, so the excluded-from-backup and
         // file-protection pass runs again over what the open produced.
         try LaunchSignpost.measureSync(LaunchStage.budgetFileHardening) {

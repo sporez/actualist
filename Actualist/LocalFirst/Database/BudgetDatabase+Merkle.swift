@@ -74,6 +74,7 @@ extension BudgetDatabase {
     /// cache. Upstream's out-of-sync guard does the same before giving up.
     func rebuildMerkleTrie() throws {
         let rebuilt = try queue.write { db in
+            guard sessionWritesAllowed.load(ordering: .acquiring) else { throw CancellationError() }
             let trie = try Self.rebuiltMerkleTrie(db)
             try Self.persistMerkleTrie(
                 trie, fallbackTimestamp: localClock?.lastTimestamp, nodeID: localClock?.nodeID, db: db
@@ -93,14 +94,15 @@ extension BudgetDatabase {
     /// clock seed reads `messages_crdt`, not `messages_clock`.
     func ensureMerkleTrieTrusted() throws {
         guard !merkleTrieChecked else { return }
-        try Self.prepareMerkleTrie(in: queue, localNodeID: localClock?.nodeID)
+        try Self.prepareMerkleTrie(in: self)
         merkleTrieChecked = true
     }
 
     /// An imported `messages_clock` is not trusted: it may come from a build that
     /// never kept the trie or from a different codebase. Rebuild once per file.
-    static func prepareMerkleTrie(in queue: DatabaseQueue, localNodeID: String?) throws {
-        try queue.write { db in
+    private static func prepareMerkleTrie(in database: isolated BudgetDatabase) throws {
+        try database.queue.write { db in
+            guard database.sessionWritesAllowed.load(ordering: .acquiring) else { throw CancellationError() }
             guard try SQLiteSchema.tableExists("messages_crdt", in: db),
                   try !localMigrationApplied(merkleRebuildMigration, in: db) else {
                 return
@@ -108,7 +110,7 @@ extension BudgetDatabase {
             let trie = try rebuiltMerkleTrie(db)
             let hadClockRow = try hasClockRow(db)
             if !trie.isEmpty || hadClockRow {
-                try persistMerkleTrie(trie, fallbackTimestamp: nil, nodeID: localNodeID, db: db)
+                try persistMerkleTrie(trie, fallbackTimestamp: nil, nodeID: database.localClock?.nodeID, db: db)
             }
             try recordLocalMigration(merkleRebuildMigration, in: db)
         }

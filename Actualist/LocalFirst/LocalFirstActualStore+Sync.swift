@@ -285,7 +285,7 @@ extension LocalFirstActualStore {
                     ticket: ticket
                 )
             }
-            return .succeeded
+            return ownsSyncSession(database: database, budgetID: budgetID, generation: generation) ? .succeeded : .cancelled
         } catch {
             guard !error.isCancellation,
                   ownsSyncSession(database: database, budgetID: budgetID, generation: generation) else {
@@ -298,7 +298,7 @@ extension LocalFirstActualStore {
                 error: error,
                 ticket: ticket
             )
-            return .failed
+            return ownsSyncSession(database: database, budgetID: budgetID, generation: generation) ? .failed : .cancelled
         }
     }
 
@@ -476,6 +476,7 @@ extension LocalFirstActualStore {
                 appliedCount: 0,
                 error: nil
             )
+            try requireSyncSession(database: database, budgetID: budgetID, generation: generation)
             return .empty
         }
         let token = try keychain.readActualSyncToken()
@@ -721,24 +722,15 @@ extension LocalFirstActualStore {
     }
 
     func retryPendingLocalMessageFlush() async {
-        if isDemoBudgetActive {
-            // Nothing to retry: the outbox is drained on every demo write.
-            return
-        }
-        guard let database,
-              let budgetID = openedBudgetID,
+        guard let opening = session, !opening.isDemo,
               let serverURLString = openedServerURLString,
-              !serverURLString.isEmpty else {
-            return
-        }
-        let pendingCount = (try? await database.pendingLocalSyncMessageCount()) ?? 0
-        guard pendingCount > 0, ownsSyncSession(database: database, budgetID: budgetID),
-              openedServerURLString == serverURLString else {
-            return
-        }
+              !serverURLString.isEmpty else { return }
+        let pendingCount = (try? await opening.database.pendingLocalSyncMessageCount()) ?? 0
+        guard pendingCount > 0, session === opening, !Task.isCancelled,
+              openedServerURLString == serverURLString else { return }
         _ = await flushPendingLocalMessagesIfPossible(
-            database: database,
-            budgetID: budgetID,
+            database: opening.database,
+            budgetID: opening.budgetID,
             serverURLString: serverURLString
         )
     }

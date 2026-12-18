@@ -1,6 +1,12 @@
 import Foundation
 import GRDB
 
+/// Teardown does not wait on SQLite. Refuse a late sync at transaction
+/// entry, then let an admitted batch finish without checking between rows.
+private func requireSyncWrite(in database: isolated BudgetDatabase) throws {
+    guard database.sessionWritesAllowed.load(ordering: .acquiring) else { throw CancellationError() }
+}
+
 extension BudgetDatabase {
     struct LocalSyncCheckpoint: Equatable, Sendable {
         let lastSyncedAt: Date
@@ -39,6 +45,8 @@ extension BudgetDatabase {
         guard !messages.isEmpty else {
             return .empty
         }
+        // First use can also write the merkle migration before the apply.
+        try requireSyncWrite(in: self)
         // Reject the whole batch before applying anything, like upstream receiveMessages.
         try SyncTimestamp.validateRemoteBatch(
             messages.map(\.timestamp),
@@ -47,6 +55,7 @@ extension BudgetDatabase {
         )
 
         let result = try writeTrackingMerkle { db in
+            try requireSyncWrite(in: self)
             guard try tableExists("messages_crdt", db: db) else {
                 return RemoteSyncApplyResult.empty
             }
@@ -279,6 +288,7 @@ extension BudgetDatabase {
 
     func saveLocalSyncCheckpoint(_ checkpoint: LocalSyncCheckpoint) throws {
         try queue.write { db in
+            try requireSyncWrite(in: self)
             try ensureLocalSyncCheckpoint(db)
             try db.execute(
                 sql: """
@@ -337,6 +347,7 @@ extension BudgetDatabase {
             return
         }
         try queue.write { db in
+            try requireSyncWrite(in: self)
             guard try tableExists("actualist_outbox", db: db) else {
                 return
             }
@@ -358,6 +369,7 @@ extension BudgetDatabase {
     /// normally and later (non-demo) writes remain causally consistent.
     func drainAllPendingLocalSyncMessages() throws -> Int {
         try queue.write { db in
+            try requireSyncWrite(in: self)
             guard try tableExists("actualist_outbox", db: db) else {
                 return 0
             }
@@ -375,6 +387,7 @@ extension BudgetDatabase {
         }
         let message = SafeSyncDiagnostic.description(for: error)
         try queue.write { db in
+            try requireSyncWrite(in: self)
             guard try tableExists("actualist_outbox", db: db) else {
                 return
             }

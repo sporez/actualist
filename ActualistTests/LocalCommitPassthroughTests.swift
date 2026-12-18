@@ -85,6 +85,9 @@ struct LocalCommitPassthroughTests {
         await #expect(throws: LocalFirstError.budgetNotOpened) {
             _ = try await database.commitLocalSyncMessagesAndEnqueue([draft])
         }
+        await #expect(throws: CancellationError.self) {
+            try await database.ensureMerkleTrieTrusted()
+        }
     }
 
     @Test func invalidatedSessionRejectsUserActionPlanCommit() async throws {
@@ -163,6 +166,32 @@ struct LocalCommitPassthroughTests {
         releaseCommit.signal()
         _ = try await parked.value
         await database.quiesce()
+        // The admitted commit finished. Even a confirmed upload reaching
+        // this actor after teardown must leave the original row retryable.
+        let pending = try await database.pendingLocalSyncMessages()
+        try #require(pending.count == 1)
+        await #expect(throws: CancellationError.self) {
+            try await database.deletePendingLocalSyncMessages(pending)
+        }
+        await #expect(throws: CancellationError.self) {
+            try await database.markPendingLocalSyncMessagesFailed(pending, error: LocalFirstTestSyncError.failed)
+        }
+        await #expect(throws: CancellationError.self) {
+            _ = try await database.drainAllPendingLocalSyncMessages()
+        }
+        await #expect(throws: CancellationError.self) {
+            try await database.saveLocalSyncCheckpoint(.init(
+                lastSyncedAt: .now, lastAppliedMessageCount: 0, lastUploadedMessageCount: 1
+            ))
+        }
+        await #expect(throws: CancellationError.self) {
+            _ = try await database.applyRemoteSyncMessagesTrackingInserts(pending.map(\.message))
+        }
+        await #expect(throws: CancellationError.self) {
+            try await database.rebuildMerkleTrie()
+        }
+        #expect(try await database.pendingLocalSyncMessages() == pending)
+        #expect(try await database.localSyncCheckpoint() == nil)
         await #expect(throws: LocalFirstError.budgetNotOpened) {
             _ = try await database.commitLocalSyncMessagesAndEnqueue([draft])
         }
