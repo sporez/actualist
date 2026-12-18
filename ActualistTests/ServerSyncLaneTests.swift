@@ -44,12 +44,12 @@ extension LocalFirstActualStoreTests {
         #expect(try await database.commitLocalSyncMessagesAndEnqueue([draft]).appliedCount == 1)
         bundle.store.openedServerURLString = "https://sync.example"
         await bundle.store.schedulePendingLocalMessageFlush(database: database, budgetID: "group-1")
-        let flushTask = try #require(bundle.store.syncLane.scheduledFlushTask)
+        let flushTask = try #require(bundle.store.syncLane?.scheduledFlushTask)
         let parked = await gated.entered.wait(timeout: .seconds(20)) { gated.release.trip() }
         #expect(parked)
 
         let queued = TestLatch()
-        bundle.store.syncLane.onWaiterEnqueued = { queued.trip() }
+        bundle.store.syncLane?.onWaiterEnqueued = { queued.trip() }
         let budget = bundle.budget
         let run = Task {
             try await bundle.store.syncAndFindNewTransactions(
@@ -68,7 +68,7 @@ extension LocalFirstActualStoreTests {
 
     @Test func anOlderOperationsFailureCannotOverwriteANewerSuccess() async throws {
         let bundle = try await makeOpenedWritableStoreBundle()
-        let lane = bundle.store.syncLane
+        let lane = try #require(bundle.store.syncLane)
         let older = lane.nextTicket()
         let newer = lane.nextTicket()
 
@@ -80,7 +80,13 @@ extension LocalFirstActualStoreTests {
             error: ActualAPIError.transport(.cannotConnectToHost), ticket: older
         )
 
+        await bundle.store.recordSyncStatus(
+            budgetID: "group-1", uploadedCount: 3, appliedCount: 4, error: nil, ticket: older
+        )
         let status = try #require(bundle.store.syncStatus(budgetID: "group-1"))
+        let database = try #require(bundle.store.database)
+        #expect(try await database.localSyncCheckpoint()?.lastAppliedMessageCount == 2)
+        #expect(status.lastAppliedMessageCount == 2)
         #expect(status.lastSyncedAt != nil)
         #expect(status.lastError == nil)
     }

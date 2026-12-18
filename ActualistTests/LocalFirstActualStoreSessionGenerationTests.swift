@@ -40,7 +40,7 @@ extension LocalFirstActualStoreTests {
         #expect(await gate.didEnter)
         bundle.store.closeOpenBudget()
         #expect(try await bundle.store.openCachedBudget(bundle.budget))
-        bundle.store.syncStatus?.lastError = "new-session-status"
+        bundle.store.session?.sync.status.lastError = "new-session-status"
         await gate.release()
         await #expect(throws: CancellationError.self) { try await pending.value }
         #expect(bundle.store.syncStatus?.lastError == "new-session-status")
@@ -356,6 +356,37 @@ extension LocalFirstActualStoreTests {
         #expect(!bundle.store.hasOpenBudget)
         #expect(bundle.store.loadedBudgetMonthsByBudget.isEmpty)
         #expect(await bundle.store.syncClient.configuration == nil)
+    }
+
+    // Oracle gap: a retired opening's client calls can arrive after the next open.
+    @Test func lateClientCallsCannotReplaceANewerSyncConfiguration() async throws {
+        let bundle = try await makeOpenedWritableStoreBundle()
+        let store = bundle.store
+        let other = try installCachedBudget(in: bundle, fileID: "file-2", groupID: "group-2")
+        let client = store.syncClient
+        let oldConfiguration = try #require(await client.configuration)
+        let oldGeneration = store.budgetSessionGeneration
+        store.closeOpenBudget()
+        let closeGeneration = store.budgetSessionGeneration
+        #expect(store.syncLane == nil)
+        #expect(store.syncStatus == nil)
+
+        let release = TestLatch()
+        let late = Task {
+            try await release.waitOrThrow(timeoutError: LocalFirstTestSyncError.failed)
+            await client.invalidate(generation: closeGeneration)
+            let afterInvalidation = await client.configuration
+            await client.configure(oldConfiguration, generation: oldGeneration)
+            return afterInvalidation
+        }
+        defer { release.trip() }
+        try #require(try await store.openCachedBudget(other))
+        let current = try #require(await client.configuration)
+        release.trip()
+        let afterInvalidation = try await late.value
+        #expect(current.fileID == "file-2")
+        #expect(afterInvalidation == current)
+        #expect(await client.configuration == current)
     }
 
     @Test func replacingBudgetDuringCachedRestoreKeepsNewSyncConfiguration() async throws {

@@ -163,7 +163,7 @@ struct LocalFirstActualStoreAccountLifecycleTests {
         #expect(store.accountsByBudget.isEmpty)
         #expect(store.transactionFeedPagesByKey.isEmpty)
         #expect(store.actionLogDiagnosticSnapshot == .empty)
-        #expect(store.syncLane.scheduledFlushTask == nil)
+        #expect(store.syncLane?.scheduledFlushTask == nil)
         #expect(try await AccountSQL.fetchAccounts(in: originalDatabase).first { $0.id == "checking" }?.name == "Daily Spending")
         #expect(try await originalDatabase.pendingLocalSyncMessageCount() == 1)
     }

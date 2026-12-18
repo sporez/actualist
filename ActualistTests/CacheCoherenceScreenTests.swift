@@ -101,7 +101,7 @@ struct CacheCoherenceScreenTests {
             try await server.seed([remote("accounts", "savings", "name", "S:Rainy Day")])
             try await store.payees.createPayeeAndRefresh(budgetID: Self.budgetID, name: "New Payee")
             before = store.cacheCoherence.revision(of: caches, budgetID: Self.budgetID)
-            await store.syncLane.scheduledFlushTask?.value
+            await store.syncLane?.scheduledFlushTask?.value
             let names = store.accounts.accountDisplays(budgetID: Self.budgetID).map(\.account.name)
             try #require(names.contains("Rainy Day"), "The flush must have pulled the remote change")
         case .flushBeforeAFailedPull:

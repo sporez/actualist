@@ -118,7 +118,7 @@ struct DiagnosticReportTests {
                 )
             ]
         ]
-        store.syncStatus = LocalFirstSyncStatus(
+        store.session?.sync.status = LocalFirstSyncStatus(
             fileID: "private-file-id",
             groupID: "private-group-id",
             lastSyncedAt: Date(timeIntervalSince1970: 1_700_000_000),
@@ -193,6 +193,10 @@ struct DiagnosticReportTests {
         #expect(!report.contains("hostile"))
 
         let none = ActualistDiagnosticReportBuilder.make(appState: state, bankSync: nil).text
+        #expect(none.contains("Status available: no"))
+        #expect(none.contains("Pending sync flush active: no"))
+        #expect(none.contains("Pending sync flush requested again: no"))
+        #expect(none.contains("Pending sync waiter count: 0"))
         #expect(none.contains("[Bank Sync]"))
         #expect(none.contains("Bank Sync details unavailable"))
     }
@@ -221,9 +225,6 @@ struct DiagnosticReportTests {
         let state = makeAppState()
         state.settings.localFirstSyncDebug = .init(totalEventCount: 7, recentEvents: [original])
         state.lastErrorMessage = hostile
-        state.localFirstStore.syncStatus = LocalFirstSyncStatus(
-            fileID: "synthetic-file", groupID: nil, lastError: hostile
-        )
         let report = ActualistDiagnosticReportBuilder.make(appState: state)
         #expect(report.text.contains("Total recorded events: 7"))
         #expect(report.text.contains("pending 4->3 | uploaded 2 | downloaded 1"))
@@ -264,9 +265,6 @@ struct DiagnosticReportTests {
         #expect(loaded.diagnosticMessage == safeText)
         let state = makeAppState()
         state.settings.localFirstSyncDebug = .init(totalEventCount: 1, recentEvents: [loaded])
-        state.localFirstStore.syncStatus = LocalFirstSyncStatus(
-            fileID: "synthetic-file", groupID: nil, lastError: safeText
-        )
         let report = ActualistDiagnosticReportBuilder.make(appState: state)
         #expect(report.text.contains(safeText))
         #expect(!report.text.contains("OSStatus"))

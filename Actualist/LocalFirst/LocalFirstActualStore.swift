@@ -60,8 +60,6 @@ final class LocalFirstActualStore {
     @ObservationIgnored private(set) lazy var templates = TemplateWorkflows(store: self)
     @ObservationIgnored private(set) lazy var cacheCoherence = CacheCoherenceWorkflows(store: self)
     var budgetReadGeneration = 0
-    @ObservationIgnored var syncStatusSequence = 0
-    @ObservationIgnored var appliedPendingCountSequence = 0
     var budgetSessionGeneration = 0
     @ObservationIgnored var activeReimportID: UUID?
     var budgetDiscoveryGeneration = 0
@@ -106,15 +104,13 @@ final class LocalFirstActualStore {
         didSet { refreshEndpointHealthDisplay() }
     }
 
-    var syncStatus: LocalFirstSyncStatus?
+    var syncStatus: LocalFirstSyncStatus? { session?.sync.status }
     /// Endpoint used by the most recent sync/connection attempt. Set by the
     /// failover wrappers before each transport attempt so success and failure
     /// paths can attribute the result. Read by sync-status and debug-event
     /// recording; not persisted.
     var lastSyncEndpoint: LocalFirstSyncDebugEvent.Endpoint = .primary
-    /// This session's server-sync lane (flush, pull and their status).
-    /// `closeOpenBudget()` invalidates it and installs a fresh one.
-    @ObservationIgnored var syncLane = ServerSyncLane()
+    var syncLane: ServerSyncLane? { session?.sync.lane }
 
     /// Last-known SimpleFIN status and remote accounts for the Bank Sync screen.
     /// Mutations are ignored so the optimistic UI copies values onto the view
@@ -211,8 +207,7 @@ final class LocalFirstActualStore {
         budgetDiscoveryGeneration &+= 1
         let generation = budgetSessionGeneration
         Task { await syncClient.invalidate(generation: generation) }
-        syncLane.invalidate()
-        syncLane = ServerSyncLane()
+        syncLane?.invalidate()
         session = nil
         openedServerURLString = nil
         launchSnapshotFiles = nil
@@ -241,7 +236,6 @@ final class LocalFirstActualStore {
         reportsByKey = [:]
         currencyByBudget = [:]
         bankSyncGenerationByAccount = [:]
-        syncStatus = nil
     }
 
     func eraseLocalData() async throws {
@@ -311,7 +305,7 @@ final class LocalFirstActualStore {
     }
 
     func clearLastSyncError() {
-        syncStatus?.lastError = nil
+        session?.sync.status.lastError = nil
     }
 
     func requireDatabase(for budgetID: String) throws -> BudgetDatabase {

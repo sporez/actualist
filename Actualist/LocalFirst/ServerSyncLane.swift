@@ -8,9 +8,8 @@ import Foundation
 /// status-ordering tickets and the inserted-id accumulation of a background
 /// run (in memory only).
 ///
-/// A session owns one lane; `closeOpenBudget()` invalidates it and installs a
-/// fresh one, so an operation that finishes after a session change releases its
-/// own (dead) lane and can never touch the new session's state.
+/// Closing invalidates this lane. A late finisher releases only its own lane,
+/// even when the same file has already opened again.
 @MainActor
 final class ServerSyncLane {
     enum Operation: Equatable, Sendable {

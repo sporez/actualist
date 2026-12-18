@@ -67,7 +67,8 @@ extension LocalFirstActualStoreTests {
         await server.setOnRequest { request in
             if request == 2 { withUnsafeCurrentTask { $0?.cancel() } }
         }
-        let backgroundRun = bundle.store.syncLane.beginBackgroundRun()
+        let lane = try #require(bundle.store.syncLane)
+        let backgroundRun = lane.beginBackgroundRun()
 
         // The refresh runs in its own task, so the hook cancels it and not the test.
         let store = bundle.store
@@ -76,7 +77,7 @@ extension LocalFirstActualStoreTests {
 
         #expect(outcome.isCancellationFailure)
         #expect(savingsBalance(bundle) != -4321)
-        #expect(bundle.store.syncLane.endBackgroundRun(backgroundRun) == ["savings": ["remote-tx"]])
+        #expect(lane.endBackgroundRun(backgroundRun) == ["savings": ["remote-tx"]])
     }
 
     @Test func aFailureBeforeAnythingIsAppliedReportsTheRawError() async throws {

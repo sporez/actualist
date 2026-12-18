@@ -572,7 +572,8 @@ extension LocalFirstActualStore {
             groupID: metadata.groupID,
             nodeID: metadata.nodeID,
             localClockWallTime: localClockWallTime,
-            encryptionContext: encryptionContext
+            encryptionContext: encryptionContext,
+            syncBlock: syncBlock
         )
         session = opening
         launchSnapshotFiles = launchFiles
@@ -580,12 +581,6 @@ extension LocalFirstActualStore {
         // sync checkpoint/outbox diagnostics, and currency cache population are
         // not needed before the first Budget frame. The snapshot below supplies
         // its own currency; everything else loads in `warmLaunchCaches`.
-        syncStatus = LocalFirstSyncStatus(
-            fileID: opening.budgetID,
-            groupID: metadata.groupID,
-            encryptionKeyID: encryptionContext?.keyID,
-            syncBlock: syncBlock
-        )
 
         func requireCurrentOpening() throws {
             try requireSyncSession(database: database, budgetID: opening.budgetID, generation: opening.generation)

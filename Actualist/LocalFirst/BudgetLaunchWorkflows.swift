@@ -191,44 +191,35 @@ final class BudgetLaunchWorkflows {
     /// fail without changing what the user sees: failures leave the presented
     /// snapshot and the caches' previous values in place.
     func warmLaunchCaches(budgetID: String) async {
-        guard let database = store.database, owns(database, budgetID: budgetID) else { return }
+        guard let opening = store.session, opening.budgetID == budgetID, !Task.isCancelled else { return }
+        let database = opening.database
         await LaunchSignpost.measure(LaunchStage.launchWarmup) {
             await LaunchSignpost.measure(LaunchStage.accountWarmup) {
                 try? await store.accounts.reloadAccountCaches(database: database, budgetID: budgetID, bestEffort: true)
             }
-            guard owns(database, budgetID: budgetID) else { return }
+            guard store.session === opening, !Task.isCancelled else { return }
             await LaunchSignpost.measure(LaunchStage.payeeWarmup) {
                 let snapshot = try? await PayeeManagementSQL.fetchPayeeManagementSnapshot(in: database)
-                guard owns(database, budgetID: budgetID), let snapshot else { return }
+                guard store.session === opening, !Task.isCancelled, let snapshot else { return }
                 store.payeesByBudget[budgetID] = snapshot
             }
-            guard owns(database, budgetID: budgetID) else { return }
+            guard store.session === opening, !Task.isCancelled else { return }
             await LaunchSignpost.measure(LaunchStage.diagnosticWarmup) {
                 let snapshot = try? await ActionLogStorageSQL.actionLogDiagnosticSnapshot(in: database)
-                guard owns(database, budgetID: budgetID), let snapshot else { return }
+                guard store.session === opening, !Task.isCancelled, let snapshot else { return }
                 store.actionLogDiagnosticSnapshot = snapshot
             }
-            guard owns(database, budgetID: budgetID) else { return }
+            guard store.session === opening, !Task.isCancelled else { return }
             await LaunchSignpost.measure(LaunchStage.syncStatusRestore) {
-                // Sequenced like `recordSyncStatus`: a pending count read before a
-                // newer status landed must not overwrite it.
-                store.syncStatusSequence &+= 1
-                let sequence = store.syncStatusSequence
+                let sequence = opening.sync.beginPendingCountRead()
                 let checkpoint = try? await database.localSyncCheckpoint()
+                guard store.session === opening, !Task.isCancelled else { return }
                 let pending = try? await database.pendingLocalSyncMessageCount()
                 #if DEBUG
                 await store.testSeams?.readPublicationHook?(.launchWarmupSyncStatus)
                 #endif
-                guard owns(database, budgetID: budgetID) else { return }
-                if let checkpoint {
-                    store.syncStatus?.lastSyncedAt = checkpoint.lastSyncedAt
-                    store.syncStatus?.lastAppliedMessageCount = checkpoint.lastAppliedMessageCount
-                    store.syncStatus?.lastUploadedMessageCount = checkpoint.lastUploadedMessageCount
-                }
-                if let pending, sequence > store.appliedPendingCountSequence {
-                    store.appliedPendingCountSequence = sequence
-                    store.syncStatus?.pendingLocalMessageCount = pending
-                }
+                guard store.session === opening, !Task.isCancelled else { return }
+                opening.sync.restore(checkpoint: checkpoint, pending: pending, sequence: sequence)
             }
         }
     }

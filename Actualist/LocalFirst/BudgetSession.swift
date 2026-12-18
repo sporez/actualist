@@ -12,6 +12,7 @@ final class BudgetSession {
     let localClockWallTime: String?
     let encryptionContext: ActualBudgetEncryptionContext?
     let isDemo: Bool
+    let sync: BudgetSyncState
 
     init(
         database: BudgetDatabase,
@@ -21,7 +22,8 @@ final class BudgetSession {
         groupID: String?,
         nodeID: String?,
         localClockWallTime: String?,
-        encryptionContext: ActualBudgetEncryptionContext?
+        encryptionContext: ActualBudgetEncryptionContext?,
+        syncBlock: BudgetSyncBlock? = nil
     ) {
         self.database = database
         self.generation = generation
@@ -31,6 +33,9 @@ final class BudgetSession {
         self.nodeID = nodeID
         self.localClockWallTime = localClockWallTime
         self.encryptionContext = encryptionContext
+        sync = BudgetSyncState(
+            budgetID: budgetID, groupID: groupID, encryptionKeyID: encryptionContext?.keyID, syncBlock: syncBlock
+        )
         isDemo = cloudFileID == DemoBudget.fileID
     }
 }

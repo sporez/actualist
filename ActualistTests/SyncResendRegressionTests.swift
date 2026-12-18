@@ -205,7 +205,7 @@ extension LocalFirstActualStoreTests {
         _ = try await database.commitLocalSyncMessagesAndEnqueue(Self.payeeDrafts(2_001, prefix: "scheduled"))
 
         await bundle.store.schedulePendingLocalMessageFlush(database: database, budgetID: "group-1")
-        await bundle.store.syncLane.scheduledFlushTask?.value
+        await bundle.store.syncLane?.scheduledFlushTask?.value
 
         // Before the fix four failing attempts took 80 requests.
         #expect(await server.requestCount() - before <= 20)

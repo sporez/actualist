@@ -52,7 +52,7 @@ extension LocalFirstActualStore {
         let generation = budgetSessionGeneration
         // Every apply during this run counts toward its alert, including
         // a scheduled flush that lands before or while this run's own pull.
-        let lane = syncLane
+        guard let lane = syncLane else { throw CancellationError() }
         let runToken = lane.beginBackgroundRun()
         defer { _ = lane.endBackgroundRun(runToken) }
         do {
@@ -107,11 +107,18 @@ extension LocalFirstActualStore {
     }
 
     func pendingLocalSyncMessageCount(budgetID: String) async throws -> Int {
-        try await requireDatabase(for: budgetID).pendingLocalSyncMessageCount()
+        let database = try requireDatabase(for: budgetID)
+        let generation = budgetSessionGeneration
+        let count = try await database.pendingLocalSyncMessageCount()
+        guard ownsSyncSession(database: database, budgetID: budgetID, generation: generation) else {
+            throw CancellationError()
+        }
+        return count
     }
 
     func schedulePendingLocalMessageFlush(database: BudgetDatabase, budgetID: String) async {
         let generation = budgetSessionGeneration
+        guard let lane = syncLane, ownsSyncSession(database: database, budgetID: budgetID, generation: generation) else { return }
         let pendingCount = (try? await database.pendingLocalSyncMessageCount()) ?? 0
         guard ownsSyncSession(database: database, budgetID: budgetID, generation: generation) else { return }
         if isDemoBudgetActive {
@@ -143,7 +150,6 @@ extension LocalFirstActualStore {
         guard let serverURLString = openedServerURLString, !serverURLString.isEmpty else {
             return
         }
-        let lane = syncLane
         if lane.scheduledFlushTask != nil || lane.isFlushing {
             lane.flushRequestedAgain = true
             return
@@ -165,6 +171,7 @@ extension LocalFirstActualStore {
         budgetID: String,
         serverURLString: String
     ) async {
+        guard lane === syncLane else { return }
         let generation = budgetSessionGeneration
         repeat {
             for delay in pendingLocalMessageFlushRetryDelays {
@@ -180,6 +187,7 @@ extension LocalFirstActualStore {
                         break
                     }
                 }
+                guard lane === syncLane, openedServerURLString == serverURLString else { break }
                 if await flushPendingLocalMessagesIfPossible(
                     database: database,
                     budgetID: budgetID,
@@ -229,8 +237,11 @@ extension LocalFirstActualStore {
         budgetID: String,
         serverURLString: String
     ) async -> PendingLocalMessageFlushOutcome {
+        let generation = budgetSessionGeneration
+        guard ownsSyncSession(database: database, budgetID: budgetID, generation: generation) else { return .cancelled }
         let attempt = Task {
             await self.performFlushAttempt(
+                generation: generation,
                 database: database,
                 budgetID: budgetID,
                 serverURLString: serverURLString
@@ -246,11 +257,11 @@ extension LocalFirstActualStore {
     }
 
     private func performFlushAttempt(
+        generation: Int,
         database: BudgetDatabase,
         budgetID: String,
         serverURLString: String
     ) async -> PendingLocalMessageFlushOutcome {
-        let generation = budgetSessionGeneration
         var ticket: Int?
         do {
             try requireSyncSession(database: database, budgetID: budgetID, generation: generation)
@@ -260,6 +271,7 @@ extension LocalFirstActualStore {
                 serverURLString: serverURLString,
                 onTicket: { ticket = $0 }
             )
+            try requireSyncSession(database: database, budgetID: budgetID, generation: generation)
             // The flush left what it applied pending.
             try await cacheCoherence.apply(.none, database: database, budgetID: budgetID)
             try requireSyncSession(database: database, budgetID: budgetID, generation: generation)
@@ -302,7 +314,7 @@ extension LocalFirstActualStore {
     ) async throws -> LocalFirstSyncResult {
         let generation = budgetSessionGeneration
         try requireSyncSession(database: database, budgetID: budgetID, generation: generation)
-        let lane = syncLane
+        guard let lane = syncLane else { throw CancellationError() }
         return try await lane.run(.flush) { ticket in
             onTicket(ticket)
             var totalResult = LocalFirstSyncResult.empty
@@ -332,6 +344,7 @@ extension LocalFirstActualStore {
     ) async throws -> LocalFirstSyncResult {
         let generation = budgetSessionGeneration
         try requireSyncSession(database: database, budgetID: budgetID, generation: generation)
+        guard let sync = session?.sync else { throw CancellationError() }
         let pending = try await database.pendingLocalSyncMessages()
         try requireSyncSession(database: database, budgetID: budgetID, generation: generation)
         guard !pending.isEmpty else {
@@ -341,11 +354,9 @@ extension LocalFirstActualStore {
         guard let token = resolvedToken else {
             throw LocalFirstError.missingSyncToken
         }
-        var status = syncStatus ?? LocalFirstSyncStatus(fileID: budgetID, groupID: openedGroupID)
-        status.lastSyncAttemptAt = Date()
-        syncStatus = status
+        sync.status.lastSyncAttemptAt = Date()
         let confirmation = UploadConfirmation()
-        let lane = syncLane
+        let lane = sync.lane
         // Each apply's change and new transactions are kept as it lands.
         let partialApply = PartialSyncApplyRecorder { [self] applied in
             cacheCoherence.recordPending(applied.change, database: database, budgetID: budgetID, generation: generation)
@@ -398,7 +409,7 @@ extension LocalFirstActualStore {
             // One run uploads at most one batch (`pendingLocalSyncMessages(limit:)`).
             // Confirmed rows are deleted above, so any that remain are a later batch.
             if remainingCount > 0 {
-                syncLane.flushRequestedAgain = true
+                lane.flushRequestedAgain = true
             }
             recordSyncDebugEvent(
                 outcome: .succeeded,
@@ -412,6 +423,7 @@ extension LocalFirstActualStore {
             return result
         } catch {
             guard !error.isCancellation else { throw error }
+            try requireSyncSession(database: database, budgetID: budgetID, generation: generation)
             let resolvedError = await resolvedSyncFailure(
                 error,
                 serverURLString: serverURLString,
@@ -422,6 +434,7 @@ extension LocalFirstActualStore {
             try? await cacheCoherence.apply(.none, database: database, budgetID: budgetID)
             // Confirmed rows were already deleted; this failure is a pull failure.
             if await !confirmation.isConfirmed {
+                try requireSyncSession(database: database, budgetID: budgetID, generation: generation)
                 try? await database.markPendingLocalSyncMessagesFailed(pending, error: resolvedError)
             }
             try requireSyncSession(database: database, budgetID: budgetID, generation: generation)
@@ -448,9 +461,11 @@ extension LocalFirstActualStore {
         reloadsEverything: Bool = false,
         performsScheduleAdvancement: Bool = true
     ) async throws -> LocalFirstSyncResult {
-        let database = try requireDatabase(for: budgetID)
-        let generation = budgetSessionGeneration
-        if isDemoBudgetActive {
+        guard let opening = session, opening.budgetID == budgetID else { throw LocalFirstError.budgetNotOpened }
+        let database = opening.database
+        let generation = opening.generation
+        let sync = opening.sync
+        if opening.isDemo {
             // Local-only: never touch transports. Reload caches from the local
             // database so a manual refresh still re-reads the local data.
             try await cacheCoherence.apply(.wholeBudget, database: database, budgetID: budgetID)
@@ -467,27 +482,26 @@ extension LocalFirstActualStore {
         guard let token else {
             throw LocalFirstError.missingSyncToken
         }
-        var status = syncStatus ?? LocalFirstSyncStatus(fileID: budgetID, groupID: openedGroupID)
-        status.lastSyncAttemptAt = Date()
-        syncStatus = status
+        sync.status.lastSyncAttemptAt = Date()
         var pullTicket: Int?
         var pullEndpoint: LocalFirstSyncDebugEvent.Endpoint?
-        let sessionLane = syncLane
+        let lane = sync.lane
         // Each apply's change and new transactions are kept as it lands.
         let partialApply = PartialSyncApplyRecorder { [self] applied in
             cacheCoherence.recordPending(applied.change, database: database, budgetID: budgetID, generation: generation)
-            sessionLane.noteInserted(applied.insertedTransactionIDsByAccount)
+            lane.noteInserted(applied.insertedTransactionIDsByAccount)
         }
         do {
             let flushedResult = try await flushPendingLocalMessagesSerialized(
                 database: database,
                 budgetID: budgetID,
                 serverURLString: serverURLString,
-                token: token
+                token: token,
+                onTicket: { pullTicket = $0 }
             )
             try requireSyncSession(database: database, budgetID: budgetID, generation: generation)
-            let lane = syncLane
             let pullResult = try await lane.run(.pull) { ticket in
+                try requireSyncSession(database: database, budgetID: budgetID, generation: generation)
                 pullTicket = ticket
                 var attemptEndpoint = lastSyncEndpoint
                 defer { pullEndpoint = attemptEndpoint }
@@ -531,6 +545,7 @@ extension LocalFirstActualStore {
                 endpoint: pullEndpoint,
                 ticket: pullTicket
             )
+            try requireSyncSession(database: database, budgetID: budgetID, generation: generation)
             await savedFilters.repairPayeeFieldsAfterSync(budgetID: budgetID, database: database, generation: generation)
             // Demo returns above. A failed pull throws above. Manual posting
             // passes false so this pull does not post the occurrence it is
@@ -542,6 +557,7 @@ extension LocalFirstActualStore {
                     generation: generation
                 )
             }
+            try requireSyncSession(database: database, budgetID: budgetID, generation: generation)
             return result
         } catch {
             try requireSyncSession(database: database, budgetID: budgetID, generation: generation)
@@ -562,6 +578,7 @@ extension LocalFirstActualStore {
                 endpoint: pullEndpoint,
                 ticket: pullTicket
             )
+            try requireSyncSession(database: database, budgetID: budgetID, generation: generation)
             // Actual also advances paid schedules on a sync error or
             // unauthorized event, and only skips posting. The original error
             // is rethrown unchanged.
@@ -613,7 +630,8 @@ extension LocalFirstActualStore {
     /// failed lookup is treated as "no evidence of change" so the original
     /// server error is preserved.
     private func remoteEncryptionIdentityDiffers(serverURLString: String, token: String) async -> Bool {
-        guard let fileID = await syncClient.configuration?.fileID else {
+        guard let opening = session, let fileID = await syncClient.configuration?.fileID,
+              session === opening else {
             return false
         }
         let remote: ActualSyncRemoteFile?
@@ -624,15 +642,12 @@ extension LocalFirstActualStore {
         } catch {
             return false
         }
-        guard let remote else {
-            return false
-        }
-        return remote.syncEncryptionKeyID != openedEncryptionContext?.keyID
+        guard session === opening, let remote else { return false }
+        return remote.syncEncryptionKeyID != opening.encryptionContext?.keyID
     }
 
-    /// Awaits first, then re-reads and replaces `syncStatus` in one synchronous
-    /// step so concurrent calls cannot overwrite each other's fields. A pending
-    /// count read that started before an already-landed newer read is dropped.
+    /// Accept the lane ticket and merge once before persisting. A stale
+    /// result must not reach either the status or the checkpoint.
     func recordSyncStatus(
         budgetID: String,
         uploadedCount: Int?,
@@ -641,65 +656,44 @@ extension LocalFirstActualStore {
         endpoint: LocalFirstSyncDebugEvent.Endpoint? = nil,
         ticket: Int? = nil
     ) async {
-        guard let database else { return }
-        let generation = budgetSessionGeneration
-        guard ownsSyncSession(database: database, budgetID: budgetID, generation: generation) else { return }
-        syncStatusSequence &+= 1
-        let sequence = syncStatusSequence
-        let pendingCount = try? await database.pendingLocalSyncMessageCount()
-        guard ownsSyncSession(database: database, budgetID: budgetID, generation: generation) else { return }
-        var success: LocalFirstSyncStatusUpdate.Success?
-        var errorDescription: String?
-        var syncBlock: BudgetSyncBlock?
+        guard let opening = session, opening.budgetID == budgetID else { return }
+        let sync = opening.sync
+        let sequence = sync.beginPendingCountRead()
+        let usedFallback = (endpoint ?? lastSyncEndpoint) == .fallback
+        let pendingCount = try? await opening.database.pendingLocalSyncMessageCount()
+        guard session === opening else { return }
+        if let ticket, !sync.lane.acceptsStatus(ticket: ticket) { return }
+        var update = LocalFirstSyncStatusUpdate(
+            fileID: budgetID,
+            groupID: opening.groupID,
+            encryptionKeyID: opening.encryptionContext?.keyID,
+            pendingLocalMessageCount: sync.acceptedPendingCount(pendingCount, sequence: sequence)
+        )
         if let appliedCount, let uploadedCount {
-            let lastSyncedAt = Date()
-            let usedFallback = (endpoint ?? lastSyncEndpoint) == .fallback
-            success = LocalFirstSyncStatusUpdate.Success(
-                lastSyncedAt: lastSyncedAt,
-                appliedCount: appliedCount,
-                uploadedCount: uploadedCount,
-                usedFallback: usedFallback
+            update.success = .init(
+                lastSyncedAt: Date(), appliedCount: appliedCount,
+                uploadedCount: uploadedCount, usedFallback: usedFallback
             )
-            // The persisted checkpoint mirrors the merged counts, so compute them
-            // from the current status without assigning it before the await.
-            let counts = (syncStatus ?? LocalFirstSyncStatus(fileID: budgetID, groupID: openedGroupID))
-                .merging(LocalFirstSyncStatusUpdate(
-                    fileID: budgetID, groupID: openedGroupID, encryptionKeyID: nil,
-                    pendingLocalMessageCount: nil, success: success, errorDescription: nil
-                ))
-            do {
-                try await database.saveLocalSyncCheckpoint(
-                    BudgetDatabase.LocalSyncCheckpoint(
-                        lastSyncedAt: lastSyncedAt,
-                        lastAppliedMessageCount: counts.lastAppliedMessageCount,
-                        lastUploadedMessageCount: counts.lastUploadedMessageCount
-                    )
-                )
-            } catch {
-                #if DEBUG
-                print("[Actualist LocalFirst] Could not persist the last sync checkpoint")
-                #endif
-            }
         } else if let error, !error.isCancellation {
-            errorDescription = SafeSyncDiagnostic.description(for: error)
-            syncBlock = BudgetSyncBlock(error)
+            update.errorDescription = SafeSyncDiagnostic.description(for: error)
+            update.syncBlock = BudgetSyncBlock(error)
         }
-        guard ownsSyncSession(database: database, budgetID: budgetID, generation: generation) else { return }
-        // An update from an older lane operation than one already applied is
-        // dropped whole, so an older failure cannot overwrite a newer success.
-        if let ticket, !syncLane.acceptsStatus(ticket: ticket) { return }
-        let acceptsPendingCount = pendingCount != nil && sequence > appliedPendingCountSequence
-        if acceptsPendingCount { appliedPendingCountSequence = sequence }
-        syncStatus = (syncStatus ?? LocalFirstSyncStatus(fileID: budgetID, groupID: openedGroupID))
-            .merging(LocalFirstSyncStatusUpdate(
-                fileID: budgetID,
-                groupID: openedGroupID,
-                encryptionKeyID: openedEncryptionContext?.keyID,
-                pendingLocalMessageCount: acceptsPendingCount ? pendingCount : nil,
-                success: success,
-                errorDescription: errorDescription,
-                syncBlock: syncBlock
+        let merged = sync.status.merging(update)
+        sync.status = merged
+        guard let success = update.success else { return }
+        do {
+            try await opening.database.saveLocalSyncCheckpoint(.init(
+                lastSyncedAt: success.lastSyncedAt,
+                lastAppliedMessageCount: merged.lastAppliedMessageCount,
+                lastUploadedMessageCount: merged.lastUploadedMessageCount
             ))
+        } catch {
+            #if DEBUG
+            if session === opening {
+                print("[Actualist LocalFirst] Could not persist the last sync checkpoint")
+            }
+            #endif
+        }
     }
 
     func recordSyncDebugEvent(
@@ -738,7 +732,8 @@ extension LocalFirstActualStore {
             return
         }
         let pendingCount = (try? await database.pendingLocalSyncMessageCount()) ?? 0
-        guard pendingCount > 0 else {
+        guard pendingCount > 0, ownsSyncSession(database: database, budgetID: budgetID),
+              openedServerURLString == serverURLString else {
             return
         }
         _ = await flushPendingLocalMessagesIfPossible(

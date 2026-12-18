@@ -600,7 +600,8 @@ What may live on the central types:
   state.
 
 Each successful budget open installs one `BudgetSession` in the observable
-store. The session pairs the database with its identity and encryption context.
+store. The session pairs the database with its identity, encryption context
+and observable `BudgetSyncState` (lane, sync status and pending-count ordering).
 Reopening the same file creates a new session. Refreshing it in place keeps the
 current one. Keep repositories stable across switches. Capture the database
 and generation for each operation and recheck ownership after suspension before

@@ -177,7 +177,11 @@ while no database is open. It can bind the server URL after a cached open.
 Keep repository instances stable. Resolve the database for each operation.
 Use `requireSyncSession`
 or `ownsSyncSession` with the captured generation before publishing late work.
-Closing still retires the write fence and sync lane and clears the store caches.
+Each opening constructs its own observable `BudgetSyncState` with the lane,
+initial status (including a restored sync block) and pending-count ordering.
+Closing retires the write fence and lane synchronously. The store exposes
+neither a lane nor status when closed. Keep its generation monotonic across
+opens and closes so delayed client configuration and invalidation are ignored.
 
 `Actualist/LocalFirst/LocalFirstActualStore.swift` defines the observable store: session state, the observed caches, owned dependencies and the declarations of its `<Domain>Workflows` collaborators. The few remaining extensions are infrastructure; domains live in the collaborators:
 
@@ -193,7 +197,7 @@ Closing still retires the write fence and sync lane and clears the store caches.
 - `ImportReconcileSteps` (`LocalFirst/ImportReconcileSteps.swift`, the shared reconcile and write steps) — imported transaction flows (Bank Sync is `BankSyncWorkflows` and `BankSyncPlanWorkflows`).
 - `PortableBudgetWorkflows` (`LocalFirst/PortableBudgetWorkflows.swift`, the store's `portableBudgets`) — ZIP export and import, server registration, and New Budget.
 - `AccountWorkflows` (`LocalFirst/AccountWorkflows.swift`, the store's `accounts`) — account reads, account creation and account groups.
-- `ServerSyncLane.swift` — the one serialized flush/pull lane per budget session (flush flag, queued waiters, scheduled flush task, status tickets). `closeOpenBudget()` invalidates it and installs a fresh lane, so a late finisher releases its own dead lane.
+- `ServerSyncLane.swift` — the one serialized flush/pull lane per budget session (flush flag, queued waiters, scheduled flush task, status tickets). `closeOpenBudget()` invalidates it before the next opening constructs a fresh lane, so a late finisher releases its own dead lane.
 - `ServerEndpointHealth.swift` — endpoint health cache.
 - `StoreTestSeams.swift` — every optional test hook, in one `#if DEBUG` type behind `store.seams`. Release builds contain no hook property, type or awaited call site. Add new hooks here, never as store properties.
 - `DemoMode/` — offline bundled-budget session; `DemoBudgetWorkflows` (the store's `demoBudget`) installs and opens it. Bundled files are `Actualist/Resources/DemoBudget.zip` and `TrackingDemoBudget.zip`.

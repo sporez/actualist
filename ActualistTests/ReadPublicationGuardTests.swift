@@ -178,9 +178,11 @@ extension LocalFirstActualStoreTests {
     @Test func launchWarmupDoesNotOverwriteANewerPendingCountWithAnOlderRead() async throws {
         let bundle = try await makeOpenedWritableStoreBundle()
         let store = bundle.store
-        store.syncStatus = LocalFirstSyncStatus(fileID: "group-1", groupID: "group-1")
         let database = try #require(store.database)
 
+        try await database.saveLocalSyncCheckpoint(.init(
+            lastSyncedAt: .distantPast, lastAppliedMessageCount: 3, lastUploadedMessageCount: 4
+        ))
         let result: Result<Void, any Error> = try await parkedRead(.launchWarmupSyncStatus, on: store, read: {
             await store.budgetLaunch.warmLaunchCaches(budgetID: "group-1")
         }, whileParked: {
@@ -189,11 +191,15 @@ extension LocalFirstActualStoreTests {
                 dataset: "accounts", row: "warm-write", column: "name", value: .string("Warm")
             )
             #expect(try await database.commitLocalSyncMessagesAndEnqueue([draft]).appliedCount == 1)
-            await store.recordSyncStatus(budgetID: "group-1", uploadedCount: nil, appliedCount: nil, error: nil)
+            await store.recordSyncStatus(budgetID: "group-1", uploadedCount: 1, appliedCount: 2, error: nil)
         })
 
         try result.get()
-        #expect(store.syncStatus(budgetID: "group-1")?.pendingLocalMessageCount == 1)
+        let status = try #require(store.syncStatus(budgetID: "group-1"))
+        #expect(status.pendingLocalMessageCount == 1)
+        #expect(status.lastAppliedMessageCount == 2)
+        #expect(status.lastUploadedMessageCount == 1)
+        #expect(status.lastSyncedAt != .distantPast)
     }
 
     @Test func launchSeedIgnoresASnapshotWhoseRevisionAdvancedWhileItWasBeingRead() async throws {
