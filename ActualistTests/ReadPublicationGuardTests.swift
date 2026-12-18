@@ -18,13 +18,13 @@ extension LocalFirstActualStoreTests {
                 guard reached == site, armed else { return }
                 armed = false
                 entered.trip()
-                await release.wait()
+                #expect(await release.wait(timeout: TestWait.defaultTimeout))
             }
         }
     }
 
     /// Starts `read`, parks it after its fetch, runs `whileParked`, then releases it.
-    private func parkedRead<T: Sendable>(
+    func parkedRead<T: Sendable>(
         _ site: ReadPublicationSite,
         on store: LocalFirstActualStore,
         read: @escaping @MainActor () async throws -> T,

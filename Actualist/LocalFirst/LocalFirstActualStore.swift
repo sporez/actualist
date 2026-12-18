@@ -41,7 +41,6 @@ final class LocalFirstActualStore {
     var payeesByBudget: [String: PayeeManagementSnapshot] = [:]
     var actionLogDiagnosticSnapshot = ActionLogDiagnosticSnapshot.empty
     @ObservationIgnored private(set) lazy var rules = RuleWorkflows(store: self)
-    var savedTransactionFiltersByBudget: [String: SavedTransactionFilterReadResult] = [:]
     @ObservationIgnored private(set) lazy var savedFilters = SavedFilterWorkflows(store: self)
     @ObservationIgnored private(set) lazy var transactionCommands = TransactionCommandWorkflows(store: self)
     @ObservationIgnored private(set) lazy var pendingTransactions = PendingTransactionWorkflows(store: self)
@@ -219,8 +218,6 @@ final class LocalFirstActualStore {
         accountGroupsByBudget = [:]
         payeesByBudget = [:]
         actionLogDiagnosticSnapshot = .empty
-        savedTransactionFiltersByBudget = [:]
-        savedFilters.resetRequestSession()
         #if DEBUG
         testSeams?.savedFilterBeforeCommitHook = nil
         testSeams?.savedFilterAfterCommitHook = nil

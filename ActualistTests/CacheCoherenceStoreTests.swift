@@ -440,7 +440,7 @@ struct CacheCoherenceStoreTests {
         case .payeeRenameUndo, .accountCreate, .transactionDelete:
             return store.payees.cachedPayeeManagementSnapshot(budgetID: Self.budgetID).map(CacheValue.payees) ?? .missing
         case .remoteFilterEdit:
-            return filterNames(store.savedTransactionFiltersByBudget[Self.budgetID])
+            return filterNames(store.session?.savedFilters.result)
         case .categoryNote:
             return templateLocks(try await store.templates.categoryTemplateBrowserSnapshot(budgetID: Self.budgetID))
         }

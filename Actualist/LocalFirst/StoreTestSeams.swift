@@ -4,7 +4,7 @@ import Foundation
 /// Where a read pauses after its database fetch and before its session check
 /// and publication.
 enum ReadPublicationSite: Sendable {
-    case reportsDashboard, availableMonths, templateBrowser
+    case reportsDashboard, availableMonths, templateBrowser, savedFilters
     case categoryFeed, uncategorizedFeed, launchSeed, launchWarmupSyncStatus
 }
 

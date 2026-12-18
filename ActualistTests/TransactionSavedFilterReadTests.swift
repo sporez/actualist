@@ -82,9 +82,15 @@ struct TransactionSavedFilterReadTests {
         }
     }
 
+    @MainActor
     @Test func missingTableAndRequiredColumnsReportUnavailable() async throws {
         let missingTable = try await emptyDatabase()
-        guard case .unavailable = try await SavedFilterSQL.fetchSavedTransactionFilters(in: missingTable) else {
+        let store = LocalFirstActualStore(keychain: KeychainStore(
+            service: "tests", account: "filters", backend: FakeKeychainBackend()
+        ))
+        store.installTestSession(database: missingTable, budgetID: "budget")
+        guard case .unavailable(let message) = try await store.savedFilters.refreshSavedTransactionFilters(budgetID: "budget"),
+              case .unavailable(let cached) = store.session?.savedFilters.result, cached == message else {
             Issue.record("Missing table must not appear as an empty supported list")
             return
         }

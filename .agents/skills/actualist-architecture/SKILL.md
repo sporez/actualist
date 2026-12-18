@@ -186,8 +186,11 @@ Each opening also owns `CacheRefreshState`. Keep the pending change, serial
 gate and read publication revision together. Release the captured gate even
 on failure. The screen revisions on `CacheCoherenceWorkflows` keep increasing
 across openings so retained screens detect replacement.
-Each opening constructs observable `RuleCacheState` for Rules values and read
-ordering. A direct cache read observes both the store's current session and
+Each opening constructs observable `RuleCacheState` and `SavedFilterCacheState`
+for Rules and saved filters. Each orders its own successful reads. The stable
+`SavedFilterWorkflows` reads `BudgetSession.savedFilters`, keeping an unavailable
+result distinct from an unread or empty list.
+A direct cache read observes both the store's current session and
 that session's values. The store keeps its workflow collaborators across
 openings as the only production repository conformers.
 

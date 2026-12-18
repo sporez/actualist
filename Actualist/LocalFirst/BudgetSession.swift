@@ -15,6 +15,7 @@ final class BudgetSession {
     let sync: BudgetSyncState
     let cacheRefresh = CacheRefreshState()
     let rules = RuleCacheState()
+    let savedFilters = SavedFilterCacheState()
 
     init(
         database: BudgetDatabase,

@@ -1,5 +1,6 @@
 import Foundation
 import GRDB
+import Observation
 import Testing
 @testable import Actualist
 
@@ -41,20 +42,57 @@ struct TransactionSavedFilterCoordinatorTests {
 
     @Test func closingBudgetClearsSavedFilterCacheForThatSession() async throws {
         let storeTests = LocalFirstActualStoreTests()
-        let bundle = try await storeTests.makeOpenedWritableStoreBundle(additionalFixtureSQL: """
-            CREATE TABLE transaction_filters (
-                id TEXT PRIMARY KEY, name TEXT, conditions TEXT, conditions_op TEXT, tombstone INTEGER
-            );
-            """)
-        guard case .available(let filters) = try await bundle.store.savedFilters.refreshSavedTransactionFilters(budgetID: "group-1") else {
-            Issue.record("Expected saved-filter capability in the opened fixture")
+        let bundle = try await storeTests.makeOpenedWritableStoreBundle(additionalFixtureSQL: Self.filterSchema)
+        let store = bundle.store
+        let reader = store.savedFilters
+        let id = bundle.budget.syncID
+        let first = try #require(store.session)
+        #expect(first.savedFilters.result == nil)
+        let read: @MainActor @Sendable () async throws -> SavedTransactionFilterReadResult = {
+            try await reader.refreshSavedTransactionFilters(budgetID: id)
+        }
+        let initial = try await storeTests.parkedRead(.savedFilters, on: store, read: read) {
+            // A newer, cancelled attempt must leave the parked success eligible.
+            store.seams.readPublicationHook = { site in
+                if site == .savedFilters { withUnsafeCurrentTask { $0?.cancel() } }
+            }
+            let newer = Task { try await read() }
+            await #expect(throws: CancellationError.self) { try await newer.value }
+        }
+        guard case .available(let filters) = try initial.get(),
+              case .available(let cached) = first.savedFilters.result else {
+            Issue.record("Expected a supported list after the newer read failed")
             return
         }
-        #expect(filters.isEmpty)
-        #expect(bundle.store.savedTransactionFiltersByBudget["group-1"] != nil)
+        #expect(filters.isEmpty && cached.isEmpty)
 
-        bundle.store.closeOpenBudget()
-        #expect(bundle.store.savedTransactionFiltersByBudget["group-1"] == nil)
+        let retired = try await storeTests.parkedRead(.savedFilters, on: store, read: read) {
+            store.closeOpenBudget()
+            #expect(store.session == nil)
+            try #require(try await store.openCachedBudget(bundle.budget))
+            #expect(reader === store.savedFilters)
+            #expect(store.session?.savedFilters.result == nil)
+            _ = try await read()
+        }
+        #expect(throws: CancellationError.self) { try retired.get() }
+        let overtaken = try await storeTests.parkedRead(.savedFilters, on: store, read: read) {
+            _ = try await reader.createSavedTransactionFilter(
+                context: .init(budgetID: id, generation: store.budgetSessionGeneration), draft: Self.draft
+            )
+        }
+        #expect(throws: CancellationError.self) { try overtaken.get() }
+        guard case .available(let saved) = store.session?.savedFilters.result else {
+            Issue.record("Expected the reopened list to retain the save")
+            return
+        }
+        let filter = try #require(saved.first)
+        let changed = TestLatch()
+        withObservationTracking {
+            #expect(reader.cachedSavedTransactionFilter(id: filter.id, budgetID: id)?.name == "Accounts")
+        } onChange: { changed.trip() }
+        store.closeOpenBudget()
+        #expect(changed.isOpen)
+        #expect(reader.cachedSavedTransactionFilter(id: filter.id, budgetID: id) == nil)
     }
 
     @Test func closingBeforeQueuedSavedFilterWritePreventsOldDatabaseCommit() async throws {
@@ -149,6 +187,13 @@ struct TransactionSavedFilterCoordinatorTests {
             return
         }
         bundle.store.closeOpenBudget()
+        do {
+            try #require(try await bundle.store.openCachedBudget(bundle.budget))
+        } catch {
+            gate.release()
+            _ = await pending.result
+            throw error
+        }
         gate.release()
         let result = try await pending.value
 
@@ -157,7 +202,7 @@ struct TransactionSavedFilterCoordinatorTests {
         #expect(result.refreshPending)
         #expect(!result.sessionCurrent)
         #expect(result.filters == nil)
-        #expect(bundle.store.savedTransactionFiltersByBudget["group-1"] == nil)
+        #expect(bundle.store.session?.savedFilters.result == nil)
         #expect(try storeTests.storedCRDTMessages(at: databaseURL).count == messagesBefore + 4)
         #expect(try await database.pendingLocalSyncMessageCount() == outboxBefore + 4)
     }
@@ -259,6 +304,7 @@ struct TransactionSavedFilterCoordinatorTests {
         coordinator.cancelDelete()
         await coordinator.confirmDelete(edited)
         #expect(coordinator.filters.isEmpty)
+        #expect(bundle.store.savedFilters.cachedSavedTransactionFilter(id: edited.id, budgetID: "group-1") == nil)
         #expect(coordinator.errorMessage == nil)
     }
 
@@ -275,7 +321,7 @@ struct TransactionSavedFilterCoordinatorTests {
 
         try await bundle.store.refresh(budgetID: "group-1", serverURLString: "https://sync.example")
 
-        guard case .available(let filters) = bundle.store.savedTransactionFiltersByBudget["group-1"] else {
+        guard case .available(let filters) = bundle.store.session?.savedFilters.result else {
             Issue.record("Expected the repaired filters to be published")
             return
         }
@@ -465,7 +511,7 @@ private final class SavedFilterTestGate {
     func pause() async {
         didEnter = true
         entered.trip()
-        await released.wait()
+        #expect(await released.wait(timeout: TestWait.defaultTimeout))
     }
 
     func waitForEntry(timeout: Duration = TestWait.defaultTimeout) async -> Bool {
