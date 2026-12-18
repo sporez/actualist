@@ -383,6 +383,7 @@ extension LocalFirstActualStoreTests {
             transport: transport,
             links: [("savings", remote)]
         )
+        let retiredDatabase = try bundle.store.requireDatabase(for: "group-1")
         let retiredRun = Task { @MainActor in await retiredModel.syncAll() }
         defer { transport.releaseTransactions() }
         do {
@@ -397,6 +398,8 @@ extension LocalFirstActualStoreTests {
         bundle.store.closeOpenBudget()
         #expect(try await bundle.store.openCachedBudget(bundle.budget))
         bundle.store.openedServerURLString = "https://sync.example"
+        let replacement = BankSyncLastRun(finishedAt: Date(), trigger: .manual, summary: "Replacement run")
+        try await bundle.store.bankSync.recordBankSyncLastRun(replacement, budgetID: "group-1")
         let replacementModel = BankSyncViewModel(
             store: bundle.store,
             budgetID: "group-1",
@@ -413,6 +416,20 @@ extension LocalFirstActualStoreTests {
         #expect(retiredModel.resultLines.isEmpty)
         #expect(retiredModel.lastRun?.summary == nil)
         #expect(try financialIDs(in: bundle).isEmpty)
+        let bank = bundle.store.bankSync
+        #expect(try await bank.bankSyncLastRun(budgetID: "group-1")?.summary == replacement.summary)
+
+        // Background work can still hold the old database for this same file.
+        let late = BankSyncLastRun(finishedAt: Date(), trigger: .background, summary: "Retired run")
+        await #expect(throws: CancellationError.self) {
+            try await BankSyncRunSQL.saveBankSyncLastRun(late, in: retiredDatabase)
+        }
+        await #expect(throws: CancellationError.self) {
+            try await BankSyncRunSQL.saveSimpleFINBackgroundAttempt(late.finishedAt, in: retiredDatabase)
+        }
+        let current = try bundle.store.requireDatabase(for: "group-1")
+        #expect(try await BankSyncRunSQL.simpleFINBackgroundAttempt(in: current) == nil)
+        #expect(try await bank.bankSyncLastRun(budgetID: "group-1")?.summary == replacement.summary)
 
         await replacementModel.syncAll()
 

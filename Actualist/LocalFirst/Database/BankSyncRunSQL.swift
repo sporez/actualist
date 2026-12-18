@@ -195,6 +195,7 @@ enum BankSyncRunSQL {
 
     static func saveSimpleFINBackgroundAttempt(_ date: Date, in database: isolated BudgetDatabase) throws {
         try database.queue.write { db in
+            guard database.sessionWritesAllowed.load(ordering: .acquiring) else { throw CancellationError() }
             try db.execute(sql: """
                 CREATE TABLE IF NOT EXISTS actualist_simplefin_background_attempt (
                     id INTEGER PRIMARY KEY CHECK (id = 1),
@@ -216,6 +217,7 @@ enum BankSyncRunSQL {
 
     static func saveBankSyncLastRun(_ run: BankSyncLastRun, in database: isolated BudgetDatabase) throws {
         try database.queue.write { db in
+            guard database.sessionWritesAllowed.load(ordering: .acquiring) else { throw CancellationError() }
             try db.execute(sql: """
                 CREATE TABLE IF NOT EXISTS actualist_bank_sync_last_run (
                     id INTEGER PRIMARY KEY CHECK (id = 1),
