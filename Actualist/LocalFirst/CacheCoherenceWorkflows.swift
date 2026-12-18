@@ -91,6 +91,15 @@ protocol BudgetCacheOwner: AnyObject {
     ) async throws
 }
 
+/// A retired refresh releases its own gate. The next opening starts with
+/// no waiters, pending changes or reads to supersede.
+@MainActor
+final class CacheRefreshState {
+    fileprivate let gate = CacheRefreshGate()
+    fileprivate var pending = BudgetDataChange.none
+    var publicationRevision = 0
+}
+
 /// The one path from a change to the caches and the screens. Every write
 /// tail, History undo, every sync apply and the calendar day change call
 /// `apply`, which refreshes or clears each cache that reads a table the change
@@ -113,8 +122,6 @@ final class CacheCoherenceWorkflows {
     // The store creates this lazily and keeps it for its whole life, so the
     // store outlives every holder of it.
     @ObservationIgnored private unowned let store: LocalFirstActualStore
-    @ObservationIgnored private var pending: (budgetID: String, generation: Int, change: BudgetDataChange)?
-    @ObservationIgnored private var refreshGate = CacheRefreshGate()
     /// Published once per finished refresh, whether or not it succeeded: the
     /// change is in SQLite either way. A session that opens publishes the whole
     /// budget; one that closes publishes nothing.
@@ -126,9 +133,6 @@ final class CacheCoherenceWorkflows {
 
     /// Called where the store clears its budget session.
     func resetSession() {
-        pending = nil
-        // A refresh the old session left running must not delay the new one.
-        refreshGate = CacheRefreshGate()
         revisions.closeSession()
     }
 
@@ -149,11 +153,7 @@ final class CacheCoherenceWorkflows {
     func recordPending(_ change: BudgetDataChange, database: BudgetDatabase, budgetID: String, generation: Int) {
         guard !change.isEmpty,
               store.ownsSyncSession(database: database, budgetID: budgetID, generation: generation) else { return }
-        var kept = change
-        if let pending, pending.budgetID == budgetID, pending.generation == generation {
-            kept.formUnion(pending.change)
-        }
-        pending = (budgetID, generation, kept)
+        store.session?.cacheRefresh.pending.formUnion(change)
     }
 
     /// Refreshes every cache `change` and the pending change make stale, one
@@ -164,19 +164,24 @@ final class CacheCoherenceWorkflows {
     ///
     /// No owner may call this from `refreshCaches`: it would wait for itself.
     func apply(_ change: BudgetDataChange, database: BudgetDatabase, budgetID: String) async throws {
-        let generation = store.budgetSessionGeneration
-        recordPending(change, database: database, budgetID: budgetID, generation: generation)
-        let gate = refreshGate
-        await gate.acquire()
-        defer { gate.release() }
+        guard let opening = store.session,
+              store.ownsSyncSession(database: database, budgetID: budgetID, generation: opening.generation) else {
+            throw CancellationError()
+        }
+        let generation = opening.generation
+        let refresh = opening.cacheRefresh
+        if !change.isEmpty { refresh.pending.formUnion(change) }
+        await refresh.gate.acquire()
+        defer { refresh.gate.release() }
         try store.requireSyncSession(database: database, budgetID: budgetID, generation: generation)
-        // Nothing is left when the refresh this one waited for also covered its change.
-        guard let combined = pending?.change else { return }
-        pending = nil
+        // A preceding refresh may have covered this change while we waited.
+        let combined = refresh.pending
+        guard !combined.isEmpty else { return }
+        refresh.pending = .none
         let stale = BudgetCache.stale(after: combined)
         guard !stale.isEmpty else { return }
         // A read already in flight started before this change, so it must not publish.
-        store.cachePublicationRevision &+= 1
+        refresh.publicationRevision &+= 1
         // Screens refetch after a failed refresh too: the change is durable.
         // A retired session publishes nothing, so no screen reads a closed budget.
         defer {
@@ -191,7 +196,7 @@ final class CacheCoherenceWorkflows {
             }
             try store.requireSyncSession(database: database, budgetID: budgetID, generation: generation)
         } catch {
-            recordPending(combined, database: database, budgetID: budgetID, generation: generation)
+            refresh.pending.formUnion(combined)
             throw error
         }
     }

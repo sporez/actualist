@@ -65,7 +65,10 @@ final class LocalFirstActualStore {
     var budgetDiscoveryGeneration = 0
     /// Bumped whenever a write reload or report invalidation supersedes reads
     /// already in flight; a read that finishes under an older value is not cached.
-    @ObservationIgnored var cachePublicationRevision = 0
+    var cachePublicationRevision: Int {
+        get { session?.cacheRefresh.publicationRevision ?? 0 }
+        set { session?.cacheRefresh.publicationRevision = newValue }
+    }
     #if DEBUG
     /// Every optional test hook, in one place that Release builds do not compile.
     @ObservationIgnored var testSeams: StoreTestSeams?

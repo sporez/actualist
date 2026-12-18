@@ -34,8 +34,8 @@ struct DurableCommitTailOutcome<Value: Sendable>: Sendable {
 extension LocalFirstActualStore {
     /// Tail for last-write-wins writes that return to a still-attached caller.
     ///
-    /// Any refresh failure, including cancellation, invalidates the feed caches
-    /// so the next read repopulates them, flushes, and is returned.
+    /// A refresh failure, including cancellation, invalidates the issuing
+    /// opening's feeds and schedules a flush only while it is still current.
     /// Cancellation is not rethrown: the write is durable.
     ///
     /// - Returns: The refresh error when the write committed but the refresh
@@ -46,15 +46,22 @@ extension LocalFirstActualStore {
         budgetID: String,
         change: BudgetDataChange
     ) async -> (any Error)? {
+        let generation = budgetSessionGeneration
+        let failure: (any Error)?
         do {
             try await cacheCoherence.apply(change, database: database, budgetID: budgetID)
+            failure = nil
         } catch {
+            failure = error
+        }
+        guard ownsSyncSession(database: database, budgetID: budgetID, generation: generation) else {
+            return failure ?? CancellationError()
+        }
+        if failure != nil {
             transactions.invalidateTransactionFeedCaches(budgetID: budgetID)
-            await schedulePendingLocalMessageFlush(database: database, budgetID: budgetID)
-            return error
         }
         await schedulePendingLocalMessageFlush(database: database, budgetID: budgetID)
-        return nil
+        return failure
     }
 
     /// Tail for durable receipts that must survive caller cancellation and

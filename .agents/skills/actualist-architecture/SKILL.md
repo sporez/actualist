@@ -182,6 +182,10 @@ initial status (including a restored sync block) and pending-count ordering.
 Closing retires the write fence and lane synchronously. The store exposes
 neither a lane nor status when closed. Keep its generation monotonic across
 opens and closes so delayed client configuration and invalidation are ignored.
+Each opening also owns `CacheRefreshState`. Keep the pending change, serial
+gate and read publication revision together. Release the captured gate even
+on failure. The screen revisions on `CacheCoherenceWorkflows` keep increasing
+across openings so retained screens detect replacement.
 
 `Actualist/LocalFirst/LocalFirstActualStore.swift` defines the observable store: session state, the observed caches, owned dependencies and the declarations of its `<Domain>Workflows` collaborators. The few remaining extensions are infrastructure; domains live in the collaborators:
 

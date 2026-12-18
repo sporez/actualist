@@ -13,6 +13,7 @@ final class BudgetSession {
     let encryptionContext: ActualBudgetEncryptionContext?
     let isDemo: Bool
     let sync: BudgetSyncState
+    let cacheRefresh = CacheRefreshState()
 
     init(
         database: BudgetDatabase,
