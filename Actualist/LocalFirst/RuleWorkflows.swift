@@ -1,36 +1,59 @@
 import Foundation
+import Observation
 
-/// Rules on the store: the rules cache refresh and its request revisions,
-/// editor options, matching transactions, and rule writes. The store owns
-/// it; the rules cache (`rulesByBudget`) stays on the store, which publishes it.
+@MainActor
+@Observable
+final class RuleCacheState {
+    private(set) var values: [ManagedRule]?
+    @ObservationIgnored private var nextSequence: UInt64 = 0
+    @ObservationIgnored private var publishedSequence: UInt64 = 0
+
+    fileprivate func beginRead() -> UInt64 {
+        nextSequence &+= 1
+        return nextSequence
+    }
+
+    fileprivate func publish(_ rules: [ManagedRule], sequence: UInt64) -> Bool {
+        // OperationGeneration.isCurrent would discard an older success after a newer read failed.
+        guard sequence > publishedSequence else { return false }
+        publishedSequence = sequence
+        values = rules
+        return true
+    }
+}
+
+/// The store keeps this repository across openings. Each operation uses
+/// the database and Rules cache of the opening it started in.
 @MainActor
 final class RuleWorkflows {
-    // The store creates this lazily and keeps it for its whole life, so the
-    // store outlives every holder of it.
     private unowned let store: LocalFirstActualStore
-    /// The newest read published per budget, so an older read cannot replace it.
-    /// A newer read that only started does not count: it may still fail.
-    private var publishedRulesRevisionByBudget: [String: UInt64] = [:]
-    private var nextRulesCacheRevision: UInt64 = 0
 
     init(store: LocalFirstActualStore) {
         self.store = store
     }
 
-    /// Called where the store clears its budget session.
-    func resetRequestSession() { publishedRulesRevisionByBudget = [:] }
+    private func opening(for budgetID: String) throws -> BudgetSession {
+        guard let opening = store.session, opening.budgetID == budgetID else {
+            throw LocalFirstError.budgetNotOpened
+        }
+        return opening
+    }
 
     func cachedRules(budgetID: String) -> [ManagedRule]? {
-        store.rulesByBudget[budgetID]
+        try? opening(for: budgetID).rules.values
     }
 
     func refreshRules(budgetID: String) async throws {
-        let database = try store.requireDatabase(for: budgetID)
-        try await refreshRulesCache(database: database, budgetID: budgetID)
+        let opening = try opening(for: budgetID)
+        try store.requireSyncSession(database: opening.database, budgetID: budgetID, generation: opening.generation)
+        guard try await refreshRulesCache(in: opening) else { throw CancellationError() }
     }
 
     func ruleEditorOptions(budgetID: String) async throws -> RuleEditorOptions {
-        try await RuleSQL.fetchRuleEditorOptions(in: store.requireDatabase(for: budgetID))
+        let opening = try opening(for: budgetID)
+        let options = try await RuleSQL.fetchRuleEditorOptions(in: opening.database)
+        try store.requireSyncSession(database: opening.database, budgetID: budgetID, generation: opening.generation)
+        return options
     }
 
     func matchingTransactions(
@@ -38,70 +61,72 @@ final class RuleWorkflows {
         draft: RuleDraft,
         limit: Int
     ) async throws -> RuleTransactionMatchPreview {
-        try await RulePreviewSQL.fetchMatchingTransactions(for: draft, limit: limit, in: store.requireDatabase(for: budgetID))
+        let opening = try opening(for: budgetID)
+        let matches = try await RulePreviewSQL.fetchMatchingTransactions(for: draft, limit: limit, in: opening.database)
+        try store.requireSyncSession(database: opening.database, budgetID: budgetID, generation: opening.generation)
+        return matches
     }
 
     func createRuleAndRefresh(budgetID: String, draft: RuleDraft) async throws {
-        let database = try store.requireDatabase(for: budgetID)
+        let opening = try opening(for: budgetID)
         var builder = LocalFirstSyncMessageBuilder()
         let messages = try await RuleSQL.createRuleMessages(
             ruleID: UUID().uuidString,
             draft: draft,
             builder: &builder,
-            in: database
+            in: opening.database
         )
-        let change = try await database.commitUserAction(
-            messages,
-            descriptor: .rule(RuleActionDescriptor(operation: .create)),
-            source: .ui
-        ).change
-        await store.finishCommittedWrite(database: database, budgetID: budgetID, change: change)
+        try await commit(messages, operation: .create, in: opening)
     }
 
     func updateRuleAndRefresh(budgetID: String, ruleID: String, draft: RuleDraft) async throws {
-        let database = try store.requireDatabase(for: budgetID)
+        let opening = try opening(for: budgetID)
         var builder = LocalFirstSyncMessageBuilder()
         let messages = try await RuleSQL.updateRuleMessages(
             ruleID: ruleID,
             draft: draft,
             builder: &builder,
-            in: database
+            in: opening.database
         )
-        let change = try await database.commitUserAction(
-            messages,
-            descriptor: .rule(RuleActionDescriptor(operation: .update)),
-            source: .ui
-        ).change
-        await store.finishCommittedWrite(database: database, budgetID: budgetID, change: change)
+        try await commit(messages, operation: .update, in: opening)
     }
 
     func deleteRuleAndRefresh(budgetID: String, ruleID: String) async throws {
-        let database = try store.requireDatabase(for: budgetID)
+        let opening = try opening(for: budgetID)
         var builder = LocalFirstSyncMessageBuilder()
-        let messages = try await RuleSQL.deleteRuleMessages(ruleID: ruleID, builder: &builder, in: database)
+        let messages = try await RuleSQL.deleteRuleMessages(ruleID: ruleID, builder: &builder, in: opening.database)
+        try await commit(messages, operation: .delete, in: opening)
+    }
+
+    private func commit(
+        _ messages: [ActualSyncDecodedMessage], operation: RuleBudgetOperation, in opening: BudgetSession
+    ) async throws {
+        let database = opening.database
+        let budgetID = opening.budgetID
+        try store.requireSyncSession(database: database, budgetID: budgetID, generation: opening.generation)
         let change = try await database.commitUserAction(
             messages,
-            descriptor: .rule(RuleActionDescriptor(operation: .delete)),
+            descriptor: .rule(RuleActionDescriptor(operation: operation)),
             source: .ui
         ).change
+        guard store.ownsSyncSession(database: database, budgetID: budgetID, generation: opening.generation) else { return }
         await store.finishCommittedWrite(database: database, budgetID: budgetID, change: change)
     }
 
-    func refreshRulesCache(database: BudgetDatabase, budgetID: String) async throws {
-        let generation = store.budgetSessionGeneration
-        try store.requireSyncSession(database: database, budgetID: budgetID, generation: generation)
-        nextRulesCacheRevision &+= 1
-        let revision = nextRulesCacheRevision
+    private func refreshRulesCache(in opening: BudgetSession) async throws -> Bool {
+        let database = opening.database
+        let budgetID = opening.budgetID
+        let cache = opening.rules
+        let sequence = cache.beginRead()
         let loaded = try await RuleSQL.fetchRules(in: database)
+        try store.requireSyncSession(database: database, budgetID: budgetID, generation: opening.generation)
         #if DEBUG
-        try await store.testSeams?.rulesReadHook?(budgetID)
-        #endif
-        try store.requireSyncSession(database: database, budgetID: budgetID, generation: generation)
-        guard revision > publishedRulesRevisionByBudget[budgetID, default: 0] else {
-            throw CancellationError()
+        if let hook = store.testSeams?.rulesReadHook {
+            try await hook(budgetID)
+            try store.requireSyncSession(database: database, budgetID: budgetID, generation: opening.generation)
         }
-        publishedRulesRevisionByBudget[budgetID] = revision
-        store.rulesByBudget[budgetID] = loaded
+        #endif
+        return cache.publish(loaded, sequence: sequence)
     }
 }
 
@@ -117,10 +142,8 @@ extension RuleWorkflows: BudgetCacheOwner {
         database: BudgetDatabase,
         budgetID: String
     ) async throws {
-        do {
-            try await refreshRulesCache(database: database, budgetID: budgetID)
-        } catch is CancellationError where !Task.isCancelled && store.ownsSyncSession(database: database, budgetID: budgetID) {
-            // A newer read has published.
-        }
+        guard let opening = store.session else { throw CancellationError() }
+        try store.requireSyncSession(database: database, budgetID: budgetID, generation: opening.generation)
+        _ = try await refreshRulesCache(in: opening)
     }
 }

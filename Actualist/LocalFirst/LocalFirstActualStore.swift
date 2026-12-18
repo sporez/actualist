@@ -40,7 +40,6 @@ final class LocalFirstActualStore {
     var accountGroupsByBudget: [String: [ActualAccountGroup]] = [:]
     var payeesByBudget: [String: PayeeManagementSnapshot] = [:]
     var actionLogDiagnosticSnapshot = ActionLogDiagnosticSnapshot.empty
-    var rulesByBudget: [String: [ManagedRule]] = [:]
     @ObservationIgnored private(set) lazy var rules = RuleWorkflows(store: self)
     var savedTransactionFiltersByBudget: [String: SavedTransactionFilterReadResult] = [:]
     @ObservationIgnored private(set) lazy var savedFilters = SavedFilterWorkflows(store: self)
@@ -220,8 +219,6 @@ final class LocalFirstActualStore {
         accountGroupsByBudget = [:]
         payeesByBudget = [:]
         actionLogDiagnosticSnapshot = .empty
-        rulesByBudget = [:]
-        rules.resetRequestSession()
         savedTransactionFiltersByBudget = [:]
         savedFilters.resetRequestSession()
         #if DEBUG

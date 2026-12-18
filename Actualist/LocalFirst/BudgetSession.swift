@@ -14,6 +14,7 @@ final class BudgetSession {
     let isDemo: Bool
     let sync: BudgetSyncState
     let cacheRefresh = CacheRefreshState()
+    let rules = RuleCacheState()
 
     init(
         database: BudgetDatabase,

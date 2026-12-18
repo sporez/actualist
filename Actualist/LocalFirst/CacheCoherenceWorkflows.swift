@@ -105,8 +105,7 @@ final class CacheRefreshState {
 /// `apply`, which refreshes or clears each cache that reads a table the change
 /// touched, then publishes the change in `revisions`. A screen that copies a
 /// cache refetches when its caches' revision moves (`BudgetChangeCursor`),
-/// never from a signal of its own. The store owns it; the caches stay on the
-/// store.
+/// never from a signal of its own. Revisions outlive each opening's caches.
 ///
 /// A change is the session's pending change until a refresh that covers it
 /// succeeds. A sync round records it as soon as its messages are in SQLite and

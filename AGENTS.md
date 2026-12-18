@@ -601,8 +601,9 @@ What may live on the central types:
 
 Each successful budget open installs one `BudgetSession` in the observable
 store. The session pairs the database with its identity, encryption context,
-observable `BudgetSyncState` (lane, status and pending-count ordering) and
-`CacheRefreshState` (pending changes, gate and read publication revision).
+observable `BudgetSyncState` (lane, status and pending-count ordering),
+`CacheRefreshState` (pending changes, gate and read publication revision)
+and observable `RuleCacheState` (Rules values and read ordering).
 `CacheCoherenceWorkflows.revisions` counts up across openings.
 Reopening the same file creates a new session. Refreshing it in place keeps the
 current one. Keep repositories stable across switches. Capture the database
@@ -620,17 +621,17 @@ Where domain code goes:
 - **Store side.** A `@MainActor final class <Domain>Workflows` in
   `LocalFirst/`. The store owns it as an `@ObservationIgnored private(set)
   lazy var`, and it keeps an `unowned` back-reference for session checks, the
-  commit tail and reloads. It owns the domain's request identity, gates and
-  revisions. Screens, view models and `AppState` take
+  commit tail and reloads. It manages the domain's request identity, gates
+  and revisions through the session for migrated caches. Screens, view models and `AppState` take
   `localFirstStore.<domain>`.
 - **Caches and screens follow changes.** Every change reaches the caches and
   the screens only through `CacheCoherenceWorkflows`: `apply` refreshes the
   caches that read a changed table, then publishes the change. A screen that
   copies a cache refetches when that cache's published revision moves
   (`BudgetChangeCursor`), never from a revision or callback placed by hand.
-  The observed caches are still declared on the store and their owners
-  refresh them there; a cache that moves into its owner is published by that
-  owner as an `@Observable` collaborator.
+  Each migrated cache lives in an observable state object constructed by
+  `BudgetSession`. The store-owned workflow reads and publishes through that
+  object. Unmigrated caches remain on the store.
 - **Repository protocols.** One protocol per domain, in its own
   `Repositories/` file, with exactly one production conformer: that domain's
   `<Domain>Workflows`. `LocalFirstActualStore` conforms to no repository
@@ -817,6 +818,7 @@ can be found with a regex adds its rule in the commit that creates it.
 | Weekday names | `ActualScheduleWeekday.fullName` (`Features/Schedules/SchedulePresentation.swift`); a site abbreviates or words it itself | A second weekday switch |
 | Editing a recurrence and its stored value | `ScheduleRecurrenceControls` over `ScheduleEditorDraft` (`Features/Schedules/`), used by the schedule editor and a rule's recurring date condition. `ScheduleRuleProjection.recurrence(from:)` reads the stored value and `ScheduleRuleMutation.recurrenceConfig` writes it | A second set of repeat controls, recurrence decoder or encoder |
 | Store write tail | `finish*` helpers (`LocalFirst/LocalFirstActualStore+CommitTail.swift`) | A hand-written commit, reload and flush sequence |
+| Rules cache and read ordering | `BudgetSession.rules` (`RuleCacheState` in `LocalFirst/RuleWorkflows.swift`). The stable `RuleWorkflows` repository publishes the newest successful read for that opening. | A budget-keyed copy or a newer failed read suppressing an earlier success |
 | Which caches a change refreshes | `CacheCoherenceWorkflows.apply` (`LocalFirst/CacheCoherenceWorkflows.swift`), reached through the `finish*` tails, every sync apply, History undo and the calendar day change. `BudgetCache` lists each store cache with the tables its reads use, in refresh order; a cache's owner conforms to `BudgetCacheOwner`. A table no cache reads is in `BudgetCache.tablesNoCacheReads`. `CacheCoherenceRegistryTests` checks that every synced table is classified | A reload scope that picks caches by hand, a cache refreshed outside `apply` after a change |
 | Screen refresh after a change | A screen copying store data refetches when `appState.dataRevision(of:)` moves for the `BudgetCache` cases it copies (`CacheCoherenceWorkflows.revisions`, `BudgetChangeRevisions`), through a `BudgetChangeCursor` in its view model: a read covers every change published before it started, and a write that returned the fresh value covers its own change. A model held outside its view compares the revision when it reappears. Changes to another budget never reach it | A hand-placed revision or bump after a write, an `onChange` that reloads on every change whatever it touched, a dismiss or tab-switch reload standing in for the signal |
 | Existing payee by name before synced-account import rules | `ImportReconcileSteps.payeeIDsByName`: first non-transfer payee with an ID wins for each lowercased name, for Wallet and Bank Sync | A second lowercased name map for these imports |

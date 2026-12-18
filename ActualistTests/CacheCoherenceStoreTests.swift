@@ -1,5 +1,6 @@
 import Foundation
 import GRDB
+import Observation
 import Testing
 @testable import Actualist
 
@@ -66,7 +67,16 @@ struct CacheCoherenceStoreTests {
         let store = bundle.store
         let database = try store.requireDatabase(for: Self.budgetID)
         try await prepare(change, store: store)
-        try await store.rules.refreshRules(budgetID: Self.budgetID)
+        let openList: (RulesListViewModel, AppState)?
+        if change == .learnedCategoryUndo {
+            let appState = try LocalFirstActualStoreTests().makeAppState(for: bundle)
+            let model = RulesListViewModel()
+            await model.load(scope: .all, using: appState)
+            openList = (model, appState)
+        } else {
+            try await store.rules.refreshRules(budgetID: Self.budgetID)
+            openList = nil
+        }
         try await store.payees.refreshPayeeManagementSnapshot(budgetID: Self.budgetID)
         _ = try await store.savedFilters.refreshSavedTransactionFilters(budgetID: Self.budgetID)
         _ = try await store.templates.categoryTemplateBrowserSnapshot(budgetID: Self.budgetID)
@@ -78,6 +88,74 @@ struct CacheCoherenceStoreTests {
         let stored = try await stored(change, database: database, store: store)
         try #require(stored != before, "The change must alter what this cache reads")
         #expect(try await cached(change, store: store) == stored)
+        if let (model, appState) = openList {
+            #expect(ruleFacts(model.rules) == before)
+            await model.followChange(
+                appState.dataRevision(of: RulesListViewModel.followedCaches), scope: .all, using: appState
+            )
+            #expect(ruleFacts(model.rules) == stored)
+        }
+    }
+
+    @Test func retainedRulesReaderFollowsReopenedBudget() async throws {
+        let fixtures = LocalFirstActualStoreTests()
+        let bundle = try await fixtures.makeOpenedWritableStoreBundle(additionalFixtureSQL: Self.fixtureSQL)
+        let store = bundle.store
+        let reader = store.rules
+        let other = try fixtures.installCachedBudget(in: bundle, fileID: "file-2", groupID: "group-2")
+        let id = Self.budgetID
+        try await reader.refreshRules(budgetID: id)
+        try #require(reader.cachedRules(budgetID: id)?.map(\.id) == ["rule"])
+
+        func observe(_ budgetID: String) -> TestLatch {
+            let changed = TestLatch()
+            withObservationTracking {
+                _ = reader.cachedRules(budgetID: budgetID)
+            } onChange: { changed.trip() }
+            return changed
+        }
+
+        let entered = TestLatch()
+        let release = TestLatch()
+        store.seams.rulesReadHook = { [weak store] _ in
+            store?.seams.rulesReadHook = nil
+            entered.trip()
+            try await release.waitOrThrow(timeoutError: RulesReadFailure())
+        }
+        let parked = Task { try await reader.refreshRules(budgetID: id) }
+        do {
+            try await entered.waitOrThrow(timeoutError: RulesReadFailure())
+
+            let leavingA = observe(id)
+            try #require(try await store.openCachedBudget(other))
+            #expect(leavingA.isOpen)
+            #expect(reader.cachedRules(budgetID: id) == nil)
+            try await reader.refreshRules(budgetID: other.syncID)
+            #expect(reader.cachedRules(budgetID: other.syncID)?.map(\.id) == ["rule"])
+
+            let leavingB = observe(other.syncID)
+            try #require(try await store.openCachedBudget(bundle.budget))
+            #expect(leavingB.isOpen)
+            #expect(reader === store.rules)
+            #expect(reader.cachedRules(budgetID: id) == nil)
+            let published = observe(id)
+            try await reader.refreshRules(budgetID: id)
+            #expect(published.isOpen)
+            try #require(reader.cachedRules(budgetID: id)?.map(\.id) == ["rule"])
+            // Deleted only now, so the retired cache never publishes past the parked read.
+            try await reader.deleteRuleAndRefresh(budgetID: id, ruleID: "rule")
+            try #require(reader.cachedRules(budgetID: id) == [])
+        } catch {
+            release.trip()
+            _ = await parked.result
+            throw error
+        }
+        release.trip()
+        await #expect(throws: CancellationError.self) { try await parked.value }
+        #expect(reader.cachedRules(budgetID: id) == [])
+        store.closeOpenBudget()
+        #expect(reader.cachedRules(budgetID: id) == nil)
+        await #expect(throws: LocalFirstError.budgetNotOpened) { try await reader.refreshRules(budgetID: id) }
     }
 
     @Test func aSessionRetiredMidApplyPublishesNothingAndStops() async throws {

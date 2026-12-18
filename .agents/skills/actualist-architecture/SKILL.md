@@ -137,7 +137,7 @@ Do not add a feature workflow to `AppState`. Put it in the feature view model or
 
 - Settings UI: `BudgetRulesView.swift` and `PayeeRulesView.swift` for the lists, `RuleEditorView.swift` for editing, and `PayeesView.swift` for payees.
 - Protocol/display seam: `Actualist/Repositories/RuleRepository.swift`, `RulePresentation.swift`, and `PayeeRepository.swift`.
-- Store seam: `RuleWorkflows` (`LocalFirst/RuleWorkflows.swift`, the store's `rules`), which implements `RuleRepositoryProtocol` and owns the rules cache request revisions; the rules cache `rulesByBudget` stays on the store.
+- Store seam: `RuleWorkflows` (`LocalFirst/RuleWorkflows.swift`, the store's `rules`), the sole production conformer to `RuleRepositoryProtocol`. It reads and publishes through `BudgetSession.rules` (`RuleCacheState`). The newest successful read wins within that opening, even when a newer attempt failed.
 - Payee persistence: the stateless `PayeeSQL` (the payee reads other domains use: the picker list with its recent-payee order, review row names, the payee a gesture settles on at commit, and the one reader of `payee_mapping`) and `PayeeManagementSQL` (the Payees screen's snapshot and its create, rename, merge, delete and setting edits) in `Actualist/LocalFirst/Database/`. `PayeeRepositoryProtocol` is conformed by `PayeeWorkflows` (`LocalFirst/PayeeWorkflows.swift`, the store's `payees`); the snapshot cache `payeesByBudget` stays on the store. Payee undo runs through `HistoryWorkflows`; `PayeeActionLogSQL` records the cells an action wrote and restores them.
 - Evaluation/persistence: the stateless `RuleSQL` (rule rows: editor options, reads, writes and payee-mapping resolution), `CategoryLearningSQL` (payee category learning, run inside the write transaction by `ActionLogSQL.finishActionLogCommit`), `RulePreviewSQL` (rule previews for drafts, matching transactions and the evaluation metadata) and `RuleBalanceOfSQL` (the BALANCE_OF prefetch) in `Actualist/LocalFirst/Database/`, plus `RuleCandidateIndex.swift`, `RuleScheduleIndex.swift`, `RuleRecurrenceDateMatcher.swift`, `RuleConditionEvaluator.swift`, `RuleFormulaEvaluator.swift`, `RuleSplitActionExecutor.swift`, `RuleRanking.swift`, and schedule helpers.
 - Shared post-rule projection: `Actualist/Shared/TransactionRulePreviewProjection.swift`.
@@ -186,8 +186,12 @@ Each opening also owns `CacheRefreshState`. Keep the pending change, serial
 gate and read publication revision together. Release the captured gate even
 on failure. The screen revisions on `CacheCoherenceWorkflows` keep increasing
 across openings so retained screens detect replacement.
+Each opening constructs observable `RuleCacheState` for Rules values and read
+ordering. A direct cache read observes both the store's current session and
+that session's values. The store keeps its workflow collaborators across
+openings as the only production repository conformers.
 
-`Actualist/LocalFirst/LocalFirstActualStore.swift` defines the observable store: session state, the observed caches, owned dependencies and the declarations of its `<Domain>Workflows` collaborators. The few remaining extensions are infrastructure; domains live in the collaborators:
+`Actualist/LocalFirst/LocalFirstActualStore.swift` defines the observable store: session state, the remaining store-owned caches, owned dependencies and the declarations of its `<Domain>Workflows` collaborators. The few remaining extensions are infrastructure; domains live in the collaborators:
 
 - `+Connection` — authenticate, select/open/import/reset budget sessions. The database is built off the main actor with `BudgetDatabase.open` (`@concurrent`); `init` stays for tests and records main-thread construction in DEBUG.
 - `+Sync`, `+SyncQuarantine` — pull/apply/flush through the session's `ServerSyncLane`, quarantine diagnostics. Endpoint failover lives in `LocalFirstActualStore.swift`.
@@ -347,7 +351,7 @@ Before adding code, classify it:
 - Multi-step/cancellable workflow -> focused coordinator or explicit state model.
 - Reusable pure calculation/input interpretation -> feature or domain value helper with focused tests.
 - Feature-facing data contract -> repository protocol/model.
-- Cached data ownership, write orchestration, or post-write reload -> the domain's `<Domain>Workflows` collaborator.
+- Cache access, write orchestration, or post-write reload -> the store's `<Domain>Workflows` collaborator. Migrated cache values and request ordering live in the domain state owned by `BudgetSession`.
 - SQL, schema tolerance, atomicity, or persisted Actual semantics -> a stateless `<Concept>SQL` type that the `<Domain>Workflows` collaborator awaits directly (see Database).
 - Actual-compatible behavior -> also the matching parity domain's generator and replay suite (see Parity oracles).
 - HTTP/wire decoding -> `LocalFirst/Network` or `LocalFirst/Sync`.
