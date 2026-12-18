@@ -14,8 +14,13 @@ struct SavedTransactionFilterEdit: Identifiable {
 final class SavedTransactionFiltersCoordinator {
     typealias FilterHandler = (SavedTransactionFilter) -> Void
 
+    private enum LoadState {
+        case unread, loading, finished
+    }
+
+    private var loadState: LoadState = .unread
+    var isLoading: Bool { loadState != .finished }
     private(set) var filters: [SavedTransactionFilter] = []
-    private(set) var isLoading = false
     private(set) var isSaving = false
     private(set) var unavailableMessage: String?
     private(set) var errorMessage: String?
@@ -111,37 +116,38 @@ final class SavedTransactionFiltersCoordinator {
 
     func load() async {
         let request = generation.begin()
-        isLoading = true
+        loadState = .loading
         errorMessage = nil
         statusMessage = nil
-        defer {
-            if generation.isCurrent(request, requiringNotCancelled: false) { isLoading = false }
-        }
         do {
             let result = try await repository.refreshSavedTransactionFilters(budgetID: mutationContext.budgetID)
-            guard generation.isCurrent(request, requiringNotCancelled: false), !Task.isCancelled else { return }
+            guard generation.isCurrent(request, requiringNotCancelled: true) else { return }
             switch result {
             case .available(let filters):
                 self.filters = filters.filter { !$0.tombstone }
                 unavailableMessage = nil
                 let names = await loadNames()
-                guard generation.isCurrent(request, requiringNotCancelled: false), !Task.isCancelled else { return }
+                guard generation.isCurrent(request, requiringNotCancelled: true) else { return }
                 self.names = names
             case .unavailable(let message):
                 filters = []
                 unavailableMessage = message
             }
-        } catch is CancellationError {
-            return
         } catch {
-            guard generation.isCurrent(request, requiringNotCancelled: false), let reason = error.userFacingMessage else { return }
+            guard generation.isCurrent(request, requiringNotCancelled: true) else { return }
+            guard let reason = error.userFacingMessage else {
+                // A newer cache read can supersede the sheet's first read.
+                loadState = .unread
+                return
+            }
             errorMessage = reason
         }
+        loadState = .finished
     }
 
     func cancel() {
         generation.begin()
-        isLoading = false
+        loadState = .finished
     }
 
     func apply(_ filter: SavedTransactionFilter) {
@@ -296,10 +302,12 @@ final class SavedTransactionFiltersCoordinator {
         _ operation: () async throws -> SavedTransactionFilterMutationResult
     ) async -> WriteOutcome {
         let request = generation.begin()
-        isLoading = false
         isSaving = true
         errorMessage = nil
-        defer { isSaving = false }
+        defer {
+            isSaving = false
+            if generation.isCurrent(request, requiringNotCancelled: false) { loadState = .finished }
+        }
         do {
             let result = try await operation()
             guard generation.isCurrent(request, requiringNotCancelled: false), result.sessionCurrent else { return .abandoned }

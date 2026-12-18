@@ -24,6 +24,7 @@ struct TransactionSavedFilterCoordinatorTests {
             onApply: { _ in }
         )
 
+        #expect(coordinator.isLoading)
         let load = Task { await coordinator.load() }
         guard await gate.waitForEntry() else {
             load.cancel()
@@ -32,11 +33,29 @@ struct TransactionSavedFilterCoordinatorTests {
             Issue.record("The saved-filter load did not reach its bounded gate")
             return
         }
-        coordinator.cancel()
+        let newerGate = SavedFilterTestGate()
+        repository.gate = newerGate
+        let newer = Task { await coordinator.load() }
+        #expect(await newerGate.waitForEntry())
         gate.release()
         await load.value
-
+        #expect(coordinator.isLoading)
         #expect(coordinator.filters.isEmpty)
+
+        newerGate.release()
+        await newer.value
+        #expect(!coordinator.isLoading)
+        #expect(coordinator.filters == [filter])
+
+        let lastGate = SavedFilterTestGate()
+        repository.gate = lastGate
+        repository.result = .available([])
+        let cancelled = Task { await coordinator.load() }
+        #expect(await lastGate.waitForEntry())
+        coordinator.cancel()
+        lastGate.release()
+        await cancelled.value
+        #expect(coordinator.filters == [filter])
         #expect(!coordinator.isLoading)
     }
 
@@ -468,8 +487,8 @@ struct TransactionSavedFilterCoordinatorTests {
 private final class SavedFilterRepositoryFake: SavedTransactionFilterRepositoryProtocol {
     /// Thrown by every write; a write without it is unexpected.
     var mutationError: (any Error)?
-    private let result: SavedTransactionFilterReadResult
-    private let gate: SavedFilterTestGate
+    var result: SavedTransactionFilterReadResult
+    var gate: SavedFilterTestGate
 
     init(result: SavedTransactionFilterReadResult, gate: SavedFilterTestGate) {
         self.result = result
