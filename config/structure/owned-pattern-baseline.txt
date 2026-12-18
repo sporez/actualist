@@ -27,9 +27,9 @@ design-system-literal Actualist/Features/Templates/BudgetTemplateEditorInputView
 design-system-literal Actualist/Features/Transactions/AccountTransactionsView.swift 1
 launch-arguments Actualist/App/ActualistApp.swift 3
 launch-arguments Actualist/Features/Reports/ReportClock.swift 1
-raw-error-description Actualist/App/ActualistApp.swift 1
 raw-error-description Actualist/App/AppSessionRecovery.swift 3
 raw-error-description Actualist/App/AppState.swift 1
+raw-error-description Actualist/App/BackgroundTransactionRefreshCoordinator.swift 1
 raw-error-description Actualist/App/BackgroundTransactionWorkflow.swift 1
 raw-error-description Actualist/Features/Schedules/SchedulePostingCoordinator.swift 1
 raw-error-description Actualist/Features/Settings/CustomHeadersSettingsViewModel.swift 4

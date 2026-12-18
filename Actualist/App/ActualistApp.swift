@@ -1,7 +1,5 @@
 import AppIntents
-import BackgroundTasks
 import SwiftUI
-import UserNotifications
 
 enum AppSwitcherSnapshotPolicy {
     static func shouldCover(
@@ -125,7 +123,7 @@ struct ActualistApp: App {
                     } else if phase == .background {
                         BudgetCalendarCoordinator.shared.endForeground()
                         appState.endForegroundSession()
-                        BackgroundTransactionRefreshCoordinator.shared.scheduleIfNeeded(for: appState)
+                        BackgroundTransactionRefreshCoordinator.shared.scheduleOnEnteringBackground(for: appState)
                     }
                 }
         }
@@ -193,167 +191,5 @@ private struct AppSwitcherPrivacyCover: View {
         }
         .accessibilityHidden(true)
         .allowsHitTesting(false)
-    }
-}
-
-@MainActor
-final class BackgroundTransactionRefreshCoordinator: NSObject, UNUserNotificationCenterDelegate {
-    static let shared = BackgroundTransactionRefreshCoordinator()
-
-    static let taskIdentifier = AppInstallationIdentity.current.backgroundTaskIdentifier
-    private let requestedInterval: TimeInterval = 60 * 60
-    private weak var appState: AppState?
-    private var didRegisterTask = false
-
-    func configure(appState: AppState) {
-        self.appState = appState
-        UNUserNotificationCenter.current().delegate = self
-
-        guard !didRegisterTask else {
-            return
-        }
-
-        didRegisterTask = true
-        // This launch closure inherits MainActor; nil would deliver it on a
-        // background queue and trap at the Swift 6 isolation check.
-        let didRegister = BGTaskScheduler.shared.register(
-            forTaskWithIdentifier: Self.taskIdentifier,
-            using: .main
-        ) { [weak self] task in
-            guard let refreshTask = task as? BGAppRefreshTask else {
-                task.setTaskCompleted(success: false)
-                return
-            }
-            self?.handle(refreshTask)
-        }
-        Task { @MainActor in
-            appState.updateApplicationBadge()
-            appState.recordBackgroundRefreshScheduleAttempt(
-                succeeded: didRegister,
-                earliestBeginDate: nil,
-                message: didRegister ? "Registered background task" : "Failed to register background task"
-            )
-        }
-    }
-
-    @MainActor
-    func scheduleIfNeeded(for appState: AppState) {
-        self.appState = appState
-        if let skipReason = scheduleSkipReason(for: appState) {
-            cancel()
-            appState.recordBackgroundRefreshScheduleAttempt(
-                succeeded: false,
-                earliestBeginDate: nil,
-                message: skipReason
-            )
-            return
-        }
-
-        let request = BGAppRefreshTaskRequest(identifier: Self.taskIdentifier)
-        let earliestBeginDate = Date(timeIntervalSinceNow: requestedInterval)
-        request.earliestBeginDate = earliestBeginDate
-        cancel()
-
-        do {
-            try BGTaskScheduler.shared.submit(request)
-            appState.recordBackgroundRefreshScheduleAttempt(
-                succeeded: true,
-                earliestBeginDate: earliestBeginDate,
-                message: "Scheduled background refresh"
-            )
-        } catch {
-            appState.recordBackgroundRefreshScheduleAttempt(
-                succeeded: false,
-                earliestBeginDate: earliestBeginDate,
-                message: "Schedule failed: \(error.localizedDescription)"
-            )
-        }
-    }
-
-    func cancel() {
-        BGTaskScheduler.shared.cancel(taskRequestWithIdentifier: Self.taskIdentifier)
-    }
-
-    /// Cancels the scheduled task only when neither toggle wants background
-    /// work; otherwise (re)schedules, so disabling alerts while background
-    /// bank sync is on keeps the task alive.
-    @MainActor
-    func cancelOrReschedule(for appState: AppState) {
-        if scheduleSkipReason(for: appState) != nil {
-            cancel()
-        } else {
-            scheduleIfNeeded(for: appState)
-        }
-    }
-
-    @MainActor
-    private func scheduleSkipReason(for appState: AppState) -> String? {
-        var reasons: [String] = []
-        // One background task serves alerts and bank sync independently.
-        if !appState.settings.wantsBackgroundAppRefresh {
-            reasons.append("alerts and bank sync disabled")
-        }
-        if appState.settings.selectedBudgetID == nil {
-            reasons.append("no selected budget")
-        }
-        if appState.credentialAvailability == .absent {
-            reasons.append("sync credentials missing")
-        }
-
-        guard !reasons.isEmpty else {
-            return nil
-        }
-        return "Skipped schedule: \(reasons.joined(separator: ", "))"
-    }
-
-    nonisolated private func handle(_ task: BGAppRefreshTask) {
-        BackgroundRefreshTaskDriver.drive(task: task) { [weak self] in
-            await self?.runBackgroundRefresh() ?? false
-        }
-    }
-
-    private func runBackgroundRefresh() async -> Bool {
-        guard let appState else {
-            return false
-        }
-        scheduleIfNeeded(for: appState)
-        return await appState.performBackgroundTransactionRefresh()
-    }
-
-    /// Handles the notification tap through the completion-handler
-    /// requirement on purpose. The async spelling cannot be MainActor-
-    /// isolated: the SDK's `UNUserNotificationCenter` and
-    /// `UNNotificationResponse` are not Sendable, so Swift 6 rejects an
-    /// isolated witness. But a `nonisolated` async witness returns on the
-    /// cooperative pool, and iOS performs the notification-response
-    /// completion (including the background-transition snapshot update)
-    /// on that thread — UIKit then aborts with an uncaught
-    /// NSAssertionHandler exception in
-    /// `_performBlockAfterCATransactionCommitSynchronizes:` when the
-    /// notification was tapped while the app was backgrounded. Routing on
-    /// the main actor and invoking the completion handler there keeps the
-    /// whole response completion on the main thread. Same class of fix as
-    /// delivering the BGTask launch handler on `.main`.
-    nonisolated func userNotificationCenter(
-        _ center: UNUserNotificationCenter,
-        didReceive response: UNNotificationResponse,
-        withCompletionHandler completionHandler: @escaping () -> Void
-    ) {
-        let budgetID = response.notification.request.content.userInfo["budgetID"] as? String
-        // Invariant: the system block is invoked exactly once, from the main
-        // actor, after routing finishes, and is not used anywhere else; the
-        // unsafe binding only suspends the Sendable check across that hop.
-        nonisolated(unsafe) let completion = completionHandler
-        Task { @MainActor in
-            await routeNotification(budgetID: budgetID)
-            completion()
-        }
-    }
-
-    private func routeNotification(budgetID: String?) async {
-        guard let budgetID, let appState else {
-            return
-        }
-        await appState.routeToSpendingFromNotification(budgetID: budgetID)
     }
 }
