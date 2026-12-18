@@ -48,17 +48,23 @@ and iOS Liquid Glass controls.
 - Share a transaction from the transaction editor or by pressing and holding
   it. Messages shows a card with its payee, amount, and date, and the link
   opens that transaction in Actualist on another device with the same budget.
-- Import CSV, TSV, OFX, QFX, QIF, or CAMT.053 XML files from an account’s Import / Export menu.
-  Choose a start date, review matches, and skip a match or add it separately.
-  CSV and TSV imports remember column mappings and date and amount formats.
-  OFX and QFX imports use bank transaction IDs and let you swap payees and
-  memos. If a posting date is missing, the whole statement is rejected.
-  QIF lets you adjust the date format, swap payees and memos, and flip amounts.
-  It skips entries without a date or a readable amount.
-  CAMT.053 imports use the bank’s debit and credit indicators and let you swap
-  payees and memos. An invalid date, amount, or direction stops the whole import
-  and identifies the first affected transaction. You can also export
-  the transactions you are viewing as CSV.
+- From an account, choose **… → Import / Export → Import Transactions…**.
+  Choose a start date and review matches before saving. You can skip a match
+  or add it as a separate transaction. **You can’t undo an entire import.**
+  Use **Export CSV…** in the same menu to export the transactions in view.
+  - **CSV and TSV** remember columns and date and amount formats for each
+    account. For an Actual export, check **Import Settings → Category**.
+    Automatic matching can pick `Category_Group` because it appears before
+    `Category`. Select `Category` to import individual categories.
+  - **OFX and QFX** use bank transaction IDs for matching. A missing posting
+    date stops the entire import.
+  - **QIF** lets you choose a date format and keeps the original amount signs
+    unless you turn on **Flip Amounts**. Entries without a date or a readable
+    amount are skipped.
+  - **CAMT.053 XML** uses the bank’s debit and credit indicators. An invalid
+    date, amount, or direction stops the import and identifies the first
+    affected transaction.
+  - For OFX, QFX, QIF and CAMT.053, you can swap payees and memos.
 - Schedules in the Budget actions menu: create, edit, skip, complete, delete,
   and post them, and turn a transaction into a schedule.
 - Accounts with on-budget, off-budget, and closed balances, plus notes. Add,

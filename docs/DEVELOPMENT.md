@@ -189,6 +189,22 @@ newer than `config/parity/oracle-pin.json`. It exits 1 when one exists and 2
 when it cannot reach GitHub. `verify` and `verify-all` print the same line as
 a notice and never fail on it, so a run offline still works.
 
+### Checking transaction file imports
+
+Use `scripts/parity.sh verify file-import` for parsing and column mapping.
+Use `scripts/parity.sh verify bank-sync-matching` for the matching logic
+shared with Bank Sync. Run the relevant checks for the code you changed.
+
+`scripts/test.sh ui TransactionCSVImportUITests` stages synthetic files in
+the simulator's demo budget. It exercises settings, review, saving and repeat
+imports. Test the system picker separately by opening an account and choosing
+**… → Import / Export → Import Transactions…** with a file saved in Files.
+
+The opt-in [live interoperability check](../scripts/parity/live-lab-file-interop/README.md)
+compares CSV imports and ZIP round trips against a disposable Actual server.
+Both importers select the same category column explicitly. This check covers
+the stored and synced rows. The file-import oracle covers automatic selection.
+
 ### Known divergences
 
 When an oracle test finds that Actualist differs from Actual and the fix is not
