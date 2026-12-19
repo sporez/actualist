@@ -13,7 +13,7 @@ struct BudgetTemplatesBrowserViewModelTests {
         let viewModel = BudgetTemplatesBrowserViewModel()
         await viewModel.load(
             repository: BrowserTemplateRepository(snapshot: makeSnapshot()),
-            budgetID: "budget-1"
+            context: .init(budgetID: "budget-1")
         )
 
         #expect(viewModel.hasTemplates)
@@ -36,7 +36,7 @@ struct BudgetTemplatesBrowserViewModelTests {
         let viewModel = BudgetTemplatesBrowserViewModel()
         await viewModel.load(
             repository: BrowserTemplateRepository(snapshot: makeSnapshot()),
-            budgetID: "budget-1"
+            context: .init(budgetID: "budget-1")
         )
 
         #expect(viewModel.pickerVisibleSections.map(\.title) == ["Everyday", "Bills"])
@@ -55,7 +55,7 @@ struct BudgetTemplatesBrowserViewModelTests {
         viewModel.isPrivacyModeEnabled = true
         await viewModel.load(
             repository: BrowserTemplateRepository(snapshot: makeSnapshot()),
-            budgetID: "budget-1"
+            context: .init(budgetID: "budget-1")
         )
         let subtitle = try #require(viewModel.visibleSections[1].rows.first?.subtitle)
         let expected = PrivacyDisplay.money(40_000, seed: "groceries-0", currency: .usd)
@@ -71,7 +71,7 @@ struct BudgetTemplatesBrowserViewModelTests {
         #expect(!viewModel.canAdd)
         await viewModel.load(
             repository: BrowserTemplateRepository(snapshot: .empty, cancels: true),
-            budgetID: "budget-1"
+            context: .init(budgetID: "budget-1")
         )
         #expect(viewModel.isLoading)
         #expect(viewModel.errorMessage == nil)
@@ -92,7 +92,7 @@ struct BudgetTemplatesBrowserViewModelTests {
                     month: "2026-09"
                 )
             ),
-            budgetID: "budget-1"
+            context: .init(budgetID: "budget-1")
         )
         #expect(!viewModel.isLoading)
         #expect(!viewModel.hasTemplates)
@@ -100,7 +100,7 @@ struct BudgetTemplatesBrowserViewModelTests {
         #expect(viewModel.canAdd)
         #expect(viewModel.pickerVisibleSections.first?.rows.map(\.id) == ["spare"])
 
-        await viewModel.load(repository: BrowserTemplateRepository(snapshot: .empty), budgetID: nil)
+        await viewModel.load(repository: BrowserTemplateRepository(snapshot: .empty), context: .init(budgetID: nil))
         #expect(!viewModel.isLoading)
         #expect(!viewModel.hasTemplates)
         #expect(viewModel.emptyTitle == "No Budget")
@@ -122,12 +122,50 @@ struct BudgetTemplatesBrowserViewModelTests {
         let viewModel = BudgetTemplatesBrowserViewModel()
         await viewModel.load(
             repository: BrowserTemplateRepository(snapshot: snapshot),
-            budgetID: "budget-1"
+            context: .init(budgetID: "budget-1")
         )
         let target = try #require(viewModel.editorTarget(for: "locked"))
         #expect(target.categoryID == "locked")
         #expect(target.categoryName == "Locked")
         #expect(viewModel.pickerVisibleSections.flatMap(\.rows).map(\.id).contains("locked"))
+
+        let fixtures = LocalFirstActualStoreTests()
+        let bundle = try await fixtures.makeOpenedWritableStoreBundle(additionalFixtureSQL: """
+            CREATE TABLE notes (id TEXT PRIMARY KEY, note TEXT);
+            ALTER TABLE categories ADD COLUMN template_settings TEXT;
+            """)
+        let store = bundle.store
+        let appState = try fixtures.makeAppState(for: bundle)
+        await viewModel.load(repository: store.templates, context: BudgetTemplatesBrowserViewModel.loadContext(using: appState))
+        let before = try #require(viewModel.snapshot.categories.first { $0.id == "groceries" })
+        let targetNote = try #require(ActualNoteTarget.category(id: "groceries", title: "Groceries"))
+        try await store.entityNotes.setEntityNoteAndRefresh(
+            target: targetNote, userBody: "#template 50", budgetID: "group-1"
+        )
+        await viewModel.load(repository: store.templates, context: BudgetTemplatesBrowserViewModel.loadContext(using: appState))
+        let after = try #require(viewModel.snapshot.categories.first { $0.id == "groceries" })
+        #expect(before.lock != after.lock)
+        #expect(!after.lock.isEditable)
+
+        var unrelated = BudgetDataChange.none
+        unrelated.insert(table: "transaction_filters")
+        let database = try #require(store.database)
+        try await store.cacheCoherence.apply(unrelated, database: database, budgetID: "group-1")
+        let unused = BrowserTemplateRepository(snapshot: .empty)
+        await viewModel.load(repository: unused, context: BudgetTemplatesBrowserViewModel.loadContext(using: appState))
+        #expect(await unused.readCount == 0)
+
+        try await fixtures.reopenSameBudget(bundle)
+        let read = TestLatch()
+        store.seams.readPublicationHook = { site in
+            guard site == .templateBrowser else { return }
+            read.trip()
+            #expect(viewModel.snapshot.categories.isEmpty)
+            #expect(viewModel.isLoading)
+        }
+        await viewModel.load(repository: store.templates, context: BudgetTemplatesBrowserViewModel.loadContext(using: appState))
+        #expect(read.isOpen)
+        #expect(!viewModel.snapshot.categories.isEmpty)
     }
 
     private func makeSnapshot() -> BudgetTemplateBrowserSnapshot {
@@ -227,6 +265,7 @@ struct BudgetTemplatesBrowserViewModelTests {
 private actor BrowserTemplateRepository: BudgetTemplateRepositoryProtocol {
     var snapshot: BudgetTemplateBrowserSnapshot
 
+    private(set) var readCount = 0
     private let cancels: Bool
 
     init(snapshot: BudgetTemplateBrowserSnapshot, cancels: Bool = false) {
@@ -237,6 +276,7 @@ private actor BrowserTemplateRepository: BudgetTemplateRepositoryProtocol {
     func categoryTemplateBrowserSnapshot(
         budgetID: String
     ) async throws -> BudgetTemplateBrowserSnapshot {
+        readCount += 1
         if cancels { throw CancellationError() }
         return snapshot
     }

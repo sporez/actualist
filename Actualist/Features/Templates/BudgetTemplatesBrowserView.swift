@@ -81,21 +81,17 @@ struct BudgetTemplatesBrowserView: View {
                 .disabled(!viewModel.canAdd)
             }
         }
-        .task(id: appState.settings.selectedBudgetID) {
+        .task(id: BudgetTemplatesBrowserViewModel.loadContext(using: appState)) {
             await load()
         }
         .onChange(of: appState.settings.randomizedDisplayValuesEnabled) { _, enabled in
             viewModel.isPrivacyModeEnabled = enabled
         }
         .refreshable {
-            await load()
+            await load(force: true)
         }
-        .sheet(item: $editorTarget, onDismiss: {
-            Task { await load() }
-        }) { target in
-            BudgetTemplateEditorView(target: target) {
-                Task { await load() }
-            }
+        .sheet(item: $editorTarget) { target in
+            BudgetTemplateEditorView(target: target)
         }
         .sheet(isPresented: $isPickerPresented, onDismiss: {
             presentPendingPickerCategory()
@@ -132,11 +128,12 @@ struct BudgetTemplatesBrowserView: View {
         editorTarget = viewModel.editorTarget(for: categoryID)
     }
 
-    private func load() async {
+    private func load(force: Bool = false) async {
         viewModel.isPrivacyModeEnabled = appState.settings.randomizedDisplayValuesEnabled
         await viewModel.load(
             repository: appState.localFirstStore.templates,
-            budgetID: appState.settings.selectedBudgetID
+            context: BudgetTemplatesBrowserViewModel.loadContext(using: appState),
+            force: force
         )
     }
 }
