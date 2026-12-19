@@ -32,6 +32,20 @@ struct ReportsViewModelStaleLoadTests {
         #expect(model.snapshotBudgetID == "b")
         #expect(model.errorMessage == nil)
         #expect(!model.isLoading)
+
+        // A failed refresh can keep B's numbers only until the same budget is reopened.
+        repository.netWorth["b"] = nil
+        await model.load(budgetID: "b", repository: repository, privacyModeEnabled: false, now: now)
+        #expect(model.displaySnapshot?.netWorth.balance == 200_000)
+        #expect(model.errorMessage == nil)
+
+        repository.generation += 1
+        await model.load(budgetID: "b", repository: repository, privacyModeEnabled: false, now: now)
+        #expect(model.snapshot == nil)
+        #expect(model.displaySnapshot == nil)
+        #expect(model.snapshotBudgetID == nil)
+        #expect(model.errorMessage != nil)
+        #expect(!model.isLoading)
     }
 
     @Test func switchingBudgetsDoesNotKeepShowingTheOldBudgetsSnapshotWhileLoading() async {
@@ -104,7 +118,8 @@ struct ReportsViewModelStaleLoadTests {
 
 @MainActor
 private final class GatedReportsRepository: ReportsRepositoryProtocol {
-    let netWorth: [String: Int]
+    var netWorth: [String: Int]
+    var generation = 0
     let gated: String
     let entered = TestLatch()
     let release = TestLatch()
@@ -114,10 +129,15 @@ private final class GatedReportsRepository: ReportsRepositoryProtocol {
         self.gated = gated
     }
 
+    func reportExplorerSessionIdentity(budgetID: String) -> ReportExplorerSessionIdentity {
+        ReportExplorerSessionIdentity(budgetID: budgetID, generation: generation)
+    }
+
     func cachedReportsDashboard(budgetID: String, range: ReportDateRange) -> ReportsDashboardSnapshot? { nil }
 
     func refreshReportsDashboard(budgetID: String, range: ReportDateRange) async throws -> ReportsDashboardSnapshot {
-        let result = Self.snapshot(range: range, netWorth: netWorth[budgetID] ?? 0)
+        guard let balance = netWorth[budgetID] else { throw LocalFirstTestSyncError.failed }
+        let result = Self.snapshot(range: range, netWorth: balance)
         if budgetID == gated {
             entered.trip()
             await release.wait()

@@ -47,7 +47,7 @@ struct ReportsView: View {
                     defaultFilters: viewModel.explorerDefaultFilters(for: reportCard)
                 )
             }
-            .task { await viewModel.load(using: appState) }
+            .task(id: ReportsViewModel.loadContext(using: appState)) { await viewModel.load(using: appState) }
             .refreshable { await viewModel.refresh(using: appState) }
             .onChange(of: appState.dataRevision(of: ReportsViewModel.followedCaches)) { _, revision in
                 Task { await viewModel.followChange(revision, using: appState) }

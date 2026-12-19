@@ -13,8 +13,8 @@ enum ReportValueTone: Equatable {
 final class ReportsViewModel {
     private(set) var snapshot: ReportsDashboardSnapshot?
     private(set) var displaySnapshot: ReportsDashboardSnapshot?
-    /// Budget that produced `snapshot`; nil while nothing is loaded.
-    private(set) var snapshotBudgetID: String?
+    private var snapshotOpening: ReportExplorerSessionIdentity?
+    var snapshotBudgetID: String? { snapshotOpening?.budgetID }
     private(set) var range: ReportDateRange?
     private(set) var isLoading = true
     private(set) var isRefreshing = false
@@ -27,6 +27,10 @@ final class ReportsViewModel {
 
     /// The dashboard copies the reports cache; a change to it reloads.
     static let followedCaches: Set<BudgetCache> = [.reports]
+
+    static func loadContext(using appState: AppState) -> ReportExplorerSessionIdentity? {
+        appState.settings.selectedBudgetID.map { appState.reportsRepository.reportExplorerSessionIdentity(budgetID: $0) }
+    }
 
     func load(using appState: AppState, now: Date = ReportClock.now) async {
         guard let budgetID = appState.settings.selectedBudgetID else {
@@ -83,11 +87,12 @@ final class ReportsViewModel {
         now: Date
     ) async {
         let request = loadGeneration.begin()
-        if snapshotBudgetID != budgetID {
-            // Never show another budget's numbers while this one loads.
+        let opening = repository.reportExplorerSessionIdentity(budgetID: budgetID)
+        if snapshotOpening != opening {
+            // Reimport can replace the database without changing the selected budget ID.
             snapshot = nil
             displaySnapshot = nil
-            snapshotBudgetID = nil
+            snapshotOpening = nil
         }
         let requestedRange = ReportDateRange.dashboard(through: now)
         range = requestedRange
@@ -96,16 +101,18 @@ final class ReportsViewModel {
         errorMessage = nil
 
         if let cached = repository.cachedReportsDashboard(budgetID: budgetID, range: requestedRange) {
-            apply(cached, budgetID: budgetID)
+            apply(cached, opening: opening)
         }
 
         isLoading = snapshot == nil
         do {
             let fresh = try await repository.refreshReportsDashboard(budgetID: budgetID, range: requestedRange)
-            guard loadGeneration.isCurrent(request, requiringNotCancelled: false) else { return }
-            apply(fresh, budgetID: budgetID)
+            guard loadGeneration.isCurrent(request, requiringNotCancelled: false),
+                  repository.reportExplorerSessionIdentity(budgetID: budgetID) == opening else { return }
+            apply(fresh, opening: opening)
         } catch {
-            guard loadGeneration.isCurrent(request, requiringNotCancelled: false) else { return }
+            guard loadGeneration.isCurrent(request, requiringNotCancelled: false),
+                  repository.reportExplorerSessionIdentity(budgetID: budgetID) == opening else { return }
             if snapshot == nil {
                 errorMessage = error.userFacingMessage
             }
@@ -219,8 +226,8 @@ final class ReportsViewModel {
             .reduce(0) { max($0, max($1.income.magnitude, $1.expenses.magnitude)) } ?? 0
     }
 
-    private func apply(_ snapshot: ReportsDashboardSnapshot, budgetID: String) {
-        snapshotBudgetID = budgetID
+    private func apply(_ snapshot: ReportsDashboardSnapshot, opening: ReportExplorerSessionIdentity) {
+        snapshotOpening = opening
         self.snapshot = snapshot
         displaySnapshot = sanitized(snapshot)
     }
