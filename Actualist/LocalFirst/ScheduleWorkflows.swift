@@ -542,6 +542,8 @@ final class ScheduleWorkflows {
             return
         }
         if result.refusalsReplaced {
+            // A pending refresh may still hold the old refusal set while apply waits for its gate.
+            cache.requestIdentity.invalidate(budgetID: budgetID)
             cache.refusals = result.refusals
         }
         // Committed posts only: a run that posted nothing leaves the earlier notice.
@@ -564,7 +566,8 @@ final class ScheduleWorkflows {
         generation: Int,
         today: String
     ) async {
-        guard !result.receipts.isEmpty || result.scheduleMutated else { return }
+        let hasSyncChanges = !result.receipts.isEmpty || result.scheduleMutated
+        guard hasSyncChanges || result.refusalsReplaced else { return }
         guard store.ownsSyncSession(database: database, budgetID: budgetID, generation: generation) else {
             return
         }
@@ -578,12 +581,15 @@ final class ScheduleWorkflows {
             try store.requireSyncSession(database: database, budgetID: budgetID, generation: generation)
             try await refreshSchedulesAfterWrite(budgetID: budgetID, asOf: today)
             try store.requireSyncSession(database: database, budgetID: budgetID, generation: generation)
-            await store.schedulePendingLocalMessageFlush(database: database, budgetID: budgetID)
+            if hasSyncChanges {
+                await store.schedulePendingLocalMessageFlush(database: database, budgetID: budgetID)
+            }
         } catch {
             await refreshInterruptedScheduleAdvancement(
                 database: database,
                 budgetID: budgetID,
-                generation: generation
+                generation: generation,
+                hasSyncChanges: hasSyncChanges
             )
         }
     }
@@ -591,12 +597,14 @@ final class ScheduleWorkflows {
     private func refreshInterruptedScheduleAdvancement(
         database: BudgetDatabase,
         budgetID: String,
-        generation: Int
+        generation: Int,
+        hasSyncChanges: Bool = true
     ) async {
         guard store.ownsSyncSession(database: database, budgetID: budgetID, generation: generation) else {
             return
         }
         invalidateScheduleCache(budgetID: budgetID)
+        guard hasSyncChanges else { return }
         store.transactions.invalidateTransactionFeedCaches(budgetID: budgetID)
         await store.schedulePendingLocalMessageFlush(database: database, budgetID: budgetID)
     }

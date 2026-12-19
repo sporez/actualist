@@ -147,15 +147,48 @@ struct ScheduleAutoPostRefusalStoreTests {
     }
 
     @Test func refusalsSurviveARelaunchTheSameDayAndReloadOnRefresh() async throws {
-        let bundle = try await support.makeOpenedWritableStoreBundle(additionalFixtureSQL: Self.refusalSchedulesSQL)
+        let bundle = try await support.makeOpenedWritableStoreBundle(
+            syncTransportFactory: { _ in MerkleAwareSyncTransport() }, additionalFixtureSQL: Self.refusalSchedulesSQL
+        )
         let store = bundle.store
-        store.openedServerURLString = nil
+        store.openedServerURLString = "https://sync.example.com"
+        let lane = try #require(store.syncLane)
         let database = try #require(store.database)
         let today = TestLocalDay.today()
 
-        await store.schedules.advanceSchedulesAfterSync(
-            budgetID: "group-1", database: database, generation: store.budgetSessionGeneration
+        let before = try #require(store.cacheCoherence.revision(of: [.schedules], budgetID: "group-1"))
+        let entered = TestLatch()
+        let release = TestLatch()
+        store.seams.scheduleReadHook = { [weak store] _, _ in
+            store?.seams.scheduleReadHook = nil
+            entered.trip()
+            #expect(await release.wait(timeout: TestWait.defaultTimeout))
+        }
+        let older = Task { try await store.schedules.refreshSchedules(budgetID: "group-1", asOf: today) }
+        #expect(await entered.wait(timeout: TestWait.defaultTimeout) { release.trip() })
+
+        // Account groups refresh before schedules and do not themselves invalidate schedules.
+        store.cacheCoherence.recordPending(
+            BudgetDataChange(tables: ["account_groups"], scope: .tables),
+            database: database, budgetID: "group-1", generation: store.budgetSessionGeneration
         )
+        let advancement = try await support.parkedRead(.accountGroups, on: store, read: {
+            // A flush requested inside a running flush sets the lane's retry flag.
+            try await lane.run(.flush) { _ in
+                await store.schedules.advanceSchedulesAfterSync(
+                    budgetID: "group-1", database: database, generation: store.budgetSessionGeneration
+                )
+            }
+        }, whileParked: {
+            release.trip()
+            await #expect(throws: CancellationError.self) { try await older.value }
+            #expect(store.schedules.scheduleAutoPostRefusals.map(\.scheduleID) == ["rent"])
+        })
+        try advancement.get()
+        #expect(!lane.flushRequestedAgain)
+        let after = try #require(store.cacheCoherence.revision(of: [.schedules], budgetID: "group-1"))
+        #expect(after > before)
+        #expect(store.schedules.cachedSchedules(budgetID: "group-1")?.detail(id: "rent")?.status == .due)
         #expect(store.schedules.scheduleAutoPostRefusals.map(\.scheduleID) == ["rent"])
 
         // A relaunch loses the in-memory copy, and today's run is skipped by the marker.
