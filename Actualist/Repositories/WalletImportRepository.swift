@@ -14,6 +14,22 @@ struct WalletLink: Identifiable, Equatable, Codable, Sendable {
     let cutoff: Date
     var lastSync: Date?
     var result: String?
+
+    func health(
+        destination: ActualAccount?, currency: BudgetCurrency, isAvailable: Bool
+    ) -> (status: String, state: ActualBankSyncState) {
+        guard let destination, !destination.closed else {
+            return ("Account closed or removed. Unlink to choose another.", .failed)
+        }
+        guard !destination.bankSyncLinked else { return ("Another feed is linked. Wallet sync paused.", .failed) }
+        guard currency.accepts(source.currency) else { return (WalletAccessError.currency.localizedDescription, .failed) }
+        guard isAvailable else { return ("Wallet unavailable on this device.", .failed) }
+        // The persisted result is either an import summary or WalletAccessError copy.
+        if let result, WalletAccessError.allCases.contains(where: { $0.errorDescription == result }) {
+            return (result, .failed)
+        }
+        return (result ?? "Use Sync All to import activity.", .healthy)
+    }
 }
 
 struct WalletLinkSnapshot: Sendable {
@@ -51,6 +67,7 @@ protocol WalletImportRepositoryProtocol {
     var isAvailable: Bool { get }
     var generation: Int { get }
     var server: String? { get }
+    func cachedLinks(budgetID: String) -> (links: [WalletLink], currency: BudgetCurrency, isAvailable: Bool)?
     func snapshot(budgetID: String) async throws -> WalletLinkSnapshot
     func sharedAccounts(requestAccess: Bool) async throws -> [WalletAccount]
     func link(_ links: [WalletLink], budgetID: String, generation: Int) async throws

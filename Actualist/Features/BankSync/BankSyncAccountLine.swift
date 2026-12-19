@@ -59,7 +59,7 @@ struct BankSyncAccountLine: Identifiable, Equatable {
                 id: walletID(row.id), name: row.name, isLinked: true, provider: nil, remoteAccountID: nil,
                 lastSync: row.link.lastSync,
                 statusText: row.needsAttention ? "Needs attention" : nil, statusHintText: nil,
-                statusColorKind: row.needsAttention ? .failed : .healthy,
+                statusColorKind: StatusColorKind(row.state),
                 linkedFooterText: "Unlinking stops imports on this device and keeps existing transactions.",
                 walletRow: row
             )
@@ -74,6 +74,14 @@ struct BankSyncAccountLine: Identifiable, Equatable {
 
     enum StatusColorKind {
         case none, healthy, pending, failed
+
+        init(_ state: ActualBankSyncState) {
+            switch state {
+            case .healthy: self = .healthy
+            case .pending: self = .pending
+            case .failed: self = .failed
+            }
+        }
     }
 }
 

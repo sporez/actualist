@@ -126,5 +126,15 @@ struct WalletSyncTests {
             try Int.fetchOne(db, sql: "SELECT COUNT(*) FROM transactions WHERE acct = 'savings'")
         }
         #expect(count == 0)
+        let current = repository.cachedLinks(budgetID: "group-1")?.links.first
+        switch reason {
+        case "unlink":
+            let replacement = try #require(current)
+            #expect(replacement.id != link.id && replacement.result == nil && replacement.lastSync == nil)
+        case "close":
+            #expect(current?.result == WalletAccessError.destinationChanged.errorDescription)
+        default:
+            #expect(current == nil)
+        }
     }
 }

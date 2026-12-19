@@ -70,6 +70,15 @@ final class AccountsViewModel {
         return sections
     }
 
+    /// Wallet health can change without any change to grouping, ordering or balances.
+    func syncState(
+        for account: ActualAccount, wallet: (links: [WalletLink], currency: BudgetCurrency, isAvailable: Bool)?
+    ) -> ActualBankSyncState? {
+        if let remote = account.bankSyncState { return remote }
+        guard let wallet, let link = wallet.links.first(where: { $0.accountID == account.id }) else { return nil }
+        return link.health(destination: account, currency: wallet.currency, isAvailable: wallet.isAvailable).state
+    }
+
     var canSubmitGroupEditor: Bool {
         !trimmedGroupEditorName.isEmpty && !isSubmitting
     }

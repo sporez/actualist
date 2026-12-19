@@ -3,13 +3,13 @@ import Observation
 
 /// A cache the store keeps for the open budget, and the tables its reads use.
 /// The case order is the refresh order: the budget month (with the category
-/// and uncategorized feeds it republishes), reports, accounts, payees, rules,
+/// and uncategorized feeds it republishes), reports, accounts, Wallet links, payees, rules,
 /// transaction feeds, schedules, the template browser, saved filters and the
 /// History diagnostics.
 enum BudgetCache: CaseIterable, Hashable, Sendable {
     case monthList, categoryFeeds, uncategorizedFeeds, budgetMonth
     case reports
-    case accounts, accountGroups
+    case accounts, accountGroups, walletLinks
     case payees
     case rules
     case transactionFeeds
@@ -43,6 +43,8 @@ enum BudgetCache: CaseIterable, Hashable, Sendable {
             ["accounts", "transactions", "notes"]
         case .accountGroups:
             ["account_groups"]
+        case .walletLinks:
+            ["actualist_wallet_links", "preferences"]
         case .payees:
             ["payees", "accounts", "transactions", "payee_mapping", "rules", "schedules", "preferences"]
         case .rules:
@@ -219,6 +221,7 @@ final class CacheCoherenceWorkflows {
         case .monthList, .categoryFeeds, .uncategorizedFeeds, .budgetMonth: store.budget
         case .reports: store.reports
         case .accounts, .accountGroups: store.accounts
+        case .walletLinks: store.walletImport
         case .payees: store.payees
         case .rules: store.rules
         case .transactionFeeds: store.transactions

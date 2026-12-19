@@ -199,6 +199,8 @@ final class BudgetLaunchWorkflows {
                 try? await store.accounts.reloadAccountCaches(in: opening, bestEffort: true)
             }
             guard store.session === opening, !Task.isCancelled else { return }
+            try? await store.walletImport.publishLinks(in: opening)
+            guard store.session === opening, !Task.isCancelled else { return }
             await LaunchSignpost.measure(LaunchStage.payeeWarmup) {
                 try? await store.payees.publishPayeeManagementSnapshot(in: opening)
             }

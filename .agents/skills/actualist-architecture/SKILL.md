@@ -201,6 +201,13 @@ after a change. Only a successful read advances the publication order.
 uses an independent `CacheReadOrder` for displays and for groups. Its optional
 `cachedAccountDisplays` preserves the distinction between unread and empty
 for background sync and diagnostics.
+`BudgetSession.walletLinks` owns observable `WalletLinkCacheState`. `WalletImportWorkflows`
+orders launch warmup and cache refresh reads of the scoped links and currency
+independently of account displays. Wallet writes report `actualist_wallet_links`
+through the durable tail, with flushing disabled for local-only changes.
+`AccountsViewModel` resolves `WalletLink.health` outside its layout memo and gives
+a remote feed precedence. Bank Sync shows the same Wallet health via
+`WalletImportCoordinator.rows`.
 A direct cache read observes both the store's current session and
 that session's values. The store keeps its workflow collaborators across
 openings as the only production repository conformers.

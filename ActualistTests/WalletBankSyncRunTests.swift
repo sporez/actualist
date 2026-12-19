@@ -72,6 +72,13 @@ struct WalletBankSyncRunTests {
 
     @Test func walletOnlyEnablesBothTriggersAndRespectsAlertConsent() async throws {
         let fixture = try await Fixture(mixed: false)
+        let accounts = AccountsViewModel()
+        let wallet = fixture.wallet
+        let membership = wallet.linkRevision
+        let snapshot = try await wallet.snapshot(budgetID: "group-1")
+        let savings = try #require(snapshot.destinations.first { $0.id == "savings" })
+        #expect(!savings.bankSyncLinked && snapshot.syncableLinks.count == 2)
+        #expect(accounts.syncState(for: savings, wallet: wallet.cachedLinks(budgetID: "group-1")) == .healthy)
         let model = fixture.model()
         await model.load()
         #expect(model.canSyncAll && model.canEnableBackgroundSync && model.providerText == "Apple Wallet")
@@ -85,9 +92,15 @@ struct WalletBankSyncRunTests {
         let database = try fixture.store.requireDatabase(for: "group-1")
         let pending = try await PendingNewTransactionSQL.pendingNewTransactionIDsByAccount(in: database)
         #expect(pending == first.insertedTransactionIDsByAccount)
+        let cached = try #require(wallet.cachedLinks(budgetID: "group-1"))
+        #expect(cached.links.allSatisfy { $0.lastSync != nil })
+        let revision = fixture.store.cacheCoherence.revision(of: [.walletLinks], budgetID: "group-1")
         // The view still holds the pre-background result for this authorization.
         await model.syncAll()
         #expect(model.phase == .ready && model.lastRun?.summary.contains("already matches") == true)
+        #expect(fixture.store.cacheCoherence.revision(of: [.walletLinks], budgetID: "group-1") != revision)
+        #expect(wallet.linkRevision == membership)
+        #expect(accounts.syncState(for: savings, wallet: wallet.cachedLinks(budgetID: "group-1")) == .healthy)
         let ids = ["wallet-\(fixture.link.id)", "wallet-\(fixture.card.id)"]
         #expect(model.resultLines.map(\.id) == ids)
         #expect(model.resultLines.map(\.accountName) == ["Savings", "Travel Card"])
@@ -158,6 +171,16 @@ struct WalletBankSyncRunTests {
         let model = fixture.model()
         await model.load()
         await model.syncAll()
+        let accounts = AccountsViewModel()
+        let wallet = fixture.wallet
+        let displays = fixture.store.accounts.accountDisplays(budgetID: "group-1")
+        let savings = try #require(displays.first { $0.id == "savings" }?.account)
+        let cached = try #require(wallet.cachedLinks(budgetID: "group-1"))
+        #expect(accounts.syncState(for: savings, wallet: cached) == .failed)
+        for id in ["checking", "credit"] {
+            let remote = try #require(displays.first { $0.id == id }?.account)
+            #expect(remote.bankSyncLinked && accounts.syncState(for: remote, wallet: cached) == remote.bankSyncState)
+        }
         let blocked = try #require(model.displayedAccounts.first { $0.walletRow != nil })
         #expect(blocked.statusColorKind == .failed && blocked.statusText == "Needs attention")
         #expect(blocked.walletRow?.status == WalletAccessError.denied.errorDescription)
@@ -181,6 +204,7 @@ struct WalletBankSyncRunTests {
         client.onAccess = nil
         let background = try await fixture.bank.backgroundBankSyncApply(budgetID: "group-1")
         #expect(background.insertedTransactionIDsByAccount["savings"]?.count == 1)
+        #expect(accounts.syncState(for: savings, wallet: wallet.cachedLinks(budgetID: "group-1")) == .healthy)
         #expect(await fixture.simple.transactionsRequests.count == 1)
 
         client.error = .cancelled
@@ -214,6 +238,9 @@ struct WalletBankSyncRunTests {
         #expect(model.phase == .applying && !model.canSyncAll)
         #expect(model.resultLines.map(\.id) == remoteIDs)
         #expect(model.lastRun?.summary.contains("Wallet") == false)
+        #expect(wallet.cachedLinks(budgetID: "group-1") == nil)
+        await fixture.store.budgetLaunch.warmLaunchCaches(budgetID: "group-1")
+        #expect(accounts.syncState(for: savings, wallet: wallet.cachedLinks(budgetID: "group-1")) == .healthy)
         let replacement = fixture.model()
         await replacement.load()
         #expect(replacement.canSyncAll && replacement.resultLines.isEmpty)

@@ -188,7 +188,35 @@ final class BankSyncUITests: XCTestCase {
                 remote.tap()
                 XCTAssertTrue(app.buttons["Unlink Bank Account"].waitForExistence(timeout: 5))
                 capture(app, "remote-detail-\(appearance)")
+                app.buttons["Close"].firstMatch.tap()
+                XCTAssertTrue(app.buttons["Unlink Bank Account"].waitForNonExistence(timeout: 5))
+                let overview = app.collectionViews["Sidebar"].staticTexts["All Accounts"]
+                if !overview.isHittable { XCUIDevice.shared.orientation = .landscapeLeft }
+                XCTAssertTrue(overview.wait(for: \.isHittable, toEqual: true, timeout: 8))
+                overview.tap()
+                XCUIDevice.shared.orientation = .portrait
+            } else {
+                for title in ["Bank Sync", "Budget & Data"] {
+                    let back = app.navigationBars[title].buttons["BackButton"]
+                    XCTAssertTrue(back.waitForExistence(timeout: 5))
+                    back.tap()
+                }
+                let close = app.buttons["Close Settings"]
+                XCTAssertTrue(close.waitForExistence(timeout: 5))
+                close.tap()
+                let accounts = app.tabBars.buttons["Accounts"]
+                XCTAssertTrue(accounts.waitForExistence(timeout: 5))
+                accounts.tap()
             }
+            XCTAssertTrue(app.navigationBars["Accounts"].waitForExistence(timeout: 8))
+            let rows = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'account-row-'"))
+            let cardRow = rows.matching(NSPredicate(format: "label BEGINSWITH 'Wallet Card'")).firstMatch
+            let cashRow = rows.matching(NSPredicate(format: "label BEGINSWITH 'Wallet Cash'")).firstMatch
+            XCTAssertTrue(cardRow.waitForExistence(timeout: 8))
+            XCTAssertTrue(cardRow.label.contains("Bank sync healthy"))
+            XCTAssertTrue(cashRow.exists)
+            XCTAssertFalse(cashRow.label.contains("Bank sync"))
+            capture(app, "wallet-unlinked-\(appearance)")
             app.terminate()
         }
     }
@@ -199,6 +227,16 @@ final class BankSyncUITests: XCTestCase {
         for appearance in ["light", "dark"] {
             launchPreview(app, appearance: appearance, screen: "accounts")
             XCTAssertTrue(app.navigationBars["Accounts"].waitForExistence(timeout: 15))
+            if app.frame.width >= 792 {
+                app.collectionViews["Sidebar"].staticTexts["All Accounts"].tap()
+            }
+            for (id, status) in [("savings", "healthy"), ("credit", "failed")] {
+                let row = app.buttons["account-row-\(id)"]
+                XCTAssertTrue(row.waitForExistence(timeout: 8))
+                XCTAssertTrue(row.label.contains("Bank sync \(status)"), row.label)
+            }
+            XCTAssertFalse(app.buttons["account-row-checking"].label.contains("Bank sync"))
+            capture(app, "wallet-dot-\(appearance)")
             let checking = app.frame.width >= 792
                 ? app.collectionViews["Sidebar"].staticTexts["Everyday Checking"]
                 : app.buttons["account-row-checking"]

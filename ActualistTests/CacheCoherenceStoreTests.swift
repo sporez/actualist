@@ -198,6 +198,29 @@ struct CacheCoherenceStoreTests {
 
         let stored = ruleFacts(try await RuleSQL.fetchRules(in: database))
         #expect(store.rules.cachedRules(budgetID: Self.budgetID).map(ruleFacts) == stored)
+
+        // A bad device-local payload leaves the last Wallet snapshot intact and lets later owners run.
+        store.openedServerURLString = "https://budget.example.com"
+        let client = TestWalletClient()
+        let wallet = WalletImportWorkflows(store: store, client: client)
+        let link = WalletLink(source: client.shared[0], accountID: "checking", cutoff: Date())
+        try await wallet.link([link], budgetID: Self.budgetID, generation: wallet.generation)
+        let previous = try #require(wallet.cachedLinks(budgetID: Self.budgetID))
+        let queue = await database.queue
+        try await queue.write { db in
+            try db.execute(sql: "UPDATE actualist_wallet_links SET payload = X'FF'")
+        }
+        await #expect(throws: DecodingError.self) { _ = try await wallet.snapshot(budgetID: Self.budgetID) }
+        _ = try await database.applyRemoteSyncMessagesTrackingInserts([
+            remoteEdit("rules", "rule", "stage", "S:post", counter: 1),
+            remoteEdit("payees", "cafe-a", "name", "S:Renamed", counter: 2)
+        ])
+        try await store.cacheCoherence.apply(.wholeBudget, database: database, budgetID: Self.budgetID)
+        #expect(wallet.cachedLinks(budgetID: Self.budgetID)?.links == previous.links)
+        let updated = ruleFacts(try await RuleSQL.fetchRules(in: database))
+        #expect(updated != stored && store.rules.cachedRules(budgetID: Self.budgetID).map(ruleFacts) == updated)
+        let payees = try await PayeeManagementSQL.fetchPayeeManagementSnapshot(in: database)
+        #expect(store.payees.cachedPayeeManagementSnapshot(budgetID: Self.budgetID) == payees)
     }
 
     enum CancelledRound: String, CaseIterable, Sendable, CustomTestStringConvertible {

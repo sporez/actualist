@@ -1,4 +1,5 @@
 import Foundation
+import Observation
 import Testing
 @testable import Actualist
 
@@ -54,17 +55,31 @@ struct WalletImportCoordinatorTests {
         model.select(account.id, for: source)
         model.includeHistory = history
         let now = Date()
+        let accounts = AccountsViewModel()
+        func state() -> ActualBankSyncState? {
+            accounts.syncState(for: account, wallet: repository.cachedLinks(budgetID: "group-1"))
+        }
+        let linked = TestLatch()
+        let before = withObservationTracking { state() } onChange: { linked.trip() }
+        #expect(before == nil)
         await model.save(now: now)
+        #expect(linked.isOpen && state() == .healthy)
+        #expect(repository.cachedLinks(budgetID: "group-2") == nil)
         #expect(client.requests == [true, false])
         let link = try #require(model.rows.first?.link)
         #expect(abs(link.cutoff.timeIntervalSince(now) + (history ? 1_209_600 : 0)) < 0.001)
         store.openedServerURLString = "https://other.example.com"
+        #expect(state() == nil)
         await model.refresh()
         #expect(model.rows.isEmpty)
         store.openedServerURLString = "https://budget.example.com"
         await model.refresh()
         #expect(model.rows.first?.id == link.id)
+        #expect(state() == .healthy)
+        let unlinked = TestLatch()
+        withObservationTracking { _ = state() } onChange: { unlinked.trip() }
         await model.unlink(link)
+        #expect(unlinked.isOpen && state() == nil)
         #expect(model.rows.isEmpty)
     }
 

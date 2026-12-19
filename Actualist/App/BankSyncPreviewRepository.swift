@@ -1,28 +1,53 @@
 #if DEBUG
 import Foundation
+import Observation
 
 /// A mixed-provider screenshot fixture. Reads the demo's account names; all
 /// provider responses and writes are simulated in memory.
 @MainActor
+@Observable
 final class BankSyncPreviewRepository: BankSyncRepositoryProtocol, BankSyncRunRepositoryProtocol,
     SimpleFINRepositoryProtocol, EnableBankingRepositoryProtocol, WalletImportRepositoryProtocol {
     private let accounts: any BankSyncRepositoryProtocol
     private let now = Date()
     private var lastRun: BankSyncLastRun?
-    private let links = [
+    private let links: [(String, String)]
+    private static let remoteLinks = [
         (BankSyncLinkEligibility.simpleFINSource, ActualBankSyncDurableStatus.serverDown.rawValue),
         (BankSyncLinkEligibility.enableBankingSource, "pending"),
         (BankSyncLinkEligibility.enableBankingSource, ActualBankSyncDurableStatus.reauthRequired.rawValue),
     ]
 
-    private init(accounts: any BankSyncRepositoryProtocol) {
+    private init(accounts: any BankSyncRepositoryProtocol, seedWallet: Bool) {
         self.accounts = accounts
+        generation = accounts.sessionGeneration
+        links = seedWallet ? Array(Self.remoteLinks.prefix(1)) : Self.remoteLinks
+        if seedWallet {
+            walletLinks = [
+                WalletLink(source: sources[0], accountID: "savings", cutoff: now),
+                WalletLink(source: sources[1], accountID: "credit", cutoff: now, result: WalletAccessError.denied.errorDescription)
+            ]
+        }
+    }
+
+    static func fixture(appState: AppState, budgetID: String) -> BankSyncPreviewRepository? {
+        let store = appState.localFirstStore
+        guard appState.isDemoMode, let opening = store.session, opening.isDemo, opening.budgetID == budgetID else {
+            return nil
+        }
+        if let existing = opening.bankSyncPreview { return existing }
+        let fixture = BankSyncPreviewRepository(
+            accounts: store.bankSync, seedWallet: SimulatorLaunchCommand.fromProcessInfo()?.route == .tab(.accounts)
+        )
+        opening.bankSyncPreview = fixture
+        return fixture
     }
 
     static func makeSession(appState: AppState, budgetID: String) -> BankSyncScreenSession {
-        guard appState.isDemoMode else { return .live(appState: appState, budgetID: budgetID) }
+        guard let fixture = fixture(appState: appState, budgetID: budgetID) else {
+            return .live(appState: appState, budgetID: budgetID)
+        }
         let store = appState.localFirstStore
-        let fixture = BankSyncPreviewRepository(accounts: store.bankSync)
         let model = BankSyncViewModel(
             bankSync: fixture,
             runs: fixture,
@@ -40,17 +65,22 @@ final class BankSyncPreviewRepository: BankSyncRepositoryProtocol, BankSyncRunRe
         }
     }
 
-    // Synthetic Wallet data lives only for the lifetime of this demo screen.
+    // Synthetic Wallet data lives only for the lifetime of this demo opening.
     private let sources = [
         WalletAccount(id: UUID(), name: "Apple Cash", currency: "USD"),
         WalletAccount(id: UUID(), name: "Apple Card", currency: "USD", isLiability: true)
     ]
     private var walletLinks: [WalletLink] = []
     var isAvailable: Bool { true }
-    var generation: Int { sessionGeneration }
+    let generation: Int
     var server: String? { nil }
 
     func sharedAccounts(requestAccess: Bool) async throws -> [WalletAccount] { sources }
+
+    func cachedLinks(budgetID: String) -> (links: [WalletLink], currency: BudgetCurrency, isAvailable: Bool)? {
+        guard isCurrentSession(budgetID: budgetID, generation: generation) else { return nil }
+        return (walletLinks, .usd, isAvailable)
+    }
 
     func snapshot(budgetID: String) async throws -> WalletLinkSnapshot {
         let destinations = try await bankSyncAccountRows(budgetID: budgetID).map {

@@ -9,7 +9,8 @@ final class WalletImportCoordinator {
         let link: WalletLink
         let name: String
         let status: String
-        let needsAttention: Bool
+        let state: ActualBankSyncState
+        var needsAttention: Bool { state == .failed }
     }
 
     enum Phase {
@@ -51,28 +52,13 @@ final class WalletImportCoordinator {
     var canSave: Bool { phase == .choosing && !selections.isEmpty && sessionIsCurrent }
     var destinations: [ActualAccount] { sessionIsCurrent ? snapshot?.destinations ?? [] : [] }
     var rows: [Row] {
-        guard sessionIsCurrent else { return [] }
-        return (snapshot?.links ?? []).map { link in
-            let destination = destinations.first { $0.id == link.accountID }
-            let problem: String?
-            if destination == nil {
-                problem = "Account closed or removed. Unlink to choose another."
-            } else if destination?.bankSyncLinked == true {
-                problem = "Another feed is linked. Wallet sync paused."
-            } else if snapshot?.currency.accepts(link.source.currency) != true {
-                problem = WalletAccessError.currency.localizedDescription
-            } else if !isAvailable {
-                problem = "Wallet unavailable on this device."
-            } else {
-                // The local link stores either an import summary or WalletAccessError copy.
-                problem = link.result.flatMap { result in
-                    WalletAccessError.allCases.contains { $0.errorDescription == result } ? result : nil
-                }
-            }
+        guard sessionIsCurrent, let snapshot else { return [] }
+        return snapshot.links.map { link in
+            let destination = snapshot.destinations.first { $0.id == link.accountID }
+            let health = link.health(destination: destination, currency: snapshot.currency, isAvailable: isAvailable)
             return Row(
                 link: link, name: destination?.name ?? "Unavailable account",
-                status: problem ?? link.result ?? "Use Sync All to import activity.",
-                needsAttention: problem != nil
+                status: health.status, state: health.state
             )
         }
     }

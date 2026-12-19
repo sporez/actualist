@@ -6,12 +6,18 @@ extension WalletAccessError: LocalCommitPassthroughError {}
 /// This per-budget table is excluded from exports and sync. Neither a picker
 /// suggestion nor a remote change can create a Wallet authorization.
 enum WalletLinkSQL {
-    static func links(scope: String, in database: isolated BudgetDatabase) throws -> [WalletLink] {
+    private static let linkChange = BudgetDataChange(tables: ["actualist_wallet_links"], scope: .tables)
+
+    static func links(
+        scope: String, in database: isolated BudgetDatabase
+    ) throws -> (links: [WalletLink], currency: BudgetCurrency) {
         try database.queue.read { db in
-            guard try SQLiteSchema.tableExists("actualist_wallet_links", in: db) else { return [] }
-            return try Data.fetchAll(db, sql: """
+            let currency = try BudgetCurrencySQL.budgetCurrency(in: database, db: db)
+            guard try SQLiteSchema.tableExists("actualist_wallet_links", in: db) else { return ([], currency) }
+            let links = try Data.fetchAll(db, sql: """
                 SELECT payload FROM actualist_wallet_links WHERE scope = ? ORDER BY rowid
                 """, arguments: [scope]).map { try JSONDecoder().decode(WalletLink.self, from: $0) }
+            return (links, currency)
         }
     }
 
@@ -26,7 +32,7 @@ enum WalletLinkSQL {
         }
     }
 
-    static func save(_ links: [WalletLink], scope: String, in database: isolated BudgetDatabase) throws {
+    static func save(_ links: [WalletLink], scope: String, in database: isolated BudgetDatabase) throws -> BudgetDataChange {
         try Task.checkCancellation()
         guard database.sessionWritesAllowed.load(ordering: .acquiring) else { throw CancellationError() }
         try database.queue.write { db in
@@ -47,14 +53,16 @@ enum WalletLinkSQL {
                 guard db.changesCount == 1 else { throw WalletAccessError.destinationChanged }
             }
         }
+        return linkChange
     }
 
-    static func remove(_ link: WalletLink, scope: String, in database: isolated BudgetDatabase) throws {
+    static func remove(_ link: WalletLink, scope: String, in database: isolated BudgetDatabase) throws -> BudgetDataChange {
         try Task.checkCancellation()
         guard database.sessionWritesAllowed.load(ordering: .acquiring) else { throw CancellationError() }
-        try database.queue.write { db in
+        return try database.queue.write { db in
             try db.execute(sql: "DELETE FROM actualist_wallet_links WHERE scope = ? AND id = ?",
                            arguments: [scope, link.id.uuidString])
+            return db.changesCount == 0 ? .none : linkChange
         }
     }
 
@@ -96,7 +104,7 @@ enum WalletLinkSQL {
 
     static func recordFailure(
         _ error: WalletAccessError, for link: WalletLink, scope: String, in database: isolated BudgetDatabase
-    ) throws {
+    ) throws -> BudgetDataChange {
         try Task.checkCancellation()
         guard database.sessionWritesAllowed.load(ordering: .acquiring) else { throw CancellationError() }
         try database.queue.write { db in
@@ -105,6 +113,7 @@ enum WalletLinkSQL {
             failed.result = error.errorDescription
             try update(failed, db: db)
         }
+        return linkChange
     }
 
     private static func update(_ link: WalletLink, db: Database) throws {
@@ -116,9 +125,9 @@ enum WalletLinkSQL {
         _ messages: [ActualSyncDecodedMessage], link: WalletLink, scope: String, syncDate: Date, summary: String,
         openingBalance: Bool, importPending: Bool, absent: ImportedIDAbsence, matched: MatchedRowsUnchanged,
         pending: PendingNewTransactionCommit?, in database: isolated BudgetDatabase
-    ) throws -> LocalCommitResult<Void> {
+    ) throws -> BudgetDataChange {
         try Task.checkCancellation()
-        return try database.commitLocalPlan { db in
+        let commit = try database.commitLocalPlan { db in
             try Task.checkCancellation()
             try requireCurrent(link, scope: scope, db: db)
             try validateDestination(link, in: database, db: db)
@@ -150,6 +159,7 @@ enum WalletLinkSQL {
                 drafts: messages, action: nil, outcome: (), pendingNewTransactions: pending
             )
         }
+        return commit.change.union(linkChange)
     }
 
     private static func validateDestination(

@@ -4,7 +4,14 @@ import Observation
 
 @MainActor
 @Observable
-final class WalletImportWorkflows: WalletImportRepositoryProtocol {
+final class WalletLinkCacheState {
+    fileprivate(set) var value: (scope: String, links: [WalletLink], currency: BudgetCurrency)?
+    @ObservationIgnored fileprivate var reads = CacheReadOrder()
+}
+
+@MainActor
+@Observable
+final class WalletImportWorkflows: WalletImportRepositoryProtocol, BudgetCacheOwner {
     private unowned let store: LocalFirstActualStore
 
     private let client: any WalletFinanceClient
@@ -28,16 +35,61 @@ final class WalletImportWorkflows: WalletImportRepositoryProtocol {
         return Data(SHA256.hash(data: identity)).base64EncodedString()
     }
 
-    func snapshot(budgetID: String) async throws -> WalletLinkSnapshot {
-        let database = try store.requireDatabase(for: budgetID)
-        let generation = generation
-        let key = try scope(budgetID)
-        let links = try await WalletLinkSQL.links(scope: key, in: database)
-        let accounts = try await AccountSQL.fetchAccounts(in: database)
-        let currency = try await BudgetCurrencySQL.fetchBudgetCurrency(in: database)
-        try store.requireSyncSession(database: database, budgetID: budgetID, generation: generation)
+    func cachedLinks(budgetID: String) -> (links: [WalletLink], currency: BudgetCurrency, isAvailable: Bool)? {
+        guard let opening = store.session, opening.budgetID == budgetID,
+              let value = opening.walletLinks.value, !value.links.isEmpty,
+              value.scope == (try? scope(budgetID)) else { return nil }
+        return (value.links, value.currency, isAvailable)
+    }
+
+    /// Launch warmup can precede server binding, and an unchanged pull refreshes no caches.
+    func warmLinksIfNeeded(budgetID: String) async throws {
+        let opening = try BudgetSession.require(store.session, for: budgetID)
+        guard let key = try? scope(budgetID), opening.walletLinks.value?.scope != key else { return }
+        try await publishLinks(in: opening)
+    }
+
+    func refreshCaches(
+        _ caches: Set<BudgetCache>, after change: BudgetDataChange, database: BudgetDatabase, budgetID: String
+    ) async throws {
+        let opening = try BudgetSession.require(store.session, for: budgetID)
+        try store.requireSyncSession(database: database, budgetID: budgetID, generation: opening.generation)
+        try await publishLinks(in: opening)
+    }
+
+    func publishLinks(in opening: BudgetSession) async throws {
+        let budgetID = opening.budgetID
+        let database = opening.database
+        try store.requireSyncSession(database: database, budgetID: budgetID, generation: opening.generation)
+        // A cached budget may open before its server is bound. There is no Wallet scope yet.
+        guard let key = try? scope(budgetID) else { return }
+        let cache = opening.walletLinks
+        let ticket = cache.reads.begin()
+        let value: (links: [WalletLink], currency: BudgetCurrency)?
+        do {
+            value = try await WalletLinkSQL.links(scope: key, in: database)
+        } catch where !error.isCancellation {
+            // A damaged local link must not block other caches or supersede a successful read.
+            value = nil
+        }
+        #if DEBUG
+        await store.testSeams?.readPublicationHook?(.walletLinks)
+        #endif
+        try store.requireSyncSession(database: database, budgetID: budgetID, generation: opening.generation)
         guard try scope(budgetID) == key else { throw CancellationError() }
-        return WalletLinkSnapshot(links: links, destinations: accounts.filter { !$0.closed }, currency: currency)
+        if let value, cache.reads.accept(ticket) { cache.value = (key, value.links, value.currency) }
+    }
+
+    func snapshot(budgetID: String) async throws -> WalletLinkSnapshot {
+        let opening = try BudgetSession.require(store.session, for: budgetID)
+        let database = opening.database
+        let key = try scope(budgetID)
+        let value = try await WalletLinkSQL.links(scope: key, in: database)
+        try store.requireSyncSession(database: database, budgetID: budgetID, generation: opening.generation)
+        let accounts = try await AccountSQL.fetchAccounts(in: database)
+        try store.requireSyncSession(database: database, budgetID: budgetID, generation: opening.generation)
+        guard try scope(budgetID) == key else { throw CancellationError() }
+        return WalletLinkSnapshot(links: value.links, destinations: accounts.filter { !$0.closed }, currency: value.currency)
     }
 
     func sharedAccounts(requestAccess: Bool) async throws -> [WalletAccount] {
@@ -61,15 +113,40 @@ final class WalletImportWorkflows: WalletImportRepositoryProtocol {
         }
         try store.requireSyncSession(database: database, budgetID: budgetID, generation: generation)
         guard try scope(budgetID) == key else { throw CancellationError() }
-        try await WalletLinkSQL.save(links, scope: key, in: database)
-        linkRevision &+= 1
+        let change = try await WalletLinkSQL.save(links, scope: key, in: database)
+        await finishLocalChange(
+            change, database: database, budgetID: budgetID, generation: generation, scope: key, membership: true
+        )
     }
 
     func unlink(_ link: WalletLink, budgetID: String, generation: Int) async throws {
         let database = try store.requireDatabase(for: budgetID)
         try store.requireSyncSession(database: database, budgetID: budgetID, generation: generation)
-        try await WalletLinkSQL.remove(link, scope: scope(budgetID), in: database)
-        linkRevision &+= 1
+        let key = try scope(budgetID)
+        let change = try await WalletLinkSQL.remove(link, scope: key, in: database)
+        await finishLocalChange(
+            change, database: database, budgetID: budgetID, generation: generation, scope: key, membership: true
+        )
+    }
+
+    /// Link edits and sync receipts without messages are durable but have no outbox work.
+    private func finishLocalChange(
+        _ change: BudgetDataChange, database: BudgetDatabase, budgetID: String, generation: Int,
+        scope key: String, membership: Bool = false
+    ) async {
+        guard !change.isEmpty else { return }
+        _ = await store.finishDurableCommit(
+            database: database, budgetID: budgetID, change: change,
+            flushes: false, invalidatesFeedCachesOnFailure: false,
+            requireSession: { [self] in
+                try store.requireSyncSession(database: database, budgetID: budgetID, generation: generation)
+                guard try scope(budgetID) == key else { throw CancellationError() }
+            },
+            reload: { [self] in
+                if membership { linkRevision &+= 1 }
+                try await store.cacheCoherence.apply(change, database: database, budgetID: budgetID)
+            }
+        )
     }
 
     private struct Download {
@@ -155,7 +232,9 @@ final class WalletImportWorkflows: WalletImportRepositoryProtocol {
             try validateSession()
             if error.isCancellation { throw CancellationError() }
             let failure = error as? WalletAccessError ?? .failed
-            try? await WalletLinkSQL.recordFailure(failure, for: link, scope: key, in: database)
+            if let change = try? await WalletLinkSQL.recordFailure(failure, for: link, scope: key, in: database) {
+                await finishLocalChange(change, database: database, budgetID: budgetID, generation: generation, scope: key)
+            }
             throw failure
         }
     }
@@ -304,18 +383,24 @@ final class WalletImportWorkflows: WalletImportRepositoryProtocol {
                 messages, link: download.link, scope: download.scope, syncDate: download.through,
                 summary: result.summaryText, openingBalance: openingID != nil, importPending: download.importPending,
                 absent: absent, matched: reviewed, pending: pending, in: database
-            ).change
+            )
+            if messages.isEmpty {
+                await finishLocalChange(
+                    change, database: database, budgetID: budgetID, generation: generation, scope: download.scope
+                )
+                return (result, applied)
+            }
         } else {
             #if DEBUG
             change = try await database.commitLocalSyncMessagesAndEnqueue(
                 messages, expectedAbsentImportedIDs: absent, expectedMatchedRows: reviewed
             ).change
+            guard !messages.isEmpty else { return (result, applied) }
             #else
             throw WalletAccessError.accountChanged
             #endif
         }
 
-        guard !messages.isEmpty else { return (result, applied) }
         // A pending refresh invalidates the feed caches; the import itself
         // is complete and not repeatable, so its summary never reports it.
         _ = await store.finishDurableWrite(

@@ -19,6 +19,10 @@ final class BudgetSession {
     let history = HistoryDiagnosticState()
     let payees = PayeeCacheState()
     let accounts = AccountCacheState()
+    let walletLinks = WalletLinkCacheState()
+    #if DEBUG
+    var bankSyncPreview: BankSyncPreviewRepository?
+    #endif
 
     static func require(_ opening: BudgetSession?, for budgetID: String) throws -> BudgetSession {
         guard let opening, opening.budgetID == budgetID else { throw LocalFirstError.budgetNotOpened }

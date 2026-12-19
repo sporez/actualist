@@ -5,7 +5,8 @@ import Testing
 struct CacheCoherenceRegistryTests {
     /// Local tables a change names (`BudgetDataChange`).
     private static let localTables: Set<String> = [
-        "actualist_action_log", "actualist_pending_new_transactions", "actualist_schedule_auto_post_refusals"
+        "actualist_action_log", "actualist_pending_new_transactions", "actualist_schedule_auto_post_refusals",
+        "actualist_wallet_links"
     ]
 
     @Test func everyTableAChangeCanNameIsClassified() {
@@ -33,7 +34,8 @@ struct CacheCoherenceRegistryTests {
         ],
         "payees": [.categoryFeeds, .uncategorizedFeeds, .budgetMonth, .reports, .payees, .transactionFeeds, .schedules],
         "preferences": [
-            .monthList, .uncategorizedFeeds, .budgetMonth, .reports, .payees, .transactionFeeds, .schedules, .templateBrowser
+            .monthList, .uncategorizedFeeds, .budgetMonth, .reports, .walletLinks, .payees, .transactionFeeds,
+            .schedules, .templateBrowser
         ],
         "reflect_budgets": [.monthList, .uncategorizedFeeds, .budgetMonth, .reports],
         "zero_budgets": [.monthList, .uncategorizedFeeds, .budgetMonth, .reports],
@@ -46,6 +48,7 @@ struct CacheCoherenceRegistryTests {
             .monthList, .categoryFeeds, .uncategorizedFeeds, .budgetMonth, .reports, .accounts, .payees,
             .transactionFeeds, .schedules
         ],
+        "actualist_wallet_links": [.walletLinks],
         "actualist_action_log": [.actionLogDiagnostics],
         "actualist_schedule_auto_post_refusals": [.schedules]
     ]

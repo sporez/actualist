@@ -4,6 +4,7 @@ struct AccountsView: View {
     @Environment(AppState.self) private var appState
     @Environment(\.actualistDensity) private var density
     @Environment(\.budgetCurrency) private var currency
+    @Environment(\.bankSyncScreenSource) private var bankSyncSource
     @State private var viewModel = AccountsViewModel()
     @State private var expandedSections: Set<AccountListLayout.Kind> = [.budget, .offBudget]
     @State private var noteTarget: ActualNoteTarget?
@@ -370,11 +371,15 @@ struct AccountsView: View {
     }
 
     private func accountCard(_ rows: [AccountDisplay]) -> some View {
-        VStack(spacing: 0) {
+        let wallet = appState.settings.selectedBudgetID.flatMap { budgetID in
+            bankSyncSource.walletRepository(appState: appState, budgetID: budgetID).cachedLinks(budgetID: budgetID)
+        }
+        return VStack(spacing: 0) {
             ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
                 NavigationLink(value: row.account) {
                     AccountRow(
                         row: row,
+                        bankSyncState: viewModel.syncState(for: row.account, wallet: wallet),
                         isPrivacyModeEnabled: appState.settings.randomizedDisplayValuesEnabled,
                         showsBottomSeparator: index < rows.count - 1
                     )
@@ -496,15 +501,18 @@ struct AccountRow: View {
     @Environment(\.budgetCurrency) private var currency
 
     let row: AccountDisplay
+    let bankSyncState: ActualBankSyncState?
     let isPrivacyModeEnabled: Bool
     let showsBottomSeparator: Bool
 
     init(
         row: AccountDisplay,
+        bankSyncState: ActualBankSyncState?,
         isPrivacyModeEnabled: Bool = false,
         showsBottomSeparator: Bool = true
     ) {
         self.row = row
+        self.bankSyncState = bankSyncState
         self.isPrivacyModeEnabled = isPrivacyModeEnabled
         self.showsBottomSeparator = showsBottomSeparator
     }
@@ -518,7 +526,7 @@ struct AccountRow: View {
                 .background(ActualistTheme.elevatedSurface, in: Circle())
 
             HStack(spacing: 8) {
-                if let bankSyncState = row.account.bankSyncState {
+                if let bankSyncState {
                     Circle()
                         .fill(bankSyncColor(bankSyncState))
                         .frame(width: 8, height: 8)
@@ -595,7 +603,7 @@ struct AccountRow: View {
     }
 
     private var bankSyncAccessibilityText: String? {
-        switch row.account.bankSyncState {
+        switch bankSyncState {
         case .healthy:
             "Bank sync healthy"
         case .pending:

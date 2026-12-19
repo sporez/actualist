@@ -337,6 +337,7 @@ extension LocalFirstActualStore {
     func refresh(budgetID: String, serverURLString: String, reloadsEverything: Bool = false) async throws {
         _ = try requireDatabase(for: budgetID)
         openedServerURLString = serverURLString
+        try await walletImport.warmLinksIfNeeded(budgetID: budgetID)
         try await pullAndReload(
             budgetID: budgetID, serverURLString: serverURLString, reloadsEverything: reloadsEverything
         )

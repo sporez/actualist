@@ -34,6 +34,16 @@ enum BankSyncScreenSource: Equatable {
     #endif
 
     @MainActor
+    func walletRepository(appState: AppState, budgetID: String) -> any WalletImportRepositoryProtocol {
+        #if DEBUG
+        if self == .preview, let fixture = BankSyncPreviewRepository.fixture(appState: appState, budgetID: budgetID) {
+            return fixture
+        }
+        #endif
+        return appState.walletImportRepository
+    }
+
+    @MainActor
     func makeSession(appState: AppState, budgetID: String) -> BankSyncScreenSession {
         switch self {
         case .live:

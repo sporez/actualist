@@ -35,6 +35,14 @@ struct AccountsViewModelLayoutMemoTests {
         }
         #expect(model.layoutBuildCount == 1)
 
+        let source = WalletAccount(id: UUID(), name: "Cash", currency: "USD")
+        var link = WalletLink(source: source, accountID: "a", cutoff: Date())
+        #expect(model.syncState(for: displays[0].account, wallet: ([link], .usd, true)) == .healthy)
+        link.result = WalletAccessError.failed.errorDescription
+        #expect(model.syncState(for: displays[0].account, wallet: ([link], .usd, true)) == .failed)
+        _ = model.sections(displays: displays, groups: groups, preferredIDs: ["e"])
+        #expect(model.layoutBuildCount == 1)
+
         // A balance change, a group change and an order change each rebuild.
         displays[0] = display("a", groupID: "cash", balance: 999)
         let changed = model.sections(displays: displays, groups: groups, preferredIDs: ["e"])

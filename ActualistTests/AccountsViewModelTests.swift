@@ -48,6 +48,28 @@ struct AccountsViewModelTests {
             preferredIDs: []
         )
 
+        let model = AccountsViewModel()
+        let local = display("ally").account
+        let source = WalletAccount(id: UUID(), name: "Cash", currency: "USD")
+        let link = WalletLink(source: source, accountID: local.id, cutoff: Date(), result: WalletAccessError.denied.errorDescription)
+        #expect(model.syncState(for: local, wallet: nil) == nil)
+        #expect(model.syncState(for: display("house").account, wallet: ([link], .usd, true)) == nil)
+        #expect(model.syncState(for: local, wallet: ([link], .usd, true)) == .failed)
+        let closed = ActualAccount(id: local.id, name: local.name, offbudget: false, closed: true)
+        let missing = link.health(destination: nil, currency: .jpy, isAvailable: false)
+        #expect(missing.state == .failed && missing.status == "Account closed or removed. Unlink to choose another.")
+        #expect(link.health(destination: closed, currency: .jpy, isAvailable: false).status == missing.status)
+        for status in ["ok", "pending", "unknown"] {
+            let remote = ActualAccount(
+                id: local.id, name: local.name, offbudget: false, closed: false, bankSyncLinked: true, bankSyncStatus: status
+            )
+            #expect(model.syncState(for: remote, wallet: ([link], .usd, true)) == remote.bankSyncState)
+            #expect(link.health(destination: remote, currency: .jpy, isAvailable: false).status == "Another feed is linked. Wallet sync paused.")
+        }
+        #expect(link.health(destination: local, currency: .jpy, isAvailable: false).status == WalletAccessError.currency.localizedDescription)
+        #expect(link.health(destination: local, currency: .usd, isAvailable: false).status == "Wallet unavailable on this device.")
+        #expect(link.health(destination: local, currency: .usd, isAvailable: true).status == link.result)
+
         let buckets = SettingsAccountOrderViewModel.buckets(from: sections)
 
         #expect(buckets.map(\.id) == ["budget-savings", "offBudget-ungrouped", "offBudget-savings"])

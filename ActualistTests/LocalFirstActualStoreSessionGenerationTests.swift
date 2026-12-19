@@ -312,8 +312,34 @@ extension LocalFirstActualStoreTests {
     }
 
     @Test func logoutDuringLaunchWarmupCannotRepublishOldAccountsOrDiagnostics() async throws {
-        let bundle = try await makeOpenedWritableStoreBundle()
+        let transport = RecordingSyncTransport()
+        let bundle = try await makeOpenedWritableStoreBundle(syncTransportFactory: { _ in transport })
         let store = bundle.store
+        let client = TestWalletClient()
+        let wallet = WalletImportWorkflows(store: store, client: client)
+        let link = WalletLink(source: client.shared[0], accountID: "checking", cutoff: Date())
+        let server = "https://budget.example.com"
+        store.openedServerURLString = server
+        try await wallet.link([link], budgetID: "group-1", generation: wallet.generation)
+
+        // Cached restore warms before the first sync binds the server. Neither pull changes data.
+        try await reopenSameBudget(bundle)
+        try bundle.keychain.saveActualSyncToken("token")
+        var reads = 0
+        store.seams.readPublicationHook = { if $0 == .walletLinks { reads += 1 } }
+        await store.budgetLaunch.warmLaunchCaches(budgetID: "group-1")
+        #expect(store.openedServerURLString == nil && store.session?.walletLinks.value == nil)
+        for _ in 0..<2 {
+            try await store.refresh(budgetID: "group-1", serverURLString: server)
+            #expect(wallet.cachedLinks(budgetID: "group-1")?.links == [link])
+            #expect(reads == 1)
+        }
+        #expect(await transport.messageCounts() == [0, 0])
+        try await store.refresh(budgetID: "group-1", serverURLString: "https://other.example.com")
+        #expect(reads == 2 && store.session?.walletLinks.value?.links == [])
+        try bundle.keychain.removeActualSyncToken()
+        try await reopenSameBudget(bundle)
+
         let history = store.history
         try await assignGroceries(store, budgeted: 62_500)
         let row = try #require(try await history.recentBudgetActions(budgetID: "group-1").first)
@@ -342,6 +368,43 @@ extension LocalFirstActualStoreTests {
             #expect(store.payees.cachedPayeeManagementSnapshot(budgetID: "group-1") == nil)
             #expect(history.actionLogDiagnosticStats().count == 0)
         }
+
+        store.openedServerURLString = server
+        let retired = try #require(store.session).walletLinks
+        let lateLinks = try await parkedRead(.walletLinks, on: store, read: {
+            await store.budgetLaunch.warmLaunchCaches(budgetID: "group-1")
+        }) {
+            try #require(try await store.openCachedBudget(other))
+            store.openedServerURLString = server
+            await store.budgetLaunch.warmLaunchCaches(budgetID: "group-2")
+            let coincident = try #require(accounts.accountDisplays(budgetID: "group-2").first { $0.id == link.accountID })
+            #expect(AccountsViewModel().syncState(for: coincident.account, wallet: wallet.cachedLinks(budgetID: "group-2")) == nil)
+            try #require(try await store.openCachedBudget(bundle.budget))
+            store.openedServerURLString = server
+        }
+        try lateLinks.get()
+        #expect(store.session?.walletLinks !== retired)
+        #expect(retired.value == nil && wallet.cachedLinks(budgetID: "group-1") == nil)
+        let opening = try #require(store.session)
+        let wrongServer = try await parkedRead(.walletLinks, on: store, read: {
+            try await wallet.warmLinksIfNeeded(budgetID: "group-1")
+        }) { store.openedServerURLString = "https://other.example.com" }
+        #expect(throws: CancellationError.self) { try wrongServer.get() }
+        #expect(opening.walletLinks.value == nil)
+        store.openedServerURLString = server
+        await store.budgetLaunch.warmLaunchCaches(budgetID: "group-1")
+        #expect(wallet.cachedLinks(budgetID: "group-1")?.links.first?.id == link.id)
+
+        let beforeUnlink = try await parkedRead(.walletLinks, on: store, read: {
+            try await wallet.publishLinks(in: opening)
+        }) {
+            try await wallet.unlink(link, budgetID: "group-1", generation: opening.generation)
+            try #require(opening.walletLinks.value?.links == [])
+        }
+        try beforeUnlink.get()
+        #expect(opening.walletLinks.value?.links == [])
+        store.seams.readPublicationHook = { if $0 == .walletLinks { Issue.record("Re-read loaded empty links") } }
+        try await wallet.warmLinksIfNeeded(budgetID: "group-1")
 
         let late = try await parkedRead(.actionLogDiagnostics, on: store, read: {
             await store.budgetLaunch.warmLaunchCaches(budgetID: "group-1")
