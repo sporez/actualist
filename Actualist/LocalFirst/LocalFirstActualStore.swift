@@ -38,7 +38,6 @@ final class LocalFirstActualStore {
     var remoteFilesByFileID: [String: ActualSyncRemoteFile] = [:]
     var accountsByBudget: [String: [AccountDisplay]] = [:]
     var accountGroupsByBudget: [String: [ActualAccountGroup]] = [:]
-    var payeesByBudget: [String: PayeeManagementSnapshot] = [:]
     @ObservationIgnored private(set) lazy var rules = RuleWorkflows(store: self)
     @ObservationIgnored private(set) lazy var savedFilters = SavedFilterWorkflows(store: self)
     @ObservationIgnored private(set) lazy var transactionCommands = TransactionCommandWorkflows(store: self)
@@ -215,7 +214,6 @@ final class LocalFirstActualStore {
         accountsByBudget = [:]
         launchSnapshotWrittenRevision = nil
         accountGroupsByBudget = [:]
-        payeesByBudget = [:]
         #if DEBUG
         testSeams?.savedFilterBeforeCommitHook = nil
         testSeams?.savedFilterAfterCommitHook = nil
@@ -304,10 +302,7 @@ final class LocalFirstActualStore {
     }
 
     func requireDatabase(for budgetID: String) throws -> BudgetDatabase {
-        guard let session, session.budgetID == budgetID else {
-            throw LocalFirstError.budgetNotOpened
-        }
-        return session.database
+        try BudgetSession.require(session, for: budgetID).database
     }
 }
 

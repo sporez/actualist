@@ -54,13 +54,34 @@ struct LocalFirstActualStoreCommitTailSessionTests {
     }
 
     @Test func standalonePayeeRefreshDoesNotRepopulateCachesAfterTheSessionCloses() async throws {
-        let store = try await support.makeOpenedWritableStoreBundle().store
-        store.seams.payeeSnapshotReadHook = { [store] _ in store.closeOpenBudget() }
-
-        await #expect(throws: CancellationError.self) {
-            try await store.payees.refreshPayeeManagementSnapshot(budgetID: "group-1")
+        let bundle = try await support.makeOpenedWritableStoreBundle()
+        let store = bundle.store
+        let payees = store.payees
+        let entered = TestLatch()
+        let release = TestLatch()
+        defer { release.trip() }
+        store.seams.payeeSnapshotReadHook = { _ in
+            entered.trip()
+            #expect(await release.wait(timeout: TestWait.defaultTimeout))
         }
+        let late = Task { try await payees.refreshPayeeManagementSnapshot(budgetID: "group-1") }
+        try await entered.waitOrThrow(timeoutError: LocalFirstTestSyncError.failed)
+        store.seams.payeeSnapshotReadHook = nil
+        try await support.reopenSameBudget(bundle)
+        release.trip()
+        await #expect(throws: CancellationError.self) { try await late.value }
+        #expect(store.payees === payees)
+        #expect(payees.cachedPayeeManagementSnapshot(budgetID: "group-1") == nil)
 
-        #expect(store.payees.cachedPayeeManagementSnapshot(budgetID: "group-1") == nil)
+        // A newer failed read must leave the first success eligible to publish.
+        store.seams.payeeSnapshotReadHook = { [weak store] budgetID in
+            store?.seams.payeeSnapshotReadHook = { _ in throw LocalFirstTestSyncError.failed }
+            await #expect(throws: LocalFirstTestSyncError.self) {
+                try await payees.refreshPayeeManagementSnapshot(budgetID: budgetID)
+            }
+        }
+        try await payees.refreshPayeeManagementSnapshot(budgetID: "group-1")
+        store.seams.payeeSnapshotReadHook = nil
+        #expect(payees.cachedPayeeManagementSnapshot(budgetID: "group-1")?.payees.isEmpty == false)
     }
 }

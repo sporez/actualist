@@ -49,7 +49,7 @@ typealias TransactionFeedPageReadHook = @MainActor @Sendable (
 ) async throws -> Void
 typealias SavedFilterMutationHook = @MainActor @Sendable () async -> Void
 typealias RulesReadHook = @MainActor @Sendable (_ budgetID: String) async throws -> Void
-typealias PayeeSnapshotReadHook = @MainActor @Sendable (_ budgetID: String) async -> Void
+typealias PayeeSnapshotReadHook = @MainActor @Sendable (_ budgetID: String) async throws -> Void
 typealias ScheduleReadHook = @MainActor @Sendable (_ budgetID: String, _ today: String) async -> Void
 typealias ScheduleMutationHook = @MainActor @Sendable () async -> Void
 typealias ScheduleMutationRefreshHook = @MainActor @Sendable () async throws -> Void

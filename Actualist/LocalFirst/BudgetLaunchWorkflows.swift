@@ -200,9 +200,7 @@ final class BudgetLaunchWorkflows {
             }
             guard store.session === opening, !Task.isCancelled else { return }
             await LaunchSignpost.measure(LaunchStage.payeeWarmup) {
-                let snapshot = try? await PayeeManagementSQL.fetchPayeeManagementSnapshot(in: database)
-                guard store.session === opening, !Task.isCancelled, let snapshot else { return }
-                store.payeesByBudget[budgetID] = snapshot
+                try? await store.payees.publishPayeeManagementSnapshot(in: opening)
             }
             guard store.session === opening, !Task.isCancelled else { return }
             await LaunchSignpost.measure(LaunchStage.diagnosticWarmup) {

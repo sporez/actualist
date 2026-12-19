@@ -331,7 +331,7 @@ extension LocalFirstActualStoreTests {
         store.seams.launchWarmupSuspension = nil
         #expect(store.accountsByBudget.isEmpty)
         #expect(store.accountGroupsByBudget.isEmpty)
-        #expect(store.payeesByBudget.isEmpty)
+        #expect(store.payees.cachedPayeeManagementSnapshot(budgetID: "group-1") == nil)
         let closed = history.actionLogDiagnosticStats()
         #expect(closed.count == 0 && closed.newestAgeSeconds == nil)
 

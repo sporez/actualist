@@ -17,6 +17,12 @@ final class BudgetSession {
     let rules = RuleCacheState()
     let savedFilters = SavedFilterCacheState()
     let history = HistoryDiagnosticState()
+    let payees = PayeeCacheState()
+
+    static func require(_ opening: BudgetSession?, for budgetID: String) throws -> BudgetSession {
+        guard let opening, opening.budgetID == budgetID else { throw LocalFirstError.budgetNotOpened }
+        return opening
+    }
 
     init(
         database: BudgetDatabase,
@@ -41,5 +47,19 @@ final class BudgetSession {
             budgetID: budgetID, groupID: groupID, encryptionKeyID: encryptionContext?.keyID, syncBlock: syncBlock
         )
         isDemo = cloudFileID == DemoBudget.fileID
+    }
+}
+
+/// A newer attempt can still fail. Only a successful publication supersedes an earlier read.
+struct CacheReadOrder {
+    private var tickets = OperationGeneration()
+    private var lastSuccess = 0
+
+    mutating func begin() -> Int { tickets.begin() }
+
+    mutating func accept(_ ticket: Int) -> Bool {
+        guard ticket > lastSuccess else { return false }
+        lastSuccess = ticket
+        return true
     }
 }

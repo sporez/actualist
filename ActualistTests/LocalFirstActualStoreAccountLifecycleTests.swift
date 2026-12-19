@@ -25,6 +25,8 @@ struct LocalFirstActualStoreAccountLifecycleTests {
         #expect(!outcome.refreshPending)
         #expect(store.accounts.accountDisplays(budgetID: "group-1").first { $0.id == "checking" }?.account.name == "Daily Spending")
         #expect(store.transactions.cachedTransactions(budgetID: "group-1", scope: .account("checking"), query: TransactionFeedQuery())?.accountNames["checking"] == "Daily Spending")
+        #expect(store.payees.cachedPayeeManagementSnapshot(budgetID: "group-1")?.payees
+            .first { $0.transferAccountID == "checking" }?.displayName == "Daily Spending")
         #expect(store.history.actionLogDiagnosticStats().count == 1)
         #expect(try await store.pendingLocalSyncMessageCount(budgetID: "group-1") == 1)
         #expect(feed.displayState(
@@ -51,6 +53,8 @@ struct LocalFirstActualStoreAccountLifecycleTests {
         }
         #expect(!outcome.refreshPending)
         #expect(!outcome.account.isClosed)
+        #expect(bundle.store.payees.cachedPayeeManagementSnapshot(budgetID: "group-1")?.payees
+            .first { $0.transferAccountID == "checking" }?.displayName == "Checking")
         #expect(bundle.store.accounts.accountDisplays(budgetID: "group-1").first { $0.id == "checking" }?.account.closed == false)
     }
 
@@ -75,6 +79,8 @@ struct LocalFirstActualStoreAccountLifecycleTests {
         }
         #expect(!outcome.refreshPending)
         #expect(outcome.account.isClosed)
+        #expect(bundle.store.payees.cachedPayeeManagementSnapshot(budgetID: "group-1")?.payees
+            .first { $0.transferAccountID == "checking" }?.displayName == "Checking")
         #expect(bundle.store.accounts.accountDisplays(budgetID: "group-1")
             .first { $0.id == "checking" }?.account.closed == true)
     }

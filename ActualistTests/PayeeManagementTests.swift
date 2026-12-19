@@ -86,11 +86,14 @@ extension LocalFirstActualStoreTests {
         var snapshot = try #require(store.payees.cachedPayeeManagementSnapshot(budgetID: "group-1"))
         let created = try #require(snapshot.payees.first { $0.name == "Corner Store" })
 
-        try await store.payees.renamePayeeAndRefresh(
-            budgetID: "group-1",
-            payeeID: created.id,
-            name: "Neighborhood Market"
-        )
+        // A read that predates the rename must not overwrite its committed snapshot.
+        store.seams.payeeSnapshotReadHook = { [weak store] budgetID in
+            store?.seams.payeeSnapshotReadHook = nil
+            try await store?.payees.renamePayeeAndRefresh(
+                budgetID: budgetID, payeeID: created.id, name: "Neighborhood Market"
+            )
+        }
+        try await store.payees.refreshPayeeManagementSnapshot(budgetID: "group-1")
         snapshot = try #require(store.payees.cachedPayeeManagementSnapshot(budgetID: "group-1"))
 
         #expect(snapshot.payees.contains { $0.id == created.id && $0.name == "Neighborhood Market" })
@@ -146,7 +149,8 @@ extension LocalFirstActualStoreTests {
 
         try await undoNewestAction(in: store)
         let restored = try #require(store.payees.cachedPayeeManagementSnapshot(budgetID: "group-1"))
-        #expect(restored.payees.contains { $0.id == "cafe-a" })
+        #expect(restored.payees.first { $0.id == "cafe-a" }?.transactionCount == 1)
+        #expect(restored.payees.first { $0.id == "cafe-b" }?.transactionCount == 0)
         #expect(try await TransactionReadSQL.fetchTransactions(in: database).first { $0.id == "txn" }?.payee == "cafe-a")
     }
 

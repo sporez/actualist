@@ -138,7 +138,7 @@ Do not add a feature workflow to `AppState`. Put it in the feature view model or
 - Settings UI: `BudgetRulesView.swift` and `PayeeRulesView.swift` for the lists, `RuleEditorView.swift` for editing, and `PayeesView.swift` for payees.
 - Protocol/display seam: `Actualist/Repositories/RuleRepository.swift`, `RulePresentation.swift`, and `PayeeRepository.swift`.
 - Store seam: `RuleWorkflows` (`LocalFirst/RuleWorkflows.swift`, the store's `rules`), the sole production conformer to `RuleRepositoryProtocol`. It reads and publishes through `BudgetSession.rules` (`RuleCacheState`). The newest successful read wins within that opening, even when a newer attempt failed.
-- Payee persistence: the stateless `PayeeSQL` (the payee reads other domains use: the picker list with its recent-payee order, review row names, the payee a gesture settles on at commit, and the one reader of `payee_mapping`) and `PayeeManagementSQL` (the Payees screen's snapshot and its create, rename, merge, delete and setting edits) in `Actualist/LocalFirst/Database/`. `PayeeRepositoryProtocol` is conformed by `PayeeWorkflows` (`LocalFirst/PayeeWorkflows.swift`, the store's `payees`); the snapshot cache `payeesByBudget` stays on the store. Payee undo runs through `HistoryWorkflows`; `PayeeActionLogSQL` records the cells an action wrote and restores them.
+- Payee persistence: the stateless `PayeeSQL` (the payee reads other domains use: the picker list with its recent-payee order, review row names, the payee a gesture settles on at commit, and the one reader of `payee_mapping`) and `PayeeManagementSQL` (the Payees screen's snapshot and its create, rename, merge, delete and setting edits) in `Actualist/LocalFirst/Database/`. `PayeeRepositoryProtocol` is conformed by `PayeeWorkflows` (`LocalFirst/PayeeWorkflows.swift`, the store's `payees`); the snapshot belongs to `BudgetSession.payees` (`PayeeCacheState`). Payee undo runs through `HistoryWorkflows`; `PayeeActionLogSQL` records the cells an action wrote and restores them.
 - Evaluation/persistence: the stateless `RuleSQL` (rule rows: editor options, reads, writes and payee-mapping resolution), `CategoryLearningSQL` (payee category learning, run inside the write transaction by `ActionLogSQL.finishActionLogCommit`), `RulePreviewSQL` (rule previews for drafts, matching transactions and the evaluation metadata) and `RuleBalanceOfSQL` (the BALANCE_OF prefetch) in `Actualist/LocalFirst/Database/`, plus `RuleCandidateIndex.swift`, `RuleScheduleIndex.swift`, `RuleRecurrenceDateMatcher.swift`, `RuleConditionEvaluator.swift`, `RuleFormulaEvaluator.swift`, `RuleSplitActionExecutor.swift`, `RuleRanking.swift`, and schedule helpers.
 - Shared post-rule projection: `Actualist/Shared/TransactionRulePreviewProjection.swift`.
 
@@ -194,6 +194,9 @@ result distinct from an unread or empty list.
 and cache refresh publish through `HistoryWorkflows`, which orders successful
 reads together. A failed warmup preserves the snapshot. A failed refresh
 falls back to an empty snapshot.
+`BudgetSession.payees` owns observable `PayeeCacheState`. `PayeeWorkflows`
+uses the same `CacheReadOrder` for launch warmup, screen reads and refresh
+after a change. Only a successful read advances the publication order.
 A direct cache read observes both the store's current session and
 that session's values. The store keeps its workflow collaborators across
 openings as the only production repository conformers.

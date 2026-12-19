@@ -1,13 +1,16 @@
 import Foundation
+import Observation
 
-/// Payees screen and Shortcuts payee access on the store: the payee
-/// management snapshot and its writes, which `HistoryWorkflows` undoes. The
-/// store owns it; the snapshot cache stays on the store, which clears it on
-/// `closeOpenBudget`.
+@MainActor
+@Observable
+final class PayeeCacheState {
+    fileprivate(set) var snapshot: PayeeManagementSnapshot?
+    @ObservationIgnored fileprivate var reads = CacheReadOrder()
+}
+
+/// The repository survives a switch. Each opening owns its snapshot and read order.
 @MainActor
 final class PayeeWorkflows {
-    // The store creates this lazily and keeps it for its whole life, so the
-    // store outlives every holder of it.
     private unowned let store: LocalFirstActualStore
 
     init(store: LocalFirstActualStore) {
@@ -15,45 +18,47 @@ final class PayeeWorkflows {
     }
 
     func cachedPayeeManagementSnapshot(budgetID: String) -> PayeeManagementSnapshot? {
-        store.payeesByBudget[budgetID]
+        try? BudgetSession.require(store.session, for: budgetID).payees.snapshot
     }
 
     func refreshPayeeManagementSnapshot(budgetID: String) async throws {
-        let database = try store.requireDatabase(for: budgetID)
-        try await publishPayeeManagementSnapshot(database: database, budgetID: budgetID)
+        let opening = try BudgetSession.require(store.session, for: budgetID)
+        try await publishPayeeManagementSnapshot(in: opening)
     }
 
-    /// Reads the payee snapshot and publishes it only while the session that
-    /// asked is still open, so a reload that outlives `closeOpenBudget` cannot
-    /// repopulate cleared caches. The one publisher for the attached tails and
-    /// the standalone refresh.
-    func publishPayeeManagementSnapshot(database: BudgetDatabase, budgetID: String) async throws {
-        let generation = store.budgetSessionGeneration
+    func publishPayeeManagementSnapshot(in opening: BudgetSession) async throws {
+        let database = opening.database
+        let budgetID = opening.budgetID
+        try store.requireSyncSession(database: database, budgetID: budgetID, generation: opening.generation)
+        let cache = opening.payees
+        let ticket = cache.reads.begin()
         let snapshot = try await PayeeManagementSQL.fetchPayeeManagementSnapshot(in: database)
+        try store.requireSyncSession(database: database, budgetID: budgetID, generation: opening.generation)
         #if DEBUG
-        await store.testSeams?.payeeSnapshotReadHook?(budgetID)
+        if let hook = store.testSeams?.payeeSnapshotReadHook {
+            try await hook(budgetID)
+            try store.requireSyncSession(database: database, budgetID: budgetID, generation: opening.generation)
+        }
         #endif
-        try store.requireSyncSession(database: database, budgetID: budgetID, generation: generation)
-        store.payeesByBudget[budgetID] = snapshot
+        if cache.reads.accept(ticket) { cache.snapshot = snapshot }
     }
 
     func createPayeeAndRefresh(budgetID: String, name: String) async throws {
-        let database = try store.requireDatabase(for: budgetID)
+        let opening = try BudgetSession.require(store.session, for: budgetID)
         var builder = LocalFirstSyncMessageBuilder()
         let payeeID = UUID().uuidString
         let mutation = try await PayeeManagementSQL.createPayeeMutation(
             name: name,
             payeeID: payeeID,
             builder: &builder,
-            in: database
+            in: opening.database
         )
 
-        let change = try await database.commitUserAction(
+        try await commit(
             mutation.messages,
             descriptor: .payee(PayeeActionDescriptor(operation: .create, names: [name], writes: mutation.writes)),
-            source: .ui
-        ).change
-        await store.finishCommittedWrite(database: database, budgetID: budgetID, change: change)
+            in: opening
+        )
     }
 
     func renamePayeeAndRefresh(
@@ -61,24 +66,20 @@ final class PayeeWorkflows {
         payeeID: String,
         name: String
     ) async throws {
-        let database = try store.requireDatabase(for: budgetID)
+        let opening = try BudgetSession.require(store.session, for: budgetID)
         var builder = LocalFirstSyncMessageBuilder()
         let mutation = try await PayeeManagementSQL.renamePayeeMutation(
             payeeID: payeeID,
             name: name,
             builder: &builder,
-            in: database
+            in: opening.database
         )
-        guard !mutation.messages.isEmpty else {
-            return
-        }
 
-        let change = try await database.commitUserAction(
+        try await commit(
             mutation.messages,
             descriptor: .payee(PayeeActionDescriptor(operation: .rename, names: [name], writes: mutation.writes)),
-            source: .ui
-        ).change
-        await store.finishCommittedWrite(database: database, budgetID: budgetID, change: change)
+            in: opening
+        )
     }
 
     func mergePayeesAndRefresh(
@@ -86,10 +87,12 @@ final class PayeeWorkflows {
         sourcePayeeIDs: Set<String>,
         targetPayeeID: String
     ) async throws {
-        let database = try store.requireDatabase(for: budgetID)
+        let opening = try BudgetSession.require(store.session, for: budgetID)
+        let database = opening.database
         #if DEBUG
         await store.testSeams?.userActionBeforeCommitHook?()
         #endif
+        try store.requireSyncSession(database: database, budgetID: budgetID, generation: opening.generation)
         // Built inside the write so mapping rows a sync pull added since the
         // review are retargeted too, instead of left pointing at a tombstone.
         let change = try await database.commitUserActionPlan(source: .ui) { database, db in
@@ -107,7 +110,7 @@ final class PayeeWorkflows {
                 outcome: ()
             )
         }.change
-        await store.finishCommittedWrite(database: database, budgetID: budgetID, change: change)
+        await finish(change, in: opening)
     }
 
     func deletePayeeAndRefresh(budgetID: String, payeeID: String) async throws {
@@ -116,10 +119,12 @@ final class PayeeWorkflows {
 
     func deletePayeesAndRefresh(budgetID: String, payeeIDs: Set<String>) async throws {
         guard !payeeIDs.isEmpty else { return }
-        let database = try store.requireDatabase(for: budgetID)
+        let opening = try BudgetSession.require(store.session, for: budgetID)
+        let database = opening.database
         #if DEBUG
         await store.testSeams?.userActionBeforeCommitHook?()
         #endif
+        try store.requireSyncSession(database: database, budgetID: budgetID, generation: opening.generation)
         // The "unused payee" check runs inside the write, so a transaction a
         // sync pull attached to the payee since the review blocks the delete.
         let change = try await database.commitUserActionPlan(source: .ui) { database, db in
@@ -136,44 +141,54 @@ final class PayeeWorkflows {
                 outcome: ()
             )
         }.change
-        await store.finishCommittedWrite(database: database, budgetID: budgetID, change: change)
+        await finish(change, in: opening)
     }
 
     func updatePayeesAndRefresh(
         budgetID: String,
         updates: [PayeeManagementUpdate]
     ) async throws {
-        let database = try store.requireDatabase(for: budgetID)
+        let opening = try BudgetSession.require(store.session, for: budgetID)
         var builder = LocalFirstSyncMessageBuilder()
         let mutation = try await PayeeManagementSQL.updatePayeesMutation(
             updates: updates,
             builder: &builder,
-            in: database
+            in: opening.database
         )
-        guard !mutation.messages.isEmpty else { return }
-        let change = try await database.commitUserAction(
+        try await commit(
             mutation.messages,
             descriptor: .payee(PayeeActionDescriptor(operation: .update, names: [], writes: mutation.writes)),
-            source: .ui
-        ).change
-        await store.finishCommittedWrite(database: database, budgetID: budgetID, change: change)
+            in: opening
+        )
     }
 
     func setGlobalCategoryLearningAndRefresh(budgetID: String, enabled: Bool) async throws {
-        let database = try store.requireDatabase(for: budgetID)
+        let opening = try BudgetSession.require(store.session, for: budgetID)
         var builder = LocalFirstSyncMessageBuilder()
         let messages = try await PayeeManagementSQL.setGlobalCategoryLearningMessages(
             enabled: enabled,
             builder: &builder,
-            in: database
+            in: opening.database
         )
-        guard !messages.isEmpty else { return }
-        let change = try await database.commitUserAction(
+        try await commit(
             messages,
             descriptor: .learningPref(LearningPrefActionDescriptor(after: enabled)),
-            source: .ui
-        ).change
-        await store.finishCommittedWrite(database: database, budgetID: budgetID, change: change)
+            in: opening
+        )
+    }
+
+    private func commit(
+        _ messages: [ActualSyncDecodedMessage], descriptor: BudgetActionDescriptor, in opening: BudgetSession
+    ) async throws {
+        try store.requireSyncSession(database: opening.database, budgetID: opening.budgetID, generation: opening.generation)
+        guard !messages.isEmpty else { return }
+        let change = try await opening.database.commitUserAction(messages, descriptor: descriptor, source: .ui).change
+        await finish(change, in: opening)
+    }
+
+    private func finish(_ change: BudgetDataChange, in opening: BudgetSession) async {
+        guard store.ownsSyncSession(database: opening.database, budgetID: opening.budgetID, generation: opening.generation) else { return }
+        await store.finishCommittedWrite(database: opening.database, budgetID: opening.budgetID, change: change)
     }
 }
 
@@ -187,6 +202,8 @@ extension PayeeWorkflows: BudgetCacheOwner {
         database: BudgetDatabase,
         budgetID: String
     ) async throws {
-        try await publishPayeeManagementSnapshot(database: database, budgetID: budgetID)
+        guard let opening = store.session else { throw CancellationError() }
+        try store.requireSyncSession(database: database, budgetID: budgetID, generation: opening.generation)
+        try await publishPayeeManagementSnapshot(in: opening)
     }
 }
