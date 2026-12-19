@@ -506,7 +506,7 @@ struct ReportExplorerTests {
             budgetID: "budget",
             request: request
         )
-        let dashboardCacheIsEmpty = await store.reportsByKey.isEmpty
+        let dashboardCount = await store.reports.cachedDashboardCount
 
         #expect(snapshot.totals.expenses == 11_000)
         #expect(drilldown.loaded.querySignature == snapshot.activityQuerySignature)
@@ -516,7 +516,7 @@ struct ReportExplorerTests {
         #expect(contextIDs.isEmpty)
         #expect(matchingIDs.contains("split-parent"))
         #expect(!drilldown.contributingTransactionIDs.contains("split-parent"))
-        #expect(dashboardCacheIsEmpty)
+        #expect(dashboardCount == 0)
     }
 
     @Test func storeRejectsSameBudgetDatabaseOrSessionReplacement() async throws {

@@ -25,7 +25,18 @@ struct LocalFirstActualStoreTransactionMergeTests {
             context: context(for: store),
             orderedTransactionIDs: ["txn", "root-b"]
         )
-        let outcome = try await store.transactionCommands.commitTransactionMerge(review: review, authorization: nil)
+        let july = ReportDateRange.dashboard(through: try StoreFixtures().makeDate(year: 2026, month: 7, day: 10))
+        _ = try await store.reports.refreshReportsDashboard(budgetID: "group-1", range: july)
+        #expect(store.reports.cachedDashboardCount == 2)
+        var committed: TransactionMergeOutcome?
+        let parked = try await StoreFixtures().parkedRead(.reportsDashboard, on: store, read: {
+            try await store.reports.refreshReportsDashboard(budgetID: "group-1", range: range)
+        }, whileParked: {
+            committed = try await store.transactionCommands.commitTransactionMerge(review: review, authorization: nil)
+        })
+        _ = try parked.get()
+        #expect(store.reports.cachedDashboardCount == 0)
+        let outcome = try #require(committed)
 
         #expect(outcome.receipt.changedAccountIDs == ["checking", "credit"])
         #expect(outcome.receipt.changedMonths == ["2026-07", "2026-08"])

@@ -152,7 +152,7 @@ Do not add a feature workflow to `AppState`. Put it in the feature view model or
 
 ### Reports, history, notes, and shortcuts
 
-- Reports: `Actualist/Features/Reports/` (`ReportsView`, the `ReportExplorer*` explorer, and transaction drilldown), `ReportsRepository.swift`, `ReportWorkflows` (`LocalFirst/ReportWorkflows.swift`, the store's `reports`, which implements that protocol; the dashboard cache `reportsByKey` stays on the store), and in `LocalFirst/Database/` the stateless `ReportInputSQL` (the rows both reports read: activity days, budgeted expenses, transfer legs and the filter catalog), `ReportDashboardSQL` (the dashboard cards and the widget's net worth) and `ReportExplorerSQL` (explorer snapshots and the transaction request its filters build), with `ReportArithmetic.swift` and `ReportTransferAlignment.swift`.
+- Reports: `Actualist/Features/Reports/` (`ReportsView`, the `ReportExplorer*` explorer, and transaction drilldown), `ReportsRepository.swift`, `ReportWorkflows` (`LocalFirst/ReportWorkflows.swift`, the store's `reports`, which implements that protocol; `BudgetSession.reports` holds the dashboards), and in `LocalFirst/Database/` the stateless `ReportInputSQL` (the rows both reports read: activity days, budgeted expenses, transfer legs and the filter catalog), `ReportDashboardSQL` (the dashboard cards and the widget's net worth) and `ReportExplorerSQL` (explorer snapshots and the transaction request its filters build), with `ReportArithmetic.swift` and `ReportTransferAlignment.swift`.
 - History/undo: `Actualist/Features/History/`, `LocalFirst/HistoryWorkflows.swift`, `LocalFirst/ActionLog/` (the pure undo engine and action models), and in `LocalFirst/Database/` the stateless `ActionLogSQL` (recording, and budget undo evaluation, preview and messages), `ActionLogStorageSQL` (the local `actualist_action_log` table), `TemplateActionLogSQL` (Apply Templates facts and the cells its undo writes back), `TransactionActionLogSQL` and `TransactionCommandActionLogSQL`. The undo commit (`commitActionUndo`), the second session write fence, stays on the actor in `+LocalCommit`; `commitUserAction` is in `+UserActionPlan`.
 - Entity notes: `Actualist/Features/Notes/`, `EntityNotesRepository.swift`, `EntityNoteWorkflows` (`LocalFirst/EntityNoteWorkflows.swift`, the store's `entityNotes`, which implements that protocol), and `Database/EntityNoteSQL.swift`.
 - App Intents/Shortcuts: `Actualist/Features/Shortcuts/Intents/` for OS-facing intents, `Commands/` for parsed command values, `Entities/` for AppEntity models, and `ShortcutsBudgetSession*` for local budget access.
@@ -214,6 +214,9 @@ refusals and skipped-rule notice belong to that opening.
 `BudgetSession.templateBrowser` owns observable `TemplateBrowserCacheState`.
 `TemplateWorkflows` orders browser reads with `CacheReadOrder` and the shared
 publication revision. It overlays the selected month on the SQL snapshot.
+`BudgetSession.reports` owns observable `ReportCacheState`.
+`ReportWorkflows` keeps an independent `CacheReadOrder` per `ReportDateRange`
+and clears it with the dashboard snapshots. Explorer and drilldown reads stay uncached.
 A direct cache read observes both the store's current session and
 that session's values. The store keeps its workflow collaborators across
 openings as the only production repository conformers.

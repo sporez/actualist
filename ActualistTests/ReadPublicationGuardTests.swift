@@ -54,12 +54,22 @@ extension LocalFirstActualStoreTests {
     @Test func reportsDashboardReadFromAClosedSessionIsNotPublished() async throws {
         let bundle = try await makeOpenedWritableStoreBundle()
         let range = ReportDateRange.dashboard(through: Date())
+        let reader = bundle.store.reports
+        let other = try installCachedBudget(in: bundle, fileID: "file-2", groupID: "group-2")
         let result = try await parkedRead(.reportsDashboard, on: bundle.store, read: {
-            try await bundle.store.reports.refreshReportsDashboard(budgetID: "group-1", range: range)
-        }, whileParked: { try await reopenSameBudget(bundle) })
+            try await reader.refreshReportsDashboard(budgetID: "group-1", range: range)
+        }, whileParked: {
+            try await reopenSameBudget(bundle)
+            #expect(reader.cachedDashboardCount == 0)
+            try #require(try await bundle.store.openCachedBudget(other))
+            _ = try await reader.refreshReportsDashboard(budgetID: other.syncID, range: range)
+            #expect(reader.cachedReportsDashboard(budgetID: "group-1", range: range) == nil)
+            try #require(try await bundle.store.openCachedBudget(bundle.budget))
+        })
 
         #expect(throws: CancellationError.self) { try result.get() }
-        #expect(bundle.store.reports.cachedReportsDashboard(budgetID: "group-1", range: range) == nil)
+        #expect(reader.cachedDashboardCount == 0)
+        #expect(reader.cachedReportsDashboard(budgetID: "group-1", range: range) == nil)
     }
 
     @Test func availableMonthsReadFromAClosedSessionIsNotPublished() async throws {

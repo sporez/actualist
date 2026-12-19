@@ -1,9 +1,14 @@
 import Foundation
+import Observation
 
-/// Reports on the store: the dashboard cache read and refresh, explorer
-/// snapshots and transaction drilldowns, and their session checks. The
-/// store owns it; the dashboard cache (`reportsByKey`) and the shared
-/// publication revision stay on the store, which publishes them.
+@MainActor
+@Observable
+final class ReportCacheState {
+    fileprivate var snapshots: [ReportDateRange: ReportsDashboardSnapshot] = [:]
+    @ObservationIgnored fileprivate var reads: [ReportDateRange: CacheReadOrder] = [:]
+}
+
+/// Dashboard and Shortcut reads share the opening's cache. Explorer and drilldown reads are uncached.
 @MainActor
 final class ReportWorkflows {
     // The store creates this lazily and keeps it for its whole life, so the
@@ -21,27 +26,31 @@ final class ReportWorkflows {
         )
     }
 
+    var cachedDashboardCount: Int { store.session?.reports.snapshots.count ?? 0 }
+
     func cachedReportsDashboard(
         budgetID: String,
         range: ReportDateRange
     ) -> ReportsDashboardSnapshot? {
-        store.reportsByKey[reportsKey(budgetID: budgetID, range: range)]
+        try? BudgetSession.require(store.session, for: budgetID).reports.snapshots[range]
     }
 
     func refreshReportsDashboard(
         budgetID: String,
         range: ReportDateRange
     ) async throws -> ReportsDashboardSnapshot {
-        let database = try store.requireDatabase(for: budgetID)
-        let generation = store.budgetSessionGeneration
+        let opening = try BudgetSession.require(store.session, for: budgetID)
+        let database = opening.database
+        let cache = opening.reports
         let revision = store.cachePublicationRevision
+        let ticket = cache.reads[range, default: CacheReadOrder()].begin()
         let snapshot = try await ReportDashboardSQL.fetchReportsDashboard(range: range, in: database)
         #if DEBUG
         await store.testSeams?.readPublicationHook?(.reportsDashboard)
         #endif
-        try store.requireSyncSession(database: database, budgetID: budgetID, generation: generation)
-        if revision == store.cachePublicationRevision {
-            store.reportsByKey[reportsKey(budgetID: budgetID, range: range)] = snapshot
+        try store.requireSyncSession(database: database, budgetID: budgetID, generation: opening.generation)
+        if revision == store.cachePublicationRevision, cache.reads[range]?.accept(ticket) == true {
+            cache.snapshots[range] = snapshot
         }
         return snapshot
     }
@@ -106,15 +115,9 @@ final class ReportWorkflows {
 
     func invalidateReports(budgetID: String? = nil) {
         store.cachePublicationRevision &+= 1
-        guard let budgetID else {
-            store.reportsByKey = [:]
-            return
-        }
-        store.reportsByKey = store.reportsByKey.filter { !$0.key.hasPrefix("\(budgetID)|") }
-    }
-
-    private func reportsKey(budgetID: String, range: ReportDateRange) -> String {
-        "\(budgetID)|\(range.cacheKey)"
+        guard let opening = store.session, budgetID == nil || budgetID == opening.budgetID else { return }
+        opening.reports.snapshots.removeAll()
+        opening.reports.reads.removeAll()
     }
 }
 

@@ -61,10 +61,6 @@ struct ReportDateRange: Hashable, Sendable {
             endDay: ReportCalendar.dayID(for: startOfDay, calendar: calendar)
         )
     }
-
-    var cacheKey: String {
-        "\(anchorMonth)|\(startDay)|\(endDay)"
-    }
 }
 
 struct ReportValuePoint: Identifiable, Hashable, Sendable {

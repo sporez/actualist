@@ -133,7 +133,7 @@ enum ActualistDiagnosticReportBuilder {
             "Cached account transaction feeds: \(store.transactionFeedPagesByKey.keys.filter { if case .account = $0.scope { true } else { false } }.count)",
             "Cached spending feeds: \(store.transactionFeedPagesByKey.keys.filter { $0.scope == .spending }.count)",
             "Cached category transaction feeds: \(store.categoryTransactionsByKey.count)",
-            "Cached report snapshots: \(store.reportsByKey.count)",
+            "Cached report snapshots: \(store.reports.cachedDashboardCount)",
             "History row count: \(historyStats.count)",
             "History newest age seconds: \(historyStats.newestAgeSeconds.map(String.init) ?? "none")",
             "Pending sync flush active: \(yesNo(store.syncLane?.isFlushing ?? false))",

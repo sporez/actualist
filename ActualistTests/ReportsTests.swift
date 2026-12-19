@@ -173,12 +173,49 @@ struct ReportsTests {
         let store = LocalFirstActualStore()
         store.installTestSession(database: database, budgetID: "budget")
 
-        #expect(store.reports.cachedReportsDashboard(budgetID: "budget", range: reportRange) == nil)
-        let loaded = try await store.reports.refreshReportsDashboard(budgetID: "budget", range: reportRange)
-        #expect(store.reports.cachedReportsDashboard(budgetID: "budget", range: reportRange) == loaded)
+        let fixtures = LocalFirstActualStoreTests()
+        let reader = store.reports
+        let range = reportRange
+        let variants = [
+            ReportDateRange(anchorMonth: "2026-06", startDay: range.startDay, endDay: range.endDay),
+            ReportDateRange(anchorMonth: range.anchorMonth, startDay: "2026-03-01", endDay: range.endDay),
+            ReportDateRange(anchorMonth: range.anchorMonth, startDay: range.startDay, endDay: "2026-07-17")
+        ]
+        #expect(reader.cachedReportsDashboard(budgetID: "budget", range: range) == nil)
+        let independent = try await fixtures.parkedRead(.reportsDashboard, on: store, read: {
+            try await reader.refreshReportsDashboard(budgetID: "budget", range: range)
+        }, whileParked: {
+            for variant in variants {
+                _ = try await reader.refreshReportsDashboard(budgetID: "budget", range: variant)
+            }
+        })
+        let loaded = try independent.get()
+        #expect(reader.cachedReportsDashboard(budgetID: "budget", range: range) == loaded)
+        #expect(reader.cachedDashboardCount == 4)
+        for variant in variants {
+            #expect(reader.cachedReportsDashboard(budgetID: "budget", range: variant)?.range == variant)
+        }
 
-        store.reports.invalidateReports(budgetID: "budget")
-        #expect(store.reports.cachedReportsDashboard(budgetID: "budget", range: reportRange) == nil)
+        let queue = await database.queue
+        let older = try await fixtures.parkedRead(.reportsDashboard, on: store, read: {
+            try await reader.refreshReportsDashboard(budgetID: "budget", range: range)
+        }, whileParked: {
+            try await queue.write { db in try db.execute(sql: "UPDATE transactions SET amount = -1234 WHERE id = 'jul-grocery'") }
+            _ = try await reader.refreshReportsDashboard(budgetID: "budget", range: range)
+        })
+        let latest = try await ReportDashboardSQL.fetchReportsDashboard(range: range, in: database)
+        #expect(try older.get() != latest)
+        #expect(reader.cachedReportsDashboard(budgetID: "budget", range: range) == latest)
+
+        let invalidated = try await fixtures.parkedRead(.reportsDashboard, on: store, read: {
+            try await reader.refreshReportsDashboard(budgetID: "budget", range: range)
+        }, whileParked: { reader.invalidateReports(budgetID: "budget") })
+        #expect(try invalidated.get() == latest)
+        #expect(reader.cachedDashboardCount == 0)
+        let emptyRange = ReportDateRange(anchorMonth: "2024-06", startDay: "2024-01-01", endDay: "2024-06-01")
+        let empty = try await reader.refreshReportsDashboard(budgetID: "budget", range: emptyRange)
+        #expect(!empty.hasData)
+        #expect(reader.cachedReportsDashboard(budgetID: "budget", range: emptyRange) == empty)
     }
 
     @Test(arguments: CancellationTestCase.allCases)

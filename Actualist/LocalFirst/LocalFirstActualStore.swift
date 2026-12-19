@@ -73,7 +73,6 @@ final class LocalFirstActualStore {
     var transactionFeedPagesByKey: [TransactionFeedCacheKey: TransactionFeedPage] = [:]
     var categoryTransactionsByKey: [CategoryFeedCacheKey: TransactionFeedPage] = [:]
     var uncategorizedTransactionsByKey: [UncategorizedFeedCacheKey: LoadedUncategorizedTransactions] = [:]
-    var reportsByKey: [String: ReportsDashboardSnapshot] = [:]
     @ObservationIgnored private(set) lazy var reports = ReportWorkflows(store: self)
     @ObservationIgnored private(set) lazy var accounts = AccountWorkflows(store: self)
     @ObservationIgnored private(set) lazy var transactions = TransactionWorkflows(store: self)
@@ -214,7 +213,6 @@ final class LocalFirstActualStore {
         transactionFeedPagesByKey = [:]
         categoryTransactionsByKey = [:]
         uncategorizedTransactionsByKey = [:]
-        reportsByKey = [:]
         currencyByBudget = [:]
         bankSyncGenerationByAccount = [:]
     }
