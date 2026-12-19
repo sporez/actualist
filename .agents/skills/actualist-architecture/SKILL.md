@@ -208,6 +208,9 @@ through the durable tail, with flushing disabled for local-only changes.
 `AccountsViewModel` resolves `WalletLink.health` outside its layout memo and gives
 a remote feed precedence. Bank Sync shows the same Wallet health via
 `WalletImportCoordinator.rows`.
+`BudgetSession.schedules` owns observable `ScheduleCacheState`.
+The latest started schedule read wins, even if it fails. The posting gate,
+refusals and skipped-rule notice belong to that opening.
 A direct cache read observes both the store's current session and
 that session's values. The store keeps its workflow collaborators across
 openings as the only production repository conformers.
@@ -322,7 +325,7 @@ Adapters over the core: `commitUserActionPlan` (user gestures; adds the action-l
 
 ### Schedules
 
-The database side is six stateless types in `LocalFirst/Database/`: `ScheduleSQL` (list and detail reads, the rule schedule index, drafts resolved from a schedule), `ScheduleReviewSQL` (the review every write revalidates), `ScheduleEditSQL` (create, update, delete, skip, complete), `ScheduleCreationMessagePlan` (the schedule, rule and next-date rows shared by authoring and conversion), `SchedulePostingSQL` (posting one occurrence, daily advancement and its auto-post refusals) and `ScheduleConversionSQL` (Schedule this future transaction). A schedule and its rule are written together (`ScheduleRuleProjection`, `ScheduleRuleMutation`). On the store side, `ScheduleWorkflows` (`LocalFirst/ScheduleWorkflows.swift`, owned by the store as `schedules`) implements the four schedule repository protocols: reads with a request identity for stale results (`ScheduleRequestIdentity`), edits, manual posting behind `SchedulePostingGate`, the advancement after a sync, and conversion. It holds a back-reference to the store for session checks, the commit tail and reloads. The schedule cache (`schedulesByBudget`) and `scheduleAutoPostRefusals` stay on the store, which publishes them.
+The database side is six stateless types in `LocalFirst/Database/`: `ScheduleSQL` (list and detail reads, the rule schedule index, drafts resolved from a schedule), `ScheduleReviewSQL` (the review every write revalidates), `ScheduleEditSQL` (create, update, delete, skip, complete), `ScheduleCreationMessagePlan` (the schedule, rule and next-date rows shared by authoring and conversion), `SchedulePostingSQL` (posting one occurrence, daily advancement and its auto-post refusals) and `ScheduleConversionSQL` (Schedule this future transaction). A schedule and its rule are written together (`ScheduleRuleProjection`, `ScheduleRuleMutation`). On the store side, `ScheduleWorkflows` (`LocalFirst/ScheduleWorkflows.swift`, owned by the store as `schedules`) implements the four schedule repository protocols: reads with a request identity for stale results (`ScheduleRequestIdentity`), edits, manual posting behind `SchedulePostingGate`, the advancement after a sync, and conversion. It holds a back-reference to the store for session checks, the commit tail and reloads. It publishes the schedule snapshot and refusals through `BudgetSession.schedules`.
 
 ### Session transitions
 

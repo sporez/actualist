@@ -1,50 +1,44 @@
 import Foundation
+import Observation
 
-/// Schedules on the store: reads and their cache, edits, posting, the
-/// daily advancement after a sync, and Schedule this future transaction.
-/// The store owns it; the schedule cache and auto-post refusals stay on the
-/// store, which publishes them.
+@MainActor
+@Observable
+final class ScheduleCacheState {
+    fileprivate(set) var snapshot: LoadedSchedules?
+    fileprivate(set) var refusals: [ScheduleAutoPostRefusal] = []
+    fileprivate(set) var hasSkippedRuleNotice = false
+    @ObservationIgnored fileprivate var requestIdentity = ScheduleRequestIdentity()
+    @ObservationIgnored let postingGate = SchedulePostingGate()
+}
+
+/// The repository survives a switch. Reads and posting leases belong to one opening.
 @MainActor
 final class ScheduleWorkflows {
-    // The store creates this lazily and keeps it for its whole life, so the
-    // store outlives every holder of it.
     private unowned let store: LocalFirstActualStore
-    private var requestIdentity = ScheduleRequestIdentity()
-    let postingGate = SchedulePostingGate()
-    /// The budget session whose latest posting run committed an automatic post
-    /// that skipped a rule. Session-scoped, not persisted: a later run that
-    /// posts replaces it, and a switched or closed budget no longer matches.
-    private var autoPostSkippedRuleSession: (budgetID: String, generation: Int)?
 
     init(store: LocalFirstActualStore) {
         self.store = store
     }
 
-    func resetRequestSession() {
-        requestIdentity.resetSession()
-        autoPostSkippedRuleSession = nil
-    }
-
     func hasAutoPostSkippedRuleNotice(budgetID: String) -> Bool {
-        autoPostSkippedRuleSession?.budgetID == budgetID
-            && autoPostSkippedRuleSession?.generation == store.budgetSessionGeneration
+        (try? BudgetSession.require(store.session, for: budgetID).schedules.hasSkippedRuleNotice) ?? false
     }
 
     func cachedSchedules(budgetID: String) -> LoadedSchedules? {
-        store.schedulesByBudget[budgetID]
+        try? BudgetSession.require(store.session, for: budgetID).schedules.snapshot
     }
 
-    /// Read-through to the store's published refusals, which the protocol requires.
-    var scheduleAutoPostRefusals: [ScheduleAutoPostRefusal] { store.scheduleAutoPostRefusals }
+    var scheduleAutoPostRefusals: [ScheduleAutoPostRefusal] { store.session?.schedules.refusals ?? [] }
 
     func refreshSchedules(
         budgetID: String,
         asOf today: String
     ) async throws -> LoadedSchedules {
         try Task.checkCancellation()
-        let database = try store.requireDatabase(for: budgetID)
-        let generation = store.budgetSessionGeneration
-        let ticket = requestIdentity.begin(budgetID: budgetID)
+        let opening = try BudgetSession.require(store.session, for: budgetID)
+        let database = opening.database
+        let cache = opening.schedules
+        let ticket = cache.requestIdentity.begin(budgetID: budgetID)
         let loaded = try await ScheduleSQL.fetchSchedules(budgetID: budgetID, today: today, in: database)
         // Refusals persist with the budget so a same-day relaunch, which skips
         // the once-a-day run, still shows them.
@@ -52,19 +46,14 @@ final class ScheduleWorkflows {
         #if DEBUG
         await store.testSeams?.scheduleReadHook?(budgetID, today)
         #endif
-        try Task.checkCancellation()
-        try store.requireSyncSession(
-            database: database,
-            budgetID: budgetID,
-            generation: generation
-        )
-        guard requestIdentity.accepts(ticket),
+        try store.requireSyncSession(database: database, budgetID: budgetID, generation: opening.generation)
+        guard cache.requestIdentity.accepts(ticket),
               loaded.budgetID == budgetID else {
             throw CancellationError()
         }
-        store.schedulesByBudget[budgetID] = loaded
+        cache.snapshot = loaded
         let retained = ScheduleAutoPostRefusalReconciler.retained(storedRefusals, in: loaded)
-        store.scheduleAutoPostRefusals = retained
+        cache.refusals = retained
         let ended = storedRefusals.filter { !retained.contains($0) }
         if !ended.isEmpty {
             try? await SchedulePostingSQL.removeScheduleAutoPostRefusals(ended, in: database)
@@ -84,8 +73,9 @@ final class ScheduleWorkflows {
     }
 
     func invalidateScheduleCache(budgetID: String) {
-        store.schedulesByBudget[budgetID] = nil
-        requestIdentity.invalidate(budgetID: budgetID)
+        guard let cache = try? BudgetSession.require(store.session, for: budgetID).schedules else { return }
+        cache.snapshot = nil
+        cache.requestIdentity.invalidate(budgetID: budgetID)
     }
 
     func scheduleMutationSessionContext(
@@ -283,17 +273,19 @@ final class ScheduleWorkflows {
     ) async throws -> SchedulePostingReceipt {
         try Task.checkCancellation()
         let session = review.session
+        let opening = try BudgetSession.require(store.session, for: session.budgetID)
+        let database = opening.database
+        try requireScheduleSession(session, database: database, stale: SchedulePostingError.reviewChanged)
+        guard review.mutation.budgetID == session.budgetID else {
+            throw SchedulePostingError.reviewChanged
+        }
+        let postingGate = opening.schedules.postingGate
         let lease = try postingGate.acquire(
             budgetID: session.budgetID,
             scheduleID: review.mutation.scheduleID,
             sessionGeneration: session.generation
         )
         defer { postingGate.release(lease) }
-        let database = try store.requireDatabase(for: session.budgetID)
-        try requireScheduleSession(session, database: database, stale: SchedulePostingError.reviewChanged)
-        guard review.mutation.budgetID == session.budgetID else {
-            throw SchedulePostingError.reviewChanged
-        }
         // Demo mode's successful local reload is not a remote synchronization
         // and cannot satisfy the explicit sync-first posting contract.
         let availability = try schedulePostingAvailability(budgetID: session.budgetID)
@@ -525,7 +517,7 @@ final class ScheduleWorkflows {
         guard store.ownsSyncSession(database: database, budgetID: budgetID, generation: generation) else {
             return
         }
-        if Task.isCancelled { return }
+        guard !Task.isCancelled, let cache = store.session?.schedules else { return }
         let today = ActualDateOnly.today()
         let result: ScheduleAdvancementResult
         do {
@@ -550,11 +542,11 @@ final class ScheduleWorkflows {
             return
         }
         if result.refusalsReplaced {
-            store.scheduleAutoPostRefusals = result.refusals
+            cache.refusals = result.refusals
         }
         // Committed posts only: a run that posted nothing leaves the earlier notice.
         if !result.receipts.isEmpty {
-            autoPostSkippedRuleSession = result.hasSkippedRulePost ? (budgetID, generation) : nil
+            cache.hasSkippedRuleNotice = result.hasSkippedRulePost
         }
         await publishScheduleAdvancement(
             result,

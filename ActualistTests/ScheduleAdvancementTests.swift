@@ -204,7 +204,10 @@ struct ScheduleAdvancementTests {
 
     @Test func storeAdvancesOpenSessionAndIgnoresStaleGeneration() async throws {
         let bundle = try await support.makeOpenedWritableStoreBundle(
-            additionalFixtureSQL: Self.storeScheduleSQL
+            additionalFixtureSQL: Self.storeScheduleSQL + """
+            INSERT INTO rules VALUES ('unsupported', 'normal', '[{"field":"account","op":"is","value":"checking"}]',
+                '[{"op":"set","field":"payee_name","value":"Market"}]', 'and', 0);
+            """
         )
         let store = bundle.store
         store.openedServerURLString = nil
@@ -253,6 +256,11 @@ struct ScheduleAdvancementTests {
         #expect(vendorExtension["keep"] as? Bool == true)
         #expect(store.schedules.cachedSchedules(budgetID: "group-1")?.detail(id: "rent")?.status == .paid)
         #expect(store.openedServerURLString == nil)
+        store.schedules.invalidateScheduleCache(budgetID: "group-1")
+        #expect(store.schedules.hasAutoPostSkippedRuleNotice(budgetID: "group-1"))
+        #expect(!store.schedules.hasAutoPostSkippedRuleNotice(budgetID: "other-budget"))
+        try await support.reopenSameBudget(bundle)
+        #expect(!store.schedules.hasAutoPostSkippedRuleNotice(budgetID: "group-1"))
     }
 
     /// A background post is not a user gesture. It is logged

@@ -27,5 +27,5 @@ Actualist/LocalFirst/LocalFirstActualStore+Connection.swift 17
 Actualist/LocalFirst/LocalFirstActualStore+Reads.swift 9
 Actualist/LocalFirst/LocalFirstActualStore+Sync.swift 19
 Actualist/LocalFirst/LocalFirstActualStore+SyncQuarantine.swift 1
-Actualist/LocalFirst/LocalFirstActualStore.swift 72
+Actualist/LocalFirst/LocalFirstActualStore.swift 70
 Actualist/LocalFirst/StoreTestSeams.swift 1

@@ -151,24 +151,32 @@ struct LocalFirstActualStoreSchedulePostingTests {
     @Test func sameBudgetSessionChangePreventsOldLeaseReleasingNewPost() async throws {
         let bundle = try await makeBundle(transport: RecordingSyncTransport())
         let store = bundle.store
-        let gate = store.schedules.postingGate
+        let gate = try #require(store.session?.schedules.postingGate)
         let oldGeneration = store.budgetSessionGeneration
         let old = try gate.acquire(
             budgetID: "group-1", scheduleID: "rent", sessionGeneration: oldGeneration
         )
         store.closeOpenBudget()
-        let reopened = try gate.acquire(
+        // Retirement synchronously frees the old lease. A late release cannot free its replacement.
+        let replacement = try gate.acquire(budgetID: "group-1", scheduleID: "rent", sessionGeneration: oldGeneration)
+        try #require(try await store.openCachedBudget(bundle.budget))
+        let current = try #require(store.session?.schedules.postingGate)
+        #expect(current !== gate)
+        let reopened = try current.acquire(
             budgetID: "group-1", scheduleID: "rent", sessionGeneration: store.budgetSessionGeneration
         )
 
         gate.release(old)
-
         #expect(throws: SchedulePostingError.alreadyInFlight) {
-            try gate.acquire(
+            try gate.acquire(budgetID: "group-1", scheduleID: "rent", sessionGeneration: oldGeneration)
+        }
+        gate.release(replacement)
+        #expect(throws: SchedulePostingError.alreadyInFlight) {
+            try current.acquire(
                 budgetID: "group-1", scheduleID: "rent", sessionGeneration: store.budgetSessionGeneration
             )
         }
-        gate.release(reopened)
+        current.release(reopened)
     }
 
     @Test func supersededRefreshReturnsDurableReceiptMarkedRefreshPending() async throws {

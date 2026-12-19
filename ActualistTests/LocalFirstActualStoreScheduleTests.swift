@@ -1,4 +1,5 @@
 import Foundation
+import Observation
 import Testing
 @testable import Actualist
 
@@ -6,7 +7,12 @@ extension LocalFirstActualStoreTests {
     @Test func scheduleRefreshPublishesOneBudgetKeyedSnapshot() async throws {
         let bundle = try await makeScheduleStoreBundle()
 
-        let loaded = try await bundle.store.schedules.refreshSchedules(
+        let reader = bundle.store.schedules
+        let published = TestLatch()
+        withObservationTracking {
+            #expect(reader.cachedSchedules(budgetID: "group-1") == nil)
+        } onChange: { published.trip() }
+        let loaded = try await reader.refreshSchedules(
             budgetID: "group-1",
             asOf: "2026-09-27"
         )
@@ -15,17 +21,34 @@ extension LocalFirstActualStoreTests {
         #expect(bundle.store.schedules.cachedSchedules(budgetID: "group-1") == loaded)
         #expect(bundle.store.schedules.cachedSchedules(budgetID: "another-budget") == nil)
 
-        bundle.store.scheduleAutoPostRefusals = [ScheduleAutoPostRefusal(
-            scheduleID: "rent", scheduleName: "Rent", occurrenceDayID: "2026-09-27",
-            refusal: .draftMismatch
-        )]
+        #expect(published.isOpen)
+        let closed = TestLatch()
+        withObservationTracking {
+            _ = reader.cachedSchedules(budgetID: "group-1")
+        } onChange: { closed.trip() }
         bundle.store.reset()
-        #expect(bundle.store.schedules.cachedSchedules(budgetID: "group-1") == nil)
-        #expect(bundle.store.scheduleAutoPostRefusals.isEmpty)
+        #expect(closed.isOpen)
+        #expect(reader.cachedSchedules(budgetID: "group-1") == nil)
+        #expect(reader.scheduleAutoPostRefusals.isEmpty)
     }
 
     @Test func newerScheduleRefreshRejectsOlderCompletionAndKeepsLatestAsOf() async throws {
         let bundle = try await makeScheduleStoreBundle()
+        // A cancelled newer attempt still retires a read that had already started.
+        let reader = bundle.store.schedules
+        bundle.store.seams.scheduleReadHook = { _, day in
+            if day == "2026-09-28" {
+                withUnsafeCurrentTask { $0?.cancel() }
+            } else {
+                let newer = Task { try await reader.refreshSchedules(budgetID: "group-1", asOf: "2026-09-28") }
+                await #expect(throws: CancellationError.self) { try await newer.value }
+            }
+        }
+        await #expect(throws: CancellationError.self) {
+            try await reader.refreshSchedules(budgetID: "group-1", asOf: "2026-09-27")
+        }
+        #expect(reader.cachedSchedules(budgetID: "group-1") == nil)
+
         let gate = ScheduleStoreReadGate()
         gate.hold(today: "2026-09-27")
         bundle.store.seams.scheduleReadHook = { _, today in
@@ -191,14 +214,22 @@ extension LocalFirstActualStoreTests {
         )
         do {
             try await gate.waitUntilSuspended()
-            bundle.store.closeOpenBudget()
-            #expect(try await bundle.store.openCachedBudget(bundle.budget))
+            let reader = bundle.store.schedules
+            let other = try installCachedBudget(in: bundle, fileID: "file-2", groupID: "group-2")
+            try await reopenSameBudget(bundle)
+            #expect(reader.cachedSchedules(budgetID: "group-1") == nil)
+            try #require(try await bundle.store.openCachedBudget(other))
+            _ = try await reader.refreshSchedules(budgetID: other.syncID, asOf: "2026-09-27")
+            #expect(reader.cachedSchedules(budgetID: "group-1") == nil)
+            try #require(try await bundle.store.openCachedBudget(bundle.budget))
+            #expect(reader.cachedSchedules(budgetID: "group-1") == nil)
+            let fresh = try await reader.refreshSchedules(budgetID: "group-1", asOf: "2026-09-28")
             gate.release()
 
             await #expect(throws: CancellationError.self) {
                 _ = try await retired.value
             }
-            #expect(bundle.store.schedules.cachedSchedules(budgetID: "group-1") == nil)
+            #expect(bundle.store.schedules.cachedSchedules(budgetID: "group-1") == fresh)
         } catch {
             await cancelAndDrain(retired, gate: gate)
             throw error
@@ -250,6 +281,10 @@ extension LocalFirstActualStoreTests {
             await #expect(throws: CancellationError.self) {
                 _ = try await stale.value
             }
+            let database = try #require(bundle.store.database)
+            let expected = try await ScheduleSQL.fetchSchedules(budgetID: "group-1", today: "2026-09-27", in: database)
+            let fresh = try await bundle.store.schedules.refreshSchedules(budgetID: "group-1", asOf: "2026-09-27")
+            #expect(fresh == expected)
         } catch {
             await cancelAndDrain(stale, gate: gate)
             throw error

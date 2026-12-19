@@ -20,6 +20,7 @@ final class BudgetSession {
     let payees = PayeeCacheState()
     let accounts = AccountCacheState()
     let walletLinks = WalletLinkCacheState()
+    let schedules = ScheduleCacheState()
     #if DEBUG
     var bankSyncPreview: BankSyncPreviewRepository?
     #endif

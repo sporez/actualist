@@ -165,6 +165,9 @@ struct CacheCoherenceStoreTests {
         let database = try store.requireDatabase(for: Self.budgetID)
         try await store.payees.refreshPayeeManagementSnapshot(budgetID: Self.budgetID)
         try await store.rules.refreshRules(budgetID: Self.budgetID)
+        let empty = try await store.schedules.refreshSchedules(budgetID: Self.budgetID, asOf: TestLocalDay.today())
+        #expect(empty.schedules.isEmpty)
+        #expect(store.schedules.cachedSchedules(budgetID: Self.budgetID) == empty)
         store.seams.payeeSnapshotReadHook = { [store] _ in store.closeOpenBudget() }
 
         await #expect(throws: CancellationError.self) {
@@ -172,6 +175,7 @@ struct CacheCoherenceStoreTests {
         }
 
         #expect(store.payees.cachedPayeeManagementSnapshot(budgetID: Self.budgetID) == nil)
+        #expect(store.schedules.cachedSchedules(budgetID: Self.budgetID) == nil)
         // Neither the owner that was reading nor a later one republishes.
         #expect(store.rules.cachedRules(budgetID: Self.budgetID) == nil)
         #expect(store.accounts.accountDisplays(budgetID: Self.budgetID).isEmpty)
@@ -193,8 +197,9 @@ struct CacheCoherenceStoreTests {
             try await store.cacheCoherence.apply(applied.change, database: database, budgetID: Self.budgetID)
         }
         store.seams.rulesReadHook = nil
-
+        _ = try await store.schedules.refreshSchedules(budgetID: Self.budgetID, asOf: TestLocalDay.today())
         try await store.cacheCoherence.apply(.none, database: database, budgetID: Self.budgetID)
+        #expect(store.schedules.cachedSchedules(budgetID: Self.budgetID) == nil)
 
         let stored = ruleFacts(try await RuleSQL.fetchRules(in: database))
         #expect(store.rules.cachedRules(budgetID: Self.budgetID).map(ruleFacts) == stored)

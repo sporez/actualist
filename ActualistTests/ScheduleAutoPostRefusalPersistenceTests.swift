@@ -156,18 +156,21 @@ struct ScheduleAutoPostRefusalStoreTests {
         await store.schedules.advanceSchedulesAfterSync(
             budgetID: "group-1", database: database, generation: store.budgetSessionGeneration
         )
-        #expect(store.scheduleAutoPostRefusals.map(\.scheduleID) == ["rent"])
+        #expect(store.schedules.scheduleAutoPostRefusals.map(\.scheduleID) == ["rent"])
 
         // A relaunch loses the in-memory copy, and today's run is skipped by the marker.
-        store.scheduleAutoPostRefusals = []
+        store.schedules.invalidateScheduleCache(budgetID: "group-1")
+        #expect(store.schedules.scheduleAutoPostRefusals.map(\.scheduleID) == ["rent"])
+        try await support.reopenSameBudget(bundle)
+        let reopened = try #require(store.database)
         await store.schedules.advanceSchedulesAfterSync(
-            budgetID: "group-1", database: database, generation: store.budgetSessionGeneration
+            budgetID: "group-1", database: reopened, generation: store.budgetSessionGeneration
         )
-        #expect(store.scheduleAutoPostRefusals.isEmpty)
+        #expect(store.schedules.scheduleAutoPostRefusals.isEmpty)
 
         _ = try await store.schedules.refreshSchedules(budgetID: "group-1", asOf: today)
-        #expect(store.scheduleAutoPostRefusals.map(\.scheduleID) == ["rent"])
-        #expect(store.scheduleAutoPostRefusals.first?.refusal == .ruleDeletesTransaction)
+        #expect(store.schedules.scheduleAutoPostRefusals.map(\.scheduleID) == ["rent"])
+        #expect(store.schedules.scheduleAutoPostRefusals.first?.refusal == .ruleDeletesTransaction)
     }
 
     @Test func aRefreshDropsAndForgetsARefusalOnceTheScheduleIsDeletedElsewhere() async throws {
@@ -184,25 +187,28 @@ struct ScheduleAutoPostRefusalStoreTests {
 
         _ = try await store.schedules.refreshSchedules(budgetID: "group-1", asOf: TestLocalDay.today())
 
-        #expect(store.scheduleAutoPostRefusals.isEmpty)
+        #expect(store.schedules.scheduleAutoPostRefusals.isEmpty)
         #expect(try await SchedulePostingSQL.scheduleAutoPostRefusals(in: database).isEmpty)
     }
 
     @Test func resetClearsInMemoryRefusalsWithoutLeakingThemIntoAnotherBudget() async throws {
         let bundle = try await support.makeOpenedWritableStoreBundle(additionalFixtureSQL: Self.refusalSchedulesSQL)
         let store = bundle.store
+        let other = try support.installCachedBudget(in: bundle, fileID: "file-2", groupID: "group-2")
         store.openedServerURLString = nil
         let database = try #require(store.database)
         await store.schedules.advanceSchedulesAfterSync(
             budgetID: "group-1", database: database, generation: store.budgetSessionGeneration
         )
-        #expect(!store.scheduleAutoPostRefusals.isEmpty)
+        #expect(!store.schedules.scheduleAutoPostRefusals.isEmpty)
 
         store.reset()
 
-        #expect(store.scheduleAutoPostRefusals.isEmpty)
+        #expect(store.schedules.scheduleAutoPostRefusals.isEmpty)
         // Another budget is another database file, which has no such table rows.
-        let other = try await TestDatabaseFixtures.openedDatabase(at: try support.makeSQLiteFixture(), localNodeID: "other")
-        #expect(try await SchedulePostingSQL.scheduleAutoPostRefusals(in: other).isEmpty)
+        try #require(try await store.openCachedBudget(other))
+        let otherDatabase = try #require(store.database)
+        #expect(try await SchedulePostingSQL.scheduleAutoPostRefusals(in: otherDatabase).isEmpty)
+        #expect(store.schedules.scheduleAutoPostRefusals.isEmpty)
     }
 }

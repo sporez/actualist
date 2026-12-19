@@ -70,9 +70,6 @@ final class LocalFirstActualStore {
     var monthsByBudget: [String: [String]] = [:]
     var loadedBudgetMonthsByBudget: [String: LoadedBudgetMonth] = [:]
     var templateBrowserByBudget: [String: BudgetTemplateBrowserSnapshot] = [:]
-    var schedulesByBudget: [String: LoadedSchedules] = [:]
-    /// Automatic posts refused by the latest schedule run, in user-facing form.
-    var scheduleAutoPostRefusals: [ScheduleAutoPostRefusal] = []
     @ObservationIgnored private(set) lazy var schedules = ScheduleWorkflows(store: self)
     var transactionFeedPagesByKey: [TransactionFeedCacheKey: TransactionFeedPage] = [:]
     var categoryTransactionsByKey: [CategoryFeedCacheKey: TransactionFeedPage] = [:]
@@ -193,10 +190,9 @@ final class LocalFirstActualStore {
 
     // Keep the authenticated budget list while switching databases.
     func closeOpenBudget() {
-        schedules.postingGate.invalidate(sessionGeneration: budgetSessionGeneration)
+        if let session { session.schedules.postingGate.invalidate(sessionGeneration: session.generation) }
         activeReimportID = nil
         database?.invalidateSessionWrites()
-        schedules.resetRequestSession()
         transactions.resetRequestSession()
         cacheCoherence.resetSession()
         budgetReadGeneration &+= 1
@@ -217,8 +213,6 @@ final class LocalFirstActualStore {
         monthsByBudget = [:]
         loadedBudgetMonthsByBudget = [:]
         templateBrowserByBudget = [:]
-        schedulesByBudget = [:]
-        scheduleAutoPostRefusals = []
         transactionFeedPagesByKey = [:]
         categoryTransactionsByKey = [:]
         uncategorizedTransactionsByKey = [:]

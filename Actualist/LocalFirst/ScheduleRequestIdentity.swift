@@ -7,7 +7,7 @@ struct ScheduleRequestIdentity: Sendable {
         let revision: UInt64
     }
 
-    private var sessionID = UUID()
+    private let sessionID = UUID()
     private var nextRevision: UInt64 = 0
     private var latestRevisionByBudget: [String: UInt64] = [:]
 
@@ -25,11 +25,5 @@ struct ScheduleRequestIdentity: Sendable {
     mutating func invalidate(budgetID: String) {
         nextRevision &+= 1
         latestRevisionByBudget[budgetID] = nextRevision
-    }
-
-    mutating func resetSession() {
-        sessionID = UUID()
-        nextRevision = 0
-        latestRevisionByBudget = [:]
     }
 }
