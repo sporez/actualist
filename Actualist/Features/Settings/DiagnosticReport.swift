@@ -47,6 +47,7 @@ enum ActualistDiagnosticReportBuilder {
         }
         let importedBudgetCount = (try? store.fileManager.importedBudgetFileIDs().count) ?? 0
         let availableStorageBytes = availableStorageBytes()
+        let cachedAccounts = store.accounts.cachedAccountDisplays
         let historyStats = store.history.actionLogDiagnosticStats(now: generatedAt)
 
         var lines: [String] = [
@@ -125,8 +126,8 @@ enum ActualistDiagnosticReportBuilder {
             "Selected database SHM bytes: \(fileSize(at: sidecarURL(for: selectedDatabaseURL, suffix: "-shm")).map(String.init) ?? "Unknown")",
             "Remote file metadata count: \(store.remoteFilesByFileID.count)",
             "Cached budget count: \(store.cachedBudgets.count)",
-            "Cached account budget count: \(store.accountsByBudget.count)",
-            "Cached account count: \(store.accountsByBudget.values.reduce(0) { $0 + $1.count })",
+            "Cached account budget count: \(cachedAccounts == nil ? 0 : 1)",
+            "Cached account count: \(cachedAccounts?.count ?? 0)",
             "Cached month budget count: \(store.monthsByBudget.count)",
             "Cached month count: \(store.monthsByBudget.values.reduce(0) { $0 + $1.count })",
             "Cached account transaction feeds: \(store.transactionFeedPagesByKey.keys.filter { if case .account = $0.scope { true } else { false } }.count)",
@@ -275,7 +276,7 @@ enum ActualistDiagnosticReportBuilder {
         for budget in appState.budgets + store.cachedBudgets {
             values.append(contentsOf: [budget.budgetID, budget.cloudFileId, budget.groupId, budget.name].compactMap { $0 })
         }
-        for display in store.accountsByBudget.values.joined() {
+        for display in store.accounts.cachedAccountDisplays ?? [] {
             values.append(display.account.id)
             values.append(display.account.name)
         }

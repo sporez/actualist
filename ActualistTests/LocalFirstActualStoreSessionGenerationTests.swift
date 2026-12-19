@@ -317,25 +317,32 @@ extension LocalFirstActualStoreTests {
         let history = store.history
         try await assignGroceries(store, budgeted: 62_500)
         let row = try #require(try await history.recentBudgetActions(budgetID: "group-1").first)
-        let entered = TestLatch()
-        let release = TestLatch()
-        store.seams.launchWarmupSuspension = {
-            entered.trip()
-            #expect(await release.wait(timeout: TestWait.defaultTimeout))
+        let accounts = store.accounts
+        let other = try installCachedBudget(in: bundle, fileID: "file-2", groupID: "group-2")
+        for site in [ReadPublicationSite.accounts, .accountGroups] {
+            let retired = try #require(store.session).accounts
+            let warmup = try await parkedRead(site, on: store, read: {
+                await store.budgetLaunch.warmLaunchCaches(budgetID: "group-1")
+            }) {
+                store.closeOpenBudget()
+                let closed = history.actionLogDiagnosticStats()
+                #expect(closed.count == 0 && closed.newestAgeSeconds == nil)
+                try #require(try await store.openCachedBudget(other))
+                try #require(store.isOpen(budgetID: "group-2"))
+                try #require(try await store.openCachedBudget(bundle.budget))
+                try #require(store.isOpen(budgetID: "group-1"))
+            }
+            try warmup.get()
+            // The reopened budget has a different cache even if the late read published.
+            if site == .accounts { #expect(retired.displays == nil) }
+            #expect(retired.groups == nil)
+            #expect(accounts === store.accounts)
+            #expect(accounts.cachedAccountDisplays == nil)
+            #expect(store.session?.accounts.groups == nil)
+            #expect(store.payees.cachedPayeeManagementSnapshot(budgetID: "group-1") == nil)
+            #expect(history.actionLogDiagnosticStats().count == 0)
         }
-        let pending = Task { await store.budgetLaunch.warmLaunchCaches(budgetID: "group-1") }
-        #expect(await entered.wait(timeout: TestWait.defaultTimeout) { release.trip() })
-        store.closeOpenBudget()
-        release.trip()
-        await pending.value
-        store.seams.launchWarmupSuspension = nil
-        #expect(store.accountsByBudget.isEmpty)
-        #expect(store.accountGroupsByBudget.isEmpty)
-        #expect(store.payees.cachedPayeeManagementSnapshot(budgetID: "group-1") == nil)
-        let closed = history.actionLogDiagnosticStats()
-        #expect(closed.count == 0 && closed.newestAgeSeconds == nil)
 
-        try #require(try await store.openCachedBudget(bundle.budget))
         let late = try await parkedRead(.actionLogDiagnostics, on: store, read: {
             await store.budgetLaunch.warmLaunchCaches(budgetID: "group-1")
         }) { try await reopenSameBudget(bundle) }

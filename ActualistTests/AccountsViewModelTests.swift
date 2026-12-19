@@ -243,7 +243,16 @@ struct AccountsViewModelTests {
         }
         let entered = await gate.entered.wait(timeout: .seconds(5), onTimeout: { gate.release.trip() })
         #expect(entered)
-        await model.loadLocal(budgetID: "new", hasCachedAccounts: false, repository: repository)
+        #expect(model.isLoading)
+        let next = repository.parkNextLoad()
+        let newer = Task {
+            await model.loadLocal(budgetID: "new", hasCachedAccounts: false, repository: repository)
+        }
+        #expect(await next.entered.wait(timeout: .seconds(5)) { next.release.trip() })
+        #expect(model.isLoading)
+        #expect(model.errorMessage == nil)
+        next.release.trip()
+        await newer.value
         #expect(!model.isLoading)
 
         gate.release.trip()
@@ -295,7 +304,7 @@ private final class FakeAccountRepository: AccountRepositoryProtocol {
         if let gate = parkedLoad {
             parkedLoad = nil
             gate.entered.trip()
-            await gate.release.wait()
+            #expect(await gate.release.wait(timeout: TestWait.defaultTimeout))
             if let error = gate.error { throw error }
             return
         }

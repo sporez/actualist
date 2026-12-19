@@ -196,7 +196,7 @@ final class BudgetLaunchWorkflows {
         let database = opening.database
         await LaunchSignpost.measure(LaunchStage.launchWarmup) {
             await LaunchSignpost.measure(LaunchStage.accountWarmup) {
-                try? await store.accounts.reloadAccountCaches(database: database, budgetID: budgetID, bestEffort: true)
+                try? await store.accounts.reloadAccountCaches(in: opening, bestEffort: true)
             }
             guard store.session === opening, !Task.isCancelled else { return }
             await LaunchSignpost.measure(LaunchStage.payeeWarmup) {

@@ -1,56 +1,79 @@
 import Foundation
+import Observation
 
-/// Accounts on the store: the account and account-group reads and their
-/// reload, creating an account and the account-group writes. The store owns
-/// it; the account caches stay on the store, which publishes them.
+@MainActor
+@Observable
+final class AccountCacheState {
+    fileprivate(set) var displays: [AccountDisplay]?
+    fileprivate(set) var groups: [ActualAccountGroup]?
+    @ObservationIgnored fileprivate var displayReads = CacheReadOrder()
+    @ObservationIgnored fileprivate var groupReads = CacheReadOrder()
+}
+
+/// The repository survives a switch. Each opening orders its two lists independently.
 @MainActor
 final class AccountWorkflows {
-    // The store creates this lazily and keeps it for its whole life, so the
-    // store outlives every holder of it.
     private unowned let store: LocalFirstActualStore
 
     init(store: LocalFirstActualStore) {
         self.store = store
     }
 
+    /// Diagnostics and background sync distinguish unread from loaded-empty.
+    var cachedAccountDisplays: [AccountDisplay]? { store.session?.accounts.displays }
+
     func accountDisplays(budgetID: String) -> [AccountDisplay] {
-        store.accountsByBudget[budgetID] ?? []
+        guard store.isOpen(budgetID: budgetID) else { return [] }
+        return cachedAccountDisplays ?? []
     }
 
     func accountGroups(budgetID: String) -> [ActualAccountGroup] {
-        store.accountGroupsByBudget[budgetID] ?? []
+        guard store.isOpen(budgetID: budgetID) else { return [] }
+        return store.session?.accounts.groups ?? []
     }
 
     func refreshAccountsWithBalances(budgetID: String) async throws {
-        let database = try store.requireDatabase(for: budgetID)
-        try await reloadAccountCaches(database: database, budgetID: budgetID)
+        let opening = try BudgetSession.require(store.session, for: budgetID)
+        try await reloadAccountCaches(in: opening)
     }
 
-    /// Re-reads `caches` (accounts, account groups or both). `bestEffort`
-    /// keeps a cache's previous value when its read fails, for launch warmup.
+    /// Launch warmup keeps each previous value on failure and still tries the other list.
     func reloadAccountCaches(
-        database: BudgetDatabase,
-        budgetID: String,
+        in opening: BudgetSession,
         caches: Set<BudgetCache> = [.accounts, .accountGroups],
         bestEffort: Bool = false
     ) async throws {
-        let generation = store.budgetSessionGeneration
+        let database = opening.database
+        let budgetID = opening.budgetID
+        let cache = opening.accounts
+        try store.requireSyncSession(database: database, budgetID: budgetID, generation: opening.generation)
         if caches.contains(.accounts) {
+            let ticket = cache.displayReads.begin()
             let accounts: [AccountDisplay]?
             if bestEffort { accounts = try? await AccountSQL.fetchAccountDisplays(in: database) }
             else { accounts = try await AccountSQL.fetchAccountDisplays(in: database) }
+            try store.requireSyncSession(database: database, budgetID: budgetID, generation: opening.generation)
             #if DEBUG
-            if bestEffort { await store.testSeams?.launchWarmupSuspension?() }
+            if let hook = store.testSeams?.readPublicationHook {
+                await hook(.accounts)
+                try store.requireSyncSession(database: database, budgetID: budgetID, generation: opening.generation)
+            }
             #endif
-            try store.requireSyncSession(database: database, budgetID: budgetID, generation: generation)
-            if let accounts { store.accountsByBudget[budgetID] = accounts }
+            if let accounts, cache.displayReads.accept(ticket) { cache.displays = accounts }
         }
         if caches.contains(.accountGroups) {
+            let ticket = cache.groupReads.begin()
             let groups: [ActualAccountGroup]?
             if bestEffort { groups = try? await AccountGroupSQL.fetchAccountGroups(in: database) }
             else { groups = try await AccountGroupSQL.fetchAccountGroups(in: database) }
-            try store.requireSyncSession(database: database, budgetID: budgetID, generation: generation)
-            if let groups { store.accountGroupsByBudget[budgetID] = groups }
+            try store.requireSyncSession(database: database, budgetID: budgetID, generation: opening.generation)
+            #if DEBUG
+            if let hook = store.testSeams?.readPublicationHook {
+                await hook(.accountGroups)
+                try store.requireSyncSession(database: database, budgetID: budgetID, generation: opening.generation)
+            }
+            #endif
+            if let groups, cache.groupReads.accept(ticket) { cache.groups = groups }
         }
     }
 
@@ -61,7 +84,7 @@ final class AccountWorkflows {
         offbudget: Bool,
         actionSource: BudgetActionSource = .ui
     ) async throws -> String {
-        let database = try store.requireDatabase(for: budgetID)
+        let opening = try BudgetSession.require(store.session, for: budgetID)
         let accountID = UUID().uuidString
         var builder = LocalFirstSyncMessageBuilder()
         let messages = try await AccountSQL.createAccountMessages(
@@ -69,32 +92,32 @@ final class AccountWorkflows {
             name: name,
             offbudget: offbudget,
             builder: &builder,
-            in: database
+            in: opening.database
         )
 
+        let database = opening.database
+        try store.requireSyncSession(database: database, budgetID: budgetID, generation: opening.generation)
         let change = try await database.commitUserAction(
             messages,
             descriptor: .account(AccountActionDescriptor(name: name, offbudget: offbudget)),
             source: actionSource
         ).change
-        await store.finishCommittedWrite(database: database, budgetID: budgetID, change: change)
+        if store.ownsSyncSession(database: database, budgetID: budgetID, generation: opening.generation) {
+            await store.finishCommittedWrite(database: database, budgetID: budgetID, change: change)
+        }
         return accountID
     }
 
     func createAccountGroupAndRefresh(budgetID: String, name: String) async throws {
-        let database = try store.requireDatabase(for: budgetID)
+        let opening = try BudgetSession.require(store.session, for: budgetID)
         var builder = LocalFirstSyncMessageBuilder()
         let messages = try await AccountGroupSQL.createAccountGroupMessages(
             groupID: UUID().uuidString,
             name: name,
             builder: &builder,
-            in: database
+            in: opening.database
         )
-        try await commitAccountGroupMessages(
-            messages,
-            database: database,
-            budgetID: budgetID
-        )
+        try await commitAccountGroupMessages(messages, in: opening)
     }
 
     func renameAccountGroupAndRefresh(
@@ -102,34 +125,26 @@ final class AccountWorkflows {
         groupID: String,
         name: String
     ) async throws {
-        let database = try store.requireDatabase(for: budgetID)
+        let opening = try BudgetSession.require(store.session, for: budgetID)
         var builder = LocalFirstSyncMessageBuilder()
         let messages = try await AccountGroupSQL.renameAccountGroupMessages(
             groupID: groupID,
             name: name,
             builder: &builder,
-            in: database
+            in: opening.database
         )
-        try await commitAccountGroupMessages(
-            messages,
-            database: database,
-            budgetID: budgetID
-        )
+        try await commitAccountGroupMessages(messages, in: opening)
     }
 
     func deleteAccountGroupAndRefresh(budgetID: String, groupID: String) async throws {
-        let database = try store.requireDatabase(for: budgetID)
+        let opening = try BudgetSession.require(store.session, for: budgetID)
         var builder = LocalFirstSyncMessageBuilder()
         let messages = try await AccountGroupSQL.deleteAccountGroupMessages(
             groupID: groupID,
             builder: &builder,
-            in: database
+            in: opening.database
         )
-        try await commitAccountGroupMessages(
-            messages,
-            database: database,
-            budgetID: budgetID
-        )
+        try await commitAccountGroupMessages(messages, in: opening)
     }
 
     func moveAccountToGroupAndRefresh(
@@ -137,19 +152,15 @@ final class AccountWorkflows {
         accountID: String,
         groupID: String?
     ) async throws {
-        let database = try store.requireDatabase(for: budgetID)
+        let opening = try BudgetSession.require(store.session, for: budgetID)
         var builder = LocalFirstSyncMessageBuilder()
         let messages = try await AccountGroupSQL.moveAccountToGroupMessages(
             accountID: accountID,
             groupID: groupID,
             builder: &builder,
-            in: database
+            in: opening.database
         )
-        try await commitAccountGroupMessages(
-            messages,
-            database: database,
-            budgetID: budgetID
-        )
+        try await commitAccountGroupMessages(messages, in: opening)
     }
 
     func moveAccountGroupAndRefresh(
@@ -157,31 +168,28 @@ final class AccountWorkflows {
         groupID: String,
         beforeGroupID: String?
     ) async throws {
-        let database = try store.requireDatabase(for: budgetID)
+        let opening = try BudgetSession.require(store.session, for: budgetID)
         var builder = LocalFirstSyncMessageBuilder()
         let messages = try await AccountGroupSQL.moveAccountGroupMessages(
             groupID: groupID,
             beforeGroupID: beforeGroupID,
             builder: &builder,
-            in: database
+            in: opening.database
         )
-        try await commitAccountGroupMessages(
-            messages,
-            database: database,
-            budgetID: budgetID
-        )
+        try await commitAccountGroupMessages(messages, in: opening)
     }
 
     private func commitAccountGroupMessages(
-        _ messages: [ActualSyncDecodedMessage],
-        database: BudgetDatabase,
-        budgetID: String
+        _ messages: [ActualSyncDecodedMessage], in opening: BudgetSession
     ) async throws {
-        guard !messages.isEmpty else {
-            return
-        }
+        let database = opening.database
+        let budgetID = opening.budgetID
+        try store.requireSyncSession(database: database, budgetID: budgetID, generation: opening.generation)
+        guard !messages.isEmpty else { return }
         let change = try await database.commitLocalSyncMessagesAndEnqueue(messages).change
-        await store.finishCommittedWrite(database: database, budgetID: budgetID, change: change)
+        if store.ownsSyncSession(database: database, budgetID: budgetID, generation: opening.generation) {
+            await store.finishCommittedWrite(database: database, budgetID: budgetID, change: change)
+        }
     }
 }
 
@@ -195,6 +203,8 @@ extension AccountWorkflows: BudgetCacheOwner {
         database: BudgetDatabase,
         budgetID: String
     ) async throws {
-        try await reloadAccountCaches(database: database, budgetID: budgetID, caches: caches)
+        guard let opening = store.session else { throw CancellationError() }
+        try store.requireSyncSession(database: database, budgetID: budgetID, generation: opening.generation)
+        try await reloadAccountCaches(in: opening, caches: caches)
     }
 }

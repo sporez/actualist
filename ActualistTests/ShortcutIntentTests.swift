@@ -596,51 +596,30 @@ struct ShortcutIntentTests {
     }
 
     @Test func intentResponseEdgeCasesUseTheOwningTestSession() async throws {
-        let bundle = try await fixtures.makeOpenedWritableStoreBundle()
+        let bundle = try await fixtures.makeOpenedWritableStoreBundle(additionalFixtureSQL: "UPDATE accounts SET closed = 1")
         let appState = try fixtures.makeAppState(for: bundle)
         let session = ShortcutsBudgetSession(appState: appState)
 
-        bundle.store.accountsByBudget["group-1"] = [
-            AccountDisplay(
-                account: ActualAccount(id: "closed-only", name: "Closed", offbudget: false, closed: true),
-                balance: 0
-            )
-        ]
         let noneIntent = GetAccountsIntent()
         noneIntent.session = session
         noneIntent.includeClosed = false
         let none = try await noneIntent.perform().value
         #expect(none?.isEmpty == true)
 
-        bundle.store.accountsByBudget["group-1"] = [
-            AccountDisplay(
-                account: ActualAccount(id: "solo", name: "Solo", offbudget: false, closed: false),
-                balance: 100
-            )
-        ]
+        let soloID = try await bundle.store.accounts.createAccountAndRefresh(
+            budgetID: "group-1", name: "Solo", offbudget: false
+        )
         let oneIntent = GetAccountsIntent()
         oneIntent.session = session
         oneIntent.includeClosed = false
         let one = try await oneIntent.perform().value
-        #expect(one?.map(\.id) == ["solo"])
+        #expect(one?.map(\.id) == [soloID])
 
-        bundle.store.accountsByBudget["group-1"] = [
-            AccountDisplay(
-                account: ActualAccount(id: "ghost", name: "Ghost", offbudget: false, closed: false),
-                balance: nil
-            )
-        ]
         let balance = GetAccountBalanceIntent()
         balance.session = session
-        balance.account = AccountEntity(
-            id: "ghost",
-            name: "Ghost",
-            balance: nil,
-            offBudget: false,
-            closed: false
-        )
-        let ghostBalance = try await balance.perform().value
-        #expect(ghostBalance?.amount == 0)
+        balance.account = account(soloID)
+        let soloBalance = try await balance.perform().value
+        #expect(soloBalance?.amount == 0)
 
         let openNew = OpenNewTransactionIntent()
         openNew.session = session

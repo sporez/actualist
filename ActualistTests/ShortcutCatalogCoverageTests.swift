@@ -467,9 +467,9 @@ struct ShortcutCatalogCoverageTests {
         let preferred = try await session.loadedMonth(preferred: "2026-07")
         #expect(preferred.selectedMonth == "2026-07")
 
-        bundle.store.accountsByBudget.removeAll()
-        #expect(!(try await session.accounts(includeClosed: false)).isEmpty)
         try await fixtures.reopenSameBudget(bundle)
+        #expect(bundle.store.accounts.cachedAccountDisplays == nil)
+        #expect(!(try await session.accounts(includeClosed: false)).isEmpty)
         #expect(bundle.store.payees.cachedPayeeManagementSnapshot(budgetID: "group-1") == nil)
         #expect(!(try await session.payees(includeTransfers: false)).isEmpty)
         bundle.store.uncategorizedTransactionsByKey.removeAll()

@@ -4,7 +4,7 @@ import Foundation
 /// Where a read pauses after its database fetch and before its session check
 /// and publication.
 enum ReadPublicationSite: Sendable {
-    case actionLogDiagnostics, historyUndoRecord
+    case accounts, accountGroups, actionLogDiagnostics, historyUndoRecord
     case reportsDashboard, availableMonths, templateBrowser, savedFilters
     case categoryFeed, uncategorizedFeed, launchSeed, launchWarmupSyncStatus
 }
@@ -19,7 +19,6 @@ final class StoreTestSeams {
     /// Runs after a read's database fetch, before its session check and publication.
     var readPublicationHook: (@MainActor (ReadPublicationSite) async -> Void)?
     var budgetOpenSuspension: (@MainActor () async -> Void)?
-    var launchWarmupSuspension: (@MainActor () async -> Void)?
     /// Runs after a transaction feed page is read and before it is published.
     var transactionFeedPageReadHook: TransactionFeedPageReadHook?
     var savedFilterBeforeCommitHook: SavedFilterMutationHook?

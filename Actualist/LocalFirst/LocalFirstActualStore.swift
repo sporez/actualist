@@ -36,8 +36,6 @@ final class LocalFirstActualStore {
     }
     var cachedBudgets: [ActualBudget] = []
     var remoteFilesByFileID: [String: ActualSyncRemoteFile] = [:]
-    var accountsByBudget: [String: [AccountDisplay]] = [:]
-    var accountGroupsByBudget: [String: [ActualAccountGroup]] = [:]
     @ObservationIgnored private(set) lazy var rules = RuleWorkflows(store: self)
     @ObservationIgnored private(set) lazy var savedFilters = SavedFilterWorkflows(store: self)
     @ObservationIgnored private(set) lazy var transactionCommands = TransactionCommandWorkflows(store: self)
@@ -211,9 +209,7 @@ final class LocalFirstActualStore {
         openedServerURLString = nil
         launchSnapshotFiles = nil
         launchSnapshotContext = nil
-        accountsByBudget = [:]
         launchSnapshotWrittenRevision = nil
-        accountGroupsByBudget = [:]
         #if DEBUG
         testSeams?.savedFilterBeforeCommitHook = nil
         testSeams?.savedFilterAfterCommitHook = nil

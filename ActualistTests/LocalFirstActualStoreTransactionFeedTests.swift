@@ -8,7 +8,7 @@ extension LocalFirstActualStoreTests {
         let database = try await TransactionStatusFilterTestSupport.database()
         let store = makeStore()
         store.installTestSession(database: database, budgetID: "status-budget")
-        store.accountsByBudget["status-budget"] = try await AccountSQL.fetchAccountDisplays(in: database)
+        try await store.accounts.refreshAccountsWithBalances(budgetID: "status-budget")
         let categoryQuery = TransactionFeedQuery(
             conditions: [.category(.equals("groceries"))]
         )
@@ -59,7 +59,7 @@ extension LocalFirstActualStoreTests {
         let database = try await TransactionStatusFilterTestSupport.database()
         let store = makeStore()
         store.installTestSession(database: database, budgetID: "status-budget")
-        store.accountsByBudget["status-budget"] = try await AccountSQL.fetchAccountDisplays(in: database)
+        try await store.accounts.refreshAccountsWithBalances(budgetID: "status-budget")
 
         try await store.transactions.refreshTransactions(budgetID: "status-budget", scope: .account("checking"), query: TransactionFeedQuery())
         try await store.transactions.refreshTransactions(
@@ -120,7 +120,7 @@ extension LocalFirstActualStoreTests {
             await gate.pauseIfRequested(key: key, query: query, limit: limit, offset: offset)
         }
         store.installTestSession(database: database, budgetID: "status-budget")
-        store.accountsByBudget["status-budget"] = try await AccountSQL.fetchAccountDisplays(in: database)
+        try await store.accounts.refreshAccountsWithBalances(budgetID: "status-budget")
         try await store.transactions.refreshTransactions(budgetID: "status-budget", scope: .account("checking"), query: TransactionFeedQuery())
 
         gate.holdNextRead { key, query, _, offset in
@@ -161,7 +161,7 @@ extension LocalFirstActualStoreTests {
             await gate.pauseIfRequested(key: key, query: query, limit: limit, offset: offset)
         }
         store.installTestSession(database: database, budgetID: "status-budget")
-        store.accountsByBudget["status-budget"] = try await AccountSQL.fetchAccountDisplays(in: database)
+        try await store.accounts.refreshAccountsWithBalances(budgetID: "status-budget")
         try await store.transactions.refreshTransactions(budgetID: "status-budget", scope: .account("checking"), query: TransactionFeedQuery())
 
         gate.holdNextRead { key, query, _, offset in
@@ -206,7 +206,7 @@ extension LocalFirstActualStoreTests {
             await gate.pauseIfRequested(key: key, query: query, limit: limit, offset: offset)
         }
         store.installTestSession(database: database, budgetID: "status-budget")
-        store.accountsByBudget["status-budget"] = try await AccountSQL.fetchAccountDisplays(in: database)
+        try await store.accounts.refreshAccountsWithBalances(budgetID: "status-budget")
         try await store.transactions.refreshTransactions(budgetID: "status-budget", scope: .account("checking"), query: TransactionFeedQuery())
         try await store.transactions.refreshTransactions(
             budgetID: "status-budget", scope: .account("checking"), query: TransactionFeedQuery(status: .cleared)
@@ -252,7 +252,7 @@ extension LocalFirstActualStoreTests {
             await gate.pauseIfRequested(key: key, query: query, limit: limit, offset: offset)
         }
         store.installTestSession(database: database, budgetID: "status-budget")
-        store.accountsByBudget["status-budget"] = try await AccountSQL.fetchAccountDisplays(in: database)
+        try await store.accounts.refreshAccountsWithBalances(budgetID: "status-budget")
 
         gate.holdNextRead { key, query, _, _ in
             key == .spending(

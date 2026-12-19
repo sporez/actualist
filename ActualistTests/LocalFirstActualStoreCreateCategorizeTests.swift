@@ -39,6 +39,7 @@ extension LocalFirstActualStoreTests {
         #expect(created.notes == "morning")
         #expect(created.cleared == .bool(true))
         #expect(loaded.balance == -12_795)
+        #expect(store.accounts.accountDisplays(budgetID: "group-1").first { $0.id == "checking" }?.balance == -12_795)
     }
 
     @Test func createTransactionLocallyCreatesTypedNewPayee() async throws {

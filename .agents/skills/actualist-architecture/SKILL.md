@@ -104,7 +104,7 @@ Do not add a feature workflow to `AppState`. Put it in the feature view model or
 ### Accounts and reconciliation
 
 - Account list: `Actualist/Features/Accounts/AccountsView.swift`, `AccountsViewModel.swift`, and `AccountListLayout.swift`.
-- Add/group editing: `AddAccountSheet.swift`, `AddAccountViewModel.swift`, `AccountGroupEditorSheet.swift`, `AccountWorkflows` (`LocalFirst/AccountWorkflows.swift`, the store's `accounts`: account reads, create and the group writes), and `AccountGroupSQL` (group reads and writes; `BudgetDatabase+AccountGroupCompatibility.swift` is the open-time compatibility pass). Account reads and new-account messages are `AccountSQL`.
+- Add/group editing: `AddAccountSheet.swift`, `AddAccountViewModel.swift`, `AccountGroupEditorSheet.swift`, `AccountWorkflows` (`LocalFirst/AccountWorkflows.swift`, the store's `accounts`: account reads, create and the group writes), and `AccountGroupSQL` (group reads and writes; `BudgetDatabase+AccountGroupCompatibility.swift` is the open-time compatibility pass). Account reads and new-account messages are `AccountSQL`. `BudgetSession.accounts` (`AccountCacheState`) holds the two lists.
 - Create/rename/close/reopen/delete: `AccountLifecycleCoordinator.swift` and `AccountLifecycle*` presentation siblings; `Repositories/AccountLifecycleRepository.swift`; `AccountLifecycleWorkflows` (`LocalFirst/AccountLifecycleWorkflows.swift`, the store's `accountLifecycle`); `AccountLifecycleReviewSQL` (the review a lifecycle action shows and revalidates, with its schedule facts) and `AccountLifecycleCommitSQL` (the close, delete, rename and reopen commits).
 - Reconciliation workflow: `AccountReconciliationCoordinator.swift`, `AccountReconciliationModels.swift`, `AccountReconciliationPresentation.swift`, and `AccountReconciliationViews.swift`.
 - Backend: `ReconciliationWorkflows` (`LocalFirst/ReconciliationWorkflows.swift`, the store's `reconciliation`: snapshot, adjustment, finish, exit, reconciled-row review and unlock); `ReconciliationSQL` (the reconciliation snapshot, adjustment, finish, exit and unlock) and `ReconciledMutationReviewSQL` (the reconciled-row review a transaction write revalidates) in `LocalFirst/Database/`.
@@ -197,6 +197,10 @@ falls back to an empty snapshot.
 `BudgetSession.payees` owns observable `PayeeCacheState`. `PayeeWorkflows`
 uses the same `CacheReadOrder` for launch warmup, screen reads and refresh
 after a change. Only a successful read advances the publication order.
+`BudgetSession.accounts` owns observable `AccountCacheState`. `AccountWorkflows`
+uses an independent `CacheReadOrder` for displays and for groups. Its optional
+`cachedAccountDisplays` preserves the distinction between unread and empty
+for background sync and diagnostics.
 A direct cache read observes both the store's current session and
 that session's values. The store keeps its workflow collaborators across
 openings as the only production repository conformers.

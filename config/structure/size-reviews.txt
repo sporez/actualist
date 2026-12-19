@@ -9,7 +9,7 @@
 # below 800 that is still listed, and on one that no longer exists. Adding a
 # line needs the maintainer's approval.
 
-# Below threshold, reviewed at 751 lines. Keep LocalFirstActualStore+Sync.swift
+# Below threshold, reviewed at 743 lines. Keep LocalFirstActualStore+Sync.swift
 # together. Background pulls reuse the same refresh as foreground sync.
 
 # Below threshold, reviewed at 780 lines. Keep BankSyncViewModel.swift together.

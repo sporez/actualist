@@ -603,9 +603,10 @@ Each successful budget open installs one `BudgetSession` in the observable
 store. The session pairs the database with its identity, encryption context,
 observable `BudgetSyncState` (lane, status and pending-count ordering),
 `CacheRefreshState` (pending changes, gate and read publication revision)
-and observable `RuleCacheState`, `SavedFilterCacheState`, `PayeeCacheState`
-and `HistoryDiagnosticState` (Rules, saved filters, payees and History
-diagnostics, each with its own read ordering).
+and observable `RuleCacheState`, `SavedFilterCacheState`, `PayeeCacheState`,
+`AccountCacheState` and `HistoryDiagnosticState`. Rules, saved filters,
+payees, account displays, account groups and History diagnostics each order
+their reads independently.
 `CacheCoherenceWorkflows.revisions` counts up across openings.
 Reopening the same file creates a new session. Refreshing it in place keeps the
 current one. Keep repositories stable across switches. Capture the database
@@ -821,6 +822,7 @@ can be found with a regex adds its rule in the commit that creates it.
 | Editing a recurrence and its stored value | `ScheduleRecurrenceControls` over `ScheduleEditorDraft` (`Features/Schedules/`), used by the schedule editor and a rule's recurring date condition. `ScheduleRuleProjection.recurrence(from:)` reads the stored value and `ScheduleRuleMutation.recurrenceConfig` writes it | A second set of repeat controls, recurrence decoder or encoder |
 | Store write tail | `finish*` helpers (`LocalFirst/LocalFirstActualStore+CommitTail.swift`) | A hand-written commit, reload and flush sequence |
 | Opening and read ownership | `BudgetSession.require(_:for:)` captures the opening for a budget. `CacheReadOrder` uses `OperationGeneration` for tickets and advances only on successful publication. | Using the newest attempt to suppress an earlier success |
+| Accounts and groups | `BudgetSession.accounts` (`AccountCacheState` in `LocalFirst/AccountWorkflows.swift`). `AccountWorkflows` orders displays and groups independently. `cachedAccountDisplays` preserves unread versus loaded-empty for diagnostics and background sync. | A shared watermark or another copy of either list |
 | Payee management snapshot | `BudgetSession.payees` (`PayeeCacheState` in `LocalFirst/PayeeWorkflows.swift`). `PayeeWorkflows` orders warmup, standalone and post-write reads together. | A separate warmup publisher or a store copy |
 | History diagnostics and read ordering | `BudgetSession.history` (`HistoryDiagnosticState` in `LocalFirst/HistoryWorkflows.swift`). The stable `HistoryWorkflows` publishes the newest successful count and timestamp across launch warmup and refresh. | A separate warmup publisher or a store copy |
 | Saved filters and read ordering | `BudgetSession.savedFilters` (`SavedFilterCacheState` in `LocalFirst/SavedFilterWorkflows.swift`). The stable `SavedFilterWorkflows` publishes the newest successful result, including unavailable. | Treating an unread or unavailable list as a supported empty one |

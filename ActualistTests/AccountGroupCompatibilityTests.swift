@@ -140,10 +140,22 @@ extension LocalFirstActualStoreTests {
         )
         // Opening a budget must not compute balances or account groups before the
         // restored Budget is on screen.
-        #expect(bundle.store.accounts.accountDisplays(budgetID: "group-1").isEmpty)
-        #expect(bundle.store.accounts.accountGroups(budgetID: "group-1").isEmpty)
+        #expect(bundle.store.accounts.cachedAccountDisplays == nil)
+        #expect(bundle.store.session?.accounts.groups == nil)
+        #expect(bundle.store.payees.cachedPayeeManagementSnapshot(budgetID: "group-1") == nil)
 
-        await bundle.store.budgetLaunch.warmLaunchCaches(budgetID: "group-1")
+        // A later group read must not supersede the first account read.
+        let initial = try await parkedRead(.accounts, on: bundle.store, read: {
+            await bundle.store.budgetLaunch.warmLaunchCaches(budgetID: "group-1")
+        }) {
+            try await bundle.store.cacheCoherence.apply(
+                BudgetDataChange(tables: ["account_groups"], scope: .tables),
+                database: bundle.store.requireDatabase(for: "group-1"), budgetID: "group-1"
+            )
+            #expect(bundle.store.accounts.cachedAccountDisplays == nil)
+            #expect(bundle.store.accounts.accountGroups(budgetID: "group-1").first?.id == "cash")
+        }
+        try initial.get()
 
         let groups = bundle.store.accounts.accountGroups(budgetID: "group-1")
         let checking = try #require(
@@ -153,6 +165,30 @@ extension LocalFirstActualStoreTests {
         #expect(groups.map(\.id) == ["cash"])
         #expect(groups.first?.name == "Cash")
         #expect(checking.accountGroupId == "cash")
+        #expect(bundle.store.payees.cachedPayeeManagementSnapshot(budgetID: "group-1")?.payees
+            .first { $0.transferAccountID == "checking" }?.displayName == "Checking")
+
+        let staleDisplays = try await parkedRead(.accounts, on: bundle.store, read: {
+            await bundle.store.budgetLaunch.warmLaunchCaches(budgetID: "group-1")
+        }) {
+            try await bundle.store.accounts.moveAccountToGroupAndRefresh(
+                budgetID: "group-1", accountID: "checking", groupID: nil
+            )
+        }
+        try staleDisplays.get()
+        let moved = try #require(bundle.store.accounts.accountDisplays(budgetID: "group-1").first { $0.id == "checking" })
+        #expect(moved.account.accountGroupId == nil)
+
+        // A group-only change supersedes the warmup read without reloading balances.
+        let late = try await parkedRead(.accountGroups, on: bundle.store, read: {
+            await bundle.store.budgetLaunch.warmLaunchCaches(budgetID: "group-1")
+        }) {
+            try await bundle.store.accounts.renameAccountGroupAndRefresh(
+                budgetID: "group-1", groupID: "cash", name: "Daily"
+            )
+        }
+        try late.get()
+        #expect(bundle.store.accounts.accountGroups(budgetID: "group-1").first?.name == "Daily")
     }
 
     @Test func accountGroupCompatibilityReplaysOncePerFile() async throws {

@@ -55,12 +55,17 @@ struct AccountLifecycleRoutingTests {
     @Test(arguments: [AccountLifecycleOperation.rename, .reopen])
     func metadataChangesRefreshBothRouteValuesFromCurrentCache(
         operation: AccountLifecycleOperation
-    ) throws {
+    ) async throws {
         let state = try makeState()
+        let fixture = try TestDatabaseFixtures.makeLedgerFixture(extraSQL: """
+            UPDATE accounts SET id = 'account', name = 'Current' WHERE id = 'checking';
+            """)
+        let database = try await TestDatabaseFixtures.openedDatabase(at: fixture)
+        state.localFirstStore.installTestSession(database: database, budgetID: "budget")
         let old = account(name: "Old", closed: true)
         let current = account(name: "Current", closed: false)
         state.accountNavigationPath = [old]
-        state.localFirstStore.accountsByBudget["budget"] = [AccountDisplay(account: current, balance: 0)]
+        try await state.localFirstStore.accounts.refreshAccountsWithBalances(budgetID: "budget")
         AccountLifecycleRouting.completionHandler(using: state)(identity(), outcome(operation))
         let receipt = try #require(state.routeCoordinator.pendingAccountLifecycleReceipt)
 

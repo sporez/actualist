@@ -166,7 +166,7 @@ struct LocalFirstActualStoreAccountLifecycleTests {
         }
         #expect(outcome.refreshPending)
         #expect(store.openedBudgetID == "replacement-budget")
-        #expect(store.accountsByBudget.isEmpty)
+        #expect(store.accounts.cachedAccountDisplays == nil)
         #expect(store.transactionFeedPagesByKey.isEmpty)
         let stats = store.history.actionLogDiagnosticStats()
         #expect(stats.count == 0 && stats.newestAgeSeconds == nil)

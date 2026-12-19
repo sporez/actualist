@@ -1,4 +1,5 @@
 import Foundation
+import GRDB
 import Security
 import Testing
 @testable import Actualist
@@ -28,7 +29,11 @@ struct DiagnosticReportTests {
     }
 
     @Test func reportIncludesComprehensiveStateWithoutUserData() async throws {
-        let database = try await TestDatabaseFixtures.openedDatabase(at: TestDatabaseFixtures.makeLedgerFixture())
+        let fixture = try TestDatabaseFixtures.makeLedgerFixture(extraSQL: """
+            UPDATE accounts SET id = 'private-account-id', name = 'My Checking', tombstone = 1;
+            UPDATE transactions SET acct = 'private-account-id', amount = 429487;
+            """)
+        let database = try await TestDatabaseFixtures.openedDatabase(at: fixture)
         let state = makeAppState()
         state.setupPhase = .ready
         state.connectionStatus = .offline
@@ -105,19 +110,15 @@ struct DiagnosticReportTests {
         )
         store.openedServerURLString = "https://actual.private.example"
         store.cachedBudgets = state.budgets
-        store.accountsByBudget = [
-            "private-budget-id": [
-                AccountDisplay(
-                    account: ActualAccount(
-                        id: "private-account-id",
-                        name: "My Checking",
-                        offbudget: false,
-                        closed: false
-                    ),
-                    balance: 429_487
-                )
-            ]
-        ]
+        #expect(ActualistDiagnosticReportBuilder.make(appState: state).text.contains("Cached account budget count: 0"))
+        try await store.accounts.refreshAccountsWithBalances(budgetID: "private-budget-id")
+        #expect(ActualistDiagnosticReportBuilder.make(appState: state).text.contains("Cached account budget count: 1"))
+        #expect(store.accounts.cachedAccountDisplays?.isEmpty == true)
+        try await database.queue.write { try $0.execute(sql: "UPDATE accounts SET tombstone = 0") }
+        try await store.accounts.refreshAccountsWithBalances(budgetID: "private-budget-id")
+        let sensitive = ActualistDiagnosticReportBuilder.sensitiveValues(appState: state)
+        #expect(sensitive.contains("private-account-id"))
+        #expect(sensitive.contains("My Checking"))
         store.session?.sync.status = LocalFirstSyncStatus(
             fileID: "private-file-id",
             groupID: "private-group-id",
@@ -152,6 +153,7 @@ struct DiagnosticReportTests {
         #expect(report.text.contains("Notification request: accepted"))
         #expect(report.text.contains("Pending IDs recorded for budget: 2"))
         #expect(report.text.contains("scope account | cleared 2"))
+        #expect(report.text.contains("Cached account count: 1"))
         #expect(report.text.contains("History row count: 0"))
         #expect(report.text.contains("History newest age seconds: none"))
         #expect(!report.text.contains("actual.private.example"))

@@ -89,7 +89,7 @@ extension LocalFirstActualStore {
     ) async throws -> [BackgroundAccountRefreshResult] {
         try requireSyncSession(database: refreshedDatabase, budgetID: budgetID, generation: generation)
         let accountDisplays: [AccountDisplay]
-        if let cachedDisplays = accountsByBudget[budgetID] {
+        if let cachedDisplays = self.accounts.cachedAccountDisplays {
             accountDisplays = cachedDisplays
         } else {
             accountDisplays = try await AccountSQL.fetchAccountDisplays(in: refreshedDatabase)
