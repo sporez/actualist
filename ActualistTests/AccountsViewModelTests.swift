@@ -20,6 +20,7 @@ struct AccountsViewModelTests {
         #expect(model.errorMessage == nil)
         #expect(model.groupEditor == .create)
         let order = SettingsAccountOrderViewModel()
+        #expect(order.isLoading)
         await order.load(budgetID: "budget", repository: repository)
         #expect(!order.isLoading)
         #expect(order.errorMessage == nil)

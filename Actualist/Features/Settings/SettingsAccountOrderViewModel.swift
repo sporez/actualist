@@ -17,7 +17,7 @@ final class SettingsAccountOrderViewModel {
         var id: String { "\(kind.rawValue)-\(bucketID)" }
     }
 
-    private(set) var isLoading = false
+    private(set) var isLoading = true
     private(set) var errorMessage: String?
     @ObservationIgnored private var generation = OperationGeneration()
 

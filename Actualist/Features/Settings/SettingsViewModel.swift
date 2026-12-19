@@ -19,6 +19,18 @@ final class SettingsViewModel {
         UIApplication.shared.supportsAlternateIcons
     }
 
+    func availableAccounts(using appState: AppState) -> [ActualAccount]? {
+        guard let budgetID = appState.settings.selectedBudgetID else { return [] }
+        let store = appState.localFirstStore
+        guard store.isOpen(budgetID: budgetID), let displays = store.accounts.cachedAccountDisplays else { return nil }
+        return appState.orderedAccounts(displays.map(\.account).filter { !$0.closed }, budgetID: budgetID)
+    }
+
+    func defaultAccountDetail(id: String?, accounts: [ActualAccount]?) -> String? {
+        guard let accounts else { return nil }
+        return accounts.first { $0.id == id }?.name ?? "First in Order"
+    }
+
     func hydrate(from appState: AppState) {
         serverURLString = appState.settings.localFirstServerURLString
         fallbackServerURLString = appState.settings.fallbackServerURLString

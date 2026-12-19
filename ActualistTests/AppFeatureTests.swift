@@ -161,13 +161,25 @@ struct AppFeatureTests {
         #expect(state.settings.pendingNewTransactionIDsByAccount["new-budget|checking"] == ["new-1"])
     }
 
-    @Test func defaultAccountIDRoundTripsPerBudget() {
+    @Test func defaultAccountIDRoundTripsPerBudget() async throws {
         let state = makeAppState()
 
         #expect(state.defaultAccountID(forBudgetID: "budget-a") == nil)
 
         state.setDefaultAccountID("checking", budgetID: "budget-a")
         #expect(state.defaultAccountID(forBudgetID: "budget-a") == "checking")
+
+        let model = SettingsViewModel()
+        state.settings.selectedBudgetID = "budget-a"
+        let database = try await TestDatabaseFixtures.openedDatabase(at: TestDatabaseFixtures.makeLedgerFixture())
+        state.localFirstStore.installTestSession(database: database, budgetID: "budget-a")
+        let id = state.defaultAccountID(forBudgetID: "budget-a")
+        #expect(model.defaultAccountDetail(id: id, accounts: model.availableAccounts(using: state)) == nil)
+        #expect(model.defaultAccountDetail(id: id, accounts: []) == "First in Order")
+        try await state.accountRepository.refreshAccountsWithBalances(budgetID: "budget-a")
+        let loaded = model.availableAccounts(using: state)
+        #expect(model.defaultAccountDetail(id: id, accounts: loaded) == "Checking")
+        #expect(model.defaultAccountDetail(id: nil, accounts: loaded) == "First in Order")
 
         state.setDefaultAccountID("savings", budgetID: "budget-b")
         #expect(state.defaultAccountID(forBudgetID: "budget-a") == "checking")

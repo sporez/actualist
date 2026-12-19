@@ -132,6 +132,7 @@ struct BudgetDataSettingsView: View {
             exportSection
 
             Section("Accounts") {
+                let availableAccounts = viewModel.availableAccounts(using: appState)
                 Button {
                     isAccountOrderPresented = true
                 } label: {
@@ -162,7 +163,7 @@ struct BudgetDataSettingsView: View {
                         }
                     }
 
-                    ForEach(availableAccounts) { account in
+                    ForEach(availableAccounts ?? []) { account in
                         Button {
                             appState.setDefaultAccountID(account.id, budgetID: appState.settings.selectedBudgetID ?? "")
                         } label: {
@@ -176,8 +177,10 @@ struct BudgetDataSettingsView: View {
                 } label: {
                     LabeledContent {
                         HStack(spacing: 8) {
-                            Text(defaultAccountDetail)
-                                .foregroundStyle(ActualistTheme.secondaryText)
+                            if let detail = viewModel.defaultAccountDetail(id: defaultAccountID, accounts: availableAccounts) {
+                                Text(detail)
+                                    .foregroundStyle(ActualistTheme.secondaryText)
+                            }
                             Image(systemName: "chevron.up.chevron.down")
                                 .font(.caption.weight(.semibold))
                                 .foregroundStyle(ActualistTheme.secondaryText)
@@ -189,7 +192,7 @@ struct BudgetDataSettingsView: View {
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .disabled(appState.settings.selectedBudgetID == nil || availableAccounts.isEmpty)
+                .disabled(appState.settings.selectedBudgetID == nil || availableAccounts?.isEmpty != false)
             }
             .settingsSectionChrome()
         }
@@ -361,24 +364,6 @@ struct BudgetDataSettingsView: View {
             return nil
         }
         return appState.defaultAccountID(forBudgetID: budgetID)
-    }
-
-    private var availableAccounts: [ActualAccount] {
-        guard let budgetID = appState.settings.selectedBudgetID else {
-            return []
-        }
-        let accounts = appState.accountRepository
-            .accountDisplays(budgetID: budgetID)
-            .map(\.account)
-            .filter { !$0.closed }
-        return appState.orderedAccounts(accounts, budgetID: budgetID)
-    }
-
-    private var defaultAccountDetail: String {
-        guard let id = defaultAccountID else {
-            return "First in Order"
-        }
-        return availableAccounts.first(where: { $0.id == id })?.name ?? "First in Order"
     }
 
     private var reimportConfirmationMessage: String {
