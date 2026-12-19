@@ -435,10 +435,24 @@ struct CacheCoherenceStoreTests {
                 budgetID: budgetID, sourcePayeeIDs: ["cafe-a"], targetPayeeID: "cafe-b"
             )
         case .categoryNote:
+            let database = try store.requireDatabase(for: budgetID)
+            let before = try await store.templates.previewBudgetTemplatePair(
+                budgetID: budgetID, month: "2026-07", excluding: []
+            )
             let target = try #require(ActualNoteTarget.category(id: "groceries", title: "Groceries"))
             try await store.entityNotes.setEntityNoteAndRefresh(
                 target: target, userBody: "#template 50", budgetID: budgetID
             )
+            #expect(store.session?.templateBrowser.snapshot == nil)
+            let after = try await store.templates.previewBudgetTemplatePair(
+                budgetID: budgetID, month: "2026-07", excluding: []
+            )
+            #expect(try await TemplatePreviewSQL.previewBudgetTemplatePair(month: "2026-07", in: database) == after)
+            guard case .ready(let old) = before.overwrite, case .ready(let fresh) = after.overwrite else {
+                Issue.record("Expected the paired review to include blocked templates")
+                return
+            }
+            #expect(old.reviewRevision != fresh.reviewRevision)
         }
     }
 

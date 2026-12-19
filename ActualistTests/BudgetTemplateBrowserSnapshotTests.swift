@@ -1,4 +1,5 @@
 import Foundation
+import GRDB
 import Testing
 @testable import Actualist
 
@@ -88,18 +89,36 @@ struct BudgetTemplateBrowserSnapshotTests {
             ALTER TABLE categories ADD COLUMN template_settings TEXT;
             UPDATE categories SET template_settings = '{"source":"ui"}';
             """)
-        let before = try await bundle.store.templates.categoryTemplateBrowserSnapshot(budgetID: "group-1")
+        let store = bundle.store
+        let parked = try await fixtures.parkedRead(.templateBrowser, on: store, read: {
+            try await store.templates.categoryTemplateBrowserSnapshot(budgetID: "group-1")
+        }, whileParked: {
+            _ = try await store.templates.setCategoryTemplatesAndRefresh(
+                categoryID: "groceries", drafts: [], budgetID: "group-1", month: "2026-07"
+            )
+        })
+        let before = try parked.get()
         #expect(before.categories.contains { $0.id == "groceries" && $0.hasDefinition })
-
-        _ = try await bundle.store.templates.setCategoryTemplatesAndRefresh(
-            categoryID: "groceries",
-            drafts: [],
-            budgetID: "group-1",
-            month: "2026-07"
-        )
+        #expect(store.session?.templateBrowser.snapshot == nil)
         let after = try await bundle.store.templates.categoryTemplateBrowserSnapshot(budgetID: "group-1")
         #expect(after.categories.contains { $0.id == "groceries" && $0.hasDefinition } == false)
         #expect(after.month == "2026-07")
+        _ = try await store.budgetMonth(budgetID: "group-1", selectedMonth: "2026-08")
+        let overlaid = try await store.templates.categoryTemplateBrowserSnapshot(budgetID: "group-1")
+        #expect(overlaid.month == "2026-08")
+
+        try await fixtures.reopenSameBudget(bundle)
+        let database = try #require(store.database)
+        let queue = await database.queue
+        let older = try await fixtures.parkedRead(.templateBrowser, on: store, read: {
+            try await store.templates.categoryTemplateBrowserSnapshot(budgetID: "group-1")
+        }, whileParked: {
+            try await queue.write { db in try db.execute(sql: "UPDATE categories SET tombstone = 1") }
+            let empty = try await store.templates.categoryTemplateBrowserSnapshot(budgetID: "group-1")
+            #expect(empty.categories.isEmpty)
+        })
+        #expect(try !older.get().categories.isEmpty)
+        #expect(store.session?.templateBrowser.snapshot?.categories.isEmpty == true)
     }
 
     private func makeBrowserFixture() throws -> URL {

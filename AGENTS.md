@@ -604,8 +604,8 @@ store. The session pairs the database with its identity, encryption context,
 observable `BudgetSyncState` (lane, status and pending-count ordering),
 `CacheRefreshState` (pending changes, gate and read publication revision)
 and observable `RuleCacheState`, `SavedFilterCacheState`, `PayeeCacheState`,
-`AccountCacheState`, `WalletLinkCacheState`, `ScheduleCacheState` and `HistoryDiagnosticState`. Rules, saved filters,
-payees, account displays, account groups, Wallet links, schedules and History diagnostics each order
+`AccountCacheState`, `WalletLinkCacheState`, `ScheduleCacheState`, `TemplateBrowserCacheState` and `HistoryDiagnosticState`. Rules, saved filters,
+payees, account displays, account groups, Wallet links, schedules, template browser reads and History diagnostics each order
 their reads independently.
 `CacheCoherenceWorkflows.revisions` counts up across openings.
 Reopening the same file creates a new session. Refreshing it in place keeps the
@@ -823,6 +823,7 @@ can be found with a regex adds its rule in the commit that creates it.
 | Store write tail | `finish*` helpers (`LocalFirst/LocalFirstActualStore+CommitTail.swift`) | A hand-written commit, reload and flush sequence |
 | Opening and read ownership | `BudgetSession.require(_:for:)` captures the opening for a budget. `CacheReadOrder` uses `OperationGeneration` for tickets and advances only on successful publication. | Using the newest attempt to suppress an earlier success |
 | Schedules and automatic posting | `BudgetSession.schedules` (`ScheduleCacheState` in `LocalFirst/ScheduleWorkflows.swift`). `ScheduleWorkflows` keeps the latest started read per opening. Invalidation supersedes reads but preserves refusals and the skipped-rule notice. | A posting lease shared across openings |
+| Templates browser | `BudgetSession.templateBrowser` (`TemplateBrowserCacheState` in `LocalFirst/TemplateWorkflows.swift`). `TemplateWorkflows` overlays the selected month and checks both read order and publication revision. | Republishing a read superseded by a write |
 | Accounts and groups | `BudgetSession.accounts` (`AccountCacheState` in `LocalFirst/AccountWorkflows.swift`). `AccountWorkflows` orders displays and groups independently. `cachedAccountDisplays` preserves unread versus loaded-empty for diagnostics and background sync. | A shared watermark or another copy of either list |
 | Wallet links and currency | `BudgetSession.walletLinks` (`WalletLinkCacheState` in `LocalFirst/WalletImportWorkflows.swift`). `WalletImportWorkflows` orders warmup and refresh reads for the current server, file, budget and device. | Storing links on account displays or refreshing them from a view |
 | Wallet link status and health | `WalletLink.health(destination:currency:isAvailable:)` (`Repositories/WalletImportRepository.swift`) supplies Bank Sync and Accounts. A remote feed takes precedence on Accounts. | Inferring Wallet health from the last sync date or setting `bankSyncLinked` for Wallet |

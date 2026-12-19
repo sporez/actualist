@@ -211,6 +211,9 @@ a remote feed precedence. Bank Sync shows the same Wallet health via
 `BudgetSession.schedules` owns observable `ScheduleCacheState`.
 The latest started schedule read wins, even if it fails. The posting gate,
 refusals and skipped-rule notice belong to that opening.
+`BudgetSession.templateBrowser` owns observable `TemplateBrowserCacheState`.
+`TemplateWorkflows` orders browser reads with `CacheReadOrder` and the shared
+publication revision. It overlays the selected month on the SQL snapshot.
 A direct cache read observes both the store's current session and
 that session's values. The store keeps its workflow collaborators across
 openings as the only production repository conformers.

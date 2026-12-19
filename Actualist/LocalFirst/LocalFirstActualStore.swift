@@ -69,7 +69,6 @@ final class LocalFirstActualStore {
     #endif
     var monthsByBudget: [String: [String]] = [:]
     var loadedBudgetMonthsByBudget: [String: LoadedBudgetMonth] = [:]
-    var templateBrowserByBudget: [String: BudgetTemplateBrowserSnapshot] = [:]
     @ObservationIgnored private(set) lazy var schedules = ScheduleWorkflows(store: self)
     var transactionFeedPagesByKey: [TransactionFeedCacheKey: TransactionFeedPage] = [:]
     var categoryTransactionsByKey: [CategoryFeedCacheKey: TransactionFeedPage] = [:]
@@ -212,7 +211,6 @@ final class LocalFirstActualStore {
         #endif
         monthsByBudget = [:]
         loadedBudgetMonthsByBudget = [:]
-        templateBrowserByBudget = [:]
         transactionFeedPagesByKey = [:]
         categoryTransactionsByKey = [:]
         uncategorizedTransactionsByKey = [:]

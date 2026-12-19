@@ -21,6 +21,7 @@ final class BudgetSession {
     let accounts = AccountCacheState()
     let walletLinks = WalletLinkCacheState()
     let schedules = ScheduleCacheState()
+    let templateBrowser = TemplateBrowserCacheState()
     #if DEBUG
     var bankSyncPreview: BankSyncPreviewRepository?
     #endif

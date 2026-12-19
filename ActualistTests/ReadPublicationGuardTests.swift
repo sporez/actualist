@@ -118,12 +118,21 @@ extension LocalFirstActualStoreTests {
 
     @Test func templateBrowserReadFromAClosedSessionIsNotPublished() async throws {
         let bundle = try await makeOpenedWritableStoreBundle()
+        let reader = bundle.store.templates
+        let other = try installCachedBudget(in: bundle, fileID: "file-2", groupID: "group-2")
         let result = try await parkedRead(.templateBrowser, on: bundle.store, read: {
-            try await bundle.store.templates.categoryTemplateBrowserSnapshot(budgetID: "group-1")
-        }, whileParked: { try await reopenSameBudget(bundle) })
+            try await reader.categoryTemplateBrowserSnapshot(budgetID: "group-1")
+        }, whileParked: {
+            try await reopenSameBudget(bundle)
+            #expect(bundle.store.session?.templateBrowser.snapshot == nil)
+            try #require(try await bundle.store.openCachedBudget(other))
+            _ = try await reader.categoryTemplateBrowserSnapshot(budgetID: other.syncID)
+            #expect(bundle.store.session?.templateBrowser.snapshot != nil)
+            try #require(try await bundle.store.openCachedBudget(bundle.budget))
+        })
 
         #expect(throws: CancellationError.self) { try result.get() }
-        #expect(bundle.store.templateBrowserByBudget["group-1"] == nil)
+        #expect(bundle.store.session?.templateBrowser.snapshot == nil)
     }
 
     @Test func olderCategoryFeedReadCannotOverwriteAWriteReload() async throws {

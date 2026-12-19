@@ -1,8 +1,16 @@
 import Foundation
+import Observation
+
+@MainActor
+@Observable
+final class TemplateBrowserCacheState {
+    fileprivate(set) var snapshot: BudgetTemplateBrowserSnapshot?
+    @ObservationIgnored fileprivate var reads = CacheReadOrder()
+}
 
 /// Template authoring on the store: the editor, browser and dry-run reads, the
 /// template write with the reload that follows, and the Apply Templates
-/// previews. The store owns it and keeps the browser snapshot cache.
+/// previews. The browser snapshot belongs to the current opening.
 @MainActor
 final class TemplateWorkflows {
     // The store creates this lazily and keeps it for its whole life, so the
@@ -71,26 +79,28 @@ final class TemplateWorkflows {
     func categoryTemplateBrowserSnapshot(
         budgetID: String
     ) async throws -> BudgetTemplateBrowserSnapshot {
+        let opening = try BudgetSession.require(store.session, for: budgetID)
+        let cache = opening.templateBrowser
         let month = store.loadedBudgetMonthsByBudget[budgetID]?.selectedMonth
-        if var cached = store.templateBrowserByBudget[budgetID] {
+        if var cached = cache.snapshot {
             if let month {
                 cached.month = month
             }
             return cached
         }
-        let database = try store.requireDatabase(for: budgetID)
-        let generation = store.budgetSessionGeneration
+        let database = opening.database
+        let ticket = cache.reads.begin()
         let revision = store.cachePublicationRevision
         var snapshot = try await TemplateAuthoringSQL.categoryTemplateBrowserSnapshot(in: database)
         #if DEBUG
         await store.testSeams?.readPublicationHook?(.templateBrowser)
         #endif
-        try store.requireSyncSession(database: database, budgetID: budgetID, generation: generation)
+        try store.requireSyncSession(database: database, budgetID: budgetID, generation: opening.generation)
+        if revision == store.cachePublicationRevision, cache.reads.accept(ticket) {
+            cache.snapshot = snapshot
+        }
         if let month {
             snapshot.month = month
-        }
-        if revision == store.cachePublicationRevision {
-            store.templateBrowserByBudget[budgetID] = snapshot
         }
         return snapshot
     }
@@ -128,6 +138,8 @@ extension TemplateWorkflows: BudgetCacheOwner {
         database: BudgetDatabase,
         budgetID: String
     ) async throws {
-        store.templateBrowserByBudget[budgetID] = nil
+        let opening = try BudgetSession.require(store.session, for: budgetID)
+        try store.requireSyncSession(database: database, budgetID: budgetID, generation: opening.generation)
+        opening.templateBrowser.snapshot = nil
     }
 }
