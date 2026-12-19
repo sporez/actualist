@@ -67,7 +67,7 @@ extension LocalFirstActualStoreTests {
             token: "reimport-token",
             downloadData: archiveData
         )
-        let syncTransport = RecordingSyncTransport()
+        let syncTransport = RecordingSyncTransport(shouldFail: scenario == .resetDuringRollback)
         let bundle = try await makeOpenedWritableStoreBundle(
             syncTransportFactory: { _ in syncTransport },
             connectionTransportFactory: { _ in connectionTransport },
@@ -78,6 +78,11 @@ extension LocalFirstActualStoreTests {
             budgetID: "group-1",
             selectedMonth: "2026-07"
         )
+        if scenario == .resetDuringRollback {
+            bundle.store.seams.reimportRollbackHook = { [weak store = bundle.store] in
+                store?.reset()
+            }
+        }
 
         await #expect(throws: (any Error).self) {
             try await bundle.store.reimportBudget(
@@ -86,6 +91,12 @@ extension LocalFirstActualStoreTests {
             )
         }
 
+        if scenario == .resetDuringRollback {
+            #expect(!bundle.store.hasOpenBudget)
+            #expect(try !bundle.fileManager.reimportBackupExists(fileID: "file-1"))
+            #expect(try bundle.fileManager.loadMetadata(fileID: "file-1")?.budgetName == "Writable Budget")
+            #expect(try await bundle.store.openCachedBudget(bundle.budget))
+        }
         #expect(bundle.store.isOpen(budgetID: "group-1"))
         let restored = try await bundle.store.budgetMonth(
             budgetID: "group-1",
@@ -100,7 +111,11 @@ extension LocalFirstActualStoreTests {
 
     @Test func successfulReimportOpensReplacementAndRetainsRecoverableBackup() async throws {
         let replacementURL = try makeSQLiteFixture(
-            extraSQL: "INSERT INTO accounts VALUES ('replacement', 'Replacement', 0, 0, 0, 2)"
+            extraSQL: """
+                INSERT INTO accounts VALUES ('replacement', 'Replacement', 0, 0, 0, 2);
+                CREATE TABLE preferences (id TEXT PRIMARY KEY, value TEXT);
+                INSERT INTO preferences VALUES ('defaultCurrencyCode', 'JPY');
+                """
         )
         let archiveData = try makeArchiveData(databaseURL: replacementURL)
         let connectionTransport = StubConnectionTransport(
@@ -124,13 +139,20 @@ extension LocalFirstActualStoreTests {
         let launchFiles = try bundle.fileManager.launchSnapshotFiles(fileID: "file-1")
         let originalSnapshot = try #require(launchFiles.readRevisionAndSnapshot().snapshot)
 
-        try await bundle.store.reimportBudget(
-            bundle.budget,
-            serverURLString: "https://sync.example"
-        )
-
+        _ = try launchFiles.advanceRevision()
+        let late = try await parkedRead(.launchSnapshotWrite, on: bundle.store, read: {
+            try await bundle.store.budgetMonth(budgetID: "group-1", selectedMonth: originalSnapshot.displayedMonth)
+        }) {
+            try await bundle.store.reimportBudget(bundle.budget, serverURLString: "https://sync.example")
+        }
+        #expect(throws: CancellationError.self) { try late.get() }
         let replacementSnapshot = try #require(launchFiles.readRevisionAndSnapshot().snapshot)
         #expect(replacementSnapshot.modeIdentity.storageID != originalSnapshot.modeIdentity.storageID)
+        let cached = try #require(bundle.store.cachedBudgetMonth(budgetID: "group-1"))
+        #expect(cached.modeIdentity == replacementSnapshot.modeIdentity)
+        #expect(cached.month == replacementSnapshot.month)
+        #expect(bundle.store.budgetCurrency(budgetID: "group-1") == .jpy)
+        #expect(replacementSnapshot.currency.budgetCurrency == cached.currency)
         #expect(bundle.store.isOpen(budgetID: "group-1"))
         #expect(try await bundle.store.history.recentBudgetActions(budgetID: "group-1").isEmpty)
         let accounts = bundle.store.accounts.accountDisplays(budgetID: "group-1").map(\.account.id)

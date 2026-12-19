@@ -472,8 +472,22 @@ extension LocalFirstActualStore {
             // Only this operation may restore the backup. Logout or a newer
             // session has already taken ownership of the files and selection.
             guard activeReimportID == operationID else { throw error }
+            let replacement = database
             closeOpenBudget()
+            let rollbackGeneration = budgetSessionGeneration
+            // A reset can retire the session without taking the files. An erase
+            // or a later swap removes or replaces the live directory itself.
+            let liveID = try? fileManager.budgetDirectory(fileID: fileID)
+                .resourceValues(forKeys: [.fileResourceIdentifierKey]).fileResourceIdentifier
+            #if DEBUG
+            testSeams?.reimportRollbackHook?()
+            #endif
+            await replacement?.quiesce()
             if didSwap {
+                guard session?.cloudFileID != fileID, activeReimportID == nil,
+                      let liveID, let currentID = try? fileManager.budgetDirectory(fileID: fileID)
+                        .resourceValues(forKeys: [.fileResourceIdentifierKey]).fileResourceIdentifier,
+                      liveID.isEqual(currentID) else { throw error }
                 // A failed rollback keeps the backup; the next open restores it.
                 do {
                     try fileManager.rollbackReimport(fileID: fileID)
@@ -481,8 +495,8 @@ extension LocalFirstActualStore {
                     throw LocalFirstError.reimportRollbackFailed
                 }
             }
+            guard budgetSessionGeneration == rollbackGeneration else { throw error }
             if fileManager.importedDatabaseExists(fileID: fileID) {
-                let rollbackGeneration = budgetSessionGeneration
                 let syncBlock = BudgetSyncBlock(error) ?? blockBeforeSwap
                 // An unstructured task is not cancelled with the reimport, so a
                 // cancelled one also leaves the old copy open.
@@ -574,14 +588,12 @@ extension LocalFirstActualStore {
             nodeID: metadata.nodeID,
             localClockWallTime: localClockWallTime,
             encryptionContext: encryptionContext,
+            launchFiles: launchFiles,
             syncBlock: syncBlock
         )
         session = opening
-        launchSnapshotFiles = launchFiles
-        // Account balances/groups, payee management, action-log diagnostics,
-        // sync checkpoint/outbox diagnostics, and currency cache population are
-        // not needed before the first Budget frame. The snapshot below supplies
-        // its own currency; everything else loads in `warmLaunchCaches`.
+        // The month supplies the first frame's currency. Account balances and
+        // groups, payees and diagnostics load later in `warmLaunchCaches`.
 
         func requireCurrentOpening() throws {
             try requireSyncSession(database: database, budgetID: opening.budgetID, generation: opening.generation)
@@ -616,10 +628,7 @@ extension LocalFirstActualStore {
         // only a miss runs the existing live calculation.
         await LaunchSignpost.measure(LaunchStage.budgetSeedMonth) {
             await budgetLaunch.seedBudgetForLaunch(
-                database: database,
-                files: launchFiles,
-                metadata: metadata,
-                budgetID: opening.budgetID,
+                in: opening,
                 preferredCalendarMonth: YearMonth(date: Date()).rawValue
             )
         }

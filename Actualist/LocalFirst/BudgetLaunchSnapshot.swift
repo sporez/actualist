@@ -158,22 +158,25 @@ struct BudgetLaunchSnapshotFiles: @unchecked Sendable {
         )
     }
 
-    /// Off-main entry points for the store. The sidecar read, decode, encode and
-    /// write are blocking file I/O; the shared lock inside `access` stays the
-    /// single authority, so compare-and-write is unchanged.
-    @concurrent
-    func loadRevision() async throws -> UInt64 {
-        try prepareRevision()
+    // Both reads may repair the sidecar. Run the entire blocking operation on
+    // the opening's actor so teardown drains repairs as well as snapshot writes.
+    func loadRevision(in database: isolated BudgetDatabase) throws -> UInt64 {
+        guard database.sessionWritesAllowed.load(ordering: .acquiring) else { throw CancellationError() }
+        return try prepareRevision()
     }
 
-    @concurrent
-    func loadRevisionAndSnapshot() async throws -> (revision: UInt64, snapshot: BudgetLaunchSnapshot?) {
-        try readRevisionAndSnapshot()
+    func loadRevisionAndSnapshot(
+        in database: isolated BudgetDatabase
+    ) throws -> (revision: UInt64, snapshot: BudgetLaunchSnapshot?) {
+        guard database.sessionWritesAllowed.load(ordering: .acquiring) else { throw CancellationError() }
+        return try readRevisionAndSnapshot()
     }
 
-    @concurrent
-    func storeSnapshot(_ snapshot: BudgetLaunchSnapshot, ifRevisionIs expectedRevision: UInt64) async throws -> Bool {
-        try writeSnapshot(snapshot, ifRevisionIs: expectedRevision)
+    func storeSnapshot(
+        _ snapshot: BudgetLaunchSnapshot, ifRevisionIs expectedRevision: UInt64, in database: isolated BudgetDatabase
+    ) throws -> Bool {
+        guard database.sessionWritesAllowed.load(ordering: .acquiring) else { return false }
+        return try writeSnapshot(snapshot, ifRevisionIs: expectedRevision)
     }
 
     @discardableResult

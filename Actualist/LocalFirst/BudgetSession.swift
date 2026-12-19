@@ -22,6 +22,7 @@ final class BudgetSession {
     let walletLinks = WalletLinkCacheState()
     let schedules = ScheduleCacheState()
     let templateBrowser = TemplateBrowserCacheState()
+    let launch: BudgetLaunchState
     let budgetMonth = BudgetMonthCacheState()
     let reports = ReportCacheState()
     #if DEBUG
@@ -42,6 +43,7 @@ final class BudgetSession {
         nodeID: String?,
         localClockWallTime: String?,
         encryptionContext: ActualBudgetEncryptionContext?,
+        launchFiles: BudgetLaunchSnapshotFiles? = nil,
         syncBlock: BudgetSyncBlock? = nil
     ) {
         self.database = database
@@ -52,6 +54,7 @@ final class BudgetSession {
         self.nodeID = nodeID
         self.localClockWallTime = localClockWallTime
         self.encryptionContext = encryptionContext
+        launch = BudgetLaunchState(files: launchFiles)
         sync = BudgetSyncState(
             budgetID: budgetID, groupID: groupID, encryptionKeyID: encryptionContext?.keyID, syncBlock: syncBlock
         )

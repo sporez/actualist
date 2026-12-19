@@ -273,5 +273,8 @@ extension LocalFirstActualStoreTests {
 
         let seeded = try #require(store.cachedBudgetMonth(budgetID: "group-1"))
         #expect(seeded.month != original.month)
+        #expect(store.session?.budgetMonth.availableMonths == seeded.availableMonths)
+        #expect(store.budgetCurrency(budgetID: "group-1") == seeded.currency)
+        #expect(try files.readRevisionAndSnapshot().snapshot?.month == seeded.month)
     }
 }

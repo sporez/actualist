@@ -1,11 +1,17 @@
 import Foundation
 
-/// The launch snapshot and the post-presentation warmup on the store: the
-/// first Budget frame restored from the sidecar, its compare-and-write
-/// refresh, and the account, payee, diagnostic and sync-status caches read
-/// after the Budget is on screen. The store owns it; the snapshot files,
-/// context and written revision stay on the store, which sets them on open
-/// and clears them on `closeOpenBudget`.
+@MainActor
+final class BudgetLaunchState {
+    let files: BudgetLaunchSnapshotFiles?
+    fileprivate(set) var context: BudgetLaunchSnapshotContext?
+    fileprivate(set) var writtenRevision: UInt64?
+
+    init(files: BudgetLaunchSnapshotFiles?) {
+        self.files = files
+    }
+}
+
+/// Restores the first Budget frame and warms secondary caches after presentation.
 @MainActor
 final class BudgetLaunchWorkflows {
     // The store creates this lazily and keeps it for its whole life, so the
@@ -20,24 +26,21 @@ final class BudgetLaunchWorkflows {
     /// identity still matches. A cache failure is only a miss; the caller keeps
     /// the existing live projection fallback.
     func seedBudgetForLaunch(
-        database: BudgetDatabase,
-        files: BudgetLaunchSnapshotFiles,
-        metadata: LocalFirstBudgetMetadata,
-        budgetID: String,
+        in opening: BudgetSession,
         preferredCalendarMonth: String
     ) async {
+        guard let files = opening.launch.files else { return }
+        let database = opening.database
+        let budgetID = opening.budgetID
         let revision: UInt64?
         do {
             revision = try await LaunchSignpost.measure(LaunchStage.launchSnapshotRevisionRead) {
-                try await files.loadRevision()
+                try await files.loadRevision(in: database)
             }
         } catch {
             LaunchSignpost.event(LaunchStage.launchSnapshotMiss)
             await seedBudgetFromLiveProjection(
-                database: database,
-                files: files,
-                metadata: metadata,
-                budgetID: budgetID,
+                in: opening,
                 preferredCalendarMonth: preferredCalendarMonth,
                 expectedRevision: nil
             )
@@ -47,15 +50,12 @@ final class BudgetLaunchWorkflows {
         let stored: BudgetLaunchSnapshot?
         do {
             let pair = try await LaunchSignpost.measure(LaunchStage.launchSnapshotRead) {
-                try await files.loadRevisionAndSnapshot()
+                try await files.loadRevisionAndSnapshot(in: database)
             }
             guard pair.revision == revision else {
                 LaunchSignpost.event(LaunchStage.launchSnapshotMiss)
                 await seedBudgetFromLiveProjection(
-                    database: database,
-                    files: files,
-                    metadata: metadata,
-                    budgetID: budgetID,
+                    in: opening,
                     preferredCalendarMonth: preferredCalendarMonth,
                     expectedRevision: pair.revision
                 )
@@ -70,11 +70,11 @@ final class BudgetLaunchWorkflows {
         #if DEBUG
         await store.testSeams?.readPublicationHook?(.launchSeed)
         #endif
-        guard owns(database, budgetID: budgetID) else { return }
+        guard store.session === opening, !Task.isCancelled else { return }
         // A write that advanced the persistent revision while the snapshot was
         // being read makes it stale: fall through to the live projection.
-        let currentRevision = try? await files.loadRevision()
-        guard owns(database, budgetID: budgetID) else { return }
+        let currentRevision = try? await files.loadRevision(in: database)
+        guard store.session === opening, !Task.isCancelled else { return }
         if let revision, currentRevision == revision,
            let stored,
            let modeIdentity,
@@ -82,20 +82,19 @@ final class BudgetLaunchWorkflows {
                 revision: revision,
                 localFileID: files.localFileID,
                 budgetID: budgetID,
-                groupID: metadata.groupID,
+                groupID: opening.groupID,
                 preferredCalendarMonth: preferredCalendarMonth,
                 modeIdentity: modeIdentity
            ) {
             let context = BudgetLaunchSnapshotContext(
                 localFileID: files.localFileID,
                 budgetID: budgetID,
-                groupID: metadata.groupID,
+                groupID: opening.groupID,
                 preferredCalendarMonth: preferredCalendarMonth,
                 displayedMonth: restored.selectedMonth
             )
-            store.launchSnapshotContext = context
-            store.launchSnapshotWrittenRevision = revision
-            guard let opening = store.session else { return }
+            opening.launch.context = context
+            opening.launch.writtenRevision = revision
             store.budget.installLaunchMonth(restored, in: opening)
             LaunchSignpost.event(LaunchStage.launchSnapshotHit)
             return
@@ -103,40 +102,35 @@ final class BudgetLaunchWorkflows {
 
         LaunchSignpost.event(LaunchStage.launchSnapshotMiss)
         await seedBudgetFromLiveProjection(
-            database: database,
-            files: files,
-            metadata: metadata,
-            budgetID: budgetID,
+            in: opening,
             preferredCalendarMonth: preferredCalendarMonth,
             expectedRevision: currentRevision ?? revision
         )
     }
 
     private func seedBudgetFromLiveProjection(
-        database: BudgetDatabase,
-        files: BudgetLaunchSnapshotFiles,
-        metadata: LocalFirstBudgetMetadata,
-        budgetID: String,
+        in opening: BudgetSession,
         preferredCalendarMonth: String,
         expectedRevision: UInt64?
     ) async {
-        guard owns(database, budgetID: budgetID) else { return }
+        guard store.session === opening, !Task.isCancelled, let files = opening.launch.files else { return }
+        let budgetID = opening.budgetID
         let loaded = try? await LaunchSignpost.measure(LaunchStage.launchLiveProjectionFallback) {
             try await store.budget.currentBudgetMonth(
                 budgetID: budgetID,
                 preferredMonth: preferredCalendarMonth
             )
         }
-        guard let loaded, owns(database, budgetID: budgetID) else { return }
-        store.launchSnapshotContext = BudgetLaunchSnapshotContext(
+        guard let loaded, store.session === opening, !Task.isCancelled else { return }
+        opening.launch.context = BudgetLaunchSnapshotContext(
             localFileID: files.localFileID,
             budgetID: budgetID,
-            groupID: metadata.groupID,
+            groupID: opening.groupID,
             preferredCalendarMonth: preferredCalendarMonth,
             displayedMonth: loaded.selectedMonth
         )
         if let expectedRevision {
-            await persistBudgetLaunchSnapshot(loaded, revision: expectedRevision)
+            await persistBudgetLaunchSnapshot(loaded, revision: expectedRevision, in: opening)
         }
     }
 
@@ -145,21 +139,24 @@ final class BudgetLaunchWorkflows {
     /// is running wins; the older projection is discarded instead of installed.
     func persistBudgetLaunchSnapshotIfCanonical(
         _ loaded: LoadedBudgetMonth,
-        revision: UInt64
+        revision: UInt64,
+        in opening: BudgetSession
     ) async {
-        guard let context = store.launchSnapshotContext,
-              context.budgetID == store.openedBudgetID,
+        guard let context = opening.launch.context,
+              store.session === opening,
               context.displayedMonth == loaded.selectedMonth,
               context.preferredCalendarMonth == YearMonth(date: Date()).rawValue else {
             return
         }
-        await persistBudgetLaunchSnapshot(loaded, revision: revision)
+        await persistBudgetLaunchSnapshot(loaded, revision: revision, in: opening)
     }
 
-    private func persistBudgetLaunchSnapshot(_ loaded: LoadedBudgetMonth, revision: UInt64) async {
-        guard store.launchSnapshotWrittenRevision != revision else { return }
-        guard let files = store.launchSnapshotFiles,
-              let context = store.launchSnapshotContext,
+    private func persistBudgetLaunchSnapshot(
+        _ loaded: LoadedBudgetMonth, revision: UInt64, in opening: BudgetSession
+    ) async {
+        guard opening.launch.writtenRevision != revision else { return }
+        guard let files = opening.launch.files,
+              let context = opening.launch.context,
               let snapshot = BudgetLaunchSnapshot(
                 revision: revision,
                 localFileID: context.localFileID,
@@ -170,15 +167,14 @@ final class BudgetLaunchWorkflows {
               ) else {
             return
         }
-        let session = store.budgetSessionGeneration
+        #if DEBUG
+        await store.testSeams?.readPublicationHook?(.launchSnapshotWrite)
+        #endif
         let didWrite = try? await LaunchSignpost.measure(LaunchStage.launchSnapshotWrite) {
-            try await files.storeSnapshot(snapshot, ifRevisionIs: revision)
+            try await files.storeSnapshot(snapshot, ifRevisionIs: revision, in: opening.database)
         }
-        // The write is compare-and-write on the file's own revision, so a stale
-        // result is harmless on disk; only the in-memory marker needs the session
-        // to be the one that started the write.
-        if didWrite == true, session == store.budgetSessionGeneration {
-            store.launchSnapshotWrittenRevision = revision
+        if didWrite == true, store.session === opening {
+            opening.launch.writtenRevision = revision
         }
     }
 
@@ -218,11 +214,5 @@ final class BudgetLaunchWorkflows {
                 opening.sync.restore(checkpoint: checkpoint, pending: pending, sequence: sequence)
             }
         }
-    }
-
-    /// The warmed database must still be the open budget when the read finishes,
-    /// otherwise a budget switch could publish one budget's rows as another's.
-    private func owns(_ database: BudgetDatabase, budgetID: String) -> Bool {
-        !Task.isCancelled && store.ownsSyncSession(database: database, budgetID: budgetID)
     }
 }

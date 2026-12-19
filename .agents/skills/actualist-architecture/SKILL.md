@@ -221,6 +221,10 @@ and clears it with the dashboard snapshots. Explorer and drilldown reads stay un
 `BudgetWorkflows` orders successful list reads separately from selections.
 Currency follows the loaded month. The opening's read generation invalidates
 multi-stage financial and widget reads when a change refreshes the month.
+`BudgetSession.launch` holds the opening's `BudgetLaunchState` with the immutable
+file handle, context and written revision. `BudgetLaunchWorkflows` seeds the
+month before publication. Sidecar repairs and writes run on the database actor
+under its write fence. `BudgetFileManager` owns the files and shared lock.
 A direct cache read observes both the store's current session and
 that session's values. The store keeps its workflow collaborators across
 openings as the only production repository conformers.

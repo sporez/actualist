@@ -27,9 +27,6 @@ final class LocalFirstActualStore {
     var isOpenBudgetEncrypted: Bool { openedEncryptionContext != nil }
     var isDemoBudgetActive: Bool { session?.isDemo == true }
 
-    var launchSnapshotFiles: BudgetLaunchSnapshotFiles?
-    var launchSnapshotContext: BudgetLaunchSnapshotContext?
-    var launchSnapshotWrittenRevision: UInt64?
     /// A cached budget can open before its connection is available.
     var openedServerURLString: String? {
         didSet { refreshEndpointHealthDisplay() }
@@ -196,9 +193,6 @@ final class LocalFirstActualStore {
         syncLane?.invalidate()
         session = nil
         openedServerURLString = nil
-        launchSnapshotFiles = nil
-        launchSnapshotContext = nil
-        launchSnapshotWrittenRevision = nil
         #if DEBUG
         testSeams?.savedFilterBeforeCommitHook = nil
         testSeams?.savedFilterAfterCommitHook = nil

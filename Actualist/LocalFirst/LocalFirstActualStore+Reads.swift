@@ -24,7 +24,7 @@ extension LocalFirstActualStore {
         while true {
             try Task.checkCancellation()
             let generation = opening.budgetMonth.readGeneration
-            let launchRevision = try? await launchSnapshotFiles?.loadRevision()
+            let launchRevision = try? await opening.launch.files?.loadRevision(in: database)
             let snapshot = try await BudgetMonthSQL.fetchBudgetSnapshot(month: monthID, now: now, in: database)
             let month = snapshot.month
             let isTracking = month.trackingSummary != nil
@@ -53,7 +53,9 @@ extension LocalFirstActualStore {
             // its snapshot rather than report a committed write as cancelled.
             guard generation == opening.budgetMonth.readGeneration, currentIdentity == snapshot.modeIdentity else { continue }
             if let launchRevision {
-                await budgetLaunch.persistBudgetLaunchSnapshotIfCanonical(loaded, revision: launchRevision)
+                await budgetLaunch.persistBudgetLaunchSnapshotIfCanonical(loaded, revision: launchRevision, in: opening)
+                try requireSyncSession(database: database, budgetID: budgetID, generation: opening.generation)
+                guard generation == opening.budgetMonth.readGeneration else { continue }
             }
             return loaded
         }

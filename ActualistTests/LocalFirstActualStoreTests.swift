@@ -18,6 +18,7 @@ struct LocalFirstActualStoreTests {
         case midExtract
         case corruptArchive
         case wrongSchema
+        case resetDuringRollback
     }
 
     struct OpenedWritableStoreBundle {

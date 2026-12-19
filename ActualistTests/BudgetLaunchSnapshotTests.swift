@@ -5,7 +5,11 @@ import Testing
 
 extension LocalFirstActualStoreTests {
     @Test func budgetLaunchSnapshotRoundTripsVisibleFirstFrame() async throws {
-        let bundle = try await makeOpenedWritableStoreBundle()
+        let bundle = try await makeOpenedWritableStoreBundle(additionalFixtureSQL: """
+            CREATE TABLE preferences (id TEXT PRIMARY KEY, value TEXT);
+            INSERT INTO preferences VALUES ('defaultCurrencyCode', 'EUR'), ('hideFraction', 'true'),
+                ('numberFormat', 'dot-comma');
+            """)
         let files = try bundle.fileManager.launchSnapshotFiles(fileID: "file-1")
         let pair = try files.readRevisionAndSnapshot()
         let snapshot = try #require(pair.snapshot)
@@ -25,6 +29,17 @@ extension LocalFirstActualStoreTests {
 
         #expect(decoded == snapshot)
         #expect(restored == live)
+        #expect(restored.currency == .catalog(code: "EUR", hideFraction: true, numberFormat: .dotComma))
+        #expect(bundle.store.budgetCurrency(budgetID: "group-1") == restored.currency)
+        #expect(bundle.store.budgetCurrency(budgetID: "other") == .usd)
+        var legacy = try #require(JSONSerialization.jsonObject(with: data) as? [String: Any])
+        var currency = try #require(legacy["currency"] as? [String: Any])
+        currency.removeValue(forKey: "numberFormat")
+        legacy["currency"] = currency
+        let old = try JSONDecoder.actual.decode(
+            BudgetLaunchSnapshot.self, from: JSONSerialization.data(withJSONObject: legacy)
+        )
+        #expect(old.currency.budgetCurrency == .catalog(code: "EUR", hideFraction: true, numberFormat: .commaDot))
         try expectBudgetArtifactIsHardened(files.revisionURL)
         try expectBudgetArtifactIsHardened(files.snapshotURL)
     }
@@ -47,6 +62,8 @@ extension LocalFirstActualStoreTests {
         // boundary. Equality proves reopen consumed the materialized projection
         // instead of recalculating the changed SQLite month.
         #expect(restored == original)
+        #expect(bundle.store.session?.budgetMonth.availableMonths == restored.availableMonths)
+        #expect(bundle.store.budgetCurrency(budgetID: "group-1") == restored.currency)
     }
 
     @Test func revisionMismatchAndBumpBeforeWriteCrashRejectOldSnapshot() async throws {
@@ -103,6 +120,36 @@ extension LocalFirstActualStoreTests {
             preferredCalendarMonth: YearMonth(date: Date()).rawValue,
             modeIdentity: try #require(loaded.modeIdentity)
         ) == nil)
+
+        let store = bundle.store
+        let old = try #require(store.session)
+        let retired = try await parkedRead(.launchSnapshotWrite, on: store, read: {
+            try await store.budgetMonth(budgetID: "group-1", selectedMonth: loaded.selectedMonth)
+        }) {
+            // Replace the projection without changing the numeric revision held by the parked writer.
+            try await old.database.queue.write { db in
+                try db.execute(sql: "UPDATE zero_budgets SET amount = 77777 WHERE category = 'groceries'")
+            }
+            try await reopenSameBudget(bundle)
+        }
+        #expect(throws: CancellationError.self) { try retired.get() }
+        let replacement = try #require(store.cachedBudgetMonth(budgetID: "group-1"))
+        #expect(replacement.month != loaded.month)
+        #expect(try files.readRevisionAndSnapshot().snapshot?.month == replacement.month)
+        #expect(try files.prepareRevision() == advanced)
+        #expect(old.launch.writtenRevision == revision)
+        #expect(store.session?.launch.writtenRevision == advanced)
+
+        _ = try files.advanceRevision()
+        let invalidated = try await parkedRead(.launchSnapshotWrite, on: store, read: {
+            try await store.budgetMonth(budgetID: "group-1", selectedMonth: loaded.selectedMonth)
+        }) {
+            try await assignGroceries(store, budgeted: 62_500)
+        }
+        let current = try #require(store.cachedBudgetMonth(budgetID: "group-1"))
+        #expect(current.month != replacement.month)
+        #expect(try invalidated.get().month == current.month)
+        #expect(try files.readRevisionAndSnapshot().snapshot?.month == current.month)
     }
 
     @Test func corruptBudgetLaunchSnapshotIsHarmlessCacheMiss() async throws {
