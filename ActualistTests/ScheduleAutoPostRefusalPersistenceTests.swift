@@ -204,6 +204,38 @@ struct ScheduleAutoPostRefusalStoreTests {
         _ = try await store.schedules.refreshSchedules(budgetID: "group-1", asOf: today)
         #expect(store.schedules.scheduleAutoPostRefusals.map(\.scheduleID) == ["rent"])
         #expect(store.schedules.scheduleAutoPostRefusals.first?.refusal == .ruleDeletesTransaction)
+
+        // Yesterday's refusal is still due, but automatic posting has since been disabled.
+        let helpers = ScheduleAdvancementTests()
+        let url = try bundle.fileManager.databaseURL(fileID: "file-1")
+        var metadata = try helpers.metadataObject(beside: url)
+        let yesterday = try #require(ActualDateOnly.shiftedDayID(today, byDays: -1))
+        metadata["lastScheduleRun"] = yesterday
+        try JSONSerialization.data(withJSONObject: metadata).write(to: bundle.fileManager.metadataURL(fileID: "file-1"))
+        try await reopened.queue.write { db in
+            try db.execute(sql: "UPDATE schedules SET posts_transaction = 0 WHERE id = 'rent'")
+        }
+        try await support.reopenSameBudget(bundle)
+        let next = try #require(store.database)
+        #expect(store.schedules.scheduleAutoPostRefusals.isEmpty)
+        #expect(try await SchedulePostingSQL.scheduleAutoPostRefusals(in: next).map(\.scheduleID) == ["rent"])
+        let priorRevision = try #require(store.cacheCoherence.revision(of: [.schedules], budgetID: "group-1"))
+        // Suspend the old read after it fetched the refusal, through today's replacement.
+        store.seams.scheduleReadHook = { [weak store] budgetID, _ in
+            guard let store else { return }
+            store.seams.scheduleReadHook = nil
+            await store.schedules.advanceSchedulesAfterSync(
+                budgetID: budgetID, database: next, generation: store.budgetSessionGeneration
+            )
+        }
+        await #expect(throws: CancellationError.self) {
+            try await store.schedules.refreshSchedules(budgetID: "group-1", asOf: today)
+        }
+        let clearedRevision = try #require(store.cacheCoherence.revision(of: [.schedules], budgetID: "group-1"))
+        #expect(clearedRevision > priorRevision)
+        #expect(try helpers.scheduleTransactionCount("rent", url) == 0)
+        #expect(try await SchedulePostingSQL.scheduleAutoPostRefusals(in: next).isEmpty)
+        #expect(store.schedules.scheduleAutoPostRefusals.isEmpty)
     }
 
     @Test func aRefreshDropsAndForgetsARefusalOnceTheScheduleIsDeletedElsewhere() async throws {

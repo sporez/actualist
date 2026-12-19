@@ -519,9 +519,10 @@ final class ScheduleWorkflows {
         }
         guard !Task.isCancelled, let cache = store.session?.schedules else { return }
         let today = ActualDateOnly.today()
+        let previous: [ScheduleAutoPostRefusal]
         let result: ScheduleAdvancementResult
         do {
-            result = try await SchedulePostingSQL.advanceSchedules(
+            (previous, result) = try await Self.advanceWithPreviousRefusals(
                 budgetID: budgetID, today: today, postingAllowed: syncSucceeded,
                 in: database
             )
@@ -552,6 +553,7 @@ final class ScheduleWorkflows {
         }
         await publishScheduleAdvancement(
             result,
+            refusalsChanged: result.refusalsReplaced && Set(previous) != Set(result.refusals),
             database: database,
             budgetID: budgetID,
             generation: generation,
@@ -559,15 +561,28 @@ final class ScheduleWorkflows {
         )
     }
 
+    /// Read and replace in one database actor turn. The cache may still be unread
+    /// or may have dropped refusals for occurrences that are no longer due.
+    private static func advanceWithPreviousRefusals(
+        budgetID: String, today: String, postingAllowed: Bool, in database: isolated BudgetDatabase
+    ) throws -> ([ScheduleAutoPostRefusal], ScheduleAdvancementResult) {
+        let previous = try SchedulePostingSQL.scheduleAutoPostRefusals(in: database)
+        let result = try SchedulePostingSQL.advanceSchedules(
+            budgetID: budgetID, today: today, postingAllowed: postingAllowed, in: database
+        )
+        return (previous, result)
+    }
+
     private func publishScheduleAdvancement(
         _ result: ScheduleAdvancementResult,
+        refusalsChanged: Bool,
         database: BudgetDatabase,
         budgetID: String,
         generation: Int,
         today: String
     ) async {
         let hasSyncChanges = !result.receipts.isEmpty || result.scheduleMutated
-        guard hasSyncChanges || result.refusalsReplaced else { return }
+        guard hasSyncChanges || refusalsChanged else { return }
         guard store.ownsSyncSession(database: database, budgetID: budgetID, generation: generation) else {
             return
         }
