@@ -4,22 +4,8 @@ import Observation
 @MainActor
 @Observable
 final class RuleCacheState {
-    private(set) var values: [ManagedRule]?
-    @ObservationIgnored private var nextSequence: UInt64 = 0
-    @ObservationIgnored private var publishedSequence: UInt64 = 0
-
-    fileprivate func beginRead() -> UInt64 {
-        nextSequence &+= 1
-        return nextSequence
-    }
-
-    fileprivate func publish(_ rules: [ManagedRule], sequence: UInt64) -> Bool {
-        // OperationGeneration.isCurrent would discard an older success after a newer read failed.
-        guard sequence > publishedSequence else { return false }
-        publishedSequence = sequence
-        values = rules
-        return true
-    }
+    fileprivate(set) var values: [ManagedRule]?
+    @ObservationIgnored fileprivate var reads = CacheReadOrder()
 }
 
 /// The store keeps this repository across openings. Each operation uses
@@ -117,7 +103,7 @@ final class RuleWorkflows {
         let database = opening.database
         let budgetID = opening.budgetID
         let cache = opening.rules
-        let sequence = cache.beginRead()
+        let ticket = cache.reads.begin()
         let loaded = try await RuleSQL.fetchRules(in: database)
         try store.requireSyncSession(database: database, budgetID: budgetID, generation: opening.generation)
         #if DEBUG
@@ -126,7 +112,9 @@ final class RuleWorkflows {
             try store.requireSyncSession(database: database, budgetID: budgetID, generation: opening.generation)
         }
         #endif
-        return cache.publish(loaded, sequence: sequence)
+        guard cache.reads.accept(ticket) else { return false }
+        cache.values = loaded
+        return true
     }
 }
 

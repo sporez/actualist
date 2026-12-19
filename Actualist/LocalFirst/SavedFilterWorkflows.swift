@@ -5,22 +5,8 @@ import Observation
 @Observable
 final class SavedFilterCacheState {
     /// Nil until read. Unavailable is a capability result, distinct from an empty list.
-    private(set) var result: SavedTransactionFilterReadResult?
-    @ObservationIgnored private var nextSequence: UInt64 = 0
-    @ObservationIgnored private var publishedSequence: UInt64 = 0
-
-    fileprivate func beginRead() -> UInt64 {
-        nextSequence &+= 1
-        return nextSequence
-    }
-
-    fileprivate func publish(_ result: SavedTransactionFilterReadResult, sequence: UInt64) -> Bool {
-        // A newer attempt can still fail. Only a published read supersedes this one.
-        guard sequence > publishedSequence else { return false }
-        publishedSequence = sequence
-        self.result = result
-        return true
-    }
+    fileprivate(set) var result: SavedTransactionFilterReadResult?
+    @ObservationIgnored fileprivate var reads = CacheReadOrder()
 }
 
 /// The repository stays with the store. Each opening owns its list and read ordering.
@@ -44,7 +30,7 @@ final class SavedFilterWorkflows {
         let database = opening.database
         let budgetID = opening.budgetID
         let cache = opening.savedFilters
-        let sequence = cache.beginRead()
+        let ticket = cache.reads.begin()
         let result = try await SavedFilterSQL.fetchSavedTransactionFilters(in: database)
         try store.requireSyncSession(database: database, budgetID: budgetID, generation: opening.generation)
         #if DEBUG
@@ -53,7 +39,9 @@ final class SavedFilterWorkflows {
             try store.requireSyncSession(database: database, budgetID: budgetID, generation: opening.generation)
         }
         #endif
-        return cache.publish(result, sequence: sequence) ? result : nil
+        guard cache.reads.accept(ticket) else { return nil }
+        cache.result = result
+        return result
     }
 
     /// A live saved filter from the last read of the list.
