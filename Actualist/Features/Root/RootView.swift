@@ -102,6 +102,13 @@ struct RootView: View {
         appState.budgetDidPresent(nil)
     }
 
+    private var currentPresentation: AdaptiveBudgetSession.Context? {
+        guard let context = budgetSession?.presentedContext,
+              context.budgetID == appState.settings.selectedBudgetID,
+              context.generation == appState.localFirstStore.budgetSessionGeneration else { return nil }
+        return context
+    }
+
     /// The presented window: either the compact tab shell or the wide workspace,
     /// for the session's current context. Extracted from `body` so the launch
     /// gates above stay cheap for the type checker.
@@ -112,9 +119,7 @@ struct RootView: View {
                 dynamicTypeScale: dynamicTypeSize.budgetLayoutScale
             )
             ZStack {
-                if let budgetSession,
-                   let context = budgetSession.presentedContext,
-                   context.budgetID == appState.settings.selectedBudgetID {
+                if let budgetSession, let context = currentPresentation {
                     switch context.mode {
                     case .compact:
                         MainTabView(budgetViewModel: budgetSession.compactModel)
@@ -167,7 +172,10 @@ struct RootView: View {
                 guard ready else { return }
                 requestSessionUpdate(mode: mode)
             }
-            .task(id: "\(appState.settings.selectedBudgetID ?? "none")-\(mode)") {
+            .task(id: appState.budgetSessionTransitions.keepsShell ? nil : AdaptiveBudgetSession.Context(
+                mode: mode, budgetID: appState.settings.selectedBudgetID,
+                generation: appState.localFirstStore.budgetSessionGeneration
+            )) {
                 requestSessionUpdate(mode: mode)
             }
         }
@@ -182,6 +190,8 @@ struct RootView: View {
     }
 
     private func requestSessionUpdate(mode: AdaptiveRootPresentationMode) {
+        // During a swap the installed database can precede the selection and launch seed.
+        guard !appState.budgetSessionTransitions.keepsShell else { return }
         budgetSession?.update(
             mode: mode,
             budgetID: appState.settings.selectedBudgetID,
@@ -205,7 +215,7 @@ struct RootView: View {
             return true
         case .ready:
             guard appState.isReadyForMainTabs else { return false }
-            return budgetSession?.presentedContext?.budgetID != appState.settings.selectedBudgetID
+            return currentPresentation == nil
         case .needsConnection, .selectingBudget, .credentialUnavailable:
             return false
         }

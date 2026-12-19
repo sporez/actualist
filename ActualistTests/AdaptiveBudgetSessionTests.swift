@@ -10,17 +10,18 @@ extension LocalFirstActualStoreTests {
         let session = AdaptiveBudgetSession(repository: bundle.store.budget)
         await session.update(mode: .compact, budgetID: "group-1", appState: appState).value
 
+        let generation = bundle.store.budgetSessionGeneration
         let growing = session.update(mode: .sidebar, budgetID: "group-1", appState: appState)
-        #expect(session.presentedContext == .init(mode: .compact, budgetID: "group-1"))
+        #expect(session.presentedContext == .init(mode: .compact, budgetID: "group-1", generation: generation))
         await growing.value
-        #expect(session.presentedContext == .init(mode: .sidebar, budgetID: "group-1"))
+        #expect(session.presentedContext == .init(mode: .sidebar, budgetID: "group-1", generation: generation))
 
         let shrinking = session.update(mode: .compact, budgetID: "group-1", appState: appState)
-        #expect(session.presentedContext == .init(mode: .sidebar, budgetID: "group-1"))
+        #expect(session.presentedContext == .init(mode: .sidebar, budgetID: "group-1", generation: generation))
         let reversal = session.update(mode: .sidebar, budgetID: "group-1", appState: appState)
         await shrinking.value
         await reversal.value
-        #expect(session.presentedContext == .init(mode: .sidebar, budgetID: "group-1"))
+        #expect(session.presentedContext == .init(mode: .sidebar, budgetID: "group-1", generation: generation))
 
         let switching = session.update(mode: .sidebar, budgetID: "missing-budget", appState: appState)
         #expect(session.presentedContext == nil)
@@ -154,5 +155,20 @@ extension LocalFirstActualStoreTests {
             #expect(session.viewport.snapshot(for: restored.month.month)?.month == restored.month)
         }
         #expect(await repository.currentBudgetMonthReadCount() == failedReads)
+
+        // A same-ID replacement must not keep the prior numbers when its first read fails.
+        let previous = session.presentedContext
+        let database = try #require(bundle.store.database)
+        bundle.store.installTestSession(
+            database: database, budgetID: "group-1", generation: bundle.store.budgetSessionGeneration + 1
+        )
+        await repository.setCurrentReadError(LocalFirstError.budgetNotOpened)
+        let replacing = session.update(mode: mode, budgetID: "group-1", appState: appState)
+        #expect(session.presentedContext == nil)
+        await replacing.value
+        #expect(session.presentedContext != previous)
+        #expect(session.compactModel.budgetMonth == nil)
+        #expect(session.compactModel.errorMessage != nil)
+        #expect(session.viewport.monthSnapshots.isEmpty)
     }
 }

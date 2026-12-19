@@ -224,20 +224,26 @@ struct BudgetSwitcherModelTests {
         let wide: Bool
         let viewed: Int
         let expected: Int
+        var hasCurrent = true
+        var rollback = false
     }
 
-    /// Months are offsets from the current month; the new budget has -1...1.
+    /// Months are offsets from the current month. The new budget may lack today’s month.
     @Test(arguments: [
         MonthCase(testDescription: "compact keeps the month", wide: false, viewed: -1, expected: -1),
         MonthCase(testDescription: "wide keeps its first month", wide: true, viewed: 1, expected: 1),
+        MonthCase(testDescription: "compact rollback", wide: false, viewed: -1, expected: -1, rollback: true),
+        MonthCase(testDescription: "wide rollback", wide: true, viewed: 1, expected: 1, rollback: true),
         MonthCase(testDescription: "a month the budget lacks opens the current one", wide: false, viewed: -5, expected: 0),
+        MonthCase(testDescription: "wide falls back to current", wide: true, viewed: -5, expected: 0),
+        MonthCase(testDescription: "neither month available", wide: true, viewed: -5, expected: 1, hasCurrent: false),
     ])
     func aSwitchKeepsTheViewedMonth(_ monthCase: MonthCase) async {
         let current = YearMonth(date: Date()).rawValue
         func month(_ offset: Int) -> String { YearMonth.shiftedID(current, by: offset) }
         let repository = BudgetViewportTestRepository()
         for offset in [-5, -1, 0, 1] { await repository.set(BudgetViewportFixtures.loaded(month(offset))) }
-        await repository.setAvailableMonths([month(-1), month(0), month(1)])
+        await repository.setAvailableMonths(monthCase.hasCurrent ? [month(-1), current, month(1)] : [month(-1), month(1)])
         let session = AdaptiveBudgetSession(repository: repository)
         let appState = makeAppState()
         let mode: AdaptiveRootPresentationMode = monthCase.wide ? .sidebar : .compact
@@ -250,6 +256,17 @@ struct BudgetSwitcherModelTests {
             await session.compactModel.selectMonth(
                 month(monthCase.viewed), budgetID: household.syncID, repository: repository
             )
+        }
+        if monthCase.rollback {
+            // The switch was cancelled after the swap. The original ID opens again.
+            let previous = session.compactModel
+            appState.localFirstStore.reset()
+            await session.update(mode: mode, budgetID: household.syncID, appState: appState).value
+            #expect(session.compactModel !== previous)
+            #expect(session.compactModel.loadedBudgetID == household.syncID)
+            #expect(session.compactModel.selectedMonth == month(monthCase.expected))
+            if monthCase.wide { #expect(session.viewport.anchorMonth == month(monthCase.expected)) }
+            return
         }
         appState.settings.selectBudget(personal)
         let outgoingWorkspace = BudgetWorkspaceActions(viewport: session.viewport)
@@ -302,8 +319,23 @@ struct BudgetSwitcherModelTests {
         await opening.value
         await folding.value
 
-        #expect(session.presentedContext == .init(mode: .compact, budgetID: personal.syncID))
+        #expect(session.presentedContext == .init(
+            mode: .compact, budgetID: personal.syncID, generation: appState.localFirstStore.budgetSessionGeneration
+        ))
         #expect(session.compactModel.selectedMonth == previous)
         #expect(session.compactModel.budgetMonth?.totalBudgeted == 300)
+
+        await repository.set(BudgetViewportFixtures.loaded(previous, budgeted: 400))
+        let returning = await repository.block(previous)
+        appState.settings.selectBudget(household)
+        let compact = session.update(mode: .compact, budgetID: household.syncID, appState: appState)
+        #expect(await returning.wait(timeout: TestWait.defaultTimeout))
+        let widening = session.update(mode: .sidebar, budgetID: household.syncID, appState: appState)
+        await repository.release(previous)
+        await compact.value
+        await widening.value
+        #expect(session.compactModel.budgetMonth?.totalBudgeted == 400)
+        #expect(session.viewport.anchorMonth == previous)
+        #expect(session.viewport.snapshot(for: previous)?.month.totalBudgeted == 400)
     }
 }

@@ -152,6 +152,26 @@ final class BudgetViewportModel {
         _ = await refreshVisibleMonths(preservingLoadedMonths: true)
     }
 
+    /// Drop retained columns before a replacement read can fail, even when its ID is unchanged.
+    func resetForOpening() {
+        guard budgetID != nil else { return }
+        generation.begin()
+        budgetGeneration.begin()
+        catchUp?.task.cancel()
+        catchUp = nil
+        skippedChange = nil
+        budgetID = nil
+        anchorMonth = nil
+        monthSnapshots = [:]
+        expandedGroupIDs = []
+        inspectedCell = nil
+        expansionInitializedBudgetID = nil
+        hardwareInputText = ""
+        isLoading = false
+        errorMessage = nil
+        monthErrors = [:]
+    }
+
     func load(
         budgetID: String,
         anchorMonth: String? = nil,
@@ -162,20 +182,10 @@ final class BudgetViewportModel {
             assignmentWorkflow.invalidate()
         }
         assignmentWorkflow.reconcile(budgetID: budgetID)
+        if self.budgetID != budgetID { resetForOpening() }
         let requestGeneration = generation.begin()
-        let previousBudgetID = self.budgetID
         self.budgetID = budgetID
         self.anchorMonth = anchorMonth
-        if previousBudgetID != budgetID {
-            budgetGeneration.begin()
-            catchUp?.task.cancel()
-            catchUp = nil
-            monthSnapshots = [:]
-            expandedGroupIDs = []
-            inspectedCell = nil
-            expansionInitializedBudgetID = nil
-            hardwareInputText = ""
-        }
         errorMessage = nil
         monthErrors = [:]
         isLoading = true

@@ -8,6 +8,7 @@ final class AdaptiveBudgetSession {
     struct Context: Equatable {
         let mode: AdaptiveRootPresentationMode
         let budgetID: String?
+        let generation: Int
     }
 
     private struct Transition {
@@ -32,19 +33,23 @@ final class AdaptiveBudgetSession {
 
     @discardableResult
     func update(mode: AdaptiveRootPresentationMode, budgetID: String?, appState: AppState) -> Task<Void, Never> {
-        let context = Context(mode: mode, budgetID: budgetID)
+        let context = Context(mode: mode, budgetID: budgetID, generation: appState.localFirstStore.budgetSessionGeneration)
         if requestedTransition?.context == context, isPrepared(for: context), let transitionTask { return transitionTask }
+        // A cancelled switch can reopen the original ID with a new generation.
+        let openingChanged = presentedContext?.budgetID != budgetID || presentedContext?.generation != context.generation
         // Capture the outgoing month before a switch changes either model.
         // A resize during the switch inherits that month from the pending request.
         let keptMonth = if let presentedContext {
-            presentedContext.budgetID != nil && presentedContext.budgetID != budgetID ? viewedMonth : nil
+            presentedContext.budgetID != nil && openingChanged ? viewedMonth : nil
         } else {
             requestedTransition?.keptMonth
         }
         requestedTransition = Transition(context: context, keptMonth: keptMonth)
         // Keep the current host until a same-budget resize is ready to present.
         // A budget switch must immediately stop presenting the previous budget.
-        if presentedContext?.budgetID != budgetID { presentedContext = nil }
+        if openingChanged {
+            presentedContext = nil
+        }
         let previous = transitionTask
         previous?.cancel()
         let task = Task { [weak self] in
@@ -73,7 +78,9 @@ final class AdaptiveBudgetSession {
     private func prepare(_ context: Context, keeping keptMonth: String?, appState: AppState) async {
         guard let budgetID = context.budgetID else { return }
         var restoredMonth: LoadedBudgetMonth?
-        if compactModel.loadedBudgetID != budgetID {
+        let newOpening = lastPresentedContext?.generation != context.generation
+        if newOpening { viewport.resetForOpening() }
+        if newOpening || compactModel.loadedBudgetID != budgetID {
             viewport.assignmentWorkflow.invalidate()
             // Consume the month the cached-budget restore already read instead of
             // recalculating it for the first frame. Only the selected budget's own
