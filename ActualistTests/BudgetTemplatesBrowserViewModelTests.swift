@@ -67,6 +67,15 @@ struct BudgetTemplatesBrowserViewModelTests {
 
     @Test func emptyBudgetAndMissingBudget() async throws {
         let viewModel = BudgetTemplatesBrowserViewModel()
+        #expect(viewModel.isLoading)
+        #expect(!viewModel.canAdd)
+        await viewModel.load(
+            repository: BrowserTemplateRepository(snapshot: .empty, cancels: true),
+            budgetID: "budget-1"
+        )
+        #expect(viewModel.isLoading)
+        #expect(viewModel.errorMessage == nil)
+        #expect(!viewModel.canAdd)
         await viewModel.load(
             repository: BrowserTemplateRepository(
                 snapshot: BudgetTemplateBrowserSnapshot(
@@ -85,12 +94,14 @@ struct BudgetTemplatesBrowserViewModelTests {
             ),
             budgetID: "budget-1"
         )
+        #expect(!viewModel.isLoading)
         #expect(!viewModel.hasTemplates)
         #expect(viewModel.emptyTitle == "No Templates")
         #expect(viewModel.canAdd)
         #expect(viewModel.pickerVisibleSections.first?.rows.map(\.id) == ["spare"])
 
         await viewModel.load(repository: BrowserTemplateRepository(snapshot: .empty), budgetID: nil)
+        #expect(!viewModel.isLoading)
         #expect(!viewModel.hasTemplates)
         #expect(viewModel.emptyTitle == "No Budget")
         #expect(!viewModel.canAdd)
@@ -216,14 +227,18 @@ struct BudgetTemplatesBrowserViewModelTests {
 private actor BrowserTemplateRepository: BudgetTemplateRepositoryProtocol {
     var snapshot: BudgetTemplateBrowserSnapshot
 
-    init(snapshot: BudgetTemplateBrowserSnapshot) {
+    private let cancels: Bool
+
+    init(snapshot: BudgetTemplateBrowserSnapshot, cancels: Bool = false) {
         self.snapshot = snapshot
+        self.cancels = cancels
     }
 
     func categoryTemplateBrowserSnapshot(
         budgetID: String
     ) async throws -> BudgetTemplateBrowserSnapshot {
-        snapshot
+        if cancels { throw CancellationError() }
+        return snapshot
     }
 
     func setCategoryTemplatesAndRefresh(

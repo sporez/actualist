@@ -31,7 +31,13 @@ struct BudgetTemplatesBrowserRow: Equatable, Identifiable, Sendable {
 @Observable
 final class BudgetTemplatesBrowserViewModel {
     private(set) var snapshot = BudgetTemplateBrowserSnapshot.empty
-    private(set) var isLoading = false
+    private enum LoadState {
+        case unread, loading, finished
+    }
+
+    private var loadState: LoadState = .unread
+    var isLoading: Bool { loadState != .finished && snapshot.categories.isEmpty }
+
     var errorMessage: String?
     var isPrivacyModeEnabled = false
     var isHiddenSectionExpanded = false
@@ -44,7 +50,7 @@ final class BudgetTemplatesBrowserViewModel {
     }
 
     var canAdd: Bool {
-        hasBudget
+        hasBudget && !isLoading
     }
 
     var visibleSections: [BudgetTemplatesBrowserSection] {
@@ -94,33 +100,36 @@ final class BudgetTemplatesBrowserViewModel {
     }
 
     func load(repository: any BudgetTemplateRepositoryProtocol, budgetID: String?) async {
+        guard !Task.isCancelled else { return }
         let requestGeneration = loadGeneration.begin()
         guard let budgetID, !budgetID.isEmpty else {
             hasBudget = false
             snapshot = .empty
-            isLoading = false
+            loadState = .finished
             errorMessage = nil
             return
         }
 
         hasBudget = true
-        if snapshot.categories.isEmpty {
-            isLoading = true
-        }
+        loadState = .loading
         do {
             let loaded = try await repository.categoryTemplateBrowserSnapshot(budgetID: budgetID)
-            guard loadGeneration.isCurrent(requestGeneration, requiringNotCancelled: false) else {
+            guard loadGeneration.isCurrent(requestGeneration, requiringNotCancelled: true) else {
                 return
             }
             snapshot = loaded
             errorMessage = nil
         } catch {
-            guard loadGeneration.isCurrent(requestGeneration, requiringNotCancelled: false) else {
+            guard loadGeneration.isCurrent(requestGeneration, requiringNotCancelled: true) else {
                 return
             }
-            errorMessage = error.userFacingMessage
+            guard let message = error.userFacingMessage else {
+                loadState = .unread
+                return
+            }
+            errorMessage = message
         }
-        isLoading = false
+        loadState = .finished
     }
 
     func toggleHiddenSection() {
