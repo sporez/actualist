@@ -32,6 +32,36 @@ extension LocalFirstActualStoreTests {
         #expect(loaded.month.toBudget == -62_500)
         #expect(reloadedGroceries.budgeted == 62_500)
         #expect(try await store.pendingLocalSyncMessageCount(budgetID: "group-1") > 0)
+
+        let database = try store.requireDatabase(for: "group-1")
+        let earlier = try await parkedRead(.availableMonths, on: store, read: {
+            try await store.budget.currentBudgetMonth(budgetID: "group-1", preferredMonth: "2026-07")
+        }) {
+            _ = try await store.budgetMonth(budgetID: "group-1", selectedMonth: "2026-08")
+        }
+        #expect(try earlier.get().selectedMonth == "2026-07")
+        #expect(store.cachedBudgetMonth(budgetID: "group-1")?.selectedMonth == "2026-08")
+
+        let eligible = try await parkedRead(.budgetMonth, on: store, read: {
+            try await store.budgetMonth(budgetID: "group-1", selectedMonth: "2026-07")
+        }) {
+            store.seams.readPublicationHook = { site in
+                if site == .budgetMonth { withUnsafeCurrentTask { $0?.cancel() } }
+            }
+            let failed = Task { try await store.budgetMonth(budgetID: "group-1", selectedMonth: "2026-09") }
+            await #expect(throws: CancellationError.self) { try await failed.value }
+            store.seams.readPublicationHook = nil
+        }
+        #expect(try eligible.get().month == store.cachedBudgetMonth(budgetID: "group-1")?.month)
+
+        let overtaken = try await parkedRead(.budgetMonth, on: store, read: {
+            try await store.budgetMonth(budgetID: "group-1", selectedMonth: "2026-07")
+        }) {
+            try await assignGroceries(store, budgeted: 64_000)
+        }
+        let fresh = try await BudgetMonthSQL.fetchBudgetSnapshot(month: "2026-07", in: database)
+        #expect(try overtaken.get().month == fresh.month)
+        #expect(store.cachedBudgetMonth(budgetID: "group-1")?.month == fresh.month)
     }
 
     @Test func categoryCarryoverPersistsForwardFromTheSelectedMonth() async throws {

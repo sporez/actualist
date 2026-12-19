@@ -2,31 +2,28 @@ import Foundation
 
 extension LocalFirstActualStore {
     func cachedBudgetMonth(budgetID: String) -> LoadedBudgetMonth? {
-        loadedBudgetMonthsByBudget[budgetID]
+        try? BudgetSession.require(session, for: budgetID).budgetMonth.loaded
     }
 
     func budgetCurrency(budgetID: String) -> BudgetCurrency {
-        currencyByBudget[budgetID] ?? .usd
+        cachedBudgetMonth(budgetID: budgetID)?.currency ?? .usd
     }
 
     func budgetMonth(
         budgetID: String,
         selectedMonth: String
     ) async throws -> LoadedBudgetMonth {
-        let changeRevision = cacheCoherence.revisions.latest
-        var loaded = try await readBudgetMonth(budgetID: budgetID, month: selectedMonth)
-        loaded.changeRevision = changeRevision
-        loadedBudgetMonthsByBudget[budgetID] = loaded
-        currencyByBudget[budgetID] = loaded.currency
-        return loaded
+        let opening = try BudgetSession.require(session, for: budgetID)
+        return try await budget.selectMonth(selectedMonth, in: opening, request: budget.beginSelection(in: opening))
     }
 
     /// External readers share the financial snapshot without moving the screen.
     func readBudgetMonth(budgetID: String, month monthID: String, now: Date = Date()) async throws -> LoadedBudgetMonth {
-        let database = try requireDatabase(for: budgetID)
+        let opening = try BudgetSession.require(session, for: budgetID)
+        let database = opening.database
         while true {
             try Task.checkCancellation()
-            let generation = budgetReadGeneration
+            let generation = opening.budgetMonth.readGeneration
             let launchRevision = try? await launchSnapshotFiles?.loadRevision()
             let snapshot = try await BudgetMonthSQL.fetchBudgetSnapshot(month: monthID, now: now, in: database)
             let month = snapshot.month
@@ -45,14 +42,16 @@ extension LocalFirstActualStore {
                 currency: snapshot.currency,
                 isTrackingBudget: isTracking
             )
+            #if DEBUG
+            await testSeams?.readPublicationHook?(.budgetMonth)
+            #endif
             let currentIdentity = try await LaunchSignpost.measure(LaunchStage.budgetIdentityValidation) {
                 try await BudgetModeSQL.fetchBudgetModeIdentity(in: database)
             }
-            try Task.checkCancellation()
-            guard ownsSyncSession(database: database, budgetID: budgetID) else { throw CancellationError() }
+            try requireSyncSession(database: database, budgetID: budgetID, generation: opening.generation)
             // Another same-budget write may finish while alerts are read. Retry
             // its snapshot rather than report a committed write as cancelled.
-            guard generation == budgetReadGeneration, currentIdentity == snapshot.modeIdentity else { continue }
+            guard generation == opening.budgetMonth.readGeneration, currentIdentity == snapshot.modeIdentity else { continue }
             if let launchRevision {
                 await budgetLaunch.persistBudgetLaunchSnapshotIfCanonical(loaded, revision: launchRevision)
             }
@@ -126,26 +125,6 @@ extension LocalFirstActualStore {
             count: count,
             actionTitle: "Review"
         )
-    }
-
-    func availableMonths(budgetID: String) async throws -> [String] {
-        if let months = monthsByBudget[budgetID] {
-            return months
-        }
-        let database = try requireDatabase(for: budgetID)
-        let generation = budgetSessionGeneration
-        let revision = cachePublicationRevision
-        let months = try await LaunchSignpost.measure(LaunchStage.budgetAvailableMonths) {
-            try await BudgetMonthSQL.fetchAvailableMonths(in: database)
-        }
-        #if DEBUG
-        await testSeams?.readPublicationHook?(.availableMonths)
-        #endif
-        try requireSyncSession(database: database, budgetID: budgetID, generation: generation)
-        if revision == cachePublicationRevision {
-            monthsByBudget[budgetID] = months
-        }
-        return months
     }
 }
 

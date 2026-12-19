@@ -564,7 +564,6 @@ extension LocalFirstActualStore {
         guard expectedGeneration == budgetSessionGeneration else { throw CancellationError() }
         let closingDatabase = self.database
         if closingDatabase != nil { closeOpenBudget() }
-        budgetReadGeneration &+= 1
         budgetSessionGeneration &+= 1
         let opening = BudgetSession(
             database: database,

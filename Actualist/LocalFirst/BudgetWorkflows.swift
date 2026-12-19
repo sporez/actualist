@@ -1,13 +1,18 @@
 import Foundation
+import Observation
 
-/// The budget month on the store: assign and move money, category carryover
-/// and visibility, and applying a template, each with the reload that follows,
-/// plus the month selection and mode reads. The money gestures commit with
-/// their action-log row in one transaction; the default source is `.ui`, while
-/// Shortcuts passes `.shortcuts`. The store owns it; the month cache and its
-/// read machinery stay on the store, which notes, launch and Shortcuts also
-/// use. It refreshes the month, the months list and the category and
-/// uncategorized feeds after a change.
+@MainActor
+@Observable
+final class BudgetMonthCacheState {
+    fileprivate(set) var availableMonths: [String]?
+    fileprivate(set) var loaded: LoadedBudgetMonth?
+    @ObservationIgnored fileprivate var listReads = CacheReadOrder()
+    @ObservationIgnored fileprivate var selectionReads = CacheReadOrder()
+    // A write between the financial and alert reads invalidates both, regardless of selection order.
+    @ObservationIgnored fileprivate(set) var readGeneration = 0
+}
+
+/// The repository survives a switch. Each opening orders list reads and month selections independently.
 @MainActor
 final class BudgetWorkflows {
     // The store creates this lazily and keeps it for its whole life, so the
@@ -23,16 +28,65 @@ final class BudgetWorkflows {
         return try await BudgetModeSQL.fetchBudgetModeIdentity(in: database)
     }
 
+    var cachedMonthCounts: (budgets: Int, months: Int) {
+        guard let months = store.session?.budgetMonth.availableMonths else { return (0, 0) }
+        return (1, months.count)
+    }
+
+    func installLaunchMonth(_ restored: LoadedBudgetMonth, in opening: BudgetSession) {
+        // Observers of the list must already see the complete month and currency.
+        let cache = opening.budgetMonth
+        if cache.loaded == nil { cache.loaded = restored }
+        if cache.availableMonths == nil { cache.availableMonths = restored.availableMonths }
+    }
+
+    func availableMonths(in opening: BudgetSession) async throws -> [String] {
+        let cache = opening.budgetMonth
+        if let months = cache.availableMonths { return months }
+        let ticket = cache.listReads.begin()
+        let revision = store.cachePublicationRevision
+        let months = try await LaunchSignpost.measure(LaunchStage.budgetAvailableMonths) {
+            try await BudgetMonthSQL.fetchAvailableMonths(in: opening.database)
+        }
+        #if DEBUG
+        await store.testSeams?.readPublicationHook?(.availableMonths)
+        #endif
+        try store.requireSyncSession(database: opening.database, budgetID: opening.budgetID, generation: opening.generation)
+        if revision == store.cachePublicationRevision, cache.listReads.accept(ticket) {
+            cache.availableMonths = months
+        }
+        return months
+    }
+
+    func beginSelection(in opening: BudgetSession) -> (ticket: Int, revision: UInt64) {
+        (opening.budgetMonth.selectionReads.begin(), store.cacheCoherence.revisions.latest)
+    }
+
+    func selectMonth(
+        _ month: String, in opening: BudgetSession, request: (ticket: Int, revision: UInt64)
+    ) async throws -> LoadedBudgetMonth {
+        var loaded = try await store.readBudgetMonth(budgetID: opening.budgetID, month: month)
+        try store.requireSyncSession(database: opening.database, budgetID: opening.budgetID, generation: opening.generation)
+        loaded.changeRevision = request.revision
+        if opening.budgetMonth.selectionReads.accept(request.ticket) {
+            opening.budgetMonth.loaded = loaded
+        }
+        return loaded
+    }
+
     func currentBudgetMonth(
         budgetID: String,
         preferredMonth: String
     ) async throws -> LoadedBudgetMonth {
-        let months = try await store.availableMonths(budgetID: budgetID)
+        let opening = try BudgetSession.require(store.session, for: budgetID)
+        let request = beginSelection(in: opening)
+        let months = try await availableMonths(in: opening)
         let tracking = try await LaunchSignpost.measure(LaunchStage.budgetModeLookup) {
-            try await store.requireDatabase(for: budgetID).isTrackingBudget()
+            try await opening.database.isTrackingBudget()
         }
+        try store.requireSyncSession(database: opening.database, budgetID: budgetID, generation: opening.generation)
         let selected = tracking || months.contains(preferredMonth) ? preferredMonth : (months.last ?? preferredMonth)
-        return try await store.budgetMonth(budgetID: budgetID, selectedMonth: selected)
+        return try await selectMonth(selected, in: opening, request: request)
     }
 
     func budgetMonth(budgetID: String, selectedMonth: String) async throws -> LoadedBudgetMonth {
@@ -314,9 +368,12 @@ extension BudgetWorkflows: BudgetCacheOwner {
         database: BudgetDatabase,
         budgetID: String
     ) async throws {
-        let generation = store.budgetSessionGeneration
-        if caches.contains(.budgetMonth) { store.budgetReadGeneration &+= 1 }
-        if caches.contains(.monthList) { store.monthsByBudget[budgetID] = nil }
+        let opening = try BudgetSession.require(store.session, for: budgetID)
+        let generation = opening.generation
+        try store.requireSyncSession(database: database, budgetID: budgetID, generation: generation)
+        let cache = opening.budgetMonth
+        if caches.contains(.budgetMonth) { cache.readGeneration &+= 1 }
+        if caches.contains(.monthList) { cache.availableMonths = nil }
         try await republishFeeds(
             categories: caches.contains(.categoryFeeds),
             uncategorized: caches.contains(.uncategorizedFeeds),
@@ -325,12 +382,11 @@ extension BudgetWorkflows: BudgetCacheOwner {
             generation: generation
         )
         guard caches.contains(.budgetMonth),
-              let selected = store.loadedBudgetMonthsByBudget[budgetID]?.selectedMonth else { return }
+              let selected = cache.loaded?.selectedMonth else { return }
         let loaded = try await store.readBudgetMonth(budgetID: budgetID, month: selected)
         try store.requireSyncSession(database: database, budgetID: budgetID, generation: generation)
-        guard store.loadedBudgetMonthsByBudget[budgetID]?.selectedMonth == selected else { return }
-        store.loadedBudgetMonthsByBudget[budgetID] = loaded
-        store.currencyByBudget[budgetID] = loaded.currency
+        guard cache.loaded?.selectedMonth == selected else { return }
+        cache.loaded = loaded
     }
 
     /// One name-map read and one table read serve every cached feed.

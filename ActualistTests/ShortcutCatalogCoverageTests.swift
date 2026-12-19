@@ -459,11 +459,11 @@ struct ShortcutCatalogCoverageTests {
     @Test func clearedCachesReloadInsteadOfServingStaleEmptyState() async throws {
         let (session, _, bundle) = try await makeSession()
         _ = try await session.prepare()
-        bundle.store.loadedBudgetMonthsByBudget.removeAll()
-        bundle.store.monthsByBudget.removeAll()
+        let database = try #require(bundle.store.database)
+        bundle.store.installTestSession(database: database, budgetID: "group-1")
         let reloaded = try await session.loadedMonth()
         #expect(!reloaded.selectedMonth.isEmpty)
-        bundle.store.loadedBudgetMonthsByBudget.removeAll()
+        #expect(bundle.store.cachedBudgetMonth(budgetID: "group-1") == nil)
         let preferred = try await session.loadedMonth(preferred: "2026-07")
         #expect(preferred.selectedMonth == "2026-07")
 

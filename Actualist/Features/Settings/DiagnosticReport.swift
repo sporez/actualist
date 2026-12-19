@@ -47,6 +47,7 @@ enum ActualistDiagnosticReportBuilder {
         }
         let importedBudgetCount = (try? store.fileManager.importedBudgetFileIDs().count) ?? 0
         let availableStorageBytes = availableStorageBytes()
+        let monthCounts = store.budget.cachedMonthCounts
         let cachedAccounts = store.accounts.cachedAccountDisplays
         let historyStats = store.history.actionLogDiagnosticStats(now: generatedAt)
 
@@ -128,8 +129,8 @@ enum ActualistDiagnosticReportBuilder {
             "Cached budget count: \(store.cachedBudgets.count)",
             "Cached account budget count: \(cachedAccounts == nil ? 0 : 1)",
             "Cached account count: \(cachedAccounts?.count ?? 0)",
-            "Cached month budget count: \(store.monthsByBudget.count)",
-            "Cached month count: \(store.monthsByBudget.values.reduce(0) { $0 + $1.count })",
+            "Cached month budget count: \(monthCounts.budgets)",
+            "Cached month count: \(monthCounts.months)",
             "Cached account transaction feeds: \(store.transactionFeedPagesByKey.keys.filter { if case .account = $0.scope { true } else { false } }.count)",
             "Cached spending feeds: \(store.transactionFeedPagesByKey.keys.filter { $0.scope == .spending }.count)",
             "Cached category transaction feeds: \(store.categoryTransactionsByKey.count)",

@@ -5,7 +5,7 @@ import Foundation
 /// and publication.
 enum ReadPublicationSite: Sendable {
     case accounts, accountGroups, walletLinks, actionLogDiagnostics, historyUndoRecord
-    case reportsDashboard, availableMonths, templateBrowser, savedFilters
+    case reportsDashboard, availableMonths, budgetMonth, templateBrowser, savedFilters
     case categoryFeed, uncategorizedFeed, launchSeed, launchWarmupSyncStatus
 }
 

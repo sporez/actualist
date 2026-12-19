@@ -24,9 +24,14 @@ struct TrackingBudgetLifecycleTests {
         let database = try #require(store.database)
         let tracking = try await store.budgetMonth(budgetID: "group-1", selectedMonth: "2026-07")
         for (index, type) in ["envelope", "tracking"].enumerated() {
-            let applied = try await database.applyRemoteSyncMessagesTrackingInserts([conversion(type, index: index)])
-            try await store.cacheCoherence.apply(applied.change, database: database, budgetID: "group-1")
+            let pending = try await fixtures.parkedRead(.budgetMonth, on: store, read: {
+                try await store.readBudgetMonth(budgetID: "group-1", month: "2026-07")
+            }) {
+                let applied = try await database.applyRemoteSyncMessagesTrackingInserts([conversion(type, index: index)])
+                try await store.cacheCoherence.apply(applied.change, database: database, budgetID: "group-1")
+            }
             let cached = try #require(store.cachedBudgetMonth(budgetID: "group-1"))
+            #expect(try pending.get().modeIdentity == cached.modeIdentity)
             #expect(cached.isTrackingBudget == (type == "tracking"))
             #expect(cached.modeIdentity != tracking.modeIdentity)
             let source = try await store.widgetSource.fetchWidgetSource(budgetID: "group-1", now: date("2026-07"))

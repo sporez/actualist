@@ -73,17 +73,35 @@ extension LocalFirstActualStoreTests {
     }
 
     @Test func availableMonthsReadFromAClosedSessionIsNotPublished() async throws {
-        let bundle = try await makeOpenedWritableStoreBundle()
-        bundle.store.monthsByBudget["group-1"] = nil
-        let result = try await parkedRead(.availableMonths, on: bundle.store, read: {
-            try await bundle.store.availableMonths(budgetID: "group-1")
+        let bundle = try await makeOpenedWritableStoreBundle(additionalFixtureSQL: """
+            DELETE FROM transactions;
+            DELETE FROM zero_budgets;
+            """)
+        let store = bundle.store
+        let other = try installCachedBudget(in: bundle, fileID: "file-2", groupID: "group-2")
+        let database = try #require(store.database)
+        store.installTestSession(database: database, budgetID: "group-1")
+        let opening = try #require(store.session)
+        #expect(store.budget.cachedMonthCounts.budgets == 0)
+        let result = try await parkedRead(.availableMonths, on: store, read: {
+            try await store.budget.availableMonths(in: opening)
         }, whileParked: {
             try await reopenSameBudget(bundle)
-            bundle.store.monthsByBudget["group-1"] = nil
+            #expect(store.budget.cachedMonthCounts.budgets == 1)
+            #expect(store.budget.cachedMonthCounts.months == 0)
+            try #require(try await store.openCachedBudget(other))
+            #expect(store.cachedBudgetMonth(budgetID: "group-1") == nil)
+            #expect(store.budgetCurrency(budgetID: "group-1") == .usd)
+            try #require(try await store.openCachedBudget(bundle.budget))
+            let current = try #require(store.database)
+            store.installTestSession(database: current, budgetID: "group-1")
         })
 
         #expect(throws: CancellationError.self) { try result.get() }
-        #expect(bundle.store.monthsByBudget["group-1"] == nil)
+        #expect(store.budget.cachedMonthCounts.budgets == 0)
+        let reopened = try #require(store.session)
+        #expect(try await store.budget.availableMonths(in: reopened).isEmpty)
+        #expect(store.budget.cachedMonthCounts.budgets == 1)
     }
 
     /// A retained viewport reads through the same repository after switching
@@ -96,7 +114,7 @@ extension LocalFirstActualStoreTests {
         let other = try installCachedBudget(in: bundle, fileID: "file-2", groupID: "group-2")
         let month = "2026-07"
         let original = try await repository.budgetMonth(budgetID: first.budgetID, selectedMonth: month)
-        store.monthsByBudget[first.budgetID] = nil
+        try await repository.refreshCaches([.monthList], after: .none, database: first.database, budgetID: first.budgetID)
 
         let result = try await parkedRead(.availableMonths, on: store, read: {
             try await repository.currentBudgetMonth(budgetID: first.budgetID, preferredMonth: month)
@@ -124,6 +142,15 @@ extension LocalFirstActualStoreTests {
             #expect(store.session === reopened)
         })
         #expect(throws: CancellationError.self) { try result.get() }
+
+        let late = try await parkedRead(.budgetMonth, on: store, read: {
+            try await repository.budgetMonth(budgetID: first.budgetID, selectedMonth: "2026-08")
+        }) {
+            try await reopenSameBudget(bundle)
+            _ = try await repository.budgetMonth(budgetID: first.budgetID, selectedMonth: month)
+        }
+        #expect(throws: CancellationError.self) { try late.get() }
+        #expect(store.cachedBudgetMonth(budgetID: first.budgetID)?.month.totalBudgeted == 62_500)
     }
 
     @Test func templateBrowserReadFromAClosedSessionIsNotPublished() async throws {

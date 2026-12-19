@@ -456,7 +456,7 @@ extension LocalFirstActualStoreTests {
         #expect(state.setupPhase == .needsConnection)
         #expect(state.settings.selectedBudgetID == nil)
         #expect(!bundle.store.hasOpenBudget)
-        #expect(bundle.store.loadedBudgetMonthsByBudget.isEmpty)
+        #expect(bundle.store.cachedBudgetMonth(budgetID: "group-1") == nil)
         #expect(await bundle.store.syncClient.configuration == nil)
     }
 

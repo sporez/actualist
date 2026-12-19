@@ -25,8 +25,9 @@ final class WidgetSourceWorkflows {
     }
 
     func fetchWidgetSource(budgetID: String, now: Date = Date()) async throws -> WidgetBudgetSource {
-        let database = try store.requireDatabase(for: budgetID)
-        let generation = store.budgetReadGeneration
+        let opening = try BudgetSession.require(store.session, for: budgetID)
+        let database = opening.database
+        let generation = opening.budgetMonth.readGeneration
         let financial = try await BudgetMonthSQL.fetchBudgetSnapshot(month: WidgetMonthID.current(now: now), in: database)
         let month = financial.month
         let currency = financial.currency
@@ -44,8 +45,8 @@ final class WidgetSourceWorkflows {
             attention = nil
         }
         let currentIdentity = try await BudgetModeSQL.fetchBudgetModeIdentity(in: database)
-        guard store.ownsSyncSession(database: database, budgetID: budgetID),
-              store.budgetReadGeneration == generation, financial.modeIdentity == currentIdentity else { throw CancellationError() }
+        guard store.session === opening,
+              opening.budgetMonth.readGeneration == generation, financial.modeIdentity == currentIdentity else { throw CancellationError() }
         return WidgetBudgetSource(
             month: month, currency: currency, accounts: accounts, attention: attention,
             recentTransactions: maps == nil || accounts == nil ? nil : recent,

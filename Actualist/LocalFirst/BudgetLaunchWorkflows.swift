@@ -95,11 +95,8 @@ final class BudgetLaunchWorkflows {
             )
             store.launchSnapshotContext = context
             store.launchSnapshotWrittenRevision = revision
-            // Publish the complete projection before ancillary caches. Observation
-            // callbacks can request the month synchronously from either later write.
-            store.loadedBudgetMonthsByBudget[budgetID] = restored
-            store.monthsByBudget[budgetID] = restored.availableMonths
-            store.currencyByBudget[budgetID] = restored.currency
+            guard let opening = store.session else { return }
+            store.budget.installLaunchMonth(restored, in: opening)
             LaunchSignpost.event(LaunchStage.launchSnapshotHit)
             return
         }

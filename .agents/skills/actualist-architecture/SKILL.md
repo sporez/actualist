@@ -217,6 +217,10 @@ publication revision. It overlays the selected month on the SQL snapshot.
 `BudgetSession.reports` owns observable `ReportCacheState`.
 `ReportWorkflows` keeps an independent `CacheReadOrder` per `ReportDateRange`
 and clears it with the dashboard snapshots. Explorer and drilldown reads stay uncached.
+`BudgetSession.budgetMonth` owns observable `BudgetMonthCacheState`.
+`BudgetWorkflows` orders successful list reads separately from selections.
+Currency follows the loaded month. The opening's read generation invalidates
+multi-stage financial and widget reads when a change refreshes the month.
 A direct cache read observes both the store's current session and
 that session's values. The store keeps its workflow collaborators across
 openings as the only production repository conformers.

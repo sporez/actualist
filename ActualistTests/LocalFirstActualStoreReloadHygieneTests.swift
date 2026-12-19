@@ -60,12 +60,13 @@ extension LocalFirstActualStoreTests {
             month: "2026-07"
         ) {}
         let row = try #require(try await store.history.recentBudgetActions(budgetID: "group-1").first)
-        let readGenerationBefore = store.budgetReadGeneration
+        let cache = try #require(store.session?.budgetMonth)
+        let readGenerationBefore = cache.readGeneration
 
         try await store.history.undoBudgetActionAndRefresh(actionID: row.id, budgetID: "group-1")
 
-        // The budget-month refresh advances `budgetReadGeneration` once per apply.
-        #expect(store.budgetReadGeneration == readGenerationBefore &+ 1)
+        // The budget-month refresh advances `readGeneration` once per apply.
+        #expect(cache.readGeneration == readGenerationBefore &+ 1)
     }
 
     @Test func remoteRowsWhoseDatasetAndRowConcatenateIdenticallyBothInsert() async throws {

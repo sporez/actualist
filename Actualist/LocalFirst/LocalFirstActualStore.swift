@@ -53,7 +53,6 @@ final class LocalFirstActualStore {
     @ObservationIgnored private(set) lazy var categoryLifecycle = CategoryLifecycleWorkflows(store: self)
     @ObservationIgnored private(set) lazy var templates = TemplateWorkflows(store: self)
     @ObservationIgnored private(set) lazy var cacheCoherence = CacheCoherenceWorkflows(store: self)
-    var budgetReadGeneration = 0
     var budgetSessionGeneration = 0
     @ObservationIgnored var activeReimportID: UUID?
     var budgetDiscoveryGeneration = 0
@@ -67,8 +66,6 @@ final class LocalFirstActualStore {
     /// Every optional test hook, in one place that Release builds do not compile.
     @ObservationIgnored var testSeams: StoreTestSeams?
     #endif
-    var monthsByBudget: [String: [String]] = [:]
-    var loadedBudgetMonthsByBudget: [String: LoadedBudgetMonth] = [:]
     @ObservationIgnored private(set) lazy var schedules = ScheduleWorkflows(store: self)
     var transactionFeedPagesByKey: [TransactionFeedCacheKey: TransactionFeedPage] = [:]
     var categoryTransactionsByKey: [CategoryFeedCacheKey: TransactionFeedPage] = [:]
@@ -83,7 +80,6 @@ final class LocalFirstActualStore {
     @ObservationIgnored private(set) lazy var bankSyncPlans = BankSyncPlanWorkflows(store: self)
     @ObservationIgnored private(set) lazy var simpleFIN = SimpleFINWorkflows(store: self)
     @ObservationIgnored private(set) lazy var enableBanking = EnableBankingWorkflows(store: self)
-    var currencyByBudget: [String: BudgetCurrency] = [:]
     /// Bank-sync download token per local account. Replaced before every
     /// download; apply refuses a plan whose generation is no longer current,
     /// so a stale review can never write.
@@ -193,7 +189,6 @@ final class LocalFirstActualStore {
         database?.invalidateSessionWrites()
         transactions.resetRequestSession()
         cacheCoherence.resetSession()
-        budgetReadGeneration &+= 1
         budgetSessionGeneration &+= 1
         budgetDiscoveryGeneration &+= 1
         let generation = budgetSessionGeneration
@@ -208,12 +203,9 @@ final class LocalFirstActualStore {
         testSeams?.savedFilterBeforeCommitHook = nil
         testSeams?.savedFilterAfterCommitHook = nil
         #endif
-        monthsByBudget = [:]
-        loadedBudgetMonthsByBudget = [:]
         transactionFeedPagesByKey = [:]
         categoryTransactionsByKey = [:]
         uncategorizedTransactionsByKey = [:]
-        currencyByBudget = [:]
         bankSyncGenerationByAccount = [:]
     }
 
