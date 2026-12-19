@@ -8,9 +8,31 @@ struct PayeesViewModelTests {
     private let fixtures = LocalFirstActualStoreTests()
 
     @Test func secondTriggerWhileAWriteRunsIsRefusedAndOnlyOneWriteHappens() async throws {
+        // With no sync token, pulling to refresh cannot publish a newer revision.
         let bundle = try await fixtures.makeOpenedWritableStoreBundle()
         let appState = try fixtures.makeAppState(for: bundle)
         let model = PayeesViewModel()
+        let revision = appState.dataRevision(of: PayeesViewModel.followedCaches)
+        let entered = TestLatch()
+        let release = TestLatch()
+        #expect(model.isLoading)
+        bundle.store.seams.payeeSnapshotReadHook = { _ in
+            #expect(model.isLoading)
+            entered.trip()
+            #expect(await release.wait(timeout: TestWait.defaultTimeout))
+        }
+        let initial = Task { await model.load(using: appState) }
+        #expect(await entered.wait(timeout: TestWait.defaultTimeout) { release.trip() })
+        initial.cancel()
+        release.trip()
+        await initial.value
+        #expect(model.isLoading)
+        #expect(model.errorMessage == nil)
+        bundle.store.seams.payeeSnapshotReadHook = nil
+        await model.refresh(using: appState)
+        #expect(appState.dataRevision(of: PayeesViewModel.followedCaches) == revision)
+        #expect(!model.isLoading)
+        #expect(!model.snapshot.payees.isEmpty)
 
         let first = Task { await model.create(name: "Alpha Payee", using: appState) }
         let second = Task { await model.create(name: "Beta Payee", using: appState) }

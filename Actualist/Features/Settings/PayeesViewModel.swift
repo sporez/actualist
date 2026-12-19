@@ -16,7 +16,15 @@ final class PayeesViewModel {
     var listFilter: ListFilter = .all
     var selectedPayeeIDs: Set<String> = []
     var isSelecting = false
-    var isLoading = false
+
+    private enum LoadState {
+        case unread, loading, finished
+    }
+
+    @ObservationIgnored private var loadGeneration = OperationGeneration()
+    private var loadState: LoadState = .unread
+    var isLoading: Bool { loadState != .finished && snapshot.payees.isEmpty }
+
     var isSubmitting = false
     var errorMessage: String?
     /// Incremented once per created, renamed, merged or deleted payee; never on failure.
@@ -84,24 +92,32 @@ final class PayeesViewModel {
 
     /// `keepingError` leaves the error of a write that just failed on screen.
     func load(using appState: AppState, keepingError: Bool = false) async {
+        let request = loadGeneration.begin()
         guard let context = context(using: appState) else {
             snapshot = .empty
-            isLoading = false
+            loadState = .finished
             return
         }
-        changes.readStarting(latest: appState.localFirstStore.cacheCoherence.revisions.latest)
+        let latestAtStart = appState.localFirstStore.cacheCoherence.revisions.latest
         if let cached = context.repository.cachedPayeeManagementSnapshot(budgetID: context.budgetID) {
             snapshot = cached
         }
-        isLoading = snapshot.payees.isEmpty
+        loadState = .loading
         if !keepingError { errorMessage = nil }
         do {
             try await context.repository.refreshPayeeManagementSnapshot(budgetID: context.budgetID)
+            guard loadGeneration.isCurrent(request, requiringNotCancelled: true) else { return }
+            changes.readStarting(latest: latestAtStart)
             snapshot = context.repository.cachedPayeeManagementSnapshot(budgetID: context.budgetID) ?? snapshot
-        } catch where !keepingError {
-            errorMessage = error.userFacingMessage
-        } catch {}
-        isLoading = false
+        } catch {
+            guard loadGeneration.isCurrent(request, requiringNotCancelled: true) else { return }
+            guard let reason = error.userFacingMessage else {
+                loadState = .unread
+                return
+            }
+            if !keepingError { errorMessage = reason }
+        }
+        loadState = .finished
     }
 
     func refresh(using appState: AppState) async {
@@ -118,7 +134,7 @@ final class PayeesViewModel {
     /// lands during the list's own write waits for it: the write reads the
     /// list back, and one that fails follows the change itself.
     func followChange(_ revision: UInt64?, using appState: AppState, keepingError: Bool = false) async {
-        guard !isSubmitting, changes.isStale(revision) else { return }
+        guard !isSubmitting, loadState != .finished || changes.isStale(revision) else { return }
         await load(using: appState, keepingError: keepingError)
     }
 
