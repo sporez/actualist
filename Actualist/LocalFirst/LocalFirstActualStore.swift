@@ -19,12 +19,10 @@ final class LocalFirstActualStore {
 
     var session: BudgetSession?
     var openedBudgetID: String? { session?.budgetID }
-    var openedGroupID: String? { session?.groupID }
     var openedCloudFileID: String? { session?.cloudFileID }
     var openedNodeID: String? { session?.nodeID }
     var database: BudgetDatabase? { session?.database }
-    var openedEncryptionContext: ActualBudgetEncryptionContext? { session?.encryptionContext }
-    var isOpenBudgetEncrypted: Bool { openedEncryptionContext != nil }
+    var isOpenBudgetEncrypted: Bool { session?.encryptionContext != nil }
     var isDemoBudgetActive: Bool { session?.isDemo == true }
 
     /// A cached budget can open before its connection is available.
@@ -178,10 +176,6 @@ final class LocalFirstActualStore {
         syncLane?.invalidate()
         session = nil
         openedServerURLString = nil
-        #if DEBUG
-        testSeams?.savedFilterBeforeCommitHook = nil
-        testSeams?.savedFilterAfterCommitHook = nil
-        #endif
     }
 
     func eraseLocalData() async throws {
@@ -235,7 +229,7 @@ final class LocalFirstActualStore {
         refreshEndpointHealthDisplay()
     }
 
-    func refreshEndpointHealthDisplay() {
+    private func refreshEndpointHealthDisplay() {
         let endpoints = failoverEndpoints(for: openedServerURLString ?? "")
         endpointHealthDisplay = endpointHealth.display(
             currentPrimary: endpoints.primary,

@@ -123,7 +123,7 @@ extension LocalFirstActualStore {
         guard let fileID = budget.localFirstFileID else {
             return false
         }
-        if openedBudgetID == budget.syncID, openedEncryptionContext != nil {
+        if openedBudgetID == budget.syncID, isOpenBudgetEncrypted {
             return false
         }
 

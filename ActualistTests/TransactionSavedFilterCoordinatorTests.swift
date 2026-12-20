@@ -126,6 +126,7 @@ struct TransactionSavedFilterCoordinatorTests {
         let messagesBefore = try storeTests.storedCRDTMessages(at: databaseURL).count
         let gate = SavedFilterTestGate()
         bundle.store.seams.savedFilterBeforeCommitHook = { await gate.pause() }
+        defer { bundle.store.seams.savedFilterBeforeCommitHook = nil }
         let pending = Task {
             try await bundle.store.savedFilters.createSavedTransactionFilter(
                 context: context,
@@ -156,6 +157,7 @@ struct TransactionSavedFilterCoordinatorTests {
         )
         let gate = SavedFilterTestGate()
         bundle.store.seams.savedFilterAfterCommitHook = { await gate.pause() }
+        defer { bundle.store.seams.savedFilterAfterCommitHook = nil }
         let pending = Task {
             try await bundle.store.savedFilters.createSavedTransactionFilter(
                 context: context,
@@ -192,6 +194,7 @@ struct TransactionSavedFilterCoordinatorTests {
         let messagesBefore = try storeTests.storedCRDTMessages(at: databaseURL).count
         let gate = SavedFilterTestGate()
         bundle.store.seams.savedFilterAfterCommitHook = { await gate.pause() }
+        defer { bundle.store.seams.savedFilterAfterCommitHook = nil }
         let pending = Task {
             try await bundle.store.savedFilters.createSavedTransactionFilter(
                 context: context,
