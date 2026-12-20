@@ -35,6 +35,42 @@ struct ShortcutBudgetCommandTests {
         #expect(try ShortcutMoney.minorUnits(from: after.budgeted!) == beforeBudgeted + 5_000)
     }
 
+    // Oracle gap: a Shortcut may resume after the same file has been reopened.
+    @Test func replacementBetweenReadAndAssignmentLeavesBudgetUnchanged() async throws {
+        let bundle = try await fixtures.makeOpenedWritableStoreBundle()
+        let state = try fixtures.makeAppState(for: bundle)
+        let session = ShortcutsBudgetSession(appState: state)
+        let before = try await session.category(id: "groceries", month: "2026-07")
+        let entered = TestLatch()
+        let release = TestLatch()
+        bundle.store.seams.userActionBeforeCommitHook = {
+            entered.trip()
+            #expect(await release.wait(timeout: TestWait.defaultTimeout))
+        }
+        let command = Task {
+            try await ShortcutBudgetCommand.add(
+                categoryID: "groceries", amountMinorUnits: 100, month: "2026-07", session: session
+            )
+        }
+        defer { release.trip() }
+        #expect(await entered.wait(timeout: TestWait.defaultTimeout) { release.trip() })
+        let queued = Task {
+            try await ShortcutBudgetCommand.createAccount(name: "Queued", offBudget: false, session: session)
+        }
+        await runQueuedMainActorWork()
+        #expect(session.queuedWriteCount == 1)
+        try await fixtures.reopenSameBudget(bundle)
+        release.trip()
+        let queuedResult = await queued.result
+        #expect(throws: ShortcutsError.budgetBusy) { try queuedResult.get() }
+        let result = await command.result
+        #expect(throws: ShortcutsError.budgetBusy) { try result.get() }
+        let after = try await session.category(id: "groceries", month: "2026-07")
+        #expect(after.budgeted?.amount == before.budgeted?.amount)
+        #expect(try await bundle.store.history.recentBudgetActions(budgetID: "group-1").isEmpty)
+        #expect(try await bundle.store.pendingLocalSyncMessageCount(budgetID: "group-1") == 0)
+    }
+
     @Test func moveMoneyToAndFromReadyToAssign() async throws {
         let session = try await makeSession()
         _ = try await ShortcutBudgetCommand.assign(
@@ -82,16 +118,23 @@ struct ShortcutBudgetCommandTests {
     }
 
     @Test func createPayeeAndAccountReturnEntities() async throws {
-        let session = try await makeSession()
+        let bundle = try await fixtures.makeOpenedWritableStoreBundle()
+        let session = ShortcutsBudgetSession(appState: try fixtures.makeAppState(for: bundle))
         let payee = try await ShortcutBudgetCommand.createPayee(name: "New Cafe", session: session)
         #expect(payee.name == "New Cafe")
         #expect(!payee.isTransfer)
 
-        let account = try await ShortcutBudgetCommand.createAccount(
-            name: "Cash",
-            offBudget: true,
-            session: session
-        )
+        #expect(try await session.payee(id: payee.id).name == payee.name)
+
+        // Retire the opening during the postcommit reload. The receipt is still usable.
+        let result = try await fixtures.parkedRead(.accounts, on: bundle.store, read: {
+            try await ShortcutBudgetCommand.createAccount(name: "Cash", offBudget: true, session: session)
+        }, whileParked: {
+            try await fixtures.reopenSameBudget(bundle)
+        })
+        let account = try result.get()
+        #expect(account.balance == nil)
+        #expect(try await session.account(id: account.id).name == account.name)
         #expect(account.name == "Cash")
         #expect(account.offBudget)
     }

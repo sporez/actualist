@@ -9,11 +9,7 @@ enum ShortcutTransactionLimits {
 extension ShortcutsBudgetSession {
 
     func account(id: String, includeClosed: Bool = true) async throws -> AccountEntity {
-        let accounts = try await accounts(includeClosed: includeClosed)
-        guard let account = accounts.first(where: { $0.id == id }) else {
-            throw ShortcutsError.accountNotFound
-        }
-        return account
+        try await prepare().account(id: id, includeClosed: includeClosed)
     }
 
     func category(
@@ -79,8 +75,8 @@ extension ShortcutsBudgetSession {
         month: String? = nil,
         limit: Int = ShortcutTransactionLimits.default
     ) async throws -> [TransactionEntity] {
-        let loaded = try await uncategorizedPayload(month: month)
         let prepared = try await prepare()
+        let loaded = try await uncategorizedPayload(month: month, in: prepared)
         let capped = Self.cappedTransactionLimit(limit)
         return loaded.transactions.prefix(capped).compactMap { transaction in
             TransactionEntity.make(from: transaction, maps: .init(loaded), currency: prepared.currency)
@@ -88,7 +84,7 @@ extension ShortcutsBudgetSession {
     }
 
     func uncategorizedCount(month: String? = nil) async throws -> Int {
-        try await uncategorizedPayload(month: month).transactions.count
+        try await uncategorizedPayload(month: month, in: prepare()).transactions.count
     }
 
     func transactions(
@@ -99,33 +95,28 @@ extension ShortcutsBudgetSession {
         let prepared = try await prepare()
         let capped = Self.cappedTransactionLimit(limit)
         let loaded = try await transactionPayload(
-            store: prepared.store,
-            budgetID: prepared.budgetID,
+            prepared: prepared,
             accountID: accountID,
             search: search,
             limit: capped
         )
+        try prepared.requireCurrent()
         return loaded.transactions.prefix(capped).compactMap { transaction in
             TransactionEntity.make(from: transaction, maps: .init(loaded), currency: prepared.currency)
         }
     }
 
     func transaction(id: String) async throws -> TransactionEntity {
-        let original = try await actualTransaction(id: id)
-        let maps = try await nameMaps(for: original)
-        let prepared = try await prepare()
-        guard let entity = TransactionEntity.make(from: original, maps: maps, currency: prepared.currency) else {
-            throw ShortcutsError.transactionNotFound
-        }
-        return entity
+        try await prepare().transaction(id: id)
     }
 
     func transactions(ids: [String]) async throws -> [TransactionEntity] {
+        let prepared = try await prepare()
         var results: [TransactionEntity] = []
         results.reserveCapacity(ids.count)
         for id in ids {
             do {
-                results.append(try await transaction(id: id))
+                results.append(try await prepared.transaction(id: id))
             } catch ShortcutsError.transactionNotFound {
                 continue
             }
@@ -134,61 +125,26 @@ extension ShortcutsBudgetSession {
     }
 
     func actualTransaction(id: String) async throws -> ActualTransaction {
-        let prepared = try await prepare()
-        let trimmed = id.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else {
-            throw ShortcutsError.transactionNotFound
-        }
-        guard let match = try await prepared.store.transactions.fetchTransaction(
-            budgetID: prepared.budgetID,
-            id: trimmed
-        ) else {
-            throw ShortcutsError.transactionNotFound
-        }
-        return match
-    }
-
-    func nameMaps(for transaction: ActualTransaction) async throws -> TransactionNameMaps {
-        let prepared = try await prepare()
-        try await prepared.store.transactions.refreshTransactions(
-            budgetID: prepared.budgetID,
-            scope: .account(transaction.account),
-            query: TransactionFeedQuery()
-        )
-        if let loaded = prepared.store.transactions.cachedTransactions(
-            budgetID: prepared.budgetID,
-            scope: .account(transaction.account),
-            query: TransactionFeedQuery()
-        ) {
-            return TransactionNameMaps(loaded)
-        }
-        return TransactionNameMaps(
-            accountNames: [:],
-            categoryNames: [:],
-            payeeNames: [:],
-            transferPayeeIDs: []
-        )
+        try await prepare().actualTransaction(id: id)
     }
 
     func transferPayee(forAccountID accountID: String) async throws -> PayeeEntity {
-        let payees = try await payees(includeTransfers: true)
-        guard let payee = payees.first(where: { $0.transferAccountID == accountID }) else {
-            throw ShortcutsError.transferDestinationMissing
-        }
-        return payee
+        try await prepare().transferPayee(forAccountID: accountID)
     }
 
     func reportsDashboard(month: String? = nil) async throws -> ReportsDashboardSnapshot {
         let prepared = try await prepare()
-        let loaded = try await loadedMonth(preferred: month)
+        let loaded = try await prepared.loadedMonth(preferred: month)
         let range = Self.reportRange(for: loaded.selectedMonth)
         if let cached = prepared.store.reports.cachedReportsDashboard(budgetID: prepared.budgetID, range: range) {
             return cached
         }
-        return try await prepared.store.reports.refreshReportsDashboard(
+        let dashboard = try await prepared.store.reports.refreshReportsDashboard(
             budgetID: prepared.budgetID,
             range: range
         )
+        try prepared.requireCurrent()
+        return dashboard
     }
 
     static func cappedTransactionLimit(_ limit: Int) -> Int {
@@ -208,9 +164,8 @@ extension ShortcutsBudgetSession {
         return .dashboard(through: through, calendar: calendar)
     }
 
-    private func uncategorizedPayload(month: String? = nil) async throws -> LoadedUncategorizedTransactions {
-        let prepared = try await prepare()
-        let loadedMonth = try await loadedMonth(preferred: month)
+    private func uncategorizedPayload(month: String?, in prepared: PreparedBudget) async throws -> LoadedUncategorizedTransactions {
+        let loadedMonth = try await prepared.loadedMonth(preferred: month)
         let loaded: LoadedUncategorizedTransactions
         if let cached = prepared.store.transactions.cachedUncategorizedTransactions(
             budgetID: prepared.budgetID,
@@ -223,6 +178,7 @@ extension ShortcutsBudgetSession {
                 month: loadedMonth.selectedMonth
             )
         }
+        try prepared.requireCurrent()
         // Dedicated Shortcut reads stay month-scoped; the Budget banner is global.
         let monthID = loadedMonth.selectedMonth
         return LoadedUncategorizedTransactions(
@@ -238,12 +194,13 @@ extension ShortcutsBudgetSession {
     }
 
     private func transactionPayload(
-        store: LocalFirstActualStore,
-        budgetID: String,
+        prepared: PreparedBudget,
         accountID: String?,
         search: String?,
         limit: Int
     ) async throws -> LoadedAccountTransactions {
+        let store = prepared.store
+        let budgetID = prepared.budgetID
         let query = search?.trimmingCharacters(in: .whitespacesAndNewlines)
         let hasQuery = query.map { !$0.isEmpty } ?? false
         if let accountID {
@@ -260,6 +217,7 @@ extension ShortcutsBudgetSession {
                 return cached
             }
             try await store.transactions.refreshTransactions(budgetID: budgetID, scope: .account(accountID), query: TransactionFeedQuery())
+            try prepared.requireCurrent()
             return try requireCachedTransactions(
                 store.transactions.cachedTransactions(budgetID: budgetID, scope: .account(accountID), query: TransactionFeedQuery())
             )
@@ -277,6 +235,7 @@ extension ShortcutsBudgetSession {
             return cached
         }
         try await store.transactions.refreshTransactions(budgetID: budgetID,scope: .spending,query: TransactionFeedQuery())
+        try prepared.requireCurrent()
         return try requireCachedTransactions(store.transactions.cachedTransactions(budgetID: budgetID,scope: .spending,query: TransactionFeedQuery()))
     }
 

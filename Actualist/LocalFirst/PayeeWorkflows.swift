@@ -44,6 +44,10 @@ final class PayeeWorkflows {
     }
 
     func createPayeeAndRefresh(budgetID: String, name: String) async throws {
+        _ = try await createPayeeReturningID(budgetID: budgetID, name: name)
+    }
+
+    func createPayeeReturningID(budgetID: String, name: String) async throws -> String {
         let opening = try BudgetSession.require(store.session, for: budgetID)
         var builder = LocalFirstSyncMessageBuilder()
         let payeeID = UUID().uuidString
@@ -59,6 +63,7 @@ final class PayeeWorkflows {
             descriptor: .payee(PayeeActionDescriptor(operation: .create, names: [name], writes: mutation.writes)),
             in: opening
         )
+        return payeeID
     }
 
     func renamePayeeAndRefresh(

@@ -2,35 +2,6 @@ import AppIntents
 import Foundation
 import UIKit
 
-struct PreparedBudget {
-    let budgetID: String
-    let store: LocalFirstActualStore
-    let defaultAccountID: String?
-
-    @MainActor
-    var currency: BudgetCurrency {
-        store.budgetCurrency(budgetID: budgetID)
-    }
-}
-
-extension ShortcutsBudgetSession {
-    func budgetCurrency() async throws -> BudgetCurrency {
-        try await prepare().currency
-    }
-
-    func minorUnits(from amount: IntentCurrencyAmount) async throws -> Int {
-        try ShortcutMoney.minorUnits(from: amount, currency: try await budgetCurrency())
-    }
-
-    func spoken(_ amount: IntentCurrencyAmount?) async throws -> String {
-        ShortcutMoney.spoken(amount, currency: try await budgetCurrency())
-    }
-
-    func spoken(minorUnits: Int) async throws -> String {
-        ShortcutMoney.spoken(minorUnits: minorUnits, currency: try await budgetCurrency())
-    }
-}
-
 @MainActor
 final class ShortcutsBudgetSession {
     private let appState: AppState
@@ -43,8 +14,7 @@ final class ShortcutsBudgetSession {
         let continuation: CheckedContinuation<Void, any Error>
     }
 
-    /// Writes waiting behind the active one. Observable so tests can wait for
-    /// a queued write deterministically.
+    /// Number of writes currently waiting behind the active one.
     var queuedWriteCount: Int { writeWaiters.count }
 
     /// Complete-class protected data goes away shortly after the device locks,
@@ -71,58 +41,89 @@ final class ShortcutsBudgetSession {
         return isDeviceLocked() && !appState.settings.shortcutsLockedLoggingEnabled
     }
 
-    @discardableResult
-    func prepare() async throws -> PreparedBudget {
-        try requireEnabled()
+    struct Request: Sendable {
+        let selection: ShortcutSelection
+        let generation: Int
+        let defaultAccountID: String?
+    }
+
+    func request() -> Request {
         let settings = appState.settings
-        guard appState.setupPhase != .needsConnection,
-              let budgetID = settings.selectedBudgetID,
-              !budgetID.isEmpty else {
-            throw ShortcutsError.noBudgetSelected
-        }
+        return Request(
+            selection: ShortcutSelection(settings), generation: appState.localFirstStore.budgetSessionGeneration,
+            defaultAccountID: settings.selectedBudgetID.flatMap { settings.defaultAccountIDByBudgetID[$0] }
+        )
+    }
 
+    @discardableResult
+    func prepare(_ request: Request? = nil) async throws -> PreparedBudget {
+        try requireEnabled()
+        let request = request ?? self.request()
+        let settings = appState.settings
         let store = appState.localFirstStore
-        let transitions = appState.budgetSessionTransitions
-        if store.isOpen(budgetID: budgetID), !transitions.isReplacingSession(of: budgetID) {
-            return preparedBudget(budgetID: budgetID, store: store, settings: settings)
-        }
-        guard let budget = reconstructedBudget(budgetID: budgetID, settings: settings) else {
+        guard request.selection == ShortcutSelection(settings), request.generation == store.budgetSessionGeneration
+        else { throw ShortcutsError.budgetBusy }
+        guard appState.setupPhase != .needsConnection,
+              let budgetID = settings.selectedBudgetID, !budgetID.isEmpty else {
             throw ShortcutsError.noBudgetSelected
         }
 
-        // A launch restore or background open of this budget is joined; any
-        // other budget's transition refuses the request as busy.
-        let opened = await transitions.run(.intent, budgetID: budgetID) { [appState] () -> Result<Void, ShortcutsError> in
-            guard appState.settings.selectedBudgetID == budgetID else { return .failure(.budgetBusy) }
-            if store.isOpen(budgetID: budgetID) { return .success(()) }
-            if store.hasOpenBudget { return .failure(.budgetBusy) }
+        let generation: Int
+        if store.isOpen(budgetID: budgetID) {
+            generation = request.generation
+        } else {
+            guard !store.hasOpenBudget else { throw ShortcutsError.budgetBusy }
+            guard let budget = reconstructedBudget(budgetID: budgetID, settings: settings) else {
+                throw ShortcutsError.noBudgetSelected
+            }
+            let transitions = appState.budgetSessionTransitions
+            let joining = transitions.isTransitionInFlight
+            let opened = await transitions.run(.intent, budgetID: budgetID) { [appState] () -> Result<Int, ShortcutsError> in
+                guard request.selection == ShortcutSelection(appState.settings), appState.settings.shortcutsEnabled
+                else { return .failure(.budgetBusy) }
+                if joining, store.isOpen(budgetID: budgetID) { return .success(store.budgetSessionGeneration) }
+                guard !store.hasOpenBudget else { return .failure(.budgetBusy) }
+                do {
+                    guard try await store.openCachedBudget(budget, expectedGeneration: request.generation),
+                          store.isOpen(budgetID: budgetID) else { return .failure(.budgetFileMissing) }
+                    return .success(store.budgetSessionGeneration)
+                } catch {
+                    return .failure(ShortcutsError.mapping(error, fallback: .budgetFileMissing))
+                }
+            }
+            guard let opened else { throw ShortcutsError.budgetBusy }
+            generation = try opened.get()
+        }
+        guard generation == store.budgetSessionGeneration else { throw ShortcutsError.budgetBusy }
+        // A concurrent open installs the session before seeding its first month.
+        let currency: BudgetCurrency
+        if let loaded = store.cachedBudgetMonth(budgetID: budgetID) {
+            currency = loaded.currency
+        } else {
             do {
-                let didOpen = try await store.openCachedBudget(budget)
-                return didOpen && store.isOpen(budgetID: budgetID) ? .success(()) : .failure(.budgetFileMissing)
+                currency = try await store.readBudgetMonth(budgetID: budgetID, month: WidgetMonthID.current()).currency
             } catch {
-                return .failure(ShortcutsError.mapping(error, fallback: .budgetFileMissing))
+                throw ShortcutsError.mapping(error)
             }
         }
-        guard let opened else { throw ShortcutsError.budgetBusy }
-        try opened.get()
-        guard store.isOpen(budgetID: budgetID), !transitions.isReplacingSession(of: budgetID) else {
-            throw ShortcutsError.budgetBusy
-        }
-        return preparedBudget(budgetID: budgetID, store: store, settings: settings)
+        let prepared = PreparedBudget(
+            budgetID: budgetID, store: store, defaultAccountID: request.defaultAccountID,
+            currency: currency, generation: generation,
+            selection: request.selection, appState: appState
+        )
+        try prepared.requireCurrent()
+        return prepared
     }
 
     func withExclusiveWrite<T: Sendable>(
+        in context: PreparedBudget? = nil,
         _ work: @MainActor (PreparedBudget) async throws -> T
     ) async throws -> T {
+        let prepared: PreparedBudget
+        if let context { prepared = context } else { prepared = try await prepare() }
         try await acquireWrite()
         defer { finishWrite() }
-        // A task cancelled while queued may already have been handed the lock.
-        try Task.checkCancellation()
-        let prepared = try await prepare()
-        guard prepared.store.isOpen(budgetID: prepared.budgetID),
-              !appState.budgetSessionTransitions.isReplacingSession(of: prepared.budgetID) else {
-            throw ShortcutsError.budgetBusy
-        }
+        try prepared.requireCurrent()
         do {
             return try await work(prepared)
         } catch {
@@ -130,7 +131,8 @@ final class ShortcutsBudgetSession {
         }
     }
 
-    func enqueueRoute(_ route: AppRoute) throws {
+    func enqueueRoute(_ route: AppRoute, in prepared: PreparedBudget? = nil) throws {
+        try prepared?.requireCurrent()
         try requireEnabled()
         appState.routeCoordinator.enqueue(route)
         switch route {
@@ -186,21 +188,7 @@ final class ShortcutsBudgetSession {
     }
 
     func accounts(includeClosed: Bool, matching query: String? = nil) async throws -> [AccountEntity] {
-        let prepared = try await prepare()
-        var displays = prepared.store.accounts.accountDisplays(budgetID: prepared.budgetID)
-        if displays.isEmpty {
-            try await prepared.store.accounts.refreshAccountsWithBalances(budgetID: prepared.budgetID)
-            displays = prepared.store.accounts.accountDisplays(budgetID: prepared.budgetID)
-        }
-        return displays.compactMap { display in
-            if !includeClosed, display.account.closed {
-                return nil
-            }
-            if let query, !ShortcutEntityMatching.name(display.account.name, matches: query) {
-                return nil
-            }
-            return AccountEntity.make(from: display, currency: prepared.currency)
-        }
+        try await prepare().accounts(includeClosed: includeClosed, matching: query)
     }
 
     func categories(
@@ -209,48 +197,11 @@ final class ShortcutsBudgetSession {
         matching query: String? = nil,
         month preferredMonth: String? = nil
     ) async throws -> [CategoryEntity] {
-        let month = try await loadedMonth(preferred: preferredMonth)
-        let groupNames = Dictionary(
-            uniqueKeysWithValues: month.month.categoryGroups.map { ($0.id, $0.name) }
-        )
-        return month.month.categoryGroups.flatMap { group in
-            group.categories.map { (group, $0) }
-        }.compactMap { group, category in
-            let isHidden = BudgetCategoryVisibility.isEffectivelyHidden(category: category, group: group)
-            if !includeHidden, isHidden {
-                return nil
-            }
-            if !(includeIncome ?? month.isTrackingBudget), category.isIncome {
-                return nil
-            }
-            if let query, !ShortcutEntityMatching.name(category.name, matches: query) {
-                return nil
-            }
-            return CategoryEntity.make(
-                from: category,
-                groupName: groupNames[category.groupID] ?? "",
-                currency: month.currency,
-                isHidden: isHidden,
-                isTrackingBudget: month.isTrackingBudget
-            )
-        }
+        try await prepare().categories(includeHidden: includeHidden, includeIncome: includeIncome, matching: query, month: preferredMonth)
     }
 
     func payees(includeTransfers: Bool, matching query: String? = nil) async throws -> [PayeeEntity] {
-        let prepared = try await prepare()
-        if prepared.store.payees.cachedPayeeManagementSnapshot(budgetID: prepared.budgetID) == nil {
-            try await prepared.store.payees.refreshPayeeManagementSnapshot(budgetID: prepared.budgetID)
-        }
-        let payees = prepared.store.payees.cachedPayeeManagementSnapshot(budgetID: prepared.budgetID)?.payees ?? []
-        return payees.compactMap { payee in
-            if !includeTransfers, payee.isTransfer {
-                return nil
-            }
-            if let query, !ShortcutEntityMatching.name(payee.displayName, matches: query) {
-                return nil
-            }
-            return PayeeEntity.make(from: payee)
-        }
+        try await prepare().payees(includeTransfers: includeTransfers, matching: query)
     }
 
     func months(matching query: String? = nil) async throws -> [BudgetMonthEntity] {
@@ -269,22 +220,7 @@ final class ShortcutsBudgetSession {
     }
 
     func loadedMonth(preferred: String? = nil) async throws -> LoadedBudgetMonth {
-        let prepared = try await prepare()
-        let selected = preferred ?? prepared.store.cachedBudgetMonth(budgetID: prepared.budgetID)?.selectedMonth
-            ?? WidgetMonthID.current()
-        return try await prepared.store.readBudgetMonth(budgetID: prepared.budgetID, month: selected)
-    }
-
-    private func preparedBudget(
-        budgetID: String,
-        store: LocalFirstActualStore,
-        settings: AppSettings
-    ) -> PreparedBudget {
-        PreparedBudget(
-            budgetID: budgetID,
-            store: store,
-            defaultAccountID: settings.defaultAccountIDByBudgetID[budgetID]
-        )
+        try await prepare().loadedMonth(preferred: preferred)
     }
 
     private func reconstructedBudget(budgetID: String, settings: AppSettings) -> ActualBudget? {
@@ -304,5 +240,194 @@ enum ShortcutEntityMatching {
             return true
         }
         return name.localizedStandardContains(needle)
+    }
+}
+
+/// The selection is captured before an intent can suspend for authentication.
+/// A cold open replaces its initial generation with the coordinated open's ticket.
+struct ShortcutSelection: Equatable, Sendable {
+    let budgetID: String?
+    let fileID: String?
+    let groupID: String?
+    let serverURL: String
+
+    init(_ settings: AppSettings) {
+        budgetID = settings.selectedBudgetID
+        fileID = settings.selectedLocalFirstFileID
+        groupID = settings.selectedLocalFirstGroupID
+        serverURL = settings.localFirstServerURLString
+    }
+}
+
+@MainActor
+struct PreparedBudget {
+    let budgetID: String
+    let store: LocalFirstActualStore
+    let defaultAccountID: String?
+    nonisolated let currency: BudgetCurrency
+    let generation: Int
+    let selection: ShortcutSelection
+    let appState: AppState
+
+    func requireCurrent() throws {
+        guard !Task.isCancelled, appState.settings.shortcutsEnabled,
+              selection == ShortcutSelection(appState.settings),
+              !appState.budgetSessionTransitions.isReplacingSession(of: budgetID),
+              let opening = store.session,
+              store.ownsSyncSession(database: opening.database, budgetID: budgetID, generation: generation)
+        else { throw ShortcutsError.budgetBusy }
+    }
+
+    func minorUnits(from amount: IntentCurrencyAmount) throws -> Int {
+        try requireCurrent()
+        return try ShortcutMoney.minorUnits(from: amount, currency: currency)
+    }
+
+    func accounts(includeClosed: Bool, matching query: String? = nil) async throws -> [AccountEntity] {
+        try requireCurrent()
+        var displays = store.accounts.accountDisplays(budgetID: budgetID)
+        if displays.isEmpty {
+            try await store.accounts.refreshAccountsWithBalances(budgetID: budgetID)
+            try requireCurrent()
+            displays = store.accounts.accountDisplays(budgetID: budgetID)
+        }
+        return displays.compactMap { display in
+            if !includeClosed, display.account.closed {
+                return nil
+            }
+            if let query, !ShortcutEntityMatching.name(display.account.name, matches: query) {
+                return nil
+            }
+            return AccountEntity.make(from: display, currency: currency)
+        }
+    }
+
+    func categories(
+        includeHidden: Bool,
+        includeIncome: Bool? = nil,
+        matching query: String? = nil,
+        month preferredMonth: String? = nil
+    ) async throws -> [CategoryEntity] {
+        let month = try await loadedMonth(preferred: preferredMonth)
+        return Self.categories(in: month, includeHidden: includeHidden, includeIncome: includeIncome, matching: query)
+    }
+
+    static func categories(
+        in month: LoadedBudgetMonth, includeHidden: Bool = true, includeIncome: Bool? = true,
+        matching query: String? = nil
+    ) -> [CategoryEntity] {
+        return month.month.categoryGroups.flatMap { group in
+            group.categories.map { (group, $0) }
+        }.compactMap { group, category in
+            let isHidden = BudgetCategoryVisibility.isEffectivelyHidden(category: category, group: group)
+            if !includeHidden, isHidden {
+                return nil
+            }
+            if !(includeIncome ?? month.isTrackingBudget), category.isIncome {
+                return nil
+            }
+            if let query, !ShortcutEntityMatching.name(category.name, matches: query) {
+                return nil
+            }
+            return CategoryEntity.make(
+                from: category,
+                groupName: group.name,
+                currency: month.currency,
+                isHidden: isHidden,
+                isTrackingBudget: month.isTrackingBudget
+            )
+        }
+    }
+
+    func payees(includeTransfers: Bool, matching query: String? = nil) async throws -> [PayeeEntity] {
+        try requireCurrent()
+        if store.payees.cachedPayeeManagementSnapshot(budgetID: budgetID) == nil {
+            try await store.payees.refreshPayeeManagementSnapshot(budgetID: budgetID)
+            try requireCurrent()
+        }
+        let payees = store.payees.cachedPayeeManagementSnapshot(budgetID: budgetID)?.payees ?? []
+        return payees.compactMap { payee in
+            if !includeTransfers, payee.isTransfer {
+                return nil
+            }
+            if let query, !ShortcutEntityMatching.name(payee.displayName, matches: query) {
+                return nil
+            }
+            return PayeeEntity.make(from: payee)
+        }
+    }
+
+    func loadedMonth(preferred: String? = nil) async throws -> LoadedBudgetMonth {
+        try requireCurrent()
+        let selected = preferred ?? store.cachedBudgetMonth(budgetID: budgetID)?.selectedMonth
+            ?? WidgetMonthID.current()
+        let loaded = try await store.readBudgetMonth(budgetID: budgetID, month: selected)
+        try requireCurrent()
+        return loaded
+    }
+
+    func account(id: String, includeClosed: Bool = true) async throws -> AccountEntity {
+        let accounts = try await accounts(includeClosed: includeClosed)
+        guard let account = accounts.first(where: { $0.id == id }) else {
+            throw ShortcutsError.accountNotFound
+        }
+        return account
+    }
+
+    func transaction(id: String) async throws -> TransactionEntity {
+        let original = try await actualTransaction(id: id)
+        let maps = try await nameMaps(for: original)
+        guard let entity = TransactionEntity.make(from: original, maps: maps, currency: currency) else {
+            throw ShortcutsError.transactionNotFound
+        }
+        return entity
+    }
+
+    func actualTransaction(id: String) async throws -> ActualTransaction {
+        let trimmed = id.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else {
+            throw ShortcutsError.transactionNotFound
+        }
+        try requireCurrent()
+        let row = try await store.transactions.fetchTransaction(
+            budgetID: budgetID,
+            id: trimmed
+        )
+        try requireCurrent()
+        guard let match = row else {
+            throw ShortcutsError.transactionNotFound
+        }
+        return match
+    }
+
+    func nameMaps(for transaction: ActualTransaction) async throws -> TransactionNameMaps {
+        try requireCurrent()
+        try await store.transactions.refreshTransactions(
+            budgetID: budgetID,
+            scope: .account(transaction.account),
+            query: TransactionFeedQuery()
+        )
+        try requireCurrent()
+        if let loaded = store.transactions.cachedTransactions(
+            budgetID: budgetID,
+            scope: .account(transaction.account),
+            query: TransactionFeedQuery()
+        ) {
+            return TransactionNameMaps(loaded)
+        }
+        return TransactionNameMaps(
+            accountNames: [:],
+            categoryNames: [:],
+            payeeNames: [:],
+            transferPayeeIDs: []
+        )
+    }
+
+    func transferPayee(forAccountID accountID: String) async throws -> PayeeEntity {
+        let payees = try await payees(includeTransfers: true)
+        guard let payee = payees.first(where: { $0.transferAccountID == accountID }) else {
+            throw ShortcutsError.transferDestinationMissing
+        }
+        return payee
     }
 }

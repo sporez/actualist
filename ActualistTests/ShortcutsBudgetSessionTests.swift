@@ -21,14 +21,34 @@ struct ShortcutsBudgetSessionTests {
 
     @Test func coldOpenReusesCachedBudgetWithoutContactingServer() async throws {
         let transport = RecordingSyncTransport()
-        let bundle = try await fixtures.makeOpenedWritableStoreBundle { _ in transport }
+        let bundle = try await fixtures.makeOpenedWritableStoreBundle(
+            syncTransportFactory: { _ in transport },
+            additionalFixtureSQL: """
+                CREATE TABLE IF NOT EXISTS preferences (id TEXT PRIMARY KEY, value TEXT);
+                INSERT OR REPLACE INTO preferences VALUES ('defaultCurrencyCode', 'EUR');
+                """
+        )
         let appState = try fixtures.makeAppState(for: bundle)
         bundle.store.reset()
         #expect(!bundle.store.isOpen(budgetID: "group-1"))
 
         let session = ShortcutsBudgetSession(appState: appState)
-        let prepared = try await session.prepare()
+        let installed = TestLatch()
+        let resume = TestLatch()
+        defer { resume.trip() }
+        bundle.store.seams.budgetOpenSuspension = {
+            installed.trip()
+            #expect(await resume.wait(onTimeout: {}))
+        }
+        let opening = Task { try await session.prepare() }
+        try #require(await installed.wait(onTimeout: { resume.trip() }))
+        #expect(bundle.store.cachedBudgetMonth(budgetID: "group-1") == nil)
+        let concurrent = try await session.prepare()
+        resume.trip()
+        let prepared = try await opening.value
 
+        #expect(concurrent.currency.code == "EUR")
+        #expect(prepared.currency == concurrent.currency)
         #expect(prepared.budgetID == "group-1")
         #expect(bundle.store.isOpen(budgetID: "group-1"))
         #expect(await transport.messageCounts().isEmpty)

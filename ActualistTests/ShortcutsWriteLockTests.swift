@@ -19,6 +19,14 @@ private final class ActiveCounter {
     }
 }
 
+/// Main-actor jobs start in submission order, so awaiting a task submitted
+/// now completes only after every earlier-spawned task ran its first
+/// segment (which, for a write, ends with enqueueing itself as a waiter).
+@MainActor
+func runQueuedMainActorWork() async {
+    await Task { @MainActor in }.value
+}
+
 @MainActor
 struct ShortcutsWriteLockTests {
     private let fixtures = LocalFirstActualStoreTests()
@@ -27,13 +35,6 @@ struct ShortcutsWriteLockTests {
         let bundle = try await fixtures.makeOpenedWritableStoreBundle()
         let appState = try fixtures.makeAppState(for: bundle)
         return ShortcutsBudgetSession(appState: appState)
-    }
-
-    /// Main-actor jobs start in submission order, so awaiting a task submitted
-    /// now completes only after every earlier-spawned task ran its first
-    /// segment (which, for a write, ends with enqueueing itself as a waiter).
-    private func runQueuedMainActorWork() async {
-        await Task { @MainActor in }.value
     }
 
     @Test func overlappingWritesRunOneAtATimeInArrivalOrder() async throws {

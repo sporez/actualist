@@ -2,9 +2,9 @@ import Foundation
 
 extension ShortcutTransactionCommand {
     @MainActor
-    static func update(_ input: UpdateInput, session: ShortcutsBudgetSession) async throws -> TransactionEntity {
-        return try await session.withExclusiveWrite { prepared in
-            try await updateLocked(input, session: session, prepared: prepared)
+    static func update(_ input: UpdateInput, session: ShortcutsBudgetSession, in context: PreparedBudget? = nil) async throws -> TransactionEntity {
+        return try await session.withExclusiveWrite(in: context) { prepared in
+            try await updateLocked(input, prepared: prepared)
         }
     }
 
@@ -15,10 +15,15 @@ extension ShortcutTransactionCommand {
         session: ShortcutsBudgetSession
     ) async throws -> TransactionEntity {
         return try await session.withExclusiveWrite { prepared in
-            let original = try await session.actualTransaction(id: transactionID)
+            let original = try await prepared.actualTransaction(id: transactionID)
             if isSplitParent(original) {
                 throw ShortcutsError.unsupportedSplit
             }
+            let maps = try await prepared.nameMaps(for: original)
+            guard var snapshot = TransactionEntity.make(from: original, maps: maps, currency: prepared.currency)
+            else { throw ShortcutsError.transactionNotFound }
+            snapshot.category = maps.categoryNames[categoryID]
+            try prepared.requireCurrent()
             _ = try await prepared.store.transactions.categorizeTransactionAndRefresh(
                 original,
                 categoryID: categoryID,
@@ -26,7 +31,7 @@ extension ShortcutTransactionCommand {
                 actionSource: .shortcuts,
                 didUpdate: {}
             )
-            return try await session.transaction(id: transactionID)
+            return (try? await prepared.transaction(id: transactionID)) ?? snapshot
         }
     }
 
@@ -39,7 +44,6 @@ extension ShortcutTransactionCommand {
         return try await session.withExclusiveWrite { prepared in
             try await updateLocked(
                 UpdateInput(transactionID: transactionID, cleared: cleared),
-                session: session,
                 prepared: prepared
             )
         }
@@ -48,12 +52,12 @@ extension ShortcutTransactionCommand {
     @MainActor
     private static func updateLocked(
         _ input: UpdateInput,
-        session: ShortcutsBudgetSession,
         prepared: PreparedBudget
     ) async throws -> TransactionEntity {
-        let original = try await session.actualTransaction(id: input.transactionID)
+        let original = try await prepared.actualTransaction(id: input.transactionID)
         try rejectSplitChild(original)
-        let draft = try await makeUpdateDraft(input, original: original, session: session)
+        let draft = try await makeUpdateDraft(input, original: original, prepared: prepared)
+        try prepared.requireCurrent()
         _ = try await prepared.store.transactions.updateTransactionAndRefresh(
             input.transactionID,
             with: draft,
@@ -64,28 +68,27 @@ extension ShortcutTransactionCommand {
             actionSource: .shortcuts,
             didUpdate: {}
         )
-        return try await session.transaction(id: input.transactionID)
+        return await savedTransaction(id: input.transactionID, draft: draft, prepared: prepared)
     }
 
     @MainActor
     static func delete(transactionID: String, session: ShortcutsBudgetSession) async throws -> TransactionEntity {
         return try await session.withExclusiveWrite { prepared in
-            let original = try await session.actualTransaction(id: transactionID)
+            let original = try await prepared.actualTransaction(id: transactionID)
             try rejectSplitChild(original)
             let snapshot = TransactionEntity.make(
                 from: original,
-                maps: try await session.nameMaps(for: original),
+                maps: try await prepared.nameMaps(for: original),
                 currency: prepared.currency
             )
+            guard let snapshot else { throw ShortcutsError.transactionNotFound }
+            try prepared.requireCurrent()
             _ = try await prepared.store.transactions.deleteTransactionAndRefresh(
                 original,
                 budgetID: prepared.budgetID,
                 actionSource: .shortcuts,
                 didDelete: {}
             )
-            guard let snapshot else {
-                throw ShortcutsError.transactionNotFound
-            }
             return snapshot
         }
     }
@@ -94,20 +97,20 @@ extension ShortcutTransactionCommand {
     private static func makeUpdateDraft(
         _ input: UpdateInput,
         original: ActualTransaction,
-        session: ShortcutsBudgetSession
+        prepared: PreparedBudget
     ) async throws -> TransactionDraft {
         if isSplitParent(original) {
             return try makePreservingSplitDraft(input, original: original)
         }
 
-        let originalIsTransfer = try await isTransferPayee(original.payee, session: session)
+        let originalIsTransfer = try await isTransferPayee(original.payee, prepared: prepared)
         if originalIsTransfer {
-            try await rejectTransferStructureChange(input, original: original, session: session)
+            try await rejectTransferStructureChange(input, original: original, prepared: prepared)
         }
 
         let accountID = input.accountID ?? original.account
         if let accountID = input.accountID {
-            let account = try await session.account(id: accountID, includeClosed: true)
+            let account = try await prepared.account(id: accountID, includeClosed: true)
             if account.closed {
                 throw ShortcutsError.accountClosed
             }
@@ -128,7 +131,7 @@ extension ShortcutTransactionCommand {
             id: input.payeeID ?? original.payee,
             name: input.payeeName ?? original.payeeName
         )
-        let transfer = try await isTransferPayee(input.payeeID ?? original.payee, session: session)
+        let transfer = try await isTransferPayee(input.payeeID ?? original.payee, prepared: prepared)
         return TransactionDraft(
             accountID: accountID,
             date: input.date ?? original.date.actualDate ?? Date(),
@@ -186,10 +189,10 @@ extension ShortcutTransactionCommand {
     private static func rejectTransferStructureChange(
         _ input: UpdateInput,
         original: ActualTransaction,
-        session: ShortcutsBudgetSession
+        prepared: PreparedBudget
     ) async throws {
         if let payeeID = input.payeeID, payeeID != original.payee {
-            let stillTransfer = try await isTransferPayee(payeeID, session: session)
+            let stillTransfer = try await isTransferPayee(payeeID, prepared: prepared)
             if !stillTransfer {
                 throw ShortcutsError.unsupportedTransfer
             }

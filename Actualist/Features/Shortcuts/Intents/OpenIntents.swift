@@ -93,8 +93,8 @@ struct OpenAccountIntent: ActualistForegroundIntent {
     }
 
     func perform() async throws -> some IntentResult {
-        _ = try await session.prepare()
-        try await session.enqueueRoute(.account(id: account.id))
+        let prepared = try await session.prepare()
+        try await session.enqueueRoute(.account(id: account.id), in: prepared)
         return .result()
     }
 }
@@ -123,8 +123,9 @@ struct OpenCategoryIntent: ActualistForegroundIntent {
     }
 
     func perform() async throws -> some IntentResult {
-        let loaded = try await session.loadedMonth(preferred: month?.id)
-        try await session.enqueueRoute(.category(id: category.id, month: loaded.selectedMonth))
+        let prepared = try await session.prepare()
+        let loaded = try await prepared.loadedMonth(preferred: month?.id)
+        try await session.enqueueRoute(.category(id: category.id, month: loaded.selectedMonth), in: prepared)
         return .result()
     }
 }
@@ -150,8 +151,9 @@ struct OpenUncategorizedIntent: ActualistForegroundIntent {
     }
 
     func perform() async throws -> some IntentResult {
-        let loaded = try await session.loadedMonth(preferred: month?.id)
-        try await session.enqueueRoute(.uncategorized(month: loaded.selectedMonth))
+        let prepared = try await session.prepare()
+        let loaded = try await prepared.loadedMonth(preferred: month?.id)
+        try await session.enqueueRoute(.uncategorized(month: loaded.selectedMonth), in: prepared)
         return .result()
     }
 }
@@ -201,15 +203,12 @@ struct OpenNewTransactionIntent: ActualistForegroundIntent {
     }
 
     func perform() async throws -> some IntentResult {
-        _ = try await session.prepare()
+        let prepared = try await session.prepare()
         try await session.enqueueRoute(
             .newTransaction(
                 ShortcutEditorPrefill(
                     accountID: account?.id,
-                    amountMinorUnits: try await {
-                        guard let amount else { return nil as Int? }
-                        return try await session.minorUnits(from: amount)
-                    }(),
+                    amountMinorUnits: try amount.map { try ShortcutMoney.minorUnits(from: $0, currency: prepared.currency) },
                     payeeID: payee?.id,
                     payeeName: payeeName ?? payee?.name,
                     categoryID: category?.id,
@@ -217,7 +216,7 @@ struct OpenNewTransactionIntent: ActualistForegroundIntent {
                     notes: notes,
                     direction: direction.commandDirection == .inflow ? .inflow : .spend
                 )
-            )
+            ), in: prepared
         )
         return .result()
     }

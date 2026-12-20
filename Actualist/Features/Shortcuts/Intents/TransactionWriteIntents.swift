@@ -34,10 +34,12 @@ protocol AddOnlyTransactionIntent: AppIntent {
 extension AddOnlyTransactionIntent {
     nonisolated static var supportedModes: IntentModes { [.background, .foreground(.dynamic)] }
 
-    func unlockUnlessLoggingWhileLockedIsOn() async throws {
+    func prepareForLogging() async throws -> PreparedBudget {
+        let request = await session.request()
         if try await session.needsUnlockToLog() {
             try await continueInForeground(IntentDialog("Unlock to log this in Actualist."), alwaysConfirm: false)
         }
+        return try await session.prepare(request)
     }
 }
 
@@ -93,10 +95,10 @@ struct LogTransactionIntent: AddOnlyTransactionIntent {
     }
 
     func perform() async throws -> some IntentResult & ReturnsValue<TransactionEntity> {
-        try await unlockUnlessLoggingWhileLockedIsOn()
+        let prepared = try await prepareForLogging()
         let transaction = try await ShortcutTransactionCommand.log(
             .init(
-                amountMinorUnits: try await session.minorUnits(from: $amount.valueAskingIfMissing(zeroIsMissing: true)),
+                amountMinorUnits: try await prepared.minorUnits(from: $amount.valueAskingIfMissing(zeroIsMissing: true)),
                 direction: direction.commandDirection,
                 accountID: account?.id,
                 payeeID: payee?.id,
@@ -106,7 +108,7 @@ struct LogTransactionIntent: AddOnlyTransactionIntent {
                 date: date,
                 cleared: cleared
             ),
-            session: session
+            session: session, in: prepared
         )
         return .result(value: transaction)
     }
@@ -146,14 +148,14 @@ struct LogTransferIntent: AddOnlyTransactionIntent {
     }
 
     func perform() async throws -> some IntentResult & ReturnsValue<TransactionEntity> {
-        try await unlockUnlessLoggingWhileLockedIsOn()
+        let prepared = try await prepareForLogging()
         let transaction = try await ShortcutTransactionCommand.transfer(
             fromAccountID: fromAccount.id,
             toAccountID: toAccount.id,
-            amountMinorUnits: try await session.minorUnits(from: $amount.valueAskingIfMissing(zeroIsMissing: true)),
+            amountMinorUnits: try await prepared.minorUnits(from: $amount.valueAskingIfMissing(zeroIsMissing: true)),
             date: date,
             notes: notes,
-            session: session
+            session: session, in: prepared
         )
         return .result(value: transaction)
     }
@@ -215,13 +217,11 @@ struct UpdateTransactionIntent: AppIntent {
     }
 
     func perform() async throws -> some IntentResult & ReturnsValue<TransactionEntity> & ProvidesDialog {
+        let prepared = try await session.prepare()
         let updated = try await ShortcutTransactionCommand.update(
             .init(
                 transactionID: transaction.id,
-                amountMinorUnits: try await {
-                    guard let amount else { return nil as Int? }
-                    return try await session.minorUnits(from: amount)
-                }(),
+                amountMinorUnits: try amount.map { try ShortcutMoney.minorUnits(from: $0, currency: prepared.currency) },
                 direction: direction?.commandDirection,
                 accountID: account?.id,
                 payeeID: payee?.id,
@@ -231,7 +231,7 @@ struct UpdateTransactionIntent: AppIntent {
                 date: date,
                 cleared: cleared
             ),
-            session: session
+            session: session, in: prepared
         )
         let spoken = ShortcutMoney.spoken(updated.amount)
         return .result(value: updated, dialog: IntentDialog("Updated \(updated.payee) · \(spoken)."))
@@ -348,8 +348,8 @@ struct ImportTransactionFromTextIntent: AddOnlyTransactionIntent {
     }
 
     func perform() async throws -> some IntentResult & ReturnsValue<TransactionEntity> {
-        try await unlockUnlessLoggingWhileLockedIsOn()
-        let transaction = try await ShortcutTransactionCommand.importFromText(text, session: session)
+        let prepared = try await prepareForLogging()
+        let transaction = try await ShortcutTransactionCommand.importFromText(text, session: session, in: prepared)
         return .result(value: transaction)
     }
 }
