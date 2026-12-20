@@ -128,7 +128,7 @@ final class SettingsViewModel {
     }
 
     func copyDiagnosticReport(using appState: AppState) async {
-        let bankSync = await appState.localFirstStore.bankSyncDiagnosticSnapshot()
+        let bankSync = await appState.localFirstStore.bankSync.bankSyncDiagnosticSnapshot()
         UIPasteboard.general.string = ActualistDiagnosticReportBuilder.make(appState: appState, bankSync: bankSync).text
     }
 

@@ -42,8 +42,12 @@ final class BankSyncPlanWorkflows: BankSyncRunRepositoryProtocol {
             opening.bankSync.generationByAccount[id] = generation
             return (id, generation)
         })
+        func requireOpening() throws {
+            try store.requireSyncSession(database: database, budgetID: budgetID, generation: opening.generation)
+        }
         let linkedByID = Dictionary(uniqueKeysWithValues: try await BankSyncLinkSQL.bankSyncLinkedAccounts(in: database)
             .map { ($0.id, $0) })
+        try requireOpening()
         let linked = try accountIDs.map { accountID in
             guard let account = linkedByID[accountID] else {
                 throw BankSyncWorkflows.BankSyncStoreError.notLinked
@@ -84,9 +88,7 @@ final class BankSyncPlanWorkflows: BankSyncRunRepositoryProtocol {
         var omittedSimpleFIN = false
         if !simpleFINIndices.isEmpty {
             do {
-                let resolved = try await store.simpleFIN.provider(budgetID: budgetID)
-                try await beforeSimpleFINRequest?()
-                provider = resolved
+                provider = try await store.simpleFIN.provider(budgetID: budgetID)
             } catch BankSyncWorkflows.BankSyncStoreError.notConfigured where omitsUnconfiguredSimpleFIN {
                 omittedSimpleFIN = true
             } catch {
@@ -94,10 +96,14 @@ final class BankSyncPlanWorkflows: BankSyncRunRepositoryProtocol {
             }
         }
 
+        try requireOpening()
         let payees = try await PayeeSQL.fetchPayees(in: database)
+        try requireOpening()
         let categories = try await CategorySQL.fetchCategories(in: database)
+        try requireOpening()
         let payeeIDsByName = ImportReconcileSteps.payeeIDsByName(payees)
         let payeeNames = try await PayeeSQL.listedPayeeNames(in: database)
+        try requireOpening()
         let categoryNames = categories.namesByID
 
         var startDates: [String] = []
@@ -110,6 +116,7 @@ final class BankSyncPlanWorkflows: BankSyncRunRepositoryProtocol {
                 accountID: account.id,
                 in: database
             )
+            try requireOpening()
             startDates.append(BankSyncAmounts.lookbackStartDate(
                 oldestLiveTransactionDayID: oldest
             ))
@@ -120,23 +127,35 @@ final class BankSyncPlanWorkflows: BankSyncRunRepositoryProtocol {
         var remoteAccounts: [SimpleFINRemoteAccount] = []
         if let provider {
             let requestedStartDates = simpleFINIndices.map { startDates[$0] }
-            async let responseRequest = provider.transactions(
-                accountIDs: simpleFINIndices.map { linked[$0].remoteAccountID },
-                startDates: requestedStartDates
-            )
-            // Balance metadata improves first-sync opening-balance accuracy but is
-            // not allowed to discard an otherwise valid transaction batch. The
-            // download's own balance, then its startingBalance, remain the fallback.
-            let needsBalanceMetadata = simpleFINIndices.contains { !accountHadLiveTransactions[$0] }
-            async let accountsRequest: [SimpleFINRemoteAccount]? = needsBalanceMetadata
-                ? (try? await provider.remoteAccounts())
-                : []
+            func requireCurrentBatch() throws {
+                try requireOpening()
+                guard simpleFINLinks.allSatisfy({
+                    opening.bankSync.generationByAccount[$0.accountID] == generations[$0.accountID]
+                }) else { throw BankSyncWorkflows.BankSyncStoreError.staleGeneration }
+            }
+            #if DEBUG
+            await store.testSeams?.readPublicationHook?(.simpleFINPreparation)
+            #endif
+            try requireCurrentBatch()
             do {
+                try await beforeSimpleFINRequest?()
+                try requireCurrentBatch()
+                async let responseRequest = provider.transactions(
+                    accountIDs: simpleFINIndices.map { linked[$0].remoteAccountID },
+                    startDates: requestedStartDates
+                )
+                // Balance metadata improves first-sync opening-balance accuracy but is
+                // not allowed to discard an otherwise valid transaction batch. The
+                // download's own balance, then its startingBalance, remain the fallback.
+                let needsBalanceMetadata = simpleFINIndices.contains { !accountHadLiveTransactions[$0] }
+                async let accountsRequest: [SimpleFINRemoteAccount]? = needsBalanceMetadata
+                    ? (try? await provider.remoteAccounts())
+                    : []
                 simpleFINResponse = try await responseRequest
+                remoteAccounts = await accountsRequest ?? []
             } catch {
                 try await failSimpleFIN(error)
             }
-            remoteAccounts = await accountsRequest ?? []
         }
         let remoteByID = remoteAccounts.reduce(into: [String: SimpleFINRemoteAccount]()) { result, remote in
             if result[remote.accountID] == nil {
@@ -144,6 +163,7 @@ final class BankSyncPlanWorkflows: BankSyncRunRepositoryProtocol {
             }
         }
 
+        try requireOpening()
         let bankNames = try await BankSyncLinkSQL.bankSyncBankNames(
             accountIDs: enableBankingIndices.map { linked[$0].id },
             in: database
@@ -165,6 +185,7 @@ final class BankSyncPlanWorkflows: BankSyncRunRepositoryProtocol {
                 importPending: preferences.importPending
             ))
         }
+        try requireOpening()
         let enableBankingDownloads = try await store.enableBanking.downloads(
             enableBankingRequests,
             opening: opening,
@@ -172,6 +193,7 @@ final class BankSyncPlanWorkflows: BankSyncRunRepositoryProtocol {
             deadline: enableBankingDeadline
         )
 
+        try requireOpening()
         // The accounts that were downloaded, in requested order.
         var included: [(index: Int, download: BankSyncAccountDownload)] = []
         for (index, account) in linked.enumerated() {
@@ -214,6 +236,7 @@ final class BankSyncPlanWorkflows: BankSyncRunRepositoryProtocol {
             dateTimeZone: ImportReconcileProjection.ruleDateTimeZone,
             in: database
         )
+        try requireOpening()
         guard previews.count == allDrafts.count else {
             throw LocalFirstError.invalidLocalWrite("missing bank sync rule preview")
         }
@@ -258,10 +281,17 @@ final class BankSyncPlanWorkflows: BankSyncRunRepositoryProtocol {
                 accountHadLiveTransactions: accountHadLiveTransactions[index],
                 database: database
             )
+            try requireOpening()
+            guard opening.bankSync.generationByAccount[account.id] == generation else {
+                throw BankSyncWorkflows.BankSyncStoreError.staleGeneration
+            }
             // A whole-request failure belongs to the SimpleFIN batch only.
             plan.wholeRequestFailure = kinds[index] == .simpleFIN ? simpleFINResponse?.wholeRequestFailure : nil
             plan.wholeRequestRoute = simpleFINResponse?.route ?? .server
             plans.append(plan)
+        }
+        guard plans.allSatisfy({ opening.bankSync.generationByAccount[$0.link.accountID] == $0.generation }) else {
+            throw BankSyncWorkflows.BankSyncStoreError.staleGeneration
         }
         return BankSyncDownloadRun(plans: plans, simpleFINFailure: simpleFINFailure, omittedSimpleFIN: omittedSimpleFIN)
     }

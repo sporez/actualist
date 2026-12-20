@@ -415,10 +415,22 @@ extension LocalFirstActualStoreTests {
     @Test func syncAllDownloadsInsideTheBackgroundInterval() async throws {
         let transport = backgroundTransport()
         let bundle = try await linkedServerStore(transport, lastSyncHoursAgo: 0.1)
-
-        _ = try await bundle.store.downloadBankSyncPlan(accountID: "savings", budgetID: "group-1")
-
+        let store = bundle.store
+        _ = try await store.downloadBankSyncPlan(accountID: "savings", budgetID: "group-1")
         #expect(await transport.transactionsRequests.count == 1)
+
+        try write(bundle, "UPDATE accounts SET last_sync = NULL WHERE id = 'savings'")
+        let superseded = try await parkedRead(.simpleFINPreparation, on: store, read: {
+            try await store.bankSync.backgroundBankSyncApply(budgetID: "group-1")
+        }) {
+            _ = try await store.downloadBankSyncPlan(accountID: "savings", budgetID: "group-1")
+        }
+        #expect(throws: BankSyncWorkflows.BankSyncStoreError.staleGeneration) { try superseded.get() }
+        let database = try #require(store.database)
+        #expect(try await BankSyncRunSQL.simpleFINBackgroundAttempt(in: database) == nil)
+        #expect(await transport.transactionsRequests.count == 2)
+        _ = try await store.bankSync.backgroundBankSyncApply(budgetID: "group-1")
+        #expect(await transport.transactionsRequests.count == 3)
     }
 }
 

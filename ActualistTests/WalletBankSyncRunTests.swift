@@ -148,7 +148,7 @@ struct WalletBankSyncRunTests {
         let provider = account == "savings" ? "Apple Wallet" : account == "checking" ? "SimpleFIN" : "Enable Banking"
         #expect(saved.summary.hasPrefix("\(name) · \(provider) · "))
         #expect(BankSyncCopy.lastRunCaption(saved, now: saved.finishedAt) == "just now")
-        let diagnostic = try #require(await fixture.store.bankSyncDiagnosticSnapshot())
+        let diagnostic = try #require(await fixture.store.bankSync.bankSyncDiagnosticSnapshot())
         #expect(diagnostic.lastRun?.summary == "")
         #expect(diagnostic.accounts.count == 3)
         #expect(fixture.client.queries.count == (account == "savings" ? 1 : 0))

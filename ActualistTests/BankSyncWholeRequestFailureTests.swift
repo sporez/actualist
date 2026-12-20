@@ -201,10 +201,15 @@ extension LocalFirstActualStoreTests {
     @Test func diagnosticSnapshotHoldsStatusTimeAndCauseWithoutNamesOrIDs() async throws {
         let bundle = try await linkedStore(wholeRequestTransport(code: "SERVER_DOWN"))
         _ = try await bundle.store.bankSync.backgroundBankSyncApply(budgetID: "group-1")
-        let snapshot = try #require(await bundle.store.bankSyncDiagnosticSnapshot())
+        let snapshot = try #require(await bundle.store.bankSync.bankSyncDiagnosticSnapshot())
         #expect(snapshot.accounts.count == 1)
         #expect(snapshot.accounts.first?.status == "server-down")
         #expect(snapshot.lastRun?.failure == .serverDown)
+        let cancelled = Task { @MainActor in
+            withUnsafeCurrentTask { $0?.cancel() }
+            return await bundle.store.bankSync.bankSyncDiagnosticSnapshot()
+        }
+        #expect(await cancelled.value == nil)
         let text = String(describing: snapshot)
         for forbidden in ["savings", "Savings", "sfin-1", "Chase", "chase.example"] {
             #expect(!text.contains(forbidden))

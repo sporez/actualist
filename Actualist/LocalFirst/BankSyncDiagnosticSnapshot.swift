@@ -46,13 +46,3 @@ struct BankSyncDiagnosticSnapshot: Equatable, Sendable {
         )
     }
 }
-
-extension LocalFirstActualStore {
-    /// Nil when no budget is open or its Bank Sync data cannot be read.
-    func bankSyncDiagnosticSnapshot() async -> BankSyncDiagnosticSnapshot? {
-        guard let database else {
-            return nil
-        }
-        return await BankSyncDiagnosticSnapshot.load(from: database)
-    }
-}
