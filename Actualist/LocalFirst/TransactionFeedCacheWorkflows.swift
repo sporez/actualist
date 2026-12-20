@@ -220,21 +220,29 @@ final class TransactionFeedCacheWorkflows {
 
     func uncategorized(_ key: UncategorizedFeedCacheKey) async throws -> LoadedUncategorizedTransactions {
         let opening = try BudgetSession.require(store.session, for: key.budgetID)
-        let revision = store.cachePublicationRevision
-        let maps = try await TransactionReadSQL.nameMaps(opening.database)
-        let rows = try await TransactionReadSQL.fetchUncategorizedTransactions(in: opening.database)
-        #if DEBUG
-        await store.testSeams?.readPublicationHook?(.uncategorizedFeed)
-        #endif
-        return try await publishUncategorized(key, in: opening, revision: revision, rows: rows, maps: maps)
+        while true {
+            try requireCurrent(opening)
+            let revision = store.cachePublicationRevision
+            let maps = try await TransactionReadSQL.nameMaps(opening.database)
+            let rows = try await TransactionReadSQL.fetchUncategorizedTransactions(in: opening.database)
+            #if DEBUG
+            await store.testSeams?.readPublicationHook?(.uncategorizedFeed)
+            #endif
+            if let loaded = try await publishUncategorized(key, in: opening, revision: revision, rows: rows, maps: maps) {
+                return loaded
+            }
+            // Callers consume the returned rows directly. A change during the
+            // read invalidates both those rows and the month's picker.
+        }
     }
 
     private func publishUncategorized(
         _ key: UncategorizedFeedCacheKey, in opening: BudgetSession, revision: Int,
         rows: [ActualTransaction], maps: TransactionReadSQL.NameMaps
-    ) async throws -> LoadedUncategorizedTransactions {
+    ) async throws -> LoadedUncategorizedTransactions? {
         let month = try await BudgetMonthSQL.fetchBudgetMonth(month: key.month, in: opening.database)
         try requireCurrent(opening)
+        guard revision == store.cachePublicationRevision else { return nil }
         let loaded = LoadedUncategorizedTransactions(
             transactions: rows,
             accountNames: maps.accountNames,
@@ -245,9 +253,7 @@ final class TransactionFeedCacheWorkflows {
             offBudgetAccountIDs: maps.offBudgetAccountIDs,
             categoryGroups: month.editorCategoryGroups(currency: store.budgetCurrency(budgetID: key.budgetID))
         )
-        if revision == store.cachePublicationRevision {
-            opening.transactionFeeds.uncategorized[key] = loaded
-        }
+        opening.transactionFeeds.uncategorized[key] = loaded
         return loaded
     }
 

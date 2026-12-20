@@ -255,9 +255,10 @@ extension LocalFirstActualStoreTests {
             try await store.cacheCoherence.apply(applied.change, database: database, budgetID: "group-1")
         })
 
-        _ = try result.get()
+        let returned = try result.get()
         let cached = try #require(store.transactions.cachedUncategorizedTransactions(budgetID: "group-1", month: "2026-07"))
         #expect(cached.transactions.first { $0.id == "loose" }?.notes == "newer")
+        #expect(returned == cached)
     }
 
     @Test func launchWarmupDoesNotOverwriteANewerPendingCountWithAnOlderRead() async throws {
