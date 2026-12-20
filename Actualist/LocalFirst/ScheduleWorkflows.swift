@@ -7,7 +7,7 @@ final class ScheduleCacheState {
     fileprivate(set) var snapshot: LoadedSchedules?
     fileprivate(set) var refusals: [ScheduleAutoPostRefusal] = []
     fileprivate(set) var hasSkippedRuleNotice = false
-    @ObservationIgnored fileprivate var requestIdentity = ScheduleRequestIdentity()
+    @ObservationIgnored fileprivate var reads = OperationGeneration()
     @ObservationIgnored let postingGate = SchedulePostingGate()
 }
 
@@ -38,7 +38,7 @@ final class ScheduleWorkflows {
         let opening = try BudgetSession.require(store.session, for: budgetID)
         let database = opening.database
         let cache = opening.schedules
-        let ticket = cache.requestIdentity.begin(budgetID: budgetID)
+        let ticket = cache.reads.begin()
         let loaded = try await ScheduleSQL.fetchSchedules(budgetID: budgetID, today: today, in: database)
         // Refusals persist with the budget so a same-day relaunch, which skips
         // the once-a-day run, still shows them.
@@ -47,7 +47,7 @@ final class ScheduleWorkflows {
         await store.testSeams?.scheduleReadHook?(budgetID, today)
         #endif
         try store.requireSyncSession(database: database, budgetID: budgetID, generation: opening.generation)
-        guard cache.requestIdentity.accepts(ticket),
+        guard cache.reads.isCurrent(ticket, requiringNotCancelled: false),
               loaded.budgetID == budgetID else {
             throw CancellationError()
         }
@@ -58,7 +58,7 @@ final class ScheduleWorkflows {
         if !ended.isEmpty {
             try? await SchedulePostingSQL.removeScheduleAutoPostRefusals(ended, in: database)
             try store.requireSyncSession(database: database, budgetID: budgetID, generation: opening.generation)
-            guard cache.requestIdentity.accepts(ticket) else { throw CancellationError() }
+            guard cache.reads.isCurrent(ticket, requiringNotCancelled: false) else { throw CancellationError() }
         }
         return loaded
     }
@@ -77,7 +77,7 @@ final class ScheduleWorkflows {
     func invalidateScheduleCache(budgetID: String) {
         guard let cache = try? BudgetSession.require(store.session, for: budgetID).schedules else { return }
         cache.snapshot = nil
-        cache.requestIdentity.invalidate(budgetID: budgetID)
+        cache.reads.begin()
     }
 
     func scheduleMutationSessionContext(
@@ -546,7 +546,7 @@ final class ScheduleWorkflows {
         }
         if result.refusalsReplaced {
             // A pending refresh may still hold the old refusal set while apply waits for its gate.
-            cache.requestIdentity.invalidate(budgetID: budgetID)
+            cache.reads.begin()
             cache.refusals = result.refusals
         }
         // Committed posts only: a run that posted nothing leaves the earlier notice.

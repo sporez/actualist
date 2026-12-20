@@ -62,23 +62,21 @@ extension TransactionFeedCacheKey {
 
 struct TransactionFeedRequestIdentity: Sendable {
     struct Ticket: Hashable, Sendable {
-        let sessionID: UUID
         let key: TransactionFeedCacheKey
         let revision: UInt64
     }
 
-    private let sessionID = UUID()
     private var nextRevision: UInt64 = 0
     private var latestRevisionByKey: [TransactionFeedCacheKey: UInt64] = [:]
 
     mutating func begin(for key: TransactionFeedCacheKey) -> Ticket {
         nextRevision &+= 1
         latestRevisionByKey[key] = nextRevision
-        return Ticket(sessionID: sessionID, key: key, revision: nextRevision)
+        return Ticket(key: key, revision: nextRevision)
     }
 
     func accepts(_ ticket: Ticket) -> Bool {
-        ticket.sessionID == sessionID && latestRevisionByKey[ticket.key] == ticket.revision
+        latestRevisionByKey[ticket.key] == ticket.revision
     }
 
     func accepts(_ tickets: [Ticket]) -> Bool {
