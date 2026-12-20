@@ -27,6 +27,8 @@ struct BudgetHoldReview: Equatable, Sendable {
     /// Income activity inferred from current-month income carryover rows.
     let automaticHeldAmount: Int
     let revision: BudgetHoldReviewRevision?
+    /// Set by the store for an actionable review. SQLite compares only persisted facts.
+    var sessionGeneration: Int?
 
     /// What a manual hold may take: To Budget, plus the money this month's automatic hold is
     /// holding, which a manual hold replaces. A stored manual hold already outranks the automatic one.

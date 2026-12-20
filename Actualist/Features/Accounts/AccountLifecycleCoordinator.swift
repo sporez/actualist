@@ -140,6 +140,7 @@ final class AccountLifecycleCoordinator {
     @discardableResult
     func submitRename(
         repository: any AccountLifecycleRepositoryProtocol,
+        currentSessionGeneration: @escaping @MainActor () -> Int,
         onCommitted: @escaping @MainActor (AccountLifecycleIdentity, AccountLifecycleOutcome) -> Void
     ) -> Task<Void, Never>? {
         guard !isPrivacyModeEnabled, case .renaming(var draft) = state else { return nil }
@@ -149,9 +150,10 @@ final class AccountLifecycleCoordinator {
             return nil
         }
         let requestGeneration = beginOperation()
+        let opening = currentSessionGeneration()
         state = .submittingRename(draft)
         operationTask = Task { [weak self] in
-            guard let self else { return }
+            guard let self, self.admitWrite(requestGeneration, opening: opening, current: currentSessionGeneration()) else { return }
             do {
                 let result = try await repository.renameAccountAndRefresh(
                     budgetID: draft.identity.budgetID,
@@ -194,13 +196,15 @@ final class AccountLifecycleCoordinator {
     @discardableResult
     func confirmReopen(
         repository: any AccountLifecycleRepositoryProtocol,
+        currentSessionGeneration: @escaping @MainActor () -> Int,
         onCommitted: @escaping @MainActor (AccountLifecycleIdentity, AccountLifecycleOutcome) -> Void
     ) -> Task<Void, Never>? {
         guard !isPrivacyModeEnabled, case .reopening(let session) = state else { return nil }
         let requestGeneration = beginOperation()
+        let opening = currentSessionGeneration()
         state = .submittingReopen(session)
         operationTask = Task { [weak self] in
-            guard let self else { return }
+            guard let self, self.admitWrite(requestGeneration, opening: opening, current: currentSessionGeneration()) else { return }
             do {
                 let result = try await repository.reopenAccountAndRefresh(
                     budgetID: session.identity.budgetID,
@@ -316,13 +320,15 @@ final class AccountLifecycleCoordinator {
     @discardableResult
     func confirmReview(
         repository: any AccountLifecycleRepositoryProtocol,
+        currentSessionGeneration: @escaping @MainActor () -> Int,
         onCommitted: @escaping @MainActor (AccountLifecycleIdentity, AccountLifecycleOutcome) -> Void
     ) -> Task<Void, Never>? {
         guard canConfirmReview, let review else { return nil }
         let requestGeneration = beginOperation()
+        let opening = currentSessionGeneration()
         state = .submittingReview(review)
         operationTask = Task { [weak self] in
-            guard let self else { return }
+            guard let self, self.admitWrite(requestGeneration, opening: opening, current: currentSessionGeneration()) else { return }
             do {
                 let result = try await repository.commitAccountLifecycleAndRefresh(reviewed: review)
                 let identity = AccountLifecycleIdentity(
@@ -420,6 +426,15 @@ final class AccountLifecycleCoordinator {
         case .idle, .completed:
             nil
         }
+    }
+
+    private func admitWrite(_ requestGeneration: Int, opening: Int, current: Int) -> Bool {
+        guard generation == requestGeneration, !Task.isCancelled else { return false }
+        guard opening == current else {
+            cancel()
+            return false
+        }
+        return true
     }
 
     private func beginOperation() -> Int {

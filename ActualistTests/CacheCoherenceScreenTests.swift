@@ -214,8 +214,9 @@ struct CacheCoherenceScreenTests {
     func aFailedWriteShowsTheChangeItSkippedAndKeepsItsError(_ write: FailedWrite) async throws {
         if write == .assignInGrid { return try await checkFailedGridAssignment() }
         let (bundle, server) = try await makeBundle(extraSQL: """
-            INSERT INTO transactions (id, acct, date, amount, category, tombstone, description)
-                VALUES ('loose', 'checking', 20260705, -500, NULL, 0, 'coffee');
+            ALTER TABLE transactions ADD COLUMN reconciled INTEGER;
+            INSERT INTO transactions (id, acct, date, amount, category, tombstone, description, reconciled)
+                VALUES ('loose', 'checking', 20260705, -500, NULL, 0, 'coffee', \(write == .confirmReconciled ? 1 : 0));
             """)
         let store = bundle.store
         let appState = try LocalFirstActualStoreTests().makeAppState(for: bundle)
@@ -254,27 +255,26 @@ struct CacheCoherenceScreenTests {
             #expect(model.rules.map(\.rawStage) == ["pre"])
             #expect(model.errorMessage != nil)
         case .categorize, .confirmReconciled:
-            let model = UncategorizedTransactionsViewModel()
+            let model = UncategorizedTransactionsViewModel(sessionGeneration: store.budgetSessionGeneration)
             await model.load(month: "2026-07", using: appState)
             let row = try #require(model.transactions.first { $0.id == "loose" })
+            let missing = TransactionEditorCategoryOption(id: "missing", title: "Gone", amount: nil, valueText: nil)
+            if write == .confirmReconciled {
+                _ = await model.categorize(row, as: missing, month: "2026-07", using: appState)
+            }
             landDuringWrite {
                 await model.followChange(
                     appState.dataRevision(of: UncategorizedTransactionsViewModel.followedCaches),
                     month: "2026-07", using: appState
                 )
             }
-            let result = if write == .categorize {
-                await model.categorize(
-                    row, as: TransactionEditorCategoryOption(id: "missing", title: "Gone", amount: nil, valueText: nil),
-                    month: "2026-07", using: appState
-                )
+            let result: UncategorizedTransactionsViewModel.CategorizationResult
+            if write == .categorize {
+                result = await model.categorize(row, as: missing, month: "2026-07", using: appState)
             } else {
-                await model.confirmReconciledCategorization(
-                    UncategorizedReconciledCategorization(
-                        scope: .single(row), categoryID: "missing", month: "2026-07", reviews: []
-                    ),
-                    using: appState
-                )
+                let review = try #require(model.reconciledCategorization)
+                let task = try #require(model.confirmReconciledCategorization(review, using: appState))
+                result = await task.value
             }
             #expect(result == .failed)
             #expect(model.payeeNames["coffee"] == "Renamed Cafe")

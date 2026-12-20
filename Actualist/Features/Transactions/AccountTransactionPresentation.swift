@@ -53,6 +53,7 @@ struct TransactionDeletePresentation: Identifiable, Hashable, Sendable {
     let actionTitle: String
     let message: String
     let reconciliationAuthorization: ReconciledTransactionMutationAuthorization?
+    var context: TransactionSelectionContext?
 
     var id: String {
         transaction.rowID

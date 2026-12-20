@@ -96,6 +96,7 @@ struct AccountLifecyclePresentationHost: ViewModifier {
             AccountRenameSheet(coordinator: coordinator) {
                 coordinator.submitRename(
                     repository: appState.localFirstStore.accountLifecycle,
+                    currentSessionGeneration: { [appState] in appState.localFirstStore.budgetSessionGeneration },
                     onCommitted: AccountLifecycleRouting.completionHandler(using: appState)
                 )
             } onRetry: {
@@ -105,6 +106,7 @@ struct AccountLifecyclePresentationHost: ViewModifier {
             AccountReopenSheet(coordinator: coordinator) {
                 coordinator.confirmReopen(
                     repository: appState.localFirstStore.accountLifecycle,
+                    currentSessionGeneration: { [appState] in appState.localFirstStore.budgetSessionGeneration },
                     onCommitted: AccountLifecycleRouting.completionHandler(using: appState)
                 )
             } onRetry: {
@@ -144,6 +146,7 @@ struct AccountLifecyclePresentationHost: ViewModifier {
                 onConfirm: {
                     coordinator.confirmReview(
                         repository: appState.localFirstStore.accountLifecycle,
+                        currentSessionGeneration: { [appState] in appState.localFirstStore.budgetSessionGeneration },
                         onCommitted: AccountLifecycleRouting.completionHandler(using: appState)
                     )
                 },

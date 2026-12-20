@@ -20,3 +20,5 @@
 
 # Below threshold, reviewed at 780 lines. Keep AppState's background workflow
 # injection with the other app dependencies. Badge submission checks the opening.
+# Below threshold, reviewed at 784 lines. Keep BudgetView's sheet composition
+# together. The Uncategorized model owns admission for its displayed opening.

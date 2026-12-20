@@ -273,6 +273,7 @@ struct BudgetView: View {
                 }
                 .sheet(isPresented: $isUncategorizedTransactionsPresented) {
                     UncategorizedTransactionsView(
+                        sessionGeneration: appState.localFirstStore.budgetSessionGeneration,
                         month: uncategorizedRouteMonth ?? viewModel.selectedMonth ?? viewModel.preferredMonth,
                         cachedSnapshot: cachedUncategorizedTransactions,
                         onChanged: {

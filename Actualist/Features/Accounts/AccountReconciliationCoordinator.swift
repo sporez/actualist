@@ -4,6 +4,7 @@ import Observation
 struct AccountReconciliationIdentity: Hashable, Sendable {
     let budgetID: String
     let accountID: String
+    let sessionGeneration: Int
 }
 
 struct AccountReconciliationTargetEntry: Hashable, Sendable {
@@ -46,6 +47,7 @@ final class AccountReconciliationCoordinator {
 
     @ObservationIgnored private var operationTask: Task<Void, Never>?
     @ObservationIgnored private var generation = 0
+    @ObservationIgnored private var currentSessionGeneration: (@MainActor () -> Int)?
 
     var presentsTargetSheet: Bool {
         switch state {
@@ -92,9 +94,11 @@ final class AccountReconciliationCoordinator {
     func start(
         identity: AccountReconciliationIdentity,
         currency: BudgetCurrency,
-        repository: any AccountReconciliationRepositoryProtocol
+        repository: any AccountReconciliationRepositoryProtocol,
+        currentSessionGeneration: @escaping @MainActor () -> Int
     ) {
         guard case .idle = state else { return }
+        self.currentSessionGeneration = currentSessionGeneration
         self.currency = currency
         let requestGeneration = beginOperation()
         state = .loadingStart(identity)
@@ -222,6 +226,7 @@ final class AccountReconciliationCoordinator {
     func cancel() {
         operationTask?.cancel()
         operationTask = nil
+        currentSessionGeneration = nil
         generation &+= 1
         state = .idle
     }
@@ -291,7 +296,12 @@ final class AccountReconciliationCoordinator {
         let requestGeneration = beginOperation()
         state = .submitting(session, action)
         operationTask = Task { [weak self] in
-            guard let self else { return }
+            guard let self, self.isCurrent(requestGeneration, identity: session.identity) else { return }
+            // The opening can change before SwiftUI reconciles the host.
+            guard currentSessionGeneration?() == session.identity.sessionGeneration else {
+                cancel()
+                return
+            }
             do {
                 let result: AccountReconciliationMutationResult
                 switch action {

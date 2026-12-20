@@ -322,6 +322,12 @@ final class BudgetWorkflows {
         didApply: @escaping @MainActor @Sendable () async -> Void
     ) async throws -> LoadedBudgetMonth {
         let database = try store.requireDatabase(for: budgetID)
+        if let reviewRevision, reviewRevision.sessionGeneration != store.budgetSessionGeneration {
+            throw LocalFirstError.budgetTemplateReviewStale
+        }
+        // Only persisted facts participate in SQLite's atomic revision check.
+        var storageRevision = reviewRevision
+        storageRevision?.sessionGeneration = nil
         let mode = try await BudgetModeSQL.requireBudgetMode(expectedMode, in: database)
         #if DEBUG
         await store.testSeams?.userActionBeforeCommitHook?()
@@ -329,7 +335,7 @@ final class BudgetWorkflows {
         let change = try await database.commitUserActionPlan(
             source: actionSource,
             expectedMode: reviewRevision?.modeIdentity ?? mode,
-            expectedTemplateReviewRevision: reviewRevision
+            expectedTemplateReviewRevision: storageRevision
         ) { database, db in
             var builder = LocalFirstSyncMessageBuilder()
             let result = try TemplateApplySQL.budgetTemplateApply(

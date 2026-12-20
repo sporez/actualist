@@ -31,7 +31,7 @@ struct UncategorizedReconciledCategorizationTests {
     ) async -> (UncategorizedTransactionsViewModel, UncategorizedRecordingTransactionRepository) {
         let repository = UncategorizedRecordingTransactionRepository(loaded: loaded(transactions))
         repository.reconciledReviews = Dictionary(uniqueKeysWithValues: reconciled.map { ($0, review($0)) })
-        let model = UncategorizedTransactionsViewModel()
+        let model = UncategorizedTransactionsViewModel(sessionGeneration: 1)
         await model.load(budgetID: "budget", month: "2026-06", repository: repository)
         return (model, repository)
     }

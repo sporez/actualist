@@ -53,7 +53,7 @@ struct RootView: View {
         .syncResetHost(depth: 0, isEnabled: appState.isReadyForMainTabs)
         // After the host, which shows the switcher's menu presentations.
         .environment(budgetSwitcher)
-        .onChange(of: appState.settings.selectedBudgetID) {
+        .onBudgetSessionChange {
             reconcileTransactionPresenter()
         }
         .onChange(of: isLaunchGatePending, initial: true) { _, isPending in

@@ -15,12 +15,12 @@ struct AccountLifecycleCoordinatorTests {
         )
 
         coordinator.updateRenameName(" Savings ")
-        coordinator.submitRename(repository: repository) { _, outcome in mutation = outcome }
+        coordinator.submitRename(repository: repository, currentSessionGeneration: { 1 }) { _, outcome in mutation = outcome }
         #expect(repository.renameCalls == 0)
         #expect(coordinator.renameDraft?.validationError == .duplicateName("Savings"))
 
         coordinator.updateRenameName(" Daily Spending ")
-        coordinator.submitRename(repository: repository) { _, outcome in mutation = outcome }
+        coordinator.submitRename(repository: repository, currentSessionGeneration: { 1 }) { _, outcome in mutation = outcome }
         await ObservedTestState {
             if case .completed = coordinator.state { return true }
             return false
@@ -43,8 +43,8 @@ struct AccountLifecycleCoordinatorTests {
         )
         coordinator.updateRenameName("Daily Spending")
 
-        let operation = try #require(coordinator.submitRename(repository: repository) { _, _ in })
-        coordinator.submitRename(repository: repository) { _, _ in }
+        let operation = try #require(coordinator.submitRename(repository: repository, currentSessionGeneration: { 1 }) { _, _ in })
+        coordinator.submitRename(repository: repository, currentSessionGeneration: { 1 }) { _, _ in }
         do {
             try await repository.waitForRenameStart()
         } catch {
@@ -79,7 +79,7 @@ struct AccountLifecycleCoordinatorTests {
         )
         coordinator.updateRenameName("Daily Spending")
 
-        let operation = coordinator.submitRename(repository: repository) { _, _ in
+        let operation = coordinator.submitRename(repository: repository, currentSessionGeneration: { 1 }) { _, _ in
             coordinator.cancel()
         }
         #expect(operation != nil)
@@ -98,7 +98,7 @@ struct AccountLifecycleCoordinatorTests {
         )
         coordinator.updateRenameName("Daily Spending")
 
-        let operation = coordinator.submitRename(repository: repository) { _, _ in
+        let operation = coordinator.submitRename(repository: repository, currentSessionGeneration: { 1 }) { _, _ in
             coordinator.beginReopen(identity: self.identity, account: self.closedAccount)
         }
         #expect(operation != nil)
@@ -117,7 +117,7 @@ struct AccountLifecycleCoordinatorTests {
         var mutationCount = 0
         coordinator.beginReopen(identity: identity, account: closedAccount)
 
-        coordinator.confirmReopen(repository: repository) { _, _ in mutationCount += 1 }
+        coordinator.confirmReopen(repository: repository, currentSessionGeneration: { 1 }) { _, _ in mutationCount += 1 }
         await ObservedTestState {
             if case .completed = coordinator.state { return true }
             return false
@@ -137,7 +137,7 @@ struct AccountLifecycleCoordinatorTests {
         let coordinator = AccountLifecycleCoordinator()
         coordinator.beginReopen(identity: identity, account: closedAccount)
 
-        let operation = coordinator.confirmReopen(repository: repository) { _, _ in
+        let operation = coordinator.confirmReopen(repository: repository, currentSessionGeneration: { 1 }) { _, _ in
             coordinator.cancel()
         }
         #expect(operation != nil)
@@ -151,7 +151,7 @@ struct AccountLifecycleCoordinatorTests {
         let coordinator = AccountLifecycleCoordinator()
         coordinator.beginReopen(identity: identity, account: closedAccount)
 
-        let operation = coordinator.confirmReopen(repository: repository) { _, _ in
+        let operation = coordinator.confirmReopen(repository: repository, currentSessionGeneration: { 1 }) { _, _ in
             coordinator.beginRename(
                 identity: self.identity,
                 account: self.openAccount,
@@ -202,7 +202,7 @@ struct AccountLifecycleCoordinatorTests {
 
         let replacement = review(request: request)
         repository.closeResult = .reviewChanged(replacement)
-        let stale = try #require(coordinator.confirmReview(repository: repository) { _, _ in
+        let stale = try #require(coordinator.confirmReview(repository: repository, currentSessionGeneration: { 1 }) { _, _ in
             Issue.record("A replacement review must not publish a mutation")
         })
         await stale.value
@@ -213,7 +213,7 @@ struct AccountLifecycleCoordinatorTests {
 
         repository.closeResult = .applied(outcome(operation: .close, account: closedAccount))
         var mutation: AccountLifecycleOutcome?
-        let applied = try #require(coordinator.confirmReview(repository: repository) { _, outcome in
+        let applied = try #require(coordinator.confirmReview(repository: repository, currentSessionGeneration: { 1 }) { _, outcome in
             mutation = outcome
         })
         await applied.value
@@ -222,7 +222,7 @@ struct AccountLifecycleCoordinatorTests {
         #expect(coordinator.successFeedback == 1)
     }
 
-    @Test func accountOrBudgetContextChangeCancelsPresentedWorkflow() {
+    @Test func accountOrBudgetContextChangeCancelsPresentedWorkflow() async throws {
         let coordinator = AccountLifecycleCoordinator()
         coordinator.beginReopen(identity: identity, account: closedAccount)
 
@@ -232,6 +232,32 @@ struct AccountLifecycleCoordinatorTests {
         ))
 
         #expect(coordinator.state == .idle)
+
+        let repository = LifecycleCoordinatorRepository()
+        let opening = { @MainActor in repository.sessionGeneration }
+        coordinator.beginRename(identity: identity, account: openAccount, existingAccounts: [openAccount])
+        coordinator.updateRenameName("Daily Spending")
+        let rename = try #require(coordinator.submitRename(repository: repository, currentSessionGeneration: opening) { _, _ in })
+        repository.sessionGeneration += 1
+        await rename.value
+        #expect(repository.renameCalls == 0 && coordinator.state == .idle)
+
+        coordinator.beginReopen(identity: identity, account: closedAccount)
+        let reopen = try #require(coordinator.confirmReopen(repository: repository, currentSessionGeneration: opening) { _, _ in })
+        repository.sessionGeneration += 1
+        await reopen.value
+        #expect(repository.reopenCalls == 0 && coordinator.state == .idle)
+
+        let request = AccountLifecycleReviewRequest(
+            budgetID: identity.budgetID, accountID: identity.accountID,
+            requestedAction: .close(destinationAccountID: nil, categoryID: nil)
+        )
+        repository.reviewResult = review(request: request)
+        await coordinator.loadReview(request: request, repository: repository)?.value
+        let close = try #require(coordinator.confirmReview(repository: repository, currentSessionGeneration: opening) { _, _ in })
+        repository.sessionGeneration += 1
+        await close.value
+        #expect(repository.closeCalls == 0 && coordinator.state == .idle)
     }
 
     @Test func suspendedLateRenameSuccessCannotRestoreChangedContext() async throws {
@@ -245,7 +271,7 @@ struct AccountLifecycleCoordinatorTests {
             existingAccounts: [openAccount]
         )
         coordinator.updateRenameName("Daily Spending")
-        let operation = try #require(coordinator.submitRename(repository: repository) { _, _ in
+        let operation = try #require(coordinator.submitRename(repository: repository, currentSessionGeneration: { 1 }) { _, _ in
             mutationCount += 1
         })
         do {
@@ -293,8 +319,8 @@ struct AccountLifecycleCoordinatorTests {
         )
         coordinator.beginReopen(identity: identity, account: closedAccount)
         coordinator.loadReview(request: request, repository: repository)
-        let renameOperation = coordinator.submitRename(repository: repository) { _, _ in }
-        let reopenOperation = coordinator.confirmReopen(repository: repository) { _, _ in }
+        let renameOperation = coordinator.submitRename(repository: repository, currentSessionGeneration: { 1 }) { _, _ in }
+        let reopenOperation = coordinator.confirmReopen(repository: repository, currentSessionGeneration: { 1 }) { _, _ in }
 
         #expect(coordinator.state == .idle)
         #expect(renameOperation == nil)
@@ -310,7 +336,7 @@ struct AccountLifecycleCoordinatorTests {
         let coordinator = AccountLifecycleCoordinator()
         var mutationCount = 0
         coordinator.beginReopen(identity: identity, account: closedAccount)
-        let operation = try #require(coordinator.confirmReopen(repository: repository) { _, _ in
+        let operation = try #require(coordinator.confirmReopen(repository: repository, currentSessionGeneration: { 1 }) { _, _ in
             mutationCount += 1
         })
         do {
@@ -343,7 +369,7 @@ struct AccountLifecycleCoordinatorTests {
         let coordinator = AccountLifecycleCoordinator()
         coordinator.beginRename(identity: identity, account: openAccount, existingAccounts: [openAccount])
         coordinator.updateRenameName("Daily Spending")
-        let failed = try #require(coordinator.submitRename(repository: repository) { _, _ in })
+        let failed = try #require(coordinator.submitRename(repository: repository, currentSessionGeneration: { 1 }) { _, _ in })
         await failed.value
         #expect(coordinator.errorMessage != nil)
         #expect(coordinator.successFeedback == 0)
@@ -352,7 +378,7 @@ struct AccountLifecycleCoordinatorTests {
         #expect(AccountLifecyclePresentation.mutationSheet(for: coordinator.state) == .rename)
         coordinator.updateRenameName("Ignored Name")
         #expect(coordinator.renameDraft?.name == "Daily Spending")
-        #expect(coordinator.submitRename(repository: repository) { _, _ in } == nil)
+        #expect(coordinator.submitRename(repository: repository, currentSessionGeneration: { 1 }) { _, _ in } == nil)
         #expect(repository.renameCalls == 1)
 
         coordinator.retry(repository: repository)
@@ -360,7 +386,7 @@ struct AccountLifecycleCoordinatorTests {
         #expect(coordinator.canSubmitRename)
         repository.mutationError = nil
         coordinator.updateRenameName("Reviewed Name")
-        let retried = try #require(coordinator.submitRename(repository: repository) { _, _ in })
+        let retried = try #require(coordinator.submitRename(repository: repository, currentSessionGeneration: { 1 }) { _, _ in })
         await retried.value
         #expect(repository.renameCalls == 2)
         #expect(repository.lastRenameCommand?.newName == "Reviewed Name")
@@ -372,18 +398,18 @@ struct AccountLifecycleCoordinatorTests {
         repository.mutationError = AccountLifecycleCommandError.reviewChanged
         let coordinator = AccountLifecycleCoordinator()
         coordinator.beginReopen(identity: identity, account: closedAccount)
-        let failed = try #require(coordinator.confirmReopen(repository: repository) { _, _ in })
+        let failed = try #require(coordinator.confirmReopen(repository: repository, currentSessionGeneration: { 1 }) { _, _ in })
         await failed.value
         #expect(coordinator.errorMessage != nil)
         #expect(!coordinator.canConfirmReopen)
         #expect(AccountLifecyclePresentation.mutationSheet(for: coordinator.state) == .reopen)
-        #expect(coordinator.confirmReopen(repository: repository) { _, _ in } == nil)
+        #expect(coordinator.confirmReopen(repository: repository, currentSessionGeneration: { 1 }) { _, _ in } == nil)
         #expect(repository.reopenCalls == 1)
 
         coordinator.retry(repository: repository)
         #expect(coordinator.canConfirmReopen)
         repository.mutationError = nil
-        let retried = try #require(coordinator.confirmReopen(repository: repository) { _, _ in })
+        let retried = try #require(coordinator.confirmReopen(repository: repository, currentSessionGeneration: { 1 }) { _, _ in })
         await retried.value
         #expect(repository.reopenCalls == 2)
         #expect(AccountLifecyclePresentation.mutationSheet(for: coordinator.state) == nil)
@@ -398,7 +424,7 @@ struct AccountLifecycleCoordinatorTests {
         coordinator.updateRenameName("Daily Spending")
         let draft = try #require(coordinator.renameDraft)
 
-        let operation = try #require(coordinator.submitRename(repository: repository) { _, _ in
+        let operation = try #require(coordinator.submitRename(repository: repository, currentSessionGeneration: { 1 }) { _, _ in
             mutationCount += 1
         })
         await operation.value
@@ -418,7 +444,7 @@ struct AccountLifecycleCoordinatorTests {
         coordinator.updateRenameName("Daily Spending")
         let draft = try #require(coordinator.renameDraft)
 
-        let operation = try #require(coordinator.submitRename(repository: repository) { _, _ in })
+        let operation = try #require(coordinator.submitRename(repository: repository, currentSessionGeneration: { 1 }) { _, _ in })
         await operation.value
 
         #expect(coordinator.state == .failed(.rename(draft), message: "The account was not renamed. Try again."))
@@ -433,7 +459,7 @@ struct AccountLifecycleCoordinatorTests {
         coordinator.beginReopen(identity: identity, account: closedAccount)
         let session = try #require(coordinator.reopenSession)
 
-        let operation = try #require(coordinator.confirmReopen(repository: repository) { _, _ in
+        let operation = try #require(coordinator.confirmReopen(repository: repository, currentSessionGeneration: { 1 }) { _, _ in
             mutationCount += 1
         })
         await operation.value
@@ -452,7 +478,7 @@ struct AccountLifecycleCoordinatorTests {
         coordinator.beginReopen(identity: identity, account: closedAccount)
         let session = try #require(coordinator.reopenSession)
 
-        let operation = try #require(coordinator.confirmReopen(repository: repository) { _, _ in })
+        let operation = try #require(coordinator.confirmReopen(repository: repository, currentSessionGeneration: { 1 }) { _, _ in })
         await operation.value
 
         #expect(coordinator.state == .failed(.reopen(session), message: "The account was not reopened. Try again."))
@@ -536,6 +562,7 @@ struct AccountLifecycleCoordinatorTests {
 
 @MainActor
 private final class LifecycleCoordinatorRepository: AccountLifecycleRepositoryProtocol {
+    var sessionGeneration = 1
     var suspendRename = false
     var suspendReopen = false
     var renameResult: AccountLifecycleMutationResult?

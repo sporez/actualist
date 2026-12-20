@@ -197,7 +197,7 @@ extension LocalFirstActualStoreTests {
     }
 
     @Test func storeHoldUsesReviewedCommitReloadAndBudgetGuard() async throws {
-        let store = try await makeOpenedWritableStore(additionalFixtureSQL: """
+        let bundle = try await makeOpenedWritableStoreBundle(additionalFixtureSQL: """
             CREATE TABLE zero_budget_months (id TEXT PRIMARY KEY, buffered INTEGER);
             INSERT INTO category_groups VALUES ('income-group', 'Income', 1, 0, 0, 10);
             INSERT INTO categories (id, name, cat_group, is_income, hidden, tombstone, sort_order, goal_def)
@@ -209,7 +209,17 @@ extension LocalFirstActualStoreTests {
                 VALUES ('salary-jul', 'checking', 20260701, 200000, 'salary', 0, NULL, 0,
                         NULL, NULL, 0, NULL, 0);
             """)
+        let store = bundle.store
+        let retained = try await store.holds.budgetHoldReview(budgetID: "group-1", month: "2026-07")
+        try await reopenSameBudget(bundle)
+        await #expect(throws: LocalFirstError.budgetHoldReviewStale) {
+            _ = try await store.holds.applyBudgetHoldAndRefresh(
+                command: .hold(amount: 25_000), review: retained, budgetID: "group-1"
+            )
+        }
+        #expect(try await store.pendingLocalSyncMessageCount(budgetID: "group-1") == 0)
         let review = try await store.holds.budgetHoldReview(budgetID: "group-1", month: "2026-07")
+        #expect(review.revision == retained.revision)
         let loaded = try #require(await store.holds.applyBudgetHoldAndRefresh(
             command: .hold(amount: 25_000), review: review, budgetID: "group-1"
         ))

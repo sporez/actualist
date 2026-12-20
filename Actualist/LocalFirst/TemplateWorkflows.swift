@@ -110,12 +110,14 @@ final class TemplateWorkflows {
         budgetID: String,
         month: String
     ) async throws -> BudgetTemplateApplyPreview {
-        let database = try store.requireDatabase(for: budgetID)
-        return try await TemplatePreviewSQL.previewBudgetTemplate(
+        let opening = try BudgetSession.require(store.session, for: budgetID)
+        var preview = try await TemplatePreviewSQL.previewBudgetTemplate(
             command: command,
             month: month,
-            in: database
+            in: opening.database
         )
+        preview.reviewRevision?.sessionGeneration = opening.generation
+        return preview
     }
 
     func previewBudgetTemplatePair(
@@ -123,8 +125,13 @@ final class TemplateWorkflows {
         month: String,
         excluding: Set<String>
     ) async throws -> BudgetTemplateApplyPreviewPair {
-        let database = try store.requireDatabase(for: budgetID)
-        return try await TemplatePreviewSQL.previewBudgetTemplatePair(month: month, excluding: excluding, in: database)
+        let opening = try BudgetSession.require(store.session, for: budgetID)
+        var pair = try await TemplatePreviewSQL.previewBudgetTemplatePair(
+            month: month, excluding: excluding, in: opening.database
+        )
+        pair.fillEmpty.bind(to: opening.generation)
+        pair.overwrite.bind(to: opening.generation)
+        return pair
     }
 }
 

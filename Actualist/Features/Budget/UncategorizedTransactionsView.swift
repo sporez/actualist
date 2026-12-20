@@ -4,7 +4,7 @@ struct UncategorizedTransactionsView: View {
     @Environment(AppState.self) private var appState
     @Environment(\.dismiss) private var dismiss
     @Environment(\.actualistDensity) private var density
-    @State private var viewModel = UncategorizedTransactionsViewModel()
+    @State private var viewModel: UncategorizedTransactionsViewModel
     @State private var selectedTransaction: SelectedUncategorizedTransaction?
     @State private var isBulkCategoryPickerPresented = false
 
@@ -13,6 +13,7 @@ struct UncategorizedTransactionsView: View {
     let onResolvedAll: @MainActor () -> Void
 
     init(
+        sessionGeneration: Int,
         month: String,
         cachedSnapshot: LoadedUncategorizedTransactions?,
         onChanged: @escaping @MainActor () -> Void,
@@ -22,7 +23,7 @@ struct UncategorizedTransactionsView: View {
         self.onChanged = onChanged
         self.onResolvedAll = onResolvedAll
         _viewModel = State(
-            initialValue: UncategorizedTransactionsViewModel(cachedSnapshot: cachedSnapshot)
+            initialValue: UncategorizedTransactionsViewModel(sessionGeneration: sessionGeneration, cachedSnapshot: cachedSnapshot)
         )
     }
 
@@ -77,6 +78,7 @@ struct UncategorizedTransactionsView: View {
         .task {
             await viewModel.loadIfNeeded(month: month, using: appState)
         }
+        .onBudgetSessionChange { dismiss() }
         .onChange(of: appState.dataRevision(of: UncategorizedTransactionsViewModel.followedCaches)) { _, revision in
             Task { await viewModel.followChange(revision, month: month, using: appState) }
         }
@@ -121,11 +123,9 @@ struct UncategorizedTransactionsView: View {
             titleVisibility: .visible,
             presenting: viewModel.reconciledCategorization
         ) { pending in
-            // `pending` is captured here: SwiftUI clears the binding as the
-            // dialog dismisses, before this task would otherwise run.
             Button(pending.presentation?.confirmationTitle ?? "Categorize") {
-                Task {
-                    handle(await viewModel.confirmReconciledCategorization(pending, using: appState))
+                if let submission = viewModel.confirmReconciledCategorization(pending, using: appState) {
+                    Task { handle(await submission.value) }
                 }
             }
             Button("Cancel", role: .cancel) {

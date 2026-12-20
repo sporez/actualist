@@ -8,15 +8,21 @@ final class TransactionEditorSession: Identifiable {
     struct Context: Equatable {
         let budgetID: String
         let serverURL: String
+        let sessionGeneration: Int
 
-        init(budgetID: String, serverURL: String) {
+        init(budgetID: String, serverURL: String, sessionGeneration: Int = 0) {
+            self.sessionGeneration = sessionGeneration
             self.budgetID = budgetID
             self.serverURL = serverURL
         }
 
         @MainActor init?(appState: AppState) {
             guard let budgetID = appState.settings.selectedBudgetID else { return nil }
-            self.init(budgetID: budgetID, serverURL: appState.settings.localFirstServerURLString)
+            self.init(
+                budgetID: budgetID,
+                serverURL: appState.settings.localFirstServerURLString,
+                sessionGeneration: appState.localFirstStore.budgetSessionGeneration
+            )
         }
     }
 

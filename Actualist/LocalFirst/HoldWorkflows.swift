@@ -15,8 +15,9 @@ final class HoldWorkflows {
     func budgetHoldReview(budgetID: String, month: String) async throws -> BudgetHoldReview {
         let database = try store.requireDatabase(for: budgetID)
         let generation = store.budgetSessionGeneration
-        let review = try await BudgetHoldSQL.budgetHoldReview(month: month, in: database)
+        var review = try await BudgetHoldSQL.budgetHoldReview(month: month, in: database)
         try store.requireSyncSession(database: database, budgetID: budgetID, generation: generation)
+        review.sessionGeneration = generation
         return review
     }
 
@@ -27,12 +28,16 @@ final class HoldWorkflows {
     ) async throws -> LoadedBudgetMonth? {
         let database = try store.requireDatabase(for: budgetID)
         let generation = store.budgetSessionGeneration
-        guard review.month == review.revision?.month,
+        guard review.sessionGeneration == generation,
+              review.month == review.revision?.month,
               review.modeIdentity == review.revision?.modeIdentity else {
             throw LocalFirstError.budgetHoldReviewStale
         }
         try store.requireSyncSession(database: database, budgetID: budgetID, generation: generation)
 
+        // The opening is checked above. Preserve the exact SQLite review for both validations.
+        var review = review
+        review.sessionGeneration = nil
         var builder = LocalFirstSyncMessageBuilder()
         let messages = try await BudgetHoldSQL.budgetHoldMessages(
             command: command,

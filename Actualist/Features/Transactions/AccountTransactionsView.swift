@@ -127,7 +127,10 @@ struct AccountTransactionsView: View {
 
     private var reconciliationIdentity: AccountReconciliationIdentity? {
         guard let budgetID, let account = scope.account else { return nil }
-        return AccountReconciliationIdentity(budgetID: budgetID, accountID: account.id)
+        return AccountReconciliationIdentity(
+            budgetID: budgetID, accountID: account.id,
+            sessionGeneration: appState.localFirstStore.budgetSessionGeneration
+        )
     }
 
     private var pendingNewTransactionIDs: Set<String> {
@@ -236,31 +239,32 @@ struct AccountTransactionsView: View {
                     )
                 },
                 onRequestDelete: { transaction in
+                    let context = rowContext
                     Task {
+                        guard let context, context == rowContext else { return }
                         await viewModel.requestDelete(
                             transaction,
-                            budgetID: budgetID,
+                            budgetID: context.budgetID,
                             repository: transactionRepository,
-                            reconciliationRepository: reconciliationRepository
+                            reconciliationRepository: reconciliationRepository,
+                            context: context
                         )
                     }
                 },
-                onConfirmDelete: { transaction in
-                    let authorization = viewModel.deletePresentation?.reconciliationAuthorization
+                onConfirmDelete: { review in
                     Task {
-                        await viewModel.delete(
-                            transaction,
-                            budgetID: budgetID,
+                        await viewModel.confirmDelete(
+                            review, currentContext: rowContext,
                             repository: transactionRepository,
-                            reconciliationAuthorization: authorization,
                             onChanged: localDataDidMutate
                         )
                     }
                 },
                 onToggleCleared: toggleCleared,
-                onConfirmUnlock: {
+                onConfirmUnlock: { request in
                     Task {
                         await clearedSwipe.confirmUnlock(
+                            request, currentContext: rowContext,
                             reconciliationRepository: reconciliationRepository,
                             onUnlocked: localDataDidMutate
                         )
@@ -440,8 +444,9 @@ struct AccountTransactionsView: View {
             showSearch()
             return true
         }
-        .onChange(of: budgetID) { _, _ in
+        .onBudgetSessionChange {
             clearedSwipe.reset()
+            viewModel.resetDeleteReview()
             Task { await viewModel.budgetDidChange(to: budgetID, repository: transactionRepository) }
         }
         .onChange(of: transactionPresenter.presentation == nil) { _, editorDismissed in
@@ -638,7 +643,8 @@ struct AccountTransactionsView: View {
         reconciliationCoordinator.start(
             identity: reconciliationIdentity,
             currency: budgetCurrency,
-            repository: reconciliationRepository
+            repository: reconciliationRepository,
+            currentSessionGeneration: { [appState] in appState.localFirstStore.budgetSessionGeneration }
         )
     }
 
@@ -647,13 +653,18 @@ struct AccountTransactionsView: View {
         startReconciliation()
     }
 
-    private func toggleCleared(_ transaction: ActualTransaction) {
-        let context = TransactionClearedSwipeCoordinator.context(
+    private var rowContext: TransactionSelectionContext? {
+        TransactionClearedSwipeCoordinator.context(
             scope: scope,
             budgetID: budgetID,
             sessionGeneration: appState.localFirstStore.budgetSessionGeneration
         )
+    }
+
+    private func toggleCleared(_ transaction: ActualTransaction) {
+        let context = rowContext
         Task {
+            guard context == rowContext else { return }
             await clearedSwipe.toggle(
                 transaction,
                 context: context,

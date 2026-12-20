@@ -24,7 +24,10 @@ final class UncategorizedTransactionsViewModel {
     @ObservationIgnored private var changes = BudgetChangeCursor()
     private(set) var reconciledCategorization: UncategorizedReconciledCategorization?
 
-    init(cachedSnapshot: LoadedUncategorizedTransactions? = nil) {
+    private let sessionGeneration: Int
+
+    init(sessionGeneration: Int, cachedSnapshot: LoadedUncategorizedTransactions? = nil) {
+        self.sessionGeneration = sessionGeneration
         guard let cachedSnapshot else {
             return
         }
@@ -186,6 +189,7 @@ final class UncategorizedTransactionsViewModel {
         month: String,
         using appState: AppState
     ) async -> CategorizationResult {
+        guard sessionGeneration == appState.localFirstStore.budgetSessionGeneration else { return .failed }
         let latestAtStart = appState.localFirstStore.cacheCoherence.revisions.latest
         let result = await categorize(
             transaction,
@@ -221,19 +225,6 @@ final class UncategorizedTransactionsViewModel {
 
     func categorize(
         _ transaction: ActualTransaction,
-        as option: TransactionEditorCategoryOption,
-        using appState: AppState
-    ) async -> Bool {
-        guard let budgetID = appState.settings.selectedBudgetID else {
-            return false
-        }
-        let repository = appState.transactionRepository
-
-        return await categorize(transaction, categoryID: option.id, budgetID: budgetID, repository: repository)
-    }
-
-    func categorize(
-        _ transaction: ActualTransaction,
         categoryID: String,
         budgetID: String,
         repository: any TransactionRepositoryProtocol
@@ -253,6 +244,7 @@ final class UncategorizedTransactionsViewModel {
         month: String,
         using appState: AppState
     ) async -> CategorizationResult {
+        guard sessionGeneration == appState.localFirstStore.budgetSessionGeneration else { return .failed }
         let latestAtStart = appState.localFirstStore.cacheCoherence.revisions.latest
         let result = await categorizeSelection(
             as: option,
@@ -381,7 +373,8 @@ final class UncategorizedTransactionsViewModel {
             return
         }
         reconciledCategorization = UncategorizedReconciledCategorization(
-            scope: .selection,
+            budgetID: budgetID, sessionGeneration: sessionGeneration,
+            scope: .selection(Set(selected.map(\.rowID))),
             categoryID: categoryID,
             month: month,
             reviews: reviews
@@ -389,24 +382,32 @@ final class UncategorizedTransactionsViewModel {
         errorMessage = nil
     }
 
+    // Consume the presented review synchronously, before dialog dismissal
+    // clears its binding. Check the opening again when the scheduled write starts.
     func confirmReconciledCategorization(
         _ pending: UncategorizedReconciledCategorization,
         using appState: AppState
-    ) async -> CategorizationResult {
-        guard let budgetID = appState.settings.selectedBudgetID else {
-            return .failed
+    ) -> Task<CategorizationResult, Never>? {
+        guard consumeReview(pending) else { return nil }
+        return Task {
+            guard pending.budgetID == appState.settings.selectedBudgetID,
+                  pending.sessionGeneration == appState.localFirstStore.budgetSessionGeneration else { return .failed }
+            let latestAtStart = appState.localFirstStore.cacheCoherence.revisions.latest
+            let result = await submitConfirmed(
+                pending, repository: appState.transactionRepository,
+                reconciliationRepository: appState.reconciliationRepository
+            )
+            if let month = pending.month {
+                await followChanges(after: result, latestAtStart: latestAtStart, month: month, using: appState)
+            }
+            return result
         }
-        let latestAtStart = appState.localFirstStore.cacheCoherence.revisions.latest
-        let result = await confirmReconciledCategorization(
-            pending,
-            budgetID: budgetID,
-            repository: appState.transactionRepository,
-            reconciliationRepository: appState.reconciliationRepository
-        )
-        if let month = pending.month {
-            await followChanges(after: result, latestAtStart: latestAtStart, month: month, using: appState)
-        }
-        return result
+    }
+
+    private func consumeReview(_ pending: UncategorizedReconciledCategorization) -> Bool {
+        guard reconciledCategorization == pending else { return false }
+        reconciledCategorization = nil
+        return true
     }
 
     func confirmReconciledCategorization(
@@ -415,10 +416,16 @@ final class UncategorizedTransactionsViewModel {
         repository: any TransactionRepositoryProtocol,
         reconciliationRepository: any AccountReconciliationRepositoryProtocol
     ) async -> CategorizationResult {
-        guard reconciledCategorization == nil || reconciledCategorization == pending else {
-            return .failed
-        }
-        reconciledCategorization = nil
+        guard pending.budgetID == budgetID, consumeReview(pending) else { return .failed }
+        return await submitConfirmed(pending, repository: repository, reconciliationRepository: reconciliationRepository)
+    }
+
+    private func submitConfirmed(
+        _ pending: UncategorizedReconciledCategorization,
+        repository: any TransactionRepositoryProtocol,
+        reconciliationRepository: any AccountReconciliationRepositoryProtocol
+    ) async -> CategorizationResult {
+        let budgetID = pending.budgetID
         switch pending.scope {
         case .single(let transaction):
             return await categorizeAndMaybeRefreshRemaining(
@@ -429,8 +436,8 @@ final class UncategorizedTransactionsViewModel {
                 repository: repository,
                 authorizations: pending.authorizations
             )
-        case .selection:
-            guard let month = pending.month else {
+        case .selection(let ids):
+            guard ids == selectedTransactionIDs, let month = pending.month else {
                 return .failed
             }
             return await submitSelection(
@@ -508,6 +515,7 @@ final class UncategorizedTransactionsViewModel {
         } catch {
             if case .confirmationRequired(let review) = error as? ReconciledTransactionMutationError {
                 reconciledCategorization = UncategorizedReconciledCategorization(
+                    budgetID: budgetID, sessionGeneration: sessionGeneration,
                     scope: .single(transaction),
                     categoryID: categoryID,
                     month: month,

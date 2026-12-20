@@ -3,10 +3,34 @@ import Foundation
 /// Exact local-budget identity captured while a template preview reads SQLite.
 /// The CRDT count catches older remote inserts that a max timestamp cannot see.
 struct BudgetTemplateReviewRevision: Equatable, Sendable {
-    let month: String
-    let modeIdentity: BudgetModeIdentity
-    let messageCount: Int
-    let maxMessageTimestamp: String?
+    private struct SQLiteRevision: Equatable, Sendable {
+        let month: String
+        let modeIdentity: BudgetModeIdentity
+        let messageCount: Int
+        let maxMessageTimestamp: String?
+    }
+
+    private let revision: SQLiteRevision
+    var sessionGeneration: Int?
+
+    var month: String { revision.month }
+    var modeIdentity: BudgetModeIdentity { revision.modeIdentity }
+    var messageCount: Int { revision.messageCount }
+    var maxMessageTimestamp: String? { revision.maxMessageTimestamp }
+
+    init(month: String, modeIdentity: BudgetModeIdentity, messageCount: Int, maxMessageTimestamp: String?) {
+        revision = SQLiteRevision(
+            month: month,
+            modeIdentity: modeIdentity,
+            messageCount: messageCount,
+            maxMessageTimestamp: maxMessageTimestamp
+        )
+    }
+
+    // Equality identifies persisted content. Write admission checks the opening separately.
+    static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.revision == rhs.revision
+    }
 }
 
 /// Editor / category dry-run: demand with skip-available-clamp.
@@ -120,6 +144,12 @@ struct BudgetTemplateApplyPreview: Equatable, Sendable {
 enum BudgetTemplatePreviewOutcome: Equatable, Sendable {
     case ready(BudgetTemplateApplyPreview)
     case failed(String)
+
+    mutating func bind(to generation: Int) {
+        guard case .ready(var preview) = self else { return }
+        preview.reviewRevision?.sessionGeneration = generation
+        self = .ready(preview)
+    }
 }
 
 /// Fill Empty and Overwrite calculated from one `BudgetDatabase.queue.read`

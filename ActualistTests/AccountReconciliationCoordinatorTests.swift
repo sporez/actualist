@@ -10,7 +10,7 @@ struct AccountReconciliationCoordinatorTests {
         )
         let coordinator = AccountReconciliationCoordinator()
 
-        coordinator.start(identity: identity, currency: .usd, repository: repository)
+        coordinator.start(identity: identity, currency: .usd, repository: repository) { repository.sessionGeneration }
         await ObservedTestState { coordinator.targetEntry != nil }.wait()
 
         #expect(coordinator.targetEntry?.input.text == "123.45")
@@ -29,7 +29,7 @@ struct AccountReconciliationCoordinatorTests {
             snapshots: [snapshot(cleared: 12_345, synced: -15_000)]
         )
         let coordinator = AccountReconciliationCoordinator()
-        coordinator.start(identity: identity, currency: .usd, repository: repository)
+        coordinator.start(identity: identity, currency: .usd, repository: repository) { repository.sessionGeneration }
         await ObservedTestState { coordinator.targetEntry != nil }.wait()
 
         coordinator.toggleTargetSign()
@@ -46,7 +46,7 @@ struct AccountReconciliationCoordinatorTests {
     @Test func invalidTargetStaysInEntryWithPreparedMessage() async {
         let repository = ReconciliationCoordinatorRepository(snapshots: [snapshot(cleared: 0)])
         let coordinator = AccountReconciliationCoordinator()
-        coordinator.start(identity: identity, currency: .usd, repository: repository)
+        coordinator.start(identity: identity, currency: .usd, repository: repository) { repository.sessionGeneration }
         await ObservedTestState { coordinator.targetEntry != nil }.wait()
 
         coordinator.updateTargetText("abc")
@@ -64,13 +64,13 @@ struct AccountReconciliationCoordinatorTests {
             snapshots: [snapshot(cleared: 1_000), snapshot(cleared: 1_000)]
         )
         let coordinator = AccountReconciliationCoordinator()
-        coordinator.start(identity: identity, currency: .usd, repository: repository)
+        coordinator.start(identity: identity, currency: .usd, repository: repository) { repository.sessionGeneration }
         await ObservedTestState { coordinator.targetEntry != nil }.wait()
 
         coordinator.targetSheetDismissed()
         #expect(coordinator.state == .idle)
 
-        coordinator.start(identity: identity, currency: .usd, repository: repository)
+        coordinator.start(identity: identity, currency: .usd, repository: repository) { repository.sessionGeneration }
         await ObservedTestState { coordinator.targetEntry != nil }.wait()
         coordinator.confirmTarget()
         coordinator.targetSheetDismissed()
@@ -83,7 +83,7 @@ struct AccountReconciliationCoordinatorTests {
         repository.suspendsAdjustment = true
         let coordinator = AccountReconciliationCoordinator()
         var mutationCount = 0
-        coordinator.start(identity: identity, currency: .usd, repository: repository)
+        coordinator.start(identity: identity, currency: .usd, repository: repository) { repository.sessionGeneration }
         await ObservedTestState { coordinator.targetEntry != nil }.wait()
         coordinator.updateTargetText("20.00")
         coordinator.confirmTarget()
@@ -115,7 +115,7 @@ struct AccountReconciliationCoordinatorTests {
         )
         let coordinator = AccountReconciliationCoordinator()
         var mutationCount = 0
-        coordinator.start(identity: identity, currency: .usd, repository: repository)
+        coordinator.start(identity: identity, currency: .usd, repository: repository) { repository.sessionGeneration }
         await ObservedTestState { coordinator.targetEntry != nil }.wait()
         coordinator.updateTargetText("20.00")
         coordinator.confirmTarget()
@@ -133,7 +133,7 @@ struct AccountReconciliationCoordinatorTests {
         )
         repository.finishError = AccountReconciliationCommandError.balanceChanged
         let coordinator = AccountReconciliationCoordinator()
-        coordinator.start(identity: identity, currency: .usd, repository: repository)
+        coordinator.start(identity: identity, currency: .usd, repository: repository) { repository.sessionGeneration }
         await ObservedTestState { coordinator.targetEntry != nil }.wait()
         coordinator.confirmTarget()
 
@@ -150,7 +150,7 @@ struct AccountReconciliationCoordinatorTests {
         repository.adjustmentError = CancellationError()
         let coordinator = AccountReconciliationCoordinator()
         var mutationCount = 0
-        coordinator.start(identity: identity, currency: .usd, repository: repository)
+        coordinator.start(identity: identity, currency: .usd, repository: repository) { repository.sessionGeneration }
         await ObservedTestState { coordinator.targetEntry != nil }.wait()
         coordinator.updateTargetText("20.00")
         coordinator.confirmTarget()
@@ -170,7 +170,7 @@ struct AccountReconciliationCoordinatorTests {
         repository.adjustmentError = LocalFirstError.invalidLocalWrite("internal detail")
         let coordinator = AccountReconciliationCoordinator()
         var mutationCount = 0
-        coordinator.start(identity: identity, currency: .usd, repository: repository)
+        coordinator.start(identity: identity, currency: .usd, repository: repository) { repository.sessionGeneration }
         await ObservedTestState { coordinator.targetEntry != nil }.wait()
         coordinator.updateTargetText("20.00")
         coordinator.confirmTarget()
@@ -188,7 +188,7 @@ struct AccountReconciliationCoordinatorTests {
         let lockRepository = ReconciliationCoordinatorRepository(snapshots: [snapshot(cleared: 1_000)])
         let lockCoordinator = AccountReconciliationCoordinator()
         var lockMutationCount = 0
-        lockCoordinator.start(identity: identity, currency: .usd, repository: lockRepository)
+        lockCoordinator.start(identity: identity, currency: .usd, repository: lockRepository) { lockRepository.sessionGeneration }
         await ObservedTestState { lockCoordinator.targetEntry != nil }.wait()
         lockCoordinator.confirmTarget()
         lockCoordinator.lockTransactions(repository: lockRepository) { lockMutationCount += 1 }
@@ -197,7 +197,7 @@ struct AccountReconciliationCoordinatorTests {
 
         let exitRepository = ReconciliationCoordinatorRepository(snapshots: [snapshot(cleared: 1_000)])
         let exitCoordinator = AccountReconciliationCoordinator()
-        exitCoordinator.start(identity: identity, currency: .usd, repository: exitRepository)
+        exitCoordinator.start(identity: identity, currency: .usd, repository: exitRepository) { exitRepository.sessionGeneration }
         await ObservedTestState { exitCoordinator.targetEntry != nil }.wait()
         exitCoordinator.updateTargetText("20.00")
         exitCoordinator.confirmTarget()
@@ -210,7 +210,7 @@ struct AccountReconciliationCoordinatorTests {
         let repository = ReconciliationCoordinatorRepository(snapshots: [])
         repository.suspendsSnapshot = true
         let coordinator = AccountReconciliationCoordinator()
-        coordinator.start(identity: identity, currency: .usd, repository: repository)
+        coordinator.start(identity: identity, currency: .usd, repository: repository) { repository.sessionGeneration }
         await repository.waitForPendingSnapshot()
 
         coordinator.cancel()
@@ -224,16 +224,26 @@ struct AccountReconciliationCoordinatorTests {
     @Test func budgetOrAccountIdentityChangeCancelsActiveSession() async {
         let repository = ReconciliationCoordinatorRepository(snapshots: [snapshot(cleared: 1_000)])
         let coordinator = AccountReconciliationCoordinator()
-        coordinator.start(identity: identity, currency: .usd, repository: repository)
+        coordinator.start(identity: identity, currency: .usd, repository: repository) { repository.sessionGeneration }
         await ObservedTestState { coordinator.targetEntry != nil }.wait()
         coordinator.confirmTarget()
 
         coordinator.reconcileContext(AccountReconciliationIdentity(
             budgetID: "other-budget",
-            accountID: "checking"
+            accountID: "checking",
+            sessionGeneration: identity.sessionGeneration
         ))
 
         #expect(coordinator.state == .idle)
+
+        repository.snapshots = [snapshot(cleared: 1_000)]
+        coordinator.start(identity: identity, currency: .usd, repository: repository) { repository.sessionGeneration }
+        #expect(await ObservedTestState { coordinator.targetEntry != nil }.holds())
+        coordinator.confirmTarget()
+        coordinator.lockTransactions(repository: repository) { Issue.record("Retired reconciliation committed") }
+        repository.sessionGeneration += 1
+        #expect(await ObservedTestState { coordinator.state == .idle }.holds())
+        #expect(repository.finishCalls == 0)
     }
 
     @Test func privacyPresentationPreservesDifferenceRelationshipAndDisablesWrites() {
@@ -286,7 +296,8 @@ struct AccountReconciliationCoordinatorTests {
 
     private let identity = AccountReconciliationIdentity(
         budgetID: "budget",
-        accountID: "checking"
+        accountID: "checking",
+        sessionGeneration: 1
     )
 
     private func snapshot(
@@ -322,6 +333,7 @@ struct AccountReconciliationCoordinatorTests {
 
 @MainActor
 private final class ReconciliationCoordinatorRepository: AccountReconciliationRepositoryProtocol {
+    var sessionGeneration = 1
     var snapshots: [AccountReconciliationSnapshot]
     var suspendsSnapshot = false
     var suspendsAdjustment = false

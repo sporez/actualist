@@ -6,9 +6,12 @@ import Foundation
 struct UncategorizedReconciledCategorization: Hashable, Sendable {
     enum Scope: Hashable, Sendable {
         case single(ActualTransaction)
-        case selection
+        case selection(Set<String>)
     }
 
+    let id = UUID()
+    let budgetID: String
+    let sessionGeneration: Int
     let scope: Scope
     let categoryID: String
     let month: String?

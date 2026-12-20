@@ -253,6 +253,24 @@ struct BudgetTemplateReviewRevisionTests {
 
     @Test func storeReviewedApplyReusesTheExistingTemplateMutationPath() async throws {
         let bundle = try await fixtures.makeOpenedWritableStoreBundle()
+        let pair = try await bundle.store.templates.previewBudgetTemplatePair(
+            budgetID: "group-1", month: "2026-07", excluding: []
+        )
+        guard case .ready(let fill) = pair.fillEmpty, case .ready(let overwrite) = pair.overwrite else {
+            Issue.record("Expected both preview modes to be available")
+            return
+        }
+        let retained = try #require(overwrite.reviewRevision)
+        #expect(fill.reviewRevision == retained)
+        #expect(retained.sessionGeneration == bundle.store.budgetSessionGeneration)
+        try await fixtures.reopenSameBudget(bundle)
+        await #expect(throws: LocalFirstError.budgetTemplateReviewStale) {
+            _ = try await bundle.store.budget.applyReviewedBudgetTemplateAndRefresh(
+                reviewRevision: retained, command: .overwrite, budgetID: "group-1", month: "2026-07",
+                didApply: { Issue.record("Retired review applied") }
+            )
+        }
+        #expect(try await bundle.store.pendingLocalSyncMessageCount(budgetID: "group-1") == 0)
         let preview = try await bundle.store.templates.previewBudgetTemplate(
             command: .category("groceries"),
             budgetID: "group-1",

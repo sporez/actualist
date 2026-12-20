@@ -7,7 +7,7 @@ struct UncategorizedTransactionsViewModelTests {
     @Test func cachedSnapshotIsAvailableBeforeAnyRepositoryLoad() {
         let transaction = Self.transaction(id: "cached")
         let model = UncategorizedTransactionsViewModel(
-            cachedSnapshot: LoadedUncategorizedTransactions(
+            sessionGeneration: 1, cachedSnapshot: LoadedUncategorizedTransactions(
                 transactions: [transaction],
                 accountNames: ["checking": "Checking"],
                 categoryNames: [:],
@@ -35,7 +35,7 @@ struct UncategorizedTransactionsViewModelTests {
                 categoryGroups: []
             )
         )
-        let model = UncategorizedTransactionsViewModel()
+        let model = UncategorizedTransactionsViewModel(sessionGeneration: 1)
 
         await model.load(budgetID: "budget", month: "2026-06", repository: repository)
         let categorized = await model.categorize(
@@ -79,7 +79,7 @@ struct UncategorizedTransactionsViewModelTests {
                 )
             ]
         )
-        let model = UncategorizedTransactionsViewModel()
+        let model = UncategorizedTransactionsViewModel(sessionGeneration: 1)
 
         await model.load(budgetID: "budget", month: "2026-06", repository: repository)
         let result = await model.categorize(
@@ -118,7 +118,7 @@ struct UncategorizedTransactionsViewModelTests {
                 )
             ]
         )
-        let model = UncategorizedTransactionsViewModel()
+        let model = UncategorizedTransactionsViewModel(sessionGeneration: 1)
 
         await model.load(budgetID: "budget", month: "2026-06", repository: repository)
         let result = await model.categorize(
@@ -181,7 +181,7 @@ struct UncategorizedTransactionsViewModelTests {
                 )
             ]
         )
-        let model = UncategorizedTransactionsViewModel()
+        let model = UncategorizedTransactionsViewModel(sessionGeneration: 1)
 
         await model.load(budgetID: "budget", month: "2026-06", repository: repository)
         let result = await model.categorize(
@@ -211,7 +211,7 @@ struct UncategorizedTransactionsViewModelTests {
             ),
             categorizeError: TestError("could not update")
         )
-        let model = UncategorizedTransactionsViewModel()
+        let model = UncategorizedTransactionsViewModel(sessionGeneration: 1)
 
         await model.load(budgetID: "budget", month: "2026-06", repository: repository)
         let categorized = await model.categorize(
@@ -224,6 +224,38 @@ struct UncategorizedTransactionsViewModelTests {
         #expect(categorized == false)
         #expect(model.transactions.map(\.rowID) == ["txn1"])
         #expect(model.errorMessage == "could not update")
+
+        let fixtures = LocalFirstActualStoreTests()
+        let bundle = try await fixtures.makeOpenedWritableStoreBundle(additionalFixtureSQL: """
+            ALTER TABLE transactions ADD COLUMN reconciled INTEGER;
+            UPDATE transactions SET category = NULL, reconciled = 1 WHERE id = 'txn';
+            INSERT INTO transactions (id, acct, date, amount, category, tombstone)
+                VALUES ('second', 'checking', 20260705, -500, NULL, 0);
+            """)
+        let state = try fixtures.makeAppState(for: bundle)
+        let sheet = UncategorizedTransactionsViewModel(sessionGeneration: bundle.store.budgetSessionGeneration)
+        await sheet.load(month: "2026-07", using: state)
+        let row = try #require(sheet.transactions.first { $0.id == "txn" })
+        let option = TransactionEditorCategoryOption(id: "groceries", title: "Groceries", amount: nil, valueText: nil)
+        _ = await sheet.categorize(row, as: option, month: "2026-07", using: state)
+        let dismissed = try #require(sheet.reconciledCategorization)
+        sheet.dismissReconciledCategorization()
+        #expect(sheet.confirmReconciledCategorization(dismissed, using: state) == nil)
+
+        _ = await sheet.categorize(row, as: option, month: "2026-07", using: state)
+        let pending = try #require(sheet.reconciledCategorization)
+        #expect(sheet.confirmReconciledCategorization(dismissed, using: state) == nil)
+        try await fixtures.reopenSameBudget(bundle)
+        let submission = try #require(sheet.confirmReconciledCategorization(pending, using: state))
+        #expect(await submission.value == .failed)
+        #expect(await sheet.categorize(row, as: option, month: "2026-07", using: state) == .failed)
+        #expect(sheet.reconciledCategorization == nil)
+        sheet.beginSelection()
+        sheet.transactions.forEach(sheet.toggleSelection)
+        try #require(sheet.selectedTransactionIDs.count == 2)
+        #expect(await sheet.categorizeSelection(as: option, month: "2026-07", using: state) == .failed)
+        #expect(sheet.reconciledCategorization == nil)
+        #expect(try await bundle.store.pendingLocalSyncMessageCount(budgetID: "group-1") == 0)
     }
 
     @Test func selectionOnlyAcceptsCategorizationEligibleTransactions() async throws {
@@ -246,7 +278,7 @@ struct UncategorizedTransactionsViewModelTests {
                 categoryGroups: []
             )
         )
-        let model = UncategorizedTransactionsViewModel()
+        let model = UncategorizedTransactionsViewModel(sessionGeneration: 1)
 
         await model.load(budgetID: "budget", month: "2026-06", repository: repository)
         #expect(model.canCategorize(regular))
@@ -296,7 +328,7 @@ struct UncategorizedTransactionsViewModelTests {
                 )
             ]
         )
-        let model = UncategorizedTransactionsViewModel()
+        let model = UncategorizedTransactionsViewModel(sessionGeneration: 1)
 
         await model.load(budgetID: "budget", month: "2026-06", repository: repository)
         model.beginSelection()
@@ -332,7 +364,7 @@ struct UncategorizedTransactionsViewModelTests {
             ),
             categorizeError: TestError("could not update selection")
         )
-        let model = UncategorizedTransactionsViewModel()
+        let model = UncategorizedTransactionsViewModel(sessionGeneration: 1)
 
         await model.load(budgetID: "budget", month: "2026-06", repository: repository)
         model.beginSelection()
@@ -376,7 +408,7 @@ struct UncategorizedTransactionsViewModelTests {
                 categoryGroups: []
             )
         )
-        let model = UncategorizedTransactionsViewModel()
+        let model = UncategorizedTransactionsViewModel(sessionGeneration: 1)
 
         await model.load(budgetID: "budget", month: "2026-06", repository: repository)
 
@@ -410,7 +442,7 @@ struct UncategorizedTransactionsViewModelTests {
                 newEntered.trip()
             }
         }
-        let model = UncategorizedTransactionsViewModel()
+        let model = UncategorizedTransactionsViewModel(sessionGeneration: 1)
 
         let oldLoad = Task { await model.load(budgetID: "budget", month: "2026-06", repository: repository) }
         let oldStarted = await oldEntered.wait(timeout: .seconds(5), onTimeout: { releaseOld.trip() })

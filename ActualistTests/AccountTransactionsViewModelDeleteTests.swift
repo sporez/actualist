@@ -119,7 +119,7 @@ struct AccountTransactionsViewModelDeleteTests {
         }
     }
 
-    @Test func reconciledDeleteUsesPreparedWarningAndExactAuthorization() async {
+    @Test func reconciledDeleteUsesPreparedWarningAndExactAuthorization() async throws {
         let transaction = AccountTransactionsViewModelTests.transaction(id: "locked", payee: "market")
         let review = ReconciledTransactionMutationReview(
             transactionID: "locked",
@@ -134,19 +134,22 @@ struct AccountTransactionsViewModelDeleteTests {
 
         await model.requestDelete(
             transaction, budgetID: "budget", repository: repository,
-            reconciliationRepository: RecordingReconciliationRepository(reviews: [review])
+            reconciliationRepository: RecordingReconciliationRepository(reviews: [review]),
+            context: makeCommandContext()
         )
 
         #expect(model.deletePresentation?.confirmationTitle == "Delete Reconciled Transaction?")
         #expect(model.deletePresentation?.message.contains("other side of its transfer") == true)
-        let authorization = model.deletePresentation?.reconciliationAuthorization
-        await model.delete(
-            transaction,
-            budgetID: "budget",
-            repository: repository,
-            reconciliationAuthorization: authorization,
-            onChanged: {}
+        let retained = try #require(model.deletePresentation)
+        model.deletePresentation = nil
+        let replacement = TransactionClearedSwipeCoordinator.context(
+            scope: .spending, budgetID: "budget", sessionGeneration: makeCommandContext().sessionGeneration + 1
         )
+        await model.confirmDelete(retained, currentContext: replacement, repository: repository) {
+            Issue.record("A stale review deleted a transaction")
+        }
+        #expect(repository.deletedTransactionIDs.isEmpty)
+        await model.confirmDelete(retained, currentContext: makeCommandContext(), repository: repository) {}
 
         #expect(repository.deleteAuthorizations == [review.authorization])
         #expect(repository.deletedTransactionIDs == ["locked"])

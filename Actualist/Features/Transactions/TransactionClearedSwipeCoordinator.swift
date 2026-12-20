@@ -47,7 +47,7 @@ enum TransactionClearedSwipeAction: Equatable {
 final class TransactionClearedSwipeCoordinator {
     struct UnlockRequest: Identifiable, Hashable, Sendable {
         let transaction: ActualTransaction
-        let budgetID: String
+        let context: TransactionSelectionContext
         let presentation: ReconciledTransactionMutationPresentation
 
         var id: String { transaction.rowID }
@@ -101,7 +101,7 @@ final class TransactionClearedSwipeCoordinator {
                 if let review, review.targetRequiresUnlock {
                     unlockRequest = UnlockRequest(
                         transaction: transaction,
-                        budgetID: context.budgetID,
+                        context: context,
                         presentation: .make(review: review, intent: .unlock)
                     )
                     return
@@ -132,19 +132,21 @@ final class TransactionClearedSwipeCoordinator {
     }
 
     func confirmUnlock(
+        _ unlockRequest: UnlockRequest,
+        currentContext: TransactionSelectionContext?,
         reconciliationRepository: any AccountReconciliationRepositoryProtocol,
         onUnlocked: @MainActor () -> Void
     ) async {
-        guard pendingTransactionID == nil, let unlockRequest,
+        guard pendingTransactionID == nil, unlockRequest.context == currentContext,
               let transactionID = unlockRequest.transaction.id else { return }
         let request = generation.begin()
-        self.unlockRequest = nil
+        if self.unlockRequest == unlockRequest { self.unlockRequest = nil }
         pendingTransactionID = unlockRequest.transaction.rowID
         errorMessage = nil
         defer { if generation.isCurrent(request, requiringNotCancelled: false) { pendingTransactionID = nil } }
         do {
             _ = try await reconciliationRepository.unlockReconciledTransactionAndRefresh(
-                budgetID: unlockRequest.budgetID,
+                budgetID: unlockRequest.context.budgetID,
                 accountID: unlockRequest.transaction.account,
                 transactionID: transactionID
             )

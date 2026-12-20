@@ -42,7 +42,7 @@ struct AccountLifecycleCloseCoordinatorTests {
         #expect(!coordinator.isSubmitting)
         #expect(AccountLifecyclePresentation.mutationSheet(for: coordinator.state) == .review)
         #expect(!coordinator.canConfirmReview)
-        #expect(coordinator.confirmReview(repository: repository) { _, _ in } == nil)
+        #expect(coordinator.confirmReview(repository: repository, currentSessionGeneration: { 1 }) { _, _ in } == nil)
         #expect(coordinator.selectCloseDestination("ignored", repository: repository) == nil)
         #expect(coordinator.selectCloseCategory("ignored", repository: repository) == nil)
         #expect(repository.closeCalls == 0)
@@ -136,10 +136,10 @@ struct AccountLifecycleCloseCoordinatorTests {
         await reviewTask.value
 
         var committed: (AccountLifecycleIdentity, AccountLifecycleOutcome)?
-        let operation = try #require(coordinator.confirmReview(repository: repository) {
+        let operation = try #require(coordinator.confirmReview(repository: repository, currentSessionGeneration: { 1 }) {
             committed = ($0, $1)
         })
-        #expect(coordinator.confirmReview(repository: repository) { _, _ in } == nil)
+        #expect(coordinator.confirmReview(repository: repository, currentSessionGeneration: { 1 }) { _, _ in } == nil)
         do {
             try await repository.waitForCloseStart()
         } catch {
@@ -167,7 +167,7 @@ struct AccountLifecycleCloseCoordinatorTests {
         ))
         await reviewTask.value
         var commitCount = 0
-        let operation = try #require(coordinator.confirmReview(repository: repository) { _, _ in
+        let operation = try #require(coordinator.confirmReview(repository: repository, currentSessionGeneration: { 1 }) { _, _ in
             commitCount += 1
         })
         do {
@@ -196,7 +196,7 @@ struct AccountLifecycleCloseCoordinatorTests {
         ))
         await reviewTask.value
         var commitCount = 0
-        let oldOperation = try #require(coordinator.confirmReview(repository: repository) { _, _ in
+        let oldOperation = try #require(coordinator.confirmReview(repository: repository, currentSessionGeneration: { 1 }) { _, _ in
             commitCount += 1
         })
         do {

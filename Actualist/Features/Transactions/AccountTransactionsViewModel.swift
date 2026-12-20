@@ -173,11 +173,17 @@ final class AccountTransactionsViewModel {
         presenter.present(using: appState, request: request, account: scope.account, categoryName: scope.prefilledCategoryName)
     }
 
+    func resetDeleteReview() {
+        deleteRequestGeneration.begin()
+        deletePresentation = nil
+    }
+
     func requestDelete(
         _ transaction: ActualTransaction,
         budgetID: String?,
         repository: any TransactionRepositoryProtocol,
-        reconciliationRepository: any AccountReconciliationRepositoryProtocol
+        reconciliationRepository: any AccountReconciliationRepositoryProtocol,
+        context: TransactionSelectionContext? = nil
     ) async {
         guard let transactionID = transaction.id else {
             errorMessage = "This transaction cannot be deleted because it is incomplete."
@@ -200,11 +206,26 @@ final class AccountTransactionsViewModel {
                 budgetID: budgetID,
                 repository: repository
             ).deletePresentation(for: transaction, reconciliationReview: review)
+            deletePresentation?.context = context
             errorMessage = nil
         } catch {
             guard deleteRequestGeneration.isCurrent(requestGeneration, requiringNotCancelled: false) else { return }
             errorMessage = error.userFacingMessage
         }
+    }
+
+    func confirmDelete(
+        _ review: TransactionDeletePresentation,
+        currentContext: TransactionSelectionContext?,
+        repository: any TransactionRepositoryProtocol,
+        onChanged: @MainActor () -> Void
+    ) async {
+        guard let currentContext, review.context == currentContext else { return }
+        await delete(
+            review.transaction, budgetID: currentContext.budgetID, repository: repository,
+            reconciliationAuthorization: review.reconciliationAuthorization, context: currentContext,
+            onChanged: onChanged
+        )
     }
 
     @discardableResult
@@ -213,12 +234,14 @@ final class AccountTransactionsViewModel {
         budgetID: String?,
         repository: any TransactionRepositoryProtocol,
         reconciliationAuthorization: ReconciledTransactionMutationAuthorization? = nil,
+        context: TransactionSelectionContext? = nil,
         onChanged: @MainActor () -> Void
     ) async -> Bool {
         guard let budgetID, deletingTransactionID == nil else {
             return false
         }
 
+        let requestGeneration = deleteRequestGeneration.begin()
         deletingTransactionID = transaction.rowID
         errorMessage = nil
         defer {
@@ -249,11 +272,13 @@ final class AccountTransactionsViewModel {
             }
             return true
         } catch {
+            guard deleteRequestGeneration.isCurrent(requestGeneration, requiringNotCancelled: false) else { return false }
             if case .confirmationRequired(let review) = error as? ReconciledTransactionMutationError {
                 deletePresentation = projection(
                     budgetID: budgetID,
                     repository: repository
                 ).deletePresentation(for: transaction, reconciliationReview: review)
+                deletePresentation?.context = context
                 errorMessage = nil
             } else {
                 errorMessage = error.userFacingMessage

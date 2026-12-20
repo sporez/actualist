@@ -50,6 +50,7 @@ struct BudgetWorkspaceSheets: ViewModifier {
             SchedulesSheet()
         case .uncategorized(let month):
             UncategorizedTransactionsView(
+                sessionGeneration: appState.localFirstStore.budgetSessionGeneration,
                 month: month,
                 cachedSnapshot: nil,
                 onChanged: { Task { await viewport.refreshVisibleMonths() } },

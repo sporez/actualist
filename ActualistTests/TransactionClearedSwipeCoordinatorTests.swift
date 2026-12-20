@@ -90,9 +90,12 @@ struct TransactionClearedSwipeCoordinatorTests {
         let request = try #require(coordinator.unlockRequest)
         #expect(request.presentation.intent == .unlock)
         #expect(request.id == "t")
+        coordinator.unlockRequest = nil // The dialog binding clears before the task starts.
 
         var unlocked = 0
-        await coordinator.confirmUnlock(reconciliationRepository: bundle.store.reconciliation) { unlocked += 1 }
+        await coordinator.confirmUnlock(
+            request, currentContext: base.context(for: bundle.store), reconciliationRepository: bundle.store.reconciliation
+        ) { unlocked += 1 }
 
         #expect(unlocked == 1)
         #expect(coordinator.unlockRequest == nil)
@@ -106,9 +109,18 @@ struct TransactionClearedSwipeCoordinatorTests {
         let coordinator = TransactionClearedSwipeCoordinator()
         _ = await toggle(coordinator, row("t", cleared: true, reconciled: true), bundle: bundle)
 
-        coordinator.reset()
+        let request = try #require(coordinator.unlockRequest)
+        try await LocalFirstActualStoreTests().reopenSameBudget(bundle)
         var unlocked = 0
-        await coordinator.confirmUnlock(reconciliationRepository: bundle.store.reconciliation) { unlocked += 1 }
+        await coordinator.confirmUnlock(
+            request, currentContext: base.context(for: bundle.store), reconciliationRepository: bundle.store.reconciliation
+        ) { unlocked += 1 }
+        #expect(coordinator.unlockRequest != nil)
+        coordinator.reset()
+        #expect(coordinator.unlockRequest == nil)
+        await coordinator.confirmUnlock(
+            request, currentContext: base.context(for: bundle.store), reconciliationRepository: bundle.store.reconciliation
+        ) { unlocked += 1 }
 
         #expect(unlocked == 0)
         #expect(try state(bundle, "t") == State(cleared: 1, reconciled: 1))
@@ -154,7 +166,8 @@ struct TransactionClearedSwipeCoordinatorTests {
         let coordinator = TransactionClearedSwipeCoordinator()
         await requestUnlock(coordinator, repository: repository)
 
-        await coordinator.confirmUnlock(reconciliationRepository: repository) {
+        guard let request = coordinator.unlockRequest else { return }
+        await coordinator.confirmUnlock(request, currentContext: makeCommandContext(), reconciliationRepository: repository) {
             Issue.record("A cancelled unlock must not report success")
         }
 
@@ -169,7 +182,8 @@ struct TransactionClearedSwipeCoordinatorTests {
         let coordinator = TransactionClearedSwipeCoordinator()
         await requestUnlock(coordinator, repository: repository)
 
-        await coordinator.confirmUnlock(reconciliationRepository: repository) {
+        guard let request = coordinator.unlockRequest else { return }
+        await coordinator.confirmUnlock(request, currentContext: makeCommandContext(), reconciliationRepository: repository) {
             Issue.record("A refused unlock must not report success")
         }
 

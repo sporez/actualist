@@ -148,8 +148,15 @@ extension RootTransactionEditorPresenterTests {
         state.routeCoordinator.enqueue(.newTransaction(.init(notes: "Second request")))
         #expect(!presenter.consumeNewTransaction(using: state))
         #expect(state.routeCoordinator.pendingRoute != nil)
-        session.invalidate()
+        try await support.reopenSameBudget(bundle)
+        #expect(!session.isCurrent(TransactionEditorSession.Context(appState: state)))
         #expect(await session.submit(using: state) == false)
+        presenter.reconcile(using: state)
+        #expect(presenter.presentation == nil)
+        #expect(state.routeCoordinator.pendingRoute != nil)
+        #expect(!session.isCurrent(session.context))
+        #expect(await session.submit(using: state) == false)
+        #expect(try await bundle.store.pendingLocalSyncMessageCount(budgetID: "group-1") == 0)
         #expect(session.model.amountDigits == "1234")
     }
 }

@@ -19,9 +19,9 @@ struct AccountTransactionFeedRows: View {
     let onToggleSelection: (ActualTransaction) -> Void
     let onConvertToSchedule: (TransactionScheduleConversionEntryPoint) -> Void
     let onRequestDelete: (ActualTransaction) -> Void
-    let onConfirmDelete: (ActualTransaction) -> Void
+    let onConfirmDelete: (TransactionDeletePresentation) -> Void
     let onToggleCleared: (ActualTransaction) -> Void
-    let onConfirmUnlock: () -> Void
+    let onConfirmUnlock: (TransactionClearedSwipeCoordinator.UnlockRequest) -> Void
 
     /// Matches the 16 point inset of the feed's other sections.
     private static let cardMargin: CGFloat = 16
@@ -185,36 +185,30 @@ struct AccountTransactionFeedRows: View {
         .confirmationDialog(
             clearedSwipe.unlockRequest?.presentation.title ?? "Unlock Reconciled Transaction?",
             isPresented: Bindable(clearedSwipe).unlockRequest.isPresented(matching: row.id),
-            titleVisibility: .visible
-        ) {
-            Button(clearedSwipe.unlockRequest?.presentation.confirmationTitle ?? "Unlock Transaction") {
-                onConfirmUnlock()
+            titleVisibility: .visible,
+            presenting: clearedSwipe.unlockRequest
+        ) { request in
+            Button(request.presentation.confirmationTitle) {
+                onConfirmUnlock(request)
             }
 
             Button("Cancel", role: .cancel) {}
-        } message: {
-            if let message = clearedSwipe.unlockRequest?.presentation.message {
-                Text(message)
-            }
+        } message: { request in
+            Text(request.presentation.message)
         }
         .confirmationDialog(
             deletePresentation?.confirmationTitle ?? "Delete Transaction?",
             isPresented: $deletePresentation.isPresented(matching: row.id),
-            titleVisibility: .visible
-        ) {
-            Button(
-                deletePresentation?.actionTitle ?? "Delete Transaction",
-                role: .destructive
-            ) {
-                onConfirmDelete(row.transaction)
+            titleVisibility: .visible,
+            presenting: deletePresentation
+        ) { review in
+            Button(review.actionTitle, role: .destructive) {
+                onConfirmDelete(review)
             }
 
             Button("Cancel", role: .cancel) {}
-        } message: {
-            Text(
-                deletePresentation?.message
-                    ?? "Delete \(row.payeeName)? The transaction will be deleted from your budget."
-            )
+        } message: { review in
+            Text(review.message)
         }
     }
 
