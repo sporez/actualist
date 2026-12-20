@@ -358,7 +358,8 @@ The database side is six stateless types in `LocalFirst/Database/`: `ScheduleSQL
 2. `LocalFirstActualStore+Connection` authenticates and manages selection/open/import.
 3. `BudgetFileManager` owns local budget file lifecycle.
 4. Credentials, sync tokens, and encryption keys use `Security/KeychainStore.swift`; ordinary preferences use `Persistence/AppSettingsStore.swift`.
-5. Session replacement clears store caches and app-global routes before presenting the new budget.
+5. `closeOpenBudget()` invalidates posting leases, fences writes, retires the sync lane and drops the session with its caches. Repository instances and the screen revision counter survive.
+6. `openImportedBudget` installs a fresh `BudgetSession`, even for the same file. It configures sync, seeds the month and publishes the opening. Refreshing an already open budget keeps its session.
 
 ## Parity oracles
 
@@ -396,7 +397,7 @@ Before adding code, classify it:
 - Multi-step/cancellable workflow -> focused coordinator or explicit state model.
 - Reusable pure calculation/input interpretation -> feature or domain value helper with focused tests.
 - Feature-facing data contract -> repository protocol/model.
-- Cache access, write orchestration, or post-write reload -> the store's `<Domain>Workflows` collaborator. Migrated cache values and request ordering live in the domain state owned by `BudgetSession`.
+- Cache access, write orchestration, or post-write reload -> the store's `<Domain>Workflows` collaborator. Cache values and request ordering live in the domain state owned by `BudgetSession`.
 - SQL, schema tolerance, atomicity, or persisted Actual semantics -> a stateless `<Concept>SQL` type that the `<Domain>Workflows` collaborator awaits directly (see Database).
 - Actual-compatible behavior -> also the matching parity domain's generator and replay suite (see Parity oracles).
 - HTTP/wire decoding -> `LocalFirst/Network` or `LocalFirst/Sync`.

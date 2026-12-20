@@ -159,9 +159,9 @@ final class CacheCoherenceWorkflows {
 
     /// Refreshes every cache `change` and the pending change make stale, one
     /// owner at a time in the registry's order. `.none` refreshes only what is
-    /// pending. A retired session stops the run between owners; its caches were
-    /// cleared when it closed, so nothing is half published. Any other failure
-    /// keeps the change pending.
+    /// pending. Retirement stops the run between owners. The next opening
+    /// owns fresh caches, so it cannot see partial results from this run.
+    /// A failed refresh leaves the change pending in its own opening.
     ///
     /// No owner may call this from `refreshCaches`: it would wait for itself.
     func apply(_ change: BudgetDataChange, database: BudgetDatabase, budgetID: String) async throws {

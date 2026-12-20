@@ -269,17 +269,16 @@ Remove one layer of glass before handing off.
   money amounts, decide API payload values, mutate model state beyond local
   presentation toggles, or contain business rules hidden in button
   actions/gestures.
-- Route all fetched data through `LocalFirstActualStore`
-  (`Actualist/LocalFirst/`): it is the single in-memory source of truth over the
-  local budget database and owns sync, SQLite reads, local CRDT writes, request
-  coalescing, and post-write local reloads. Never let a screen call sync
-  transports or REST clients directly or hold its own duplicate copy of
-  budget data.
-- Reads are local-first: show the store's cached snapshot instantly, then
-  refresh/pull CRDT messages in the background when appropriate. Writes must
-  apply locally, enqueue outbox messages, reload affected local caches before
-  the flow returns, and then opportunistically flush. Clear the cache
-  (`reset()`) on budget switch / connection change.
+- Route reads and writes through the stable repository collaborators of
+  `LocalFirstActualStore`. The store coordinates sync and local writes.
+  Its current `BudgetSession` owns the database and the observable caches
+  for that opening. Screens must never call transports directly or maintain
+  a second source of truth for budget data.
+- Show the current opening's cached snapshot immediately and refresh in the
+  background when appropriate. Apply writes locally, enqueue outbox messages
+  and reload affected caches before returning, then opportunistically flush.
+  A budget switch replaces the session and its caches. A connection reset
+  also discards discovery results, transports and provider state.
 - The repository protocols (`BudgetRepositoryProtocol`,
   `TransactionRepositoryProtocol`) are the dependency-injection seam. The
   store's collaborators (`store.budget`, `store.transactions`, ...) conform to
@@ -587,9 +586,9 @@ What may live on the central types:
 - `BudgetDatabase`: the GRDB queue, the clock, merkle state, the session
   write fence and `beforeBudgetDataMutation`, the schema caches, sync, and the
   commit core (`commitLocalPlan`, `commitUserActionPlan`). It stays one actor.
-- `LocalFirstActualStore`: session open, close and connection switching, sync,
-  the commit tail, the observed caches and their publication, and the
-  declarations of its collaborators.
+- `LocalFirstActualStore` owns the current session, opening and closing,
+  connection switching, sync coordination, the commit tail and the
+  declarations of its stable collaborators.
 - Nothing else. Never add a domain member to either type: no read, write,
   message builder, validation, cache key, request identity or gate that
   belongs to one feature. This covers every file of the type, including
@@ -630,17 +629,20 @@ Where domain code goes:
 - **Store side.** A `@MainActor final class <Domain>Workflows` in
   `LocalFirst/`. The store owns it as an `@ObservationIgnored private(set)
   lazy var`, and it keeps an `unowned` back-reference for session checks, the
-  commit tail and reloads. It manages the domain's request identity, gates
-  and revisions through the session for migrated caches. Screens, view models and `AppState` take
-  `localFirstStore.<domain>`.
+  commit tail and reloads. Keep the domain's cache values, request ordering
+  and gates in the current session. Screens, view models and `AppState`
+  take `localFirstStore.<domain>`.
 - **Caches and screens follow changes.** Every change reaches the caches and
   the screens only through `CacheCoherenceWorkflows`: `apply` refreshes the
   caches that read a changed table, then publishes the change. A screen that
   copies a cache refetches when that cache's published revision moves
   (`BudgetChangeCursor`), never from a revision or callback placed by hand.
-  Each migrated cache lives in an observable state object constructed by
-  `BudgetSession`. The store-owned workflow reads and publishes through that
-  object. Unmigrated caches remain on the store.
+  Each of the 15 `BudgetCache` cases, including Wallet links, has one
+  refresh owner and stores its data in observable state created by
+  `BudgetSession`. Register a new cache's tables and refresh owner, then
+  read and publish through its session state. Closing drops that state
+  with the session. Only work that must stop immediately, such as posting
+  leases, needs explicit invalidation on close.
 - **Repository protocols.** One protocol per domain, in its own
   `Repositories/` file, with exactly one production conformer: that domain's
   `<Domain>Workflows`. `LocalFirstActualStore` conforms to no repository
@@ -840,7 +842,7 @@ can be found with a regex adds its rule in the commit that creates it.
 | History diagnostics and read ordering | `BudgetSession.history` (`HistoryDiagnosticState` in `LocalFirst/HistoryWorkflows.swift`). The stable `HistoryWorkflows` publishes the newest successful count and timestamp across launch warmup and refresh. | A separate warmup publisher or a store copy |
 | Saved filters and read ordering | `BudgetSession.savedFilters` (`SavedFilterCacheState` in `LocalFirst/SavedFilterWorkflows.swift`). The stable `SavedFilterWorkflows` publishes the newest successful result, including unavailable. | Treating an unread or unavailable list as a supported empty one |
 | Rules cache and read ordering | `BudgetSession.rules` (`RuleCacheState` in `LocalFirst/RuleWorkflows.swift`). The stable `RuleWorkflows` repository publishes the newest successful read for that opening. | A budget-keyed copy or a newer failed read suppressing an earlier success |
-| Which caches a change refreshes | `CacheCoherenceWorkflows.apply` (`LocalFirst/CacheCoherenceWorkflows.swift`), reached through the `finish*` tails, every sync apply, History undo and the calendar day change. `BudgetCache` lists each store cache with the tables its reads use, in refresh order; a cache's owner conforms to `BudgetCacheOwner`. A table no cache reads is in `BudgetCache.tablesNoCacheReads`. `CacheCoherenceRegistryTests` checks that every synced table is classified | A reload scope that picks caches by hand, a cache refreshed outside `apply` after a change |
+| Which caches a change refreshes | `CacheCoherenceWorkflows.apply` (`LocalFirst/CacheCoherenceWorkflows.swift`), reached through the `finish*` tails, every sync apply, History undo and the calendar day change. `BudgetCache` lists each session cache with the tables its reads use, in refresh order; a cache's owner conforms to `BudgetCacheOwner`. A table no cache reads is in `BudgetCache.tablesNoCacheReads`. `CacheCoherenceRegistryTests` checks that every synced table is classified | A reload scope that picks caches by hand, a cache refreshed outside `apply` after a change |
 | Screen refresh after a change | A screen copying store data refetches when `appState.dataRevision(of:)` moves for the `BudgetCache` cases it copies (`CacheCoherenceWorkflows.revisions`, `BudgetChangeRevisions`), through a `BudgetChangeCursor` in its view model: a read covers every change published before it started, and a write that returned the fresh value covers its own change. A model held outside its view compares the revision when it reappears. Changes to another budget never reach it | A hand-placed revision or bump after a write, an `onChange` that reloads on every change whatever it touched, a dismiss or tab-switch reload standing in for the signal |
 | Existing payee by name before synced-account import rules | `ImportReconcileSteps.payeeIDsByName`: first non-transfer payee with an ID wins for each lowercased name, for Wallet and Bank Sync | A second lowercased name map for these imports |
 | Repository writes | One protocol requirement per write, carrying every parameter including `actionSource`. Shorter call shapes are protocol-extension conveniences that forward every parameter (`Repositories/TransactionRepository.swift`, `BudgetRepository.swift`). The store's function has default values. | An overload that emulates a default argument, or a convenience that drops a parameter |
