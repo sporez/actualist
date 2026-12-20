@@ -1,7 +1,7 @@
 import Foundation
 
 /// Transaction CSV export and file import. The store owns it and injects it as the
-/// export and import repositories; the feed caches stay on the store.
+/// export and import repositories.
 @MainActor
 final class TransactionCSVWorkflows {
     // The store creates this lazily and keeps it for its whole life, so the
@@ -16,19 +16,21 @@ final class TransactionCSVWorkflows {
 extension TransactionCSVWorkflows: TransactionCSVExportRepositoryProtocol {
     func exportTransactionsCSV(_ request: TransactionCSVExportRequest) async throws -> TransactionCSVExport {
         try Task.checkCancellation()
-        let database = try store.requireDatabase(for: request.budgetID)
-        let sessionID = store.transactions.feedRequestIdentity.sessionID
+        let opening = try BudgetSession.require(store.session, for: request.budgetID)
+        let database = opening.database
         let rows = try await TransactionCSVExportSQL.fetchTransactionCSVExportRows(
             accountID: request.accountID,
             query: request.query,
             in: database
         )
         try Task.checkCancellation()
-        guard store.transactions.feedRequestIdentity.sessionID == sessionID,
+        guard store.session === opening,
               store.ownsSyncSession(database: database, budgetID: request.budgetID) else {
             throw CancellationError()
         }
-        return await TransactionCSVEncoder().encode(rows)
+        let export = await TransactionCSVEncoder().encode(rows)
+        guard store.session === opening else { throw CancellationError() }
+        return export
     }
 }
 
@@ -43,9 +45,9 @@ extension TransactionCSVWorkflows: TransactionCSVImportRepositoryProtocol {
         _ request: TransactionCSVImportPreparationRequest
     ) async throws -> TransactionCSVImportReview {
         try Task.checkCancellation()
-        let database = try store.requireDatabase(for: request.budgetID)
-        let sessionID = store.transactions.feedRequestIdentity.sessionID
-        let generation = store.budgetSessionGeneration
+        let opening = try BudgetSession.require(store.session, for: request.budgetID)
+        let database = opening.database
+        let generation = opening.generation
 
         if let expected = request.sessionGeneration, generation != expected { throw CancellationError() }
         let format = TransactionImportFormat(fileName: request.fileName)
@@ -111,7 +113,7 @@ extension TransactionCSVWorkflows: TransactionCSVImportRepositoryProtocol {
             options: options
         )
 
-        guard store.transactions.feedRequestIdentity.sessionID == sessionID,
+        guard store.session === opening,
               store.ownsSyncSession(database: database, budgetID: request.budgetID, generation: generation) else {
             throw CancellationError()
         }
