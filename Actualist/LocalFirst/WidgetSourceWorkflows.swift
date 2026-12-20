@@ -24,6 +24,8 @@ final class WidgetSourceWorkflows {
         self.store = store
     }
 
+    var publicationOpening: Int? { store.session?.generation }
+
     func fetchWidgetSource(budgetID: String, now: Date = Date()) async throws -> WidgetBudgetSource {
         let opening = try BudgetSession.require(store.session, for: budgetID)
         let database = opening.database

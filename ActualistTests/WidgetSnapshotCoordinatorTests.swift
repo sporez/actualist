@@ -8,6 +8,7 @@ import Testing
 @MainActor
 struct WidgetSnapshotCoordinatorTests {
     private final class Counters {
+        var category = "Food"
         var reads = 0
         var reloads = 0
     }
@@ -41,7 +42,7 @@ struct WidgetSnapshotCoordinatorTests {
             reloadAllTimelines: { counters.reloads += 1 },
             loadSource: { _, _ in
                 counters.reads += 1
-                return Self.makeSource()
+                return Self.makeSource(categoryName: counters.category)
             }
         )
         coordinator.configure(appState: state, snapshotStore: store)
@@ -97,14 +98,68 @@ struct WidgetSnapshotCoordinatorTests {
         #expect(harness.counters.reloads == 1, "a clear that removed nothing reloaded timelines")
     }
 
+    enum Interruption: CaseIterable { case replacement, erase, eraseThenPublish }
+
+    @Test(arguments: Interruption.allCases)
+    func suspendedPublication(_ interruption: Interruption) async throws {
+        var seed = Self.makeSnapshot()
+        seed.budgetName = "Previous"
+        let harness = try makeHarness(seed: seed)
+        defer { finish(harness) }
+        let store = harness.state.localFirstStore
+        if interruption == .replacement {
+            let url = try LocalFirstActualStoreTests().makeSQLiteFixture()
+            store.installTestSession(database: try await TestDatabaseFixtures.openedDatabase(at: url),
+                                     budgetID: "budget", generation: 1)
+        }
+        let staged = TestLatch(), resume = TestLatch(), replacement = TestLatch()
+        defer { resume.trip() }
+        let coordinator = harness.coordinator
+        coordinator.beforePromotion = {
+            if staged.isOpen {
+                replacement.trip()
+            } else {
+                staged.trip()
+                await resume.wait()
+            }
+        }
+        coordinator.beginFinancialPublication()
+        let old = try #require(coordinator.publishTask)
+        try #require(await staged.wait(timeout: TestWait.defaultTimeout))
+        #expect(harness.store.load()?.budgetName == "Previous")
+        harness.counters.category = "New"
+        if interruption == .replacement {
+            store.installTestSession(database: try #require(store.database), budgetID: "budget", generation: 2)
+        } else {
+            coordinator.clearSnapshot()
+            #expect(harness.store.load() == nil)
+            if interruption == .eraseThenPublish { coordinator.refresh() }
+        }
+        if interruption != .erase {
+            try #require(await replacement.wait(timeout: TestWait.defaultTimeout))
+            await coordinator.waitForPendingPublication()
+        }
+        resume.trip()
+        await old.value
+        let saved = harness.store.load()
+        if interruption == .erase {
+            #expect(saved == nil)
+        } else {
+            #expect(saved?.categories.first?.displayName == "New")
+        }
+        #expect(harness.counters.reloads == (interruption == .eraseThenPublish ? 2 : 1))
+        let files = try FileManager.default.contentsOfDirectory(atPath: harness.directory.path)
+        #expect(files.count == (interruption == .erase ? 0 : 1))
+    }
+
     private static func makeSnapshot() -> WidgetSnapshot {
         WidgetFinancialSnapshotBuilder.make(
             source: makeSource(), budgetID: "budget", budgetName: "Household", privacyEnabled: false
         )
     }
 
-    private static func makeSource() -> WidgetBudgetSource {
-        let category = BudgetMonthCategory(id: "category", name: "Food", isIncome: false, hidden: false, groupID: "group", budgeted: 10000, spent: -12500, balance: -2500, carryover: false)
+    private static func makeSource(categoryName: String = "Food") -> WidgetBudgetSource {
+        let category = BudgetMonthCategory(id: "category", name: categoryName, isIncome: false, hidden: false, groupID: "group", budgeted: 10000, spent: -12500, balance: -2500, carryover: false)
         let group = BudgetMonthCategoryGroup(id: "group", name: "Group", isIncome: false, hidden: false, budgeted: 10000, spent: -12500, balance: -2500, categories: [category])
         let month = BudgetMonth(month: WidgetMonthID.current(), incomeAvailable: 0, lastMonthOverspent: 0, forNextMonth: 0, totalBudgeted: 10000, toBudget: 15000, fromLastMonth: 0, totalIncome: 400000, totalSpent: -12500, totalBalance: -2500, categoryGroups: [group])
         return WidgetBudgetSource(

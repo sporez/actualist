@@ -3,7 +3,7 @@ import Testing
 @testable import Actualist
 
 struct WidgetSnapshotStoreTests {
-    @Test func roundTripsAndClearsSnapshot() throws {
+    @Test func roundTripsAndClearsSnapshot() async throws {
         let directory = FileManager.default.temporaryDirectory
             .appending(path: "WidgetSnapshotStoreTests-\(UUID().uuidString)", directoryHint: .isDirectory)
         defer { try? FileManager.default.removeItem(at: directory) }
@@ -13,8 +13,23 @@ struct WidgetSnapshotStoreTests {
         try store.save(snapshot)
 
         #expect(store.load() == snapshot)
-        store.clear()
+        let other = WidgetSnapshotStore(directoryURL: directory)
+        let active = try await other.stageOffMain(snapshot)
+        defer { active.discard() }
+        let abandoned = directory.appending(path: ".WidgetSnapshot-\(UUID().uuidString)")
+        let unrelated = directory.appending(path: ".WidgetSnapshot-backup")
+        try Data().write(to: abandoned)
+        try Data().write(to: unrelated)
+        store.removeAbandonedStages()
+        #expect(store.load() == snapshot)
+        #expect(!FileManager.default.fileExists(atPath: abandoned.path))
+        try Data().write(to: abandoned)
+        #expect(store.clear())
         #expect(store.load() == nil)
+        #expect(!FileManager.default.fileExists(atPath: abandoned.path))
+        #expect(FileManager.default.fileExists(atPath: unrelated.path))
+        try active.promote()
+        #expect(store.load() == snapshot)
     }
 
     @Test func rejectsUnknownSchemaVersion() throws {

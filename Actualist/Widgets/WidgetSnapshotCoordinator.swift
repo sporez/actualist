@@ -35,7 +35,7 @@ final class WidgetSnapshotCoordinator {
     private var isArmed = false
     private var financialPublicationGate = WidgetFinancialPublicationGate()
     private var publicationGeneration = OperationGeneration()
-    private var publishTask: Task<Void, Never>?
+    private(set) var publishTask: Task<Void, Never>?
     private let themeStore: WidgetThemeStore
     private let reloadAllTimelines: () -> Void
     /// A burst of revisions collapses into one read and write after this quiet period.
@@ -46,7 +46,10 @@ final class WidgetSnapshotCoordinator {
     /// re-read and re-decode the file just to compare it. Nil means no saved snapshot.
     private var lastWritten: WidgetSnapshot?
     private var hasSeededLastWritten = false
-    /// Bumped by every clear, so a write that was in flight can remove what it just wrote.
+    #if DEBUG
+    var beforePromotion: (@MainActor () async -> Void)?
+    #endif
+    /// A staged snapshot must never cross an erase.
     private var clearEpoch = 0
     private var observedFinancialInputs: FinancialInputs?
 
@@ -69,6 +72,8 @@ final class WidgetSnapshotCoordinator {
     }
 
     func configure(appState: AppState, snapshotStore: WidgetSnapshotStore = .live) {
+        _ = publicationGeneration.begin()
+        publishTask?.cancel()
         self.appState = appState
         self.snapshotStore = snapshotStore
         lastWritten = nil
@@ -76,6 +81,7 @@ final class WidgetSnapshotCoordinator {
         guard !isArmed else {
             return
         }
+        snapshotStore.removeAbandonedStages()
         isArmed = true
         armTheme()
         refresh()
@@ -99,12 +105,14 @@ final class WidgetSnapshotCoordinator {
         let budgetID: String?
         let budgetName: String?
         let randomized: Bool
+        let openingGeneration: Int?
         let changeRevision: UInt64?
 
         @MainActor init(_ appState: AppState) {
             budgetID = appState.settings.selectedBudgetID
             budgetName = appState.settings.selectedBudgetName
             randomized = appState.settings.randomizedDisplayValuesEnabled
+            openingGeneration = appState.localFirstStore.widgetSource.publicationOpening
             changeRevision = appState.dataRevision(of: [.budgetMonth, .accounts, .transactionFeeds])
         }
     }
@@ -171,64 +179,55 @@ final class WidgetSnapshotCoordinator {
     }
 
     private func publish(generation: Int) async {
-        guard let appState else {
-            return
-        }
-
-        guard let budgetID = appState.settings.selectedBudgetID,
-              !budgetID.isEmpty else {
+        guard let appState, publicationGeneration.isCurrent(generation, requiringNotCancelled: true) else { return }
+        let inputs = FinancialInputs(appState)
+        guard let budgetID = inputs.budgetID, !budgetID.isEmpty else {
             removeSnapshot()
             return
         }
-        let budgetName = appState.settings.selectedBudgetName ?? ""
-        let privacyEnabled = appState.settings.randomizedDisplayValuesEnabled
-        await seedLastWritten()
-        guard publicationGeneration.isCurrent(generation, requiringNotCancelled: true) else { return }
+        await seedLastWritten(generation: generation)
+        guard publicationGeneration.isCurrent(generation, requiringNotCancelled: true),
+              FinancialInputs(appState) == inputs else { return }
         if let previous = lastWritten,
-           previous.budgetID != budgetID || previous.privacyEnabled != privacyEnabled {
+           previous.budgetID != budgetID || previous.privacyEnabled != inputs.randomized {
             removeSnapshot()
         }
-        guard financialPublicationGate.isActive else { return }
+        guard let gate = financialPublicationGate.activeGeneration else { return }
+        let epoch = clearEpoch
+        func isCurrent() -> Bool {
+            publicationGeneration.isCurrent(generation, requiringNotCancelled: true)
+                && financialPublicationGate.accepts(gate) && clearEpoch == epoch
+                && FinancialInputs(appState) == inputs
+        }
         do {
-            guard let source = try await loadSource(appState, budgetID) else { return }
-            guard publicationGeneration.isCurrent(generation, requiringNotCancelled: true),
-                  appState.settings.selectedBudgetID == budgetID,
-                  appState.settings.randomizedDisplayValuesEnabled == privacyEnabled else { return }
+            guard let source = try await loadSource(appState, budgetID), isCurrent() else { return }
             let snapshot = WidgetFinancialSnapshotBuilder.make(
-                source: source, budgetID: budgetID, budgetName: budgetName,
-                privacyEnabled: privacyEnabled
+                source: source, budgetID: budgetID, budgetName: inputs.budgetName ?? "",
+                privacyEnabled: inputs.randomized
             )
-            await write(snapshot)
+            if lastWritten?.hasSameDisplayContent(as: snapshot) == true { return }
+            let staged = try await snapshotStore.stageOffMain(snapshot)
+            defer { staged.discard() }
+            #if DEBUG
+            await beforePromotion?()
+            #endif
+            guard isCurrent() else { return }
+            try staged.promote()
+            lastWritten = snapshot
+            reloadAllTimelines()
         } catch {
-            // Keep the last good snapshot on a transient read failure.
+            // Keep the last good snapshot on a transient read or write failure.
         }
     }
 
     /// Reads the saved file once per store, off the main thread.
-    private func seedLastWritten() async {
+    private func seedLastWritten(generation: Int) async {
         guard !hasSeededLastWritten else { return }
         let store = snapshotStore
         let saved = await store.loadOffMain()
-        guard !hasSeededLastWritten else { return }
+        guard !hasSeededLastWritten, publicationGeneration.isCurrent(generation, requiringNotCancelled: true) else { return }
         lastWritten = saved
         hasSeededLastWritten = true
-    }
-
-    private func write(_ snapshot: WidgetSnapshot) async {
-        if lastWritten?.hasSameDisplayContent(as: snapshot) == true { return }
-        let epoch = clearEpoch
-        do {
-            try await snapshotStore.saveOffMain(snapshot)
-        } catch {
-            return
-        }
-        guard epoch == clearEpoch else {
-            // A sign-out or budget switch cleared while this write was in flight.
-            snapshotStore.clear()
-            return
-        }
-        lastWritten = snapshot
-        reloadAllTimelines()
     }
 
     private func removeSnapshot() {
