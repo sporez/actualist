@@ -76,7 +76,7 @@ final class BudgetTemplateWorkflow {
         expectedMode: BudgetModeIdentity? = nil,
         reviewRevision: BudgetTemplateReviewRevision? = nil,
         repository: any BudgetRepositoryProtocol
-    ) async -> Result<LoadedBudgetMonth, Error> {
+    ) async -> Result<BudgetDraftSubmission.Completion, Error> {
         guard !submissionState.isSubmitting else {
             return .failure(BudgetTemplateWorkflowError.alreadyApplying)
         }
@@ -91,7 +91,7 @@ final class BudgetTemplateWorkflow {
                     self?.submissionState = .refetching
                 }
             }
-            let loadedMonth: LoadedBudgetMonth
+            let loadedMonth: LoadedBudgetMonth?
             if let reviewRevision {
                 loadedMonth = try await repository.applyReviewedBudgetTemplateAndRefresh(
                     reviewRevision: reviewRevision,
@@ -110,7 +110,7 @@ final class BudgetTemplateWorkflow {
                 )
             }
             if selectionGeneration.isCurrent(generation, requiringNotCancelled: false) { submissionState = .draft }
-            return .success(loadedMonth)
+            return .success(.init(loadedMonth))
         } catch {
             if selectionGeneration.isCurrent(generation, requiringNotCancelled: false) { submissionState = error.userFacingMessage.map(BudgetAssignmentSubmissionState.failed) ?? .draft }
             return .failure(error)
@@ -126,6 +126,7 @@ final class BudgetTemplateWorkflow {
         excluding excluded: Set<String> = [],
         model: BudgetViewModel,
         budgetID: String,
+        opening: BudgetActionOpening,
         repository: any BudgetRepositoryProtocol
     ) async -> Bool {
         guard model.loadedBudgetID == budgetID,
@@ -137,17 +138,17 @@ final class BudgetTemplateWorkflow {
         case .monthFillEmpty:
             return await model.applyMonthTemplate(
                 .fillEmpty.excluding(excluded), budgetID: budgetID, expectedMode: revision.modeIdentity,
-                reviewRevision: revision, repository: repository
+                reviewRevision: revision, opening: opening, repository: repository
             )
         case .monthOverwrite:
             return await model.applyMonthTemplate(
                 .overwrite.excluding(excluded), budgetID: budgetID, expectedMode: revision.modeIdentity,
-                reviewRevision: revision, repository: repository
+                reviewRevision: revision, opening: opening, repository: repository
             )
         case .category:
             return await model.applyCategoryTemplate(
                 budgetID: budgetID, expectedMode: revision.modeIdentity,
-                reviewRevision: revision, repository: repository
+                reviewRevision: revision, opening: opening, repository: repository
             )
         }
     }

@@ -75,7 +75,7 @@ struct TrackingBudgetWorkflowTests {
         let model = BudgetViewModel(initialMonth: loaded, initialBudgetID: "budget")
         let repository = RecordingBudgetRepository(loadedMonth: loaded)
         let applied = await model.applyMonthTemplate(
-            .overwrite, budgetID: "budget", expectedMode: identity, repository: repository
+            .overwrite, budgetID: "budget", expectedMode: identity, opening: BudgetActionOpening { 1 }, repository: repository
         )
         #expect(!applied)
         #expect(model.errorMessage == BudgetModeWriteError.budgetChanged.localizedDescription)

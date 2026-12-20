@@ -65,6 +65,7 @@ final class BudgetWorkflows {
     func selectMonth(
         _ month: String, in opening: BudgetSession, request: (ticket: Int, revision: UInt64)
     ) async throws -> LoadedBudgetMonth {
+        try store.requireSyncSession(database: opening.database, budgetID: opening.budgetID, generation: opening.generation)
         var loaded = try await store.readBudgetMonth(budgetID: opening.budgetID, month: month)
         try store.requireSyncSession(database: opening.database, budgetID: opening.budgetID, generation: opening.generation)
         loaded.changeRevision = request.revision
@@ -72,6 +73,23 @@ final class BudgetWorkflows {
             opening.budgetMonth.loaded = loaded
         }
         return loaded
+    }
+
+    /// A missing month signals a pending refresh. Only an unchanged category
+    /// outline or name skips the attached tail entirely.
+    func reloadAfterSave(_ month: String, in opening: BudgetSession, change: BudgetDataChange?) async -> LoadedBudgetMonth? {
+        let database = opening.database
+        let budgetID = opening.budgetID
+        guard store.ownsSyncSession(database: database, budgetID: budgetID, generation: opening.generation) else { return nil }
+        if let change, await store.finishCommittedWrite(database: database, budgetID: budgetID, change: change) != nil {
+            return nil
+        }
+        do {
+            try store.requireSyncSession(database: database, budgetID: budgetID, generation: opening.generation)
+            return try await selectMonth(month, in: opening, request: beginSelection(in: opening))
+        } catch {
+            return nil
+        }
     }
 
     func currentBudgetMonth(
@@ -186,29 +204,29 @@ final class BudgetWorkflows {
         budgetID: String,
         startMonth: String,
         didSetCarryover: @escaping @MainActor @Sendable () async -> Void
-    ) async throws -> LoadedBudgetMonth {
-        let database = try store.requireDatabase(for: budgetID)
+    ) async throws -> LoadedBudgetMonth? {
+        let opening = try BudgetSession.require(store.session, for: budgetID)
+        let database = opening.database
         let mode = try await BudgetModeSQL.requireBudgetMode(expectedMode, in: database)
         let change = try await commitCarryover(
             .category(categoryID), carryover: carryover, startMonth: startMonth, expectedMode: mode, in: database
         )
         await didSetCarryover()
-        await store.finishCommittedWrite(database: database, budgetID: budgetID, change: change)
-        return try await store.budgetMonth(budgetID: budgetID, selectedMonth: startMonth)
+        return await reloadAfterSave(startMonth, in: opening, change: change)
     }
 
     func setAllExpenseCategoryCarryoverAndRefresh(expectedMode: BudgetModeIdentity? = nil,
         carryover: Bool,
         budgetID: String,
         startMonth: String
-    ) async throws -> LoadedBudgetMonth {
-        let database = try store.requireDatabase(for: budgetID)
+    ) async throws -> LoadedBudgetMonth? {
+        let opening = try BudgetSession.require(store.session, for: budgetID)
+        let database = opening.database
         let mode = try await BudgetModeSQL.requireBudgetMode(expectedMode, in: database)
         let change = try await commitCarryover(
             .allExpenses, carryover: carryover, startMonth: startMonth, expectedMode: mode, in: database
         )
-        await store.finishCommittedWrite(database: database, budgetID: budgetID, change: change)
-        return try await store.budgetMonth(budgetID: budgetID, selectedMonth: startMonth)
+        return await reloadAfterSave(startMonth, in: opening, change: change)
     }
 
     private func commitCarryover(
@@ -237,8 +255,9 @@ final class BudgetWorkflows {
         budgetID: String,
         month: String,
         didUpdate: @escaping @MainActor @Sendable () async -> Void
-    ) async throws -> LoadedBudgetMonth {
-        let database = try store.requireDatabase(for: budgetID)
+    ) async throws -> LoadedBudgetMonth? {
+        let opening = try BudgetSession.require(store.session, for: budgetID)
+        let database = opening.database
         var builder = LocalFirstSyncMessageBuilder()
         let messages = try await CategorySQL.setCategoryHiddenMessages(
             categoryID: categoryID,
@@ -249,8 +268,7 @@ final class BudgetWorkflows {
         let change = try await messages.isEmpty
             ? .none : database.commitLocalSyncMessagesAndEnqueue(messages).change
         await didUpdate()
-        await store.finishCommittedWrite(database: database, budgetID: budgetID, change: change)
-        return try await store.budgetMonth(budgetID: budgetID, selectedMonth: month)
+        return await reloadAfterSave(month, in: opening, change: change)
     }
 
     func setCategoryGroupHiddenAndRefresh(
@@ -259,8 +277,9 @@ final class BudgetWorkflows {
         budgetID: String,
         month: String,
         didUpdate: @escaping @MainActor @Sendable () async -> Void
-    ) async throws -> LoadedBudgetMonth {
-        let database = try store.requireDatabase(for: budgetID)
+    ) async throws -> LoadedBudgetMonth? {
+        let opening = try BudgetSession.require(store.session, for: budgetID)
+        let database = opening.database
         var builder = LocalFirstSyncMessageBuilder()
         let messages = try await CategorySQL.setCategoryGroupHiddenMessages(
             groupID: groupID,
@@ -271,8 +290,7 @@ final class BudgetWorkflows {
         let change = try await messages.isEmpty
             ? .none : database.commitLocalSyncMessagesAndEnqueue(messages).change
         await didUpdate()
-        await store.finishCommittedWrite(database: database, budgetID: budgetID, change: change)
-        return try await store.budgetMonth(budgetID: budgetID, selectedMonth: month)
+        return await reloadAfterSave(month, in: opening, change: change)
     }
 
     // BudgetRepositoryProtocol witness; records the gesture with a UI source.
@@ -281,7 +299,7 @@ final class BudgetWorkflows {
         budgetID: String,
         month: String,
         didApply: @escaping @MainActor @Sendable () async -> Void
-    ) async throws -> LoadedBudgetMonth {
+    ) async throws -> LoadedBudgetMonth? {
         try await applyBudgetTemplateAndRefresh(reviewRevision: nil,
             expectedMode: expectedMode,
             command: command,
@@ -298,7 +316,7 @@ final class BudgetWorkflows {
         budgetID: String,
         month: String,
         didApply: @escaping @MainActor @Sendable () async -> Void
-    ) async throws -> LoadedBudgetMonth {
+    ) async throws -> LoadedBudgetMonth? {
         guard reviewRevision.month == month else {
             throw LocalFirstError.budgetTemplateReviewStale
         }
@@ -320,9 +338,10 @@ final class BudgetWorkflows {
         month: String,
         actionSource: BudgetActionSource,
         didApply: @escaping @MainActor @Sendable () async -> Void
-    ) async throws -> LoadedBudgetMonth {
-        let database = try store.requireDatabase(for: budgetID)
-        if let reviewRevision, reviewRevision.sessionGeneration != store.budgetSessionGeneration {
+    ) async throws -> LoadedBudgetMonth? {
+        let opening = try BudgetSession.require(store.session, for: budgetID)
+        let database = opening.database
+        if let reviewRevision, reviewRevision.sessionGeneration != opening.generation {
             throw LocalFirstError.budgetTemplateReviewStale
         }
         // Only persisted facts participate in SQLite's atomic revision check.
@@ -356,8 +375,7 @@ final class BudgetWorkflows {
             )
         }.change
         await didApply()
-        await store.finishCommittedWrite(database: database, budgetID: budgetID, change: change)
-        return try await store.budgetMonth(budgetID: budgetID, selectedMonth: month)
+        return await reloadAfterSave(month, in: opening, change: change)
     }
 }
 
@@ -387,6 +405,7 @@ extension BudgetWorkflows: BudgetCacheOwner {
         )
         guard caches.contains(.budgetMonth),
               let selected = cache.loaded?.selectedMonth else { return }
+        try store.requireSyncSession(database: database, budgetID: budgetID, generation: generation)
         let loaded = try await store.readBudgetMonth(budgetID: budgetID, month: selected)
         try store.requireSyncSession(database: database, budgetID: budgetID, generation: generation)
         guard cache.loaded?.selectedMonth == selected else { return }

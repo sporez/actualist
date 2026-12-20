@@ -544,6 +544,7 @@ extension LocalFirstActualStoreTests {
         }
         let saved = await model.submitAssignment(
             budgetID: "group-1",
+            opening: BudgetActionOpening { bundle.store.budgetSessionGeneration },
             repository: bundle.store.budget
         )
 

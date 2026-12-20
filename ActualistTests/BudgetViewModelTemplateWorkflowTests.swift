@@ -9,11 +9,11 @@ struct BudgetViewModelTemplateWorkflowTests {
 
         #expect(await BudgetTemplateWorkflow.applyReviewed(
             .monthOverwrite, revision: revision, model: model,
-            budgetID: "fixture", repository: repo
+            budgetID: "fixture", opening: BudgetActionOpening { 1 }, repository: repo
         ))
         #expect(await BudgetTemplateWorkflow.applyReviewed(
             .monthFillEmpty, revision: revision, model: model,
-            budgetID: "fixture", repository: repo
+            budgetID: "fixture", opening: BudgetActionOpening { 1 }, repository: repo
         ))
         #expect(await repo.recordedTemplates().map(\.command) == [.overwrite, .fillEmpty])
         #expect(await repo.recordedReviewedTemplateRevisions() == [revision, revision])
@@ -24,7 +24,7 @@ struct BudgetViewModelTemplateWorkflowTests {
         )
         let rejected = await BudgetTemplateWorkflow.applyReviewed(
             .monthOverwrite, revision: wrongMonth, model: model,
-            budgetID: "fixture", repository: repo
+            budgetID: "fixture", opening: BudgetActionOpening { 1 }, repository: repo
         )
         #expect(!rejected)
         #expect(await repo.recordedTemplates().count == 2)
@@ -34,7 +34,7 @@ struct BudgetViewModelTemplateWorkflowTests {
         let (model, repo, revision, _) = try reviewedFixture()
         #expect(await BudgetTemplateWorkflow.applyReviewed(
             .monthFillEmpty, revision: revision, excluding: ["dining", "rent"], model: model,
-            budgetID: "fixture", repository: repo
+            budgetID: "fixture", opening: BudgetActionOpening { 1 }, repository: repo
         ))
         #expect(await repo.recordedTemplates().map(\.command) == [.fillEmpty.excluding(["dining", "rent"])])
     }
@@ -45,7 +45,7 @@ struct BudgetViewModelTemplateWorkflowTests {
         model.beginAssignmentEditing(for: category)
         #expect(await BudgetTemplateWorkflow.applyReviewed(
             .category, revision: revision, model: model,
-            budgetID: "fixture", repository: repo
+            budgetID: "fixture", opening: BudgetActionOpening { 1 }, repository: repo
         ))
         #expect(await repo.recordedTemplates().map(\.command) == [.category("mortgage")])
         #expect(await repo.recordedReviewedTemplateRevisions() == [revision])
@@ -87,7 +87,7 @@ struct BudgetViewModelTemplateWorkflowTests {
         #expect(model.selectedMonth == "2026-08")
 
         let applyTask = Task { @MainActor in
-            await model.applyMonthTemplate(.overwrite, budgetID: "budget", repository: repo)
+            await model.applyMonthTemplate(.overwrite, budgetID: "budget", opening: BudgetActionOpening { 1 }, repository: repo)
         }
         await repo.waitForApplySuspended()
 
@@ -115,7 +115,7 @@ struct BudgetViewModelTemplateWorkflowTests {
         #expect(model.selectedMonth == "2026-08")
 
         let applyTask = Task { @MainActor in
-            await model.applyMonthTemplate(.overwrite, budgetID: "budget", repository: repo)
+            await model.applyMonthTemplate(.overwrite, budgetID: "budget", opening: BudgetActionOpening { 1 }, repository: repo)
         }
         await repo.waitForApplySuspended()
 
@@ -149,7 +149,7 @@ struct BudgetViewModelTemplateWorkflowTests {
         await model.selectMonth("2026-08", budgetID: "budget", repository: repo)
 
         let applyTask = Task { @MainActor in
-            await model.applyMonthTemplate(.overwrite, budgetID: "budget", repository: repo)
+            await model.applyMonthTemplate(.overwrite, budgetID: "budget", opening: BudgetActionOpening { 1 }, repository: repo)
         }
         await repo.waitForApplySuspended()
 
@@ -177,7 +177,7 @@ struct BudgetViewModelTemplateWorkflowTests {
         #expect(model.selectedMonth == "2026-08")
 
         let applyTask = Task { @MainActor in
-            await model.applyMonthTemplate(.overwrite, budgetID: "budget-a", repository: repo)
+            await model.applyMonthTemplate(.overwrite, budgetID: "budget-a", opening: BudgetActionOpening { 1 }, repository: repo)
         }
         await repo.waitForApplySuspended()
 
@@ -208,7 +208,7 @@ struct BudgetViewModelTemplateWorkflowTests {
         await model.selectMonth("2026-08", budgetID: "budget", repository: repo)
 
         let applyTask = Task { @MainActor in
-            await model.applyMonthTemplate(.overwrite, budgetID: "budget", repository: repo)
+            await model.applyMonthTemplate(.overwrite, budgetID: "budget", opening: BudgetActionOpening { 1 }, repository: repo)
         }
         await repo.waitForApplySuspended()
 
@@ -235,14 +235,14 @@ struct BudgetViewModelTemplateWorkflowTests {
         await model.selectMonth("2026-08", budgetID: "budget", repository: repo)
 
         let firstApply = Task { @MainActor in
-            await model.applyMonthTemplate(.overwrite, budgetID: "budget", repository: repo)
+            await model.applyMonthTemplate(.overwrite, budgetID: "budget", opening: BudgetActionOpening { 1 }, repository: repo)
         }
         await repo.waitForApplySuspended()
 
         // A second apply while the first is in flight is rejected and records
         // nothing new; the first request keeps ownership of the submission.
         let second = Task { @MainActor in
-            await model.applyMonthTemplate(.fillEmpty, budgetID: "budget", repository: repo)
+            await model.applyMonthTemplate(.fillEmpty, budgetID: "budget", opening: BudgetActionOpening { 1 }, repository: repo)
         }
         let secondResult = await second.value
         #expect(secondResult == false)
@@ -275,7 +275,7 @@ private actor ControllableTemplateRepository: BudgetRepositoryProtocol {
         budgetID: String,
         month: String,
         didApply: @escaping @MainActor @Sendable () async -> Void
-    ) async throws -> LoadedBudgetMonth {
+    ) async throws -> LoadedBudgetMonth? {
         throw LocalFirstError.unsupportedWrite
     }
 
@@ -305,7 +305,7 @@ private actor ControllableTemplateRepository: BudgetRepositoryProtocol {
         budgetID: String,
         month: String,
         didApply: @escaping @MainActor @Sendable () async -> Void
-    ) async throws -> LoadedBudgetMonth {
+    ) async throws -> LoadedBudgetMonth? {
         templates.append(
             RecordedBudgetTemplate(command: command, budgetID: budgetID, month: month)
         )
@@ -364,7 +364,7 @@ private actor ControllableTemplateRepository: BudgetRepositoryProtocol {
         budgetID: String,
         startMonth: String,
         didSetCarryover: @escaping @MainActor @Sendable () async -> Void
-    ) async throws -> LoadedBudgetMonth {
+    ) async throws -> LoadedBudgetMonth? {
         throw TestError("not used")
     }
 
@@ -372,7 +372,7 @@ private actor ControllableTemplateRepository: BudgetRepositoryProtocol {
         carryover: Bool,
         budgetID: String,
         startMonth: String
-    ) async throws -> LoadedBudgetMonth {
+    ) async throws -> LoadedBudgetMonth? {
         throw TestError("not used")
     }
 
@@ -382,7 +382,7 @@ private actor ControllableTemplateRepository: BudgetRepositoryProtocol {
         budgetID: String,
         month: String,
         didUpdate: @escaping @MainActor @Sendable () async -> Void
-    ) async throws -> LoadedBudgetMonth {
+    ) async throws -> LoadedBudgetMonth? {
         throw TestError("not used")
     }
 
@@ -392,7 +392,7 @@ private actor ControllableTemplateRepository: BudgetRepositoryProtocol {
         budgetID: String,
         month: String,
         didUpdate: @escaping @MainActor @Sendable () async -> Void
-    ) async throws -> LoadedBudgetMonth {
+    ) async throws -> LoadedBudgetMonth? {
         throw TestError("not used")
     }
 

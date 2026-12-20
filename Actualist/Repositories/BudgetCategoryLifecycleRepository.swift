@@ -7,42 +7,42 @@ protocol BudgetCategoryLifecycleRepositoryProtocol: Sendable {
         groupID: String,
         budgetID: String,
         month: String
-    ) async throws -> LoadedBudgetMonth
+    ) async throws -> LoadedBudgetMonth?
     func createCategoryGroupAndRefresh(
         name: String,
         budgetID: String,
         month: String
-    ) async throws -> LoadedBudgetMonth
+    ) async throws -> LoadedBudgetMonth?
     func renameCategoryAndRefresh(
         categoryID: String,
         name: String,
         budgetID: String,
         month: String
-    ) async throws -> LoadedBudgetMonth
+    ) async throws -> LoadedBudgetMonth?
     func renameCategoryGroupAndRefresh(
         groupID: String,
         name: String,
         budgetID: String,
         month: String
-    ) async throws -> LoadedBudgetMonth
+    ) async throws -> LoadedBudgetMonth?
     func applyCategoryOutlineAndRefresh(
         draft: BudgetCategoryOutlineCommand,
         budgetID: String,
         month: String
-    ) async throws -> LoadedBudgetMonth
+    ) async throws -> LoadedBudgetMonth?
     func categoryNeedsTransfer(categoryID: String, budgetID: String) async throws -> Bool
     func deleteCategoryAndRefresh(
         categoryID: String,
         transferCategoryID: String?,
         budgetID: String,
         month: String
-    ) async throws -> LoadedBudgetMonth
+    ) async throws -> LoadedBudgetMonth?
     func deleteCategoryGroupAndRefresh(
         groupID: String,
         transferCategoryID: String?,
         budgetID: String,
         month: String
-    ) async throws -> LoadedBudgetMonth
+    ) async throws -> LoadedBudgetMonth?
 }
 
 struct BudgetCategoryOutlineCommand: Hashable, Sendable {

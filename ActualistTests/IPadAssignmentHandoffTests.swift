@@ -12,7 +12,7 @@ struct IPadAssignmentHandoffTests {
         model.appendAssignmentDigit(9)
         await model.selectMonth("2026-08", budgetID: "budget", repository: repository)
         #expect(model.assignmentWorkflow.draft == nil)
-        #expect(await model.submitAssignment(budgetID: "budget", repository: repository) == false)
+        #expect(await model.submitAssignment(budgetID: "budget", opening: BudgetActionOpening { 1 }, repository: repository) == false)
         #expect(try await repository.budgetMonth(budgetID: "budget", selectedMonth: "2026-08").month.totalBudgeted == 100)
     }
 
@@ -57,12 +57,12 @@ extension IPadAssignmentHandoffTests {
         #expect(session.viewport.anchorMonth == "2026-07")
         #expect(session.viewport.assignmentWorkflow.draft == draft)
         await session.update(mode: .compact, budgetID: "group-1", appState: state).value
-        #expect(await session.compactModel.submitAssignment(budgetID: "group-1", repository: bundle.store.budget))
+        #expect(await session.compactModel.submitAssignment(budgetID: "group-1", opening: BudgetActionOpening { bundle.store.budgetSessionGeneration }, repository: bundle.store.budget))
         let july = try await bundle.store.readBudgetMonth(budgetID: "group-1", month: "2026-07")
         let august = try await bundle.store.readBudgetMonth(budgetID: "group-1", month: "2026-08")
         #expect(july.month == julyBefore.month)
         #expect(august.month.categoryGroups.flatMap(\.categories).first { $0.id == "groceries" }?.budgeted == draft.finalBudgeted)
-        #expect(await session.compactModel.submitAssignment(budgetID: "group-1", repository: bundle.store.budget) == false)
+        #expect(await session.compactModel.submitAssignment(budgetID: "group-1", opening: BudgetActionOpening { bundle.store.budgetSessionGeneration }, repository: bundle.store.budget) == false)
     }
 
     @Test func canceledCompactDraftDoesNotWriteEitherSQLiteMonth() async throws {
@@ -81,7 +81,7 @@ extension IPadAssignmentHandoffTests {
         await session.viewport.moveAnchor(by: 1)
         await session.update(mode: .compact, budgetID: "group-1", appState: state).value
         #expect(session.compactModel.assignmentWorkflow.draft == nil)
-        #expect(await session.compactModel.submitAssignment(budgetID: "group-1", repository: bundle.store.budget) == false)
+        #expect(await session.compactModel.submitAssignment(budgetID: "group-1", opening: BudgetActionOpening { bundle.store.budgetSessionGeneration }, repository: bundle.store.budget) == false)
         #expect(try await bundle.store.readBudgetMonth(budgetID: "group-1", month: "2026-07").month == before.month)
         #expect(try await bundle.store.readBudgetMonth(budgetID: "group-1", month: "2026-08").month.categoryGroups.flatMap(\.categories).first { $0.id == "groceries" }?.budgeted == 900)
     }
@@ -119,7 +119,7 @@ extension IPadAssignmentHandoffTests {
         await repository.waitUntilAssignmentBlocked()
         await viewport.prepareCompactState(compact)
         #expect(workflow.isSubmitting)
-        #expect(await compact.submitAssignment(budgetID: "budget", repository: repository) == false)
+        #expect(await compact.submitAssignment(budgetID: "budget", opening: BudgetActionOpening { 1 }, repository: repository) == false)
         await repository.releaseAssignment()
         #expect(await write.value)
         #expect(try await repository.budgetMonth(budgetID: "budget", selectedMonth: "2026-07").month.totalBudgeted == 1000 + 1200)

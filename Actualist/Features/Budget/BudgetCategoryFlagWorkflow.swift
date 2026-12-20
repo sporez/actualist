@@ -7,6 +7,7 @@ import Observation
 struct BudgetActionBudgetScope {
     let visible: @MainActor () -> String?
     let selected: @MainActor () -> String?
+    let opening: BudgetActionOpening
 
     /// The budget id when the visible budget is the selected one, else nil.
     @MainActor func currentID() -> String? {
@@ -182,7 +183,7 @@ final class BudgetCategoryFlagWorkflow {
         selectedMonth: String?,
         budgetID: String?,
         currentBudgetID: @MainActor () -> String?,
-        work: (String, String) async throws -> LoadedBudgetMonth
+        work: (String, String) async throws -> LoadedBudgetMonth?
     ) async -> LoadedBudgetMonth? {
         guard !isSubmitting else {
             return nil

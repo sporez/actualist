@@ -202,7 +202,7 @@ final class CategoryMonthDetailsViewModel {
         refreshDetails: () async -> Void
     ) async {
         await setCarryover(enabled, budgetID: budgetID, repository: repository)
-        // A failed write returns no month. A successful one can still predate a later change.
+        // A committed write may have no month or predate a later change.
         guard !isUpdatingCarryover, changes.isStale(currentRevision()) else { return }
         await refreshDetails()
     }
@@ -239,7 +239,7 @@ final class CategoryMonthDetailsViewModel {
                 startMonth: details.month
             ) {}
             guard carryoverGeneration.isCurrent(requestGeneration, requiringNotCancelled: false),
-                  details.modeIdentity == expectedMode else { return }
+                  details.modeIdentity == expectedMode, let loaded else { return }
             guard loaded.modeIdentity == expectedMode else {
                 isCarryoverEnabled = previousValue
                 carryoverErrorMessage = BudgetModeWriteError.budgetChanged.localizedDescription

@@ -590,7 +590,7 @@ actor EditorTemplateRepository: BudgetTemplateRepositoryProtocol {
         drafts: [BudgetTemplateDraft],
         budgetID: String,
         month: String
-    ) async throws -> LoadedBudgetMonth {
+    ) async throws -> LoadedBudgetMonth? {
         if blockSave {
             blockSave = false
             saveStartedLatch.trip()

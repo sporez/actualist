@@ -329,6 +329,7 @@ struct BudgetDataSettingsView: View {
             await carryoverViewModel.setAll(
                 carryover: enabled,
                 budgetID: budgetID,
+                opening: BudgetActionOpening { appState.localFirstStore.budgetSessionGeneration },
                 repository: appState.budgetRepository
             )
         }

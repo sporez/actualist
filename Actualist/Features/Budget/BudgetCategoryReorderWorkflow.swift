@@ -43,7 +43,7 @@ final class BudgetCategoryReorderWorkflow {
         selectedMonth: String?,
         budgetID: String?,
         repository: any BudgetCategoryLifecycleRepositoryProtocol
-    ) async -> LoadedBudgetMonth? {
+    ) async -> BudgetDraftSubmission.Completion? {
         guard !isSubmitting, let command = draft?.command else { return nil }
         guard let selectedMonth, let budgetID else {
             errorMessage = "Open a budget first."
@@ -57,7 +57,7 @@ final class BudgetCategoryReorderWorkflow {
             )
             isSubmitting = false
             draft = nil
-            return loaded
+            return BudgetDraftSubmission.Completion(loaded)
         } catch {
             isSubmitting = false
             errorMessage = error.userFacingMessage

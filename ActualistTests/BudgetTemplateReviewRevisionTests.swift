@@ -280,13 +280,13 @@ struct BudgetTemplateReviewRevisionTests {
         let expectedAmount = try #require(
             preview.categories.first { $0.categoryID == "groceries" }?.proposed
         )
-        let loaded = try await bundle.store.budget.applyReviewedBudgetTemplateAndRefresh(
+        let loaded = try #require(await bundle.store.budget.applyReviewedBudgetTemplateAndRefresh(
             reviewRevision: revision,
             command: .category("groceries"),
             budgetID: "group-1",
             month: "2026-07",
             didApply: {}
-        )
+        ))
         let groceries = try #require(
             loaded.month.categoryGroups
                 .flatMap(\.categories)

@@ -255,23 +255,7 @@ final class BudgetAssignmentWorkflow {
                 didAssign: didAssign
             )
         }
-        switch outcome {
-        case .superseded:
-            return nil
-        case .invalidated:
-            invalidate()
-            return nil
-        case .loaded(let loadedMonth):
-            self.draft = nil
-            return .loaded(loadedMonth)
-        case .committedRefreshPending:
-            self.draft = nil
-            return .refreshPending
-        case .failed(let state):
-            draft.submissionState = state
-            self.draft = draft
-            return nil
-        }
+        return finish(outcome, draft: draft)
     }
 
     func applyCategoryTemplate(
@@ -280,7 +264,7 @@ final class BudgetAssignmentWorkflow {
         expectedMode: BudgetModeIdentity? = nil,
         reviewRevision: BudgetTemplateReviewRevision? = nil,
         repository: any BudgetRepositoryProtocol
-    ) async -> LoadedBudgetMonth? {
+    ) async -> BudgetDraftSubmission.Completion? {
         guard let context, context.budgetID == budgetID, context.month == selectedMonth,
               var draft,
               !draft.isSubmitting else {
@@ -315,6 +299,10 @@ final class BudgetAssignmentWorkflow {
                 didApply: didApply
             )
         }
+        return finish(outcome, draft: draft)
+    }
+
+    private func finish(_ outcome: BudgetDraftSubmission.Outcome, draft: BudgetAssignmentDraft) -> BudgetDraftSubmission.Completion? {
         switch outcome {
         case .superseded:
             return nil
@@ -323,13 +311,12 @@ final class BudgetAssignmentWorkflow {
             return nil
         case .loaded(let loadedMonth):
             self.draft = nil
-            return loadedMonth
+            return .loaded(loadedMonth)
         case .committedRefreshPending:
-            // Template writes finish through the attached tail and always read
-            // their month back; a spent draft is all that can be reported.
             self.draft = nil
-            return nil
+            return .refreshPending
         case .failed(let state):
+            var draft = draft
             draft.submissionState = state
             self.draft = draft
             return nil

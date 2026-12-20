@@ -127,9 +127,9 @@ extension LocalFirstActualStoreTests {
             remoteMessage("zero_budgets", "202606-copycat", "amount", "N:4000"),
         ], on: store)
 
-        let loaded = try await store.budget.applyBudgetTemplateAndRefresh(
+        let loaded = try #require(await store.budget.applyBudgetTemplateAndRefresh(
             expectedMode: nil, command: .category("copycat"), budgetID: "group-1", month: "2026-07"
-        ) {}
+        ) {})
 
         let copycat = try #require(loaded.month.categoryGroups.flatMap(\.categories).first { $0.id == "copycat" })
         #expect(copycat.budgeted == 4_000)

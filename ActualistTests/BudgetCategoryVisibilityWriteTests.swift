@@ -137,12 +137,12 @@ extension LocalFirstActualStoreTests {
     @Test func hidingAFundedCategoryLeavesToBudgetUnchanged() async throws {
         let bundle = try await makeOpenedWritableStoreBundle()
         let before = try await bundle.store.budgetMonth(budgetID: "group-1", selectedMonth: "2026-07")
-        let after = try await bundle.store.budget.setCategoryHiddenAndRefresh(
+        let after = try #require(await bundle.store.budget.setCategoryHiddenAndRefresh(
             categoryID: "groceries",
             hidden: true,
             budgetID: "group-1",
             month: "2026-07"
-        ) {}
+        ) {})
         #expect(after.month.toBudget == before.month.toBudget)
         #expect(after.month.totalBudgeted == before.month.totalBudgeted)
         #expect(after.month.categoryGroups.first { $0.id == "group" }?.categories.first { $0.id == "groceries" }?.hidden == true)

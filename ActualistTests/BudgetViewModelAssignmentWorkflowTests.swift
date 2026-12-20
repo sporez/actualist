@@ -88,6 +88,17 @@ struct BudgetViewModelAssignmentWorkflowTests {
         #expect(update.budgetID == "budget")
         #expect(update.startMonth == "2026-06")
         #expect(update.expectedMode == BudgetModeIdentity(storageID: "store", table: .tracking, revision: "rev-1"))
+
+        let pending = RecordingBudgetRepository(refreshPending: true)
+        var followed = false
+        await model.setCarryover(false, budgetID: "budget", repository: pending, currentRevision: { 1 }) {
+            followed = true
+            #expect(!model.isCarryoverEnabled)
+        }
+        #expect(followed)
+        #expect(!model.isCarryoverEnabled)
+        #expect(model.carryoverErrorMessage == nil)
+        #expect(await pending.carryoverUpdateCount() == 1)
     }
 
     @Test func categoryDetailsRestoresCarryoverWhenTheWriteFails() async throws {
@@ -357,7 +368,7 @@ struct BudgetViewModelAssignmentWorkflowTests {
         model.appendAssignmentDigit(0)
         model.appendAssignmentDigit(0)
 
-        let saved = await model.submitAssignment(budgetID: "budget", repository: repository)
+        let saved = await model.submitAssignment(budgetID: "budget", opening: BudgetActionOpening { 1 }, repository: repository)
 
         #expect(saved)
         #expect(model.assignmentWorkflow.draft == nil)
@@ -379,7 +390,7 @@ struct BudgetViewModelAssignmentWorkflowTests {
         model.beginAssignmentEditing(for: category)
         model.appendAssignmentDigit(5)
         let submit = Task { @MainActor in
-            await model.submitAssignment(budgetID: "budget", repository: repository)
+            await model.submitAssignment(budgetID: "budget", opening: BudgetActionOpening { 1 }, repository: repository)
         }
         await repository.writeEntered.wait()
         model.selectedMonth = "2026-07"
@@ -403,7 +414,7 @@ struct BudgetViewModelAssignmentWorkflowTests {
         model.appendAssignmentDigit(0)
         model.appendAssignmentDigit(0)
 
-        let saved = await model.submitAssignment(budgetID: "budget", repository: repository)
+        let saved = await model.submitAssignment(budgetID: "budget", opening: BudgetActionOpening { 1 }, repository: repository)
 
         #expect(saved == false)
         #expect(model.assignmentWorkflow.draft?.categoryID == "gas")
@@ -433,7 +444,7 @@ struct BudgetViewModelAssignmentWorkflowTests {
         )
         model.expandedGroupIDs = ["bills", "missing"]
 
-        let applied = await model.applyMonthTemplate(.overwrite, budgetID: "budget", repository: repository)
+        let applied = await model.applyMonthTemplate(.overwrite, budgetID: "budget", opening: BudgetActionOpening { 1 }, repository: repository)
 
         #expect(applied)
         #expect(model.templateWorkflow.submissionState == .draft)
@@ -441,6 +452,11 @@ struct BudgetViewModelAssignmentWorkflowTests {
 
         let template = try await repository.onlyTemplate()
         #expect(template.command == .overwrite)
+        let pending = RecordingBudgetRepository(loadedMonth: loadedMonth, refreshPending: true)
+        #expect(await model.applyMonthTemplate(.overwrite, budgetID: "budget", opening: BudgetActionOpening { 1 }, repository: pending))
+        #expect(await pending.recordedTemplates().count == 1)
+        #expect(await pending.currentMonthReads == 1)
+        #expect(model.errorMessage == nil)
         #expect(template.budgetID == "budget")
         #expect(template.month == "2026-06")
         #expect(await repository.didApplyFinished())
@@ -464,13 +480,20 @@ struct BudgetViewModelAssignmentWorkflowTests {
         model.selectedMonth = "2026-06"
         model.beginAssignmentEditing(for: category)
 
-        let applied = await model.applyCategoryTemplate(budgetID: "budget", repository: repository)
+        let applied = await model.applyCategoryTemplate(budgetID: "budget", opening: BudgetActionOpening { 1 }, repository: repository)
 
         #expect(applied)
         #expect(model.assignmentWorkflow.draft == nil)
 
         let template = try await repository.onlyTemplate()
         #expect(template.command == .category("gas"))
+        let pending = RecordingBudgetRepository(loadedMonth: loadedMonth, refreshPending: true)
+        model.beginAssignmentEditing(for: category)
+        #expect(await model.applyCategoryTemplate(budgetID: "budget", opening: BudgetActionOpening { 1 }, repository: pending))
+        #expect(await pending.recordedTemplates().count == 1)
+        #expect(await pending.currentMonthReads == 1)
+        #expect(model.assignmentWorkflow.draft == nil)
+        #expect(model.errorMessage == nil)
         #expect(template.month == "2026-06")
         #expect(await repository.didApplyFinished())
     }

@@ -116,6 +116,7 @@ final class BulkCategoryCarryoverViewModel {
     func setAll(
         carryover: Bool,
         budgetID: String,
+        opening: BudgetActionOpening,
         repository: any BudgetRepositoryProtocol
     ) async {
         guard let currentStatus = state.status,
@@ -134,6 +135,15 @@ final class BulkCategoryCarryoverViewModel {
                 startMonth: currentStatus.month
             )
             guard generation.isCurrent(requestGeneration, requiringNotCancelled: false) else { return }
+            guard let loaded else {
+                guard opening.isCurrent else {
+                    state = .idle
+                    return
+                }
+                state = .ready(currentStatus)
+                await load(budgetID: budgetID, preferredMonth: currentStatus.month, repository: repository)
+                return
+            }
             guard loaded.modeIdentity == currentStatus.modeIdentity else {
                 state = .failed(
                     previous: currentStatus,

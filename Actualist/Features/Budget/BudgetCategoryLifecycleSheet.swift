@@ -143,6 +143,7 @@ final class BudgetCategoryLifecycleController {
         isTrackingBudget: Bool,
         selectedMonth: String?,
         budgetID: String?,
+        opening: BudgetActionOpening,
         repository: any BudgetCategoryLifecycleRepositoryProtocol
     ) async -> BudgetCategoryDeletionRequestResult {
         organization.cancel()
@@ -152,6 +153,7 @@ final class BudgetCategoryLifecycleController {
             groups: groups,
             isTrackingBudget: isTrackingBudget,
             budgetID: budgetID,
+            opening: opening,
             repository: repository
         )
         return await finishDeleteRequest(
@@ -168,6 +170,7 @@ final class BudgetCategoryLifecycleController {
         isTrackingBudget: Bool,
         selectedMonth: String?,
         budgetID: String?,
+        opening: BudgetActionOpening,
         repository: any BudgetCategoryLifecycleRepositoryProtocol
     ) async -> BudgetCategoryDeletionRequestResult {
         organization.cancel()
@@ -177,6 +180,7 @@ final class BudgetCategoryLifecycleController {
             groups: groups,
             isTrackingBudget: isTrackingBudget,
             budgetID: budgetID,
+            opening: opening,
             repository: repository
         )
         return await finishDeleteRequest(
@@ -207,6 +211,7 @@ final class BudgetCategoryLifecycleController {
             isTrackingBudget: isTrackingBudget,
             selectedMonth: month,
             budgetID: startBudgetID,
+            opening: budget.opening,
             repository: repository
         )
         await route(result, startBudgetID: startBudgetID, budget: budget, onReview: onReview, onDeleted: onDeleted)
@@ -229,6 +234,7 @@ final class BudgetCategoryLifecycleController {
             isTrackingBudget: isTrackingBudget,
             selectedMonth: month,
             budgetID: startBudgetID,
+            opening: budget.opening,
             repository: repository
         )
         await route(result, startBudgetID: startBudgetID, budget: budget, onReview: onReview, onDeleted: onDeleted)
@@ -241,6 +247,7 @@ final class BudgetCategoryLifecycleController {
         onReview: @MainActor (BudgetCategoryLifecycleSheet) -> Void,
         onDeleted: @MainActor () async -> Void
     ) async {
+        guard budget.opening.isCurrent else { return }
         switch result {
         case .review(let sheet):
             onReview(sheet)

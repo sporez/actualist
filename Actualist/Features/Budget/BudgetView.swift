@@ -373,6 +373,7 @@ struct BudgetView: View {
                 excluding: excluded,
                 model: viewModel,
                 budgetID: budgetID,
+                opening: categoryActionBudget.opening,
                 repository: appState.budgetRepository
             )
             if applied {
@@ -385,7 +386,8 @@ struct BudgetView: View {
     private var categoryActionBudget: BudgetActionBudgetScope {
         BudgetActionBudgetScope(
             visible: { [viewModel] in viewModel.loadedBudgetID },
-            selected: { [appState] in appState.settings.selectedBudgetID }
+            selected: { [appState] in appState.settings.selectedBudgetID },
+            opening: BudgetActionOpening { [store = appState.localFirstStore] in store.budgetSessionGeneration }
         )
     }
 

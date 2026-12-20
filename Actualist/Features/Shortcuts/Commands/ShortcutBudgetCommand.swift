@@ -88,10 +88,10 @@ enum ShortcutBudgetCommand {
                 mode: mode,
                 categoryIDs: categoryID.map { [$0] } ?? []
             ).leavingOutBlockedCategories()
-            let saved = try await committedMonth(in: prepared) { didCommit in
+            let saved = try await committedMonth(in: prepared) {
                 try await prepared.store.budget.applyBudgetTemplateAndRefresh(expectedMode: loaded.modeIdentity,
                     command: command, budgetID: prepared.budgetID, month: monthID,
-                    actionSource: .shortcuts, didApply: didCommit
+                    actionSource: .shortcuts, didApply: {}
                 )
             }
             if let saved { return BudgetSummaryEntity.make(from: saved) }
@@ -114,10 +114,10 @@ enum ShortcutBudgetCommand {
             let loaded = try await prepared.loadedMonth(preferred: startMonth)
             let monthID = loaded.selectedMonth
             var before = try category(categoryID, in: loaded)
-            let saved = try await committedMonth(in: prepared) { didCommit in
+            let saved = try await committedMonth(in: prepared) {
                 try await prepared.store.budget.setCategoryCarryoverAndRefresh(expectedMode: loaded.modeIdentity,
                     categoryID: categoryID, carryover: enabled, budgetID: prepared.budgetID,
-                    startMonth: monthID, didSetCarryover: didCommit
+                    startMonth: monthID, didSetCarryover: {}
                 )
             }
             before.carryover = enabled
@@ -206,25 +206,18 @@ enum ShortcutBudgetCommand {
         return result
     }
 
-    @MainActor
-    private final class CommitSignal {
-        var received = false
-    }
-
-    // Template and carryover signal commitment before their throwing month reload.
+    // A context change after commitment still returns the saved fallback.
     @MainActor
     private static func committedMonth(
         in prepared: PreparedBudget,
-        save: @MainActor (@escaping @MainActor @Sendable () async -> Void) async throws -> LoadedBudgetMonth
+        save: @MainActor () async throws -> LoadedBudgetMonth?
     ) async throws -> LoadedBudgetMonth? {
-        let signal = CommitSignal()
         try prepared.requireCurrent()
+        let month = try await save()
         do {
-            let month = try await save { signal.received = true }
             try prepared.requireCurrent()
             return month
         } catch {
-            guard signal.received else { throw error }
             return nil
         }
     }

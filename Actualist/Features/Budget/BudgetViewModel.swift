@@ -583,13 +583,13 @@ final class BudgetViewModel {
         guard let budgetID = appState.settings.selectedBudgetID else {
             return false
         }
-        let repository = appState.budgetRepository
-
-        return await submitAssignment(budgetID: budgetID, repository: repository)
+        let opening = BudgetActionOpening { appState.localFirstStore.budgetSessionGeneration }
+        return await submitAssignment(budgetID: budgetID, opening: opening, repository: appState.budgetRepository)
     }
 
     func submitAssignment(
         budgetID: String,
+        opening: BudgetActionOpening,
         repository: any BudgetRepositoryProtocol
     ) async -> Bool {
         guard let selectedMonth,
@@ -600,8 +600,15 @@ final class BudgetViewModel {
               ) else {
             return false
         }
+        return await finishSubmission(completion, budgetID: budgetID, opening: opening, repository: repository)
+    }
+
+    private func finishSubmission(
+        _ completion: BudgetDraftSubmission.Completion, budgetID: String,
+        opening: BudgetActionOpening, repository: any BudgetRepositoryProtocol
+    ) async -> Bool {
         guard case .loaded(let loadedMonth) = completion else {
-            await load(budgetID: budgetID, repository: repository)
+            if opening.isCurrent { await load(budgetID: budgetID, repository: repository) }
             return true
         }
 
@@ -619,6 +626,7 @@ final class BudgetViewModel {
         budgetID: String,
         expectedMode: BudgetModeIdentity? = nil,
         reviewRevision: BudgetTemplateReviewRevision? = nil,
+        opening: BudgetActionOpening,
         repository: any BudgetRepositoryProtocol
     ) async -> Bool {
         if let expectedMode, expectedMode != modeIdentity {
@@ -637,37 +645,26 @@ final class BudgetViewModel {
             month: selectedMonth,
             modeIdentity: reviewedMode
         )
-        switch await templateWorkflow.apply(
+        let result = await templateWorkflow.apply(
             command: command,
             selectedMonth: selectedMonth,
             budgetID: budgetID,
             expectedMode: reviewedMode,
             reviewRevision: reviewRevision,
             repository: repository
-        ) {
-        case .success(let loadedMonth):
-            guard templateWorkflow.isCurrent(
-                request,
-                currentBudgetID: loadedBudgetID,
-                currentMonth: selectedMonth,
-                currentModeIdentity: modeIdentity
-            ), loadedMonth.modeIdentity == request.modeIdentity else {
-                return false
-            }
+        )
+        guard templateWorkflow.isCurrent(
+            request, currentBudgetID: loadedBudgetID, currentMonth: self.selectedMonth, currentModeIdentity: modeIdentity
+        ) else { return false }
+        switch result {
+        case .success(.loaded(let loadedMonth)):
+            guard loadedMonth.modeIdentity == request.modeIdentity else { return false }
             apply(loadedMonth, budgetID: budgetID)
             errorMessage = nil
             return true
+        case .success(.refreshPending):
+            return await finishSubmission(.refreshPending, budgetID: budgetID, opening: opening, repository: repository)
         case .failure(let error):
-            guard templateWorkflow.isCurrent(
-                request,
-                currentBudgetID: loadedBudgetID,
-                currentMonth: selectedMonth,
-                currentModeIdentity: modeIdentity
-            ) else {
-                // A stale failure must not surface as an error for the current
-                // context.
-                return false
-            }
             errorMessage = error.userFacingMessage
             return false
         }
@@ -677,6 +674,7 @@ final class BudgetViewModel {
         budgetID: String,
         expectedMode: BudgetModeIdentity? = nil,
         reviewRevision: BudgetTemplateReviewRevision? = nil,
+        opening: BudgetActionOpening,
         repository: any BudgetRepositoryProtocol
     ) async -> Bool {
         if let expectedMode, expectedMode != modeIdentity {
@@ -684,7 +682,7 @@ final class BudgetViewModel {
             return false
         }
         guard let selectedMonth,
-              let loadedMonth = await assignmentWorkflow.applyCategoryTemplate(
+              let completion = await assignmentWorkflow.applyCategoryTemplate(
                 selectedMonth: selectedMonth,
                  budgetID: budgetID,
                  expectedMode: expectedMode,
@@ -694,10 +692,8 @@ final class BudgetViewModel {
             return false
         }
 
-        guard loadedBudgetID == budgetID, self.selectedMonth == loadedMonth.month.month else { return false }
-        apply(loadedMonth, budgetID: budgetID)
         errorMessage = nil
-        return true
+        return await finishSubmission(completion, budgetID: budgetID, opening: opening, repository: repository)
     }
 
     func submitMoveMoney(using appState: AppState) async -> Bool {

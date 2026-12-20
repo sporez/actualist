@@ -8,7 +8,7 @@ protocol BudgetTemplateRepositoryProtocol: Sendable {
         drafts: [BudgetTemplateDraft],
         budgetID: String,
         month: String
-    ) async throws -> LoadedBudgetMonth
+    ) async throws -> LoadedBudgetMonth?
     func dryRunCategoryTemplate(
         categoryID: String,
         drafts: [BudgetTemplateDraft],

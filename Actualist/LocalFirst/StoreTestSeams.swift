@@ -5,6 +5,7 @@ import Foundation
 /// and publication.
 enum ReadPublicationSite: Sendable {
     case simpleFINPreparation
+    case categoryNeedsTransfer
     case accounts, accountGroups, walletLinks, actionLogDiagnostics, historyUndoRecord
     case reportsDashboard, availableMonths, budgetMonth, templateBrowser, savedFilters
     case transactionFeedPage, categoryFeed, uncategorizedFeed, launchSeed, launchSnapshotWrite, launchWarmupSyncStatus

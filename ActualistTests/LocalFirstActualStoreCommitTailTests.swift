@@ -86,6 +86,17 @@ struct LocalFirstActualStoreCommitTailTests {
 
         #expect(pending is CancellationError)
         #expect(fixture.queuedCount == 1)
+
+        // Fail the cache refresh without cancelling the caller. A fresh selection
+        // would succeed and mask the attached tail's failure.
+        let (writer, reload) = try await makeStore()
+        reload.failFeedReads = true
+        let saved = try await writer.budget.setCategoryHiddenAndRefresh(
+            categoryID: "groceries", hidden: true, budgetID: "group-1", month: "2026-07"
+        ) {}
+        #expect(saved == nil)
+        #expect(reload.queuedCount == 1)
+        #expect(try await writer.pendingLocalSyncMessageCount(budgetID: "group-1") > 0)
     }
 
     // MARK: A committed write is never reported as cancelled

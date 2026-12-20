@@ -4,13 +4,16 @@ import Observation
 @MainActor
 @Observable
 final class BudgetCategoryOrganizationWorkflow {
-    private(set) var isSubmitting = false
+    private enum Submission { case ready, writing, saved }
+    private var submission: Submission = .ready
+
+    var isSubmitting: Bool { submission != .ready }
     private(set) var errorMessage: String?
 
-    /// A committed write cannot be cancelled; teardown while submitting is refused
-    /// so the result still reaches the caller and a second write is rejected.
+    /// A successful draft stays spent through onSaved until sheet teardown.
     func cancel() {
-        guard !isSubmitting else { return }
+        guard submission != .writing else { return }
+        submission = .ready
         errorMessage = nil
     }
 
@@ -21,7 +24,7 @@ final class BudgetCategoryOrganizationWorkflow {
         selectedMonth: String?,
         budgetID: String?,
         repository: any BudgetCategoryLifecycleRepositoryProtocol
-    ) async -> LoadedBudgetMonth? {
+    ) async -> BudgetDraftSubmission.Completion? {
         guard isTrackingBudget || !group.isIncome else {
             errorMessage = "Income categories cannot be changed in this type of budget."
             return nil
@@ -39,7 +42,7 @@ final class BudgetCategoryOrganizationWorkflow {
         selectedMonth: String?,
         budgetID: String?,
         repository: any BudgetCategoryLifecycleRepositoryProtocol
-    ) async -> LoadedBudgetMonth? {
+    ) async -> BudgetDraftSubmission.Completion? {
         guard let name = validatedName(name, kind: "Category group") else { return nil }
         return await submit(selectedMonth: selectedMonth, budgetID: budgetID) { month, budgetID in
             try await repository.createCategoryGroupAndRefresh(name: name, budgetID: budgetID, month: month)
@@ -53,7 +56,7 @@ final class BudgetCategoryOrganizationWorkflow {
         selectedMonth: String?,
         budgetID: String?,
         repository: any BudgetCategoryLifecycleRepositoryProtocol
-    ) async -> LoadedBudgetMonth? {
+    ) async -> BudgetDraftSubmission.Completion? {
         guard isTrackingBudget || !category.isIncome else {
             errorMessage = "Income categories cannot be changed in this type of budget."
             return nil
@@ -73,7 +76,7 @@ final class BudgetCategoryOrganizationWorkflow {
         selectedMonth: String?,
         budgetID: String?,
         repository: any BudgetCategoryLifecycleRepositoryProtocol
-    ) async -> LoadedBudgetMonth? {
+    ) async -> BudgetDraftSubmission.Completion? {
         guard isTrackingBudget || !group.isIncome else {
             errorMessage = "Income groups cannot be changed in this type of budget."
             return nil
@@ -98,21 +101,21 @@ final class BudgetCategoryOrganizationWorkflow {
     private func submit(
         selectedMonth: String?,
         budgetID: String?,
-        work: (String, String) async throws -> LoadedBudgetMonth
-    ) async -> LoadedBudgetMonth? {
+        work: (String, String) async throws -> LoadedBudgetMonth?
+    ) async -> BudgetDraftSubmission.Completion? {
         guard !isSubmitting else { return nil }
         guard let selectedMonth, let budgetID else {
             errorMessage = "Open a budget first."
             return nil
         }
-        isSubmitting = true
+        submission = .writing
         errorMessage = nil
         do {
             let loaded = try await work(selectedMonth, budgetID)
-            isSubmitting = false
-            return loaded
+            submission = .saved
+            return BudgetDraftSubmission.Completion(loaded)
         } catch {
-            isSubmitting = false
+            submission = .ready
             errorMessage = error.userFacingMessage
             return nil
         }

@@ -524,6 +524,15 @@ private extension BudgetTemplateApplyPreview {
 }
 
 private actor ApplyPreviewRepository: BudgetTemplatePreviewTestRepository {
+    func setCategoryTemplatesAndRefresh(
+        categoryID: String,
+        drafts: [BudgetTemplateDraft],
+        budgetID: String,
+        month: String
+    ) async throws -> LoadedBudgetMonth? {
+        throw LocalFirstError.unsupportedWrite
+    }
+
     private static let fallbackIdentity = BudgetModeIdentity(
         storageID: "preview-fixture", table: .envelope, revision: nil
     )

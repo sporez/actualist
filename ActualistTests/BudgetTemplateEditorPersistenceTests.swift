@@ -68,6 +68,23 @@ struct BudgetTemplateEditorPersistenceTests {
         let applied = try await TemplateApplySQL.budgetTemplateApply(command: .category("groceries"), month: "2026-07", currentMonth: "2026-07", builder: &builder, in: database)
         _ = try await database.commitLocalSyncMessagesAndEnqueue(applied.messages)
         #expect(try budgetAmount(url: url) == 11_000)
+
+        let support = LocalFirstActualStoreTests()
+        let bundle = try await support.makeOpenedWritableStoreBundle(
+            additionalFixtureSQL: """
+                ALTER TABLE categories ADD COLUMN template_settings TEXT;
+                UPDATE categories SET template_settings = '{"source":"ui"}' WHERE id = 'groceries';
+                """
+        )
+        try await support.expectPendingMonthAfterReopen(bundle) {
+            try await bundle.store.templates.setCategoryTemplatesAndRefresh(
+                categoryID: "groceries", drafts: drafts, budgetID: "group-1", month: "2026-07"
+            )
+        }
+        let snapshot = try await bundle.store.templates.categoryTemplateEditorSnapshot(
+            categoryID: "groceries", budgetID: "group-1"
+        )
+        #expect(snapshot.drafts == drafts)
     }
 
     @Test func repairableInvalidCommandsProduceNoMessagesAndValidCorrectionSaves() async throws {

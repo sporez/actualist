@@ -12,7 +12,7 @@ final class CategoryLifecycleWorkflows {
         self.store = store
     }
 
-    func createCategoryAndRefresh(name: String, groupID: String, budgetID: String, month: String) async throws -> LoadedBudgetMonth {
+    func createCategoryAndRefresh(name: String, groupID: String, budgetID: String, month: String) async throws -> LoadedBudgetMonth? {
         try await commitCategoryLifecycle(budgetID: budgetID, month: month) { database, builder in
             try await CategorySQL.createCategoryMessages(
                 categoryID: UUID().uuidString, name: name, groupID: groupID, builder: &builder,
@@ -21,7 +21,7 @@ final class CategoryLifecycleWorkflows {
         }
     }
 
-    func createCategoryGroupAndRefresh(name: String, budgetID: String, month: String) async throws -> LoadedBudgetMonth {
+    func createCategoryGroupAndRefresh(name: String, budgetID: String, month: String) async throws -> LoadedBudgetMonth? {
         try await commitCategoryLifecycle(budgetID: budgetID, month: month) { database, builder in
             try await CategorySQL.createCategoryGroupMessages(
                 groupID: UUID().uuidString, name: name, builder: &builder,
@@ -30,13 +30,13 @@ final class CategoryLifecycleWorkflows {
         }
     }
 
-    func renameCategoryAndRefresh(categoryID: String, name: String, budgetID: String, month: String) async throws -> LoadedBudgetMonth {
+    func renameCategoryAndRefresh(categoryID: String, name: String, budgetID: String, month: String) async throws -> LoadedBudgetMonth? {
         try await commitCategoryLifecycle(budgetID: budgetID, month: month) { database, builder in
             try await CategorySQL.renameCategoryMessages(categoryID: categoryID, name: name, builder: &builder, in: database)
         }
     }
 
-    func renameCategoryGroupAndRefresh(groupID: String, name: String, budgetID: String, month: String) async throws -> LoadedBudgetMonth {
+    func renameCategoryGroupAndRefresh(groupID: String, name: String, budgetID: String, month: String) async throws -> LoadedBudgetMonth? {
         try await commitCategoryLifecycle(budgetID: budgetID, month: month) { database, builder in
             try await CategorySQL.renameCategoryGroupMessages(groupID: groupID, name: name, builder: &builder, in: database)
         }
@@ -46,15 +46,20 @@ final class CategoryLifecycleWorkflows {
         draft: BudgetCategoryOutlineCommand,
         budgetID: String,
         month: String
-    ) async throws -> LoadedBudgetMonth {
+    ) async throws -> LoadedBudgetMonth? {
         try await commitCategoryLifecycle(budgetID: budgetID, month: month) { database, builder in
             try await CategorySQL.applyCategoryOutlineMessages(draft, builder: &builder, in: database)
         }
     }
 
     func categoryNeedsTransfer(categoryID: String, budgetID: String) async throws -> Bool {
-        let database = try store.requireDatabase(for: budgetID)
-        return try await CategoryDeletionSQL.categoryNeedsTransfer(categoryID: categoryID, in: database)
+        let opening = try BudgetSession.require(store.session, for: budgetID)
+        let required = try await CategoryDeletionSQL.categoryNeedsTransfer(categoryID: categoryID, in: opening.database)
+        #if DEBUG
+        await store.testSeams?.readPublicationHook?(.categoryNeedsTransfer)
+        #endif
+        try store.requireSyncSession(database: opening.database, budgetID: budgetID, generation: opening.generation)
+        return required
     }
 
     func deleteCategoryAndRefresh(
@@ -62,7 +67,7 @@ final class CategoryLifecycleWorkflows {
         transferCategoryID: String?,
         budgetID: String,
         month: String
-    ) async throws -> LoadedBudgetMonth {
+    ) async throws -> LoadedBudgetMonth? {
         try await commitCategoryLifecycle(budgetID: budgetID, month: month) { database, builder in
             try await CategoryDeletionSQL.deleteCategoryMessages(
                 categoryID: categoryID, transferCategoryID: transferCategoryID, builder: &builder,
@@ -76,7 +81,7 @@ final class CategoryLifecycleWorkflows {
         transferCategoryID: String?,
         budgetID: String,
         month: String
-    ) async throws -> LoadedBudgetMonth {
+    ) async throws -> LoadedBudgetMonth? {
         try await commitCategoryLifecycle(budgetID: budgetID, month: month) { database, builder in
             try await CategoryDeletionSQL.deleteCategoryGroupMessages(
                 groupID: groupID, transferCategoryID: transferCategoryID, builder: &builder,
@@ -89,15 +94,14 @@ final class CategoryLifecycleWorkflows {
         budgetID: String,
         month: String,
         messages: (BudgetDatabase, inout LocalFirstSyncMessageBuilder) async throws -> [ActualSyncDecodedMessage]
-    ) async throws -> LoadedBudgetMonth {
-        let database = try store.requireDatabase(for: budgetID)
+    ) async throws -> LoadedBudgetMonth? {
+        let opening = try BudgetSession.require(store.session, for: budgetID)
+        let database = opening.database
         var builder = LocalFirstSyncMessageBuilder()
         let messages = try await messages(database, &builder)
-        if !messages.isEmpty {
-            let change = try await database.commitLocalSyncMessagesAndEnqueue(messages).change
-            await store.finishCommittedWrite(database: database, budgetID: budgetID, change: change)
-        }
-        return try await store.budgetMonth(budgetID: budgetID, selectedMonth: month)
+        let change = try await messages.isEmpty
+            ? nil : database.commitLocalSyncMessagesAndEnqueue(messages).change
+        return await store.budget.reloadAfterSave(month, in: opening, change: change)
     }
 }
 

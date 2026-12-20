@@ -26,8 +26,9 @@ final class TemplateWorkflows {
         drafts: [BudgetTemplateDraft],
         budgetID: String,
         month: String
-    ) async throws -> LoadedBudgetMonth {
-        let database = try store.requireDatabase(for: budgetID)
+    ) async throws -> LoadedBudgetMonth? {
+        let opening = try BudgetSession.require(store.session, for: budgetID)
+        let database = opening.database
         let goalDefJSON: String?
         if drafts.isEmpty {
             goalDefJSON = nil
@@ -43,8 +44,7 @@ final class TemplateWorkflows {
         )
         let change = try await messages.isEmpty
             ? .none : database.commitLocalSyncMessagesAndEnqueue(messages).change
-        await store.finishCommittedWrite(database: database, budgetID: budgetID, change: change)
-        return try await store.budgetMonth(budgetID: budgetID, selectedMonth: month)
+        return await store.budget.reloadAfterSave(month, in: opening, change: change)
     }
 
     func dryRunCategoryTemplate(

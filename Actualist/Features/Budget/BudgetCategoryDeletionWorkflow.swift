@@ -62,6 +62,7 @@ final class BudgetCategoryDeletionWorkflow {
     private(set) var destinations: [Destination] = []
     private(set) var selectedDestinationID: String?
     private(set) var errorMessage: String?
+    @ObservationIgnored private var origin: (budgetID: String, opening: BudgetActionOpening)?
     @ObservationIgnored private var generation = OperationGeneration()
 
     var isBusy: Bool {
@@ -73,12 +74,13 @@ final class BudgetCategoryDeletionWorkflow {
         groups: [BudgetMonthCategoryGroup],
         isTrackingBudget: Bool,
         budgetID: String?,
+        opening: BudgetActionOpening,
         repository: any BudgetCategoryLifecycleRepositoryProtocol
     ) async {
         let target = Target.category(id: category.id, name: category.name, isIncome: category.isIncome)
         await prepare(
             target: target, excludedCategoryIDs: [category.id], groups: groups,
-            isTrackingBudget: isTrackingBudget, budgetID: budgetID
+            isTrackingBudget: isTrackingBudget, budgetID: budgetID, opening: opening
         ) {
             try await repository.categoryNeedsTransfer(categoryID: category.id, budgetID: $0)
         }
@@ -89,13 +91,14 @@ final class BudgetCategoryDeletionWorkflow {
         groups: [BudgetMonthCategoryGroup],
         isTrackingBudget: Bool,
         budgetID: String?,
+        opening: BudgetActionOpening,
         repository: any BudgetCategoryLifecycleRepositoryProtocol
     ) async {
         let categoryIDs = group.categories.map(\.id)
         let target = Target.group(id: group.id, name: group.name, isIncome: group.isIncome)
         await prepare(
             target: target, excludedCategoryIDs: Set(categoryIDs), groups: groups,
-            isTrackingBudget: isTrackingBudget, budgetID: budgetID
+            isTrackingBudget: isTrackingBudget, budgetID: budgetID, opening: opening
         ) { budgetID in
             for categoryID in categoryIDs {
                 if try await repository.categoryNeedsTransfer(categoryID: categoryID, budgetID: budgetID) {
@@ -116,6 +119,7 @@ final class BudgetCategoryDeletionWorkflow {
         generation.begin()
         state = .idle
         target = nil
+        origin = nil
         destinations = []
         selectedDestinationID = nil
         errorMessage = nil
@@ -125,10 +129,14 @@ final class BudgetCategoryDeletionWorkflow {
         selectedMonth: String?,
         budgetID: String?,
         repository: any BudgetCategoryLifecycleRepositoryProtocol
-    ) async -> LoadedBudgetMonth? {
+    ) async -> BudgetDraftSubmission.Completion? {
         guard case .ready(let requiresTransfer) = state, let target else { return nil }
         guard let selectedMonth, let budgetID else {
             errorMessage = "Open a budget first."
+            return nil
+        }
+        guard let origin, origin.budgetID == budgetID, origin.opening.isCurrent else {
+            errorMessage = "The budget changed. Start the deletion again."
             return nil
         }
         if requiresTransfer, selectedDestinationID == nil {
@@ -139,7 +147,7 @@ final class BudgetCategoryDeletionWorkflow {
         state = .submitting
         errorMessage = nil
         do {
-            let loaded: LoadedBudgetMonth
+            let loaded: LoadedBudgetMonth?
             switch target {
             case .category(let id, _, _):
                 loaded = try await repository.deleteCategoryAndRefresh(
@@ -154,7 +162,7 @@ final class BudgetCategoryDeletionWorkflow {
             }
             guard generation.isCurrent(token, requiringNotCancelled: false) else { return nil }
             cancel()
-            return loaded
+            return BudgetDraftSubmission.Completion(loaded)
         } catch {
             guard generation.isCurrent(token, requiringNotCancelled: false) else { return nil }
             state = .ready(requiresTransfer: requiresTransfer)
@@ -169,6 +177,7 @@ final class BudgetCategoryDeletionWorkflow {
         groups: [BudgetMonthCategoryGroup],
         isTrackingBudget: Bool,
         budgetID: String?,
+        opening: BudgetActionOpening,
         needsTransfer: (String) async throws -> Bool
     ) async {
         guard isTrackingBudget || !target.isIncome else {
@@ -182,6 +191,7 @@ final class BudgetCategoryDeletionWorkflow {
             return
         }
         let token = generation.begin()
+        origin = nil
         state = .checking
         self.target = target
         destinations = groups
@@ -201,6 +211,8 @@ final class BudgetCategoryDeletionWorkflow {
         do {
             let required = try await needsTransfer(budgetID)
             guard generation.isCurrent(token, requiringNotCancelled: false) else { return }
+            guard opening.isCurrent else { cancel(); return }
+            origin = (budgetID, opening)
             state = .ready(requiresTransfer: required)
         } catch {
             guard generation.isCurrent(token, requiringNotCancelled: false) else { return }

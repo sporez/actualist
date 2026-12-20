@@ -87,6 +87,17 @@ struct BudgetCategoryOutlineDraftTests {
         #expect(!workflow.isSubmitting)
         #expect(workflow.draft == nil)
         #expect(await repository.outlines.count == 1)
+
+        let pending = CategoryLifecycleRecordingRepository(refreshPending: true)
+        workflow.begin(groups: groups, isTrackingBudget: false)
+        workflow.moveGroup(id: "bills", beforeGroupID: "everyday")
+        let saved = await workflow.save(selectedMonth: "2026-07", budgetID: "budget", repository: pending)
+        guard case .refreshPending? = saved else {
+            Issue.record("A committed reorder must dismiss even when the month is pending")
+            return
+        }
+        #expect(workflow.draft == nil)
+        #expect(await pending.outlines.count == 1)
     }
 
     private var groups: [BudgetMonthCategoryGroup] {

@@ -1,5 +1,19 @@
 import Foundation
 
+/// Retained across a suspension or a transfer review, including same-file reopens.
+@MainActor
+struct BudgetActionOpening {
+    private let generation: Int
+    private let currentGeneration: @MainActor () -> Int
+
+    init(_ currentGeneration: @escaping @MainActor () -> Int) {
+        self.currentGeneration = currentGeneration
+        generation = currentGeneration()
+    }
+
+    var isCurrent: Bool { generation == currentGeneration() }
+}
+
 /// The submit protocol shared by the budget draft workflows (assignment,
 /// category template, Move Money): mark the draft as refetching once the write
 /// commits, drop a result for a superseded context, and invalidate when the
@@ -22,6 +36,10 @@ enum BudgetDraftSubmission {
     enum Completion {
         case loaded(LoadedBudgetMonth)
         case refreshPending
+
+        init(_ month: LoadedBudgetMonth?) {
+            self = month.map(Self.loaded) ?? .refreshPending
+        }
     }
 
     static func run<Context: Equatable>(

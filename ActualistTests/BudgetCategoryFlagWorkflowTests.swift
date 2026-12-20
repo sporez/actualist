@@ -243,6 +243,16 @@ struct BudgetCategoryFlagWorkflowTests {
         #expect(recorded.month == "2026-06")
         #expect(refreshes == 1)
         #expect(workflow.errorMessage == nil)
+
+        let pending = RecordingBudgetRepository(refreshPending: true)
+        await workflow.commitCategoryHidden(
+            false, categoryID: "mortgage", groupHidden: false, month: "2026-06",
+            budget: budgets.scope, repository: pending
+        ) { refreshes += 1 }
+        #expect(await pending.recordedCategoryHides().count == 1)
+        #expect(refreshes == 1)
+        #expect(!workflow.isSubmitting)
+        #expect(workflow.errorMessage == nil)
     }
 
     @Test func commitWritesNothingWhileTheVisibleBudgetIsNotTheSelectedOne() async {
@@ -383,8 +393,13 @@ final class SwitchableBudgets {
     init(_ both: String?) { visible = both; selected = both }
     init(visible: String?, selected: String?) { self.visible = visible; self.selected = selected }
 
+    var generation = 1
+
     var scope: BudgetActionBudgetScope {
-        BudgetActionBudgetScope(visible: { self.visible }, selected: { self.selected })
+        BudgetActionBudgetScope(
+            visible: { self.visible }, selected: { self.selected },
+            opening: BudgetActionOpening { self.generation }
+        )
     }
 }
 
@@ -416,7 +431,7 @@ private actor DelayedVisibilityRepository: BudgetRepositoryProtocol {
         budgetID: String,
         month: String,
         didApply: @escaping @MainActor @Sendable () async -> Void
-    ) async throws -> LoadedBudgetMonth {
+    ) async throws -> LoadedBudgetMonth? {
         throw LocalFirstError.unsupportedWrite
     }
 
@@ -463,7 +478,7 @@ private actor DelayedVisibilityRepository: BudgetRepositoryProtocol {
         budgetID: String,
         startMonth: String,
         didSetCarryover: @escaping @MainActor @Sendable () async -> Void
-    ) async throws -> LoadedBudgetMonth {
+    ) async throws -> LoadedBudgetMonth? {
         emptyLoadedMonth
     }
 
@@ -471,7 +486,7 @@ private actor DelayedVisibilityRepository: BudgetRepositoryProtocol {
         carryover: Bool,
         budgetID: String,
         startMonth: String
-    ) async throws -> LoadedBudgetMonth {
+    ) async throws -> LoadedBudgetMonth? {
         emptyLoadedMonth
     }
 
@@ -480,7 +495,7 @@ private actor DelayedVisibilityRepository: BudgetRepositoryProtocol {
         budgetID: String,
         month: String,
         didApply: @escaping @MainActor @Sendable () async -> Void
-    ) async throws -> LoadedBudgetMonth {
+    ) async throws -> LoadedBudgetMonth? {
         emptyLoadedMonth
     }
 
@@ -500,7 +515,7 @@ private actor DelayedVisibilityRepository: BudgetRepositoryProtocol {
         budgetID: String,
         month: String,
         didUpdate: @escaping @MainActor @Sendable () async -> Void
-    ) async throws -> LoadedBudgetMonth {
+    ) async throws -> LoadedBudgetMonth? {
         if !didStart {
             didStart = true
             startedContinuation?.resume()
@@ -519,7 +534,7 @@ private actor DelayedVisibilityRepository: BudgetRepositoryProtocol {
         budgetID: String,
         month: String,
         didUpdate: @escaping @MainActor @Sendable () async -> Void
-    ) async throws -> LoadedBudgetMonth {
+    ) async throws -> LoadedBudgetMonth? {
         emptyLoadedMonth
     }
 }

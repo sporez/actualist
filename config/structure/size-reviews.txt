@@ -25,3 +25,8 @@
 
 # Below threshold, reviewed at 765 lines. Keep SchedulePostingSQL together.
 # The refusal and day-marker fences protect the same advancement operation.
+
+# Below threshold, reviewed at 796 lines. Keep BudgetViewModel together.
+# Assignment and template completion share the same screen selection and reload.
+# Keep BudgetViewModel (789) and BudgetView (785) together for opening checks.
+# The model owns refresh admission and the view passes the current opening.

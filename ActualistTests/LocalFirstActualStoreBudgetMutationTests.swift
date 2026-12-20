@@ -64,18 +64,40 @@ extension LocalFirstActualStoreTests {
         #expect(store.cachedBudgetMonth(budgetID: "group-1")?.month == fresh.month)
     }
 
+    /// Park either the attached cache refresh or the no-op's direct selection.
+    /// An older write must not even reserve a ticket in the reopened file.
+    func expectPendingMonthAfterReopen(
+        _ bundle: OpenedWritableStoreBundle,
+        write: @escaping @MainActor () async throws -> LoadedBudgetMonth?
+    ) async throws {
+        let store = bundle.store
+        _ = try await store.budgetMonth(budgetID: "group-1", selectedMonth: "2026-07")
+        var ticket = 0
+        let result = try await parkedRead(.budgetMonth, on: store, read: write) {
+            try await reopenSameBudget(bundle)
+            _ = try await store.budgetMonth(budgetID: "group-1", selectedMonth: "2026-09")
+            let opening = try #require(store.session)
+            ticket = store.budget.beginSelection(in: opening).ticket
+        }
+        #expect(try result.get() == nil)
+        let replacement = try #require(store.session)
+        #expect(replacement.budgetMonth.loaded?.selectedMonth == "2026-09")
+        #expect(store.budget.beginSelection(in: replacement).ticket == ticket + 1)
+    }
+
     @Test func categoryCarryoverPersistsForwardFromTheSelectedMonth() async throws {
-        let store = try await makeOpenedWritableStore()
+        let bundle = try await makeOpenedWritableStoreBundle()
+        let store = bundle.store
         var didSetCarryover = false
 
-        let loaded = try await store.budget.setCategoryCarryoverAndRefresh(expectedMode: nil,
+        let loaded = try #require(await store.budget.setCategoryCarryoverAndRefresh(expectedMode: nil,
             categoryID: "utilities",
             carryover: true,
             budgetID: "group-1",
             startMonth: "2026-07"
         ) {
             didSetCarryover = true
-        }
+        })
 
         let julyUtilities = try #require(
             loaded.month.categoryGroups.flatMap(\.categories).first { $0.id == "utilities" }
@@ -92,12 +114,11 @@ extension LocalFirstActualStoreTests {
         #expect(julyUtilities.carryover)
         #expect(augustUtilities.carryover)
 
-        _ = try await store.budget.setCategoryCarryoverAndRefresh(expectedMode: nil,
-            categoryID: "utilities",
-            carryover: false,
-            budgetID: "group-1",
-            startMonth: "2026-08"
-        ) {}
+        try await expectPendingMonthAfterReopen(bundle) {
+            try await store.budget.setCategoryCarryoverAndRefresh(
+                categoryID: "utilities", carryover: false, budgetID: "group-1", startMonth: "2026-08"
+            ) {}
+        }
 
         let reloadedJuly = try await store.budgetMonth(
             budgetID: "group-1",
@@ -120,7 +141,7 @@ extension LocalFirstActualStoreTests {
     }
 
     @Test func allExpenseCategoryCarryoverIncludesHiddenAndLeavesIncomeUnchanged() async throws {
-        let store = try await makeOpenedWritableStore(additionalFixtureSQL: """
+        let bundle = try await makeOpenedWritableStoreBundle(additionalFixtureSQL: """
             UPDATE categories SET hidden = 1 WHERE id = 'utilities';
             INSERT INTO category_groups VALUES ('income-group', 'Income', 1, 0, 0, 2);
             INSERT INTO categories (id, name, cat_group, is_income, hidden, tombstone, sort_order, goal_def)
@@ -128,11 +149,12 @@ extension LocalFirstActualStoreTests {
             INSERT INTO category_mapping VALUES ('salary', 'salary');
             INSERT INTO zero_budgets VALUES (202607, 'salary', 0, 0);
             """)
-        let july = try await store.budget.setAllExpenseCategoryCarryoverAndRefresh(expectedMode: nil,
+        let store = bundle.store
+        let july = try #require(await store.budget.setAllExpenseCategoryCarryoverAndRefresh(expectedMode: nil,
             carryover: true,
             budgetID: "group-1",
             startMonth: "2026-07"
-        )
+        ))
         let julyCategories = Dictionary(
             uniqueKeysWithValues: july.month.categoryGroups
                 .flatMap(\.categories)
@@ -143,11 +165,11 @@ extension LocalFirstActualStoreTests {
         #expect(julyCategories["utilities"]?.carryover == true)
         #expect(julyCategories["salary"]?.carryover == false)
 
-        _ = try await store.budget.setAllExpenseCategoryCarryoverAndRefresh(expectedMode: nil,
-            carryover: false,
-            budgetID: "group-1",
-            startMonth: "2026-08"
-        )
+        try await expectPendingMonthAfterReopen(bundle) {
+            try await store.budget.setAllExpenseCategoryCarryoverAndRefresh(
+                carryover: false, budgetID: "group-1", startMonth: "2026-08"
+            )
+        }
         let reloadedJuly = try await store.budgetMonth(
             budgetID: "group-1",
             selectedMonth: "2026-07"
@@ -172,6 +194,24 @@ extension LocalFirstActualStoreTests {
         #expect(augustByID["utilities"]?.carryover == false)
         #expect(augustByID["salary"]?.carryover == false)
         #expect(try await store.pendingLocalSyncMessageCount(budgetID: "group-1") > 0)
+
+        // Settings must not recover the old month in a new opening of the same file.
+        let model = BulkCategoryCarryoverViewModel()
+        await model.load(budgetID: "group-1", preferredMonth: "2026-07", repository: store.budget)
+        try #require(model.status?.canDisableAll == true)
+        let retired = try await parkedRead(.budgetMonth, on: store, read: {
+            await model.setAll(
+                carryover: false, budgetID: "group-1",
+                opening: BudgetActionOpening { store.budgetSessionGeneration }, repository: store.budget
+            )
+        }) {
+            try await reopenSameBudget(bundle)
+            _ = try await store.budgetMonth(budgetID: "group-1", selectedMonth: "2026-09")
+        }
+        try retired.get()
+        #expect(!model.isApplying)
+        #expect(model.errorMessage == nil)
+        #expect(store.session?.budgetMonth.loaded?.selectedMonth == "2026-09")
     }
 
     @Test func allExpenseCategoryCarryoverUsesTrackingBudgetStorage() async throws {
@@ -190,11 +230,11 @@ extension LocalFirstActualStoreTests {
             INSERT INTO reflect_budgets VALUES ('202607-groceries', 202607, 'groceries', 50000, 0, NULL, NULL);
             """)
 
-        let loaded = try await store.budget.setAllExpenseCategoryCarryoverAndRefresh(expectedMode: nil,
+        let loaded = try #require(await store.budget.setAllExpenseCategoryCarryoverAndRefresh(expectedMode: nil,
             carryover: true,
             budgetID: "group-1",
             startMonth: "2026-07"
-        )
+        ))
         let categories = loaded.month.categoryGroups.flatMap(\.categories)
         let database = try #require(store.database)
         let carryoverMessages = try await database.pendingLocalSyncMessages()
@@ -274,11 +314,11 @@ extension LocalFirstActualStoreTests {
 
     @Test func applyCategoryTemplateSetsFixedSimpleAmount() async throws {
         let store = try await makeOpenedWritableStore()
-        let loaded = try await store.budget.applyBudgetTemplateAndRefresh(expectedMode: nil,
+        let loaded = try #require(await store.budget.applyBudgetTemplateAndRefresh(expectedMode: nil,
             command: .category("utilities"),
             budgetID: "group-1",
             month: "2026-07"
-        ) {}
+        ) {})
 
         let utilities = try #require(loaded.month.categoryGroups.flatMap(\.categories).first { $0.id == "utilities" })
         let database = try #require(store.database)
@@ -290,6 +330,15 @@ extension LocalFirstActualStoreTests {
         // The row exists in the fixture, so only its amount is written.
         #expect(utilityBudgetMessages.map(\.column) == ["amount"])
         #expect(utilityBudgetMessages.map(\.serializedValue) == ["N:30000"])
+
+        let bundle = try await makeOpenedWritableStoreBundle()
+        try await expectPendingMonthAfterReopen(bundle) {
+            try await bundle.store.budget.applyBudgetTemplateAndRefresh(
+                command: .category("utilities"), budgetID: "group-1", month: "2026-07"
+            ) {}
+        }
+        let july = try await bundle.store.readBudgetMonth(budgetID: "group-1", month: "2026-07")
+        #expect(july.month.categoryGroups.flatMap(\.categories).first { $0.id == "utilities" }?.budgeted == 30_000)
     }
 
     @Test func applyMonthTemplateFillEmptyOnlyFillsUnbudgetedAndSkipsUnsupported() async throws {
@@ -301,11 +350,11 @@ extension LocalFirstActualStoreTests {
             budgetID: "group-1",
             month: "2026-07"
         ) {}
-        let loaded = try await store.budget.applyBudgetTemplateAndRefresh(expectedMode: nil,
+        let loaded = try #require(await store.budget.applyBudgetTemplateAndRefresh(expectedMode: nil,
             command: .fillEmpty,
             budgetID: "group-1",
             month: "2026-07"
-        ) {}
+        ) {})
 
         let categories = loaded.month.categoryGroups.flatMap(\.categories)
         let groceries = try #require(categories.first { $0.id == "groceries" })

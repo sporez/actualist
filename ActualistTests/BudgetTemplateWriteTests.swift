@@ -329,12 +329,12 @@ struct BudgetTemplateWriteTests {
         )
         #expect(groceriesBefore.hasTemplateDefinition)
 
-        let after = try await bundle.store.templates.setCategoryTemplatesAndRefresh(
+        let after = try #require(await bundle.store.templates.setCategoryTemplatesAndRefresh(
             categoryID: "groceries",
             drafts: [.monthlyFixed(amount: 250, now: Self.templateWriteNow)],
             budgetID: "group-1",
             month: "2026-07"
-        )
+        ))
         let groceriesAfter = try #require(
             after.month.categoryGroups.first { $0.id == "group" }?
                 .categories.first { $0.id == "groceries" }
@@ -343,12 +343,12 @@ struct BudgetTemplateWriteTests {
         #expect(after.month.toBudget == before.month.toBudget)
         #expect(try await bundle.store.history.recentBudgetActions(budgetID: "group-1").isEmpty)
 
-        let cleared = try await bundle.store.templates.setCategoryTemplatesAndRefresh(
+        let cleared = try #require(await bundle.store.templates.setCategoryTemplatesAndRefresh(
             categoryID: "groceries",
             drafts: [],
             budgetID: "group-1",
             month: "2026-07"
-        )
+        ))
         #expect(
             cleared.month.categoryGroups.first { $0.id == "group" }?
                 .categories.first { $0.id == "groceries" }?

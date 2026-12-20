@@ -149,6 +149,8 @@ actor RecordingBudgetRepository: BudgetRepositoryProtocol, BudgetHoldRepositoryP
     func budgetModeIdentity(budgetID: String) async throws -> BudgetModeIdentity? { nil }
 
     private let loadedMonth: LoadedBudgetMonth
+    private let refreshPending: Bool
+    private(set) var currentMonthReads = 0
     private let assignError: Error?
     private let carryoverError: Error?
     private let duringCarryover: (@MainActor @Sendable () -> Void)?
@@ -195,6 +197,7 @@ actor RecordingBudgetRepository: BudgetRepositoryProtocol, BudgetHoldRepositoryP
             """.data(using: .utf8)!),
             alerts: []
         ),
+        refreshPending: Bool = false,
         assignError: Error? = nil,
         carryoverError: Error? = nil,
         duringCarryover: (@MainActor @Sendable () -> Void)? = nil,
@@ -206,6 +209,7 @@ actor RecordingBudgetRepository: BudgetRepositoryProtocol, BudgetHoldRepositoryP
         holdApply: (@Sendable (BudgetHoldCommand, BudgetHoldReview) async throws -> LoadedBudgetMonth)? = nil
     ) {
         self.loadedMonth = loadedMonth
+        self.refreshPending = refreshPending
         self.assignError = assignError
         self.carryoverError = carryoverError
         self.duringCarryover = duringCarryover
@@ -233,7 +237,8 @@ actor RecordingBudgetRepository: BudgetRepositoryProtocol, BudgetHoldRepositoryP
         budgetID: String,
         preferredMonth: String
     ) async throws -> LoadedBudgetMonth {
-        loadedMonth
+        currentMonthReads += 1
+        return loadedMonth
     }
 
     func budgetMonth(
@@ -271,7 +276,7 @@ actor RecordingBudgetRepository: BudgetRepositoryProtocol, BudgetHoldRepositoryP
 
         await didAssign()
         didAssignCallbackFinished = true
-        return loadedMonth
+        return refreshPending ? nil : loadedMonth
     }
 
     func setCategoryCarryoverAndRefresh(expectedMode: BudgetModeIdentity? = nil,
@@ -280,7 +285,7 @@ actor RecordingBudgetRepository: BudgetRepositoryProtocol, BudgetHoldRepositoryP
         budgetID: String,
         startMonth: String,
         didSetCarryover: @escaping @MainActor @Sendable () async -> Void
-    ) async throws -> LoadedBudgetMonth {
+    ) async throws -> LoadedBudgetMonth? {
         carryoverUpdates.append(
             RecordedBudgetCarryoverUpdate(
                 categoryID: categoryID,
@@ -304,7 +309,7 @@ actor RecordingBudgetRepository: BudgetRepositoryProtocol, BudgetHoldRepositoryP
         }
 
         await didSetCarryover()
-        return loadedMonth
+        return refreshPending ? nil : loadedMonth
     }
 
     func waitUntilCarryoverStarted() async {
@@ -321,11 +326,11 @@ actor RecordingBudgetRepository: BudgetRepositoryProtocol, BudgetHoldRepositoryP
         carryover: Bool,
         budgetID: String,
         startMonth: String
-    ) async throws -> LoadedBudgetMonth {
+    ) async throws -> LoadedBudgetMonth? {
         if let carryoverError {
             throw carryoverError
         }
-        return loadedMonth
+        return refreshPending ? nil : loadedMonth
     }
 
     func moveMoneyAndRefresh(expectedMode: BudgetModeIdentity? = nil,
@@ -356,7 +361,7 @@ actor RecordingBudgetRepository: BudgetRepositoryProtocol, BudgetHoldRepositoryP
 
         await didMove()
         didMoveCallbackFinished = true
-        return loadedMonth
+        return refreshPending ? nil : loadedMonth
     }
 
     func applyBudgetTemplateAndRefresh(expectedMode: BudgetModeIdentity? = nil,
@@ -364,7 +369,7 @@ actor RecordingBudgetRepository: BudgetRepositoryProtocol, BudgetHoldRepositoryP
         budgetID: String,
         month: String,
         didApply: @escaping @MainActor @Sendable () async -> Void
-    ) async throws -> LoadedBudgetMonth {
+    ) async throws -> LoadedBudgetMonth? {
         templates.append(
             RecordedBudgetTemplate(
                 command: command,
@@ -379,7 +384,7 @@ actor RecordingBudgetRepository: BudgetRepositoryProtocol, BudgetHoldRepositoryP
 
         await didApply()
         didApplyCallbackFinished = true
-        return loadedMonth
+        return refreshPending ? nil : loadedMonth
     }
 
     func applyReviewedBudgetTemplateAndRefresh(
@@ -388,7 +393,7 @@ actor RecordingBudgetRepository: BudgetRepositoryProtocol, BudgetHoldRepositoryP
         budgetID: String,
         month: String,
         didApply: @escaping @MainActor @Sendable () async -> Void
-    ) async throws -> LoadedBudgetMonth {
+    ) async throws -> LoadedBudgetMonth? {
         reviewedTemplateRevisions.append(reviewRevision)
         return try await applyBudgetTemplateAndRefresh(
             expectedMode: reviewRevision.modeIdentity,
@@ -402,7 +407,7 @@ actor RecordingBudgetRepository: BudgetRepositoryProtocol, BudgetHoldRepositoryP
         budgetID: String,
         month: String,
         didUpdate: @escaping @MainActor @Sendable () async -> Void
-    ) async throws -> LoadedBudgetMonth {
+    ) async throws -> LoadedBudgetMonth? {
         categoryHides.append(
             RecordedCategoryHiddenUpdate(
                 categoryID: categoryID,
@@ -412,7 +417,7 @@ actor RecordingBudgetRepository: BudgetRepositoryProtocol, BudgetHoldRepositoryP
             )
         )
         await didUpdate()
-        return loadedMonth
+        return refreshPending ? nil : loadedMonth
     }
 
     func setCategoryGroupHiddenAndRefresh(
@@ -421,7 +426,7 @@ actor RecordingBudgetRepository: BudgetRepositoryProtocol, BudgetHoldRepositoryP
         budgetID: String,
         month: String,
         didUpdate: @escaping @MainActor @Sendable () async -> Void
-    ) async throws -> LoadedBudgetMonth {
+    ) async throws -> LoadedBudgetMonth? {
         groupHides.append(
             RecordedCategoryGroupHiddenUpdate(
                 groupID: groupID,
@@ -431,7 +436,7 @@ actor RecordingBudgetRepository: BudgetRepositoryProtocol, BudgetHoldRepositoryP
             )
         )
         await didUpdate()
-        return loadedMonth
+        return refreshPending ? nil : loadedMonth
     }
 
     func recordedCategoryHides() -> [RecordedCategoryHiddenUpdate] {

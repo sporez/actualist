@@ -115,7 +115,7 @@ private actor DelayedWorkflowRepository: BudgetRepositoryProtocol {
         budgetID: String,
         month: String,
         didApply: @escaping @MainActor @Sendable () async -> Void
-    ) async throws -> LoadedBudgetMonth {
+    ) async throws -> LoadedBudgetMonth? {
         throw LocalFirstError.unsupportedWrite
     }
 
@@ -173,11 +173,11 @@ private actor DelayedWorkflowRepository: BudgetRepositoryProtocol {
         return loaded(modeIdentity: expectedMode)
     }
 
-    func setCategoryCarryoverAndRefresh(expectedMode: BudgetModeIdentity?, categoryID: String, carryover: Bool, budgetID: String, startMonth: String, didSetCarryover: @escaping @MainActor @Sendable () async -> Void) async throws -> LoadedBudgetMonth { loaded(modeIdentity: expectedMode) }
-    func setAllExpenseCategoryCarryoverAndRefresh(expectedMode: BudgetModeIdentity?, carryover: Bool, budgetID: String, startMonth: String) async throws -> LoadedBudgetMonth { loaded(modeIdentity: expectedMode) }
-    func setCategoryHiddenAndRefresh(categoryID: String, hidden: Bool, budgetID: String, month: String, didUpdate: @escaping @MainActor @Sendable () async -> Void) async throws -> LoadedBudgetMonth { loaded() }
-    func setCategoryGroupHiddenAndRefresh(groupID: String, hidden: Bool, budgetID: String, month: String, didUpdate: @escaping @MainActor @Sendable () async -> Void) async throws -> LoadedBudgetMonth { loaded() }
-    func applyBudgetTemplateAndRefresh(expectedMode: BudgetModeIdentity?, command: BudgetTemplateCommand, budgetID: String, month: String, didApply: @escaping @MainActor @Sendable () async -> Void) async throws -> LoadedBudgetMonth {
+    func setCategoryCarryoverAndRefresh(expectedMode: BudgetModeIdentity?, categoryID: String, carryover: Bool, budgetID: String, startMonth: String, didSetCarryover: @escaping @MainActor @Sendable () async -> Void) async throws -> LoadedBudgetMonth? { loaded(modeIdentity: expectedMode) }
+    func setAllExpenseCategoryCarryoverAndRefresh(expectedMode: BudgetModeIdentity?, carryover: Bool, budgetID: String, startMonth: String) async throws -> LoadedBudgetMonth? { loaded(modeIdentity: expectedMode) }
+    func setCategoryHiddenAndRefresh(categoryID: String, hidden: Bool, budgetID: String, month: String, didUpdate: @escaping @MainActor @Sendable () async -> Void) async throws -> LoadedBudgetMonth? { loaded() }
+    func setCategoryGroupHiddenAndRefresh(groupID: String, hidden: Bool, budgetID: String, month: String, didUpdate: @escaping @MainActor @Sendable () async -> Void) async throws -> LoadedBudgetMonth? { loaded() }
+    func applyBudgetTemplateAndRefresh(expectedMode: BudgetModeIdentity?, command: BudgetTemplateCommand, budgetID: String, month: String, didApply: @escaping @MainActor @Sendable () async -> Void) async throws -> LoadedBudgetMonth? {
         let assigned = try await assignCategoryBudgetAndRefresh(expectedMode: expectedMode, categoryID: "fixture", budgeted: 0,
             budgetID: budgetID, month: month, didAssign: didApply)
         return assigned ?? loaded(modeIdentity: expectedMode)

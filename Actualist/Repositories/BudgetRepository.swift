@@ -25,39 +25,39 @@ protocol BudgetRepositoryProtocol: Sendable {
         budgetID: String,
         startMonth: String,
         didSetCarryover: @escaping @MainActor @Sendable () async -> Void
-    ) async throws -> LoadedBudgetMonth
+    ) async throws -> LoadedBudgetMonth?
     func setAllExpenseCategoryCarryoverAndRefresh(expectedMode: BudgetModeIdentity?,
         carryover: Bool,
         budgetID: String,
         startMonth: String
-    ) async throws -> LoadedBudgetMonth
+    ) async throws -> LoadedBudgetMonth?
     func setCategoryHiddenAndRefresh(
         categoryID: String,
         hidden: Bool,
         budgetID: String,
         month: String,
         didUpdate: @escaping @MainActor @Sendable () async -> Void
-    ) async throws -> LoadedBudgetMonth
+    ) async throws -> LoadedBudgetMonth?
     func setCategoryGroupHiddenAndRefresh(
         groupID: String,
         hidden: Bool,
         budgetID: String,
         month: String,
         didUpdate: @escaping @MainActor @Sendable () async -> Void
-    ) async throws -> LoadedBudgetMonth
+    ) async throws -> LoadedBudgetMonth?
     func applyBudgetTemplateAndRefresh(expectedMode: BudgetModeIdentity?,
         command: BudgetTemplateCommand,
         budgetID: String,
         month: String,
         didApply: @escaping @MainActor @Sendable () async -> Void
-    ) async throws -> LoadedBudgetMonth
+    ) async throws -> LoadedBudgetMonth?
     func applyReviewedBudgetTemplateAndRefresh(
         reviewRevision: BudgetTemplateReviewRevision,
         command: BudgetTemplateCommand,
         budgetID: String,
         month: String,
         didApply: @escaping @MainActor @Sendable () async -> Void
-    ) async throws -> LoadedBudgetMonth
+    ) async throws -> LoadedBudgetMonth?
     func moveMoneyAndRefresh(expectedMode: BudgetModeIdentity?,
         commands: [BudgetMoveMoneyCommand],
         budgetID: String,

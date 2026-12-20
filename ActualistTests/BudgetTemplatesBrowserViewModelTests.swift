@@ -286,7 +286,7 @@ private actor BrowserTemplateRepository: BudgetTemplateRepositoryProtocol {
         drafts: [BudgetTemplateDraft],
         budgetID: String,
         month: String
-    ) async throws -> LoadedBudgetMonth {
+    ) async throws -> LoadedBudgetMonth? {
         throw LocalFirstError.unsupportedWrite
     }
 

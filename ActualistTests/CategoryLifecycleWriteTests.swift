@@ -222,17 +222,35 @@ struct CategoryLifecycleWriteTests {
 
     @Test func storeCategoryLifecycleCommitsReloadsAndReturnsTheRequestedMonth() async throws {
         let bundle = try await makeOpenedWritableStoreBundle()
-        let loaded = try await bundle.store.categoryLifecycle.createCategoryAndRefresh(
+        let loaded = try #require(await bundle.store.categoryLifecycle.createCategoryAndRefresh(
             name: "Fuel",
             groupID: "group",
             budgetID: "group-1",
             month: "2026-07"
-        )
+        ))
         #expect(loaded.selectedMonth == "2026-07")
         let group = loaded.month.categoryGroups.first { $0.id == "group" }
         #expect(group?.categories.contains { $0.name == "Fuel" } == true)
         let pending = try await bundle.store.database?.pendingLocalSyncMessages() ?? []
         #expect(pending.contains { $0.message.dataset == "category_mapping" })
+
+        let store = bundle.store
+        try await support.expectPendingMonthAfterReopen(bundle) {
+            try await store.categoryLifecycle.createCategoryAndRefresh(
+                name: "Water", groupID: "group", budgetID: "group-1", month: "2026-07"
+            )
+        }
+        let categories = try #require(store.session?.budgetMonth.loaded).month.categoryGroups.flatMap(\.categories)
+        let water = try #require(categories.first { $0.name == "Water" })
+        #expect(categories.filter { $0.name == "Water" }.count == 1)
+        let count = try await store.pendingLocalSyncMessageCount(budgetID: "group-1")
+        // Renaming to the stored value produces no messages and skips the tail.
+        try await support.expectPendingMonthAfterReopen(bundle) {
+            try await store.categoryLifecycle.renameCategoryAndRefresh(
+                categoryID: water.id, name: water.name, budgetID: "group-1", month: "2026-07"
+            )
+        }
+        #expect(try await store.pendingLocalSyncMessageCount(budgetID: "group-1") == count)
     }
 
     @Test func storeCategoryLifecycleReloadsWithSnakeCaseMappingColumn() async throws {
@@ -240,12 +258,12 @@ struct CategoryLifecycleWriteTests {
             ALTER TABLE category_mapping RENAME COLUMN transferId TO transfer_id;
             """)
 
-        let loaded = try await bundle.store.categoryLifecycle.createCategoryAndRefresh(
+        let loaded = try #require(await bundle.store.categoryLifecycle.createCategoryAndRefresh(
             name: "Fuel",
             groupID: "group",
             budgetID: "group-1",
             month: "2026-07"
-        )
+        ))
 
         #expect(loaded.month.categoryGroups.flatMap(\.categories).contains { $0.name == "Fuel" })
         #expect(loaded.month.categoryGroups.flatMap(\.categories).first { $0.id == "groceries" }?.spent == -12345)
@@ -511,11 +529,16 @@ struct CategoryLifecycleWriteTests {
             INSERT INTO category_mapping VALUES ('clean-delete', 'clean-delete');
             INSERT INTO zero_budgets VALUES (202607, 'clean-delete', 0, 0);
             """)
-        #expect(try await bundle.store.categoryLifecycle.categoryNeedsTransfer(categoryID: "clean-delete", budgetID: "group-1") == false)
-        let loaded = try await bundle.store.categoryLifecycle.deleteCategoryAndRefresh(
+        let lifecycle = bundle.store.categoryLifecycle
+        let check = try await support.parkedRead(.categoryNeedsTransfer, on: bundle.store, read: {
+            try await lifecycle.categoryNeedsTransfer(categoryID: "clean-delete", budgetID: "group-1")
+        }) { try await support.reopenSameBudget(bundle) }
+        #expect(throws: CancellationError.self) { try check.get() }
+        #expect(try await lifecycle.categoryNeedsTransfer(categoryID: "clean-delete", budgetID: "group-1") == false)
+        let loaded = try #require(await bundle.store.categoryLifecycle.deleteCategoryAndRefresh(
             categoryID: "clean-delete", transferCategoryID: nil,
             budgetID: "group-1", month: "2026-07"
-        )
+        ))
         #expect(loaded.selectedMonth == "2026-07")
         let categoryIDs = loaded.month.categoryGroups.flatMap(\.categories).map(\.id)
         #expect(!categoryIDs.contains("clean-delete"))
@@ -527,6 +550,15 @@ struct CategoryLifecycleWriteTests {
                 && message.column == "tombstone"
         }
         #expect(hasTombstone)
+
+        let store = bundle.store
+        try await support.expectPendingMonthAfterReopen(bundle) {
+            try await store.categoryLifecycle.deleteCategoryAndRefresh(
+                categoryID: "groceries", transferCategoryID: "utilities", budgetID: "group-1", month: "2026-07"
+            )
+        }
+        let reopened = try #require(store.session?.budgetMonth.loaded)
+        #expect(!reopened.month.categoryGroups.flatMap(\.categories).contains { $0.id == "groceries" })
     }
 
     private func makeCategoryLifecycleFixtureWithoutMapping() throws -> URL {

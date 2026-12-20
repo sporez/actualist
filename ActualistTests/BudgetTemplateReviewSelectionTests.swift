@@ -128,6 +128,15 @@ struct BudgetTemplateReviewSelectionTests {
 /// Prices Groceries and Dining like the database preview: a skip only counts
 /// for a tile, and blocked categories are always left out.
 private actor SkipPreviewRepository: BudgetTemplatePreviewTestRepository {
+    func setCategoryTemplatesAndRefresh(
+        categoryID: String,
+        drafts: [BudgetTemplateDraft],
+        budgetID: String,
+        month: String
+    ) async throws -> LoadedBudgetMonth? {
+        throw LocalFirstError.unsupportedWrite
+    }
+
     private static let tiles = ["groceries", "dining"]
     private let blocked: [String]
     private var exclusions: [Set<String>] = []

@@ -16,7 +16,7 @@ struct BudgetCategoryDeletionWorkflowTests {
 
         await workflow.prepareCategory(
             victim, groups: groups, isTrackingBudget: false,
-            budgetID: "budget", repository: repository
+            budgetID: "budget", opening: BudgetActionOpening { 1 }, repository: repository
         )
 
         #expect(workflow.state == .ready(requiresTransfer: true))
@@ -39,7 +39,7 @@ struct BudgetCategoryDeletionWorkflowTests {
 
         await workflow.prepareGroup(
             victim, groups: groups, isTrackingBudget: false,
-            budgetID: "budget", repository: repository
+            budgetID: "budget", opening: BudgetActionOpening { 1 }, repository: repository
         )
         #expect(await repository.transferChecks == ["one", "two"])
         #expect(workflow.state == .ready(requiresTransfer: true))
@@ -71,12 +71,23 @@ struct BudgetCategoryDeletionWorkflowTests {
             isTrackingBudget: false,
             selectedMonth: "2026-07",
             budgetID: "budget",
+            opening: BudgetActionOpening { 1 },
             repository: repository
         )
 
         #expect(result == .deleted)
         #expect(await repository.deletedCategories.map(\.id) == ["victim"])
         #expect(await repository.deletedCategories.first?.transferID == nil)
+        #expect(controller.deletion.state == .idle)
+
+        let pending = CategoryLifecycleRecordingRepository(refreshPending: true)
+        let committed = await controller.requestDeleteCategory(
+            victim, groups: groups, isTrackingBudget: false, selectedMonth: "2026-07",
+            budgetID: "budget", opening: BudgetActionOpening { 1 }, repository: pending
+        )
+        #expect(committed == .deleted)
+        #expect(await pending.deletedCategories.count == 1)
+        #expect(controller.deletion.errorMessage == nil)
         #expect(controller.deletion.state == .idle)
 
         let emptyGroup = group("empty", "Empty", false, false, [])
@@ -86,6 +97,7 @@ struct BudgetCategoryDeletionWorkflowTests {
             isTrackingBudget: false,
             selectedMonth: "2026-07",
             budgetID: "budget",
+            opening: BudgetActionOpening { 1 },
             repository: repository
         )
         #expect(groupResult == .deleted)
@@ -93,7 +105,7 @@ struct BudgetCategoryDeletionWorkflowTests {
         #expect(await repository.deletedGroups.first?.transferID == nil)
     }
 
-    @Test func lifecycleControllerRequiresReviewAndDestinationBeforeDeleting() async {
+    @Test func lifecycleControllerRequiresReviewAndDestinationBeforeDeleting() async throws {
         let victim = category("victim", "Victim", false, "expense", hidden: false)
         let destination = category("destination", "Destination", false, "expense", hidden: true)
         let groups = [group("expense", "Expenses", false, false, [victim, destination])]
@@ -106,6 +118,7 @@ struct BudgetCategoryDeletionWorkflowTests {
             isTrackingBudget: false,
             selectedMonth: "2026-07",
             budgetID: "budget",
+            opening: BudgetActionOpening { 1 },
             repository: repository
         )
 
@@ -119,6 +132,24 @@ struct BudgetCategoryDeletionWorkflowTests {
             selectedMonth: "2026-07", budgetID: "budget", repository: repository
         ))
         #expect(await repository.deletedCategories.first?.transferID == "destination")
+
+        let budgets = SwitchableBudgets("budget")
+        let victimGroup = groups[0]
+        let other = group("other-group", "Other", false, false, [
+            category("other", "Other", false, "other-group", hidden: false)
+        ])
+        let review = await controller.requestDeleteGroup(
+            victimGroup, groups: [victimGroup, other], isTrackingBudget: false, selectedMonth: "2026-07",
+            budgetID: "budget", opening: budgets.scope.opening, repository: repository
+        )
+        #expect(review == .review(.deleteGroup(victimGroup)))
+        controller.deletion.selectDestination("other")
+        try #require(controller.deletion.selectedDestinationID == "other")
+        budgets.generation += 1
+        #expect(await !controller.confirmDeletion(
+            selectedMonth: "2026-07", budgetID: "budget", repository: repository
+        ))
+        #expect(await repository.deletedGroups.isEmpty)
     }
 
     @Test func reviewCopyUsesActualIncomeWording() {
@@ -138,7 +169,7 @@ struct BudgetCategoryDeletionWorkflowTests {
 
         await workflow.prepareCategory(
             income, groups: groups, isTrackingBudget: false,
-            budgetID: "budget", repository: repository
+            budgetID: "budget", opening: BudgetActionOpening { 1 }, repository: repository
         )
 
         #expect(workflow.state == .idle)
@@ -158,7 +189,7 @@ struct BudgetCategoryDeletionWorkflowTests {
         let prepare = Task {
             await checkingWorkflow.prepareCategory(
                 victim, groups: groups, isTrackingBudget: false,
-                budgetID: "budget", repository: checkingRepository
+                budgetID: "budget", opening: BudgetActionOpening { 1 }, repository: checkingRepository
             )
         }
         await checkingRepository.waitUntilTransferCheckStarted()
@@ -174,7 +205,7 @@ struct BudgetCategoryDeletionWorkflowTests {
         let deletingWorkflow = BudgetCategoryDeletionWorkflow()
         await deletingWorkflow.prepareCategory(
             victim, groups: groups, isTrackingBudget: false,
-            budgetID: "budget", repository: deletingRepository
+            budgetID: "budget", opening: BudgetActionOpening { 1 }, repository: deletingRepository
         )
         deletingWorkflow.selectDestination("destination")
         let first = Task {
@@ -209,6 +240,23 @@ struct BudgetCategoryDeletionWorkflowTests {
             onReview: { _ in reviews += 1 }, onDeleted: { deleted += 1 }
         )
         #expect(await repository.deletedCategories.map(\.id) == ["victim"])
+        #expect(reviews == 0)
+        #expect(deleted == 1)
+
+        let budgets = SwitchableBudgets("budget")
+        let delayed = CategoryLifecycleRecordingRepository(suspendTransferChecks: true)
+        let task = Task {
+            await controller.startDeleteCategory(
+                victim, groups: groups, isTrackingBudget: false, month: "2026-07",
+                budget: budgets.scope, repository: delayed,
+                onReview: { _ in reviews += 1 }, onDeleted: { deleted += 1 }
+            )
+        }
+        await delayed.waitUntilTransferCheckStarted()
+        budgets.generation += 1
+        await delayed.finishTransferCheck()
+        await task.value
+        #expect(await delayed.deletedCategories.isEmpty)
         #expect(reviews == 0)
         #expect(deleted == 1)
     }

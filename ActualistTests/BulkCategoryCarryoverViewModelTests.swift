@@ -52,6 +52,7 @@ struct BulkCategoryCarryoverViewModelTests {
         await model.setAll(
             carryover: true,
             budgetID: "budget",
+            opening: BudgetActionOpening { 1 },
             repository: repository
         )
 
@@ -63,6 +64,14 @@ struct BulkCategoryCarryoverViewModelTests {
         #expect(command.expectedMode == BudgetModeIdentity(storageID: "store", table: .tracking, revision: "rev-1"))
         #expect(command.budgetID == "budget")
         #expect(command.startMonth == "2026-07")
+
+        let pending = BulkCarryoverRepository(loaded: loaded, updated: updated, refreshPending: true)
+        await model.load(budgetID: "budget", preferredMonth: "2026-07", repository: pending)
+        await model.setAll(carryover: true, budgetID: "budget", opening: BudgetActionOpening { 1 }, repository: pending)
+        #expect(model.status?.allEnabled == true)
+        #expect(model.errorMessage == nil)
+        #expect(!model.isApplying)
+        #expect(await pending.commandCount == 1)
     }
 
     @Test func failedDisablePreservesTheLoadedStateAndShowsTheError() async {
@@ -81,6 +90,7 @@ struct BulkCategoryCarryoverViewModelTests {
         await model.setAll(
             carryover: false,
             budgetID: "budget",
+            opening: BudgetActionOpening { 1 },
             repository: repository
         )
 
@@ -98,7 +108,7 @@ struct BulkCategoryCarryoverViewModelTests {
         let model = BulkCategoryCarryoverViewModel()
 
         await model.load(budgetID: "budget", preferredMonth: "2026-07", repository: repository)
-        await model.setAll(carryover: true, budgetID: "budget", repository: repository)
+        await model.setAll(carryover: true, budgetID: "budget", opening: BudgetActionOpening { 1 }, repository: repository)
 
         guard case .failed(let previous, let message) = model.state else {
             Issue.record("expected a mode-change failure")
@@ -125,6 +135,7 @@ struct BulkCategoryCarryoverViewModelTests {
             await model.setAll(
                 carryover: true,
                 budgetID: "budget",
+                opening: BudgetActionOpening { 1 },
                 repository: repository
             )
         }
@@ -243,12 +254,14 @@ private actor BulkCarryoverRepository: BudgetRepositoryProtocol {
         budgetID: String,
         month: String,
         didApply: @escaping @MainActor @Sendable () async -> Void
-    ) async throws -> LoadedBudgetMonth {
+    ) async throws -> LoadedBudgetMonth? {
         throw LocalFirstError.unsupportedWrite
     }
 
     private let loaded: LoadedBudgetMonth
     private let updated: LoadedBudgetMonth
+    private let refreshPending: Bool
+    var commandCount: Int { commands.count }
     private let mutationError: Error?
     private let suspendsMutation: Bool
     private var commands: [BulkCarryoverCommand] = []
@@ -259,11 +272,13 @@ private actor BulkCarryoverRepository: BudgetRepositoryProtocol {
     init(
         loaded: LoadedBudgetMonth,
         updated: LoadedBudgetMonth,
+        refreshPending: Bool = false,
         mutationError: Error? = nil,
         suspendsMutation: Bool = false
     ) {
         self.loaded = loaded
         self.updated = updated
+        self.refreshPending = refreshPending
         self.mutationError = mutationError
         self.suspendsMutation = suspendsMutation
     }
@@ -286,7 +301,7 @@ private actor BulkCarryoverRepository: BudgetRepositoryProtocol {
         budgetID: String,
         preferredMonth: String
     ) async throws -> LoadedBudgetMonth {
-        loaded
+        refreshPending && mutationStarted ? updated : loaded
     }
 
     func budgetMonth(
@@ -300,7 +315,7 @@ private actor BulkCarryoverRepository: BudgetRepositoryProtocol {
         carryover: Bool,
         budgetID: String,
         startMonth: String
-    ) async throws -> LoadedBudgetMonth {
+    ) async throws -> LoadedBudgetMonth? {
         commands.append(BulkCarryoverCommand(
             carryover: carryover,
             expectedMode: expectedMode,
@@ -314,7 +329,7 @@ private actor BulkCarryoverRepository: BudgetRepositoryProtocol {
             await withCheckedContinuation { mutationContinuation = $0 }
         }
         if let mutationError { throw mutationError }
-        return updated
+        return refreshPending ? nil : updated
     }
 
     func assignCategoryBudgetAndRefresh(expectedMode: BudgetModeIdentity? = nil,
@@ -332,7 +347,7 @@ private actor BulkCarryoverRepository: BudgetRepositoryProtocol {
         budgetID: String,
         startMonth: String,
         didSetCarryover: @escaping @MainActor @Sendable () async -> Void
-    ) async throws -> LoadedBudgetMonth { loaded }
+    ) async throws -> LoadedBudgetMonth? { loaded }
 
     func setCategoryHiddenAndRefresh(
         categoryID: String,
@@ -340,7 +355,7 @@ private actor BulkCarryoverRepository: BudgetRepositoryProtocol {
         budgetID: String,
         month: String,
         didUpdate: @escaping @MainActor @Sendable () async -> Void
-    ) async throws -> LoadedBudgetMonth { loaded }
+    ) async throws -> LoadedBudgetMonth? { loaded }
 
     func setCategoryGroupHiddenAndRefresh(
         groupID: String,
@@ -348,14 +363,14 @@ private actor BulkCarryoverRepository: BudgetRepositoryProtocol {
         budgetID: String,
         month: String,
         didUpdate: @escaping @MainActor @Sendable () async -> Void
-    ) async throws -> LoadedBudgetMonth { loaded }
+    ) async throws -> LoadedBudgetMonth? { loaded }
 
     func applyBudgetTemplateAndRefresh(expectedMode: BudgetModeIdentity? = nil,
         command: BudgetTemplateCommand,
         budgetID: String,
         month: String,
         didApply: @escaping @MainActor @Sendable () async -> Void
-    ) async throws -> LoadedBudgetMonth { loaded }
+    ) async throws -> LoadedBudgetMonth? { loaded }
 
     func moveMoneyAndRefresh(expectedMode: BudgetModeIdentity? = nil,
         commands: [BudgetMoveMoneyCommand],

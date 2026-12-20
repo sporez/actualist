@@ -13,6 +13,7 @@ struct BudgetCategoryOrganizationWorkflowTests {
             name: "  Fuel  ", group: expense, isTrackingBudget: false,
             selectedMonth: "2026-07", budgetID: "budget", repository: repository
         )
+        workflow.cancel()
         _ = await workflow.renameCategory(
             category, name: " Dining ", isTrackingBudget: false,
             selectedMonth: "2026-07", budgetID: "budget", repository: repository
@@ -52,6 +53,8 @@ struct BudgetCategoryOrganizationWorkflowTests {
         #expect(third == nil)
         await repository.finishCreate()
         #expect(await first.value != nil)
+        #expect(workflow.isSubmitting)
+        workflow.cancel()
         #expect(!workflow.isSubmitting)
         #expect(await repository.createdGroups == ["Bills"])
     }
@@ -77,6 +80,8 @@ struct BudgetCategoryOrganizationWorkflowTests {
         #expect(second == nil)
         repository.writeRelease.trip()
         #expect(await first.value != nil)
+        #expect(workflow.isSubmitting)
+        workflow.cancel()
         #expect(!workflow.isSubmitting)
         #expect(await repository.renamedCategories == [.init(id: "food", name: "Groceries")])
     }
@@ -92,7 +97,13 @@ struct BudgetCategoryOrganizationWorkflowTests {
             groups: [hidden], isTrackingBudget: false
         )
         controller.prepare(create)
-
+        let failing = CategoryLifecycleRecordingRepository(rejectCreates: true)
+        #expect(await !controller.submitName(
+            "Fuel", selectedGroupID: hidden.id, sheet: create, selectedMonth: "2026-07",
+            budgetID: "budget", repository: failing
+        ))
+        #expect(!controller.isSubmitting)
+        #expect(controller.errorMessage != nil)
         #expect(await controller.submitName(
             "Fuel",
             selectedGroupID: hidden.id,
@@ -103,6 +114,28 @@ struct BudgetCategoryOrganizationWorkflowTests {
         ))
         #expect(await repository.createdCategories == [.init(name: "Fuel", groupID: "hidden")])
         #expect(controller.successFeedback == 1)
+        #expect(controller.isSubmitting)
+        #expect(await !controller.submitName(
+            "Another", selectedGroupID: hidden.id, sheet: create, selectedMonth: "2026-07",
+            budgetID: "budget", repository: repository
+        ))
+        #expect(await repository.createdCategories.count == 1)
+
+        let pending = CategoryLifecycleRecordingRepository(refreshPending: true)
+        let other = BudgetCategoryLifecycleController()
+        other.prepare(create)
+        #expect(await other.submitName(
+            "Fuel", selectedGroupID: hidden.id, sheet: create, selectedMonth: "2026-07",
+            budgetID: "budget", repository: pending
+        ))
+        #expect(other.isSubmitting)
+        #expect(await !other.submitName(
+            "Another", selectedGroupID: hidden.id, sheet: create, selectedMonth: "2026-07",
+            budgetID: "budget", repository: pending
+        ))
+        #expect(await pending.createdCategories.count == 1)
+        #expect(other.successFeedback == 1)
+        #expect(other.organization.errorMessage == nil)
 
         let existing = category("food", "Food", false, "hidden")
         let rename = BudgetCategoryLifecycleSheet.renameCategory(existing, isTrackingBudget: false)
@@ -156,6 +189,8 @@ actor CategoryLifecycleRecordingRepository: BudgetCategoryLifecycleRepositoryPro
     private(set) var transferChecks: [String] = []
     private(set) var deletedCategories: [(id: String, transferID: String?)] = []
     private(set) var deletedGroups: [(id: String, transferID: String?)] = []
+    private let refreshPending: Bool
+    private let rejectCreates: Bool
     private let suspendCreates: Bool
     private let suspendTransferChecks: Bool
     private let suspendDeletes: Bool
@@ -172,12 +207,16 @@ actor CategoryLifecycleRecordingRepository: BudgetCategoryLifecycleRepositoryPro
     private var deleteContinuation: CheckedContinuation<Void, Never>?
 
     init(
+        refreshPending: Bool = false,
+        rejectCreates: Bool = false,
         suspendCreates: Bool = false,
         suspendTransferChecks: Bool = false,
         suspendDeletes: Bool = false,
         suspendWrites: Bool = false,
         transferRequiredIDs: Set<String> = []
     ) {
+        self.refreshPending = refreshPending
+        self.rejectCreates = rejectCreates
         self.suspendCreates = suspendCreates
         self.suspendTransferChecks = suspendTransferChecks
         self.suspendDeletes = suspendDeletes
@@ -215,12 +254,13 @@ actor CategoryLifecycleRecordingRepository: BudgetCategoryLifecycleRepositoryPro
         deleteContinuation = nil
     }
 
-    func createCategoryAndRefresh(name: String, groupID: String, budgetID: String, month: String) async throws -> LoadedBudgetMonth {
+    func createCategoryAndRefresh(name: String, groupID: String, budgetID: String, month: String) async throws -> LoadedBudgetMonth? {
+        if rejectCreates { throw LocalFirstError.refusedChange("Duplicate category") }
         createdCategories.append(.init(name: name, groupID: groupID))
-        return emptyCategoryLifecycleMonth
+        return refreshPending ? nil : emptyCategoryLifecycleMonth
     }
 
-    func createCategoryGroupAndRefresh(name: String, budgetID: String, month: String) async throws -> LoadedBudgetMonth {
+    func createCategoryGroupAndRefresh(name: String, budgetID: String, month: String) async throws -> LoadedBudgetMonth? {
         createdGroups.append(name)
         if suspendCreates {
             createStarted = true
@@ -228,30 +268,30 @@ actor CategoryLifecycleRecordingRepository: BudgetCategoryLifecycleRepositoryPro
             createStartedWaiters = []
             await withCheckedContinuation { createContinuation = $0 }
         }
-        return emptyCategoryLifecycleMonth
+        return refreshPending ? nil : emptyCategoryLifecycleMonth
     }
 
-    func renameCategoryAndRefresh(categoryID: String, name: String, budgetID: String, month: String) async throws -> LoadedBudgetMonth {
+    func renameCategoryAndRefresh(categoryID: String, name: String, budgetID: String, month: String) async throws -> LoadedBudgetMonth? {
         renamedCategories.append(.init(id: categoryID, name: name))
         if suspendWrites {
             writeEntered.trip()
             await writeRelease.wait()
         }
-        return emptyCategoryLifecycleMonth
+        return refreshPending ? nil : emptyCategoryLifecycleMonth
     }
 
-    func renameCategoryGroupAndRefresh(groupID: String, name: String, budgetID: String, month: String) async throws -> LoadedBudgetMonth {
+    func renameCategoryGroupAndRefresh(groupID: String, name: String, budgetID: String, month: String) async throws -> LoadedBudgetMonth? {
         renamedGroups.append(.init(id: groupID, name: name))
-        return emptyCategoryLifecycleMonth
+        return refreshPending ? nil : emptyCategoryLifecycleMonth
     }
 
-    func applyCategoryOutlineAndRefresh(draft: BudgetCategoryOutlineCommand, budgetID: String, month: String) async throws -> LoadedBudgetMonth {
+    func applyCategoryOutlineAndRefresh(draft: BudgetCategoryOutlineCommand, budgetID: String, month: String) async throws -> LoadedBudgetMonth? {
         outlines.append(draft)
         if suspendWrites {
             writeEntered.trip()
             await writeRelease.wait()
         }
-        return emptyCategoryLifecycleMonth
+        return refreshPending ? nil : emptyCategoryLifecycleMonth
     }
 
     func categoryNeedsTransfer(categoryID: String, budgetID: String) async throws -> Bool {
@@ -264,20 +304,20 @@ actor CategoryLifecycleRecordingRepository: BudgetCategoryLifecycleRepositoryPro
         return transferRequiredIDs.contains(categoryID)
     }
 
-    func deleteCategoryAndRefresh(categoryID: String, transferCategoryID: String?, budgetID: String, month: String) async throws -> LoadedBudgetMonth {
+    func deleteCategoryAndRefresh(categoryID: String, transferCategoryID: String?, budgetID: String, month: String) async throws -> LoadedBudgetMonth? {
         deletedCategories.append((categoryID, transferCategoryID))
         deleteStartedWaiters.forEach { $0.resume() }
         deleteStartedWaiters = []
         if suspendDeletes { await withCheckedContinuation { deleteContinuation = $0 } }
-        return emptyCategoryLifecycleMonth
+        return refreshPending ? nil : emptyCategoryLifecycleMonth
     }
 
-    func deleteCategoryGroupAndRefresh(groupID: String, transferCategoryID: String?, budgetID: String, month: String) async throws -> LoadedBudgetMonth {
+    func deleteCategoryGroupAndRefresh(groupID: String, transferCategoryID: String?, budgetID: String, month: String) async throws -> LoadedBudgetMonth? {
         deletedGroups.append((groupID, transferCategoryID))
         deleteStartedWaiters.forEach { $0.resume() }
         deleteStartedWaiters = []
         if suspendDeletes { await withCheckedContinuation { deleteContinuation = $0 } }
-        return emptyCategoryLifecycleMonth
+        return refreshPending ? nil : emptyCategoryLifecycleMonth
     }
 }
 

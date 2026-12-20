@@ -115,6 +115,25 @@ struct ShortcutBudgetCommandTests {
             session: session
         )
         #expect(category.carryover)
+
+        let store = try await session.prepare().store
+        let cache = try #require(store.session?.budgetMonth)
+        let generation = cache.readGeneration
+        store.seams.readPublicationHook = { site in
+            if site == .budgetMonth, cache.readGeneration != generation {
+                withUnsafeCurrentTask { $0?.cancel() }
+            }
+        }
+        defer { store.seams.readPublicationHook = nil }
+        let pending = Task {
+            try await ShortcutBudgetCommand.setCarryover(
+                categoryID: "utilities", enabled: false, startMonth: "2026-07", session: session
+            )
+        }
+        let fallback = try await pending.value
+        #expect(pending.isCancelled)
+        #expect(!fallback.carryover)
+        #expect(fallback.balance == nil)
     }
 
     @Test func createPayeeAndAccountReturnEntities() async throws {

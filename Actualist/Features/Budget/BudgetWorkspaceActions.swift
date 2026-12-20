@@ -300,6 +300,7 @@ final class BudgetWorkspaceActions {
             excluding: excluded,
             model: actionModel,
             budgetID: actionBudgetID,
+            opening: budgetScope(using: appState).opening,
             repository: viewport.repository
         )
         if succeeded { ActualistHaptics.success() }
@@ -462,7 +463,8 @@ final class BudgetWorkspaceActions {
     private func budgetScope(using appState: AppState) -> BudgetActionBudgetScope {
         BudgetActionBudgetScope(
             visible: { [viewport] in viewport.budgetID },
-            selected: { appState.settings.selectedBudgetID }
+            selected: { appState.settings.selectedBudgetID },
+            opening: BudgetActionOpening { [store = appState.localFirstStore] in store.budgetSessionGeneration }
         )
     }
 
