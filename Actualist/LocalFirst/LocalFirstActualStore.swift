@@ -75,10 +75,6 @@ final class LocalFirstActualStore {
     @ObservationIgnored private(set) lazy var bankSyncPlans = BankSyncPlanWorkflows(store: self)
     @ObservationIgnored private(set) lazy var simpleFIN = SimpleFINWorkflows(store: self)
     @ObservationIgnored private(set) lazy var enableBanking = EnableBankingWorkflows(store: self)
-    /// Bank-sync download token per local account. Replaced before every
-    /// download; apply refuses a plan whose generation is no longer current,
-    /// so a stale review can never write.
-    var bankSyncGenerationByAccount: [String: UUID] = [:]
     /// Optional fallback server URL used when the primary server is unreachable.
     /// Set by `AppState` from `AppSettings.fallbackServerURLString`. When non-nil
     /// and distinct from the primary URL, sync and connection operations retry
@@ -186,7 +182,6 @@ final class LocalFirstActualStore {
         testSeams?.savedFilterBeforeCommitHook = nil
         testSeams?.savedFilterAfterCommitHook = nil
         #endif
-        bankSyncGenerationByAccount = [:]
     }
 
     func eraseLocalData() async throws {

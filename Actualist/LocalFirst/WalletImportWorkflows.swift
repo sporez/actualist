@@ -6,6 +6,7 @@ import Observation
 @Observable
 final class WalletLinkCacheState {
     fileprivate(set) var value: (scope: String, links: [WalletLink], currency: BudgetCurrency)?
+    @ObservationIgnored fileprivate var activeLinks: Set<UUID> = []
     @ObservationIgnored fileprivate var reads = CacheReadOrder()
 }
 
@@ -165,17 +166,16 @@ final class WalletImportWorkflows: WalletImportRepositoryProtocol, BudgetCacheOw
         }) else { throw WalletAccessError.accountChanged }
     }
 
-    @ObservationIgnored private var activeLinks: Set<UUID> = []
-
     func sync(
         _ requested: WalletLink, budgetID: String, notificationID: String? = nil
     ) async throws -> BankSyncReview.ApplyResult {
-        let database = try store.requireDatabase(for: budgetID)
-        let generation = generation
+        let opening = try BudgetSession.require(store.session, for: budgetID)
+        let database = opening.database
+        let generation = opening.generation
         let key = try scope(budgetID)
         let through = Date()
-        guard activeLinks.insert(requested.id).inserted else { throw BankSyncWorkflows.BankSyncStoreError.staleGeneration }
-        defer { activeLinks.remove(requested.id) }
+        guard opening.walletLinks.activeLinks.insert(requested.id).inserted else { throw BankSyncWorkflows.BankSyncStoreError.staleGeneration }
+        defer { opening.walletLinks.activeLinks.remove(requested.id) }
         let link = try await WalletLinkSQL.consent(requested, scope: key, in: database)
         func validateSession() throws {
             try Task.checkCancellation()

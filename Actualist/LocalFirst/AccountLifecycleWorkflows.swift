@@ -41,9 +41,8 @@ final class AccountLifecycleWorkflows {
     ) async throws -> AccountLifecycleCommitResult {
         try Task.checkCancellation()
         let budgetID = reviewed.identity.budgetID
-        let database = try store.requireDatabase(for: budgetID)
-        let generation = store.budgetSessionGeneration
-        let commit = try await AccountLifecycleCommitSQL.commitAccountLifecycleReview(reviewed, in: database)
+        let opening = try BudgetSession.require(store.session, for: budgetID)
+        let commit = try await AccountLifecycleCommitSQL.commitAccountLifecycleReview(reviewed, in: opening.database)
         let result = commit.outcome
         if case .reviewChanged = result {
             return result
@@ -56,9 +55,7 @@ final class AccountLifecycleWorkflows {
         }
         return await finishAccountLifecycleCommit(
             commit,
-            database: database,
-            budgetID: budgetID,
-            generation: generation,
+            opening: opening,
             unlinkedAccountID: unlinkedAccountID
         )
     }
@@ -68,26 +65,23 @@ final class AccountLifecycleWorkflows {
         budgetID: String
     ) async throws -> AccountLifecycleMutationResult {
         try Task.checkCancellation()
-        let database = try store.requireDatabase(for: budgetID)
-        let generation = store.budgetSessionGeneration
-        let commit = try await AccountLifecycleCommitSQL.commitAccountLifecycleMutation(command, in: database)
+        let opening = try BudgetSession.require(store.session, for: budgetID)
+        let commit = try await AccountLifecycleCommitSQL.commitAccountLifecycleMutation(command, in: opening.database)
 
         return await finishAccountLifecycleCommit(
             commit,
-            database: database,
-            budgetID: budgetID,
-            generation: generation,
+            opening: opening,
             unlinkedAccountID: nil
         )
     }
 
     private func finishAccountLifecycleCommit<Result: AccountLifecycleRefreshMarkable>(
         _ commit: LocalCommitResult<Result>,
-        database: BudgetDatabase,
-        budgetID: String,
-        generation: Int,
+        opening: BudgetSession,
         unlinkedAccountID: String?
     ) async -> Result {
+        let database = opening.database
+        let budgetID = opening.budgetID
         // A committed account change is durable. Cancellation or refresh failure
         // must not turn it into a failed write that the UI invites the user to repeat.
         let tail = await store.finishDurableCommit(
@@ -96,11 +90,11 @@ final class AccountLifecycleWorkflows {
             change: commit.change,
             invalidatesFeedCachesOnFailure: false,
             requireSession: { [self] in
-                try store.requireSyncSession(database: database, budgetID: budgetID, generation: generation)
+                try store.requireSyncSession(database: database, budgetID: budgetID, generation: opening.generation)
             },
             reload: { [self] in
                 if let unlinkedAccountID {
-                    store.bankSyncGenerationByAccount[unlinkedAccountID] = nil
+                    opening.bankSync.generationByAccount[unlinkedAccountID] = nil
                 }
                 try await store.cacheCoherence.apply(commit.change, database: database, budgetID: budgetID)
             }

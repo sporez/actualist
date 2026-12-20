@@ -201,6 +201,9 @@ after a change. Only a successful read advances the publication order.
 uses an independent `CacheReadOrder` for displays and for groups. Its optional
 `cachedAccountDisplays` preserves the distinction between unread and empty
 for background sync and diagnostics.
+`BudgetSession.bankSync` owns `BankSyncRequestState`. Each account's newest
+download UUID supersedes earlier reviews in this opening. Provider support
+stays with the connection. Active Wallet imports belong to the opening's link cache.
 `BudgetSession.walletLinks` owns observable `WalletLinkCacheState`. `WalletImportWorkflows`
 orders launch warmup and cache refresh reads of the scoped links and currency
 independently of account displays. Wallet writes report `actualist_wallet_links`

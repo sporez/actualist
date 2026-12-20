@@ -19,6 +19,7 @@ final class BudgetSession {
     let history = HistoryDiagnosticState()
     let payees = PayeeCacheState()
     let accounts = AccountCacheState()
+    let bankSync = BankSyncRequestState()
     let walletLinks = WalletLinkCacheState()
     let schedules = ScheduleCacheState()
     let templateBrowser = TemplateBrowserCacheState()

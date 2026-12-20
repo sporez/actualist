@@ -33,13 +33,13 @@ final class BankSyncPlanWorkflows: BankSyncRunRepositoryProtocol {
         guard !accountIDs.isEmpty else { return BankSyncDownloadRun(plans: []) }
         try Task.checkCancellation()
 
-        let database = try store.requireDatabase(for: budgetID)
-        let sessionGeneration = store.budgetSessionGeneration
+        let opening = try BudgetSession.require(store.session, for: budgetID)
+        let database = opening.database
         var seen = Set<String>()
         let accountIDs = accountIDs.filter { seen.insert($0).inserted }
         let generations = Dictionary(uniqueKeysWithValues: accountIDs.map { id in
             let generation = UUID()
-            store.bankSyncGenerationByAccount[id] = generation
+            opening.bankSync.generationByAccount[id] = generation
             return (id, generation)
         })
         let linkedByID = Dictionary(uniqueKeysWithValues: try await BankSyncLinkSQL.bankSyncLinkedAccounts(in: database)
@@ -73,7 +73,7 @@ final class BankSyncPlanWorkflows: BankSyncRunRepositoryProtocol {
         var simpleFINFailure: (any Error)?
         func failSimpleFIN(_ error: Error) async throws {
             await recordBankSyncFailure(error, links: simpleFINLinks, generations: generations,
-                database: database, budgetID: budgetID)
+                opening: opening)
             guard !enableBankingIndices.isEmpty, !error.isCancellation,
                   (error as? BankSyncWorkflows.BankSyncStoreError) != .staleGeneration else {
                 throw error
@@ -167,9 +167,7 @@ final class BankSyncPlanWorkflows: BankSyncRunRepositoryProtocol {
         }
         let enableBankingDownloads = try await store.enableBanking.downloads(
             enableBankingRequests,
-            budgetID: budgetID,
-            database: database,
-            sessionGeneration: sessionGeneration,
+            opening: opening,
             generations: generations,
             deadline: enableBankingDeadline
         )
@@ -246,7 +244,7 @@ final class BankSyncPlanWorkflows: BankSyncRunRepositoryProtocol {
             try Task.checkCancellation()
             let account = linked[index]
             guard let generation = generations[account.id], store.database === database,
-                  store.bankSyncGenerationByAccount[account.id] == generation else {
+                  opening.bankSync.generationByAccount[account.id] == generation else {
                 throw BankSyncWorkflows.BankSyncStoreError.staleGeneration
             }
             var plan = try await makeBankSyncPlan(
@@ -274,8 +272,7 @@ final class BankSyncPlanWorkflows: BankSyncRunRepositoryProtocol {
         _ error: Error,
         links: [BankSyncLinkIdentity],
         generations: [String: UUID],
-        database: BudgetDatabase,
-        budgetID: String
+        opening: BudgetSession
     ) async {
         guard !error.isCancellation, !Task.isCancelled,
               error is ActualAPIError || error is SimpleFINBridgeError else { return }
@@ -295,8 +292,7 @@ final class BankSyncPlanWorkflows: BankSyncRunRepositoryProtocol {
                 status,
                 link: link,
                 generation: generations[link.accountID],
-                database: database,
-                budgetID: budgetID
+                opening: opening
             )
         }
     }

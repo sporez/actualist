@@ -1,9 +1,15 @@
 import Foundation
 
+@MainActor
+final class BankSyncRequestState {
+    /// A new download supersedes the previous review for this account.
+    var generationByAccount: [String: UUID] = [:]
+}
+
 /// Bank Sync on the store, for every provider: link and unlink, applying a
 /// reviewed plan, the background run and its last-run record, the settings
 /// rows, and the server endpoint bank-sync requests go to. The store owns it;
-/// the per-account generations and the session cache stay on the store.
+/// download generations belong to the opening, provider support to the connection.
 /// SimpleFIN and Enable Banking have their own collaborators.
 @MainActor
 final class BankSyncWorkflows: BankSyncRepositoryProtocol {
@@ -64,7 +70,9 @@ final class BankSyncWorkflows: BankSyncRepositoryProtocol {
         to remote: SimpleFINRemoteAccount,
         budgetID: String
     ) async throws {
-        let database = try store.requireDatabase(for: budgetID)
+        let opening = try BudgetSession.require(store.session, for: budgetID)
+        let database = opening.database
+        let walletScope = try? store.walletImport.scope(budgetID)
         var builder = LocalFirstSyncMessageBuilder()
         let messages = try await BankSyncLinkSQL.makeBankSyncLinkMessages(
             accountID: localAccountID,
@@ -72,17 +80,21 @@ final class BankSyncWorkflows: BankSyncRepositoryProtocol {
             builder: &builder,
             in: database
         )
+        try store.requireSyncSession(database: database, budgetID: budgetID, generation: opening.generation)
+        guard (try? store.walletImport.scope(budgetID)) == walletScope else { throw CancellationError() }
         let change = try await BankSyncLinkSQL.commitLink(
-            messages, accountID: localAccountID, walletScope: try? store.walletImport.scope(budgetID), in: database
+            messages, accountID: localAccountID, walletScope: walletScope, in: database
         ).change
-        store.bankSyncGenerationByAccount[localAccountID] = nil
+        opening.bankSync.generationByAccount[localAccountID] = nil
         await store.finishCommittedWrite(database: database, budgetID: budgetID, change: change)
     }
 
     /// loot-core `unlinkAccount`: clear a SimpleFIN link's columns and leave
     /// transactions. Other provider metadata is outside this mutation path.
     func unlinkBankAccount(_ localAccountID: String, budgetID: String) async throws {
-        let database = try store.requireDatabase(for: budgetID)
+        let opening = try BudgetSession.require(store.session, for: budgetID)
+        let database = opening.database
+        let walletScope = try? store.walletImport.scope(budgetID)
         guard let linked = try await BankSyncLinkSQL.bankSyncLinkedAccounts(in: database)
             .first(where: { $0.id == localAccountID }) else {
             throw BankSyncStoreError.notLinked
@@ -96,8 +108,10 @@ final class BankSyncWorkflows: BankSyncRepositoryProtocol {
             builder: &builder,
             in: database
         )
+        try store.requireSyncSession(database: database, budgetID: budgetID, generation: opening.generation)
+        guard (try? store.walletImport.scope(budgetID)) == walletScope else { throw CancellationError() }
         let change = try await database.commitLocalSyncMessagesAndEnqueue(messages).change
-        store.bankSyncGenerationByAccount[localAccountID] = nil
+        opening.bankSync.generationByAccount[localAccountID] = nil
         await store.finishCommittedWrite(database: database, budgetID: budgetID, change: change)
     }
 
@@ -113,8 +127,9 @@ final class BankSyncWorkflows: BankSyncRepositoryProtocol {
         budgetID: String,
         backgroundNotificationID: String? = nil
     ) async throws -> BankSyncReview.ApplyResult {
-        let database = try store.requireDatabase(for: budgetID)
-        guard store.bankSyncGenerationByAccount[plan.link.accountID] == plan.generation else {
+        let opening = try BudgetSession.require(store.session, for: budgetID)
+        let database = opening.database
+        guard opening.bankSync.generationByAccount[plan.link.accountID] == plan.generation else {
             throw BankSyncStoreError.staleGeneration
         }
         guard plan.problems.isEmpty else {
@@ -197,12 +212,12 @@ final class BankSyncWorkflows: BankSyncRepositoryProtocol {
 
         try Task.checkCancellation()
         guard store.database === database,
-              store.bankSyncGenerationByAccount[plan.link.accountID] == plan.generation else {
+              opening.bankSync.generationByAccount[plan.link.accountID] == plan.generation else {
             throw BankSyncStoreError.staleGeneration
         }
         // Consume before awaiting the commit so overlapping runs cannot
         // both apply the same prepared inserts. A failed apply requires a new download.
-        store.bankSyncGenerationByAccount[plan.link.accountID] = nil
+        opening.bankSync.generationByAccount[plan.link.accountID] = nil
         let pendingCommit = backgroundNotificationID.map {
             PendingNewTransactionCommit(
                 transactionIDsByAccount: insertedIDsByAccount,
@@ -258,15 +273,14 @@ final class BankSyncWorkflows: BankSyncRepositoryProtocol {
     /// does not make (a rule that moves a row to another account). Other providers keep their stored status. The
     /// caller still refuses the plans.
     func recordUnreadableDownloads(_ plans: [BankSyncReview.AccountPlan], budgetID: String) async {
-        guard let database = try? store.requireDatabase(for: budgetID) else { return }
+        guard let opening = try? BudgetSession.require(store.session, for: budgetID) else { return }
         for plan in plans where !plan.problems.isEmpty
             && BankSyncProviderKind(syncSource: plan.link.syncSource) == .simpleFIN {
             await recordSyncStatus(
                 .failed,
                 link: plan.link,
                 generation: plan.generation,
-                database: database,
-                budgetID: budgetID
+                opening: opening
             )
         }
     }
@@ -279,12 +293,13 @@ final class BankSyncWorkflows: BankSyncRepositoryProtocol {
         _ status: ActualBankSyncDurableStatus,
         link: BankSyncLinkIdentity,
         generation: UUID?,
-        database: BudgetDatabase,
-        budgetID: String
+        opening: BudgetSession
     ) async {
+        let database = opening.database
+        let budgetID = opening.budgetID
         let ownsDownload = {
-            !Task.isCancelled && self.store.ownsSyncSession(database: database, budgetID: budgetID)
-                && self.store.bankSyncGenerationByAccount[link.accountID] == generation
+            !Task.isCancelled && self.store.ownsSyncSession(database: database, budgetID: budgetID, generation: opening.generation)
+                && opening.bankSync.generationByAccount[link.accountID] == generation
         }
         guard ownsDownload() else { return }
         var builder = LocalFirstSyncMessageBuilder()
@@ -298,7 +313,7 @@ final class BankSyncWorkflows: BankSyncRepositoryProtocol {
                 in: database
             )
             guard ownsDownload() else { return }
-            store.bankSyncGenerationByAccount[link.accountID] = nil
+            opening.bankSync.generationByAccount[link.accountID] = nil
             let change = try await BankSyncRunSQL.commitBankSyncMessages(messages, expectedLink: link, in: database).change
             await store.finishCommittedWrite(database: database, budgetID: budgetID, change: change)
         } catch {

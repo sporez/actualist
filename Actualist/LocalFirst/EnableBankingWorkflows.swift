@@ -79,20 +79,19 @@ final class EnableBankingWorkflows: EnableBankingRepositoryProtocol {
     /// download and are left for the next run, with nothing stored.
     func downloads(
         _ requests: [AccountRequest],
-        budgetID: String,
-        database: BudgetDatabase,
-        sessionGeneration: Int,
+        opening: BudgetSession,
         generations: [String: UUID],
         deadline: ContinuousClock.Instant? = nil
     ) async throws -> [String: BankSyncAccountDownload] {
         guard !requests.isEmpty else { return [:] }
+        let budgetID = opening.budgetID
+        try store.requireSyncSession(database: opening.database, budgetID: budgetID, generation: opening.generation)
         let endpoint = try store.bankSync.bankSyncServerEndpoint(budgetID: budgetID)
         let transport = try store.transports.enableBankingTransport(for: endpoint.url, role: endpoint.role)
         var downloads: [String: BankSyncAccountDownload] = [:]
         var serverHasNoEnableBanking: BankSyncAccountDownload?
         accounts: for request in requests {
-            try requireCurrent(request, database: database, budgetID: budgetID,
-                sessionGeneration: sessionGeneration, generations: generations)
+            try requireCurrent(request, opening: opening, generations: generations)
             if let serverHasNoEnableBanking {
                 downloads[request.accountID] = serverHasNoEnableBanking
                 continue
@@ -109,8 +108,7 @@ final class EnableBankingWorkflows: EnableBankingRepositoryProtocol {
                 guard let code = Self.accountFailureCode(error) else { throw error }
                 download = Self.failedDownload(code: code)
             }
-            try requireCurrent(request, database: database, budgetID: budgetID,
-                sessionGeneration: sessionGeneration, generations: generations)
+            try requireCurrent(request, opening: opening, generations: generations)
             if download.durableStatus == .notConfigured,
                [download.errorType, download.errorCode].contains(RequestFailureCode.routesMissing) {
                 serverHasNoEnableBanking = download
@@ -145,14 +143,12 @@ final class EnableBankingWorkflows: EnableBankingRepositoryProtocol {
 
     private func requireCurrent(
         _ request: AccountRequest,
-        database: BudgetDatabase,
-        budgetID: String,
-        sessionGeneration: Int,
+        opening: BudgetSession,
         generations: [String: UUID]
     ) throws {
-        try store.requireSyncSession(database: database, budgetID: budgetID, generation: sessionGeneration)
+        try store.requireSyncSession(database: opening.database, budgetID: opening.budgetID, generation: opening.generation)
         guard let generation = generations[request.accountID],
-              store.bankSyncGenerationByAccount[request.accountID] == generation else {
+              opening.bankSync.generationByAccount[request.accountID] == generation else {
             throw BankSyncWorkflows.BankSyncStoreError.staleGeneration
         }
     }

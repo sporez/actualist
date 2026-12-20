@@ -258,5 +258,24 @@ struct WalletBankSyncRunTests {
         let result = try await fixture.bank.backgroundBankSyncApply(budgetID: "group-1")
         #expect(result.insertedTransactionIDsByAccount["savings"]?.count == 1)
         #expect(fixture.client.queries.map(\.0) == [link.source.id, fixture.card.source.id])
+
+        // A new opening can import the same link before the retired attempt unwinds.
+        fixture.addPendingCardPurchase()
+        fixture.client.fields[1].status = .booked
+        let card = fixture.card
+        fixture.store.seams.walletImportBeforeCommitHook = { [weak store = fixture.store, budget = fixture.budget] _ in
+            guard let store else { return }
+            store.seams.walletImportBeforeCommitHook = nil
+            store.closeOpenBudget()
+            do {
+                try #require(try await store.openCachedBudget(budget))
+                store.openedServerURLString = "https://sync.example"
+                let fresh = try await wallet.sync(card, budgetID: "group-1")
+                #expect(fresh.insertedCount == 1)
+            } catch { Issue.record(error) }
+        }
+        await #expect(throws: CancellationError.self) {
+            _ = try await wallet.sync(card, budgetID: "group-1")
+        }
     }
 }
