@@ -528,6 +528,18 @@ final class AccountTransactionsViewModel {
         readSession.startSearch(identity, scope: scope, repository: repository, debounced: false)
     }
 
+    func selectSavedFilter(
+        _ filter: SavedTransactionFilter,
+        budgetID: String?,
+        repository: any TransactionRepositoryProtocol
+    ) async {
+        guard let conditions = filter.queryConditions, let join = filter.queryJoin else { return }
+        let query = TransactionFeedQuery(
+            status: .all, text: activeSearchText, conditionsJoin: join, conditions: conditions
+        )
+        await applyFilterQuery(query, savedFilterID: filter.id, budgetID: budgetID, repository: repository)
+    }
+
     func applyStructuredConditions(
         _ conditions: [TransactionQueryCondition],
         join: TransactionQueryJoin,
@@ -535,11 +547,20 @@ final class AccountTransactionsViewModel {
         budgetID: String?,
         repository: any TransactionRepositoryProtocol
     ) async {
+        let query = activeFeedQuery.replacingConditions(join: join, conditions: conditions)
+        await applyFilterQuery(query, savedFilterID: savedFilterID, budgetID: budgetID, repository: repository)
+    }
+
+    private func applyFilterQuery(
+        _ query: TransactionFeedQuery,
+        savedFilterID: String?,
+        budgetID: String?,
+        repository: any TransactionRepositoryProtocol
+    ) async {
         guard !scope.isCategory,
               let budgetID,
               readSession.acceptsBudget(budgetID) else { return }
-        activeSavedFilterID = conditions.isEmpty ? nil : savedFilterID
-        let query = activeFeedQuery.replacingConditions(join: join, conditions: conditions)
+        activeSavedFilterID = query.hasStructuredConditions ? savedFilterID : nil
         let identity = TransactionFeedReadSession.Identity(
             budgetID: budgetID,
             scope: scope.queryScope,

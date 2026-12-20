@@ -44,6 +44,9 @@ struct SavedTransactionFiltersView: View {
                         description: Text("Save this filter to use it again.")
                     )
                 } else {
+                    if coordinator.showsReplacementNotice {
+                        ReviewSheetFootnote("Existing filters will be cleared.")
+                    }
                     LazyVStack(spacing: 8) {
                         ForEach(coordinator.filters) { filter in filterRow(filter) }
                     }

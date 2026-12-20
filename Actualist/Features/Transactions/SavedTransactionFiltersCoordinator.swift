@@ -75,7 +75,9 @@ final class SavedTransactionFiltersCoordinator {
         SavedTransactionFilterPresentation.joinText(conditionCount: conditions?.count ?? 0, join: join)
     }
 
-    var hasCurrentConditions: Bool { conditions?.isEmpty != true }
+    var hasCurrentConditions: Bool { query.hasStructuredConditions }
+
+    var showsReplacementNotice: Bool { query.status != .all || hasCurrentConditions }
 
     var canSaveCurrentConditions: Bool {
         conditions?.isEmpty == false && !isSaving
@@ -98,6 +100,7 @@ final class SavedTransactionFiltersCoordinator {
         repository: any SavedTransactionFilterRepositoryProtocol,
         conditions: [TransactionQueryCondition],
         join: TransactionQueryJoin,
+        status: TransactionStatusFilter = .all,
         activeFilterID: String? = nil,
         currency: BudgetCurrency = .usd,
         loadNames: @escaping () async -> RuleEditorOptions? = { nil },
@@ -106,7 +109,7 @@ final class SavedTransactionFiltersCoordinator {
     ) {
         self.mutationContext = mutationContext
         self.repository = repository
-        self.query = TransactionFeedQuery(conditionsJoin: join, conditions: conditions)
+        self.query = TransactionFeedQuery(status: status, conditionsJoin: join, conditions: conditions)
         self.activeFilterID = activeFilterID
         self.currency = currency
         self.loadNames = loadNames
@@ -264,9 +267,7 @@ final class SavedTransactionFiltersCoordinator {
     /// The list now shows this filter as it was just saved.
     private func activate(_ filter: SavedTransactionFilter) {
         activeFilterID = filter.id
-        query = TransactionFeedQuery(
-            conditionsJoin: filter.queryJoin ?? .and, conditions: filter.queryConditions ?? []
-        )
+        query = query.replacingConditions(join: filter.queryJoin ?? .and, conditions: filter.queryConditions ?? [])
         onActiveFilterSaved(filter)
     }
 

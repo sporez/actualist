@@ -212,16 +212,28 @@ struct TransactionFilterWorkflowTests {
         )
         let conditions = try #require(filter.queryConditions)
         let model = AccountTransactionsViewModel(scope: .spending)
+        let repository = AccountTransactionsRecordingRepository()
         func apply(_ conditions: [TransactionQueryCondition], _ join: TransactionQueryJoin) async {
             await model.applyStructuredConditions(
-                conditions, join: join, savedFilterID: "big", budgetID: "budget",
-                repository: AccountTransactionsRecordingRepository()
+                conditions, join: join, savedFilterID: "big", budgetID: "budget", repository: repository
             )
         }
         func title() -> String { SavedTransactionFilterPresentation.activeTitle(of: filter, query: model.activeFeedQuery) }
 
-        await apply(conditions, .and)
+        model.searchText = " market "
+        await model.selectFilter(.uncleared, budgetID: "budget", repository: repository)
+        await model.applyStructuredConditions(
+            [.category(.equals("old"))], join: .or, savedFilterID: "previous", budgetID: "budget", repository: repository
+        )
+        #expect(model.statusFilter == .uncleared)
+        await model.selectSavedFilter(filter, budgetID: "budget", repository: repository)
+        #expect(model.activeFeedQuery == TransactionFeedQuery(text: "market", conditions: conditions))
+        #expect(model.searchText == " market ")
         #expect(model.activeSavedFilterID == "big")
+        #expect(title() == "Big Credits")
+
+        await model.selectFilter(.cleared, budgetID: "budget", repository: repository)
+        #expect(model.statusFilter == .cleared)
         #expect(title() == "Big Credits")
         await apply(conditions, .or)
         #expect(title() == "Big Credits (modified)")
@@ -229,6 +241,7 @@ struct TransactionFilterWorkflowTests {
         #expect(title() == "Big Credits (modified)")
         await apply([], .and)
         #expect(model.activeSavedFilterID == nil)
+        #expect(model.activeFeedQuery == TransactionFeedQuery(status: .cleared, text: "market"))
     }
 
     @Test func applyingStructuredConditionsPreservesOuterStatusAndSearchIdentity() async throws {
