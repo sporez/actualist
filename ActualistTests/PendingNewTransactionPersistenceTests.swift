@@ -64,6 +64,27 @@ extension LocalFirstActualStoreTests {
         ), in: database)
         bundle.store.closeOpenBudget()
 
+        let late = ["checking": ["late"]]
+        await #expect(throws: CancellationError.self) {
+            try await PendingNewTransactionSQL.recordPendingNewTransactions(.init(
+                transactionIDsByAccount: late, source: .remoteSync, notificationID: "late"
+            ), in: database)
+        }
+        await #expect(throws: CancellationError.self) {
+            try await PendingNewTransactionSQL.migrateLegacyPendingNewTransactions(late, in: database)
+        }
+        await #expect(throws: CancellationError.self) {
+            try await PendingNewTransactionSQL.suppressPendingNewTransactionDeliveries(in: database)
+        }
+        await #expect(throws: CancellationError.self) {
+            try await PendingNewTransactionSQL.migrateLegacyAndReviewPendingNewTransactions(
+                late, transactionIDs: ["new-1"], accountID: nil, in: database
+            )
+        }
+        await #expect(throws: CancellationError.self) {
+            try await PendingNewTransactionSQL.acknowledgePendingNewTransactionDelivery(["new-1"], in: database)
+        }
+
         let reopened = try await TestDatabaseFixtures.openedDatabase(at: url, localNodeID: "reopened")
         #expect(try await PendingNewTransactionSQL.pendingNewTransactionIDsByAccount(in: reopened) == ["checking": ["new-1"]])
         #expect(try await PendingNewTransactionSQL.pendingNewTransactionDelivery(in: reopened)?.notificationID == "opaque-1")

@@ -60,13 +60,15 @@ enum PendingNewTransactionSQL {
 
     static func recordPendingNewTransactions(_ commit: PendingNewTransactionCommit, in database: isolated BudgetDatabase) throws {
         guard !commit.transactionIDsByAccount.isEmpty else { return }
-        _ = try database.queue.write { db in
+        try database.queue.write { db in
+            guard database.sessionWritesAllowed.load(ordering: .acquiring) else { throw CancellationError() }
             try recordPendingNewTransactions(commit, in: database, db: db)
         }
     }
 
     static func migrateLegacyPendingNewTransactions(_ transactionIDsByAccount: [String: [String]], in database: isolated BudgetDatabase) throws {
         try database.queue.write { db in
+            guard database.sessionWritesAllowed.load(ordering: .acquiring) else { throw CancellationError() }
             try migrateLegacyPendingNewTransactions(transactionIDsByAccount, in: database, db: db)
         }
     }
@@ -180,6 +182,7 @@ enum PendingNewTransactionSQL {
 
     static func suppressPendingNewTransactionDeliveries(in database: isolated BudgetDatabase) throws {
         try database.queue.write { db in
+            guard database.sessionWritesAllowed.load(ordering: .acquiring) else { throw CancellationError() }
             try db.execute(
                 sql: """
                     UPDATE actualist_pending_new_transactions
@@ -198,6 +201,7 @@ enum PendingNewTransactionSQL {
         in database: isolated BudgetDatabase
     ) throws -> Int {
         try database.queue.write { db in
+            guard database.sessionWritesAllowed.load(ordering: .acquiring) else { throw CancellationError() }
             try migrateLegacyPendingNewTransactions(legacyTransactionIDsByAccount, in: database, db: db)
             let reviewedAt = Date().timeIntervalSince1970
             var reviewedCount = 0
@@ -234,6 +238,7 @@ enum PendingNewTransactionSQL {
         in database: isolated BudgetDatabase
     ) throws {
         try database.queue.write { db in
+            guard database.sessionWritesAllowed.load(ordering: .acquiring) else { throw CancellationError() }
             for transactionID in transactionIDs {
                 try db.execute(
                     sql: """
