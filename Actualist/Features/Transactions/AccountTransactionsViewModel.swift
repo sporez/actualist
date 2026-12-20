@@ -10,7 +10,12 @@ struct PendingNewTransactionReviewIntent: Equatable, Sendable {
 @MainActor
 @Observable
 final class AccountTransactionsViewModel {
-    let scope: TransactionFeedScope
+    private let initialScope: TransactionFeedScope
+    private let categoryModel: CategoryMonthDetailsViewModel?
+    var scope: TransactionFeedScope {
+        if let categoryModel { return .category(categoryModel.details) }
+        return initialScope
+    }
 
     var isLoading: Bool { readSession.isLoading || deletingTransactionID != nil }
     var searchText = ""
@@ -62,9 +67,11 @@ final class AccountTransactionsViewModel {
 
     init(
         scope: TransactionFeedScope,
+        categoryModel: CategoryMonthDetailsViewModel? = nil,
         searchDelay: Duration = .milliseconds(250)
     ) {
-        self.scope = scope
+        self.initialScope = scope
+        self.categoryModel = categoryModel
         self.readSession = TransactionFeedReadSession(searchDelay: searchDelay)
     }
 

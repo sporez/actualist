@@ -27,8 +27,9 @@ private struct AccountTransactionPageIdentity: Equatable {
     }
 }
 
-/// Everything the display state depends on besides the (fixed) scope.
+/// A category summary can change without replacing its transaction rows.
 private struct AccountTransactionDisplayKey: Equatable {
+    let categoryDetails: CategoryMonthDetails?
     let loaded: AccountTransactionPageIdentity?
     let activePage: AccountTransactionPageIdentity?
     let statusFilter: TransactionStatusFilter
@@ -40,6 +41,7 @@ private struct AccountTransactionDisplayKey: Equatable {
     let supportsScheduleAuthoring: Bool
 
     init(_ projection: AccountTransactionFeedProjection) {
+        categoryDetails = projection.scope.categoryDetails
         loaded = AccountTransactionPageIdentity(projection.loaded)
         activePage = AccountTransactionPageIdentity(projection.activePage)
         statusFilter = projection.statusFilter

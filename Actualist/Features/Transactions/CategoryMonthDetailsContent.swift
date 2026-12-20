@@ -29,6 +29,7 @@ struct CategoryMonthDetailsContent: View {
     var body: some View {
         AccountTransactionsView(
             scope: .category(viewModel.details),
+            categoryModel: viewModel,
             onChanged: {
                 Task { await viewModel.refresh(using: appState) }
             },

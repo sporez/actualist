@@ -103,10 +103,25 @@ struct BudgetViewModelAssignmentWorkflowTests {
         let model = CategoryMonthDetailsViewModel(
             details: CategoryMonthDetails(category: category, month: "2026-06")
         )
-        let repository = RecordingBudgetRepository(carryoverError: TestError("rollover failed"))
+        var revisions = BudgetChangeRevisions()
+        let repository = RecordingBudgetRepository(
+            carryoverError: TestError("rollover failed"),
+            duringCarryover: {
+                #expect(model.isUpdatingCarryover)
+                var deletion = BudgetDataChange.none
+                deletion.insert(table: "categories")
+                revisions.publish(deletion, budgetID: "budget")
+            }
+        )
 
-        await model.setCarryover(true, budgetID: "budget", repository: repository)
+        await model.setCarryover(true, budgetID: "budget", repository: repository) {
+            revisions.revision(of: CategoryMonthDetailsViewModel.followedCaches, budgetID: "budget")
+        } refreshDetails: {
+            #expect(!model.isUpdatingCarryover)
+            await model.refresh(budgetID: "budget", repository: repository)
+        }
 
+        #expect(!model.details.isAvailable)
         #expect(!model.isCarryoverEnabled)
         #expect(!model.isUpdatingCarryover)
         #expect(model.carryoverErrorMessage == "rollover failed")
@@ -150,7 +165,7 @@ struct BudgetViewModelAssignmentWorkflowTests {
         )
         let reloadedCategory = BudgetMonthCategory(
             id: "mortgage", name: "Mortgage", isIncome: false, hidden: false,
-            groupID: "bills", budgeted: 0, spent: 0, balance: 0, carryover: false
+            groupID: "bills", budgeted: 700, spent: -100, balance: 600, carryover: false
         )
         let model = CategoryMonthDetailsViewModel(
             details: CategoryMonthDetails(category: initialCategory, month: "2026-06", modeIdentity: mode)
@@ -169,6 +184,14 @@ struct BudgetViewModelAssignmentWorkflowTests {
             suspendsCarryover: true
         )
 
+        let feed = AccountTransactionsViewModel(scope: .category(model.details), categoryModel: model)
+        let transactions = AccountTransactionsRecordingRepository()
+        func summary() -> AccountTransactionCategorySummaryPresentation? {
+            feed.displayState(
+                budgetID: "budget", repository: transactions, pendingNewTransactionIDs: [], privacyModeEnabled: false
+            ).categorySummary
+        }
+        #expect(summary() != nil)
         let task = Task {
             await model.setCarryover(true, budgetID: "budget", repository: repository)
         }
@@ -179,9 +202,15 @@ struct BudgetViewModelAssignmentWorkflowTests {
         await task.value
 
         #expect(model.details.modeIdentity == convertedMode)
+        #expect(feed.scope.categoryDetails?.modeIdentity == convertedMode)
+        #expect(summary()?.remainingText == BudgetCurrency.usd.formatted(600))
         #expect(!model.isCarryoverEnabled)
         #expect(!model.isUpdatingCarryover)
         #expect(model.carryoverErrorMessage == nil)
+
+        await model.refresh(budgetID: "budget", repository: repository)
+        #expect(!feed.scope.showsSummaryHeader)
+        #expect(summary() == nil)
     }
 
     @Test func directAssignmentInputReplacesOriginalAmount() throws {

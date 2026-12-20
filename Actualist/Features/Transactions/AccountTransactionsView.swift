@@ -47,6 +47,7 @@ struct AccountTransactionsView: View {
 
     init(
         scope: TransactionFeedScope,
+        categoryModel: CategoryMonthDetailsViewModel? = nil,
         onChanged: @escaping @MainActor () -> Void = {},
         categoryCarryoverIsEnabled: Bool? = nil,
         categoryNotePresentation: ActualNotePresentation? = nil,
@@ -69,7 +70,7 @@ struct AccountTransactionsView: View {
         self.templateDoor = templateDoor
         self.onOpenTemplates = onOpenTemplates
         self.presentation = presentation
-        _viewModel = State(initialValue: AccountTransactionsViewModel(scope: scope))
+        _viewModel = State(initialValue: AccountTransactionsViewModel(scope: scope, categoryModel: categoryModel))
     }
 
     private var budgetID: String? {

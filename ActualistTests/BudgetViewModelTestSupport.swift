@@ -151,6 +151,7 @@ actor RecordingBudgetRepository: BudgetRepositoryProtocol, BudgetHoldRepositoryP
     private let loadedMonth: LoadedBudgetMonth
     private let assignError: Error?
     private let carryoverError: Error?
+    private let duringCarryover: (@MainActor @Sendable () -> Void)?
     private let suspendsCarryover: Bool
     private let suspendsWrites: Bool
     nonisolated let writeEntered = TestLatch()
@@ -196,6 +197,7 @@ actor RecordingBudgetRepository: BudgetRepositoryProtocol, BudgetHoldRepositoryP
         ),
         assignError: Error? = nil,
         carryoverError: Error? = nil,
+        duringCarryover: (@MainActor @Sendable () -> Void)? = nil,
         suspendsCarryover: Bool = false,
         suspendsWrites: Bool = false,
         moveError: Error? = nil,
@@ -206,6 +208,7 @@ actor RecordingBudgetRepository: BudgetRepositoryProtocol, BudgetHoldRepositoryP
         self.loadedMonth = loadedMonth
         self.assignError = assignError
         self.carryoverError = carryoverError
+        self.duringCarryover = duringCarryover
         self.suspendsCarryover = suspendsCarryover
         self.suspendsWrites = suspendsWrites
         self.moveError = moveError
@@ -295,6 +298,7 @@ actor RecordingBudgetRepository: BudgetRepositoryProtocol, BudgetHoldRepositoryP
             await withCheckedContinuation { carryoverContinuation = $0 }
         }
 
+        await duringCarryover?()
         if let carryoverError {
             throw carryoverError
         }

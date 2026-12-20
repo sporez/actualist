@@ -5,6 +5,8 @@ struct CategoryMonthDetails: Identifiable, Hashable {
     let category: BudgetMonthCategory
     let month: String
     let modeIdentity: BudgetModeIdentity?
+    // Keep the drill-down identity for a later undo, but hide a deleted category's summary.
+    fileprivate(set) var isAvailable = true
 
     init(
         category: BudgetMonthCategory,
@@ -89,7 +91,7 @@ final class CategoryMonthDetailsViewModel {
         repository: any BudgetTemplateRepositoryProtocol
     ) async {
         let requestGeneration = templateDoorGeneration.begin()
-        if details.category.isIncome && !isTrackingBudget {
+        if !details.isAvailable || (details.category.isIncome && !isTrackingBudget) {
             templateDoor = nil
             return
         }
@@ -136,7 +138,7 @@ final class CategoryMonthDetailsViewModel {
         let requestGeneration = noteLoadGeneration.begin()
         let categoryID = details.category.id
 
-        guard !isPrivacyModeEnabled,
+        guard details.isAvailable, !isPrivacyModeEnabled,
               details.category.hasUserNote,
               let target = ActualNoteTarget.category(
                 id: categoryID,
@@ -184,7 +186,25 @@ final class CategoryMonthDetailsViewModel {
         }
         let repository = appState.budgetRepository
 
+        await setCarryover(enabled, budgetID: budgetID, repository: repository) {
+            guard appState.settings.selectedBudgetID == budgetID else { return nil }
+            return appState.dataRevision(of: Self.followedCaches)
+        } refreshDetails: {
+            await self.refresh(using: appState)
+        }
+    }
+
+    func setCarryover(
+        _ enabled: Bool,
+        budgetID: String,
+        repository: any BudgetRepositoryProtocol,
+        currentRevision: () -> UInt64?,
+        refreshDetails: () async -> Void
+    ) async {
         await setCarryover(enabled, budgetID: budgetID, repository: repository)
+        // A failed write returns no month. A successful one can still predate a later change.
+        guard !isUpdatingCarryover, changes.isStale(currentRevision()) else { return }
+        await refreshDetails()
     }
 
     func setCarryover(
@@ -192,7 +212,7 @@ final class CategoryMonthDetailsViewModel {
         budgetID: String,
         repository: any BudgetRepositoryProtocol
     ) async {
-        guard !isUpdatingCarryover, enabled != isCarryoverEnabled else {
+        guard details.isAvailable, !isUpdatingCarryover, enabled != isCarryoverEnabled else {
             return
         }
 
@@ -241,6 +261,11 @@ final class CategoryMonthDetailsViewModel {
         guard let category = loaded.month.categoryGroups
             .flatMap(\.categories)
             .first(where: { $0.id == details.category.id }) else {
+            details.isAvailable = false
+            noteLoadGeneration.begin()
+            templateDoorGeneration.begin()
+            categoryNotePresentation = nil
+            templateDoor = nil
             return
         }
 
@@ -277,8 +302,10 @@ enum TransactionFeedScope: Hashable {
 
     var showsSummaryHeader: Bool {
         switch self {
-        case .account, .category:
+        case .account:
             true
+        case .category(let details):
+            details.isAvailable
         case .spending:
             false
         }
@@ -298,7 +325,8 @@ enum TransactionFeedScope: Hashable {
     }
 
     var prefilledCategoryName: String? {
-        categoryDetails?.category.name
+        guard let categoryDetails, categoryDetails.isAvailable else { return nil }
+        return categoryDetails.category.name
     }
 
     var showsAccountNames: Bool {
