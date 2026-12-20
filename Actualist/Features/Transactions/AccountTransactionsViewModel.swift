@@ -20,6 +20,12 @@ final class AccountTransactionsViewModel {
         readSession.state.identity?.searchText != nil
             && (readSession.state.phase == .debouncing || readSession.state.phase == .loading)
     }
+    /// Category search uses the ordinary feed's loading and retry rows until
+    /// it has a complete snapshot to filter.
+    func showsSearchFooter(hasLoadedSnapshot: Bool) -> Bool {
+        isSearchActive && (!scope.isCategory || hasLoadedSnapshot)
+    }
+
     func isSearchLoading(budgetID: String?) -> Bool {
         guard !scope.isCategory, let identity = readIdentity(budgetID: budgetID) else { return false }
         return readSession.isSearchLoading(identity)

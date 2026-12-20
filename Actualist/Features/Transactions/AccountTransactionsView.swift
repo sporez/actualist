@@ -263,7 +263,7 @@ struct AccountTransactionsView: View {
             )
 
             AccountTransactionsFeedFooter(
-                mode: viewModel.isSearchActive
+                mode: viewModel.showsSearchFooter(hasLoadedSnapshot: displayState.hasLoadedSnapshot)
                     ? .search(isLoading: viewModel.isSearchLoading(budgetID: budgetID), errorMessage: viewModel.searchErrorMessage)
                     : .browse,
                 statusFilter: viewModel.statusFilter,

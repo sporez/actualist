@@ -210,6 +210,13 @@ struct AccountTransactionsViewModelTests {
         )
         model.searchText = "coffee"
 
+        let unread = model.displayState(
+            budgetID: "budget", repository: AccountTransactionsRecordingRepository(),
+            pendingNewTransactionIDs: [], privacyModeEnabled: false
+        )
+        #expect(unread.isSearchActive && !unread.hasLoadedSnapshot)
+        #expect(!model.showsSearchFooter(hasLoadedSnapshot: unread.hasLoadedSnapshot))
+
         model.scheduleSearch(budgetID: "budget", repository: repository)
         let display = model.displayState(
             budgetID: "budget",
@@ -219,6 +226,7 @@ struct AccountTransactionsViewModelTests {
         )
 
         #expect(!model.isSearching)
+        #expect(model.showsSearchFooter(hasLoadedSnapshot: display.hasLoadedSnapshot))
         #expect(display.groups.flatMap(\.rows).map(\.id) == ["coffee"])
         #expect(repository.searchQueries.isEmpty)
     }
