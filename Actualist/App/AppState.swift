@@ -28,7 +28,20 @@ final class AppState {
     @ObservationIgnored private let appSyncCoordinator = AppSyncCoordinator()
     @ObservationIgnored private let launchWarmupCoordinator = LaunchWarmupCoordinator()
     @ObservationIgnored private let serverBudgetList = ServerBudgetListCoordinator()
-    @ObservationIgnored let backgroundTransactionWorkflow: BackgroundTransactionWorkflow
+    private let notificationAuthorizationRequester: @MainActor () async throws -> Bool
+    private let applicationBadgeUpdater: (@MainActor (Int) -> Void)?
+    @ObservationIgnored private(set) lazy var backgroundTransactionWorkflow = BackgroundTransactionWorkflow(
+        settingsStore: settingsStore,
+        notificationAuthorizationRequester: notificationAuthorizationRequester,
+        applicationBadgeUpdater: applicationBadgeUpdater ?? { [weak self] count in
+            guard let store = self?.localFirstStore else { return }
+            let generation = store.budgetSessionGeneration
+            Task {
+                guard generation == store.budgetSessionGeneration else { return }
+                try? await UNUserNotificationCenter.current().setBadgeCount(count)
+            }
+        }
+    )
     @ObservationIgnored private let providedLocalFirstStore: LocalFirstActualStore?
 
     var backgroundSessionIdentity: BackgroundTransactionWorkflow.SessionIdentity {
@@ -61,11 +74,7 @@ final class AppState {
                 options: [.alert, .sound, .badge]
             )
         },
-        applicationBadgeUpdater: @escaping @MainActor (Int) -> Void = { badgeCount in
-            Task {
-                try? await UNUserNotificationCenter.current().setBadgeCount(badgeCount)
-            }
-        },
+        applicationBadgeUpdater: (@MainActor (Int) -> Void)? = nil,
         widgetSnapshotClearer: @escaping @MainActor () -> Void = { WidgetSnapshotCoordinator.shared.clearSnapshot() }
     ) {
         self.settingsStore = settingsStore
@@ -73,11 +82,8 @@ final class AppState {
         self.credentialRetryPreparation = credentialRetryPreparation
         self.widgetSnapshotClearer = widgetSnapshotClearer
         self.syncDebugHistory = SyncDebugHistoryRecorder(settingsStore: settingsStore)
-        self.backgroundTransactionWorkflow = BackgroundTransactionWorkflow(
-            settingsStore: settingsStore,
-            notificationAuthorizationRequester: notificationAuthorizationRequester,
-            applicationBadgeUpdater: applicationBadgeUpdater
-        )
+        self.notificationAuthorizationRequester = notificationAuthorizationRequester
+        self.applicationBadgeUpdater = applicationBadgeUpdater
         self.providedLocalFirstStore = localFirstStore
         let loaded = settingsStore.load()
         self.settings = loaded

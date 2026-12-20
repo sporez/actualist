@@ -51,7 +51,7 @@ struct BackgroundBankSyncWorkflowTests {
         ) async throws -> BackgroundTransactionRefreshOutcome {
             receivedTimeLimit = timeLimit
             return .synced(BackgroundTransactionRefreshResult(
-                budgetID: "group-1",
+                budgetID: "group-1", openingGeneration: 0,
                 accountCount: 1,
                 pendingTransactions: []
             ))
@@ -101,7 +101,7 @@ struct BackgroundBankSyncWorkflowTests {
         pending: [BackgroundPendingTransactions] = []
     ) -> BackgroundTransactionRefreshResult {
         BackgroundTransactionRefreshResult(
-            budgetID: "group-1",
+            budgetID: "group-1", openingGeneration: 0,
             accountCount: 1,
             pendingTransactions: pending
         )
@@ -141,6 +141,59 @@ struct BackgroundBankSyncWorkflowTests {
                 simplefinAccessKeyAccount: UUID().uuidString
             )
         )
+    }
+
+    @Test func reopeningAfterPullCannotApplyOrDeliverIntoReplacement() async throws {
+        let fixtures = LocalFirstActualStoreTests()
+        let transport = RecordingSyncTransport()
+        try await transport.seedServerMessages([
+            fixtures.remoteMessage(index: 0, row: "pulled", column: "acct", value: .string("checking")),
+            fixtures.remoteMessage(index: 1, row: "pulled", column: "amount", value: .int(-4200))
+        ])
+        let bundle = try await fixtures.makeOpenedWritableStoreBundle { _ in transport }
+        try bundle.keychain.saveActualSyncToken("token")
+        let state = try fixtures.makeAppState(for: bundle)
+        var settings = state.settings
+        settings.backgroundTransactionRefreshEnabled = true
+        settings.simplefinBackgroundSyncEnabled = true
+        let pull = try await BackgroundTransactionRefreshRunner().run(
+            settings: settings, selectedBudget: bundle.budget, budgets: [], hasSyncCredentials: true,
+            store: bundle.store, openBudget: nil, timeLimit: .seconds(25)
+        )
+        guard case .synced(let result) = pull else { Issue.record("Pull skipped"); return }
+        #expect(result.pendingTransactions.first?.transactionIDs == ["pulled"])
+        let disappearing = PendingNewTransactionReviewIntent(
+            sessionGeneration: bundle.store.budgetSessionGeneration, budgetID: "group-1",
+            accountID: "checking", transactionIDs: ["fresh"]
+        )
+        try await fixtures.reopenSameBudget(bundle)
+        let replacement = try #require(bundle.store.database)
+        try await PendingNewTransactionSQL.recordPendingNewTransactions(.init(
+            transactionIDsByAccount: ["checking": ["fresh"]], source: .bankSync, notificationID: "fresh"
+        ), in: replacement)
+        state.settings.pendingNewTransactionIDsByAccount = ["group-1|checking": ["fresh"]]
+        await state.clearPendingNewTransactionIDs(disappearing)
+        #expect(state.settings.pendingNewTransactionIDsByAccount["group-1|checking"] == ["fresh"])
+        #expect(try await PendingNewTransactionSQL.pendingNewTransactionDelivery(in: replacement)?.notificationID == "fresh")
+
+        let applier = FakeApplier(result: .success(.init(accountCount: 0, insertedTransactionIDsByAccount: [:])))
+        var badges: [Int] = []
+        var posts = 0
+        let workflow = makeWorkflow(
+            runner: FakeBackgroundTransactionRefreshRunner(result: .success(pull)),
+            applier: applier, badgeUpdates: { badges.append($0) },
+            pendingStore: bundle.store.pendingTransactions, notificationPoster: { _, _, _ in posts += 1 }
+        )
+        let output = await workflow.performRefresh(
+            timeLimit: .seconds(25), isDemoMode: false, settings: settings,
+            selectedBudget: bundle.budget, budgets: [], hasSyncCredentials: true, store: bundle.store
+        )
+        #expect(output.outcome == .cancelled)
+        #expect(applier.callCount == 0)
+        #expect(badges.isEmpty && posts == 0)
+        #expect(try await replacement.pendingLocalSyncMessageCount() == 0)
+        #expect(try await PendingNewTransactionSQL.pendingNewTransactionIDsByAccount(in: replacement) == ["checking": ["fresh"]])
+        #expect(try await PendingNewTransactionSQL.pendingNewTransactionDelivery(in: replacement)?.notificationID == "fresh")
     }
 
     // MARK: Shared deadline

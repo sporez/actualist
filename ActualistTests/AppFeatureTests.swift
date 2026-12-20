@@ -154,6 +154,7 @@ struct AppFeatureTests {
         ]
 
         await state.clearPendingNewTransactionIDs(.init(
+            sessionGeneration: state.localFirstStore.budgetSessionGeneration,
             budgetID: "old-budget", accountID: "checking", transactionIDs: ["old-1"]
         ))
 

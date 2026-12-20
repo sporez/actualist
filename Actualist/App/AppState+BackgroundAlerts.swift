@@ -60,10 +60,11 @@ extension AppState {
 
     func prepareBackgroundTransactionNotifications() async {
         let identity = backgroundSessionIdentity
+        let generation = localFirstStore.budgetSessionGeneration
         if let prepared = await backgroundTransactionWorkflow.prepare(isEnabled:
             settings.backgroundTransactionRefreshEnabled, settings: settings,
             budgetID: settings.selectedBudgetID, store: localFirstStore),
-           identity == backgroundSessionIdentity {
+           identity == backgroundSessionIdentity, generation == localFirstStore.budgetSessionGeneration {
             backgroundTransactionWorkflow.applyPreparedProjection(prepared, updatesBadge: settings.backgroundTransactionRefreshEnabled, to: &settings)
         }
         settingsStore.save(settings)
@@ -93,7 +94,8 @@ extension AppState {
                 )
             }
         )
-        guard identity == backgroundSessionIdentity else { return false }
+        guard identity == backgroundSessionIdentity,
+              result.openingGeneration == localFirstStore.budgetSessionGeneration else { return false }
         let projectionIsCurrent = backgroundTransactionWorkflow.applyRefreshResult(result, to: &settings)
         // A newer pending-ID operation (such as a foreground return during this
         // run) may have read SQLite before this run recorded its transactions.
@@ -119,16 +121,23 @@ extension AppState {
         _ budget: ActualBudget,
         identity: BackgroundTransactionWorkflow.SessionIdentity
     ) async throws -> Bool {
+        let generation = localFirstStore.budgetSessionGeneration
+        let joining = !localFirstStore.hasOpenBudget && budgetSessionTransitions.isTransitionInFlight
         let opened = try await budgetSessionTransitions.runThrowing(.background, budgetID: budget.syncID) { [self] in
             guard backgroundTransactionWorkflow.liveEligibility(
                 expected: identity, current: backgroundSessionIdentity
             ).sessionIsCurrent else { throw CancellationError() }
-            return try await localFirstStore.openBudgetForBackgroundDiffIfNeeded(
+            guard generation == localFirstStore.budgetSessionGeneration ||
+                    (joining && localFirstStore.isOpen(budgetID: budget.syncID)) else { throw CancellationError() }
+            let baseline = try await localFirstStore.openBudgetForBackgroundDiffIfNeeded(
                 budget, serverURLString: settings.localFirstServerURLString
             )
+            let opening = try BudgetSession.require(localFirstStore.session, for: budget.syncID)
+            return (baseline, opening.generation)
         }
-        guard let opened else { throw CancellationError() }
-        return opened
+        guard let (baseline, openedGeneration) = opened,
+              openedGeneration == localFirstStore.budgetSessionGeneration else { throw CancellationError() }
+        return baseline
     }
 
     /// Scheduling runs on every appear and background transition. Repeating
@@ -172,12 +181,14 @@ extension AppState {
     }
 
     func clearPendingNewTransactionIDs(_ intent: PendingNewTransactionReviewIntent) async {
-        guard settings.selectedBudgetID == intent.budgetID else { return }
+        guard settings.selectedBudgetID == intent.budgetID,
+              intent.sessionGeneration == localFirstStore.budgetSessionGeneration else { return }
         let identity = backgroundSessionIdentity
         if let outcome = await backgroundTransactionWorkflow.clearPendingNewTransactionIDs(budgetID:
             intent.budgetID, accountID: intent.accountID, transactionIDs: intent.transactionIDs,
             settings: settings, store: localFirstStore),
-           identity == backgroundSessionIdentity {
+           identity == backgroundSessionIdentity,
+           intent.sessionGeneration == localFirstStore.budgetSessionGeneration {
             backgroundTransactionWorkflow.applyPendingReviewOutcome(outcome, to: &settings)
         }
     }

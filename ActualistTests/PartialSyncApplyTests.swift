@@ -92,6 +92,15 @@ extension LocalFirstActualStoreTests {
 
         #expect(!(failure is BackgroundRefreshPartialFailure))
         #expect(savingsBalance(bundle) != -4321)
+
+        bundle.store.reset()
+        let state = try makeAppState(for: bundle)
+        state.settings.backgroundTransactionRefreshEnabled = true
+        #expect(await !state.performBackgroundTransactionRefresh())
+        #expect(bundle.store.isOpen(budgetID: "group-1"))
+        let run = try #require(state.settings.backgroundRefreshDebug.recentRuns.first)
+        #expect(run.succeeded == false)
+        #expect(state.lastErrorMessage != nil && state.lastErrorMessage == run.message)
     }
 }
 

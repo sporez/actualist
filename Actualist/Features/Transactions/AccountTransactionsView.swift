@@ -143,10 +143,15 @@ struct AccountTransactionsView: View {
     }
 
     var body: some View {
+        let pendingIDs = pendingNewTransactionIDs
+        let reviewIntent = viewModel.pendingNewTransactionReviewIntent(
+            sessionGeneration: appState.localFirstStore.budgetSessionGeneration,
+            budgetID: budgetID, pendingTransactionIDs: pendingIDs
+        )
         let displayState = viewModel.displayState(
             budgetID: budgetID,
             repository: transactionRepository,
-            pendingNewTransactionIDs: pendingNewTransactionIDs,
+            pendingNewTransactionIDs: pendingIDs,
             privacyModeEnabled: appState.settings.randomizedDisplayValuesEnabled,
             currency: budgetCurrency,
             supportsScheduleAuthoring: supportsScheduleAuthoring
@@ -453,10 +458,6 @@ struct AccountTransactionsView: View {
             viewModel.feedDidDisappear(editorIsPresented: transactionPresenter.presentation != nil)
             reconciliationCoordinator.cancel()
             transactionBatchPresentation.feedDidDisappear()
-            let reviewIntent = viewModel.pendingNewTransactionReviewIntent(
-                budgetID: budgetID,
-                pendingTransactionIDs: pendingNewTransactionIDs
-            )
             Task {
                 await viewModel.reviewPendingNewTransactions(reviewIntent) { intent in
                     await appState.clearPendingNewTransactionIDs(intent)

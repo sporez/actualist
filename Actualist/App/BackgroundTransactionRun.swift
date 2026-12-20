@@ -35,10 +35,11 @@ struct BackgroundTransactionRun {
         openBudget: BackgroundBudgetOpener? = nil,
         liveEligibility: @escaping @MainActor () -> BackgroundTransactionWorkflow.LiveEligibility = { .enabled }
     ) async -> BackgroundTransactionWorkflow.RefreshResult {
+        var openingGeneration = store.budgetSessionGeneration
         let refreshBudgetID = settings.selectedBudgetID
         if isDemoMode {
             // Demo mode is local-only and never schedules background refresh.
-            return .init(outcome: .skipped, settings: settings, runID: nil,
+            return .init(outcome: .skipped, settings: settings, runID: nil, openingGeneration: openingGeneration,
                 budgetID: refreshBudgetID, pendingProjectionGeneration: projectionGeneration)
         }
 
@@ -66,7 +67,7 @@ struct BackgroundTransactionRun {
                 message: "Cancelled before sync",
                 in: &local
             )
-            return .init(outcome: .cancelled, settings: local, runID: debugRunID,
+            return .init(outcome: .cancelled, settings: local, runID: debugRunID, openingGeneration: openingGeneration,
                 budgetID: refreshBudgetID, pendingProjectionGeneration: projectionGeneration)
         }
 
@@ -87,9 +88,17 @@ struct BackgroundTransactionRun {
             if let syncStartedAt {
                 details.serverSyncDurationMilliseconds = Self.elapsedMilliseconds(since: syncStartedAt)
             }
+            if case .synced(let result) = outcome { openingGeneration = result.openingGeneration }
             try Task.checkCancellation()
+            guard openingGeneration == store.budgetSessionGeneration else { throw CancellationError() }
 
             if case .synced(let result) = outcome {
+                let requireOpening: @MainActor () throws -> Void = {
+                    try Task.checkCancellation()
+                    guard result.openingGeneration == store.budgetSessionGeneration,
+                          liveEligibility().sessionIsCurrent else { throw CancellationError() }
+                }
+                try requireOpening()
                 // After a successful pull, optionally run the
                 // time-boxed server SimpleFIN download + auto-apply. A
                 // failure or timeout appends to the run message and never
@@ -109,6 +118,7 @@ struct BackgroundTransactionRun {
                         notificationID: notificationID
                     )
                 }
+                try requireOpening()
                 if result.failureDescription == nil && local.simplefinBackgroundSyncEnabled && liveEligibility().bankSyncEnabled {
                     details.bankOutcome = .running
                     debugRecorder.updateDetails(details, for: debugRunID, in: &local)
@@ -116,7 +126,7 @@ struct BackgroundTransactionRun {
                         budgetID: result.budgetID,
                         notificationID: alertsRequested && liveEligibility().alertsEnabled ? notificationID : nil,
                         remainingTime: try remainingDuration(until: workDeadline, clock: clock),
-                        store: store
+                        store: store, requireOpening: requireOpening
                     )
                     details.bankOutcome = bankStep.outcome
                     details.bankAccountCount = bankStep.accountCount
@@ -126,7 +136,7 @@ struct BackgroundTransactionRun {
                     if bankStep.outcome == .cancelled {
                         throw CancellationError()
                     }
-                    try Task.checkCancellation()
+                    try requireOpening()
                     runMessage += bankStep.messageSuffix
                 } else {
                     details.bankOutcome = .skipped
@@ -138,8 +148,7 @@ struct BackgroundTransactionRun {
                 if alertsRequested && !liveEligibility().alertsEnabled {
                     // A bank apply may have committed after alerts were turned
                     // off. Suppress those durable rows before any delivery
-                    // lookup; a session switch can make this best effort fail,
-                    // but eligibility still prevents posting into that session.
+                    // lookup while this opening is still current.
                     try? await pendingStore.suppressPendingNewTransactionDeliveries(
                         budgetID: result.budgetID
                     )
@@ -150,6 +159,7 @@ struct BackgroundTransactionRun {
                             budgetID: result.budgetID,
                             legacyStorage: local.pendingNewTransactionIDsByAccount
                         )
+                    try requireOpening()
                     details.durablePendingIDCount = notifications.pendingIDs(
                         in: local.pendingNewTransactionIDsByAccount,
                         budgetID: result.budgetID
@@ -165,9 +175,11 @@ struct BackgroundTransactionRun {
                             result.budgetID
                         )
                         _ = try remainingDuration(until: totalDeadline, clock: clock)
+                        try requireOpening()
                         let delivery = try await pendingStore.pendingNewTransactionDelivery(
                             budgetID: result.budgetID
                         )
+                        try requireOpening()
                         if !liveEligibility().alertsEnabled {
                             try? await pendingStore.suppressPendingNewTransactionDeliveries(
                                 budgetID: result.budgetID
@@ -179,7 +191,7 @@ struct BackgroundTransactionRun {
                             details.notificationOutcome = .attempted
                             debugRecorder.updateDetails(details, for: debugRunID, in: &local)
                             do {
-                                try Task.checkCancellation()
+                                try requireOpening()
                                 if let notificationPoster {
                                     try await notificationPoster(
                                         result.budgetID,
@@ -194,8 +206,9 @@ struct BackgroundTransactionRun {
                                     )
                                 }
                                 // Once submission begins, a concurrent disable
-                                // cannot retract it. Always acknowledge an
-                                // accepted request so it is not posted again.
+                                // cannot retract it. Only the originating opening
+                                // can acknowledge it. A retry uses the same ID.
+                                try requireOpening()
                                 try await pendingStore.acknowledgePendingNewTransactionDelivery(
                                     delivery,
                                     budgetID: result.budgetID
@@ -215,13 +228,14 @@ struct BackgroundTransactionRun {
                     }
                 }
 
+                try requireOpening()
                 if let failure = result.failureDescription {
                     // The pull failed after applying transactions; they were
                     // registered above, and the run still ends as failed.
                     details.refreshOutcome = .failed
                     debugRecorder.updateDetails(details, for: debugRunID, in: &local)
                     debugRecorder.completeRun(debugRunID, succeeded: false, message: failure, in: &local)
-                    return .init(outcome: .failed(failure), settings: local, runID: debugRunID,
+                    return .init(outcome: .failed(failure), settings: local, runID: debugRunID, openingGeneration: openingGeneration,
                         budgetID: refreshBudgetID, pendingProjectionGeneration: projectionGeneration)
                 }
                 details.refreshOutcome = .succeeded
@@ -232,7 +246,7 @@ struct BackgroundTransactionRun {
                     message: runMessage,
                     in: &local
                 )
-                return .init(outcome: .success, settings: local, runID: debugRunID,
+                return .init(outcome: .success, settings: local, runID: debugRunID, openingGeneration: openingGeneration,
                     budgetID: refreshBudgetID, pendingProjectionGeneration: projectionGeneration)
             }
 
@@ -244,7 +258,7 @@ struct BackgroundTransactionRun {
                 message: outcome.message,
                 in: &local
             )
-            return .init(outcome: .success, settings: local, runID: debugRunID,
+            return .init(outcome: .success, settings: local, runID: debugRunID, openingGeneration: openingGeneration,
                 budgetID: refreshBudgetID, pendingProjectionGeneration: projectionGeneration)
         } catch where error.isCancellation {
             details.refreshOutcome = .cancelled
@@ -261,7 +275,7 @@ struct BackgroundTransactionRun {
                 message: "Cancelled",
                 in: &local
             )
-            return .init(outcome: .cancelled, settings: local, runID: debugRunID,
+            return .init(outcome: .cancelled, settings: local, runID: debugRunID, openingGeneration: openingGeneration,
                 budgetID: refreshBudgetID, pendingProjectionGeneration: projectionGeneration)
         } catch BackgroundTransactionRefreshRunnerError.timeLimitExceeded {
             details.refreshOutcome = .timedOut
@@ -275,9 +289,12 @@ struct BackgroundTransactionRun {
                 message: "Timed out",
                 in: &local
             )
-            return .init(outcome: .timedOut, settings: local, runID: debugRunID,
+            return .init(outcome: .timedOut, settings: local, runID: debugRunID, openingGeneration: openingGeneration,
                 budgetID: refreshBudgetID, pendingProjectionGeneration: projectionGeneration)
         } catch {
+            let pullFailure = error as? BackgroundTransactionRefreshRunner.PullFailure
+            let message = SafeSyncDiagnostic.description(for: pullFailure?.underlying ?? error)
+            if let pullFailure { openingGeneration = pullFailure.openingGeneration }
             details.refreshOutcome = .failed
             if let syncStartedAt, details.serverSyncDurationMilliseconds == nil {
                 details.serverSyncDurationMilliseconds = Self.elapsedMilliseconds(since: syncStartedAt)
@@ -286,11 +303,11 @@ struct BackgroundTransactionRun {
             debugRecorder.completeRun(
                 debugRunID,
                 succeeded: false,
-                message: SafeSyncDiagnostic.description(for: error),
+                message: message,
                 in: &local
             )
-            return .init(outcome: .failed(SafeSyncDiagnostic.description(for: error)),
-                settings: local, runID: debugRunID, budgetID: refreshBudgetID,
+            return .init(outcome: .failed(message),
+                settings: local, runID: debugRunID, openingGeneration: openingGeneration, budgetID: refreshBudgetID,
                 pendingProjectionGeneration: projectionGeneration)
         }
     }
@@ -301,7 +318,8 @@ struct BackgroundTransactionRun {
         budgetID: String,
         notificationID: String?,
         remainingTime: Duration,
-        store: LocalFirstActualStore
+        store: LocalFirstActualStore,
+        requireOpening: @escaping @MainActor () throws -> Void
     ) async -> (messageSuffix: String, outcome: BackgroundRefreshDiagnosticDetails.BankOutcome, accountCount: Int?,
                 insertedCount: Int?, durationMilliseconds: Int) {
         let applier = bankSyncApplier ?? store.bankSync
@@ -312,7 +330,8 @@ struct BackgroundTransactionRun {
                 timeoutError: BackgroundBankSyncStepError.timedOut,
                 sleep: bankSyncTimeoutSleep
             ) {
-                try await applier.backgroundBankSyncApply(request: .init(
+                try requireOpening()
+                return try await applier.backgroundBankSyncApply(request: .init(
                     budgetID: budgetID,
                     notificationID: notificationID,
                     timeLimit: remainingTime

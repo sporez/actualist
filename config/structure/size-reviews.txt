@@ -17,3 +17,6 @@
 
 # Split TransactionWorkflows at 976 lines. TransactionFeedCacheWorkflows owns
 # feed reads and publication. Writes and editor reads stay in the repository.
+
+# Below threshold, reviewed at 780 lines. Keep AppState's background workflow
+# injection with the other app dependencies. Badge submission checks the opening.

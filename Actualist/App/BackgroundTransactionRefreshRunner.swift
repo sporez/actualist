@@ -41,6 +41,7 @@ struct BackgroundPendingTransactions: Sendable {
 
 struct BackgroundTransactionRefreshResult: Sendable {
     let budgetID: String
+    let openingGeneration: Int
     let accountCount: Int
     let pendingTransactions: [BackgroundPendingTransactions]
     /// Set when the pull applied transactions and then failed: the run still
@@ -80,6 +81,11 @@ enum BackgroundTransactionRefreshOutcome: Sendable {
 
 @MainActor
 struct BackgroundTransactionRefreshRunner: BackgroundTransactionRefreshing {
+    struct PullFailure: Error {
+        let openingGeneration: Int
+        let underlying: any Error
+    }
+
     func run(
         settings: AppSettings,
         selectedBudget: ActualBudget?,
@@ -110,8 +116,10 @@ struct BackgroundTransactionRefreshRunner: BackgroundTransactionRefreshing {
             return .skipped("Skipped: selected budget metadata unavailable")
         }
 
+        let generation = store.budgetSessionGeneration
         let result = try await runWithinDeadline(timeLimit) {
-            try await sync(
+            guard generation == store.budgetSessionGeneration else { throw CancellationError() }
+            return try await sync(
                 budget: budget,
                 budgetID: budgetID,
                 serverURLString: settings.localFirstServerURLString,
@@ -133,17 +141,30 @@ struct BackgroundTransactionRefreshRunner: BackgroundTransactionRefreshing {
             throw CancellationError()
         }
 
+        var openingGeneration: Int?
         var failureDescription: String?
         let results: [BackgroundAccountRefreshResult]
         do {
             results = try await store.syncAndFindNewTransactions(
                 budget: budget,
                 serverURLString: serverURLString,
-                openBudget: openBudget
+                openBudget: { budget in
+                    let baseline = if let openBudget {
+                        try await openBudget(budget)
+                    } else {
+                        try await store.openBudgetForBackgroundDiffIfNeeded(budget, serverURLString: serverURLString)
+                    }
+                    // Capture even on first download, when there is no pull to diff.
+                    openingGeneration = try BudgetSession.require(store.session, for: budgetID).generation
+                    return baseline
+                }
             )
         } catch let partial as BackgroundRefreshPartialFailure {
             failureDescription = SafeSyncDiagnostic.description(for: partial.underlying)
             results = partial.results
+        } catch {
+            guard let openingGeneration, !error.isCancellation else { throw error }
+            throw PullFailure(openingGeneration: openingGeneration, underlying: error)
         }
 
         if Task.isCancelled {
@@ -163,8 +184,9 @@ struct BackgroundTransactionRefreshRunner: BackgroundTransactionRefreshing {
             )
         }
 
+        guard let openingGeneration else { throw CancellationError() }
         return BackgroundTransactionRefreshResult(
-            budgetID: budgetID,
+            budgetID: budgetID, openingGeneration: openingGeneration,
             accountCount: results.count,
             pendingTransactions: pendingTransactions,
             failureDescription: failureDescription

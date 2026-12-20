@@ -9,7 +9,7 @@ struct AccountTransactionsViewModelTests {
         let disappearingBudgetID: String? = "old-budget"
         var currentBudgetID: String? = disappearingBudgetID
         let intent = model.pendingNewTransactionReviewIntent(
-            budgetID: disappearingBudgetID,
+            sessionGeneration: 7, budgetID: disappearingBudgetID,
             pendingTransactionIDs: ["old-1"]
         )
         var reviewedIntent: PendingNewTransactionReviewIntent?
@@ -20,7 +20,7 @@ struct AccountTransactionsViewModelTests {
         }
 
         #expect(currentBudgetID == "new-budget")
-        #expect(reviewedIntent?.budgetID == "old-budget")
+        #expect(reviewedIntent?.budgetID == "old-budget" && reviewedIntent?.sessionGeneration == 7)
         #expect(reviewedIntent?.accountID == Self.account.id)
         #expect(reviewedIntent?.transactionIDs == ["old-1"])
     }
@@ -29,7 +29,7 @@ struct AccountTransactionsViewModelTests {
         let model = AccountTransactionsViewModel(scope: .spending)
 
         let intent = model.pendingNewTransactionReviewIntent(
-            budgetID: "budget",
+            sessionGeneration: 7, budgetID: "budget",
             pendingTransactionIDs: ["visible-1", "visible-2"]
         )
 

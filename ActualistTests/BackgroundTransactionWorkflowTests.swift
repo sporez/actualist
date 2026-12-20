@@ -228,7 +228,7 @@ struct BackgroundTransactionWorkflowTests {
     @Test func applyingRefreshResultPreservesUnrelatedSettingsAndLogs() async throws {
         let pending = BackgroundPendingTransactions(accountID: "checking", transactionIDs: ["new-1"])
         let runner = FakeBackgroundTransactionRefreshRunner(result: .success(.synced(
-            BackgroundTransactionRefreshResult(budgetID: "budget", accountCount: 1, pendingTransactions: [pending])
+            BackgroundTransactionRefreshResult(budgetID: "budget", openingGeneration: 0, accountCount: 1, pendingTransactions: [pending])
         )))
         let (workflow, _) = makeWorkflow(runner: runner, notificationPoster: { _, _, _ in })
         let initial = AppSettings(selectedBudgetID: "budget", backgroundTransactionRefreshEnabled: true)
@@ -263,7 +263,7 @@ struct BackgroundTransactionWorkflowTests {
         let staleRefresh = BackgroundTransactionWorkflow.RefreshResult(
             outcome: .success,
             settings: refreshedSettings,
-            runID: nil,
+            runID: nil, openingGeneration: 0,
             budgetID: "budget",
             pendingProjectionGeneration: 0
         )
@@ -334,7 +334,7 @@ struct BackgroundTransactionWorkflowTests {
 
     @Test func performRefreshReturningSyncedWithNoNewTransactionsSucceedsAndRecordsRunnerMessage() async throws {
         let synced = BackgroundTransactionRefreshResult(
-            budgetID: "budget",
+            budgetID: "budget", openingGeneration: 0,
             accountCount: 2,
             pendingTransactions: []
         )
@@ -365,7 +365,7 @@ struct BackgroundTransactionWorkflowTests {
     @Test func successfulNotificationRecordsSafeDetailedOutcome() async throws {
         let pending = BackgroundPendingTransactions(accountID: "private-account", transactionIDs: ["private-transaction"])
         let runner = FakeBackgroundTransactionRefreshRunner(result: .success(.synced(
-            BackgroundTransactionRefreshResult(budgetID: "private-budget", accountCount: 1, pendingTransactions: [pending])
+            BackgroundTransactionRefreshResult(budgetID: "private-budget", openingGeneration: 0, accountCount: 1, pendingTransactions: [pending])
         )))
         var posted = 0
         let (workflow, _) = makeWorkflow(runner: runner, notificationPoster: { _, _, _ in posted += 1 })
@@ -386,7 +386,7 @@ struct BackgroundTransactionWorkflowTests {
     @Test func failedNotificationRecordsFailureWithoutPersistingError() async throws {
         let pending = BackgroundPendingTransactions(accountID: "private-account", transactionIDs: ["private-transaction"])
         let runner = FakeBackgroundTransactionRefreshRunner(result: .success(.synced(
-            BackgroundTransactionRefreshResult(budgetID: "private-budget", accountCount: 1, pendingTransactions: [pending])
+            BackgroundTransactionRefreshResult(budgetID: "private-budget", openingGeneration: 0, accountCount: 1, pendingTransactions: [pending])
         )))
         let (workflow, _) = makeWorkflow(
             runner: runner,
@@ -408,7 +408,7 @@ struct BackgroundTransactionWorkflowTests {
 
     @Test func aPullThatFailedAfterApplyingStillAlertsAndEndsAsFailed() async throws {
         let pending = BackgroundPendingTransactions(accountID: "account", transactionIDs: ["pulled"])
-        var synced = BackgroundTransactionRefreshResult(budgetID: "budget", accountCount: 1, pendingTransactions: [pending])
+        var synced = BackgroundTransactionRefreshResult(budgetID: "budget", openingGeneration: 0, accountCount: 1, pendingTransactions: [pending])
         synced.failureDescription = "Sync failed"
         var posted = 0
         let (workflow, _) = makeWorkflow(
@@ -434,7 +434,7 @@ struct BackgroundTransactionWorkflowTests {
         let pendingStore = FakePendingTransactionStore()
         let pending = BackgroundPendingTransactions(accountID: "checking", transactionIDs: ["new-1"])
         let runner = FakeBackgroundTransactionRefreshRunner(result: .success(.synced(
-            BackgroundTransactionRefreshResult(budgetID: "budget", accountCount: 1, pendingTransactions: [pending])
+            BackgroundTransactionRefreshResult(budgetID: "budget", openingGeneration: 0, accountCount: 1, pendingTransactions: [pending])
         )))
         var identifiers: [String] = []
         let (workflow, _) = makeWorkflow(
@@ -465,7 +465,7 @@ struct BackgroundTransactionWorkflowTests {
         let pendingStore = FakePendingTransactionStore(ackFailuresRemaining: 1)
         let pending = BackgroundPendingTransactions(accountID: "checking", transactionIDs: ["new-1"])
         let runner = FakeBackgroundTransactionRefreshRunner(result: .success(.synced(
-            BackgroundTransactionRefreshResult(budgetID: "budget", accountCount: 1, pendingTransactions: [pending])
+            BackgroundTransactionRefreshResult(budgetID: "budget", openingGeneration: 0, accountCount: 1, pendingTransactions: [pending])
         )))
         var identifiers: [String] = []
         let (workflow, _) = makeWorkflow(
@@ -489,7 +489,7 @@ struct BackgroundTransactionWorkflowTests {
 
     @Test func bankTimeoutIsRecordedWithoutRawErrorText() async throws {
         let runner = FakeBackgroundTransactionRefreshRunner(result: .success(.synced(
-            BackgroundTransactionRefreshResult(budgetID: "budget", accountCount: 0, pendingTransactions: [])
+            BackgroundTransactionRefreshResult(budgetID: "budget", openingGeneration: 0, accountCount: 0, pendingTransactions: [])
         )))
         let (workflow, _) = makeWorkflow(
             runner: runner,
@@ -512,7 +512,7 @@ struct BackgroundTransactionWorkflowTests {
 
     @Test func bankFailureIsRecordedWithoutPersistingErrorText() async throws {
         let runner = FakeBackgroundTransactionRefreshRunner(result: .success(.synced(
-            BackgroundTransactionRefreshResult(budgetID: "budget", accountCount: 0, pendingTransactions: [])
+            BackgroundTransactionRefreshResult(budgetID: "budget", openingGeneration: 0, accountCount: 0, pendingTransactions: [])
         )))
         let (workflow, _) = makeWorkflow(
             runner: runner,

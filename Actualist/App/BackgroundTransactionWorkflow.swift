@@ -86,6 +86,7 @@ final class BackgroundTransactionWorkflow {
         let outcome: RefreshOutcome
         let settings: AppSettings
         let runID: UUID?
+        let openingGeneration: Int
         let budgetID: String?
         let pendingProjectionGeneration: Int
     }
@@ -230,7 +231,9 @@ final class BackgroundTransactionWorkflow {
         store: LocalFirstActualStore
     ) async -> PreparedProjection? {
         let projectionGeneration = beginPendingProjectionOperation()
+        let generation = store.budgetSessionGeneration
         if isEnabled { _ = try? await notificationAuthorizationRequester() }
+        guard generation == store.budgetSessionGeneration, !Task.isCancelled else { return nil }
         guard let budgetID else {
             return PreparedProjection(
                 budgetID: nil,
@@ -243,9 +246,11 @@ final class BackgroundTransactionWorkflow {
                 budgetID: budgetID,
                 legacyStorage: settings.pendingNewTransactionIDsByAccount
             )
+            guard generation == store.budgetSessionGeneration else { return nil }
             if !isEnabled {
                 try await store.pendingTransactions.suppressPendingNewTransactionDeliveries(budgetID: budgetID)
             }
+            guard generation == store.budgetSessionGeneration else { return nil }
             return PreparedProjection(
                 budgetID: budgetID,
                 projection: projection,

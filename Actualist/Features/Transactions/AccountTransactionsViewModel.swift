@@ -2,6 +2,7 @@ import Foundation
 import Observation
 
 struct PendingNewTransactionReviewIntent: Equatable, Sendable {
+    let sessionGeneration: Int
     let budgetID: String
     let accountID: String?
     let transactionIDs: Set<String>
@@ -529,11 +530,13 @@ final class AccountTransactionsViewModel {
     }
 
     func pendingNewTransactionReviewIntent(
+        sessionGeneration: Int,
         budgetID: String?,
         pendingTransactionIDs: Set<String>
     ) -> PendingNewTransactionReviewIntent? {
         guard let budgetID, !pendingTransactionIDs.isEmpty else { return nil }
         return PendingNewTransactionReviewIntent(
+            sessionGeneration: sessionGeneration,
             budgetID: budgetID,
             accountID: scope.account?.id,
             transactionIDs: pendingTransactionIDs
