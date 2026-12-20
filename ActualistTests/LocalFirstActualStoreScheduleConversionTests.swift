@@ -94,7 +94,9 @@ struct LocalFirstActualStoreScheduleConversionTests {
         #expect(try await database.pendingLocalSyncMessageCount() > 0)
         #expect(try readInt("SELECT tombstone FROM transactions WHERE id='future'", databaseURL) == 1)
         #expect(store.schedules.cachedSchedules(budgetID: "group-1") == nil)
-        #expect(store.transactionFeedPagesByKey.isEmpty)
+        let counts = store.transactionFeedCache.cachedFeedCounts
+        #expect(counts.accounts == 0 && counts.spending == 0)
+        #expect(store.transactions.cachedTransactions(budgetID: "group-1", scope: .account("checking"), query: .all) == nil)
     }
 
     @Test func successfulCurrentSessionRefreshesRulesAndRemovesOriginalFromPrimedFeed() async throws {

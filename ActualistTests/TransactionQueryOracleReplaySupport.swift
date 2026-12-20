@@ -298,7 +298,7 @@ enum TransactionQueryOracleReplay {
     }
 
     /// Reads the account through `fetchAccountTransactionQueryPage`, the read behind the account
-    /// Transactions screen's `loadedAccountTransactions`, and keeps each row's payee id and name.
+    /// Transactions screen's `TransactionFeedCacheWorkflows.readPage`, and keeps each row's payee id and name.
     static func replayDisplay(_ entry: [String: Any], world: [String: Any], makeDirectory: () throws -> URL) async throws -> OracleValue {
         let permit = await TestFixtureGate.shared.acquire()
         defer { permit.release() }

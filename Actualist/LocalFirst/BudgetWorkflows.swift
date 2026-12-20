@@ -374,12 +374,10 @@ extension BudgetWorkflows: BudgetCacheOwner {
         let cache = opening.budgetMonth
         if caches.contains(.budgetMonth) { cache.readGeneration &+= 1 }
         if caches.contains(.monthList) { cache.availableMonths = nil }
-        try await republishFeeds(
+        try await store.transactionFeedCache.republishFeeds(
             categories: caches.contains(.categoryFeeds),
             uncategorized: caches.contains(.uncategorizedFeeds),
-            database: database,
-            budgetID: budgetID,
-            generation: generation
+            in: opening
         )
         guard caches.contains(.budgetMonth),
               let selected = cache.loaded?.selectedMonth else { return }
@@ -387,45 +385,5 @@ extension BudgetWorkflows: BudgetCacheOwner {
         try store.requireSyncSession(database: database, budgetID: budgetID, generation: generation)
         guard cache.loaded?.selectedMonth == selected else { return }
         cache.loaded = loaded
-    }
-
-    /// One name-map read and one table read serve every cached feed.
-    private func republishFeeds(
-        categories: Bool,
-        uncategorized: Bool,
-        database: BudgetDatabase,
-        budgetID: String,
-        generation: Int
-    ) async throws {
-        let categoryScopes = categories
-            ? store.categoryTransactionsByKey.keys.filter { $0.budgetID == budgetID } : []
-        let uncategorizedMonths = uncategorized
-            ? store.uncategorizedTransactionsByKey.keys.filter { $0.budgetID == budgetID }.map(\.month) : []
-        guard !categoryScopes.isEmpty || !uncategorizedMonths.isEmpty else { return }
-        let publicationRevision = store.cachePublicationRevision
-        let maps = try await TransactionReadSQL.nameMaps(database)
-        if !categoryScopes.isEmpty {
-            let transactions = try await TransactionReadSQL.fetchTransactions(in: database)
-            for scope in categoryScopes {
-                try store.requireSyncSession(database: database, budgetID: budgetID, generation: generation)
-                store.transactions.publishCategoryTransactions(
-                    budgetID: budgetID, categoryID: scope.categoryID, month: scope.month,
-                    allTransactions: transactions, maps: maps
-                )
-            }
-        }
-        if !uncategorizedMonths.isEmpty {
-            let rows = try await TransactionReadSQL.fetchUncategorizedTransactions(in: database)
-            #if DEBUG
-            await store.testSeams?.readPublicationHook?(.uncategorizedFeed)
-            #endif
-            for month in uncategorizedMonths {
-                _ = try await store.transactions.publishUncategorizedTransactions(
-                    database: database, budgetID: budgetID, month: month,
-                    generation: generation, revision: publicationRevision, rows: rows, maps: maps
-                )
-            }
-        }
-        try store.requireSyncSession(database: database, budgetID: budgetID, generation: generation)
     }
 }

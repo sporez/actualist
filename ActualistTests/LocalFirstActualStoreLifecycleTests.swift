@@ -139,13 +139,31 @@ extension LocalFirstActualStoreTests {
         let launchFiles = try bundle.fileManager.launchSnapshotFiles(fileID: "file-1")
         let originalSnapshot = try #require(launchFiles.readRevisionAndSnapshot().snapshot)
 
+        let feeds = bundle.store.transactions
+        try await feeds.refreshTransactions(budgetID: "group-1", scope: .account("checking"), query: .all)
+        try await feeds.refreshCategoryTransactions(budgetID: "group-1", categoryID: "groceries", month: "2026-07")
+        _ = try await feeds.uncategorizedTransactions(budgetID: "group-1", month: "2026-07")
+        let original = try #require(feeds.cachedTransactions(budgetID: "group-1", scope: .account("checking"), query: .all))
+        #expect(original.accountNames["replacement"] == nil)
         _ = try launchFiles.advanceRevision()
         let late = try await parkedRead(.launchSnapshotWrite, on: bundle.store, read: {
             try await bundle.store.budgetMonth(budgetID: "group-1", selectedMonth: originalSnapshot.displayedMonth)
         }) {
-            try await bundle.store.reimportBudget(bundle.budget, serverURLString: "https://sync.example")
+            let page = try await parkedRead(.transactionFeedPage, on: bundle.store, read: {
+                try await feeds.refreshTransactions(budgetID: "group-1", scope: .account("checking"), query: .all)
+            }) {
+                try await bundle.store.reimportBudget(bundle.budget, serverURLString: "https://sync.example")
+                #expect(feeds.cachedTransactions(budgetID: "group-1", scope: .account("checking"), query: .all) == nil)
+                #expect(feeds.cachedCategoryTransactions(budgetID: "group-1", categoryID: "groceries", month: "2026-07") == nil)
+                #expect(feeds.cachedUncategorizedTransactions(budgetID: "group-1", month: "2026-07") == nil)
+                try await feeds.refreshTransactions(budgetID: "group-1", scope: .account("checking"), query: .all)
+            }
+            #expect(throws: CancellationError.self) { try page.get() }
         }
         #expect(throws: CancellationError.self) { try late.get() }
+        let fresh = try #require(feeds.cachedTransactions(budgetID: "group-1", scope: .account("checking"), query: .all))
+        #expect(fresh.accountNames["replacement"] == "Replacement")
+        #expect(fresh.accountNames["savings"] == nil)
         let replacementSnapshot = try #require(launchFiles.readRevisionAndSnapshot().snapshot)
         #expect(replacementSnapshot.modeIdentity.storageID != originalSnapshot.modeIdentity.storageID)
         let cached = try #require(bundle.store.cachedBudgetMonth(budgetID: "group-1"))

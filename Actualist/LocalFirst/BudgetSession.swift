@@ -24,6 +24,7 @@ final class BudgetSession {
     let templateBrowser = TemplateBrowserCacheState()
     let launch: BudgetLaunchState
     let budgetMonth = BudgetMonthCacheState()
+    let transactionFeeds = TransactionFeedCacheState()
     let reports = ReportCacheState()
     #if DEBUG
     var bankSyncPreview: BankSyncPreviewRepository?

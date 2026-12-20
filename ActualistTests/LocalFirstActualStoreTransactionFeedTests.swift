@@ -41,7 +41,7 @@ extension LocalFirstActualStoreTests {
         #expect(accountPage.querySignature == accountQuery.signature)
         #expect(categoryPage != accountPage)
 
-        try await store.transactions.refreshLoadedTransactionFeedCaches(database: database, budgetID: "status-budget")
+        try await store.transactions.refreshCaches([.transactionFeeds], after: .none, database: database, budgetID: "status-budget")
 
         #expect(store.transactions.cachedTransactions(
             budgetID: "status-budget",
@@ -102,7 +102,7 @@ extension LocalFirstActualStoreTests {
         #expect(secondSearch.nextOffset == 53)
         #expect(secondSearch.reachedEnd)
 
-        try await store.transactions.refreshLoadedTransactionFeedCaches(database: database, budgetID: "status-budget")
+        try await store.transactions.refreshCaches([.transactionFeeds], after: .none, database: database, budgetID: "status-budget")
         #expect(store.transactions.cachedTransactions(budgetID: "status-budget", scope: .account("checking"), query: TransactionFeedQuery()) == all)
         #expect(store.transactions.cachedTransactions(
             budgetID: "status-budget", scope: .account("checking"), query: TransactionFeedQuery(status: .cleared)
@@ -123,9 +123,12 @@ extension LocalFirstActualStoreTests {
         try await store.accounts.refreshAccountsWithBalances(budgetID: "status-budget")
         try await store.transactions.refreshTransactions(budgetID: "status-budget", scope: .account("checking"), query: TransactionFeedQuery())
 
+        let nextOffset = try #require(store.transactions.cachedTransactions(
+            budgetID: "status-budget", scope: .account("checking"), query: .all
+        )).nextOffset
         gate.holdNextRead { key, query, _, offset in
             key == .account(budgetID: "status-budget", accountID: "checking")
-                && query == nil && offset == store.transactions.transactionPageSize
+                && query == nil && offset == nextOffset
         }
         let olderLoad = Task {
             try await store.transactions.loadOlderTransactions(
@@ -164,9 +167,12 @@ extension LocalFirstActualStoreTests {
         try await store.accounts.refreshAccountsWithBalances(budgetID: "status-budget")
         try await store.transactions.refreshTransactions(budgetID: "status-budget", scope: .account("checking"), query: TransactionFeedQuery())
 
+        let nextOffset = try #require(store.transactions.cachedTransactions(
+            budgetID: "status-budget", scope: .account("checking"), query: .all
+        )).nextOffset
         gate.holdNextRead { key, query, _, offset in
             key == .account(budgetID: "status-budget", accountID: "checking")
-                && query == nil && offset == store.transactions.transactionPageSize
+                && query == nil && offset == nextOffset
         }
         let supersededLoad = Task {
             try await store.transactions.loadOlderTransactions(
@@ -220,7 +226,7 @@ extension LocalFirstActualStoreTests {
                 && query == nil && offset == 0
         }
         let bulkRefresh = Task {
-            try await store.transactions.refreshLoadedTransactionFeedCaches(database: database, budgetID: "status-budget")
+            try await store.transactions.refreshCaches([.transactionFeeds], after: .none, database: database, budgetID: "status-budget")
         }
         await gate.waitUntilSuspended()
 

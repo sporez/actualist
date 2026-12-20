@@ -16,7 +16,11 @@ extension LocalFirstActualStoreTests {
 
     @Test func runningBalanceWriteQueuesOnlyTheValueCellAndShowsBalances() async throws {
         let bundle = try await makeOpenedWritableStoreBundle(
-            additionalFixtureSQL: "CREATE TABLE preferences (id TEXT PRIMARY KEY, value TEXT);"
+            additionalFixtureSQL: """
+                CREATE TABLE preferences (id TEXT PRIMARY KEY, value TEXT);
+                INSERT INTO transactions (id, acct, date, amount, category, tombstone, is_parent)
+                VALUES ('prior', 'checking', 20260701, -200, 'groceries', 0, 0);
+                """
         )
         let store = bundle.store
         let model = AccountTransactionsViewModel(scope: .account(Self.balanceAccount))
@@ -41,6 +45,21 @@ extension LocalFirstActualStoreTests {
 
         #expect(rows().allSatisfy { $0.runningBalanceText == nil })
         #expect(try await pendingCells(bundle).suffix(1) == ["preferences|\(Self.balanceKey)|value|S:false"])
+
+        try await store.transactions.setShowsRunningBalance(budgetID: "group-1", accountID: "checking", enabled: true)
+        let draft = TransactionDraft(
+            accountID: "checking", date: try makeDate(year: 2026, month: 7, day: 3),
+            amountMinorUnits: -500, payeeID: nil, payeeName: "", categoryID: "groceries",
+            notes: nil, cleared: false, isTransfer: false
+        )
+        _ = try await store.transactions.updateTransactionAndRefresh(
+            "txn", with: draft, budgetID: "group-1", originalAccountID: "checking", originalMonth: "2026-07"
+        ) {}
+        let page = try #require(store.transactions.cachedTransactions(
+            budgetID: "group-1", scope: .account("checking"), query: .all
+        ))
+        #expect(page.balance == -700)
+        #expect(rows().map(\.runningBalanceText) == [BudgetCurrency.usd.formatted(-700), BudgetCurrency.usd.formatted(-200)])
     }
 
     @Test func runningBalanceWriteOfTheCurrentValueWritesAndReloadsNothing() async throws {

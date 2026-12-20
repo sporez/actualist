@@ -2,8 +2,8 @@ import Foundation
 
 /// Review-and-commit actions on a transaction selection: batch edits,
 /// duplicate and merge, each with its session checks and durable tail, plus
-/// the whole-budget split repair. The store owns it; the feed caches stay on
-/// the store, which publishes them.
+/// the whole-budget split repair. TransactionFeedCacheWorkflows publishes
+/// the feed caches held by BudgetSession.transactionFeeds.
 @MainActor
 final class TransactionCommandWorkflows {
     // The store creates this lazily and keeps it for its whole life, so the

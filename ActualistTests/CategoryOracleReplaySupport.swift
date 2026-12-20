@@ -69,7 +69,7 @@ enum CategoryOracleReplay {
         store.installTestSession(database: database, budgetID: budgetID)
 
         if kind.hasPrefix("read-") {
-            return try await read(kind: kind, input: input, world: world, store: store, database: database)
+            return try await read(kind: kind, input: input, world: world, store: store)
         }
 
         var outcome = "ok"
@@ -219,8 +219,7 @@ enum CategoryOracleReplay {
         kind: String,
         input: [String: Any],
         world: [String: Any],
-        store: LocalFirstActualStore,
-        database: BudgetDatabase
+        store: LocalFirstActualStore
     ) async throws -> OracleValue {
         switch kind {
         case "read-must-transfer":
@@ -235,8 +234,8 @@ enum CategoryOracleReplay {
             return .object(["groups": await outline(store: store, order: false)])
         case "read-deleted-display":
             let accountID = try OracleJSON.string(input, "account")
-            let loaded = try await store.transactions.loadedAccountTransactions(
-                database: database, budgetID: budgetID, accountID: accountID, query: TransactionFeedQuery()
+            let loaded = try await store.transactionFeedCache.page(
+                .account(budgetID: budgetID, accountID: accountID), limit: nil, offset: 0
             )
             let rows = loaded.transactions.map { transaction -> OracleValue in
                 .object([

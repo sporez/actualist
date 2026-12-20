@@ -6,7 +6,7 @@ import Foundation
 enum ReadPublicationSite: Sendable {
     case accounts, accountGroups, walletLinks, actionLogDiagnostics, historyUndoRecord
     case reportsDashboard, availableMonths, budgetMonth, templateBrowser, savedFilters
-    case categoryFeed, uncategorizedFeed, launchSeed, launchSnapshotWrite, launchWarmupSyncStatus
+    case transactionFeedPage, categoryFeed, uncategorizedFeed, launchSeed, launchSnapshotWrite, launchWarmupSyncStatus
 }
 
 /// Every optional test hook on `LocalFirstActualStore`. Debug builds only:
@@ -20,7 +20,7 @@ final class StoreTestSeams {
     var readPublicationHook: (@MainActor (ReadPublicationSite) async -> Void)?
     var budgetOpenSuspension: (@MainActor () async -> Void)?
     var reimportRollbackHook: (@MainActor () -> Void)?
-    /// Runs after a transaction feed page is read and before it is published.
+    /// Runs before the name maps and transaction page are read from SQLite.
     var transactionFeedPageReadHook: TransactionFeedPageReadHook?
     var savedFilterBeforeCommitHook: SavedFilterMutationHook?
     var savedFilterAfterCommitHook: SavedFilterMutationHook?

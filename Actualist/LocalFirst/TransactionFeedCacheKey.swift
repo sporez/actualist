@@ -67,7 +67,7 @@ struct TransactionFeedRequestIdentity: Sendable {
         let revision: UInt64
     }
 
-    private(set) var sessionID = UUID()
+    private let sessionID = UUID()
     private var nextRevision: UInt64 = 0
     private var latestRevisionByKey: [TransactionFeedCacheKey: UInt64] = [:]
 
@@ -88,12 +88,6 @@ struct TransactionFeedRequestIdentity: Sendable {
     func keys(forBudget budgetID: String) -> Set<TransactionFeedCacheKey> {
         Set(latestRevisionByKey.keys.filter { $0.budgetID == budgetID })
     }
-
-    mutating func resetSession() {
-        sessionID = UUID()
-        nextRevision = 0
-        latestRevisionByKey = [:]
-    }
 }
 
 /// One category's transactions for one month (Budget's category details).
@@ -103,7 +97,7 @@ struct CategoryFeedCacheKey: Hashable, Sendable {
     let month: String
 }
 
-/// The uncategorized transactions for one month.
+/// Global uncategorized rows with one month's picker.
 struct UncategorizedFeedCacheKey: Hashable, Sendable {
     let budgetID: String
     let month: String

@@ -47,6 +47,7 @@ enum ActualistDiagnosticReportBuilder {
         }
         let importedBudgetCount = (try? store.fileManager.importedBudgetFileIDs().count) ?? 0
         let availableStorageBytes = availableStorageBytes()
+        let feedCounts = store.transactionFeedCache.cachedFeedCounts
         let monthCounts = store.budget.cachedMonthCounts
         let cachedAccounts = store.accounts.cachedAccountDisplays
         let historyStats = store.history.actionLogDiagnosticStats(now: generatedAt)
@@ -115,7 +116,7 @@ enum ActualistDiagnosticReportBuilder {
             "[Local Store]",
             "Budget open: \(yesNo(store.hasOpenBudget))",
             "Open budget matches selection: \(yesNo(store.openedBudgetID != nil && store.openedBudgetID == settings.selectedBudgetID))",
-            "Database open: \(yesNo(store.database != nil))",
+            "Database open: \(yesNo(store.hasOpenBudget))",
             "Node ID present: \(yesNo(store.openedNodeID != nil))",
             "Newest stored change at open (UTC): \(store.session?.localClockWallTime ?? "none")",
             "Open group ID present: \(yesNo(store.openedGroupID != nil))",
@@ -131,9 +132,9 @@ enum ActualistDiagnosticReportBuilder {
             "Cached account count: \(cachedAccounts?.count ?? 0)",
             "Cached month budget count: \(monthCounts.budgets)",
             "Cached month count: \(monthCounts.months)",
-            "Cached account transaction feeds: \(store.transactionFeedPagesByKey.keys.filter { if case .account = $0.scope { true } else { false } }.count)",
-            "Cached spending feeds: \(store.transactionFeedPagesByKey.keys.filter { $0.scope == .spending }.count)",
-            "Cached category transaction feeds: \(store.categoryTransactionsByKey.count)",
+            "Cached account transaction feeds: \(feedCounts.accounts)",
+            "Cached spending feeds: \(feedCounts.spending)",
+            "Cached category transaction feeds: \(feedCounts.categories)",
             "Cached report snapshots: \(store.reports.cachedDashboardCount)",
             "History row count: \(historyStats.count)",
             "History newest age seconds: \(historyStats.newestAgeSeconds.map(String.init) ?? "none")",

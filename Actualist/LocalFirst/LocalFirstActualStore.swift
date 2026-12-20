@@ -64,9 +64,7 @@ final class LocalFirstActualStore {
     @ObservationIgnored var testSeams: StoreTestSeams?
     #endif
     @ObservationIgnored private(set) lazy var schedules = ScheduleWorkflows(store: self)
-    var transactionFeedPagesByKey: [TransactionFeedCacheKey: TransactionFeedPage] = [:]
-    var categoryTransactionsByKey: [CategoryFeedCacheKey: TransactionFeedPage] = [:]
-    var uncategorizedTransactionsByKey: [UncategorizedFeedCacheKey: LoadedUncategorizedTransactions] = [:]
+    @ObservationIgnored private(set) lazy var transactionFeedCache = TransactionFeedCacheWorkflows(store: self)
     @ObservationIgnored private(set) lazy var reports = ReportWorkflows(store: self)
     @ObservationIgnored private(set) lazy var accounts = AccountWorkflows(store: self)
     @ObservationIgnored private(set) lazy var transactions = TransactionWorkflows(store: self)
@@ -155,14 +153,6 @@ final class LocalFirstActualStore {
         refreshEndpointHealthDisplay()
     }
 
-    struct TransactionFeedPage: Sendable {
-        let loaded: LoadedAccountTransactions
-
-        var nextOffset: Int {
-            loaded.nextOffset
-        }
-    }
-
     var hasOpenBudget: Bool {
         session != nil
     }
@@ -184,7 +174,6 @@ final class LocalFirstActualStore {
         if let session { session.schedules.postingGate.invalidate(sessionGeneration: session.generation) }
         activeReimportID = nil
         database?.invalidateSessionWrites()
-        transactions.resetRequestSession()
         cacheCoherence.resetSession()
         budgetSessionGeneration &+= 1
         budgetDiscoveryGeneration &+= 1
@@ -197,9 +186,6 @@ final class LocalFirstActualStore {
         testSeams?.savedFilterBeforeCommitHook = nil
         testSeams?.savedFilterAfterCommitHook = nil
         #endif
-        transactionFeedPagesByKey = [:]
-        categoryTransactionsByKey = [:]
-        uncategorizedTransactionsByKey = [:]
         bankSyncGenerationByAccount = [:]
     }
 

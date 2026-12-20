@@ -92,7 +92,7 @@ Do not add a feature workflow to `AppState`. Put it in the feature view model or
 
 - Spending tab: `SpendingTransactionsView.swift`, hosted by `MainTabView` and `AdaptiveRootShell`. It is not a separate feature directory.
 - Account feed and summaries: `AccountTransactionsView.swift`, `AccountTransactionsViewModel.swift`, `AccountTransactionFeedProjection.swift`, and presentation siblings.
-- Cached feed reads: `TransactionWorkflows.swift` (`store.transactions`), with `TransactionFeedCacheKey.swift`. Do not add a second feed cache in the view model.
+- Cached feed reads: `TransactionWorkflows.swift` (`store.transactions`), with typed keys from `TransactionFeedCacheKey.swift` and one `TransactionFeedCacheWorkflows` collaborator. Do not add a second feed cache in the view model.
 - Editor UI/state: `TransactionEditorView.swift`, `TransactionEditorViewModel.swift`, `TransactionEditorSession.swift`. Shell presentation is `RootTransactionEditorPresenter.swift`.
 - Submission and guarded mutation: `TransactionEditorSubmissionCoordinator.swift`, `TransactionEditorMutationCoordinator.swift`, and reconciled-mutation presentation files.
 - Protocol/model seam: `Actualist/Repositories/TransactionRepository.swift` and `TransactionModels.swift`.
@@ -229,12 +229,13 @@ A direct cache read observes both the store's current session and
 that session's values. The store keeps its workflow collaborators across
 openings as the only production repository conformers.
 
-`Actualist/LocalFirst/LocalFirstActualStore.swift` defines the observable store: session state, the remaining store-owned caches, owned dependencies and the declarations of its `<Domain>Workflows` collaborators. The few remaining extensions are infrastructure; domains live in the collaborators:
+`Actualist/LocalFirst/LocalFirstActualStore.swift` defines the observable store: session state, owned dependencies and the declarations of its `<Domain>Workflows` collaborators. The few remaining extensions are infrastructure; domains live in the collaborators:
 
 - `+Connection` — authenticate, select/open/import/reset budget sessions. The database is built off the main actor with `BudgetDatabase.open` (`@concurrent`); `init` stays for tests and records main-thread construction in DEBUG.
 - `+Sync`, `+SyncQuarantine` — pull/apply/flush through the session's `ServerSyncLane`, quarantine diagnostics. Endpoint failover lives in `LocalFirstActualStore.swift`.
 - `+Reads` — cached budget-month reads.
-- `TransactionWorkflows` (`LocalFirst/TransactionWorkflows.swift`, the store's `transactions`) — the transaction repository: cached account, Spending, category and uncategorized feeds, the transaction writes and editor reads. The observed feed caches stay on the store. Do not duplicate this cache.
+- `TransactionWorkflows` (`LocalFirst/TransactionWorkflows.swift`, the store's `transactions`) — the transaction repository and account/Spending cache registry owner. It constructs typed feed keys and handles transaction writes and editor reads.
+- `TransactionFeedCacheWorkflows` (`LocalFirst/TransactionFeedCacheWorkflows.swift`, the store's `transactionFeedCache`) — reads and publishes through the observable `BudgetSession.transactionFeeds`. The latest started ticket wins for each account or Spending query. A bulk refresh reserves all tickets and retries the whole set on supersession. Search stays uncached. Category and uncategorized reads use the shared publication revision. `BudgetWorkflows` requests their replacement before refreshing the selected month.
 - `BudgetLaunchWorkflows` — the launch snapshot and store-side cache warming after open.
 - `+CommitTail` — the shared post-commit tail for local CRDT writes.
 - `CacheCoherenceWorkflows` (`LocalFirst/CacheCoherenceWorkflows.swift`, the store's `cacheCoherence`) — the one path from a change to the caches: `apply` refreshes or clears each cache that reads a table the change touched, owner by owner (`BudgetCacheOwner`), in the order of `BudgetCache`. A new cache registers its tables there; never add a reload scope. It is `@Observable`: after each refresh it publishes the change in `revisions` (`BudgetChangeRevisions`, a revision per cache of the open budget), and opening a session publishes the whole budget. Screens read it through `AppState.dataRevision(of:)` and decide with a `BudgetChangeCursor` in their view model; there is no hand-placed screen signal.

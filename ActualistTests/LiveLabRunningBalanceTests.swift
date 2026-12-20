@@ -34,9 +34,9 @@ struct LiveLabRunningBalanceTests {
         })
     }
 
-    private func feedSetting(_ store: LocalFirstActualStore, _ database: BudgetDatabase, budgetID: String, accountID: String) async throws -> Bool? {
-        try await store.transactions.loadedAccountTransactions(
-            database: database, budgetID: budgetID, accountID: accountID, query: TransactionFeedQuery()
+    private func feedSetting(_ store: LocalFirstActualStore, budgetID: String, accountID: String) async throws -> Bool? {
+        try await store.transactionFeedCache.page(
+            .account(budgetID: budgetID, accountID: accountID), limit: nil, offset: 0
         ).runningBalanceSetting
     }
 
@@ -51,7 +51,7 @@ struct LiveLabRunningBalanceTests {
         let database = try store.requireDatabase(for: budget.syncID)
         let accountID = try await accountID(named: "Balance Checking", in: database)
         try await store.transactions.setShowsRunningBalance(budgetID: budget.syncID, accountID: accountID, enabled: true)
-        #expect(try await feedSetting(store, database, budgetID: budget.syncID, accountID: accountID) == true)
+        #expect(try await feedSetting(store, budgetID: budget.syncID, accountID: accountID) == true)
         try await store.refresh(budgetID: budget.syncID, serverURLString: serverURL)
         let queue = await database.queue
         let queued = try await queue.read { try Int.fetchOne($0, sql: "SELECT COUNT(*) FROM actualist_outbox") ?? -1 }
@@ -68,8 +68,7 @@ struct LiveLabRunningBalanceTests {
         let store = try await makeSignedInStore()
         let budget = try await open(fileID, in: store)
         try await store.refresh(budgetID: budget.syncID, serverURLString: try #require(LiveLab.url))
-        let database = try store.requireDatabase(for: budget.syncID)
-        let setting = try await feedSetting(store, database, budgetID: budget.syncID, accountID: accountID)
+        let setting = try await feedSetting(store, budgetID: budget.syncID, accountID: accountID)
         try LiveLab.writeHandoff("running-balance-actualist.json", ["settingAfterRemoteOff": setting.map { $0 as Any } ?? NSNull()])
         #expect(setting == false)
     }

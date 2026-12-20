@@ -91,6 +91,21 @@ extension LocalFirstActualStoreTests {
 
         #expect(fullWindow.transactions.count == 106)
         #expect(fullWindow.reachedEnd)
+
+        let applied = try await database.applyRemoteSyncMessagesTrackingInserts([ActualSyncDecodedMessage(
+            timestamp: "2026-07-05T12:00:00.000Z-0000-peernode0000001",
+            dataset: "transactions", row: "bulk-000", column: "date", serializedValue: "N:20260705"
+        )])
+        try await store.cacheCoherence.apply(applied.change, database: database, budgetID: "group-1")
+        let refreshed = try #require(store.transactions.cachedTransactions(
+            budgetID: "group-1", scope: .account("checking"), query: .all
+        ))
+        let sql = try await TransactionQuerySQL.fetchAccountTransactionQueryPage(
+            accountID: "checking", query: .all, in: database
+        ).page
+        #expect(refreshed.transactions.first?.id == "bulk-000")
+        #expect(refreshed.transactions.map(\.id) == sql.transactions.map(\.id))
+        #expect(refreshed.nextOffset == sql.nextOffset && refreshed.reachedEnd == sql.reachedEnd)
     }
 
     @Test func transactionSearchTreatsPercentAndUnderscoreAsLiteralCharacters() async throws {
@@ -337,6 +352,17 @@ extension LocalFirstActualStoreTests {
             budgetID: "group-1",
             month: "2026-07"
         ) == requested)
+
+        let row = try #require(requested.transactions.first)
+        _ = try await bundle.store.transactions.categorizeTransactionAndRefresh(
+            row, categoryID: "groceries", budgetID: "group-1"
+        ) {}
+        let empty = try #require(bundle.store.transactions.cachedUncategorizedTransactions(
+            budgetID: "group-1", month: "2026-07"
+        ))
+        #expect(empty.transactions.isEmpty)
+        try await reopenSameBudget(bundle)
+        #expect(bundle.store.transactions.cachedUncategorizedTransactions(budgetID: "group-1", month: "2026-07") == nil)
     }
 
     @Test func openedStoreRejectsMismatchedBudgetReads() async throws {

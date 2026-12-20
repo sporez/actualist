@@ -15,8 +15,5 @@
 # Below threshold, reviewed at 780 lines. Keep BankSyncViewModel.swift together.
 # Wallet results share the manual run's publication checks and result lines.
 
-# Wallet import has its own workflow. Keep the cohesive transaction feed and
-# editor read/write orchestration together. Reviewed again at 976 when the
-# feed refresh joined the cache dispatcher: the feed caches still belong
-# here until they move into their own owner.
-Actualist/LocalFirst/TransactionWorkflows.swift 976 keep
+# Split TransactionWorkflows at 976 lines. TransactionFeedCacheWorkflows owns
+# feed reads and publication. Writes and editor reads stay in the repository.

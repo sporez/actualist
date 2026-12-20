@@ -1,26 +1,14 @@
 import Foundation
 
-/// The transaction repository on the store: the account and Spending feeds
-/// with their page cache refresh, the category and uncategorized feeds, the
-/// transaction writes and editor reads. The store owns it;
-/// the observed feed caches and their reload tail stay on the store, which
-/// other domains' writes also refresh.
+/// The stable transaction repository adapts feed requests to typed keys
+/// and owns transaction writes and editor reads.
 @MainActor
 final class TransactionWorkflows {
-    // The store creates this lazily and keeps it for its whole life, so the
-    // store outlives every holder of it.
     private unowned let store: LocalFirstActualStore
-    private typealias TransactionFeedPage = LocalFirstActualStore.TransactionFeedPage
-
-    let transactionPageSize = 100
-    /// Identifies each feed read so a superseded or pre-reset read cannot publish.
-    private(set) var feedRequestIdentity = TransactionFeedRequestIdentity()
 
     init(store: LocalFirstActualStore) {
         self.store = store
     }
-
-    func resetRequestSession() { feedRequestIdentity.resetSession() }
 
     func cachedTransactions(
         budgetID: String,
@@ -28,7 +16,7 @@ final class TransactionWorkflows {
         query: TransactionFeedQuery
     ) -> LoadedAccountTransactions? {
         let key = TransactionFeedCacheKey(budgetID: budgetID, queryScope: scope, query: query)
-        return store.transactionFeedPagesByKey[key]?.loaded
+        return store.transactionFeedCache.cachedPage(for: key)
     }
 
     func refreshTransactions(
@@ -36,27 +24,8 @@ final class TransactionWorkflows {
         scope: TransactionQueryScope,
         query: TransactionFeedQuery
     ) async throws {
-        let database = try store.requireDatabase(for: budgetID)
         let key = TransactionFeedCacheKey(budgetID: budgetID, queryScope: scope, query: query)
-        try await refreshTransactionFeed(key: key, database: database)
-    }
-
-    func refreshTransactionFeed(
-        key: TransactionFeedCacheKey,
-        database: BudgetDatabase
-    ) async throws {
-        let ticket = feedRequestIdentity.begin(for: key)
-        let limit = max(store.transactionFeedPagesByKey[key]?.nextOffset ?? transactionPageSize, transactionPageSize)
-        let loaded = try await loadTransactionFeedPage(
-            database: database,
-            budgetID: key.budgetID,
-            key: key,
-            limit: limit,
-            offset: 0
-        )
-        guard commitTransactionFeedPage(loaded, ticket: ticket, database: database, budgetID: key.budgetID) else {
-            throw CancellationError()
-        }
+        try await store.transactionFeedCache.refresh(key)
     }
 
     func loadOlderTransactions(
@@ -64,37 +33,8 @@ final class TransactionWorkflows {
         scope: TransactionQueryScope,
         query: TransactionFeedQuery
     ) async throws {
-        let database = try store.requireDatabase(for: budgetID)
         let key = TransactionFeedCacheKey(budgetID: budgetID, queryScope: scope, query: query)
-        try await loadOlderTransactionFeed(key: key, database: database)
-    }
-
-    func loadOlderTransactionFeed(
-        key: TransactionFeedCacheKey,
-        database: BudgetDatabase
-    ) async throws {
-        guard let current = store.transactionFeedPagesByKey[key] else {
-            try await refreshTransactionFeed(key: key, database: database)
-            return
-        }
-        guard !current.loaded.reachedEnd else { return }
-
-        let ticket = feedRequestIdentity.begin(for: key)
-        let older = try await loadTransactionFeedPage(
-            database: database,
-            budgetID: key.budgetID,
-            key: key,
-            limit: transactionPageSize,
-            offset: current.nextOffset
-        )
-        guard feedRequestIdentity.accepts(ticket),
-              store.ownsSyncSession(database: database, budgetID: key.budgetID),
-              store.transactionFeedPagesByKey[key]?.nextOffset == current.nextOffset else {
-            throw CancellationError()
-        }
-        store.transactionFeedPagesByKey[key] = TransactionFeedPage(
-            loaded: current.loaded.appendingPage(older)
-        )
+        try await store.transactionFeedCache.loadOlder(key)
     }
 
     func transactionPage(
@@ -104,226 +44,13 @@ final class TransactionWorkflows {
         limit: Int,
         offset: Int
     ) async throws -> LoadedAccountTransactions {
-        let database = try store.requireDatabase(for: budgetID)
-        let sessionID = feedRequestIdentity.sessionID
         let key = TransactionFeedCacheKey(budgetID: budgetID, queryScope: scope, query: query)
-        let loaded = try await loadTransactionFeedPage(
-            database: database,
-            budgetID: budgetID,
-            key: key,
-            limit: limit,
-            offset: offset
-        )
-        guard feedRequestIdentity.sessionID == sessionID,
-              store.ownsSyncSession(database: database, budgetID: budgetID) else {
-            throw CancellationError()
-        }
-        return loaded
-    }
-
-    func loadTransactionFeedPage(
-        database: BudgetDatabase,
-        budgetID: String,
-        key: TransactionFeedCacheKey,
-        limit: Int?,
-        offset: Int
-    ) async throws -> LoadedAccountTransactions {
-        #if DEBUG
-        try await store.testSeams?.transactionFeedPageReadHook?(key, key.query.text, limit, offset)
-        #endif
-        switch key.scope {
-        case .account(let accountID):
-            return try await loadedAccountTransactions(
-                database: database,
-                budgetID: budgetID,
-                accountID: accountID,
-                query: key.query,
-                limit: limit,
-                offset: offset
-            )
-        case .spending:
-            return try await loadedSpendingTransactions(
-                database: database,
-                budgetID: budgetID,
-                query: key.query,
-                limit: limit,
-                offset: offset
-            )
-        }
-    }
-
-    func commitTransactionFeedPage(
-        _ loaded: LoadedAccountTransactions,
-        ticket: TransactionFeedRequestIdentity.Ticket,
-        database: BudgetDatabase,
-        budgetID: String
-    ) -> Bool {
-        guard feedRequestIdentity.accepts(ticket),
-              store.ownsSyncSession(database: database, budgetID: budgetID) else { return false }
-        store.transactionFeedPagesByKey[ticket.key] = TransactionFeedPage(loaded: loaded)
-        return true
-    }
-
-    func loadedAccountTransactions(
-        database: BudgetDatabase,
-        budgetID: String,
-        accountID: String,
-        query: TransactionFeedQuery,
-        limit: Int? = nil,
-        offset: Int = 0
-    ) async throws -> LoadedAccountTransactions {
-        let maps = try await TransactionReadSQL.nameMaps(database)
-        let accountPage = try await TransactionQuerySQL.fetchAccountTransactionQueryPage(
-            accountID: accountID,
-            query: query,
-            limit: limit,
-            offset: offset,
-            in: database
-        )
-        let page = accountPage.page
-        return LoadedAccountTransactions(
-            transactions: page.transactions,
-            balance: accountPage.balance,
-            accountNames: maps.accountNames,
-            categoryNames: maps.categoryNames,
-            payeeNames: maps.payeeNames,
-            transferPayeeIDs: maps.transferPayeeIDs,
-            transferAccountIDsByPayeeID: maps.transferAccountIDsByPayeeID,
-            offBudgetAccountIDs: maps.offBudgetAccountIDs,
-            reachedEnd: page.reachedEnd,
-            nextOffset: page.nextOffset,
-            queryMetadata: TransactionQueryPageMetadata(
-                totalMatchCount: page.totalMatchCount,
-                querySignature: page.querySignature,
-                matchingTransactionIDs: page.matchingTransactionIDs,
-                contributingTransactionIDs: page.contributingTransactionIDs,
-                attachedContextTransactionIDs: page.attachedContextTransactionIDs
-            ),
-            runningBalanceSetting: accountPage.runningBalanceSetting
-        )
-    }
-
-    func loadedSpendingTransactions(
-        database: BudgetDatabase,
-        budgetID: String,
-        query: TransactionFeedQuery,
-        limit: Int? = nil,
-        offset: Int = 0
-    ) async throws -> LoadedAccountTransactions {
-        let maps = try await TransactionReadSQL.nameMaps(database)
-        let page = try await TransactionQuerySQL.fetchTransactionQueryPage(
-            scope: .spending,
-            query: query,
-            limit: limit,
-            offset: offset,
-            in: database
-        )
-        return LoadedAccountTransactions(
-            transactions: page.transactions,
-            balance: nil,
-            accountNames: maps.accountNames,
-            categoryNames: maps.categoryNames,
-            payeeNames: maps.payeeNames,
-            transferPayeeIDs: maps.transferPayeeIDs,
-            transferAccountIDsByPayeeID: maps.transferAccountIDsByPayeeID,
-            offBudgetAccountIDs: maps.offBudgetAccountIDs,
-            reachedEnd: page.reachedEnd,
-            nextOffset: page.nextOffset,
-            queryMetadata: TransactionQueryPageMetadata(
-                totalMatchCount: page.totalMatchCount,
-                querySignature: page.querySignature,
-                matchingTransactionIDs: page.matchingTransactionIDs,
-                contributingTransactionIDs: page.contributingTransactionIDs,
-                attachedContextTransactionIDs: page.attachedContextTransactionIDs
-            )
-        )
+        return try await store.transactionFeedCache.page(key, limit: limit, offset: offset)
     }
 
     func invalidateTransactionFeedCaches(budgetID: String) {
-        let cachedKeys = Set(store.transactionFeedPagesByKey.keys.filter { $0.budgetID == budgetID })
-        let inFlightKeys = feedRequestIdentity.keys(forBudget: budgetID)
-        for key in cachedKeys.union(inFlightKeys) {
-            _ = feedRequestIdentity.begin(for: key)
-        }
-        for key in cachedKeys {
-            store.transactionFeedPagesByKey.removeValue(forKey: key)
-        }
-    }
-
-    /// Refresh all cached account pages and Spending as one publication. A newer
-    /// read for any member invalidates the whole candidate so a mutation cannot
-    /// leave a partly old collection of observed filters.
-    func refreshLoadedTransactionFeedCaches(
-        database: BudgetDatabase,
-        budgetID: String,
-        accountIDs: Set<String>? = nil
-    ) async throws {
-        while true {
-            try Task.checkCancellation()
-            guard store.ownsSyncSession(database: database, budgetID: budgetID) else {
-                throw CancellationError()
-            }
-            var keys = Set(store.transactionFeedPagesByKey.keys.filter { $0.budgetID == budgetID })
-            keys.formUnion(feedRequestIdentity.keys(forBudget: budgetID))
-            if let accountIDs {
-                keys.formUnion(accountIDs.map { .account(budgetID: budgetID, accountID: $0) })
-            }
-            let orderedKeys = keys.sorted(by: transactionFeedCacheKeyOrder)
-            let sessionID = feedRequestIdentity.sessionID
-            let tickets = orderedKeys.map { feedRequestIdentity.begin(for: $0) }
-            var refreshedPages: [TransactionFeedCacheKey: TransactionFeedPage] = [:]
-            var retryForSupersedingRead = false
-
-            for (key, ticket) in zip(orderedKeys, tickets) {
-                try Task.checkCancellation()
-                let previous = store.transactionFeedPagesByKey[key]
-                let limit = max(previous?.nextOffset ?? transactionPageSize, transactionPageSize)
-                let loaded = try await loadTransactionFeedPage(
-                    database: database,
-                    budgetID: budgetID,
-                    key: key,
-                    limit: limit,
-                    offset: 0
-                )
-                try Task.checkCancellation()
-                guard feedRequestIdentity.sessionID == sessionID,
-                      store.ownsSyncSession(database: database, budgetID: budgetID) else {
-                    throw CancellationError()
-                }
-                guard feedRequestIdentity.accepts(ticket) else {
-                    retryForSupersedingRead = true
-                    break
-                }
-                refreshedPages[key] = TransactionFeedPage(loaded: loaded)
-            }
-
-            if retryForSupersedingRead || !feedRequestIdentity.accepts(tickets) {
-                continue
-            }
-            guard feedRequestIdentity.sessionID == sessionID,
-                  store.ownsSyncSession(database: database, budgetID: budgetID) else {
-                throw CancellationError()
-            }
-            store.transactionFeedPagesByKey.merge(refreshedPages) { _, refreshed in refreshed }
-            return
-        }
-    }
-
-    func transactionFeedCacheKeyOrder(
-        _ lhs: TransactionFeedCacheKey,
-        _ rhs: TransactionFeedCacheKey
-    ) -> Bool {
-        let lhsScope = transactionFeedScopeOrder(lhs.scope)
-        let rhsScope = transactionFeedScopeOrder(rhs.scope)
-        if lhsScope != rhsScope { return lhsScope < rhsScope }
-        return lhs.querySignature.stableSortKey < rhs.querySignature.stableSortKey
-    }
-
-    func transactionFeedScopeOrder(_ scope: TransactionFeedCacheScope) -> String {
-        switch scope {
-        case .account(let accountID): "account|\(accountID)"
-        case .spending: "spending"
-        }
+        guard let opening = store.session, opening.budgetID == budgetID else { return }
+        store.transactionFeedCache.invalidatePages(in: opening)
     }
 
     /// `transactionID` is chosen once per editor presentation so a retried save
@@ -797,14 +524,14 @@ final class TransactionWorkflows {
         categoryID: String,
         month: String
     ) -> LoadedAccountTransactions? {
-        store.categoryTransactionsByKey[CategoryFeedCacheKey(budgetID: budgetID, categoryID: categoryID, month: month)]?.loaded
+        store.transactionFeedCache.cachedCategory(.init(budgetID: budgetID, categoryID: categoryID, month: month))
     }
 
     func cachedUncategorizedTransactions(
         budgetID: String,
         month: String
     ) -> LoadedUncategorizedTransactions? {
-        store.uncategorizedTransactionsByKey[UncategorizedFeedCacheKey(budgetID: budgetID, month: month)]
+        store.transactionFeedCache.cachedUncategorized(.init(budgetID: budgetID, month: month))
     }
 
     func refreshCategoryTransactions(
@@ -812,53 +539,14 @@ final class TransactionWorkflows {
         categoryID: String,
         month: String
     ) async throws {
-        let database = try store.requireDatabase(for: budgetID)
-        let generation = store.budgetSessionGeneration
-        while true {
-            let revision = store.cachePublicationRevision
-            let maps = try await TransactionReadSQL.nameMaps(database)
-            let transactions = try await TransactionReadSQL.fetchTransactions(in: database)
-            #if DEBUG
-            await store.testSeams?.readPublicationHook?(.categoryFeed)
-            #endif
-            try store.requireSyncSession(database: database, budgetID: budgetID, generation: generation)
-            if revision == store.cachePublicationRevision {
-                publishCategoryTransactions(
-                    budgetID: budgetID, categoryID: categoryID, month: month,
-                    allTransactions: transactions, maps: maps
-                )
-                return
-            }
-            // A change since this read began refreshed the feed, unless nothing had loaded it yet.
-            if cachedCategoryTransactions(budgetID: budgetID, categoryID: categoryID, month: month) != nil { return }
-        }
+        try await store.transactionFeedCache.refreshCategory(.init(budgetID: budgetID, categoryID: categoryID, month: month))
     }
 
-    /// Filters an already-fetched transaction table into one category feed, so a
-    /// reload can serve every cached feed from a single read.
-    func publishCategoryTransactions(
+    func uncategorizedTransactions(
         budgetID: String,
-        categoryID: String,
-        month: String,
-        allTransactions: [ActualTransaction],
-        maps: TransactionReadSQL.NameMaps
-    ) {
-        let transactions = allTransactions.filter { transaction in
-            transaction.belongs(toCategory: categoryID, month: month)
-        }
-        store.categoryTransactionsByKey[CategoryFeedCacheKey(budgetID: budgetID, categoryID: categoryID, month: month)] = TransactionFeedPage(
-            loaded: LoadedAccountTransactions(
-                transactions: transactions,
-                balance: nil,
-                accountNames: maps.accountNames,
-                categoryNames: maps.categoryNames,
-                payeeNames: maps.payeeNames,
-                transferPayeeIDs: maps.transferPayeeIDs,
-                transferAccountIDsByPayeeID: maps.transferAccountIDsByPayeeID,
-                offBudgetAccountIDs: maps.offBudgetAccountIDs,
-                reachedEnd: true
-            )
-        )
+        month: String
+    ) async throws -> LoadedUncategorizedTransactions {
+        try await store.transactionFeedCache.uncategorized(.init(budgetID: budgetID, month: month))
     }
 
     func editorOptions(budgetID: String, month: String) async throws -> TransactionEditorOptions {
@@ -884,61 +572,6 @@ final class TransactionWorkflows {
                 )
             }
         }
-    }
-
-    func uncategorizedTransactions(
-        budgetID: String,
-        month: String
-    ) async throws -> LoadedUncategorizedTransactions {
-        let database = try store.requireDatabase(for: budgetID)
-        let generation = store.budgetSessionGeneration
-        let revision = store.cachePublicationRevision
-        let maps = try await TransactionReadSQL.nameMaps(database)
-        let rows = try await TransactionReadSQL.fetchUncategorizedTransactions(in: database)
-        #if DEBUG
-        await store.testSeams?.readPublicationHook?(.uncategorizedFeed)
-        #endif
-        return try await publishUncategorizedTransactions(
-            database: database, budgetID: budgetID, month: month,
-            generation: generation, revision: revision, rows: rows, maps: maps
-        )
-    }
-
-    /// Publishes already-fetched uncategorized rows for one cached month key.
-    func publishUncategorizedTransactions(
-        database: BudgetDatabase,
-        budgetID: String,
-        month: String,
-        generation: Int,
-        revision: Int,
-        rows: [ActualTransaction],
-        maps: TransactionReadSQL.NameMaps
-    ) async throws -> LoadedUncategorizedTransactions {
-        let categoryGroups = try await editorCategoryGroups(database: database, month: month, budgetID: budgetID)
-        try store.requireSyncSession(database: database, budgetID: budgetID, generation: generation)
-        let loaded = LoadedUncategorizedTransactions(
-            transactions: rows,
-            accountNames: maps.accountNames,
-            categoryNames: maps.categoryNames,
-            payeeNames: maps.payeeNames,
-            transferPayeeIDs: maps.transferPayeeIDs,
-            transferAccountIDsByPayeeID: maps.transferAccountIDsByPayeeID,
-            offBudgetAccountIDs: maps.offBudgetAccountIDs,
-            categoryGroups: categoryGroups
-        )
-        if revision == store.cachePublicationRevision {
-            store.uncategorizedTransactionsByKey[UncategorizedFeedCacheKey(budgetID: budgetID, month: month)] = loaded
-        }
-        return loaded
-    }
-
-    func editorCategoryGroups(
-        database: BudgetDatabase,
-        month: String,
-        budgetID: String
-    ) async throws -> [TransactionEditorCategoryGroup] {
-        let budgetMonth = try await BudgetMonthSQL.fetchBudgetMonth(month: month, in: database)
-        return budgetMonth.editorCategoryGroups(currency: store.budgetCurrency(budgetID: budgetID))
     }
 
     /// Actual's running-balance preferences (`RunningBalancePreference`), so
@@ -971,6 +604,8 @@ extension TransactionWorkflows: BudgetCacheOwner {
     /// Refreshes every loaded account and Spending page, and the feeds of the
     /// accounts the change names (`BudgetDataChange.accountIDs`).
     func refreshCaches(_ caches: Set<BudgetCache>, after change: BudgetDataChange, database: BudgetDatabase, budgetID: String) async throws {
-        try await refreshLoadedTransactionFeedCaches(database: database, budgetID: budgetID, accountIDs: change.accountIDs)
+        let opening = try BudgetSession.require(store.session, for: budgetID)
+        try store.requireSyncSession(database: database, budgetID: budgetID, generation: opening.generation)
+        try await store.transactionFeedCache.refreshLoadedPages(in: opening, accountIDs: change.accountIDs)
     }
 }

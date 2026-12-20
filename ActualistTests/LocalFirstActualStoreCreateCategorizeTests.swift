@@ -108,6 +108,8 @@ extension LocalFirstActualStoreTests {
         )
         let createResult = try await store.transactions.createTransactionAndRefresh(draft, budgetID: "group-1") {}
         let uncategorizedBefore = try await store.transactions.uncategorizedTransactions(budgetID: "group-1", month: "2026-07")
+        let selected = try await store.budgetMonth(budgetID: "group-1", selectedMonth: "2026-07")
+        #expect(selected.alerts.first { $0.kind == "uncategorizedTransactions" }?.count == 1)
         let transactionID = try #require(createResult.changed.transactions.first)
         let transaction = try #require(uncategorizedBefore.transactions.first { $0.id == transactionID })
         var didUpdate = false
@@ -122,6 +124,11 @@ extension LocalFirstActualStoreTests {
 
         let loaded = try #require(store.transactions.cachedTransactions(budgetID: "group-1", scope: .account("checking"), query: TransactionFeedQuery()))
         let categorized = try #require(loaded.transactions.first { $0.id == transactionID })
+        let refreshed = try #require(store.transactions.cachedUncategorizedTransactions(budgetID: "group-1", month: "2026-07"))
+        #expect(refreshed.transactions.isEmpty)
+        let cachedMonth = try #require(store.cachedBudgetMonth(budgetID: "group-1"))
+        #expect(cachedMonth.selectedMonth == "2026-07")
+        #expect(!cachedMonth.alerts.contains { $0.kind == "uncategorizedTransactions" })
         let uncategorizedAfter = try await store.transactions.uncategorizedTransactions(budgetID: "group-1", month: "2026-07")
         let month = try await store.budgetMonth(budgetID: "group-1", selectedMonth: "2026-07")
         let groceries = try #require(month.month.categoryGroups.flatMap(\.categories).first { $0.id == "groceries" })

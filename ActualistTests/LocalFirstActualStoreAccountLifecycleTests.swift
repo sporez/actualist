@@ -167,7 +167,9 @@ struct LocalFirstActualStoreAccountLifecycleTests {
         #expect(outcome.refreshPending)
         #expect(store.openedBudgetID == "replacement-budget")
         #expect(store.accounts.cachedAccountDisplays == nil)
-        #expect(store.transactionFeedPagesByKey.isEmpty)
+        let counts = store.transactionFeedCache.cachedFeedCounts
+        #expect(counts.accounts == 0 && counts.spending == 0)
+        #expect(store.transactions.cachedTransactions(budgetID: "replacement-budget", scope: .account("checking"), query: .all) == nil)
         let stats = store.history.actionLogDiagnosticStats()
         #expect(stats.count == 0 && stats.newestAgeSeconds == nil)
         #expect(store.syncLane?.scheduledFlushTask == nil)

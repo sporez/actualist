@@ -151,6 +151,28 @@ extension LocalFirstActualStoreTests {
         }
         #expect(throws: CancellationError.self) { try late.get() }
         #expect(store.cachedBudgetMonth(budgetID: first.budgetID)?.month.totalBudgeted == 62_500)
+
+        let feeds = store.transactions
+        let page = try await parkedRead(.transactionFeedPage, on: store, read: {
+            try await feeds.refreshTransactions(budgetID: first.budgetID, scope: .account("checking"), query: .all)
+        }) {
+            let current = try #require(store.database)
+            let applied = try await current.applyRemoteSyncMessagesTrackingInserts([ActualSyncDecodedMessage(
+                timestamp: "2026-07-04T12:00:00.000Z-0000-peernode0000001",
+                dataset: "transactions", row: "txn", column: "notes", serializedValue: "S:edited"
+            )])
+            try await store.cacheCoherence.apply(applied.change, database: current, budgetID: first.budgetID)
+            try #require(try await store.openCachedBudget(other))
+            try await feeds.refreshTransactions(budgetID: other.syncID, scope: .account("checking"), query: .all)
+            let second = try #require(feeds.cachedTransactions(budgetID: other.syncID, scope: .account("checking"), query: .all))
+            #expect(second.transactions.first?.notes != "edited")
+            try #require(try await store.openCachedBudget(bundle.budget))
+            #expect(feeds.cachedTransactions(budgetID: other.syncID, scope: .account("checking"), query: .all) == nil)
+            try await feeds.refreshTransactions(budgetID: first.budgetID, scope: .account("checking"), query: .all)
+        }
+        #expect(throws: CancellationError.self) { try page.get() }
+        let fresh = try #require(feeds.cachedTransactions(budgetID: first.budgetID, scope: .account("checking"), query: .all))
+        #expect(fresh.transactions.first?.notes == "edited")
     }
 
     @Test func templateBrowserReadFromAClosedSessionIsNotPublished() async throws {
@@ -195,6 +217,23 @@ extension LocalFirstActualStoreTests {
             budgetID: "group-1", categoryID: "groceries", month: "2026-07"
         ))
         #expect(cached.transactions.first { $0.id == "txn" }?.notes == "newer")
+
+        let unread = try await parkedRead(.categoryFeed, on: store, read: {
+            try await store.transactions.refreshCategoryTransactions(
+                budgetID: "group-1", categoryID: "utilities", month: "2026-07"
+            )
+        }) {
+            let applied = try await database.applyRemoteSyncMessagesTrackingInserts([ActualSyncDecodedMessage(
+                timestamp: "2026-07-04T12:01:00.000Z-0000-peernode0000001",
+                dataset: "transactions", row: "txn", column: "category", serializedValue: "S:utilities"
+            )])
+            try await store.cacheCoherence.apply(applied.change, database: database, budgetID: "group-1")
+        }
+        try unread.get()
+        let retry = try #require(store.transactions.cachedCategoryTransactions(
+            budgetID: "group-1", categoryID: "utilities", month: "2026-07"
+        ))
+        #expect(retry.transactions.first?.id == "txn")
     }
 
     @Test func olderUncategorizedFeedReadCannotOverwriteAWriteReload() async throws {

@@ -472,7 +472,7 @@ struct ShortcutCatalogCoverageTests {
         #expect(!(try await session.accounts(includeClosed: false)).isEmpty)
         #expect(bundle.store.payees.cachedPayeeManagementSnapshot(budgetID: "group-1") == nil)
         #expect(!(try await session.payees(includeTransfers: false)).isEmpty)
-        bundle.store.uncategorizedTransactionsByKey.removeAll()
+        #expect(bundle.store.transactions.cachedUncategorizedTransactions(budgetID: "group-1", month: "2026-07") == nil)
         _ = try await session.uncategorizedCount(month: "2026-07")
     }
 

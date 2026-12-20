@@ -606,10 +606,13 @@ observable `BudgetSyncState` (lane, status and pending-count ordering),
 `CacheRefreshState` (pending changes, gate and read publication revision)
 and observable `RuleCacheState`, `SavedFilterCacheState`, `PayeeCacheState`,
 `AccountCacheState`, `WalletLinkCacheState`, `ScheduleCacheState`,
-`TemplateBrowserCacheState`, `ReportCacheState`, `BudgetMonthCacheState` and `HistoryDiagnosticState`.
+`TemplateBrowserCacheState`, `ReportCacheState`, `BudgetMonthCacheState`,
+`TransactionFeedCacheState` and `HistoryDiagnosticState`.
 Rules, saved filters, payees, account displays, account groups, Wallet links,
 schedules, the template browser, each report range, the month list, month selection and History diagnostics
-order their reads independently.
+order their reads independently. Account and Spending pages use the latest
+started ticket per query. Category and uncategorized feeds use the opening's
+publication revision.
 `CacheCoherenceWorkflows.revisions` counts up across openings.
 Reopening the same file creates a new session. Refreshing it in place keeps the
 current one. Keep repositories stable across switches. Capture the database
@@ -841,7 +844,8 @@ can be found with a regex adds its rule in the commit that creates it.
 | Screen refresh after a change | A screen copying store data refetches when `appState.dataRevision(of:)` moves for the `BudgetCache` cases it copies (`CacheCoherenceWorkflows.revisions`, `BudgetChangeRevisions`), through a `BudgetChangeCursor` in its view model: a read covers every change published before it started, and a write that returned the fresh value covers its own change. A model held outside its view compares the revision when it reappears. Changes to another budget never reach it | A hand-placed revision or bump after a write, an `onChange` that reloads on every change whatever it touched, a dismiss or tab-switch reload standing in for the signal |
 | Existing payee by name before synced-account import rules | `ImportReconcileSteps.payeeIDsByName`: first non-transfer payee with an ID wins for each lowercased name, for Wallet and Bank Sync | A second lowercased name map for these imports |
 | Repository writes | One protocol requirement per write, carrying every parameter including `actionSource`. Shorter call shapes are protocol-extension conveniences that forward every parameter (`Repositories/TransactionRepository.swift`, `BudgetRepository.swift`). The store's function has default values. | An overload that emulates a default argument, or a convenience that drops a parameter |
-| Transaction feeds | `store.transactions` (`TransactionWorkflows`): `cachedTransactions(budgetID:scope:query:)`, `refreshTransactions`, `transactionPage` with `TransactionFeedQuery` | A per-scope `cached…`/`refresh…`/`search…` member. Category feeds are the one remaining exception, because they have their own cache. |
+| Transaction feeds | `store.transactions` (`TransactionWorkflows`) adapts repository requests to typed keys and owns the account and Spending registry entry. `transactionPage` reads uncached search results. | A separate account or Spending repository or a second search cache |
+| Transaction feed cache | `BudgetSession.transactionFeeds` (`TransactionFeedCacheState` in `LocalFirst/TransactionFeedCacheWorkflows.swift`). `TransactionFeedCacheWorkflows` owns pages, tickets, category snapshots and global uncategorized rows with monthly pickers. `BudgetWorkflows` requests both month-related feeds before the selected month. | A store dictionary, a ticket shared across openings or a separate table read per cached month |
 | Background SimpleFIN download pacing | `SimpleFINRequestLimits` (`Shared/SimpleFINRequestLimits.swift`): the interval (4 hours, or a longer synced `bank-sync-interval`) and whether a background download is due, from the accounts' `last_sync` and this device's last background request (`BankSyncRunSQL.simpleFINBackgroundAttempt`). Sync All is never paced | A second interval, a due check beside a download, a throttle on a collaborator |
 | Synced preferences | `SyncedPreferences` (`LocalFirst/Database/SyncedPreferences.swift`), one `SyncedPreferenceKey` per row. `firstDayOfWeekIdx` is read through it and parsed by `ReportCalendar.firstWeekdayIndex(preference:)` (Sunday unless 0...6); only the Reports transaction calendar applies it today | Raw `preferences` rows, `Calendar.current.firstWeekday` for an Actual report |
 | Live (non-deleted) rows | `predicateForLiveRows` (`BudgetDatabase+Schema.swift`) | A hand-written `tombstone = 0` predicate |
