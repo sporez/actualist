@@ -71,14 +71,6 @@ struct TransactionEditorView: View {
                     .actualistToolbarGlassButton()
                     .disabled(!viewModel.isDismissible)
                     .accessibilityIdentifier("transaction-editor-close")
-                    .confirmationDialog(
-                        "Discard Changes",
-                        isPresented: $isDiscardConfirmationPresented,
-                        titleVisibility: .hidden
-                    ) {
-                        Button("Discard Changes", role: .destructive) { dismiss() }
-                        Button("Keep Editing", role: .cancel) {}
-                    }
                 }
                 if viewModel.isEditing {
                     ToolbarItem(placement: .topBarTrailing) {
@@ -107,6 +99,10 @@ struct TransactionEditorView: View {
         // With unsaved input a swipe-down bounces back; the close button asks
         // before discarding, as in Apple's editors.
         .interactiveDismissDisabled(viewModel.hasUnsavedChanges || !viewModel.isDismissible)
+        .alert("Discard Changes?", isPresented: $isDiscardConfirmationPresented) {
+            Button("Keep Editing", role: .cancel) {}
+            Button("Discard Changes", role: .destructive) { dismiss() }
+        }
         .onAppear {
             if session.consumePresentationFeedback() {
                 ActualistHaptics.editorOpened()

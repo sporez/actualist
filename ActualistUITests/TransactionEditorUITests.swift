@@ -131,10 +131,12 @@ final class TransactionEditorUITests: XCTestCase {
 
     func testUnsavedInputBlocksSwipeAndAsksBeforeDiscarding() {
         XCUIDevice.shared.orientation = .portrait
-        let app = launchDemo()
+        let app = XCUIApplication()
+        app.launchArguments = launchArguments(screen: "spending")
+        app.launch()
         let editorTitle = openAddTransaction(in: app)
-        app.typeText("5")
-        XCTAssertTrue(formattedAmount(containing: "0.05", in: app).waitForExistence(timeout: 5))
+        app.typeText("981743")
+        XCTAssertTrue(formattedAmount(containing: "817.43", in: app).waitForExistence(timeout: 5))
         dismissNumberPadPopover(in: app, editor: editorTitle)
 
         editorTitle.swipeDown(velocity: .fast)
@@ -142,19 +144,21 @@ final class TransactionEditorUITests: XCTestCase {
 
         let close = app.buttons["transaction-editor-close"]
         close.tap()
-        XCTAssertTrue(app.buttons["Discard Changes"].waitForExistence(timeout: 5))
-        // iOS 26 anchors the confirmation as a popover; tapping outside it is
-        // Keep Editing.
-        app.otherElements["PopoverDismissRegion"].firstMatch.tap()
-        XCTAssertTrue(app.buttons["Discard Changes"].waitForNonExistence(timeout: 5))
+        let alert = app.alerts["Discard Changes?"]
+        XCTAssertTrue(alert.waitForExistence(timeout: 5))
+        alert.buttons["Keep Editing"].tap()
+        XCTAssertTrue(alert.waitForNonExistence(timeout: 5))
         XCTAssertTrue(editorTitle.exists)
-        XCTAssertTrue(formattedAmount(containing: "0.05", in: app).exists)
+        XCTAssertTrue(formattedAmount(containing: "817.43", in: app).exists)
 
         close.tap()
-        let discard = app.buttons["Discard Changes"]
-        XCTAssertTrue(discard.waitForExistence(timeout: 5))
-        discard.tap()
+        XCTAssertTrue(alert.waitForExistence(timeout: 5))
+        alert.buttons["Discard Changes"].tap()
         XCTAssertTrue(editorTitle.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(app.navigationBars["Spending"].waitForExistence(timeout: 5))
+        let discardedRow = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "transaction-row-"))
+            .containing(NSPredicate(format: "label CONTAINS %@", "817.43")).firstMatch
+        XCTAssertFalse(discardedRow.exists)
     }
 
     func testUntouchedEditorClosesWithoutAsking() {
