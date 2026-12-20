@@ -16,10 +16,10 @@ final class EntityNoteWorkflows {
         target: ActualNoteTarget,
         budgetID: String
     ) async throws -> ActualNoteBody {
-        try await EntityNoteSQL.fetchEntityNote(
-            target: target,
-            in: store.requireDatabase(for: budgetID)
-        )
+        let opening = try BudgetSession.require(store.session, for: budgetID)
+        let note = try await EntityNoteSQL.fetchEntityNote(target: target, in: opening.database)
+        try store.requireSyncSession(database: opening.database, budgetID: budgetID, generation: opening.generation)
+        return note
     }
 
     func setEntityNoteAndRefresh(

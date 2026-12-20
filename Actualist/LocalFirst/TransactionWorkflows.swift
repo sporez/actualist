@@ -510,13 +510,17 @@ final class TransactionWorkflows {
     }
 
     func fetchTransaction(budgetID: String, id: String) async throws -> ActualTransaction? {
-        let database = try store.requireDatabase(for: budgetID)
-        return try await TransactionReadSQL.fetchTransaction(id: id, in: database)
+        let opening = try BudgetSession.require(store.session, for: budgetID)
+        let transaction = try await TransactionReadSQL.fetchTransaction(id: id, in: opening.database)
+        try store.requireSyncSession(database: opening.database, budgetID: budgetID, generation: opening.generation)
+        return transaction
     }
 
     func sharedTransactionLookup(budgetID: String, id: String) async throws -> SharedTransactionLookup {
-        let database = try store.requireDatabase(for: budgetID)
-        return try await TransactionReadSQL.sharedTransactionLookup(id: id, in: database)
+        let opening = try BudgetSession.require(store.session, for: budgetID)
+        let lookup = try await TransactionReadSQL.sharedTransactionLookup(id: id, in: opening.database)
+        try store.requireSyncSession(database: opening.database, budgetID: budgetID, generation: opening.generation)
+        return lookup
     }
 
     func cachedCategoryTransactions(
@@ -550,13 +554,16 @@ final class TransactionWorkflows {
     }
 
     func editorOptions(budgetID: String, month: String) async throws -> TransactionEditorOptions {
-        let database = try store.requireDatabase(for: budgetID)
-        let monthGraph = try await BudgetMonthSQL.fetchBudgetMonth(month: month, in: database)
+        let opening = try BudgetSession.require(store.session, for: budgetID)
+        let monthGraph = try await BudgetMonthSQL.fetchBudgetMonth(month: month, in: opening.database)
+        let accounts = try await AccountSQL.fetchAccounts(in: opening.database)
+        let payees = try await PayeeSQL.fetchPayees(in: opening.database)
+        try store.requireSyncSession(database: opening.database, budgetID: budgetID, generation: opening.generation)
         return TransactionEditorOptions(
-            accounts: try await AccountSQL.fetchAccounts(in: database),
+            accounts: accounts,
             categories: editorVisibleCategories(from: monthGraph),
             categoryGroups: monthGraph.editorCategoryGroups(currency: store.budgetCurrency(budgetID: budgetID)),
-            payees: try await PayeeSQL.fetchPayees(in: database)
+            payees: payees
         )
     }
 
@@ -593,8 +600,10 @@ final class TransactionWorkflows {
     }
 
     func previewRules(for draft: TransactionDraft, budgetID: String) async throws -> TransactionRulePreview {
-        let database = try store.requireDatabase(for: budgetID)
-        return try await RulePreviewSQL.previewRules(for: draft, in: database)
+        let opening = try BudgetSession.require(store.session, for: budgetID)
+        let preview = try await RulePreviewSQL.previewRules(for: draft, in: opening.database)
+        try store.requireSyncSession(database: opening.database, budgetID: budgetID, generation: opening.generation)
+        return preview
     }
 }
 

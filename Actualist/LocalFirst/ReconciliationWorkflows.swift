@@ -16,10 +16,14 @@ final class ReconciliationWorkflows {
         budgetID: String,
         accountID: String
     ) async throws -> AccountReconciliationSnapshot {
-        try await ReconciliationSQL.accountReconciliationSnapshot(
-            accountID: accountID,
-            in: store.requireDatabase(for: budgetID)
-        )
+        let opening = try BudgetSession.require(store.session, for: budgetID)
+        return try await snapshot(accountID: accountID, in: opening)
+    }
+
+    private func snapshot(accountID: String, in opening: BudgetSession) async throws -> AccountReconciliationSnapshot {
+        let snapshot = try await ReconciliationSQL.accountReconciliationSnapshot(accountID: accountID, in: opening.database)
+        try store.requireSyncSession(database: opening.database, budgetID: opening.budgetID, generation: opening.generation)
+        return snapshot
     }
 
     func createReconciliationAdjustmentAndRefresh(
@@ -27,17 +31,16 @@ final class ReconciliationWorkflows {
         accountID: String,
         targetBalance: Int
     ) async throws -> AccountReconciliationMutationResult {
-        let database = try store.requireDatabase(for: budgetID)
+        let opening = try BudgetSession.require(store.session, for: budgetID)
         let write = try await ReconciliationSQL.createReconciliationAdjustment(
             accountID: accountID,
             targetBalance: targetBalance,
             now: Date(),
-            in: database
+            in: opening.database
         )
         return try await finishReconciliationWrite(
             write,
-            database: database,
-            budgetID: budgetID,
+            opening: opening,
             accountID: accountID
         )
     }
@@ -47,17 +50,16 @@ final class ReconciliationWorkflows {
         accountID: String,
         targetBalance: Int
     ) async throws -> AccountReconciliationMutationResult {
-        let database = try store.requireDatabase(for: budgetID)
+        let opening = try BudgetSession.require(store.session, for: budgetID)
         let write = try await ReconciliationSQL.finishReconciliation(
             accountID: accountID,
             targetBalance: targetBalance,
             now: Date(),
-            in: database
+            in: opening.database
         )
         return try await finishReconciliationWrite(
             write,
-            database: database,
-            budgetID: budgetID,
+            opening: opening,
             accountID: accountID
         )
     }
@@ -66,16 +68,15 @@ final class ReconciliationWorkflows {
         budgetID: String,
         accountID: String
     ) async throws -> AccountReconciliationMutationResult {
-        let database = try store.requireDatabase(for: budgetID)
+        let opening = try BudgetSession.require(store.session, for: budgetID)
         let write = try await ReconciliationSQL.exitReconciliation(
             accountID: accountID,
             now: Date(),
-            in: database
+            in: opening.database
         )
         return try await finishReconciliationWrite(
             write,
-            database: database,
-            budgetID: budgetID,
+            opening: opening,
             accountID: accountID
         )
     }
@@ -84,10 +85,12 @@ final class ReconciliationWorkflows {
         budgetID: String,
         transactionID: String
     ) async throws -> ReconciledTransactionMutationReview? {
-        try await ReconciledMutationReviewSQL.reconciledMutationReview(
-            transactionID: transactionID,
-            in: store.requireDatabase(for: budgetID)
+        let opening = try BudgetSession.require(store.session, for: budgetID)
+        let review = try await ReconciledMutationReviewSQL.reconciledMutationReview(
+            transactionID: transactionID, in: opening.database
         )
+        try store.requireSyncSession(database: opening.database, budgetID: budgetID, generation: opening.generation)
+        return review
     }
 
     func unlockReconciledTransactionAndRefresh(
@@ -95,35 +98,34 @@ final class ReconciliationWorkflows {
         accountID: String,
         transactionID: String
     ) async throws -> AccountReconciliationMutationResult {
-        let database = try store.requireDatabase(for: budgetID)
+        let opening = try BudgetSession.require(store.session, for: budgetID)
         let write = try await ReconciliationSQL.unlockReconciledTransaction(
             accountID: accountID,
             transactionID: transactionID,
             now: Date(),
-            in: database
+            in: opening.database
         )
         return try await finishReconciliationWrite(
             write,
-            database: database,
-            budgetID: budgetID,
+            opening: opening,
             accountID: accountID
         )
     }
 
     private func finishReconciliationWrite(
         _ write: AccountReconciliationDatabaseWrite,
-        database: BudgetDatabase,
-        budgetID: String,
+        opening: BudgetSession,
         accountID: String
     ) async throws -> AccountReconciliationMutationResult {
         if write.committed {
             await store.finishCommittedWrite(
-                database: database,
-                budgetID: budgetID,
+                database: opening.database,
+                budgetID: opening.budgetID,
                 change: write.change.adding(accountIDs: write.changed.accounts)
             )
         }
-        let snapshot = try await ReconciliationSQL.accountReconciliationSnapshot(accountID: accountID, in: database)
+        try store.requireSyncSession(database: opening.database, budgetID: opening.budgetID, generation: opening.generation)
+        let snapshot = try await snapshot(accountID: accountID, in: opening)
         return AccountReconciliationMutationResult(snapshot: snapshot, changed: write.changed)
     }
 }

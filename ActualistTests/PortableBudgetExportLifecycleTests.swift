@@ -104,6 +104,8 @@ struct PortableBudgetExportLifecycleTests {
         let (bundle, files) = try await makeBundle()
         let store = bundle.store
         let workflow = PortableBudgetExportWorkflow(files: files)
+        // Export needs the local opening even when the transport has no configuration.
+        await store.syncClient.invalidate(generation: store.budgetSessionGeneration)
         var finishedURL: URL?
 
         await workflow.prepare(budgetID: bundle.budget.syncID) { budgetID in

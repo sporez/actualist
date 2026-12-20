@@ -53,27 +53,31 @@ final class TemplateWorkflows {
         budgetID: String,
         month: String
     ) async throws -> BudgetTemplateCategoryDryRun {
-        let database = try store.requireDatabase(for: budgetID)
+        let opening = try BudgetSession.require(store.session, for: budgetID)
         let goalDefJSON: String?
         if drafts.isEmpty {
             goalDefJSON = nil
         } else {
             goalDefJSON = try BudgetTemplateDefinition.encode(drafts)
         }
-        return try await TemplatePreviewSQL.dryRunCategoryTemplate(
+        let result = try await TemplatePreviewSQL.dryRunCategoryTemplate(
             categoryID: categoryID,
             goalDefJSON: goalDefJSON,
             month: month,
-            in: database
+            in: opening.database
         )
+        try store.requireSyncSession(database: opening.database, budgetID: budgetID, generation: opening.generation)
+        return result
     }
 
     func categoryTemplateEditorSnapshot(
         categoryID: String,
         budgetID: String
     ) async throws -> BudgetTemplateEditorSnapshot {
-        let database = try store.requireDatabase(for: budgetID)
-        return try await TemplateAuthoringSQL.categoryTemplateEditorSnapshot(categoryID: categoryID, in: database)
+        let opening = try BudgetSession.require(store.session, for: budgetID)
+        let snapshot = try await TemplateAuthoringSQL.categoryTemplateEditorSnapshot(categoryID: categoryID, in: opening.database)
+        try store.requireSyncSession(database: opening.database, budgetID: budgetID, generation: opening.generation)
+        return snapshot
     }
 
     func categoryTemplateBrowserSnapshot(
@@ -116,6 +120,7 @@ final class TemplateWorkflows {
             month: month,
             in: opening.database
         )
+        try store.requireSyncSession(database: opening.database, budgetID: budgetID, generation: opening.generation)
         preview.reviewRevision?.sessionGeneration = opening.generation
         return preview
     }
@@ -129,6 +134,7 @@ final class TemplateWorkflows {
         var pair = try await TemplatePreviewSQL.previewBudgetTemplatePair(
             month: month, excluding: excluding, in: opening.database
         )
+        try store.requireSyncSession(database: opening.database, budgetID: budgetID, generation: opening.generation)
         pair.fillEmpty.bind(to: opening.generation)
         pair.overwrite.bind(to: opening.generation)
         return pair

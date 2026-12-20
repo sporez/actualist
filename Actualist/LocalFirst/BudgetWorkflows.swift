@@ -24,8 +24,10 @@ final class BudgetWorkflows {
     }
 
     func budgetModeIdentity(budgetID: String) async throws -> BudgetModeIdentity? {
-        let database = try store.requireDatabase(for: budgetID)
-        return try await BudgetModeSQL.fetchBudgetModeIdentity(in: database)
+        let opening = try BudgetSession.require(store.session, for: budgetID)
+        let identity = try await BudgetModeSQL.fetchBudgetModeIdentity(in: opening.database)
+        try store.requireSyncSession(database: opening.database, budgetID: budgetID, generation: opening.generation)
+        return identity
     }
 
     var cachedMonthCounts: (budgets: Int, months: Int) {

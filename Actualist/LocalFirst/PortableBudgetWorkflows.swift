@@ -518,13 +518,9 @@ final class PortableBudgetWorkflows {
     /// and the export reports cancellation, mirroring the CSV export's
     /// stale-result handling.
     func exportPortableBudgetArchive(budgetID: String) async throws -> URL {
-        let database = try store.requireDatabase(for: budgetID)
-        // The open budget's local files are keyed by its cloud file ID, which
-        // differs from `budgetID` (the group-based open-budget identity)
-        // whenever the budget belongs to a group. The sync session retains
-        // that file ID for the open budget; a stale or closed session leaves
-        // it unset, and the post-export open-budget guard discards the result.
-        guard let fileID = await store.syncClient.configuration?.fileID else {
+        let opening = try BudgetSession.require(store.session, for: budgetID)
+        // Local metadata is keyed by file ID even when the budget opens by group ID.
+        guard let fileID = opening.cloudFileID else {
             throw LocalFirstError.budgetNotOpened
         }
         // The local metadata is the source of truth for the open budget's
@@ -533,24 +529,22 @@ final class PortableBudgetWorkflows {
         let budgetName = metadata?.budgetName
             ?? store.cachedBudgets.first(where: { $0.syncID == budgetID })?.name
             ?? ""
+        try store.requireSyncSession(database: opening.database, budgetID: budgetID, generation: opening.generation)
         let exportFiles = store.portableExportFiles
         exportFiles.sweepStale()
         let archiveURL = try exportFiles.makeArchiveURL()
         do {
             try await PortableBudgetWorkflows.writePortableArchive(
-                database: database,
+                database: opening.database,
                 budgetName: budgetName,
                 sourceIdentity: budgetID,
                 to: archiveURL
             )
             try exportFiles.protect(archiveURL)
+            try store.requireSyncSession(database: opening.database, budgetID: budgetID, generation: opening.generation)
         } catch {
             exportFiles.discard(archiveURL)
             throw error
-        }
-        guard store.ownsSyncSession(database: database, budgetID: budgetID) else {
-            exportFiles.discard(archiveURL)
-            throw CancellationError()
         }
         return archiveURL
     }
