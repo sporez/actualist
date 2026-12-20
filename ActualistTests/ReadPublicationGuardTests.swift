@@ -110,17 +110,22 @@ extension LocalFirstActualStoreTests {
         let bundle = try await makeOpenedWritableStoreBundle { _ in RecordingSyncTransport() }
         let store = bundle.store
         let repository = store.budget
-        let first = try #require(store.session)
+        weak let firstOpening = store.session
+        weak var otherOpening: BudgetSession?
+        let budgetID = try #require(firstOpening?.budgetID)
+        let generation = try #require(firstOpening?.generation)
         let other = try installCachedBudget(in: bundle, fileID: "file-2", groupID: "group-2")
         let month = "2026-07"
-        let original = try await repository.budgetMonth(budgetID: first.budgetID, selectedMonth: month)
-        try await repository.refreshCaches([.monthList], after: .none, database: first.database, budgetID: first.budgetID)
+        let original = try await repository.budgetMonth(budgetID: budgetID, selectedMonth: month)
+        try await repository.refreshCaches(
+            [.monthList], after: .none, database: store.requireDatabase(for: budgetID), budgetID: budgetID
+        )
 
         let result = try await parkedRead(.availableMonths, on: store, read: {
-            try await repository.currentBudgetMonth(budgetID: first.budgetID, preferredMonth: month)
+            try await repository.currentBudgetMonth(budgetID: budgetID, preferredMonth: month)
         }, whileParked: {
             let edited = try await repository.assignCategoryBudgetAndRefresh(
-                categoryID: "groceries", budgeted: 62_500, budgetID: first.budgetID, month: month
+                categoryID: "groceries", budgeted: 62_500, budgetID: budgetID, month: month
             ) {}
             let committed = try #require(edited)
             #expect(committed.month != original.month)
@@ -128,13 +133,15 @@ extension LocalFirstActualStoreTests {
             try #require(try await store.openCachedBudget(other))
             let second = try await repository.budgetMonth(budgetID: other.syncID, selectedMonth: month)
             #expect(second.month == original.month)
+            otherOpening = store.session
+            try #require(otherOpening?.budgetID == other.syncID)
 
             try #require(try await store.openCachedBudget(bundle.budget))
             let reopened = try #require(store.session)
-            #expect(reopened !== first)
-            #expect(reopened.generation > first.generation)
+            #expect(reopened !== firstOpening)
+            #expect(reopened.generation > generation)
             #expect(store.budget === repository)
-            let restored = try await repository.budgetMonth(budgetID: first.budgetID, selectedMonth: month)
+            let restored = try await repository.budgetMonth(budgetID: budgetID, selectedMonth: month)
             #expect(restored.month == committed.month)
 
             try bundle.keychain.saveActualSyncToken("token")
@@ -143,35 +150,39 @@ extension LocalFirstActualStoreTests {
         })
         #expect(throws: CancellationError.self) { try result.get() }
 
+        #expect(firstOpening == nil)
+        #expect(otherOpening == nil)
+        #expect(store.session?.budgetID == budgetID)
+
         let late = try await parkedRead(.budgetMonth, on: store, read: {
-            try await repository.budgetMonth(budgetID: first.budgetID, selectedMonth: "2026-08")
+            try await repository.budgetMonth(budgetID: budgetID, selectedMonth: "2026-08")
         }) {
             try await reopenSameBudget(bundle)
-            _ = try await repository.budgetMonth(budgetID: first.budgetID, selectedMonth: month)
+            _ = try await repository.budgetMonth(budgetID: budgetID, selectedMonth: month)
         }
         #expect(throws: CancellationError.self) { try late.get() }
-        #expect(store.cachedBudgetMonth(budgetID: first.budgetID)?.month.totalBudgeted == 62_500)
+        #expect(store.cachedBudgetMonth(budgetID: budgetID)?.month.totalBudgeted == 62_500)
 
         let feeds = store.transactions
         let page = try await parkedRead(.transactionFeedPage, on: store, read: {
-            try await feeds.refreshTransactions(budgetID: first.budgetID, scope: .account("checking"), query: .all)
+            try await feeds.refreshTransactions(budgetID: budgetID, scope: .account("checking"), query: .all)
         }) {
             let current = try #require(store.database)
             let applied = try await current.applyRemoteSyncMessagesTrackingInserts([ActualSyncDecodedMessage(
                 timestamp: "2026-07-04T12:00:00.000Z-0000-peernode0000001",
                 dataset: "transactions", row: "txn", column: "notes", serializedValue: "S:edited"
             )])
-            try await store.cacheCoherence.apply(applied.change, database: current, budgetID: first.budgetID)
+            try await store.cacheCoherence.apply(applied.change, database: current, budgetID: budgetID)
             try #require(try await store.openCachedBudget(other))
             try await feeds.refreshTransactions(budgetID: other.syncID, scope: .account("checking"), query: .all)
             let second = try #require(feeds.cachedTransactions(budgetID: other.syncID, scope: .account("checking"), query: .all))
             #expect(second.transactions.first?.notes != "edited")
             try #require(try await store.openCachedBudget(bundle.budget))
             #expect(feeds.cachedTransactions(budgetID: other.syncID, scope: .account("checking"), query: .all) == nil)
-            try await feeds.refreshTransactions(budgetID: first.budgetID, scope: .account("checking"), query: .all)
+            try await feeds.refreshTransactions(budgetID: budgetID, scope: .account("checking"), query: .all)
         }
         #expect(throws: CancellationError.self) { try page.get() }
-        let fresh = try #require(feeds.cachedTransactions(budgetID: first.budgetID, scope: .account("checking"), query: .all))
+        let fresh = try #require(feeds.cachedTransactions(budgetID: budgetID, scope: .account("checking"), query: .all))
         #expect(fresh.transactions.first?.notes == "edited")
     }
 

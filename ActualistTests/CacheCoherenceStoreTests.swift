@@ -102,6 +102,9 @@ struct CacheCoherenceStoreTests {
         let bundle = try await fixtures.makeOpenedWritableStoreBundle(additionalFixtureSQL: Self.fixtureSQL)
         let store = bundle.store
         let reader = store.rules
+        weak let firstOpening = store.session
+        weak var otherOpening: BudgetSession?
+        try #require(firstOpening?.budgetID == Self.budgetID)
         let other = try fixtures.installCachedBudget(in: bundle, fileID: "file-2", groupID: "group-2")
         let id = Self.budgetID
         try await reader.refreshRules(budgetID: id)
@@ -133,6 +136,8 @@ struct CacheCoherenceStoreTests {
             try await reader.refreshRules(budgetID: other.syncID)
             #expect(reader.cachedRules(budgetID: other.syncID)?.map(\.id) == ["rule"])
 
+            otherOpening = store.session
+            try #require(otherOpening?.budgetID == other.syncID)
             let leavingB = observe(other.syncID)
             try #require(try await store.openCachedBudget(bundle.budget))
             #expect(leavingB.isOpen)
@@ -152,6 +157,9 @@ struct CacheCoherenceStoreTests {
         }
         release.trip()
         await #expect(throws: CancellationError.self) { try await parked.value }
+        #expect(firstOpening == nil)
+        #expect(otherOpening == nil)
+        #expect(store.session?.budgetID == id)
         #expect(reader.cachedRules(budgetID: id) == [])
         store.closeOpenBudget()
         #expect(reader.cachedRules(budgetID: id) == nil)
