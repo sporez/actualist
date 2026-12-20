@@ -18,25 +18,18 @@ final class RuleWorkflows {
         self.store = store
     }
 
-    private func opening(for budgetID: String) throws -> BudgetSession {
-        guard let opening = store.session, opening.budgetID == budgetID else {
-            throw LocalFirstError.budgetNotOpened
-        }
-        return opening
-    }
-
     func cachedRules(budgetID: String) -> [ManagedRule]? {
-        try? opening(for: budgetID).rules.values
+        try? BudgetSession.require(store.session, for: budgetID).rules.values
     }
 
     func refreshRules(budgetID: String) async throws {
-        let opening = try opening(for: budgetID)
+        let opening = try BudgetSession.require(store.session, for: budgetID)
         try store.requireSyncSession(database: opening.database, budgetID: budgetID, generation: opening.generation)
         guard try await refreshRulesCache(in: opening) else { throw CancellationError() }
     }
 
     func ruleEditorOptions(budgetID: String) async throws -> RuleEditorOptions {
-        let opening = try opening(for: budgetID)
+        let opening = try BudgetSession.require(store.session, for: budgetID)
         let options = try await RuleSQL.fetchRuleEditorOptions(in: opening.database)
         try store.requireSyncSession(database: opening.database, budgetID: budgetID, generation: opening.generation)
         return options
@@ -47,14 +40,14 @@ final class RuleWorkflows {
         draft: RuleDraft,
         limit: Int
     ) async throws -> RuleTransactionMatchPreview {
-        let opening = try opening(for: budgetID)
+        let opening = try BudgetSession.require(store.session, for: budgetID)
         let matches = try await RulePreviewSQL.fetchMatchingTransactions(for: draft, limit: limit, in: opening.database)
         try store.requireSyncSession(database: opening.database, budgetID: budgetID, generation: opening.generation)
         return matches
     }
 
     func createRuleAndRefresh(budgetID: String, draft: RuleDraft) async throws {
-        let opening = try opening(for: budgetID)
+        let opening = try BudgetSession.require(store.session, for: budgetID)
         var builder = LocalFirstSyncMessageBuilder()
         let messages = try await RuleSQL.createRuleMessages(
             ruleID: UUID().uuidString,
@@ -66,7 +59,7 @@ final class RuleWorkflows {
     }
 
     func updateRuleAndRefresh(budgetID: String, ruleID: String, draft: RuleDraft) async throws {
-        let opening = try opening(for: budgetID)
+        let opening = try BudgetSession.require(store.session, for: budgetID)
         var builder = LocalFirstSyncMessageBuilder()
         let messages = try await RuleSQL.updateRuleMessages(
             ruleID: ruleID,
@@ -78,7 +71,7 @@ final class RuleWorkflows {
     }
 
     func deleteRuleAndRefresh(budgetID: String, ruleID: String) async throws {
-        let opening = try opening(for: budgetID)
+        let opening = try BudgetSession.require(store.session, for: budgetID)
         var builder = LocalFirstSyncMessageBuilder()
         let messages = try await RuleSQL.deleteRuleMessages(ruleID: ruleID, builder: &builder, in: opening.database)
         try await commit(messages, operation: .delete, in: opening)

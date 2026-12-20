@@ -65,9 +65,7 @@ final class HistoryWorkflows {
     }
 
     private func undoRecord(actionID: String, budgetID: String) async throws -> (BudgetSession, BudgetActionRecord) {
-        guard let opening = store.session, opening.budgetID == budgetID else {
-            throw LocalFirstError.budgetNotOpened
-        }
+        let opening = try BudgetSession.require(store.session, for: budgetID)
         let record = try await ActionLogStorageSQL.actionLogRecord(id: actionID, in: opening.database)
         #if DEBUG
         await store.testSeams?.readPublicationHook?(.historyUndoRecord)

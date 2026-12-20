@@ -19,9 +19,7 @@ final class SavedFilterWorkflows {
     }
 
     func refreshSavedTransactionFilters(budgetID: String) async throws -> SavedTransactionFilterReadResult {
-        guard let opening = store.session, opening.budgetID == budgetID else {
-            throw LocalFirstError.budgetNotOpened
-        }
+        let opening = try BudgetSession.require(store.session, for: budgetID)
         guard let result = try await refreshFilters(in: opening) else { throw CancellationError() }
         return result
     }
