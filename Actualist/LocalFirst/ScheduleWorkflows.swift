@@ -57,6 +57,8 @@ final class ScheduleWorkflows {
         let ended = storedRefusals.filter { !retained.contains($0) }
         if !ended.isEmpty {
             try? await SchedulePostingSQL.removeScheduleAutoPostRefusals(ended, in: database)
+            try store.requireSyncSession(database: database, budgetID: budgetID, generation: opening.generation)
+            guard cache.requestIdentity.accepts(ticket) else { throw CancellationError() }
         }
         return loaded
     }

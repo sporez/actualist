@@ -44,6 +44,19 @@ struct ScheduleAutoPostRefusalPersistenceTests {
         _ = try await SchedulePostingSQL.advanceSchedules(budgetID: Self.budgetID, today: "2026-10-01", in: fixture.database)
 
         #expect(try await SchedulePostingSQL.scheduleAutoPostRefusals(in: fixture.database) == [refusal(day: "2026-09-30")])
+
+        // With no remaining schedule the next run reaches replacement without a posting commit.
+        try await fixture.database.queue.write { db in
+            try db.execute(sql: "UPDATE schedules SET tombstone = 1 WHERE id = 'rent'")
+        }
+        fixture.database.invalidateSessionWrites()
+        let retired = try await SchedulePostingSQL.advanceSchedules(
+            budgetID: Self.budgetID, today: "2026-10-02", in: fixture.database
+        )
+        #expect(!retired.refusalsReplaced)
+        #expect(try await SchedulePostingSQL.scheduleAutoPostRefusals(in: fixture.database) == [refusal()])
+        await SchedulePostingSQL.allowScheduleAutoPostingAgainToday(in: fixture.database)
+        #expect(try helpers.metadataObject(beside: fixture.url)["lastScheduleRun"] as? String == "2026-10-01")
     }
 
     @Test func aFailedSyncRunKeepsTheStoredRefusals() async throws {
@@ -64,8 +77,14 @@ struct ScheduleAutoPostRefusalPersistenceTests {
 
         try await SchedulePostingSQL.removeScheduleAutoPostRefusals([refusal(day: "2026-09-01")], in: fixture.database)
         #expect(try await SchedulePostingSQL.scheduleAutoPostRefusals(in: fixture.database) == [refusal()])
-        try await SchedulePostingSQL.removeScheduleAutoPostRefusals([refusal()], in: fixture.database)
-        #expect(try await SchedulePostingSQL.scheduleAutoPostRefusals(in: fixture.database).isEmpty)
+        fixture.database.invalidateSessionWrites()
+        await #expect(throws: CancellationError.self) {
+            try await SchedulePostingSQL.removeScheduleAutoPostRefusals([refusal()], in: fixture.database)
+        }
+        #expect(try await SchedulePostingSQL.scheduleAutoPostRefusals(in: fixture.database) == [refusal()])
+        let reopened = try await TestDatabaseFixtures.openedDatabase(at: fixture.url, localNodeID: "reopened-node")
+        try await SchedulePostingSQL.removeScheduleAutoPostRefusals([refusal()], in: reopened)
+        #expect(try await SchedulePostingSQL.scheduleAutoPostRefusals(in: reopened).isEmpty)
     }
 
     @Test func aBudgetWithoutTheTableReadsNoRefusals() async throws {
@@ -265,9 +284,14 @@ struct ScheduleAutoPostRefusalStoreTests {
         await store.schedules.advanceSchedulesAfterSync(
             budgetID: "group-1", database: database, generation: store.budgetSessionGeneration
         )
-        #expect(!store.schedules.scheduleAutoPostRefusals.isEmpty)
+        let refused = store.schedules.scheduleAutoPostRefusals
+        #expect(!refused.isEmpty)
 
         store.reset()
+        await #expect(throws: CancellationError.self) {
+            try await SchedulePostingSQL.removeScheduleAutoPostRefusals(refused, in: database)
+        }
+        #expect(try await SchedulePostingSQL.scheduleAutoPostRefusals(in: database) == refused)
 
         #expect(store.schedules.scheduleAutoPostRefusals.isEmpty)
         // Another budget is another database file, which has no such table rows.

@@ -422,11 +422,17 @@ enum SchedulePostingSQL {
 
     static func removeScheduleAutoPostRefusals(_ refusals: [ScheduleAutoPostRefusal], in database: isolated BudgetDatabase) throws {
         guard !refusals.isEmpty else { return }
-        try database.queue.write { db in try ScheduleAutoPostRefusalTable.remove(refusals, db) }
+        try database.queue.write { db in
+            guard database.sessionWritesAllowed.load(ordering: .acquiring) else { throw CancellationError() }
+            try ScheduleAutoPostRefusalTable.remove(refusals, db)
+        }
     }
 
     private static func replaceScheduleAutoPostRefusals(_ refusals: [ScheduleAutoPostRefusal], in database: isolated BudgetDatabase) throws {
-        try database.queue.write { db in try ScheduleAutoPostRefusalTable.replace(with: refusals, db) }
+        try database.queue.write { db in
+            guard database.sessionWritesAllowed.load(ordering: .acquiring) else { throw CancellationError() }
+            try ScheduleAutoPostRefusalTable.replace(with: refusals, db)
+        }
     }
 
     private enum ScheduleAdvancementStep {
@@ -737,6 +743,7 @@ enum SchedulePostingSQL {
 
     /// Rewrites `metadata.json` with `change` applied, keeping unknown keys.
     private static func patchScheduleAdvancementMetadata(_ change: (inout [String: Any]) -> Void, in database: isolated BudgetDatabase) throws {
+        guard database.sessionWritesAllowed.load(ordering: .acquiring) else { throw CancellationError() }
         let url = scheduleAdvancementMetadataURL(in: database)
         var object: [String: Any]
         if FileManager.default.fileExists(atPath: url.path) {
