@@ -16,11 +16,13 @@ struct TransactionSavedFilterCoordinatorTests {
         let repository = SavedFilterRepositoryFake(
             result: .available([filter]), gate: gate
         )
+        var revision: UInt64 = 0
         let coordinator = SavedTransactionFiltersCoordinator(
             mutationContext: SavedTransactionFilterMutationContext(budgetID: "budget", generation: 0),
             repository: repository,
             conditions: [],
             join: .and,
+            currentRevisions: { (revision, revision) },
             onApply: { _ in }
         )
 
@@ -33,6 +35,7 @@ struct TransactionSavedFilterCoordinatorTests {
             Issue.record("The saved-filter load did not reach its bounded gate")
             return
         }
+        revision += 1
         let newerGate = SavedFilterTestGate()
         repository.gate = newerGate
         let newer = Task { await coordinator.load() }
@@ -47,6 +50,7 @@ struct TransactionSavedFilterCoordinatorTests {
         #expect(!coordinator.isLoading)
         #expect(coordinator.filters == [filter])
 
+        revision += 1
         let lastGate = SavedFilterTestGate()
         repository.gate = lastGate
         repository.result = .available([])

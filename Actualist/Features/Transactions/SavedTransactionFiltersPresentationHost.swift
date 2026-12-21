@@ -40,6 +40,10 @@ final class SavedTransactionFiltersPresentation {
             status: viewModel.statusFilter,
             activeFilterID: viewModel.activeSavedFilterID,
             currency: store.budgetCurrency(budgetID: budgetID),
+            currentRevisions: {
+                guard isCurrentSession() else { return nil }
+                return (appState.dataRevision(of: [.savedFilters]) ?? 0, store.cacheCoherence.revisions.latest)
+            },
             loadNames: { [repository = appState.ruleRepository] in
                 try? await repository.ruleEditorOptions(budgetID: budgetID)
             },

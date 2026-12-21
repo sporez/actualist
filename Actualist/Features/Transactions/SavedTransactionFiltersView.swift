@@ -81,7 +81,7 @@ struct SavedTransactionFiltersView: View {
         .frame(idealWidth: 560)
         .presentationSizing(.page.fitted(horizontal: true, vertical: false))
         .presentationBackground(ActualistTheme.background)
-        .task { await coordinator.load() }
+        .task(id: coordinator.loadRevision) { await coordinator.load() }
         .sensoryFeedback(.success, trigger: coordinator.mutationFeedback)
         .onDisappear { coordinator.cancel() }
         .sheet(item: editBinding) { edit in

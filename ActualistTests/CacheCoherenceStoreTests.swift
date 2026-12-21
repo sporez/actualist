@@ -78,7 +78,19 @@ struct CacheCoherenceStoreTests {
             openList = nil
         }
         try await store.payees.refreshPayeeManagementSnapshot(budgetID: Self.budgetID)
-        _ = try await store.savedFilters.refreshSavedTransactionFilters(budgetID: Self.budgetID)
+        let savedFilters = SavedTransactionFiltersPresentation()
+        if change == .remoteFilterEdit {
+            let appState = try LocalFirstActualStoreTests().makeAppState(for: bundle)
+            savedFilters.present(viewModel: AccountTransactionsViewModel(scope: .spending), appState: appState)
+            let sheet = try #require(savedFilters.coordinator)
+            await sheet.load()
+            let filter = try #require(sheet.filters.first)
+            #expect(filter.queryConditions == [.account(.equals("checking"))])
+            sheet.beginRename(filter)
+            sheet.renameDraft = "Draft"
+        } else {
+            _ = try await store.savedFilters.refreshSavedTransactionFilters(budgetID: Self.budgetID)
+        }
         _ = try await store.templates.categoryTemplateBrowserSnapshot(budgetID: Self.budgetID)
         let before = try await cached(change, store: store)
         #expect(try await stored(change, database: database, store: store) == before)
@@ -88,6 +100,12 @@ struct CacheCoherenceStoreTests {
         let stored = try await stored(change, database: database, store: store)
         try #require(stored != before, "The change must alter what this cache reads")
         #expect(try await cached(change, store: store) == stored)
+        if let sheet = savedFilters.coordinator {
+            await sheet.load()
+            #expect(sheet.filters.first?.queryConditions == [.account(.equals("savings"))])
+            #expect(sheet.filterBeingRenamed?.id == "filter")
+            #expect(sheet.renameDraft == "Draft")
+        }
         if let (model, appState) = openList {
             #expect(ruleFacts(model.rules) == before)
             await model.followChange(
@@ -427,6 +445,10 @@ struct CacheCoherenceStoreTests {
         case .remoteRuleEdit:
             try await pull("rules", "rule", "stage", "S:pre", bundle: bundle, server: server)
         case .remoteFilterEdit:
+            try await server.seed([remoteEdit(
+                "transaction_filters", "filter", "conditions",
+                #"S:[{"field":"account","op":"is","value":"savings","type":"id"}]"#, counter: 1
+            )])
             try await pull("transaction_filters", "filter", "name", "S:After", bundle: bundle, server: server)
         case .payeeRenameUndo, .learnedCategoryUndo:
             let record = try #require(try await store.history.recentBudgetActions(budgetID: budgetID).first)

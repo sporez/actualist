@@ -42,6 +42,8 @@ final class SavedTransactionFiltersCoordinator {
     /// The saved filter the list is showing.
     private var activeFilterID: String?
     private let currency: BudgetCurrency
+    private let currentRevisions: () -> (filters: UInt64, latest: UInt64)?
+    @ObservationIgnored private var changes = BudgetChangeCursor()
     private let loadNames: () async -> RuleEditorOptions?
     private let onApply: FilterHandler
     private let onActiveFilterSaved: FilterHandler
@@ -103,6 +105,7 @@ final class SavedTransactionFiltersCoordinator {
         status: TransactionStatusFilter = .all,
         activeFilterID: String? = nil,
         currency: BudgetCurrency = .usd,
+        currentRevisions: @escaping () -> (filters: UInt64, latest: UInt64)? = { (0, 0) },
         loadNames: @escaping () async -> RuleEditorOptions? = { nil },
         onActiveFilterSaved: @escaping FilterHandler = { _ in },
         onApply: @escaping FilterHandler
@@ -112,32 +115,41 @@ final class SavedTransactionFiltersCoordinator {
         self.query = TransactionFeedQuery(status: status, conditionsJoin: join, conditions: conditions)
         self.activeFilterID = activeFilterID
         self.currency = currency
+        self.currentRevisions = currentRevisions
         self.loadNames = loadNames
         self.onActiveFilterSaved = onActiveFilterSaved
         self.onApply = onApply
     }
 
+    /// Only this sheet's opening can supply a revision. Pausing the task key
+    /// during a write lets it catch up after the write returns its own copy.
+    var loadRevision: UInt64? { isSaving ? nil : currentRevisions()?.filters }
+
     func load() async {
+        guard !Task.isCancelled, let revision = loadRevision,
+              loadState != .finished || changes.isStale(revision) else { return }
         let request = generation.begin()
         loadState = .loading
         errorMessage = nil
         statusMessage = nil
         do {
             let result = try await repository.refreshSavedTransactionFilters(budgetID: mutationContext.budgetID)
-            guard generation.isCurrent(request, requiringNotCancelled: true) else { return }
+            guard generation.isCurrent(request, requiringNotCancelled: true), loadRevision == revision else { return }
             switch result {
             case .available(let filters):
+                let names = await loadNames()
+                guard generation.isCurrent(request, requiringNotCancelled: true), loadRevision == revision else { return }
                 self.filters = filters.filter { !$0.tombstone }
                 unavailableMessage = nil
-                let names = await loadNames()
-                guard generation.isCurrent(request, requiringNotCancelled: true) else { return }
                 self.names = names
             case .unavailable(let message):
                 filters = []
                 unavailableMessage = message
+                names = nil
             }
+            changes.readStarting(latest: revision)
         } catch {
-            guard generation.isCurrent(request, requiringNotCancelled: true) else { return }
+            guard generation.isCurrent(request, requiringNotCancelled: true), loadRevision == revision else { return }
             guard let reason = error.userFacingMessage else {
                 // A newer cache read can supersede the sheet's first read.
                 loadState = .unread
@@ -303,6 +315,7 @@ final class SavedTransactionFiltersCoordinator {
         _ operation: () async throws -> SavedTransactionFilterMutationResult
     ) async -> WriteOutcome {
         let request = generation.begin()
+        let latestAtStart = currentRevisions()?.latest
         isSaving = true
         errorMessage = nil
         defer {
@@ -312,6 +325,9 @@ final class SavedTransactionFiltersCoordinator {
         do {
             let result = try await operation()
             guard generation.isCurrent(request, requiringNotCancelled: false), result.sessionCurrent else { return .abandoned }
+            if result.changed, result.filters != nil, let latestAtStart, let latest = currentRevisions()?.latest {
+                changes.ownWriteReturnedFreshValue(latestAtStart: latestAtStart, latest: latest)
+            }
             acceptMutationResult(result)
             return .saved
         } catch {
