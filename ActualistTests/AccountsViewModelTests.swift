@@ -267,15 +267,13 @@ struct AccountsViewModelTests {
         let entered = await gate.entered.wait(timeout: .seconds(5), onTimeout: { gate.release.trip() })
         #expect(entered)
         #expect(model.isLoading)
-        let next = repository.parkNextLoad()
-        let newer = Task {
-            await model.loadLocal(budgetID: "new", hasCachedAccounts: false, repository: repository)
+        // The newer load checks its in-flight state inside the refresh and succeeds at once, so
+        // nothing in it waits while the older load's release watchdog runs.
+        repository.onNextRefresh = {
+            #expect(model.isLoading)
+            #expect(model.errorMessage == nil)
         }
-        #expect(await next.entered.wait(timeout: .seconds(5)) { next.release.trip() })
-        #expect(model.isLoading)
-        #expect(model.errorMessage == nil)
-        next.release.trip()
-        await newer.value
+        await model.loadLocal(budgetID: "new", hasCachedAccounts: false, repository: repository)
         #expect(!model.isLoading)
 
         gate.release.trip()
@@ -312,6 +310,9 @@ private final class FakeAccountRepository: AccountRepositoryProtocol {
         await gate.release.wait()
     }
 
+    /// Runs inside the next refresh that no parked load claims, which then returns successfully.
+    var onNextRefresh: (@MainActor () -> Void)?
+
     private var parkedLoad: (entered: TestLatch, release: TestLatch, error: Error?)?
 
     /// The next refresh signals `entered`, waits for `release`, then throws `error`.
@@ -329,6 +330,11 @@ private final class FakeAccountRepository: AccountRepositoryProtocol {
             gate.entered.trip()
             #expect(await gate.release.wait(timeout: TestWait.defaultTimeout))
             if let error = gate.error { throw error }
+            return
+        }
+        if let check = onNextRefresh {
+            onNextRefresh = nil
+            check()
             return
         }
         if let loadError { throw loadError }
