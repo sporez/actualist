@@ -75,22 +75,15 @@ enum SplitRepairSQL {
                     }
                 }
 
-                let orphanSQL = columns.hasTombstone
-                    ? """
-                        SELECT child.id AS id
-                        FROM transactions child
-                        LEFT JOIN transactions parent ON child.parent_id = parent.id
-                        WHERE child.\(isChildColumn) = 1
-                          AND child.tombstone = 0
-                          AND (parent.id IS NULL OR parent.tombstone = 1)
-                        """
-                    : """
-                        SELECT child.id AS id
-                        FROM transactions child
-                        LEFT JOIN transactions parent ON child.parent_id = parent.id
-                        WHERE child.\(isChildColumn) = 1
-                          AND parent.id IS NULL
-                        """
+                let liveParent = database.predicateForLiveRows(columns: columns.all, tableAlias: "parent")
+                let orphanSQL = """
+                    SELECT child.id AS id
+                    FROM transactions child
+                    LEFT JOIN transactions parent ON child.parent_id = parent.id
+                    WHERE child.\(isChildColumn) = 1
+                      AND \(liveChild)
+                      AND (parent.id IS NULL OR NOT \(liveParent))
+                    """
                 let orphanIDs = try String.fetchAll(db, sql: orphanSQL)
                 repair.deletedCount = orphanIDs.count
                 for id in orphanIDs {
@@ -144,9 +137,9 @@ enum SplitRepairSQL {
             }
 
             let families = try SplitFamilySQL.loadLiveParentFamilies(columns: columns, in: database, db: db)
-            repair.mismatchedParentIDs = families.compactMap { family in
-                SplitTransactionFamilyOps.recalculateSplit(family).error == nil ? nil : family.id
-            }
+            repair.mismatchedDates = families.compactMap { family in
+                SplitTransactionFamilyOps.recalculateSplit(family).error == nil ? nil : family.date
+            }.sorted()
 
             let oldRows = Array(oldByID.values)
             let surviving = oldByID.keys.compactMap { newByID[$0] }.filter { !$0.deleted }

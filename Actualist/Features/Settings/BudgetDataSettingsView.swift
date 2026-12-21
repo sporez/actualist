@@ -1,8 +1,8 @@
 import SwiftUI
 
 /// Budget & Data settings: selected budget, change budget, payees, encryption
-/// status, reimport, portable export, Bank Sync, default account, and account
-/// order.
+/// status, reimport, portable export, Bank Sync, default account, account
+/// order, and the split repair tool.
 struct BudgetDataSettingsView: View {
     @Environment(AppState.self) private var appState
 
@@ -13,6 +13,8 @@ struct BudgetDataSettingsView: View {
     @State private var exportWorkflow = PortableBudgetExportWorkflow()
     @State private var isReimportConfirmationPresented = false
     @State private var isCarryoverConfirmationPresented = false
+    @State private var splitRepair = SplitRepairViewModel()
+    @State private var isSplitRepairPresented = false
 
     var body: some View {
         List {
@@ -195,6 +197,16 @@ struct BudgetDataSettingsView: View {
                 .disabled(appState.settings.selectedBudgetID == nil || availableAccounts?.isEmpty != false)
             }
             .settingsSectionChrome()
+
+            Section("Troubleshooting") {
+                Button {
+                    isSplitRepairPresented = true
+                } label: {
+                    SettingsActionLabel(title: "Split Transactions and Transfers", systemImage: "wrench.and.screwdriver")
+                }
+                .disabled(appState.settings.selectedBudgetID == nil)
+            }
+            .settingsSectionChrome()
         }
         .themedList()
         .navigationTitle("Budget & Data")
@@ -230,6 +242,10 @@ struct BudgetDataSettingsView: View {
         }
         .sheet(isPresented: $isAccountOrderPresented) {
             SettingsAccountOrderSheet()
+                .environment(appState)
+        }
+        .sheet(isPresented: $isSplitRepairPresented) {
+            SplitRepairSheet(viewModel: splitRepair)
                 .environment(appState)
         }
     }

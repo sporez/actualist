@@ -176,4 +176,5 @@ final class TransactionCommandWorkflows {
 extension TransactionCommandWorkflows:
     TransactionBatchRepositoryProtocol,
     TransactionDuplicateRepositoryProtocol,
-    TransactionMergeRepositoryProtocol { }
+    TransactionMergeRepositoryProtocol,
+    SplitRepairRepositoryProtocol { }

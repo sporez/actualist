@@ -23,6 +23,8 @@
         "Actualist/LocalFirst/SplitTransactionFamily.swift",
         "Actualist/LocalFirst/Database/SplitFamilySQL.swift",
         "Actualist/LocalFirst/Database/SplitRepairSQL.swift",
+        "Actualist/Features/Settings/SplitRepairSheet.swift",
+        "Actualist/Features/Settings/SplitRepairViewModel.swift",
         "Actualist/LocalFirst/Database/TransferSQL.swift",
         "Actualist/LocalFirst/Database/RuleSplitActionExecutor.swift"
       ],

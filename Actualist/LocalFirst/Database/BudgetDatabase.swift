@@ -209,5 +209,6 @@ struct SplitTransactionRepairResult: Equatable, Sendable {
     var transfersFixedCount = 0
     var nonParentErrorsFixedCount = 0
     var parentCategoriesFixedCount = 0
-    var mismatchedParentIDs: [String] = []
+    /// The day (`yyyy-MM-dd`) of each split whose parts do not add up to its total.
+    var mismatchedDates: [String] = []
 }

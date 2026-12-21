@@ -302,7 +302,7 @@ extension LocalFirstActualStoreTests {
         #expect(result.deletedCount == 1)
         #expect(result.nonParentErrorsFixedCount == 1)
         #expect(result.parentCategoriesFixedCount == 1)
-        #expect(result.mismatchedParentIDs == ["s07"])
+        #expect(result.mismatchedDates == ["2026-08-07"])
         let parent = try #require(parentTransaction(in: store, id: "s07"))
         #expect(parent.category == nil)
         #expect(parent.subtransactions.first { $0.id == "s07-a" }?.payee == "coffee")
