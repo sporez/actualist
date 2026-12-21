@@ -196,7 +196,7 @@ section "Reference plan links"
 "$ROOT/scripts/lint-reference-links.sh" || status=1
 
 section "Largest Swift files"
-rg --files -0 Actualist -g '*.swift' | xargs -0 wc -l | sort -nr | head -20
+rg --files -0 Actualist -g '*.swift' | xargs -0 wc -l | sort -nr | sed -n '1,20p'
 
 echo
 if [[ "$status" -ne 0 ]]; then
