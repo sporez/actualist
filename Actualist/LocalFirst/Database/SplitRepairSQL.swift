@@ -9,6 +9,7 @@ enum SplitRepairSQL {
         try database.queue.read { db in
             let columns = try TransactionRowColumns.resolve(in: database, db: db)
             var repair = SplitTransactionRepairResult()
+            var parentCategoryIDs: [String] = []
             var oldByID: [String: SplitTransactionRecord] = [:]
             var newByID: [String: SplitTransactionRecord] = [:]
 
@@ -33,7 +34,8 @@ enum SplitRepairSQL {
                 newByID[id] = next
             }
 
-            let liveChild = database.predicateForLiveRows(columns: columns.all, tableAlias: "child")
+            // Actual's blank-payee and cleared steps also repair deleted children, and its counts include them.
+            // Only the dead-parent step is limited to live children.
             let payeeColumn = columns.payee
             if let isChildColumn = columns.isChild, columns.hasParentID {
                 let blankRows = try Row.fetchAll(
@@ -46,7 +48,6 @@ enum SplitRepairSQL {
                           AND (child.\(payeeColumn) IS NULL OR child.\(payeeColumn) = '')
                           AND parent.\(payeeColumn) IS NOT NULL
                           AND parent.\(payeeColumn) != ''
-                          AND \(liveChild)
                         """
                 )
                 repair.blankPayeeCount = blankRows.count
@@ -65,7 +66,6 @@ enum SplitRepairSQL {
                             JOIN transactions parent ON child.parent_id = parent.id
                             WHERE child.\(isChildColumn) = 1
                               AND IFNULL(child.cleared, 0) != IFNULL(parent.cleared, 0)
-                              AND \(liveChild)
                             """
                     )
                     repair.clearedCount = clearedRows.count
@@ -75,6 +75,7 @@ enum SplitRepairSQL {
                     }
                 }
 
+                let liveChild = database.predicateForLiveRows(columns: columns.all, tableAlias: "child")
                 let liveParent = database.predicateForLiveRows(columns: columns.all, tableAlias: "parent")
                 let orphanSQL = """
                     SELECT child.id AS id
@@ -123,7 +124,7 @@ enum SplitRepairSQL {
                     try update(id) { $0.error = nil }
                 }
 
-                let parentCategoryIDs = try String.fetchAll(
+                parentCategoryIDs = try String.fetchAll(
                     db,
                     sql: """
                         SELECT id FROM transactions
@@ -142,14 +143,27 @@ enum SplitRepairSQL {
             }.sorted()
 
             let oldRows = Array(oldByID.values)
-            let surviving = oldByID.keys.compactMap { newByID[$0] }.filter { !$0.deleted }
-            let write = try SplitFamilySQL.persistFamilyChange(
+            // A row the tool deletes is an update with `deleted` set, as Actual writes it: its other repairs
+            // are kept and a transfer peer is left alone. A row dead from the start keeps its mark.
+            let updated = oldByID.keys.compactMap { newByID[$0] }
+            let persisted = try SplitFamilySQL.persistFamilyChange(
                 oldRows: oldRows,
-                newRows: surviving,
+                newRows: updated,
                 columns: columns,
                 builder: &builder,
                 in: database,
                 db: db
+            )
+            // A parent's category is not part of its record diff (a parent never holds one), so the
+            // stored value is cleared with its own message.
+            let categoryMessages = try parentCategoryIDs.map {
+                try builder.makeMessage(dataset: "transactions", row: $0, column: "category", value: .null)
+            }
+            let write = BudgetDatabase.TransactionWriteResult(
+                messages: persisted.messages + categoryMessages,
+                affectedAccountIDs: persisted.affectedAccountIDs,
+                affectedTransactionIDs: persisted.affectedTransactionIDs,
+                editedTransactionIDs: persisted.editedTransactionIDs
             )
             return (repair, write)
         }

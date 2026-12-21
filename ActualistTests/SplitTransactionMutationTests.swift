@@ -278,42 +278,6 @@ extension LocalFirstActualStoreTests {
         #expect(updated.subtransactions.first { $0.id == "child-b" }?.category == "utilities")
     }
 
-    @Test func repairFixesBlankChildPayeeParentCategoryAndNonParentError() async throws {
-        let store = try await makeOpenedWritableStore(
-            additionalFixtureSQL: """
-                ALTER TABLE transactions ADD COLUMN error TEXT;
-                ALTER TABLE transactions ADD COLUMN reconciled INTEGER;
-                ALTER TABLE transactions ADD COLUMN sort_order REAL;
-                INSERT INTO transactions (
-                    id, acct, date, amount, category, description, notes, cleared, tombstone,
-                    parent_id, is_parent, isChild, error, sort_order, reconciled
-                ) VALUES
-                ('s07', 'checking', 20260807, -10000, 'groceries', 'coffee', 'parent', 1, 0, NULL, 1, 0,
-                 '{"type":"SplitTransactionError","version":1,"difference":-1000}', -1, 0),
-                ('s07-a', 'checking', 20260807, -4000, 'groceries', NULL, 'child a', 0, 0, 's07', 0, 1, NULL, -1, 0),
-                ('s07-b', 'checking', 20260807, -5000, 'utilities', 'coffee', 'child b', 1, 0, 's07', 0, 1,
-                 '{"type":"SplitTransactionError","version":1,"difference":9}', -2, 0),
-                ('orphan', 'checking', 20260807, -1000, 'groceries', 'coffee', 'orphan', 0, 0, 'missing', 0, 1, NULL, -1, 0);
-                """
-        )
-        let result = try await store.transactionCommands.repairSplitTransactionsAndRefresh(budgetID: "group-1")
-        #expect(result.blankPayeeCount == 1)
-        #expect(result.clearedCount == 1)
-        #expect(result.deletedCount == 1)
-        #expect(result.nonParentErrorsFixedCount == 1)
-        #expect(result.parentCategoriesFixedCount == 1)
-        #expect(result.mismatchedDates == ["2026-08-07"])
-        let parent = try #require(parentTransaction(in: store, id: "s07"))
-        #expect(parent.category == nil)
-        #expect(parent.subtransactions.first { $0.id == "s07-a" }?.payee == "coffee")
-        #expect(parent.subtransactions.first { $0.id == "s07-a" }?.cleared?.boolValue == true)
-        let checking = try #require(store.transactions.cachedTransactions(budgetID: "group-1", scope: .account("checking"), query: TransactionFeedQuery()))
-        #expect(!checking.transactions.contains { $0.id == "orphan" })
-        #expect(!checking.transactions.contains { transaction in
-            transaction.subtransactions.contains { $0.id == "orphan" }
-        })
-    }
-
     func splitDraft(
         amount: Int,
         splits: [TransactionSplitDraft]

@@ -41,6 +41,7 @@ const sourceFiles = [
   'packages/loot-core/src/server/transactions/merge.ts',
   'packages/loot-core/src/server/transactions/transfer.ts',
   'packages/loot-core/src/server/undo.ts',
+  'packages/loot-core/src/server/tools/app.ts',
   'packages/loot-core/src/server/db/index.ts',
   'packages/loot-core/src/server/mutators.ts',
   'packages/loot-core/src/shared/transactions.ts',
@@ -188,6 +189,25 @@ const records = raw.map(record => {
     throw new Error(`${record.id}: seeded reference rows differ from the first case`);
   }
   const afterHandlerChanges = changedTables(record.referencesAfterHandler);
+  if (record.gate === 'R') {
+    // Repair is not undoable, so a repair case records no undo checkpoint.
+    const repaired = {
+      id: record.id,
+      gate: record.gate,
+      graph: record.graph,
+      selected: record.selected,
+      input: { transactions: record.before },
+      handler: record.handlerError === null
+        ? { outcome: 'ok', result: record.handlerResult }
+        : { outcome: 'refused', error: record.handlerError },
+      afterHandler: { transactions: record.after },
+      forwardMessages: record.forwardMessages,
+    };
+    if (Object.keys(afterHandlerChanges).length > 0) {
+      repaired.referenceChanges = { afterHandler: afterHandlerChanges };
+    }
+    return withNormalizedIDs(repaired);
+  }
   const afterUndoChanges = changedTables(record.referencesAfterUndo);
   const output = {
     id: record.id,
@@ -250,7 +270,7 @@ const manifestText = JSON.stringify({
   timeZone: TIME_ZONE,
   caseCount: records.length,
   amountUnits: 'integer minor units',
-  execution: 'Actual transactions-batch-update (duplicate: the added rows the desktop client builds) and transactions-merge handlers on an offline in-memory SQLite database, then one real undo',
+  execution: 'Actual transactions-batch-update (duplicate: the added rows the desktop client builds), transactions-merge and tools/fix-split-transactions (repair) handlers on an offline in-memory SQLite database, then one real undo (not for repair, which is not undoable)',
   scope: 'synthetic local handler behavior only; no server round trip',
   normalization: [
     'ids Actual mints (id1, id2, ... from the loot-core test uuid mock) are uuid-N by first appearance in the case; setup ids are explicit',

@@ -2,8 +2,9 @@
 // Written by scripts/transaction-command-parity/generate.mjs into a git-ignored scratch folder of
 // the pinned Actual checkout (scripts/parity/lib/oracle-scratch.mjs) and removed after the run.
 // Seeds each matrix graph through upstream's own db functions, calls the real duplicate
-// (transactions-batch-update with `added`, as the desktop client sends it) or transactions-merge
-// handler, then calls upstream's undo once. Nothing here decides an expected outcome: refusals are
+// (transactions-batch-update with `added`, as the desktop client sends it), transactions-merge or
+// tools/fix-split-transactions (repair, gate R) handler, then calls upstream's undo once (not for
+// repair, which records no undo). Nothing here decides an expected outcome: refusals are
 // recorded as observations.
 import { readFileSync, writeFileSync } from 'node:fs';
 import { expect, test } from 'vitest';
@@ -32,6 +33,8 @@ type CommandCase = {
 };
 
 const plan = JSON.parse(readFileSync(__PLAN_PATH__, 'utf8'));
+// Rows a repair graph seeds and then deletes, by case id.
+const deadRows = new Map<string, string[]>();
 const outputPath = __OUTPUT_PATH__;
 
 // Actual-minted ids come from the loot-core test setup's uuid mock: id1, id2, ...
@@ -161,6 +164,25 @@ test(
         const after = await rawTransactionRows();
         const forwardMessages = await crdtMessagesSince(marker);
 
+        if (item.gate === 'R') {
+          // The repair tool is not undoable: it runs through runMutator without an undo record.
+          records.push({
+            id: item.id,
+            gate: item.gate,
+            graph: item.graph,
+            selected: item.selected,
+            selectedIDs,
+            before,
+            referencesBefore,
+            handlerResult,
+            handlerError,
+            after,
+            referencesAfterHandler,
+            forwardMessages,
+          });
+          continue;
+        }
+
         let conflict = null;
         if (item.id === 'M4-undo-conflict-after-merge') {
           if (typeof handlerResult === 'string') {
@@ -216,6 +238,14 @@ test(
 );
 
 async function executeActualHandler(item: CommandCase, selectedIDs: string[]) {
+  if (item.gate === 'R') {
+    return runHandler(
+      handlers['tools/fix-split-transactions'],
+      undefined,
+      { name: 'tools/fix-split-transactions' },
+    );
+  }
+
   if (item.gate === 'D1' || item.gate === 'D2') {
     const { data } = await aqlQuery(
       q('transactions')
@@ -505,16 +535,170 @@ function buildFixture(item: CommandCase): TransactionEntity[] {
     simple('simple-b');
     break;
   default:
-    throw new Error(`No fixture builder for graph ${item.graph}`);
+    if (!item.graph.startsWith('repair-')) {
+      throw new Error(`No fixture builder for graph ${item.graph}`);
+    }
+    {
+      const dead: string[] = [];
+      repairGraph(item.graph, add, dead);
+      deadRows.set(item.id, dead);
+    }
   }
 
   validateFixture(item, rows);
   return rows;
 }
 
+// Repair graphs. Each row is seeded through insertTransaction like every other graph; a dead row
+// is seeded live and then deleted through upstream's own delete_, which writes the tombstone cell.
+function repairGraph(
+  graph: string,
+  add: (row: Partial<TransactionEntity> & { id: string }) => void,
+  dead: string[],
+): void {
+  const parent = (id: string, extra: Partial<TransactionEntity> = {}) =>
+    add({ id, is_parent: true, category: null, amount: -1000, ...extra });
+  const child = (id: string, parentID: string, extra: Partial<TransactionEntity> = {}) =>
+    add({ id, is_child: true, parent_id: parentID, amount: -500, sort_order: -1, ...extra });
+  const transferLeg = (
+    id: string,
+    peer: string,
+    account: string,
+    payee: string,
+    amount: number,
+    category: string | null,
+  ) => add({ id, account, amount, payee, category, transfer_id: peer });
+
+  switch (graph) {
+  case 'repair-clean':
+    // A balanced split, a plain row and an on-to-off budget transfer: nothing for the tool to fix.
+    parent('clean-parent', { date: '2026-09-10', payee: 'payee-regular' });
+    child('clean-child-a', 'clean-parent', { date: '2026-09-10' });
+    child('clean-child-b', 'clean-parent', { date: '2026-09-10', sort_order: -2 });
+    add({ id: 'clean-plain' });
+    transferLeg('clean-transfer-a', 'clean-transfer-b', 'acct-main', 'payee-to-off-a', -1000, null);
+    transferLeg('clean-transfer-b', 'clean-transfer-a', 'acct-off-a', 'payee-to-main', 1000, 'category-food');
+    break;
+  case 'repair-blank-child-payee':
+    parent('payee-parent', { date: '2026-09-11', payee: 'payee-regular' });
+    child('payee-blank-child', 'payee-parent', { date: '2026-09-11', payee: null });
+    child('payee-set-child', 'payee-parent', { date: '2026-09-11', payee: 'payee-to-target', sort_order: -2 });
+    parent('payee-bare-parent', { date: '2026-09-12', payee: null });
+    child('payee-bare-child', 'payee-bare-parent', { date: '2026-09-12', payee: null });
+    add({ id: 'payee-plain-blank', payee: null });
+    break;
+  case 'repair-cleared-mismatch':
+    parent('cleared-parent-on', { date: '2026-09-13', cleared: true, payee: 'payee-regular' });
+    child('cleared-child-off', 'cleared-parent-on', { date: '2026-09-13', cleared: false });
+    child('cleared-child-on', 'cleared-parent-on', { date: '2026-09-13', cleared: true, sort_order: -2 });
+    parent('cleared-parent-off', { date: '2026-09-14', cleared: false, payee: 'payee-regular' });
+    child('cleared-child-flipped', 'cleared-parent-off', { date: '2026-09-14', cleared: true });
+    break;
+  case 'repair-dead-parent':
+    // Children of a deleted parent, of a parent that never existed, and of a live parent; the dead
+    // parent's children also carry a blank payee and a cleared mismatch the earlier steps count.
+    parent('dead-parent', { date: '2026-09-15', cleared: true, payee: 'payee-regular' });
+    child('dead-parent-child-a', 'dead-parent', { date: '2026-09-15', payee: null, cleared: false });
+    child('dead-parent-child-b', 'dead-parent', { date: '2026-09-15', sort_order: -2 });
+    dead.push('dead-parent');
+    child('orphan-child', 'missing-parent', { date: '2026-09-15' });
+    // An orphan that is a transfer leg: the tool deletes it and leaves its partner alone.
+    child('orphan-transfer-child', 'missing-parent-two', {
+      date: '2026-09-15',
+      account: 'acct-main',
+      amount: -1000,
+      payee: 'payee-to-target',
+      category: null,
+      transfer_id: 'orphan-transfer-partner',
+    });
+    transferLeg('orphan-transfer-partner', 'orphan-transfer-child', 'acct-target', 'payee-to-main', 1000, null);
+    parent('live-parent', { date: '2026-09-16' });
+    child('live-parent-child', 'live-parent', { date: '2026-09-16', amount: -1000 });
+    parent('dead-parent-two', { date: '2026-09-17', cleared: true });
+    child('dead-parent-two-dead-child', 'dead-parent-two', { date: '2026-09-17', amount: -1000 });
+    dead.push('dead-parent-two-dead-child', 'dead-parent-two');
+    break;
+  case 'repair-dead-child':
+    // A deleted child of a live parent that has a blank payee and a cleared mismatch.
+    parent('deadchild-parent', { date: '2026-09-18', cleared: true, payee: 'payee-regular' });
+    child('deadchild-live', 'deadchild-parent', { date: '2026-09-18' });
+    child('deadchild-dead', 'deadchild-parent', { date: '2026-09-18', payee: null, cleared: false, sort_order: -2 });
+    dead.push('deadchild-dead');
+    break;
+  case 'repair-transfer-category':
+    // Two on-budget legs, two off-budget legs and an on-to-off pair, with categories on each side.
+    transferLeg('tc-on-a', 'tc-on-b', 'acct-main', 'payee-to-target', -1000, 'category-food');
+    transferLeg('tc-on-b', 'tc-on-a', 'acct-target', 'payee-to-main', 1000, 'category-food');
+    transferLeg('tc-off-a', 'tc-off-b', 'acct-off-a', 'payee-to-off-b', -2000, 'category-food');
+    transferLeg('tc-off-b', 'tc-off-a', 'acct-off-b', 'payee-to-off-a', 2000, null);
+    transferLeg('tc-cross-a', 'tc-cross-b', 'acct-main', 'payee-to-off-a', -3000, null);
+    transferLeg('tc-cross-b', 'tc-cross-a', 'acct-off-a', 'payee-to-main', 3000, 'category-food');
+    transferLeg('tc-dead-a', 'tc-dead-b', 'acct-main', 'payee-to-target', -4000, 'category-food');
+    transferLeg('tc-dead-b', 'tc-dead-a', 'acct-target', 'payee-to-main', 4000, null);
+    dead.push('tc-dead-a');
+    break;
+  case 'repair-non-parent-errors':
+    add({ id: 'err-plain', error: { type: 'SplitTransactionError', version: 1, difference: 5 } });
+    add({ id: 'err-clean-plain' });
+    parent('err-parent', {
+      date: '2026-09-19',
+      error: { type: 'SplitTransactionError', version: 1, difference: -500 },
+    });
+    child('err-child', 'err-parent', {
+      date: '2026-09-19',
+      error: { type: 'SplitTransactionError', version: 1, difference: 7 },
+    });
+    add({ id: 'err-dead', error: { type: 'SplitTransactionError', version: 1, difference: 9 } });
+    dead.push('err-dead');
+    break;
+  case 'repair-parent-category':
+    parent('cat-parent', { date: '2026-09-20', category: 'category-food' });
+    child('cat-child', 'cat-parent', { date: '2026-09-20', amount: -1000 });
+    parent('cat-parent-clear', { date: '2026-09-21' });
+    child('cat-child-clear', 'cat-parent-clear', { date: '2026-09-21', amount: -1000 });
+    parent('cat-parent-dead', { date: '2026-09-22', category: 'category-food' });
+    child('cat-child-dead', 'cat-parent-dead', { date: '2026-09-22', amount: -1000 });
+    dead.push('cat-parent-dead', 'cat-child-dead');
+    break;
+  case 'repair-mismatched-splits':
+    parent('mm-over', { date: '2026-09-23', amount: -1000 });
+    child('mm-over-a', 'mm-over', { date: '2026-09-23', amount: -700 });
+    child('mm-over-b', 'mm-over', { date: '2026-09-23', amount: -700, sort_order: -2 });
+    parent('mm-under', { date: '2026-09-24', amount: -1000 });
+    child('mm-under-a', 'mm-under', { date: '2026-09-24', amount: -300 });
+    parent('mm-balanced', { date: '2026-09-25', amount: -1000 });
+    child('mm-balanced-a', 'mm-balanced', { date: '2026-09-25', amount: -400 });
+    child('mm-balanced-b', 'mm-balanced', { date: '2026-09-25', amount: -600, sort_order: -2 });
+    parent('mm-childless', { date: '2026-09-26', amount: -1000 });
+    parent('mm-childless-zero', { date: '2026-09-27', amount: 0 });
+    parent('mm-dead-child', { date: '2026-09-28', amount: -1000 });
+    child('mm-dead-child-a', 'mm-dead-child', { date: '2026-09-28', amount: -400 });
+    child('mm-dead-child-b', 'mm-dead-child', { date: '2026-09-28', amount: -600, sort_order: -2 });
+    dead.push('mm-dead-child-b');
+    parent('mm-dead-parent', { date: '2026-09-29', amount: -1000 });
+    child('mm-dead-parent-a', 'mm-dead-parent', { date: '2026-09-29', amount: -300 });
+    dead.push('mm-dead-parent');
+    parent('mm-same-day-one', { date: '2026-09-30', amount: -100 });
+    child('mm-same-day-one-a', 'mm-same-day-one', { date: '2026-09-30', amount: -50 });
+    parent('mm-same-day-two', { date: '2026-09-30', amount: -100 });
+    child('mm-same-day-two-a', 'mm-same-day-two', { date: '2026-09-30', amount: -50 });
+    break;
+  default:
+    throw new Error(`No repair graph ${graph}`);
+  }
+}
+
 function validateFixture(item: CommandCase, rows: TransactionEntity[]): void {
   const byID = new Map(rows.map(row => [row.id, row]));
   if (byID.size !== rows.length) throw new Error(`${item.id}: duplicate fixture row IDs`);
+  // Repair graphs are deliberately malformed; the tool's own queries decide what is broken.
+  if (item.gate === 'R') {
+    const dead = deadRows.get(item.id) ?? [];
+    if (item.selected.length !== 0 || dead.some(id => !byID.has(id))) {
+      throw new Error(`${item.id}: a repair case selects nothing and deletes only seeded rows`);
+    }
+    return;
+  }
   if (item.selected.some(id => !byID.has(id))) throw new Error(`${item.id}: selected row is absent`);
   if (item.id === 'D2-import-metadata-root' && byID.get(item.selected[0])?.reconciled !== true) {
     throw new Error(`${item.id}: source must be reconciled so duplicate reset is observable`);
@@ -592,5 +776,7 @@ async function seedCase(item: CommandCase): Promise<string[]> {
   // Seed with Actual's public TransactionEntity fields through its schema
   // converter; rawTransactionRows reads back the physical columns.
   for (const row of rows) await db.insertTransaction(row);
+  // A dead row is seeded live, then deleted through upstream's own tombstone write.
+  for (const id of deadRows.get(item.id) ?? []) await db.deleteTransaction({ id });
   return item.selected;
 }

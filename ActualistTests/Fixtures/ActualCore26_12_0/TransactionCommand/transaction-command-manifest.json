@@ -7,16 +7,16 @@
   },
   "generator": {
     "command": "ACTUALIST_PARITY_ORACLE_ROOT=<pinned-actual> node scripts/transaction-command-parity/generate.mjs",
-    "sha256": "5b92033a0827b8cd7697ff9f9728d1384c9755f817c28c7d6118d7b5e1997217"
+    "sha256": "fc47751d025ddee77aa0d37ab55f37d36ba4a7ca4eb14e2cd4c73f8330250f90"
   },
   "helpers": [
     {
       "path": "scripts/transaction-command-parity/matrix.json",
-      "sha256": "186b697a6e93094d065b45e15cdbaddb084b00a4a3a947dc811273956dc28112"
+      "sha256": "4f2108f7bfc0a11b9552189af1defeb987053b5cb89d6145690c594d99cda7a1"
     },
     {
       "path": "scripts/transaction-command-parity/oracle-runner.template",
-      "sha256": "4226a52f25a0843915baf1ace685f58925100ae9c84c6c9d5e69f4b2d09c5693"
+      "sha256": "3d690260eea3587ae5eb2f87740f33485681c2533854fb4c347d4b192c219167"
     },
     {
       "path": "scripts/parity/lib/oracle-pin.mjs",
@@ -29,9 +29,9 @@
   ],
   "seed": null,
   "timeZone": "UTC",
-  "caseCount": 39,
+  "caseCount": 48,
   "amountUnits": "integer minor units",
-  "execution": "Actual transactions-batch-update (duplicate: the added rows the desktop client builds) and transactions-merge handlers on an offline in-memory SQLite database, then one real undo",
+  "execution": "Actual transactions-batch-update (duplicate: the added rows the desktop client builds), transactions-merge and tools/fix-split-transactions (repair) handlers on an offline in-memory SQLite database, then one real undo (not for repair, which is not undoable)",
   "scope": "synthetic local handler behavior only; no server round trip",
   "normalization": [
     "ids Actual mints (id1, id2, ... from the loot-core test uuid mock) are uuid-N by first appearance in the case; setup ids are explicit",
@@ -58,6 +58,10 @@
       "sha256": "8f261ab1ed37f599685d4f7a21bb5dde55cfb56754722242a036e2b908b9d53e"
     },
     {
+      "path": "packages/loot-core/src/server/tools/app.ts",
+      "sha256": "d1854d36482a78d4d1dc84563e585cc8bf8e924cec5ef41a66993dcade4cdc23"
+    },
+    {
       "path": "packages/loot-core/src/server/db/index.ts",
       "sha256": "7a626d81b749ff00710bd95efc851d911291be3ca299636e4644f8509799c3b9"
     },
@@ -77,8 +81,8 @@
   "fixtures": [
     {
       "path": "ActualistTests/Fixtures/ActualCore26_12_0/TransactionCommand/transaction-command-contract.json",
-      "sha256": "6c59ea30fc3b521186207f6d3d1d1dc03d28af77a4a63b422f1a2017f7fb18a1",
-      "caseCount": 39,
+      "sha256": "a9b9eed87dadc6caaed4cb57341517c96743aec24a72dc15a72731b114ca6ece",
+      "caseCount": 48,
       "caseIDs": [
         "D1-simple-root",
         "D1-split-root-two-children",
@@ -118,7 +122,16 @@
         "M4-atomic-forward-graph",
         "M4-atomic-reject-invalid-second-pair",
         "M4-undo-conflict-after-merge",
-        "M4-undo-restores-both-graphs"
+        "M4-undo-restores-both-graphs",
+        "R1-clean-budget",
+        "R2-blank-child-payee",
+        "R3-cleared-mismatch",
+        "R4-dead-and-orphan-parents",
+        "R5-dead-child-of-live-parent",
+        "R6-transfer-with-category",
+        "R7-non-parent-errors",
+        "R8-parent-category",
+        "R9-mismatched-split-totals"
       ]
     }
   ],

@@ -3,7 +3,7 @@ import Testing
 @testable import Actualist
 
 /// Replays the Transaction Command oracle contract through the production duplicate and merge
-/// commands and ActionLog undo. One replay test covers every case id; the partition test accounts
+/// commands, ActionLog undo and the split repair tool. One replay test covers every case id; the partition test accounts
 /// for the manifest. The compared and excluded fields are documented in
 /// `TransactionCommandOracleReplaySupport.swift` and `scripts/transaction-command-parity/README.md`.
 @MainActor
@@ -52,6 +52,15 @@ struct TransactionCommandOracleReplayTests {
         "M4-atomic-reject-invalid-second-pair",
         "M4-undo-conflict-after-merge",
         "M4-undo-restores-both-graphs",
+        "R1-clean-budget",
+        "R2-blank-child-payee",
+        "R3-cleared-mismatch",
+        "R4-dead-and-orphan-parents",
+        "R5-dead-child-of-live-parent",
+        "R6-transfer-with-category",
+        "R7-non-parent-errors",
+        "R8-parent-category",
+        "R9-mismatched-split-totals",
     ]
 
     /// How a registered divergence shows up in a case. Each kind states what must hold before the

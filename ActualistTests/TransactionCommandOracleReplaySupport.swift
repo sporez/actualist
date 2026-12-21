@@ -2,9 +2,11 @@ import Foundation
 import GRDB
 @testable import Actualist
 
-/// Replays the Transaction Command oracle (duplicate D1/D2 and merge M1-M4) through the production
-/// `BudgetDatabase` review, commit and ActionLog undo paths on a starter-schema budget seeded from the
-/// fixture rows. No case needs the pure planners: every input is expressible as stored rows.
+/// Replays the Transaction Command oracle (duplicate D1/D2, merge M1-M4 and the split repair tool R)
+/// through the production `BudgetDatabase` review, commit and ActionLog undo paths on a starter-schema
+/// budget seeded from the fixture rows. A repair case (R) has no undo: it compares the rows after
+/// `SplitRepairSQL` commits, with Actual's six counts and the days of the splits whose parts do not
+/// add up (Actual lists the entities; Actualist the dates, so the replay compares the sorted dates). No case needs the pure planners: every input is expressible as stored rows.
 ///
 /// Compared per case: allowed versus refused; for a merge the kept row; every comparable column of
 /// every row after the command; and, when allowed, the rows after undo. Not compared: `sort_order`
@@ -48,6 +50,12 @@ enum TransactionCommandOracleReplay {
         let handler = try OracleJSON.object(entry["handler"], "handler")
         let afterHandler = try OracleJSON.object(entry["afterHandler"], "afterHandler")
         var fields: [String: OracleValue] = [:]
+        if try OracleJSON.string(entry, "gate") == "R" {
+            fields["outcome"] = .string(try OracleJSON.string(handler, "outcome") == "ok" ? "ok" : "refused")
+            fields["rows"] = try canonical(fixtureRows(afterHandler["transactions"]), seeded: seeded)
+            fields["repair"] = try repairResult(OracleJSON.object(handler["result"], "result"))
+            return .object(fields)
+        }
         if try OracleJSON.string(handler, "outcome") != "ok" {
             fields["outcome"] = .string("refused")
             fields["rows"] = try canonical(fixtureRows(afterHandler["transactions"]), seeded: seeded)
@@ -79,6 +87,25 @@ enum TransactionCommandOracleReplay {
         return try canonical(fixtureRows(rows), seeded: Set(rows.compactMap { $0["id"] as? String }))
     }
 
+    /// Actual's repair counts under Actualist's names, and the day of each mismatched split, sorted.
+    private static func repairResult(_ result: [String: Any]) throws -> OracleValue {
+        let counts: [(actual: String, actualist: String)] = [
+            ("numBlankPayees", "blankPayeeCount"), ("numCleared", "clearedCount"),
+            ("numDeleted", "deletedCount"), ("numTransfersFixed", "transfersFixedCount"),
+            ("numNonParentErrorsFixed", "nonParentErrorsFixedCount"),
+            ("numParentTransactionsWithCategoryFixed", "parentCategoriesFixedCount"),
+        ]
+        var fields: [String: OracleValue] = [:]
+        for count in counts {
+            fields[count.actualist] = .number(Double(OracleJSON.int(result[count.actual]) ?? -1))
+        }
+        let dates = try OracleJSON.objects(result["mismatchedSplits"], "mismatchedSplits")
+            .map { try OracleJSON.string($0, "date") }
+            .sorted()
+        fields["mismatchedDates"] = .array(dates.map { .string($0) })
+        return .object(fields)
+    }
+
     private static func fixtureRows(_ value: Any?) throws -> [[String: OracleValue]] {
         try OracleJSON.objects(value, "transactions").map { row in
             var fields: [String: OracleValue] = [:]
@@ -106,6 +133,9 @@ enum TransactionCommandOracleReplay {
         let session = try open(rows: input, referenceData: referenceData, database: database, url: url)
         let selected = (entry["selected"] as? [String]) ?? []
 
+        if caseID.hasPrefix("R") {
+            return try await repair(session, seeded: seeded)
+        }
         let applied: Applied
         if caseID.hasPrefix("D") {
             applied = try await duplicate(session, selected: selected, input: input)
@@ -142,6 +172,30 @@ enum TransactionCommandOracleReplay {
             ])
         }
         return .object(fields)
+    }
+
+    /// The production repair as `TransactionCommandWorkflows.repairSplitTransactionsAndRefresh` runs it,
+    /// without the cache tail the replay does not read.
+    private static func repair(_ session: Session, seeded: Set<String>) async throws -> OracleValue {
+        var builder = LocalFirstSyncMessageBuilder()
+        let repair = try await SplitRepairSQL.repairSplitTransactionsMessages(builder: &builder, in: session.database)
+        if !repair.write.messages.isEmpty {
+            _ = try await session.database.commitLocalSyncMessagesAndEnqueue(repair.write.messages)
+        }
+        let result = repair.result
+        return .object([
+            "outcome": .string("ok"),
+            "rows": try canonical(readRows(session), seeded: seeded),
+            "repair": .object([
+                "blankPayeeCount": .number(Double(result.blankPayeeCount)),
+                "clearedCount": .number(Double(result.clearedCount)),
+                "deletedCount": .number(Double(result.deletedCount)),
+                "transfersFixedCount": .number(Double(result.transfersFixedCount)),
+                "nonParentErrorsFixedCount": .number(Double(result.nonParentErrorsFixedCount)),
+                "parentCategoriesFixedCount": .number(Double(result.parentCategoriesFixedCount)),
+                "mismatchedDates": .array(result.mismatchedDates.sorted().map { .string($0) }),
+            ]),
+        ])
     }
 
     private static func duplicate(

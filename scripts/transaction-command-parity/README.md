@@ -1,21 +1,21 @@
-# Transaction duplicate and merge parity harness
+# Transaction duplicate, merge and split repair parity harness
 
 Generates the transaction-command fixture from Actual's own handlers at the
 pinned release (`config/parity/oracle-pin.json`, v26.12.0). This directory holds
 only the generator side. `TransactionCommandOracleReplayTests` replays every case
-through the database review, commit and undo path.
+through the database review, commit and undo path (and the repair tool, which has no undo).
 
 - `generate.mjs`: runs the matrix inside the oracle checkout under vitest and
   writes the fixture. `--check` regenerates into a temporary directory and diffs
   against the committed fixture.
 - `verify.mjs`: checks the committed fixture against the manifest and the matrix.
   Needs no oracle.
-- `matrix.json`: the 39 case IDs (D1/D2 duplicate source graphs, M1–M4 merge
-  inputs), each with its selected row IDs in caller order and a named graph.
+- `matrix.json`: the 48 case IDs (D1/D2 duplicate source graphs, M1–M4 merge
+  inputs, R1–R9 split repair graphs), each with its selected row IDs in caller order and a named graph.
   Pure input, no expectations.
 - `oracle-runner.template`: the vitest test copied into a git-ignored folder of the oracle's
   loot-core package for one run (`scripts/parity/lib/oracle-scratch.mjs`), with the package's
-  vitest config widened to it, and removed afterwards. It also holds the 39 graph builders.
+  vitest config widened to it, and removed afterwards. It also holds the graph builders.
 - Fixture: `ActualistTests/Fixtures/ActualCore26_12_0/TransactionCommand/`
   (`transaction-command-contract.json`, `transaction-command-manifest.json`).
 
@@ -45,7 +45,17 @@ then calls the real handler:
 - **Merge (M1–M4).** The selected IDs, in matrix order, go to
   `transactions-merge`.
 
-Upstream's undo (`undo()`) then runs once. A handler refusal is recorded as an
+- **Repair (R1–R9).** `tools/fix-split-transactions` runs on a deliberately
+  malformed graph (blank child payee, child cleared flag out of step, children of
+  a deleted or missing parent, a deleted child, transfer legs that hold a
+  category, errors on non-parents, a parent that holds a category, split totals
+  that do not add up) and on a clean one. Dead rows are seeded live and deleted
+  through upstream's `delete_`. The result holds the six counts and the
+  mismatched splits; the replay compares the rows, the counts and the sorted
+  days of the mismatched splits. The tool is not undoable, so a repair case
+  records no undo.
+
+Upstream's undo (`undo()`) then runs once for a duplicate or merge. A handler refusal is recorded as an
 observation (`handler.outcome: "refused"` with its text), never treated as an
 expected answer.
 

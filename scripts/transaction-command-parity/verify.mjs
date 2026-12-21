@@ -13,7 +13,7 @@ const scriptPath = fileURLToPath(import.meta.url);
 const repositoryRoot = resolve(dirname(scriptPath), '..', '..');
 const fixtureDirectory = pinnedFixtureDirectory('TransactionCommand');
 const SCHEMA_VERSION = 1;
-const EXPECTED_CASES = 39;
+const EXPECTED_CASES = 48;
 const contractName = 'transaction-command-contract.json';
 const manifestName = 'transaction-command-manifest.json';
 const helperPaths = [
@@ -105,15 +105,21 @@ if (!Array.isArray(contract.cases) || contract.cases.length !== matrix.cases.len
     for (const id of record.selected) {
       if (!inputIDs.includes(id)) note(`${where}: selected row ${id} is not in the seeded input`);
     }
-    for (const field of [record.afterHandler?.transactions, record.undo?.transactions]) {
+    // A repair case (gate R) records no undo: the tool is not undoable.
+    const repair = planned.gate === 'R';
+    for (const field of [record.afterHandler?.transactions, repair ? [] : record.undo?.transactions]) {
       if (!isTable(field)) note(`${where}: a row checkpoint is missing`);
     }
     if (!isTable(record.forwardMessages)) note(`${where}: forward messages are missing`);
-    if (!isTable(record.undo?.messages)) note(`${where}: undo messages are missing`);
+    if (!repair && !isTable(record.undo?.messages)) note(`${where}: undo messages are missing`);
+    if (repair && record.undo !== undefined) note(`${where}: a repair case must not record an undo`);
     if (record.handler?.outcome === 'ok') {
       if (record.handler.result === undefined || record.handler.error !== undefined) note(`${where}: malformed ok outcome`);
       if (planned.gate.startsWith('D') && !isTable(record.handler.result?.added)) {
         note(`${where}: duplicate result lacks the added rows`);
+      }
+      if (repair && !isTable(record.handler.result?.mismatchedSplits)) {
+        note(`${where}: repair result lacks the mismatched splits`);
       }
       if (planned.gate.startsWith('M') && !record.selected.includes(record.handler.result)) {
         note(`${where}: merge result is not one of the selected ids`);
@@ -123,7 +129,7 @@ if (!Array.isArray(contract.cases) || contract.cases.length !== matrix.cases.len
     } else {
       note(`${where}: handler outcome is ${record.handler?.outcome}`);
     }
-    if (!['ok', 'error'].includes(record.undo?.outcome)) note(`${where}: undo outcome is ${record.undo?.outcome}`);
+    if (!repair && !['ok', 'error'].includes(record.undo?.outcome)) note(`${where}: undo outcome is ${record.undo?.outcome}`);
   });
   const learning = contract.cases.find(item => item.id === 'D2-duplicate-does-not-request-learning');
   if (learning?.rules?.learnCategoriesRequested !== false

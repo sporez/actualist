@@ -41,6 +41,15 @@
     { "id": "M4-atomic-forward-graph", "gate": "M4", "selected": ["split-transfer-root-a", "split-transfer-root-b"], "graph": "split-transfer-graphs" },
     { "id": "M4-atomic-reject-invalid-second-pair", "gate": "M4", "selected": ["transfer-a", "transfer-invalid"], "graph": "valid-plus-invalid-pair" },
     { "id": "M4-undo-conflict-after-merge", "gate": "M4", "selected": ["simple-a", "simple-b"], "graph": "later-conflict" },
-    { "id": "M4-undo-restores-both-graphs", "gate": "M4", "selected": ["split-transfer-root-a", "split-transfer-root-b"], "graph": "split-transfer-graphs" }
+    { "id": "M4-undo-restores-both-graphs", "gate": "M4", "selected": ["split-transfer-root-a", "split-transfer-root-b"], "graph": "split-transfer-graphs" },
+    { "id": "R1-clean-budget", "gate": "R", "selected": [], "graph": "repair-clean" },
+    { "id": "R2-blank-child-payee", "gate": "R", "selected": [], "graph": "repair-blank-child-payee" },
+    { "id": "R3-cleared-mismatch", "gate": "R", "selected": [], "graph": "repair-cleared-mismatch" },
+    { "id": "R4-dead-and-orphan-parents", "gate": "R", "selected": [], "graph": "repair-dead-parent" },
+    { "id": "R5-dead-child-of-live-parent", "gate": "R", "selected": [], "graph": "repair-dead-child" },
+    { "id": "R6-transfer-with-category", "gate": "R", "selected": [], "graph": "repair-transfer-category" },
+    { "id": "R7-non-parent-errors", "gate": "R", "selected": [], "graph": "repair-non-parent-errors" },
+    { "id": "R8-parent-category", "gate": "R", "selected": [], "graph": "repair-parent-category" },
+    { "id": "R9-mismatched-split-totals", "gate": "R", "selected": [], "graph": "repair-mismatched-splits" }
   ]
 }
