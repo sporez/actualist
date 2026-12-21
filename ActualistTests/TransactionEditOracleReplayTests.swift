@@ -31,6 +31,7 @@ struct TransactionEditOracleReplayTests {
         "update-imported-row-without-payee",
         "update-category-learns-rule",
         "transfer-from-normal",
+        "transfer-from-normal-scheduled",
         "transfer-from-normal-no-notes",
         "transfer-from-normal-off-budget",
         "transfer-from-off-budget-row",

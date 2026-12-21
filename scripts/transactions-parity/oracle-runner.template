@@ -102,7 +102,7 @@ async function storedRows(includeSortOrder: boolean) {
   return {
     transactions: await db.all(
       `SELECT id, acct, date, amount, description, category, notes, cleared, reconciled,
-              transferred_id, tombstone, isParent, isChild, starting_balance_flag, imported_description${sortOrder}
+              transferred_id, schedule, tombstone, isParent, isChild, starting_balance_flag, imported_description${sortOrder}
          FROM transactions ORDER BY id`,
     ),
     payees: await db.all('SELECT id, name, transfer_acct, tombstone FROM payees ORDER BY id'),

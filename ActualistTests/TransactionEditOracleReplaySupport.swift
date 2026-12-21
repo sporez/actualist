@@ -311,7 +311,7 @@ enum TransactionEditOracleReplay {
             return .object([
                 "transactions": try table("""
                     SELECT id, acct, date, amount, description, category, notes, cleared, reconciled,
-                           transferred_id, tombstone, isParent, isChild, starting_balance_flag, imported_description
+                           transferred_id, schedule, tombstone, isParent, isChild, starting_balance_flag, imported_description
                     FROM transactions
                     """),
                 "payees": try table("SELECT id, name, transfer_acct, tombstone FROM payees"),

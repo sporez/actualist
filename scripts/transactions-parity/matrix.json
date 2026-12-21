@@ -413,6 +413,15 @@
       "changes": {"payee": "payee-to-target"}
     },
     {
+      "id": "transfer-from-normal-scheduled",
+      "kind": "update",
+      "seed": [
+        {"id": "txn-a", "account": "acct-main", "date": "2026-10-05", "amount": -4599, "payee": "payee-regular", "category": "category-food", "notes": "Weekly shop", "cleared": false, "reconciled": false, "schedule": "schedule-weekly"}
+      ],
+      "target": "txn-a",
+      "changes": {"payee": "payee-to-target"}
+    },
+    {
       "id": "transfer-from-normal-no-notes",
       "kind": "update",
       "seed": [

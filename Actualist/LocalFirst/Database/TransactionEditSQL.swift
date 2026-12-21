@@ -344,6 +344,7 @@ enum TransactionEditSQL {
                     cleared: false,
                     sourceTransactionID: mainID,
                     sortOrder: TransactionCreationSQL.newRowSortOrder,
+                    scheduleID: draft.scheduleID,
                     columns: columns,
                     builder: &builder
                 )

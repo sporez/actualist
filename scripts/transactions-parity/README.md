@@ -81,8 +81,8 @@ call, opens a `LocalFirstActualStore` on it and runs the production paths:
 Compared, strictly:
 
 - **Rows** after the call: every transaction (account, date, amount, payee,
-  category, notes, cleared, reconciled, transfer link, tombstone, parent and child
-  flags, starting balance flag, imported payee text) and every payee (name,
+  category, notes, cleared, reconciled, transfer link, schedule, tombstone, parent and
+  child flags, starting balance flag, imported payee text) and every payee (name,
   transfer account, tombstone). This is the state a user sees. `sort_order` is not
   a row field here: Actual's is its frozen clock.
 - **Effective writes**: the last value per cell, kept only where it differs from
