@@ -252,25 +252,54 @@ struct CacheCoherenceStoreTests {
 
         let stored = ruleFacts(try await RuleSQL.fetchRules(in: database))
         #expect(store.rules.cachedRules(budgetID: Self.budgetID).map(ruleFacts) == stored)
+    }
 
-        // A bad device-local payload leaves the last Wallet snapshot intact and lets later owners run.
+    // Oracle gap: a damaged device-local Wallet link must not interrupt other cache owners.
+    @Test func failedWalletRefreshSupersedesOnlyOlderReads() async throws {
+        let support = LocalFirstActualStoreTests()
+        let store = try await support.makeOpenedWritableStoreBundle(additionalFixtureSQL: Self.fixtureSQL).store
+        let opening = try #require(store.session)
+        let database = opening.database
+        try await store.rules.refreshRules(budgetID: Self.budgetID)
+        let stored = store.rules.cachedRules(budgetID: Self.budgetID).map(ruleFacts)
+        try await store.payees.refreshPayeeManagementSnapshot(budgetID: Self.budgetID)
         store.openedServerURLString = "https://budget.example.com"
         let client = TestWalletClient()
         let wallet = WalletImportWorkflows(store: store, client: client)
         let link = WalletLink(source: client.shared[0], accountID: "checking", cutoff: Date())
         try await wallet.link([link], budgetID: Self.budgetID, generation: wallet.generation)
-        let previous = try #require(wallet.cachedLinks(budgetID: Self.budgetID))
+        try #require(wallet.cachedLinks(budgetID: Self.budgetID)?.links == [link])
         let queue = await database.queue
-        try await queue.write { db in
-            try db.execute(sql: "UPDATE actualist_wallet_links SET payload = X'FF'")
-        }
-        await #expect(throws: DecodingError.self) { _ = try await wallet.snapshot(budgetID: Self.budgetID) }
-        _ = try await database.applyRemoteSyncMessagesTrackingInserts([
-            remoteEdit("rules", "rule", "stage", "S:post", counter: 1),
-            remoteEdit("payees", "cafe-a", "name", "S:Renamed", counter: 2)
-        ])
-        try await store.cacheCoherence.apply(.wholeBudget, database: database, budgetID: Self.budgetID)
-        #expect(wallet.cachedLinks(budgetID: Self.budgetID)?.links == previous.links)
+        let oldRead = try await support.parkedRead(.walletLinks, on: store, read: {
+            try await wallet.publishLinks(in: opening)
+        }, whileParked: {
+            try await queue.write { db in
+                try db.execute(sql: "UPDATE actualist_wallet_links SET payload = X'FF'")
+            }
+            await #expect(throws: DecodingError.self) { _ = try await wallet.snapshot(budgetID: Self.budgetID) }
+            _ = try await database.applyRemoteSyncMessagesTrackingInserts([
+                remoteEdit("rules", "rule", "stage", "S:post", counter: 1),
+                remoteEdit("payees", "cafe-a", "name", "S:Renamed", counter: 2)
+            ])
+            try await store.cacheCoherence.apply(.wholeBudget, database: database, budgetID: Self.budgetID)
+            #expect(opening.walletLinks.value == nil)
+        })
+        try oldRead.get()
+        #expect(opening.walletLinks.value == nil)
+
+        let failedRead = try await support.parkedRead(.walletLinks, on: store, read: {
+            try await store.cacheCoherence.apply(
+                .init(tables: ["actualist_wallet_links"], scope: .tables), database: database, budgetID: Self.budgetID
+            )
+        }, whileParked: {
+            let payload = try JSONEncoder().encode(link)
+            try await queue.write { db in
+                try db.execute(sql: "UPDATE actualist_wallet_links SET payload = ?", arguments: [payload])
+            }
+            try await wallet.warmLinksIfNeeded(budgetID: Self.budgetID)
+        })
+        try failedRead.get()
+        #expect(wallet.cachedLinks(budgetID: Self.budgetID)?.links == [link])
         let updated = ruleFacts(try await RuleSQL.fetchRules(in: database))
         #expect(updated != stored && store.rules.cachedRules(budgetID: Self.budgetID).map(ruleFacts) == updated)
         let payees = try await PayeeManagementSQL.fetchPayeeManagementSnapshot(in: database)

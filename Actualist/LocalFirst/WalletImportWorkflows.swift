@@ -60,10 +60,10 @@ final class WalletImportWorkflows: WalletImportRepositoryProtocol, BudgetCacheOw
     ) async throws {
         let opening = try BudgetSession.require(store.session, for: budgetID)
         try store.requireSyncSession(database: database, budgetID: budgetID, generation: opening.generation)
-        try await publishLinks(in: opening)
+        try await publishLinks(in: opening, clearOnFailure: true)
     }
 
-    func publishLinks(in opening: BudgetSession) async throws {
+    func publishLinks(in opening: BudgetSession, clearOnFailure: Bool = false) async throws {
         let budgetID = opening.budgetID
         let database = opening.database
         try store.requireSyncSession(database: database, budgetID: budgetID, generation: opening.generation)
@@ -75,7 +75,9 @@ final class WalletImportWorkflows: WalletImportRepositoryProtocol, BudgetCacheOw
         do {
             value = try await WalletLinkSQL.links(scope: key, in: database)
         } catch where !error.isCancellation {
-            // A damaged local link must not block other caches or supersede a successful read.
+            // Warmup is best effort. A durable change makes the previous value stale,
+            // but a damaged link must not interrupt the remaining cache owners.
+            guard clearOnFailure else { return }
             value = nil
         }
         #if DEBUG
@@ -83,7 +85,8 @@ final class WalletImportWorkflows: WalletImportRepositoryProtocol, BudgetCacheOw
         #endif
         try store.requireSyncSession(database: database, budgetID: budgetID, generation: opening.generation)
         guard try scope(budgetID) == key else { throw CancellationError() }
-        if let value, cache.reads.accept(ticket) { cache.value = (key, value.links, value.currency) }
+        guard cache.reads.accept(ticket) else { return }
+        cache.value = value.map { (key, $0.links, $0.currency) }
     }
 
     func snapshot(budgetID: String) async throws -> WalletLinkSnapshot {
