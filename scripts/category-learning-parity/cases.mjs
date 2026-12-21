@@ -320,6 +320,12 @@ export const cases = [
   learningCase('edit-split-line-amounts', 'amounts changed on lines that already have a category', {
     kind: 'split-edit', parent: 'family', amounts: { 'family-a': -250, 'family-b': -250 },
   }, { rows: [...splitFamily('family', DAY, [{ id: 'family-a', amount: -300, category: FOOD }, { id: 'family-b', amount: -200, category: FOOD }]), ...twoFood()] }),
+  learningCase('edit-split-line-amounts-merged-category', 'amounts changed on lines whose category was merged', {
+    kind: 'split-edit', parent: 'family', amounts: { 'family-a': -250, 'family-b': -250 },
+  }, {
+    rows: [...splitFamily('family', DAY, [{ id: 'family-a', amount: -300, category: MERGED }, { id: 'family-b', amount: -200, category: MERGED }]), ...twoFood()],
+    deleteCategories: [{ id: MERGED, transfer: FOOD }],
+  }),
   learningCase('edit-split-adds-categorized-line', 'a categorized line added to a stored split', {
     kind: 'split-edit', parent: 'family', account: MAIN, date: DAY, total: -600, add: { amount: -100, category: FOOD, payee: CAFE },
   }, { rows: splitFamily('family', DAY, [{ id: 'family-a', amount: -300, category: FOOD }, { id: 'family-b', amount: -200, category: FOOD }]) }),

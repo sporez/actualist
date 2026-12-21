@@ -87,6 +87,7 @@ struct CategoryLearningOracleReplayTests {
         "categorize-cross-budget-transfer",
         "add-split-with-categories",
         "edit-split-line-amounts",
+        "edit-split-line-amounts-merged-category",
         "edit-split-adds-categorized-line",
         "edit-split-parent-payee",
         "categorize-split-child",
