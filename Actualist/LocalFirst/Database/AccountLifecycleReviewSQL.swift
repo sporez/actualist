@@ -84,7 +84,16 @@ enum AccountLifecycleReviewSQL {
         var categoryFacts: AccountLifecycleCategoryFacts?
         var resolvedAction: AccountLifecycleResolvedAction?
 
-        switch request.requestedAction {
+        var action = request.requestedAction
+        var deletion: AccountForceDeletion?
+        if action == .forceDelete && graph.liveTransactionCount == 0 {
+            // An emptied account requires a separate ordinary delete review.
+            action = .close(destinationAccountID: nil, categoryID: nil)
+        }
+        switch action {
+        case .forceDelete:
+            deletion = try AccountForceDeleteSQL.targets(accountID: accountID, in: database, db: db)
+            resolvedAction = .forceDelete
         case .close(let destinationAccountID, let categoryID):
             if graph.liveTransactionCount == 0 {
                 resolvedAction = .deleteEmptyAccount
@@ -141,14 +150,15 @@ enum AccountLifecycleReviewSQL {
             identity: AccountLifecycleReviewIdentity(
                 budgetID: request.budgetID,
                 accountID: accountID,
-                action: request.requestedAction,
+                action: action,
                 localDay: localDay,
                 sourceFacts: sourceFacts,
                 destinationFacts: destinationFacts,
                 categoryFacts: categoryFacts,
                 transactionGraphDigest: graph.digest,
                 scheduleDigest: schedules.digest,
-                bankLinkIdentity: bankLink?.identity
+                bankLinkIdentity: bankLink?.identity,
+                deletion: deletion
             ),
             account: account,
             liveBalance: graph.liveBalance,
@@ -157,8 +167,8 @@ enum AccountLifecycleReviewSQL {
             pairedTransferCount: graph.pairedTransferCount,
             bankLink: bankLink,
             activeScheduleReferences: schedules.references,
-            eligibleDestinations: destinations,
-            eligibleCategories: categories,
+            eligibleDestinations: deletion == nil ? destinations : [],
+            eligibleCategories: deletion == nil ? categories : [],
             resolvedAction: blockers.isEmpty ? resolvedAction : nil,
             blockers: blockers
         )
@@ -215,6 +225,8 @@ enum AccountLifecycleReviewSQL {
         let isParent: Bool
         let isChild: Bool
         let transferID: String?
+        let cleared: Bool
+        let reconciled: Bool
 
         var familyID: String { isChild ? (parentID ?? id) : id }
 
@@ -222,7 +234,7 @@ enum AccountLifecycleReviewSQL {
             [
                 id, accountID, date, amount, categoryID, payeeID, notes,
                 parentID ?? "", isParent ? "1" : "0", isChild ? "1" : "0",
-                transferID ?? "",
+                transferID ?? "", cleared ? "1" : "0", reconciled ? "1" : "0",
             ]
         }
     }
@@ -318,6 +330,8 @@ enum AccountLifecycleReviewSQL {
                        \(split.qualifiedParentID) AS parent_id,
                        \(split.qualifiedIsParent) AS is_parent,
                        \(split.qualifiedIsChild) AS is_child,
+                       \(split.qualifiedCleared) AS cleared,
+                       \(split.qualifiedReconciled) AS reconciled,
                        t.\(database.quotedIdentifier(transferColumn)) AS transfer_id
                 FROM transactions t
                 WHERE \(database.predicateForLiveRows(columns: columns, tableAlias: "t"))
@@ -338,7 +352,9 @@ enum AccountLifecycleReviewSQL {
                 parentID: (row["parent_id"] as String?).flatMap { $0.isEmpty ? nil : $0 },
                 isParent: SQLiteValueCoercion.lenientBool(row["is_parent"]),
                 isChild: SQLiteValueCoercion.lenientBool(row["is_child"]),
-                transferID: (row["transfer_id"] as String?).flatMap { $0.isEmpty ? nil : $0 }
+                transferID: (row["transfer_id"] as String?).flatMap { $0.isEmpty ? nil : $0 },
+                cleared: SQLiteValueCoercion.lenientBool(row["cleared"]),
+                reconciled: SQLiteValueCoercion.lenientBool(row["reconciled"])
             )
         }
     }

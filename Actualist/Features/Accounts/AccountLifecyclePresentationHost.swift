@@ -143,8 +143,17 @@ struct AccountLifecyclePresentationHost: ViewModifier {
                         repository: appState.localFirstStore.accountLifecycle
                     )
                 },
-                onConfirm: {
+                onSwitchReview: {
+                    coordinator.switchReview(repository: appState.localFirstStore.accountLifecycle)
+                },
+                reviewID: review.identity,
+                confirmation: .presentedItem(
+                    { coordinator.deleteConfirmation },
+                    onDismiss: { coordinator.dismissDeleteConfirmation() }
+                ),
+                onConfirm: { confirmation in
                     coordinator.confirmReview(
+                        confirmation: confirmation,
                         repository: appState.localFirstStore.accountLifecycle,
                         currentSessionGeneration: { [appState] in appState.localFirstStore.budgetSessionGeneration },
                         onCommitted: AccountLifecycleRouting.completionHandler(using: appState)

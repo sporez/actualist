@@ -133,6 +133,58 @@ final class AccountLifecycleUITests: XCTestCase {
         ).exists)
     }
 
+    // Oracle gap: dialog dismissal must leave the review open without deleting anything.
+    func testDeleteAccountAndTransactionsCancelsThenConfirms() throws {
+        let app = launchMutableAccounts(lightOnWide: true)
+        let title = "Delete Account and Transactions"
+        let alternative = app.buttons["account-lifecycle-switch-review"]
+        let primary = app.buttons["account-lifecycle-close-button"]
+        func openDeletionReview() throws {
+            try openCheckingCloseReview(in: app)
+            XCTAssertTrue(alternative.waitForExistence(timeout: 5))
+            XCTAssertEqual(alternative.label, title)
+            if !alternative.isHittable { app.swipeUp() }
+            alternative.tap()
+            XCTAssertTrue(primary.waitForExistence(timeout: 5))
+            XCTAssertEqual(primary.label, title)
+        }
+        try openDeletionReview()
+        XCTAssertEqual(alternative.label, "Back to Close Account")
+        XCTAssertFalse(app.buttons["account-lifecycle-destination-picker"].exists)
+        XCTAssertFalse(app.staticTexts["Transactions"].exists)
+        let warning = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "This can't be undone.")).firstMatch
+        XCTAssertTrue(warning.waitForExistence(timeout: 5))
+        let originalWarning = warning.label
+        attachScreenshot(named: "force-delete-review-\(layoutName(for: app))", app: app)
+
+        let dialog = app.staticTexts["Delete Everyday Checking and all its transactions?"]
+        primary.tap()
+        XCTAssertTrue(dialog.waitForExistence(timeout: 5))
+        attachScreenshot(named: "force-delete-confirmation-\(layoutName(for: app))", app: app)
+        // Native confirmation popovers dismiss outside on both compact and wide layouts.
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.18)).tap()
+        XCTAssertTrue(dialog.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(primary.isHittable)
+        XCTAssertTrue(warning.exists)
+
+        // Read the account and its row count again, independently of the retained review.
+        app.buttons["Cancel"].tap()
+        XCTAssertTrue(primary.waitForNonExistence(timeout: 5))
+        try openDeletionReview()
+        XCTAssertTrue(warning.waitForExistence(timeout: 5))
+        XCTAssertEqual(warning.label, originalWarning)
+        primary.tap()
+        XCTAssertTrue(dialog.waitForExistence(timeout: 5))
+        let confirm = app.buttons.matching(NSPredicate(
+            format: "label == %@ AND identifier != %@", title, "account-lifecycle-close-button"
+        )).firstMatch
+        XCTAssertTrue(confirm.waitForExistence(timeout: 5))
+        confirm.tap()
+        XCTAssertTrue(primary.waitForNonExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["account-row-checking"].waitForNonExistence(timeout: 10))
+        XCTAssertTrue(app.navigationBars["Accounts"].exists)
+    }
+
     func testOrdinaryCloseSubmissionMovesAccountToClosed() throws {
         let app = launchMutableAccounts()
         try openAccountDetail(named: "Everyday Checking", in: app)
@@ -256,9 +308,10 @@ final class AccountLifecycleUITests: XCTestCase {
         attachScreenshot(named: "account-lifecycle-sample-values-gating-\(layoutName(for: app))", app: app)
     }
 
-    private func launchMutableAccounts(theme: String? = nil) -> XCUIApplication {
+    private func launchMutableAccounts(theme: String? = nil, lightOnWide: Bool = false) -> XCUIApplication {
         let privacy = launchDemo(screen: "settings/privacy", replaceDemo: true)
         setSampleValues(false, in: privacy)
+        let theme = lightOnWide && isWide(privacy) ? "Actual Purple (light)" : theme
         privacy.terminate()
 
         if let theme {

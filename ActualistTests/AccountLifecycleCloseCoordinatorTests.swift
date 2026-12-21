@@ -222,6 +222,65 @@ struct AccountLifecycleCloseCoordinatorTests {
         #expect(commitCount == 0)
     }
 
+    // Oracle gap: close-sheet eligibility and the count of effective rows shown in the warning.
+    @Test func deletionReviewUsesEffectiveCountAndOmitsCloseChoices() {
+        func present(_ review: AccountLifecycleReview, masked: Bool = false) -> AccountLifecycleReviewPresentation {
+            AccountLifecyclePresentation.review(review, currency: .usd, privacyModeEnabled: masked)
+        }
+        let zero = review(identity: checkingIdentity)
+        #expect(present(zero).alternativeTitle == "Delete Account and Transactions")
+        #expect(present(zero, masked: true).alternativeTitle == nil)
+        let blocked = review(identity: checkingIdentity, blockers: [.destinationRequired])
+        #expect(present(blocked).alternativeTitle != nil)
+        for blocker in [AccountLifecycleBlocker.accountAlreadyClosed, .scheduleInspectionUnavailable, .unsupportedBankProvider(.unknown)] {
+            #expect(present(review(identity: checkingIdentity, blockers: [blocker])).alternativeTitle == nil)
+        }
+        let forced = review(identity: checkingIdentity, action: .forceDelete)
+        let display = present(forced)
+        #expect(display.deletionWarning == "This will delete this account and 1 transaction. This can't be undone.")
+        #expect(display.footnotes.count == 2)
+        #expect(display.rows.map(\.id) == ["balance"])
+        #expect(!display.showsCategoryPicker && !display.showsDestinationPicker)
+        #expect(!present(forced, masked: true).canConfirm)
+        #expect(present(forced, masked: true).accountName != forced.account.name)
+    }
+
+    // Oracle gap: only the dialog for the current review and opening can submit.
+    @Test func deleteConfirmationCannotSurviveDismissalOrReplacement() async throws {
+        let repository = AccountLifecycleCloseCoordinatorRepository()
+        let coordinator = AccountLifecycleCoordinator()
+        let ordinary = review(identity: checkingIdentity)
+        let forced = review(identity: checkingIdentity, action: .forceDelete)
+        func confirm(_ item: AccountLifecycleCoordinator.DeleteConfirmation? = nil, opening: Int = 1) -> Task<Void, Never>? {
+            coordinator.confirmReview(
+                confirmation: item, repository: repository, currentSessionGeneration: { opening }
+            ) { _, _ in }
+        }
+        repository.reviewResult = ordinary
+        await coordinator.loadReview(request: ordinary.identity.request, repository: repository)?.value
+        repository.reviewResult = forced
+        await coordinator.switchReview(repository: repository)?.value
+        #expect(repository.lastReviewRequest?.requestedAction == .forceDelete)
+        #expect(confirm() == nil)
+        let cancelled = try #require(coordinator.deleteConfirmation)
+        coordinator.dismissDeleteConfirmation()
+        #expect(confirm(cancelled) == nil)
+        #expect(confirm() == nil)
+        let replaced = try #require(coordinator.deleteConfirmation)
+        repository.reviewResult = ordinary
+        await coordinator.switchReview(repository: repository)?.value
+        #expect(repository.lastReviewRequest == ordinary.identity.request)
+        #expect(confirm(replaced) == nil)
+        repository.reviewResult = forced
+        await coordinator.switchReview(repository: repository)?.value
+        #expect(confirm() == nil)
+        #expect(confirm(replaced) == nil)
+        let current = try #require(coordinator.deleteConfirmation)
+        #expect(confirm(current, opening: 2) == nil)
+        #expect(coordinator.state == .idle)
+        #expect(repository.closeCalls == 0)
+    }
+
     private func request(identity: AccountLifecycleIdentity) -> AccountLifecycleReviewRequest {
         AccountLifecycleReviewRequest(
             budgetID: identity.budgetID,
@@ -232,8 +291,11 @@ struct AccountLifecycleCloseCoordinatorTests {
 
     private func review(
         identity: AccountLifecycleIdentity,
-        action: AccountLifecycleRequestedAction = .close(destinationAccountID: nil, categoryID: nil)
+        action: AccountLifecycleRequestedAction = .close(destinationAccountID: nil, categoryID: nil),
+        blockers: [AccountLifecycleBlocker] = []
     ) -> AccountLifecycleReview {
+        let forced = action == .forceDelete
+        let balance = forced || blockers.contains(.destinationRequired) ? 100 : 0
         let account = AccountLifecycleAccount(
             id: identity.accountID,
             name: identity.accountID == "checking" ? "Checking" : "Savings",
@@ -249,28 +311,31 @@ struct AccountLifecycleCloseCoordinatorTests {
                 localDay: AccountLifecycleDay(isoDate: "2026-09-27", transactionDate: 20260927),
                 sourceFacts: AccountLifecycleSourceFacts(
                     account: account,
-                    liveBalance: 0,
-                    liveTransactionCount: 1,
+                    liveBalance: balance,
+                    liveTransactionCount: forced ? 2 : 1,
                     liveFamilyCount: 1,
-                    pairedTransferCount: 0
+                    pairedTransferCount: forced ? 1 : 0
                 ),
                 destinationFacts: nil,
                 categoryFacts: nil,
                 transactionGraphDigest: "graph-\(identity.accountID)",
                 scheduleDigest: "schedule-\(identity.accountID)",
-                bankLinkIdentity: nil
+                deletion: forced ? AccountForceDeletion(
+                    transferPayeeID: "payee", transactions: [.init(id: "source", oppositeID: "peer")]
+                ) : nil
             ),
             account: account,
-            liveBalance: 0,
-            liveTransactionCount: 1,
+            liveBalance: balance,
+            liveTransactionCount: forced ? 2 : 1,
             liveFamilyCount: 1,
-            pairedTransferCount: 0,
+            pairedTransferCount: forced ? 1 : 0,
             bankLink: nil,
             activeScheduleReferences: [],
             eligibleDestinations: [],
             eligibleCategories: [],
-            resolvedAction: .closeAtZero,
-            blockers: []
+            resolvedAction: blockers.isEmpty ? (forced ? .forceDelete : .closeAtZero) : nil,
+            blockers: blockers,
+            openingGeneration: 1
         )
     }
 

@@ -179,7 +179,10 @@ struct AccountLifecycleReviewSheet: View {
     let isRefreshing: Bool
     let onDestinationChange: @MainActor @Sendable (String?) -> Void
     let onCategoryChange: @MainActor @Sendable (String?) -> Void
-    let onConfirm: (() -> Void)?
+    let onSwitchReview: () -> Void
+    let reviewID: AccountLifecycleReviewIdentity
+    @Binding var confirmation: AccountLifecycleCoordinator.DeleteConfirmation?
+    let onConfirm: (AccountLifecycleCoordinator.DeleteConfirmation?) -> Void
     let onCancel: () -> Void
 
     var body: some View {
@@ -202,6 +205,11 @@ struct AccountLifecycleReviewSheet: View {
                                 font: ActualistTypography.rowTitle(for: density)
                             )
                             .accessibilityIdentifier("account-lifecycle-review-changed")
+                        }
+
+                        if let warning = presentation.deletionWarning {
+                            ReviewSheetNotice(message: warning, symbol: "exclamationmark.triangle.fill", tone: .danger)
+                                .accessibilityIdentifier("account-lifecycle-deletion-warning")
                         }
 
                         VStack(spacing: 12) {
@@ -246,11 +254,27 @@ struct AccountLifecycleReviewSheet: View {
                                 font: ActualistTypography.rowTitle(for: density)
                             )
                         }
+
+                        ForEach(presentation.footnotes, id: \.self) { text in
+                            ReviewSheetFootnote(text)
+                        }
+                        if let title = presentation.alternativeTitle {
+                            let destructive = presentation.deletionWarning == nil
+                            ReviewSheetSecondaryButton(
+                                title: title, role: destructive ? .destructive : nil,
+                                fillsWidth: true, action: onSwitchReview
+                            )
+                            .tint(destructive ? ActualistTheme.danger : ActualistTheme.primaryText)
+                            .disabled(isSubmitting || isRefreshing)
+                            .accessibilityIdentifier("account-lifecycle-switch-review")
+                        }
                     }
                     .reviewSheetBottomBar {
                         ReviewSheetSecondaryButton(action: cancel)
-                        if let actionTitle = presentation.actionTitle, let onConfirm {
-                            ReviewSheetPrimaryButton(role: .destructive, tint: ActualistTheme.danger, action: onConfirm) {
+                        if let actionTitle = presentation.actionTitle {
+                            ReviewSheetPrimaryButton(role: .destructive, tint: ActualistTheme.danger) {
+                                onConfirm(nil)
+                            } label: {
                                 if isSubmitting {
                                     ProgressView()
                                 } else {
@@ -259,6 +283,18 @@ struct AccountLifecycleReviewSheet: View {
                             }
                             .disabled(!presentation.canConfirm || isSubmitting || isRefreshing)
                             .accessibilityIdentifier("account-lifecycle-close-button")
+                            .confirmationDialog(
+                                "Delete \(presentation.accountName) and all its transactions?",
+                                isPresented: $confirmation.isPresented(matching: reviewID),
+                                titleVisibility: .visible,
+                                presenting: confirmation
+                            ) { item in
+                                Button(actionTitle, role: .destructive) { onConfirm(item) }
+                                    .accessibilityIdentifier("account-lifecycle-confirm-deletion")
+                                Button("Cancel", role: .cancel) {}
+                            } message: { _ in
+                                Text(presentation.deletionWarning ?? "")
+                            }
                         }
                     }
                 }

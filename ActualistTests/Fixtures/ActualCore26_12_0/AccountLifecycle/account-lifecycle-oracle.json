@@ -3254,6 +3254,690 @@
       }
     },
     {
+      "id": "forced-delete-linked-zero",
+      "input": {
+        "provider": "simpleFin",
+        "balance": 0
+      },
+      "assertions": [
+        "unlink and delete both rows without changing the schedule or rule"
+      ],
+      "observed": {
+        "operationMessages": [
+          {
+            "dataset": "accounts",
+            "row": "source",
+            "column": "account_id",
+            "value": null
+          },
+          {
+            "dataset": "accounts",
+            "row": "source",
+            "column": "bank",
+            "value": null
+          },
+          {
+            "dataset": "accounts",
+            "row": "source",
+            "column": "balance_current",
+            "value": null
+          },
+          {
+            "dataset": "accounts",
+            "row": "source",
+            "column": "balance_available",
+            "value": null
+          },
+          {
+            "dataset": "accounts",
+            "row": "source",
+            "column": "balance_limit",
+            "value": null
+          },
+          {
+            "dataset": "accounts",
+            "row": "source",
+            "column": "account_sync_source",
+            "value": null
+          },
+          {
+            "dataset": "accounts",
+            "row": "source",
+            "column": "bank_sync_status",
+            "value": null
+          },
+          {
+            "dataset": "transactions",
+            "row": "outstanding",
+            "column": "tombstone",
+            "value": 1
+          },
+          {
+            "dataset": "transactions",
+            "row": "settled",
+            "column": "tombstone",
+            "value": 1
+          },
+          {
+            "dataset": "accounts",
+            "row": "source",
+            "column": "tombstone",
+            "value": 1
+          },
+          {
+            "dataset": "payees",
+            "row": "transfer-source",
+            "column": "tombstone",
+            "value": 1
+          }
+        ],
+        "after": {
+          "accounts": [
+            {
+              "id": "source",
+              "name": "Linked zero",
+              "offbudget": 0,
+              "closed": 0,
+              "tombstone": 1,
+              "sort_order": 16384,
+              "account_id": null,
+              "bank": null,
+              "balance_current": null,
+              "balance_available": null,
+              "balance_limit": null,
+              "account_sync_source": null,
+              "bank_sync_status": null,
+              "last_sync": "synthetic-last-sync",
+              "account_group_id": null
+            }
+          ],
+          "banks": [
+            {
+              "id": "bank-1",
+              "bank_id": "remote-bank-1",
+              "name": "Synthetic bank-1",
+              "tombstone": 0
+            }
+          ],
+          "payees": [
+            {
+              "id": "transfer-source",
+              "name": "",
+              "transfer_acct": "source",
+              "favorite": 0,
+              "learn_categories": 1,
+              "tombstone": 1
+            }
+          ],
+          "transactions": [
+            {
+              "id": "outstanding",
+              "isParent": 0,
+              "isChild": 0,
+              "parent_id": null,
+              "acct": "source",
+              "category": null,
+              "amount": -100,
+              "description": null,
+              "notes": null,
+              "date": 20260927,
+              "financial_id": null,
+              "transferred_id": null,
+              "sort_order": 1790510400000,
+              "tombstone": 1,
+              "cleared": 0,
+              "reconciled": 0,
+              "schedule": null,
+              "starting_balance_flag": 0
+            },
+            {
+              "id": "settled",
+              "isParent": 0,
+              "isChild": 0,
+              "parent_id": null,
+              "acct": "source",
+              "category": null,
+              "amount": 100,
+              "description": null,
+              "notes": null,
+              "date": 20260927,
+              "financial_id": null,
+              "transferred_id": null,
+              "sort_order": 1790510400000,
+              "tombstone": 1,
+              "cleared": 1,
+              "reconciled": 1,
+              "schedule": null,
+              "starting_balance_flag": 0
+            }
+          ],
+          "rules": [
+            {
+              "id": "id2",
+              "stage": null,
+              "conditions": "[{\"op\":\"is\",\"field\":\"acct\",\"value\":\"source\"},{\"op\":\"is\",\"field\":\"amount\",\"value\":-775},{\"op\":\"is\",\"field\":\"date\",\"value\":\"2026-09-27\"}]",
+              "conditions_op": "and",
+              "actions": "[{\"op\":\"link-schedule\",\"value\":\"schedule-source\"}]",
+              "tombstone": 0
+            }
+          ],
+          "schedules": [
+            {
+              "id": "schedule-source",
+              "name": "Synthetic schedule",
+              "rule": "id2",
+              "active": 0,
+              "completed": 0,
+              "posts_transaction": 1,
+              "custom_upcoming_length": null,
+              "tombstone": 0,
+              "sort_order": 0
+            }
+          ],
+          "scheduleDates": [
+            {
+              "id": "id3",
+              "schedule_id": "schedule-source",
+              "local_next_date": 20260927,
+              "local_next_date_ts": 1790510400000,
+              "base_next_date": 20260927,
+              "base_next_date_ts": 1790510400000
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "forced-delete-missing-payee",
+      "input": {
+        "transferPayee": null
+      },
+      "assertions": [
+        "missing transfer payee refuses the batch"
+      ],
+      "observed": {
+        "operationMessages": [],
+        "after": {
+          "accounts": [
+            {
+              "id": "source",
+              "name": "Missing payee",
+              "offbudget": 0,
+              "closed": 0,
+              "tombstone": 0,
+              "sort_order": 16384,
+              "account_id": null,
+              "bank": null,
+              "balance_current": null,
+              "balance_available": null,
+              "balance_limit": null,
+              "account_sync_source": null,
+              "bank_sync_status": null,
+              "last_sync": null,
+              "account_group_id": null
+            }
+          ],
+          "banks": [],
+          "payees": [],
+          "transactions": [
+            {
+              "id": "ordinary",
+              "isParent": 0,
+              "isChild": 0,
+              "parent_id": null,
+              "acct": "source",
+              "category": null,
+              "amount": 100,
+              "description": null,
+              "notes": null,
+              "date": 20260927,
+              "financial_id": null,
+              "transferred_id": null,
+              "sort_order": 1790510400000,
+              "tombstone": 0,
+              "cleared": 1,
+              "reconciled": 0,
+              "schedule": null,
+              "starting_balance_flag": 0
+            }
+          ],
+          "rules": [],
+          "schedules": [],
+          "scheduleDates": []
+        },
+        "threw": true
+      }
+    },
+    {
+      "id": "forced-delete-filtered-rows",
+      "input": {
+        "visibleRows": 0
+      },
+      "assertions": [
+        "physical rows trigger forced deletion but no transaction is selected"
+      ],
+      "observed": {
+        "operationMessages": [
+          {
+            "dataset": "accounts",
+            "row": "source",
+            "column": "tombstone",
+            "value": 1
+          },
+          {
+            "dataset": "payees",
+            "row": "transfer-source",
+            "column": "tombstone",
+            "value": 1
+          }
+        ],
+        "after": {
+          "accounts": [
+            {
+              "id": "source",
+              "name": "Filtered rows",
+              "offbudget": 0,
+              "closed": 0,
+              "tombstone": 1,
+              "sort_order": 16384,
+              "account_id": null,
+              "bank": null,
+              "balance_current": null,
+              "balance_available": null,
+              "balance_limit": null,
+              "account_sync_source": null,
+              "bank_sync_status": null,
+              "last_sync": null,
+              "account_group_id": null
+            }
+          ],
+          "banks": [],
+          "payees": [
+            {
+              "id": "transfer-source",
+              "name": "",
+              "transfer_acct": "source",
+              "favorite": 0,
+              "learn_categories": 1,
+              "tombstone": 1
+            }
+          ],
+          "transactions": [
+            {
+              "id": "split-child-a",
+              "isParent": 0,
+              "isChild": 1,
+              "parent_id": "split-parent",
+              "acct": "source",
+              "category": null,
+              "amount": 400,
+              "description": null,
+              "notes": null,
+              "date": 20260927,
+              "financial_id": null,
+              "transferred_id": null,
+              "sort_order": 1790510400000,
+              "tombstone": 0,
+              "cleared": 1,
+              "reconciled": 0,
+              "schedule": null,
+              "starting_balance_flag": 0
+            },
+            {
+              "id": "split-child-b",
+              "isParent": 0,
+              "isChild": 1,
+              "parent_id": "missing",
+              "acct": "source",
+              "category": null,
+              "amount": 600,
+              "description": null,
+              "notes": null,
+              "date": 20260927,
+              "financial_id": null,
+              "transferred_id": null,
+              "sort_order": 1790510400000,
+              "tombstone": 0,
+              "cleared": 1,
+              "reconciled": 0,
+              "schedule": null,
+              "starting_balance_flag": 0
+            },
+            {
+              "id": "split-parent",
+              "isParent": 1,
+              "isChild": 0,
+              "parent_id": null,
+              "acct": "source",
+              "category": null,
+              "amount": 1000,
+              "description": null,
+              "notes": null,
+              "date": 20260927,
+              "financial_id": null,
+              "transferred_id": null,
+              "sort_order": 1790510400000,
+              "tombstone": 1,
+              "cleared": 1,
+              "reconciled": 0,
+              "schedule": null,
+              "starting_balance_flag": 0
+            },
+            {
+              "id": "undated",
+              "isParent": 0,
+              "isChild": 0,
+              "parent_id": null,
+              "acct": "source",
+              "category": null,
+              "amount": 100,
+              "description": null,
+              "notes": null,
+              "date": null,
+              "financial_id": null,
+              "transferred_id": null,
+              "sort_order": 1790510400000,
+              "tombstone": 0,
+              "cleared": 1,
+              "reconciled": 0,
+              "schedule": null,
+              "starting_balance_flag": 0
+            }
+          ],
+          "rules": [],
+          "schedules": [],
+          "scheduleDates": []
+        }
+      }
+    },
+    {
+      "id": "forced-delete-surviving-child",
+      "input": {
+        "counterpartID": "split-child-a"
+      },
+      "assertions": [
+        "preserve the child and its family, clearing only the payee and transfer link"
+      ],
+      "observed": {
+        "operationMessages": [
+          {
+            "dataset": "transactions",
+            "row": "split-child-a",
+            "column": "description",
+            "value": null
+          },
+          {
+            "dataset": "transactions",
+            "row": "split-child-a",
+            "column": "transferred_id",
+            "value": null
+          },
+          {
+            "dataset": "transactions",
+            "row": "paired",
+            "column": "tombstone",
+            "value": 1
+          },
+          {
+            "dataset": "accounts",
+            "row": "source",
+            "column": "tombstone",
+            "value": 1
+          },
+          {
+            "dataset": "payees",
+            "row": "transfer-source",
+            "column": "tombstone",
+            "value": 1
+          }
+        ],
+        "after": {
+          "accounts": [
+            {
+              "id": "destination",
+              "name": "Child destination",
+              "offbudget": 0,
+              "closed": 0,
+              "tombstone": 0,
+              "sort_order": 32768,
+              "account_id": null,
+              "bank": null,
+              "balance_current": null,
+              "balance_available": null,
+              "balance_limit": null,
+              "account_sync_source": null,
+              "bank_sync_status": null,
+              "last_sync": null,
+              "account_group_id": null
+            },
+            {
+              "id": "source",
+              "name": "Child source",
+              "offbudget": 0,
+              "closed": 0,
+              "tombstone": 1,
+              "sort_order": 16384,
+              "account_id": null,
+              "bank": null,
+              "balance_current": null,
+              "balance_available": null,
+              "balance_limit": null,
+              "account_sync_source": null,
+              "bank_sync_status": null,
+              "last_sync": null,
+              "account_group_id": null
+            }
+          ],
+          "banks": [],
+          "payees": [
+            {
+              "id": "transfer-destination",
+              "name": "",
+              "transfer_acct": "destination",
+              "favorite": 0,
+              "learn_categories": 1,
+              "tombstone": 0
+            },
+            {
+              "id": "transfer-source",
+              "name": "",
+              "transfer_acct": "source",
+              "favorite": 0,
+              "learn_categories": 1,
+              "tombstone": 1
+            }
+          ],
+          "transactions": [
+            {
+              "id": "paired",
+              "isParent": 0,
+              "isChild": 0,
+              "parent_id": null,
+              "acct": "source",
+              "category": null,
+              "amount": -400,
+              "description": "transfer-destination",
+              "notes": null,
+              "date": 20260927,
+              "financial_id": null,
+              "transferred_id": "split-child-a",
+              "sort_order": 1790510400000,
+              "tombstone": 1,
+              "cleared": 1,
+              "reconciled": 0,
+              "schedule": null,
+              "starting_balance_flag": 0
+            },
+            {
+              "id": "split-child-a",
+              "isParent": 0,
+              "isChild": 1,
+              "parent_id": "split-parent",
+              "acct": "destination",
+              "category": null,
+              "amount": 400,
+              "description": null,
+              "notes": "Child note",
+              "date": 20260927,
+              "financial_id": null,
+              "transferred_id": null,
+              "sort_order": 1790510400000,
+              "tombstone": 0,
+              "cleared": 1,
+              "reconciled": 1,
+              "schedule": null,
+              "starting_balance_flag": 0
+            },
+            {
+              "id": "split-child-b",
+              "isParent": 0,
+              "isChild": 1,
+              "parent_id": "split-parent",
+              "acct": "destination",
+              "category": null,
+              "amount": 600,
+              "description": null,
+              "notes": null,
+              "date": 20260927,
+              "financial_id": null,
+              "transferred_id": null,
+              "sort_order": 1790510400000,
+              "tombstone": 0,
+              "cleared": 1,
+              "reconciled": 0,
+              "schedule": null,
+              "starting_balance_flag": 0
+            },
+            {
+              "id": "split-parent",
+              "isParent": 1,
+              "isChild": 0,
+              "parent_id": null,
+              "acct": "destination",
+              "category": null,
+              "amount": 1000,
+              "description": null,
+              "notes": null,
+              "date": 20260927,
+              "financial_id": null,
+              "transferred_id": null,
+              "sort_order": 1790510400000,
+              "tombstone": 0,
+              "cleared": 1,
+              "reconciled": 0,
+              "schedule": null,
+              "starting_balance_flag": 0
+            }
+          ],
+          "rules": [],
+          "schedules": [],
+          "scheduleDates": []
+        },
+        "seededRows": [
+          {
+            "id": "paired",
+            "isParent": 0,
+            "isChild": 0,
+            "parent_id": null,
+            "acct": "source",
+            "category": null,
+            "amount": -400,
+            "description": "transfer-destination",
+            "notes": null,
+            "date": 20260927,
+            "financial_id": null,
+            "transferred_id": "split-child-a",
+            "sort_order": 1790510400000,
+            "tombstone": 0,
+            "cleared": 1,
+            "reconciled": 0,
+            "schedule": null,
+            "starting_balance_flag": 0
+          },
+          {
+            "id": "split-child-a",
+            "isParent": 0,
+            "isChild": 1,
+            "parent_id": "split-parent",
+            "acct": "destination",
+            "category": null,
+            "amount": 400,
+            "description": "transfer-source",
+            "notes": "Child note",
+            "date": 20260927,
+            "financial_id": null,
+            "transferred_id": "paired",
+            "sort_order": 1790510400000,
+            "tombstone": 0,
+            "cleared": 1,
+            "reconciled": 1,
+            "schedule": null,
+            "starting_balance_flag": 0
+          },
+          {
+            "id": "split-child-b",
+            "isParent": 0,
+            "isChild": 1,
+            "parent_id": "split-parent",
+            "acct": "destination",
+            "category": null,
+            "amount": 600,
+            "description": null,
+            "notes": null,
+            "date": 20260927,
+            "financial_id": null,
+            "transferred_id": null,
+            "sort_order": 1790510400000,
+            "tombstone": 0,
+            "cleared": 1,
+            "reconciled": 0,
+            "schedule": null,
+            "starting_balance_flag": 0
+          },
+          {
+            "id": "split-parent",
+            "isParent": 1,
+            "isChild": 0,
+            "parent_id": null,
+            "acct": "destination",
+            "category": null,
+            "amount": 1000,
+            "description": null,
+            "notes": null,
+            "date": 20260927,
+            "financial_id": null,
+            "transferred_id": null,
+            "sort_order": 1790510400000,
+            "tombstone": 0,
+            "cleared": 1,
+            "reconciled": 0,
+            "schedule": null,
+            "starting_balance_flag": 0
+          }
+        ],
+        "counterpart": {
+          "id": "split-child-a",
+          "isParent": 0,
+          "isChild": 1,
+          "parent_id": "split-parent",
+          "acct": "destination",
+          "category": null,
+          "amount": 400,
+          "description": null,
+          "notes": "Child note",
+          "date": 20260927,
+          "financial_id": null,
+          "transferred_id": null,
+          "sort_order": 1790510400000,
+          "tombstone": 0,
+          "cleared": 1,
+          "reconciled": 1,
+          "schedule": null,
+          "starting_balance_flag": 0
+        }
+      }
+    },
+    {
       "id": "link-simplefin-new-bank",
       "input": {
         "account": {

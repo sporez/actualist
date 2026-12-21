@@ -80,6 +80,9 @@ enum AccountLifecycleCommitSQL {
             let operation: AccountLifecycleOperation
             var resultingAccount = fresh.account
             switch action {
+            case .forceDelete:
+                operation = .delete
+                drafts = try AccountForceDeleteSQL.messages(for: fresh, builder: &builder, in: database, db: db)
             case .deleteEmptyAccount:
                 operation = .delete
                 drafts.append(try builder.tombstone(dataset: "accounts", row: fresh.account.id))

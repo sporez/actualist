@@ -213,6 +213,7 @@ struct AccountReopenSession: Hashable, Sendable {
 }
 
 enum AccountLifecycleRequestedAction: Hashable, Sendable {
+    case forceDelete
     case close(destinationAccountID: String?, categoryID: String?)
 }
 
@@ -275,6 +276,16 @@ struct AccountLifecycleCategoryFacts: Hashable, Sendable {
     let category: AccountLifecycleCategory
 }
 
+struct AccountForceDeletion: Hashable, Sendable {
+    struct Target: Hashable, Sendable {
+        let id: String
+        let oppositeID: String?
+    }
+
+    let transferPayeeID: String?
+    let transactions: [Target]
+}
+
 struct AccountLifecycleReviewIdentity: Hashable, Sendable {
     let budgetID: String
     let accountID: String
@@ -286,6 +297,7 @@ struct AccountLifecycleReviewIdentity: Hashable, Sendable {
     let transactionGraphDigest: String
     let scheduleDigest: String
     var bankLinkIdentity: AccountLifecycleBankLinkIdentity?
+    var deletion: AccountForceDeletion?
 
     var request: AccountLifecycleReviewRequest {
         .init(budgetID: budgetID, accountID: accountID, requestedAction: action)
@@ -302,6 +314,7 @@ struct AccountClosingTransfer: Hashable, Sendable {
 }
 
 enum AccountLifecycleResolvedAction: Hashable, Sendable {
+    case forceDelete
     case deleteEmptyAccount
     case closeAtZero
     case closeWithTransfer(AccountClosingTransfer)
@@ -332,8 +345,25 @@ struct AccountLifecycleReview: Hashable, Sendable {
     let resolvedAction: AccountLifecycleResolvedAction?
     let blockers: [AccountLifecycleBlocker]
 
+    var openingGeneration: Int?
+
+    var canRequestForceDelete: Bool {
+        guard case .close = identity.action, !account.isClosed, liveTransactionCount > 0 else { return false }
+        return blockers.allSatisfy {
+            switch $0 {
+            case .accountAlreadyClosed, .unsupportedBankProvider, .scheduleInspectionUnavailable: false
+            case .destinationRequired, .destinationIsSource, .destinationUnavailable,
+                 .categoryRequired, .categoryUnavailable: true
+            }
+        }
+    }
+
+    var deletesAccount: Bool {
+        resolvedAction == .deleteEmptyAccount || identity.action == .forceDelete
+    }
+
     var partialFailure: AccountLifecycleCommandError {
-        resolvedAction == .deleteEmptyAccount ? .unlinkedBeforeDelete : .unlinkedBeforeClose
+        deletesAccount ? .unlinkedBeforeDelete : .unlinkedBeforeClose
     }
 }
 

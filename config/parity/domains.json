@@ -368,10 +368,11 @@
         "Actualist/LocalFirst/Network/ActualServerGoCardlessClient.swift",
         "Actualist/LocalFirst/Database/AccountLifecycleReviewSQL.swift",
         "Actualist/LocalFirst/Database/AccountLifecycleCommitSQL.swift",
+        "Actualist/LocalFirst/Database/AccountForceDeleteSQL.swift",
         "Actualist/LocalFirst/Database/AccountSQL.swift",
         "Actualist/LocalFirst/Database/BankSyncLinkSQL.swift"
       ],
-      "notes": "Replays 34 of 36 cases through production, including SimpleFIN link and unlink, linked close and delete, and GoCardless requisition removal. Only forced deletion is oracle-only."
+      "notes": "Replays all 40 cases through production, including forced deletion, SimpleFIN link and unlink, linked close and delete, and GoCardless requisition removal."
     },
     {
       "id": "new-budget-schema",

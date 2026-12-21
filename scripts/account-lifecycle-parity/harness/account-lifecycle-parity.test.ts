@@ -908,10 +908,26 @@ test('split parent is excluded while children contribute to close balance', asyn
   );
 });
 
-test('forced simple delete tombstones source rows, transfer payee, and account', async () => {
-  await seedAccount({ id: 'source', name: 'Forced simple' });
-  await seedTransaction({ id: 'simple-a', account: 'source', amount: 100 });
-  await seedTransaction({ id: 'simple-b', account: 'source', amount: -40 });
+async function seedSourceSchedule(): Promise<void> {
+  await runHandler(
+    handlers['schedule/create'],
+    {
+      schedule: {
+        id: 'schedule-source',
+        name: 'Synthetic schedule',
+        posts_transaction: true,
+      },
+      conditions: [
+        { op: 'is', field: 'account', value: 'source' },
+        { op: 'is', field: 'amount', value: -775 },
+        { op: 'is', field: 'date', value: FIXED_DAY },
+      ],
+    },
+    { name: 'schedule/create' },
+  );
+}
+
+async function forceDelete() {
   clearUndo();
   const marker = await crdtMarker();
   await runHandler(
@@ -921,6 +937,14 @@ test('forced simple delete tombstones source rows, transfer payee, and account',
   );
   const operationMessages = await crdtMessagesSince(marker);
   const after = await domainSnapshot();
+  return { operationMessages, after };
+}
+
+test('forced simple delete tombstones source rows, transfer payee, and account', async () => {
+  await seedAccount({ id: 'source', name: 'Forced simple' });
+  await seedTransaction({ id: 'simple-a', account: 'source', amount: 100 });
+  await seedTransaction({ id: 'simple-b', account: 'source', amount: -40 });
+  const { operationMessages, after } = await forceDelete();
   for (const transactionID of ['simple-a', 'simple-b']) {
     expectCell(
       operationMessages,
@@ -963,15 +987,7 @@ test('forced split-transfer graph delete preserves and detaches opposite leg', a
   const sourceTransfer = rowWithID(seededRows, 'source-transfer');
   const counterpartID = String(sourceTransfer.transferred_id);
   expect(counterpartID).not.toBe('null');
-  clearUndo();
-  const marker = await crdtMarker();
-  await runHandler(
-    handlers['account-close'],
-    { id: 'source', forced: true },
-    { name: 'account-close' },
-  );
-  const operationMessages = await crdtMessagesSince(marker);
-  const after = await domainSnapshot();
+  const { operationMessages, after } = await forceDelete();
   for (const sourceID of [
     'split-parent',
     'split-child-a',
@@ -1021,6 +1037,76 @@ test('forced split-transfer graph delete preserves and detaches opposite leg', a
     ],
     { operationMessages, seededRows, after, counterpart },
   );
+});
+
+test('forced deletion unlinks before deleting a balanced scheduled account', async () => {
+  schedulesApp.startServices();
+  await seedAccount({
+    id: 'source', name: 'Linked zero',
+    link: { provider: 'simpleFin', bankID: 'bank-1', remoteAccountID: 'remote-account' },
+  });
+  await seedTransaction({ id: 'settled', account: 'source', amount: 100 });
+  await seedTransaction({ id: 'outstanding', account: 'source', amount: -100 });
+  await db.run("UPDATE transactions SET reconciled = 1 WHERE id = 'settled'");
+  await db.run("UPDATE transactions SET cleared = 0 WHERE id = 'outstanding'");
+  await seedSourceSchedule();
+  const schedules = await scheduleRows();
+  const result = await forceDelete();
+  expect(result.after.transactions.map(row => row.tombstone)).toEqual([1, 1]);
+  expect(result.after.accounts[0]).toMatchObject({ bank: null, tombstone: 1, closed: 0 });
+  expect(await scheduleRows()).toEqual(schedules);
+  recordCase('forced-delete-linked-zero', { provider: 'simpleFin', balance: 0 },
+    ['unlink and delete both rows without changing the schedule or rule'], result);
+});
+
+test('forced deletion requires a transfer payee before the batch', async () => {
+  await seedAccount({ id: 'source', name: 'Missing payee' });
+  await seedTransaction({ id: 'ordinary', account: 'source', amount: 100 });
+  await db.run("DELETE FROM payees WHERE transfer_acct = 'source'");
+  const before = await domainSnapshot();
+  const marker = await crdtMarker();
+  await expect(forceDelete()).rejects.toThrow('Transfer payee with account ID source not found.');
+  const operationMessages = await crdtMessagesSince(marker);
+  const after = await domainSnapshot();
+  expect(operationMessages).toEqual([]);
+  expect(after).toEqual(before);
+  recordCase('forced-delete-missing-payee', { transferPayee: null },
+    ['missing transfer payee refuses the batch'], { operationMessages, after, threw: true });
+});
+
+test('forced deletion skips undated rows and children without a live parent', async () => {
+  await seedAccount({ id: 'source', name: 'Filtered rows' });
+  await seedSplitFamily('source');
+  await seedTransaction({ id: 'undated', account: 'source', amount: 100 });
+  await db.run("UPDATE transactions SET date = NULL WHERE id = 'undated'");
+  await db.run("UPDATE transactions SET tombstone = 1 WHERE id = 'split-parent'");
+  await db.run("UPDATE transactions SET parent_id = 'missing' WHERE id = 'split-child-b'");
+  const before = await transactionRows(['source']);
+  const result = await forceDelete();
+  expect(result.after.transactions).toEqual(before);
+  expect(result.after.payees[0].tombstone).toBe(1);
+  recordCase('forced-delete-filtered-rows', { visibleRows: 0 },
+    ['physical rows trigger forced deletion but no transaction is selected'], result);
+});
+
+test('forced deletion detaches the surviving split child in place', async () => {
+  await seedAccount({ id: 'source', name: 'Child source' });
+  await seedAccount({ id: 'destination', name: 'Child destination' });
+  await seedSplitFamily('destination');
+  await seedTransaction({ id: 'paired', account: 'source', amount: -400 });
+  await db.run(`UPDATE transactions SET description = 'transfer-source',
+    transferred_id = 'paired', notes = 'Child note', reconciled = 1 WHERE id = 'split-child-a'`);
+  await db.run(`UPDATE transactions SET description = 'transfer-destination',
+    transferred_id = 'split-child-a' WHERE id = 'paired'`);
+  const seededRows = await transactionRows(['source', 'destination']);
+  const result = await forceDelete();
+  const counterpart = rowWithID(result.after.transactions, 'split-child-a');
+  expect(counterpart).toEqual({
+    ...rowWithID(seededRows, 'split-child-a'), description: null, transferred_id: null,
+  });
+  recordCase('forced-delete-surviving-child', { counterpartID: 'split-child-a' },
+    ['preserve the child and its family, clearing only the payee and transfer link'],
+    { ...result, seededRows, counterpart });
 });
 
 // The account cells a link writes; the download tail's last_sync and bank_sync_status are not.
@@ -1489,22 +1575,7 @@ test('schedule reference survives close and reopen while posting eligibility cha
   schedulesApp.startServices();
   await seedAccount({ id: 'source', name: 'Scheduled account' });
   await seedTransaction({ id: 'zero-row', account: 'source', amount: 0 });
-  await runHandler(
-    handlers['schedule/create'],
-    {
-      schedule: {
-        id: 'schedule-source',
-        name: 'Synthetic schedule',
-        posts_transaction: true,
-      },
-      conditions: [
-        { op: 'is', field: 'account', value: 'source' },
-        { op: 'is', field: 'amount', value: -775 },
-        { op: 'is', field: 'date', value: FIXED_DAY },
-      ],
-    },
-    { name: 'schedule/create' },
-  );
+  await seedSourceSchedule();
   const before = await scheduleRows();
   clearUndo();
 

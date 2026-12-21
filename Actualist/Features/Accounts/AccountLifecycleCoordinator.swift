@@ -25,6 +25,13 @@ enum AccountLifecycleState: Hashable, Sendable {
 @MainActor
 @Observable
 final class AccountLifecycleCoordinator {
+    struct DeleteConfirmation: Identifiable, Equatable, Sendable {
+        let id: AccountLifecycleReviewIdentity
+        let opening: Int
+        let token = UUID()
+    }
+
+    private(set) var deleteConfirmation: DeleteConfirmation?
     private(set) var state: AccountLifecycleState = .idle
     private(set) var isPrivacyModeEnabled: Bool
     /// Incremented once per applied rename, reopen, close or delete; never for no-ops or failures.
@@ -279,11 +286,27 @@ final class AccountLifecycleCoordinator {
     }
 
     @discardableResult
+    func switchReview(repository: any AccountLifecycleRepositoryProtocol) -> Task<Void, Never>? {
+        guard let review, state.isReviewingWithoutSubmission else { return nil }
+        let action: AccountLifecycleRequestedAction
+        if review.identity.action == .forceDelete {
+            action = .close(destinationAccountID: nil, categoryID: nil)
+        } else {
+            guard review.canRequestForceDelete else { return nil }
+            action = .forceDelete
+        }
+        return loadReview(request: .init(
+            budgetID: review.identity.budgetID, accountID: review.account.id, requestedAction: action
+        ), repository: repository)
+    }
+
+    @discardableResult
     func selectCloseDestination(
         _ destinationAccountID: String?,
         repository: any AccountLifecycleRepositoryProtocol
     ) -> Task<Void, Never>? {
-        guard let review, state.isReviewingWithoutSubmission else { return nil }
+        guard let review, state.isReviewingWithoutSubmission,
+              case .close = review.identity.action else { return nil }
         return loadReview(
             request: AccountLifecycleReviewRequest(
                 budgetID: review.identity.budgetID,
@@ -317,15 +340,34 @@ final class AccountLifecycleCoordinator {
         )
     }
 
+    func dismissDeleteConfirmation() {
+        deleteConfirmation = nil
+    }
+
     @discardableResult
     func confirmReview(
+        confirmation: DeleteConfirmation? = nil,
         repository: any AccountLifecycleRepositoryProtocol,
         currentSessionGeneration: @escaping @MainActor () -> Int,
         onCommitted: @escaping @MainActor (AccountLifecycleIdentity, AccountLifecycleOutcome) -> Void
     ) -> Task<Void, Never>? {
         guard canConfirmReview, let review else { return nil }
-        let requestGeneration = beginOperation()
         let opening = currentSessionGeneration()
+        if review.identity.action == .forceDelete {
+            guard review.openingGeneration == opening else {
+                cancel()
+                return nil
+            }
+            guard let confirmation else {
+                deleteConfirmation = DeleteConfirmation(id: review.identity, opening: opening)
+                return nil
+            }
+            guard confirmation == deleteConfirmation, confirmation.id == review.identity,
+                  confirmation.opening == opening else { return nil }
+        } else if confirmation != nil {
+            return nil
+        }
+        let requestGeneration = beginOperation()
         state = .submittingReview(review)
         operationTask = Task { [weak self] in
             guard let self, self.admitWrite(requestGeneration, opening: opening, current: currentSessionGeneration()) else { return }
@@ -360,7 +402,10 @@ final class AccountLifecycleCoordinator {
                     return
                 }
                 let request = review.identity.request
-                if let message = message(for: error, writeFallback: "The account was not changed. Try again.") {
+                let fallback = request.requestedAction == .forceDelete
+                    ? "The account and its transactions were not deleted. Try again."
+                    : "The account was not changed. Try again."
+                if let message = message(for: error, writeFallback: fallback) {
                     state = .failed(.review(request), message: message)
                 } else {
                     state = .reviewing(review)
@@ -438,12 +483,14 @@ final class AccountLifecycleCoordinator {
     }
 
     private func beginOperation() -> Int {
+        dismissDeleteConfirmation()
         operationTask?.cancel()
         generation &+= 1
         return generation
     }
 
     private func cancelOperation() {
+        dismissDeleteConfirmation()
         operationTask?.cancel()
         operationTask = nil
         generation &+= 1

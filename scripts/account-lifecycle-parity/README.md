@@ -173,7 +173,7 @@ exist.
 
 ## Predetermined cases and assertions
 
-The harness has no case filter. One invocation must complete exactly 36 cases
+The harness has no case filter. One invocation must complete exactly 40 cases
 across all of these groups:
 
 - open/closed rename and History inverse, plus the core handler's unchanged,
@@ -186,7 +186,9 @@ across all of these groups:
   → on-budget, and off-budget → off-budget transfer/category behavior;
 - self-transfer refusal with zero CRDT/domain change;
 - split-parent balance exclusion and split-child inclusion;
-- forced simple deletion and a forced split/paired-transfer graph deletion;
+- forced deletion of ordinary rows, split families and transfers, including
+  a surviving split child, a linked zero balance with reconciled and uncleared
+  rows and a schedule, a missing transfer payee, and undated and orphan rows;
 - SimpleFIN link of an existing account (`simplefin-accounts-link` with
   `upgradingId`): a new bank, a reused bank with the same `bank_id` and name, a
   second bank for the same `bank_id` under another name, and a bank with no
@@ -213,8 +215,8 @@ compared; see the Actualist replay comparison below.
 
 ## Actualist replay comparison
 
-`ActualistTests/AccountLifecycleOracleFixtureTests.swift` replays each of the 34
-oracle cases Actualist supports through production `BudgetDatabase` on a fresh
+`ActualistTests/AccountLifecycleOracleFixtureTests.swift` replays all 40
+oracle cases through production `BudgetDatabase` on a fresh
 SQLite file seeded from the oracle's synthetic inputs, then compares the result
 with the committed observation. Scenarios live in
 `AccountLifecycleOracleScenarios.swift`; comparison, normalization, and seeds
@@ -227,6 +229,7 @@ Production entry point per case:
 | `rename-open-history`, `rename-closed`, `rename-handler-input-boundary` | `commitAccountLifecycleMutation(.rename(...))`; the boundary case submits four names and catches the refused duplicate |
 | `reopen-repeat-history` | `commitAccountLifecycleMutation(.reopen(...))`, twice |
 | `close-empty-history`, `close-zero`, `close-positive-on-to-on-history`, `close-negative-on-to-on`, `close-on-to-off-hidden-category`, `close-off-to-on`, `close-off-to-off`, `close-self-transfer-refusal`, `close-split-balance` | `accountLifecycleReview(request:localDay:)`, then `commitAccountLifecycleReview(_:now:localDay:transferIDs:)` only when the review has no blockers |
+| `forced-delete-*` | `AccountLifecycleWorkflows.accountLifecycleReview` then `commitAccountLifecycleAndRefresh`, comparing every operation cell and the complete after snapshot. Both transfer cases also compare the seeded rows and surviving leg. |
 | `link-simplefin-new-bank`, `link-simplefin-existing-bank`, `link-simplefin-same-domain-other-name`, `link-simplefin-no-institution-or-domain` | `makeBankSyncLinkMessages(accountID:remote:builder:)`, then `commitLocalSyncMessagesAndEnqueue(_:now:)`, as `BankSyncWorkflows.linkBankAccount` does. Actual's `institution` (SimpleFIN's `org.name`) is Actualist's `orgName` |
 | `unlink-gocardless-*` | `AccountLifecycleWorkflows.unlinkBeforeClose` with the production GoCardless client and a recording URL session |
 | `close-unlink-undo-boundary`, `close-unlink-<provider>`, `delete-unlink-<provider>`, `close-gocardless-missing-bank`, `delete-gocardless-missing-config` | `AccountLifecycleWorkflows.commitAccountLifecycleAndRefresh` with the same recording session. The missing-bank and missing-config cases require the matching partial-success error. |
@@ -278,17 +281,8 @@ fails. The one intended difference is `OP-22`: rename trims its input and skips
 an unchanged name, so the `rename-handler-input-boundary` case lacks the oracle's
 messages for those submissions; that single check is wrapped in `withKnownIssue`.
 
-Oracle-only cases. These two are listed in the manifest's `oracleOnly` field
-with a reason each. They are not registered as divergences:
-
-| Case | Reason |
-| --- | --- |
-| `forced-delete-simple` | Actualist has no forced delete for an account that still has transactions; product decision open. |
-| `forced-delete-split-transfer-graph` | Actualist has no forced delete for an account that still has transactions; product decision open. |
-
-The test asserts that the replayed cases and the oracle-only list partition all
-36 oracle case IDs, and that the committed manifest's provenance matches the
-pinned Actual.
+The test checks that all 40 case IDs are replayed exactly once and that
+the committed manifest matches the pinned Actual release.
 
 ## Stop conditions and correction budget
 

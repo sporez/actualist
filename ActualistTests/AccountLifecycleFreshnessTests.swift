@@ -44,10 +44,7 @@ struct AccountLifecycleFreshnessTests {
                 in: fixture.database
             )
             let clockBefore = await fixture.database.localClock
-            let queue = try DatabaseQueue(path: fixture.url.path)
-            try await queue.write { db in
-                try db.execute(sql: mutation.sql)
-            }
+            try await mutate(fixture.url, sql: mutation.sql)
 
             let result = try await AccountLifecycleCommitSQL.commitAccountLifecycleReview(
                 reviewed,
@@ -65,6 +62,67 @@ struct AccountLifecycleFreshnessTests {
             #expect(await fixture.database.localClock == clockBefore)
             #expect(try await AccountSQL.fetchAccounts(in: fixture.database).first { $0.id == "checking" }?.closed == false)
         }
+    }
+
+    // Oracle gap: local review freshness, opening ownership and non-undoable History.
+    @Test func deletionRechecksTargetsPayeeAndOpeningBeforeAnyWrite() async throws {
+        let fixture = try await makeFixture()
+        let database = fixture.database
+        let store = LocalFirstActualStore(
+            keychain: KeychainStore(service: UUID().uuidString, account: "test", backend: FakeKeychainBackend()),
+            pendingLocalMessageFlushRetryDelays: []
+        )
+        let request = AccountLifecycleReviewRequest(budgetID: "budget", accountID: "checking", requestedAction: .forceDelete)
+        store.installTestSession(database: database, budgetID: request.budgetID, generation: 1)
+        let workflow = store.accountLifecycle
+        let original = try await workflow.accountLifecycleReview(request: request)
+        let clock = await database.localClock
+        store.installTestSession(database: database, budgetID: request.budgetID, generation: 2)
+        await #expect(throws: CancellationError.self) {
+            try await workflow.commitAccountLifecycleAndRefresh(reviewed: original)
+        }
+        for sql in [
+            "UPDATE transactions SET notes = 'changed' WHERE id = 'txn'",
+            "UPDATE payees SET id = 'replacement' WHERE id = 'transfer-checking'",
+            "UPDATE transactions SET tombstone = 1 WHERE id = 'txn'",
+        ] {
+            let reviewed = try await workflow.accountLifecycleReview(request: request)
+            try await mutate(fixture.url, sql: sql)
+            guard case .reviewChanged(let fresh) = try await workflow.commitAccountLifecycleAndRefresh(reviewed: reviewed) else {
+                Issue.record("Deletion must replace a stale review")
+                return
+            }
+            #expect(fresh.identity != reviewed.identity)
+            #expect(fresh.openingGeneration == 2)
+            if fresh.liveTransactionCount == 0 {
+                #expect(fresh.resolvedAction == .deleteEmptyAccount)
+                #expect(!fresh.canRequestForceDelete)
+            }
+        }
+        #expect(await database.localClock == clock)
+        #expect(try await database.pendingLocalSyncMessageCount() == 0)
+        #expect(try await ActionLogStorageSQL.recentBudgetActions(in: database).isEmpty)
+        try await mutate(fixture.url, sql: "UPDATE transactions SET tombstone = 0 WHERE id = 'txn'")
+        let current = try await workflow.accountLifecycleReview(request: request)
+        guard case .applied(let outcome) = try await workflow.commitAccountLifecycleAndRefresh(reviewed: current) else {
+            Issue.record("Expected deletion after reviewing current facts")
+            return
+        }
+        #expect(outcome.operation == .delete)
+        let history = try await ActionLogStorageSQL.recentBudgetActions(in: database)
+        #expect(history.count == 1)
+        let record = try #require(history.first)
+        guard case .account(let summary) = record.summary else {
+            Issue.record("Expected an account action")
+            return
+        }
+        #expect(summary.operation == .delete)
+        #expect(BudgetActionUndo.evaluate(record: record, liveBudgeted: [:]) == .blocked(.notOfferedFromHistory))
+    }
+
+    private func mutate(_ url: URL, sql: String) async throws {
+        let queue = try DatabaseQueue(path: url.path)
+        try await queue.write { db in try db.execute(sql: sql) }
     }
 
     private func makeFixture() async throws -> (database: BudgetDatabase, url: URL) {

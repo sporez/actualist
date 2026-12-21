@@ -14,6 +14,9 @@ struct AccountLifecycleChoice: Identifiable, Hashable, Sendable {
 struct AccountLifecycleReviewPresentation: Hashable, Sendable {
     let accountName: String
     let actionTitle: String?
+    let alternativeTitle: String?
+    let deletionWarning: String?
+    let footnotes: [String]
     let canConfirm: Bool
     let isPrivacyProtected: Bool
     let blockerMessages: [String]
@@ -27,6 +30,8 @@ struct AccountLifecycleReviewPresentation: Hashable, Sendable {
 }
 
 enum AccountLifecyclePresentation {
+    private static let forceDeleteTitle = "Delete Account and Transactions"
+
     enum MutationSheet: Equatable {
         case rename, reopen, review
     }
@@ -59,14 +64,27 @@ enum AccountLifecyclePresentation {
             currency: currency,
             maximumDollars: 15_000
         )
-        var rows = [
-            AccountLifecycleConsequenceRow(id: "balance", label: "Balance", value: balanceText),
-            AccountLifecycleConsequenceRow(
-                id: "transactions",
-                label: "Transactions",
-                value: String(review.liveTransactionCount)
-            ),
-        ]
+        var rows = [AccountLifecycleConsequenceRow(id: "balance", label: "Balance", value: balanceText)]
+        var footnotes: [String] = []
+        let deletionWarning: String?
+        let alternativeTitle: String?
+        if let deletion = review.identity.deletion {
+            let count = CountedNoun.text(deletion.transactions.count, "transaction")
+            deletionWarning = "This will delete this account and \(count). This can't be undone."
+            alternativeTitle = "Back to Close Account"
+            if deletion.transactions.contains(where: { $0.oppositeID != nil }) {
+                footnotes.append("Transfers will stay in your other accounts without a payee or transfer link.")
+            }
+            if review.liveBalance != 0 {
+                footnotes.append("The balance won't be transferred. Your budget may change.")
+            }
+        } else {
+            deletionWarning = nil
+            alternativeTitle = review.canRequestForceDelete && !privacyModeEnabled ? forceDeleteTitle : nil
+            rows.append(AccountLifecycleConsequenceRow(
+                id: "transactions", label: "Transactions", value: String(review.liveTransactionCount)
+            ))
+        }
         if let destinationID = review.identity.destinationFacts?.account.id,
            let destination = review.eligibleDestinations.first(where: { $0.id == destinationID }) {
             let name = privacyModeEnabled
@@ -97,7 +115,7 @@ enum AccountLifecyclePresentation {
                     privacyModeEnabled ? privateScheduleName(seed: $0.id) : $0.name
                 }.joined(separator: ", ")
             ))
-            let consequence = review.resolvedAction == .deleteEmptyAccount
+            let consequence = review.deletesAccount
                 ? "Schedules for this account will stop because it will be deleted."
                 : "Schedules for this account pause while it is closed. If you reopen it, schedules that post automatically add the payments they missed."
             rows.append(AccountLifecycleConsequenceRow(
@@ -107,6 +125,8 @@ enum AccountLifecyclePresentation {
 
         let actionTitle: String?
         switch review.resolvedAction {
+        case .some(.forceDelete):
+            actionTitle = forceDeleteTitle
         case .some(.deleteEmptyAccount):
             actionTitle = "Delete Account"
         case .some(.closeAtZero):
@@ -122,6 +142,9 @@ enum AccountLifecyclePresentation {
         return AccountLifecycleReviewPresentation(
             accountName: accountName,
             actionTitle: actionTitle,
+            alternativeTitle: alternativeTitle,
+            deletionWarning: deletionWarning,
+            footnotes: footnotes,
             canConfirm: !privacyModeEnabled && review.blockers.isEmpty && review.resolvedAction != nil,
             isPrivacyProtected: privacyModeEnabled,
             blockerMessages: blockerMessages,
@@ -130,7 +153,7 @@ enum AccountLifecyclePresentation {
                 AccountLifecycleChoice(id: $0.id, name: $0.name)
             },
             selectedDestinationID: review.identity.destinationFacts?.account.id,
-            showsDestinationPicker: review.liveTransactionCount > 0 && review.liveBalance != 0,
+            showsDestinationPicker: deletionWarning == nil && review.liveTransactionCount > 0 && review.liveBalance != 0,
             categoryChoices: review.eligibleCategories.map {
                 AccountLifecycleChoice(id: $0.id, name: $0.name)
             },

@@ -1,8 +1,7 @@
 import Foundation
 @testable import Actualist
 
-/// Production replays for the 34 oracle cases Actualist supports. The two oracle-only cases are
-/// listed in the manifest with reasons.
+/// Production replays for every account lifecycle observation.
 enum AccountLifecycleScenarios {
     static let now = Date(timeIntervalSince1970: 1_790_510_400)
     static let localDay = AccountLifecycleDay(isoDate: "2026-09-27", transactionDate: 20260927)
@@ -33,6 +32,12 @@ enum AccountLifecycleScenarios {
         "close-off-to-off",
         "close-self-transfer-refusal",
         "close-split-balance",
+        "forced-delete-simple",
+        "forced-delete-split-transfer-graph",
+        "forced-delete-linked-zero",
+        "forced-delete-missing-payee",
+        "forced-delete-filtered-rows",
+        "forced-delete-surviving-child",
         "link-simplefin-new-bank",
         "link-simplefin-existing-bank",
         "link-simplefin-same-domain-other-name",
@@ -63,6 +68,9 @@ enum AccountLifecycleScenarios {
         }
         if goCardlessUnlinks[caseID] != nil || caseID.contains("gocardless-missing") {
             return try await linkedAccount(caseID, source: "goCardless", empty: caseID.hasPrefix("delete-"))
+        }
+        if caseID.hasPrefix("forced-delete-") {
+            return try await forceDelete(caseID)
         }
         switch caseID {
         case "rename-open-history":
@@ -282,9 +290,7 @@ enum AccountLifecycleScenarios {
             ReplaySQL.account("destination", name: "Split destination", sortOrder: 32768),
             ReplaySQL.payee("source"),
             ReplaySQL.payee("destination"),
-            ReplaySQL.transaction("split-parent", acct: "source", amount: 1000, isParent: true),
-            ReplaySQL.transaction("split-child-a", acct: "source", amount: 400, parentID: "split-parent", isChild: true),
-            ReplaySQL.transaction("split-child-b", acct: "source", amount: 600, parentID: "split-parent", isChild: true),
+            splitFamily("source"),
             ReplaySQL.transaction("ordinary-row", acct: "source", amount: 300),
         ].joined())
         try await budget.close("source", destination: "destination")
@@ -296,6 +302,84 @@ enum AccountLifecycleScenarios {
             "after": after,
             "sourceClosingRow": sourceClosingRow,
         ]
+    }
+
+    private static func splitFamily(_ account: String) -> String {
+        [
+            ReplaySQL.transaction("split-parent", acct: account, amount: 1000, isParent: true),
+            ReplaySQL.transaction("split-child-a", acct: account, amount: 400, parentID: "split-parent", isChild: true),
+            ReplaySQL.transaction("split-child-b", acct: account, amount: 600, parentID: "split-parent", isChild: true),
+        ].joined()
+    }
+
+    private static func forceDelete(_ caseID: String) async throws -> [String: OracleValue] {
+        var seeds = [ReplaySQL.payee("source")]
+        let counterpart: String?
+        switch caseID {
+        case "forced-delete-simple":
+            counterpart = nil
+            seeds += [
+                ReplaySQL.account("source", name: "Forced simple"),
+                ReplaySQL.transaction("simple-a", acct: "source", amount: 100),
+                ReplaySQL.transaction("simple-b", acct: "source", amount: -40),
+            ]
+        case "forced-delete-linked-zero":
+            counterpart = nil
+            seeds += [
+                ReplaySQL.syncedBank(id: "bank-1", bankID: "remote-bank-1", name: "Synthetic bank-1"),
+                ReplaySQL.account("source", name: "Linked zero", syncSource: "simpleFin"),
+                ReplaySQL.transaction("settled", acct: "source", amount: 100),
+                ReplaySQL.transaction("outstanding", acct: "source", amount: -100),
+                "UPDATE transactions SET reconciled = 1 WHERE id = 'settled';",
+                "UPDATE transactions SET cleared = 0 WHERE id = 'outstanding';",
+                ReplaySQL.scheduleSeeds,
+            ]
+        case "forced-delete-missing-payee":
+            counterpart = nil
+            seeds = [
+                ReplaySQL.account("source", name: "Missing payee"),
+                ReplaySQL.transaction("ordinary", acct: "source", amount: 100),
+            ]
+        case "forced-delete-filtered-rows":
+            counterpart = nil
+            seeds += [
+                ReplaySQL.account("source", name: "Filtered rows"), splitFamily("source"),
+                ReplaySQL.transaction("undated", acct: "source", amount: 100),
+                "UPDATE transactions SET date = NULL WHERE id = 'undated';",
+                "UPDATE transactions SET tombstone = 1 WHERE id = 'split-parent';",
+                "UPDATE transactions SET parent_id = 'missing' WHERE id = 'split-child-b';",
+            ]
+        case "forced-delete-split-transfer-graph", "forced-delete-surviving-child":
+            let child = caseID == "forced-delete-surviving-child"
+            let name = child ? "Child" : "Graph"
+            let source = child ? "paired" : "source-transfer"
+            let opposite = child ? "split-child-a" : "id2"
+            counterpart = opposite
+            seeds += [
+                ReplaySQL.account("source", name: "\(name) source"),
+                ReplaySQL.account("destination", name: "\(name) destination", sortOrder: 32768),
+                ReplaySQL.payee("destination"),
+                splitFamily(child ? "destination" : "source"),
+                ReplaySQL.transaction(source, acct: "source", amount: child ? -400 : -700),
+                child ? "" : ReplaySQL.transaction(opposite, acct: "destination", amount: 700),
+                "UPDATE transactions SET description = 'transfer-source', transferred_id = '\(source)' WHERE id = '\(opposite)';",
+                "UPDATE transactions SET description = 'transfer-destination', transferred_id = '\(opposite)' WHERE id = '\(source)';",
+                child ? "UPDATE transactions SET notes = 'Child note', reconciled = 1 WHERE id = 'split-child-a';"
+                    : "UPDATE transactions SET notes = 'Synthetic existing transfer', cleared = (id != 'id2') WHERE transferred_id IS NOT NULL;",
+            ]
+        default:
+            throw AccountLifecycleOracleError.unknownCase(caseID)
+        }
+        let budget = try await AccountLifecycleReplayBudget(seeds: seeds.joined())
+        let before = try budget.rows("transactions")
+        var result = try await performLifecycleAction(caseID, database: budget.database, unlinkOnly: false)
+        if let counterpart {
+            result["seededRows"] = .array(before)
+            result["counterpart"] = try budget.record("transactions", id: counterpart)
+        }
+        result["operationMessages"] = ReplayNormalizer.messages(try await budget.capturedMessages())
+        result["after"] = try budget.snapshot()
+        return result
     }
 
     /// The account cells a link writes. The oracle's mocked first download also writes `last_sync`
@@ -388,7 +472,7 @@ enum AccountLifecycleScenarios {
                 "peer", name: "GoCardless B", sortOrder: 32768, syncSource: source, bank: bank, remote: "remote-account-b"
             ) : "",
         ].joined())
-        var observed = try await performLinkedAction(caseID, database: budget.database, unlinkOnly: unlinkName != nil)
+        var observed = try await performLifecycleAction(caseID, database: budget.database, unlinkOnly: unlinkName != nil)
         observed["operationMessages"] = ReplayNormalizer.messages(try await budget.capturedMessages())
         observed[shared ? "source" : "after"] = try budget.record("accounts", id: "source")
         if shared { observed["peer"] = try budget.record("accounts", id: "peer") }
@@ -396,7 +480,7 @@ enum AccountLifecycleScenarios {
     }
 
     @MainActor
-    private static func performLinkedAction(
+    private static func performLifecycleAction(
         _ caseID: String, database: BudgetDatabase, unlinkOnly: Bool
     ) async throws -> [String: OracleValue] {
         let endpoint = StubHTTPEndpoint()
@@ -410,8 +494,10 @@ enum AccountLifecycleScenarios {
         let budgetID = AccountLifecycleReplayBudget.budgetID
         store.installTestSession(database: database, budgetID: budgetID)
         if caseID != "delete-gocardless-missing-config" { store.openedServerURLString = "https://sync.example" }
+        let forced = caseID.hasPrefix("forced-delete-")
         let review = try await store.accountLifecycle.accountLifecycleReview(request: .init(
-            budgetID: budgetID, accountID: "source", requestedAction: .close(destinationAccountID: nil, categoryID: nil)
+            budgetID: budgetID, accountID: "source",
+            requestedAction: forced ? .forceDelete : .close(destinationAccountID: nil, categoryID: nil)
         ))
         var observed: [String: OracleValue] = [:]
         do {
@@ -425,10 +511,18 @@ enum AccountLifecycleScenarios {
                     throw AccountLifecycleOracleError.malformedReplay("Close refused")
                 }
             }
+        } catch LocalFirstError.invalidLocalWrite("missing transfer payee") where caseID == "forced-delete-missing-payee" {
+            observed["threw"] = .number(1)
         } catch AccountLifecycleCommandError.unlinkedBeforeClose where caseID == "close-gocardless-missing-bank" {
             observed["threw"] = .number(1)
         } catch AccountLifecycleCommandError.unlinkedBeforeDelete where caseID == "delete-gocardless-missing-config" {
             observed["threw"] = .number(1)
+        }
+        if forced {
+            guard endpoint.requests.isEmpty else {
+                throw AccountLifecycleOracleError.malformedReplay("Unexpected remote call during deletion")
+            }
+            return observed
         }
         observed["remoteCalls"] = .array(try endpoint.requests.map { request in
             guard let body = endpoint.lastRequestBody, let url = request.url else {

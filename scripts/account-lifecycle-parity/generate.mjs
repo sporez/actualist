@@ -106,6 +106,10 @@ const expectedCaseIDs = [
   'close-split-balance',
   'forced-delete-simple',
   'forced-delete-split-transfer-graph',
+  'forced-delete-linked-zero',
+  'forced-delete-missing-payee',
+  'forced-delete-filtered-rows',
+  'forced-delete-surviving-child',
   'link-simplefin-new-bank',
   'link-simplefin-existing-bank',
   'link-simplefin-same-domain-other-name',
@@ -137,19 +141,7 @@ const rawOutput = join(runDirectory, 'oracle.json');
 const vitestOutput = join(runDirectory, 'vitest-report.json');
 const ownershipRecord = join(runDirectory, 'process.json');
 const stagingOutput = `${outputRoot}.staging-${process.pid}`;
-// Oracle cases Actualist does not replay. Each reason is a product fact, not a divergence.
-const oracleOnly = [
-  {
-    id: 'forced-delete-simple',
-    reason:
-      'Actualist has no forced delete for an account that still has transactions; product decision open.',
-  },
-  {
-    id: 'forced-delete-split-transfer-graph',
-    reason:
-      'Actualist has no forced delete for an account that still has transactions; product decision open.',
-  },
-];
+const oracleOnly = [];
 
 const evidenceStaging = `${evidenceRoot}.staging-${process.pid}-${invocationID}`;
 let ownedOracleProcessGroupMayRemain = false;
