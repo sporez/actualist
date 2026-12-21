@@ -1,4 +1,5 @@
 import Foundation
+import OSLog
 
 /// Account close, delete, rename and reopen on the store: the review and the
 /// commit with its durable tail. The store owns it.
@@ -42,21 +43,73 @@ final class AccountLifecycleWorkflows {
         try Task.checkCancellation()
         let budgetID = reviewed.identity.budgetID
         let opening = try BudgetSession.require(store.session, for: budgetID)
-        let commit = try await AccountLifecycleCommitSQL.commitAccountLifecycleReview(reviewed, in: opening.database)
-        let result = commit.outcome
-        if case .reviewChanged = result {
-            return result
+        if reviewed.identity.bankLinkIdentity != nil,
+           case .reviewChanged(let fresh) = try await unlinkBeforeClose(reviewed, opening: opening) {
+            return .reviewChanged(fresh)
         }
-        let unlinkedAccountID: String?
-        if case .applied(let outcome) = result, reviewed.identity.bankLinkIdentity != nil {
-            unlinkedAccountID = outcome.account.id
-        } else {
-            unlinkedAccountID = nil
+        do {
+            try requireOpening(opening)
+            let commit = try await AccountLifecycleCommitSQL.commitAccountLifecycleReview(reviewed, in: opening.database)
+            if case .reviewChanged = commit.outcome {
+                try requireOpening(opening)
+                return commit.outcome
+            }
+            return await finishAccountLifecycleCommit(commit, opening: opening)
+        } catch {
+            guard reviewed.identity.bankLinkIdentity != nil else { throw error }
+            throw reviewed.partialFailure
         }
-        return await finishAccountLifecycleCommit(
-            commit,
-            opening: opening,
-            unlinkedAccountID: unlinkedAccountID
+    }
+
+    /// Both closing and deleting an empty account must finish the irreversible
+    /// unlink before the undoable action starts.
+    func unlinkBeforeClose(
+        _ reviewed: AccountLifecycleReview, opening: BudgetSession
+    ) async throws -> AccountLifecycleCommitSQL.UnlinkResult {
+        guard reviewed.identity.budgetID == opening.budgetID else { throw CancellationError() }
+        try requireOpening(opening)
+        let commit = try await AccountLifecycleCommitSQL.commitUnlink(reviewed, in: opening.database)
+        guard case .unlinked(let provider, let bankRowID) = commit.outcome else {
+            try requireOpening(opening)
+            return commit.outcome
+        }
+        opening.bankSync.generationByAccount[reviewed.identity.accountID] = nil
+        _ = await store.finishDurableWrite(
+            database: opening.database, budgetID: opening.budgetID,
+            generation: opening.generation, change: commit.change
+        )
+        do {
+            try requireOpening(opening)
+            if provider == .goCardless {
+                try await removeRequisitionIfUnused(bankRowID, opening: opening)
+                try requireOpening(opening)
+            }
+            return commit.outcome
+        } catch {
+            throw reviewed.partialFailure
+        }
+    }
+
+    private func removeRequisitionIfUnused(_ bankRowID: String, opening: BudgetSession) async throws {
+        let referenced = try await BankSyncLinkSQL.hasBankReference(bankRowID, in: opening.database)
+        try requireOpening(opening)
+        guard !referenced, let token = try store.keychain.readActualSyncToken(emptyAsAbsent: true) else { return }
+        let requisitionID = try await BankSyncLinkSQL.requisitionID(bankRowID, in: opening.database)
+        try requireOpening(opening)
+        let endpoint = try store.bankSync.bankSyncRoute()
+        let transport = try store.transports.goCardlessTransport(for: endpoint.url, role: endpoint.role)
+        do {
+            try await transport.removeAccount(requisitionID: requisitionID, token: token)
+        } catch {
+            // Only the POST is best effort. Never include headers, response text or IDs.
+            Logger(subsystem: "com.sporez.actualist", category: "BankSync")
+                .warning("GoCardless requisition removal failed")
+        }
+    }
+
+    private func requireOpening(_ opening: BudgetSession) throws {
+        try store.requireSyncSession(
+            database: opening.database, budgetID: opening.budgetID, generation: opening.generation
         )
     }
 
@@ -68,17 +121,12 @@ final class AccountLifecycleWorkflows {
         let opening = try BudgetSession.require(store.session, for: budgetID)
         let commit = try await AccountLifecycleCommitSQL.commitAccountLifecycleMutation(command, in: opening.database)
 
-        return await finishAccountLifecycleCommit(
-            commit,
-            opening: opening,
-            unlinkedAccountID: nil
-        )
+        return await finishAccountLifecycleCommit(commit, opening: opening)
     }
 
     private func finishAccountLifecycleCommit<Result: AccountLifecycleRefreshMarkable>(
         _ commit: LocalCommitResult<Result>,
-        opening: BudgetSession,
-        unlinkedAccountID: String?
+        opening: BudgetSession
     ) async -> Result {
         let database = opening.database
         let budgetID = opening.budgetID
@@ -90,12 +138,9 @@ final class AccountLifecycleWorkflows {
             change: commit.change,
             invalidatesFeedCachesOnFailure: false,
             requireSession: { [self] in
-                try store.requireSyncSession(database: database, budgetID: budgetID, generation: opening.generation)
+                try requireOpening(opening)
             },
             reload: { [self] in
-                if let unlinkedAccountID {
-                    opening.bankSync.generationByAccount[unlinkedAccountID] = nil
-                }
                 try await store.cacheCoherence.apply(commit.change, database: database, budgetID: budgetID)
             }
         )

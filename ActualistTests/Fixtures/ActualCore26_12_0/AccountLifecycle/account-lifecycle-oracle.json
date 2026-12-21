@@ -4025,7 +4025,7 @@
         },
         "remoteCalls": [
           {
-            "url": "https://test.env/gocardless/remove-account",
+            "url": "https://sync.example/gocardless/remove-account",
             "body": {
               "requisitionId": "remote-bank-gocardless"
             },
@@ -4289,13 +4289,163 @@
         },
         "remoteCalls": [
           {
-            "url": "https://test.env/gocardless/remove-account",
+            "url": "https://sync.example/gocardless/remove-account",
             "body": {
               "requisitionId": "remote-bank-gocardless"
             },
             "tokenHeaderPresent": true
           }
         ]
+      }
+    },
+    {
+      "id": "close-gocardless-missing-bank",
+      "input": {
+        "action": "close",
+        "missing": "bank"
+      },
+      "assertions": [
+        "the handler throws after unlink and before changing closed or tombstone"
+      ],
+      "observed": {
+        "operationMessages": [
+          {
+            "dataset": "accounts",
+            "row": "source",
+            "column": "account_id",
+            "value": null
+          },
+          {
+            "dataset": "accounts",
+            "row": "source",
+            "column": "bank",
+            "value": null
+          },
+          {
+            "dataset": "accounts",
+            "row": "source",
+            "column": "balance_current",
+            "value": null
+          },
+          {
+            "dataset": "accounts",
+            "row": "source",
+            "column": "balance_available",
+            "value": null
+          },
+          {
+            "dataset": "accounts",
+            "row": "source",
+            "column": "balance_limit",
+            "value": null
+          },
+          {
+            "dataset": "accounts",
+            "row": "source",
+            "column": "account_sync_source",
+            "value": null
+          },
+          {
+            "dataset": "accounts",
+            "row": "source",
+            "column": "bank_sync_status",
+            "value": null
+          }
+        ],
+        "after": {
+          "id": "source",
+          "name": "Linked close",
+          "offbudget": 0,
+          "closed": 0,
+          "tombstone": 0,
+          "sort_order": 16384,
+          "account_id": null,
+          "bank": null,
+          "balance_current": null,
+          "balance_available": null,
+          "balance_limit": null,
+          "account_sync_source": null,
+          "bank_sync_status": null,
+          "last_sync": "synthetic-last-sync",
+          "account_group_id": null
+        },
+        "remoteCalls": [],
+        "threw": true
+      }
+    },
+    {
+      "id": "delete-gocardless-missing-config",
+      "input": {
+        "action": "delete",
+        "missing": "config"
+      },
+      "assertions": [
+        "the handler throws after unlink and before changing closed or tombstone"
+      ],
+      "observed": {
+        "operationMessages": [
+          {
+            "dataset": "accounts",
+            "row": "source",
+            "column": "account_id",
+            "value": null
+          },
+          {
+            "dataset": "accounts",
+            "row": "source",
+            "column": "bank",
+            "value": null
+          },
+          {
+            "dataset": "accounts",
+            "row": "source",
+            "column": "balance_current",
+            "value": null
+          },
+          {
+            "dataset": "accounts",
+            "row": "source",
+            "column": "balance_available",
+            "value": null
+          },
+          {
+            "dataset": "accounts",
+            "row": "source",
+            "column": "balance_limit",
+            "value": null
+          },
+          {
+            "dataset": "accounts",
+            "row": "source",
+            "column": "account_sync_source",
+            "value": null
+          },
+          {
+            "dataset": "accounts",
+            "row": "source",
+            "column": "bank_sync_status",
+            "value": null
+          }
+        ],
+        "after": {
+          "id": "source",
+          "name": "Linked close",
+          "offbudget": 0,
+          "closed": 0,
+          "tombstone": 0,
+          "sort_order": 16384,
+          "account_id": null,
+          "bank": null,
+          "balance_current": null,
+          "balance_available": null,
+          "balance_limit": null,
+          "account_sync_source": null,
+          "bank_sync_status": null,
+          "last_sync": "synthetic-last-sync",
+          "account_group_id": null
+        },
+        "remoteCalls": [],
+        "threw": true
       }
     },
     {
@@ -4405,7 +4555,8 @@
           "bank_sync_status": null,
           "last_sync": "synthetic-last-sync",
           "account_group_id": null
-        }
+        },
+        "remoteCalls": []
       }
     },
     {
@@ -4515,7 +4666,8 @@
           "bank_sync_status": null,
           "last_sync": "synthetic-last-sync",
           "account_group_id": null
-        }
+        },
+        "remoteCalls": []
       }
     },
     {
@@ -4625,7 +4777,8 @@
           "bank_sync_status": null,
           "last_sync": "synthetic-last-sync",
           "account_group_id": null
-        }
+        },
+        "remoteCalls": []
       }
     },
     {
@@ -4735,7 +4888,8 @@
           "bank_sync_status": null,
           "last_sync": "synthetic-last-sync",
           "account_group_id": null
-        }
+        },
+        "remoteCalls": []
       }
     },
     {
@@ -4845,7 +4999,8 @@
           "bank_sync_status": null,
           "last_sync": "synthetic-last-sync",
           "account_group_id": null
-        }
+        },
+        "remoteCalls": []
       }
     },
     {
@@ -4955,7 +5110,8 @@
           "bank_sync_status": null,
           "last_sync": "synthetic-last-sync",
           "account_group_id": null
-        }
+        },
+        "remoteCalls": []
       }
     },
     {
@@ -5065,7 +5221,246 @@
           "bank_sync_status": null,
           "last_sync": "synthetic-last-sync",
           "account_group_id": null
+        },
+        "remoteCalls": []
+      }
+    },
+    {
+      "id": "close-unlink-goCardless",
+      "input": {
+        "account": {
+          "id": "source",
+          "provider": "goCardless",
+          "balance": 0,
+          "livePhysicalTransactionCount": 1
         }
+      },
+      "assertions": [
+        "close emits seven unlink cells followed by closed = 1",
+        "History undo emits only closed = 0",
+        "the local provider link remains cleared after undo"
+      ],
+      "observed": {
+        "operationMessages": [
+          {
+            "dataset": "accounts",
+            "row": "source",
+            "column": "account_id",
+            "value": null
+          },
+          {
+            "dataset": "accounts",
+            "row": "source",
+            "column": "bank",
+            "value": null
+          },
+          {
+            "dataset": "accounts",
+            "row": "source",
+            "column": "balance_current",
+            "value": null
+          },
+          {
+            "dataset": "accounts",
+            "row": "source",
+            "column": "balance_available",
+            "value": null
+          },
+          {
+            "dataset": "accounts",
+            "row": "source",
+            "column": "balance_limit",
+            "value": null
+          },
+          {
+            "dataset": "accounts",
+            "row": "source",
+            "column": "account_sync_source",
+            "value": null
+          },
+          {
+            "dataset": "accounts",
+            "row": "source",
+            "column": "bank_sync_status",
+            "value": null
+          },
+          {
+            "dataset": "accounts",
+            "row": "source",
+            "column": "closed",
+            "value": 1
+          }
+        ],
+        "after": {
+          "id": "source",
+          "name": "Linked close",
+          "offbudget": 0,
+          "closed": 1,
+          "tombstone": 0,
+          "sort_order": 16384,
+          "account_id": null,
+          "bank": null,
+          "balance_current": null,
+          "balance_available": null,
+          "balance_limit": null,
+          "account_sync_source": null,
+          "bank_sync_status": null,
+          "last_sync": "synthetic-last-sync",
+          "account_group_id": null
+        },
+        "undoMessages": [
+          {
+            "dataset": "accounts",
+            "row": "source",
+            "column": "closed",
+            "value": 0
+          }
+        ],
+        "afterUndo": {
+          "id": "source",
+          "name": "Linked close",
+          "offbudget": 0,
+          "closed": 0,
+          "tombstone": 0,
+          "sort_order": 16384,
+          "account_id": null,
+          "bank": null,
+          "balance_current": null,
+          "balance_available": null,
+          "balance_limit": null,
+          "account_sync_source": null,
+          "bank_sync_status": null,
+          "last_sync": "synthetic-last-sync",
+          "account_group_id": null
+        },
+        "remoteCalls": [
+          {
+            "url": "https://sync.example/gocardless/remove-account",
+            "body": {
+              "requisitionId": "remote-bank-1"
+            },
+            "tokenHeaderPresent": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "delete-unlink-goCardless",
+      "input": {
+        "account": {
+          "id": "source",
+          "provider": "goCardless",
+          "balance": 0,
+          "livePhysicalTransactionCount": 0
+        }
+      },
+      "assertions": [
+        "delete emits seven unlink cells followed by tombstone = 1",
+        "History undo emits only tombstone = 0",
+        "the local provider link remains cleared after undo"
+      ],
+      "observed": {
+        "operationMessages": [
+          {
+            "dataset": "accounts",
+            "row": "source",
+            "column": "account_id",
+            "value": null
+          },
+          {
+            "dataset": "accounts",
+            "row": "source",
+            "column": "bank",
+            "value": null
+          },
+          {
+            "dataset": "accounts",
+            "row": "source",
+            "column": "balance_current",
+            "value": null
+          },
+          {
+            "dataset": "accounts",
+            "row": "source",
+            "column": "balance_available",
+            "value": null
+          },
+          {
+            "dataset": "accounts",
+            "row": "source",
+            "column": "balance_limit",
+            "value": null
+          },
+          {
+            "dataset": "accounts",
+            "row": "source",
+            "column": "account_sync_source",
+            "value": null
+          },
+          {
+            "dataset": "accounts",
+            "row": "source",
+            "column": "bank_sync_status",
+            "value": null
+          },
+          {
+            "dataset": "accounts",
+            "row": "source",
+            "column": "tombstone",
+            "value": 1
+          }
+        ],
+        "after": {
+          "id": "source",
+          "name": "Linked close",
+          "offbudget": 0,
+          "closed": 0,
+          "tombstone": 1,
+          "sort_order": 16384,
+          "account_id": null,
+          "bank": null,
+          "balance_current": null,
+          "balance_available": null,
+          "balance_limit": null,
+          "account_sync_source": null,
+          "bank_sync_status": null,
+          "last_sync": "synthetic-last-sync",
+          "account_group_id": null
+        },
+        "undoMessages": [
+          {
+            "dataset": "accounts",
+            "row": "source",
+            "column": "tombstone",
+            "value": 0
+          }
+        ],
+        "afterUndo": {
+          "id": "source",
+          "name": "Linked close",
+          "offbudget": 0,
+          "closed": 0,
+          "tombstone": 0,
+          "sort_order": 16384,
+          "account_id": null,
+          "bank": null,
+          "balance_current": null,
+          "balance_available": null,
+          "balance_limit": null,
+          "account_sync_source": null,
+          "bank_sync_status": null,
+          "last_sync": "synthetic-last-sync",
+          "account_group_id": null
+        },
+        "remoteCalls": [
+          {
+            "url": "https://sync.example/gocardless/remove-account",
+            "body": {
+              "requisitionId": "remote-bank-1"
+            },
+            "tokenHeaderPresent": true
+          }
+        ]
       }
     },
     {

@@ -16,6 +16,7 @@ import { handlers } from '#server/main';
 import { runHandler } from '#server/mutators';
 import * as serverPost from '#server/post';
 import { app as schedulesApp } from '#server/schedules/app';
+import * as serverConfig from '#server/server-config';
 import { setSyncingMode } from '#server/sync';
 import { loadRules } from '#server/transactions/transaction-rules';
 import { clearUndo } from '#server/undo';
@@ -391,6 +392,7 @@ beforeEach(async () => {
     await loadRules();
     clearUndo();
     setSyncingMode('offline');
+    serverConfig.setServer('https://sync.example');
     tokenMock.mockResolvedValue(null);
     postMock.mockRejectedValue(
       new Error('Unexpected synthetic oracle post transport call'),
@@ -1388,10 +1390,45 @@ test('GoCardless remote failure is swallowed after local unlink', async () => {
 });
 
 test.each([
+  ['close', 'bank'], ['delete', 'config'],
+] as const)('GoCardless %s stops after unlink without a %s', async (action, missing) => {
+  await seedAccount({
+    id: 'source', name: 'Linked close',
+    link: { provider: 'goCardless', bankID: 'bank-1', remoteAccountID: 'remote-account' },
+  });
+  if (action === 'close') {
+    await seedTransaction({ id: 'zero-row', account: 'source', amount: 0 });
+  }
+  if (missing === 'bank') await db.run("DELETE FROM banks WHERE id = 'bank-1'");
+  tokenMock.mockResolvedValue('synthetic-token');
+  clearUndo();
+  const marker = await crdtMarker();
+  const config = missing === 'config' ? vi.spyOn(serverConfig, 'getServer').mockReturnValue(null) : null;
+  try {
+    await expect(runHandler(handlers['account-close'], { id: 'source' }, { name: 'account-close' }))
+      .rejects.toThrow(missing === 'bank' ? 'Bank with ID bank-1 not found.' : 'Failed to get server config.');
+  } finally {
+    config?.mockRestore();
+  }
+  const operationMessages = await crdtMessagesSince(marker);
+  const after = await accountRow('source');
+  expect(operationMessages).toHaveLength(7);
+  expect(after).toMatchObject({ closed: 0, tombstone: 0, bank: null, account_sync_source: null });
+  expect(postMock).not.toHaveBeenCalled();
+  recordCase(
+    `${action}-gocardless-missing-${missing}`,
+    { action, missing },
+    ['the handler throws after unlink and before changing closed or tombstone'],
+    { operationMessages, after, remoteCalls: normalizedRemoteCalls(), threw: true },
+  );
+});
+
+test.each([
   ['simpleFin', 'close'],
   ['pluggyai', 'close'], ['pluggyai', 'delete'],
   ['akahu', 'close'], ['akahu', 'delete'],
   ['enableBanking', 'close'], ['enableBanking', 'delete'],
+  ['goCardless', 'close'], ['goCardless', 'delete'],
 ] as const)('%s %s leaves the provider unlinked after undo', async (provider, action) => {
   const column = action === 'close' ? 'closed' : 'tombstone';
   await seedAccount({
@@ -1402,6 +1439,19 @@ test.each([
   if (action === 'close') {
     await seedTransaction({ id: 'zero-row', account: 'source', amount: 0 });
   }
+  let verifiedOrder = false;
+  tokenMock.mockResolvedValue('synthetic-token');
+  if (provider === 'goCardless') {
+    postMock.mockImplementationOnce(async () => {
+      expect(await accountRow('source')).toMatchObject({
+        closed: 0, tombstone: 0, bank: null, account_id: null, account_sync_source: null,
+        balance_current: null, balance_available: null, balance_limit: null, bank_sync_status: null,
+      });
+      // The handler swallows POST errors, including any assertion failure here.
+      verifiedOrder = true;
+      return { status: 'ok' };
+    });
+  }
   clearUndo();
   const marker = await crdtMarker();
   await runHandler(handlers['account-close'], { id: 'source' }, { name: 'account-close' });
@@ -1410,7 +1460,8 @@ test.each([
   expect(operationMessages).toHaveLength(8);
   expectCell(operationMessages, message('accounts', 'source', column, 1));
   expectCell(operationMessages, message('accounts', 'source', 'bank', null));
-  expect(postMock).not.toHaveBeenCalled();
+  expect(postMock).toHaveBeenCalledTimes(provider === 'goCardless' ? 1 : 0);
+  expect(verifiedOrder).toBe(provider === 'goCardless');
 
   const undoMarker = await crdtMarker();
   await runHandler(handlers.undo, undefined, { name: 'undo' });
@@ -1430,7 +1481,7 @@ test.each([
       `History undo emits only ${column} = 0`,
       'the local provider link remains cleared after undo',
     ],
-    { operationMessages, after, undoMessages, afterUndo },
+    { operationMessages, after, undoMessages, afterUndo, remoteCalls: normalizedRemoteCalls() },
   );
 });
 

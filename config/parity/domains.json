@@ -364,12 +364,14 @@
         "AccountLifecycleOracleFixtureTests"
       ],
       "paths": [
+        "Actualist/LocalFirst/AccountLifecycleWorkflows.swift",
+        "Actualist/LocalFirst/Network/ActualServerGoCardlessClient.swift",
         "Actualist/LocalFirst/Database/AccountLifecycleReviewSQL.swift",
         "Actualist/LocalFirst/Database/AccountLifecycleCommitSQL.swift",
         "Actualist/LocalFirst/Database/AccountSQL.swift",
         "Actualist/LocalFirst/Database/BankSyncLinkSQL.swift"
       ],
-      "notes": "Replays 26 of 32 cases through production, including SimpleFIN link and unlink and closing or deleting accounts linked to Pluggy.ai, Akahu or Enable Banking. Forced delete and GoCardless unlink are oracle-only."
+      "notes": "Replays 34 of 36 cases through production, including SimpleFIN link and unlink, linked close and delete, and GoCardless requisition removal. Only forced deletion is oracle-only."
     },
     {
       "id": "new-budget-schema",

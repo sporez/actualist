@@ -141,6 +141,8 @@ enum AccountLifecycleCommandError: Error, Hashable, Sendable {
     case missingAccountSchema
     case missingTransactionSchema
     case invalidPreparedMutation
+    case unlinkedBeforeClose
+    case unlinkedBeforeDelete
 }
 
 extension AccountLifecycleCommandError: LocalizedError {
@@ -156,6 +158,10 @@ extension AccountLifecycleCommandError: LocalizedError {
             "This account changed. Review its latest details and try again."
         case .missingAccountSchema, .missingTransactionSchema:
             "Account changes are not available for this budget."
+        case .unlinkedBeforeClose:
+            "The bank link was removed, but the account wasn't closed. Try again."
+        case .unlinkedBeforeDelete:
+            "The bank link was removed, but the account wasn't deleted. Try again."
         case .invalidPreparedMutation:
             "Actualist could not check this account change. Try again."
         }
@@ -279,7 +285,11 @@ struct AccountLifecycleReviewIdentity: Hashable, Sendable {
     let categoryFacts: AccountLifecycleCategoryFacts?
     let transactionGraphDigest: String
     let scheduleDigest: String
-    let bankLinkIdentity: AccountLifecycleBankLinkIdentity?
+    var bankLinkIdentity: AccountLifecycleBankLinkIdentity?
+
+    var request: AccountLifecycleReviewRequest {
+        .init(budgetID: budgetID, accountID: accountID, requestedAction: action)
+    }
 }
 
 struct AccountClosingTransfer: Hashable, Sendable {
@@ -321,6 +331,10 @@ struct AccountLifecycleReview: Hashable, Sendable {
     let eligibleCategories: [AccountLifecycleCategory]
     let resolvedAction: AccountLifecycleResolvedAction?
     let blockers: [AccountLifecycleBlocker]
+
+    var partialFailure: AccountLifecycleCommandError {
+        resolvedAction == .deleteEmptyAccount ? .unlinkedBeforeDelete : .unlinkedBeforeClose
+    }
 }
 
 enum AccountPostingEligibility: Hashable, Sendable {

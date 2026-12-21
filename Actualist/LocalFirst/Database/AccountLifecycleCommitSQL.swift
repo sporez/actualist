@@ -16,6 +16,38 @@ private enum AccountLifecycleMutationDecision: Equatable, Sendable {
 }
 
 enum AccountLifecycleCommitSQL {
+    enum UnlinkResult: Sendable {
+        case reviewChanged(AccountLifecycleReview)
+        case unlinked(provider: AccountLifecycleBankProvider, bankRowID: String)
+    }
+
+    /// The provider change is irreversible and must never enter the close action's inverse.
+    static func commitUnlink(
+        _ reviewed: AccountLifecycleReview,
+        localDay: @Sendable () -> AccountLifecycleDay = { .localGregorian() },
+        in database: isolated BudgetDatabase
+    ) throws -> LocalCommitResult<UnlinkResult> {
+        try Task.checkCancellation()
+        return try database.commitLocalPlan { db in
+            let fresh = try AccountLifecycleReviewSQL.accountLifecycleReview(
+                request: reviewed.identity.request, localDay: localDay(), in: database, db: db
+            )
+            guard fresh.identity == reviewed.identity, fresh.resolvedAction == reviewed.resolvedAction,
+                  fresh.resolvedAction != nil, fresh.blockers.isEmpty,
+                  let link = fresh.bankLink, let bankRowID = link.identity.bankRowID else {
+                return BudgetDatabase.LocalCommitPlan(drafts: [], action: nil, outcome: .reviewChanged(fresh))
+            }
+            var builder = LocalFirstSyncMessageBuilder()
+            let drafts = try BankSyncLinkSQL.makeBankSyncUnlinkMessages(
+                verifiedAccountID: fresh.account.id, builder: &builder
+            )
+            try Task.checkCancellation()
+            return BudgetDatabase.LocalCommitPlan(
+                drafts: drafts, action: nil, outcome: .unlinked(provider: link.provider, bankRowID: bankRowID)
+            )
+        }
+    }
+
     static func commitAccountLifecycleReview(
         _ reviewed: AccountLifecycleReview,
         actionID: String = UUID().uuidString,
@@ -26,18 +58,14 @@ enum AccountLifecycleCommitSQL {
     ) throws -> LocalCommitResult<AccountLifecycleCommitResult> {
         try Task.checkCancellation()
         return try database.commitLocalPlan(now: now) { db in
-            let request = AccountLifecycleReviewRequest(
-                budgetID: reviewed.identity.budgetID,
-                accountID: reviewed.identity.accountID,
-                requestedAction: reviewed.identity.action
-            )
             let fresh = try AccountLifecycleReviewSQL.accountLifecycleReview(
-                request: request,
-                localDay: localDay(),
-                in: database,
-                db: db
+                request: reviewed.identity.request, localDay: localDay(), in: database, db: db
             )
-            guard fresh.identity == reviewed.identity,
+            // Only the disappearance of the reviewed link is expected. A relink,
+            // even to the very same bank, requires another confirmation.
+            var expected = reviewed.identity
+            expected.bankLinkIdentity = nil
+            guard fresh.identity == expected,
                   fresh.resolvedAction == reviewed.resolvedAction,
                   fresh.blockers.isEmpty,
                   let action = fresh.resolvedAction else {
@@ -49,13 +77,6 @@ enum AccountLifecycleCommitSQL {
 
             var builder = LocalFirstSyncMessageBuilder()
             var drafts: [ActualSyncDecodedMessage] = []
-            if fresh.bankLink != nil {
-                drafts += try BankSyncLinkSQL.makeBankSyncUnlinkMessages(
-                    verifiedAccountID: fresh.account.id,
-                    builder: &builder
-                )
-            }
-
             let operation: AccountLifecycleOperation
             var resultingAccount = fresh.account
             switch action {

@@ -361,6 +361,22 @@ enum BankSyncLinkSQL {
         }
     }
 
+    /// Every reference counts, including closed, deleted and other-provider accounts.
+    static func hasBankReference(_ bankRowID: String, in database: isolated BudgetDatabase) throws -> Bool {
+        try database.queue.read { db in
+            try Int.fetchOne(db, sql: "SELECT COUNT(*) FROM accounts WHERE bank = ?", arguments: [bankRowID]) != 0
+        }
+    }
+
+    static func requisitionID(_ bankRowID: String, in database: isolated BudgetDatabase) throws -> String? {
+        try database.queue.read { db in
+            guard let row = try Row.fetchOne(db, sql: "SELECT bank_id FROM banks WHERE id = ?", arguments: [bankRowID]) else {
+                throw LocalFirstError.invalidLocalWrite("missing bank row")
+            }
+            return row["bank_id"]
+        }
+    }
+
     /// The lifecycle review requires every cell that unlinkAccount clears. last_sync survives.
     static let unlinkColumns = [
         "account_id", "bank", "balance_current", "balance_available", "balance_limit",

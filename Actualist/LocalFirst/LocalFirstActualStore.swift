@@ -116,6 +116,7 @@ final class LocalFirstActualStore {
         connectionTransportFactory: (@Sendable (URL) -> any ActualServerConnectionTransport)? = nil,
         simpleFINTransportFactory: (@Sendable (URL) -> any SimpleFINServerTransport)? = nil,
         enableBankingTransportFactory: (@Sendable (URL) -> any EnableBankingServerTransport)? = nil,
+        goCardlessTransportFactory: (@Sendable (URL) -> any GoCardlessServerTransport)? = nil,
         // Session injection exercises the production endpoint/header construction in tests.
         transportSession: URLSession? = nil,
         // Tests answer for the SimpleFIN bridge here, so none reaches a real one.
@@ -135,7 +136,8 @@ final class LocalFirstActualStore {
                 sync: syncTransportFactory,
                 connection: connectionTransportFactory,
                 simpleFIN: simpleFINTransportFactory,
-                enableBanking: enableBankingTransportFactory
+                enableBanking: enableBankingTransportFactory,
+                goCardless: goCardlessTransportFactory
             )
         )
         self.syncDebugRecorder = syncDebugRecorder

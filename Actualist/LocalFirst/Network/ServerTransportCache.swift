@@ -1,8 +1,7 @@
 import Foundation
 
 /// The clients the store talks to an Actual server through: sync, connection
-/// and the SimpleFIN and Enable Banking bank-sync routes, one per endpoint
-/// role and URL.
+/// and bank-sync routes, one per endpoint role and URL.
 ///
 /// Keeping a client keeps `ActualServerSyncClient.hasConnected` and its URL
 /// session's connection pool across syncs. That is what makes an established
@@ -24,6 +23,7 @@ final class ServerTransportCache {
         var connection: (@Sendable (URL) -> any ActualServerConnectionTransport)?
         var simpleFIN: (@Sendable (URL) -> any SimpleFINServerTransport)?
         var enableBanking: (@Sendable (URL) -> any EnableBankingServerTransport)?
+        var goCardless: (@Sendable (URL) -> any GoCardlessServerTransport)?
     }
 
     /// The URL session every production client uses; nil gives each client
@@ -44,6 +44,7 @@ final class ServerTransportCache {
     private var syncTransports: [Key: any ActualSyncTransport] = [:]
     private var connectionTransports: [Key: any ActualServerConnectionTransport] = [:]
     private var simpleFINTransports: [Key: any SimpleFINServerTransport] = [:]
+    private var goCardlessTransports: [Key: any GoCardlessServerTransport] = [:]
     private var enableBankingTransports: [Key: any EnableBankingServerTransport] = [:]
 
     init(keychain: KeychainStore, session: URLSession?, simpleFINBridgeSession: URLSession?, factories: Factories) {
@@ -58,6 +59,7 @@ final class ServerTransportCache {
         connectionTransports = [:]
         simpleFINTransports = [:]
         enableBankingTransports = [:]
+        goCardlessTransports = [:]
     }
 
     func syncTransport(for url: URL, role: ActualServerEndpointRole = .primary) throws -> any ActualSyncTransport {
@@ -91,6 +93,13 @@ final class ServerTransportCache {
         try transport(\.enableBankingTransports, url: url, role: role) { headers in
             factories.enableBanking?(url)
                 ?? ActualServerEnableBankingClient(baseURL: url, customHeaders: headers, session: session)
+        }
+    }
+
+    func goCardlessTransport(for url: URL, role: ActualServerEndpointRole) throws -> any GoCardlessServerTransport {
+        try transport(\.goCardlessTransports, url: url, role: role) { headers in
+            factories.goCardless?(url)
+                ?? ActualServerGoCardlessClient(baseURL: url, customHeaders: headers, session: session)
         }
     }
 

@@ -76,7 +76,7 @@ enum AccountLifecycleReviewSQL {
         if !schedules.inspectionAvailable {
             blockers.append(.scheduleInspectionUnavailable)
         }
-        if let bankLink, bankLink.provider == .goCardless || bankLink.provider == .unknown {
+        if let bankLink, bankLink.provider == .unknown {
             blockers.append(.unsupportedBankProvider(bankLink.provider))
         }
 
@@ -397,11 +397,10 @@ enum AccountLifecycleReviewSQL {
             return nil
         }
         let provider: AccountLifecycleBankProvider
-        if syncSource == "goCardless", remoteID != nil {
-            provider = .goCardless
-        } else if remoteID != nil, bankID != nil, legacySyncSource == nil,
-                  columns.isSuperset(of: BankSyncLinkSQL.unlinkColumns) {
+        if bankID != nil, legacySyncSource == nil, columns.isSuperset(of: BankSyncLinkSQL.unlinkColumns) {
             provider = switch syncSource {
+            case "goCardless": .goCardless
+            case _ where remoteID == nil: .unknown
             case BankSyncLinkEligibility.simpleFINSource: .simpleFIN
             case "pluggyai": .pluggyAI
             case "akahu": .akahu

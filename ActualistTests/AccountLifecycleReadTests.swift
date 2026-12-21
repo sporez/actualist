@@ -203,9 +203,11 @@ struct AccountLifecycleReadTests {
         #expect(review.resolvedAction == .closeAtZero)
     }
 
-    @Test func goCardlessAndUnverifiedLinksBlockOrdinaryClose() async throws {
+    @Test func unverifiedLinksBlockOrdinaryClose() async throws {
         for (source, bank, legacy, expectedProvider) in [
-            ("goCardless", "bank", "", AccountLifecycleBankProvider.goCardless),
+            ("goCardless", "", "", AccountLifecycleBankProvider.unknown),
+            ("goCardless", "bank", "simpleFin", .unknown),
+            ("gocardless", "bank", "", .unknown),
             ("pluggyAI", "bank", "", .unknown),
             ("future-provider", "bank", "", .unknown),
             ("akahu", "", "", .unknown),

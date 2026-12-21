@@ -1,18 +1,24 @@
 import Foundation
 @testable import Actualist
 
-/// Production replays for the 26 oracle cases Actualist supports. The six oracle-only cases are
+/// Production replays for the 34 oracle cases Actualist supports. The two oracle-only cases are
 /// listed in the manifest with reasons.
 enum AccountLifecycleScenarios {
     static let now = Date(timeIntervalSince1970: 1_790_510_400)
     static let localDay = AccountLifecycleDay(isoDate: "2026-09-27", transactionDate: 20260927)
     static let transferIDs = AccountClosingTransferIDs(source: "id2", destination: "id3")
 
-    private static let linkedActions = ["pluggyai", "akahu", "enableBanking"].flatMap { source in
+    private static let linkedActions = ["pluggyai", "akahu", "enableBanking", "goCardless"].flatMap { source in
         [(id: "close-unlink-\(source)", source: source, empty: false),
          (id: "delete-unlink-\(source)", source: source, empty: true)]
     }
 
+    private static let goCardlessUnlinks = [
+        "unlink-gocardless-last-reference": "GoCardless last",
+        "unlink-gocardless-shared-bank": "GoCardless A",
+        "unlink-gocardless-without-token": "GoCardless no token",
+        "unlink-gocardless-remote-failure": "GoCardless remote failure",
+    ]
     static let replayedCaseIDs = [
         "rename-open-history",
         "rename-closed",
@@ -34,7 +40,9 @@ enum AccountLifecycleScenarios {
         "unlink-simplefin",
         "close-unlink-undo-boundary",
         "schedule-close-reopen-eligibility",
-    ] + linkedActions.map(\.id)
+        "close-gocardless-missing-bank",
+        "delete-gocardless-missing-config",
+    ] + linkedActions.map(\.id) + goCardlessUnlinks.keys.sorted()
 
     /// Oracle message lists a replay deliberately leaves out. A link's `operationMessages` include
     /// the mocked first download's `last_sync` and `bank_sync_status`; its `linkMessages` are compared.
@@ -51,7 +59,10 @@ enum AccountLifecycleScenarios {
         let permit = await TestFixtureGate.shared.acquire()
         defer { permit.release() }
         if let action = linkedActions.first(where: { $0.id == caseID }) {
-            return try await closeLinkedAccount(source: action.source, empty: action.empty)
+            return try await linkedAccount(caseID, source: action.source, empty: action.empty)
+        }
+        if goCardlessUnlinks[caseID] != nil || caseID.contains("gocardless-missing") {
+            return try await linkedAccount(caseID, source: "goCardless", empty: caseID.hasPrefix("delete-"))
         }
         switch caseID {
         case "rename-open-history":
@@ -102,7 +113,7 @@ enum AccountLifecycleScenarios {
         case "unlink-simplefin":
             return try await unlinkSimpleFIN()
         case "close-unlink-undo-boundary":
-            return try await closeLinkedAccount(source: "simpleFin", empty: false)
+            return try await linkedAccount(caseID, source: "simpleFin", empty: false)
         case "schedule-close-reopen-eligibility":
             return try await scheduleCloseReopenEligibility()
         default:
@@ -362,19 +373,74 @@ enum AccountLifecycleScenarios {
         ]
     }
 
-    private static func closeLinkedAccount(source: String, empty: Bool) async throws -> [String: OracleValue] {
+    private static func linkedAccount(_ caseID: String, source: String, empty: Bool) async throws -> [String: OracleValue] {
+        let unlinkName = goCardlessUnlinks[caseID]
+        let shared = caseID == "unlink-gocardless-shared-bank"
+        let bank = unlinkName == nil ? "bank-1" : "bank-gocardless"
         let budget = try await AccountLifecycleReplayBudget(seeds: [
-            ReplaySQL.bank,
-            ReplaySQL.account("source", name: "Linked close", syncSource: source),
-            empty ? "" : ReplaySQL.transaction("zero-row", acct: "source", amount: 0),
+            caseID == "close-gocardless-missing-bank" ? "" : ReplaySQL.syncedBank(
+                id: bank, bankID: "remote-\(bank)", name: "Synthetic \(bank)"
+            ),
+            ReplaySQL.account("source", name: unlinkName ?? "Linked close", syncSource: source, bank: bank),
+            empty || unlinkName != nil ? "" : ReplaySQL.transaction("zero-row", acct: "source", amount: 0),
             ReplaySQL.payee("source"),
+            shared ? ReplaySQL.account(
+                "peer", name: "GoCardless B", sortOrder: 32768, syncSource: source, bank: bank, remote: "remote-account-b"
+            ) : "",
         ].joined())
-        try await budget.close("source", destination: nil)
-        let messages = try await budget.capturedMessages()
-        return [
-            "operationMessages": ReplayNormalizer.messages(messages),
-            "after": try budget.record("accounts", id: "source"),
-        ]
+        var observed = try await performLinkedAction(caseID, database: budget.database, unlinkOnly: unlinkName != nil)
+        observed["operationMessages"] = ReplayNormalizer.messages(try await budget.capturedMessages())
+        observed[shared ? "source" : "after"] = try budget.record("accounts", id: "source")
+        if shared { observed["peer"] = try budget.record("accounts", id: "peer") }
+        return observed
+    }
+
+    @MainActor
+    private static func performLinkedAction(
+        _ caseID: String, database: BudgetDatabase, unlinkOnly: Bool
+    ) async throws -> [String: OracleValue] {
+        let endpoint = StubHTTPEndpoint()
+        let failure = caseID == "unlink-gocardless-remote-failure"
+        endpoint.respond(sequence: [.init(statusCode: failure ? 500 : 200, body: #"{"status":"ok"}"#)])
+        let keychain = KeychainStore(service: UUID().uuidString, account: "token", backend: FakeKeychainBackend())
+        if caseID != "unlink-gocardless-without-token" { try keychain.saveActualSyncToken("synthetic-token") }
+        let store = LocalFirstActualStore(
+            keychain: keychain, transportSession: endpoint.makeSession(), pendingLocalMessageFlushRetryDelays: []
+        )
+        let budgetID = AccountLifecycleReplayBudget.budgetID
+        store.installTestSession(database: database, budgetID: budgetID)
+        if caseID != "delete-gocardless-missing-config" { store.openedServerURLString = "https://sync.example" }
+        let review = try await store.accountLifecycle.accountLifecycleReview(request: .init(
+            budgetID: budgetID, accountID: "source", requestedAction: .close(destinationAccountID: nil, categoryID: nil)
+        ))
+        var observed: [String: OracleValue] = [:]
+        do {
+            if unlinkOnly {
+                let opening = try BudgetSession.require(store.session, for: budgetID)
+                guard case .unlinked = try await store.accountLifecycle.unlinkBeforeClose(review, opening: opening) else {
+                    throw AccountLifecycleOracleError.malformedReplay("Unlink refused")
+                }
+            } else {
+                guard case .applied = try await store.accountLifecycle.commitAccountLifecycleAndRefresh(reviewed: review) else {
+                    throw AccountLifecycleOracleError.malformedReplay("Close refused")
+                }
+            }
+        } catch AccountLifecycleCommandError.unlinkedBeforeClose where caseID == "close-gocardless-missing-bank" {
+            observed["threw"] = .number(1)
+        } catch AccountLifecycleCommandError.unlinkedBeforeDelete where caseID == "delete-gocardless-missing-config" {
+            observed["threw"] = .number(1)
+        }
+        observed["remoteCalls"] = .array(try endpoint.requests.map { request in
+            guard let body = endpoint.lastRequestBody, let url = request.url else {
+                throw AccountLifecycleOracleError.malformedReplay("Missing POST body or URL")
+            }
+            return .object([
+                "url": .string(url.absoluteString),
+                "body": try OracleValue(json: JSONSerialization.jsonObject(with: body)),
+                "tokenHeaderPresent": .number(request.value(forHTTPHeaderField: "X-ACTUAL-TOKEN")?.isEmpty == false ? 1 : 0),
+            ])
+        })
+        return observed
     }
 
     /// Clears the day marker before each forced run, so a run on the same fixed day is not skipped.

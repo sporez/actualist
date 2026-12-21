@@ -173,7 +173,7 @@ exist.
 
 ## Predetermined cases and assertions
 
-The harness has no case filter. One invocation must complete exactly 32 cases
+The harness has no case filter. One invocation must complete exactly 36 cases
 across all of these groups:
 
 - open/closed rename and History inverse, plus the core handler's unchanged,
@@ -193,10 +193,13 @@ across all of these groups:
   institution or domain. The link's first download (`bankSync.syncAccount`) is
   mocked to an empty result, because Actualist links without downloading;
 - SimpleFIN local unlink;
-- close and empty-account deletion for Pluggy.ai, Akahu and Enable Banking,
+- close and empty-account deletion for Pluggy.ai, Akahu, Enable Banking and GoCardless,
   including the account row after unlink and the History undo boundary;
 - GoCardless last-reference remote removal, shared-bank suppression, absent
-  token behavior, and swallowed remote failure;
+  token behavior, swallowed remote failure and a missing bank or server
+  configuration after local unlink. The POST mock checks all seven cleared
+  cells while the account is still open and live. A separate assertion
+  ensures a swallowed POST error cannot hide a failed ordering check;
 - an active schedule reference before close, after close, and after reopen,
   including automatic-posting eligibility;
 - rename, reopen, empty/zero/nonzero close undo boundaries, including proof
@@ -210,7 +213,7 @@ compared; see the Actualist replay comparison below.
 
 ## Actualist replay comparison
 
-`ActualistTests/AccountLifecycleOracleFixtureTests.swift` replays each of the 26
+`ActualistTests/AccountLifecycleOracleFixtureTests.swift` replays each of the 34
 oracle cases Actualist supports through production `BudgetDatabase` on a fresh
 SQLite file seeded from the oracle's synthetic inputs, then compares the result
 with the committed observation. Scenarios live in
@@ -223,8 +226,10 @@ Production entry point per case:
 | --- | --- |
 | `rename-open-history`, `rename-closed`, `rename-handler-input-boundary` | `commitAccountLifecycleMutation(.rename(...))`; the boundary case submits four names and catches the refused duplicate |
 | `reopen-repeat-history` | `commitAccountLifecycleMutation(.reopen(...))`, twice |
-| `close-empty-history`, `close-zero`, `close-positive-on-to-on-history`, `close-negative-on-to-on`, `close-on-to-off-hidden-category`, `close-off-to-on`, `close-off-to-off`, `close-self-transfer-refusal`, `close-split-balance`, `close-unlink-undo-boundary`, `close-unlink-<provider>`, `delete-unlink-<provider>` | `accountLifecycleReview(request:localDay:)`, then `commitAccountLifecycleReview(_:now:localDay:transferIDs:)` only when the review has no blockers |
+| `close-empty-history`, `close-zero`, `close-positive-on-to-on-history`, `close-negative-on-to-on`, `close-on-to-off-hidden-category`, `close-off-to-on`, `close-off-to-off`, `close-self-transfer-refusal`, `close-split-balance` | `accountLifecycleReview(request:localDay:)`, then `commitAccountLifecycleReview(_:now:localDay:transferIDs:)` only when the review has no blockers |
 | `link-simplefin-new-bank`, `link-simplefin-existing-bank`, `link-simplefin-same-domain-other-name`, `link-simplefin-no-institution-or-domain` | `makeBankSyncLinkMessages(accountID:remote:builder:)`, then `commitLocalSyncMessagesAndEnqueue(_:now:)`, as `BankSyncWorkflows.linkBankAccount` does. Actual's `institution` (SimpleFIN's `org.name`) is Actualist's `orgName` |
+| `unlink-gocardless-*` | `AccountLifecycleWorkflows.unlinkBeforeClose` with the production GoCardless client and a recording URL session |
+| `close-unlink-undo-boundary`, `close-unlink-<provider>`, `delete-unlink-<provider>`, `close-gocardless-missing-bank`, `delete-gocardless-missing-config` | `AccountLifecycleWorkflows.commitAccountLifecycleAndRefresh` with the same recording session. The missing-bank and missing-config cases require the matching partial-success error. |
 | `unlink-simplefin` | `makeBankSyncUnlinkMessages(accountID:builder:)`, then `commitLocalSyncMessagesAndEnqueue(_:now:)` |
 | `schedule-close-reopen-eligibility` | close as above, `advanceSchedules(budgetID:today:now:)`, reopen, `advanceSchedules` |
 
@@ -238,7 +243,9 @@ Normalization rules. These are the only transformations applied to either side:
    (destination). The production-generated UUID of the posted scheduled
    transaction is aliased to `id4`, and the bank a link creates to `id2`, in
    message rows, message values and bank rows.
-4. The clock is the fixed `now` and local day (2026-09-27) the oracle uses.
+4. Direct database replays use the oracle's fixed day (2026-09-27). Linked
+   workflow replays use the current day for review and commit. These cases
+   have no dated transfer and compare no timestamps.
 5. Values: production's typed serialization (`0:` null, `N:` number, `S:`
    string) is parsed into the oracle's JSON-like values. Booleans are compared
    as the oracle's `0`/`1` numbers. Numbers are compared exactly, never rounded
@@ -261,8 +268,9 @@ Not replayed:
   which Actualist does not write when it links. `linkMessages` (every `banks`
   cell and the account's `account_id`, `bank` and `account_sync_source`),
   `bankRows` and `accountLink` are compared.
-- `remoteCalls`. They record the oracle's mocked transport and are kept only in
-  the fixture; Actualist's replay has no transport seam.
+- Standalone SimpleFIN unlink calls the local message builder directly. For
+  GoCardless unlink and all linked close and delete cases, the replay compares
+  `remoteCalls` exactly, including URL, JSON body and token presence.
 
 Known divergences. The replay matches the oracle exactly. Message arrays are
 compared as multisets, so any missing or extra message, or any state mismatch,
@@ -270,20 +278,16 @@ fails. The one intended difference is `OP-22`: rename trims its input and skips
 an unchanged name, so the `rename-handler-input-boundary` case lacks the oracle's
 messages for those submissions; that single check is wrapped in `withKnownIssue`.
 
-Oracle-only cases. These six are listed in the manifest's `oracleOnly` field
+Oracle-only cases. These two are listed in the manifest's `oracleOnly` field
 with a reason each. They are not registered as divergences:
 
 | Case | Reason |
 | --- | --- |
 | `forced-delete-simple` | Actualist has no forced delete for an account that still has transactions; product decision open. |
 | `forced-delete-split-transfer-graph` | Actualist has no forced delete for an account that still has transactions; product decision open. |
-| `unlink-gocardless-last-reference` | Actualist does not support GoCardless requisition removal. |
-| `unlink-gocardless-shared-bank` | Actualist does not support GoCardless requisition removal. |
-| `unlink-gocardless-without-token` | Actualist does not support GoCardless requisition removal. |
-| `unlink-gocardless-remote-failure` | Actualist does not support GoCardless requisition removal. |
 
 The test asserts that the replayed cases and the oracle-only list partition all
-32 oracle case IDs, and that the committed manifest's provenance matches the
+36 oracle case IDs, and that the committed manifest's provenance matches the
 pinned Actual.
 
 ## Stop conditions and correction budget

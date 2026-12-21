@@ -109,8 +109,9 @@ struct KeychainStore: Sendable {
         try customHeadersItem.deleteData(operation: "remove custom headers")
     }
 
-    func readActualSyncToken() throws -> String? {
+    func readActualSyncToken(emptyAsAbsent: Bool = false) throws -> String? {
         guard let data = try readData() else { return nil }
+        if emptyAsAbsent && data.isEmpty { return nil }
         guard let value = String(data: data, encoding: .utf8),
               !value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
             throw KeychainReadError.unreadable

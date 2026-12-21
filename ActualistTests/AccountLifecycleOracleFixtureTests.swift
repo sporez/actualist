@@ -28,7 +28,7 @@ struct AccountLifecycleOracleFixtureTests {
 
         #expect(actual?["tag"] as? String == pin.tag)
         #expect(actual?["commit"] as? String == pin.commit)
-        #expect(cases.count == 32)
+        #expect(cases.count == 36)
         #expect(Set(cases.compactMap { $0["id"] as? String }).isSuperset(of: [
             "close-empty-history",
             "close-zero",
@@ -52,7 +52,8 @@ struct AccountLifecycleOracleFixtureTests {
         let replayed = Set(AccountLifecycleScenarios.replayedCaseIDs)
 
         #expect(replayed.count == AccountLifecycleScenarios.replayedCaseIDs.count)
-        #expect(fixture.observedByCase.count == 32)
+        #expect(fixture.observedByCase.count == 36)
+        #expect(replayed.count == 34)
         #expect(replayed.isDisjoint(with: fixture.oracleOnlyCaseIDs))
         #expect(replayed.union(fixture.oracleOnlyCaseIDs) == Set(fixture.observedByCase.keys))
     }
@@ -67,6 +68,10 @@ struct AccountLifecycleOracleFixtureTests {
             Set(actual.keys).isSubset(of: Set(expected.keys)),
             "\(caseID): replayed keys absent from the oracle observation"
         )
+        if expected["threw"] != nil { #expect(actual["threw"] == expected["threw"]) }
+        if caseID != "unlink-simplefin" {
+            #expect(actual["remoteCalls"] == expected["remoteCalls"], "Remote removal mismatch for \(caseID)")
+        }
         let comparable = expected.filter { actual.keys.contains($0.key) }
         let scalarFields = comparable.filter { !Self.messageKeys.contains($0.key) }
         let mismatches = ReplayComparison.mismatches(

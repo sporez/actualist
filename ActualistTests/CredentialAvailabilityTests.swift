@@ -21,6 +21,7 @@ struct CredentialAvailabilityTests {
 
         backend.copyFailureStatus = status
         #expect(throws: KeychainReadError.unavailable(status)) { try keychain.readActualSyncToken() }
+        #expect(throws: KeychainReadError.unavailable(status)) { try keychain.readActualSyncToken(emptyAsAbsent: true) }
         #expect(throws: KeychainReadError.unavailable(status)) { try keychain.readSimpleFINAccessURL() }
         #expect(throws: KeychainReadError.unavailable(status)) {
             try keychain.readLocalFirstEncryptionKey(fileID: "file", keyID: "key")
@@ -47,6 +48,7 @@ struct CredentialAvailabilityTests {
         try keychain.saveSimpleFINAccessURL("malformed")
         try keychain.saveLocalFirstEncryptionKey(Data([1, 2]), fileID: "file", keyID: "key")
         #expect(throws: KeychainReadError.unreadable) { try keychain.readActualSyncToken() }
+        #expect(try keychain.readActualSyncToken(emptyAsAbsent: true) == nil)
         #expect(throws: KeychainReadError.unreadable) { try keychain.readSimpleFINAccessURL() }
         #expect(throws: KeychainReadError.unreadable) {
             try keychain.readLocalFirstEncryptionKey(fileID: "file", keyID: "key")

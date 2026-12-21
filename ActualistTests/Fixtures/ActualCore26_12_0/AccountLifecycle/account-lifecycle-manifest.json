@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-21T15:31:05.424Z",
+  "generatedAt": "2026-12-21T17:06:59.185Z",
   "seed": null,
   "actual": {
     "tag": "v26.12.0",
@@ -37,14 +37,14 @@
   },
   "generator": {
     "path": "scripts/account-lifecycle-parity/generate.mjs",
-    "sha256": "a4f21763db339bc4a65f6cff5e2e0fcd74abd69679dddf7401235f51ed4bab0e",
+    "sha256": "373ef51cd91c18f2966470f9e1b9ddf505040688365ba9aa815e4b79a023b821",
     "manifestSchemaPath": "scripts/account-lifecycle-parity/manifest.schema.json",
     "manifestSchemaSha256": "bfea57b8d2b2594a0a117c419501d29fa9b1b084b05efc28e06b10a14ddd7010"
   },
   "harnessFiles": [
     {
       "path": "scripts/account-lifecycle-parity/harness/account-lifecycle-parity.test.ts",
-      "sha256": "ceb49cd00dcbdd72f7f2bd8efa2a73d6bb6d584e6cd9c5bcc9c47378fd470762"
+      "sha256": "882ad15ce23749bb61705d4e3df813c94c3eadccdd2fdcfd55ad2accf7790add"
     },
     {
       "path": "scripts/account-lifecycle-parity/harness/account-lifecycle-parity-support.ts",
@@ -155,8 +155,8 @@
   },
   "fixture": {
     "path": "ActualistTests/Fixtures/ActualCore26_12_0/AccountLifecycle/account-lifecycle-oracle.json",
-    "sha256": "f5047af5f0c703eed23feea152fcc5aaf217c6e1569b78cf4ef36f19e87da7ec",
-    "caseCount": 32,
+    "sha256": "d7e9b9a5ff5cf05c521415f30cb24681aeabb9dddee8b3a91c2518fccc069313",
+    "caseCount": 36,
     "caseIDs": [
       "rename-open-history",
       "rename-closed",
@@ -182,6 +182,8 @@
       "unlink-gocardless-shared-bank",
       "unlink-gocardless-without-token",
       "unlink-gocardless-remote-failure",
+      "close-gocardless-missing-bank",
+      "delete-gocardless-missing-config",
       "close-unlink-undo-boundary",
       "close-unlink-pluggyai",
       "delete-unlink-pluggyai",
@@ -189,6 +191,8 @@
       "delete-unlink-akahu",
       "close-unlink-enableBanking",
       "delete-unlink-enableBanking",
+      "close-unlink-goCardless",
+      "delete-unlink-goCardless",
       "schedule-close-reopen-eligibility"
     ]
   },
@@ -683,6 +687,28 @@
       "outputPointer": "account-lifecycle-oracle.json#/cases/23"
     },
     {
+      "id": "close-gocardless-missing-bank",
+      "input": {
+        "action": "close",
+        "missing": "bank"
+      },
+      "assertions": [
+        "the handler throws after unlink and before changing closed or tombstone"
+      ],
+      "outputPointer": "account-lifecycle-oracle.json#/cases/24"
+    },
+    {
+      "id": "delete-gocardless-missing-config",
+      "input": {
+        "action": "delete",
+        "missing": "config"
+      },
+      "assertions": [
+        "the handler throws after unlink and before changing closed or tombstone"
+      ],
+      "outputPointer": "account-lifecycle-oracle.json#/cases/25"
+    },
+    {
       "id": "close-unlink-undo-boundary",
       "input": {
         "account": {
@@ -697,7 +723,7 @@
         "History undo emits only closed = 0",
         "the local provider link remains cleared after undo"
       ],
-      "outputPointer": "account-lifecycle-oracle.json#/cases/24"
+      "outputPointer": "account-lifecycle-oracle.json#/cases/26"
     },
     {
       "id": "close-unlink-pluggyai",
@@ -714,7 +740,7 @@
         "History undo emits only closed = 0",
         "the local provider link remains cleared after undo"
       ],
-      "outputPointer": "account-lifecycle-oracle.json#/cases/25"
+      "outputPointer": "account-lifecycle-oracle.json#/cases/27"
     },
     {
       "id": "delete-unlink-pluggyai",
@@ -731,7 +757,7 @@
         "History undo emits only tombstone = 0",
         "the local provider link remains cleared after undo"
       ],
-      "outputPointer": "account-lifecycle-oracle.json#/cases/26"
+      "outputPointer": "account-lifecycle-oracle.json#/cases/28"
     },
     {
       "id": "close-unlink-akahu",
@@ -748,7 +774,7 @@
         "History undo emits only closed = 0",
         "the local provider link remains cleared after undo"
       ],
-      "outputPointer": "account-lifecycle-oracle.json#/cases/27"
+      "outputPointer": "account-lifecycle-oracle.json#/cases/29"
     },
     {
       "id": "delete-unlink-akahu",
@@ -765,7 +791,7 @@
         "History undo emits only tombstone = 0",
         "the local provider link remains cleared after undo"
       ],
-      "outputPointer": "account-lifecycle-oracle.json#/cases/28"
+      "outputPointer": "account-lifecycle-oracle.json#/cases/30"
     },
     {
       "id": "close-unlink-enableBanking",
@@ -782,7 +808,7 @@
         "History undo emits only closed = 0",
         "the local provider link remains cleared after undo"
       ],
-      "outputPointer": "account-lifecycle-oracle.json#/cases/29"
+      "outputPointer": "account-lifecycle-oracle.json#/cases/31"
     },
     {
       "id": "delete-unlink-enableBanking",
@@ -799,7 +825,41 @@
         "History undo emits only tombstone = 0",
         "the local provider link remains cleared after undo"
       ],
-      "outputPointer": "account-lifecycle-oracle.json#/cases/30"
+      "outputPointer": "account-lifecycle-oracle.json#/cases/32"
+    },
+    {
+      "id": "close-unlink-goCardless",
+      "input": {
+        "account": {
+          "id": "source",
+          "provider": "goCardless",
+          "balance": 0,
+          "livePhysicalTransactionCount": 1
+        }
+      },
+      "assertions": [
+        "close emits seven unlink cells followed by closed = 1",
+        "History undo emits only closed = 0",
+        "the local provider link remains cleared after undo"
+      ],
+      "outputPointer": "account-lifecycle-oracle.json#/cases/33"
+    },
+    {
+      "id": "delete-unlink-goCardless",
+      "input": {
+        "account": {
+          "id": "source",
+          "provider": "goCardless",
+          "balance": 0,
+          "livePhysicalTransactionCount": 0
+        }
+      },
+      "assertions": [
+        "delete emits seven unlink cells followed by tombstone = 1",
+        "History undo emits only tombstone = 0",
+        "the local provider link remains cleared after undo"
+      ],
+      "outputPointer": "account-lifecycle-oracle.json#/cases/34"
     },
     {
       "id": "schedule-close-reopen-eligibility",
@@ -820,7 +880,7 @@
         "automatic service posts nothing while the account is closed",
         "automatic service posts the scheduled transaction after reopen"
       ],
-      "outputPointer": "account-lifecycle-oracle.json#/cases/31"
+      "outputPointer": "account-lifecycle-oracle.json#/cases/35"
     }
   ],
   "oracleOnly": [
@@ -831,22 +891,6 @@
     {
       "id": "forced-delete-split-transfer-graph",
       "reason": "Actualist has no forced delete for an account that still has transactions; product decision open."
-    },
-    {
-      "id": "unlink-gocardless-last-reference",
-      "reason": "Actualist does not support GoCardless requisition removal."
-    },
-    {
-      "id": "unlink-gocardless-shared-bank",
-      "reason": "Actualist does not support GoCardless requisition removal."
-    },
-    {
-      "id": "unlink-gocardless-without-token",
-      "reason": "Actualist does not support GoCardless requisition removal."
-    },
-    {
-      "id": "unlink-gocardless-remote-failure",
-      "reason": "Actualist does not support GoCardless requisition removal."
     }
   ]
 }

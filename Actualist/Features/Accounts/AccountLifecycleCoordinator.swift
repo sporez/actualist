@@ -355,11 +355,11 @@ final class AccountLifecycleCoordinator {
                     accountID: review.identity.accountID
                 )
                 guard isCurrent(requestGeneration, identity: identity) else { return }
-                let request = AccountLifecycleReviewRequest(
-                    budgetID: review.identity.budgetID,
-                    accountID: review.identity.accountID,
-                    requestedAction: review.identity.action
-                )
+                guard currentSessionGeneration() == opening else {
+                    cancel()
+                    return
+                }
+                let request = review.identity.request
                 if let message = message(for: error, writeFallback: "The account was not changed. Try again.") {
                     state = .failed(.review(request), message: message)
                 } else {

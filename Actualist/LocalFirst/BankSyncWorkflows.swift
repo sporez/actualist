@@ -648,10 +648,7 @@ final class BankSyncWorkflows: BankSyncRepositoryProtocol {
     /// unreachable. Every bank-sync provider uses the same endpoint.
     func bankSyncServerEndpoint(budgetID: String) throws -> BankSyncServerEndpoint {
         _ = try store.requireDatabase(for: budgetID)
-        guard let urlString = store.openedServerURLString,
-              let url = URL(string: urlString) else {
-            throw LocalFirstError.missingServerURL
-        }
+        let endpoint = try bankSyncRoute()
         guard let fileID = store.openedCloudFileID else {
             throw LocalFirstError.missingBudgetFileID
         }
@@ -659,12 +656,21 @@ final class BankSyncWorkflows: BankSyncRepositoryProtocol {
         guard let token else {
             throw LocalFirstError.missingSyncToken
         }
+        return BankSyncServerEndpoint(url: endpoint.url, role: endpoint.role, fileID: fileID, token: token)
+    }
+
+    /// Server-wide routes also use this selection, even without a cloud file ID.
+    func bankSyncRoute() throws -> (url: URL, role: ActualServerEndpointRole) {
+        guard let urlString = store.openedServerURLString, !urlString.isEmpty,
+              let url = URL(string: urlString) else {
+            throw LocalFirstError.missingServerURL
+        }
         let endpoints = store.failoverEndpoints(for: urlString)
         if let primary = endpoints.primary, let fallback = endpoints.fallback,
            store.shouldSkipPrimary(primary: primary, fallback: fallback) {
-            return BankSyncServerEndpoint(url: fallback, role: .fallback, fileID: fileID, token: token)
+            return (fallback, .fallback)
         }
-        return BankSyncServerEndpoint(url: url, role: .primary, fileID: fileID, token: token)
+        return (url, .primary)
     }
 }
 

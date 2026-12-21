@@ -111,7 +111,7 @@ struct AccountLifecycleCloseWriteTests {
         #expect(messages.contains(cell: "transactions|alias-source|transfer_id|S:alias-destination"))
     }
 
-    @Test func simpleFINCloseClearsSevenCellsPreservesLastSyncAndUsesOneCommit() async throws {
+    @Test func simpleFINUnlinkCommitsBeforeCloseWithoutHistory() async throws {
         let localDay = testDay
         let database = try await makeDatabase(extraSQL: """
             UPDATE transactions SET amount = 0 WHERE id = 'txn';
@@ -135,6 +135,9 @@ struct AccountLifecycleCloseWriteTests {
             in: database
         )
 
+        let unlink = try await AccountLifecycleCommitSQL.commitUnlink(review, localDay: { localDay }, in: database)
+        #expect(unlink.appliedCount == 7)
+        #expect(try await ActionLogStorageSQL.recentBudgetActions(in: database).isEmpty)
         _ = try await AccountLifecycleCommitSQL.commitAccountLifecycleReview(
             review,
             localDay: { localDay },
