@@ -10,12 +10,12 @@ struct BudgetMonthSwipeModifier: ViewModifier {
     @State private var transition = BudgetMonthSwipeTransition()
     @State private var gestureRevision = 0
     @State private var viewport: CGRect = .zero
-    @State private var previewPosition = ScrollPosition(y: 0)
     @State private var slideOffset: CGFloat = 0
     @GestureState private var drag = BudgetMonthSwipePolicy.Drag()
     let model: BudgetViewModel
     let presentationBlocked: Bool
     let verticalOffset: CGFloat
+    @Binding var position: ScrollPosition
     /// Beside a side-docked tab bar, lets a swipe start under the tab column's gaps.
     let trailingReach: CGFloat
     private let policy = BudgetMonthSwipePolicy()
@@ -38,22 +38,25 @@ struct BudgetMonthSwipeModifier: ViewModifier {
             .contentShape(BudgetMonthSwipeSurface(trailingReach: trailingReach))
             .visualEffect { content, _ in content.offset(x: offset) }
             .overlay(alignment: .topLeading) {
-                if !reduceMotion, let preview = transition.preview, let request = transition.request {
+                if let preview = transition.preview, let request = transition.request {
                     ScrollView {
-                        BudgetCompactMonthContent(viewModel: preview)
+                        BudgetCompactMonthContent(viewModel: preview, previewID: request.id)
                             .padding(.horizontal, BudgetLayout.screenHorizontalPadding)
                             .padding(.top, 4)
                             .padding(.bottom, BudgetLayout.sectionSpacing)
+                            .coordinateSpace(.named(BudgetCompactMonthContent.scrollContentSpace))
                     }
-                    .scrollPosition($previewPosition)
-                    .onAppear { previewPosition.scrollTo(y: verticalOffset) }
+                    .scrollPosition($transition.previewPosition)
                     .scrollIndicators(.hidden)
                     .background(ActualistTheme.background)
+                    // Reduce Motion still needs the destination layout, without a slide.
+                    .opacity(reduceMotion || transition.previewPosition.y == nil ? 0 : 1)
                     .offset(x: offset - request.direction.translationSign * viewport.width)
                     .allowsHitTesting(false)
                     .accessibilityHidden(true)
                 }
             }
+            .environment(transition)
             .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { frame in
                 if viewport.width != frame.width { cancel() }
                 viewport = frame
@@ -91,7 +94,9 @@ struct BudgetMonthSwipeModifier: ViewModifier {
                     slideOffset = request.direction.translationSign * viewport.width
                 } completion: {
                     guard transition.request?.id == id else { return }
-                    transition.complete(id: id, model: model, repository: appState.budgetRepository)
+                    transition.complete(id: id, model: model, repository: appState.budgetRepository) { y in
+                        position.scrollTo(y: y)
+                    }
                 }
             }
             .onChange(of: transition.request?.id) { _, id in
@@ -113,7 +118,8 @@ struct BudgetMonthSwipeModifier: ViewModifier {
 
     private func prepare(_ direction: BudgetMonthSwipePolicy.Direction) {
         let store = appState.localFirstStore
-        transition.prepare(direction, model: model, budgetID: appState.settings.selectedBudgetID) { budgetID, month in
+        transition.prepare(direction, model: model, budgetID: appState.settings.selectedBudgetID,
+                           verticalOffset: verticalOffset) { budgetID, month in
             try await store.readBudgetMonth(budgetID: budgetID, month: month)
         }
     }

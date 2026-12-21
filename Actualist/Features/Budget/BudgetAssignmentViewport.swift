@@ -20,6 +20,7 @@ struct BudgetAssignmentViewport<Content: View, Keypad: View, Floating: View>: Vi
                     .padding(.horizontal, BudgetLayout.screenHorizontalPadding)
                     .padding(.top, 4)
                     .padding(.bottom, presentation.bottomPadding)
+                    .coordinateSpace(.named(BudgetCompactMonthContent.scrollContentSpace))
             }
             .scrollPosition($presentation.position)
             .scrollIndicators(.hidden)
@@ -38,7 +39,7 @@ struct BudgetAssignmentViewport<Content: View, Keypad: View, Floating: View>: Vi
             }
             .modifier(BudgetMonthSwipeModifier(model: viewModel,
                 presentationBlocked: monthSwipeBlocked || presentation.phase != .idle,
-                verticalOffset: presentation.sample.visibleOffset,
+                verticalOffset: presentation.sample.position, position: $presentation.position,
                 trailingReach: trailingSafeAreaInset))
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 Color.clear.frame(height: presentation.floatingHeight)

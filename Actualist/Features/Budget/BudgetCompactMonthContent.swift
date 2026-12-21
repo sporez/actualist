@@ -3,7 +3,10 @@ import SwiftUI
 /// One renderer for the interactive month and its temporary, noninteractive slide preview.
 struct BudgetCompactMonthContent: View {
     @Environment(AppState.self) private var appState
+    @Environment(BudgetMonthSwipeTransition.self) private var swipe
+    nonisolated static let scrollContentSpace = "budget-compact-month"
     let viewModel: BudgetViewModel
+    var previewID: UUID?
     var canChangeVisibility = false
     var action: (Action) -> Void = { _ in }
 
@@ -23,6 +26,9 @@ struct BudgetCompactMonthContent: View {
         VStack(spacing: BudgetLayout.sectionSpacing) {
             budgetAlertBanners
             categoryGroups
+                .onGeometryChange(for: CGFloat.self) {
+                    $0.frame(in: .named(Self.scrollContentSpace)).minY
+                } action: { swipe.measureCategoryStart($0, previewID: previewID) }
         }
     }
 

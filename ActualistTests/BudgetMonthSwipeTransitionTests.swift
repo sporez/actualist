@@ -1,3 +1,4 @@
+import CoreGraphics
 import Testing
 @testable import Actualist
 
@@ -14,7 +15,8 @@ struct BudgetMonthSwipeTransitionTests {
         await repository.set(BudgetViewportFixtures.loaded("2027-01"))
         await repository.block("2027-01")
         let transition = BudgetMonthSwipeTransition()
-        let read = try #require(transition.prepare(.next, model: model, budgetID: "budget") {
+        transition.measureCategoryStart(86, previewID: nil)
+        let read = try #require(transition.prepare(.next, model: model, budgetID: "budget", verticalOffset: 213) {
             try await repository.budgetMonth(budgetID: $0, selectedMonth: $1)
         })
         await repository.waitUntilReadBlocked("2027-01")
@@ -24,11 +26,19 @@ struct BudgetMonthSwipeTransitionTests {
         #expect(model.selectedMonth == "2026-12")
         await repository.release("2027-01")
         await read.value
-        let id = try #require(transition.commitReadyID)
+        #expect(transition.commitReadyID == nil)
+        let id = try #require(transition.request?.id)
+        transition.measureCategoryStart(148, previewID: id)
+        #expect(transition.previewPosition.y == 275)
+        #expect(transition.commitReadyID == id)
         #expect(transition.preview?.selectedMonth == "2027-01")
         #expect(transition.preview?.expandedGroupIDs.isEmpty == true)
         #expect(model.selectedMonth == "2026-12")
-        await transition.complete(id: id, model: model, repository: repository)?.value
+        var restored: CGFloat?
+        await transition.complete(id: id, model: model, repository: repository) { restored = $0 }?.value
+        #expect(restored == 275)
+        transition.measureCategoryStart(86, previewID: id)
+        #expect(transition.previewPosition.y == nil)
         #expect(model.selectedMonth == "2027-01")
         #expect(model.expandedGroupIDs.isEmpty)
         #expect(transition.request == nil)
@@ -38,10 +48,14 @@ struct BudgetMonthSwipeTransitionTests {
     @Test func shortReleaseRetainsPreviewForSpringAndDoesNotChangeMonth() async throws {
         let model = model()
         let transition = BudgetMonthSwipeTransition()
+        transition.measureCategoryStart(86, previewID: nil)
         await transition.prepare(.next, model: model, budgetID: "budget") { _, month in
             BudgetViewportFixtures.loaded(month)
         }?.value
         let preview = try #require(transition.preview)
+        let id = try #require(transition.request?.id)
+        transition.measureCategoryStart(148, previewID: id)
+        #expect(transition.previewPosition.y == 0)
         transition.release(commit: false)
         #expect(transition.preview === preview)
         #expect(transition.commitReadyID == nil)

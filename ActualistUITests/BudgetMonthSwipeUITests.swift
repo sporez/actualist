@@ -30,6 +30,17 @@ final class BudgetMonthSwipeUITests: XCTestCase {
         XCTAssertEqual(title(app), original)
         XCTAssertTrue(!first.exists || before - first.frame.minY > 60)
         capture("month-edge-scroll", app)
+        // Move off the bottom so clamping cannot hide a lost row position.
+        let start = scroll.coordinate(withNormalizedOffset: .init(dx: 0.5, dy: 0.4))
+        start.press(forDuration: 0.1, thenDragTo: start.withOffset(.init(dx: 0, dy: 100)),
+                    withVelocity: XCUIGestureVelocity(rawValue: 180), thenHoldForDuration: 0.25)
+        let anchor = app.buttons["budget-category-dining"]
+        let y = anchor.frame.minY
+        capture("month-scrolled-before", app)
+        drag(scroll, from: .init(dx: 0.99, dy: 0.5), to: .init(dx: 0.5, dy: 0.5))
+        XCTAssertTrue(waitForTitle(app, next))
+        XCTAssertEqual(anchor.frame.minY, y, accuracy: 3)
+        capture("month-scrolled-forward", app)
     }
 
     @MainActor func testShortSwipesSpringBackAndCommittedSlideFinishes() throws {
@@ -46,6 +57,8 @@ final class BudgetMonthSwipeUITests: XCTestCase {
         let scroll = app.scrollViews["budget-compact-scroll"]
         XCTAssertTrue(scroll.waitForExistence(timeout: 15))
         let row = app.buttons["budget-category-rent"]
+        let summary = app.buttons["budget-hold-open"]
+        let top = summary.frame.minY
         let originalFrame = row.frame
         let originalTitle = title(app)
         // BudgetMonthSwipePolicy commits at min(25% of the width, 110 points), so a
@@ -68,7 +81,9 @@ final class BudgetMonthSwipeUITests: XCTestCase {
         XCTAssertTrue(waitForTitleChange(app, from: originalTitle))
         XCTAssertTrue(waitForEnabled(row))
         XCTAssertEqual(row.frame.minX, originalFrame.minX, accuracy: 1)
-        XCTAssertEqual(row.frame.minY, originalFrame.minY, accuracy: 1)
+        XCTAssertEqual(summary.frame.minY, top, accuracy: 1)
+        XCTAssertFalse(app.buttons["budget-alert-overspending"].exists)
+        XCTAssertTrue(app.buttons["budget-alert-uncategorizedTransactions"].isHittable)
         capture("month-full-slide-complete", app)
     }
 
