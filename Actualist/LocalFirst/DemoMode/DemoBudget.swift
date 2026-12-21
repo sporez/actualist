@@ -6,7 +6,7 @@ import Foundation
 /// constants are the single source of truth for "is this the demo budget?".
 /// `AppState.isDemoMode` is `settings.selectedLocalFirstFileID == DemoBudget.fileID`,
 /// and `LocalFirstActualStore.isDemoBudgetActive` is set inside `openImportedBudget`
-/// when `metadata.cloudFileID == DemoBudget.fileID`. Bump the `-vN` suffix when
+/// when `metadata.cloudFileID == DemoBudget.fileID`. The generator bumps the `-vN` suffix when
 /// the committed `DemoBudget.zip` changes; entry always reinstalls when the
 /// on-disk fileID differs from the current constant, so an app update replaces
 /// a stale demo dataset.
@@ -14,7 +14,7 @@ enum DemoBudget {
     private static let fileIDPrefix = "actualist-demo-budget-v"
 
     /// Reserved cloud file ID / local budget ID for the demo budget.
-    static let fileID = "actualist-demo-budget-v11"
+    static let fileID = "actualist-demo-budget-v12"
     /// Reserved group ID (and therefore sync ID) for the demo budget.
     static let groupID = "actualist-demo-group-v1"
     /// Deterministic node ID for the demo budget's local CRDT clock.
@@ -27,13 +27,11 @@ enum DemoBudget {
     static let archiveResourceExtension = "zip"
 
     /// SHA-256 of the committed `DemoBudget.zip`, for integrity logging and
-    /// test assertions. Regenerate with
-    /// `scripts/generate-demo-budget/generate_demo_budget.py` and update both
-    /// this and `artifactByteCount` together.
+    /// test assertions. The demo generator updates this and `artifactByteCount` together.
     public static let artifactSHA256 =
-        "06e4884c645821cb44f01cab307d950d4634499fe906e9ec2f5c8c37b2fa9081"
+        "4701c5247f0239d390a56571d30ea54fb75f4286edb1f592bbf091cb6b744b6e"
     /// Byte size of the committed `DemoBudget.zip`.
-    public static let artifactByteCount = 11553
+    public static let artifactByteCount = 22907
     /// Budget month the committed zip was generated against. Month notes and
     /// the latest assignments live here. Tests must not use `Date()`.
     static let fixtureMonth = "2026-08"

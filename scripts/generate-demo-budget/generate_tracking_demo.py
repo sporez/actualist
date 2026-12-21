@@ -19,12 +19,8 @@ with tempfile.TemporaryDirectory() as directory:
     with sqlite3.connect(database) as connection:
         connection.executescript('''
             INSERT INTO preferences VALUES ('budgetType', 'tracking');
-            CREATE TABLE reflect_budgets (
-                id TEXT PRIMARY KEY, month INTEGER, category TEXT,
-                amount INTEGER NOT NULL DEFAULT 0, carryover INTEGER NOT NULL DEFAULT 0,
-                goal INTEGER, long_goal INTEGER);
             INSERT INTO reflect_budgets
-                SELECT month || '-' || category, month, category, amount, carryover, goal, long_goal
+                SELECT id, month, category, amount, carryover, goal, long_goal
                 FROM zero_budgets;
             INSERT OR REPLACE INTO reflect_budgets
                 SELECT '202609-' || category, 202609, category, amount, carryover, goal, long_goal

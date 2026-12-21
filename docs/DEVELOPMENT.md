@@ -85,9 +85,22 @@ after every successful budget assignment, Move Money, Apply Templates or saved
 transaction, demo included. A development build always shows Apple's prompt,
 with Submit disabled.
 
+Regenerate both offline demos from the repository root with Python 3.10 or later.
+
+```sh
+python3 scripts/generate-demo-budget/generate_demo_budget.py
+```
+
+The generator reads New Budget’s `ActualStarterSchema.sql` raw literal and
+pinned migration list, then populates fictional data through
+`DemoBudget.fixtureMonth`. It updates the envelope archive’s SHA-256 and byte
+count in Swift and increments `DemoBudget.fileID` only when the digest changes.
+With the same inputs and SQLite and compression versions, repeat runs produce
+identical archives. Use `--output` with a different path for a standalone
+envelope zip without changing the bundled demos or Swift constants.
+
 The tracking fixture contains July–September 2026. Past months show Saved or
-Overspent; current/future months show Projected Savings. Regenerate it with
-`python3 scripts/generate-demo-budget/generate_tracking_demo.py`.
+Overspent and current/future months show Projected Savings.
 
 ## Checks
 

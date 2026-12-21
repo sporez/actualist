@@ -7,34 +7,12 @@ Output: a zip containing a single `db.sqlite`, committed at
 URL field installs this budget and enters a fully local demo mode that never
 contacts a server.
 
-Why a generator (and why Python):
-  The app never creates its budget schema at runtime — it always imports a
-  server-built SQLite database. The demo needs such a database too, but a
-  reproducible, dependency-free generator lets us commit a curated, 100%
-  fictional dataset without depending on a live Actual server. Python's stdlib
-  `sqlite3` + `zipfile` + `hashlib` produce a standard SQLite file that GRDB
-  reads identically to the GRDB-built fixtures used by the unit tests (same
-  DDL, same storage classes). No third-party packages are required.
+From the repository root, run:
+  python3 scripts/generate-demo-budget/generate_demo_budget.py
 
-  The demo-mode plan's *preferred* long-term route is a Swift harness that
-  drives the app's own CRDT write paths (`LocalFirstActualStore` +
-  `LocalFirstSyncMessageBuilder`) against a developer test budget, so the
-  dataset exercises real write code. That route needs a server-built base
-  database and a provisioned test VM that are not available in a public clone.
-  This script is the artifact-seeded fallback the plan also describes: the
-  committed zip is the source of truth, and regeneration is only needed when
-  the fixture schema or dataset changes (bump `DemoBudget.fileID`'s version
-  suffix in `DemoBudget.swift` so entry reinstalls).
-
-Usage:
-  python3 scripts/generate-demo-budget/generate_demo_budget.py \
-      --output Actualist/Resources/DemoBudget.zip \
-      --end-date 2026-08-31
-
-  Run from the repository root. The script prints the zip's SHA-256 and byte
-  size; copy both into `DemoBudget.swift` (`DemoBudget.artifactSHA256` /
-  `DemoBudget.artifactByteCount`) so the app can integrity-log the bundled
-  artifact and tests can assert it.
+The default regenerates both bundled demos and updates DemoBudget.swift.
+Use --output with another path for a standalone envelope fixture. Only the
+Python standard library and the checked-in New Budget inputs are required.
 
 Scrub checklist (every entry must be fictional):
   - Budget name: "Demo Budget"
@@ -51,7 +29,7 @@ Dataset design (matches the demo-mode plan):
   - 4 accounts (one closed off-budget loan, one negative-balance credit card).
   - 4 category groups, 16 categories (Essentials, Lifestyle, Savings Goals,
     Income).
-  - ~6 months of transactions ending in the current month, with recurring
+  - ~6 months of transactions ending in the fixture month, with recurring
     paycheck income, rent/mortgage, groceries, dining, subscriptions, an
     interest deposit, a completed checking->savings transfer, and a checking
     ->credit-card payment transfer.
@@ -73,156 +51,37 @@ import argparse
 import datetime
 import hashlib
 import json
+import re
 import sqlite3
+import subprocess
+import sys
+import tempfile
 import zipfile
 from pathlib import Path
 
 
-# --- Identity (must match DemoBudget.swift) ---------------------------------
-
-DEMO_FILE_ID = "actualist-demo-budget-v11"
-DEMO_GROUP_ID = "actualist-demo-group-v1"
-DEMO_NODE_ID = "demo-node-00000001"
-DEMO_BUDGET_NAME = "Demo Budget"
+ROOT = Path(__file__).resolve().parents[2]
+BUNDLE = ROOT / "Actualist/Resources/DemoBudget.zip"
+DEMO_SWIFT = ROOT / "Actualist/LocalFirst/DemoMode/DemoBudget.swift"
 
 
-# --- Schema DDL -------------------------------------------------------------
-# Mirrors the table/column layout the app reads and writes (see
-# BudgetMonthSQL.swift / the transaction write files / BudgetAssignmentSQL.swift,
-# the schedule write plan in ScheduleCreationMessagePlan.swift, and the GRDB
-# test fixtures in the *Schedule*Tests suites). The schedule write path
-# requires schedules.posts_transaction and a schedules_next_date table;
-# without them schedule creation and transaction conversion fail.
+def create_schema(cur: sqlite3.Cursor) -> None:
+    # parity/new-budget-schema/emit_swift.py emits verbatim SQL in a raw
+    # literal and rejects backslashes and embedded triple quotes.
+    source = (ROOT / "Actualist/LocalFirst/Database/ActualStarterSchema.swift").read_text()
+    ddl = re.findall(r'^    static let sql = #"""\n(.+?)\n"""#$', source, re.M | re.S)
+    if len(ddl) != 1 or "\\" in ddl[0]:
+        raise SystemExit("Expected one unescaped ActualStarterSchema.sql literal")
+    cur.executescript(ddl[0])
 
-SCHEMA = """
-CREATE TABLE accounts (
-    id TEXT PRIMARY KEY,
-    name TEXT NOT NULL,
-    offbudget INTEGER NOT NULL DEFAULT 0,
-    closed INTEGER NOT NULL DEFAULT 0,
-    tombstone INTEGER NOT NULL DEFAULT 0,
-    sort_order INTEGER NOT NULL DEFAULT 0,
-    bank_sync_status TEXT,
-    last_reconciled INTEGER
-);
-CREATE TABLE category_groups (
-    id TEXT PRIMARY KEY,
-    name TEXT NOT NULL,
-    is_income INTEGER NOT NULL DEFAULT 0,
-    hidden INTEGER NOT NULL DEFAULT 0,
-    tombstone INTEGER NOT NULL DEFAULT 0,
-    sort_order INTEGER NOT NULL DEFAULT 0
-);
-CREATE TABLE categories (
-    id TEXT PRIMARY KEY,
-    name TEXT NOT NULL,
-    cat_group TEXT,
-    is_income INTEGER NOT NULL DEFAULT 0,
-    hidden INTEGER NOT NULL DEFAULT 0,
-    tombstone INTEGER NOT NULL DEFAULT 0,
-    sort_order INTEGER NOT NULL DEFAULT 0,
-    goal_def TEXT,
-    template_settings TEXT
-);
-CREATE TABLE zero_budgets (
-    month INTEGER,
-    category TEXT,
-    amount INTEGER NOT NULL DEFAULT 0,
-    carryover INTEGER NOT NULL DEFAULT 0,
-    goal INTEGER,
-    long_goal INTEGER
-);
-CREATE TABLE zero_budget_months (
-    id TEXT PRIMARY KEY,
-    buffered INTEGER NOT NULL DEFAULT 0
-);
-CREATE TABLE transactions (
-    id TEXT PRIMARY KEY,
-    acct TEXT,
-    date INTEGER,
-    amount INTEGER,
-    category TEXT,
-    tombstone INTEGER NOT NULL DEFAULT 0,
-    parent_id TEXT,
-    is_parent INTEGER NOT NULL DEFAULT 0,
-    description TEXT,
-    notes TEXT,
-    cleared INTEGER NOT NULL DEFAULT 0,
-    reconciled INTEGER NOT NULL DEFAULT 0,
-    financial_id TEXT,
-    imported_description TEXT,
-    sort_order REAL,
-    transferred_id TEXT,
-    is_child INTEGER NOT NULL DEFAULT 0,
-    error TEXT
-);
-CREATE TABLE payees (
-    id TEXT PRIMARY KEY,
-    name TEXT NOT NULL,
-    category TEXT,
-    transfer_acct TEXT,
-    favorite INTEGER NOT NULL DEFAULT 0,
-    tombstone INTEGER NOT NULL DEFAULT 0
-);
-CREATE TABLE payee_mapping (
-    id TEXT PRIMARY KEY,
-    targetId TEXT
-);
-CREATE TABLE category_mapping (
-    id TEXT PRIMARY KEY,
-    transferId TEXT
-);
-CREATE TABLE notes (
-    id TEXT PRIMARY KEY,
-    note TEXT
-);
-CREATE TABLE rules (
-    id TEXT PRIMARY KEY,
-    stage TEXT,
-    conditions TEXT,
-    actions TEXT,
-    conditions_op TEXT DEFAULT 'and',
-    tombstone INTEGER NOT NULL DEFAULT 0
-);
-CREATE TABLE schedules (
-    id TEXT PRIMARY KEY,
-    name TEXT,
-    rule TEXT,
-    active INTEGER NOT NULL DEFAULT 0,
-    completed INTEGER NOT NULL DEFAULT 0,
-    posts_transaction INTEGER NOT NULL DEFAULT 0,
-    custom_upcoming_length TEXT,
-    sort_order REAL,
-    tombstone INTEGER NOT NULL DEFAULT 0
-);
-CREATE TABLE schedules_next_date (
-    id TEXT PRIMARY KEY,
-    schedule_id TEXT,
-    local_next_date INTEGER,
-    local_next_date_ts INTEGER,
-    base_next_date INTEGER,
-    base_next_date_ts INTEGER,
-    tombstone INTEGER NOT NULL DEFAULT 0
-);
-CREATE TABLE transaction_filters (
-    id TEXT PRIMARY KEY,
-    name TEXT,
-    conditions TEXT,
-    conditions_op TEXT DEFAULT 'and',
-    tombstone INTEGER NOT NULL DEFAULT 0
-);
-CREATE TABLE preferences (
-    id TEXT PRIMARY KEY,
-    value TEXT
-);
-CREATE TABLE messages_crdt (
-    timestamp TEXT,
-    dataset TEXT,
-    row TEXT,
-    column TEXT,
-    value TEXT
-);
-"""
+    # NewBudgetStarterSchemaTests checks this list against PortableBudgetSchema.
+    # Like NewBudgetSeedSQL, leave messages_clock empty until the first open.
+    pin = json.loads((ROOT / "config/parity/oracle-pin.json").read_text())
+    migrations = ROOT / pin["fixtureDirectory"] / "NewBudget/migrations.txt"
+    ids = [int(line) for line in migrations.read_text().splitlines()]
+    if not ids:
+        raise SystemExit("Missing New Budget migrations")
+    cur.executemany("INSERT INTO __migrations__ (id) VALUES (?)", [(i,) for i in sorted(ids)])
 
 
 # --- Static reference data --------------------------------------------------
@@ -445,7 +304,7 @@ def build_budget_assignments(months):
 
 def populate(conn: sqlite3.Connection, end_date: datetime.date):
     cur = conn.cursor()
-    cur.executescript(SCHEMA)
+    create_schema(cur)
 
     cur.executemany(
         "INSERT INTO accounts (id, name, offbudget, closed, sort_order) VALUES (?, ?, ?, ?, ?)",
@@ -456,7 +315,8 @@ def populate(conn: sqlite3.Connection, end_date: datetime.date):
         GROUPS,
     )
     cur.executemany(
-        "INSERT INTO categories (id, name, cat_group, is_income, sort_order) VALUES (?, ?, ?, ?, ?)",
+        "INSERT INTO categories (id, name, cat_group, is_income, sort_order, template_settings) "
+        "VALUES (?, ?, ?, ?, ?, NULL)",
         CATEGORIES,
     )
     cur.executemany(
@@ -540,7 +400,7 @@ def populate(conn: sqlite3.Connection, end_date: datetime.date):
     # Car Loan: off-budget negative balance (a debt), recorded ~1 year ago.
     cur.execute(
         "INSERT INTO transactions (id, acct, date, amount, category, tombstone, "
-        "is_parent, description, cleared, sort_order) "
+        "isParent, description, cleared, sort_order) "
         "VALUES ('opening-carloan', 'carloan', ?, -2400000, NULL, 0, 0, "
         "'Opening Balance', 1, 0)",
         (date_int(end_date.year - 1, end_date.month, 1),),
@@ -550,15 +410,16 @@ def populate(conn: sqlite3.Connection, end_date: datetime.date):
     txns = build_transactions(months)
     cur.executemany(
         "INSERT INTO transactions (id, acct, date, amount, category, tombstone, "
-        "is_parent, description, cleared, transferred_id, notes) "
+        "isParent, description, cleared, transferred_id, notes) "
         "VALUES (?, ?, ?, ?, ?, 0, 0, ?, ?, ?, ?)",
         [(t[0], t[1], t[2], t[3], t[4], t[5], t[6], t[7], t[8]) for t in txns],
     )
 
     assignments = build_budget_assignments(months)
     cur.executemany(
-        "INSERT INTO zero_budgets (month, category, amount, carryover) VALUES (?, ?, ?, ?)",
-        assignments,
+        "INSERT INTO zero_budgets (id, month, category, amount, carryover) VALUES (?, ?, ?, ?, ?)",
+        [(f"{month}-{category}", month, category, amount, carryover)
+         for month, category, amount, carryover in assignments],
     )
     apply_templates(cur, end_date)
 
@@ -755,34 +616,10 @@ def apply_templates(cur: sqlite3.Cursor, end_date: datetime.date) -> None:
     )
 
 
-def main() -> int:
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument(
-        "--output",
-        default="Actualist/Resources/DemoBudget.zip",
-        help="Destination zip path (default: Actualist/Resources/DemoBudget.zip)",
-    )
-    parser.add_argument(
-        "--end-date",
-        default=None,
-        help="Last month of the fixture as YYYY-MM-DD (default: today). Pin this when regenerating so DemoBudget.fixtureMonth stays stable.",
-    )
-    args = parser.parse_args()
-
-    out_path = Path(args.output).resolve()
-    out_path.parent.mkdir(parents=True, exist_ok=True)
-
-    today = (
-        datetime.date.fromisoformat(args.end_date)
-        if args.end_date
-        else datetime.date.today()
-    )
-    db_path = out_path.parent / "db.sqlite"
-    if db_path.exists():
-        db_path.unlink()
+def build_archive(out_path: Path, db_path: Path, end_date: datetime.date) -> None:
     conn = sqlite3.connect(str(db_path))
     try:
-        populate(conn, today)
+        populate(conn, end_date)
         rows = conn.execute("PRAGMA integrity_check").fetchall()
         if rows != [("ok",)]:
             raise SystemExit(f"integrity_check failed: {rows}")
@@ -798,8 +635,6 @@ def main() -> int:
     finally:
         conn.close()
 
-    if out_path.exists():
-        out_path.unlink()
     # Do not inherit db.sqlite's filesystem mtime into the archive. A stable
     # entry header keeps the committed digest reproducible across regenerations.
     archive_info = zipfile.ZipInfo("db.sqlite", date_time=(2020, 1, 1, 0, 0, 0))
@@ -818,25 +653,53 @@ def main() -> int:
             compress_type=zipfile.ZIP_DEFLATED,
             compresslevel=9,
         )
-    db_path.unlink(missing_ok=True)
-
-    data = out_path.read_bytes()
-    sha = hashlib.sha256(data).hexdigest()
-    size = len(data)
-
-    print(f"Wrote {out_path}")
-    print(f"Byte size: {size}")
-    print(f"SHA-256:   {sha}")
-    print("Row counts:")
     for name, count in row_counts.items():
         print(f"  {name}: {count}")
-    print()
-    print("Copy these into DemoBudget.swift:")
-    print(f'  public static let artifactSHA256 = "{sha}"')
-    print(f"  public static let artifactByteCount = {size}")
-    print(
-        f'  static let fixtureMonth = "{today.year:04d}-{today.month:02d}"'
-    )
+
+
+def swift_field(source: str, name: str, pattern: str) -> re.Match:
+    values = list(re.finditer(rf'^    (?:public )?static let {name} =\s*{pattern}$', source, re.M))
+    if len(values) != 1:
+        raise SystemExit(f"Expected one DemoBudget.{name} declaration")
+    return values[0]
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--output", type=Path, default=BUNDLE,
+                        help="Use a different path to generate only a standalone envelope zip.")
+    parser.add_argument("--end-date", type=datetime.date.fromisoformat,
+                        help="Last month as YYYY-MM-DD (default: DemoBudget.fixtureMonth).")
+    args = parser.parse_args()
+    out_path = args.output.resolve()
+    source = DEMO_SWIFT.read_text()
+    month = swift_field(source, "fixtureMonth", r'"([0-9]{4}-[0-9]{2})"').group(1)
+    end_date = args.end_date or datetime.date.fromisoformat(month + "-01")
+    if out_path == BUNDLE and end_date.strftime("%Y-%m") != month:
+        parser.error("Use a separate --output for a different fixture month")
+
+    with tempfile.TemporaryDirectory() as directory:
+        archive = Path(directory) / "demo.zip"
+        build_archive(archive, Path(directory) / "db.sqlite", end_date)
+        data = archive.read_bytes()
+    sha = hashlib.sha256(data).hexdigest()
+    if out_path == BUNDLE:
+        version = swift_field(source, "fileID", r'"actualist-demo-budget-v([0-9]+)"')
+        digest = swift_field(source, "artifactSHA256", r'"([0-9a-f]{64})"')
+        count = swift_field(source, "artifactByteCount", r'([0-9]+)')
+        updates = {digest: sha, count: str(len(data))}
+        if digest.group(1) != sha:
+            updates[version] = str(int(version.group(1)) + 1)
+        # Replace only the captured values, from the end so offsets stay valid.
+        for field in sorted(updates, key=lambda m: m.start(), reverse=True):
+            source = source[:field.start(1)] + updates[field] + source[field.end(1):]
+
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    out_path.write_bytes(data)
+    print(f"{out_path.name}: {len(data)} bytes; SHA-256 {sha}", flush=True)
+    if out_path == BUNDLE:
+        DEMO_SWIFT.write_text(source)
+        subprocess.run([sys.executable, Path(__file__).with_name("generate_tracking_demo.py")], check=True)
     return 0
 
 
