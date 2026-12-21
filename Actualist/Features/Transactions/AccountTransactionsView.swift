@@ -1,6 +1,8 @@
 import SwiftUI
 
 struct AccountTransactionsView: View {
+    @Environment(\.scenePhase) private var scenePhase
+    @State private var notificationVisit = NotificationTransactionVisit()
     @Environment(AppState.self) private var appState
     @Environment(RootTransactionEditorPresenter.self) private var transactionPresenter
     @Environment(\.actualistDensity) private var density
@@ -145,7 +147,30 @@ struct AccountTransactionsView: View {
         }
     }
 
+    private var notificationPresentation: NotificationTransactionVisit.Presentation {
+        .init(
+            receipt: appState.routeCoordinator.notificationReceipt,
+            isVisible: scenePhase == .active && appState.selectedTab == .spending
+                && appState.routeCoordinator.settingsAreHidden && transactionPresenter.presentation == nil
+                && !transactionFilterPresentation.isPresented && !transactionFilterPresentation.savedFilters.isPresented
+                && !transactionBatchPresentation.isSheetPresented && !scheduleConversionCoordinator.isPresented
+                && viewModel.deletePresentation == nil && clearedSwipe.unlockRequest == nil
+        )
+    }
+
     var body: some View {
+        ScrollViewReader { proxy in
+            feed
+                .onChange(of: notificationVisit.reveal) { _, reveal in
+                    if let reveal, reveal.opening == appState.routeCoordinator.notificationReceipt.opening {
+                        proxy.scrollTo(reveal.rowID, anchor: .center)
+                    }
+                }
+        }
+    }
+
+    private var feed: some View {
+        let presentationState = notificationPresentation
         let pendingIDs = pendingNewTransactionIDs
         let reviewIntent = viewModel.pendingNewTransactionReviewIntent(
             sessionGeneration: appState.localFirstStore.budgetSessionGeneration,
@@ -154,7 +179,7 @@ struct AccountTransactionsView: View {
         let displayState = viewModel.displayState(
             budgetID: budgetID,
             repository: transactionRepository,
-            pendingNewTransactionIDs: pendingIDs,
+            pendingNewTransactionIDs: notificationVisit.highlights(pending: pendingIDs, state: appState),
             privacyModeEnabled: appState.settings.randomizedDisplayValuesEnabled,
             currency: budgetCurrency,
             supportsScheduleAuthoring: supportsScheduleAuthoring
@@ -223,6 +248,9 @@ struct AccountTransactionsView: View {
                 deletingTransactionID: viewModel.deletingTransactionID,
                 deletePresentation: deletePresentationBinding,
                 clearedSwipe: clearedSwipe,
+                onVisibilityChange: { id, visible in
+                    notificationVisit.visibilityChanged(id: id, visible: visible, state: appState)
+                },
                 onOpenTransaction: { transaction in
                     viewModel.showEditor(for: transaction, using: appState, presenter: transactionPresenter)
                 },
@@ -396,6 +424,11 @@ struct AccountTransactionsView: View {
                         }
                         .actualistToolbarGlassButton()
                         .accessibilityLabel("Search Transactions")
+                        #if DEBUG && targetEnvironment(simulator)
+                        .accessibilityValue(
+                            Text("\(pendingIDs.count) pending"), isEnabled: NotificationReviewFixture.enabled(in: appState)
+                        )
+                        #endif
 
                         Button {
                             viewModel.showCreateEditor(using: appState, presenter: transactionPresenter)
@@ -407,6 +440,13 @@ struct AccountTransactionsView: View {
                         .accessibilityLabel("Add Transaction")
                     }
                 }
+            }
+        }
+        .onAppear { notificationVisit.appeared(routes: appState.routeCoordinator) }
+        .task(id: presentationState) {
+            await notificationVisit.update(presentationState, model: viewModel, state: appState) {
+                isSearchFieldFocused = false
+                isSearchFieldVisible = false
             }
         }
         .task {
@@ -463,6 +503,9 @@ struct AccountTransactionsView: View {
             viewModel.feedDidDisappear(editorIsPresented: transactionPresenter.presentation != nil)
             reconciliationCoordinator.cancel()
             transactionBatchPresentation.feedDidDisappear()
+            guard notificationVisit.disappeared(
+                spending: scope == .spending, routes: appState.routeCoordinator
+            ) else { return }
             Task {
                 await viewModel.reviewPendingNewTransactions(reviewIntent) { intent in
                     await appState.clearPendingNewTransactionIDs(intent)

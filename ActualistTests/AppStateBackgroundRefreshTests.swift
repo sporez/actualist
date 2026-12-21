@@ -45,7 +45,7 @@ extension LocalFirstActualStoreTests {
         #expect(pendingCount > 0)
         let database = try #require(bundle.store.database)
         try await PendingNewTransactionSQL.recordPendingNewTransactions(.init(
-            transactionIDsByAccount: ["checking": ["cold-open-new"]],
+            transactionIDsByAccount: ["checking": ["txn"]],
             source: .bankSync,
             notificationID: nil,
             notificationAlreadyAcknowledged: true
@@ -67,7 +67,7 @@ extension LocalFirstActualStoreTests {
         let run = try #require(state.settings.backgroundRefreshDebug.recentRuns.first)
         #expect(run.succeeded == true)
         #expect(run.message == "Synced budget; no new transactions")
-        #expect(state.settings.pendingNewTransactionIDsByAccount["group-1|checking"] == ["cold-open-new"])
+        #expect(state.settings.pendingNewTransactionIDsByAccount["group-1|checking"] == ["txn"])
     }
 
     @Test func refreshSupersededByAForegroundReturnStillPublishesItsNewTransactions() async throws {
@@ -99,7 +99,7 @@ extension LocalFirstActualStoreTests {
         let bundle = try await makeOpenedWritableStoreBundle()
         let database = try #require(bundle.store.database)
         try await PendingNewTransactionSQL.recordPendingNewTransactions(.init(
-            transactionIDsByAccount: ["checking": ["tapped-new"]],
+            transactionIDsByAccount: ["checking": ["txn"]],
             source: .remoteSync,
             notificationID: "alert-1",
             notificationAlreadyAcknowledged: true
@@ -114,7 +114,7 @@ extension LocalFirstActualStoreTests {
         await state.routeToSpendingFromNotification(budgetID: "group-1")
 
         #expect(state.selectedTab == .spending)
-        #expect(state.settings.pendingNewTransactionIDsByAccount["group-1|checking"] == ["tapped-new"])
+        #expect(state.settings.pendingNewTransactionIDsByAccount["group-1|checking"] == ["txn"])
     }
 
     /// Each budget keeps its own alerts and Background Bank Sync: a switch

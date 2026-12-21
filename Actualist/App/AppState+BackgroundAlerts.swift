@@ -54,18 +54,26 @@ extension AppState {
     /// background task follow it; with no selection the badge is 0 and the task
     /// is cancelled.
     func backgroundBudgetDidChange() {
+        routeCoordinator.finishNotification()
         updateApplicationBadge()
         BackgroundTransactionRefreshCoordinator.shared.cancelOrReschedule(for: self)
     }
 
     func prepareBackgroundTransactionNotifications() async {
+        let opening = routeCoordinator.notificationReceipt.opening
         let identity = backgroundSessionIdentity
         let generation = localFirstStore.budgetSessionGeneration
         if let prepared = await backgroundTransactionWorkflow.prepare(isEnabled:
             settings.backgroundTransactionRefreshEnabled, settings: settings,
             budgetID: settings.selectedBudgetID, store: localFirstStore),
            identity == backgroundSessionIdentity, generation == localFirstStore.budgetSessionGeneration {
-            backgroundTransactionWorkflow.applyPreparedProjection(prepared, updatesBadge: settings.backgroundTransactionRefreshEnabled, to: &settings)
+            if backgroundTransactionWorkflow.applyPreparedProjection(
+                prepared, updatesBadge: settings.backgroundTransactionRefreshEnabled, to: &settings
+            ), let opening, opening.isCurrent(in: self) {
+                routeCoordinator.notificationProjectionReady(
+                    for: opening, ids: pendingNewTransactionIDs(budgetID: opening.budgetID)
+                )
+            }
         }
         settingsStore.save(settings)
     }
@@ -207,15 +215,17 @@ extension AppState {
 
     func routeToSpendingFromNotification(budgetID: String) async {
         guard settings.selectedBudgetID == budgetID else { return }
+        let id = routeCoordinator.armNotification(
+            budgetID: budgetID,
+            generation: localFirstStore.isOpen(budgetID: budgetID) ? localFirstStore.budgetSessionGeneration : nil
+        )
         // A notification tap can arrive while the Settings cover is presented
         // (for example, the developer test notification is posted from there).
         // Dismiss it first so the Spending route is actually visible, the same
         // way widget deep links defer navigation through `afterDismissingSettings`.
         routeCoordinator.afterDismissingSettings { [weak self] in
             guard let self else { return }
-            self.accountNavigationPath = []
-            self.selectedTab = .spending
-            self.routeCoordinator.enqueue(.tab(.spending))
+            self.routeCoordinator.routeNotification(id: id, using: self)
         }
         // A tap is not always a foreground return (Notification Center over the
         // open app), so the pending projection may predate the run that posted it.

@@ -1,6 +1,9 @@
 import SwiftUI
 
 struct TransactionFeedActionsMenu: View {
+    #if DEBUG && targetEnvironment(simulator)
+    @Environment(AppState.self) private var appState
+    #endif
     let viewModel: AccountTransactionsViewModel
     let budgetID: String?
     let repository: any TransactionRepositoryProtocol
@@ -18,6 +21,13 @@ struct TransactionFeedActionsMenu: View {
                 onSavedFilters: onSavedFilters,
                 showsTitle: true
             )
+            #if DEBUG && targetEnvironment(simulator)
+            if NotificationReviewFixture.enabled(in: appState) {
+                Button("Open Demo Alert") {
+                    Task { await NotificationReviewFixture.tap(in: appState) }
+                }
+            }
+            #endif
             Button("Select Transactions", systemImage: "checkmark.circle", action: onSelectTransactions)
                 .accessibilityIdentifier("transaction-selection-enter")
         } label: {

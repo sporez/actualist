@@ -89,6 +89,7 @@ struct MainTabView: View {
             appState.selectedTab
         } set: { newValue in
             withAnimation(.smooth(duration: 0.2)) {
+                if newValue != .spending { appState.routeCoordinator.finishNotification() }
                 appState.selectedTab = newValue
             }
         }

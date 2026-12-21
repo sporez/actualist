@@ -164,16 +164,16 @@ struct BackgroundBankSyncWorkflowTests {
         #expect(result.pendingTransactions.first?.transactionIDs == ["pulled"])
         let disappearing = PendingNewTransactionReviewIntent(
             sessionGeneration: bundle.store.budgetSessionGeneration, budgetID: "group-1",
-            accountID: "checking", transactionIDs: ["fresh"]
+            accountID: "checking", transactionIDs: ["txn"]
         )
         try await fixtures.reopenSameBudget(bundle)
         let replacement = try #require(bundle.store.database)
         try await PendingNewTransactionSQL.recordPendingNewTransactions(.init(
-            transactionIDsByAccount: ["checking": ["fresh"]], source: .bankSync, notificationID: "fresh"
+            transactionIDsByAccount: ["checking": ["txn"]], source: .bankSync, notificationID: "fresh"
         ), in: replacement)
-        state.settings.pendingNewTransactionIDsByAccount = ["group-1|checking": ["fresh"]]
+        state.settings.pendingNewTransactionIDsByAccount = ["group-1|checking": ["txn"]]
         await state.clearPendingNewTransactionIDs(disappearing)
-        #expect(state.settings.pendingNewTransactionIDsByAccount["group-1|checking"] == ["fresh"])
+        #expect(state.settings.pendingNewTransactionIDsByAccount["group-1|checking"] == ["txn"])
         #expect(try await PendingNewTransactionSQL.pendingNewTransactionDelivery(in: replacement)?.notificationID == "fresh")
 
         let applier = FakeApplier(result: .success(.init(accountCount: 0, insertedTransactionIDsByAccount: [:])))
@@ -192,7 +192,7 @@ struct BackgroundBankSyncWorkflowTests {
         #expect(applier.callCount == 0)
         #expect(badges.isEmpty && posts == 0)
         #expect(try await replacement.pendingLocalSyncMessageCount() == 0)
-        #expect(try await PendingNewTransactionSQL.pendingNewTransactionIDsByAccount(in: replacement) == ["checking": ["fresh"]])
+        #expect(try await PendingNewTransactionSQL.pendingNewTransactionIDsByAccount(in: replacement) == ["checking": ["txn"]])
         #expect(try await PendingNewTransactionSQL.pendingNewTransactionDelivery(in: replacement)?.notificationID == "fresh")
     }
 

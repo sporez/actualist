@@ -261,14 +261,16 @@ final class BackgroundTransactionWorkflow {
         }
     }
 
+    @discardableResult
     func applyPreparedProjection(
         _ prepared: PreparedProjection,
         updatesBadge: Bool,
         to settings: inout AppSettings
-    ) {
-        guard prepared.pendingProjectionGeneration == pendingProjectionGeneration else { return }
+    ) -> Bool {
+        guard prepared.pendingProjectionGeneration == pendingProjectionGeneration else { return false }
         mergePendingProjection(prepared.projection, budgetID: prepared.budgetID, into: &settings)
         if updatesBadge { _ = updateApplicationBadge(in: settings) }
+        return true
     }
 
     // MARK: Refresh execution

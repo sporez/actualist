@@ -128,12 +128,22 @@ enum PendingNewTransactionSQL {
         return change
     }
 
+    // A deletion (including an account deletion) can outlive its alert.
+    // Both badge and delivery must see the same set of live transactions.
+    private static func pendingRows(in database: isolated BudgetDatabase, db: Database) throws -> String {
+        let columns = try database.columnSet(for: "transactions", db: db)
+        return """
+            FROM actualist_pending_new_transactions p
+            JOIN transactions t ON t.id = p.transaction_id
+            WHERE p.reviewed_at IS NULL AND \(database.predicateForLiveRows(columns: columns, tableAlias: "t"))
+            """
+    }
+
     static func pendingNewTransactionIDsByAccount(in database: isolated BudgetDatabase) throws -> [String: [String]] {
         try database.queue.read { db in
             let rows = try Row.fetchAll(db, sql: """
-                SELECT transaction_id, account_id
-                FROM actualist_pending_new_transactions
-                WHERE reviewed_at IS NULL
+                SELECT p.transaction_id, p.account_id
+                \(try pendingRows(in: database, db: db))
                 ORDER BY account_id, transaction_id
                 """)
             return rows.reduce(into: [String: [String]]()) { result, row in
@@ -146,10 +156,10 @@ enum PendingNewTransactionSQL {
 
     static func pendingNewTransactionDelivery(in database: isolated BudgetDatabase) throws -> PendingNewTransactionDelivery? {
         try database.queue.read { db in
+            let pending = try pendingRows(in: database, db: db)
             guard let notificationID = try String.fetchOne(db, sql: """
                 SELECT notification_id
-                FROM actualist_pending_new_transactions
-                WHERE reviewed_at IS NULL
+                \(pending)
                   AND notification_acknowledged_at IS NULL
                   AND notification_id IS NOT NULL
                 ORDER BY detected_at, notification_id
@@ -157,8 +167,7 @@ enum PendingNewTransactionSQL {
                 """) else { return nil }
             let transactionIDs = try String.fetchAll(db, sql: """
                 SELECT transaction_id
-                FROM actualist_pending_new_transactions
-                WHERE reviewed_at IS NULL
+                \(pending)
                   AND notification_acknowledged_at IS NULL
                   AND notification_id IS NOT NULL
                 ORDER BY transaction_id

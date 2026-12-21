@@ -4,6 +4,84 @@ import Observation
 @MainActor
 @Observable
 final class AppRouteCoordinator {
+    struct NotificationOpening: Equatable {
+        let id: UUID
+        let budgetID: String
+        let generation: Int
+
+        @MainActor func isCurrent(in state: AppState) -> Bool {
+            state.settings.selectedBudgetID == budgetID
+                && state.localFirstStore.isOpen(budgetID: budgetID)
+                && state.localFirstStore.budgetSessionGeneration == generation
+        }
+    }
+
+    enum NotificationReceipt: Equatable {
+        case waitingForOpening(String, UUID)
+        case awaitingSpending(NotificationOpening)
+        case reviewing(NotificationOpening, Set<String>)
+        case finished
+
+        var opening: NotificationOpening? {
+            switch self {
+            case .awaitingSpending(let opening), .reviewing(let opening, _): opening
+            default: nil
+            }
+        }
+    }
+
+    private(set) var notificationReceipt = NotificationReceipt.finished
+    // A departing feed can disappear even after Spending has finished.
+    // Compare its appearance stamp instead of consuming a one-shot flag.
+    private(set) var lastNotificationID: UUID?
+
+    func armNotification(budgetID: String, generation: Int?) -> UUID {
+        let id = UUID()
+        lastNotificationID = id
+        notificationReceipt = .waitingForOpening(budgetID, id)
+        if let generation { notificationBudgetOpened(budgetID: budgetID, generation: generation) }
+        return id
+    }
+
+    func notificationBudgetOpened(budgetID: String, generation: Int) {
+        switch notificationReceipt {
+        case .waitingForOpening(let expected, let id) where expected == budgetID:
+            notificationReceipt = .awaitingSpending(.init(id: id, budgetID: budgetID, generation: generation))
+        case .awaitingSpending(let opening), .reviewing(let opening, _):
+            if opening.budgetID != budgetID || opening.generation != generation { finishNotification() }
+        default:
+            finishNotification()
+        }
+    }
+
+    func notificationProjectionReady(for opening: NotificationOpening, ids: Set<String>) {
+        guard notificationReceipt == .awaitingSpending(opening) else { return }
+        notificationReceipt = .reviewing(opening, ids)
+    }
+
+    func routeNotification(id: UUID, using state: AppState) {
+        guard lastNotificationID == id, notificationReceipt != .finished else { return }
+        switch notificationReceipt {
+        case .waitingForOpening(let budgetID, _):
+            guard state.settings.selectedBudgetID == budgetID else { return finishNotification() }
+        case .awaitingSpending(let opening), .reviewing(let opening, _):
+            guard opening.isCurrent(in: state) else { return finishNotification() }
+        case .finished: return
+        }
+        state.accountNavigationPath = []
+        state.selectedTab = .spending
+        pendingRoute = .tab(.spending)
+    }
+
+    var settingsAreHidden: Bool {
+        if case .hidden = settingsPresentation { return true }
+        return false
+    }
+
+    func finishNotification() {
+        notificationReceipt = .finished
+    }
+
     private(set) var pendingRoute: AppRoute?
     private(set) var pendingAccountLifecycleReceipt: AccountLifecycleRouteReceipt?
 
@@ -69,6 +147,7 @@ final class AppRouteCoordinator {
     /// settings host without a SwiftUI dismissal callback. Drop the queued
     /// continuation too: it navigates toward state the teardown destroyed.
     func reset() {
+        finishNotification()
         pendingRoute = nil
         pendingAccountLifecycleReceipt = nil
         settingsPath = []
@@ -76,6 +155,7 @@ final class AppRouteCoordinator {
     }
 
     func enqueue(_ route: AppRoute) {
+        finishNotification()
         pendingRoute = route
     }
 

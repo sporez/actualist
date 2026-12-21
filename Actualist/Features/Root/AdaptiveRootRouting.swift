@@ -15,6 +15,7 @@ enum AdaptiveRootRouting {
 
     @MainActor
     static func activate(_ destination: AdaptiveRootDestination, using appState: AppState, mode: AdaptiveRootPresentationMode = .compact) {
+        if destination != .spending { appState.routeCoordinator.finishNotification() }
         if let tab = destination.appTab { appState.selectedTab = tab }
         switch destination {
         case .accounts: appState.accountNavigationPath = []

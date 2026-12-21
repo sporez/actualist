@@ -37,6 +37,7 @@ final class LaunchWarmupCoordinator {
     @discardableResult
     func present(budgetID: String, appState: AppState) -> Task<Void, Never>? {
         let copy = PresentedCopy(budgetID: budgetID, session: appState.localFirstStore.budgetSessionGeneration)
+        appState.routeCoordinator.notificationBudgetOpened(budgetID: budgetID, generation: copy.session)
         if presented != copy {
             task?.cancel()
             task = nil

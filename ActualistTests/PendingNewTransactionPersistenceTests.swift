@@ -19,13 +19,13 @@ extension LocalFirstActualStoreTests {
         _ = try await database.commitLocalSyncMessagesAndEnqueue(
             messages,
             pendingNewTransactions: .init(
-                transactionIDsByAccount: ["checking": ["new-1"]],
+                transactionIDsByAccount: ["checking": ["txn"]],
                 source: .bankSync,
                 notificationID: "opaque-1"
             )
         )
 
-        #expect(try await PendingNewTransactionSQL.pendingNewTransactionIDsByAccount(in: database) == ["checking": ["new-1"]])
+        #expect(try await PendingNewTransactionSQL.pendingNewTransactionIDsByAccount(in: database) == ["checking": ["txn"]])
         #expect(try await PendingNewTransactionSQL.pendingNewTransactionDelivery(in: database)?.notificationID == "opaque-1")
     }
 
@@ -35,7 +35,7 @@ extension LocalFirstActualStoreTests {
         let invalid = ActualSyncDecodedMessage(
             timestamp: "actualist-pending-test",
             dataset: "missing_dataset",
-            row: "new-1",
+            row: "txn",
             column: "amount",
             serializedValue: "N:1"
         )
@@ -44,7 +44,7 @@ extension LocalFirstActualStoreTests {
             try await database.commitLocalSyncMessagesAndEnqueue(
                 [invalid],
                 pendingNewTransactions: .init(
-                    transactionIDsByAccount: ["checking": ["new-1"]],
+                    transactionIDsByAccount: ["checking": ["txn"]],
                     source: .bankSync,
                     notificationID: "opaque-1"
                 )
@@ -58,7 +58,7 @@ extension LocalFirstActualStoreTests {
         let url = try bundle.fileManager.databaseURL(fileID: "file-1")
         let database = try #require(bundle.store.database)
         try await PendingNewTransactionSQL.recordPendingNewTransactions(.init(
-            transactionIDsByAccount: ["checking": ["new-1"]],
+            transactionIDsByAccount: ["checking": ["txn"]],
             source: .remoteSync,
             notificationID: "opaque-1"
         ), in: database)
@@ -78,15 +78,15 @@ extension LocalFirstActualStoreTests {
         }
         await #expect(throws: CancellationError.self) {
             try await PendingNewTransactionSQL.migrateLegacyAndReviewPendingNewTransactions(
-                late, transactionIDs: ["new-1"], accountID: nil, in: database
+                late, transactionIDs: ["txn"], accountID: nil, in: database
             )
         }
         await #expect(throws: CancellationError.self) {
-            try await PendingNewTransactionSQL.acknowledgePendingNewTransactionDelivery(["new-1"], in: database)
+            try await PendingNewTransactionSQL.acknowledgePendingNewTransactionDelivery(["txn"], in: database)
         }
 
         let reopened = try await TestDatabaseFixtures.openedDatabase(at: url, localNodeID: "reopened")
-        #expect(try await PendingNewTransactionSQL.pendingNewTransactionIDsByAccount(in: reopened) == ["checking": ["new-1"]])
+        #expect(try await PendingNewTransactionSQL.pendingNewTransactionIDsByAccount(in: reopened) == ["checking": ["txn"]])
         #expect(try await PendingNewTransactionSQL.pendingNewTransactionDelivery(in: reopened)?.notificationID == "opaque-1")
     }
 
@@ -94,13 +94,13 @@ extension LocalFirstActualStoreTests {
         let bundle = try await makeOpenedWritableStoreBundle()
         let database = try #require(bundle.store.database)
         let commit = PendingNewTransactionCommit(
-            transactionIDsByAccount: ["checking": ["new-1"]],
+            transactionIDsByAccount: ["checking": ["txn"]],
             source: .bankSync,
             notificationID: "opaque-1"
         )
         try await PendingNewTransactionSQL.recordPendingNewTransactions(commit, in: database)
         #expect(try await PendingNewTransactionSQL.migrateLegacyAndReviewPendingNewTransactions(
-            [:], transactionIDs: ["new-1"], accountID: "checking", in: database
+            [:], transactionIDs: ["txn"], accountID: "checking", in: database
         ) == 1)
         try await PendingNewTransactionSQL.recordPendingNewTransactions(commit, in: database)
 
@@ -112,7 +112,7 @@ extension LocalFirstActualStoreTests {
         let bundle = try await makeOpenedWritableStoreBundle()
         let database = try #require(bundle.store.database)
         try await PendingNewTransactionSQL.recordPendingNewTransactions(.init(
-            transactionIDsByAccount: ["checking": ["new-1"]],
+            transactionIDsByAccount: ["checking": ["txn"]],
             source: .bankSync,
             notificationID: "opaque-1"
         ), in: database)
@@ -120,7 +120,7 @@ extension LocalFirstActualStoreTests {
         try await PendingNewTransactionSQL.acknowledgePendingNewTransactionDelivery(delivery.transactionIDs, in: database)
 
         #expect(try await PendingNewTransactionSQL.pendingNewTransactionDelivery(in: database) == nil)
-        #expect(try await PendingNewTransactionSQL.pendingNewTransactionIDsByAccount(in: database) == ["checking": ["new-1"]])
+        #expect(try await PendingNewTransactionSQL.pendingNewTransactionIDsByAccount(in: database) == ["checking": ["txn"]])
     }
 
     @Test func legacyProjectionMigratesAcknowledgedAndReconcilesExactly() async throws {
@@ -128,19 +128,19 @@ extension LocalFirstActualStoreTests {
         let projection = try await bundle.store.pendingTransactions.reconcilePendingNewTransactionProjection(
             budgetID: "group-1",
             legacyStorage: [
-                "group-1|checking": ["legacy-1"],
+                "group-1|checking": ["txn"],
                 "other|checking": ["other-1"]
             ]
         )
 
-        #expect(projection["group-1|checking"] == ["legacy-1"])
+        #expect(projection["group-1|checking"] == ["txn"])
         #expect(projection["other|checking"] == ["other-1"])
         #expect(try await bundle.store.pendingTransactions.pendingNewTransactionDelivery(budgetID: "group-1") == nil)
 
         _ = try await bundle.store.pendingTransactions.reviewPendingNewTransactions(
             budgetID: "group-1",
             accountID: "checking",
-            transactionIDs: ["legacy-1"],
+            transactionIDs: ["txn"],
             projection: projection
         )
         let reconciled = try await bundle.store.pendingTransactions.reconcilePendingNewTransactionProjection(
@@ -153,12 +153,12 @@ extension LocalFirstActualStoreTests {
 
     @Test func reviewBeforePreparationMigratesAndReviewsLegacyMarkerAtomically() async throws {
         let bundle = try await makeOpenedWritableStoreBundle()
-        let legacy = ["group-1|checking": ["legacy-1"]]
+        let legacy = ["group-1|checking": ["txn"]]
 
         let reviewed = try await bundle.store.pendingTransactions.reviewPendingNewTransactions(
             budgetID: "group-1",
             accountID: "checking",
-            transactionIDs: ["legacy-1"],
+            transactionIDs: ["txn"],
             projection: legacy
         )
         let reconciled = try await bundle.store.pendingTransactions.reconcilePendingNewTransactionProjection(
@@ -172,16 +172,19 @@ extension LocalFirstActualStoreTests {
     }
 
     @Test func reviewMarksOnlyCapturedIDsAndPreservesNewArrival() async throws {
-        let bundle = try await makeOpenedWritableStoreBundle()
+        let bundle = try await makeOpenedWritableStoreBundle(additionalFixtureSQL: """
+            INSERT INTO transactions (id, acct, tombstone) VALUES
+                ('arrived-after-disappear', 'checking', 0), ('deleted', 'checking', 1);
+            """)
         let database = try #require(bundle.store.database)
         try await PendingNewTransactionSQL.recordPendingNewTransactions(.init(
-            transactionIDsByAccount: ["checking": ["visible-before-disappear"]],
+            transactionIDsByAccount: ["checking": ["txn"]],
             source: .bankSync,
             notificationID: "opaque-1"
         ), in: database)
-        let capturedIDs = Set(["visible-before-disappear"])
+        let capturedIDs = Set(["txn"])
         try await PendingNewTransactionSQL.recordPendingNewTransactions(.init(
-            transactionIDsByAccount: ["checking": ["arrived-after-disappear"]],
+            transactionIDsByAccount: ["checking": ["arrived-after-disappear", "deleted", "missing"]],
             source: .bankSync,
             notificationID: "opaque-2"
         ), in: database)
@@ -212,7 +215,7 @@ extension LocalFirstActualStoreTests {
         let bundle = try await makeOpenedWritableStoreBundle()
         let database = try #require(bundle.store.database)
         try await PendingNewTransactionSQL.recordPendingNewTransactions(.init(
-            transactionIDsByAccount: ["checking": ["new-1"]],
+            transactionIDsByAccount: ["checking": ["txn"]],
             source: .bankSync,
             notificationID: "opaque-1"
         ), in: database)
@@ -243,7 +246,7 @@ extension LocalFirstActualStoreTests {
         let bundle = try await makeOpenedWritableStoreBundle()
         let database = try #require(bundle.store.database)
         try await PendingNewTransactionSQL.recordPendingNewTransactions(.init(
-            transactionIDsByAccount: ["checking": ["new-1"]],
+            transactionIDsByAccount: ["checking": ["txn"]],
             source: .bankSync,
             notificationID: "opaque-1"
         ), in: database)
@@ -265,6 +268,6 @@ extension LocalFirstActualStoreTests {
 
         #expect(state.settings.theme == .actualPurpleLight)
         #expect(state.settings.localFirstSyncDebug.totalEventCount == 7)
-        #expect(state.settings.pendingNewTransactionIDsByAccount["group-1|checking"] == ["new-1"])
+        #expect(state.settings.pendingNewTransactionIDsByAccount["group-1|checking"] == ["txn"])
     }
 }

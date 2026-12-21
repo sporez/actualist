@@ -15,6 +15,7 @@ struct AccountTransactionFeedRows: View {
     let deletingTransactionID: String?
     @Binding var deletePresentation: TransactionDeletePresentation?
     let clearedSwipe: TransactionClearedSwipeCoordinator
+    let onVisibilityChange: (String, Bool) -> Void
     let onOpenTransaction: (ActualTransaction) -> Void
     let onToggleSelection: (ActualTransaction) -> Void
     let onConvertToSchedule: (TransactionScheduleConversionEntryPoint) -> Void
@@ -50,6 +51,16 @@ struct AccountTransactionFeedRows: View {
                 transactionButton(for: row, showsBottomSeparator: position.showsSeparator)
                     // A new row paints its own highlight, which must not pass the corners.
                     .clipShape(position.shape)
+                    .onScrollVisibilityChange(threshold: 0.5) { visible in
+                        if scope == .spending, let id = row.transaction.id {
+                            onVisibilityChange(id, visible)
+                        }
+                    }
+                    .onDisappear {
+                        if scope == .spending, let id = row.transaction.id {
+                            onVisibilityChange(id, false)
+                        }
+                    }
                     .listRowInsets(EdgeInsets(top: 0, leading: Self.cardMargin, bottom: 0, trailing: Self.cardMargin))
                     .listRowSeparator(.hidden)
                     .listRowBackground(
@@ -158,6 +169,9 @@ struct AccountTransactionFeedRows: View {
         }
         .buttonStyle(.plain)
         .accessibilityIdentifier("transaction-row-\(row.transaction.id ?? row.id)")
+        #if DEBUG && targetEnvironment(simulator)
+        .accessibilityValue("New", isEnabled: row.isNew && NotificationReviewFixture.requested)
+        #endif
         .disabled(isSelectionMode && identity == nil || deletingTransactionID == row.transaction.rowID)
         .swipeActions(edge: .trailing, allowsFullSwipe: false) {
             if !isSelectionMode {
