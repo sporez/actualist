@@ -30,18 +30,22 @@ struct BankSyncRunTally: Equatable, Sendable {
     private(set) var openingBalanceCount = 0
     private var skippedUnsupportedRule = false
 
-    /// Counts one committed account. A skipped account committed only its
-    /// provider status.
+    /// A provider error or an unreadable plan contributes no transactions.
+    mutating func recordSkipped() {
+        completedCount += 1
+        skippedCount += 1
+    }
+
     mutating func record(_ result: BankSyncReview.ApplyResult, skipped: Bool) {
+        if skipped { return recordSkipped() }
         insertedCount += result.insertedCount
         updatedCount += result.updatedCount
         openingBalanceCount += result.openingBalanceInserted ? 1 : 0
         completedCount += 1
-        skippedCount += skipped ? 1 : 0
-        skippedUnsupportedRule = skippedUnsupportedRule || (!skipped && result.skippedUnsupportedRule)
+        skippedUnsupportedRule = skippedUnsupportedRule || result.skippedUnsupportedRule
     }
 
-    /// Summary after every planned account was applied.
+    /// Summary after every planned account was processed.
     func completedSummary(plannedCount: Int) -> String {
         if skippedCount == plannedCount {
             return "No accounts synced. \(skippedCount) skipped."
@@ -51,7 +55,7 @@ struct BankSyncRunTally: Equatable, Sendable {
             + skippedSuffix
     }
 
-    /// Summary and stored cause once every plan of a run is applied. A
+    /// Summary and stored cause once every plan of a run is processed. A
     /// SimpleFIN whole-request failure names its cause; beside other accounts
     /// that synced, it follows their result instead of replacing it. A
     /// thrown SimpleFIN failure left its accounts without plans.

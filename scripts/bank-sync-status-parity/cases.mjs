@@ -186,6 +186,20 @@ function lifecycleCases() {
     [account('sfinA', 'ok'), account('sfinB', 'failed')],
     [sync({ response: { [ACCOUNTS.sfinA.remoteID]: null, [ACCOUNTS.sfinB.remoteID]: DOWNLOAD } })]);
 
+  const booked = { booked: true, date: '2026-10-10', transactionAmount: { amount: '-4.00', currency: 'USD' } };
+  const good = { ...booked, transactionId: 'good', payeeName: 'Synthetic Market' };
+  const mixed = [good, { ...booked, transactionId: 'missing-payee' }];
+  const peer = [{ ...good, transactionId: 'peer' }];
+  const unreadable = { ...DOWNLOAD, transactions: { all: mixed, booked: mixed, pending: [] } };
+  add('life-sfin-unreadable-row-with-good-peer', 'a missing payee beside a valid row fails only its SimpleFIN account',
+    [account('sfinA', 'ok'), account('sfinB', 'failed')],
+    [sync({ response: {
+      [ACCOUNTS.sfinA.remoteID]: unreadable,
+      [ACCOUNTS.sfinB.remoteID]: { ...DOWNLOAD, transactions: { all: peer, booked: peer, pending: [] } },
+    } })]);
+  add('life-eb-unreadable-row', 'an Enable Banking download with a missing payee beside a valid row',
+    eb('ok'), [ebSync(unreadable)]);
+
   add('life-sfin-unlinked-untouched', 'an account without a link is not synced and keeps its stored status',
     [account('sfinA'), { ...account('plain', 'failed'), linked: false }], [sfinSync({ sfinA: 'ok' })]);
   add('life-eb-unlinked-untouched', 'a sync of an unlinked account changes nothing',

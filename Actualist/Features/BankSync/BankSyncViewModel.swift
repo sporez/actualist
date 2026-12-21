@@ -503,7 +503,7 @@ final class BankSyncViewModel {
         }
     }
 
-    /// Preflight every remote plan before applying the first account.
+    /// Validate the links together, then save each account independently.
     private func syncRemote(_ syncableAccountIDs: [String], generation: Int) async {
         var tally = BankSyncRunTally()
         var applyingAccountName: String?
@@ -529,7 +529,7 @@ final class BankSyncViewModel {
                 phase = .failed("Nothing to sync.")
                 return
             }
-            guard plans.allSatisfy(\.problems.isEmpty) else {
+            guard plans.contains(where: \.problems.isEmpty) else {
                 await bankSync.recordUnreadableDownloads(plans, budgetID: budgetID)
                 guard canContinue(generation) else { return }
                 results = plans.map { $0.resultSource(accountNames: accountNames, applied: false) }
@@ -553,6 +553,12 @@ final class BankSyncViewModel {
                     result = try await bankSync.applyBankSyncPlan(
                         plan, budgetID: budgetID, backgroundNotificationID: nil
                     )
+                } catch BankSyncWorkflows.BankSyncStoreError.unresolvedProblems {
+                    guard isCurrent(generation) else { return }
+                    try Task.checkCancellation()
+                    tally.recordSkipped()
+                    results.append(plan.resultSource(accountNames: accountNames, applied: false))
+                    continue
                 } catch let error as BankSyncCommittedRefreshError {
                     result = error.result
                     refreshFailure = error

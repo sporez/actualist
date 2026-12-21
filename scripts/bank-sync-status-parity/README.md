@@ -50,7 +50,7 @@ time), `{ op: 'relink', ... }` or `{ op: 'unlink', account }`.
 
 ## Cases
 
-196 cases: 171 replayed sync cases, 19 display cases, 6 oracle-only sync cases.
+198 cases: 173 replayed sync cases, 19 display cases, 6 oracle-only sync cases.
 
 - **Mapping (111 + 12).** 37 (error type, error code) pairs: every pair with a rule in
   `getBankSyncStatusFromError`, pairs that match only by type or only by code (including
@@ -59,11 +59,12 @@ time), `{ op: 'relink', ... }` or `{ op: 'unlink', account }`.
   SimpleFIN per-account error (`errors[account]`), a SimpleFIN whole-request error and an Enable Banking
   error. Six request failures (timeout, offline, HTTP 500, HTTP 401, unreadable answer, rejected answer)
   for each of SimpleFIN and Enable Banking.
-- **Lifecycle (48).** Failed then good clears and stamps `last_sync`; failed twice; a different code;
+- **Lifecycle (50).** Failed then good clears and stamps `last_sync`; failed twice; a different code;
   a stored `reauth-required`, `attention-required`, `timed-out`, `server-down`, `account-missing`,
   `not-configured`, `pending`, `sync-requested`, an empty and an unknown status replaced; two accounts in
   one request (one failing, a whole-request failure, each its own error, the first error winning, an error
   beside rows); an account the bridge did not answer for, including a null entry beside a valid account;
+  an unreadable row beside a valid row on both providers, with a good peer on SimpleFIN;
   an empty answer; an error type without a code and an empty code with and without a transaction
   collection; an account without a link; unlink after a failure; relink after a failure.
 - **Display (19).** Every status of Actual's union, a status Actual never writes, an empty and a missing
@@ -74,7 +75,7 @@ time), `{ op: 'relink', ... }` or `{ op: 'unlink', account }`.
 ## Swift replay
 
 `BankSyncStatusOracleReplayTests` (with `BankSyncStatusOracleReplaySupport`, `BankSyncStatusOracleCaseIDs`)
-replays the 190 other cases.
+replays the 192 other cases.
 
 - **Sync cases** run twice, through the reviewed Bank Sync run of the store (`downloadBankSyncRun`, then
   `applyBankSyncPlan` for each plan) and through `backgroundBankSyncApply`. The server's SimpleFIN and

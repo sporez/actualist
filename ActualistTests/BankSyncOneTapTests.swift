@@ -7,7 +7,11 @@ import Testing
 /// One-tap regressions that need the real store, its guarded SQLite writes,
 /// and view-model state transitions in the same test.
 extension LocalFirstActualStoreTests {
-    @Test func oneTapPreflightsEveryAccountBeforeSavingAValidSibling() async throws {
+    // The status oracle cannot see ordered result rows, saved IDs or the retry summary.
+    @Test(arguments: [false, true])
+    func oneTapSavesOnlyTheReadableAccount(unreadableFirst: Bool) async throws {
+        let saved = unreadableFirst ? "savings" : "checking"
+        let blocked = unreadableFirst ? "checking" : "savings"
         let firstRemote = oneTapRemoteAccount(id: "one-tap-1", name: "Checking")
         let secondRemote = oneTapRemoteAccount(id: "one-tap-2", name: "Savings")
         let transport = StubSimpleFINTransport(response: SimpleFINTransactionsResponse(
@@ -38,27 +42,38 @@ extension LocalFirstActualStoreTests {
         ))
         let (model, bundle) = try await makeOneTapModel(
             transport: transport,
-            links: [("checking", firstRemote), ("savings", secondRemote)]
+            links: [(saved, firstRemote), (blocked, secondRemote)]
         )
 
         await model.syncAll()
 
-        guard case .failed = model.phase else {
-            Issue.record("Expected whole-batch preflight to block the run")
-            return
-        }
-        let validLine = try #require(model.resultLines.first { $0.id == "checking" })
-        #expect(validLine.addedCount == 0)
-        #expect(validLine.problemCount == 0)
-        #expect(validLine.statusText == "Not saved")
-        let blockedLine = try #require(model.resultLines.first { $0.id == "savings" })
-        #expect(blockedLine.addedCount == 0)
+        #expect(model.phase == .ready && model.canSyncAll)
+        #expect(model.resultLines.map(\.id) == ["checking", "savings"])
+        let validLine = try #require(model.resultLines.first { $0.id == saved })
+        #expect(validLine.addedCount == 1)
+        #expect(validLine.problemCount == 0 && validLine.statusText == nil)
+        let blockedLine = try #require(model.resultLines.first { $0.id == blocked })
+        #expect(blockedLine.addedCount == 0 && blockedLine.statusText == "Not saved")
         // A row in another currency is not a problem, as in Actual.
         #expect(blockedLine.problemCount == 1)
         #expect(blockedLine.problemSummary?.contains("Unreadable amount") == true)
-        #expect(model.lastRun?.summary == BankSyncRunTally.nothingSavedSummary)
-        #expect(try financialIDs(in: bundle).isEmpty)
+        #expect(model.lastRun?.summary == "Synced 1 of 2 accounts. Added 1 transaction · 1 account skipped")
+        #expect(try financialIDs(in: bundle) == ["valid-sibling"])
         #expect((await transport.transactionsRequests).count == 1)
+
+        await model.syncAll()
+        #expect(model.resultLines.map(\.addedCount) == [0, 0])
+        #expect(model.lastRun?.summary == "Synced 1 of 2 accounts. Everything already matches. · 1 account skipped")
+        #expect(try financialIDs(in: bundle) == ["valid-sibling"])
+
+        // With only the unreadable account left, keep the actionable failure.
+        try await bundle.store.bankSync.unlinkBankAccount(saved, budgetID: "group-1")
+        await model.load()
+        await model.syncAll()
+        #expect(model.failureMessage?.contains("Some bank transactions could not be read") == true)
+        #expect(model.lastRun?.summary == BankSyncRunTally.nothingSavedSummary)
+        #expect(model.resultLines.map(\.id) == [blocked])
+        #expect(try financialIDs(in: bundle) == ["valid-sibling"])
     }
 
     @Test func oneTapAppliesValidAccountAndReportsProviderErrorSiblingAsSkipped() async throws {

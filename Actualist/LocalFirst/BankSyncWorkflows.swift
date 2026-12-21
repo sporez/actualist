@@ -267,15 +267,11 @@ final class BankSyncWorkflows: BankSyncRepositoryProtocol {
 
     // MARK: - Syncs that did not finish
 
-    /// Actual fails a SimpleFIN account whose download it cannot import and
-    /// stores `bank_sync_status` 'failed'. Records that status, and nothing
-    /// else, for each SimpleFIN plan with problems, including a refusal Actual
-    /// does not make (a rule that moves a row to another account). Other providers keep their stored status. The
-    /// caller still refuses the plans.
+    /// Both providers mark an unreadable account failed without changing
+    /// its transactions, balance or last sync.
     func recordUnreadableDownloads(_ plans: [BankSyncReview.AccountPlan], budgetID: String) async {
         guard let opening = try? BudgetSession.require(store.session, for: budgetID) else { return }
-        for plan in plans where !plan.problems.isEmpty
-            && BankSyncProviderKind(syncSource: plan.link.syncSource) == .simpleFIN {
+        for plan in plans where !plan.problems.isEmpty {
             await recordSyncStatus(
                 .failed,
                 link: plan.link,
@@ -480,9 +476,7 @@ final class BankSyncWorkflows: BankSyncRepositoryProtocol {
                 linked.removeAll { !isEnableBanking($0) }
             }
             let plans = run.plans
-            // Preflight every account before the first write. A malformed row in a
-            // later account cannot leave earlier accounts applied from this wake.
-            guard plans.allSatisfy(\.problems.isEmpty) else {
+            if !plans.isEmpty, !plans.contains(where: \.problems.isEmpty) {
                 await recordUnreadableDownloads(plans, budgetID: budgetID)
                 throw BankSyncStoreError.unresolvedProblems
             }
@@ -496,6 +490,10 @@ final class BankSyncWorkflows: BankSyncRepositoryProtocol {
                         budgetID: budgetID,
                         backgroundNotificationID: request.notificationID
                     )
+                } catch BankSyncStoreError.unresolvedProblems {
+                    try requireOpening()
+                    tally.recordSkipped()
+                    continue
                 } catch let error as BankSyncCommittedRefreshError {
                     tally.record(error.result, skipped: plan.durableStatus != .ok)
                     throw error

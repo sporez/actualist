@@ -112,87 +112,61 @@ extension LocalFirstActualStoreTests {
         #expect(try await PendingNewTransactionSQL.pendingNewTransactionDelivery(in: database)?.notificationID == "opaque-bank-wake")
     }
 
-    @Test func backgroundPreflightsEveryBatchedPlanBeforeFirstApply() async throws {
-        let firstRemote = SimpleFINRemoteAccount(
-            accountID: "sfin-1",
-            name: "Savings",
-            balance: "0.00",
-            currency: "USD",
-            institution: nil,
-            orgName: "Bank",
-            orgDomain: "bank.example",
-            orgID: nil
-        )
-        let secondRemote = SimpleFINRemoteAccount(
-            accountID: "sfin-2",
-            name: "Credit",
-            balance: "0.00",
-            currency: "USD",
-            institution: nil,
-            orgName: "Bank",
-            orgDomain: "bank.example",
-            orgID: nil
-        )
-        let transport = StubSimpleFINTransport(
-            remoteAccounts: [firstRemote, secondRemote],
-            response: SimpleFINTransactionsResponse(
-                downloads: [
-                    "sfin-1": BankSyncAccountDownload(
-                        transactions: [BankSyncRemoteTransaction(
-                            id: "would-apply",
-                            dateUnixSeconds: 1_783_000_000,
-                            amount: "-10.00",
-                            currency: "USD",
-                            payeeName: "Valid",
-                            notes: nil,
-                            booked: true,
-                            accountID: "sfin-1"
-                        )],
-                        startingBalance: nil,
-                        errorType: nil,
-                        errorCode: nil
-                    ),
-                    "sfin-2": BankSyncAccountDownload(
-                        transactions: [BankSyncRemoteTransaction(
-                            id: "bad",
-                            dateUnixSeconds: 1_783_000_000,
-                            amount: nil,
-                            currency: "USD",
-                            payeeName: "Unreadable",
-                            notes: nil,
-                            booked: true,
-                            accountID: "sfin-2"
-                        )],
-                        startingBalance: nil,
-                        errorType: nil,
-                        errorCode: nil
-                    )
-                ],
-                errorType: nil,
-                errorCode: nil
-            )
-        )
+    // The status oracle cannot see per-account transaction IDs or notification delivery.
+    @Test(arguments: [false, true])
+    func backgroundSavesOnlyTheReadableAccount(unreadableFirst: Bool) async throws {
+        let saved = unreadableFirst ? "savings" : "credit"
+        let blocked = unreadableFirst ? "credit" : "savings"
+        let transport = StubSimpleFINTransport(response: SimpleFINTransactionsResponse(
+            downloads: [
+                "sfin-1": BankSyncAccountDownload(
+                    transactions: [remoteTransaction(
+                        id: "saved", amount: "-10.00", dayID: "20260701", payeeName: "Valid"
+                    )], startingBalance: nil, errorType: nil, errorCode: nil
+                ),
+                "sfin-2": BankSyncAccountDownload(
+                    transactions: [BankSyncRemoteTransaction(
+                        id: "bad", dateUnixSeconds: 1_783_000_000, amount: nil,
+                        payeeName: "Unreadable", notes: nil, booked: true, accountID: "sfin-2"
+                    )], startingBalance: nil, errorType: nil, errorCode: nil
+                )
+            ], errorType: nil, errorCode: nil
+        ))
         let bundle = try await makeBankSyncStore(transport: transport)
-        try await bundle.store.bankSync.linkBankAccount("savings", to: firstRemote, budgetID: "group-1")
-        try await bundle.store.bankSync.linkBankAccount("credit", to: secondRemote, budgetID: "group-1")
+        let bank = bundle.store.bankSync
+        try await bank.linkBankAccount(saved, to: remoteAccount(), budgetID: "group-1")
+        try await bank.linkBankAccount(blocked, to: remoteAccount(id: "sfin-2"), budgetID: "group-1")
 
-        await #expect(throws: BankSyncWorkflows.BankSyncStoreError.unresolvedProblems) {
-            try await bundle.store.bankSync.backgroundBankSyncApply(budgetID: "group-1")
-        }
-
+        let result = try await bank.backgroundBankSyncApply(request: .init(
+            budgetID: "group-1", notificationID: "mixed-wake"
+        ))
         let messages = try storedCRDTMessages(at: bundle.fileManager.databaseURL(fileID: "file-1"))
-        #expect(!messages.contains {
-            $0.dataset == "transactions" && $0.column == "financial_id"
-        })
-        // Only the account that could not be read is marked failed; neither is stamped as synced.
-        let syncWrites = messages.filter {
-            $0.dataset == "accounts" && ($0.column == "bank_sync_status" || $0.column == "last_sync")
+        let imported = messages.filter { $0.dataset == "transactions" && $0.column == "financial_id" }
+        #expect(imported.map(\.serializedValue) == ["S:saved"])
+        let blockedWrites = linkedMessages(messages, row: blocked).filter {
+            ["bank_sync_status", "last_sync", "balance_current"].contains($0.column)
         }
-        #expect(syncWrites.map { "\($0.row) \($0.column) \($0.serializedValue)" } == ["credit bank_sync_status S:failed"])
-        #expect((await transport.transactionsRequests).count == 1)
-        let run = try await bundle.store.bankSync.bankSyncLastRun(budgetID: "group-1")
+        #expect(blockedWrites.map { "\($0.column) \($0.serializedValue)" } == ["bank_sync_status S:failed"])
+        #expect(result.accountCount == 2)
+        #expect(result.insertedTransactionIDsByAccount == [saved: imported.map(\.row)])
+        let database = try #require(bundle.store.database)
+        let pending = try await PendingNewTransactionSQL.pendingNewTransactionIDsByAccount(in: database)
+        #expect(pending == result.insertedTransactionIDsByAccount)
+        #expect(try await PendingNewTransactionSQL.pendingNewTransactionDelivery(in: database)?.notificationID == "mixed-wake")
+        let request = try #require(await transport.transactionsRequests.first)
+        #expect(request.accountIDs == (unreadableFirst ? ["sfin-2", "sfin-1"] : ["sfin-1", "sfin-2"]))
+        let run = try await bank.bankSyncLastRun(budgetID: "group-1")
         #expect(run?.trigger == .background)
-        #expect(run?.summary == BankSyncRunTally.nothingSavedSummary)
+        #expect(run?.summary == "Synced 1 of 2 accounts. Added 1 transaction · 1 account skipped")
+
+        try allowAnotherBackgroundSimpleFINDownload(bundle)
+        let retry = try await bank.backgroundBankSyncApply(request: .init(
+            budgetID: "group-1", notificationID: "retry"
+        ))
+        #expect(await transport.transactionsRequests.count == 2)
+        #expect(retry.insertedTransactionIDsByAccount.isEmpty)
+        #expect(try await PendingNewTransactionSQL.pendingNewTransactionIDsByAccount(in: database) == pending)
+        #expect(try await PendingNewTransactionSQL.pendingNewTransactionDelivery(in: database)?.notificationID == "mixed-wake")
     }
 
     @Test func backgroundApplySkipsUnlinkedAccounts() async throws {

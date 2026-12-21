@@ -202,7 +202,7 @@ enum BankSyncStatusOracleReplay {
                 for plan in run.plans {
                     do {
                         _ = try await store.bankSync.applyBankSyncPlan(plan, budgetID: budgetID)
-                    } catch is BankSyncCommittedRefreshError {
+                    } catch BankSyncWorkflows.BankSyncStoreError.unresolvedProblems, is BankSyncCommittedRefreshError {
                         continue
                     }
                 }
