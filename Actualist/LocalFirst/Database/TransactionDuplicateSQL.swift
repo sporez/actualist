@@ -3,6 +3,11 @@ import Foundation
 import GRDB
 
 enum TransactionDuplicateSQL {
+    /// The selection no longer matches what was reviewed. The text is Batch's and Merge's, naming this review.
+    private static let staleReview = LocalFirstError.refusedChange(
+        "The selected transactions changed. Review the duplicate again."
+    )
+
     private struct DuplicateDatabasePlan {
         let review: TransactionDuplicateReview
         let sourcePlan: TransactionDuplicatePlan
@@ -56,9 +61,7 @@ enum TransactionDuplicateSQL {
                   plan.review.reviewFingerprint == review.reviewFingerprint,
                   plan.review.groups == review.groups,
                   plan.review.affectedResources == review.affectedResources else {
-                throw LocalFirstError.refusedChange(
-                    "The selected transactions changed. Review the duplicate again."
-                )
+                throw Self.staleReview
             }
             let drafts = try transactionDuplicateDrafts(
                 from: plan.sourcePlan,
@@ -231,7 +234,7 @@ enum TransactionDuplicateSQL {
             guard (selection.role == .child) == isChild,
                   selection.role == .root || selected.parentID == selection.familyRootID,
                   selection.role == .child || selection.familyRootID == selection.transactionID else {
-                throw LocalFirstError.invalidLocalWrite("the selected transaction family changed")
+                throw Self.staleReview
             }
             for snapshot in graph.snapshots.values {
                 if let existing = snapshotsByID[snapshot.id], !existing.matches(snapshot) {

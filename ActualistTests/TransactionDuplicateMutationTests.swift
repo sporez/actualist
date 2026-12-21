@@ -125,22 +125,32 @@ struct TransactionDuplicateMutationTests {
         #expect(try transactionState(peerCloneID, bundle: bundle)?.transferID == sourceCloneID)
     }
 
-    @Test(arguments: ["field", "link", "reconciliation", "tombstone"])
+    @Test(arguments: ["field", "link", "reconciliation", "tombstone", "family"])
     func sourceMutationAfterReviewRejectsCommitWithoutPartialWrites(_ mutation: String) async throws {
-        let bundle = try await makeBundle()
+        let bundle = try await makeBundle(additionalFixtureSQL: splitFixtureSQL(parentID: "source-parent"))
         let database = try bundle.store.requireDatabase(for: "group-1")
-        let review = try await review(bundle, selections: [identity("txn")])
+        let isFamily = mutation == "family"
+        let sourceID = isFamily ? "source-parent-child-a" : "txn"
+        let review = try await review(
+            bundle,
+            selections: [isFamily ? identity(sourceID, familyRootID: "source-parent", role: .child) : identity(sourceID)]
+        )
         let sql: String = switch mutation {
         case "field": "UPDATE transactions SET amount = -12346 WHERE id = 'txn';"
         case "link": "UPDATE transactions SET transferred_id = 'missing-peer' WHERE id = 'txn';"
         case "reconciliation": "UPDATE transactions SET reconciled = 1 WHERE id = 'txn';"
+        case "family": "UPDATE transactions SET isChild = 0, parent_id = NULL WHERE id = '\(sourceID)';"
         default: "UPDATE transactions SET tombstone = 1 WHERE id = 'txn';"
         }
         try write(sql, bundle: bundle)
         let pendingBefore = try await database.pendingLocalSyncMessageCount()
 
-        await #expect(throws: LocalFirstError.self) {
+        let error = await #expect(throws: LocalFirstError.self) {
             try await TransactionDuplicateSQL.commitTransactionDuplicate(review: review, in: database)
+        }
+        if isFamily {
+            // A changed family reads as a stale review, with the copy Batch and Merge show.
+            #expect(error?.userFacingMessage == "The selected transactions changed. Review the duplicate again.")
         }
 
         let cloneID = try #require(review.allocations.first?.duplicateTransactionID)
