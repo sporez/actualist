@@ -23,7 +23,7 @@ struct BudgetViewportModelTests {
         #expect(await repository.budgetMonthReadCount(for: "2026-07") == 0)
     }
 
-    @Test func activatingAPresentedWorkspaceHydratesOnlyTheMissingMonths() async throws {
+    @Test func activatingAPresentedWorkspaceHydratesTheMissingMonthsAndLeavesTheFirstColumnSelected() async throws {
         let repository = BudgetViewportTestRepository()
         let anchor = BudgetViewportFixtures.loaded("2026-07")
         await repository.set(anchor)
@@ -37,9 +37,12 @@ struct BudgetViewportModelTests {
 
         #expect(model.visibleMonths == ["2026-07", "2026-08", "2026-09"])
         #expect(model.snapshot(for: "2026-09") != nil)
-        #expect(await repository.budgetMonthReadCount(for: "2026-07") == 0)
+        // The seeded first column is read once more so the shared selection
+        // (Templates, Shortcuts) ends on it rather than on the last column.
+        #expect(await repository.budgetMonthReadCount(for: "2026-07") == 1)
         #expect(await repository.budgetMonthReadCount(for: "2026-08") == 1)
         #expect(await repository.budgetMonthReadCount(for: "2026-09") == 1)
+        #expect(await repository.lastSelectedMonth == "2026-07")
     }
 
     @Test func anUnseededWorkspaceHandoffReadsTheAnchorOnceBeforeHydratingOtherMonths() async throws {
@@ -55,7 +58,8 @@ struct BudgetViewportModelTests {
 
         #expect(model.snapshot(for: "2026-07") == anchor)
         #expect(model.snapshot(for: "2026-08") != nil)
-        #expect(await repository.budgetMonthReadCount(for: "2026-07") == 1)
+        #expect(await repository.budgetMonthReadCount(for: "2026-07") == 2)
+        #expect(await repository.lastSelectedMonth == "2026-07")
     }
 
     @Test func viewportCountIsClampedAndVisibleMonthsStayAnchored() {

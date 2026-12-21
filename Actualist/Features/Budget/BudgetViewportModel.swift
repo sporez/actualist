@@ -538,12 +538,20 @@ final class BudgetViewportModel {
         var staged: [String: LoadedBudgetMonth] = [:]
         var stagedErrors: [String: String] = [:]
         let months = requestedMonths ?? retainedMonths
+        // Each read selects its month for the opening, so the last one read is
+        // the selection Templates and Shortcuts use. It must be the first
+        // visible column (`AdaptiveBudgetSession.viewedMonth`): read it last,
+        // and read a seeded one again when any other column is read.
+        let firstColumn = visibleMonths.first
+        var order = months.filter { $0 != firstColumn }
+        let readsOtherColumns = order.contains { seeds[$0] == nil }
+        if let firstColumn, readsOtherColumns || months.contains(firstColumn) { order.append(firstColumn) }
         var latestIdentity: BudgetModeIdentity?
-        for month in months {
+        for month in order {
             try Task.checkCancellation()
             do {
                 let loaded: LoadedBudgetMonth
-                if let seeded = seeds[month] {
+                if let seeded = seeds[month], month != firstColumn || !readsOtherColumns {
                     loaded = seeded
                 } else {
                     loaded = try await repository.budgetMonth(budgetID: id, selectedMonth: month)

@@ -25,6 +25,8 @@ actor BudgetViewportTestRepository: BudgetRepositoryProtocol, BudgetHistoryRepos
     private var assignmentSignals: [CheckedContinuation<Void, Never>] = []
     private var budgetMonthReads: [String: Int] = [:]
     private(set) var currentMonthReads = 0
+    /// The month the most recent completed read selected, as the store's shared selection does.
+    private(set) var lastSelectedMonth: String?
     private var recentActionsReads = 0
     private var recentActionsHandler: (@Sendable (Int) async -> [BudgetActionRecord])?
 
@@ -101,6 +103,7 @@ actor BudgetViewportTestRepository: BudgetRepositoryProtocol, BudgetHistoryRepos
         }
         if let error = readErrors[selectedMonth] { throw error }
         guard let response = readsSnapshotAtStart ? startResponse : responses[selectedMonth] else { throw ViewportTestError.missingMonth(selectedMonth) }
+        lastSelectedMonth = selectedMonth
         return response
     }
 
