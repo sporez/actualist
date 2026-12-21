@@ -15,6 +15,7 @@ struct BankSyncScreenSession {
             budgetID: budgetID,
             currency: store.budgetCurrency(budgetID: budgetID),
             isDemoMode: appState.isDemoMode,
+            isPrivacyModeEnabled: appState.settings.randomizedDisplayValuesEnabled,
             wallet: appState.isDemoMode || AppInstallationIdentity.current != .production ? nil : WalletImportCoordinator(
                 repository: appState.walletImportRepository,
                 budgetID: budgetID,

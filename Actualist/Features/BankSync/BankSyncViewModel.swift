@@ -61,11 +61,25 @@ final class BankSyncViewModel {
     private(set) var accountLines: [BankSyncAccountLine] = []
     private(set) var remoteAccounts: [SimpleFINRemoteAccount] = []
     private(set) var remoteAccountsStatus: RemoteAccountsStatus = .idle
-    private(set) var resultLines: [ResultLine] = []
+    private var results: [BankSyncResultSource] = []
+
+    /// The result rows as shown: real names and amounts, or sample ones.
+    var resultLines: [ResultLine] { results.map { $0.line(privacy) } }
     private(set) var selectedAccountID: String?
     /// Last finished run on this device, persisted per budget. Its summary
     /// includes completed work even when a later account fails.
     private(set) var lastRun: BankSyncLastRun?
+
+    /// The last result's text; a saved account result names its account.
+    var lastRunSummary: String? {
+        lastRun.map { privacy.text($0.summary, leadingAccountNames: accountNames) }
+    }
+
+    /// The failure shown under Sync All, naming the account it stopped on.
+    var failureMessage: String? {
+        guard case .failed(let message) = phase else { return nil }
+        return privacy.text(message, leadingAccountNames: accountNames)
+    }
 
     var lastRunCaption: String? {
         lastRun.map { BankSyncCopy.lastRunCaption($0, now: Date()) }
@@ -160,6 +174,9 @@ final class BankSyncViewModel {
     private let budgetID: String
     private let currency: BudgetCurrency
     let isDemoMode: Bool
+    /// Sample Values: the screen's names and amounts are made up. The result
+    /// rows and account lines keep the real ones, so switching it follows.
+    private(set) var isPrivacyModeEnabled: Bool
     private let sessionGeneration: Int
     private let backgroundExecution: (any BackgroundExecutionAssertion)?
     private var scopeAccountID: String?
@@ -183,6 +200,7 @@ final class BankSyncViewModel {
         budgetID: String,
         currency: BudgetCurrency,
         isDemoMode: Bool = false,
+        isPrivacyModeEnabled: Bool = false,
         wallet: WalletImportCoordinator? = nil,
         backgroundExecution: (any BackgroundExecutionAssertion)? = nil
     ) {
@@ -195,7 +213,18 @@ final class BankSyncViewModel {
         self.budgetID = budgetID
         self.currency = currency
         self.isDemoMode = isDemoMode
+        self.isPrivacyModeEnabled = isPrivacyModeEnabled
         self.sessionGeneration = bankSync.sessionGeneration
+        wallet?.updatePrivacyMode(isPrivacyModeEnabled)
+    }
+
+    func updatePrivacyMode(_ isEnabled: Bool) {
+        isPrivacyModeEnabled = isEnabled
+        wallet?.updatePrivacyMode(isEnabled)
+    }
+
+    private var privacy: BankSyncPrivacyProjection {
+        BankSyncPrivacyProjection(isEnabled: isPrivacyModeEnabled, currency: currency)
     }
 
     func load() async {
@@ -398,7 +427,7 @@ final class BankSyncViewModel {
         let generation = loadGeneration
         phase = .downloading
         lastRun = nil
-        resultLines = []
+        results = []
         let attempt = Task { [self] () -> String? in
             // Cancellation releases this run's reservation, never a newer run's.
             defer { if isCurrent(generation), isSyncing { phase = .ready } }
@@ -441,8 +470,7 @@ final class BankSyncViewModel {
             phase = error.userFacingMessage.map(Phase.failed) ?? .ready
         }
         guard canContinue(generation) else { return nil }
-        if case .failed(let message) = phase { return message }
-        return lastRun?.summary
+        return failureMessage ?? lastRun?.summary
     }
 
     private func sync(remoteIDs: [String], links: [WalletLink], generation: Int) async {
@@ -461,7 +489,7 @@ final class BankSyncViewModel {
             }
             await recordRun(result.summary(alongside: lastRun?.summary), failure: lastRun?.failure, generation: generation)
             guard isCurrent(generation) else { return }
-            resultLines.append(contentsOf: result.outcomes.map { $0.toLine(accountNames: names) })
+            results.append(contentsOf: result.outcomes.map { $0.resultSource(accountNames: names) })
             if let error = result.failure {
                 phase = .failed(error.sanitizedMessage(fallback: "Couldn’t sync Apple Wallet."))
             } else if case .failed = remotePhase {
@@ -504,9 +532,7 @@ final class BankSyncViewModel {
             guard plans.allSatisfy(\.problems.isEmpty) else {
                 await bankSync.recordUnreadableDownloads(plans, budgetID: budgetID)
                 guard canContinue(generation) else { return }
-                resultLines = plans.map {
-                    $0.toLine(accountNames: accountNames, currency: currency, applied: false)
-                }
+                results = plans.map { $0.resultSource(accountNames: accountNames, applied: false) }
                 await recordRun(BankSyncRunTally.nothingSavedSummary, generation: generation)
                 guard canContinue(generation) else { return }
                 phase = .failed("Nothing was saved. Some bank transactions could not be read. See the details below.")
@@ -534,7 +560,7 @@ final class BankSyncViewModel {
                 guard isCurrent(generation) else { return }
                 tally.record(result, skipped: plan.durableStatus != .ok)
                 if plan.wholeRequestFailure == nil {
-                    resultLines.append(plan.toLine(accountNames: accountNames, currency: currency, applied: true))
+                    results.append(plan.resultSource(accountNames: accountNames, applied: true))
                 }
                 if let refreshFailure { throw refreshFailure }
             }
@@ -642,7 +668,11 @@ final class BankSyncViewModel {
     }
 
     var displayedAccounts: [BankSyncAccountLine] {
-        BankSyncAccountLine.displayed(accounts: accountLines, wallet: wallet?.rows ?? [])
+        BankSyncAccountLine.displayed(accounts: accountLines, wallet: wallet?.rows ?? []).map { line in
+            var shown = line
+            shown.name = privacy.accountName(line.name, id: line.walletRow?.link.accountID ?? line.id)
+            return shown
+        }
     }
 
     var selectedLine: BankSyncAccountLine? {
@@ -653,7 +683,7 @@ final class BankSyncViewModel {
     /// If fresh remote metadata is unavailable, retain friendly local copy;
     /// the opaque account id is deliberately never a display fallback.
     func linkedAccountDisplayName(for line: BankSyncAccountLine) -> String {
-        if let row = line.walletRow { return row.link.source.name }
+        if let row = line.walletRow { return wallet?.sourceDisplayName(row.link.source) ?? line.name }
         guard line.canUnlink,
               let remoteAccountID = line.remoteAccountID,
               let remote = remoteAccounts.first(where: { $0.accountID == remoteAccountID }) else {
@@ -661,7 +691,7 @@ final class BankSyncViewModel {
         }
         let name = remote.name.trimmingCharacters(in: .whitespacesAndNewlines)
         if !name.isEmpty {
-            return name
+            return remoteAccountDisplayName(remote)
         }
         if let institution = (remote.institution ?? remote.orgName)?
             .trimmingCharacters(in: .whitespacesAndNewlines),
@@ -669,6 +699,11 @@ final class BankSyncViewModel {
             return institution
         }
         return line.name
+    }
+
+    /// A bank-side account's name in the link sheet.
+    func remoteAccountDisplayName(_ remote: SimpleFINRemoteAccount) -> String {
+        privacy.accountName(remote.name, id: remote.accountID)
     }
 
     /// Remote accounts not already linked to a local account.
@@ -725,66 +760,5 @@ final class BankSyncViewModel {
 
     private var accountNames: [String: String] {
         Dictionary(uniqueKeysWithValues: accountLines.map { ($0.id, $0.name) })
-    }
-}
-
-private extension WalletBankSyncRun.Outcome {
-    func toLine(accountNames: [String: String]) -> BankSyncViewModel.ResultLine {
-        let added, matched: Int
-        let status, hint: String?
-        switch result {
-        case .success(let applied):
-            added = applied.insertedCount + (applied.openingBalanceInserted ? 1 : 0)
-            matched = applied.updatedCount
-            status = nil
-            hint = added == 0 && matched == 0 ? BankSyncRunTally.noChangesSummary : nil
-        case .failure(let error):
-            added = 0
-            matched = 0
-            status = "Skipped · Needs attention"
-            hint = error.userFacingMessage
-        }
-        return BankSyncViewModel.ResultLine(
-            id: BankSyncAccountLine.walletID(linkID), accountName: accountNames[accountID] ?? "Account",
-            addedCount: added, updatedCount: matched, matchLines: [], unchangedCount: 0,
-            problemCount: 0, problemSummary: nil, statusText: status, statusHintText: hint, openingBalanceText: nil
-        )
-    }
-}
-
-private extension BankSyncReview.AccountPlan {
-    func toLine(
-        accountNames: [String: String],
-        currency: BudgetCurrency,
-        applied: Bool
-    ) -> BankSyncViewModel.ResultLine {
-        BankSyncViewModel.ResultLine(
-            id: link.accountID,
-            accountName: accountNames[link.accountID] ?? "Account",
-            addedCount: applied ? inserts.count + (openingBalance != nil ? 1 : 0) : 0,
-            updatedCount: applied ? updates.count : 0,
-            matchLines: (applied ? matchDetails : []).map { detail in
-                BankSyncViewModel.ReviewMatchLine(
-                    id: detail.transactionID,
-                    title: detail.currentPayeeName ?? "Transaction",
-                    dateText: BankSyncCopy.dayText(detail.dayID),
-                    amountText: currency.formatted(detail.amountMinorUnits),
-                    changes: detail.changes.map(BankSyncCopy.matchChangeText)
-                )
-            },
-            unchangedCount: applied ? unchangedCount : 0,
-            problemCount: problems.count,
-            problemSummary: BankSyncCopy.problemSummary(problems),
-            statusText: durableStatus == .ok
-                ? (applied ? nil : "Not saved")
-                : "Skipped · \(BankSyncCopy.statusText(durableStatus: durableStatus.rawValue, provider: BankSyncProviderKind(syncSource: link.syncSource)) ?? "Failed")",
-            statusHintText: BankSyncCopy.failedHint(
-                durableStatus: durableStatus.rawValue,
-                provider: BankSyncProviderKind(syncSource: link.syncSource)
-            ),
-            openingBalanceText: (applied ? openingBalance : nil).map {
-                currency.formatted($0.amountMinorUnits)
-            }
-        )
     }
 }

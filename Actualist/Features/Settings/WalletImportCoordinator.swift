@@ -30,6 +30,8 @@ final class WalletImportCoordinator {
     private(set) var phase = Phase.idle
     private(set) var message: String?
     var includeHistory = false
+    /// Sample Values: the sheet's account and budget names are made up.
+    private var isPrivacyModeEnabled = false
 
     init(repository: any WalletImportRepositoryProtocol, budgetID: String, budgetName: String,
          suggestions: [String: String]) {
@@ -77,8 +79,24 @@ final class WalletImportCoordinator {
         return result
     }
 
+    func updatePrivacyMode(_ isEnabled: Bool) {
+        isPrivacyModeEnabled = isEnabled
+    }
+
+    func sourceDisplayName(_ source: WalletAccount) -> String {
+        PrivacyDisplay.name(source.name, enabled: isPrivacyModeEnabled, kind: .account, id: source.id.uuidString)
+    }
+
+    func destinationDisplayName(_ account: ActualAccount) -> String {
+        PrivacyDisplay.name(account.name, enabled: isPrivacyModeEnabled, kind: .account, id: account.id)
+    }
+
+    var budgetDisplayName: String {
+        PrivacyDisplay.name(budgetName, enabled: isPrivacyModeEnabled, kind: .budget, id: budgetID)
+    }
+
     func destinationName(for source: WalletAccount) -> String {
-        destinations.first { $0.id == selections[source.id] }?.name ?? "Skip"
+        destinations.first { $0.id == selections[source.id] }.map(destinationDisplayName) ?? "Skip"
     }
 
     func occupied(_ accountID: String) -> Bool {

@@ -108,7 +108,7 @@ struct BankSyncAccountSheet: View {
                 } label: {
                     HStack {
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(remote.name)
+                            Text(viewModel.remoteAccountDisplayName(remote))
                                 .foregroundStyle(ActualistTheme.primaryText)
                             if let institution = remote.institution ?? remote.orgName {
                                 Text(institution)

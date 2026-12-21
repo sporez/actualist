@@ -3,7 +3,7 @@ import Foundation
 /// One account line on the screen, pre-formatted for display.
 struct BankSyncAccountLine: Identifiable, Equatable {
     let id: String
-    let name: String
+    var name: String
     let isLinked: Bool
     /// The provider the link downloads through; nil when unlinked or
     /// linked to a provider Actualist cannot sync (GoCardless and others).

@@ -18,7 +18,7 @@ struct WalletImportAccountSheet: View {
                             Button {
                                 coordinator.select(account.id, for: source)
                             } label: {
-                                Text(account.name)
+                                Text(coordinator.destinationDisplayName(account))
                                 if let reason {
                                     Text(reason)
                                 } else if coordinator.isSuggestion(account, for: source) {
@@ -29,7 +29,7 @@ struct WalletImportAccountSheet: View {
                         }
                         Button("Create Account", systemImage: "plus") { creatingFor = source }
                     } label: {
-                        LabeledContent(source.name) {
+                        LabeledContent(coordinator.sourceDisplayName(source)) {
                             HStack(spacing: 6) {
                                 Text(coordinator.destinationName(for: source))
                                     .multilineTextAlignment(.trailing)
@@ -39,11 +39,11 @@ struct WalletImportAccountSheet: View {
                             .foregroundStyle(ActualistTheme.secondaryText)
                         }
                     }
-                    .accessibilityLabel(Text(source.name))
+                    .accessibilityLabel(Text(coordinator.sourceDisplayName(source)))
                     .accessibilityValue(Text(coordinator.destinationName(for: source)))
                 }
             } header: {
-                Text("Choose accounts in \(coordinator.budgetName)")
+                Text("Choose accounts in \(coordinator.budgetDisplayName)")
             } footer: {
                 Text("Skip any accounts you don’t want to link. Unlink an existing feed before choosing its destination.")
             }
@@ -55,7 +55,7 @@ struct WalletImportAccountSheet: View {
             }
             .settingsSectionChrome()
             Section {
-                Text("Bank Sync imports activity into \(coordinator.budgetName). If this budget syncs, transactions and the starting balance go to your Actual server and are visible to anyone who shares the budget.")
+                Text("Bank Sync imports activity into \(coordinator.budgetDisplayName). If this budget syncs, transactions and the starting balance go to your Actual server and are visible to anyone who shares the budget.")
                     .font(.footnote)
                 if let message = coordinator.message { SettingsErrorText(message: message) }
             }

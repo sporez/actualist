@@ -67,6 +67,9 @@ private struct BankSyncScreen: View {
                 .settingsSectionChrome()
             }
         }
+        .onChange(of: appState.settings.randomizedDisplayValuesEnabled, initial: true) { _, isEnabled in
+            viewModel.updatePrivacyMode(isEnabled)
+        }
         .onChange(of: scenePhase) { _, phase in
             if phase == .active {
                 Task { await viewModel.wallet?.returnedFromSettings() }
@@ -113,7 +116,7 @@ private struct BankSyncScreen: View {
                                 .foregroundStyle(ActualistTheme.secondaryText)
                         }
                     }
-                    Text(lastRun.summary)
+                    Text(viewModel.lastRunSummary ?? lastRun.summary)
                         .font(.subheadline)
                         .foregroundStyle(lastRun.failure == nil ? ActualistTheme.secondaryText : ActualistTheme.danger)
                         .fixedSize(horizontal: false, vertical: true)
@@ -122,7 +125,7 @@ private struct BankSyncScreen: View {
                 .accessibilityElement(children: .combine)
             }
 
-            if case .failed(let message) = viewModel.phase {
+            if let message = viewModel.failureMessage {
                 Text(message)
                     .font(.footnote)
                     .foregroundStyle(ActualistTheme.danger)

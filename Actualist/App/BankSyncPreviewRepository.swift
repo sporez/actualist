@@ -55,6 +55,7 @@ final class BankSyncPreviewRepository: BankSyncRepositoryProtocol, BankSyncRunRe
             enableBanking: fixture,
             budgetID: budgetID,
             currency: store.budgetCurrency(budgetID: budgetID),
+            isPrivacyModeEnabled: appState.settings.randomizedDisplayValuesEnabled,
             wallet: WalletImportCoordinator(
                 repository: fixture, budgetID: budgetID, budgetName: "Demo Budget", suggestions: [:]
             )

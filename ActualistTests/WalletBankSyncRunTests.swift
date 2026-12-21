@@ -104,6 +104,14 @@ struct WalletBankSyncRunTests {
         let ids = ["wallet-\(fixture.link.id)", "wallet-\(fixture.card.id)"]
         #expect(model.resultLines.map(\.id) == ids)
         #expect(model.resultLines.map(\.accountName) == ["Savings", "Travel Card"])
+        // Sample Values masks the rows already on screen, under the same name the destination account shows elsewhere.
+        model.updatePrivacyMode(true)
+        let sampleNames = ["savings", "card"].map { PrivacyDisplay.sampleName(for: .account, id: $0) }
+        #expect(model.resultLines.map(\.accountName) == sampleNames)
+        #expect(model.displayedAccounts.filter { $0.walletRow != nil }.map(\.name) == sampleNames)
+        #expect(model.linkedAccountDisplayName(for: initial) != initial.walletRow?.link.source.name)
+        model.updatePrivacyMode(false)
+        #expect(model.resultLines.map(\.accountName) == ["Savings", "Travel Card"])
         #expect(model.resultLines.allSatisfy {
             $0.addedCount == 0 && $0.updatedCount == 0 && $0.unchangedCount == 0 &&
             $0.statusText == nil && $0.statusHintText == "Everything already matches."
