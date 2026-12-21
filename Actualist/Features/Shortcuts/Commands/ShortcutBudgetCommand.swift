@@ -31,9 +31,14 @@ enum ShortcutBudgetCommand {
             let currentBudgeted = try current.budgeted.map {
                 try ShortcutMoney.minorUnits(from: $0, currency: prepared.currency)
             } ?? 0
+            let total = currentBudgeted.addingReportingOverflow(amountMinorUnits)
+            let limit = Money.maximumUserAmountMinorUnits
+            guard !total.overflow, (-limit...limit).contains(total.partialValue) else {
+                throw ShortcutsError.amountInvalid
+            }
             return try await assignLocked(
                 categoryID: categoryID,
-                amountMinorUnits: currentBudgeted + amountMinorUnits,
+                amountMinorUnits: total.partialValue,
                 loaded: loaded, prepared: prepared
             )
         }

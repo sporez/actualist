@@ -35,6 +35,21 @@ struct ShortcutBudgetCommandTests {
         #expect(try ShortcutMoney.minorUnits(from: after.budgeted!) == beforeBudgeted + 5_000)
     }
 
+    // Oracle gap: only Shortcuts add a delta to the budgeted amount; the oracle has no such command.
+    @Test func addRejectsATotalThatOverflowsOrExceedsTheMaximum() async throws {
+        let session = try await makeSession()
+        let before = try await session.category(id: "groceries", month: "2026-07")
+        for delta in [Int.max, Money.maximumUserAmountMinorUnits + 1] {
+            await #expect(throws: ShortcutsError.amountInvalid) {
+                _ = try await ShortcutBudgetCommand.add(
+                    categoryID: "groceries", amountMinorUnits: delta, month: "2026-07", session: session
+                )
+            }
+        }
+        let after = try await session.category(id: "groceries", month: "2026-07")
+        #expect(after.budgeted?.amount == before.budgeted?.amount)
+    }
+
     // Oracle gap: a Shortcut may resume after the same file has been reopened.
     @Test func replacementBetweenReadAndAssignmentLeavesBudgetUnchanged() async throws {
         let bundle = try await fixtures.makeOpenedWritableStoreBundle()
