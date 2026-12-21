@@ -84,6 +84,18 @@ struct BudgetTemplateBrowserSnapshotTests {
         )])
     }
 
+    // Oracle gap: the selected month can change independently of template storage.
+    @Test func browserUsesTheMonthSelectedDuringItsRead() async throws {
+        let store = try await fixtures.makeOpenedWritableStore()
+        _ = try await store.budgetMonth(budgetID: "group-1", selectedMonth: "2026-07")
+        let result = try await fixtures.parkedRead(.templateBrowser, on: store, read: {
+            try await store.templates.categoryTemplateBrowserSnapshot(budgetID: "group-1")
+        }) {
+            _ = try await store.budgetMonth(budgetID: "group-1", selectedMonth: "2026-08")
+        }
+        #expect(try result.get().month == "2026-08")
+    }
+
     @Test func storeSnapshotRefreshesAfterClearingATemplate() async throws {
         let bundle = try await fixtures.makeOpenedWritableStoreBundle(additionalFixtureSQL: """
             ALTER TABLE categories ADD COLUMN template_settings TEXT;

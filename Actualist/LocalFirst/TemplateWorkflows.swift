@@ -85,7 +85,8 @@ final class TemplateWorkflows {
     ) async throws -> BudgetTemplateBrowserSnapshot {
         let opening = try BudgetSession.require(store.session, for: budgetID)
         let cache = opening.templateBrowser
-        let month = opening.budgetMonth.loaded?.selectedMonth
+        // Selection can change during the read without invalidating the template cache.
+        var month: String? { opening.budgetMonth.loaded?.selectedMonth }
         if var cached = cache.snapshot {
             if let month {
                 cached.month = month
