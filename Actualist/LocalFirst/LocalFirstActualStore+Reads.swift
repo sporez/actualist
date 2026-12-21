@@ -18,14 +18,18 @@ extension LocalFirstActualStore {
     }
 
     /// External readers share the financial snapshot without moving the screen.
-    func readBudgetMonth(budgetID: String, month monthID: String, now: Date = Date()) async throws -> LoadedBudgetMonth {
+    func readBudgetMonth(
+        budgetID: String, month monthID: String, allowingFallback: Bool = false, now: Date = Date()
+    ) async throws -> LoadedBudgetMonth {
         let opening = try BudgetSession.require(session, for: budgetID)
         let database = opening.database
         while true {
             try Task.checkCancellation()
             let generation = opening.budgetMonth.readGeneration
             let launchRevision = try? await opening.launch.files?.loadRevision(in: database)
-            let snapshot = try await BudgetMonthSQL.fetchBudgetSnapshot(month: monthID, now: now, in: database)
+            let snapshot = try await BudgetMonthSQL.fetchBudgetSnapshot(
+                month: monthID, allowingFallback: allowingFallback, now: now, in: database
+            )
             let month = snapshot.month
             let isTracking = month.trackingSummary != nil
             let alerts = try await LaunchSignpost.measure(LaunchStage.budgetAlertCalculation) {
@@ -36,13 +40,14 @@ extension LocalFirstActualStore {
             let loaded = LoadedBudgetMonth(
                 modeIdentity: snapshot.modeIdentity,
                 availableMonths: snapshot.availableMonths,
-                selectedMonth: monthID,
+                selectedMonth: month.month,
                 month: month,
                 alerts: alerts,
                 currency: snapshot.currency,
                 isTrackingBudget: isTracking
             )
             #if DEBUG
+            if allowingFallback { await testSeams?.readPublicationHook?(.availableMonths) }
             await testSeams?.readPublicationHook?(.budgetMonth)
             #endif
             let currentIdentity = try await LaunchSignpost.measure(LaunchStage.budgetIdentityValidation) {

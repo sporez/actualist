@@ -6,13 +6,20 @@ enum BudgetMonthSQL {
         try database.queue.read { db in try fetchBudgetMonth(month: month, in: database, db: db) }
     }
 
-    static func fetchBudgetSnapshot(month: String, now: Date = Date(), in database: isolated BudgetDatabase) throws -> BudgetFinancialSnapshot {
+    static func fetchBudgetSnapshot(
+        month requested: String, allowingFallback: Bool = false, now: Date = Date(), in database: isolated BudgetDatabase
+    ) throws -> BudgetFinancialSnapshot {
         try database.queue.read { db in
-            let value = try LaunchSignpost.measureSync(LaunchStage.budgetMonthCalculation) {
-                try fetchBudgetMonth(month: month, in: database, db: db)
+            let identity = try LaunchSignpost.measureSync(LaunchStage.budgetModeLookup) {
+                try BudgetModeSQL.budgetModeIdentity(in: database, db: db)
             }
             let discovered = try LaunchSignpost.measureSync(LaunchStage.budgetAvailableMonths) {
                 try fetchAvailableMonths(in: database, db: db)
+            }
+            let month = allowingFallback && identity.table == .envelope && !discovered.contains(requested)
+                ? (discovered.last ?? requested) : requested
+            let value = try LaunchSignpost.measureSync(LaunchStage.budgetMonthCalculation) {
+                try fetchBudgetMonth(month: month, in: database, db: db)
             }
             let months = value.trackingSummary == nil ? discovered
                 : Array(Set(discovered + [month, YearMonth(date: now).rawValue])).sorted()
@@ -20,7 +27,7 @@ enum BudgetMonthSQL {
                 try BudgetCurrencySQL.budgetCurrency(in: database, db: db)
             }
             return BudgetFinancialSnapshot(
-                modeIdentity: try BudgetModeSQL.budgetModeIdentity(in: database, db: db),
+                modeIdentity: identity,
                 month: value,
                 currency: currency,
                 availableMonths: months

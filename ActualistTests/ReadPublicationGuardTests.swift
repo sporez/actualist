@@ -104,6 +104,28 @@ extension LocalFirstActualStoreTests {
         #expect(store.budget.cachedMonthCounts.budgets == 1)
     }
 
+    // Oracle gap: a remote edit can change the fallback during a suspended store read.
+    @Test func fallbackMonthUsesTheSameListAsThePublishedSnapshot() async throws {
+        let store = try await makeOpenedWritableStore()
+        let database = try store.requireDatabase(for: "group-1")
+        try await store.budget.refreshCaches([.monthList], after: .none, database: database, budgetID: "group-1")
+        let result = try await parkedRead(.availableMonths, on: store, read: {
+            try await store.budget.currentBudgetMonth(budgetID: "group-1", preferredMonth: "2026-06")
+        }) {
+            let applied = try await database.applyRemoteSyncMessagesTrackingInserts([ActualSyncDecodedMessage(
+                timestamp: "2026-07-04T12:00:00.000Z-0000-peernode0000001",
+                dataset: "transactions", row: "txn", column: "date", serializedValue: "N:20271204"
+            )])
+            try await store.cacheCoherence.apply(applied.change, database: database, budgetID: "group-1")
+        }
+        let loaded = try result.get()
+        #expect(loaded.availableMonths.last == "2027-12")
+        #expect(loaded.selectedMonth == loaded.availableMonths.last)
+        #expect(loaded.month.month == loaded.selectedMonth)
+        #expect(store.session?.budgetMonth.availableMonths == loaded.availableMonths)
+        #expect(store.cachedBudgetMonth(budgetID: "group-1") == loaded)
+    }
+
     /// A retained viewport reads through the same repository after switching
     /// away and back. Only the committed edit can cross that boundary.
     @Test func retainedBudgetRepositoryFollowsTheCurrentOpening() async throws {

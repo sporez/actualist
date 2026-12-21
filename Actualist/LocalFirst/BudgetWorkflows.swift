@@ -54,9 +54,11 @@ final class BudgetWorkflows {
         await store.testSeams?.readPublicationHook?(.availableMonths)
         #endif
         try store.requireSyncSession(database: opening.database, budgetID: opening.budgetID, generation: opening.generation)
-        if revision == store.cachePublicationRevision, cache.listReads.accept(ticket) {
-            cache.availableMonths = months
+        guard revision == store.cachePublicationRevision, cache.listReads.accept(ticket) else {
+            if let current = cache.availableMonths { return current }
+            throw CancellationError()
         }
+        cache.availableMonths = months
         return months
     }
 
@@ -100,13 +102,19 @@ final class BudgetWorkflows {
     ) async throws -> LoadedBudgetMonth {
         let opening = try BudgetSession.require(store.session, for: budgetID)
         let request = beginSelection(in: opening)
-        let months = try await availableMonths(in: opening)
-        let tracking = try await LaunchSignpost.measure(LaunchStage.budgetModeLookup) {
-            try await opening.database.isTrackingBudget()
-        }
+        let cache = opening.budgetMonth
+        let listTicket = cache.listReads.begin()
+        var loaded = try await store.readBudgetMonth(budgetID: budgetID, month: preferredMonth, allowingFallback: true)
         try store.requireSyncSession(database: opening.database, budgetID: budgetID, generation: opening.generation)
-        let selected = tracking || months.contains(preferredMonth) ? preferredMonth : (months.last ?? preferredMonth)
-        return try await selectMonth(selected, in: opening, request: request)
+        loaded.changeRevision = request.revision
+        // Neither order advances if a newer list or an explicit selection already won.
+        var listReads = cache.listReads
+        if listReads.accept(listTicket), cache.selectionReads.accept(request.ticket) {
+            cache.listReads = listReads
+            cache.loaded = loaded
+            cache.availableMonths = loaded.availableMonths
+        }
+        return loaded
     }
 
     func budgetMonth(budgetID: String, selectedMonth: String) async throws -> LoadedBudgetMonth {
