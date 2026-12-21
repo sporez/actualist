@@ -54,7 +54,9 @@ final class AccountLifecycleWorkflows {
         }
         do {
             try requireOpening(opening)
-            let commit = try await AccountLifecycleCommitSQL.commitAccountLifecycleReview(reviewed, in: opening.database)
+            let commit = try await AccountLifecycleCommitSQL.commitAccountLifecycleReview(
+                reviewed, walletScope: try? store.walletImport.scope(budgetID), in: opening.database
+            )
             if case .reviewChanged(var fresh) = commit.outcome {
                 try requireOpening(opening)
                 fresh.openingGeneration = opening.generation

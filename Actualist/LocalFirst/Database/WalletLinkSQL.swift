@@ -66,6 +66,14 @@ enum WalletLinkSQL {
         }
     }
 
+    /// Called only inside the local account deletion transaction.
+    static func removeDestination(_ accountID: String, scope: String, db: Database) throws -> BudgetDataChange {
+        guard try SQLiteSchema.tableExists("actualist_wallet_links", in: db) else { return .none }
+        try db.execute(sql: "DELETE FROM actualist_wallet_links WHERE scope = ? AND destination = ?",
+                       arguments: [scope, accountID])
+        return db.changesCount == 0 ? .none : linkChange
+    }
+
     private static func current(_ link: WalletLink, scope: String, db: Database) throws -> WalletLink {
         guard let payload = try Data.fetchOne(db, sql: """
             SELECT payload FROM actualist_wallet_links WHERE scope = ? AND id = ?

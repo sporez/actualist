@@ -1,4 +1,5 @@
 import Foundation
+import GRDB
 import Testing
 @testable import Actualist
 
@@ -56,6 +57,70 @@ struct LocalFirstActualStoreAccountLifecycleTests {
         #expect(bundle.store.payees.cachedPayeeManagementSnapshot(budgetID: "group-1")?.payees
             .first { $0.transferAccountID == "checking" }?.displayName == "Checking")
         #expect(bundle.store.accounts.accountDisplays(budgetID: "group-1").first { $0.id == "checking" }?.account.closed == false)
+    }
+
+    // Oracle gap: Wallet links belong to this device and never enter the outbox.
+    @Test(arguments: ["empty", "forced", "close", "rollback", "remote"])
+    func onlyCommittedLocalDeletionReleasesWalletSource(action: String) async throws {
+        let budgetID = "group-1"
+        let store = try await support.makeOpenedWritableStoreBundle(
+            additionalFixtureSQL: "UPDATE transactions SET amount = 0 WHERE id = 'txn';"
+        ).store
+        store.openedServerURLString = "https://budget.example.com"
+        let opening = try #require(store.session)
+        let database = opening.database
+        let client = TestWalletClient()
+        let wallet = WalletImportWorkflows(store: store, client: client)
+        let accountID = action == "empty" ? "savings" : "checking"
+        let link = WalletLink(source: client.shared[0], accountID: accountID, cutoff: Date())
+        try await wallet.link([link], budgetID: budgetID, generation: wallet.generation)
+        let other = WalletLink(source: link.source, accountID: accountID, cutoff: link.cutoff)
+        _ = try await WalletLinkSQL.save([other], scope: "other-device", in: database)
+        let review = try await store.accountLifecycle.accountLifecycleReview(request: .init(
+            budgetID: budgetID, accountID: accountID,
+            requestedAction: action == "forced" || action == "rollback"
+                ? .forceDelete : .close(destinationAccountID: nil, categoryID: nil)
+        ))
+        try #require(review.blockers.isEmpty)
+        let deletes = action == "empty" || action == "forced"
+        switch action {
+        case "remote":
+            let remote = ActualSyncDecodedMessage(
+                timestamp: "2026-07-04T12:00:00.000Z-0000-00000000000000cc", dataset: "accounts",
+                row: accountID, column: "tombstone", serializedValue: "N:1"
+            )
+            let applied = try await database.applyRemoteSyncMessagesTrackingInserts([remote])
+            try await store.cacheCoherence.apply(applied.change, database: database, budgetID: budgetID)
+        case "rollback":
+            let queue = await database.queue
+            try await queue.write { db in
+                try db.execute(sql: """
+                    CREATE TRIGGER reject_delete BEFORE UPDATE OF tombstone ON accounts
+                    BEGIN SELECT RAISE(ABORT, 'reject'); END;
+                    """)
+            }
+            await #expect(throws: LocalFirstError.self) {
+                try await store.accountLifecycle.commitAccountLifecycleAndRefresh(reviewed: review)
+            }
+        default:
+            guard case .applied(let outcome) = try await store.accountLifecycle.commitAccountLifecycleAndRefresh(reviewed: review) else {
+                Issue.record("Expected account change")
+                return
+            }
+            #expect(outcome.operation == (deletes ? .delete : .close))
+            #expect(!outcome.refreshPending)
+        }
+        let remaining = deletes ? [] : [link]
+        #expect(try await wallet.snapshot(budgetID: budgetID).links == remaining)
+        #expect(opening.walletLinks.value?.links == remaining)
+        #expect(try await WalletLinkSQL.links(scope: "other-device", in: database).links == [other])
+        let count = action == "forced" ? 3 : (action == "empty" || action == "close" ? 1 : 0)
+        #expect(try await database.pendingLocalSyncMessageCount() == count)
+        if deletes {
+            let replacement = WalletLink(source: link.source, accountID: "credit", cutoff: link.cutoff)
+            try await wallet.link([replacement], budgetID: budgetID, generation: wallet.generation)
+            #expect(wallet.cachedLinks(budgetID: budgetID)?.links == [replacement])
+        }
     }
 
     @Test func ordinaryCloseRefreshesClosedMembershipBeforeReturning() async throws {

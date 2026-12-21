@@ -54,10 +54,12 @@ enum AccountLifecycleCommitSQL {
         now: Date = Date(),
         localDay: @Sendable () -> AccountLifecycleDay = { .localGregorian() },
         transferIDs: AccountClosingTransferIDs = .random(),
+        walletScope: String? = nil,
         in database: isolated BudgetDatabase
     ) throws -> LocalCommitResult<AccountLifecycleCommitResult> {
         try Task.checkCancellation()
-        return try database.commitLocalPlan(now: now) { db in
+        var walletChange = BudgetDataChange.none
+        let commit = try database.commitLocalPlan(now: now) { db in
             let fresh = try AccountLifecycleReviewSQL.accountLifecycleReview(
                 request: reviewed.identity.request, localDay: localDay(), in: database, db: db
             )
@@ -125,6 +127,9 @@ enum AccountLifecycleCommitSQL {
                 )
             }
 
+            if operation == .delete, let walletScope {
+                walletChange = try WalletLinkSQL.removeDestination(fresh.account.id, scope: walletScope, db: db)
+            }
             let outcome = AccountLifecycleOutcome(
                 operation: operation,
                 account: resultingAccount
@@ -143,6 +148,9 @@ enum AccountLifecycleCommitSQL {
                 outcome: AccountLifecycleCommitResult.applied(outcome)
             )
         }
+        return LocalCommitResult(
+            outcome: commit.outcome, appliedCount: commit.appliedCount, change: commit.change.union(walletChange)
+        )
     }
 
     private static func accountClosedMessage(
