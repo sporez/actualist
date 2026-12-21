@@ -75,7 +75,7 @@ final class BudgetWorkspaceActions {
 
     func refresh(using appState: AppState) async {
         guard let budgetID = viewport.budgetID else { return }
-        await appState.refreshBudgetFromPull(budgetID: budgetID) {
+        await appState.refreshBudgetFromPull(budgetID: budgetID) { [viewport] in
             guard viewport.budgetID == budgetID else { return }
             await viewport.refreshVisibleMonths()
         }

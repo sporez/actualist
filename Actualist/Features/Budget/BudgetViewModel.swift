@@ -251,7 +251,7 @@ final class BudgetViewModel {
         guard let budgetID = appState.settings.selectedBudgetID else {
             return
         }
-        await appState.refreshBudgetFromPull(budgetID: budgetID) {
+        await appState.refreshBudgetFromPull(budgetID: budgetID) { [self] in
             await refreshSelectedMonth(using: appState)
         }
     }

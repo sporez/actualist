@@ -54,6 +54,24 @@ final class ServerBudgetListCoordinator {
         activeRefresh?.cancel()
     }
 
+    /// SwiftUI can cancel the gesture while sync is still running. Once
+    /// accepted, the pull belongs to its opening and foreground session.
+    func refreshFromPull(
+        isCurrent: @escaping @MainActor () -> Bool,
+        sync: @escaping @MainActor () async -> Bool,
+        reload: @escaping @MainActor () async -> Void,
+        discover: @escaping @MainActor () async -> Void
+    ) async {
+        guard isCurrent() else { return }
+        await Task { @MainActor in
+            guard isCurrent() else { return }
+            let synced = await sync()
+            guard isCurrent() else { return }
+            await reload()
+            if synced, isCurrent() { await discover() }
+        }.value
+    }
+
     /// Serialize quiet reads through publication because each also updates
     /// the store's list. A pull waits for an older read and fetches again.
     func refresh(

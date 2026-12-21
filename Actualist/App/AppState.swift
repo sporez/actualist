@@ -427,13 +427,14 @@ final class AppState {
         await refreshServerBudgetList(.foreground, isCurrent: budgetRefreshScope(budgetID))
     }
 
-    func refreshBudgetFromPull(budgetID: String, reload: () async -> Void) async {
+    func refreshBudgetFromPull(budgetID: String, reload: @escaping @MainActor () async -> Void) async {
         let isCurrent = budgetRefreshScope(budgetID)
-        guard isCurrent() else { return }
-        let synced = await refreshLocalFirstData(budgetID: budgetID)
-        guard isCurrent() else { return }
-        await reload()
-        if synced { await refreshServerBudgetList(.pullToRefresh, isCurrent: isCurrent) }
+        await serverBudgetList.refreshFromPull(
+            isCurrent: isCurrent,
+            sync: { [self] in await refreshLocalFirstData(budgetID: budgetID) },
+            reload: reload,
+            discover: { [self] in await refreshServerBudgetList(.pullToRefresh, isCurrent: isCurrent) }
+        )
     }
 
     /// Quiet discovery publishes the list and its saved copy together.

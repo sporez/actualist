@@ -105,7 +105,7 @@ extension LocalFirstActualStoreTests {
     }
 
     enum BudgetPull: CaseIterable, Sendable {
-        case compact, wide, wideWhileForegroundDiscoveryIsLoading
+        case compact, wide, wideWhileForegroundDiscoveryIsLoading, retiredDuringReload
     }
 
     @Test(arguments: BudgetPull.allCases)
@@ -169,7 +169,19 @@ extension LocalFirstActualStoreTests {
         let wide = BudgetWorkspaceActions(viewport: viewport)
         await repository.set(BudgetViewportFixtures.loaded(month, budgeted: 200))
         let compactRevision = compact.refreshCoalescer.cursor.shownRevision
-        let visibleRead = overlapsForeground ? await repository.block(month) : nil
+        let retires = pull == .retiredDuringReload
+        let visibleRead = overlapsForeground || retires ? await repository.block(month) : nil
+        // Park the forced sync while it refreshes the store's month, before
+        // the screen reloads it. SwiftUI can end the gesture at this point.
+        let syncing = TestLatch()
+        let finishSync = TestLatch()
+        if pull == .compact {
+            bundle.store.seams.readPublicationHook = { site in
+                guard site == .budgetMonth else { return }
+                syncing.trip()
+                await finishSync.wait()
+            }
+        }
         let refresh = Task {
             if pull == .compact {
                 await compact.refresh(using: state)
@@ -177,11 +189,26 @@ extension LocalFirstActualStoreTests {
                 await wide.refresh(using: state)
             }
         }
+        if pull == .compact {
+            let began = await syncing.wait(timeout: TestWait.defaultTimeout)
+            bundle.store.seams.readPublicationHook = nil
+            refresh.cancel()
+            finishSync.trip()
+            try #require(began)
+        }
         if let visibleRead {
             let began = await visibleRead.wait(timeout: TestWait.defaultTimeout)
+            if retires { bundle.store.closeOpenBudget() }
             await repository.release(month)
             releaseForeground.trip()
             try #require(began)
+        }
+        if retires {
+            releasePull.trip()
+            await refresh.value
+            #expect(await server.listUserFilesRequestCount == 1)
+            #expect(state.budgets == [original.actualBudget])
+            return
         }
         try #require(await pullStarted.wait(timeout: TestWait.defaultTimeout))
         #expect(state.budgets == [original.actualBudget])
