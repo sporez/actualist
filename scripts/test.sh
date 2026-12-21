@@ -65,9 +65,10 @@ selector that names nothing in the test target, and a held lock.
 
 Selectors are checked twice, because xcodebuild accepts a name that matches
 nothing and still reports success. Before anything builds, each name must be
-declared in the target's sources. After a pass, each selector must have reported
-a result. Serial Swift Testing output names no suite, so a pass with that output
-relies on the first check.
+declared in the target's sources. After a pass, each selector must have a test
+in its result bundle. If the bundle is unavailable, the log is checked instead.
+Serial Swift Testing logs name no suite, so that fallback can only check that
+some test ran.
 
 A run releases its lock when xcodebuild exits on its own, including test or
 build failures (exit status below 128). An interrupted run stops xcodebuild
@@ -454,22 +455,73 @@ count_reported_tests() {
     | { grep -vc "^[✔✘↪] Test run with" || true; }
 }
 
-# Prints the selectors in $command that reported no result in the pass that
-# began at line $1. Result lines take three shapes: Swift Testing in parallel
+# Print the selectors with no result in this pass. Return nonzero if the
+# log is our only evidence and it reports no tests at all.
+report_unmatched_selectors() {
+  local word missing selectors=()
+  for word in "${command[@]}"; do
+    case "$word" in
+      -only-testing:*/*) selectors+=("${word#-only-testing:}") ;;
+    esac
+  done
+  if [[ ${#selectors[@]} -gt 0 ]] && missing="$(report_unmatched_selectors_from_bundle "$1" "${selectors[@]}")"; then
+    printf '%s' "$missing"
+    return 0
+  fi
+  [[ "$(count_reported_tests "$1")" -gt 0 ]] || return 1
+  [[ ${#selectors[@]} -eq 0 ]] || report_unmatched_selectors_from_log "$1" "${selectors[@]}"
+}
+
+# Parallel output can splice timing messages into a test name. Use only
+# the bundle announced by this pass, never the newest on disk.
+report_unmatched_selectors_from_bundle() {
+  local bundle
+  bundle="$(pass_output "$1" | awk '
+    /^Test session results, code coverage, and logs:$/ { getline; sub(/^[[:space:]]+/, ""); print }
+  ')"
+  [[ "$bundle" == *.xcresult && -d "$bundle" ]] || return 1
+  shift
+  xcrun xcresulttool get test-results tests --path "$bundle" 2>/dev/null | python3 -I -c '
+import json, sys
+from urllib.parse import unquote, urlsplit
+
+matched = set()
+def visit(node):
+    if node["nodeType"] == "Test Case":
+        # The URL path is /project/target/suite/method. XCTest omits ()
+        # there but includes it in nodeIdentifier. Swift Testing preserves
+        # the full signature in both, including any argument labels.
+        path = unquote(urlsplit(node["nodeIdentifierURL"]).path)
+        _, project, target, identifier = path.split("/", 3)
+        matched.add(target + "/" + identifier.partition("/")[0])
+        matched.add(target + "/" + identifier)
+        matched.add(target + "/" + node["nodeIdentifier"])
+    else:
+        for child in node.get("children", []):
+            visit(child)
+
+try:
+    for root in json.load(sys.stdin)["testNodes"]:
+        visit(root)
+except (KeyError, TypeError, ValueError):
+    sys.exit(1)
+for selector in sys.argv[1:]:
+    if selector not in matched:
+        print(selector.split("/", 1)[1])
+' "$@"
+}
+
+# Result lines take three shapes: Swift Testing in parallel
 # ("Test case 'Suite/test()'"), XCTest in parallel ("Test case 'Suite.test()'"),
 # and XCTest in series ("Test Case '-[Target.Suite test]'"). Serial Swift Testing
 # prints only the test's own name, so such a pass cannot be checked here.
-report_unmatched_selectors() {
-  local results serial word path target selector suite method patterns
+report_unmatched_selectors_from_log() {
+  local results serial path target selector suite method patterns
   results="$(pass_output "$1" | grep -E "^Test case '|^Test Case '-\[" || true)"
   serial="$(pass_output "$1" | grep -E "^[✔✘↪] Test " | grep -v "^[✔✘↪] Test run with" || true)"
   [[ -z "$serial" ]] || return 0
-  for word in "${command[@]}"; do
-    case "$word" in
-      -only-testing:*/*) ;;
-      *) continue ;;
-    esac
-    path="${word#-only-testing:}"
+  shift
+  for path in "$@"; do
     target="${path%%/*}"
     selector="${path#*/}"
     suite="${selector%%/*}"
@@ -572,17 +624,11 @@ for index in "${!pass_names[@]}"; do
     echo "error: the run is incomplete; full output is in $run_log" >&2
     [[ "$pass_status" -ne 0 ]] || pass_status=3
   fi
-  # A selector that matches nothing (a Swift Testing method named without its
-  # "()", a renamed suite) still ends in TEST SUCCEEDED with no test run.
-  if [[ "$pass_status" -eq 0 && "$(count_reported_tests "$pass_first_line")" -eq 0 ]]; then
-    echo "error: $pass_label: xcodebuild succeeded but no test ran; check the selection (Swift Testing methods need \"()\", e.g. Suite/test())" >&2
-    pass_status=4
-  fi
-  # The check above passes when any selector ran, so one bad name beside a good
-  # one needs its own.
   if [[ "$pass_status" -eq 0 ]]; then
-    unmatched="$(report_unmatched_selectors "$pass_first_line")"
-    if [[ -n "$unmatched" ]]; then
+    if ! unmatched="$(report_unmatched_selectors "$pass_first_line")"; then
+      echo "error: $pass_label: xcodebuild succeeded but no test ran; check the selection (Swift Testing methods need \"()\", e.g. Suite/test())" >&2
+      pass_status=4
+    elif [[ -n "$unmatched" ]]; then
       echo "error: $pass_label: these selectors matched no test, so they did not run:" >&2
       printf '%s\n' "$unmatched" | sed 's/^/  /' >&2
       echo "error: Swift Testing methods need \"()\", e.g. Suite/test(); a helper type is not a suite" >&2
