@@ -61,35 +61,17 @@ final class TransactionCommandUITests: XCTestCase {
 
     func testBlockedChildReasonAppearsBeforeConfirmation() throws {
         let app = launchFreshSpendingDemo()
-        enterSelection(in: app)
-        let splitEntry = app.buttons.matching(
-            NSPredicate(format: "label CONTAINS %@", "Split")
-        ).firstMatch
-        guard splitEntry.waitForExistence(timeout: 2) else {
-            throw XCTSkip("The bundled demo has no split entry, so a child merge block cannot be driven here.")
-        }
-        splitEntry.tap()
-        let other = app.buttons["transaction-selection-din-00151"]
-        if other.exists { other.tap() }
+        selectCampRows(["camp-pass", "snacks"], in: app)
         openMergeReview(in: app)
         let reason = app.descendants(matching: .any)["transaction-merge-blocked-reason"]
         XCTAssertTrue(reason.waitForExistence(timeout: 10))
-        XCTAssertTrue(reason.label.contains("split entry"))
+        XCTAssertTrue(reason.label.contains("A single part of a split cannot be merged."))
         XCTAssertFalse(app.buttons["transaction-merge-confirm"].isEnabled)
     }
 
     func testReconciledMergeShowsConfirmationBeforeSubmit() throws {
         let app = launchFreshSpendingDemo()
-        enterSelection(in: app)
-        let reconciled = app.buttons.matching(
-            NSPredicate(format: "label CONTAINS %@", "Reconciled")
-        ).firstMatch
-        guard reconciled.waitForExistence(timeout: 2) else {
-            throw XCTSkip("The bundled demo has no reconciled transaction, so the confirmation warning cannot be driven here.")
-        }
-        reconciled.tap()
-        let other = app.buttons["transaction-selection-din-00151"]
-        if other.exists, !other.isSelected { other.tap() }
+        selectTransactions(["din-00151", "supper"], in: app)
         openMergeReview(in: app)
         let warning = app.descendants(matching: .any)["transaction-merge-reconciled-warning"]
         XCTAssertTrue(warning.waitForExistence(timeout: 10))
@@ -99,12 +81,7 @@ final class TransactionCommandUITests: XCTestCase {
 
     func testDuplicateFamilyDeduplicationAppearsBeforeConfirmation() throws {
         let app = launchFreshSpendingDemo()
-        enterSelection(in: app)
-        let split = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Split")).firstMatch
-        guard split.waitForExistence(timeout: 2) else {
-            throw XCTSkip("The bundled demo has no split family, so duplicate deduplication cannot be driven here.")
-        }
-        split.tap()
+        selectCampRows(["camp-gear", "camp-pass"], in: app)
         app.buttons["transaction-selection-actions"].tap()
         app.buttons["Duplicate Transactions…"].tap()
         let message = app.descendants(matching: .any)["transaction-duplicate-family-deduplication"]
@@ -171,6 +148,17 @@ final class TransactionCommandUITests: XCTestCase {
         app.launch()
         XCTAssertTrue(app.buttons["Transaction Actions"].waitForExistence(timeout: 15))
         return app
+    }
+
+    // Unfiltered Spending groups splits. A text search exposes individual matching parts.
+    private func selectCampRows(_ ids: [String], in app: XCUIApplication) {
+        app.buttons["Search Transactions"].tap()
+        let search = app.textFields["Search Transactions"]
+        XCTAssertTrue(search.waitForExistence(timeout: 5))
+        search.tap()
+        search.typeText("camp")
+        XCTAssertTrue(app.buttons["transaction-row-camp-pass"].waitForExistence(timeout: 5))
+        selectTransactions(ids, in: app)
     }
 
     private func enterSelection(in app: XCUIApplication) {

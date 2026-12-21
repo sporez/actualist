@@ -145,7 +145,9 @@ final class TransactionSavedFiltersUITests: XCTestCase {
         XCTAssertTrue(confirm.waitForExistence(timeout: 5))
         confirm.tap()
         XCTAssertTrue(renamed.waitForNonExistence(timeout: 5))
-        XCTAssertTrue(app.staticTexts["No Saved Filters"].exists)
+        XCTAssertFalse(app.staticTexts["No Saved Filters"].exists)
+        XCTAssertTrue(app.buttons["Actions for Food and Dining"].exists)
+        XCTAssertTrue(app.buttons["Actions for Large Purchases"].exists)
     }
 
     private func selectFirstCategory(in app: XCUIApplication) {

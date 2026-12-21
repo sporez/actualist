@@ -42,12 +42,12 @@ final class SchedulesUITests: XCTestCase {
         try requireCompact(app)
 
         openSchedules(in: app)
-        assertMaskedFixture(in: app)
-        XCTAssertTrue(scheduleRow(named: maskedScheduleName, in: app).isHittable)
         let search = app.textFields["Search schedules"]
         XCTAssertTrue(search.waitForExistence(timeout: 5))
         XCTAssertTrue(search.isHittable)
         XCTAssertTrue(app.buttons["schedules-close"].isHittable)
+        assertMaskedFixture(in: app)
+        XCTAssertTrue(scheduleRow(named: maskedScheduleName, in: app).isHittable)
         attachScreenshot(named: "schedules-compact-light-privacy-axxxl", app: app)
 
         exerciseMaskedDetailAndBack(in: app, layout: "compact-light-privacy-axxxl")
@@ -398,11 +398,10 @@ final class SchedulesUITests: XCTestCase {
         XCTAssertTrue(detailList.isHittable, file: file, line: line)
         attachScreenshot(named: "schedules-\(layout)-dark-detail-top", app: app)
 
+        let next = try XCTUnwrap(Calendar.current.date(byAdding: .day, value: 25, to: Date()))
         for expectedText in [
             fixtureScheduleName,
-            // The regenerated demo budget carries a next-date row for the
-            // fixture schedule, so the detail renders the real occurrence.
-            "Jan 15, 2027",
+            DateFormatter.localizedString(from: next, dateStyle: .medium, timeStyle: .none),
             "Every year",
             "Unavailable account",
             "No payee",
@@ -526,14 +525,24 @@ final class SchedulesUITests: XCTestCase {
         XCTAssertTrue(scheduleRow(named: scheduleName, in: app).waitForExistence(timeout: 8), file: file, line: line)
 
         let search = app.textFields["Search schedules"]
+        for _ in 0..<6 where !search.isHittable { app.swipeDown() }
         XCTAssertTrue(search.waitForExistence(timeout: 5), file: file, line: line)
-        search.tap()
+        XCTAssertTrue(search.isHittable, file: file, line: line)
+        // Refresh keeps the existing query. At accessibility sizes a tap can
+        // place the caret inside it, and simulator Command-A can be dropped.
+        func clearQuery() {
+            search.tap(withNumberOfTaps: 3, numberOfTouches: 1)
+            search.typeText(XCUIKeyboardKey.delete.rawValue)
+            XCTAssertEqual(search.value as? String, search.placeholderValue, file: file, line: line)
+        }
+        if scheduleName == maskedScheduleName { clearQuery() } else { search.tap() }
         search.typeText(scheduleName)
+        XCTAssertEqual(search.value as? String, scheduleName, file: file, line: line)
         XCTAssertTrue(scheduleRow(named: scheduleName, in: app).waitForExistence(timeout: 5), file: file, line: line)
 
-        app.typeKey("a", modifierFlags: .command)
-        app.typeKey(XCUIKeyboardKey.delete, modifierFlags: [])
+        clearQuery()
         search.typeText("not-a-demo-schedule")
+        XCTAssertEqual(search.value as? String, "not-a-demo-schedule", file: file, line: line)
         XCTAssertTrue(app.staticTexts["No Matching Schedules"].waitForExistence(timeout: 5), file: file, line: line)
     }
 
@@ -562,8 +571,14 @@ final class SchedulesUITests: XCTestCase {
             file: file,
             line: line
         )
+        XCTAssertFalse(scheduleRow(named: fixtureScheduleName, in: app).exists, file: file, line: line)
         let masked = scheduleRow(named: maskedScheduleName, in: app)
+        // At accessibility sizes the later sections are outside the lazy stack's window.
+        let search = app.textFields["Search schedules"]
+        search.tap()
+        search.typeText(maskedScheduleName + "\n")
         XCTAssertTrue(masked.waitForExistence(timeout: 8), file: file, line: line)
+        if !masked.isHittable { app.swipeUp() }
         XCTAssertFalse(masked.label.contains(fixtureScheduleName), file: file, line: line)
         XCTAssertFalse(masked.label.contains("1,200"), file: file, line: line)
         XCTAssertTrue(masked.label.contains("273.06"), file: file, line: line)

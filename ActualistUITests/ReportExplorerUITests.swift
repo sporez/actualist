@@ -194,7 +194,8 @@ final class ReportExplorerUITests: XCTestCase {
 
         openFilters(in: app)
         assertSwitch("report-filter-off-budget", equals: true, in: app)
-        assertSwitch("report-filter-transfers", equals: true, in: app)
+        // The bundled calendar card excludes transfers across all accounts.
+        assertSwitch("report-filter-transfers", equals: false, in: app)
         attachScreenshot(named: "reports-calendar-filter-dark-\(layoutName(in: app))", app: app)
         app.buttons["report-filter-cancel"].tap()
         XCTAssertTrue(app.staticTexts["Filter This Report"].waitForNonExistence(timeout: 5))
@@ -581,7 +582,7 @@ final class ReportExplorerUITests: XCTestCase {
         if let dynamicType {
             app.launchArguments += ["-UIPreferredContentSizeCategoryName", dynamicType]
         }
-        app.launch()
+        app.launchWithFixtureDates()
         XCTAssertTrue(app.windows.firstMatch.waitForExistence(timeout: 8))
         return app
     }

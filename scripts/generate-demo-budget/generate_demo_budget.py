@@ -14,30 +14,10 @@ The default regenerates both bundled demos and updates DemoBudget.swift.
 Use --output with another path for a standalone envelope fixture. Only the
 Python standard library and the checked-in New Budget inputs are required.
 
-Scrub checklist (every entry must be fictional):
-  - Budget name: "Demo Budget"
-  - Account names: Everyday Checking, High-Yield Savings, Visa Credit Card,
-    Car Loan
-  - Payee names: Fresh Market, City Utilities, QuickFuel, SafeCover, Daily
-    Grind, Bistro Nove, StreamFlix, MobileCo, Payroll Inc, Pixel Studio,
-    MarketPlace, Glow Studio, Landlord Co
-  - No real bank, no real person, no real merchant, no real address, no real
-    account numbers, no real card numbers.
-  - Amounts are round, obviously illustrative figures.
+Use fictional households only. Keep the original seven months' transaction IDs
+stable. The last day of DemoBudget.fixtureMonth is fixture today. The app
+shifts only the newly extracted copy when installing either demo.
 
-Dataset design (matches the demo-mode plan):
-  - 4 accounts (one closed off-budget loan, one negative-balance credit card).
-  - 4 category groups, 16 categories (Essentials, Lifestyle, Savings Goals,
-    Income).
-  - ~6 months of transactions ending in the fixture month, with recurring
-    paycheck income, rent/mortgage, groceries, dining, subscriptions, an
-    interest deposit, a completed checking->savings transfer, and a checking
-    ->credit-card payment transfer.
-  - Budget assignments for the most recent 3 months, tuned so the Budget view
-    shows green (available), yellow (near zero), red (overspent) states, plus
-    one uncategorized transaction.
-  - Transfer payees (`xfer-<account>`) and payee/category mappings so transfer
-    rendering and category/payee editors work.
   - UI-managed examples for every template family: Fixed cadence, Balance Limit,
     Refill, Save by Date, Percentage, Copy, Average, Schedule, Remainder, and
     Goal. Rent also carries a multiline automation Note.
@@ -48,6 +28,7 @@ Dataset design (matches the demo-mode plan):
 from __future__ import annotations
 
 import argparse
+import calendar
 import datetime
 import hashlib
 import json
@@ -90,8 +71,10 @@ ACCOUNTS = [
     # id, name, offbudget, closed, sort_order
     ("checking", "Everyday Checking", 0, 0, 1),
     ("savings", "High-Yield Savings", 0, 0, 2),
-    ("credit", "Visa Credit Card", 0, 0, 3),
-    ("carloan", "Car Loan", 1, 1, 4),  # off-budget, closed
+    ("credit", "Harbor Credit Card", 0, 0, 3),
+    ("cash", "Pocket Cash", 0, 0, 4),
+    ("invest", "Index Fund", 1, 0, 5),
+    ("carloan", "Car Loan", 1, 1, 6),  # off-budget, closed
 ]
 
 GROUPS = [
@@ -100,6 +83,7 @@ GROUPS = [
     ("lifestyle", "Lifestyle", 0, 2),
     ("savings", "Savings Goals", 0, 3),
     ("income", "Income", 1, 4),
+    ("past", "Past Projects", 0, 5),
 ]
 
 CATEGORIES = [
@@ -117,6 +101,9 @@ CATEGORIES = [
     ("emergency_fund", "Emergency Fund", "savings", 0, 1),
     ("vacation", "Vacation", "savings", 0, 2),
     ("retirement", "Retirement", "savings", 0, 3),
+    ("auto", "Car Payments", "essentials", 0, 6),
+    ("gym", "Gym", "lifestyle", 0, 6),
+    ("move", "Moving Day", "past", 0, 1),
     ("paycheck", "Paycheck", "income", 1, 1),
     ("freelance", "Freelance", "income", 1, 2),
     ("interest", "Interest", "income", 1, 3),
@@ -137,6 +124,11 @@ PAYEES = [
     ("freelanceclient", "Pixel Studio", "freelance", None),
     ("store", "MarketPlace", "shopping", None),
     ("salon", "Glow Studio", "personal_care", None),
+    ("outfitter", "Pinecone Outpost", "shopping", None),
+    ("club", "Sparrow Swim Club", "entertainment", None),
+    ("farm", "Meadowbox Produce", "groceries", None),
+    ("xfer-cash", "", None, "cash"),
+    ("xfer-invest", "", None, "invest"),
     ("xfer-checking", "", None, "checking"),
     ("xfer-savings", "", None, "savings"),
     ("xfer-credit", "", None, "credit"),
@@ -171,16 +163,17 @@ def month_window(end_date: datetime.date, months_back: int):
     return months
 
 
-def build_transactions(months):
+def build_transactions(months, *, history=False):
     """Return rows of (id, acct, date, amount, category, payee, cleared,
     transferred_id, notes)."""
     txns = []
     counter = 0
+    namespace = "history-" if history else ""
 
     def next_id(prefix: str) -> str:
         nonlocal counter
         counter += 1
-        return f"{prefix}-{counter:05d}"
+        return f"{namespace}{prefix}-{counter:05d}"
 
     def add_transfer(from_acct: str, to_acct: str, day: int, amount: int,
                      year: int, month: int):
@@ -239,7 +232,10 @@ def build_transactions(months):
         add_transfer("checking", "savings", 20, 50000, year, month)
         add_transfer("checking", "credit", 25, 30000, year, month)
 
-    # One uncategorized transaction last month (groceries-like, no category).
+    if history:
+        return txns
+
+    # One purchase still needs review.
     ly, lm = months[-1]
     txns.append((next_id("uncat"), "checking", date_int(ly, lm, 19),
                  -7300, None, "grocer", 0, None, "Needs a category"))
@@ -268,7 +264,6 @@ def build_budget_assignments(months):
             assignments.append((m, "personal_care", 12000, 0))
             assignments.append((m, "emergency_fund", 50000, 0))
             assignments.append((m, "vacation", 30000, 0))
-            assignments.append((m, "retirement", 100000, 0))
         elif idx == 1:
             # Last month: dining near zero, shopping overspent (red).
             assignments.append((m, "rent", 180000, 0))
@@ -283,11 +278,10 @@ def build_budget_assignments(months):
             assignments.append((m, "personal_care", 12000, 0))
             assignments.append((m, "emergency_fund", 50000, 0))
             assignments.append((m, "vacation", 30000, 0))
-            assignments.append((m, "retirement", 100000, 0))
         else:
             # This month: partial assignment, plenty of green available.
             assignments.append((m, "rent", 180000, 0))
-            assignments.append((m, "groceries", 35000, 0))
+            assignments.append((m, "groceries", 30000, 0))
             assignments.append((m, "utilities", 18400, 0))
             assignments.append((m, "transportation", 20000, 0))
             assignments.append((m, "insurance", 12000, 0))
@@ -298,8 +292,134 @@ def build_budget_assignments(months):
             assignments.append((m, "personal_care", 8000, 0))
             assignments.append((m, "emergency_fund", 75000, 0))
             assignments.append((m, "vacation", 30000, 0))
-            # retirement intentionally unassigned this month -> shows available.
     return assignments
+
+
+def add_household_activity(cur, months, today):
+    def row(key, account, day, amount, payee, category=None, notes=None, *,
+            peer=None, parent=None, split=False, order=0, opening=False):
+        cur.execute(
+            "INSERT INTO transactions (id, acct, date, amount, description, category, notes, "
+            "transferred_id, parent_id, isParent, isChild, sort_order, starting_balance_flag) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            (key, account, day, amount, payee, category, notes, peer, parent,
+             split, parent is not None, order, opening),
+        )
+
+    row("opening-credit", "credit", date_int(*months[0], 1), -32000, None, opening=True)
+    for index, period in enumerate(months):
+        month = month_int(*period)
+        # Extra principal and investment contributions leave room for the next paycheck.
+        for account, category, amount, day in [
+            ("carloan", "auto", 200000, 17), ("invest", "retirement", 240000 + index * 2500, 21)
+        ]:
+            key = f"{account}-{index + 1}"
+            date = date_int(*period, day)
+            row(key, "checking", date, -amount, f"xfer-{account}", category, peer=key + "-in")
+            row(key + "-in", account, date, amount, "xfer-checking", peer=key)
+            cur.execute("INSERT INTO zero_budgets (id, month, category, amount) VALUES (?, ?, ?, ?)",
+                        (f"{month}-{category}", month, category, amount))
+        if index < len(months) - 3:
+            # Build a household emergency reserve over the first nine months.
+            cur.execute("INSERT INTO zero_budgets (id, month, category, amount) VALUES (?, ?, ?, ?)",
+                        (f"{month}-emergency_fund", month, "emergency_fund", 150000))
+            # Assign the historical expenses as spent. Preserve the hand-tuned final quarter.
+            cur.execute("""
+                INSERT INTO zero_budgets (id, month, category, amount)
+                SELECT ? || '-' || category, ?, category, -SUM(amount)
+                FROM transactions WHERE date / 100 = ? AND amount < 0 AND category IS NOT NULL
+                    AND category NOT IN ('auto', 'retirement') AND starting_balance_flag = 0
+                GROUP BY category ORDER BY category
+                """, (month, month, month))
+
+    def on(day):
+        return date_int(*months[-1], day)
+
+    row("camp", "checking", on(26), -16800, "outfitter", notes="Lake weekend #camp", split=True)
+    row("camp-gear", "checking", on(26), -11600, "outfitter", "shopping",
+        "Sleeping bags #camp", parent="camp", order=2)
+    row("camp-pass", "checking", on(26), -5200, "outfitter", "entertainment",
+        "Trail passes #camp", parent="camp", order=1)
+    row("market", "checking", on(24), -10750, "grocer", notes="Cash back #pantry", split=True)
+    row("market-food", "checking", on(24), -4750, "grocer", "groceries", parent="market", order=2)
+    row("market-cash", "checking", on(24), -6000, "xfer-cash", peer="cash-in", parent="market", order=1)
+    row("cash-in", "cash", on(24), 6000, "xfer-checking", peer="market-cash")
+    row("snacks", "cash", on(25), -950, "cafe", "dining", "Picnic #camp")
+    row("return", "credit", on(23), 2400, "store", "shopping", "Returned a lamp #home")
+    row("supper", "checking", on(22), -5200, "restaurant", "dining", "Family supper")
+    row("service", "checking", on(16), -38500, "store", "transportation", "New tires #car")
+
+    cur.execute("UPDATE transactions SET schedule = 'power', date = ? WHERE date = ? AND description = 'utilityco'",
+                (on(today.day), on(18)))
+    cur.execute("UPDATE transactions SET cleared = 1, reconciled = 1 WHERE date <= ?", (on(22),))
+    cur.execute("UPDATE transactions SET cleared = 0, reconciled = 0 WHERE category IS NULL "
+                "AND notes = 'Needs a category'")
+
+
+def add_schedules(cur, today):
+    def add(key, name, days, amount, frequency=None, payee=None, completed=False):
+        date = today + datetime.timedelta(days=days)
+        value = date.isoformat()
+        if frequency:
+            value = {"start": value, "frequency": frequency, "interval": 1}
+        conditions = [{"field": "amount", "op": "is", "value": amount},
+                      {"field": "date", "op": "is", "value": value}]
+        if payee:
+            conditions.extend([{"field": "acct", "op": "is", "value": "checking"},
+                               {"field": "description", "op": "is", "value": payee}])
+        rule = key + "-rule"
+        cur.execute("INSERT INTO rules (id, conditions, actions) VALUES (?, ?, ?)",
+                    (rule, json.dumps(conditions), json.dumps([{"op": "link-schedule", "value": key}])))
+        cur.execute("INSERT INTO schedules (id, name, rule, completed) VALUES (?, ?, ?, ?)",
+                    (key, name, rule, completed))
+        packed = date_int(date.year, date.month, date.day)
+        timestamp = (date - datetime.date(1970, 1, 1)).days * 86400000
+        cur.execute("INSERT INTO schedules_next_date (id, schedule_id, local_next_date, "
+                    "local_next_date_ts, base_next_date, base_next_date_ts) VALUES (?, ?, ?, ?, ?, ?)",
+                    (key + "-next", key, packed, timestamp, packed, timestamp))
+
+    # Keep the annual template's account-free reminder for the dense fallback rows in SchedulesUITests.
+    add("annual-insurance", "Annual Insurance", 25, -120000, "yearly")
+    add("power", "Electric Bill", 0, -18400, "monthly", "utilityco")
+    add("camp-deposit", "Campsite Deposit", -10, -5000, payee="outfitter", completed=True)
+    add("lessons", "Swim Lessons", -3, -6500, "monthly", "club")
+    add("produce", "Produce Box", 0, -3200, "weekly", "farm")
+    add("bonus", "Year End Bonus", 3, 75000, payee="employer")
+
+
+def add_rules_and_filters(cur):
+    # Imported descriptions are deliberately absent from the manual ledger.
+    def rule(key, stage, conditions, actions):
+        cur.execute("INSERT INTO rules (id, stage, conditions, actions) VALUES (?, ?, ?, ?)",
+                    (key, stage, json.dumps(conditions), json.dumps(actions)))
+
+    rule("identify-farm", "pre",
+         [{"field": "imported_description", "op": "contains", "value": "MEADOWBOX"}],
+         [{"op": "set", "field": "description", "value": "farm"}])
+    rule("club-fees", None,
+         [{"field": "description", "op": "is", "value": "club"},
+          {"field": "amount", "op": "lt", "value": 0}],
+         [{"op": "set", "field": "category", "value": "entertainment"}])
+    rule("tag-outings", "post",
+         [{"field": "notes", "op": "contains", "value": "trail rental"},
+          {"field": "notes", "op": "doesNotContain", "value": "#camp"}],
+         [{"op": "append-notes", "value": " #camp"}])
+    actions = []
+    for index, method, amount, category in [(1, "fixed-percent", 80, "groceries"), (2, "remainder", 0, "shopping")]:
+        actions.extend([
+            {"op": "set-split-amount", "type": "number", "value": amount,
+             "options": {"splitIndex": index, "method": method}},
+            {"op": "set", "field": "category", "value": category, "options": {"splitIndex": index}},
+        ])
+    rule("market-basket", None,
+         [{"field": "imported_description", "op": "is", "value": "PANTRY AND HOME"}], actions)
+    for key, name, conditions in [
+        ("food", "Food and Dining", [{"field": "category", "op": "oneOf",
+                                      "type": "id", "value": ["groceries", "dining"]}]),
+        ("large", "Large Purchases", [{"field": "amount", "op": "lt", "type": "number", "value": -10000}]),
+    ]:
+        cur.execute("INSERT INTO transaction_filters (id, name, conditions) VALUES (?, ?, ?)",
+                    (key, name, json.dumps(conditions)))
 
 
 def populate(conn: sqlite3.Connection, end_date: datetime.date):
@@ -332,55 +452,22 @@ def populate(conn: sqlite3.Connection, end_date: datetime.date):
         [(c[0], c[0]) for c in CATEGORIES],
     )
 
-    schedule_rule_id = "annual-insurance-rule"
-    schedule_id = "annual-insurance"
+    cur.executemany("INSERT INTO account_groups (id, name, sort_order) VALUES (?, ?, ?)",
+                    [("daily", "Daily Spending", 1), ("reserves", "Reserves", 2)])
+    cur.execute("UPDATE accounts SET account_group_id = 'daily' WHERE id IN ('checking','cash','credit')")
+    cur.execute("UPDATE accounts SET account_group_id = 'reserves' WHERE id = 'savings'")
+    cur.execute("UPDATE category_groups SET hidden = 1 WHERE id = 'past'")
+    cur.execute("UPDATE categories SET hidden = 1 WHERE id = 'gym'")
+
+    add_schedules(cur, end_date)
+    add_rules_and_filters(cur)
+    # The report calendar reads the first calendar card's transfer setting.
+    cur.execute("INSERT INTO dashboard_pages (id, name, sort_order) VALUES ('main', 'Main', 1)")
     cur.execute(
-        "INSERT INTO rules (id, conditions, actions, tombstone) VALUES (?, ?, ?, 0)",
-        (
-            schedule_rule_id,
-            json.dumps(
-                [
-                    {
-                        "op": "is",
-                        "field": "amount",
-                        "value": -120000,
-                    },
-                    {
-                        "op": "is",
-                        "field": "date",
-                        "value": {
-                            "start": "2027-01-15",
-                            "frequency": "yearly",
-                            "interval": 1,
-                        },
-                    },
-                ],
-                separators=(",", ":"),
-            ),
-            json.dumps(
-                [{"op": "link-schedule", "value": schedule_id}],
-                separators=(",", ":"),
-            ),
-        ),
-    )
-    cur.execute(
-        "INSERT INTO schedules (id, name, rule, active, completed, posts_transaction, "
-        "custom_upcoming_length, sort_order, tombstone) VALUES (?, ?, ?, 0, 0, 0, NULL, 0, 0)",
-        (schedule_id, "Annual Insurance", schedule_rule_id),
-    )
-    # A live server-built schedule always has exactly one next-date row, and
-    # local/base timestamps are equal so the app treats local_next_date as the
-    # effective date. The fixed millisecond value keeps the artifact
-    # deterministic; only the equality matters to the app's reads.
-    next_day = 20270115
-    next_ts = int(
-        datetime.datetime(2027, 1, 15, tzinfo=datetime.timezone.utc).timestamp() * 1000
-    )
-    cur.execute(
-        "INSERT INTO schedules_next_date (id, schedule_id, local_next_date, "
-        "local_next_date_ts, base_next_date, base_next_date_ts, tombstone) "
-        "VALUES (?, ?, ?, ?, ?, ?, 0)",
-        ("annual-insurance-next", schedule_id, next_day, next_ts, next_day, next_ts),
+        "INSERT INTO dashboard (id, type, width, height, x, y, meta, dashboard_page_id) "
+        "VALUES ('calendar', 'calendar-card', 8, 4, 0, 0, ?, 'main')",
+        (json.dumps({"name": "Transaction Calendar", "conditions": [
+            {"field": "transfer", "op": "is", "value": False}]}),),
     )
 
     month_note_id = f"budget-{end_date.year:04d}-{end_date.month:02d}"
@@ -396,18 +483,18 @@ def populate(conn: sqlite3.Connection, end_date: datetime.date):
         ],
     )
 
-    # Opening balances so account balances look realistic.
+    # Starting debt is paid down over the following twelve months.
     # Car Loan: off-budget negative balance (a debt), recorded ~1 year ago.
     cur.execute(
         "INSERT INTO transactions (id, acct, date, amount, category, tombstone, "
-        "isParent, description, cleared, sort_order) "
+        "isParent, starting_balance_flag, cleared, sort_order) "
         "VALUES ('opening-carloan', 'carloan', ?, -2400000, NULL, 0, 0, "
-        "'Opening Balance', 1, 0)",
+        "1, 1, 0)",
         (date_int(end_date.year - 1, end_date.month, 1),),
     )
 
-    months = month_window(end_date, months_back=6)
-    txns = build_transactions(months)
+    months = month_window(end_date, months_back=11)
+    txns = build_transactions(months[:-7], history=True) + build_transactions(months[-7:])
     cur.executemany(
         "INSERT INTO transactions (id, acct, date, amount, category, tombstone, "
         "isParent, description, cleared, transferred_id, notes) "
@@ -415,12 +502,19 @@ def populate(conn: sqlite3.Connection, end_date: datetime.date):
         [(t[0], t[1], t[2], t[3], t[4], t[5], t[6], t[7], t[8]) for t in txns],
     )
 
+    add_household_activity(cur, months, end_date)
     assignments = build_budget_assignments(months)
     cur.executemany(
         "INSERT INTO zero_budgets (id, month, category, amount, carryover) VALUES (?, ?, ?, ?, ?)",
         [(f"{month}-{category}", month, category, amount, carryover)
          for month, category, amount, carryover in assignments],
     )
+    current = month_int(*months[-1])
+    cur.execute("INSERT INTO zero_budget_months (id, buffered) VALUES (?, ?)",
+                (end_date.strftime("%Y-%m"), 45000))
+    cur.execute("UPDATE zero_budgets SET carryover = 1 WHERE category = 'vacation'")
+    cur.executemany("UPDATE zero_budgets SET goal = ?, long_goal = ? WHERE category = ? AND month = ?",
+                    [(35000, 0, "groceries", current), (150000, 1, "vacation", current)])
     apply_templates(cur, end_date)
 
     conn.commit()
@@ -678,6 +772,8 @@ def main() -> int:
     if out_path == BUNDLE and end_date.strftime("%Y-%m") != month:
         parser.error("Use a separate --output for a different fixture month")
 
+    # A paid occurrence on the last fixture day stays on today even on the 1st.
+    end_date = end_date.replace(day=calendar.monthrange(end_date.year, end_date.month)[1])
     with tempfile.TemporaryDirectory() as directory:
         archive = Path(directory) / "demo.zip"
         build_archive(archive, Path(directory) / "db.sqlite", end_date)

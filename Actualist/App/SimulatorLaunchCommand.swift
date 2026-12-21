@@ -21,6 +21,9 @@ struct SimulatorLaunchCommand: Equatable, Sendable {
     var enterDemo = false
     var trackingDemo = false
     var replaceDemoForUITesting = false
+    #if DEBUG
+    var useFixtureDates = false
+    #endif
     var bankSyncPreview = false
     var reviewPromptNow = false
     var screenPath: [String] = []
@@ -31,6 +34,9 @@ struct SimulatorLaunchCommand: Equatable, Sendable {
 
     static func parse(arguments: [String]) -> SimulatorLaunchCommand? {
         var command = SimulatorLaunchCommand()
+        #if DEBUG
+        command.useFixtureDates = arguments.contains("-actualist-demo-fixture-dates")
+        #endif
         var index = arguments.startIndex
         while index < arguments.endIndex {
             let argument = arguments[index]

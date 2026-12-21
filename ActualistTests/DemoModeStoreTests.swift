@@ -7,6 +7,8 @@ import Testing
 import ZIPFoundation
 @testable import Actualist
 
+private let fixtureToday = "2026-08-31"
+
 @MainActor
 struct DemoModeStoreTests {
     /// A demo store backed by a throwaway Application Support directory and a
@@ -42,7 +44,7 @@ struct DemoModeStoreTests {
     @Test func trackingDemoImportsOfflineAndIncomeAssignmentSurvivesReopen() async throws {
         let transport = RecordingSyncTransport()
         let (store, _) = makeDemoStore(transport: transport)
-        try await store.demoBudget.openDemoBudget(tracking: true)
+        try await store.demoBudget.openDemoBudget(tracking: true, today: fixtureToday)
         let loaded = try await store.budgetMonth(budgetID: DemoBudget.groupID, selectedMonth: "2026-08")
         #expect(loaded.isTrackingBudget)
         #expect(loaded.month.trackingSummary != nil)
@@ -50,7 +52,7 @@ struct DemoModeStoreTests {
             categoryID: "paycheck", budgeted: 12345, budgetID: DemoBudget.groupID, month: "2026-08") {})
         #expect(assigned.month.categoryGroups.flatMap(\.categories).first { $0.id == "paycheck" }?.budgeted == 12345)
         store.closeOpenBudget()
-        try await store.demoBudget.openDemoBudget()
+        try await store.demoBudget.openDemoBudget(today: "2027-01-01")
         let reopened = try await store.budgetMonth(budgetID: DemoBudget.groupID, selectedMonth: "2026-08")
         #expect(reopened.isTrackingBudget)
         #expect(reopened.month.categoryGroups.flatMap(\.categories).first { $0.id == "paycheck" }?.budgeted == 12345)
@@ -61,7 +63,7 @@ struct DemoModeStoreTests {
         let transport = RecordingSyncTransport()
         let (store, fileManager) = makeDemoStore(transport: transport)
 
-        try await store.demoBudget.openDemoBudget()
+        try await store.demoBudget.openDemoBudget(today: fixtureToday)
 
         #expect(store.isDemoBudgetActive)
         #expect(store.isOpen(budgetID: DemoBudget.groupID))
@@ -71,7 +73,12 @@ struct DemoModeStoreTests {
         // Account displays are warmed after the first Budget frame, not by the open.
         try await store.accounts.refreshAccountsWithBalances(budgetID: DemoBudget.groupID)
         let accounts = store.accounts.accountDisplays(budgetID: DemoBudget.groupID)
-        #expect(accounts.count == 4)
+        #expect(accounts.count == 6)
+        #expect(Set(accounts.compactMap { $0.account.accountGroupId }) == ["daily", "reserves"])
+        let loan = try #require(accounts.first { $0.id == "carloan" })
+        #expect(loan.account.closed && loan.balance == 0)
+        #expect(accounts.first { $0.id == "cash" }?.balance == 5050)
+        #expect(accounts.first { $0.id == "invest" }?.balance == 3045000)
         #expect(accounts.first { $0.id == "checking" }?.hasUserNote == true)
         let budgetMonth = try await store.budgetMonth(
             budgetID: DemoBudget.groupID,
@@ -85,6 +92,32 @@ struct DemoModeStoreTests {
                 .flatMap(\.categories)
                 .first { $0.id == "groceries" }?.hasUserNote == true
         )
+        let categories = budgetMonth.categoryGroups.flatMap(\.categories)
+        let vacation = try #require(categories.first { $0.id == "vacation" })
+        #expect(vacation.carryover && vacation.balance == 90000)
+        #expect(vacation.goal == BudgetCategoryGoal(amount: 150000, isLongGoal: true))
+        let groceries = try #require(categories.first { $0.id == "groceries" })
+        #expect(groceries.goal == BudgetCategoryGoal(amount: 35000, isLongGoal: false))
+        #expect(groceries.budgeted == 30000)
+        #expect((0..<100000).contains(budgetMonth.toBudget))
+        #expect(categories.filter { $0.balance < 0 }.map(\.id) == ["transportation"])
+        let schedules = try await store.schedules.refreshSchedules(budgetID: DemoBudget.groupID, asOf: fixtureToday)
+        #expect(schedules.schedules.allSatisfy { $0.isSupported })
+        #expect(Set(schedules.schedules.map(\.status)) == Set(ScheduleStatus.allCases))
+        try await store.rules.refreshRules(budgetID: DemoBudget.groupID)
+        let rules = try #require(store.rules.cachedRules(budgetID: DemoBudget.groupID))
+        let examples = rules.filter { ["identify-farm", "club-fees", "tag-outings", "market-basket"].contains($0.id) }
+        #expect(examples.count == 4)
+        #expect(Set(examples.compactMap { $0.draft?.stage }) == Set(RuleStage.allCases))
+        #expect(examples.first { $0.id == "market-basket" }?.draft?.actions.filter { $0.operation == "set-split-amount" }.count == 2)
+        let saved = try await store.savedFilters.refreshSavedTransactionFilters(budgetID: DemoBudget.groupID)
+        guard case .available(let filters) = saved else {
+            Issue.record("Demo filters unavailable")
+            return
+        }
+        #expect(filters.map(\.id) == ["food", "large"])
+        #expect(filters.allSatisfy { $0.isSupported })
+        try await checkDemoLedger(store.requireDatabase(for: DemoBudget.groupID))
         // The bundled artifact's digest matches the committed constants.
         let archive = try DemoBudget.bundledArchiveData()
         let archiveDigest = SHA256.hash(data: archive).map { String(format: "%02x", $0) }.joined()
@@ -93,11 +126,45 @@ struct DemoModeStoreTests {
         #expect(await transport.messageCounts().isEmpty)
     }
 
+    @Test(arguments: ["2025-02-01", "2026-08-15", "2026-12-31", "2027-01-01", "2028-02-29"])
+    func demoInstallationKeepsMonthlyActivityAndScheduleStatuses(today: String) async throws {
+        let (store, _) = makeDemoStore(transport: RecordingSyncTransport())
+        let tracking = today == "2028-02-29"
+        try await store.demoBudget.openDemoBudget(tracking: tracking, today: today)
+        let id = DemoBudget.groupID
+        let month = try #require(YearMonth.canonicalID(today))
+        let budget = try await store.budgetMonth(budgetID: id, selectedMonth: month)
+        #expect(budget.isTrackingBudget == tracking)
+        #expect(budget.month.hasUserNote)
+        #expect(budget.month.categoryGroups.flatMap(\.categories).first { $0.id == "groceries" }?.budgeted == (tracking ? 100 : 30000))
+        if !tracking { #expect(budget.month.forNextMonth == 45000) }
+        let loaded = try await store.schedules.refreshSchedules(budgetID: id, asOf: today)
+        #expect(loaded.schedules.allSatisfy { $0.isSupported })
+        let expected: [String: ScheduleStatus] = [
+            "annual-insurance": .scheduled, "power": .paid, "camp-deposit": .completed,
+            "lessons": .missed, "produce": .due, "bonus": .upcoming
+        ]
+        #expect(Dictionary(uniqueKeysWithValues: loaded.schedules.map { ($0.id, $0.status) }) == expected)
+        try await checkDemoLedger(store.requireDatabase(for: id), today: today)
+    }
+
+    @Test func failedShiftDoesNotPublishAnInstalledDemo() async throws {
+        let (store, files) = makeDemoStore(transport: RecordingSyncTransport())
+        // The later schedule would cross into a five-digit year, after the
+        // ledger has already moved inside the install transaction.
+        await #expect(throws: LocalFirstError.invalidDownloadedBudget) {
+            try await store.demoBudget.openDemoBudget(today: "9999-12-31")
+        }
+        #expect(!files.importedDatabaseExists(fileID: DemoBudget.fileID))
+        #expect(try files.loadMetadata(fileID: DemoBudget.fileID) == nil)
+        #expect(!store.isDemoBudgetActive)
+    }
+
     @Test func reentryWithStaleVersionReinstalls() async throws {
         let transport = RecordingSyncTransport()
         let (store, fileManager) = makeDemoStore(transport: transport)
 
-        try await store.demoBudget.openDemoBudget()
+        try await store.demoBudget.openDemoBudget(today: fixtureToday)
         // Simulate a stale fixture from an older app build by downgrading the
         // persisted cloudFileID on disk.
         let stale = LocalFirstBudgetMetadata(
@@ -111,7 +178,7 @@ struct DemoModeStoreTests {
         try JSONEncoder.actual.encode(stale).write(to: fileManager.metadataURL(fileID: DemoBudget.fileID))
         store.closeOpenBudget()
 
-        try await store.demoBudget.openDemoBudget()
+        try await store.demoBudget.openDemoBudget(today: fixtureToday)
 
         #expect(store.isDemoBudgetActive)
         #expect(store.isOpen(budgetID: DemoBudget.groupID))
@@ -124,7 +191,7 @@ struct DemoModeStoreTests {
         let transport = RecordingSyncTransport()
         let (store, _) = makeDemoStore(transport: transport)
 
-        try await store.demoBudget.openDemoBudget()
+        try await store.demoBudget.openDemoBudget(today: fixtureToday)
         let budgetID = DemoBudget.groupID
 
         let draft = TransactionDraft(
@@ -164,7 +231,7 @@ struct DemoModeStoreTests {
         let transport = RecordingSyncTransport()
         let (store, _) = makeDemoStore(transport: transport)
 
-        try await store.demoBudget.openDemoBudget()
+        try await store.demoBudget.openDemoBudget(today: fixtureToday)
         let budgetID = DemoBudget.groupID
 
         try await store.refresh(budgetID: budgetID, serverURLString: "")
@@ -178,21 +245,22 @@ struct DemoModeStoreTests {
     @Test func demoHoldAndReleasePersistWithoutServerContact() async throws {
         let transport = RecordingSyncTransport()
         let (store, _) = makeDemoStore(transport: transport)
-        try await store.demoBudget.openDemoBudget()
+        try await store.demoBudget.openDemoBudget(today: fixtureToday)
         let review = try await store.holds.budgetHoldReview(budgetID: DemoBudget.groupID, month: DemoBudget.fixtureMonth)
+        #expect(review.heldAmount == 45000)
         let held = try #require(await store.holds.applyBudgetHoldAndRefresh(
             command: .hold(amount: 100), review: review, budgetID: DemoBudget.groupID
         ))
-        #expect(held.month.forNextMonth == 100)
+        #expect(held.month.forNextMonth == 45100)
         #expect(held.month.toBudget == review.toBudget - 100)
         store.closeOpenBudget()
-        try await store.demoBudget.openDemoBudget()
+        try await store.demoBudget.openDemoBudget(today: "2027-01-01")
         let reopened = try await store.holds.budgetHoldReview(budgetID: DemoBudget.groupID, month: DemoBudget.fixtureMonth)
-        #expect(reopened.heldAmount == 100)
+        #expect(reopened.heldAmount == 45100)
         let released = try #require(await store.holds.applyBudgetHoldAndRefresh(
             command: .reset, review: reopened, budgetID: DemoBudget.groupID
         ))
-        #expect(released.month.toBudget == review.toBudget)
+        #expect(released.month.toBudget == review.toBudget + 45000)
         #expect(released.month.forNextMonth == 0)
         #expect(try await store.pendingLocalSyncMessageCount(budgetID: DemoBudget.groupID) == 0)
         #expect(await transport.messageCounts().isEmpty)
@@ -202,7 +270,7 @@ struct DemoModeStoreTests {
         let transport = RecordingSyncTransport()
         let (store, fileManager) = makeDemoStore(transport: transport)
 
-        try await store.demoBudget.openDemoBudget()
+        try await store.demoBudget.openDemoBudget(today: fixtureToday)
         #expect(fileManager.importedDatabaseExists(fileID: DemoBudget.fileID))
 
         store.closeOpenBudget()
@@ -215,7 +283,7 @@ struct DemoModeStoreTests {
     @Test func demoBudgetHasEditableAndReadOnlyTemplates() async throws {
         let transport = RecordingSyncTransport()
         let (store, _) = makeDemoStore(transport: transport)
-        try await store.demoBudget.openDemoBudget()
+        try await store.demoBudget.openDemoBudget(today: fixtureToday)
         let budgetID = DemoBudget.groupID
 
         let rent = try await store.templates.categoryTemplateEditorSnapshot(
@@ -242,7 +310,7 @@ struct DemoModeStoreTests {
     @Test func demoBudgetCoversEveryTemplateFamilyAndEmptyAddDoor() async throws {
         let transport = RecordingSyncTransport()
         let (store, _) = makeDemoStore(transport: transport)
-        try await store.demoBudget.openDemoBudget()
+        try await store.demoBudget.openDemoBudget(today: fixtureToday)
         let budgetID = DemoBudget.groupID
 
         let expectedKinds: [String: [BudgetTemplateKind]] = [
@@ -286,7 +354,11 @@ struct DemoModeStoreTests {
             budgetID: budgetID
         )
         #expect(schedule.schedules == [
-            BudgetTemplateScheduleOption(id: "annual-insurance", name: "Annual Insurance")
+            BudgetTemplateScheduleOption(id: "annual-insurance", name: "Annual Insurance"),
+            BudgetTemplateScheduleOption(id: "power", name: "Electric Bill"),
+            BudgetTemplateScheduleOption(id: "produce", name: "Produce Box"),
+            BudgetTemplateScheduleOption(id: "lessons", name: "Swim Lessons"),
+            BudgetTemplateScheduleOption(id: "bonus", name: "Year End Bonus")
         ])
         #expect(schedule.drafts.first == .schedule(
             name: "Annual Insurance",
@@ -315,5 +387,55 @@ struct DemoModeStoreTests {
         #expect(browser.categories.filter(\.hasDefinition).count == expectedKinds.count + 1)
         #expect(browser.categories.first { $0.id == "retirement" }?.hasDefinition == false)
         #expect(await transport.messageCounts().isEmpty)
+    }
+}
+
+private func checkDemoLedger(_ database: isolated BudgetDatabase, today: String = fixtureToday) throws {
+    try database.queue.read { db in
+        let last = PackedDate.packed(fromISO: today)
+        #expect(try Int.fetchOne(db, sql: "SELECT MAX(date) FROM transactions") == last)
+        #expect(try Int.fetchOne(db, sql: "SELECT date FROM transactions WHERE schedule = 'power'") == last)
+        let months = try Int.fetchAll(db, sql: "SELECT DISTINCT date / 100 FROM transactions ORDER BY 1")
+        #expect(months == (-12...0).map { YearMonth.shiftedUnchecked(packed: last / 100, by: $0) })
+        let month = YearMonth.id(packed: last / 100)
+        let targets = try Row.fetchOne(db, sql: """
+            SELECT json_extract(goal_def, '$[0].from') AS start, json_extract(goal_def, '$[0].month') AS target
+            FROM categories WHERE id = 'entertainment'
+            """)
+        #expect((targets?["start"] as String?) == YearMonth.shiftedID(month, by: 1))
+        #expect((targets?["target"] as String?) == YearMonth.shiftedID(month, by: 3))
+        let totals = try Int.fetchAll(db, sql: """
+            SELECT SUM(amount) FROM transactions WHERE NOT isParent GROUP BY date / 100 ORDER BY date / 100
+            """)
+        #expect(totals == [-2400000, 578950] + Array(repeating: 610950, count: 10) + [539850])
+        for row in try Row.fetchAll(db, sql: """
+            SELECT n.*, coalesce(json_extract(j.value, '$.value.start'), json_extract(j.value, '$.value')) AS ruleDay
+            FROM schedules_next_date n JOIN schedules s ON s.id = n.schedule_id JOIN rules r ON r.id = s.rule,
+                 json_each(r.conditions) j WHERE json_extract(j.value, '$.field') = 'date'
+            """) {
+            let day: String = row["ruleDay"]
+            let millis = try #require(ActualDateOnly.epochDay(day)) * 86_400_000
+            for key in ["local_next_date", "base_next_date"] {
+                #expect((row[key] as Int) == PackedDate.packed(fromISO: day))
+                #expect((row[key + "_ts"] as Int) == millis)
+            }
+        }
+        let parents = try String.fetchAll(db, sql: """
+            SELECT p.id FROM transactions p JOIN transactions c ON c.parent_id = p.id
+            WHERE p.isParent = 1 AND c.isChild = 1 AND p.acct = c.acct AND p.date = c.date
+            GROUP BY p.id HAVING COUNT(*) = 2 AND SUM(c.amount) = p.amount ORDER BY p.id
+            """)
+        #expect(parents == ["camp", "market"])
+        let transfers = try Int.fetchOne(db, sql: """
+            SELECT COUNT(*) FROM transactions t
+            JOIN transactions u ON t.transferred_id = u.id AND u.transferred_id = t.id
+            JOIN payees p ON p.id = t.description AND p.transfer_acct = u.acct
+            WHERE t.amount = -u.amount AND t.date = u.date
+            """)
+        #expect(transfers == 98)
+        #expect(try Int.fetchOne(db, sql: "SELECT COUNT(*) FROM transactions WHERE transferred_id IS NOT NULL") == transfers)
+        #expect(try Int.fetchOne(db, sql: "SELECT COUNT(DISTINCT date / 100) FROM transactions WHERE NOT starting_balance_flag") == 12)
+        #expect(try Int.fetchOne(db, sql: "SELECT COUNT(*) FROM transactions WHERE reconciled AND NOT cleared") == 0)
+        #expect(try Int.fetchOne(db, sql: "SELECT reconciled FROM transactions WHERE id = 'supper'") == 1)
     }
 }

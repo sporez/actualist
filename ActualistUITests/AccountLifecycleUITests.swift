@@ -235,7 +235,7 @@ final class AccountLifecycleUITests: XCTestCase {
         let initialNavigationFrame = reviewHeader.frame
         attachScreenshot(named: "close-picker-before-\(theme)-\(layoutName(for: app))", app: app)
 
-        for (index, destination) in ["High-Yield Savings", "Visa Credit Card", "High-Yield Savings"].enumerated() {
+        for (index, destination) in ["High-Yield Savings", "Harbor Credit Card", "High-Yield Savings"].enumerated() {
             let close = try selectClosingDestination(destination, in: app)
             let ready = XCTNSPredicateExpectation(predicate: NSPredicate(format: "enabled == true"), object: close)
             XCTAssertEqual(XCTWaiter.wait(for: [ready], timeout: 5), .completed)

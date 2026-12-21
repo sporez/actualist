@@ -335,7 +335,8 @@ struct BudgetFileManager: @unchecked Sendable {
     func importBudgetZip(
         at stagedArchiveURL: URL,
         remoteFile: ActualSyncRemoteFile,
-        metadata: LocalFirstBudgetMetadata
+        metadata: LocalFirstBudgetMetadata,
+        prepareDatabase: @Sendable (URL) throws -> Void = { _ in }
     ) async throws -> URL {
         try migrateLegacyBudgetDirectoryIfNeeded(fileID: remoteFile.fileID)
         let directory = try budgetDirectory(fileID: remoteFile.fileID)
@@ -347,7 +348,8 @@ struct BudgetFileManager: @unchecked Sendable {
             into: directory,
             databaseURL: databaseURL(fileID: remoteFile.fileID),
             metadataURL: metadataURL(fileID: remoteFile.fileID),
-            metadata: metadata
+            metadata: metadata,
+            prepareDatabase: prepareDatabase
         )
     }
 
@@ -462,7 +464,8 @@ struct BudgetFileManager: @unchecked Sendable {
         into directory: URL,
         databaseURL: URL,
         metadataURL: URL,
-        metadata: LocalFirstBudgetMetadata
+        metadata: LocalFirstBudgetMetadata,
+        prepareDatabase: (URL) throws -> Void = { _ in }
     ) throws -> URL {
         #if DEBUG
         MainThreadCallLog.record("importBudgetZip", key: stagedArchiveURL.path)
@@ -485,6 +488,7 @@ struct BudgetFileManager: @unchecked Sendable {
 
         let importedDatabase = try findDatabase(in: extractionURL)
         try BudgetDatabase.sanitizeUntrustedDatabase(at: importedDatabase)
+        try prepareDatabase(importedDatabase)
 
         let databaseURL = try containedURL(databaseURL)
         if fileManager.fileExists(atPath: databaseURL.path) {

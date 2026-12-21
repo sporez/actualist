@@ -20,7 +20,7 @@ final class DemoBudgetWorkflows {
     /// on-disk fileID differs from the current `DemoBudget.fileID`, so an app
     /// update that bumps the demo version replaces a stale dataset. Never
     /// touches a sync or connection transport.
-    func openDemoBudget(tracking: Bool = false) async throws {
+    func openDemoBudget(tracking: Bool = false, today: String = ActualDateOnly.today()) async throws {
         let fileID = DemoBudget.fileID
         let expectedGeneration = store.budgetSessionGeneration
         let needsInstall = try demoBudgetNeedsInstall(fileID: fileID)
@@ -39,7 +39,12 @@ final class DemoBudgetWorkflows {
                 at: stagingURL,
                 remoteFile: remoteFile,
                 metadata: DemoBudget.metadata()
-            )
+            ) { url in
+                #if DEBUG
+                if SimulatorLaunchCommand.fromProcessInfo()?.useFixtureDates == true { return }
+                #endif
+                try DemoDateShift(fixtureMonth: DemoBudget.fixtureMonth, today: today).apply(to: url)
+            }
         }
         try await store.openImportedBudget(
             fileID: fileID, metadata: DemoBudget.metadata(), expectedGeneration: expectedGeneration
