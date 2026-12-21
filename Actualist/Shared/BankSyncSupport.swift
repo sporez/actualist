@@ -1,7 +1,7 @@
 import Foundation
 
 /// One authoritative gate for mutations owned by the SimpleFIN Bank Sync
-/// surface (link, unlink, lifecycle). Other Actual-supported provider links
+/// surface (link and standalone unlink). Other Actual-supported provider links
 /// remain visible but read-only there; which links can download is
 /// `BankSyncProviderKind(syncSource:)`.
 enum BankSyncLinkEligibility {

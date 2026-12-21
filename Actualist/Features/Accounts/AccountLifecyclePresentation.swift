@@ -142,11 +142,9 @@ enum AccountLifecyclePresentation {
 
     private static func bankProviderName(_ provider: AccountLifecycleBankProvider) -> String {
         switch provider {
-        case .simpleFIN: "The bank connection will be removed. Undo in History cannot bring it back."
+        case .simpleFIN, .pluggyAI, .akahu, .enableBanking:
+            "The bank connection will be removed. Undo in History cannot bring it back."
         case .goCardless: "Unlink GoCardless in the Actual web app first"
-        case .pluggyAI: "Unlink Pluggy.ai in the Actual web app first"
-        case .akahu: "Unlink Akahu in the Actual web app first"
-        case .enableBanking: "Unlink Enable Banking in the Actual web app first"
         case .unknown: "Unlink this bank connection in the Actual web app first"
         }
     }

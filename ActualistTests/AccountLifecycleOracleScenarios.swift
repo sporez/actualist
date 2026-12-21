@@ -1,12 +1,17 @@
 import Foundation
 @testable import Actualist
 
-/// Production replays for the 20 oracle cases Actualist supports. The six oracle-only cases are
+/// Production replays for the 26 oracle cases Actualist supports. The six oracle-only cases are
 /// listed in the manifest with reasons.
 enum AccountLifecycleScenarios {
     static let now = Date(timeIntervalSince1970: 1_790_510_400)
     static let localDay = AccountLifecycleDay(isoDate: "2026-09-27", transactionDate: 20260927)
     static let transferIDs = AccountClosingTransferIDs(source: "id2", destination: "id3")
+
+    private static let linkedActions = ["pluggyai", "akahu", "enableBanking"].flatMap { source in
+        [(id: "close-unlink-\(source)", source: source, empty: false),
+         (id: "delete-unlink-\(source)", source: source, empty: true)]
+    }
 
     static let replayedCaseIDs = [
         "rename-open-history",
@@ -29,7 +34,7 @@ enum AccountLifecycleScenarios {
         "unlink-simplefin",
         "close-unlink-undo-boundary",
         "schedule-close-reopen-eligibility",
-    ]
+    ] + linkedActions.map(\.id)
 
     /// Oracle message lists a replay deliberately leaves out. A link's `operationMessages` include
     /// the mocked first download's `last_sync` and `bank_sync_status`; its `linkMessages` are compared.
@@ -45,6 +50,9 @@ enum AccountLifecycleScenarios {
     static func replay(_ caseID: String) async throws -> [String: OracleValue] {
         let permit = await TestFixtureGate.shared.acquire()
         defer { permit.release() }
+        if let action = linkedActions.first(where: { $0.id == caseID }) {
+            return try await closeLinkedAccount(source: action.source, empty: action.empty)
+        }
         switch caseID {
         case "rename-open-history":
             return try await renameOpenHistory()
@@ -94,7 +102,7 @@ enum AccountLifecycleScenarios {
         case "unlink-simplefin":
             return try await unlinkSimpleFIN()
         case "close-unlink-undo-boundary":
-            return try await closeUnlinkUndoBoundary()
+            return try await closeLinkedAccount(source: "simpleFin", empty: false)
         case "schedule-close-reopen-eligibility":
             return try await scheduleCloseReopenEligibility()
         default:
@@ -342,7 +350,7 @@ enum AccountLifecycleScenarios {
     private static func unlinkSimpleFIN() async throws -> [String: OracleValue] {
         let budget = try await AccountLifecycleReplayBudget(seeds: [
             ReplaySQL.bank,
-            ReplaySQL.account("source", name: "SimpleFIN", bankLinked: true),
+            ReplaySQL.account("source", name: "SimpleFIN", syncSource: "simpleFin"),
             ReplaySQL.payee("source"),
         ].joined())
         try await budget.unlinkBankAccount("source")
@@ -354,17 +362,18 @@ enum AccountLifecycleScenarios {
         ]
     }
 
-    private static func closeUnlinkUndoBoundary() async throws -> [String: OracleValue] {
+    private static func closeLinkedAccount(source: String, empty: Bool) async throws -> [String: OracleValue] {
         let budget = try await AccountLifecycleReplayBudget(seeds: [
             ReplaySQL.bank,
-            ReplaySQL.account("source", name: "Synthetic source", bankLinked: true),
-            ReplaySQL.transaction("zero-row", acct: "source", amount: 0),
+            ReplaySQL.account("source", name: "Linked close", syncSource: source),
+            empty ? "" : ReplaySQL.transaction("zero-row", acct: "source", amount: 0),
             ReplaySQL.payee("source"),
         ].joined())
         try await budget.close("source", destination: nil)
         let messages = try await budget.capturedMessages()
         return [
             "operationMessages": ReplayNormalizer.messages(messages),
+            "after": try budget.record("accounts", id: "source"),
         ]
     }
 

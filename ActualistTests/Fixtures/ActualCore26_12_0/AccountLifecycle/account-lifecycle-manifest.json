@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-03T12:33:46.671Z",
+  "generatedAt": "2026-12-21T15:31:05.424Z",
   "seed": null,
   "actual": {
     "tag": "v26.12.0",
@@ -37,14 +37,14 @@
   },
   "generator": {
     "path": "scripts/account-lifecycle-parity/generate.mjs",
-    "sha256": "4697d8aa738d79b84cf9913b66d5eaea47c430b6e68b36a654b77f0cdb2e0470",
+    "sha256": "a4f21763db339bc4a65f6cff5e2e0fcd74abd69679dddf7401235f51ed4bab0e",
     "manifestSchemaPath": "scripts/account-lifecycle-parity/manifest.schema.json",
     "manifestSchemaSha256": "bfea57b8d2b2594a0a117c419501d29fa9b1b084b05efc28e06b10a14ddd7010"
   },
   "harnessFiles": [
     {
       "path": "scripts/account-lifecycle-parity/harness/account-lifecycle-parity.test.ts",
-      "sha256": "65089f3dbf6af5c64ca2d932ecb382cb24740316a80126f1c84a82a5b032c0cf"
+      "sha256": "ceb49cd00dcbdd72f7f2bd8efa2a73d6bb6d584e6cd9c5bcc9c47378fd470762"
     },
     {
       "path": "scripts/account-lifecycle-parity/harness/account-lifecycle-parity-support.ts",
@@ -155,8 +155,8 @@
   },
   "fixture": {
     "path": "ActualistTests/Fixtures/ActualCore26_12_0/AccountLifecycle/account-lifecycle-oracle.json",
-    "sha256": "c507707a02b713532374b069337c1fc7c44ea2e105ae3c66c3769b16909ad4f4",
-    "caseCount": 26,
+    "sha256": "f5047af5f0c703eed23feea152fcc5aaf217c6e1569b78cf4ef36f19e87da7ec",
+    "caseCount": 32,
     "caseIDs": [
       "rename-open-history",
       "rename-closed",
@@ -183,6 +183,12 @@
       "unlink-gocardless-without-token",
       "unlink-gocardless-remote-failure",
       "close-unlink-undo-boundary",
+      "close-unlink-pluggyai",
+      "delete-unlink-pluggyai",
+      "close-unlink-akahu",
+      "delete-unlink-akahu",
+      "close-unlink-enableBanking",
+      "delete-unlink-enableBanking",
       "schedule-close-reopen-eligibility"
     ]
   },
@@ -682,15 +688,118 @@
         "account": {
           "id": "source",
           "provider": "simpleFin",
-          "balance": 0
+          "balance": 0,
+          "livePhysicalTransactionCount": 1
         }
       },
       "assertions": [
-        "close operation emits seven unlink cells followed by closed = 1",
+        "close emits seven unlink cells followed by closed = 1",
         "History undo emits only closed = 0",
         "the local provider link remains cleared after undo"
       ],
       "outputPointer": "account-lifecycle-oracle.json#/cases/24"
+    },
+    {
+      "id": "close-unlink-pluggyai",
+      "input": {
+        "account": {
+          "id": "source",
+          "provider": "pluggyai",
+          "balance": 0,
+          "livePhysicalTransactionCount": 1
+        }
+      },
+      "assertions": [
+        "close emits seven unlink cells followed by closed = 1",
+        "History undo emits only closed = 0",
+        "the local provider link remains cleared after undo"
+      ],
+      "outputPointer": "account-lifecycle-oracle.json#/cases/25"
+    },
+    {
+      "id": "delete-unlink-pluggyai",
+      "input": {
+        "account": {
+          "id": "source",
+          "provider": "pluggyai",
+          "balance": 0,
+          "livePhysicalTransactionCount": 0
+        }
+      },
+      "assertions": [
+        "delete emits seven unlink cells followed by tombstone = 1",
+        "History undo emits only tombstone = 0",
+        "the local provider link remains cleared after undo"
+      ],
+      "outputPointer": "account-lifecycle-oracle.json#/cases/26"
+    },
+    {
+      "id": "close-unlink-akahu",
+      "input": {
+        "account": {
+          "id": "source",
+          "provider": "akahu",
+          "balance": 0,
+          "livePhysicalTransactionCount": 1
+        }
+      },
+      "assertions": [
+        "close emits seven unlink cells followed by closed = 1",
+        "History undo emits only closed = 0",
+        "the local provider link remains cleared after undo"
+      ],
+      "outputPointer": "account-lifecycle-oracle.json#/cases/27"
+    },
+    {
+      "id": "delete-unlink-akahu",
+      "input": {
+        "account": {
+          "id": "source",
+          "provider": "akahu",
+          "balance": 0,
+          "livePhysicalTransactionCount": 0
+        }
+      },
+      "assertions": [
+        "delete emits seven unlink cells followed by tombstone = 1",
+        "History undo emits only tombstone = 0",
+        "the local provider link remains cleared after undo"
+      ],
+      "outputPointer": "account-lifecycle-oracle.json#/cases/28"
+    },
+    {
+      "id": "close-unlink-enableBanking",
+      "input": {
+        "account": {
+          "id": "source",
+          "provider": "enableBanking",
+          "balance": 0,
+          "livePhysicalTransactionCount": 1
+        }
+      },
+      "assertions": [
+        "close emits seven unlink cells followed by closed = 1",
+        "History undo emits only closed = 0",
+        "the local provider link remains cleared after undo"
+      ],
+      "outputPointer": "account-lifecycle-oracle.json#/cases/29"
+    },
+    {
+      "id": "delete-unlink-enableBanking",
+      "input": {
+        "account": {
+          "id": "source",
+          "provider": "enableBanking",
+          "balance": 0,
+          "livePhysicalTransactionCount": 0
+        }
+      },
+      "assertions": [
+        "delete emits seven unlink cells followed by tombstone = 1",
+        "History undo emits only tombstone = 0",
+        "the local provider link remains cleared after undo"
+      ],
+      "outputPointer": "account-lifecycle-oracle.json#/cases/30"
     },
     {
       "id": "schedule-close-reopen-eligibility",
@@ -711,7 +820,7 @@
         "automatic service posts nothing while the account is closed",
         "automatic service posts the scheduled transaction after reopen"
       ],
-      "outputPointer": "account-lifecycle-oracle.json#/cases/25"
+      "outputPointer": "account-lifecycle-oracle.json#/cases/31"
     }
   ],
   "oracleOnly": [
@@ -725,19 +834,19 @@
     },
     {
       "id": "unlink-gocardless-last-reference",
-      "reason": "Actualist unlinks SimpleFIN accounts only; GoCardless is not supported."
+      "reason": "Actualist does not support GoCardless requisition removal."
     },
     {
       "id": "unlink-gocardless-shared-bank",
-      "reason": "Actualist unlinks SimpleFIN accounts only; GoCardless is not supported."
+      "reason": "Actualist does not support GoCardless requisition removal."
     },
     {
       "id": "unlink-gocardless-without-token",
-      "reason": "Actualist unlinks SimpleFIN accounts only; GoCardless is not supported."
+      "reason": "Actualist does not support GoCardless requisition removal."
     },
     {
       "id": "unlink-gocardless-remote-failure",
-      "reason": "Actualist unlinks SimpleFIN accounts only; GoCardless is not supported."
+      "reason": "Actualist does not support GoCardless requisition removal."
     }
   ]
 }

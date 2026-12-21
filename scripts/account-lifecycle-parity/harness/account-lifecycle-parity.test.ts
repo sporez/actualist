@@ -72,7 +72,7 @@ type AccountSeed = {
   offBudget?: boolean;
   closed?: boolean;
   link?: {
-    provider: 'goCardless' | 'simpleFin';
+    provider: 'goCardless' | 'simpleFin' | 'pluggyai' | 'akahu' | 'enableBanking';
     bankID: string;
     remoteAccountID: string;
   };
@@ -1387,53 +1387,50 @@ test('GoCardless remote failure is swallowed after local unlink', async () => {
   );
 });
 
-test('close undo excludes provider unlink while restoring closed state', async () => {
+test.each([
+  ['simpleFin', 'close'],
+  ['pluggyai', 'close'], ['pluggyai', 'delete'],
+  ['akahu', 'close'], ['akahu', 'delete'],
+  ['enableBanking', 'close'], ['enableBanking', 'delete'],
+] as const)('%s %s leaves the provider unlinked after undo', async (provider, action) => {
+  const column = action === 'close' ? 'closed' : 'tombstone';
   await seedAccount({
     id: 'source',
     name: 'Linked close',
-    link: {
-      provider: 'simpleFin',
-      bankID: 'bank-simplefin',
-      remoteAccountID: 'remote-account-simplefin',
-    },
+    link: { provider, bankID: 'bank-1', remoteAccountID: 'remote-account' },
   });
-  await seedTransaction({ id: 'zero-row', account: 'source', amount: 0 });
+  if (action === 'close') {
+    await seedTransaction({ id: 'zero-row', account: 'source', amount: 0 });
+  }
   clearUndo();
   const marker = await crdtMarker();
-  await runHandler(
-    handlers['account-close'],
-    { id: 'source' },
-    { name: 'account-close' },
-  );
+  await runHandler(handlers['account-close'], { id: 'source' }, { name: 'account-close' });
   const operationMessages = await crdtMessagesSince(marker);
+  const after = await accountRow('source');
   expect(operationMessages).toHaveLength(8);
-  expectCell(operationMessages, message('accounts', 'source', 'closed', 1));
+  expectCell(operationMessages, message('accounts', 'source', column, 1));
   expectCell(operationMessages, message('accounts', 'source', 'bank', null));
+  expect(postMock).not.toHaveBeenCalled();
 
   const undoMarker = await crdtMarker();
   await runHandler(handlers.undo, undefined, { name: 'undo' });
   const undoMessages = await crdtMessagesSince(undoMarker);
   const afterUndo = await accountRow('source');
-  expect(undoMessages).toEqual([
-    message('accounts', 'source', 'closed', 0),
-  ]);
+  expect(undoMessages).toEqual([message('accounts', 'source', column, 0)]);
   expect(afterUndo).toMatchObject({
-    closed: 0,
-    bank: null,
-    account_id: null,
-    account_sync_source: null,
-    last_sync: 'synthetic-last-sync',
+    closed: 0, tombstone: 0, bank: null, account_id: null,
+    account_sync_source: null, last_sync: 'synthetic-last-sync',
   });
 
   recordCase(
-    'close-unlink-undo-boundary',
-    { account: { id: 'source', provider: 'simpleFin', balance: 0 } },
+    provider === 'simpleFin' ? 'close-unlink-undo-boundary' : `${action}-unlink-${provider}`,
+    { account: { id: 'source', provider, balance: 0, livePhysicalTransactionCount: action === 'close' ? 1 : 0 } },
     [
-      'close operation emits seven unlink cells followed by closed = 1',
-      'History undo emits only closed = 0',
+      `${action} emits seven unlink cells followed by ${column} = 1`,
+      `History undo emits only ${column} = 0`,
       'the local provider link remains cleared after undo',
     ],
-    { operationMessages, undoMessages, afterUndo },
+    { operationMessages, after, undoMessages, afterUndo },
   );
 });
 

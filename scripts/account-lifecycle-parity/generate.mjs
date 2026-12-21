@@ -116,6 +116,9 @@ const expectedCaseIDs = [
   'unlink-gocardless-without-token',
   'unlink-gocardless-remote-failure',
   'close-unlink-undo-boundary',
+  ...['pluggyai', 'akahu', 'enableBanking'].flatMap(provider => [
+    `close-unlink-${provider}`, `delete-unlink-${provider}`,
+  ]),
   'schedule-close-reopen-eligibility',
 ];
 
@@ -144,22 +147,10 @@ const oracleOnly = [
     reason:
       'Actualist has no forced delete for an account that still has transactions; product decision open.',
   },
-  {
-    id: 'unlink-gocardless-last-reference',
-    reason: 'Actualist unlinks SimpleFIN accounts only; GoCardless is not supported.',
-  },
-  {
-    id: 'unlink-gocardless-shared-bank',
-    reason: 'Actualist unlinks SimpleFIN accounts only; GoCardless is not supported.',
-  },
-  {
-    id: 'unlink-gocardless-without-token',
-    reason: 'Actualist unlinks SimpleFIN accounts only; GoCardless is not supported.',
-  },
-  {
-    id: 'unlink-gocardless-remote-failure',
-    reason: 'Actualist unlinks SimpleFIN accounts only; GoCardless is not supported.',
-  },
+  ...expectedCaseIDs.filter(id => id.startsWith('unlink-gocardless-')).map(id => ({
+    id,
+    reason: 'Actualist does not support GoCardless requisition removal.',
+  })),
 ];
 
 const evidenceStaging = `${evidenceRoot}.staging-${process.pid}-${invocationID}`;

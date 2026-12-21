@@ -173,7 +173,7 @@ exist.
 
 ## Predetermined cases and assertions
 
-The harness has no case filter. One invocation must complete exactly 26 cases
+The harness has no case filter. One invocation must complete exactly 32 cases
 across all of these groups:
 
 - open/closed rename and History inverse, plus the core handler's unchanged,
@@ -193,6 +193,8 @@ across all of these groups:
   institution or domain. The link's first download (`bankSync.syncAccount`) is
   mocked to an empty result, because Actualist links without downloading;
 - SimpleFIN local unlink;
+- close and empty-account deletion for Pluggy.ai, Akahu and Enable Banking,
+  including the account row after unlink and the History undo boundary;
 - GoCardless last-reference remote removal, shared-bank suppression, absent
   token behavior, and swallowed remote failure;
 - an active schedule reference before close, after close, and after reopen,
@@ -208,7 +210,7 @@ compared; see the Actualist replay comparison below.
 
 ## Actualist replay comparison
 
-`ActualistTests/AccountLifecycleOracleFixtureTests.swift` replays each of the 20
+`ActualistTests/AccountLifecycleOracleFixtureTests.swift` replays each of the 26
 oracle cases Actualist supports through production `BudgetDatabase` on a fresh
 SQLite file seeded from the oracle's synthetic inputs, then compares the result
 with the committed observation. Scenarios live in
@@ -221,7 +223,7 @@ Production entry point per case:
 | --- | --- |
 | `rename-open-history`, `rename-closed`, `rename-handler-input-boundary` | `commitAccountLifecycleMutation(.rename(...))`; the boundary case submits four names and catches the refused duplicate |
 | `reopen-repeat-history` | `commitAccountLifecycleMutation(.reopen(...))`, twice |
-| `close-empty-history`, `close-zero`, `close-positive-on-to-on-history`, `close-negative-on-to-on`, `close-on-to-off-hidden-category`, `close-off-to-on`, `close-off-to-off`, `close-self-transfer-refusal`, `close-split-balance`, `close-unlink-undo-boundary` | `accountLifecycleReview(request:localDay:)`, then `commitAccountLifecycleReview(_:now:localDay:transferIDs:)` only when the review has no blockers |
+| `close-empty-history`, `close-zero`, `close-positive-on-to-on-history`, `close-negative-on-to-on`, `close-on-to-off-hidden-category`, `close-off-to-on`, `close-off-to-off`, `close-self-transfer-refusal`, `close-split-balance`, `close-unlink-undo-boundary`, `close-unlink-<provider>`, `delete-unlink-<provider>` | `accountLifecycleReview(request:localDay:)`, then `commitAccountLifecycleReview(_:now:localDay:transferIDs:)` only when the review has no blockers |
 | `link-simplefin-new-bank`, `link-simplefin-existing-bank`, `link-simplefin-same-domain-other-name`, `link-simplefin-no-institution-or-domain` | `makeBankSyncLinkMessages(accountID:remote:builder:)`, then `commitLocalSyncMessagesAndEnqueue(_:now:)`, as `BankSyncWorkflows.linkBankAccount` does. Actual's `institution` (SimpleFIN's `org.name`) is Actualist's `orgName` |
 | `unlink-simplefin` | `makeBankSyncUnlinkMessages(accountID:builder:)`, then `commitLocalSyncMessagesAndEnqueue(_:now:)` |
 | `schedule-close-reopen-eligibility` | close as above, `advanceSchedules(budgetID:today:now:)`, reopen, `advanceSchedules` |
@@ -275,13 +277,13 @@ with a reason each. They are not registered as divergences:
 | --- | --- |
 | `forced-delete-simple` | Actualist has no forced delete for an account that still has transactions; product decision open. |
 | `forced-delete-split-transfer-graph` | Actualist has no forced delete for an account that still has transactions; product decision open. |
-| `unlink-gocardless-last-reference` | Actualist unlinks SimpleFIN accounts only; GoCardless is not supported. |
-| `unlink-gocardless-shared-bank` | Actualist unlinks SimpleFIN accounts only; GoCardless is not supported. |
-| `unlink-gocardless-without-token` | Actualist unlinks SimpleFIN accounts only; GoCardless is not supported. |
-| `unlink-gocardless-remote-failure` | Actualist unlinks SimpleFIN accounts only; GoCardless is not supported. |
+| `unlink-gocardless-last-reference` | Actualist does not support GoCardless requisition removal. |
+| `unlink-gocardless-shared-bank` | Actualist does not support GoCardless requisition removal. |
+| `unlink-gocardless-without-token` | Actualist does not support GoCardless requisition removal. |
+| `unlink-gocardless-remote-failure` | Actualist does not support GoCardless requisition removal. |
 
 The test asserts that the replayed cases and the oracle-only list partition all
-26 oracle case IDs, and that the committed manifest's provenance matches the
+32 oracle case IDs, and that the committed manifest's provenance matches the
 pinned Actual.
 
 ## Stop conditions and correction budget

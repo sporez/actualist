@@ -48,8 +48,8 @@ final class AccountLifecycleWorkflows {
             return result
         }
         let unlinkedAccountID: String?
-        if case .applied = result, reviewed.bankLink?.provider == .simpleFIN {
-            unlinkedAccountID = reviewed.account.id
+        if case .applied(let outcome) = result, reviewed.identity.bankLinkIdentity != nil {
+            unlinkedAccountID = outcome.account.id
         } else {
             unlinkedAccountID = nil
         }

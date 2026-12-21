@@ -76,7 +76,7 @@ enum AccountLifecycleReviewSQL {
         if !schedules.inspectionAvailable {
             blockers.append(.scheduleInspectionUnavailable)
         }
-        if let bankLink, bankLink.provider != .simpleFIN {
+        if let bankLink, bankLink.provider == .goCardless || bankLink.provider == .unknown {
             blockers.append(.unsupportedBankProvider(bankLink.provider))
         }
 
@@ -397,20 +397,22 @@ enum AccountLifecycleReviewSQL {
             return nil
         }
         let provider: AccountLifecycleBankProvider
-        switch syncSource {
-        case let source where remoteID != nil
-            && BankSyncLinkEligibility.isSimpleFIN(syncSource: source)
-            && columns.isSuperset(of: accountLifecycleSimpleFINUnlinkColumns):
-            provider = .simpleFIN
-        case "goCardless": provider = .goCardless
-        case "pluggyAI": provider = .pluggyAI
-        case "akahu": provider = .akahu
-        case "enableBanking": provider = .enableBanking
-        default: provider = .unknown
+        if syncSource == "goCardless", remoteID != nil {
+            provider = .goCardless
+        } else if remoteID != nil, bankID != nil, legacySyncSource == nil,
+                  columns.isSuperset(of: BankSyncLinkSQL.unlinkColumns) {
+            provider = switch syncSource {
+            case BankSyncLinkEligibility.simpleFINSource: .simpleFIN
+            case "pluggyai": .pluggyAI
+            case "akahu": .akahu
+            case BankSyncLinkEligibility.enableBankingSource: .enableBanking
+            default: .unknown
+            }
+        } else {
+            provider = .unknown
         }
-        let verifiedProvider = remoteID == nil ? AccountLifecycleBankProvider.unknown : provider
         return AccountLifecycleBankLink(
-            provider: verifiedProvider,
+            provider: provider,
             identity: AccountLifecycleBankLinkIdentity(
                 remoteAccountID: remoteID,
                 syncSource: syncSource ?? legacySyncSource,
@@ -618,16 +620,6 @@ enum AccountLifecycleReviewSQL {
         )
     }
 }
-
-private let accountLifecycleSimpleFINUnlinkColumns: Set<String> = [
-    "account_id",
-    "account_sync_source",
-    "bank",
-    "balance_current",
-    "balance_available",
-    "balance_limit",
-    "bank_sync_status",
-]
 
 private struct AccountLifecycleScheduleRow {
     let scheduleID: String

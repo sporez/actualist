@@ -2,22 +2,10 @@ import GRDB
 import Testing
 @testable import Actualist
 
-/// The SimpleFIN surface may display links created by other Actual providers,
-/// but every unlink entry point must leave those providers' metadata intact.
+/// Standalone Bank Sync unlink must preserve other providers' metadata.
 extension LocalFirstActualStoreTests {
-    @Test func goCardlessLinkCannotBeUnlinkedBySimpleFINPath() async throws {
-        try await expectProtectedProviderMetadata(syncSource: "goCardless")
-    }
-
-    @Test func plaidLinkCannotBeUnlinkedBySimpleFINPath() async throws {
-        try await expectProtectedProviderMetadata(syncSource: "plaid")
-    }
-
-    @Test func unknownProviderLinkCannotBeUnlinkedBySimpleFINPath() async throws {
-        try await expectProtectedProviderMetadata(syncSource: "futureProvider")
-    }
-
-    private func expectProtectedProviderMetadata(syncSource: String) async throws {
+    @Test(arguments: ["goCardless", "plaid", "futureProvider", "pluggyai", "akahu", "enableBanking"])
+    func simpleFINUnlinkProtectsOtherProviders(syncSource: String) async throws {
         let bundle = try await makeBankSyncStore(transport: StubSimpleFINTransport())
         let databaseURL = try bundle.fileManager.databaseURL(fileID: "file-1")
         let queue = try DatabaseQueue(path: databaseURL.path)

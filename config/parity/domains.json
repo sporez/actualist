@@ -369,7 +369,7 @@
         "Actualist/LocalFirst/Database/AccountSQL.swift",
         "Actualist/LocalFirst/Database/BankSyncLinkSQL.swift"
       ],
-      "notes": "Replays 20 of 26 cases through production, including SimpleFIN link and unlink; forced delete and GoCardless unlink are oracle-only because Actualist has no such feature (see the manifest)."
+      "notes": "Replays 26 of 32 cases through production, including SimpleFIN link and unlink and closing or deleting accounts linked to Pluggy.ai, Akahu or Enable Banking. Forced delete and GoCardless unlink are oracle-only."
     },
     {
       "id": "new-budget-schema",

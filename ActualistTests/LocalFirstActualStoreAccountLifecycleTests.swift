@@ -62,6 +62,11 @@ struct LocalFirstActualStoreAccountLifecycleTests {
         let bundle = try await support.makeOpenedWritableStoreBundle(
             additionalFixtureSQL: """
                 UPDATE transactions SET amount = 0 WHERE id = 'txn';
+                ALTER TABLE accounts ADD COLUMN account_id TEXT;
+                ALTER TABLE accounts ADD COLUMN account_sync_source TEXT;
+                ALTER TABLE accounts ADD COLUMN bank TEXT;
+                UPDATE accounts SET account_id = 'remote', bank = 'bank', account_sync_source = 'enableBanking'
+                    WHERE id = 'checking';
                 """
         )
         let request = AccountLifecycleReviewRequest(
@@ -71,6 +76,12 @@ struct LocalFirstActualStoreAccountLifecycleTests {
         )
         let review = try await bundle.store.accountLifecycle.accountLifecycleReview(request: request)
 
+        let opening = try #require(bundle.store.session)
+        opening.bankSync.generationByAccount["checking"] = UUID()
+        let presentation = AccountLifecyclePresentation.review(review, currency: .usd, privacyModeEnabled: false)
+        #expect(presentation.rows.first { $0.id == "bank" }?.value ==
+            "The bank connection will be removed. Undo in History cannot bring it back.")
+
         let result = try await bundle.store.accountLifecycle.commitAccountLifecycleAndRefresh(reviewed: review)
 
         guard case .applied(let outcome) = result else {
@@ -79,6 +90,7 @@ struct LocalFirstActualStoreAccountLifecycleTests {
         }
         #expect(!outcome.refreshPending)
         #expect(outcome.account.isClosed)
+        #expect(opening.bankSync.generationByAccount["checking"] == nil)
         #expect(bundle.store.payees.cachedPayeeManagementSnapshot(budgetID: "group-1")?.payees
             .first { $0.transferAccountID == "checking" }?.displayName == "Checking")
         #expect(bundle.store.accounts.accountDisplays(budgetID: "group-1")

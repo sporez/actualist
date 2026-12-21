@@ -361,53 +361,47 @@ enum BankSyncLinkSQL {
         }
     }
 
-    /// loot-core `unlinkAccount`: clear the web-visible link columns and
-    /// leave transactions alone.
+    /// The lifecycle review requires every cell that unlinkAccount clears. last_sync survives.
+    static let unlinkColumns = [
+        "account_id", "bank", "balance_current", "balance_available", "balance_limit",
+        "account_sync_source", "bank_sync_status",
+    ]
+
+    /// Standalone Bank Sync unlink is restricted to SimpleFIN.
     static func makeBankSyncUnlinkMessages(
         accountID: String,
         builder: inout LocalFirstSyncMessageBuilder,
         in database: isolated BudgetDatabase
     ) throws -> [ActualSyncDecodedMessage] {
         try database.queue.read { db in
-            try makeBankSyncUnlinkMessages(accountID: accountID, builder: &builder, in: database, db: db)
+            let columns = try database.columnSet(for: "accounts", db: db)
+            guard columns.contains("account_id"),
+                  columns.contains("account_sync_source"),
+                  let link = try Row.fetchOne(
+                    db,
+                    sql: "SELECT account_id, account_sync_source FROM accounts WHERE id = ? LIMIT 1",
+                    arguments: [accountID]
+                  ),
+                  let remoteAccountID = link["account_id"] as String?,
+                  !remoteAccountID.isEmpty,
+                  BankSyncLinkEligibility.isSimpleFIN(
+                    syncSource: link["account_sync_source"] as String?
+                  ) else {
+                throw LocalFirstError.refusedChange(
+                    "Only SimpleFIN-linked accounts can be unlinked here."
+                )
+            }
+            return try makeBankSyncUnlinkMessages(verifiedAccountID: accountID, builder: &builder, availableColumns: columns)
         }
     }
 
+    /// The caller has verified the link, either above or in the fresh lifecycle review.
     static func makeBankSyncUnlinkMessages(
-        accountID: String,
+        verifiedAccountID accountID: String,
         builder: inout LocalFirstSyncMessageBuilder,
-        in database: isolated BudgetDatabase,
-        db: Database
+        availableColumns: Set<String>? = nil
     ) throws -> [ActualSyncDecodedMessage] {
-        let columns = try database.columnSet(for: "accounts", db: db)
-        guard columns.contains("account_id"),
-              columns.contains("account_sync_source"),
-              let link = try Row.fetchOne(
-                db,
-                sql: "SELECT account_id, account_sync_source FROM accounts WHERE id = ? LIMIT 1",
-                arguments: [accountID]
-              ),
-              let remoteAccountID = link["account_id"] as String?,
-              !remoteAccountID.isEmpty,
-              BankSyncLinkEligibility.isSimpleFIN(
-                syncSource: link["account_sync_source"] as String?
-              ) else {
-            throw LocalFirstError.refusedChange(
-                "Only SimpleFIN-linked accounts can be unlinked here."
-            )
-        }
-        let clearedColumns = [
-            "account_id",
-            "bank",
-            "balance_current",
-            "balance_available",
-            "balance_limit",
-            "account_sync_source",
-            "bank_sync_status"
-        ].filter { columns.contains($0) }
-        guard !clearedColumns.isEmpty else {
-            throw LocalFirstError.invalidLocalWrite("missing accounts link columns")
-        }
+        let clearedColumns = availableColumns.map { columns in unlinkColumns.filter(columns.contains) } ?? unlinkColumns
         return try clearedColumns.map { columnName in
             try builder.makeMessage(
                 dataset: "accounts",

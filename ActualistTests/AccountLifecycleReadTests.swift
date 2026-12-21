@@ -203,13 +203,13 @@ struct AccountLifecycleReadTests {
         #expect(review.resolvedAction == .closeAtZero)
     }
 
-    @Test func everyLinkedProviderExceptVerifiedSimpleFINBlocksOrdinaryClose() async throws {
-        for (source, expectedProvider) in [
-            ("goCardless", AccountLifecycleBankProvider.goCardless),
-            ("pluggyAI", .pluggyAI),
-            ("akahu", .akahu),
-            ("enableBanking", .enableBanking),
-            ("future-provider", .unknown),
+    @Test func goCardlessAndUnverifiedLinksBlockOrdinaryClose() async throws {
+        for (source, bank, legacy, expectedProvider) in [
+            ("goCardless", "bank", "", AccountLifecycleBankProvider.goCardless),
+            ("pluggyAI", "bank", "", .unknown),
+            ("future-provider", "bank", "", .unknown),
+            ("akahu", "", "", .unknown),
+            ("enableBanking", "bank", "goCardless", .unknown),
         ] {
             let database = try await TestDatabaseFixtures.openedDatabase(at: support.makeSQLiteFixture(extraSQL: """
                 ALTER TABLE transactions ADD COLUMN transferred_id TEXT;
@@ -220,8 +220,9 @@ struct AccountLifecycleReadTests {
                 ALTER TABLE accounts ADD COLUMN balance_available INTEGER;
                 ALTER TABLE accounts ADD COLUMN balance_limit INTEGER;
                 ALTER TABLE accounts ADD COLUMN bank_sync_status TEXT;
-                UPDATE accounts SET account_id = 'remote', account_sync_source = '\(source)', bank = 'bank'
-                    WHERE id = 'checking';
+                ALTER TABLE accounts ADD COLUMN bank_sync_source TEXT;
+                UPDATE accounts SET account_id = 'remote', account_sync_source = '\(source)',
+                    bank = '\(bank)', bank_sync_source = '\(legacy)' WHERE id = 'checking';
                 """))
             let review = try await AccountLifecycleReviewSQL.accountLifecycleReview(
                 request: closeRequest,

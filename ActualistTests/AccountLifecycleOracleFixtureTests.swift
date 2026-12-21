@@ -28,7 +28,7 @@ struct AccountLifecycleOracleFixtureTests {
 
         #expect(actual?["tag"] as? String == pin.tag)
         #expect(actual?["commit"] as? String == pin.commit)
-        #expect(cases.count == 26)
+        #expect(cases.count == 32)
         #expect(Set(cases.compactMap { $0["id"] as? String }).isSuperset(of: [
             "close-empty-history",
             "close-zero",
@@ -40,6 +40,9 @@ struct AccountLifecycleOracleFixtureTests {
             "link-simplefin-new-bank",
             "unlink-simplefin",
             "close-unlink-undo-boundary",
+            "close-unlink-pluggyai", "delete-unlink-pluggyai",
+            "close-unlink-akahu", "delete-unlink-akahu",
+            "close-unlink-enableBanking", "delete-unlink-enableBanking",
             "schedule-close-reopen-eligibility",
         ]))
     }
@@ -49,7 +52,7 @@ struct AccountLifecycleOracleFixtureTests {
         let replayed = Set(AccountLifecycleScenarios.replayedCaseIDs)
 
         #expect(replayed.count == AccountLifecycleScenarios.replayedCaseIDs.count)
-        #expect(fixture.observedByCase.count == 26)
+        #expect(fixture.observedByCase.count == 32)
         #expect(replayed.isDisjoint(with: fixture.oracleOnlyCaseIDs))
         #expect(replayed.union(fixture.oracleOnlyCaseIDs) == Set(fixture.observedByCase.keys))
     }

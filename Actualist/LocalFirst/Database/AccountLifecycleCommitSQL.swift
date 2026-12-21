@@ -51,10 +51,8 @@ enum AccountLifecycleCommitSQL {
             var drafts: [ActualSyncDecodedMessage] = []
             if fresh.bankLink != nil {
                 drafts += try BankSyncLinkSQL.makeBankSyncUnlinkMessages(
-                    accountID: fresh.account.id,
-                    builder: &builder,
-                    in: database,
-                    db: db
+                    verifiedAccountID: fresh.account.id,
+                    builder: &builder
                 )
             }
 

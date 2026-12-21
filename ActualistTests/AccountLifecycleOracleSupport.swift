@@ -260,11 +260,11 @@ enum ReplaySQL {
         offBudget: Bool = false,
         closed: Bool = false,
         sortOrder: Int = 16384,
-        bankLinked: Bool = false
+        syncSource: String? = nil
     ) -> String {
-        let link = bankLinked
-            ? "'remote-account', 'bank-1', 1000, 1000, NULL, 'simpleFin', 'ok', 'synthetic-last-sync', NULL"
-            : "NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL"
+        let link = syncSource.map { source in
+            "'remote-account', 'bank-1', 12345, 12000, 50000, \(text(source)), 'ok', 'synthetic-last-sync', NULL"
+        } ?? "NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL"
         return "INSERT INTO accounts VALUES ('\(id)', '\(name)', \(bit(offBudget)), \(bit(closed)), 0, \(sortOrder), \(link));\n"
     }
 
