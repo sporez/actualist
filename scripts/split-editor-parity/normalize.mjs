@@ -82,10 +82,11 @@ export function normalizer(world) {
 
   // A parent's stored category is left out: Actual's views read it as null while the row is a
   // parent. A NULL and an empty note read the same. Deleted rows keep only their deletion.
-  function row(raw) {
+  function row(raw, seededIDs) {
     if (raw.tombstone === 1) return { id: raw.id, tombstone: true };
     const isParent = raw.isParent === 1;
     const isChild = raw.isChild === 1;
+    const newPair = !isChild && raw.transferred_id && !seededIDs.has(raw.id);
     return {
       id: raw.id,
       tombstone: false,
@@ -102,7 +103,7 @@ export function normalizer(world) {
       isChild,
       parent: isChild ? raw.parent_id : null,
       transfer: raw.transferred_id || null,
-      sortOrder: isChild ? raw.sort_order : null,
+      sortOrder: isChild ? raw.sort_order : newPair && raw.sort_order != null ? 'present' : null,
       error: isParent ? difference(raw.error) : null,
     };
   }
@@ -112,7 +113,7 @@ export function normalizer(world) {
   function rows(rawRows, seededIDs, context) {
     // The page sends a delete at once, also for a split it never stored; that leaves a row holding
     // only a deletion, which no read shows.
-    const normalized = rawRows.map(row).filter(item => !(item.tombstone && !seededIDs.has(item.id)));
+    const normalized = rawRows.map(raw => row(raw, seededIDs)).filter(item => !(item.tombstone && !seededIDs.has(item.id)));
     const names = new Map();
     const live = normalized.filter(item => !seededIDs.has(item.id));
     const added = live.filter(item => !item.isChild && !item.transfer);

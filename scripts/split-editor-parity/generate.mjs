@@ -278,7 +278,7 @@ const manifestText = JSON.stringify({
   normalization: [
     'shown payee, category and account names are mapped back to ids; amounts are integer minor units',
     "a parent's stored category is omitted (Actual's views read null for a parent); NULL and empty notes compare equal",
-    'sort_order is kept for splits only; a deleted row keeps only its deletion',
+    'sort_order is kept for splits and compared by presence for new transfer legs; a deleted row keeps only its deletion',
     'a deletion the page sends for a split it never stored is left out: no read shows that row',
     'ids a run minted are renamed by role: the added transaction txn, its new splits new-1.. in stored order, a new transfer leg pair:<linked id>',
   ],

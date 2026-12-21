@@ -7,16 +7,16 @@
   },
   "generator": {
     "command": "ACTUALIST_PARITY_ORACLE_ROOT=<pinned-actual> node scripts/split-editor-parity/generate.mjs",
-    "sha256": "dca785bb684851fa73dd5ff3d29b6481c37917a2750aa9be0a9590643ca8a6c5"
+    "sha256": "5c1102b4f90616ce731073ff90101a70746199dd2ffca3fe6bb578d06c93464f"
   },
   "helpers": [
     {
       "path": "scripts/split-editor-parity/cases.mjs",
-      "sha256": "b13e3439be50945f1143473fa3eaba647c54b9af6c46acd8c3e984fe110eeffa"
+      "sha256": "11d290dca8c68bdf6757f39f815d7f8829b55d3a9671d43514c93afe9701d961"
     },
     {
       "path": "scripts/split-editor-parity/normalize.mjs",
-      "sha256": "9a178ae16ae5c6379edbe89389c213da5b04550fc752c40e8c056b874760d418"
+      "sha256": "6f9e2478077bee3901165b7cb5b5e4b735c2c4d785d9ef69b35b3edfceb5b7f0"
     },
     {
       "path": "scripts/split-editor-parity/server.template",
@@ -47,7 +47,7 @@
   "normalization": [
     "shown payee, category and account names are mapped back to ids; amounts are integer minor units",
     "a parent's stored category is omitted (Actual's views read null for a parent); NULL and empty notes compare equal",
-    "sort_order is kept for splits only; a deleted row keeps only its deletion",
+    "sort_order is kept for splits and compared by presence for new transfer legs; a deleted row keeps only its deletion",
     "a deletion the page sends for a split it never stored is left out: no read shows that row",
     "ids a run minted are renamed by role: the added transaction txn, its new splits new-1.. in stored order, a new transfer leg pair:<linked id>"
   ],
@@ -136,7 +136,7 @@
   "fixtures": [
     {
       "path": "ActualistTests/Fixtures/ActualCore26_12_0/SplitEditor/split-editor-contract.json",
-      "sha256": "2c4ea2ea28ed4f72be5f9d6d80f81eab9e4cdf82e2fdb214bbca29d6ab73837f",
+      "sha256": "d56285a99da01115711b5e40a7b5b967590311467c40a6fc81cfb098e55c3709",
       "caseIDs": [
         "convert-categorized",
         "convert-without-category-or-payee",
@@ -195,6 +195,7 @@
         "parent-cleared-then-add",
         "child-transfer-on-new-split",
         "child-transfer-on-stored-child",
+        "child-transfer-same-day-destination",
         "child-transfer-removed",
         "child-cross-budget-transfer",
         "child-notes-set-and-cleared",

@@ -141,7 +141,7 @@ enum TransferSQL {
         }
         affectedAccounts.insert(destination)
         affectedTransactions.insert(pairedID)
-        let paired = try columns.rowMessages(
+        let paired = try newTransferLegMessages(
             rowID: pairedID,
             accountID: destination,
             dateValue: PackedDate.packed(fromISO: row.date),
@@ -150,13 +150,10 @@ enum TransferSQL {
             categoryID: nil,
             notes: row.notes,
             cleared: false,
-            isParent: false,
-            parentID: nil,
-            isChild: false,
-            transferID: row.id,
-            sortOrder: nil,
-            builder: &builder,
-            cells: .snapshot
+            sourceTransactionID: row.id,
+            sortOrder: TransactionCreationSQL.newRowSortOrder,
+            columns: columns,
+            builder: &builder
         )
         return (next, paired)
     }

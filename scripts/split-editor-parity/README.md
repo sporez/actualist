@@ -67,7 +67,8 @@ compares:
   unavailable; the draft stays open and the persisted rows remain unchanged.
 - **Stored rows** of every case ending in a save or a delete: every transaction row's account,
   date, amount, payee, category, note, cleared, reconciled, starting balance flag, parent and child
-  flags, parent link, transfer link, split sort order, split error and deletion; whether the last
+  flags, parent link, transfer link, split sort order, presence of a sort order on new transfer legs,
+  split error and deletion; whether the last
   step saved, and whether a reconciled warning was shown.
 
 A mobile whole-transaction delete uses `deleteTransactionAndRefresh`. Desktop deletes

@@ -410,6 +410,7 @@ enum SplitEditorOracleReplay {
             }
             let flag = SplitEditorOracleReplay.flag
             let text = SplitEditorOracleReplay.text
+            let newPair = !isChild && transfer != nil && names[id] != nil
             func number(_ value: Double?) -> OracleValue { value.map(OracleValue.number) ?? .null }
             func renamed(_ value: String?) -> OracleValue { text(value.map { names[$0] ?? $0 }) }
             return .object([
@@ -428,7 +429,7 @@ enum SplitEditorOracleReplay {
                 "isChild": flag(isChild),
                 "parent": renamed(isChild ? parent : nil),
                 "transfer": renamed(transfer),
-                "sortOrder": number(isChild ? sortOrder : nil),
+                "sortOrder": newPair && sortOrder != nil ? .string("present") : number(isChild ? sortOrder : nil),
                 "error": number(isParent ? error.map(Double.init) : nil),
             ])
         }
