@@ -26,7 +26,14 @@ enum ShortcutMoney {
         currency: BudgetCurrency? = nil
     ) throws -> Int {
         let resolved = currency ?? fallback
-        guard let value = resolved.minorUnits(fromDisplay: decimal) else {
+        // Invariant: every Shortcut amount converts here, so this is the one place that keeps
+        // it inside the money input's limit. The display-unit check runs first so the
+        // conversion never sees a value near Int64's edge, where it rounds through Double.
+        let limit = Money.maximumUserAmountMinorUnits
+        guard decimal.isFinite, decimal.magnitude <= Decimal(limit),
+              let value = resolved.minorUnits(fromDisplay: decimal),
+              (-limit...limit).contains(value)
+        else {
             throw ShortcutsError.amountInvalid
         }
         return value

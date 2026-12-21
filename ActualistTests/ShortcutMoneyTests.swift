@@ -28,13 +28,20 @@ struct ShortcutMoneyTests {
         #expect(try ShortcutMoney.minorUnits(from: Decimal(string: "-12.555")!) == -1_256)
     }
 
-    @Test func rejectsNonFiniteDecimals() {
-        #expect(throws: ShortcutsError.amountInvalid) {
-            _ = try ShortcutMoney.minorUnits(from: Decimal.nan)
+    @Test func rejectsUnrepresentableOrOutOfRangeDecimals() throws {
+        let limit = Money.maximumUserAmountMinorUnits
+        let invalid: [Decimal] = [
+            .nan, .greatestFiniteMagnitude, -.greatestFiniteMagnitude,
+            Decimal(Int.max), Decimal(Int.max) / 100, -Decimal(Int.max) / 100,
+            Decimal(limit + 1) / 100, -Decimal(limit + 1) / 100
+        ]
+        for amount in invalid {
+            #expect(throws: ShortcutsError.amountInvalid) {
+                _ = try ShortcutMoney.minorUnits(from: amount)
+            }
         }
-        #expect(throws: ShortcutsError.amountInvalid) {
-            _ = try ShortcutMoney.minorUnits(from: Decimal.greatestFiniteMagnitude)
-        }
+        #expect(try ShortcutMoney.minorUnits(from: Decimal(limit) / 100) == limit)
+        #expect(try ShortcutMoney.minorUnits(from: -Decimal(limit) / 100) == -limit)
     }
 
     @Test func treatsAnUnaskedIntentAmountAsMissing() {
