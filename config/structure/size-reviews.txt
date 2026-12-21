@@ -24,7 +24,7 @@
 # Below threshold, reviewed at 784 lines. Keep BudgetView's sheet composition
 # together. The Uncategorized model owns admission for its displayed opening.
 
-# Below threshold, reviewed at 765 lines. Keep SchedulePostingSQL together.
+# Below threshold, reviewed at 772 lines. Keep SchedulePostingSQL together.
 # The refusal and day-marker fences protect the same advancement operation.
 
 # Below threshold, reviewed at 796 lines. Keep BudgetViewModel together.

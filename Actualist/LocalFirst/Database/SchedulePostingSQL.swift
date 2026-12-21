@@ -407,12 +407,12 @@ enum SchedulePostingSQL {
         // stored first so a marked day never lacks its refusal set.
         do {
             try replaceScheduleAutoPostRefusals(run.refusals, in: database)
+            run.refusalsReplaced = true
             run.change.insert(table: "actualist_schedule_auto_post_refusals")
             try writeScheduleAdvancementDayMarker(today, in: database)
         } catch {
             return run
         }
-        run.refusalsReplaced = true
         return run
     }
 

@@ -255,6 +255,19 @@ struct ScheduleAutoPostRefusalStoreTests {
         #expect(try helpers.scheduleTransactionCount("rent", url) == 0)
         #expect(try await SchedulePostingSQL.scheduleAutoPostRefusals(in: next).isEmpty)
         #expect(store.schedules.scheduleAutoPostRefusals.isEmpty)
+
+        // A non-object metadata file prevents saving the marker after the refusal commits.
+        try await next.queue.write { db in
+            try db.execute(sql: "UPDATE schedules SET posts_transaction = 1 WHERE id = 'rent'")
+        }
+        try Data("[]".utf8).write(to: bundle.fileManager.metadataURL(fileID: "file-1"))
+        await store.schedules.advanceSchedulesAfterSync(
+            budgetID: "group-1", database: next, generation: store.budgetSessionGeneration
+        )
+        #expect(try await SchedulePostingSQL.scheduleAutoPostRefusals(in: next).map(\.scheduleID) == ["rent"])
+        #expect(store.schedules.scheduleAutoPostRefusals.map(\.scheduleID) == ["rent"])
+        let published = try #require(store.cacheCoherence.revision(of: [.schedules], budgetID: "group-1"))
+        #expect(published > clearedRevision)
     }
 
     @Test func aRefreshDropsAndForgetsARefusalOnceTheScheduleIsDeletedElsewhere() async throws {
