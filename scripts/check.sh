@@ -80,7 +80,7 @@ if git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
       note_range='HEAD^!'
     fi
   fi
-  if [[ -n "$note_range" ]] && git log --format='%B' "$note_range" | grep -q '^[[:space:]]*TestFlight-Note:'; then
+  if [[ -n "$note_range" ]] && git log --format='%B' "$note_range" | grep '^[[:space:]]*TestFlight-Note:' >/dev/null; then
     "$ROOT/scripts/lint-testflight-notes.sh" --range "$note_range" || status=1
   else
     echo "skip: no TestFlight-Note trailers in range"
