@@ -1855,6 +1855,21 @@
       "status": "intended",
       "decided": "2026-12-07",
       "reason": "User decision 2026-12-07: require a valid account result before marking a download successful; an empty error code alone is insufficient."
+    },
+    {
+      "id": "OP-271",
+      "domain": "account-lifecycle",
+      "cases": [
+        "AccountLifecycleOracleFixtureTests/replaysOracleCase"
+      ],
+      "fixtureCases": [
+        "forced-delete-linked-missing-payee"
+      ],
+      "summary": "Actual unlinks before throwing for a missing transfer payee. Actualist refuses the deletion with the bank connection intact.",
+      "opened": "2026-12-21",
+      "status": "intended",
+      "decided": "2026-12-21",
+      "reason": "User decision 2026-12-21: a deletion that cannot succeed must not cost the account its bank connection, and a GoCardless authorization cannot be restored."
     }
   ]
 }

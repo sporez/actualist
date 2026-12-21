@@ -5,12 +5,21 @@ import Testing
 struct AccountLifecycleReadTests {
     private let support = LocalFirstActualStoreTests()
 
+    private func transferSchema(destination: String) -> String {
+        """
+        ALTER TABLE transactions ADD COLUMN description TEXT;
+        ALTER TABLE transactions ADD COLUMN notes TEXT;
+        ALTER TABLE transactions ADD COLUMN cleared INTEGER;
+        ALTER TABLE transactions ADD COLUMN isChild INTEGER;
+        ALTER TABLE transactions ADD COLUMN transferred_id TEXT;
+        CREATE TABLE payees (id TEXT PRIMARY KEY, transfer_acct TEXT, tombstone INTEGER);
+        INSERT INTO payees VALUES ('source-payee', 'checking', 0), ('destination-payee', '\(destination)', 0);
+        """
+    }
+
     @Test func reviewUsesInlineBalanceAndProjectsGraphEligibilityLinksAndSchedules() async throws {
         let database = try await TestDatabaseFixtures.openedDatabase(at: support.makeSQLiteFixture(extraSQL: """
-            ALTER TABLE transactions ADD COLUMN description TEXT;
-            ALTER TABLE transactions ADD COLUMN notes TEXT;
-            ALTER TABLE transactions ADD COLUMN isChild INTEGER;
-            ALTER TABLE transactions ADD COLUMN transferred_id TEXT;
+            \(transferSchema(destination: "tracking"))
             ALTER TABLE accounts ADD COLUMN account_id TEXT;
             ALTER TABLE accounts ADD COLUMN account_sync_source TEXT;
             ALTER TABLE accounts ADD COLUMN bank TEXT;
@@ -253,7 +262,7 @@ struct AccountLifecycleReadTests {
             (true, true, nil),
         ] {
             let database = try await TestDatabaseFixtures.openedDatabase(at: support.makeSQLiteFixture(extraSQL: """
-                ALTER TABLE transactions ADD COLUMN transferred_id TEXT;
+                \(transferSchema(destination: "destination"))
                 UPDATE accounts SET offbudget = \(sourceOffBudget ? 1 : 0) WHERE id = 'checking';
                 INSERT INTO accounts VALUES (
                     'destination', 'Destination', \(destinationOffBudget ? 1 : 0), 0, 0, 2

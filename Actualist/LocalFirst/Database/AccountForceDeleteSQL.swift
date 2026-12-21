@@ -35,6 +35,13 @@ enum AccountForceDeleteSQL {
         })
     }
 
+    static func blocker(for deletion: AccountForceDeletion) -> AccountLifecycleBlocker? {
+        guard deletion.transferPayeeID?.isEmpty == false else { return .missingDeletionPayee }
+        // Account and payee tombstones, one per transaction, and two cleared cells per opposite.
+        let count = deletion.transactions.reduce(2) { $0 + ($1.oppositeID == nil ? 1 : 3) }
+        return count > SyncTimestamp.maximumCounter + 1 ? .deletionTooLarge : nil
+    }
+
     static func messages(
         for review: AccountLifecycleReview, builder: inout LocalFirstSyncMessageBuilder,
         in database: isolated BudgetDatabase, db: Database

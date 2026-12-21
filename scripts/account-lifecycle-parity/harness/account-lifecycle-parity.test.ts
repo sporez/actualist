@@ -1074,6 +1074,29 @@ test('forced deletion requires a transfer payee before the batch', async () => {
     ['missing transfer payee refuses the batch'], { operationMessages, after, threw: true });
 });
 
+test('forced deletion unlinks before discovering the missing transfer payee', async () => {
+  await seedAccount({
+    id: 'source', name: 'Missing payee',
+    link: { provider: 'simpleFin', bankID: 'bank-1', remoteAccountID: 'remote-account' },
+  });
+  await seedTransaction({ id: 'ordinary', account: 'source', amount: 100 });
+  await db.run("DELETE FROM payees WHERE transfer_acct = 'source'");
+  const before = await domainSnapshot();
+  const marker = await crdtMarker();
+  await expect(forceDelete()).rejects.toThrow('Transfer payee with account ID source not found.');
+  const operationMessages = await crdtMessagesSince(marker);
+  const after = await domainSnapshot();
+  const cleared = ['account_id', 'bank', 'balance_current', 'balance_available',
+    'balance_limit', 'account_sync_source', 'bank_sync_status'];
+  expect(operationMessages).toEqual(cleared.map(column => message('accounts', 'source', column, null)));
+  expect(after).toEqual({
+    ...before,
+    accounts: [{ ...before.accounts[0], ...Object.fromEntries(cleared.map(key => [key, null])) }],
+  });
+  recordCase('forced-delete-linked-missing-payee', { provider: 'simpleFin', transferPayee: null },
+    ['unlink commits before the missing payee refuses deletion'], { before, operationMessages, after, threw: true });
+});
+
 test('forced deletion skips undated rows and children without a live parent', async () => {
   await seedAccount({ id: 'source', name: 'Filtered rows' });
   await seedSplitFamily('source');

@@ -108,6 +108,7 @@ const expectedCaseIDs = [
   'forced-delete-split-transfer-graph',
   'forced-delete-linked-zero',
   'forced-delete-missing-payee',
+  'forced-delete-linked-missing-payee',
   'forced-delete-filtered-rows',
   'forced-delete-surviving-child',
   'link-simplefin-new-bank',

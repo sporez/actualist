@@ -373,7 +373,7 @@
         "Actualist/LocalFirst/Database/AccountSQL.swift",
         "Actualist/LocalFirst/Database/BankSyncLinkSQL.swift"
       ],
-      "notes": "Replays all 40 cases through production, including forced deletion, SimpleFIN link and unlink, linked close and delete, and GoCardless requisition removal."
+      "notes": "Replays all 41 cases through production, including forced deletion, SimpleFIN link and unlink, linked close and delete, and GoCardless requisition removal."
     },
     {
       "id": "new-budget-schema",

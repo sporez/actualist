@@ -174,28 +174,12 @@ enum AccountLifecycleCommitSQL {
               ids.source != ids.destination else {
             throw AccountLifecycleCommandError.invalidPreparedMutation
         }
-        let columns = try TransactionRowColumns.resolve(in: database, db: db)
-        guard columns.transferID != nil,
-              columns.isParent != nil,
-              columns.isChild != nil,
-              columns.sortOrder != nil,
-              columns.hasNotes,
-              columns.hasCleared,
-              columns.hasReconciled,
-              columns.hasTombstone,
-              columns.hasParentID else {
-            throw AccountLifecycleCommandError.missingTransactionSchema
+        guard let (columns, sourcePayeeID, destinationPayeeID) = try closingTransferInputs(
+            sourceAccountID: sourceAccountID, destinationAccountID: transfer.destinationAccountID,
+            in: database, db: db
+        ) else {
+            throw LocalFirstError.invalidLocalWrite("missing or duplicate transfer payee")
         }
-        let destinationPayeeID = try accountLifecycleTransferPayeeID(
-            accountID: transfer.destinationAccountID,
-            in: database,
-            db: db
-        )
-        let sourcePayeeID = try accountLifecycleTransferPayeeID(
-            accountID: sourceAccountID,
-            in: database,
-            db: db
-        )
         // Actual clears the source category only for a transfer between accounts on the same side
         // of the budget; crossing sides leaves an unassigned category unwritten.
         let destinationOffBudget = try AccountLifecycleReviewSQL.accountLifecycleAccounts(in: database, db: db)
@@ -238,17 +222,43 @@ enum AccountLifecycleCommitSQL {
         return source + destination
     }
 
+    /// Closing requires exactly one live transfer payee on each side.
+    static func closingTransferInputs(
+        sourceAccountID: String, destinationAccountID: String,
+        in database: isolated BudgetDatabase, db: Database
+    ) throws -> (columns: TransactionRowColumns, sourcePayee: String, destinationPayee: String)? {
+        let columns = try TransactionRowColumns.resolve(in: database, db: db)
+        guard columns.transferID != nil,
+              columns.isParent != nil,
+              columns.isChild != nil,
+              columns.sortOrder != nil,
+              columns.hasNotes,
+              columns.hasCleared,
+              columns.hasReconciled,
+              columns.hasTombstone,
+              columns.hasParentID else {
+            throw LocalFirstError.schemaUnavailable("missing closing transfer columns")
+        }
+        guard let destinationPayeeID = try accountLifecycleTransferPayeeID(
+            accountID: destinationAccountID,
+            in: database,
+            db: db
+        ), let sourcePayeeID = try accountLifecycleTransferPayeeID(
+            accountID: sourceAccountID,
+            in: database,
+            db: db
+        ) else { return nil }
+        return (columns, sourcePayeeID, destinationPayeeID)
+    }
+
     private static func accountLifecycleTransferPayeeID(
         accountID: String,
         in database: isolated BudgetDatabase,
         db: Database
-    ) throws -> String {
-        guard try database.tableExists("payees", db: db) else {
-            throw LocalFirstError.schemaUnavailable("missing payees table")
-        }
-        let columns = try database.columnSet(for: "payees", db: db)
+    ) throws -> String? {
+        let columns = try database.requiredColumns(table: "payees", required: ["id"], db: db)
         guard let transferColumn = AccountColumns.transferPayee(in: columns) else {
-            throw LocalFirstError.invalidLocalWrite("missing transfer payee account column")
+            throw LocalFirstError.schemaUnavailable("missing transfer payee account column")
         }
         let ids = try String.fetchAll(
             db,
@@ -260,9 +270,7 @@ enum AccountLifecycleCommitSQL {
                 """,
             arguments: [accountID]
         )
-        guard ids.count == 1, let id = ids.first, !id.isEmpty else {
-            throw LocalFirstError.invalidLocalWrite("missing or duplicate transfer payee")
-        }
+        guard ids.count == 1, let id = ids.first, !id.isEmpty else { return nil }
         return id
     }
 

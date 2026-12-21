@@ -278,7 +278,7 @@ struct AccountLifecycleCloseWriteTests {
         #expect(await database.localClock == clockBefore)
     }
 
-    @Test func missingOrDuplicateTransferPayeeRollsBackTheEntireClose() async throws {
+    @Test func missingOrDuplicateTransferPayeeBlocksReviewAndCommit() async throws {
         let localDay = testDay
         for payeeMutation in [
             "DELETE FROM payees WHERE transfer_acct = 'destination';",
@@ -293,13 +293,12 @@ struct AccountLifecycleCloseWriteTests {
             )
             let clockBefore = await database.localClock
 
-            await #expect(throws: LocalFirstError.self) {
-                try await AccountLifecycleCommitSQL.commitAccountLifecycleReview(
-                    review,
-                    localDay: { localDay },
-                    in: database
-                )
-            }
+            #expect(review.blockers == [.missingTransferPayee])
+            #expect(review.resolvedAction == nil)
+            let result = try await AccountLifecycleCommitSQL.commitAccountLifecycleReview(
+                review, localDay: { localDay }, in: database
+            ).outcome
+            #expect(result == .reviewChanged(review))
             #expect(try await database.pendingLocalSyncMessageCount() == 0)
             #expect(try await ActionLogStorageSQL.recentBudgetActions(in: database).isEmpty)
             #expect(await database.localClock == clockBefore)

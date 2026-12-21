@@ -173,7 +173,7 @@ exist.
 
 ## Predetermined cases and assertions
 
-The harness has no case filter. One invocation must complete exactly 40 cases
+The harness has no case filter. One invocation must complete exactly 41 cases
 across all of these groups:
 
 - open/closed rename and History inverse, plus the core handler's unchanged,
@@ -188,7 +188,7 @@ across all of these groups:
 - split-parent balance exclusion and split-child inclusion;
 - forced deletion of ordinary rows, split families and transfers, including
   a surviving split child, a linked zero balance with reconciled and uncleared
-  rows and a schedule, a missing transfer payee, and undated and orphan rows;
+  rows and a schedule, a missing transfer payee with and without a bank connection, and undated and orphan rows;
 - SimpleFIN link of an existing account (`simplefin-accounts-link` with
   `upgradingId`): a new bank, a reused bank with the same `bank_id` and name, a
   second bank for the same `bank_id` under another name, and a bank with no
@@ -215,7 +215,7 @@ compared; see the Actualist replay comparison below.
 
 ## Actualist replay comparison
 
-`ActualistTests/AccountLifecycleOracleFixtureTests.swift` replays all 40
+`ActualistTests/AccountLifecycleOracleFixtureTests.swift` replays all 41
 oracle cases through production `BudgetDatabase` on a fresh
 SQLite file seeded from the oracle's synthetic inputs, then compares the result
 with the committed observation. Scenarios live in
@@ -275,13 +275,12 @@ Not replayed:
   GoCardless unlink and all linked close and delete cases, the replay compares
   `remoteCalls` exactly, including URL, JSON body and token presence.
 
-Known divergences. The replay matches the oracle exactly. Message arrays are
-compared as multisets, so any missing or extra message, or any state mismatch,
-fails. The one intended difference is `OP-22`: rename trims its input and skips
-an unchanged name, so the `rename-handler-input-boundary` case lacks the oracle's
-messages for those submissions; that single check is wrapped in `withKnownIssue`.
+Two intended differences use `withKnownIssue`. OP-22 covers trimmed and unchanged
+rename submissions. OP-271 preserves the bank connection when a missing transfer
+payee blocks deletion. The replay checks the entire unchanged snapshot and
+allows only the seven unlink cells and their messages to differ from Actual.
 
-The test checks that all 40 case IDs are replayed exactly once and that
+The test checks that all 41 case IDs are replayed exactly once and that
 the committed manifest matches the pinned Actual release.
 
 ## Stop conditions and correction budget

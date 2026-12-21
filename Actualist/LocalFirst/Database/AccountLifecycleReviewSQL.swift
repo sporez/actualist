@@ -139,6 +139,29 @@ enum AccountLifecycleReviewSQL {
             }
         }
 
+        // Rechecked inside both the irreversible unlink and the final action.
+        switch resolvedAction {
+        case .forceDelete, .deleteEmptyAccount:
+            if try !database.columnSet(for: "accounts", db: db).contains("tombstone") {
+                blockers.append(.writeSchemaUnavailable)
+            } else if let deletion, let blocker = AccountForceDeleteSQL.blocker(for: deletion) {
+                blockers.append(blocker)
+            }
+        case .closeWithTransfer(let transfer):
+            do {
+                if try AccountLifecycleCommitSQL.closingTransferInputs(
+                    sourceAccountID: accountID, destinationAccountID: transfer.destinationAccountID,
+                    in: database, db: db
+                ) == nil {
+                    blockers.append(.missingTransferPayee)
+                }
+            } catch LocalFirstError.schemaUnavailable {
+                blockers.append(.writeSchemaUnavailable)
+            }
+        case .closeAtZero, nil:
+            break
+        }
+
         let sourceFacts = AccountLifecycleSourceFacts(
             account: account,
             liveBalance: graph.liveBalance,
@@ -277,15 +300,15 @@ enum AccountLifecycleReviewSQL {
             in: database,
             db: db
         )
-        let pairedIDs = Set(sourceRows.compactMap(\.transferID))
-        let pairedRows: [AccountLifecycleTransactionFact]
-        if pairedIDs.isEmpty {
-            pairedRows = []
-        } else {
-            let placeholders = Array(repeating: "?", count: pairedIDs.count).joined(separator: ", ")
-            pairedRows = try accountLifecycleTransactionFacts(
+        // A large deletion can exceed SQLite's bound-variable limit before review.
+        let pairedIDs = Set(sourceRows.compactMap(\.transferID)).sorted()
+        var pairedRows: [AccountLifecycleTransactionFact] = []
+        for start in stride(from: 0, to: pairedIDs.count, by: 500) {
+            let ids = pairedIDs[start...].prefix(500)
+            let placeholders = Array(repeating: "?", count: ids.count).joined(separator: ", ")
+            pairedRows += try accountLifecycleTransactionFacts(
                 whereClause: "t.id IN (\(placeholders))",
-                arguments: StatementArguments(pairedIDs.sorted()),
+                arguments: StatementArguments(ids),
                 columns: columns,
                 transferColumn: transferColumn,
                 in: database,

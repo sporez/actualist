@@ -187,6 +187,14 @@ enum AccountLifecyclePresentation {
             return "The selected category is no longer available."
         case .unsupportedBankProvider:
             return "Actualist cannot remove this bank connection yet."
+        case .writeSchemaUnavailable:
+            return AccountLifecycleCommandError.missingAccountSchema.localizedDescription
+        case .missingDeletionPayee:
+            return "This account can’t be deleted with its transactions because its transfer payee is missing. Nothing has been changed."
+        case .missingTransferPayee:
+            return "This balance can’t be transferred because a transfer payee is missing. Nothing has been changed."
+        case .deletionTooLarge:
+            return "This account has too many transactions to delete at once. Nothing has been changed."
         case .scheduleInspectionUnavailable:
             return "Schedules for this account could not be checked. Try again."
         }

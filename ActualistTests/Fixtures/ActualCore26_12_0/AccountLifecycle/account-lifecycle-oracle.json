@@ -3509,6 +3509,173 @@
       }
     },
     {
+      "id": "forced-delete-linked-missing-payee",
+      "input": {
+        "provider": "simpleFin",
+        "transferPayee": null
+      },
+      "assertions": [
+        "unlink commits before the missing payee refuses deletion"
+      ],
+      "observed": {
+        "before": {
+          "accounts": [
+            {
+              "id": "source",
+              "name": "Missing payee",
+              "offbudget": 0,
+              "closed": 0,
+              "tombstone": 0,
+              "sort_order": 16384,
+              "account_id": "remote-account",
+              "bank": "bank-1",
+              "balance_current": 12345,
+              "balance_available": 12000,
+              "balance_limit": 50000,
+              "account_sync_source": "simpleFin",
+              "bank_sync_status": "ok",
+              "last_sync": "synthetic-last-sync",
+              "account_group_id": null
+            }
+          ],
+          "banks": [
+            {
+              "id": "bank-1",
+              "bank_id": "remote-bank-1",
+              "name": "Synthetic bank-1",
+              "tombstone": 0
+            }
+          ],
+          "payees": [],
+          "transactions": [
+            {
+              "id": "ordinary",
+              "isParent": 0,
+              "isChild": 0,
+              "parent_id": null,
+              "acct": "source",
+              "category": null,
+              "amount": 100,
+              "description": null,
+              "notes": null,
+              "date": 20260927,
+              "financial_id": null,
+              "transferred_id": null,
+              "sort_order": 1790510400000,
+              "tombstone": 0,
+              "cleared": 1,
+              "reconciled": 0,
+              "schedule": null,
+              "starting_balance_flag": 0
+            }
+          ],
+          "rules": [],
+          "schedules": [],
+          "scheduleDates": []
+        },
+        "operationMessages": [
+          {
+            "dataset": "accounts",
+            "row": "source",
+            "column": "account_id",
+            "value": null
+          },
+          {
+            "dataset": "accounts",
+            "row": "source",
+            "column": "bank",
+            "value": null
+          },
+          {
+            "dataset": "accounts",
+            "row": "source",
+            "column": "balance_current",
+            "value": null
+          },
+          {
+            "dataset": "accounts",
+            "row": "source",
+            "column": "balance_available",
+            "value": null
+          },
+          {
+            "dataset": "accounts",
+            "row": "source",
+            "column": "balance_limit",
+            "value": null
+          },
+          {
+            "dataset": "accounts",
+            "row": "source",
+            "column": "account_sync_source",
+            "value": null
+          },
+          {
+            "dataset": "accounts",
+            "row": "source",
+            "column": "bank_sync_status",
+            "value": null
+          }
+        ],
+        "after": {
+          "accounts": [
+            {
+              "id": "source",
+              "name": "Missing payee",
+              "offbudget": 0,
+              "closed": 0,
+              "tombstone": 0,
+              "sort_order": 16384,
+              "account_id": null,
+              "bank": null,
+              "balance_current": null,
+              "balance_available": null,
+              "balance_limit": null,
+              "account_sync_source": null,
+              "bank_sync_status": null,
+              "last_sync": "synthetic-last-sync",
+              "account_group_id": null
+            }
+          ],
+          "banks": [
+            {
+              "id": "bank-1",
+              "bank_id": "remote-bank-1",
+              "name": "Synthetic bank-1",
+              "tombstone": 0
+            }
+          ],
+          "payees": [],
+          "transactions": [
+            {
+              "id": "ordinary",
+              "isParent": 0,
+              "isChild": 0,
+              "parent_id": null,
+              "acct": "source",
+              "category": null,
+              "amount": 100,
+              "description": null,
+              "notes": null,
+              "date": 20260927,
+              "financial_id": null,
+              "transferred_id": null,
+              "sort_order": 1790510400000,
+              "tombstone": 0,
+              "cleared": 1,
+              "reconciled": 0,
+              "schedule": null,
+              "starting_balance_flag": 0
+            }
+          ],
+          "rules": [],
+          "schedules": [],
+          "scheduleDates": []
+        },
+        "threw": true
+      }
+    },
+    {
       "id": "forced-delete-filtered-rows",
       "input": {
         "visibleRows": 0

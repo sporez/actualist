@@ -117,7 +117,41 @@ struct GoCardlessRemovalTests {
         #expect(try await database.pendingLocalSyncMessageCount() == (change == "before" ? 0 : 7))
     }
 
-    private func linkedStore() async throws -> (LocalFirstActualStore, Removal, AccountLifecycleReview) {
+    // Oracle gap: GoCardless must never receive a POST for an impossible action, even on resubmission.
+    @Test(arguments: ["emptyID", "duplicate", "schema", "emptyDelete", "forceDelete"])
+    func blockedActionKeepsAuthorization(reason: String) async throws {
+        let transfer = reason == "duplicate" || reason == "schema"
+        let missingTombstone = reason == "emptyDelete" || reason == "forceDelete"
+        let sql = switch reason {
+        case "emptyID": "UPDATE payees SET id = '' WHERE transfer_acct = 'checking';"
+        case "duplicate": "INSERT INTO payees VALUES ('duplicate', '', 'savings', 0);"
+        case "schema": "ALTER TABLE transactions RENAME COLUMN notes TO old_notes;"
+        case "emptyDelete": "DELETE FROM transactions;"
+        default: ""
+        }
+        let (store, transport, _) = try await linkedStore(extraSQL: """
+            \(sql)
+            \(missingTombstone ? "ALTER TABLE accounts RENAME COLUMN tombstone TO old_tombstone;" : "")
+            \(transfer ? "UPDATE transactions SET amount = 100;" : "")
+            """)
+        let database = try #require(store.database)
+        let action: AccountLifecycleRequestedAction = transfer || reason == "emptyDelete"
+            ? .close(destinationAccountID: transfer ? "savings" : nil, categoryID: nil) : .forceDelete
+        let review = try await store.accountLifecycle.accountLifecycleReview(request: .init(
+            budgetID: "budget", accountID: "checking", requestedAction: action
+        ))
+        let blocker: AccountLifecycleBlocker = missingTombstone || reason == "schema"
+            ? .writeSchemaUnavailable : (transfer ? .missingTransferPayee : .missingDeletionPayee)
+        #expect(review.blockers == [blocker])
+        #expect(review.resolvedAction == nil)
+        #expect(review.bankLink?.provider == .goCardless)
+        let result = try await store.accountLifecycle.commitAccountLifecycleAndRefresh(reviewed: review)
+        #expect(result == .reviewChanged(review))
+        #expect(transport.calls == 0)
+        #expect(try await database.pendingLocalSyncMessageCount() == 0)
+    }
+
+    private func linkedStore(extraSQL: String = "") async throws -> (LocalFirstActualStore, Removal, AccountLifecycleReview) {
         let bundle = try await LocalFirstActualStoreTests().makeOpenedWritableStoreBundle(additionalFixtureSQL: """
             UPDATE transactions SET amount = 0 WHERE id = 'txn';
             ALTER TABLE accounts ADD COLUMN account_sync_source TEXT;
@@ -125,6 +159,7 @@ struct GoCardlessRemovalTests {
             UPDATE accounts SET bank = 'bank', account_sync_source = 'goCardless' WHERE id = 'checking';
             CREATE TABLE banks (id TEXT PRIMARY KEY, bank_id TEXT, name TEXT);
             INSERT INTO banks VALUES ('bank', 'requisition', 'Test');
+            \(extraSQL)
             """)
         let removal = Removal()
         let store = LocalFirstActualStore(
@@ -138,7 +173,7 @@ struct GoCardlessRemovalTests {
             budgetID: "budget", accountID: "checking", requestedAction: .close(destinationAccountID: nil, categoryID: nil)
         ))
         #expect(review.bankLink?.identity.remoteAccountID == nil)
-        #expect(review.resolvedAction == .closeAtZero)
+        if extraSQL.isEmpty { #expect(review.resolvedAction == .closeAtZero) }
         return (store, removal, review)
     }
 

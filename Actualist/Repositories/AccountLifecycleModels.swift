@@ -329,6 +329,10 @@ enum AccountLifecycleBlocker: Hashable, Sendable {
     case categoryUnavailable
     case unsupportedBankProvider(AccountLifecycleBankProvider)
     case scheduleInspectionUnavailable
+    case writeSchemaUnavailable
+    case missingDeletionPayee
+    case missingTransferPayee
+    case deletionTooLarge
 }
 
 struct AccountLifecycleReview: Hashable, Sendable {
@@ -351,9 +355,10 @@ struct AccountLifecycleReview: Hashable, Sendable {
         guard case .close = identity.action, !account.isClosed, liveTransactionCount > 0 else { return false }
         return blockers.allSatisfy {
             switch $0 {
-            case .accountAlreadyClosed, .unsupportedBankProvider, .scheduleInspectionUnavailable: false
+            case .accountAlreadyClosed, .unsupportedBankProvider, .scheduleInspectionUnavailable,
+                 .missingDeletionPayee, .deletionTooLarge: false
             case .destinationRequired, .destinationIsSource, .destinationUnavailable,
-                 .categoryRequired, .categoryUnavailable: true
+                 .categoryRequired, .categoryUnavailable, .missingTransferPayee, .writeSchemaUnavailable: true
             }
         }
     }

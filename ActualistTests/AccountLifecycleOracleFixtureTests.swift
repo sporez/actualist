@@ -28,7 +28,7 @@ struct AccountLifecycleOracleFixtureTests {
 
         #expect(actual?["tag"] as? String == pin.tag)
         #expect(actual?["commit"] as? String == pin.commit)
-        #expect(cases.count == 40)
+        #expect(cases.count == 41)
         #expect(Set(cases.compactMap { $0["id"] as? String }).isSuperset(of: [
             "close-empty-history",
             "close-zero",
@@ -52,8 +52,8 @@ struct AccountLifecycleOracleFixtureTests {
         let replayed = Set(AccountLifecycleScenarios.replayedCaseIDs)
 
         #expect(replayed.count == AccountLifecycleScenarios.replayedCaseIDs.count)
-        #expect(fixture.observedByCase.count == 40)
-        #expect(replayed.count == 40)
+        #expect(fixture.observedByCase.count == 41)
+        #expect(replayed.count == 41)
         #expect(replayed.isDisjoint(with: fixture.oracleOnlyCaseIDs))
         #expect(replayed.union(fixture.oracleOnlyCaseIDs) == Set(fixture.observedByCase.keys))
     }
@@ -89,10 +89,26 @@ struct AccountLifecycleOracleFixtureTests {
             .joined(separator: "; "))
         let operation = messages["operationMessages", default: MessageDifference()]
 
+        if caseID == "forced-delete-linked-missing-payee" {
+            // Compare the full seed and every unaffected field normally. Only the
+            // seven unlink cells and their messages may differ from the oracle.
+            let unlink = try fixture.observed("unlink-simplefin")
+            let unlinkCells = try Self.messageItems(unlink["operationMessages"], caseID, "operationMessages")
+            #expect(operation.missing.map(\.canonical).sorted() == unlinkCells.map(\.canonical).sorted())
+            #expect(operation.extra.isEmpty, messageReport)
+            #expect(actual["before"] == actual["after"])
+            let linkPaths = Set(operation.missing.compactMap { cell -> String? in
+                guard case .object(let fields) = cell, case .string(let column)? = fields["column"] else { return nil }
+                return "after.accounts[source].\(column)"
+            })
+            #expect(Set(mismatches.map(\.path)) == linkPaths, report)
+            withKnownIssue("OP-271: keep the bank connection when deletion cannot succeed") {
+                #expect(mismatches.isEmpty && operation.isEmpty, report)
+            }
+            return
+        }
         #expect(mismatches.isEmpty, report)
 
-        // The only known divergence is the intended rename trim/skip (OP-22); any other missing or
-        // extra message fails outside its wrapper.
         switch caseID {
         case "rename-handler-input-boundary":
             // The source is "Original" (fixture input). Missing name cells for "Original" variants

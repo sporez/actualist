@@ -36,6 +36,7 @@ enum AccountLifecycleScenarios {
         "forced-delete-split-transfer-graph",
         "forced-delete-linked-zero",
         "forced-delete-missing-payee",
+        "forced-delete-linked-missing-payee",
         "forced-delete-filtered-rows",
         "forced-delete-surviving-child",
         "link-simplefin-new-bank",
@@ -334,10 +335,12 @@ enum AccountLifecycleScenarios {
                 "UPDATE transactions SET cleared = 0 WHERE id = 'outstanding';",
                 ReplaySQL.scheduleSeeds,
             ]
-        case "forced-delete-missing-payee":
+        case "forced-delete-missing-payee", "forced-delete-linked-missing-payee":
             counterpart = nil
+            let linked = caseID == "forced-delete-linked-missing-payee"
             seeds = [
-                ReplaySQL.account("source", name: "Missing payee"),
+                linked ? ReplaySQL.syncedBank(id: "bank-1", bankID: "remote-bank-1", name: "Synthetic bank-1") : "",
+                ReplaySQL.account("source", name: "Missing payee", syncSource: linked ? "simpleFin" : nil),
                 ReplaySQL.transaction("ordinary", acct: "source", amount: 100),
             ]
         case "forced-delete-filtered-rows":
@@ -372,7 +375,9 @@ enum AccountLifecycleScenarios {
         }
         let budget = try await AccountLifecycleReplayBudget(seeds: seeds.joined())
         let before = try budget.rows("transactions")
+        let linkedBefore = caseID == "forced-delete-linked-missing-payee" ? try budget.snapshot() : nil
         var result = try await performLifecycleAction(caseID, database: budget.database, unlinkOnly: false)
+        result["before"] = linkedBefore
         if let counterpart {
             result["seededRows"] = .array(before)
             result["counterpart"] = try budget.record("transactions", id: counterpart)
@@ -506,13 +511,19 @@ enum AccountLifecycleScenarios {
                 guard case .unlinked = try await store.accountLifecycle.unlinkBeforeClose(review, opening: opening) else {
                     throw AccountLifecycleOracleError.malformedReplay("Unlink refused")
                 }
+            } else if forced && caseID.hasSuffix("-missing-payee") {
+                // The oracle throws. Actualist refuses the same deletion during review.
+                guard review.blockers == [.missingDeletionPayee], review.resolvedAction == nil,
+                      case .reviewChanged(let fresh) = try await store.accountLifecycle.commitAccountLifecycleAndRefresh(reviewed: review),
+                      fresh.blockers == review.blockers else {
+                    throw AccountLifecycleOracleError.malformedReplay("Expected a missing payee refusal")
+                }
+                observed["threw"] = .number(1)
             } else {
                 guard case .applied = try await store.accountLifecycle.commitAccountLifecycleAndRefresh(reviewed: review) else {
                     throw AccountLifecycleOracleError.malformedReplay("Close refused")
                 }
             }
-        } catch LocalFirstError.invalidLocalWrite("missing transfer payee") where caseID == "forced-delete-missing-payee" {
-            observed["threw"] = .number(1)
         } catch AccountLifecycleCommandError.unlinkedBeforeClose where caseID == "close-gocardless-missing-bank" {
             observed["threw"] = .number(1)
         } catch AccountLifecycleCommandError.unlinkedBeforeDelete where caseID == "delete-gocardless-missing-config" {

@@ -3,6 +3,15 @@ import Testing
 @testable import Actualist
 
 struct AccountLifecycleModelsTests {
+    // Oracle gap: Actualist commits the deletion at a single clock time.
+    @Test func deletionCountsBothClearedCellsOnOppositeLegs() {
+        var rows = Array(repeating: AccountForceDeletion.Target(id: "row", oppositeID: "peer"), count: 21_844)
+        rows += [.init(id: "a", oppositeID: nil), .init(id: "b", oppositeID: nil)]
+        #expect(AccountForceDeleteSQL.blocker(for: .init(transferPayeeID: "payee", transactions: rows)) == nil)
+        rows.append(.init(id: "c", oppositeID: nil))
+        #expect(AccountForceDeleteSQL.blocker(for: .init(transferPayeeID: "payee", transactions: rows)) == .deletionTooLarge)
+    }
+
     @Test func renameInputTrimsSubmittedNameButPinsExactCurrentName() throws {
         let command = try AccountRenameCommand(
             accountID: " checking ",
