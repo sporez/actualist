@@ -195,6 +195,17 @@ struct CacheCoherenceScreenTests {
         try #require(model.rules.map(\.rawStage) == ["post"])
         await follow()
         #expect(reads.value == afterSave)
+
+        // The save commits, but only the list's follow-up read can show the new stage.
+        bundle.store.seams.rulesReadHook = { _ in
+            reads.value += 1
+            if reads.value == afterSave + 1 { throw LocalFirstTestSyncError.failed }
+        }
+        draft.stage = .pre
+        #expect(await model.save(ruleID: "rule", draft: draft, using: appState))
+        #expect(model.rules.map(\.rawStage) == ["pre"])
+        await follow()
+        #expect(reads.value == afterSave + 2)
     }
 
     enum FailedWrite: String, CaseIterable, Sendable, CustomTestStringConvertible {

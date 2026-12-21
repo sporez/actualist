@@ -2,11 +2,11 @@ import Foundation
 
 extension LocalFirstActualStore {
     func cachedBudgetMonth(budgetID: String) -> LoadedBudgetMonth? {
-        try? BudgetSession.require(session, for: budgetID).budgetMonth.loaded
+        try? BudgetSession.require(session, for: budgetID).budgetMonth.current
     }
 
     func budgetCurrency(budgetID: String) -> BudgetCurrency {
-        cachedBudgetMonth(budgetID: budgetID)?.currency ?? .usd
+        (try? BudgetSession.require(session, for: budgetID).budgetMonth.loaded?.currency) ?? .usd
     }
 
     func budgetMonth(

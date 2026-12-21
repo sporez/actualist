@@ -173,6 +173,11 @@ final class SavedFilterWorkflows {
 extension SavedFilterWorkflows: SavedTransactionFilterRepositoryProtocol { }
 
 extension SavedFilterWorkflows: BudgetCacheOwner {
+    func invalidateCaches(_ caches: Set<BudgetCache>, in opening: BudgetSession) {
+        opening.savedFilters.reads.invalidate()
+        opening.savedFilters.result = nil
+    }
+
     /// Re-reads the filters whether or not a screen loaded them, so a read
     /// already in flight is superseded rather than published. Losing to a
     /// newer read is success: that read has published.

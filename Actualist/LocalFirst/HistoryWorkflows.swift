@@ -98,6 +98,10 @@ final class HistoryWorkflows {
 extension HistoryWorkflows: BudgetHistoryRepositoryProtocol { }
 
 extension HistoryWorkflows: BudgetCacheOwner {
+    func invalidateCaches(_ caches: Set<BudgetCache>, in opening: BudgetSession) {
+        opening.history.publish(.empty, sequence: opening.history.reads.begin())
+    }
+
     func refreshCaches(
         _ caches: Set<BudgetCache>,
         after change: BudgetDataChange,

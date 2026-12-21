@@ -123,6 +123,12 @@ final class TransactionFeedCacheWorkflows {
         )
     }
 
+    /// Only after a failed replacement. Visible feeds reload a missing page on publication.
+    func invalidateBudgetFeeds(_ caches: Set<BudgetCache>, in opening: BudgetSession) {
+        if caches.contains(.categoryFeeds) { opening.transactionFeeds.categories.removeAll() }
+        if caches.contains(.uncategorizedFeeds) { opening.transactionFeeds.uncategorized.removeAll() }
+    }
+
     func invalidatePages(in opening: BudgetSession) {
         let cache = opening.transactionFeeds
         for key in cache.requests.keys(forBudget: opening.budgetID).union(cache.pages.keys) {

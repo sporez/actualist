@@ -215,14 +215,37 @@ struct CacheCoherenceStoreTests {
         ).store
         let database = try store.requireDatabase(for: Self.budgetID)
         try await store.rules.refreshRules(budgetID: Self.budgetID)
-        let applied = try await database.applyRemoteSyncMessagesTrackingInserts(
-            [remoteEdit("rules", "rule", "stage", "S:pre")]
-        )
+        let before = try await cached(.categoryNote, store: store)
+        _ = try await store.schedules.refreshSchedules(budgetID: Self.budgetID, asOf: TestLocalDay.today())
+        let entered = TestLatch()
+        let release = TestLatch()
+        defer { release.trip() }
+        store.seams.rulesReadHook = { _ in
+            entered.trip()
+            try await release.waitOrThrow(timeoutError: RulesReadFailure())
+        }
+        let older = Task { try await store.rules.refreshRules(budgetID: Self.budgetID) }
+        try await entered.waitOrThrow(timeoutError: RulesReadFailure())
+        let revision = store.cacheCoherence.revisions.latest
+        let applied = try await database.applyRemoteSyncMessagesTrackingInserts([
+            remoteEdit("rules", "rule", "stage", "S:pre"),
+            remoteEdit("notes", "groceries", "note", "S:#template 50", counter: 1)
+        ])
         store.seams.rulesReadHook = { _ in throw RulesReadFailure() }
         await #expect(throws: RulesReadFailure.self) {
             try await store.cacheCoherence.apply(applied.change, database: database, budgetID: Self.budgetID)
         }
         store.seams.rulesReadHook = nil
+        release.trip()
+        await #expect(throws: CancellationError.self) { try await older.value }
+        #expect(store.cacheCoherence.revisions.latest == revision + 1)
+        #expect(store.payees.cachedPayeeManagementSnapshot(budgetID: Self.budgetID) != nil)
+        #expect(store.rules.cachedRules(budgetID: Self.budgetID) == nil)
+        #expect(store.schedules.cachedSchedules(budgetID: Self.budgetID) == nil)
+        let fresh = try await self.stored(.categoryNote, database: database, store: store)
+        try #require(fresh != before)
+        #expect(try await cached(.categoryNote, store: store) == fresh)
+
         _ = try await store.schedules.refreshSchedules(budgetID: Self.budgetID, asOf: TestLocalDay.today())
         try await store.cacheCoherence.apply(.none, database: database, budgetID: Self.budgetID)
         #expect(store.schedules.cachedSchedules(budgetID: Self.budgetID) == nil)

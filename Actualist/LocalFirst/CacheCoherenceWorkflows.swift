@@ -83,6 +83,10 @@ enum BudgetCache: CaseIterable, Hashable, Sendable {
 /// with the database after a change.
 @MainActor
 protocol BudgetCacheOwner: AnyObject {
+    /// A durable change outlived its refresh. Make the next read miss and
+    /// prevent older reads from putting the previous values back.
+    func invalidateCaches(_ caches: Set<BudgetCache>, in opening: BudgetSession)
+
     /// Clears or re-reads `caches` of `budgetID`, as each cache's owner
     /// decides, and publishes them only while the session is still open.
     func refreshCaches(
@@ -190,14 +194,21 @@ final class CacheCoherenceWorkflows {
                 revisions.publish(combined, budgetID: budgetID)
             }
         }
+        var remaining = ownerRuns(stale)[...]
         do {
-            for (owner, caches) in ownerRuns(stale) {
-                try store.requireSyncSession(database: database, budgetID: budgetID, generation: generation)
+            while let (owner, caches) = remaining.first {
                 try await owner.refreshCaches(caches, after: combined, database: database, budgetID: budgetID)
+                try store.requireSyncSession(database: database, budgetID: budgetID, generation: generation)
+                remaining.removeFirst()
             }
-            try store.requireSyncSession(database: database, budgetID: budgetID, generation: generation)
         } catch {
             refresh.pending.formUnion(combined)
+            // Invalidate before the deferred publication, even on cancellation.
+            if store.session === opening {
+                for (owner, caches) in remaining {
+                    owner.invalidateCaches(caches, in: opening)
+                }
+            }
             throw error
         }
     }

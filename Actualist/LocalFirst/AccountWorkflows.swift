@@ -196,6 +196,17 @@ final class AccountWorkflows {
 extension AccountWorkflows: AccountRepositoryProtocol { }
 
 extension AccountWorkflows: BudgetCacheOwner {
+    func invalidateCaches(_ caches: Set<BudgetCache>, in opening: BudgetSession) {
+        if caches.contains(.accounts) {
+            opening.accounts.displayReads.invalidate()
+            opening.accounts.displays = nil
+        }
+        if caches.contains(.accountGroups) {
+            opening.accounts.groupReads.invalidate()
+            opening.accounts.groups = nil
+        }
+    }
+
     /// Re-reads the stale account caches whether or not a screen loaded them.
     func refreshCaches(
         _ caches: Set<BudgetCache>,

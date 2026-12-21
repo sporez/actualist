@@ -200,6 +200,11 @@ final class PayeeWorkflows {
 extension PayeeWorkflows: PayeeRepositoryProtocol { }
 
 extension PayeeWorkflows: BudgetCacheOwner {
+    func invalidateCaches(_ caches: Set<BudgetCache>, in opening: BudgetSession) {
+        opening.payees.reads.invalidate()
+        opening.payees.snapshot = nil
+    }
+
     /// Re-reads the snapshot whether or not a screen loaded it.
     func refreshCaches(
         _ caches: Set<BudgetCache>,

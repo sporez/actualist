@@ -5,7 +5,12 @@ import Observation
 @Observable
 final class BudgetMonthCacheState {
     fileprivate(set) var availableMonths: [String]?
-    fileprivate(set) var loaded: LoadedBudgetMonth?
+    // Keep the selection and currency for recovery, but never seed a screen with stale balances.
+    fileprivate(set) var loaded: LoadedBudgetMonth? {
+        didSet { isInvalidated = false }
+    }
+    fileprivate var isInvalidated = false
+    var current: LoadedBudgetMonth? { isInvalidated ? nil : loaded }
     @ObservationIgnored fileprivate var listReads = CacheReadOrder()
     @ObservationIgnored fileprivate var selectionReads = CacheReadOrder()
     // A write between the financial and alert reads invalidates both, regardless of selection order.
@@ -392,6 +397,16 @@ final class BudgetWorkflows {
 extension BudgetWorkflows: BudgetRepositoryProtocol {}
 
 extension BudgetWorkflows: BudgetCacheOwner {
+    func invalidateCaches(_ caches: Set<BudgetCache>, in opening: BudgetSession) {
+        let cache = opening.budgetMonth
+        if caches.contains(.monthList) { cache.availableMonths = nil }
+        if caches.contains(.budgetMonth) {
+            cache.readGeneration &+= 1
+            cache.isInvalidated = true
+        }
+        store.transactionFeedCache.invalidateBudgetFeeds(caches, in: opening)
+    }
+
     /// Clears the months list, replaces the loaded category and uncategorized
     /// feeds, then re-reads the selected month even for a backdated change:
     /// its balance can depend on any earlier rollover month. Open feeds

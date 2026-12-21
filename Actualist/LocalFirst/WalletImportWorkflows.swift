@@ -50,6 +50,11 @@ final class WalletImportWorkflows: WalletImportRepositoryProtocol, BudgetCacheOw
         try await publishLinks(in: opening)
     }
 
+    func invalidateCaches(_ caches: Set<BudgetCache>, in opening: BudgetSession) {
+        opening.walletLinks.reads.invalidate()
+        opening.walletLinks.value = nil
+    }
+
     func refreshCaches(
         _ caches: Set<BudgetCache>, after change: BudgetDataChange, database: BudgetDatabase, budgetID: String
     ) async throws {

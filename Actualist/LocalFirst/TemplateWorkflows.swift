@@ -145,6 +145,10 @@ final class TemplateWorkflows {
 extension TemplateWorkflows: BudgetTemplateRepositoryProtocol { }
 
 extension TemplateWorkflows: BudgetCacheOwner {
+    func invalidateCaches(_ caches: Set<BudgetCache>, in opening: BudgetSession) {
+        opening.templateBrowser.snapshot = nil
+    }
+
     /// The browser is read again when it next opens.
     func refreshCaches(
         _ caches: Set<BudgetCache>,
@@ -154,6 +158,6 @@ extension TemplateWorkflows: BudgetCacheOwner {
     ) async throws {
         let opening = try BudgetSession.require(store.session, for: budgetID)
         try store.requireSyncSession(database: database, budgetID: budgetID, generation: opening.generation)
-        opening.templateBrowser.snapshot = nil
+        invalidateCaches(caches, in: opening)
     }
 }

@@ -56,7 +56,7 @@ final class RulesListViewModel {
     /// `keepingError` leaves the error of a write that just failed on screen.
     func load(scope: RulesListScope, using appState: AppState, keepingError: Bool = false) async {
         guard let budgetID = appState.settings.selectedBudgetID else { return }
-        changes.readStarting(latest: appState.localFirstStore.cacheCoherence.revisions.latest)
+        let latestAtStart = appState.localFirstStore.cacheCoherence.revisions.latest
         if let cached = appState.ruleRepository.cachedRules(budgetID: budgetID) {
             rules = cached
         }
@@ -70,7 +70,10 @@ final class RulesListViewModel {
         }
         do {
             try await appState.ruleRepository.refreshRules(budgetID: budgetID)
-            rules = appState.ruleRepository.cachedRules(budgetID: budgetID) ?? rules
+            if let refreshed = appState.ruleRepository.cachedRules(budgetID: budgetID) {
+                rules = refreshed
+                changes.readStarting(latest: latestAtStart)
+            }
             if !keepingError { errorMessage = optionsError.flatMap { $0.isCancellation ? nil : $0.userFacingMessage } }
         } catch where !keepingError {
             errorMessage = error.userFacingMessage
@@ -122,9 +125,10 @@ final class RulesListViewModel {
         isSubmitting = true
         do {
             try await write(appState.ruleRepository, budgetID)
-            rules = appState.ruleRepository.cachedRules(budgetID: budgetID) ?? rules
-            // The write refreshed the cache before it returned.
-            changes.ownWriteReturnedFreshValue(latestAtStart: latestAtStart, latest: changeSignal.revisions.latest)
+            if let refreshed = appState.ruleRepository.cachedRules(budgetID: budgetID) {
+                rules = refreshed
+                changes.ownWriteReturnedFreshValue(latestAtStart: latestAtStart, latest: changeSignal.revisions.latest)
+            }
             errorMessage = nil
             successFeedback += 1
             succeeded = true

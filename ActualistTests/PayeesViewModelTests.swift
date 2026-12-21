@@ -45,5 +45,12 @@ struct PayeesViewModelTests {
         #expect(!names.contains("Beta Payee"))
         #expect(!model.isSubmitting)
         #expect(model.successFeedback == 1)
+
+        bundle.store.seams.payeeSnapshotReadHook = { [weak store = bundle.store] _ in
+            store?.seams.payeeSnapshotReadHook = nil
+            throw LocalFirstTestSyncError.failed
+        }
+        #expect(await model.create(name: "Gamma Payee", using: appState))
+        #expect(model.snapshot.payees.contains { $0.name == "Gamma Payee" })
     }
 }

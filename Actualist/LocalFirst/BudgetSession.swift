@@ -64,16 +64,19 @@ final class BudgetSession {
     }
 }
 
-/// A newer attempt can still fail. Only a successful publication supersedes an earlier read.
+/// Only a successful publication or explicit invalidation supersedes an earlier read.
 struct CacheReadOrder {
     private var tickets = OperationGeneration()
-    private var lastSuccess = 0
+    private var supersededThrough = 0
 
     mutating func begin() -> Int { tickets.begin() }
 
+    /// Only explicit eviction fences outstanding reads without a successful replacement.
+    mutating func invalidate() { supersededThrough = tickets.current }
+
     mutating func accept(_ ticket: Int) -> Bool {
-        guard ticket > lastSuccess else { return false }
-        lastSuccess = ticket
+        guard ticket > supersededThrough else { return false }
+        supersededThrough = ticket
         return true
     }
 }

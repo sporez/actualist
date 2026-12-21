@@ -297,9 +297,10 @@ final class PayeesViewModel {
         let latestAtStart = changeSignal.revisions.latest
         do {
             try await operation(context.repository, context.budgetID)
-            snapshot = context.repository.cachedPayeeManagementSnapshot(budgetID: context.budgetID) ?? snapshot
-            // The write refreshed the cache before it returned.
-            changes.ownWriteReturnedFreshValue(latestAtStart: latestAtStart, latest: changeSignal.revisions.latest)
+            if let refreshed = context.repository.cachedPayeeManagementSnapshot(budgetID: context.budgetID) {
+                snapshot = refreshed
+                changes.ownWriteReturnedFreshValue(latestAtStart: latestAtStart, latest: changeSignal.revisions.latest)
+            }
             isSubmitting = false
             // Another change published during the write.
             await followChange(appState.dataRevision(of: Self.followedCaches), using: appState)

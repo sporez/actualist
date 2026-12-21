@@ -124,6 +124,10 @@ final class ReportWorkflows {
 extension ReportWorkflows: ReportsRepositoryProtocol { }
 
 extension ReportWorkflows: BudgetCacheOwner {
+    func invalidateCaches(_ caches: Set<BudgetCache>, in opening: BudgetSession) {
+        invalidateReports(budgetID: opening.budgetID)
+    }
+
     /// Dashboards are keyed by range, so a stale one is dropped, not re-read.
     func refreshCaches(
         _ caches: Set<BudgetCache>,

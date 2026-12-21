@@ -114,6 +114,11 @@ final class RuleWorkflows {
 extension RuleWorkflows: RuleRepositoryProtocol { }
 
 extension RuleWorkflows: BudgetCacheOwner {
+    func invalidateCaches(_ caches: Set<BudgetCache>, in opening: BudgetSession) {
+        opening.rules.reads.invalidate()
+        opening.rules.values = nil
+    }
+
     /// Re-reads the rules whether or not a screen loaded them, so a read
     /// already in flight is superseded rather than published. Losing to a
     /// newer read is success: that read has published.

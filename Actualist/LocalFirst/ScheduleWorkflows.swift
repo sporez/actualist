@@ -635,6 +635,10 @@ extension ScheduleWorkflows:
     TransactionScheduleConversionRepositoryProtocol { }
 
 extension ScheduleWorkflows: BudgetCacheOwner {
+    func invalidateCaches(_ caches: Set<BudgetCache>, in opening: BudgetSession) {
+        invalidateScheduleCache(budgetID: opening.budgetID)
+    }
+
     /// Schedules are read for a day, so a stale list is dropped, not re-read.
     func refreshCaches(
         _ caches: Set<BudgetCache>,

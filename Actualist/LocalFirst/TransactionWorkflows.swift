@@ -610,6 +610,10 @@ final class TransactionWorkflows {
 extension TransactionWorkflows: TransactionRepositoryProtocol { }
 
 extension TransactionWorkflows: BudgetCacheOwner {
+    func invalidateCaches(_ caches: Set<BudgetCache>, in opening: BudgetSession) {
+        store.transactionFeedCache.invalidatePages(in: opening)
+    }
+
     /// Refreshes every loaded account and Spending page, and the feeds of the
     /// accounts the change names (`BudgetDataChange.accountIDs`).
     func refreshCaches(_ caches: Set<BudgetCache>, after change: BudgetDataChange, database: BudgetDatabase, budgetID: String) async throws {
