@@ -38,6 +38,37 @@ struct AppSettingsLenientDecodingTests {
         #expect(defaults.data(forKey: AppSettingsStore.corruptBackupKey) == nil)
     }
 
+    /// An unreadable selection field drops the whole selection, not just that
+    /// field; the other settings are kept. A null field is merely absent.
+    @Test(arguments: [
+        ("selectedBudgetName", "7", false),
+        ("selectedLocalFirstFileID", #"["file-1"]"#, false),
+        ("selectedLocalFirstGroupID", #"{"id": "group-1"}"#, false),
+        ("selectedLocalFirstGroupID", "null", true)
+    ])
+    func unreadableSelectionFieldDropsTheWholeSelection(key badKey: String, value: String, selectionSurvives: Bool) throws {
+        let defaults = try makeDefaults()
+        var fields = [
+            "selectedBudgetID": #""group-1""#,
+            "selectedBudgetName": #""Budget""#,
+            "selectedLocalFirstFileID": #""file-1""#,
+            "selectedLocalFirstGroupID": #""group-1""#
+        ]
+        fields[badKey] = value
+        let selection = fields.map { "\"\($0.key)\": \($0.value)" }.joined(separator: ",")
+        let json = #"{"localFirstServerURLString": "https://sync.example", "showTotalAssigned": true, \#(selection)}"#
+        defaults.set(Data(json.utf8), forKey: key)
+
+        let settings = AppSettingsStore(defaults: defaults).load()
+
+        #expect(settings.localFirstServerURLString == "https://sync.example")
+        #expect(settings.showTotalAssigned)
+        #expect(settings.selectedBudgetID == (selectionSurvives ? "group-1" : nil))
+        #expect(settings.selectedBudgetName == (selectionSurvives ? "Budget" : nil))
+        #expect(settings.selectedLocalFirstFileID == (selectionSurvives ? "file-1" : nil))
+        #expect(settings.selectedLocalFirstGroupID == nil)
+    }
+
     @Test func devShareLinkToggleRoundTripsAndDefaultsOff() throws {
         let defaults = try makeDefaults()
         let store = AppSettingsStore(defaults: defaults)

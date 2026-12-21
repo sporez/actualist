@@ -154,10 +154,16 @@ struct AppSettings: Codable, Equatable {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         localFirstServerURLString = container.lenient(String.self, forKey: .localFirstServerURLString) ?? ""
         fallbackServerURLString = container.lenient(String.self, forKey: .fallbackServerURLString) ?? ""
-        selectedBudgetID = container.lenient(String.self, forKey: .selectedBudgetID)
-        selectedBudgetName = container.lenient(String.self, forKey: .selectedBudgetName)
-        selectedLocalFirstFileID = container.lenient(String.self, forKey: .selectedLocalFirstFileID)
-        selectedLocalFirstGroupID = container.lenient(String.self, forKey: .selectedLocalFirstGroupID)
+        // The four selection fields describe one budget, so they decode as one
+        // unit: if any is unreadable the selection is absent, not torn into a
+        // partial one that restore would send to discovery.
+        let selection = container.selectedBudgetFields(
+            .selectedBudgetID, .selectedBudgetName, .selectedLocalFirstFileID, .selectedLocalFirstGroupID
+        )
+        selectedBudgetID = selection?[0]
+        selectedBudgetName = selection?[1]
+        selectedLocalFirstFileID = selection?[2]
+        selectedLocalFirstGroupID = selection?[3]
         theme = container.lenient(ActualistThemeOption.self, forKey: .theme) ?? .actualPurple
         systemThemes = container.lenient(SystemThemePair.self, forKey: .systemThemes)
         displayDensity = container.lenient(ActualistDisplayDensity.self, forKey: .displayDensity) ?? .compact
@@ -515,6 +521,20 @@ struct LocalFirstSyncDebugEvent: Codable, Equatable, Identifiable, Sendable {
 private extension KeyedDecodingContainer {
     func lenient<T: Decodable>(_ type: T.Type, forKey key: Key) -> T? {
         (try? decodeIfPresent(type, forKey: key)) ?? nil
+    }
+
+    /// The given string fields in order (nil for an absent one), or nil when
+    /// any of them is present but unreadable.
+    func selectedBudgetFields(_ keys: Key...) -> [String?]? {
+        var values: [String?] = []
+        for key in keys {
+            do {
+                values.append(try decodeIfPresent(String.self, forKey: key))
+            } catch {
+                return nil
+            }
+        }
+        return values
     }
 }
 
