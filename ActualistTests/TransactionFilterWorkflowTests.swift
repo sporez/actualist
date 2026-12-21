@@ -234,7 +234,10 @@ struct TransactionFilterWorkflowTests {
 
         await model.selectFilter(.cleared, budgetID: "budget", repository: repository)
         #expect(model.statusFilter == .cleared)
+        #expect(title() == "Big Credits (modified)")
+        await model.selectFilter(.all, budgetID: "budget", repository: repository)
         #expect(title() == "Big Credits")
+        await model.selectFilter(.cleared, budgetID: "budget", repository: repository)
         await apply(conditions, .or)
         #expect(title() == "Big Credits (modified)")
         await apply([conditions[0]], .and)
