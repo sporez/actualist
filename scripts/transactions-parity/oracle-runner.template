@@ -15,7 +15,7 @@ import { handlers } from '#server/main';
 import { runHandler } from '#server/mutators';
 import { setSyncingMode } from '#server/sync';
 import { deserializeValue } from '#server/sync/serialization';
-import { loadRules } from '#server/transactions/transaction-rules';
+import { insertRule, loadRules } from '#server/transactions/transaction-rules';
 import * as monthUtils from '#shared/months';
 import { deleteTransaction, updateTransaction } from '#shared/transactions';
 import { applyChanges } from '#shared/util';
@@ -68,10 +68,11 @@ const normalizeError = (error: unknown) =>
   error instanceof Error ? `${error.name}: ${error.message}` : String(error);
 
 // Extra rows only the edit cases use, so the creation cases' world is unchanged.
-async function seedEditWorld(): Promise<void> {
+async function seedEditWorld(rules): Promise<void> {
   await db.insertCategory({ id: 'category-fun', name: 'Fun', cat_group: 'group-oracle', is_income: 0 });
   await db.insertPayee({ id: 'payee-second', name: 'Grocer' });
   await loadMappings();
+  for (const rule of rules ?? []) await insertRule(rule);
   await loadRules();
 }
 
@@ -217,7 +218,7 @@ test(
     for (const item of plan.editCases) {
       await global.emptyDatabase()();
       await seedWorld();
-      await seedEditWorld();
+      await seedEditWorld(item.rules);
       const record: Record<string, unknown> = { id: item.id, kind: item.kind, error: null };
       let pairs: Record<string, string> = {};
       let marker = 0;
@@ -225,6 +226,9 @@ test(
         pairs = await seedRows(item.seed);
         const minted = new Map(Object.entries(pairs).map(([id, role]) => [role, id]));
         record.seeded = await storedRows(true);
+        if (item.rules) {
+          record.seeded.rules = await db.all('SELECT * FROM rules ORDER BY id');
+        }
         marker = await crdtMarker();
         await runEdit(item, id => minted.get(id) ?? id);
       } catch (error) {

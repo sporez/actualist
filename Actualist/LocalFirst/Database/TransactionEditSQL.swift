@@ -167,8 +167,9 @@ enum TransactionEditSQL {
 
         // Keep transfer transitions aligned with loot-core's onUpdate.
         // A missing destination can keep its existing link, but must not create or update another leg.
+        var scheduleID = draft.scheduleID
         if !hasUnavailableDestination {
-            messages += try transferTransitionMessages(
+            let transition = try transferTransitionMessages(
                 mainID: trimmedTransactionID,
                 draft: draft,
                 destination: destination,
@@ -183,6 +184,14 @@ enum TransactionEditSQL {
                 in: database,
                 db: db
             )
+            messages += transition.messages
+            scheduleID = transition.scheduleID
+        }
+        // Diff the final schedule once, after a new counterpart's rules can replace it.
+        if let scheduleID, columns.hasSchedule, scheduleID != baselineRow.schedule {
+            messages.append(try builder.makeMessage(
+                dataset: "transactions", row: trimmedTransactionID, column: "schedule", value: .string(scheduleID)
+            ))
         }
 
         return BudgetDatabase.TransactionWriteResult(
@@ -290,7 +299,7 @@ enum TransactionEditSQL {
         builder: inout LocalFirstSyncMessageBuilder,
         in database: isolated BudgetDatabase,
         db: Database
-    ) throws -> [ActualSyncDecodedMessage] {
+    ) throws -> (messages: [ActualSyncDecodedMessage], scheduleID: String?) {
         var messages: [ActualSyncDecodedMessage] = []
 
         if let destination {
@@ -331,6 +340,13 @@ enum TransactionEditSQL {
                     }
                 }
             } else {
+                let metadata = try TransferRulePreviewSQL.preview(
+                    source: draft,
+                    destinationAccountID: destination,
+                    destinationPayeeID: fromPayeeID,
+                    in: database,
+                    db: db
+                )
                 let pairedID = UUID().uuidString
                 affectedTransactions.insert(pairedID)
                 messages += try TransferSQL.newTransferLegMessages(
@@ -340,15 +356,16 @@ enum TransactionEditSQL {
                     amountMinorUnits: -draft.amountMinorUnits,
                     payeeID: fromPayeeID,
                     categoryID: pairedCategory,
-                    notes: draft.counterpartNotes,
-                    cleared: false,
+                    notes: metadata.notes,
+                    cleared: metadata.cleared,
                     sourceTransactionID: mainID,
                     sortOrder: TransactionCreationSQL.newRowSortOrder,
-                    scheduleID: draft.scheduleID,
+                    scheduleID: metadata.scheduleID,
                     columns: columns,
                     builder: &builder
                 )
                 messages.append(try builder.makeMessage(dataset: "transactions", row: mainID, column: transferColumn, value: .string(pairedID)))
+                return (messages, metadata.scheduleID)
             }
         } else if let pairedID = existing.transferID, let transferColumn = columns.transferID {
             affectedTransactions.insert(pairedID)
@@ -364,7 +381,7 @@ enum TransactionEditSQL {
             messages.append(try builder.makeMessage(dataset: "transactions", row: mainID, column: transferColumn, value: .null))
         }
 
-        return messages
+        return (messages, draft.scheduleID)
     }
 
     /// `allowsZeroAmount` is for import inserts only (`ImportReconcileSteps.importReconcileWrites`);
@@ -416,18 +433,7 @@ enum TransactionEditSQL {
         if change.dateChanged {
             new.date = PackedDate.iso(change.dateValue)
         }
-        var messages = try SplitFamilySQL.messagesForChangedFields(from: old, to: new, columns: columns, builder: &builder)
-        if let scheduleID = change.draft.scheduleID, columns.hasSchedule, scheduleID != baseline.schedule {
-            messages.append(
-                try builder.makeMessage(
-                    dataset: "transactions",
-                    row: transactionID,
-                    column: "schedule",
-                    value: .string(scheduleID)
-                )
-            )
-        }
-        return messages
+        return try SplitFamilySQL.messagesForChangedFields(from: old, to: new, columns: columns, builder: &builder)
     }
 
     /// Validates and builds from the live row read through `db`, so a categorize

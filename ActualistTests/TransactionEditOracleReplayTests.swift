@@ -32,6 +32,7 @@ struct TransactionEditOracleReplayTests {
         "update-category-learns-rule",
         "transfer-from-normal",
         "transfer-from-normal-scheduled",
+        "transfer-from-normal-destination-rule",
         "transfer-from-normal-no-notes",
         "transfer-from-normal-off-budget",
         "transfer-from-off-budget-row",

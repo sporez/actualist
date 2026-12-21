@@ -324,11 +324,12 @@ enum TransactionEditOracleReplay {
         let values: [DatabaseValue]
     }
 
-    /// The creation world plus the edit cases' extra category, with payees and transactions exactly
+    /// The creation world plus the edit cases' extra category, with payees, rules and transactions exactly
     /// as Actual held them before the call.
     private static func seed(_ database: BudgetDatabase, rows: [String: Any]) async throws {
         var insertions: [SeedRow] = []
-        for table in ["payees", "transactions"] {
+        for table in ["payees", "transactions", "rules"] {
+            if table == "rules", rows[table] == nil { continue }
             for row in try OracleJSON.objects(rows[table], table) {
                 let columns = row.keys.sorted()
                 let placeholders = Array(repeating: "?", count: columns.count).joined(separator: ", ")

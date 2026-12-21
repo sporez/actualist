@@ -537,6 +537,7 @@
         "Actualist/LocalFirst/Database/TransactionCreationSQL.swift",
         "Actualist/LocalFirst/Database/TransactionEditSQL.swift",
         "Actualist/LocalFirst/Database/TransferSQL.swift",
+        "Actualist/LocalFirst/Database/TransferRulePreviewSQL.swift",
         "Actualist/LocalFirst/Database/TransactionBatchSQL.swift",
         "Actualist/LocalFirst/Database/TransactionBatchDeleteSQL.swift",
         "Actualist/LocalFirst/Database/TransactionBatchSnapshotSQL.swift",
@@ -665,6 +666,7 @@
       ],
       "paths": [
         "Actualist/LocalFirst/Database/Schedule*.swift",
+        "Actualist/LocalFirst/Database/TransferRulePreviewSQL.swift",
         "Actualist/LocalFirst/Database/RuleStoredJSON.swift",
         "Actualist/Shared/ScheduleOccurrencePlanner.swift",
         "Actualist/Shared/ActualScheduleRecurrence*.swift",

@@ -12,11 +12,11 @@
   "helpers": [
     {
       "path": "scripts/transactions-parity/matrix.json",
-      "sha256": "def8aabce6ed5095cd9b2c7a085a2e7b4aaefb7b342af2ecfd5292afd5b73711"
+      "sha256": "bca41d4cbd17bfa1ab896d58c0985442969f9316c4fcee7f3b1ac6bbf38a7276"
     },
     {
       "path": "scripts/transactions-parity/oracle-runner.template",
-      "sha256": "5ea9297930cf8c8a58540c077af678a07531791fba5791a2d567f8d85881a54c"
+      "sha256": "ad7ecb921d6a43fd5a5574fb06a622f869af4e7f4b45b45599377e9c64177985"
     },
     {
       "path": "scripts/parity/lib/oracle-pin.mjs",
@@ -29,7 +29,7 @@
   ],
   "seed": null,
   "timeZone": "UTC",
-  "caseCount": 79,
+  "caseCount": 80,
   "amountUnits": "integer minor units",
   "execution": "Actual payee-create + transactions-batch-update (added, updated, deleted), transactions-import and account-create (with a starting balance) handlers on an offline in-memory SQLite database; the CRDT messages each wrote, in write order, and for the edit cases the stored rows before and after",
   "scope": "synthetic local handler behavior only; no server round trip",
@@ -144,8 +144,8 @@
     },
     {
       "path": "ActualistTests/Fixtures/ActualCore26_12_0/Transactions/transactions-edit-contract.json",
-      "sha256": "0a90f5478997d1a71fd1d29dfbafa5f35058925430418ab6c22ea32a5ba596b2",
-      "caseCount": 58,
+      "sha256": "37ae9f92929ec8cef18c07bb2414a4f202062f51214989429e0f3eac51c64afa",
+      "caseCount": 59,
       "caseIDs": [
         "update-amount",
         "update-date",
@@ -168,6 +168,7 @@
         "update-category-learns-rule",
         "transfer-from-normal",
         "transfer-from-normal-scheduled",
+        "transfer-from-normal-destination-rule",
         "transfer-from-normal-no-notes",
         "transfer-from-normal-off-budget",
         "transfer-from-off-budget-row",

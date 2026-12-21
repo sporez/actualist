@@ -1,12 +1,6 @@
 import Foundation
 import GRDB
 
-struct SchedulePostingTransferMetadata: Sendable {
-    let notes: String?
-    let cleared: Bool
-    let scheduleID: String?
-}
-
 enum TransactionCreationSQL {
     /// Create and update require an explicitly selected payee to be live. Payees
     /// created in the same plan are never selected ids, so they are not checked.
@@ -193,7 +187,7 @@ enum TransactionCreationSQL {
         draft: TransactionDraft,
         sourceTransactionID: String,
         payeeID: String,
-        schedulePostingMetadata: SchedulePostingTransferMetadata? = nil,
+        schedulePostingMetadata: TransferRulePreviewSQL.Metadata? = nil,
         builder: inout LocalFirstSyncMessageBuilder,
         in database: isolated BudgetDatabase,
         db: Database
@@ -338,23 +332,12 @@ enum TransactionCreationSQL {
             }
             let destinationAccountID = try TransferSQL.transferDestinationAccountID(payeeID: payeeID, in: database, db: db)
             let destinationPayeeID = try TransferSQL.transferPayeeID(forAccount: draft.accountID, in: database, db: db)
-            let destinationDraft = TransactionDraft(
-                accountID: destinationAccountID,
-                date: draft.date,
-                amountMinorUnits: -draft.amountMinorUnits,
-                payeeID: destinationPayeeID,
-                payeeName: "",
-                categoryID: nil,
-                notes: draft.counterpartNotes,
-                cleared: false,
-                isTransfer: true,
-                scheduleID: draft.scheduleID
-            )
-            let pairedPreview = try RulePreviewSQL.previewRules(for: destinationDraft, in: database, db: db)
-            let transferMetadata = SchedulePostingTransferMetadata(
-                notes: pairedPreview.notes,
-                cleared: pairedPreview.cleared ?? false,
-                scheduleID: pairedPreview.scheduleID ?? draft.scheduleID
+            let transferMetadata = try TransferRulePreviewSQL.preview(
+                source: draft,
+                destinationAccountID: destinationAccountID,
+                destinationPayeeID: destinationPayeeID,
+                in: database,
+                db: db
             )
             let transfer = try createTransferTransactionMessages(
                 draft: draft,
@@ -375,7 +358,7 @@ enum TransactionCreationSQL {
                 graph: .transfer(pairedID: transfer.pairedTransactionID),
                 primaryScheduleID: transferMetadata.scheduleID,
                 primaryDate: draft.date,
-                skippedUnsupportedRule: pairedPreview.skippedUnsupportedRule
+                skippedUnsupportedRule: transferMetadata.skippedUnsupportedRule
             )
         }
 

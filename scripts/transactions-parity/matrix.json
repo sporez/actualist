@@ -422,6 +422,26 @@
       "changes": {"payee": "payee-to-target"}
     },
     {
+      "id": "transfer-from-normal-destination-rule",
+      "kind": "update",
+      "seed": [
+        {"id": "txn-a", "account": "acct-main", "date": "2026-10-05", "amount": -4599, "payee": "payee-regular", "category": "category-food", "notes": "Weekly shop", "cleared": false, "reconciled": false, "schedule": "schedule-weekly"}
+      ],
+      "rules": [{
+        "id": "rule-target",
+        "stage": "post",
+        "conditionsOp": "and",
+        "conditions": [{"op": "is", "field": "account", "value": "acct-target"}, {"op": "is", "field": "amount", "value": 4599}],
+        "actions": [
+          {"op": "link-schedule", "value": "schedule-target"},
+          {"op": "set", "field": "notes", "value": "Received"},
+          {"op": "set", "field": "cleared", "value": true}
+        ]
+      }],
+      "target": "txn-a",
+      "changes": {"payee": "payee-to-target"}
+    },
+    {
       "id": "transfer-from-normal-no-notes",
       "kind": "update",
       "seed": [

@@ -25,7 +25,9 @@ The messages are read back from `messages_crdt`, in write order.
 ### Edit cases (`editCases`)
 
 Each edit case adds one category (`category-fun`) and one payee (`payee-second`)
-to the world, then inserts its `seed` rows: a plain row through upstream's
+to the world. Optional `rules` go through Actual's `insertRule` and the replay
+seeds their stored rows so both sides evaluate the same rules. The runner
+then inserts its `seed` rows: a plain row through upstream's
 `insertTransaction`, a `transfer` row through `transactions-batch-update` `added`
 so Actual makes the second leg (`pairReconciled` then reconciles it). It records
 the rows, makes the call, and records the messages and the rows again.
