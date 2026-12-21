@@ -85,6 +85,21 @@ struct BudgetWorkspaceActionsTests {
         #expect(state.routeCoordinator.pendingRoute == nil)
     }
 
+    // Oracle gap: a UI-only route; the launch argument is the only source of an empty month.
+    @Test @MainActor func uncategorizedRouteWithNoMonthOpensTheFirstVisibleMonth() async throws {
+        let repository = BudgetViewportTestRepository()
+        await repository.set(BudgetViewportFixtures.loaded("2026-07"))
+        let viewport = BudgetViewportModel(repository: repository)
+        await viewport.load(budgetID: "group-1", anchorMonth: "2026-07")
+        let actions = BudgetWorkspaceActions(viewport: viewport)
+        let defaults = try #require(UserDefaults(suiteName: "ActualistTests.\(UUID().uuidString)"))
+        let appState = AppState(settingsStore: AppSettingsStore(defaults: defaults))
+        appState.routeCoordinator.enqueue(.uncategorized(month: ""))
+        await actions.applyRoute(using: appState)
+        #expect(actions.sheet == .uncategorized("2026-07"))
+        #expect(appState.routeCoordinator.pendingRoute == nil)
+    }
+
     @Test @MainActor func monthNoteTitleUsesTheRegionMonthNameNotTheMonthID() {
         let actions = BudgetWorkspaceActions(viewport: BudgetViewportModel(repository: BudgetViewportTestRepository()))
         actions.openMonthNote("2026-08")

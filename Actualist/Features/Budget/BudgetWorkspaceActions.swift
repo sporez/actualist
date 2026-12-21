@@ -412,7 +412,9 @@ final class BudgetWorkspaceActions {
         case .history:
             openHistory()
             _ = appState.routeCoordinator.consume(if: { $0 == route })
-        case .uncategorized(let month):
+        case .uncategorized(let routedMonth):
+            // The launch argument routes with no month; the compact layout shows the viewed one.
+            guard let month = routedMonth.isEmpty ? viewport.visibleMonths.first : routedMonth else { return }
             actionMonth = month
             sheet = .uncategorized(month)
             _ = appState.routeCoordinator.consume(if: { $0 == route })
