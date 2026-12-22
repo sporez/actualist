@@ -39,6 +39,7 @@ enum AccountLifecycleScenarios {
         "forced-delete-linked-missing-payee",
         "forced-delete-filtered-rows",
         "forced-delete-surviving-child",
+        "forced-delete-damaged-links",
         "link-simplefin-new-bank",
         "link-simplefin-existing-bank",
         "link-simplefin-same-domain-other-name",
@@ -351,6 +352,24 @@ enum AccountLifecycleScenarios {
                 "UPDATE transactions SET date = NULL WHERE id = 'undated';",
                 "UPDATE transactions SET tombstone = 1 WHERE id = 'split-parent';",
                 "UPDATE transactions SET parent_id = 'missing' WHERE id = 'split-child-b';",
+            ]
+        case "forced-delete-damaged-links":
+            counterpart = "peer"
+            seeds += [
+                ReplaySQL.account("source", name: "Mixed links"),
+                ReplaySQL.account("destination", name: "Other account", sortOrder: 32768),
+                ReplaySQL.payee("destination"),
+                "INSERT INTO payees VALUES ('shop', 'Shop', NULL, 0, 1, 0);",
+                ReplaySQL.transaction("wrong", acct: "source", amount: -10, payee: "transfer-destination", transferID: "unrelated"),
+                ReplaySQL.transaction("dangling", acct: "source", amount: -20, payee: "transfer-destination", transferID: "missing"),
+                ReplaySQL.transaction("unrelated", acct: "destination", amount: -30, payee: "shop"),
+                ReplaySQL.transaction("valid", acct: "source", amount: -40, payee: "transfer-destination", transferID: "peer"),
+                ReplaySQL.transaction("peer", acct: "destination", amount: 40, payee: "transfer-source", transferID: "valid"),
+                ReplaySQL.transaction("internal-a", acct: "source", amount: -50, payee: "transfer-source", transferID: "internal-b"),
+                ReplaySQL.transaction("internal-b", acct: "source", amount: 50, payee: "transfer-source", transferID: "internal-a"),
+                ReplaySQL.transaction("old", acct: "source", amount: -60, payee: "transfer-destination", transferID: "deleted"),
+                ReplaySQL.transaction("deleted", acct: "destination", amount: 60, payee: "transfer-source", transferID: "old"),
+                "UPDATE transactions SET tombstone = 1 WHERE id = 'deleted';",
             ]
         case "forced-delete-split-transfer-graph", "forced-delete-surviving-child":
             let child = caseID == "forced-delete-surviving-child"

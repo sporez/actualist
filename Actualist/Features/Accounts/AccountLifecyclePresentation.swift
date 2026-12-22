@@ -72,7 +72,7 @@ enum AccountLifecyclePresentation {
             let count = CountedNoun.text(deletion.transactions.count, "transaction")
             deletionWarning = "This will delete this account and \(count). This can't be undone."
             alternativeTitle = "Back to Close Account"
-            if deletion.transactions.contains(where: { $0.oppositeID != nil }) {
+            if review.pairedTransferCount > 0 {
                 footnotes.append("Transfers will stay in your other accounts without a payee or transfer link.")
             }
             if review.liveBalance != 0 {

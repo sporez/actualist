@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-21T22:37:42.275Z",
+  "generatedAt": "2026-12-22T02:50:50.714Z",
   "seed": null,
   "actual": {
     "tag": "v26.12.0",
@@ -37,14 +37,14 @@
   },
   "generator": {
     "path": "scripts/account-lifecycle-parity/generate.mjs",
-    "sha256": "16e5e7fda8e4c4a377e6da01f3ba5755546f4cc0ef12b48610d8654c48476778",
+    "sha256": "f9e63a156739ce4a7ede02d5ea93982bafddf83c1002b1c1dd7db5df33b37008",
     "manifestSchemaPath": "scripts/account-lifecycle-parity/manifest.schema.json",
     "manifestSchemaSha256": "bfea57b8d2b2594a0a117c419501d29fa9b1b084b05efc28e06b10a14ddd7010"
   },
   "harnessFiles": [
     {
       "path": "scripts/account-lifecycle-parity/harness/account-lifecycle-parity.test.ts",
-      "sha256": "617c3550b29f2f932ddd86299db52b1f3d44cc745551b68b84a6fd809d9b2dd4"
+      "sha256": "a47fe3aa4411a31146c698e8d516f41d5b6a1de985b725f5841fa1acb0c5e0c0"
     },
     {
       "path": "scripts/account-lifecycle-parity/harness/account-lifecycle-parity-support.ts",
@@ -155,8 +155,8 @@
   },
   "fixture": {
     "path": "ActualistTests/Fixtures/ActualCore26_12_0/AccountLifecycle/account-lifecycle-oracle.json",
-    "sha256": "80b96fdc7e0bab842d34cf57b7470330decffd298afc7bba4004f79b190b25c4",
-    "caseCount": 41,
+    "sha256": "f7067bcc92862871f9f7d57242b348e7cf7e2177fd66309386117dd9a9cd9e44",
+    "caseCount": 42,
     "caseIDs": [
       "rename-open-history",
       "rename-closed",
@@ -178,6 +178,7 @@
       "forced-delete-linked-missing-payee",
       "forced-delete-filtered-rows",
       "forced-delete-surviving-child",
+      "forced-delete-damaged-links",
       "link-simplefin-new-bank",
       "link-simplefin-existing-bank",
       "link-simplefin-same-domain-other-name",
@@ -562,6 +563,17 @@
       "outputPointer": "account-lifecycle-oracle.json#/cases/19"
     },
     {
+      "id": "forced-delete-damaged-links",
+      "input": {
+        "counterpartID": "peer"
+      },
+      "assertions": [
+        "clear named rows even without a return link, including a missing row",
+        "clear reciprocal legs even when both are deleted or one is already tombstoned"
+      ],
+      "outputPointer": "account-lifecycle-oracle.json#/cases/20"
+    },
+    {
       "id": "link-simplefin-new-bank",
       "input": {
         "account": {
@@ -582,7 +594,7 @@
         "the account points at the new bank with its SimpleFIN account id and source",
         "the first download is replaced by an empty result"
       ],
-      "outputPointer": "account-lifecycle-oracle.json#/cases/20"
+      "outputPointer": "account-lifecycle-oracle.json#/cases/21"
     },
     {
       "id": "link-simplefin-existing-bank",
@@ -609,7 +621,7 @@
         "a bank row with the same bank_id and name is reused",
         "no banks message is written"
       ],
-      "outputPointer": "account-lifecycle-oracle.json#/cases/21"
+      "outputPointer": "account-lifecycle-oracle.json#/cases/22"
     },
     {
       "id": "link-simplefin-same-domain-other-name",
@@ -636,7 +648,7 @@
         "the same bank_id with a different name is a separate connection",
         "a second bank row is inserted"
       ],
-      "outputPointer": "account-lifecycle-oracle.json#/cases/22"
+      "outputPointer": "account-lifecycle-oracle.json#/cases/23"
     },
     {
       "id": "link-simplefin-no-institution-or-domain",
@@ -658,7 +670,7 @@
         "bank_id falls back to the org id",
         "a missing institution is stored as a null name"
       ],
-      "outputPointer": "account-lifecycle-oracle.json#/cases/23"
+      "outputPointer": "account-lifecycle-oracle.json#/cases/24"
     },
     {
       "id": "unlink-simplefin",
@@ -675,7 +687,7 @@
         "last_sync is preserved",
         "SimpleFIN unlink makes no remote provider call"
       ],
-      "outputPointer": "account-lifecycle-oracle.json#/cases/24"
+      "outputPointer": "account-lifecycle-oracle.json#/cases/25"
     },
     {
       "id": "unlink-gocardless-last-reference",
@@ -691,7 +703,7 @@
         "the last bank reference calls the mocked remove-account route once",
         "fixture output records token presence but not token bytes"
       ],
-      "outputPointer": "account-lifecycle-oracle.json#/cases/25"
+      "outputPointer": "account-lifecycle-oracle.json#/cases/26"
     },
     {
       "id": "unlink-gocardless-shared-bank",
@@ -710,7 +722,7 @@
         "a remaining shared-bank reference suppresses remote removal",
         "the peer link is unchanged"
       ],
-      "outputPointer": "account-lifecycle-oracle.json#/cases/26"
+      "outputPointer": "account-lifecycle-oracle.json#/cases/27"
     },
     {
       "id": "unlink-gocardless-without-token",
@@ -725,7 +737,7 @@
         "GoCardless local link cells clear before token lookup decides remote work",
         "an absent token suppresses remote removal without reverting local unlink"
       ],
-      "outputPointer": "account-lifecycle-oracle.json#/cases/27"
+      "outputPointer": "account-lifecycle-oracle.json#/cases/28"
     },
     {
       "id": "unlink-gocardless-remote-failure",
@@ -741,7 +753,7 @@
         "the handler swallows the remote rejection",
         "local unlink remains committed"
       ],
-      "outputPointer": "account-lifecycle-oracle.json#/cases/28"
+      "outputPointer": "account-lifecycle-oracle.json#/cases/29"
     },
     {
       "id": "close-gocardless-missing-bank",
@@ -752,7 +764,7 @@
       "assertions": [
         "the handler throws after unlink and before changing closed or tombstone"
       ],
-      "outputPointer": "account-lifecycle-oracle.json#/cases/29"
+      "outputPointer": "account-lifecycle-oracle.json#/cases/30"
     },
     {
       "id": "delete-gocardless-missing-config",
@@ -763,7 +775,7 @@
       "assertions": [
         "the handler throws after unlink and before changing closed or tombstone"
       ],
-      "outputPointer": "account-lifecycle-oracle.json#/cases/30"
+      "outputPointer": "account-lifecycle-oracle.json#/cases/31"
     },
     {
       "id": "close-unlink-undo-boundary",
@@ -780,7 +792,7 @@
         "History undo emits only closed = 0",
         "the local provider link remains cleared after undo"
       ],
-      "outputPointer": "account-lifecycle-oracle.json#/cases/31"
+      "outputPointer": "account-lifecycle-oracle.json#/cases/32"
     },
     {
       "id": "close-unlink-pluggyai",
@@ -797,7 +809,7 @@
         "History undo emits only closed = 0",
         "the local provider link remains cleared after undo"
       ],
-      "outputPointer": "account-lifecycle-oracle.json#/cases/32"
+      "outputPointer": "account-lifecycle-oracle.json#/cases/33"
     },
     {
       "id": "delete-unlink-pluggyai",
@@ -814,7 +826,7 @@
         "History undo emits only tombstone = 0",
         "the local provider link remains cleared after undo"
       ],
-      "outputPointer": "account-lifecycle-oracle.json#/cases/33"
+      "outputPointer": "account-lifecycle-oracle.json#/cases/34"
     },
     {
       "id": "close-unlink-akahu",
@@ -831,7 +843,7 @@
         "History undo emits only closed = 0",
         "the local provider link remains cleared after undo"
       ],
-      "outputPointer": "account-lifecycle-oracle.json#/cases/34"
+      "outputPointer": "account-lifecycle-oracle.json#/cases/35"
     },
     {
       "id": "delete-unlink-akahu",
@@ -848,7 +860,7 @@
         "History undo emits only tombstone = 0",
         "the local provider link remains cleared after undo"
       ],
-      "outputPointer": "account-lifecycle-oracle.json#/cases/35"
+      "outputPointer": "account-lifecycle-oracle.json#/cases/36"
     },
     {
       "id": "close-unlink-enableBanking",
@@ -865,7 +877,7 @@
         "History undo emits only closed = 0",
         "the local provider link remains cleared after undo"
       ],
-      "outputPointer": "account-lifecycle-oracle.json#/cases/36"
+      "outputPointer": "account-lifecycle-oracle.json#/cases/37"
     },
     {
       "id": "delete-unlink-enableBanking",
@@ -882,7 +894,7 @@
         "History undo emits only tombstone = 0",
         "the local provider link remains cleared after undo"
       ],
-      "outputPointer": "account-lifecycle-oracle.json#/cases/37"
+      "outputPointer": "account-lifecycle-oracle.json#/cases/38"
     },
     {
       "id": "close-unlink-goCardless",
@@ -899,7 +911,7 @@
         "History undo emits only closed = 0",
         "the local provider link remains cleared after undo"
       ],
-      "outputPointer": "account-lifecycle-oracle.json#/cases/38"
+      "outputPointer": "account-lifecycle-oracle.json#/cases/39"
     },
     {
       "id": "delete-unlink-goCardless",
@@ -916,7 +928,7 @@
         "History undo emits only tombstone = 0",
         "the local provider link remains cleared after undo"
       ],
-      "outputPointer": "account-lifecycle-oracle.json#/cases/39"
+      "outputPointer": "account-lifecycle-oracle.json#/cases/40"
     },
     {
       "id": "schedule-close-reopen-eligibility",
@@ -937,7 +949,7 @@
         "automatic service posts nothing while the account is closed",
         "automatic service posts the scheduled transaction after reopen"
       ],
-      "outputPointer": "account-lifecycle-oracle.json#/cases/40"
+      "outputPointer": "account-lifecycle-oracle.json#/cases/41"
     }
   ],
   "oracleOnly": []

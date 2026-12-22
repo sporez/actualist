@@ -173,7 +173,7 @@ exist.
 
 ## Predetermined cases and assertions
 
-The harness has no case filter. One invocation must complete exactly 41 cases
+The harness has no case filter. One invocation must complete exactly 42 cases
 across all of these groups:
 
 - open/closed rename and History inverse, plus the core handler's unchanged,
@@ -188,7 +188,8 @@ across all of these groups:
 - split-parent balance exclusion and split-child inclusion;
 - forced deletion of ordinary rows, split families and transfers, including
   a surviving split child, a linked zero balance with reconciled and uncleared
-  rows and a schedule, a missing transfer payee with and without a bank connection, and undated and orphan rows;
+  rows and a schedule, a missing transfer payee with and without a bank
+  connection, undated and orphan rows, and damaged links alongside reciprocal pairs;
 - SimpleFIN link of an existing account (`simplefin-accounts-link` with
   `upgradingId`): a new bank, a reused bank with the same `bank_id` and name, a
   second bank for the same `bank_id` under another name, and a bank with no
@@ -215,7 +216,7 @@ compared; see the Actualist replay comparison below.
 
 ## Actualist replay comparison
 
-`ActualistTests/AccountLifecycleOracleFixtureTests.swift` replays all 41
+`ActualistTests/AccountLifecycleOracleFixtureTests.swift` replays all 42
 oracle cases through production `BudgetDatabase` on a fresh
 SQLite file seeded from the oracle's synthetic inputs, then compares the result
 with the committed observation. Scenarios live in
@@ -229,7 +230,7 @@ Production entry point per case:
 | `rename-open-history`, `rename-closed`, `rename-handler-input-boundary` | `commitAccountLifecycleMutation(.rename(...))`; the boundary case submits four names and catches the refused duplicate |
 | `reopen-repeat-history` | `commitAccountLifecycleMutation(.reopen(...))`, twice |
 | `close-empty-history`, `close-zero`, `close-positive-on-to-on-history`, `close-negative-on-to-on`, `close-on-to-off-hidden-category`, `close-off-to-on`, `close-off-to-off`, `close-self-transfer-refusal`, `close-split-balance` | `accountLifecycleReview(request:localDay:)`, then `commitAccountLifecycleReview(_:now:localDay:transferIDs:)` only when the review has no blockers |
-| `forced-delete-*` | `AccountLifecycleWorkflows.accountLifecycleReview` then `commitAccountLifecycleAndRefresh`, comparing every operation cell and the complete after snapshot. Both transfer cases also compare the seeded rows and surviving leg. |
+| `forced-delete-*` | `AccountLifecycleWorkflows.accountLifecycleReview` then `commitAccountLifecycleAndRefresh`, comparing every operation cell and the complete after snapshot. The transfer cases also compare the seeded rows and surviving leg. |
 | `link-simplefin-new-bank`, `link-simplefin-existing-bank`, `link-simplefin-same-domain-other-name`, `link-simplefin-no-institution-or-domain` | `makeBankSyncLinkMessages(accountID:remote:builder:)`, then `commitLocalSyncMessagesAndEnqueue(_:now:)`, as `BankSyncWorkflows.linkBankAccount` does. Actual's `institution` (SimpleFIN's `org.name`) is Actualist's `orgName` |
 | `unlink-gocardless-*` | `AccountLifecycleWorkflows.unlinkBeforeClose` with the production GoCardless client and a recording URL session |
 | `close-unlink-undo-boundary`, `close-unlink-<provider>`, `delete-unlink-<provider>`, `close-gocardless-missing-bank`, `delete-gocardless-missing-config` | `AccountLifecycleWorkflows.commitAccountLifecycleAndRefresh` with the same recording session. The missing-bank and missing-config cases require the matching partial-success error. |
@@ -275,12 +276,16 @@ Not replayed:
   GoCardless unlink and all linked close and delete cases, the replay compares
   `remoteCalls` exactly, including URL, JSON body and token presence.
 
-Two intended differences use `withKnownIssue`. OP-22 covers trimmed and unchanged
+Three intended differences use `withKnownIssue`. OP-22 covers trimmed and unchanged
 rename submissions. OP-271 preserves the bank connection when a missing transfer
 payee blocks deletion. The replay checks the entire unchanged snapshot and
 allows only the seven unlink cells and their messages to differ from Actual.
+OP-272 leaves an unrelated transaction intact and a missing row absent when
+a transfer link does not point back. The replay checks both outcomes and
+compares every other row and message, including reciprocal pairs within
+the deleted account and a tombstoned opposite leg.
 
-The test checks that all 41 case IDs are replayed exactly once and that
+The test checks that all 42 case IDs are replayed exactly once and that
 the committed manifest matches the pinned Actual release.
 
 ## Stop conditions and correction budget

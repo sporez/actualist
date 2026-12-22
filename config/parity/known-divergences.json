@@ -1870,6 +1870,21 @@
       "status": "intended",
       "decided": "2026-12-21",
       "reason": "User decision 2026-12-21: a deletion that cannot succeed must not cost the account its bank connection, and a GoCardless authorization cannot be restored."
+    },
+    {
+      "id": "OP-272",
+      "domain": "account-lifecycle",
+      "cases": [
+        "AccountLifecycleOracleFixtureTests/replaysOracleCase"
+      ],
+      "fixtureCases": [
+        "forced-delete-damaged-links"
+      ],
+      "summary": "Forced account deletion in Actual clears any transaction named by a transfer link, creating a row if it is missing. Actualist clears only an existing row that links back.",
+      "opened": "2026-12-21",
+      "status": "intended",
+      "decided": "2026-12-21",
+      "reason": "User decision 2026-12-21: a damaged transfer link must not erase the payee of an unrelated transaction, because an account deletion cannot be undone."
     }
   ]
 }

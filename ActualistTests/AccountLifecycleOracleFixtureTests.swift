@@ -28,7 +28,7 @@ struct AccountLifecycleOracleFixtureTests {
 
         #expect(actual?["tag"] as? String == pin.tag)
         #expect(actual?["commit"] as? String == pin.commit)
-        #expect(cases.count == 41)
+        #expect(cases.count == 42)
         #expect(Set(cases.compactMap { $0["id"] as? String }).isSuperset(of: [
             "close-empty-history",
             "close-zero",
@@ -52,8 +52,8 @@ struct AccountLifecycleOracleFixtureTests {
         let replayed = Set(AccountLifecycleScenarios.replayedCaseIDs)
 
         #expect(replayed.count == AccountLifecycleScenarios.replayedCaseIDs.count)
-        #expect(fixture.observedByCase.count == 41)
-        #expect(replayed.count == 41)
+        #expect(fixture.observedByCase.count == 42)
+        #expect(replayed.count == 42)
         #expect(replayed.isDisjoint(with: fixture.oracleOnlyCaseIDs))
         #expect(replayed.union(fixture.oracleOnlyCaseIDs) == Set(fixture.observedByCase.keys))
     }
@@ -76,18 +76,54 @@ struct AccountLifecycleOracleFixtureTests {
             #expect(actual["remoteCalls"] == expected["remoteCalls"], "Remote removal mismatch for \(caseID)")
         }
         let comparable = expected.filter { actual.keys.contains($0.key) }
-        let scalarFields = comparable.filter { !Self.messageKeys.contains($0.key) }
+        var scalarFields = comparable.filter { !Self.messageKeys.contains($0.key) }
+        let messages = try Self.messageDifferences(caseID, expected: expected, actual: actual)
+        let operation = messages["operationMessages", default: MessageDifference()]
+        if caseID == "forced-delete-damaged-links" {
+            guard case .object(var after)? = expected["after"],
+                  case .array(let rows)? = after["transactions"],
+                  case .array(let replayed)? = actual["after"]?.field("transactions"),
+                  case .array(let seeds)? = actual["seededRows"] else {
+                throw AccountLifecycleOracleError.malformedReplay(caseID)
+            }
+            let unrelated = try #require(seeds.first { $0.rowID == "unrelated" })
+            #expect(replayed.first { $0.rowID == "unrelated" } == unrelated)
+            #expect(!replayed.contains { $0.rowID == "missing" })
+            let damaged = ["missing", "unrelated"]
+            let skipped = damaged.flatMap { id in
+                ["description", "transferred_id"].map { column in
+                    OracleValue.object([
+                        "dataset": .string("transactions"), "row": .string(id),
+                        "column": .string(column), "value": .null,
+                    ])
+                }
+            }
+            #expect(operation.missing.map(\.canonical).sorted() == skipped.map(\.canonical).sorted())
+            #expect(operation.extra.isEmpty)
+            let oracleRows = rows.filter { damaged.contains($0.rowID ?? "") }
+            let actualRows = replayed.filter { damaged.contains($0.rowID ?? "") }
+            let differences = ReplayComparison.mismatches(
+                expected: .array(oracleRows), actual: .array(actualRows), path: "transactions"
+            )
+            withKnownIssue("OP-272: leave unrelated and missing transfer targets untouched") {
+                #expect(differences.isEmpty && operation.isEmpty)
+            }
+            // Align the arrays by removing only Actual's skeleton and restoring the
+            // original unrelated row. All remaining fields compare normally.
+            after["transactions"] = .array(rows.filter { $0.rowID != "missing" }.map {
+                $0.rowID == "unrelated" ? unrelated : $0
+            })
+            scalarFields["after"] = .object(after)
+        }
         let mismatches = ReplayComparison.mismatches(
             expected: .object(scalarFields),
             actual: .object(actual),
             path: ""
         )
         let report = Comment(rawValue: "\(caseID): " + mismatches.map(\.summary).joined(separator: "; "))
-        let messages = try Self.messageDifferences(caseID, expected: expected, actual: actual)
         let messageReport = Comment(rawValue: "\(caseID): " + messages.sorted { $0.key < $1.key }
             .map { "\($0.key) \($0.value.summary)" }
             .joined(separator: "; "))
-        let operation = messages["operationMessages", default: MessageDifference()]
 
         if caseID == "forced-delete-linked-missing-payee" {
             // Compare the full seed and every unaffected field normally. Only the
@@ -110,6 +146,8 @@ struct AccountLifecycleOracleFixtureTests {
         #expect(mismatches.isEmpty, report)
 
         switch caseID {
+        case "forced-delete-damaged-links":
+            #expect(messages.keys.sorted() == ["operationMessages"])
         case "rename-handler-input-boundary":
             // The source is "Original" (fixture input). Missing name cells for "Original" variants
             // are the intended trim/skip.

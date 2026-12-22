@@ -59,7 +59,9 @@ enum AccountLifecycleReviewSQL {
         guard let account = accounts.first(where: { $0.id == accountID }) else {
             throw AccountLifecycleCommandError.accountNotFound
         }
-        let graph = try accountLifecycleTransactionGraph(accountID: accountID, in: database, db: db)
+        let graph = try accountLifecycleTransactionGraph(
+            accountID: accountID, action: request.requestedAction, in: database, db: db
+        )
         let destinations = accounts
             .filter { !$0.isClosed && $0.id != accountID }
             .map {
@@ -85,14 +87,13 @@ enum AccountLifecycleReviewSQL {
         var resolvedAction: AccountLifecycleResolvedAction?
 
         var action = request.requestedAction
-        var deletion: AccountForceDeletion?
+        let deletion = graph.deletion
         if action == .forceDelete && graph.liveTransactionCount == 0 {
             // An emptied account requires a separate ordinary delete review.
             action = .close(destinationAccountID: nil, categoryID: nil)
         }
         switch action {
         case .forceDelete:
-            deletion = try AccountForceDeleteSQL.targets(accountID: accountID, in: database, db: db)
             resolvedAction = .forceDelete
         case .close(let destinationAccountID, let categoryID):
             if graph.liveTransactionCount == 0 {
@@ -233,6 +234,7 @@ enum AccountLifecycleReviewSQL {
         let liveTransactionCount: Int
         let liveFamilyCount: Int
         let pairedTransferCount: Int
+        let deletion: AccountForceDeletion?
         let digest: String
     }
 
@@ -264,6 +266,7 @@ enum AccountLifecycleReviewSQL {
 
     private static func accountLifecycleTransactionGraph(
         accountID: String,
+        action: AccountLifecycleRequestedAction,
         in database: isolated BudgetDatabase,
         db: Database
     ) throws -> AccountLifecycleGraphFacts {
@@ -300,8 +303,13 @@ enum AccountLifecycleReviewSQL {
             in: database,
             db: db
         )
+        // A damaged link must not pull an unrelated row into the deletion review.
+        let deletion = action == .forceDelete && !sourceRows.isEmpty
+            ? try AccountForceDeleteSQL.targets(accountID: accountID, in: database, db: db)
+            : nil
+        let links = deletion?.transactions.compactMap(\.oppositeID) ?? sourceRows.compactMap(\.transferID)
         // A large deletion can exceed SQLite's bound-variable limit before review.
-        let pairedIDs = Set(sourceRows.compactMap(\.transferID)).sorted()
+        let pairedIDs = Set(links).sorted()
         var pairedRows: [AccountLifecycleTransactionFact] = []
         for start in stride(from: 0, to: pairedIDs.count, by: 500) {
             let ids = pairedIDs[start...].prefix(500)
@@ -315,17 +323,22 @@ enum AccountLifecycleReviewSQL {
                 db: db
             )
         }
-        let pairedRowIDs = Set(pairedRows.map(\.id))
+        // The transfer note describes only legs that stay live in other accounts.
+        // The deletion itself still clears every reciprocal leg.
+        let pairedTransferCount: Int
+        if deletion != nil {
+            pairedTransferCount = pairedRows.count { $0.accountID != accountID }
+        } else {
+            let pairedRowIDs = Set(pairedRows.map(\.id))
+            pairedTransferCount = links.count { pairedRowIDs.contains($0) }
+        }
         let digestRows = (sourceRows + pairedRows).sorted { $0.id < $1.id }
         return AccountLifecycleGraphFacts(
             liveBalance: liveBalance,
             liveTransactionCount: sourceRows.count,
             liveFamilyCount: Set(sourceRows.map(\.familyID)).count,
-            pairedTransferCount: sourceRows.reduce(into: 0) { count, row in
-                if let transferID = row.transferID, pairedRowIDs.contains(transferID) {
-                    count += 1
-                }
-            },
+            pairedTransferCount: pairedTransferCount,
+            deletion: deletion,
             digest: AccountLifecycleDigest.make(digestRows.flatMap(\.canonicalComponents))
         )
     }

@@ -81,6 +81,23 @@ struct AccountLifecycleFreshnessTests {
         await #expect(throws: CancellationError.self) {
             try await workflow.commitAccountLifecycleAndRefresh(reviewed: original)
         }
+        try await mutate(fixture.url, sql: """
+            UPDATE transactions SET transferred_id = 'peer' WHERE id = 'txn';
+            INSERT INTO transactions (id, acct, date, amount) VALUES ('peer', 'destination', 20260703, 12345);
+            """)
+        let damaged = try await workflow.accountLifecycleReview(request: request)
+        #expect(damaged.pairedTransferCount == 0)
+        #expect(damaged.identity.deletion?.transactions == [.init(id: "txn", oppositeID: nil)])
+        try await mutate(fixture.url, sql: "UPDATE transactions SET notes = 'unrelated' WHERE id = 'peer'")
+        let unchanged = try await workflow.accountLifecycleReview(request: request)
+        #expect(unchanged.identity == damaged.identity)
+        try await mutate(fixture.url, sql: "UPDATE transactions SET transferred_id = 'txn' WHERE id = 'peer'")
+        guard case .reviewChanged(let repaired) = try await workflow.commitAccountLifecycleAndRefresh(reviewed: damaged) else {
+            Issue.record("A repaired link requires a new deletion review")
+            return
+        }
+        #expect(repaired.pairedTransferCount == 1)
+        #expect(repaired.identity.deletion?.transactions == [.init(id: "txn", oppositeID: "peer")])
         for sql in [
             "UPDATE transactions SET notes = 'changed' WHERE id = 'txn'",
             "UPDATE payees SET id = 'replacement' WHERE id = 'transfer-checking'",

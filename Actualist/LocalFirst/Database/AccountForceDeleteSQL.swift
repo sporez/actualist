@@ -11,10 +11,14 @@ enum AccountForceDeleteSQL {
             throw AccountLifecycleCommandError.missingTransactionSchema
         }
         let split = TransactionSplitQueryExpressions(columns: columns.all)
+        let link = database.quotedIdentifier(transfer)
+        // Only the source uses the public view. A reciprocal leg can be tombstoned
+        // or itself due for deletion, so resolve both directions before any writes.
         let rows = try Row.fetchAll(db, sql: """
-            SELECT t.id, t.\(database.quotedIdentifier(transfer)) AS opposite
+            SELECT t.id, peer.id AS opposite
             FROM transactions t
             \(split.parentJoin())
+            LEFT JOIN transactions peer ON peer.id = t.\(link) AND peer.\(link) = t.id
             WHERE \(split.liveEffectivePredicate()) AND \(split.qualifiedAccount) = ?
             ORDER BY t.id
             """, arguments: [accountID])

@@ -1132,6 +1132,43 @@ test('forced deletion detaches the surviving split child in place', async () => 
     { ...result, seededRows, counterpart });
 });
 
+test('forced deletion clears every named opposite, even a missing or unrelated row', async () => {
+  await seedAccount({ id: 'source', name: 'Mixed links' });
+  await seedAccount({ id: 'destination', name: 'Other account' });
+  await db.insertPayee({ id: 'shop', name: 'Shop' });
+  for (const [id, account, amount, opposite, payee] of [
+    ['wrong', 'source', -10, 'unrelated', 'transfer-destination'],
+    ['dangling', 'source', -20, 'missing', 'transfer-destination'],
+    ['unrelated', 'destination', -30, null, 'shop'],
+    ['valid', 'source', -40, 'peer', 'transfer-destination'],
+    ['peer', 'destination', 40, 'valid', 'transfer-source'],
+    ['internal-a', 'source', -50, 'internal-b', 'transfer-source'],
+    ['internal-b', 'source', 50, 'internal-a', 'transfer-source'],
+    ['old', 'source', -60, 'deleted', 'transfer-destination'],
+    ['deleted', 'destination', 60, 'old', 'transfer-source'],
+  ] as const) {
+    await seedTransaction({ id, account, amount });
+    await db.run('UPDATE transactions SET transferred_id = ?, description = ? WHERE id = ?',
+      [opposite, payee, id]);
+  }
+  await db.run("UPDATE transactions SET tombstone = 1 WHERE id = 'deleted'");
+  const seededRows = await transactionRows(['source', 'destination']);
+  const result = await forceDelete();
+  for (const id of ['unrelated', 'missing', 'peer', 'internal-a', 'internal-b', 'deleted']) {
+    for (const column of ['description', 'transferred_id']) {
+      expectCell(result.operationMessages, message('transactions', id, column, null));
+    }
+    expect(rowWithID(result.after.transactions, id)).toMatchObject({
+      description: null, transferred_id: null,
+    });
+  }
+  const counterpart = rowWithID(result.after.transactions, 'peer');
+  recordCase('forced-delete-damaged-links', { counterpartID: 'peer' },
+    ['clear named rows even without a return link, including a missing row',
+     'clear reciprocal legs even when both are deleted or one is already tombstoned'],
+    { ...result, seededRows, counterpart });
+});
+
 // The account cells a link writes; the download tail's last_sync and bank_sync_status are not.
 const LINK_COLUMNS = new Set(['account_id', 'bank', 'account_sync_source']);
 

@@ -111,6 +111,7 @@ const expectedCaseIDs = [
   'forced-delete-linked-missing-payee',
   'forced-delete-filtered-rows',
   'forced-delete-surviving-child',
+  'forced-delete-damaged-links',
   'link-simplefin-new-bank',
   'link-simplefin-existing-bank',
   'link-simplefin-same-domain-other-name',

@@ -281,9 +281,11 @@ enum ReplaySQL {
         category: String? = nil,
         parentID: String? = nil,
         isParent: Bool = false,
-        isChild: Bool = false
+        isChild: Bool = false,
+        payee: String? = nil,
+        transferID: String? = nil
     ) -> String {
-        "INSERT INTO transactions VALUES ('\(id)', \(bit(isParent)), \(bit(isChild)), \(text(parentID)), '\(acct)', \(text(category)), \(amount), NULL, NULL, 20260927, NULL, NULL, 1790510400000, 0, 1, 0, NULL, 0, NULL);\n"
+        "INSERT INTO transactions VALUES ('\(id)', \(bit(isParent)), \(bit(isChild)), \(text(parentID)), '\(acct)', \(text(category)), \(amount), \(text(payee)), NULL, 20260927, NULL, \(text(transferID)), 1790510400000, 0, 1, 0, NULL, 0, NULL);\n"
     }
 
     private static func text(_ value: String?) -> String {
