@@ -134,9 +134,11 @@ UI tests run in parallel on four clones of the configured simulator
 (`ACTUALIST_UI_TEST_WORKERS` changes the count), and the
 suites listed in `serial_ui_suites` at the top of `scripts/test.sh` run after
 them in a serial pass. `ACTUALIST_TEST_PARALLEL=0` forces one serial pass for
-diagnosis. Every UI test starts from a fresh demo with default preferences
-(`-actualist-replace-demo-for-ui-testing` on its first launch), so tests do
-not depend on their order.
+diagnosis. On the first launch of a demo UI test, pass
+`-actualist-replace-demo-for-ui-testing` to reset preferences and install
+the archived dates. Only tests that need dates relative to today should
+also pass `-actualist-demo-current-dates` on that launch, even when it just
+sets up the theme. Omit both flags on relaunch to keep the installed data.
 Detailed agent verification rules live in
 [AGENTS.md](../AGENTS.md#testing-scope-and-reuse).
 

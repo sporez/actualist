@@ -582,7 +582,7 @@ final class ReportExplorerUITests: XCTestCase {
         if let dynamicType {
             app.launchArguments += ["-UIPreferredContentSizeCategoryName", dynamicType]
         }
-        app.launchWithFixtureDates()
+        app.launch()
         XCTAssertTrue(app.windows.firstMatch.waitForExistence(timeout: 8))
         return app
     }

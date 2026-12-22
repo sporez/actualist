@@ -605,7 +605,7 @@ final class CategoryLifecycleUITests: XCTestCase {
         if replaceDemo {
             app.launchArguments.append("-actualist-replace-demo-for-ui-testing")
         }
-        app.launchWithFixtureDates()
+        app.launch()
         XCTAssertTrue(app.windows.firstMatch.waitForExistence(timeout: 5))
         return app
     }

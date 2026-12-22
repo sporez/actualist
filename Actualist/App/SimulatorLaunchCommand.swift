@@ -6,8 +6,9 @@ import Foundation
 /// `-actualist-demo` installs the bundled demo budget only from onboarding; it
 /// never erases a real selected budget. UI tests may additionally request that
 /// an already-selected bundled demo be replaced and every preference reset, so
-/// each test starts from the same state; that flag is ignored for every real
-/// budget. Use the simulator helper `--reset` for a clean install.
+/// each test starts from the same state. Replacement keeps the archived dates
+/// unless the installing launch includes `-actualist-demo-current-dates`.
+/// Real budgets ignore replacement. Use the simulator helper `--reset` for a clean install.
 ///
 /// `-actualist-screen` takes a slash path, not a closed enum. Roots are tabs,
 /// `settings`, `history`, and `uncategorized`. Nested settings pages use the
@@ -34,9 +35,6 @@ struct SimulatorLaunchCommand: Equatable, Sendable {
 
     static func parse(arguments: [String]) -> SimulatorLaunchCommand? {
         var command = SimulatorLaunchCommand()
-        #if DEBUG
-        command.useFixtureDates = arguments.contains("-actualist-demo-fixture-dates")
-        #endif
         var index = arguments.startIndex
         while index < arguments.endIndex {
             let argument = arguments[index]
@@ -65,6 +63,9 @@ struct SimulatorLaunchCommand: Equatable, Sendable {
             }
             index = arguments.index(after: index)
         }
+        #if DEBUG
+        command.useFixtureDates = command.replaceDemoForUITesting && !arguments.contains("-actualist-demo-current-dates")
+        #endif
         return command.isEmpty ? nil : command
     }
 

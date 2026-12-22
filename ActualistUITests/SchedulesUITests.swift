@@ -11,7 +11,7 @@ final class SchedulesUITests: XCTestCase {
 
     func testCompactDarkEntryDetailSearchAndRefresh() throws {
         XCUIDevice.shared.orientation = .portrait
-        prepareDemo(theme: "Actual Purple (dark)", sampleValues: false)
+        prepareDemo(theme: "Actual Purple (dark)", sampleValues: false, currentDates: true)
         let app = launchBudget()
         defer {
             app.terminate()
@@ -57,7 +57,7 @@ final class SchedulesUITests: XCTestCase {
 
     func testWideDarkEntryAndDetail() throws {
         XCUIDevice.shared.orientation = .landscapeLeft
-        prepareDemo(theme: "Actual Purple (dark)", sampleValues: false)
+        prepareDemo(theme: "Actual Purple (dark)", sampleValues: false, currentDates: true)
         let app = launchBudget()
         defer {
             app.terminate()
@@ -389,6 +389,7 @@ final class SchedulesUITests: XCTestCase {
     ) throws {
         let row = scheduleRow(named: fixtureScheduleName, in: app)
         XCTAssertTrue(row.waitForExistence(timeout: 5), file: file, line: line)
+        XCTAssertTrue(row.label.contains("Scheduled"), row.label, file: file, line: line)
         row.tap()
 
         let detail = app.navigationBars["Schedule Details"]
@@ -599,8 +600,10 @@ final class SchedulesUITests: XCTestCase {
         ) == .completed
     }
 
-    private func prepareDemo(theme: String, sampleValues: Bool) {
-        let app = launchBudget(replaceDemo: true)
+    private func prepareDemo(theme: String, sampleValues: Bool, currentDates: Bool = false) {
+        var arguments = ["-actualist-replace-demo-for-ui-testing"]
+        if currentDates { arguments.append("-actualist-demo-current-dates") }
+        let app = launchBudget(installArguments: arguments)
         openNativeSettings(in: app)
         openSettingsPage("Privacy & Notifications", in: app)
         setSampleValues(sampleValues, in: app)
@@ -717,14 +720,12 @@ final class SchedulesUITests: XCTestCase {
     }
 
     private func launchBudget(
-        replaceDemo: Bool = false,
+        installArguments: [String] = [],
         dynamicType: String? = nil
     ) -> XCUIApplication {
         let app = XCUIApplication()
         app.launchArguments = ["-actualist-demo", "-actualist-screen", "budget"]
-        if replaceDemo {
-            app.launchArguments.append("-actualist-replace-demo-for-ui-testing")
-        }
+        app.launchArguments += installArguments
         if let dynamicType {
             app.launchArguments += ["-UIPreferredContentSizeCategoryName", dynamicType]
         }

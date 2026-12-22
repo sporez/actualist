@@ -65,6 +65,8 @@ final class CredentialRecoveryUITests: XCTestCase {
     private func launch(_ mode: String, screen: String? = nil, light: Bool = false) -> XCUIApplication {
         let app = XCUIApplication()
         app.launchArguments = ["-actualist-test-credential-session", mode]
+        // The cached session seeds its synthetic budget from the bundled demo.
+        if mode == "cached" { app.launchArguments.append("-actualist-replace-demo-for-ui-testing") }
         if light { app.launchArguments.append("light") }
         if let screen { app.launchArguments += ["-actualist-screen", screen] }
         app.launch()

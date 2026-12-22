@@ -4,15 +4,18 @@ import Testing
 
 struct SimulatorLaunchCommandTests {
     @Test func trackingDemoFlagUsesExistingOnboardingRoute() {
-        let command = SimulatorLaunchCommand.parse(arguments: [
-            "/Actualist",
-            "-actualist-tracking-demo",
-            "-actualist-replace-demo-for-ui-testing"
-        ])
+        let replacement = ["/Actualist", "-actualist-tracking-demo", "-actualist-replace-demo-for-ui-testing"]
+        let command = SimulatorLaunchCommand.parse(arguments: replacement)
         #expect(command?.enterDemo == true)
         #expect(command?.trackingDemo == true)
         #expect(command?.replaceDemoForUITesting == true)
         #expect(command?.route == .tab(.budget))
+        #if DEBUG
+        #expect(command?.useFixtureDates == true)
+        #expect(SimulatorLaunchCommand.parse(arguments: ["-actualist-demo"])?.useFixtureDates == false)
+        let current = SimulatorLaunchCommand.parse(arguments: replacement + ["-actualist-demo-current-dates"])
+        #expect(current?.useFixtureDates == false)
+        #endif
     }
 
     @Test func absentFlagsAreIgnored() {

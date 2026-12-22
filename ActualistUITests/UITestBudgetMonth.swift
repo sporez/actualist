@@ -1,14 +1,5 @@
 import XCTest
 
-extension XCUIApplication {
-    /// Keep absolute month picker and report assertions on the archived calendar.
-    @MainActor
-    func launchWithFixtureDates() {
-        launchArguments.append("-actualist-demo-fixture-dates")
-        launch()
-    }
-}
-
 extension XCTestCase {
     /// Shows an absolute month on the compact Budget screen through the month
     /// picker. The bundled demo's data ends 2026-08, so tests that need real

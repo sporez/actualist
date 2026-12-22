@@ -291,7 +291,7 @@ final class TrackingBudgetUITests: XCTestCase {
             app.launchArguments.append("-actualist-replace-demo-for-ui-testing")
         }
         if let dynamicType { app.launchArguments += ["-UIPreferredContentSizeCategoryName", dynamicType] }
-        app.launchWithFixtureDates()
+        app.launch()
         hasPreparedTrackingDemo = true
         if app.frame.width >= 792 {
             XCUIDevice.shared.orientation = .landscapeLeft

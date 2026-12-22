@@ -200,6 +200,10 @@ final class TransactionBatchSelectionUITests: XCTestCase {
 
         let firstTransaction = transactionID.map { app.buttons["transaction-selection-\($0)"] }
             ?? firstSelectableTransaction(in: app)
+        if transactionID != nil {
+            XCTAssertTrue(app.buttons["transaction-selection-actions"].waitForExistence(timeout: 5))
+            XCTAssertTrue(firstTransaction.scrollClearOfScreenEdges(in: app))
+        }
         XCTAssertTrue(firstTransaction.waitForExistence(timeout: 10))
         firstTransaction.tap()
         XCTAssertTrue(app.staticTexts["transaction-selection-count"].waitForExistence(timeout: 5))
