@@ -27,6 +27,30 @@ struct ShortcutsBudgetSessionTests {
         #expect(try await session.loadedMonth().selectedMonth == selected)
     }
 
+    @Test(arguments: [false, true])
+    func lockedLoggingOnlyJoinsTheFirstOpening(replaced: Bool) async throws {
+        let bundle = try await fixtures.makeOpenedWritableStoreBundle(syncTransportFactory: { _ in RecordingSyncTransport() })
+        bundle.store.reset()
+        let state = try fixtures.makeAppState(for: bundle)
+        state.updateShortcutsLockedLoggingEnabled(false)
+        let unlocked = TestLatch()
+        let session = ShortcutsBudgetSession(appState: state, isDeviceLocked: { !unlocked.isOpen })
+        let request = session.request()
+        try #require(try session.needsUnlockToLog())
+        unlocked.trip()
+        await state.beginForegroundSession()
+        try #require(bundle.store.isOpen(budgetID: "group-1"))
+        if replaced {
+            try await fixtures.reopenSameBudget(bundle)
+            await #expect(throws: ShortcutsError.budgetBusy) { try await session.prepare(request) }
+        } else {
+            let prepared = try await session.prepare(request)
+            #expect(prepared.generation == bundle.store.budgetSessionGeneration)
+            try await fixtures.reopenSameBudget(bundle)
+            #expect(throws: ShortcutsError.budgetBusy) { try prepared.requireCurrent() }
+        }
+    }
+
     @Test func alreadyOpenStoreIsReused() async throws {
         let bundle = try await fixtures.makeOpenedWritableStoreBundle()
         let appState = try fixtures.makeAppState(for: bundle)

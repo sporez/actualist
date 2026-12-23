@@ -44,6 +44,7 @@ final class ShortcutsBudgetSession {
     struct Request: Sendable {
         let selection: ShortcutSelection
         let generation: Int
+        let awaitingFirstUnlock: Bool
         let defaultAccountID: String?
     }
 
@@ -51,6 +52,8 @@ final class ShortcutsBudgetSession {
         let settings = appState.settings
         return Request(
             selection: ShortcutSelection(settings), generation: appState.localFirstStore.budgetSessionGeneration,
+            awaitingFirstUnlock: !appState.localFirstStore.hasOpenBudget
+                && !settings.shortcutsLockedLoggingEnabled && isDeviceLocked(),
             defaultAccountID: settings.selectedBudgetID.flatMap { settings.defaultAccountIDByBudgetID[$0] }
         )
     }
@@ -61,7 +64,7 @@ final class ShortcutsBudgetSession {
         let request = request ?? self.request()
         let settings = appState.settings
         let store = appState.localFirstStore
-        guard request.selection == ShortcutSelection(settings), request.generation == store.budgetSessionGeneration
+        guard request.selection == ShortcutSelection(settings)
         else { throw ShortcutsError.budgetBusy }
         guard appState.setupPhase != .needsConnection,
               let budgetID = settings.selectedBudgetID, !budgetID.isEmpty else {
@@ -70,9 +73,15 @@ final class ShortcutsBudgetSession {
 
         let generation: Int
         if store.isOpen(budgetID: budgetID) {
-            generation = request.generation
+            generation = store.budgetSessionGeneration
+            // A cold foreground restore installs exactly one generation. Closing
+            // or replacing it advances the generation again, even for the same file.
+            guard generation == request.generation || (
+                request.awaitingFirstUnlock && !isDeviceLocked() && generation == request.generation &+ 1
+                    && store.session?.cloudFileID == request.selection.fileID
+            ) else { throw ShortcutsError.budgetBusy }
         } else {
-            guard !store.hasOpenBudget else { throw ShortcutsError.budgetBusy }
+            guard request.generation == store.budgetSessionGeneration, !store.hasOpenBudget else { throw ShortcutsError.budgetBusy }
             guard let budget = reconstructedBudget(budgetID: budgetID, settings: settings) else {
                 throw ShortcutsError.noBudgetSelected
             }
@@ -81,7 +90,10 @@ final class ShortcutsBudgetSession {
             let opened = await transitions.run(.intent, budgetID: budgetID) { [appState] () -> Result<Int, ShortcutsError> in
                 guard request.selection == ShortcutSelection(appState.settings), appState.settings.shortcutsEnabled
                 else { return .failure(.budgetBusy) }
-                if joining, store.isOpen(budgetID: budgetID) { return .success(store.budgetSessionGeneration) }
+                if joining, store.isOpen(budgetID: budgetID) {
+                    guard store.budgetSessionGeneration == request.generation &+ 1 else { return .failure(.budgetBusy) }
+                    return .success(store.budgetSessionGeneration)
+                }
                 guard !store.hasOpenBudget else { return .failure(.budgetBusy) }
                 do {
                     guard try await store.openCachedBudget(budget, expectedGeneration: request.generation),
