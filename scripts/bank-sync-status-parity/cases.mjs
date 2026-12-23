@@ -112,11 +112,28 @@ export const PAIRS = [
 
 // ------------------------------------------------------------------ lifecycle cases
 
+function ledgerDownload(amount, payeeName, transactionId) {
+  const row = {
+    date: '2026-10-10', transactionAmount: { amount: amount.toFixed(2), currency: 'USD' },
+    payeeName, transactionId, booked: true, postedDate: '2026-10-10',
+  };
+  return {
+    transactions: { all: [row], booked: [row], pending: [] }, startingBalance: 10000 + amount * 100,
+    balances: [{ balanceType: 'expected', balanceAmount: { amount: (100 + amount).toFixed(2), currency: 'USD' } }],
+  };
+}
+
 function lifecycleCases() {
   const cases = [];
   const add = (id, description, accounts, steps, extra = {}) => cases.push({ id, description, accounts, steps, tags: ['lifecycle'], ...extra });
   const sfin = status => [account('sfinA', status)];
   const eb = status => [account('ebA', status)];
+
+  for (const first of [false, true]) {
+    const response = { [ACCOUNTS.sfinA.remoteID]: ledgerDownload(-25, 'Purchase', 'purchase') };
+    add(first ? 'investment-first' : 'investment-established', 'transaction imports disabled',
+      [{ ...account('sfinA', 'failed'), investment: true, first }], [sync({ response })]);
+  }
 
   add('life-sfin-fail-then-ok', 'a SimpleFIN failure is cleared by the next good download, which stamps last_sync',
     sfin(null), [sfinSync({ sfinA: { errors: [['RATE_LIMIT_EXCEEDED', 'RATE_LIMIT_EXCEEDED']] } }), sfinSync({ sfinA: 'ok' })]);

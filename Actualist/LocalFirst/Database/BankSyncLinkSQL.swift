@@ -248,6 +248,7 @@ enum BankSyncLinkSQL {
     /// preferences to true. Custom mapping JSON is returned raw so the planner
     /// can fail closed on invalid JSON instead of this helper guessing.
     struct BankSyncImportPreferences: Equatable, Sendable {
+        var importTransactions = true
         var importPending: Bool
         var importNotes: Bool
         var customMappingsJSON: String?
@@ -259,6 +260,7 @@ enum BankSyncLinkSQL {
                 (try SyncedPreferences.value(SyncedPreferenceKey(key), in: database, db: db) ?? "true") == "true"
             }
             return BankSyncImportPreferences(
+                importTransactions: try flag("sync-import-transactions-\(accountID)", in: database),
                 importPending: try flag("sync-import-pending-\(accountID)", in: database),
                 importNotes: try flag("sync-import-notes-\(accountID)", in: database),
                 customMappingsJSON: try SyncedPreferences.value(

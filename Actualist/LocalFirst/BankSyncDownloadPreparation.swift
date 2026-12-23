@@ -10,6 +10,7 @@ import Foundation
 enum BankSyncDownloadPreparation {
     struct Prepared {
         let download: BankSyncAccountDownload
+        var importTransactions = true
         var candidates: [BankSyncReconciliation.Candidate] = []
         var ruleDrafts: [TransactionDraft] = []
         var projectedCandidates: [BankSyncReconciliation.Candidate] = []

@@ -8,7 +8,7 @@
 // (getBankSyncStatusFromError) is not exported, so every status here is what the handler wrote.
 // A display case calls the desktop client's own isAccountFailedSync and getFailedSyncError.
 import { readFileSync, writeFileSync } from 'node:fs';
-import { expect, test } from 'vitest';
+import { expect, test, vi } from 'vitest';
 
 import * as asyncStorage from '#platform/server/asyncStorage';
 import { app as accountsApp } from '#server/accounts/app';
@@ -16,6 +16,13 @@ import * as db from '#server/db';
 import { PostError } from '#server/errors';
 import { setSyncingMode } from '#server/sync';
 import { handlers } from '#server/tests/mockSyncServer';
+
+import { loadMappings } from '#server/db/mappings';
+import { loadRules, resetState } from '#server/transactions/transaction-rules';
+
+vi.mock('#shared/months', async () => ({
+  ...(await vi.importActual('#shared/months')), currentDay: () => '2026-10-15', currentMonth: () => '2026-10',
+}));
 
 const plan = JSON.parse(readFileSync(__PLAN_PATH__, 'utf8'));
 const contractPath = __CONTRACT_PATH__;
@@ -44,6 +51,9 @@ async function mockUserToken() {
 async function seedCase(planned) {
   setSyncingMode('disabled');
   await global.emptyDatabase()();
+  resetState();
+  await loadMappings();
+  await loadRules();
   for (const item of planned.accounts) {
     await db.insertAccount({ id: item.id, name: `Synthetic ${item.id}`, offbudget: 0, closed: 0 });
     const columns = { id: item.id, last_sync: plan.seededLastSync };
@@ -51,8 +61,8 @@ async function seedCase(planned) {
       const bankID = `bank-${item.id}`;
       db.runQuery('INSERT INTO banks (id, bank_id, name, tombstone) VALUES (?, ?, ?, 0)', [bankID, item.remoteID, 'Synthetic Bank']);
       Object.assign(columns, { account_id: item.remoteID, bank: bankID, account_sync_source: item.source });
-      // An old row, so a download is never the account's first sync.
-      await db.insertTransaction({ id: `anchor-${item.id}`, account: item.id, date: '2020-01-01', amount: 100, cleared: true });
+      if (item.investment) await db.insert('preferences', { id: 'sync-import-transactions-' + item.id, value: 'false' });
+      if (!item.first) await db.insertTransaction({ id: `anchor-${item.id}`, account: item.id, date: '2020-01-01', amount: item.investment ? 10000 : 100, cleared: true });
     }
     if (item.status !== null) columns.bank_sync_status = item.status;
     await db.update('accounts', columns);
@@ -122,6 +132,11 @@ async function readAccounts(planned) {
     const row = rows.find(candidate => candidate.id === item.id);
     status[item.id] = row?.bank_sync_status ?? null;
     lastSync[item.id] = row?.last_sync === plan.seededLastSync ? 'kept' : row?.last_sync == null ? 'none' : 'stamped';
+  }
+  if (planned.accounts.some(item => item.investment)) {
+    const ledger = await db.all(`SELECT acct, amount, financial_id FROM transactions WHERE tombstone = 0 ORDER BY acct, amount`);
+    const balances = await db.all('SELECT id, balance_current FROM accounts ORDER BY id');
+    return { status, lastSync, ledger, balances };
   }
   return { status, lastSync };
 }

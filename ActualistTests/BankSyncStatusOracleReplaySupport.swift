@@ -98,6 +98,8 @@ enum BankSyncStatusOracleReplay {
     static func expected(_ entry: [String: Any]) throws -> OracleValue {
         .object(["steps": .array(try OracleJSON.objects(entry["results"], "results").map { result in
             .object([
+                "ledger": try OracleValue(json: result["ledger"] ?? NSNull()),
+                "balances": try OracleValue(json: result["balances"] ?? NSNull()),
                 "status": try OracleValue(json: result["status"] ?? NSNull()),
                 "lastSync": try OracleValue(json: result["lastSync"] ?? NSNull()),
             ])
@@ -246,6 +248,8 @@ enum BankSyncStatusOracleReplay {
             let remoteID: String?
             let source: String?
             let status: String?
+            let investment: Bool
+            let first: Bool
             let linked: Bool
         }
         let seeded = try accounts.map { account in
@@ -254,6 +258,8 @@ enum BankSyncStatusOracleReplay {
                 remoteID: account["remoteID"] as? String,
                 source: account["source"] as? String,
                 status: account["status"] as? String,
+                investment: account["investment"] as? Bool == true,
+                first: account["first"] as? Bool == true,
                 linked: account["linked"] as? Bool == true
             )
         }
@@ -278,13 +284,17 @@ enum BankSyncStatusOracleReplay {
                         sql: "INSERT INTO banks (id, bank_id, name, tombstone) VALUES (?, ?, 'Synthetic Bank', 0)",
                         arguments: [bankID, account.remoteID]
                     )
-                    // An old row, so a download is never the account's first sync.
+                    if account.investment {
+                        try db.execute(sql: "INSERT INTO preferences (id, value) VALUES (?, 'false')",
+                                       arguments: ["sync-import-transactions-\(account.id)"])
+                    }
+                    if account.first { continue }
                     try db.execute(
                         sql: """
                             INSERT INTO transactions (id, acct, date, amount, isParent, isChild, tombstone, sort_order)
-                            VALUES (?, ?, 20200101, 100, 0, 0, 0, 1000)
+                            VALUES (?, ?, 20200101, ?, 0, 0, 0, 1000)
                             """,
-                        arguments: ["anchor-\(account.id)", account.id]
+                        arguments: ["anchor-\(account.id)", account.id, account.investment ? 10000 : 100]
                     )
                 }
             }
@@ -306,7 +316,24 @@ enum BankSyncStatusOracleReplay {
             status[id] = row?.status.map(OracleValue.string) ?? .null
             lastSync[id] = .string(row?.lastSync == seeded ? "kept" : row?.lastSync == nil ? "none" : "stamped")
         }
-        return .object(["status": .object(status), "lastSync": .object(lastSync)])
+        var result: [String: OracleValue] = [
+            "status": .object(status), "lastSync": .object(lastSync), "ledger": .null, "balances": .null
+        ]
+        if accounts.contains(where: { $0["investment"] as? Bool == true }) {
+            let (ledger, balances) = try await queue.read { db in
+                let ledger = try Row.fetchAll(db, sql: """
+                    SELECT acct, amount, financial_id FROM transactions WHERE tombstone = 0 ORDER BY acct, amount
+                    """)
+                let balances = try Row.fetchAll(db, sql: "SELECT id, balance_current FROM accounts ORDER BY id")
+                func record(_ row: Row) -> OracleValue {
+                    .object(Dictionary(uniqueKeysWithValues: row.map { ($0.0, OracleValue.databaseValue($0.1)) }))
+                }
+                return (ledger.map(record), balances.map(record))
+            }
+            result["ledger"] = .array(ledger)
+            result["balances"] = .array(balances)
+        }
+        return .object(result)
     }
 
     // MARK: Display

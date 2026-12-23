@@ -217,16 +217,17 @@ final class BankSyncPlanWorkflows: BankSyncRunRepositoryProtocol {
             if download.hasError {
                 prepared.append(BankSyncDownloadPreparation.Prepared(download: download))
             } else {
-                prepared.append(try BankSyncDownloadPreparation.prepare(
-                    download,
-                    provider: kinds[index],
-                    accountID: account.id,
-                    payeeIDsByName: payeeIDsByName,
-                    preferences: try await BankSyncLinkSQL.bankSyncImportPreferences(
-                        accountID: account.id,
-                        in: database
+                let preferences = try await BankSyncLinkSQL.bankSyncImportPreferences(accountID: account.id, in: database)
+                // Investment accounts still import the initial download and opening entry.
+                var input = BankSyncDownloadPreparation.Prepared(download: download)
+                if preferences.importTransactions || !accountHadLiveTransactions[index] {
+                    input = try BankSyncDownloadPreparation.prepare(
+                        download, provider: kinds[index], accountID: account.id,
+                        payeeIDsByName: payeeIDsByName, preferences: preferences
                     )
-                ))
+                }
+                input.importTransactions = preferences.importTransactions
+                prepared.append(input)
             }
         }
 
@@ -338,14 +339,16 @@ final class BankSyncPlanWorkflows: BankSyncRunRepositoryProtocol {
         accountHadLiveTransactions: Bool,
         database: BudgetDatabase
     ) async throws -> BankSyncReview.AccountPlan {
-        let candidateDayIDs = prepared.candidates.map(\.dayID)
+        let importsRows = prepared.importTransactions || !accountHadLiveTransactions
+        let candidates = importsRows ? prepared.candidates : []
+        let candidateDayIDs = candidates.map(\.dayID)
         let outcome = try await ImportReconcileSteps.reconcileProjectedImport(
             database: database,
             accountID: account.id,
             accountIsOffBudget: account.offbudget,
             candidateDayIDs: candidateDayIDs,
-            importedIDs: Set(prepared.candidates.compactMap(\.financialID)),
-            projected: prepared.projectedCandidates,
+            importedIDs: Set(candidates.compactMap(\.financialID)),
+            projected: importsRows ? prepared.projectedCandidates : [],
             options: .bankSync
         )
         let existing = outcome.existing
@@ -356,6 +359,8 @@ final class BankSyncPlanWorkflows: BankSyncRunRepositoryProtocol {
             download: prepared.download,
             fallbackRemote: remote
         )
+        // The first investment sync uses the balance only to derive the opening entry.
+        let preserveBalance = !prepared.importTransactions && (!accountHadLiveTransactions || balanceDisposition == .clear)
         let openingBalance: BankSyncReconciliation.OpeningBalance?
         if prepared.problems.isEmpty,
            case .set(let currentBalance) = balanceDisposition {
@@ -395,7 +400,7 @@ final class BankSyncPlanWorkflows: BankSyncRunRepositoryProtocol {
             },
             problems: prepared.problems,
             openingBalance: openingBalance,
-            balanceDisposition: balanceDisposition,
+            balanceDisposition: preserveBalance ? .preserve : balanceDisposition,
             generation: generation,
             reviewedRows: outcome.reviewedRows,
             skippedUnsupportedRule: prepared.skippedUnsupportedRule
