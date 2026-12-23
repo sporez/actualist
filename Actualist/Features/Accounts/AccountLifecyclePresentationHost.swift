@@ -76,7 +76,7 @@ struct AccountLifecyclePresentationHost: ViewModifier {
             }
             // The host outlives the sheet, so the haptic survives the dismissal.
             .sensoryFeedback(.success, trigger: coordinator.successFeedback)
-            .onBudgetSessionChange { coordinator.cancel() }
+            .onBudgetSessionChange { coordinator.invalidate() }
             .onChange(of: appState.settings.randomizedDisplayValuesEnabled, initial: true) {
                 coordinator.updatePrivacyMode(appState.settings.randomizedDisplayValuesEnabled)
             }

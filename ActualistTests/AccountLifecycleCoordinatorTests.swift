@@ -216,6 +216,9 @@ struct AccountLifecycleCoordinatorTests {
         let applied = try #require(coordinator.confirmReview(repository: repository, currentSessionGeneration: { 1 }) { _, outcome in
             mutation = outcome
         })
+        // Cancel from the sheet cannot discard an in-flight close or its outcome.
+        coordinator.cancel()
+        #expect(coordinator.isSubmitting)
         await applied.value
         #expect(mutation?.operation == .close)
         #expect(repository.closeCalls == 2)

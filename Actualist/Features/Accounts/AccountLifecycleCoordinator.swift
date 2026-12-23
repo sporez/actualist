@@ -398,7 +398,7 @@ final class AccountLifecycleCoordinator {
                 )
                 guard isCurrent(requestGeneration, identity: identity) else { return }
                 guard currentSessionGeneration() == opening else {
-                    cancel()
+                    invalidate()
                     return
                 }
                 let request = review.identity.request
@@ -432,7 +432,7 @@ final class AccountLifecycleCoordinator {
 
     func contextDidChange(to identity: AccountLifecycleIdentity?) {
         guard stateIdentity != identity else { return }
-        cancel()
+        invalidate()
     }
 
     func updatePrivacyMode(_ isEnabled: Bool) {
@@ -444,6 +444,13 @@ final class AccountLifecycleCoordinator {
     }
 
     func cancel() {
+        // The provider may already have revoked access. Keep the result visible
+        // until the local close or its partial-failure report has finished.
+        if case .submittingReview = state { return }
+        invalidate()
+    }
+
+    func invalidate() {
         cancelOperation()
         state = .idle
     }
@@ -476,7 +483,7 @@ final class AccountLifecycleCoordinator {
     private func admitWrite(_ requestGeneration: Int, opening: Int, current: Int) -> Bool {
         guard generation == requestGeneration, !Task.isCancelled else { return false }
         guard opening == current else {
-            cancel()
+            invalidate()
             return false
         }
         return true

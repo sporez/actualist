@@ -190,6 +190,7 @@ struct AccountLifecycleReviewSheet: View {
             Group {
                 if presentation.isPrivacyProtected {
                     AccountLifecyclePrivacyUnavailableView(action: "change accounts", onCancel: cancel)
+                        .disabled(isSubmitting)
                 } else {
                     ReviewSheetContent {
                         ReviewSheetHeader(
@@ -271,6 +272,7 @@ struct AccountLifecycleReviewSheet: View {
                     }
                     .reviewSheetBottomBar {
                         ReviewSheetSecondaryButton(action: cancel)
+                            .disabled(isSubmitting)
                         if let actionTitle = presentation.actionTitle {
                             ReviewSheetPrimaryButton(role: .destructive, tint: ActualistTheme.danger) {
                                 onConfirm(nil)
@@ -352,6 +354,7 @@ struct AccountLifecycleReviewSheet: View {
     }
 
     private func cancel() {
+        guard !isSubmitting else { return }
         onCancel()
         dismiss()
     }

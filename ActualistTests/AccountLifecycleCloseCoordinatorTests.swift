@@ -150,6 +150,8 @@ struct AccountLifecycleCloseCoordinatorTests {
         }
         #expect(repository.closeCalls == 1)
 
+        coordinator.cancel()
+        #expect(coordinator.isSubmitting)
         let result = outcome(accountID: checkingIdentity.accountID)
         repository.finishClose(with: .applied(result))
         await operation.value
@@ -158,7 +160,7 @@ struct AccountLifecycleCloseCoordinatorTests {
         #expect(committed?.1 == result)
     }
 
-    @Test func cancellationRejectsACompletedCloseResult() async throws {
+    @Test func budgetSwitchRejectsACompletedCloseResult() async throws {
         let repository = AccountLifecycleCloseCoordinatorRepository()
         let coordinator = AccountLifecycleCoordinator()
         repository.reviewResult = review(identity: checkingIdentity)
@@ -179,7 +181,7 @@ struct AccountLifecycleCloseCoordinatorTests {
             throw error
         }
 
-        coordinator.cancel()
+        coordinator.invalidate()
         repository.finishClose(with: .applied(outcome(accountID: checkingIdentity.accountID)))
         await operation.value
 
