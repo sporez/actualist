@@ -46,10 +46,12 @@ struct AssignCategoryBudgetIntent: AppIntent {
     }
 
     func perform() async throws -> some IntentResult & ReturnsValue<CategoryEntity> & ProvidesDialog {
-        let prepared = try await session.prepare()
+        let (prepared, amount) = try await session.prepare(resolving: {
+            try await $amount.valueAskingIfMissing(zeroIsMissing: false)
+        })
         let updated = try await ShortcutBudgetCommand.assign(
             categoryID: category.id,
-            amountMinorUnits: try await prepared.minorUnits(from: $amount.valueAskingIfMissing(zeroIsMissing: false)),
+            amountMinorUnits: try await prepared.minorUnits(from: amount),
             month: month?.id,
             session: session, in: prepared
         )
@@ -85,10 +87,12 @@ struct AddToCategoryBudgetIntent: AppIntent {
     }
 
     func perform() async throws -> some IntentResult & ReturnsValue<CategoryEntity> & ProvidesDialog {
-        let prepared = try await session.prepare()
+        let (prepared, amount) = try await session.prepare(resolving: {
+            try await $amount.valueAskingIfMissing(zeroIsMissing: false)
+        })
         let updated = try await ShortcutBudgetCommand.add(
             categoryID: category.id,
-            amountMinorUnits: try await prepared.minorUnits(from: $amount.valueAskingIfMissing(zeroIsMissing: false)),
+            amountMinorUnits: try await prepared.minorUnits(from: amount),
             month: month?.id,
             session: session, in: prepared
         )
@@ -129,16 +133,18 @@ struct MoveMoneyIntent: AppIntent {
     }
 
     func perform() async throws -> some IntentResult & ReturnsValue<CategoryEntity> & ProvidesDialog {
-        let prepared = try await session.prepare()
+        let (prepared, amount) = try await session.prepare(resolving: {
+            try await $amount.valueAskingIfMissing(zeroIsMissing: false)
+        })
+        let minorUnits = try await prepared.minorUnits(from: amount)
         let updated = try await ShortcutBudgetCommand.move(
             fromCategoryID: fromCategory?.id,
             toCategoryID: toCategory?.id,
-            amountMinorUnits: try await prepared.minorUnits(from: $amount.valueAskingIfMissing(zeroIsMissing: false)),
+            amountMinorUnits: minorUnits,
             month: month?.id,
             session: session, in: prepared
         )
-        let spoken = ShortcutMoney.spoken(amount)
-        return .result(value: updated, dialog: IntentDialog("Moved \(spoken)."))
+        return .result(value: updated.category, dialog: IntentDialog(updated.confirmation))
     }
 }
 

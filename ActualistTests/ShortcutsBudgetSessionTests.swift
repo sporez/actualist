@@ -45,16 +45,22 @@ struct ShortcutsBudgetSessionTests {
         state.updateShortcutsLockedLoggingEnabled(false)
         let unlocked = TestLatch()
         let session = ShortcutsBudgetSession(appState: state, isDeviceLocked: { !unlocked.isOpen })
-        let request = session.request()
-        try #require(try session.needsUnlockToLog())
-        unlocked.trip()
-        await state.beginForegroundSession()
-        try #require(bundle.store.isOpen(budgetID: "group-1"))
+        func prepareForLogging() async throws -> PreparedBudget {
+            try await session.prepare(resolving: {
+                #expect(!bundle.store.hasOpenBudget)
+                return "expense"
+            }, unlockToLog: {
+                unlocked.trip()
+                await state.beginForegroundSession()
+                try #require(bundle.store.isOpen(budgetID: "group-1"))
+                if replaced { try await fixtures.reopenSameBudget(bundle) }
+            }).0
+        }
         if replaced {
-            try await fixtures.reopenSameBudget(bundle)
-            await #expect(throws: ShortcutsError.budgetBusy) { try await session.prepare(request) }
+            await #expect(throws: ShortcutsError.budgetBusy) { try await prepareForLogging() }
         } else {
-            let prepared = try await session.prepare(request)
+            let prepared = try await prepareForLogging()
+            #expect(unlocked.isOpen)
             #expect(prepared.generation == bundle.store.budgetSessionGeneration)
             try await fixtures.reopenSameBudget(bundle)
             #expect(throws: ShortcutsError.budgetBusy) { try prepared.requireCurrent() }

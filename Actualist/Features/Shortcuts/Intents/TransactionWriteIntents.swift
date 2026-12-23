@@ -34,12 +34,13 @@ protocol AddOnlyTransactionIntent: AppIntent {
 extension AddOnlyTransactionIntent {
     nonisolated static var supportedModes: IntentModes { [.background, .foreground(.dynamic)] }
 
-    func prepareForLogging() async throws -> PreparedBudget {
-        let request = await session.request()
-        if try await session.needsUnlockToLog() {
+    func prepareForLogging<Input: Sendable>(
+        resolving input: @MainActor () async throws -> Input
+    ) async throws -> (PreparedBudget, Input) {
+        try await session.prepare(resolving: input) {
+            guard systemContext.currentMode.canContinueInForeground else { throw ShortcutsError.deviceLocked }
             try await continueInForeground(IntentDialog("Unlock to log this in Actualist."), alwaysConfirm: false)
         }
-        return try await session.prepare(request)
     }
 }
 
@@ -54,7 +55,10 @@ struct LogTransactionIntent: AddOnlyTransactionIntent {
     @Parameter(title: "Amount")
     var amount: IntentCurrencyAmount
 
-    @Parameter(title: "Account")
+    @Parameter(
+        title: "Account",
+        description: "Leave blank to use the same account as a new transaction in Actualist."
+    )
     var account: AccountEntity?
 
     @Parameter(title: "Direction", default: ShortcutTransactionDirectionAppEnum.spend)
@@ -95,10 +99,15 @@ struct LogTransactionIntent: AddOnlyTransactionIntent {
     }
 
     func perform() async throws -> some IntentResult & ReturnsValue<TransactionEntity> {
-        let prepared = try await prepareForLogging()
-        let transaction = try await ShortcutTransactionCommand.log(
+        let transaction = try await log { try await $amount.valueAskingIfMissing(zeroIsMissing: true) }
+        return .result(value: transaction)
+    }
+
+    func log(askingForAmount ask: @MainActor () async throws -> ShortcutMoney.Input) async throws -> TransactionEntity {
+        let (prepared, amount) = try await prepareForLogging(resolving: ask)
+        return try await ShortcutTransactionCommand.log(
             .init(
-                amountMinorUnits: try await prepared.minorUnits(from: $amount.valueAskingIfMissing(zeroIsMissing: true)),
+                amountMinorUnits: try await prepared.minorUnits(from: amount),
                 direction: direction.commandDirection,
                 accountID: account?.id,
                 payeeID: payee?.id,
@@ -110,7 +119,6 @@ struct LogTransactionIntent: AddOnlyTransactionIntent {
             ),
             session: session, in: prepared
         )
-        return .result(value: transaction)
     }
 }
 
@@ -148,11 +156,13 @@ struct LogTransferIntent: AddOnlyTransactionIntent {
     }
 
     func perform() async throws -> some IntentResult & ReturnsValue<TransactionEntity> {
-        let prepared = try await prepareForLogging()
+        let (prepared, amount) = try await prepareForLogging {
+            try await $amount.valueAskingIfMissing(zeroIsMissing: true)
+        }
         let transaction = try await ShortcutTransactionCommand.transfer(
             fromAccountID: fromAccount.id,
             toAccountID: toAccount.id,
-            amountMinorUnits: try await prepared.minorUnits(from: $amount.valueAskingIfMissing(zeroIsMissing: true)),
+            amountMinorUnits: try await prepared.minorUnits(from: amount),
             date: date,
             notes: notes,
             session: session, in: prepared
@@ -348,8 +358,8 @@ struct ImportTransactionFromTextIntent: AddOnlyTransactionIntent {
     }
 
     func perform() async throws -> some IntentResult & ReturnsValue<TransactionEntity> {
-        let prepared = try await prepareForLogging()
-        let transaction = try await ShortcutTransactionCommand.importFromText(text, session: session, in: prepared)
+        let (prepared, input) = try await prepareForLogging { text }
+        let transaction = try await ShortcutTransactionCommand.importFromText(input, session: session, in: prepared)
         return .result(value: transaction)
     }
 }

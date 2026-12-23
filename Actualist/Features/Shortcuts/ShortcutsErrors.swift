@@ -1,7 +1,7 @@
 import Foundation
 import Security
 
-enum ShortcutsError: LocalizedError, Equatable {
+enum ShortcutsError: LocalizedError, CustomLocalizedStringResourceConvertible, Equatable {
     case shortcutsDisabled
     case deviceLocked
     case noBudgetSelected
@@ -17,6 +17,7 @@ enum ShortcutsError: LocalizedError, Equatable {
     case transferDestinationMissing
     case defaultAccountMissing
     case textImportAmountMissing
+    case textImportTransferIncomplete
     case ambiguousMatch
     case unsupportedSplit
     case unsupportedTransfer
@@ -31,7 +32,9 @@ enum ShortcutsError: LocalizedError, Equatable {
     case trackingActionUnsupported
     case metricUnavailable
 
-    var errorDescription: String? {
+    var errorDescription: String? { String(localized: localizedStringResource) }
+
+    var localizedStringResource: LocalizedStringResource {
         switch self {
         case .shortcutsDisabled:
             "Shortcuts are turned off. Turn on Allow Shortcuts & Siri in Actualist under Settings > Privacy."
@@ -60,9 +63,11 @@ enum ShortcutsError: LocalizedError, Equatable {
         case .transferDestinationMissing:
             "Choose a destination account for the transfer."
         case .defaultAccountMissing:
-            "Choose an account or set a default account in Settings."
+            "Add or reopen an account in Actualist before logging a transaction."
         case .textImportAmountMissing:
             "That text does not include an amount. Add one and try again."
+        case .textImportTransferIncomplete:
+            "To import a transfer, name both accounts, like “transfer 50 from Checking to Savings”."
         case .ambiguousMatch:
             "That name matches more than one item. Be more specific."
         case .unsupportedSplit:
@@ -80,7 +85,7 @@ enum ShortcutsError: LocalizedError, Equatable {
         case .writeFailed:
             "Actualist could not save that change. Try again."
         case .refused(let sentence):
-            sentence
+            "\(sentence)"
         case .trackingActionUnsupported:
             "Tracking budgets do not have Move Money or To Budget. Use Set Category Budget or Get Budget Summary instead."
         case .metricUnavailable:

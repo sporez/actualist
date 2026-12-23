@@ -1,6 +1,11 @@
 import Foundation
 
 enum AccountOrderPreference {
+    static func transactionAccount(in orderedAccounts: [ActualAccount], defaultID: String?) -> ActualAccount? {
+        let open = orderedAccounts.filter { !$0.closed }
+        return open.first { $0.id == defaultID } ?? open.first
+    }
+
     static func ordered<Element: Identifiable>(
         _ elements: [Element],
         preferredIDs: [String]

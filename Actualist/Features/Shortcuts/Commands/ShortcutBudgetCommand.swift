@@ -51,7 +51,7 @@ enum ShortcutBudgetCommand {
         amountMinorUnits: Int,
         month: String?,
         session: ShortcutsBudgetSession, in context: PreparedBudget? = nil
-    ) async throws -> CategoryEntity {
+    ) async throws -> (category: CategoryEntity, confirmation: LocalizedStringResource) {
         guard amountMinorUnits > 0 else {
             throw ShortcutsError.amountInvalid
         }
@@ -64,18 +64,24 @@ enum ShortcutBudgetCommand {
             let monthID = loaded.selectedMonth
             let before = try category(resultID, in: loaded)
             try prepared.requireCurrent()
-            let saved = try await prepared.store.budget.moveMoneyAndRefresh(expectedMode: loaded.modeIdentity,
-                command: .move(
+            let saved = try await prepared.store.budget.moveMoneyWithReceipt(
+                expectedMode: loaded.modeIdentity,
+                commands: [.move(
                     fromCategoryID: fromCategoryID,
                     toCategoryID: toCategoryID,
                     amount: amountMinorUnits
-                ),
+                )],
                 budgetID: prepared.budgetID,
                 month: monthID,
                 actionSource: .shortcuts,
                 didMove: {}
             )
-            return savedCategory(before, in: saved)
+            let updated = savedCategory(before, in: saved.month)
+            guard let moved = saved.moves.first, moved.amount > 0 else {
+                return (updated, "Nothing was moved. There is no money available in To Budget.")
+            }
+            let spoken = ShortcutMoney.spoken(minorUnits: moved.amount, currency: prepared.currency)
+            return (updated, "Moved \(spoken).")
         }
     }
 

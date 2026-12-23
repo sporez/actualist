@@ -9,6 +9,9 @@
 # below 800 that is still listed, and on one that no longer exists. Adding a
 # line needs the maintainer's approval.
 
+# Keep TransactionEditorViewModel.swift (786 lines before the change). Loading
+# editor options stays here. AccountOrderPreference owns the shared default choice.
+
 # Below threshold, reviewed at 743 lines. Keep LocalFirstActualStore+Sync.swift
 # together. Background pulls reuse the same refresh as foreground sync.
 

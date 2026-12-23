@@ -1,4 +1,3 @@
-import AppIntents
 import Foundation
 import UIKit
 
@@ -41,27 +40,50 @@ final class ShortcutsBudgetSession {
         return isDeviceLocked() && !appState.settings.shortcutsLockedLoggingEnabled
     }
 
-    struct Request: Sendable {
+    /// Only the selection spans a question. A restore can replace the opening
+    /// while Siri waits, but a different selection must never receive the answer.
+    func prepare<Input: Sendable>(
+        resolving input: @MainActor () async throws -> Input,
+        unlockToLog: (@MainActor () async throws -> Void)? = nil
+    ) async throws -> (PreparedBudget, Input) {
+        try requireEnabled()
+        let selection = ShortcutSelection(appState.settings)
+        let revision = appState.budgetSelectionGeneration.current
+        let value = try await input()
+        try Task.checkCancellation()
+        let request = request()
+        guard request.selection == selection,
+              appState.budgetSelectionGeneration.isCurrent(revision, requiringNotCancelled: false)
+        else { throw ShortcutsError.budgetBusy }
+        if let unlockToLog, try needsUnlockToLog() {
+            try await unlockToLog()
+            guard try !needsUnlockToLog() else { throw ShortcutsError.deviceLocked }
+        }
+        return (try await prepare(request), value)
+    }
+
+    private struct Request: Sendable {
         let selection: ShortcutSelection
         let generation: Int
         let awaitingFirstUnlock: Bool
-        let defaultAccountID: String?
     }
 
-    func request() -> Request {
+    private func request() -> Request {
         let settings = appState.settings
         return Request(
             selection: ShortcutSelection(settings), generation: appState.localFirstStore.budgetSessionGeneration,
             awaitingFirstUnlock: !appState.localFirstStore.hasOpenBudget
-                && !settings.shortcutsLockedLoggingEnabled && isDeviceLocked(),
-            defaultAccountID: settings.selectedBudgetID.flatMap { settings.defaultAccountIDByBudgetID[$0] }
+                && !settings.shortcutsLockedLoggingEnabled && isDeviceLocked()
         )
     }
 
     @discardableResult
-    func prepare(_ request: Request? = nil) async throws -> PreparedBudget {
+    func prepare() async throws -> PreparedBudget {
+        try await prepare(request())
+    }
+
+    private func prepare(_ request: Request) async throws -> PreparedBudget {
         try requireEnabled()
-        let request = request ?? self.request()
         let settings = appState.settings
         let store = appState.localFirstStore
         guard request.selection == ShortcutSelection(settings)
@@ -119,7 +141,7 @@ final class ShortcutsBudgetSession {
             }
         }
         let prepared = PreparedBudget(
-            budgetID: budgetID, store: store, defaultAccountID: request.defaultAccountID,
+            budgetID: budgetID, store: store,
             currency: currency, generation: generation,
             selection: request.selection, appState: appState
         )
@@ -275,7 +297,6 @@ struct ShortcutSelection: Equatable, Sendable {
 struct PreparedBudget {
     let budgetID: String
     let store: LocalFirstActualStore
-    let defaultAccountID: String?
     nonisolated let currency: BudgetCurrency
     let generation: Int
     let selection: ShortcutSelection
@@ -290,20 +311,37 @@ struct PreparedBudget {
         else { throw ShortcutsError.budgetBusy }
     }
 
-    func minorUnits(from amount: IntentCurrencyAmount) throws -> Int {
+    func minorUnits(from amount: ShortcutMoney.Input) throws -> Int {
         try requireCurrent()
-        return try ShortcutMoney.minorUnits(from: amount, currency: currency)
+        return try ShortcutMoney.minorUnits(from: amount.resolved(in: currency), currency: currency)
+    }
+
+    private func accountDisplays() async throws -> [AccountDisplay] {
+        try requireCurrent()
+        if store.accounts.cachedAccountDisplays == nil {
+            try await store.accounts.refreshAccountsWithBalances(budgetID: budgetID)
+            try requireCurrent()
+        }
+        guard let displays = store.accounts.cachedAccountDisplays else { throw ShortcutsError.budgetBusy }
+        return displays
+    }
+
+    func accountForLogging(id: String?) async throws -> ActualAccount {
+        let accounts = try await accountDisplays().map(\.account)
+        if let id {
+            guard let account = accounts.first(where: { $0.id == id }) else { throw ShortcutsError.accountNotFound }
+            guard !account.closed else { throw ShortcutsError.accountClosed }
+            return account
+        }
+        guard let account = AccountOrderPreference.transactionAccount(
+            in: appState.orderedAccounts(accounts, budgetID: budgetID),
+            defaultID: appState.defaultAccountID(forBudgetID: budgetID)
+        ) else { throw ShortcutsError.defaultAccountMissing }
+        return account
     }
 
     func accounts(includeClosed: Bool, matching query: String? = nil) async throws -> [AccountEntity] {
-        try requireCurrent()
-        var displays = store.accounts.accountDisplays(budgetID: budgetID)
-        if displays.isEmpty {
-            try await store.accounts.refreshAccountsWithBalances(budgetID: budgetID)
-            try requireCurrent()
-            displays = store.accounts.accountDisplays(budgetID: budgetID)
-        }
-        return displays.compactMap { display in
+        try await accountDisplays().compactMap { display in
             if !includeClosed, display.account.closed {
                 return nil
             }

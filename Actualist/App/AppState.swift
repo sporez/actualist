@@ -5,7 +5,12 @@ import UserNotifications
 @MainActor
 @Observable
 final class AppState {
-    var settings: AppSettings
+    @ObservationIgnored private(set) var budgetSelectionGeneration = OperationGeneration()
+    var settings: AppSettings {
+        didSet {
+            if oldValue.selectedBudgetID != settings.selectedBudgetID { budgetSelectionGeneration.begin() }
+        }
+    }
     var setupPhase: SetupPhase
     var selectedTab: AppTab = .budget
     var accountNavigationPath: [ActualAccount] = []

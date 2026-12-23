@@ -69,26 +69,45 @@ struct ShortcutTransactionCommandTests {
         #expect(transaction.amount?.amount == Decimal(200))
     }
 
-    @Test func logUsesDefaultAccountAndFailsWhenMissing() async throws {
-        let (session, _) = try await makeSession(defaultAccountID: "checking")
-        let transaction = try await ShortcutTransactionCommand.log(
-            .init(
-                amountMinorUnits: 500,
-                direction: .spend,
-                payeeName: "Snack",
-                cleared: false
-            ),
-            session: session
-        )
-        #expect(transaction.account == "Checking")
-
-        let (bareSession, _) = try await makeSession()
-        await #expect(throws: ShortcutsError.defaultAccountMissing) {
-            _ = try await ShortcutTransactionCommand.log(
-                .init(amountMinorUnits: 500, direction: .spend, payeeName: "Snack", cleared: false),
-                session: bareSession
-            )
+    @Test(arguments: [
+        ("checking", "", false, "checking"),
+        (nil, "", false, "savings"),
+        ("checking", "UPDATE accounts SET closed = 1 WHERE id = 'checking'", false, "savings"),
+        ("deleted", "", false, "savings"),
+        (nil, "UPDATE accounts SET closed = 1 WHERE id = 'savings'", false, "credit"),
+        (nil, "", true, "checking"),
+        (nil, "UPDATE accounts SET closed = 1", false, nil)
+    ])
+    func logWithoutAccount(
+        defaultID: String?, fixtureSQL: String, cold: Bool, expectedID: String?
+    ) async throws {
+        let bundle = try await fixtures.makeOpenedWritableStoreBundle(additionalFixtureSQL: fixtureSQL)
+        let store = bundle.store
+        if cold { store.reset() }
+        let state = try fixtures.makeAppState(for: bundle)
+        state.setDefaultAccountID(defaultID, budgetID: "group-1")
+        let session = ShortcutsBudgetSession(appState: state)
+        if cold {
+            try await session.prepare()
+            try #require(store.accounts.cachedAccountDisplays == nil)
+        } else {
+            state.updateAccountOrder(["savings", "credit"], budgetID: "group-1")
+            try await store.accounts.refreshAccountsWithBalances(budgetID: "group-1")
         }
+
+        let input = ShortcutTransactionCommand.LogInput(amountMinorUnits: 500, direction: .spend, payeeName: "Snack")
+        var expectedRows = Set<String>()
+        if let expectedID {
+            let saved = try await ShortcutTransactionCommand.log(input, session: session)
+            #expect(try await session.actualTransaction(id: saved.id).account == expectedID)
+            expectedRows.insert(saved.id)
+        } else {
+            await #expect(throws: ShortcutsError.defaultAccountMissing) {
+                try await ShortcutTransactionCommand.log(input, session: session)
+            }
+        }
+        let messages = try fixtures.storedCRDTMessages(at: bundle.fileManager.databaseURL(fileID: "file-1"))
+        #expect(Set(messages.filter { $0.dataset == "transactions" }.map(\.row)) == expectedRows)
     }
 
     @Test func transferMovesBetweenAccounts() async throws {
@@ -402,15 +421,50 @@ struct ShortcutTransactionCommandTests {
         }
     }
 
-    @Test func importFromTextLogsSpend() async throws {
-        let (session, _) = try await makeSession(defaultAccountID: "checking")
-        let transaction = try await ShortcutTransactionCommand.importFromText(
-            "$12.50 coffee",
-            session: session
-        )
-        #expect(transaction.payee == "coffee")
-        #expect(transaction.amount?.amount == Decimal(string: "-12.50"))
-        #expect(transaction.account == "Checking")
+    @Test(arguments: [
+        ("12,50 coffee in Checking", "Checking Plus", false),
+        ("transfer 12,50 from Checking to Savings", "Checking Plus", false),
+        ("transfer 12,50 from Savings to checking", "Checking Plus", false),
+        ("12,50 coffee in Checking", "Checking", true)
+    ])
+    func importRespectsClosedExactAccount(text: String, openName: String, succeeds: Bool) async throws {
+        let bundle = try await fixtures.makeOpenedWritableStoreBundle(additionalFixtureSQL: """
+            UPDATE accounts SET closed = 1 WHERE id = 'checking';
+            UPDATE accounts SET name = '\(openName)' WHERE id = 'credit';
+            """)
+        let session = ShortcutsBudgetSession(appState: try fixtures.makeAppState(for: bundle))
+        var expected = Set<String>()
+        if succeeds {
+            let saved = try await ShortcutTransactionCommand.importFromText(text, session: session)
+            let row = try await session.actualTransaction(id: saved.id)
+            #expect(row.account == "credit")
+            #expect(row.amount == -1_250)
+            expected.insert(saved.id)
+        } else {
+            await #expect(throws: ShortcutsError.accountClosed) {
+                try await ShortcutTransactionCommand.importFromText(text, session: session)
+            }
+        }
+        let messages = try fixtures.storedCRDTMessages(at: bundle.fileManager.databaseURL(fileID: "file-1"))
+        #expect(Set(messages.filter { $0.dataset == "transactions" }.map(\.row)) == expected)
+    }
+
+    @Test(arguments: [
+        ("$12.50 coffee", "checking", -1_250, "coffee"),
+        ("spent £12 at Cafe in Card 2", "credit", -1_200, "Cafe"),
+        ("-$5", "checking", -500, nil),
+        ("$-5", "checking", -500, nil)
+    ])
+    func importFromTextLogsSpend(text: String, accountID: String, amount: Int, payee: String?) async throws {
+        let (session, _) = try await makeSession(defaultAccountID: "checking", extraSQL: """
+            UPDATE accounts SET name = 'Card' WHERE id = 'savings';
+            UPDATE accounts SET name = 'Card 2' WHERE id = 'credit';
+            """)
+        let saved = try await ShortcutTransactionCommand.importFromText(text, session: session)
+        let row = try await session.actualTransaction(id: saved.id)
+        #expect(row.account == accountID)
+        #expect(row.amount == amount)
+        if let payee { #expect(saved.payee == payee) }
     }
 
     @Test func categorizingAReconciledTransactionFailsClosedWithAClearMessage() async throws {

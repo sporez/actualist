@@ -2,6 +2,21 @@ import AppIntents
 import Foundation
 
 enum ShortcutMoney {
+    struct Input: Sendable {
+        let value: IntentCurrencyAmount
+        let placeholderCode: String?
+
+        /// Shortcuts preselects the first currency in its list and returns it even
+        /// for a bare number. Preserve the device currency and any changed code.
+        func resolved(in currency: BudgetCurrency, localeCode: String = ShortcutMoney.currencyCode) -> IntentCurrencyAmount {
+            guard let placeholderCode, value.currencyCode == placeholderCode else { return value }
+            let code = BudgetCurrency.catalog(code: placeholderCode).code
+            guard code == Locale.Currency.isoCurrencies.first?.identifier,
+                  code != localeCode, code != currency.code else { return value }
+            return IntentCurrencyAmount(amount: value.amount, currencyCode: currency.code)
+        }
+    }
+
     static var fallback: BudgetCurrency {
         BudgetCurrency.catalog(code: Locale.current.currency?.identifier ?? "USD")
     }
@@ -67,10 +82,12 @@ enum ShortcutMoney {
         guard let amount else {
             return resolved.formatted(0)
         }
-        return resolved.formatted((try? minorUnits(from: amount, currency: resolved)) ?? 0)
+        return spoken(minorUnits: (try? minorUnits(from: amount, currency: resolved)) ?? 0, currency: resolved)
     }
 
     static func spoken(minorUnits: Int, currency: BudgetCurrency? = nil) -> String {
-        (currency ?? fallback).formatted(minorUnits)
+        var resolved = currency ?? fallback
+        if minorUnits % BudgetCurrency.storageScale != 0 { resolved.hideFraction = false }
+        return resolved.showingStoredFraction(of: minorUnits).formatted(minorUnits)
     }
 }

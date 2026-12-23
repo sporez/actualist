@@ -192,21 +192,17 @@ enum ShortcutTransactionCommand {
         _ input: LogInput,
         prepared: PreparedBudget
     ) async throws -> TransactionDraft {
-        let accountID = try resolvedAccountID(input.accountID, prepared: prepared)
-        let account = try await prepared.account(id: accountID, includeClosed: true)
-        if account.closed {
-            throw ShortcutsError.accountClosed
-        }
+        let account = try await prepared.accountForLogging(id: input.accountID)
         let amountCents = abs(input.amountMinorUnits)
         guard amountCents > 0 else {
             throw ShortcutsError.amountInvalid
         }
         let transfer = try await isTransferPayee(input.payeeID, prepared: prepared)
-        let omitCategory = account.offBudget || transfer
+        let omitCategory = account.offbudget || transfer
         var categoryID = omitCategory ? nil : input.categoryID
         let payeeName = resolvedPayeeName(id: input.payeeID, name: input.payeeName)
         var draft = TransactionDraft(
-            accountID: accountID,
+            accountID: account.id,
             date: input.date ?? Date(),
             amountMinorUnits: input.direction == .inflow ? amountCents : -amountCents,
             payeeID: input.payeeID,
@@ -246,17 +242,6 @@ enum ShortcutTransactionCommand {
     }
 
     @MainActor
-    private static func resolvedAccountID(_ accountID: String?, prepared: PreparedBudget) throws -> String {
-        if let accountID {
-            return accountID
-        }
-        guard let defaultAccountID = prepared.defaultAccountID else {
-            throw ShortcutsError.defaultAccountMissing
-        }
-        return defaultAccountID
-    }
-
-    @MainActor
     private static func resolveAccount(
         text: String?,
         required: Bool,
@@ -268,9 +253,11 @@ enum ShortcutTransactionCommand {
             }
             return nil
         }
-        let accounts = try await prepared.accounts(includeClosed: false)
+        let accounts = try await prepared.accounts(includeClosed: true)
+        let exact = accounts.filter { $0.name.localizedCaseInsensitiveCompare(text) == .orderedSame }
+        if !exact.isEmpty, exact.allSatisfy(\.closed) { throw ShortcutsError.accountClosed }
         return try uniqueMatch(
-            in: accounts,
+            in: accounts.filter { !$0.closed },
             named: \.name,
             query: text,
             notFound: .accountNotFound

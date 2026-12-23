@@ -428,12 +428,9 @@ final class TransactionEditorViewModel {
             apply(options, loadedMonth: month, preferredAccountIDs: preferredAccountIDs)
 
             if selectedAccountID == nil {
-                let defaultAccountID = appState.defaultAccountID(forBudgetID: budgetID)
-                if let defaultAccountID, openAccounts.contains(where: { $0.id == defaultAccountID }) {
-                    selectedAccountID = defaultAccountID
-                } else {
-                    selectedAccountID = openAccounts.first?.id
-                }
+                selectedAccountID = AccountOrderPreference.transactionAccount(
+                    in: accounts, defaultID: appState.defaultAccountID(forBudgetID: budgetID)
+                )?.id
             }
         } catch {
             errorMessage = error.userFacingMessage

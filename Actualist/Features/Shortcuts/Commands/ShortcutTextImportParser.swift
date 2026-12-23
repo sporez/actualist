@@ -19,26 +19,22 @@ struct ShortcutTextImportParse: Equatable, Sendable {
 
 enum ShortcutTextImportParser {
     static func parse(_ text: String, currency: BudgetCurrency = ShortcutMoney.fallback) throws -> ShortcutTextImportParse {
+        // Preserve hard breaks until grouping is resolved. Only spaces can join digits.
         let normalized = text
-            .replacingOccurrences(of: "\\s+", with: " ", options: .regularExpression)
+            .replacing(#/\s+/#) { $0.output.contains(where: { $0.isNewline || $0 == "\t" }) ? "\t" : " " }
             .trimmingCharacters(in: .whitespacesAndNewlines)
         guard !normalized.isEmpty else {
             throw ShortcutsError.textImportAmountMissing
         }
 
-        if let transfer = parseTransfer(normalized, currency: currency) {
-            return transfer
-        }
+        if let transfer = try parseTransfer(normalized, currency: currency) { return transfer }
 
         let withoutDates = strippingDates(from: normalized)
-        guard let amountMatch = firstAmount(in: withoutDates) else {
-            throw ShortcutsError.textImportAmountMissing
-        }
-        let amountMinorUnits = try ShortcutMoney.minorUnits(from: amountMatch.decimal, currency: currency)
-
-        var working = removing(amountMatch.raw, from: withoutDates)
-        let direction = parseDirection(in: working) ?? .spend
-        working = removingKeywords(from: working)
+        let amount = try firstAmount(in: withoutDates, currency: currency)
+        var working = withoutDates.replacingCharacters(in: amount.range, with: " ")
+        let direction: ShortcutTransactionDirection = firstMatch(inflow, in: working) == nil ? .spend : .inflow
+        working = working.replacingOccurrences(of: keywords, with: " ", options: .regularExpression)
+            .replacingOccurrences(of: "\\s+", with: " ", options: .regularExpression)
 
         var payeeText = capture(after: ["on", "at"], in: &working)
         var accountText = capture(after: ["in"], in: &working)
@@ -56,7 +52,7 @@ enum ShortcutTextImportParser {
         }
 
         return ShortcutTextImportParse(
-            amountMinorUnits: amountMinorUnits,
+            amountMinorUnits: amount.units,
             direction: direction,
             payeeText: payeeText,
             accountText: accountText,
@@ -70,54 +66,130 @@ enum ShortcutTextImportParser {
     private static func parseTransfer(
         _ text: String,
         currency: BudgetCurrency
-    ) -> ShortcutTextImportParse? {
-        let pattern = #"^transfer\s+(\$?[\d,]+(?:\.\d{1,2})?)\s+from\s+(.+?)\s+to\s+(.+)$"#
-        guard let match = firstMatch(pattern, in: text, options: [.caseInsensitive]) else {
+    ) throws -> ShortcutTextImportParse? {
+        guard let start = firstMatch(#"^(?:\#(datePattern)\s+)*transfer\b\s*:?\s*(.*)$"#, in: text, options: [.caseInsensitive]),
+              let rest = start.capture(1, in: text) else { return nil }
+        guard let match = firstMatch(#"^(.+?)\sfrom\s(.+?)\sto\s(.+)$"#, in: rest, options: [.caseInsensitive]),
+              let amountText = match.capture(1, in: rest),
+              let source = match.capture(2, in: rest),
+              let destination = match.capture(3, in: rest) else {
+            let rest = strippingDates(from: rest)
+            if firstMatch(#"^(?:(?:from|to)\b|[-+−]\s)"#, in: rest, options: [.caseInsensitive]) != nil
+                || (try? firstAmount(in: rest, currency: currency))?.range.lowerBound == rest.startIndex {
+                throw ShortcutsError.textImportTransferIncomplete
+            }
             return nil
         }
-        guard let amountText = match.capture(1, in: text),
-              let amount = decimal(from: amountText),
-              let minorUnits = try? ShortcutMoney.minorUnits(from: amount, currency: currency) else {
-            return nil
+        let raw = strippingDates(from: amountText)
+        guard !raw.contains("-"), !raw.contains("−"), let amount = try? firstAmount(in: raw, currency: currency),
+              amount.range == raw.startIndex..<raw.endIndex, amount.units > 0 else {
+            throw ShortcutsError.amountInvalid
         }
-        let source = match.capture(2, in: text)?.trimmingCharacters(in: .whitespacesAndNewlines)
-        let destination = match.capture(3, in: text)?.trimmingCharacters(in: .whitespacesAndNewlines)
         return ShortcutTextImportParse(
-            amountMinorUnits: minorUnits,
+            amountMinorUnits: amount.units,
             direction: .transfer,
             payeeText: nil,
-            accountText: source,
-            destinationAccountText: destination,
+            accountText: source.replacingOccurrences(of: "\t", with: " "),
+            destinationAccountText: destination.replacingOccurrences(of: "\t", with: " "),
             categoryText: nil,
             notes: nil,
             date: nil
         )
     }
 
-    private static func parseDirection(in text: String) -> ShortcutTransactionDirection? {
-        let lower = text.lowercased()
-        if lower.contains("received") || lower.contains("inflow") || lower.contains("got") {
-            return .inflow
+    private static let inflow = #"(?i)\b(?:received|inflow|got)\b"#
+    private static let keywords = inflow + #"|(?i)\b(?:spent|spend)\b"#
+    private static let codePrefix = #"^(?:\#(keywords))$"#
+    private static let datePattern = #"\b\d{4}-\d{1,2}-\d{1,2}\b"#
+    private static let currencyCodes = Set(Locale.Currency.isoCurrencies.map(\.identifier))
+
+    /// Only a currency or its surrounding punctuation may touch the number.
+    private static func wrapper(
+        _ part: Substring, before: Bool, requireCurrency: Bool = false
+    ) -> Bool {
+        let punctuation = before ? "([{\"'“‘«" : ")]}\"'”’».,;!?…"
+        var token = part.trimmingCharacters(in: CharacterSet(charactersIn: punctuation))
+        if before {
+            token = token.replacingOccurrences(of: "−", with: "-")
+            if token.first == "-" || token.first == "+" { token.removeFirst() }
+            else if token.last == "-" || token.last == "+" { token.removeLast() }
         }
-        if lower.contains("spent") || lower.contains("spend") {
-            return .spend
-        }
-        return nil
+        if token.isEmpty { return !requireCurrency }
+        return currencyCodes.contains(token)
+            || token.wholeMatch(of: #/\p{Sc}|(?:US|A|AU|C|CA|NZ|HK|S|SG|NT|R|MX)\$/#) != nil
     }
 
-    private static func firstAmount(in text: String) -> (raw: String, decimal: Decimal)? {
-        let pattern = #"\$?-?[\d,]+(?:\.\d{1,2})?"#
-        guard let match = firstMatch(pattern, in: text),
-              let raw = match.capture(0, in: text),
-              let decimal = decimal(from: raw) else {
-            return nil
-        }
-        return (raw, decimal)
+    private static func digit(_ character: Character) -> Bool {
+        character.unicodeScalars.first?.properties.generalCategory == .decimalNumber
     }
 
-    private static func decimal(from raw: String) -> Decimal? {
-        let cleaned = raw.replacingOccurrences(of: "$", with: "").replacingOccurrences(of: ",", with: "")
-        return Decimal(string: cleaned)
+    /// Take the first number or refuse it. A later digit may be part of an account name.
+    private static func firstAmount(in text: String, currency: BudgetCurrency) throws -> (range: Range<String.Index>, units: Int) {
+        let words = text.split(whereSeparator: \.isWhitespace)
+        guard let first = words.firstIndex(where: { $0.contains(where: digit) }),
+              let firstDigit = words[first].firstIndex(where: digit) else {
+            throw ShortcutsError.textImportAmountMissing
+        }
+
+        var prefix = words[first][..<firstDigit]
+        let leadingDecimal = prefix.last == "." || prefix.last == ","
+        if leadingDecimal { prefix = prefix.dropLast() }
+        guard wrapper(prefix, before: true) else { throw ShortcutsError.amountInvalid }
+        var last = first
+        let start = prefix.endIndex
+        var number = text[start..<words[first].endIndex]
+        if currency.numberFormat == .spaceComma, number.count <= 3, number.allSatisfy(digit) {
+            while last + 1 < words.count, text[words[last].endIndex] == " ",
+                  words[last + 1].prefix(while: digit).count == 3 {
+                last += 1
+                number = text[start..<words[last].endIndex]
+                if words[last].count != 3 { break }
+            }
+        }
+        guard let end = number.lastIndex(where: digit) else { throw ShortcutsError.amountInvalid }
+        let suffix = number[number.index(after: end)...]
+        guard wrapper(suffix, before: false) else { throw ShortcutsError.amountInvalid }
+        let raw = number[...end]
+        guard validNumber(raw, format: currency.numberFormat),
+              case .success(let units) = BudgetMoneyInputFormat.minorUnits(String(raw), currency: currency) else {
+            throw ShortcutsError.amountInvalid
+        }
+
+        var lower = words[first].startIndex
+        var upper = words[last].endIndex
+        // A free-standing currency can belong to an account, as in “Travel USD 12”.
+        let allowCurrency = first < 2 || firstMatch(codePrefix, in: String(words[first - 2])) != nil
+        if first > 0, allowCurrency, prefix.isEmpty || prefix == "-" || prefix == "+" || prefix == "−",
+           wrapper(words[first - 1], before: true, requireCurrency: true) {
+            lower = words[first - 1].startIndex
+        }
+        if last + 1 < words.count, suffix.isEmpty, wrapper(words[last + 1], before: false, requireCurrency: true) {
+            upper = words[last + 1].endIndex
+        }
+        // As in b4, only a minus directly before the digit or comma negates the parsed value.
+        let negative = (prefix.last == "-" || prefix.last == "−") && raw.first != "."
+        return (lower..<upper, negative ? -units : units)
+    }
+
+    /// The shared editor accepts arithmetic and numeric prefixes. Admit only
+    /// one complete decimal or correctly grouped number before using it.
+    private static func validNumber(_ raw: Substring, format: ActualNumberFormat) -> Bool {
+        guard !raw.contains(where: { digit($0) && !$0.isASCII }) else { return false }
+        let group = format == .spaceComma ? " " : format.thousandsSeparator
+        let parts = raw.split(omittingEmptySubsequences: false) { !digit($0) }
+        var marks = raw.filter { !digit($0) }.map { $0 == "'" ? Character("’") : $0 }
+        guard let first = parts.first, let last = parts.last else { return false }
+        if marks.isEmpty { return true }
+        if marks.count == 1, marks[0] == "." || marks[0] == "," {
+            if last.count <= 2 { return true }
+            if first.isEmpty { return false }
+            if marks[0] != group { return true }
+        }
+        if marks.last == format.decimalSeparator { marks.removeLast() }
+        let width = format == .commaDotIn ? 2 : 3
+        guard (1...width).contains(first.count), !marks.isEmpty, marks.allSatisfy({ $0 == group }),
+              parts[marks.count].count == 3 else { return false }
+        return parts[1..<marks.count].allSatisfy { $0.count == width }
     }
 
     private static func removing(_ snippet: String, from text: String) -> String {
@@ -126,23 +198,10 @@ enum ShortcutTextImportParser {
             .trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
-    private static func removingKeywords(from text: String) -> String {
-        let keywords = ["spent", "spend", "received", "inflow", "got"]
-        var working = text
-        for keyword in keywords {
-            working = removing(keyword, from: working)
-        }
-        return working
-    }
-
     private static func strippingDates(from text: String) -> String {
-        text.replacingOccurrences(
-            of: #"\b\d{4}-\d{1,2}-\d{1,2}\b"#,
-            with: " ",
-            options: .regularExpression
-        )
-        .replacingOccurrences(of: "\\s+", with: " ", options: .regularExpression)
-        .trimmingCharacters(in: .whitespacesAndNewlines)
+        text.replacingOccurrences(of: datePattern, with: " ", options: .regularExpression)
+            .replacingOccurrences(of: " +", with: " ", options: .regularExpression)
+            .trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
     private static func capture(after prefixes: [String], in text: inout String) -> String? {

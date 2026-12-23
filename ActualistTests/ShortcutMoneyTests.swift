@@ -55,6 +55,33 @@ struct ShortcutMoneyTests {
         #expect(!ShortcutMoney.isMissing(real, zeroIsMissing: true))
     }
 
+    @Test(arguments: [
+        ("ADP", "ADP", "USD", true),
+        ("ADP", "ADP", "JPY", true),
+        ("ADP", "USD", "EUR", false),
+        ("EUR", "EUR", "USD", false),
+        ("USD", "USD", "EUR", false),
+        ("usd", "usd", "EUR", false),
+        ("ADP", "EUR", "EUR", true),
+        ("ADP", "GBP", "EUR", false),
+        (nil, "ADP", "USD", false)
+    ])
+    func promptedCurrency(placeholder: String?, answer: String, budget: String, accepted: Bool) throws {
+        let currency = BudgetCurrency.catalog(code: budget)
+        let input = ShortcutMoney.Input(
+            value: IntentCurrencyAmount(amount: 5, currencyCode: answer), placeholderCode: placeholder
+        )
+        let resolved = input.resolved(in: currency, localeCode: "USD")
+        if accepted {
+            #expect(resolved.currencyCode == budget)
+            #expect(try ShortcutMoney.minorUnits(from: resolved, currency: currency) == 500)
+        } else {
+            #expect(throws: ShortcutsError.currencyMismatch) {
+                try ShortcutMoney.minorUnits(from: resolved, currency: currency)
+            }
+        }
+    }
+
     @Test func convertsIntentCurrencyAmountToMinorUnits() throws {
         let amount = IntentCurrencyAmount(
             amount: Decimal(string: "20.00")!,
@@ -75,6 +102,15 @@ struct ShortcutMoneyTests {
 
     @Test func usesLocaleCurrencyCode() {
         #expect(!ShortcutMoney.currencyCode.isEmpty)
+    }
+
+    @Test(arguments: [("USD", 1_250), ("USD", 1_200), ("JPY", 1_250)])
+    func spokenAmountsKeepStoredFractions(code: String, value: Int) {
+        let hidden = BudgetCurrency.catalog(code: code, hideFraction: true)
+        let exact = BudgetCurrency.catalog(code: code).showingStoredFraction(of: value)
+        let expected = (value == 1_200 ? hidden : exact).formatted(value)
+        #expect(ShortcutMoney.spoken(minorUnits: value, currency: hidden) == expected)
+        #expect(ShortcutMoney.spoken(ShortcutMoney.intentAmount(minorUnits: value, currency: hidden), currency: hidden) == expected)
     }
 
     @Test func spokenAmountsUseFormattedMoney() {

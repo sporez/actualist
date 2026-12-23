@@ -21,6 +21,7 @@ struct ShortcutErrorTests {
             .transferDestinationMissing,
             .defaultAccountMissing,
             .textImportAmountMissing,
+            .textImportTransferIncomplete,
             .ambiguousMatch,
             .unsupportedSplit,
             .unsupportedTransfer,
@@ -31,6 +32,8 @@ struct ShortcutErrorTests {
             .templateUnsupported
         ]
 
+        let refusal = "Choose a different account."
+        #expect(String(localized: ShortcutsError.refused(refusal).localizedStringResource) == refusal)
         for error in cases {
             let copy = try #require(error.errorDescription)
             #expect(!copy.isEmpty)

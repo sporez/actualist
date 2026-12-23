@@ -176,13 +176,28 @@ final class BudgetWorkflows {
         actionSource: BudgetActionSource = .ui,
         didMove: @escaping @MainActor @Sendable () async -> Void
     ) async throws -> LoadedBudgetMonth? {
+        try await moveMoneyWithReceipt(
+            expectedMode: expectedMode, commands: commands, budgetID: budgetID, month: month,
+            actionSource: actionSource, didMove: didMove
+        ).month
+    }
+
+    /// The commit decides how much was available. Its result survives a missed refresh.
+    func moveMoneyWithReceipt(
+        expectedMode: BudgetModeIdentity?,
+        commands: [BudgetMoveMoneyCommand],
+        budgetID: String,
+        month: String,
+        actionSource: BudgetActionSource,
+        didMove: @escaping @MainActor @Sendable () async -> Void
+    ) async throws -> (month: LoadedBudgetMonth?, moves: [BudgetMoveMoneyCommand]) {
         let database = try store.requireDatabase(for: budgetID)
         let generation = store.budgetSessionGeneration
         let mode = try await BudgetModeSQL.requireBudgetMode(expectedMode, in: database)
         #if DEBUG
         await store.testSeams?.userActionBeforeCommitHook?()
         #endif
-        let change = try await database.commitUserActionPlan(
+        let commit = try await database.commitUserActionPlan(
             source: actionSource,
             expectedMode: mode
         ) { database, db in
@@ -207,17 +222,18 @@ final class BudgetWorkflows {
                         )
                     }
                 ),
-                outcome: ()
+                outcome: resolved
             )
-        }.change
+        }
         await didMove()
-        return await store.finishDurableBudgetWrite(
+        let refreshed = await store.finishDurableBudgetWrite(
             database: database,
             budgetID: budgetID,
             generation: generation,
-            change: change,
+            change: commit.change,
             month: month
         )
+        return (refreshed, commit.outcome)
     }
 
     func setCategoryCarryoverAndRefresh(expectedMode: BudgetModeIdentity? = nil,

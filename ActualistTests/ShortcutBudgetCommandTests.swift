@@ -101,7 +101,7 @@ struct ShortcutBudgetCommandTests {
             month: "2026-07",
             session: session
         )
-        #expect(try ShortcutMoney.minorUnits(from: moved.budgeted!) == 8_000)
+        #expect(try ShortcutMoney.minorUnits(from: moved.category.budgeted!) == 8_000)
 
         // A move from To Budget is limited to what To Budget has, floored at zero.
         let toBudget = try await session.loadedMonth(preferred: "2026-07").month.toBudget
@@ -112,7 +112,29 @@ struct ShortcutBudgetCommandTests {
             month: "2026-07",
             session: session
         )
-        #expect(try ShortcutMoney.minorUnits(from: returned.budgeted!) == 8_000 + max(min(1_000, toBudget), 0))
+        #expect(try ShortcutMoney.minorUnits(from: returned.category.budgeted!) == 8_000 + max(min(1_000, toBudget), 0))
+    }
+
+    // Oracle gap: Actual's budget replay has no Shortcuts confirmation.
+    @Test(arguments: [0, 1_250])
+    func moveConfirmsOnlyWhatWasAvailable(_ available: Int) async throws {
+        let session = try await makeSession()
+        let month = "2026-07"
+        let before = try await session.loadedMonth(preferred: month)
+        let start = 50_000 + before.month.toBudget - available
+        _ = try await ShortcutBudgetCommand.assign(
+            categoryID: "groceries", amountMinorUnits: start, month: month, session: session
+        )
+        try #require(try await session.loadedMonth(preferred: month).month.toBudget == available)
+        let result = try await ShortcutBudgetCommand.move(
+            fromCategoryID: nil, toCategoryID: "groceries", amountMinorUnits: 5_000, month: month, session: session
+        )
+        let saved = try await session.category(id: "groceries", month: month)
+        #expect(saved.budgeted?.amount == before.currency.displayAmount(fromMinorUnits: start + available))
+        let expected = available == 0
+            ? "Nothing was moved. There is no money available in To Budget."
+            : "Moved \(before.currency.formatted(available))."
+        #expect(String(localized: result.confirmation) == expected)
     }
 
     @Test func applyTemplateAndCarryoverUseExistingStoreMethods() async throws {

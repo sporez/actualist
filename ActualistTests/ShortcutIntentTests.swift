@@ -628,6 +628,69 @@ struct ShortcutIntentTests {
         #expect(appState.routeCoordinator.pendingRoute == .newTransaction(ShortcutEditorPrefill(direction: .spend)))
     }
 
+    enum DuringAmountQuestion: CaseIterable {
+        case coldRestore, reopen, closeAndRestore, switchBudget, switchBack, cancel
+    }
+
+    @Test(arguments: DuringAmountQuestion.allCases)
+    func loggingAcrossAmountQuestion(_ event: DuringAmountQuestion) async throws {
+        let bundle = try await fixtures.makeOpenedWritableStoreBundle(syncTransportFactory: { _ in RecordingSyncTransport() })
+        let store = bundle.store
+        if event == .coldRestore { store.reset() }
+        let state = try fixtures.makeAppState(for: bundle)
+        state.setDefaultAccountID("checking", budgetID: "group-1")
+        let log = LogTransactionIntent()
+        log.session = ShortcutsBudgetSession(appState: state, isDeviceLocked: { false })
+        log.direction = .spend
+        log.cleared = false
+
+        func savedIDs(_ file: String) throws -> Set<String> {
+            let messages = try fixtures.storedCRDTMessages(at: bundle.fileManager.databaseURL(fileID: file))
+            return Set(messages.filter { $0.dataset == "transactions" }.map(\.row))
+        }
+        let before = try savedIDs("file-1")
+        func answer() async throws -> ShortcutMoney.Input {
+            switch event {
+            case .coldRestore:
+                #expect(!store.hasOpenBudget)
+                await state.beginForegroundSession()
+                try #require(store.isOpen(budgetID: "group-1"))
+            case .reopen:
+                try #require(try await store.openCachedBudget(bundle.budget))
+            case .closeAndRestore:
+                store.closeOpenBudget()
+                await state.beginForegroundSession()
+                try #require(store.isOpen(budgetID: "group-1"))
+            case .switchBudget, .switchBack:
+                let other = try fixtures.installCachedBudget(in: bundle, fileID: "file-2", groupID: "group-2")
+                try #require(try await store.openCachedBudget(other))
+                state.settings.selectBudget(other)
+                state.setDefaultAccountID("checking", budgetID: "group-2")
+                if event == .switchBack {
+                    try await fixtures.reopenSameBudget(bundle)
+                    state.settings.selectBudget(bundle.budget)
+                }
+            case .cancel:
+                throw CancellationError()
+            }
+            return .init(value: amount("2.75"), placeholderCode: nil)
+        }
+
+        switch event {
+        case .switchBudget, .switchBack:
+            await #expect(throws: ShortcutsError.budgetBusy) { try await log.log(askingForAmount: answer) }
+            #expect(try savedIDs("file-2") == before)
+        case .cancel:
+            await #expect(throws: CancellationError.self) { try await log.log(askingForAmount: answer) }
+        default:
+            let saved = try await log.log(askingForAmount: answer)
+            #expect(saved.amount?.amount == Decimal(string: "-2.75"))
+            #expect(try savedIDs("file-1").subtracting(before) == [saved.id])
+            return
+        }
+        #expect(try savedIDs("file-1") == before)
+    }
+
     @Test func addOnlyIntentsAskForUnlockOnlyWhenLockedWithTheSettingOff() async throws {
         let bundle = try await fixtures.makeOpenedWritableStoreBundle()
         let appState = try fixtures.makeAppState(for: bundle)
