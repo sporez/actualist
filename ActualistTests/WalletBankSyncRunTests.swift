@@ -138,9 +138,12 @@ struct WalletBankSyncRunTests {
         model.updatePrivacyMode(false)
         #expect(model.resultLines.map(\.accountName) == ["Savings", "Travel Card"])
         #expect(model.resultLines.allSatisfy {
-            $0.addedCount == 0 && $0.updatedCount == 0 && $0.unchangedCount == 0 &&
-            $0.statusText == nil && $0.statusHintText == "Everything already matches."
+            $0.addedCount == 0 && $0.updatedCount == 0 && $0.statusText == nil && $0.statusHintText == nil
         })
+        // The background run already saved Savings' one Wallet credit, so the repeat finds it unchanged;
+        // Travel Card has nothing to download.
+        #expect(model.resultLines.map(\.unchangedCount) == [1, 0])
+        #expect(model.resultLines.map(\.hasNoChanges) == [false, true])
         let synced = try #require(model.displayedAccounts.first { $0.id == initial.id })
         #expect(synced.subtitle == "Apple Wallet · Synced just now")
         #expect(synced.statusColorKind == .healthy && synced.canUnlink)
@@ -164,6 +167,23 @@ struct WalletBankSyncRunTests {
                 "savings", to: LocalFirstActualStoreTests().remoteAccount(), budgetID: "group-1"
             )
         }
+    }
+
+    @Test(arguments: [(4, false), (0, false), (0, true)])
+    func walletResultRowReadsLikeASimpleFINRow(unchanged: Int, fails: Bool) {
+        let result: Result<BankSyncReview.ApplyResult, WalletAccessError> = fails
+            ? .failure(.denied)
+            : .success(BankSyncReview.ApplyResult(
+                insertedCount: 0, updatedCount: 0, unchangedCount: unchanged,
+                openingBalanceInserted: false, insertedTransactionIDsByAccount: [:]
+            ))
+        let outcome = WalletBankSyncRun.Outcome(linkID: UUID(), accountID: "savings", result: result)
+        let line = outcome.resultSource(accountNames: ["savings": "Savings"])
+            .line(BankSyncPrivacyProjection(isEnabled: false, currency: .usd))
+        #expect(line.unchangedCount == unchanged)
+        #expect(line.hasNoChanges == (unchanged == 0 && !fails))
+        #expect((line.statusText != nil) == fails)
+        #expect((line.statusHintText != nil) == fails)
     }
 
     @Test(arguments: ["savings", "checking", "credit"])

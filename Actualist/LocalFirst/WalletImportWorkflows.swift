@@ -364,7 +364,7 @@ final class WalletImportWorkflows: WalletImportRepositoryProtocol, BudgetCacheOw
         messages.append(contentsOf: writes.messages)
         if let openingID { writes.insertedIDsByAccount[accountID, default: []].insert(openingID, at: 0) }
         let applied = BankSyncReview.ApplyResult(
-            insertedCount: writes.insertedCount, updatedCount: writes.updatedCount,
+            insertedCount: writes.insertedCount, updatedCount: writes.updatedCount, unchangedCount: unchangedCount,
             openingBalanceInserted: openingID != nil, insertedTransactionIDsByAccount: writes.insertedIDsByAccount,
             skippedUnsupportedRule: result.skippedUnsupportedRule
         )

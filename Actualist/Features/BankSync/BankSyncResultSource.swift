@@ -53,24 +53,26 @@ struct BankSyncResultSource: Equatable {
 
 extension WalletBankSyncRun.Outcome {
     func resultSource(accountNames: [String: String]) -> BankSyncResultSource {
-        let added, matched: Int
+        let added, matched, unchanged: Int
         let status, hint: String?
         switch result {
         case .success(let applied):
             added = applied.insertedCount + (applied.openingBalanceInserted ? 1 : 0)
             matched = applied.updatedCount
+            unchanged = applied.unchangedCount
             status = nil
-            hint = added == 0 && matched == 0 ? BankSyncRunTally.noChangesSummary : nil
+            hint = nil
         case .failure(let error):
             added = 0
             matched = 0
+            unchanged = 0
             status = "Skipped · Needs attention"
             hint = error.userFacingMessage
         }
         return BankSyncResultSource(
             id: BankSyncAccountLine.walletID(linkID), accountID: accountID,
             accountName: accountNames[accountID] ?? "Account",
-            addedCount: added, updatedCount: matched, matches: [], unchangedCount: 0,
+            addedCount: added, updatedCount: matched, matches: [], unchangedCount: unchanged,
             problemCount: 0, problemSummary: nil, statusText: status, statusHintText: hint,
             openingBalanceMinorUnits: nil
         )

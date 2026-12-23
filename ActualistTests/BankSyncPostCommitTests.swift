@@ -6,7 +6,7 @@ import Testing
 @MainActor
 struct BankSyncPostCommitTests {
     @Test func committedCancellationRetainsOutcomeWithoutBecomingUserFacingError() {
-        let result = BankSyncReview.ApplyResult(insertedCount: 1, updatedCount: 0,
+        let result = BankSyncReview.ApplyResult(insertedCount: 1, updatedCount: 0, unchangedCount: 0,
             openingBalanceInserted: false, insertedTransactionIDsByAccount: ["checking": ["saved"]])
         let error = BankSyncCommittedRefreshError(result: result, underlyingError: CancellationError())
         #expect(error.isCancellation)

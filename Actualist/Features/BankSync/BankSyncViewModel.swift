@@ -44,6 +44,13 @@ final class BankSyncViewModel {
         let statusText: String?
         let statusHintText: String?
         let openingBalanceText: String?
+
+        /// An account the run reached and found nothing to report for.
+        var hasNoChanges: Bool {
+            addedCount == 0 && updatedCount == 0 && unchangedCount == 0 && problemCount == 0
+                && matchLines.isEmpty && problemSummary == nil && statusText == nil
+                && statusHintText == nil && openingBalanceText == nil
+        }
     }
 
     private(set) var phase: Phase = .idle

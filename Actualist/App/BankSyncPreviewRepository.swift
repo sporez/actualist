@@ -103,7 +103,8 @@ final class BankSyncPreviewRepository: BankSyncRepositoryProtocol, BankSyncRunRe
         walletLinks[index].lastSync = Date()
         walletLinks[index].result = BankSyncRunTally.noChangesSummary
         return BankSyncReview.ApplyResult(
-            insertedCount: 0, updatedCount: 0, openingBalanceInserted: false, insertedTransactionIDsByAccount: [:]
+            insertedCount: 0, updatedCount: 0, unchangedCount: 0, openingBalanceInserted: false,
+            insertedTransactionIDsByAccount: [:]
         )
     }
 
@@ -178,7 +179,8 @@ final class BankSyncPreviewRepository: BankSyncRepositoryProtocol, BankSyncRunRe
         backgroundNotificationID: String?
     ) async throws -> BankSyncReview.ApplyResult {
         BankSyncReview.ApplyResult(
-            insertedCount: plan.inserts.count, updatedCount: plan.updates.count, openingBalanceInserted: false,
+            insertedCount: plan.inserts.count, updatedCount: plan.updates.count,
+            unchangedCount: plan.unchangedCount, openingBalanceInserted: false,
             insertedTransactionIDsByAccount: [:]
         )
     }

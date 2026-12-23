@@ -24,6 +24,10 @@ struct BankSyncResultRow: View {
                     Label("\(line.unchangedCount) unchanged", systemImage: "checkmark.circle")
                         .foregroundStyle(ActualistTheme.secondaryText)
                 }
+                if line.hasNoChanges {
+                    Label("No changes", systemImage: "checkmark.circle")
+                        .foregroundStyle(ActualistTheme.secondaryText)
+                }
                 if line.problemCount > 0 {
                     Label("\(line.problemCount) problems", systemImage: "exclamationmark.triangle")
                         .foregroundStyle(ActualistTheme.warning)

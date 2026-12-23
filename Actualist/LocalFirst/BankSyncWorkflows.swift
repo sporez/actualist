@@ -259,6 +259,7 @@ final class BankSyncWorkflows: BankSyncRepositoryProtocol {
         let result = BankSyncReview.ApplyResult(
             insertedCount: insertedCount,
             updatedCount: updatedCount,
+            unchangedCount: plan.unchangedCount,
             openingBalanceInserted: plan.openingBalance != nil,
             insertedTransactionIDsByAccount: insertedIDsByAccount,
             skippedUnsupportedRule: plan.skippedUnsupportedRule
