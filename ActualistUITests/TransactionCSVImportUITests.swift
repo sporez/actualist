@@ -119,7 +119,8 @@ final class TransactionCSVImportUITests: XCTestCase {
         tap(app.buttons["csv-settings-review"])
         XCTAssertTrue(row.waitForExistence(timeout: 8))
         XCTAssertTrue(row.label.contains("Sample Memo"), row.label)
-        XCTAssertFalse(row.label.contains("Sample Market"), row.label)
+        // The old payee is now visible as the saved note below the new payee.
+        XCTAssertTrue(row.label.range(of: "Sample Memo.*Sample Market", options: .regularExpression) != nil, row.label)
         assertSampleAmount(row.label, negative: negative)
         capture("\(fixture)-review", in: app)
         assertRepeatImport(in: app, row: row, fixture: fixture, swapID: swapID, negative: negative)
@@ -152,7 +153,8 @@ final class TransactionCSVImportUITests: XCTestCase {
         tap(app.buttons["csv-settings-review"])
         XCTAssertTrue(row.waitForExistence(timeout: 8))
         XCTAssertTrue(row.label.contains("Sample Memo"), row.label)
-        XCTAssertFalse(row.label.contains("Sample Market"), row.label)
+        // The old payee is now visible as the saved note below the new payee.
+        XCTAssertTrue(row.label.range(of: "Sample Memo.*Sample Market", options: .regularExpression) != nil, row.label)
         assertSampleAmount(row.label, negative: true)
         capture("qif-review", in: app)
         assertRepeatImport(in: app, row: row, fixture: "qif", swapID: "qif-settings-swap", negative: true)

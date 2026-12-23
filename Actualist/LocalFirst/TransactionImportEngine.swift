@@ -40,6 +40,7 @@ enum TransactionImportEngine {
                 if let id = existing.financialID { owners[id, default: []].insert(existing.id) }
             }
         }
+        var unchanged: [Int: BankSyncReconciliation.Existing] = [:]
         var alternatives: [Int: TransactionCSVImportReviewRow.Outcome] = [:]
         var outcomes = [TransactionCSVImportReviewRow.Outcome?](repeating: nil, count: rows.count)
         for (entry, projectedIndex) in zip(reconciled.plan.entries, reconciled.plan.sources) {
@@ -55,6 +56,7 @@ enum TransactionImportEngine {
                     outcomes[rowIndex] = .unchanged
                 }
             case .unchanged(let id):
+                unchanged[rowIndex] = existingByID[id]
                 outcomes[rowIndex] = existingByID[id]?.reconciled == true ? .reconciled : .unchanged
             case .skippedDeleted:
                 // The account's reimport-deleted preference suppressed this deleted row's id.
@@ -71,6 +73,7 @@ enum TransactionImportEngine {
                 row: row,
                 outcome: outcome ?? .skippedByRule,
                 skippedUnsupportedRule: projection.sourcesWithSkippedRules.contains(index),
+                unchangedMatch: unchanged[index],
                 separateInsert: alternatives[index],
                 importedIDOwners: row.importedID.flatMap { owners[$0] } ?? []
             )

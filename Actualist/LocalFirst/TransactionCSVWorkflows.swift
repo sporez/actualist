@@ -76,6 +76,9 @@ extension TransactionCSVWorkflows: TransactionCSVImportRepositoryProtocol {
         let payees = try await PayeeSQL.fetchPayees(orderedForPicker: false, in: database)
         let categories = try await database.importCategoryList()
         let accountIsOffBudget = try await AccountSQL.accountIsOffBudget(request.accountID, in: database)
+        let payeeNames = try await PayeeSQL.listedPayeeNames(in: database)
+        let accounts = try await AccountSQL.fetchAccounts(in: database)
+        let sameSide = Set(accounts.filter { $0.offbudget == accountIsOffBudget }.map(\.id))
         let options = settings.reconcileOptions
         let lookup = TransactionImportEngine.lookup(payees: payees, categories: categories)
         let candidates = TransactionCSVImportCandidates.candidates(
@@ -125,7 +128,13 @@ extension TransactionCSVWorkflows: TransactionCSVImportRepositoryProtocol {
                 unmergedOwners: unmergedOwners
             ),
             sessionGeneration: generation,
-            configuration: prepared.configuration
+            configuration: prepared.configuration,
+            payeeNames: payeeNames,
+            categoryNames: Dictionary(uniqueKeysWithValues: categories.map { ($0.id, $0.name) }),
+            sameSideTransfers: Set(payees.compactMap { payee in
+                guard let id = payee.transferAccount, sameSide.contains(id) else { return nil }
+                return payee.id
+            })
         )
     }
 

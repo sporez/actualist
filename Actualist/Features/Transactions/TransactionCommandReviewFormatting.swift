@@ -17,6 +17,21 @@ enum TransactionCommandReviewFormatting {
         PrivacyDisplay.text(minorUnits, enabled: isPrivacyModeEnabled, seed: seed, currency: currency)
     }
 
+    static func fileDifference(
+        _ file: TransactionCSVImportRow, from saved: TransactionCSVImportReview.Values,
+        currency: BudgetCurrency, isPrivacyModeEnabled: Bool
+    ) -> String? {
+        var parts: [String] = []
+        if file.amountMinorUnits != saved.amountMinorUnits {
+            parts.append(amountText(file.amountMinorUnits, seed: "file-\(file.id)", currency: currency,
+                                    isPrivacyModeEnabled: isPrivacyModeEnabled))
+        }
+        if file.dateText != saved.dateText {
+            parts.append(dateText(file.dateText, locale: .current))
+        }
+        return parts.isEmpty ? nil : "File: " + parts.joined(separator: " on ")
+    }
+
     static func role(isParent: Bool, isChild: Bool, isTransfer: Bool = false) -> String {
         if isChild { return "Split part" }
         if isParent { return "Split transaction" }

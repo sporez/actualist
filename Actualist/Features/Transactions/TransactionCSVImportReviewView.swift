@@ -84,7 +84,7 @@ struct TransactionCSVImportReviewView: View {
             }
 
             ForEach(review.rows) { row in
-                importRow(row)
+                importRow(row, review: review)
             }
         }
         .reviewSheetBottomBar {
@@ -104,7 +104,7 @@ struct TransactionCSVImportReviewView: View {
     }
 
     @ViewBuilder
-    private func importRow(_ row: TransactionCSVImportReviewRow) -> some View {
+    private func importRow(_ row: TransactionCSVImportReviewRow, review: TransactionCSVImportReview) -> some View {
         let identifier = "transaction-csv-import-row-\(row.id)"
         if row.separateInsert != nil {
             Menu {
@@ -120,31 +120,32 @@ struct TransactionCSVImportReviewView: View {
                     }
                 }
             } label: {
-                rowLabel(row)
+                rowLabel(row, review: review)
             }
             .buttonStyle(.plain)
             .accessibilityIdentifier(identifier)
         } else if row.outcome.writes {
             Button { coordinator.toggleIncluded(row) } label: {
-                rowLabel(row)
+                rowLabel(row, review: review)
             }
             .buttonStyle(.plain)
             .accessibilityIdentifier(identifier)
         } else {
-            rowLabel(row)
+            rowLabel(row, review: review)
                 .accessibilityElement(children: .combine)
                 .accessibilityIdentifier(identifier)
         }
     }
 
-    private func rowLabel(_ row: TransactionCSVImportReviewRow) -> some View {
+    private func rowLabel(_ row: TransactionCSVImportReviewRow, review: TransactionCSVImportReview) -> some View {
+        let values = review.values(for: row, choice: coordinator.choice(for: row))
         let amount = TransactionCommandReviewFormatting.amountText(
-            row.row.amountMinorUnits,
+            values.amountMinorUnits,
             seed: row.id,
             currency: currency,
             isPrivacyModeEnabled: isPrivacyModeEnabled
         )
-        let context = "\(TransactionCommandReviewFormatting.dateText(row.row.dateText, locale: .current)) · \(amount)"
+        let context = "\(TransactionCommandReviewFormatting.dateText(values.dateText, locale: .current)) · \(amount)"
         let included = coordinator.isIncluded(row)
         let title = switch coordinator.choice(for: row) {
         case .automatic: Self.outcomeTitle(row.outcome)
@@ -163,13 +164,22 @@ struct TransactionCSVImportReviewView: View {
                     .font(.caption)
                     .monospacedDigit()
                     .foregroundStyle(ActualistTheme.secondaryText)
-                if let payee = TransactionCommandReviewFormatting.note(
-                    row.row.payeeName.isEmpty ? nil : row.row.payeeName,
-                    isPrivacyModeEnabled: isPrivacyModeEnabled
+                if let file = TransactionCommandReviewFormatting.fileDifference(
+                    row.row, from: values, currency: currency, isPrivacyModeEnabled: isPrivacyModeEnabled
                 ) {
-                    Text(payee)
-                        .font(.caption)
+                    Text(file)
+                        .font(.caption2)
+                        .monospacedDigit()
                         .foregroundStyle(ActualistTheme.secondaryText)
+                }
+                if let payee = TransactionCommandReviewFormatting.note(values.payeeName, isPrivacyModeEnabled: isPrivacyModeEnabled) {
+                    Text(payee).font(.caption)
+                }
+                if let category = TransactionCommandReviewFormatting.note(values.categoryName, isPrivacyModeEnabled: isPrivacyModeEnabled) {
+                    Text(category).font(.caption).foregroundStyle(ActualistTheme.secondaryText)
+                }
+                if let notes = TransactionCommandReviewFormatting.note(values.notes, isPrivacyModeEnabled: isPrivacyModeEnabled) {
+                    Text(notes).font(.caption).foregroundStyle(ActualistTheme.secondaryText)
                 }
                 if let warning = row.row.amountWarning {
                     Label(Self.amountWarningText(warning), systemImage: "exclamationmark.triangle.fill")

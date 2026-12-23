@@ -76,6 +76,7 @@ struct TransactionCSVImportReviewRow: Identifiable, Equatable, Sendable {
     let row: TransactionCSVImportRow
     let outcome: Outcome
     var skippedUnsupportedRule = false
+    var unchangedMatch: BankSyncReconciliation.Existing?
 
     /// A separate insert uses the same rule projection as the original match.
     var separateInsert: Outcome?
@@ -105,6 +106,52 @@ struct TransactionCSVImportReview: Equatable, Sendable {
     let sessionGeneration: Int
     var configuration: TransactionCSVConfiguration?
     var settings: ImportSettings? { configuration?.settings }
+
+    var payeeNames: [String: String] = [:]
+    var categoryNames: [String: String] = [:]
+    var sameSideTransfers: Set<String> = []
+
+    struct Values {
+        let dateText: String
+        let amountMinorUnits: Int
+        let payeeName: String?
+        let categoryName: String?
+        let notes: String?
+    }
+
+    /// A match keeps the stored amount and generally its date. Add as New
+    /// instead uses the projected insert, even for a locked match.
+    func values(for item: TransactionCSVImportReviewRow, choice: TransactionCSVImportReviewRow.Choice) -> Values {
+        func values(_ day: String, _ amount: Int, _ payee: String?, _ name: String?,
+                    _ category: String?, _ notes: String?, creatingTransfer: Bool) -> Values {
+            let clearsCategory = creatingTransfer && payee.map(sameSideTransfers.contains) == true
+            return Values(
+                dateText: Int(day).map(PackedDate.iso) ?? item.row.dateText,
+                amountMinorUnits: amount,
+                payeeName: payee.flatMap { payeeNames[$0] } ?? name,
+                categoryName: clearsCategory ? nil : category.flatMap { categoryNames[$0] },
+                notes: notes
+            )
+        }
+        switch item.resolved(for: choice)?.outcome ?? item.outcome {
+        case .insert(let candidate, let transfer):
+            return values(candidate.dayID, candidate.amountMinorUnits, candidate.payeeID,
+                          candidate.payeeID == nil ? candidate.payeeName : nil, candidate.categoryID,
+                          candidate.notes, creatingTransfer: transfer && !candidate.isSplit)
+        case .update(let update, let existing):
+            return values(update.dayID ?? existing.dayID, existing.amountMinorUnits, update.payeeID,
+                          update.newPayeeName, update.categoryID, update.notes,
+                          creatingTransfer: !existing.isTransfer && !existing.isParent && existing.payeeID != update.payeeID)
+        case .unchanged, .reconciled, .skippedByRule, .skippedDeleted:
+            if let existing = item.unchangedMatch {
+                return values(existing.dayID, existing.amountMinorUnits, existing.payeeID, nil,
+                              existing.categoryID, existing.notes, creatingTransfer: false)
+            }
+            let file = item.row
+            return Values(dateText: file.dateText, amountMinorUnits: file.amountMinorUnits,
+                          payeeName: file.payeeName, categoryName: file.categoryName, notes: file.notes)
+        }
+    }
 }
 
 /// Already-decided rows for the apply step. Rows the reviewer excluded are

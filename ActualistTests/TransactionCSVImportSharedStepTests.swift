@@ -123,6 +123,26 @@ struct TransactionCSVImportSharedStepTests {
         #expect(try count(bundle, "SELECT COUNT(*) FROM transactions WHERE amount = -10000 AND acct = 'checking'") == 1)
     }
 
+    // Oracle gap: the review must show the values that will reach SQLite.
+    @Test func reviewShowsRuleValues() async throws {
+        let bundle = try await makeBundle()
+        try exec(bundle, """
+            UPDATE rules SET actions = '[{"field":"amount","op":"set","value":-1900},{"field":"date","op":"set","value":"2026-12-02"},{"field":"notes","op":"set","value":"Final"}]'
+            WHERE id = 'rule-rename'
+            """)
+        let review = try await prepare(bundle, "Date,Payee,Notes,Amount\n2026-12-19,Rule Cafe,Original,-12.00\n")
+        let item = try #require(review.rows.first)
+        let row = review.values(for: item, choice: .automatic)
+        #expect(row.amountMinorUnits == -1900 && row.dateText == "2026-12-02" && row.notes == "Final")
+        #expect(item.row.amountMinorUnits == -1200 && item.row.dateText == "2026-12-19")
+        try exec(bundle, "UPDATE transactions SET date = 20261203, amount = -1900, notes = 'Kept' WHERE id = 'txn'")
+        let matched = try await prepare(bundle, "Date,Payee,Notes,Amount\n2026-12-19,Rule Cafe,Original,-12.00\n")
+        let match = try #require(matched.rows.first)
+        let saved = matched.values(for: match, choice: .automatic)
+        #expect(saved.notes == "Kept" && saved.dateText == "2026-12-03")
+        #expect(matched.values(for: match, choice: .addAsNew).notes == "Final")
+    }
+
     @Test func payeeAndCategoryRulesApplyToImportedRows() async throws {
         let bundle = try await makeBundle()
         try await importAll(bundle, "Date,Payee,Notes,Amount\n2026-09-12,Rule Cafe,,-5.00\n")
