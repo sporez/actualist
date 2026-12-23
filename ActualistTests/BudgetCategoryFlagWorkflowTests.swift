@@ -453,6 +453,10 @@ private actor DelayedVisibilityRepository: BudgetRepositoryProtocol {
         continuation = nil
     }
 
+    func readBudgetMonth(budgetID: String, month: String, allowingFallback: Bool) async throws -> LoadedBudgetMonth {
+        emptyLoadedMonth
+    }
+
     func currentBudgetMonth(budgetID: String, preferredMonth: String) async throws -> LoadedBudgetMonth {
         emptyLoadedMonth
     }

@@ -286,6 +286,10 @@ private actor ControllableTemplateRepository: BudgetRepositoryProtocol {
     private var suspendWaiters: [CheckedContinuation<Void, Never>] = []
     private var suspended = false
 
+    func readBudgetMonth(budgetID: String, month: String, allowingFallback: Bool) async throws -> LoadedBudgetMonth {
+        Self.makeLoadedMonth(month, toBudget: Self.freshMarker)
+    }
+
     func currentBudgetMonth(
         budgetID: String,
         preferredMonth: String

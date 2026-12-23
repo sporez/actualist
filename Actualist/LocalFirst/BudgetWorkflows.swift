@@ -101,6 +101,13 @@ final class BudgetWorkflows {
         }
     }
 
+    func readBudgetMonth(budgetID: String, month: String, allowingFallback: Bool) async throws -> LoadedBudgetMonth {
+        let revision = store.cacheCoherence.revisions.latest
+        var loaded = try await store.readBudgetMonth(budgetID: budgetID, month: month, allowingFallback: allowingFallback)
+        loaded.changeRevision = revision
+        return loaded
+    }
+
     func currentBudgetMonth(
         budgetID: String,
         preferredMonth: String

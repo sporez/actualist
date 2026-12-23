@@ -129,6 +129,10 @@ private struct ViewportTestRepository: BudgetRepositoryProtocol {
         throw LocalFirstError.unsupportedWrite
     }
 
+    func readBudgetMonth(budgetID: String, month: String, allowingFallback: Bool) async throws -> LoadedBudgetMonth {
+        throw BudgetViewportTestError.unimplemented
+    }
+
     func currentBudgetMonth(budgetID: String, preferredMonth: String) async throws -> LoadedBudgetMonth {
         throw BudgetViewportTestError.unimplemented
     }

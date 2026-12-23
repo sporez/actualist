@@ -297,6 +297,10 @@ private actor BulkCarryoverRepository: BudgetRepositoryProtocol {
         try #require(commands.first)
     }
 
+    func readBudgetMonth(budgetID: String, month: String, allowingFallback: Bool) async throws -> LoadedBudgetMonth {
+        refreshPending && mutationStarted ? updated : loaded
+    }
+
     func currentBudgetMonth(
         budgetID: String,
         preferredMonth: String

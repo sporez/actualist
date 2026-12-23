@@ -85,6 +85,11 @@ actor BudgetViewportTestRepository: BudgetRepositoryProtocol, BudgetHistoryRepos
     private var availableMonths: [String]?
     func setAvailableMonths(_ months: [String]?) { availableMonths = months }
 
+    func readBudgetMonth(budgetID: String, month: String, allowingFallback: Bool) async throws -> LoadedBudgetMonth {
+        if allowingFallback { return try await currentBudgetMonth(budgetID: budgetID, preferredMonth: month) }
+        return try await budgetMonth(budgetID: budgetID, selectedMonth: month)
+    }
+
     func currentBudgetMonth(budgetID: String, preferredMonth: String) async throws -> LoadedBudgetMonth {
         currentMonthReads += 1
         if let currentReadError { throw currentReadError }

@@ -116,12 +116,12 @@ final class BudgetLaunchWorkflows {
         guard store.session === opening, !Task.isCancelled, let files = opening.launch.files else { return }
         let budgetID = opening.budgetID
         let loaded = try? await LaunchSignpost.measure(LaunchStage.launchLiveProjectionFallback) {
-            try await store.budget.currentBudgetMonth(
-                budgetID: budgetID,
-                preferredMonth: preferredCalendarMonth
+            try await store.budget.readBudgetMonth(
+                budgetID: budgetID, month: preferredCalendarMonth, allowingFallback: true
             )
         }
         guard let loaded, store.session === opening, !Task.isCancelled else { return }
+        store.budget.installLaunchMonth(loaded, in: opening)
         opening.launch.context = BudgetLaunchSnapshotContext(
             localFileID: files.localFileID,
             budgetID: budgetID,

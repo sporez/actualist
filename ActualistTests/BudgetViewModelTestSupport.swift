@@ -233,6 +233,10 @@ actor RecordingBudgetRepository: BudgetRepositoryProtocol, BudgetHoldRepositoryP
         return try await holdApply(command, review)
     }
 
+    func readBudgetMonth(budgetID: String, month: String, allowingFallback: Bool) async throws -> LoadedBudgetMonth {
+        loadedMonth
+    }
+
     func currentBudgetMonth(
         budgetID: String,
         preferredMonth: String

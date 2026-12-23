@@ -7,6 +7,26 @@ import Testing
 struct ShortcutsBudgetSessionTests {
     private let fixtures = LocalFirstActualStoreTests()
 
+    @Test(arguments: [false, true])
+    func defaultMonthSurvivesSettingsAndInvalidation(invalidate: Bool) async throws {
+        let bundle = try await fixtures.makeOpenedWritableStoreBundle()
+        let state = try fixtures.makeAppState(for: bundle)
+        let store = bundle.store
+        let opening = try #require(store.session)
+        let selected = YearMonth.shiftedID(WidgetMonthID.current(), by: -2)
+        _ = try await store.budgetMonth(budgetID: opening.budgetID, selectedMonth: selected)
+        if invalidate {
+            store.budget.invalidateCaches([.budgetMonth], in: opening)
+            #expect(store.cachedBudgetMonth(budgetID: opening.budgetID) == nil)
+        } else {
+            let settings = BulkCategoryCarryoverViewModel()
+            await settings.load(budgetID: opening.budgetID, preferredMonth: WidgetMonthID.current(), repository: store.budget)
+            #expect(settings.status != nil)
+        }
+        let session = ShortcutsBudgetSession(appState: state)
+        #expect(try await session.loadedMonth().selectedMonth == selected)
+    }
+
     @Test func alreadyOpenStoreIsReused() async throws {
         let bundle = try await fixtures.makeOpenedWritableStoreBundle()
         let appState = try fixtures.makeAppState(for: bundle)

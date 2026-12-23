@@ -152,6 +152,10 @@ private actor DelayedWorkflowRepository: BudgetRepositoryProtocol {
         }
     }
 
+    func readBudgetMonth(budgetID: String, month: String, allowingFallback: Bool) async throws -> LoadedBudgetMonth {
+        loaded()
+    }
+
     func currentBudgetMonth(budgetID: String, preferredMonth: String) async throws -> LoadedBudgetMonth { loaded() }
     func budgetMonth(budgetID: String, selectedMonth: String) async throws -> LoadedBudgetMonth { loaded() }
 

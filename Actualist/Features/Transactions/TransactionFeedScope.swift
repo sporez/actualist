@@ -169,9 +169,8 @@ final class CategoryMonthDetailsViewModel {
     ) async {
         let requestGeneration = detailsRefreshGeneration.begin()
         do {
-            let loaded = try await repository.budgetMonth(
-                budgetID: budgetID,
-                selectedMonth: details.month
+            let loaded = try await repository.readBudgetMonth(
+                budgetID: budgetID, month: details.month, allowingFallback: false
             )
             guard detailsRefreshGeneration.isCurrent(requestGeneration, requiringNotCancelled: false) else { return }
             apply(loaded)

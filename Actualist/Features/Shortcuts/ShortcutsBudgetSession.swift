@@ -359,7 +359,7 @@ struct PreparedBudget {
 
     func loadedMonth(preferred: String? = nil) async throws -> LoadedBudgetMonth {
         try requireCurrent()
-        let selected = preferred ?? store.cachedBudgetMonth(budgetID: budgetID)?.selectedMonth
+        let selected = preferred ?? store.session?.budgetMonth.loaded?.selectedMonth
             ?? WidgetMonthID.current()
         let loaded = try await store.readBudgetMonth(budgetID: budgetID, month: selected)
         try requireCurrent()

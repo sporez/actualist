@@ -100,9 +100,8 @@ final class BulkCategoryCarryoverViewModel {
         state = .loading(previous: state.status)
 
         do {
-            let loaded = try await repository.currentBudgetMonth(
-                budgetID: budgetID,
-                preferredMonth: preferredMonth
+            let loaded = try await repository.readBudgetMonth(
+                budgetID: budgetID, month: preferredMonth, allowingFallback: true
             )
             guard generation.isCurrent(requestGeneration, requiringNotCancelled: false) else { return }
             state = .ready(BulkCategoryCarryoverStatus(loadedMonth: loaded))
