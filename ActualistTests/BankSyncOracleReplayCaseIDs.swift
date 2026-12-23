@@ -89,6 +89,7 @@ enum BankSyncOracleCaseIDs {
         "named-simplefin-keeps-matched-imported-identity",
         "named-split-parent-match-cascades-cleared",
         "named-split-parent-match-cascades-date",
+        "named-distant-split-family",
         "named-split-parent-match-by-imported-id",
         "named-split-child-amount-collision",
         "named-split-child-collision-with-parent-claimed",

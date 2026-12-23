@@ -966,6 +966,13 @@ function namedCases() {
     tags: ['split'],
   });
   add({
+    id: 'named-distant-split-family',
+    description: 'The bank ID matches a split whose entire family is outside the date window',
+    setup: world({ transactions: splitFamily({ imported_id: 'sf-1' }) }),
+    call: call('csv', [csvTx('2026-11-01', -3000, 'Synthetic Market', { imported_id: 'sf-1', cleared: true })], {}),
+    tags: ['split'],
+  });
+  add({
     id: 'named-split-parent-match-by-imported-id',
     description: 'A provider id on the split parent matches by id even far from the date',
     setup: world({ transactions: splitFamily({ imported_id: 'sf-1', date: '2026-09-01' }) }),

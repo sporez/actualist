@@ -12,7 +12,7 @@
   "helpers": [
     {
       "path": "scripts/bank-sync-parity/cases.mjs",
-      "sha256": "fc48cb4a091cbe3c4aa3191604e0d937eed6d4b02ea51f2cebc1474450a281eb"
+      "sha256": "00a05481993cde4a03fa58ee2c0b7abb0a0c112de4c4af1369930db516665549"
     },
     {
       "path": "scripts/bank-sync-parity/csv-choice-cases.mjs",
@@ -47,8 +47,8 @@
   "today": "2026-10-15",
   "timeZone": "America/New_York",
   "generatedCaseCount": 380,
-  "namedCaseCount": 166,
-  "caseCount": 546,
+  "namedCaseCount": 167,
+  "caseCount": 547,
   "amountUnits": "integer minor units in reconcile calls and recorded rows; provider downloads carry SimpleFIN decimal strings",
   "execution": "Actual reconcileTransactions (isBankSyncAccount false for file imports, true for a direct provider call) and simpleFinBatchSync over a mocked provider response (the full bank-sync path including the first-sync Starting Balance row), on an offline in-memory SQLite database; rules are inserted with insertRule and loaded with loadRules; schedules are created with createSchedule",
   "scope": "synthetic local reconcile only; no server round trip",
@@ -158,8 +158,8 @@
   "fixtures": [
     {
       "path": "ActualistTests/Fixtures/ActualCore26_12_0/BankSync/bank-sync-contract.json",
-      "sha256": "8523e61fea10984f9ae2bf60a36677fc7179df0e1e9e9f4a3017bf8eec2aa4ba",
-      "caseCount": 546,
+      "sha256": "9eafb2850f937854e70712592c6f470083997ea394b3ac48dc6d53d84870dec0",
+      "caseCount": 547,
       "caseIDs": [
         "named-rule-moves-account-csv",
         "named-rule-moves-account-simplefin",
@@ -251,6 +251,7 @@
         "named-simplefin-keeps-matched-imported-identity",
         "named-split-parent-match-cascades-cleared",
         "named-split-parent-match-cascades-date",
+        "named-distant-split-family",
         "named-split-parent-match-by-imported-id",
         "named-split-child-amount-collision",
         "named-split-child-collision-with-parent-claimed",

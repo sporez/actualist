@@ -74,10 +74,12 @@ enum BankSyncMatchSQL {
         let importedPayeeSelect = importedPayeeColumn.map { "t.\($0)" } ?? "NULL"
         let transferIDSelect = transferIDColumn.map { "t.\($0)" } ?? "NULL"
 
+        // Reuse the same bindings for both legs of the parent join. A bank ID
+        // can select a parent far outside the date range of its live children.
         let importedIDScope = financialIDColumn.flatMap { column -> String? in
-            importedIDChunk.isEmpty
-                ? nil
-                : "t.\(column) IN (\(Array(repeating: "?", count: importedIDChunk.count).joined(separator: ",")))"
+            guard !importedIDChunk.isEmpty else { return nil }
+            let ids = importedIDChunk.indices.map { "?\($0 + 4)" }.joined(separator: ",")
+            return "t.\(column) IN (\(ids)) OR (parent.\(column) IN (\(ids)) AND parent.\(split.account) = t.\(split.account))"
         }
         let dateScope = importedIDScope.map {
             "(\(split.qualifiedDate) BETWEEN ? AND ? OR \($0))"
