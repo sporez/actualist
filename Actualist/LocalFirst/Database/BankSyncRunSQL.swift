@@ -5,19 +5,34 @@ enum BankSyncRunSQL {
     static func commitBankSyncMessages(
         _ messages: [ActualSyncDecodedMessage],
         expectedLink: BankSyncLinkIdentity,
+        firstSyncLegIDs: Set<String>? = nil,
         pendingNewTransactions: PendingNewTransactionCommit? = nil,
         expectedAbsentImportedIDs: ImportedIDAbsence? = nil,
         expectedMatchedRows: MatchedRowsUnchanged? = nil,
         in database: isolated BudgetDatabase
     ) throws -> LocalCommitResult<Void> {
         try Task.checkCancellation()
-        return try database.commitLocalSyncMessagesAndEnqueue(
-            messages,
-            expectedBankLink: expectedLink,
-            pendingNewTransactions: pendingNewTransactions,
-            expectedAbsentImportedIDs: expectedAbsentImportedIDs,
-            expectedMatchedRows: expectedMatchedRows
-        )
+        return try database.commitLocalPlan { db in
+            try database.validateLocalCommit(.init(
+                mode: nil, bankLink: expectedLink, reconciledMutation: nil, templateRevision: nil, hold: nil,
+                absentImportedIDs: expectedAbsentImportedIDs, matchedRows: expectedMatchedRows
+            ), drafts: messages, action: nil, db: db)
+            if let firstSyncLegIDs {
+                // Use the same local-day cutoff as bankSyncOldestLiveTransactionDayID.
+                let columns = try database.columnSet(for: "transactions", db: db)
+                let split = TransactionSplitQueryExpressions(columns: columns)
+                let liveIDs = try String.fetchAll(db, sql: """
+                    SELECT id FROM transactions
+                    WHERE \(split.account) = ? AND \(database.predicateForLiveRows(columns: columns)) AND date <= ?
+                    """, arguments: [expectedLink.accountID, Int(BankSyncAmounts.todayDayID())])
+                guard liveIDs.allSatisfy(firstSyncLegIDs.contains) else {
+                    throw LocalFirstError.importedTransactionConflict
+                }
+            }
+            return BudgetDatabase.LocalCommitPlan(
+                drafts: messages, action: nil, outcome: (), pendingNewTransactions: pendingNewTransactions
+            )
+        }
     }
 
     /// Post-apply completion metadata. Successful downloads replace or clear

@@ -37,10 +37,12 @@ final class BankSyncPlanWorkflows: BankSyncRunRepositoryProtocol {
         let database = opening.database
         var seen = Set<String>()
         let accountIDs = accountIDs.filter { seen.insert($0).inserted }
+        // A run shares one token, consumed independently for each account.
+        let runID = UUID()
         let generations = Dictionary(uniqueKeysWithValues: accountIDs.map { id in
-            let generation = UUID()
-            opening.bankSync.generationByAccount[id] = generation
-            return (id, generation)
+            opening.bankSync.generationByAccount[id] = runID
+            opening.bankSync.firstSyncLegIDsByAccount[id] = nil
+            return (id, runID)
         })
         func requireOpening() throws {
             try store.requireSyncSession(database: database, budgetID: budgetID, generation: opening.generation)
@@ -286,6 +288,9 @@ final class BankSyncPlanWorkflows: BankSyncRunRepositoryProtocol {
             try requireOpening()
             guard opening.bankSync.generationByAccount[account.id] == generation else {
                 throw BankSyncWorkflows.BankSyncStoreError.staleGeneration
+            }
+            if !accountHadLiveTransactions[index], plan.durableStatus == .ok {
+                opening.bankSync.firstSyncLegIDsByAccount[account.id] = []
             }
             // A whole-request failure belongs to the SimpleFIN batch only.
             plan.wholeRequestFailure = kinds[index] == .simpleFIN ? simpleFINResponse?.wholeRequestFailure : nil

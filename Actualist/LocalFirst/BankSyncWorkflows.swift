@@ -4,6 +4,9 @@ import Foundation
 final class BankSyncRequestState {
     /// A new download supersedes the previous review for this account.
     var generationByAccount: [String: UUID] = [:]
+    /// Present only for a first sync. Other accounts in this run may commit
+    /// transfer legs here before this account saves.
+    var firstSyncLegIDsByAccount: [String: Set<String>] = [:]
 }
 
 /// Bank Sync on the store, for every provider: link and unlink, applying a
@@ -218,6 +221,7 @@ final class BankSyncWorkflows: BankSyncRepositoryProtocol {
         // Consume before awaiting the commit so overlapping runs cannot
         // both apply the same prepared inserts. A failed apply requires a new download.
         opening.bankSync.generationByAccount[plan.link.accountID] = nil
+        let firstSyncLegIDs = opening.bankSync.firstSyncLegIDsByAccount.removeValue(forKey: plan.link.accountID)
         let pendingCommit = backgroundNotificationID.map {
             PendingNewTransactionCommit(
                 transactionIDsByAccount: insertedIDsByAccount,
@@ -230,6 +234,7 @@ final class BankSyncWorkflows: BankSyncRepositoryProtocol {
             change = try await BankSyncRunSQL.commitBankSyncMessages(
                 messages,
                 expectedLink: plan.link,
+                firstSyncLegIDs: firstSyncLegIDs,
                 pendingNewTransactions: pendingCommit,
                 expectedAbsentImportedIDs: ImportedIDAbsence(
                     accountID: plan.link.accountID,
@@ -247,6 +252,10 @@ final class BankSyncWorkflows: BankSyncRepositoryProtocol {
             throw BankSyncStoreError.staleGeneration
         }
 
+        for (destination, ids) in insertedIDsByAccount
+        where opening.bankSync.generationByAccount[destination] == plan.generation {
+            opening.bankSync.firstSyncLegIDsByAccount[destination]?.formUnion(ids)
+        }
         let result = BankSyncReview.ApplyResult(
             insertedCount: insertedCount,
             updatedCount: updatedCount,
