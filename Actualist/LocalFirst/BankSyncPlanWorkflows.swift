@@ -262,6 +262,7 @@ final class BankSyncPlanWorkflows: BankSyncRunRepositoryProtocol {
             previewOffset += count
         }
 
+        var inputs: [String: (BankSyncLinkSQL.BankSyncLinkedAccount, BankSyncDownloadPreparation.Prepared)] = [:]
         var plans: [BankSyncReview.AccountPlan] = []
         plans.reserveCapacity(included.count)
         for (position, (index, _)) in included.enumerated() {
@@ -289,12 +290,67 @@ final class BankSyncPlanWorkflows: BankSyncRunRepositoryProtocol {
             // A whole-request failure belongs to the SimpleFIN batch only.
             plan.wholeRequestFailure = kinds[index] == .simpleFIN ? simpleFINResponse?.wholeRequestFailure : nil
             plan.wholeRequestRoute = simpleFINResponse?.route ?? .server
+            inputs[account.id] = (account, prepared[position])
             plans.append(plan)
         }
         guard plans.allSatisfy({ opening.bankSync.generationByAccount[$0.link.accountID] == $0.generation }) else {
             throw BankSyncWorkflows.BankSyncStoreError.staleGeneration
         }
-        return BankSyncDownloadRun(plans: plans, simpleFINFailure: simpleFINFailure, omittedSimpleFIN: omittedSimpleFIN)
+        var run = BankSyncDownloadRun(plans: plans, simpleFINFailure: simpleFINFailure, omittedSimpleFIN: omittedSimpleFIN)
+        guard plans.count > 1 else { return run }
+        run.destinations = transferDestinations(plans, payees: payees)
+        // Reuse the provider answers and projected rows, never the first match snapshot.
+        run.reconcile = { [weak store, inputs] previous in
+            let id = previous.link.accountID
+            guard let store, store.session === opening, opening.bankSync.generationByAccount[id] == previous.generation,
+                  let (account, input) = inputs[id] else {
+                throw BankSyncWorkflows.BankSyncStoreError.staleGeneration
+            }
+            try Task.checkCancellation()
+            let oldest = try await BankSyncLinkSQL.bankSyncOldestLiveTransactionDayID(accountID: id, in: database)
+            var fresh = try await store.bankSyncPlans.makeBankSyncPlan(
+                account: account, link: previous.link, generation: previous.generation, prepared: input,
+                remote: remoteByID[account.remoteAccountID], payeeNames: payeeNames, categoryNames: categoryNames,
+                accountHadLiveTransactions: oldest != nil, database: database
+            )
+            guard store.session === opening, opening.bankSync.generationByAccount[id] == previous.generation else {
+                throw BankSyncWorkflows.BankSyncStoreError.staleGeneration
+            }
+            fresh.wholeRequestFailure = previous.wholeRequestFailure
+            fresh.wholeRequestRoute = previous.wholeRequestRoute
+            return fresh
+        }
+        return run
+    }
+
+    private func transferDestinations(_ plans: [BankSyncReview.AccountPlan], payees: [ActualPayee]) -> [String: Set<String>] {
+        var accounts: [String: String] = [:]
+        for payee in payees {
+            if let id = payee.id, let destination = payee.transferAccount { accounts[id] = destination }
+        }
+        var edges: [String: Set<String>] = [:]
+        for plan in plans where plan.problems.isEmpty {
+            func include(_ payee: String?) {
+                guard let payee, let destination = accounts[payee] else { return }
+                edges[plan.link.accountID, default: []].insert(destination)
+            }
+            for row in plan.inserts {
+                if !row.isSplit { include(row.payeeID) }
+                for child in row.splits {
+                    switch child.payeeID {
+                    case .omitted: include(row.payeeID)
+                    case .value(let payee): include(payee)
+                    }
+                }
+            }
+            let existing = Dictionary(uniqueKeysWithValues: plan.reviewedRows.map { ($0.id, $0) })
+            for update in plan.updates {
+                if let row = existing[update.existingID], !row.isTransfer, !row.isParent, row.payeeID != update.payeeID {
+                    include(update.payeeID)
+                }
+            }
+        }
+        return edges
     }
 
     /// Provider failures are shared status, but local setup and cancellation

@@ -481,7 +481,8 @@ final class BankSyncWorkflows: BankSyncRepositoryProtocol {
                 throw BankSyncStoreError.unresolvedProblems
             }
 
-            for plan in plans {
+            for initial in run.saveOrder(plans) {
+                let plan = try await run.reconcile?(initial) ?? initial
                 try requireOpening()
                 let result: BankSyncReview.ApplyResult
                 do {

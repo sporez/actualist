@@ -543,7 +543,10 @@ final class BankSyncViewModel {
             // A failed SimpleFIN batch has one cause, shown in the last
             // result. Its accounts still commit their durable status but get
             // no result line; other providers' accounts keep theirs.
-            for plan in plans {
+            let positions = Dictionary(uniqueKeysWithValues: plans.enumerated().map { ($1.link.accountID, $0) })
+            defer { results.sort { positions[$0.id, default: 0] < positions[$1.id, default: 0] } }
+            for initial in run.saveOrder(plans) {
+                let plan = try await run.reconcile?(initial) ?? initial
                 guard isCurrent(generation) else { return }
                 try Task.checkCancellation()
                 applyingAccountName = accountNames[plan.link.accountID] ?? "Account"

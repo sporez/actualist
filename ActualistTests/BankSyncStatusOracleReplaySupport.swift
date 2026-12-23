@@ -201,7 +201,8 @@ enum BankSyncStatusOracleReplay {
             guard !linkedIDs.isEmpty else { return }
             do {
                 let run = try await store.bankSyncPlans.downloadBankSyncRun(accountIDs: linkedIDs, budgetID: budgetID)
-                for plan in run.plans {
+                for initial in run.saveOrder(run.plans) {
+                    let plan = try await run.reconcile?(initial) ?? initial
                     do {
                         _ = try await store.bankSync.applyBankSyncPlan(plan, budgetID: budgetID)
                     } catch BankSyncWorkflows.BankSyncStoreError.unresolvedProblems, is BankSyncCommittedRefreshError {
@@ -288,7 +289,7 @@ enum BankSyncStatusOracleReplay {
                                    arguments: ["to-" + account.id, "to-" + account.id])
                 }
             }
-            for account in seeded {
+            for (index, account) in seeded.enumerated() {
                 let bankID = account.linked ? "bank-\(account.id)" : nil
                 try db.execute(
                     sql: """
@@ -296,7 +297,7 @@ enum BankSyncStatusOracleReplay {
                                               bank, last_sync, bank_sync_status)
                         VALUES (?, ?, 0, 0, 0, ?, ?, ?, ?, ?)
                         """,
-                    arguments: [account.id, "Synthetic \(account.id)", account.remoteID.flatMap { account.linked ? $0 : nil },
+                    arguments: [account.id, "Synthetic \(index) \(account.id)", account.remoteID.flatMap { account.linked ? $0 : nil },
                                 account.linked ? account.source : nil, bankID, lastSync, account.status]
                 )
                 if let state = account.state {

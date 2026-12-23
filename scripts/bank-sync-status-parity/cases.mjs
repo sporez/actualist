@@ -129,6 +129,15 @@ function lifecycleCases() {
   const sfin = status => [account('sfinA', status)];
   const eb = status => [account('ebA', status)];
 
+  for (const reversed of [false, true]) {
+    const accounts = [account('sfinA'), account('sfinB')].map(item => ({ ...item, transfer: true }));
+    if (reversed) accounts.reverse();
+    const response = Object.fromEntries(accounts.map(item => [item.remoteID, item.id === ACCOUNTS.sfinA.id
+      ? ledgerDownload(-25, 'Westbound', 'debit') : ledgerDownload(25, 'Incoming ACH', 'credit')]));
+    add(reversed ? 'batch-destination-first' : 'batch-source-first', 'both sides of a transfer',
+      accounts, [sync({ response }), sync({ response })]);
+  }
+
   for (const state of ['deleted', 'closed']) {
     const response = { [ACCOUNTS.sfinA.remoteID]: ledgerDownload(-25, 'Westbound', 'debit') };
     add('transfer-' + state, 'rule points to a ' + state + ' destination',

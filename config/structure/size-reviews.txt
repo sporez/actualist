@@ -12,8 +12,8 @@
 # Below threshold, reviewed at 743 lines. Keep LocalFirstActualStore+Sync.swift
 # together. Background pulls reuse the same refresh as foreground sync.
 
-# Below threshold, reviewed at 780 lines. Keep BankSyncViewModel.swift together.
-# Wallet results share the manual run's publication checks and result lines.
+# Keep BankSyncViewModel.swift (770 lines before the change). The manual run
+# owns publication order and link admission. Reconciliation and copy stay outside.
 
 # Split TransactionWorkflows at 976 lines. TransactionFeedCacheWorkflows owns
 # feed reads and publication. Writes and editor reads stay in the repository.

@@ -1885,6 +1885,21 @@
       "status": "intended",
       "decided": "2026-12-21",
       "reason": "User decision 2026-12-21: a damaged transfer link must not erase the payee of an unrelated transaction, because an account deletion cannot be undone."
+    },
+    {
+      "id": "OP-273",
+      "domain": "bank-sync-status",
+      "cases": [
+        "BankSyncStatusOracleReplayTests/compare"
+      ],
+      "fixtureCases": [
+        "batch-destination-first"
+      ],
+      "summary": "Actual inserts a second credit when a transfer destination downloads first. Actualist saves the source first and matches the paired credit.",
+      "opened": "2026-12-23",
+      "status": "intended",
+      "decided": "2026-12-23",
+      "reason": "User decision 2026-12-23: provider ordering must not change account balances or duplicate a transfer."
     }
   ]
 }

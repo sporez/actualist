@@ -6,6 +6,14 @@ import Testing
 /// Tests for the bank-sync amount helper and the open-time bank-sync schema backfill.
 struct BankSyncSupportTests {
 
+    // Oracle gap: Actualist orders dependencies even across a cycle.
+    @Test(arguments: [["d", "b", "c", "a"], ["c", "d", "b", "a"]])
+    func transferCycleKeepsItsOrderBetweenSourceAndDestination(ids: [String]) {
+        let edges: [String: Set<String>] = ["a": ["b"], "b": ["c"], "c": ["b", "d"]]
+        #expect(BankSyncDownloadRun.orderedIDs(ids, destinations: edges)
+                == ["a"] + ids.filter { $0 == "b" || $0 == "c" } + ["d"])
+    }
+
     // MARK: - Decimal strings → minor units
 
     /// Actual's `amountToInteger` has two implied decimals whatever the currency.
