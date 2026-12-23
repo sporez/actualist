@@ -152,7 +152,7 @@ extension LocalFirstActualStore {
             reload: { [self] in
                 try await cacheCoherence.apply(change, database: database, budgetID: budgetID)
                 try requireSession()
-                return try await budgetMonth(budgetID: budgetID, selectedMonth: month)
+                return try await budget.readBudgetMonth(budgetID: budgetID, month: month, allowingFallback: false)
             }
         )
         return tail.value

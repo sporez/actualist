@@ -21,9 +21,19 @@ struct ShortcutsBudgetSessionTests {
         } else {
             let settings = BulkCategoryCarryoverViewModel()
             await settings.load(budgetID: opening.budgetID, preferredMonth: WidgetMonthID.current(), repository: store.budget)
-            #expect(settings.status != nil)
+            let status = try #require(settings.status)
+            let saved = try await store.budget.setAllExpenseCategoryCarryoverAndRefresh(
+                carryover: status.canEnableAll, budgetID: opening.budgetID, startMonth: status.month
+            )
+            #expect(saved?.selectedMonth == status.month)
         }
         let session = ShortcutsBudgetSession(appState: state)
+        #expect(try await session.loadedMonth().selectedMonth == selected)
+        let written = try await store.budget.assignCategoryBudgetAndRefresh(
+            categoryID: "groceries", budgeted: 123, budgetID: opening.budgetID,
+            month: WidgetMonthID.current(), actionSource: .shortcuts, didAssign: {}
+        )
+        #expect(written?.selectedMonth == WidgetMonthID.current())
         #expect(try await session.loadedMonth().selectedMonth == selected)
     }
 

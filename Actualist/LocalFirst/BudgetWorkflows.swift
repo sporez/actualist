@@ -95,7 +95,7 @@ final class BudgetWorkflows {
         }
         do {
             try store.requireSyncSession(database: database, budgetID: budgetID, generation: opening.generation)
-            return try await selectMonth(month, in: opening, request: beginSelection(in: opening))
+            return try await readBudgetMonth(budgetID: budgetID, month: month, allowingFallback: false)
         } catch {
             return nil
         }
