@@ -62,6 +62,11 @@ struct WalletImportCoordinatorTests {
         let linked = TestLatch()
         let before = withObservationTracking { state() } onChange: { linked.trip() }
         #expect(before == nil)
+        model.updatePrivacyMode(true)
+        #expect(!model.canSave && !model.canCreateAccount(in: "group-1"))
+        await model.save(now: now)
+        #expect(model.rows.isEmpty && !linked.isOpen)
+        model.updatePrivacyMode(false)
         await model.save(now: now)
         #expect(linked.isOpen && state() == .healthy)
         #expect(repository.cachedLinks(budgetID: "group-2") == nil)
@@ -78,6 +83,10 @@ struct WalletImportCoordinatorTests {
         #expect(state() == .healthy)
         let unlinked = TestLatch()
         withObservationTracking { _ = state() } onChange: { unlinked.trip() }
+        model.updatePrivacyMode(true)
+        await model.unlink(link)
+        #expect(!unlinked.isOpen && state() == .healthy)
+        model.updatePrivacyMode(false)
         await model.unlink(link)
         #expect(unlinked.isOpen && state() == nil)
         #expect(model.rows.isEmpty)

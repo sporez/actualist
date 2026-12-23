@@ -110,6 +110,10 @@ struct WalletBankSyncRunTests {
         #expect(model.resultLines.map(\.accountName) == sampleNames)
         #expect(model.displayedAccounts.filter { $0.walletRow != nil }.map(\.name) == sampleNames)
         #expect(model.linkedAccountDisplayName(for: initial) != initial.walletRow?.link.source.name)
+        model.selectAccount(initial.id)
+        await model.unlinkSelected()
+        #expect(model.selectedAccountID == initial.id && model.canSyncAll)
+        model.dismissAccountSheet()
         model.updatePrivacyMode(false)
         #expect(model.resultLines.map(\.accountName) == ["Savings", "Travel Card"])
         #expect(model.resultLines.allSatisfy {

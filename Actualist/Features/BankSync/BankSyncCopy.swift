@@ -4,6 +4,8 @@ import Foundation
 /// decision-log wording (server-shared connection, never a token) lives in
 /// one place.
 enum BankSyncCopy {
+    static let privacyLinkNotice = "Turn off Sample Values to link or unlink accounts."
+
     /// When the last result already explains a whole-request failure, its
     /// generic or server-down account rows read "Not synced".
     /// Enable Banking consent is renewed only in the Actual web app.

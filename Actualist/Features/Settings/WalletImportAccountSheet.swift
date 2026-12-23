@@ -9,6 +9,10 @@ struct WalletImportAccountSheet: View {
     var body: some View {
         Form {
             ReviewSheetListHeader(title: "Link Apple Wallet")
+            if coordinator.isPrivacyModeEnabled {
+                Text(BankSyncCopy.privacyLinkNotice)
+                    .font(.footnote)
+            }
             Section {
                 ForEach(coordinator.sources) { source in
                     Menu {
@@ -39,6 +43,7 @@ struct WalletImportAccountSheet: View {
                             .foregroundStyle(ActualistTheme.secondaryText)
                         }
                     }
+                    .disabled(coordinator.isPrivacyModeEnabled)
                     .accessibilityLabel(Text(coordinator.sourceDisplayName(source)))
                     .accessibilityValue(Text(coordinator.destinationName(for: source)))
                 }
@@ -73,6 +78,9 @@ struct WalletImportAccountSheet: View {
                 Text("Link Accounts")
             }
             .disabled(!coordinator.canSave)
+        }
+        .onChange(of: coordinator.isPrivacyModeEnabled) { _, enabled in
+            if enabled { creatingFor = nil }
         }
         .sheet(item: $creatingFor) { source in
             AddAccountSheet(viewModel: creation, sessionIsCurrent: {

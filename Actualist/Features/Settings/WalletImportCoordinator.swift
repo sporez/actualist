@@ -31,7 +31,7 @@ final class WalletImportCoordinator {
     private(set) var message: String?
     var includeHistory = false
     /// Sample Values: the sheet's account and budget names are made up.
-    private var isPrivacyModeEnabled = false
+    private(set) var isPrivacyModeEnabled = false
 
     init(repository: any WalletImportRepositoryProtocol, budgetID: String, budgetName: String,
          suggestions: [String: String]) {
@@ -47,11 +47,11 @@ final class WalletImportCoordinator {
     private var sessionIsCurrent: Bool { generation == repository.generation && server == repository.server }
 
     func canCreateAccount(in selectedBudgetID: String?) -> Bool {
-        phase == .choosing && selectedBudgetID == budgetID && sessionIsCurrent
+        !isPrivacyModeEnabled && phase == .choosing && selectedBudgetID == budgetID && sessionIsCurrent
     }
 
     var isPresented: Bool { sessionIsCurrent && (phase == .choosing || phase == .saving) }
-    var canSave: Bool { phase == .choosing && !selections.isEmpty && sessionIsCurrent }
+    var canSave: Bool { !isPrivacyModeEnabled && phase == .choosing && !selections.isEmpty && sessionIsCurrent }
     var destinations: [ActualAccount] { sessionIsCurrent ? snapshot?.destinations ?? [] : [] }
     var rows: [Row] {
         guard sessionIsCurrent, let snapshot else { return [] }
@@ -81,6 +81,9 @@ final class WalletImportCoordinator {
 
     func updatePrivacyMode(_ isEnabled: Bool) {
         isPrivacyModeEnabled = isEnabled
+        if isEnabled && (phase == .authorizing || phase == .offeringSettings || phase == .awaitingReturn) {
+            cancel()
+        }
     }
 
     func sourceDisplayName(_ source: WalletAccount) -> String {
@@ -116,7 +119,7 @@ final class WalletImportCoordinator {
     }
 
     func select(_ accountID: String?, for source: WalletAccount) {
-        guard phase == .choosing, sources.contains(source) else { return }
+        guard !isPrivacyModeEnabled, phase == .choosing, sources.contains(source) else { return }
         if let accountID {
             guard let account = destinations.first(where: { $0.id == accountID }),
                   unavailableReason(account, for: source) == nil else { return }
@@ -148,7 +151,7 @@ final class WalletImportCoordinator {
     }
 
     func openingSettings() {
-        guard sessionIsCurrent, phase == .offeringSettings || phase == .idle else { return }
+        guard !isPrivacyModeEnabled, sessionIsCurrent, phase == .offeringSettings || phase == .idle else { return }
         phase = .awaitingReturn
     }
 
@@ -164,7 +167,7 @@ final class WalletImportCoordinator {
     }
 
     func begin() async {
-        guard phase == .idle, sessionIsCurrent else { return }
+        guard !isPrivacyModeEnabled, phase == .idle, sessionIsCurrent else { return }
         await findAccounts(requestAccess: true)
     }
 
@@ -231,7 +234,7 @@ final class WalletImportCoordinator {
     }
 
     func unlink(_ link: WalletLink) async {
-        guard phase == .idle, sessionIsCurrent else { return }
+        guard !isPrivacyModeEnabled, phase == .idle, sessionIsCurrent else { return }
         let request = revision.begin()
         phase = .unlinking
         message = nil

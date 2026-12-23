@@ -425,8 +425,16 @@ extension LocalFirstActualStoreTests {
         let single = try await makeViewModel(transport: stubbedTransport(transactions: []), linkSavings: false)
         single.0.selectAccount("savings")
         let singleBefore = try await outboxCount(single.1)
+        single.0.updatePrivacyMode(true)
+        await single.0.link(selectedRemote: remote)
+        #expect(try await outboxCount(single.1) == singleBefore)
+        single.0.updatePrivacyMode(false)
         await single.0.link(selectedRemote: remote)
         let singleDelta = try await outboxCount(single.1) - singleBefore
+        single.0.selectAccount("savings")
+        single.0.updatePrivacyMode(true)
+        await single.0.unlinkSelected()
+        #expect(try await outboxCount(single.1) - singleBefore == singleDelta)
 
         let (model, bundle) = try await makeViewModel(transport: stubbedTransport(transactions: []), linkSavings: false)
         model.selectAccount("savings")

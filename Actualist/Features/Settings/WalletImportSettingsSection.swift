@@ -14,7 +14,7 @@ struct WalletLinkAction: View {
                     if coordinator.phase == .authorizing { ProgressView() }
                 }
             }
-            .disabled(coordinator.phase != .idle)
+            .disabled(coordinator.phase != .idle || coordinator.isPrivacyModeEnabled)
             .alert(coordinator.settingsTitle, isPresented: .presented(
                 when: { coordinator.offersSettings },
                 onDismiss: { coordinator.dismissSettingsPrompt() }
@@ -32,6 +32,11 @@ struct WalletLinkAction: View {
                 }
             } message: {
                 Text("In Settings, tap Wallet and choose the accounts to share.")
+            }
+            if coordinator.isPrivacyModeEnabled {
+                Text(BankSyncCopy.privacyLinkNotice)
+                    .font(.footnote)
+                    .foregroundStyle(ActualistTheme.secondaryText)
             }
         }
         if let message = coordinator.message, !coordinator.isPresented {

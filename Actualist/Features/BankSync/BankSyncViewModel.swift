@@ -101,7 +101,7 @@ final class BankSyncViewModel {
     }
 
     var canLinkAccounts: Bool {
-        simpleFINAvailable && !isSyncing && sessionIsCurrent
+        !isPrivacyModeEnabled && simpleFINAvailable && !isSyncing && sessionIsCurrent
     }
 
     /// Background bank sync downloads from the server's providers, or from
@@ -722,7 +722,7 @@ final class BankSyncViewModel {
     }
 
     func link(selectedRemote remote: SimpleFINRemoteAccount) async {
-        guard let accountID = selectedAccountID, !isLinkWriteInFlight, wallet?.occupied(accountID) != true else {
+        guard !isPrivacyModeEnabled, let accountID = selectedAccountID, !isLinkWriteInFlight, wallet?.occupied(accountID) != true else {
             return
         }
         isLinkWriteInFlight = true
@@ -737,7 +737,7 @@ final class BankSyncViewModel {
     }
 
     func unlinkSelected() async {
-        guard let line = selectedLine, !isLinkWriteInFlight else {
+        guard !isPrivacyModeEnabled, let line = selectedLine, !isLinkWriteInFlight else {
             return
         }
         if let row = line.walletRow, let wallet {

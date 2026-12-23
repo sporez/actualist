@@ -69,9 +69,10 @@ struct BankSyncAccountSheet: View {
                         systemImage: "minus.circle"
                     )
                 }
+                .disabled(viewModel.isPrivacyModeEnabled)
             }
         } footer: {
-            Text(line.linkedFooterText)
+            Text(viewModel.isPrivacyModeEnabled && line.canUnlink ? BankSyncCopy.privacyLinkNotice : line.linkedFooterText)
                 .font(.caption)
                 .foregroundStyle(ActualistTheme.secondaryText)
         }
@@ -80,7 +81,10 @@ struct BankSyncAccountSheet: View {
 
     private var linkSection: some View {
         Section {
-            if !viewModel.canLinkAccounts {
+            if viewModel.isPrivacyModeEnabled {
+                Text(BankSyncCopy.privacyLinkNotice)
+                    .foregroundStyle(ActualistTheme.secondaryText)
+            } else if !viewModel.canLinkAccounts {
                 Text(BankSyncCopy.linkUnavailableText(enableBanking: viewModel.enableBankingSupport))
                     .foregroundStyle(ActualistTheme.secondaryText)
             } else {
@@ -124,13 +128,16 @@ struct BankSyncAccountSheet: View {
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .disabled(!viewModel.canLinkAccounts)
             }
         } header: {
             Text("Link a Bank Account")
         } footer: {
-            Text("Linking does not download transactions. Tap Sync All afterward to get them.")
-                .font(.caption)
-                .foregroundStyle(ActualistTheme.secondaryText)
+            if !viewModel.isPrivacyModeEnabled {
+                Text("Linking does not download transactions. Tap Sync All afterward to get them.")
+                    .font(.caption)
+                    .foregroundStyle(ActualistTheme.secondaryText)
+            }
         }
         .settingsSectionChrome()
     }
