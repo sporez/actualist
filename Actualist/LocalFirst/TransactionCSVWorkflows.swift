@@ -81,6 +81,12 @@ extension TransactionCSVWorkflows: TransactionCSVImportRepositoryProtocol {
         let sameSide = Set(accounts.filter { $0.offbudget == accountIsOffBudget }.map(\.id))
         let options = settings.reconcileOptions
         let lookup = TransactionImportEngine.lookup(payees: payees, categories: categories)
+        var liveTransfers = Set<String>()
+        for id in lookup.transferPayeeIDs {
+            if try await TransferSQL.transferAccountID(ifPayee: id, in: database) != nil {
+                liveTransfers.insert(id)
+            }
+        }
         let candidates = TransactionCSVImportCandidates.candidates(
             rows: rows,
             lookup: lookup,
@@ -124,7 +130,7 @@ extension TransactionCSVWorkflows: TransactionCSVImportRepositoryProtocol {
                 rows: rows,
                 projection: projection,
                 reconciled: reconciled,
-                transferPayeeIDs: lookup.transferPayeeIDs,
+                transferPayeeIDs: liveTransfers,
                 unmergedOwners: unmergedOwners
             ),
             sessionGeneration: generation,

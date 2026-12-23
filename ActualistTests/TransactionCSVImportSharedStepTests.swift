@@ -107,6 +107,23 @@ struct TransactionCSVImportSharedStepTests {
         try scalar(bundle, sql, arguments).flatMap(Int.init) ?? -1
     }
 
+    // Oracle gap: a deleted rule destination must not advertise a transfer in the review.
+    @Test func deletedTransferDestinationReviewsAsOrdinary() async throws {
+        let bundle = try await makeBundle()
+        try exec(bundle, """
+            UPDATE accounts SET tombstone = 1 WHERE id = 'savings';
+            UPDATE rules SET actions = '[{"field":"description","op":"set","value":"to-savings","type":"id"}]'
+                WHERE id = 'rule-rename';
+            """)
+        let review = try await prepare(bundle, "Date,Payee,Amount\n2026-12-19,Rule Cafe,-12.00\n")
+        guard case .insert(let candidate, let transfer)? = review.rows.first?.outcome else {
+            Issue.record("Expected a new transaction")
+            return
+        }
+        #expect(candidate.payeeID == "to-savings")
+        #expect(!transfer)
+    }
+
     // MARK: Rules run before matching
 
     @Test func anImportedRowThatMatchesAPostingScheduleLinksItAndPaysIt() async throws {
