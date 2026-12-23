@@ -421,6 +421,13 @@ struct FileImportOracleReplayTests {
             let result = Result {
                 try ImportCAMTParser.rows(from: data, settings: settings, maxRows: TransactionCSVImportLimits.maxRows)
             }
+            if id == "parseCAMT/contradiction" {
+                #expect(throws: TransactionCSVImportError.self) { _ = try result.get() }
+                withKnownIssue("OP-274: Actual accepts a batch with a contradictory total") {
+                    #expect((try? result.get())?.count == (output["transactions"] as? [Any])?.count)
+                }
+                continue
+            }
             if let reason = malformed[id] {
                 #expect(throws: TransactionCSVImportError.invalidRow(line: 1, reason: reason), "\(id)") { _ = try result.get() }
                 withKnownIssue("OP-270: Actual accepts a CAMT statement with a missing or invalid transaction field") {
@@ -443,7 +450,12 @@ struct FileImportOracleReplayTests {
                 #expect(row.id == "camt-row-\(row.sourceLine)" && row.categoryName == nil && row.amountWarning == nil, "\(id)")
                 #expect(sameText(row.importedID, record["imported_id"] as? String), "\(id)")
                 #expect(sameText(row.statementPayee, (record["imported_payee"] as? String).map(JavaScriptText.trim)), "\(id)")
-                if id == "parseCAMT/csv-in-out-mode" {
+                if id == "parseCAMT/booked", row.sourceLine == 1 {
+                    #expect(ours.amount == -125 && ours.sameFieldsExceptAmount(theirs))
+                    withKnownIssue("OP-274: Actual uses the first amount even for a foreign instruction") {
+                        #expect(ours.amount == theirs.amount)
+                    }
+                } else if id == "parseCAMT/csv-in-out-mode" {
                     #expect(ours.amount == -475 && ours.sameFieldsExceptAmount(theirs))
                     withKnownIssue("OP-269: Actual applies a saved CSV in/out setting to a signed CAMT amount") {
                         #expect(ours.amount == theirs.amount)

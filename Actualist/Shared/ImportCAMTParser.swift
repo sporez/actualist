@@ -24,17 +24,36 @@ enum ImportCAMTParser {
             default: throw TransactionCSVImportError.invalidRow(line: line + 1, reason: .invalidCAMTDirection)
             }
             let batch = entry.details.count > 1
+            let firstLine = line + 1
+            var total = Decimal.zero
             for index in 0..<max(1, entry.details.count) {
                 line += 1
                 if line.isMultiple(of: 256) { try Task.checkCancellation() }
                 let detail = entry.details.isEmpty ? ImportCAMTDocument.Detail() : entry.details[index]
-                guard let cents = minorUnits(batch ? detail.amount : entry.amount, debit: debit) else {
-                    throw TransactionCSVImportError.invalidRow(line: line, reason: .invalidCAMTAmount)
+                let cents: Int
+                let isDebit: Bool
+                if batch {
+                    let direction = detail.direction ?? entry.direction
+                    guard let currency = entry.currency, !currency.isEmpty,
+                          let amount = detail.transactionAmount ?? detail.directAmount,
+                          amount.currency == currency, direction == "DBIT" || direction == "CRDT",
+                          let value = minorUnits(amount.text, debit: direction == "DBIT") else {
+                        throw TransactionCSVImportError.invalidRow(line: line, reason: .ambiguousBookedAmount)
+                    }
+                    cents = value
+                    isDebit = direction == "DBIT"
+                    total += Decimal(value)
+                } else {
+                    guard let value = minorUnits(entry.amount, debit: debit) else {
+                        throw TransactionCSVImportError.invalidRow(line: line, reason: .invalidCAMTAmount)
+                    }
+                    cents = value
+                    isDebit = debit
                 }
                 // Validate every transaction before applying the account's cutoff.
                 if let start = settings.startDate, day < start { continue }
 
-                var payee = (debit ? detail.creditor : detail.debtor) ?? ""
+                var payee = (isDebit ? detail.creditor : detail.debtor) ?? ""
                 var notes = detail.remittance ?? ""
                 if !batch {
                     if payee.isEmpty { payee = entry.information }
@@ -54,6 +73,9 @@ enum ImportCAMTParser {
                     categoryName: nil, cleared: settings.clearTransactions,
                     importedID: batch ? nil : entry.bankID, statementPayee: name.isEmpty ? nil : name
                 ))
+            }
+            if batch, minorUnits(entry.amount, debit: debit).map({ Decimal($0) }) != total {
+                throw TransactionCSVImportError.invalidRow(line: firstLine, reason: .ambiguousBookedAmount)
             }
         }
         // Actual's preview parses CAMT ISO days with a null date format.

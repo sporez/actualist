@@ -1900,6 +1900,22 @@
       "status": "intended",
       "decided": "2026-12-23",
       "reason": "User decision 2026-12-23: provider ordering must not change account balances or duplicate a transfer."
+    },
+    {
+      "id": "OP-274",
+      "domain": "file-import",
+      "cases": [
+        "FileImportOracleReplayTests/parseCAMTMatchesActual"
+      ],
+      "fixtureCases": [
+        "parseCAMT/booked",
+        "parseCAMT/contradiction"
+      ],
+      "summary": "Actual takes the first detail amount. Actualist checks the booked currency and the signed batch total.",
+      "opened": "2026-12-23",
+      "status": "intended",
+      "decided": "2026-12-23",
+      "reason": "User decision 2026-12-23: importing a foreign amount as the booked amount changes balances, and an import cannot be undone."
     }
   ]
 }

@@ -64,6 +64,10 @@ export function camtCases(seed) {
   add('no-notes', 'suppress notes after swapping', file([one]), { swap: true, notes: false });
   const first = details(creditor('Part One') + debtor('Sender'), ['One'], tag('AmtDtls', tag('TxAmt', amt('1.25'))) + amt('99'));
   const second = details(creditor('Part Two'), [], amt('3.50'));
+  const fx = details(creditor('FX'), [], tag('AmtDtls',
+    tag('InstdAmt', '<Amt Ccy="USD">1.00</Amt>') + tag('TxAmt', amt('1.25'))));
+  add('booked', 'foreign instruction before booked amount', file([entry({ tx: fx + second })]));
+  add('contradiction', 'batch differs from entry total', file([entry({ amount: '9', tx: first + second })]));
   add('batches', 'multiple details use their own first amount and omit the parent reference', file([
     entry({ tx: first + second, id: 'group', info: 'Parent' }), credit,
     entry({ tx: first + second, side: 'CRDT', id: 'group-2' }),
@@ -90,11 +94,15 @@ export function camtCases(seed) {
 
   const random = mulberry32(seed);
   for (let i = 0; i < 32; ++i) {
-    const rows = Array.from({ length: 12 }, (_, j) => entry({
-      amount: String(between(random, 0, 50000) / 100), id: chance(random, 0.7) ? `bank-${i}-${j}` : null,
-      side: pick(random, ['DBIT', 'CRDT']), booking: '2026-04-' + (j ? pad(between(random, 0, 27), 2) : '22'),
-      tx: pick(random, [sample, null, first, first + second]), info: pick(random, ['Café', 'Batch', null]),
-    }));
+    const rows = Array.from({ length: 12 }, (_, j) => {
+      const amount = String(between(random, 0, 50000) / 100);
+      const id = chance(random, 0.7) ? `bank-${i}-${j}` : null;
+      const side = pick(random, ['DBIT', 'CRDT']);
+      const booking = '2026-04-' + (j ? pad(between(random, 0, 27), 2) : '22');
+      const tx = pick(random, [sample, null, first, first + second]);
+      return entry({ amount: tx === first + second ? '4.75' : amount, id, side, booking, tx,
+        info: pick(random, ['Café', 'Batch', null]) });
+    });
     cases.push({
       id: 'parseCAMT/seeded-' + pad(i), source: 'generated', seed,
       description: 'mixed debit and credit entries, some with multiple transaction details',

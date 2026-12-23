@@ -24,7 +24,7 @@
     },
     {
       "path": "scripts/parity/file-import-oracle/camt-cases.mjs",
-      "sha256": "5d907d1e3d97d81645aea0ad661a55a9b0d5927c6b70ce6306d997335a6bf2fb"
+      "sha256": "282cfaa71b699572308f5e8ff3f4b55d7616664350da0df36a0dde79240faaa2"
     },
     {
       "path": "scripts/parity/file-import-oracle/case-kit.mjs",
@@ -168,13 +168,13 @@
       "derivedCaseCount": 0
     },
     "parseCAMT": {
-      "caseCount": 56,
-      "namedCaseCount": 24,
+      "caseCount": 58,
+      "namedCaseCount": 26,
       "generatedCaseCount": 32,
       "derivedCaseCount": 0
     }
   },
-  "caseCount": 12668,
+  "caseCount": 12670,
   "execution": "Each registered function is extracted from its frozen Actual source file, evaluated in an isolated vm context with its real dependencies, and called for every case under vitest in a sandbox that denies writes to the checkout; V8 precise coverage records the blocks reached",
   "coverage": {
     "looselyParseAmount": {
@@ -366,8 +366,8 @@
   "fixtures": [
     {
       "path": "ActualistTests/Fixtures/ActualCore26_12_0/FileImport/file-import-contract.json",
-      "sha256": "c0a128156390a1e96ad7712d856ed1bd7230ffd5af3d3f032d1b0c649a932056",
-      "caseCount": 12668,
+      "sha256": "ccc408543425793b0c78ecad4ce2a15131e79cc610383ac044f3b033090b91d0",
+      "caseCount": 12670,
       "caseIDs": [
         "looselyParseAmount/currency-grouped",
         "looselyParseAmount/comma-decimal",
@@ -12990,6 +12990,8 @@
         "parseCAMT/fallback",
         "parseCAMT/swap",
         "parseCAMT/no-notes",
+        "parseCAMT/booked",
+        "parseCAMT/contradiction",
         "parseCAMT/batches",
         "parseCAMT/multiple-groups",
         "parseCAMT/single-detail",

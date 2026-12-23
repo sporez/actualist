@@ -50,6 +50,7 @@ enum TransactionCSVImportRowError: Error, Equatable {
     case missingDate
     case invalidCAMTDate
     case invalidCAMTAmount
+    case ambiguousBookedAmount
     case invalidCAMTDirection
     case unparseableDate(text: String, format: ImportDateFormat)
 
@@ -61,6 +62,8 @@ enum TransactionCSVImportRowError: Error, Equatable {
             return "the value date or booking date is missing or invalid"
         case .invalidCAMTAmount:
             return "the amount is missing or invalid"
+        case .ambiguousBookedAmount:
+            return "This file doesn't make clear which amount was booked."
         case .invalidCAMTDirection:
             return "the debit or credit indicator is missing or invalid"
         case .unparseableDate(let text, let format):
@@ -113,6 +116,8 @@ enum TransactionCSVImportError: Error, Equatable {
             return "The file has more than \(TransactionCSVImportLimits.maxRows.formatted()) rows, which is more than an import can take."
         case .invalidRow(let line, let reason):
             switch reason {
+            case .ambiguousBookedAmount:
+                return "Transaction \(line): \(reason.message)"
             case .invalidCAMTDate, .invalidCAMTAmount, .invalidCAMTDirection:
                 return "Transaction \(line) could not be read because \(reason.message)."
             default: break

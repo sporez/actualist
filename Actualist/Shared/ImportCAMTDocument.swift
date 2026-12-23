@@ -3,7 +3,13 @@ import Foundation
 /// The fields read by Actual v26.12.0 xmlcamt2json.ts. Bound the XML depth
 /// and count entries and their expanded transactions before date filtering.
 final class ImportCAMTDocument: NSObject, XMLParserDelegate {
+    struct Amount {
+        let text: String
+        let currency: String?
+    }
+
     struct Entry {
+        var currency: String?
         var amount: String?
         var direction: String?
         var valueDay = ""
@@ -16,7 +22,9 @@ final class ImportCAMTDocument: NSObject, XMLParserDelegate {
     }
 
     struct Detail {
-        var amount: String?
+        var transactionAmount: Amount?
+        var directAmount: Amount?
+        var direction: String?
         var creditor: String?
         var debtor: String?
         var remittance: String?
@@ -32,7 +40,7 @@ final class ImportCAMTDocument: NSObject, XMLParserDelegate {
     private var dateFields: Set<[String]> = []
     private var text = ""
     private var isLeaf = false
-    private var hasAttributes = false
+    private var currency: String?
     private var failure: TransactionCSVImportError?
     private var finished = false
 
@@ -117,7 +125,7 @@ final class ImportCAMTDocument: NSObject, XMLParserDelegate {
             remaining -= 1
         }
         isLeaf = true
-        hasAttributes = !attributes.isEmpty
+        currency = attributes["Ccy"]
         text = ""
     }
 
@@ -155,8 +163,14 @@ final class ImportCAMTDocument: NSObject, XMLParserDelegate {
         // xml2js exposes Amt._ only for a text element with attributes (Ccy).
         if field.starts(with: ["NtryDtls", "TxDtls"]), detailGroups == 1 {
             let nested = field.dropFirst(2)
-            if nested.last == "Amt", detail.amount == nil {
-                detail.amount = hasAttributes ? text : ""
+            let amount = Amount(text: text, currency: currency)
+            let ambiguous = Amount(text: "", currency: nil)
+            if nested.elementsEqual(["AmtDtls", "TxAmt", "Amt"]) {
+                detail.transactionAmount = detail.transactionAmount == nil ? amount : ambiguous
+            } else if nested.elementsEqual(["Amt"]) {
+                detail.directAmount = detail.directAmount == nil ? amount : ambiguous
+            } else if nested.elementsEqual(["CdtDbtInd"]) {
+                detail.direction = detail.direction == nil ? text : ""
             } else if nested.last == "Nm" {
                 if nested.starts(with: ["RltdPties", "Cdtr"]), detail.creditor == nil { detail.creditor = text }
                 if nested.starts(with: ["RltdPties", "Dbtr"]), detail.debtor == nil { detail.debtor = text }
@@ -174,7 +188,9 @@ final class ImportCAMTDocument: NSObject, XMLParserDelegate {
             entry.duplicateDay = true
         }
         switch key {
-        case ["Amt"]: entry.amount = entry.amount == nil && hasAttributes ? text : ""
+        case ["Amt"]:
+            entry.amount = entry.amount == nil && currency != nil ? text : ""
+            entry.currency = currency
         case ["CdtDbtInd"]: entry.direction = entry.direction == nil ? text : ""
         case ["AcctSvcrRef"]: entry.bankID = text.isEmpty ? nil : text
         case ["AddtlNtryInf"]: entry.information = text

@@ -67,7 +67,7 @@ struct TransactionCSVImportLimitsTests {
     @Test func camtLimitsApplyBeforeTheCutoffAndRejectUnsafeXML() async throws {
         let detail = "<TxDtls><Amt Ccy=\"USD\">1.50</Amt></TxDtls>"
         let batch = """
-            <Document><Ntry><CdtDbtInd>DBIT</CdtDbtInd><ValDt><Dt>2026-01-03</Dt></ValDt>
+            <Document><Ntry><Amt Ccy="USD">3.00</Amt><CdtDbtInd>DBIT</CdtDbtInd><ValDt><Dt>2026-01-03</Dt></ValDt>
             <AcctSvcrRef>batch</AcctSvcrRef><NtryDtls>\(detail)\(detail)</NtryDtls></Ntry></Document>
             """
         let data = Data(batch.utf8)
@@ -75,6 +75,15 @@ struct TransactionCSVImportLimitsTests {
         let rows = try await TransactionCSVImportPipeline.rows(from: data, settings: settings, maxRows: 2)
         #expect(rows.map(\.amountMinorUnits) == [-150, -150])
         #expect(rows.map(\.sourceLine) == [1, 2] && rows.allSatisfy { $0.importedID == nil })
+        for invalid in ["<TxDtls><AmtDtls><InstdAmt><Amt Ccy=\"USD\">1.50</Amt></InstdAmt></AmtDtls></TxDtls>", detail.replacingOccurrences(of: "USD", with: "EUR"),
+                        detail.replacingOccurrences(of: "1.50", with: "1.25")] {
+            let text = batch.replacingOccurrences(of: detail + detail, with: detail + invalid)
+            await #expect(throws: TransactionCSVImportError.invalidRow(
+                line: invalid.contains("1.25") ? 1 : 2, reason: .ambiguousBookedAmount
+            )) {
+                _ = try await TransactionCSVImportPipeline.rows(from: Data(text.utf8), settings: settings)
+            }
+        }
         settings.startDate = "2026-02-01"
         await #expect(throws: TransactionCSVImportError.tooManyRows) {
             _ = try await TransactionCSVImportPipeline.rows(from: data, settings: settings, maxRows: 1)
