@@ -90,6 +90,14 @@ extension LocalFirstActualStoreTests {
     }
 
     @MainActor
+    @Test(arguments: ["Orchid", "Orchid · West", "Orchid · SimpleFIN · West"])
+    func savedAccountResultDropsAnUnknownName(name: String) {
+        let privacy = BankSyncPrivacyProjection(isEnabled: true, currency: .usd)
+        let result = "SimpleFIN · Added 1 transaction"
+        #expect(privacy.accountSummary("\(name) · \(result)", names: ["other": "Orchid · Other"]) == result)
+    }
+
+    @MainActor
     @Test func loadShowsLinkedAndUnlinkedRowsWithServerSupport() async throws {
         let transport = stubbedTransport(
             transactions: [],
@@ -125,6 +133,10 @@ extension LocalFirstActualStoreTests {
         #expect(model.remoteAccountsStatus == .ready)
         #expect(model.linkedAccountDisplayName(for: savings) == "Checking")
         #expect(model.linkableRemoteAccounts.isEmpty) // the only remote is linked
+        let remote = try #require(model.remoteAccounts.first)
+        #expect(model.institutionDisplayName(remote) == "Friendly Bank")
+        model.updatePrivacyMode(true)
+        #expect(model.institutionDisplayName(remote) == PrivacyDisplay.sampleName(for: .payee, id: "Friendly Bank"))
     }
 
     @MainActor

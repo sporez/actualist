@@ -83,7 +83,7 @@ private struct BankSyncScreen: View {
                 }
             }
         )) { line in
-            BankSyncAccountSheet(viewModel: viewModel, line: line)
+            BankSyncAccountSheet(viewModel: viewModel, presentedLine: line)
                 .environment(appState)
         }
         .sheet(isPresented: .presented(
@@ -105,7 +105,7 @@ private struct BankSyncScreen: View {
                     .multilineTextAlignment(viewModel.hasWallet ? .leading : .trailing)
             }
 
-            if let lastRun = viewModel.lastRun {
+            if let lastRun = viewModel.lastRun, let summary = viewModel.lastRunSummary {
                 VStack(alignment: .leading, spacing: 4) {
                     HStack(alignment: .firstTextBaseline) {
                         Text("Last result")
@@ -116,7 +116,7 @@ private struct BankSyncScreen: View {
                                 .foregroundStyle(ActualistTheme.secondaryText)
                         }
                     }
-                    Text(viewModel.lastRunSummary ?? lastRun.summary)
+                    Text(summary)
                         .font(.subheadline)
                         .foregroundStyle(lastRun.failure == nil ? ActualistTheme.secondaryText : ActualistTheme.danger)
                         .fixedSize(horizontal: false, vertical: true)

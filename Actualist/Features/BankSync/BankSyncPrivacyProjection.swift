@@ -55,15 +55,26 @@ struct BankSyncPrivacyProjection {
         }
     }
 
-    /// Text that begins with an account's name: a saved result that names its
-    /// account (`name · provider · summary`) or a failure (`name: reason`).
-    func text(_ text: String, leadingAccountNames names: [String: String]) -> String {
+    /// A saved account result predates any rename or deletion. Parse from the
+    /// provider end because account names can contain the separator too.
+    func accountSummary(_ text: String, names: [String: String]) -> String {
         guard isEnabled else { return text }
-        for (id, name) in names.sorted(by: { $0.value.count > $1.value.count }) where !name.isEmpty {
-            for separator in [" · ", ": "] where text.hasPrefix(name + separator) {
-                return accountName(name, id: id) + separator + text.dropFirst(name.count + separator.count)
-            }
+        let separator = " · "
+        let providers = ["SimpleFIN", "Enable Banking", "Apple Wallet"]
+        let parts = text.components(separatedBy: separator)
+        guard let index = parts.indices.last(where: { $0 > 0 && providers.contains(parts[$0]) }) else {
+            // A failed Wallet-only run can lack its provider prefix.
+            return parts.count > 1 ? parts.last ?? "" : UserFacingErrorText.genericFailure
         }
-        return text
+        let result = parts[index...].joined(separator: separator)
+        let name = parts[..<index].joined(separator: separator)
+        guard let id = names.first(where: { $0.value == name })?.key else { return result }
+        return accountName(name, id: id) + separator + result
+    }
+
+    func institution(_ remote: SimpleFINRemoteAccount) -> String? {
+        guard let name = (remote.institution ?? remote.orgName)?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !name.isEmpty else { return nil }
+        return PrivacyDisplay.name(name, enabled: isEnabled, kind: .payee, id: name)
     }
 }

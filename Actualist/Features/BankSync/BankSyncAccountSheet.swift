@@ -7,7 +7,8 @@ struct BankSyncAccountSheet: View {
     @Environment(AppState.self) private var appState
     @Environment(\.dismiss) private var dismiss
     let viewModel: BankSyncViewModel
-    let line: BankSyncAccountLine
+    let presentedLine: BankSyncAccountLine
+    private var line: BankSyncAccountLine { viewModel.selectedLine ?? presentedLine }
 
     @State private var selectedRemoteID: String?
 
@@ -93,7 +94,7 @@ struct BankSyncAccountSheet: View {
                     Text("Loading bank accounts…")
                         .foregroundStyle(ActualistTheme.secondaryText)
                 case .failed(let message):
-                    Text(message)
+                    Text(viewModel.isPrivacyModeEnabled ? UserFacingErrorText.genericFailure : message)
                         .foregroundStyle(ActualistTheme.danger)
                 case .ready:
                     if viewModel.linkableRemoteAccounts.isEmpty {
@@ -114,7 +115,7 @@ struct BankSyncAccountSheet: View {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(viewModel.remoteAccountDisplayName(remote))
                                 .foregroundStyle(ActualistTheme.primaryText)
-                            if let institution = remote.institution ?? remote.orgName {
+                            if let institution = viewModel.institutionDisplayName(remote) {
                                 Text(institution)
                                     .font(.caption)
                                     .foregroundStyle(ActualistTheme.secondaryText)

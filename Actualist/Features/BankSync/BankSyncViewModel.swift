@@ -72,13 +72,15 @@ final class BankSyncViewModel {
 
     /// The last result's text; a saved account result names its account.
     var lastRunSummary: String? {
-        lastRun.map { privacy.text($0.summary, leadingAccountNames: accountNames) }
+        guard let lastRun else { return nil }
+        guard lastRun.trigger == .account, scopeAccountID == nil else { return lastRun.summary }
+        return privacy.accountSummary(lastRun.summary, names: accountNames)
     }
 
     /// The failure shown under Sync All, naming the account it stopped on.
     var failureMessage: String? {
         guard case .failed(let message) = phase else { return nil }
-        return privacy.text(message, leadingAccountNames: accountNames)
+        return isPrivacyModeEnabled ? UserFacingErrorText.genericFailure : message
     }
 
     var lastRunCaption: String? {
@@ -702,12 +704,11 @@ final class BankSyncViewModel {
         if !name.isEmpty {
             return remoteAccountDisplayName(remote)
         }
-        if let institution = (remote.institution ?? remote.orgName)?
-            .trimmingCharacters(in: .whitespacesAndNewlines),
-           !institution.isEmpty {
-            return institution
-        }
-        return line.name
+        return institutionDisplayName(remote) ?? line.name
+    }
+
+    func institutionDisplayName(_ remote: SimpleFINRemoteAccount) -> String? {
+        privacy.institution(remote)
     }
 
     /// A bank-side account's name in the link sheet.
