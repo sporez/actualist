@@ -65,7 +65,12 @@ final class TransactionWorkflows {
     ) async throws -> TransactionMutationResult {
         let database = try store.requireDatabase(for: budgetID)
         let generation = store.budgetSessionGeneration
-        let (draft, skippedRule) = try await ScheduleSQL.resolveDraftSchedule(draft, in: database)
+        let (scheduled, skippedRule) = try await ScheduleSQL.resolveDraftSchedule(draft, in: database)
+        var resolved = scheduled
+        if scheduled.isTransfer, let payeeID = scheduled.payeeID {
+            resolved.isTransfer = try await TransferSQL.transferAccountID(ifPayee: payeeID, requiresTransfer: true, in: database) != nil
+        }
+        let draft = resolved
         let transactionID = callerTransactionID ?? UUID().uuidString
         var builder = LocalFirstSyncMessageBuilder()
         let payeeResolution = try await resolvePayeeIfNeeded(

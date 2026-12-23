@@ -40,25 +40,15 @@ enum TransferSQL {
     }
 
     static func transferDestinationAccountID(payeeID: String, in database: isolated BudgetDatabase, db: Database) throws -> String {
-        guard try database.tableExists("payees", db: db) else {
-            throw LocalFirstError.schemaUnavailable("missing payees table")
-        }
-        let payeeColumns = try database.columnSet(for: "payees", db: db)
-        guard let transferColumn = AccountColumns.transferPayee(in: payeeColumns),
-              let destination = try String.fetchOne(
-                db,
-                sql: "SELECT \(transferColumn) FROM payees WHERE id = ?",
-                arguments: [payeeID]
-              ),
-              !destination.isEmpty else {
+        guard let destination = try transferAccountID(ifPayee: payeeID, in: database, db: db) else {
             throw LocalFirstError.invalidLocalWrite("selected payee is not a transfer payee")
         }
         return destination
     }
 
-    static func transferAccountID(ifPayee payeeID: String?, in database: isolated BudgetDatabase) throws -> String? {
+    static func transferAccountID(ifPayee payeeID: String?, requiresTransfer: Bool = false, in database: isolated BudgetDatabase) throws -> String? {
         try database.queue.read { db in
-            try transferAccountID(ifPayee: payeeID, in: database, db: db)
+            try transferAccountID(ifPayee: payeeID, requiresTransfer: requiresTransfer, in: database, db: db)
         }
     }
 
@@ -101,17 +91,25 @@ enum TransferSQL {
         return payeeID
     }
 
-    static func transferAccountID(ifPayee payeeID: String?, in database: isolated BudgetDatabase, db: Database) throws -> String? {
-        guard let payeeID, !payeeID.isEmpty, try database.tableExists("payees", db: db) else {
+    static func transferAccountID(ifPayee payeeID: String?, requiresTransfer: Bool = false, in database: isolated BudgetDatabase, db: Database) throws -> String? {
+        guard let payeeID, !payeeID.isEmpty else { return nil }
+        guard try database.tableExists("payees", db: db) else {
+            if requiresTransfer { throw LocalFirstError.schemaUnavailable("missing payees table") }
             return nil
         }
         let payeeColumns = try database.columnSet(for: "payees", db: db)
-        guard let transferColumn = AccountColumns.transferPayee(in: payeeColumns) else { return nil }
-        return try String.fetchOne(
+        // A deleted destination hides the transfer in v_payees. The source still
+        // keeps the payee id and category. Closing an account does not hide it.
+        guard let transferColumn = AccountColumns.transferPayee(in: payeeColumns),
+              let destination = try String.fetchOne(
             db,
-            sql: "SELECT \(transferColumn) FROM payees WHERE id = ?",
+            sql: "SELECT \(transferColumn) FROM payees WHERE id = ? AND \(database.predicateForLiveRows(columns: payeeColumns))",
             arguments: [payeeID]
-        ).flatMap { $0.isEmpty ? nil : $0 }
+        ), !destination.isEmpty else {
+            if requiresTransfer { throw LocalFirstError.invalidLocalWrite("selected payee is not a transfer payee") }
+            return nil
+        }
+        return try database.liveRowExists(table: "accounts", rowID: destination, db: db) ? destination : nil
     }
 
     // MARK: - Transfer legs

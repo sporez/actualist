@@ -30,7 +30,7 @@ struct TransactionDraft: Hashable, Sendable {
     let categoryID: String?
     let notes: String?
     let cleared: Bool
-    let isTransfer: Bool
+    var isTransfer: Bool
     var importedPayee: String? = nil
     var importedID: String? = nil
     var sortOrder: Double? = nil

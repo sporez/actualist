@@ -348,7 +348,6 @@ enum TransactionCreationSQL {
                 in: database,
                 db: db
             )
-            try validatePostingAccount(transfer.destinationAccountID, in: database, db: db)
             return PlannedTransactionGraph(
                 write: BudgetDatabase.TransactionWriteResult(
                     messages: transfer.messages,

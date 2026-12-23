@@ -103,13 +103,10 @@ enum TransactionEditSQL {
         guard let baselineRow = try baseline ?? TransactionReadSQL.fetchTransaction(id: trimmedTransactionID, in: database, db: db) else {
             throw LocalFirstError.invalidLocalWrite("missing transaction")
         }
-        let destination = try draft.isTransfer ? payeeID.map {
-            try TransferSQL.transferDestinationAccountID(payeeID: $0, in: database, db: db)
-        } : nil
-        let hasUnavailableDestination = try destination.map {
-            try database.tableExists("accounts", db: db)
-                && !database.liveRowExists(table: "accounts", rowID: $0, db: db)
-        } ?? false
+        let destination = try draft.isTransfer
+            ? TransferSQL.transferAccountID(ifPayee: payeeID, requiresTransfer: true, in: database, db: db) : nil
+        let hasUnavailableDestination = draft.isTransfer && destination == nil
+            && existing.transferID != nil && payeeID == baselineRow.payee
         let mainCategory: String?
         let pairedCategory: String?
         if hasUnavailableDestination {

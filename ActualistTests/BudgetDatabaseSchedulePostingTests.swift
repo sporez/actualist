@@ -126,23 +126,24 @@ struct BudgetDatabaseSchedulePostingTests {
         #expect(try readInt("SELECT COUNT(*) FROM transactions WHERE id = 'gone-category'", fixture.url) == 0)
     }
 
-    @Test func transferIntoClosedAccountRefusesAsReferencedRowUnavailable() async throws {
-        let fixture = try await makeFixture(extraSQL: "UPDATE accounts SET closed = 1 WHERE id = 'credit';")
+    // The bank oracle checks destination visibility. Scheduled posts also attach the occurrence.
+    @Test(arguments: [true, false])
+    func scheduledTransferRequiresALiveDestination(deleted: Bool) async throws {
+        let fixture = try await makeFixture(extraSQL: deleted
+            ? "UPDATE accounts SET tombstone = 1 WHERE id = 'credit';"
+            : "UPDATE accounts SET closed = 1 WHERE id = 'credit';")
         let review = try await ScheduleReviewSQL.scheduleMutationReview(budgetID: "budget", scheduleID: "rent", in: fixture.database)
         let transfer = TransactionDraft(
             accountID: "checking", date: Self.date, amountMinorUnits: -10_000,
             payeeID: "xfer-credit", payeeName: "", categoryID: nil, notes: nil,
             cleared: false, isTransfer: true, scheduleID: "rent"
         )
-
-        await #expect(throws: SchedulePostingRefusal.referencedRowUnavailable) {
-            try await SchedulePostingSQL.postScheduleOccurrence(
-                review: review, draft: transfer, transactionID: "closed-transfer",
-                postedDayID: Self.today, asOf: Self.today, now: Self.noon,
-                in: fixture.database
-            )
-        }
-        #expect(try readInt("SELECT COUNT(*) FROM transactions WHERE id = 'closed-transfer'", fixture.url) == 0)
+        _ = try await SchedulePostingSQL.postScheduleOccurrence(
+            review: review, draft: transfer, transactionID: "source",
+            postedDayID: Self.today, asOf: Self.today, now: Self.noon, in: fixture.database
+        )
+        #expect(try readInt("SELECT COUNT(*) FROM transactions WHERE id = 'source' AND description = 'xfer-credit' AND schedule = 'rent'", fixture.url) == 1)
+        #expect(try readInt("SELECT COUNT(*) FROM transactions WHERE transferred_id = 'source' AND schedule = 'rent'", fixture.url) == (deleted ? 0 : 1))
     }
 
     @Test func referencedRowRefusalCopyIsActionableAndHidesInternalText() {

@@ -248,6 +248,8 @@ enum BankSyncStatusOracleReplay {
             let remoteID: String?
             let source: String?
             let status: String?
+            let transfer: Bool
+            let state: String?
             let investment: Bool
             let first: Bool
             let linked: Bool
@@ -258,6 +260,8 @@ enum BankSyncStatusOracleReplay {
                 remoteID: account["remoteID"] as? String,
                 source: account["source"] as? String,
                 status: account["status"] as? String,
+                transfer: account["transfer"] as? Bool == true,
+                state: account["state"] as? String,
                 investment: account["investment"] as? Bool == true,
                 first: account["first"] as? Bool == true,
                 linked: account["linked"] as? Bool == true
@@ -268,6 +272,22 @@ enum BankSyncStatusOracleReplay {
             try db.execute(sql: "DELETE FROM transactions")
             try db.execute(sql: "DELETE FROM banks")
             try db.execute(sql: "DELETE FROM accounts")
+            if seeded.contains(where: \.transfer) {
+                try db.execute(sql: """
+                    INSERT INTO category_groups (id, name) VALUES ('food', 'Food');
+                    INSERT INTO categories (id, name, cat_group) VALUES ('coffee', 'Coffee', 'food');
+                    INSERT INTO category_mapping (id, transferId) VALUES ('coffee', 'coffee');
+                    INSERT INTO rules (id, stage, conditions_op, conditions, actions, tombstone)
+                    VALUES ('transfer', 'pre', 'and', '[{"field":"imported_payee","op":"is","value":"Westbound","type":"string"}]',
+                        '[{"field":"description","op":"set","value":"to-acct-sfin-b","type":"id"},{"field":"category","op":"set","value":"coffee","type":"id"}]', 0);
+                    """)
+                for account in seeded {
+                    try db.execute(sql: "INSERT INTO payees (id, name, transfer_acct) VALUES (?, '', ?)",
+                                   arguments: ["to-" + account.id, account.id])
+                    try db.execute(sql: "INSERT INTO payee_mapping (id, targetId) VALUES (?, ?)",
+                                   arguments: ["to-" + account.id, "to-" + account.id])
+                }
+            }
             for account in seeded {
                 let bankID = account.linked ? "bank-\(account.id)" : nil
                 try db.execute(
@@ -279,6 +299,10 @@ enum BankSyncStatusOracleReplay {
                     arguments: [account.id, "Synthetic \(account.id)", account.remoteID.flatMap { account.linked ? $0 : nil },
                                 account.linked ? account.source : nil, bankID, lastSync, account.status]
                 )
+                if let state = account.state {
+                    try db.execute(sql: "UPDATE accounts SET tombstone = ?, closed = ? WHERE id = ?",
+                                   arguments: [state == "deleted", state == "closed", account.id])
+                }
                 if let bankID {
                     try db.execute(
                         sql: "INSERT INTO banks (id, bank_id, name, tombstone) VALUES (?, ?, 'Synthetic Bank', 0)",
@@ -294,7 +318,7 @@ enum BankSyncStatusOracleReplay {
                             INSERT INTO transactions (id, acct, date, amount, isParent, isChild, tombstone, sort_order)
                             VALUES (?, ?, 20200101, ?, 0, 0, 0, 1000)
                             """,
-                        arguments: ["anchor-\(account.id)", account.id, account.investment ? 10000 : 100]
+                        arguments: ["anchor-\(account.id)", account.id, account.investment || account.transfer ? 10000 : 100]
                     )
                 }
             }
@@ -319,10 +343,12 @@ enum BankSyncStatusOracleReplay {
         var result: [String: OracleValue] = [
             "status": .object(status), "lastSync": .object(lastSync), "ledger": .null, "balances": .null
         ]
-        if accounts.contains(where: { $0["investment"] as? Bool == true }) {
+        if accounts.contains(where: { $0["investment"] as? Bool == true || $0["transfer"] as? Bool == true }) {
             let (ledger, balances) = try await queue.read { db in
                 let ledger = try Row.fetchAll(db, sql: """
-                    SELECT acct, amount, financial_id FROM transactions WHERE tombstone = 0 ORDER BY acct, amount
+                    SELECT acct, amount, financial_id, transferred_id IS NOT NULL AS paired,
+                    CASE WHEN description LIKE 'to-%' THEN description END AS transferPayee, CASE WHEN category = 'coffee' THEN category END AS category
+                    FROM transactions WHERE tombstone = 0 ORDER BY acct, amount, paired
                     """)
                 let balances = try Row.fetchAll(db, sql: "SELECT id, balance_current FROM accounts ORDER BY id")
                 func record(_ row: Row) -> OracleValue {

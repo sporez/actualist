@@ -129,6 +129,13 @@ function lifecycleCases() {
   const sfin = status => [account('sfinA', status)];
   const eb = status => [account('ebA', status)];
 
+  for (const state of ['deleted', 'closed']) {
+    const response = { [ACCOUNTS.sfinA.remoteID]: ledgerDownload(-25, 'Westbound', 'debit') };
+    add('transfer-' + state, 'rule points to a ' + state + ' destination',
+      [{ ...account('sfinA'), transfer: true }, { ...account('plain'), id: ACCOUNTS.sfinB.id, state }],
+      [sync({ response })]);
+  }
+
   for (const first of [false, true]) {
     const response = { [ACCOUNTS.sfinA.remoteID]: ledgerDownload(-25, 'Purchase', 'purchase') };
     add(first ? 'investment-first' : 'investment-established', 'transaction imports disabled',

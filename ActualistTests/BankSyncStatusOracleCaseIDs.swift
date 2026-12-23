@@ -6,6 +6,7 @@ import Foundation
 enum BankSyncStatusOracleCaseIDs {
     /// Mapping and lifecycle cases: stored statuses after each step of a sync, relink or unlink.
     nonisolated static let sync: [String] = [
+        "transfer-deleted", "transfer-closed",
         "investment-first", "investment-established",
         "map-sfin-account-login-required", "map-sfin-whole-login-required", "map-eb-login-required",
         "map-sfin-account-login-required-other-type", "map-sfin-whole-login-required-other-type",
