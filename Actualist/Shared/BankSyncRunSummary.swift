@@ -20,7 +20,8 @@ struct BankSyncLastRun: Equatable, Sendable {
 /// Running totals for one Bank Sync run. Sync All and background bank sync
 /// share it so both record the same summary wording.
 struct BankSyncRunTally: Equatable, Sendable {
-    static let nothingSavedSummary = "Sync did not finish. Nothing was saved."
+    static let unfinishedSummary = "Sync did not finish."
+    static let nothingSavedSummary = unfinishedSummary + " Nothing was saved."
     static let noChangesSummary = "Everything already matches."
 
     private(set) var completedCount = 0

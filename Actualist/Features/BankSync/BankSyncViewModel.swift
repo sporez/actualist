@@ -80,6 +80,7 @@ final class BankSyncViewModel {
     /// The failure shown under Sync All, naming the account it stopped on.
     var failureMessage: String? {
         guard case .failed(let message) = phase else { return nil }
+        if message == lastRun?.summary { return lastRunSummary }
         return isPrivacyModeEnabled ? UserFacingErrorText.genericFailure : message
     }
 
@@ -489,10 +490,14 @@ final class BankSyncViewModel {
                 phase = remotePhase
                 return
             }
-            await recordRun(result.summary(alongside: lastRun?.summary), failure: lastRun?.failure, generation: generation)
+            let remoteSummary = lastRun?.summary
+            let summary = result.summary(alongside: remoteSummary)
+            await recordRun(summary, failure: lastRun?.failure, generation: generation)
             guard isCurrent(generation) else { return }
             results.append(contentsOf: result.outcomes.map { $0.resultSource(accountNames: names) })
-            if let error = result.failure {
+            if result.count > 0, remoteSummary == BankSyncRunTally.nothingSavedSummary, let summary {
+                phase = .failed(summary)
+            } else if let error = result.failure {
                 phase = .failed(error.sanitizedMessage(fallback: "Couldn’t sync Apple Wallet."))
             } else if case .failed = remotePhase {
                 phase = remotePhase

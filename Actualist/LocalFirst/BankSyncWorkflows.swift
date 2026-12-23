@@ -45,7 +45,7 @@ final class BankSyncWorkflows: BankSyncRepositoryProtocol {
             case .staleGeneration:
                 return "This Bank Sync download is out of date. Sync again."
             case .unresolvedProblems:
-                return "Bank Sync found transactions it could not read. Nothing was saved."
+                return "Bank Sync found transactions it could not read."
             case .notLinked:
                 return "This account is not linked to a bank."
             case .notSimpleFINLinked:

@@ -118,14 +118,14 @@ private struct BankSyncScreen: View {
                     }
                     Text(summary)
                         .font(.subheadline)
-                        .foregroundStyle(lastRun.failure == nil ? ActualistTheme.secondaryText : ActualistTheme.danger)
+                        .foregroundStyle(lastRun.failure == nil && summary != viewModel.failureMessage ? ActualistTheme.secondaryText : ActualistTheme.danger)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .accessibilityElement(children: .combine)
             }
 
-            if let message = viewModel.failureMessage {
+            if let message = viewModel.failureMessage, message != viewModel.lastRunSummary {
                 Text(message)
                     .font(.footnote)
                     .foregroundStyle(ActualistTheme.danger)

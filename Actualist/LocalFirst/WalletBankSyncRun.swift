@@ -18,7 +18,10 @@ struct WalletBankSyncRun {
 
     func summary(alongside remote: String?) -> String? {
         var parts: [String] = []
-        if let remote { parts.append(remote) }
+        if let remote {
+            let partial = count > 0 && remote == BankSyncRunTally.nothingSavedSummary
+            parts.append(partial ? BankSyncRunTally.unfinishedSummary : remote)
+        }
         if count > 0 {
             parts.append("Apple Wallet · " + (stoppedSummary ?? tally.walletSummary))
         }

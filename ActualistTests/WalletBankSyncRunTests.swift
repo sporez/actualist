@@ -17,9 +17,9 @@ struct WalletBankSyncRunTests {
         let link: WalletLink
         let card: WalletLink
 
-        init(mixed: Bool) async throws {
+        init(mixed: Bool, unreadable: Bool = false) async throws {
             let support = LocalFirstActualStoreTests()
-            let row = support.remoteTransaction(id: "coffee", amount: "-10.00", dayID: "20260702", payeeName: "Cafe")
+            let row = support.remoteTransaction(id: "coffee", amount: unreadable ? "unreadable" : "-10.00", dayID: "20260702", payeeName: "Cafe")
             let download = BankSyncAccountDownload(
                 transactions: [row], startingBalance: nil, errorType: nil, errorCode: nil
             )
@@ -47,6 +47,7 @@ struct WalletBankSyncRunTests {
             )]
             if mixed {
                 try await bank.linkBankAccount("checking", to: support.remoteAccount(), budgetID: "group-1")
+                if unreadable { return }
                 try await bank.linkBankAccount("tracking", to: support.remoteAccount(id: "sfin-2"), budgetID: "group-1")
                 try await EnableBankingTestSupport.link(store, accountID: "credit", remoteAccountID: "eb", bankName: nil)
             }
@@ -68,6 +69,26 @@ struct WalletBankSyncRunTests {
                 )
             )
         }
+    }
+
+    @Test(arguments: [false, true])
+    func walletCreditSurvivesUnreadableRemoteSummary(background: Bool) async throws {
+        let fixture = try await Fixture(mixed: true, unreadable: true)
+        let model = fixture.model()
+        if background {
+            await #expect(throws: BankSyncWorkflows.BankSyncStoreError.unresolvedProblems) {
+                _ = try await fixture.bank.backgroundBankSyncApply(budgetID: "group-1")
+            }
+        } else {
+            await model.load()
+            await model.syncAll()
+        }
+        let saved = try #require(try await fixture.bank.bankSyncLastRun(budgetID: "group-1"))
+        #expect(saved.summary.contains("Apple Wallet · Added 1 transaction"))
+        #expect(!saved.summary.contains("Nothing was saved"))
+        guard !background else { return }
+        #expect(model.failureMessage == saved.summary)
+        #expect(model.resultLines.first?.problemCount == 1)
     }
 
     @Test func walletOnlyEnablesBothTriggersAndRespectsAlertConsent() async throws {
