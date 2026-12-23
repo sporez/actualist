@@ -111,18 +111,22 @@ enum TransactionImportSQL {
             let update = match.update
             let changed = TransactionCSVImportError.matchChanged(line: match.line)
             guard !match.existing.reconciled else { throw changed }
-            guard !update.childIDs.isEmpty else { continue }
+            guard match.existing.isParent, update.cleared != match.existing.cleared else { continue }
             let split = TransactionSplitQueryExpressions(columns: columns, tableAlias: "transactions")
-            let liveChildren = try Set(String.fetchAll(
+            let children = try Row.fetchAll(
                 db,
                 sql: """
-                    SELECT id FROM transactions
-                    WHERE \(split.parentID) = ? AND (\(split.isChild)) = 1
-                      AND \(database.predicateForLiveRows(columns: columns))
+                    SELECT transactions.id, \(split.qualifiedCleared) AS cleared FROM transactions
+                    \(split.parentJoin())
+                    WHERE \(split.effectiveParentID) = ? AND \(split.qualifiedAccount) = ?
+                      AND \(split.liveEffectivePredicate())
                     """,
-                arguments: [update.existingID]
-            ))
-            guard Set(update.childIDs).isSubset(of: liveChildren) else { throw changed }
+                arguments: [update.existingID, accountID]
+            )
+            let cascade = children.compactMap { row -> String? in
+                (SQLiteValueCoercion.flag(row, "cleared") ?? false) == update.cleared ? nil : row["id"]
+            }
+            guard Set(update.childIDs) == Set(cascade) else { throw changed }
         }
     }
 }

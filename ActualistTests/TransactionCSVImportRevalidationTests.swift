@@ -89,6 +89,31 @@ struct TransactionCSVImportRevalidationTests {
         #expect(try await database.importPreferences(keys: keys).isEmpty)
     }
 
+    // Oracle gap: another device can add an uncleared line while the review is open.
+    @Test(arguments: [0, 1])
+    func addedLineChangesClearCascade(cleared: Int) async throws {
+        let bundle = try await makeBundle()
+        try mutate(bundle, """
+            UPDATE transactions SET is_parent = 1, cleared = 0, isChild = 0 WHERE id = 'txn';
+            INSERT INTO transactions (id, acct, date, amount, tombstone, parent_id, isChild, cleared)
+                VALUES ('a', 'checking', 20260703, -12000, 0, 'txn', 1, \(cleared)),
+                       ('c', 'checking', 20260703, -345, 0, 'txn', 1, 1);
+            """)
+        let csv = Data("Date,Payee,Amount,Cleared\n2026-07-03,Coffee Shop,-123.45,Cleared\n".utf8)
+        let request = applyRequest(try await review(bundle, csv))
+        guard case .update(let update, let existing)? = request.rows.first?.outcome else {
+            Issue.record("Expected a split match")
+            return
+        }
+        #expect(existing.isParent && update.cleared && !existing.cleared)
+        #expect(update.childIDs == (cleared == 0 ? ["a"] : []))
+        try mutate(bundle, """
+            INSERT INTO transactions (id, acct, date, amount, tombstone, parent_id, isChild, cleared)
+                VALUES ('b', 'checking', 20260703, 0, 0, 'txn', 1, 0);
+            """)
+        try await expectRejected(bundle, request)
+    }
+
     // Oracle gap: the signed amount, bank ID and account-specific XML preference through the shared write.
     @Test func camtSavesItsOwnSwapPreferenceAndRecognizesTheBankReference() async throws {
         let bundle = try await makeBundle()
