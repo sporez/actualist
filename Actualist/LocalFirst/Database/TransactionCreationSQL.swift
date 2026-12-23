@@ -168,6 +168,7 @@ enum TransactionCreationSQL {
         draft: TransactionDraft,
         sourceTransactionID: String,
         payeeID: String,
+        applyDestinationRules: Bool = false,
         builder: inout LocalFirstSyncMessageBuilder,
         in database: isolated BudgetDatabase
     ) throws -> (messages: [ActualSyncDecodedMessage], destinationAccountID: String, pairedTransactionID: String) {
@@ -176,6 +177,7 @@ enum TransactionCreationSQL {
                 draft: draft,
                 sourceTransactionID: sourceTransactionID,
                 payeeID: payeeID,
+                applyDestinationRules: applyDestinationRules,
                 builder: &builder,
                 in: database,
                 db: db
@@ -187,6 +189,7 @@ enum TransactionCreationSQL {
         draft: TransactionDraft,
         sourceTransactionID: String,
         payeeID: String,
+        applyDestinationRules: Bool = false,
         schedulePostingMetadata: TransferRulePreviewSQL.Metadata? = nil,
         builder: inout LocalFirstSyncMessageBuilder,
         in database: isolated BudgetDatabase,
@@ -212,6 +215,10 @@ enum TransactionCreationSQL {
             }
             let destinationAccountID = try TransferSQL.transferDestinationAccountID(payeeID: payeeID, in: database, db: db)
             let fromPayeeID = try TransferSQL.transferPayeeID(forAccount: draft.accountID, in: database, db: db)
+            let metadata = applyDestinationRules ? try TransferRulePreviewSQL.preview(
+                source: draft, destinationAccountID: destinationAccountID,
+                destinationPayeeID: fromPayeeID, in: database, db: db
+            ) : schedulePostingMetadata
             let dateValue = try BudgetDatabase.actualDateValue(draft.date)
             let pairedTransactionID = UUID().uuidString
             let sortOrder = draft.sortOrder ?? Self.newRowSortOrder
@@ -243,7 +250,7 @@ enum TransactionCreationSQL {
                 transferID: pairedTransactionID,
                 sortOrder: sortOrder,
                 builder: &builder,
-                scheduleID: schedulePostingMetadata?.scheduleID ?? draft.scheduleID,
+                scheduleID: metadata?.scheduleID ?? draft.scheduleID,
                 cells: .inserted(clearsCategory: sameSide)
             )
             let pairedMessages = try TransferSQL.newTransferLegMessages(
@@ -253,11 +260,11 @@ enum TransactionCreationSQL {
                 amountMinorUnits: -draft.amountMinorUnits,
                 payeeID: fromPayeeID,
                 categoryID: transferCategories.destination,
-                notes: schedulePostingMetadata.map(\.notes) ?? draft.counterpartNotes,
-                cleared: schedulePostingMetadata?.cleared ?? false,
+                notes: metadata.map(\.notes) ?? draft.counterpartNotes,
+                cleared: metadata?.cleared ?? false,
                 sourceTransactionID: sourceTransactionID,
                 sortOrder: sortOrder,
-                scheduleID: schedulePostingMetadata?.scheduleID,
+                scheduleID: metadata?.scheduleID,
                 columns: columns,
                 builder: &builder
             )

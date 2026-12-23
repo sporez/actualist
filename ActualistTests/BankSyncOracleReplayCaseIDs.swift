@@ -16,6 +16,7 @@ enum BankSyncOracleCaseIDs {
         "named-simplefin-row-without-currency",
         "named-rule-category-no-learning",
         "named-rule-category-no-learning-simplefin",
+        "named-transfer-receiving-rules",
         "named-rule-transfer-payee-insert",
         "named-rule-transfer-payee-simplefin",
         "named-rule-transfer-payee-matched-plain-row",

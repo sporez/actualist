@@ -296,6 +296,16 @@ function namedCases() {
     tags: ['no-category-learning'],
   });
   add({
+    id: 'named-transfer-receiving-rules',
+    description: 'The savings account clears and annotates the receiving leg of an imported transfer',
+    rules: [
+      rule('rule-xfer', null, [condition('imported_payee', 'is', 'Move To Savings')], [set('payee', 'pay-xfer-savings')]),
+      rule('rule-receive', null, [condition('account', 'is', SAVINGS)], [set('cleared', true), set('notes', 'Received by rule')]),
+    ],
+    call: call('csv', [csvTx('2026-10-10', -20000, 'Move To Savings')], {}),
+    tags: ['transfer-graph'],
+  });
+  add({
     id: 'named-rule-transfer-payee-insert',
     description: 'A rule sets the payee to a transfer payee on a new row: upstream creates the paired leg',
     rules: [rule('rule-xfer', null, [condition('imported_payee', 'is', 'Move To Savings')], [set('payee', 'pay-xfer-savings')])],

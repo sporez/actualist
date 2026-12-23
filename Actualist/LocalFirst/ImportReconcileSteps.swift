@@ -190,6 +190,7 @@ enum ImportReconcileSteps {
                     draft: draft,
                     sourceTransactionID: transactionID,
                     payeeID: payeeID,
+                    applyDestinationRules: true,
                     builder: &builder,
                     in: database
                 )
