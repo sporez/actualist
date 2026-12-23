@@ -70,9 +70,8 @@ final class NotificationTransactionVisit {
         pauseReview()
     }
 
-    func endHighlights() -> Bool {
+    func endHighlights() {
         held.removeAll()
-        return currentOpening != nil
     }
 
     private func resetReview() {

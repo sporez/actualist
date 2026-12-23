@@ -72,9 +72,8 @@ final class SpendingVisit {
         presence = .foreground
         guard start.duration(to: now()) >= .seconds(30) else { return nil }
         defer { seen.removeAll() }
-        // Alert reviews already persisted each seen row. Keep the receipt
-        // scoped to visible rows so a later tab change cannot clear unseen ones.
-        if review.endHighlights() { return nil }
+        // The alert only reviewed its original candidates. Later arrivals can still be pending.
+        review.endHighlights()
         return clearPending(in: state, limitedTo: seen)
     }
 

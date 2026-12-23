@@ -120,6 +120,10 @@ struct NotificationTransactionVisitTests {
                                  model: list.model, state: state) {}
         list.visibilityChanged("txn", visible: true, in: host, state: state, presented: true)
         await list.review.visibilityChanged(id: "txn", visible: true, state: state)?.value
+        if alert {
+            state.settings.pendingNewTransactionIDsByAccount["group-1|checking", default: []].append("later")
+            list.visibilityChanged("later", visible: true, in: host, state: state, presented: true)
+        }
         list.enteredBackground()
         list.unmount(host)
         let folded = UUID()
@@ -129,8 +133,11 @@ struct NotificationTransactionVisitTests {
         list.enteredBackground()
         await list.returned(state: state)?.value
         let pending = state.pendingNewTransactionIDs(budgetID: "group-1")
-        #expect(pending == (alert || seconds >= 30 ? ["older"] : ["txn", "older"]))
-        #expect(list.review.highlights(pending: pending, state: state) == (seconds >= 30 ? ["older"] : ["txn", "older"]))
+        var expected: Set<String> = ["older"]
+        if seconds < 30 { expected.insert(alert ? "later" : "txn") }
+        #expect(pending == expected)
+        if seconds < 30 { expected.insert("txn") }
+        #expect(list.review.highlights(pending: pending, state: state) == expected)
     }
 
     @Test func newerTapRejectsLateProjectionAndFailedReviewLeavesMarkerPending() async throws {
