@@ -262,7 +262,7 @@ final class BankSyncPlanWorkflows: BankSyncRunRepositoryProtocol {
             previewOffset += count
         }
 
-        var inputs: [String: (BankSyncLinkSQL.BankSyncLinkedAccount, BankSyncDownloadPreparation.Prepared)] = [:]
+        var inputs: [String: (BankSyncLinkSQL.BankSyncLinkedAccount, BankSyncDownloadPreparation.Prepared, Bool)] = [:]
         var plans: [BankSyncReview.AccountPlan] = []
         plans.reserveCapacity(included.count)
         for (position, (index, _)) in included.enumerated() {
@@ -290,7 +290,7 @@ final class BankSyncPlanWorkflows: BankSyncRunRepositoryProtocol {
             // A whole-request failure belongs to the SimpleFIN batch only.
             plan.wholeRequestFailure = kinds[index] == .simpleFIN ? simpleFINResponse?.wholeRequestFailure : nil
             plan.wholeRequestRoute = simpleFINResponse?.route ?? .server
-            inputs[account.id] = (account, prepared[position])
+            inputs[account.id] = (account, prepared[position], accountHadLiveTransactions[index])
             plans.append(plan)
         }
         guard plans.allSatisfy({ opening.bankSync.generationByAccount[$0.link.accountID] == $0.generation }) else {
@@ -303,15 +303,14 @@ final class BankSyncPlanWorkflows: BankSyncRunRepositoryProtocol {
         run.reconcile = { [weak store, inputs] previous in
             let id = previous.link.accountID
             guard let store, store.session === opening, opening.bankSync.generationByAccount[id] == previous.generation,
-                  let (account, input) = inputs[id] else {
+                  let (account, input, hadTransactions) = inputs[id] else {
                 throw BankSyncWorkflows.BankSyncStoreError.staleGeneration
             }
             try Task.checkCancellation()
-            let oldest = try await BankSyncLinkSQL.bankSyncOldestLiveTransactionDayID(accountID: id, in: database)
             var fresh = try await store.bankSyncPlans.makeBankSyncPlan(
                 account: account, link: previous.link, generation: previous.generation, prepared: input,
                 remote: remoteByID[account.remoteAccountID], payeeNames: payeeNames, categoryNames: categoryNames,
-                accountHadLiveTransactions: oldest != nil, database: database
+                accountHadLiveTransactions: hadTransactions, initialInserts: previous.inserts, database: database
             )
             guard store.session === opening, opening.bankSync.generationByAccount[id] == previous.generation else {
                 throw BankSyncWorkflows.BankSyncStoreError.staleGeneration
@@ -393,6 +392,7 @@ final class BankSyncPlanWorkflows: BankSyncRunRepositoryProtocol {
         payeeNames: [String: String],
         categoryNames: [String: String],
         accountHadLiveTransactions: Bool,
+        initialInserts: [BankSyncReconciliation.Candidate]? = nil,
         database: BudgetDatabase
     ) async throws -> BankSyncReview.AccountPlan {
         let importsRows = prepared.importTransactions || !accountHadLiveTransactions
@@ -421,7 +421,8 @@ final class BankSyncPlanWorkflows: BankSyncRunRepositoryProtocol {
            case .set(let currentBalance) = balanceDisposition {
             openingBalance = BankSyncReconciliation.openingBalance(
                 currentBalanceMinorUnits: currentBalance,
-                inserts: inserts,
+                // A downloaded credit may now match a leg created earlier in this run.
+                inserts: initialInserts ?? inserts,
                 earliestDayID: candidateDayIDs.min(),
                 accountHadLiveTransactions: accountHadLiveTransactions
             )

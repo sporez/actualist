@@ -21,6 +21,42 @@ struct BankSyncStatusOracleReplayTests {
         "life-sfin-relink-after-attention-required"
     ]
 
+    // Oracle gap: the local save order must preserve the initial ledger even when the credit now matches.
+    @Test(arguments: ["simpleFin", "enableBanking"], [false, true])
+    func firstSyncAfterTransfer(provider: String, investment: Bool) async throws {
+        for order in ["batch-source-first", "batch-destination-first"] {
+            var entry = try Replay.fixture().entry(order)
+            var accounts = try OracleJSON.objects(entry["accounts"], "accounts")
+            let downloads = try OracleJSON.objects(entry["steps"], "steps")
+            let response = try OracleJSON.object(downloads[0]["response"], "response")
+            var answers: [String: Any] = [:]
+            for index in accounts.indices {
+                let id = try OracleJSON.string(accounts[index], "id")
+                accounts[index]["source"] = provider
+                if id == "acct-sfin-b" {
+                    accounts[index]["first"] = true
+                    accounts[index]["investment"] = investment
+                }
+                let remote = try OracleJSON.string(accounts[index], "remoteID")
+                answers[id] = ["response": try #require(response[remote])]
+            }
+            entry["accounts"] = accounts
+            if provider == "enableBanking" { entry["steps"] = [["op": "sync", "answers": answers]] }
+            for path in [Replay.Path.review, .background] {
+                let actual = try await Replay.actual(entry, path: path)
+                guard case .object(let result) = actual, case .array(let steps) = result["steps"],
+                      case .object(let step) = steps.first else {
+                    Issue.record("Missing first sync ledger")
+                    continue
+                }
+                let baseline = try Replay.fixture().entry("batch-source-first")
+                let expected = try OracleJSON.objects(baseline["results"], "results")
+                let ledger = try OracleValue(json: #require(expected[0]["ledger"]))
+                #expect(step["ledger"] == ledger, "\(order) \(path)")
+            }
+        }
+    }
+
     @Test
     func manifestPartitionsEveryContractCase() throws {
         let manifest = try OracleManifest(domain: Replay.domain, manifestName: Replay.manifestName, fileName: Replay.fileName)
