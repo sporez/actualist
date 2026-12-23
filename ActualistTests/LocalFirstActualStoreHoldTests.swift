@@ -256,6 +256,8 @@ extension LocalFirstActualStoreTests {
             }
         )
         bundle.store.installTestSession(database: database, budgetID: try #require(bundle.store.openedBudgetID))
+        // A write refreshes the month already on screen, so load and select it as the Budget screen does.
+        _ = try await bundle.store.budgetMonth(budgetID: "group-1", selectedMonth: "2026-07")
         let review = try await bundle.store.holds.budgetHoldReview(budgetID: "group-1", month: "2026-07")
 
         let operation = Task { @MainActor in
@@ -271,7 +273,11 @@ extension LocalFirstActualStoreTests {
         #expect(didCancel.withLock { $0 })
         #expect(loaded.month.forNextMonth == 25_000)
         #expect(loaded.month.toBudget == review.toBudget - 25_000)
-        #expect(bundle.store.cachedBudgetMonth(budgetID: "group-1") == loaded)
+        // The screen's month matches what the write returned; only `changeRevision` bookkeeping differs.
+        let cached = try #require(bundle.store.cachedBudgetMonth(budgetID: "group-1"))
+        #expect(cached.selectedMonth == "2026-07")
+        #expect(cached.month == loaded.month)
+        #expect(cached.alerts == loaded.alerts)
         #expect(try await BudgetHoldSQL.budgetHoldReview(month: "2026-07", in: database).heldAmount == 25_000)
     }
 
