@@ -19,8 +19,8 @@ enum ImportOFXParser {
             if let start = settings.startDate, date < start { continue }
 
             let amount = parseOfxAmount(transaction["TRNAMT"])
-            guard let cents = Int(exactly: ImportAmountParsing.amountToInteger(amount ?? 0)) else {
-                throw TransactionCSVImportError.unreadableStatement
+            guard let cents = ImportAmountParsing.checkedMinorUnits(amount ?? 0) else {
+                throw TransactionCSVImportError.invalidRow(line: line, reason: .amountOutOfRange)
             }
             let name = html2Plain(transaction["NAME"])
             let memo = html2Plain(transaction["MEMO"])

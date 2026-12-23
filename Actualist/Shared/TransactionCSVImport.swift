@@ -47,6 +47,7 @@ enum TransactionCSVImportAmountWarning: Equatable, Hashable, Sendable {
 }
 
 enum TransactionCSVImportRowError: Error, Equatable {
+    case amountOutOfRange
     case missingDate
     case invalidCAMTDate
     case invalidCAMTAmount
@@ -56,6 +57,8 @@ enum TransactionCSVImportRowError: Error, Equatable {
 
     var message: String {
         switch self {
+        case .amountOutOfRange:
+            return "the amount is too large"
         case .missingDate:
             return "a date is required"
         case .invalidCAMTDate:
@@ -218,9 +221,9 @@ enum TransactionCSVImportMapper {
             settings.startDate.map { dates[index] >= $0 } ?? true
         }
         let order = previewOrder(sources, indices: included, dateFormat: dateFormat)
-        let rows = (order ?? included).map { index in
+        let rows = try (order ?? included).map { index in
             let row = mapped[index]
-            let amount = ImportAmountParsing.minorUnits(row, modes: modes)
+            let amount = try ImportAmountParsing.minorUnits(row, modes: modes, line: index + 1)
             return TransactionCSVImportRow(
                 id: "csv-row-\(index + 1)",
                 sourceLine: index + 1,

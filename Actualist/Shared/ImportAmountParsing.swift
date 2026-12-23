@@ -12,6 +12,11 @@ enum ImportAmountParsing {
     /// `looselyParseAmount`: reads an amount whatever its currency symbol,
     /// thousands separator or decimal mark. `nil` is JS `null`.
     static func looselyParseAmount(_ input: String) -> Double? {
+        safeNumber(parsedNumber(input))
+    }
+
+    /// Keep overflow distinct from nonnumeric text until the import has checked its scale.
+    private static func parsedNumber(_ input: String) -> Double {
         var amount = Array(JavaScriptText.trim(input).unicodeScalars)
         if amount.first == "(", amount.last == ")" {
             amount.removeAll { $0 == "\u{2212}" }
@@ -21,11 +26,11 @@ enum ImportAmountParsing {
             amount = amount.map { $0 == "\u{2212}" ? "-" : $0 }
         }
         guard let marker = decimalMarkerIndex(amount) else {
-            return safeNumber(JavaScriptText.parseFloat(extractNumbers(amount[...])))
+            return JavaScriptText.parseFloat(extractNumbers(amount[...]))
         }
         let left = extractNumbers(amount[..<marker])
         let right = extractNumbers(amount[(marker + 1)...])
-        return safeNumber(JavaScriptText.parseFloat(left + ["."] + right))
+        return JavaScriptText.parseFloat(left + ["."] + right)
     }
 
     /// `amountToInteger`: `Math.round(amount * 10 ** decimalPlaces)`.
@@ -88,19 +93,28 @@ enum ImportAmountParsing {
         return modes.splitMode ? (amount, outflow, inflow) : (amount, nil, nil)
     }
 
-    /// The row's amount as `onImport` stores it: `amountToInteger` of
-    /// `parseAmountFields(...).amount`.
-    static func minorUnits(_ row: MappedImportRow, modes: AmountModes) -> Int {
-        // Within ±2^51 times a multiplier of at most 10^n digits; the
-        // conversion saturates rather than trapping for absurd multipliers.
-        let scaled = amountToInteger(parseAmountFields(row, modes: modes).amount)
-        guard scaled.isFinite else { return 0 }
-        return Int(exactly: scaled) ?? (scaled < 0 ? Int.min : Int.max)
+    static func checkedMinorUnits(_ amount: Double) -> Int? {
+        let scaled = amountToInteger(amount)
+        guard abs(scaled) <= Double(Money.maximumUserAmountMinorUnits) else { return nil }
+        return Int(exactly: scaled)
     }
 
-    /// The amount column read with the modal's default options.
-    static func singleColumnMinorUnits(_ text: String?) -> Int {
-        minorUnits(MappedImportRow(amount: text), modes: AmountModes())
+    /// The upstream loose parser maps very large numbers to null. A numeric
+    /// overflow must not silently become a zero CSV row or a dropped QIF row.
+    static func validateMagnitude(_ text: String, line: Int) throws {
+        let value = parsedNumber(text)
+        if !value.isNaN, checkedMinorUnits(value) == nil {
+            throw TransactionCSVImportError.invalidRow(line: line, reason: .amountOutOfRange)
+        }
+    }
+
+    static func minorUnits(_ row: MappedImportRow, modes: AmountModes, line: Int) throws -> Int {
+        let cells = modes.splitMode && !modes.inOutMode ? [row.outflow, row.inflow] : [row.amount]
+        for case let text? in cells { try validateMagnitude(text, line: line) }
+        guard let amount = checkedMinorUnits(parseAmountFields(row, modes: modes).amount) else {
+            throw TransactionCSVImportError.invalidRow(line: line, reason: .amountOutOfRange)
+        }
+        return amount
     }
 
     /// The match of `/[.,](\d{4,9}|\d{1,2})[^\d.,]*$/`. Its tail excludes

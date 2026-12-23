@@ -42,7 +42,7 @@ enum ImportQIFParser {
             let category = record.subcategory.isEmpty ? record.category : record.subcategory
             rows.append(TransactionCSVImportRow(
                 id: "qif-row-\(record.line)", sourceLine: record.line, dateText: date,
-                amountMinorUnits: ImportAmountParsing.minorUnits(MappedImportRow(amount: record.amount), modes: modes),
+                amountMinorUnits: try ImportAmountParsing.minorUnits(MappedImportRow(amount: record.amount), modes: modes, line: record.line),
                 payeeName: name,
                 notes: settings.importNotes && !fallback && !memo.isEmpty ? memo : nil,
                 categoryName: category.isEmpty ? nil : category,
@@ -99,6 +99,7 @@ enum ImportQIFParser {
         func finishRecord() throws {
             // Bound input before parseQIF drops missing dates and unreadable amounts.
             guard record.line <= maxRows else { throw TransactionCSVImportError.tooManyRows }
+            if let text = record.amount { try ImportAmountParsing.validateMagnitude(text, line: record.line) }
             if record.date != nil, let amount = record.amount, ImportAmountParsing.looselyParseAmount(amount) != nil {
                 records.append(record)
             }

@@ -195,6 +195,9 @@ enum TransactionCreationSQL {
         guard !draft.accountID.isEmpty else {
             throw LocalFirstError.referencedRowUnavailable("missing account")
         }
+        guard draft.amountMinorUnits.magnitude <= Money.maximumUserAmountMinorUnits else {
+            throw LocalFirstError.invalidLocalWrite("transfer amount out of range")
+        }
         guard draft.amountMinorUnits != 0 else {
             throw LocalFirstError.invalidLocalWrite("missing amount")
         }

@@ -153,6 +153,26 @@ struct TransactionCSVImportLimitsTests {
         }
     }
 
+    // Oracle gap: an unrepresentable amount must block the entire local review.
+    @Test(arguments: [TransactionImportFormat.csv, .qif, .ofx, .qfx, .camt])
+    func unsafeAmountCannotBeSubmitted(format: TransactionImportFormat) async throws {
+        let huge = "92233720368547758.08"
+        let file = switch format {
+        case .csv: "Date,Payee,Amount\n2026-12-15,Giant,-\(huge)\n"
+        case .qif: "!Type:Bank\nD12/15/2026\nT-1.00\nPGiant\n^\n"
+        case .ofx, .qfx:
+            "<OFX><BANKMSGSRSV1><STMTTRNRS><STMTRS><BANKTRANLIST><STMTTRN><DTPOSTED>20261215</DTPOSTED>"
+                + "<TRNAMT>-\(huge)</TRNAMT></STMTTRN></BANKTRANLIST></STMTRS></STMTTRNRS></BANKMSGSRSV1></OFX>"
+        case .camt:
+            "<Document><Ntry><Amt Ccy=\"USD\">\(huge)</Amt><CdtDbtInd>DBIT</CdtDbtInd>"
+                + "<BookgDt><Dt>2026-12-15</Dt></BookgDt></Ntry></Document>"
+        }
+        let settings = ImportSettings(multiplier: format == .qif ? huge : "", format: format)
+        await #expect(throws: TransactionCSVImportError.self) {
+            _ = try await TransactionCSVImportPipeline.prepare(from: Data(file.utf8), settings: settings, generation: 1)
+        }
+    }
+
     @Test func capsMatchTheDecision() {
         #expect(TransactionCSVImportLimits.maxFileBytes == 10 * 1_024 * 1_024)
         #expect(TransactionCSVImportLimits.maxRows == 50_000)

@@ -91,8 +91,6 @@ enum ImportCAMTParser {
         let text = JavaScriptText.trim(raw)
         guard text.unicodeScalars.allSatisfy({ JavaScriptText.isDigit($0) || $0 == "." }),
               let amount = Double(text) else { return nil }
-        let cents = ImportAmountParsing.amountToInteger(debit ? -amount : amount)
-        guard abs(cents) <= ImportAmountParsing.maxSafeNumber else { return nil }
-        return Int(exactly: cents)
+        return ImportAmountParsing.checkedMinorUnits(debit ? -amount : amount)
     }
 }
