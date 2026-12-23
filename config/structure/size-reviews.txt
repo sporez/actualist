@@ -31,3 +31,5 @@
 # Assignment and template completion share the same screen selection and reload.
 # Keep BudgetViewModel (789) and BudgetView (785) together for opening checks.
 # The model owns refresh admission and the view passes the current opening.
+
+# Reviewed at 794 lines. Keep AppState.swift for selection publication and routing only.

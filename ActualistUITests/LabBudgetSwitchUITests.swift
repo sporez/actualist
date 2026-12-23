@@ -87,7 +87,7 @@ final class LabBudgetSwitchUITests: XCTestCase {
         let row = onboarding.buttons.containing(NSPredicate(format: "label CONTAINS %@", budget)).firstMatch
         XCTAssertTrue(row.waitForExistence(timeout: 60))
         row.tap()
-        XCTAssertTrue(onboarding.tabBars.firstMatch.waitForExistence(timeout: 120))
+        XCTAssertTrue(onboarding.buttons["Budget Actions"].waitForExistence(timeout: 120))
         return onboarding
     }
 

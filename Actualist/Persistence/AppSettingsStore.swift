@@ -300,11 +300,13 @@ struct AppSettings: Codable, Equatable {
     /// move to it. Nothing moves for another file. Another budget brings its
     /// own background settings, off when it has none. With no selection,
     /// background work stays off.
-    mutating func selectBudget(_ budget: ActualBudget?) {
+    mutating func selectBudget(_ budget: ActualBudget?, replacing requested: ActualBudget? = nil) {
         let previousID = selectedBudgetID
-        if let previousID, let budget, previousID != budget.syncID,
-           let fileID = selectedLocalFirstFileID, fileID == budget.localFirstFileID {
-            movePerBudgetEntries(from: previousID, to: budget.syncID)
+        // A stale picker entry may belong to a different file than the outgoing selection.
+        let oldID = requested?.syncID ?? previousID
+        if let budget, let oldID, oldID != budget.syncID,
+           let fileID = requested?.localFirstFileID ?? selectedLocalFirstFileID, fileID == budget.localFirstFileID {
+            movePerBudgetEntries(from: oldID, to: budget.syncID)
         }
         selectedBudgetID = budget?.syncID
         selectedBudgetName = budget?.name

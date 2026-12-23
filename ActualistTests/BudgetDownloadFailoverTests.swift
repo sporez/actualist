@@ -18,6 +18,28 @@ struct BudgetDownloadFailoverTests {
         #expect(budgets.map(\.syncID) == ["real"])
     }
 
+    @Test func switchUsesDownloadedGroupAndMovesTargetPreferences() async throws {
+        let fresh = ActualSyncRemoteFile(fileID: "file-2", groupID: "new", name: "Fresh")
+        let stale = ActualSyncRemoteFile(fileID: "file-2", groupID: "old", name: "Old")
+        let server = ConfigurableConnectionTransport(
+            files: [fresh], downloadData: try fixtures.makeArchiveData(databaseURL: fixtures.makeSQLiteFixture())
+        )
+        let bundle = try await fixtures.makeOpenedWritableStoreBundle(
+            syncTransportFactory: { _ in RecordingSyncTransport() }, connectionTransportFactory: { _ in server }
+        )
+        try bundle.keychain.saveActualSyncToken("token")
+        let state = try fixtures.makeAppState(for: bundle)
+        await state.beginForegroundSession()
+        state.settings.defaultAccountIDByBudgetID = ["old": "checking", "group-1": "savings"]
+        #expect(await state.selectBudgetForCurrentBackend(stale.actualBudget) == .opened)
+        #expect(try bundle.fileManager.loadMetadata(fileID: "file-2")?.groupID == "new")
+        #expect(bundle.store.openedBudgetID == "new")
+        #expect(state.settings.selectedBudgetID == "new")
+        #expect(state.selectedBudget?.syncID == "new")
+        #expect(state.settings.defaultAccountIDByBudgetID == ["new": "checking", "group-1": "savings"])
+        #expect(await state.refreshLocalFirstData(budgetID: "new", force: true))
+    }
+
     @Test("openBudget first download fails over to fallback when primary is unreachable")
     func openBudgetFirstDownloadFailsOverWhenPrimaryUnreachable() async throws {
         let archiveData = try fixtures.makeArchiveData(databaseURL: fixtures.makeSQLiteFixture())

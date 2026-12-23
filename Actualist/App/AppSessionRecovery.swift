@@ -174,7 +174,7 @@ final class AppSessionRecovery {
     }
 
     enum SelectionOutcome {
-        case opened
+        case opened(ActualBudget)
         /// The open failed and the budget open before it is open now: it was
         /// never closed, or a cancellation after the swap put it back.
         case keptPreviousBudget(Error)
@@ -368,12 +368,12 @@ final class AppSessionRecovery {
     ) async -> SelectionOutcome {
         let identity = sessionGeneration.current
         do {
-            try await store.openBudget(
+            let opened = try await store.openBudget(
                 budget, serverURLString: serverURLString, encryptionPassword: encryptionPassword
             )
             guard sessionGeneration.isCurrent(identity, requiringNotCancelled: true) else { return .superseded }
-            guard store.isOpen(budgetID: budget.syncID) else { throw LocalFirstError.budgetNotOpened }
-            return .opened
+            guard store.isOpen(budgetID: opened.syncID) else { throw LocalFirstError.budgetNotOpened }
+            return .opened(opened)
         } catch {
             guard sessionGeneration.isCurrent(identity, requiringNotCancelled: false) else { return .superseded }
             // A cancellation that did not come from a teardown (sign-out and
@@ -461,26 +461,29 @@ final class AppSessionRecovery {
 
     private func performDiscovery(settings: AppSettings, store: LocalFirstActualStore) async throws -> BudgetDiscovery {
         let identity = generation.current
-        let budgets = AppBudgetList.unique(
+        var budgets = AppBudgetList.unique(
             try await store.loadBudgets(serverURLString: settings.localFirstServerURLString)
         )
         try Task.checkCancellation()
         guard generation.isCurrent(identity, requiringNotCancelled: false) else { throw CancellationError() }
         guard let selectedBudgetID = settings.selectedBudgetID,
-              let selected = budgets.first(where: { $0.syncID == selectedBudgetID }) else {
+              var selected = budgets.first(where: { $0.syncID == selectedBudgetID }) else {
             return BudgetDiscovery(budgets: budgets, selectedBudget: nil, selectedIsOpen: false, openedSelection: false)
         }
         let wasOpen = store.isOpen(budgetID: selectedBudgetID)
         if !wasOpen {
             // Refused while another transition is in flight: the picker then
             // shows the selection as not open.
-            _ = try await transitions.runThrowing(.discovery, budgetID: selectedBudgetID) {
+            if let opened = try await transitions.runThrowing(.discovery, budgetID: selectedBudgetID, operation: { [selected] in
                 try await store.openBudget(selected, serverURLString: settings.localFirstServerURLString)
+            }) {
+                selected = opened
+                budgets = budgets.map { $0.syncID == selectedBudgetID ? opened : $0 }
             }
         }
         try Task.checkCancellation()
         guard generation.isCurrent(identity, requiringNotCancelled: false) else { throw CancellationError() }
-        let selectedIsOpen = store.isOpen(budgetID: selectedBudgetID)
+        let selectedIsOpen = store.isOpen(budgetID: selected.syncID)
         return BudgetDiscovery(
             budgets: budgets,
             selectedBudget: selected,

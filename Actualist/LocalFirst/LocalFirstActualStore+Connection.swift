@@ -149,11 +149,12 @@ extension LocalFirstActualStore {
     /// a sync: the app pulls it once presented (`LaunchWarmupCoordinator`),
     /// so being offline or a refused sync never fails the open. The open
     /// budget is replaced only once the new copy is open.
+    @discardableResult
     func openBudget(
         _ budget: ActualBudget,
         serverURLString: String,
         encryptionPassword: String? = nil
-    ) async throws {
+    ) async throws -> ActualBudget {
         let originalGeneration = budgetSessionGeneration
         guard let fileID = budget.localFirstFileID else {
             throw LocalFirstError.missingBudgetFileID
@@ -169,7 +170,7 @@ extension LocalFirstActualStore {
             } catch where BudgetSyncBlock(error) != nil {
                 // The copy stays usable; `syncStatus` carries the block.
             }
-            return
+            return budget
         }
 
         if fileManager.importedDatabaseExists(fileID: fileID),
@@ -205,7 +206,7 @@ extension LocalFirstActualStore {
                 )
             }
             openedServerURLString = serverURLString
-            return
+            return budget
         }
 
         let token = try keychain.readActualSyncToken()
@@ -238,6 +239,7 @@ extension LocalFirstActualStore {
                 fileInfo = nil
             }
             let remote = fileInfo ?? cachedRemote ?? fallbackRemote
+            guard remote.fileID == fileID else { throw LocalFirstError.invalidDownloadedBudget }
             let encryptionContext = try await self.encryptionContext(
                 remote: remote,
                 client: client,
@@ -267,8 +269,8 @@ extension LocalFirstActualStore {
         let metadata = LocalFirstBudgetMetadata(
             localBudgetID: fileID,
             cloudFileID: fileID,
-            groupID: budget.groupId,
-            budgetName: budget.name,
+            groupID: remote.groupID ?? budget.groupId,
+            budgetName: remote.name,
             encryptionKeyID: remote.syncEncryptionKeyID,
             nodeID: HybridLogicalClock.makeClientID()
         )
@@ -286,6 +288,11 @@ extension LocalFirstActualStore {
         )
         BudgetOpenProgress.current?.tick()
         openedServerURLString = serverURLString
+        remoteFilesByFileID[fileID] = remote
+        return ActualBudget(
+            budgetID: fileID, cloudFileId: fileID, groupId: metadata.groupID,
+            name: metadata.budgetName, state: budget.state
+        )
     }
 
     func openCachedBudget(_ budget: ActualBudget, expectedGeneration: Int? = nil) async throws -> Bool {
@@ -536,10 +543,10 @@ extension LocalFirstActualStore {
             return true
         }
 
-        try await openBudget(budget, serverURLString: serverURLString)
+        let opened = try await openBudget(budget, serverURLString: serverURLString)
         // A download becomes the baseline only once synced; otherwise the next
         // run would alert on every change since the server's last upload.
-        try await refresh(budgetID: budget.syncID, serverURLString: serverURLString, reloadsEverything: true)
+        try await refresh(budgetID: opened.syncID, serverURLString: serverURLString, reloadsEverything: true)
         return false
     }
 

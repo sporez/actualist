@@ -623,13 +623,17 @@ final class AppState {
             encryptionPassword: encryptionPassword, previousBudget: previousBudget,
             canRestorePreviousBudget: canRestorePreviousBudget, store: localFirstStore
         ) {
-        case .opened:
+        case .opened(let opened):
+            if budget.syncID != opened.syncID {
+                budgets = budgets.map { $0.localFirstFileID == opened.localFirstFileID ? opened : $0 }
+                serverBudgetList.record(budgets, in: &settings)
+            }
             if isChangingBudget {
                 appSyncCoordinator.cancelRefresh()
                 accountNavigationPath = []
             }
-            selectedBudget = budget
-            settings.selectBudget(budget)
+            selectedBudget = opened
+            settings.selectBudget(opened, replacing: budget)
             settingsStore.save(settings)
             if isChangingBudget { backgroundBudgetDidChange() }
             setupPhase = .ready
@@ -637,7 +641,7 @@ final class AppState {
             (connectionStatus, lastErrorMessage) = sessionRecovery.openedBudgetStatus(
                 keychain: keychain, syncBlock: syncBlock, synced: syncsBeforeReturn
             )
-            syncReset.report(syncBlock, budgetID: budget.syncID)
+            syncReset.report(syncBlock, budgetID: opened.syncID)
             return .opened
         case .keptPreviousBudget(let error):
             let outcome = recordOpenFailure(error)
@@ -765,6 +769,9 @@ final class AppState {
     ) async {
         guard !Task.isCancelled, sessionRecovery.isCurrent(identity) else { return }
         budgets = discovery.budgets
+        if let opened = discovery.selectedBudget, discovery.selectedIsOpen, opened.syncID != settings.selectedBudgetID {
+            settings.selectBudget(opened)
+        }
         serverBudgetList.record(budgets, in: &settings)
         settingsStore.save(settings)
         if budgets.count == 1, let budget = budgets.first, settings.selectedBudgetID == nil {
