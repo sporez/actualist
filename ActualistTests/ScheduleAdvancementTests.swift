@@ -133,6 +133,7 @@ struct ScheduleAdvancementTests {
         """
         let fixture = try await makeDatabase(
             extraSQL: schema + """
+            INSERT INTO accounts VALUES ('savings', 'Savings', 0, 0, 0, 2);
             INSERT INTO payees VALUES ('transfer-savings', 'Transfer: Savings', 'savings', 0);
             INSERT INTO payees VALUES ('transfer-checking', 'Transfer: Checking', 'checking', 0);
             CREATE TABLE payee_mapping (id TEXT PRIMARY KEY, targetId TEXT);
