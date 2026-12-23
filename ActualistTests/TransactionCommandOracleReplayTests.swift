@@ -60,6 +60,7 @@ struct TransactionCommandOracleReplayTests {
         "R6-transfer-with-category",
         "R7-non-parent-errors",
         "R8-parent-category",
+        "R10-deleted-transfer-child",
         "R9-mismatched-split-totals",
     ]
 
@@ -101,6 +102,16 @@ struct TransactionCommandOracleReplayTests {
         var comparison = OracleComparison()
         comparison.compare(expected: expected, actual: actual)
         let mismatches = comparison.mismatches
+        if caseID == "R10-deleted-transfer-child",
+           case .array(let rows) = actual.field("rows"), case .array(let upstream) = expected.field("rows") {
+            #expect(rows.count == 3)
+            #expect(actual.field("repair") == expected.field("repair"))
+            #expect(rows == upstream.filter { $0.field("account") == .string("acct-main") })
+            withKnownIssue("OP-275: Actual creates a live transfer from a deleted split line") {
+                #expect(mismatches.isEmpty, Comment(rawValue: OracleComparison.report(caseID, mismatches)))
+            }
+            return
+        }
         guard let divergence = Self.divergences[caseID] else {
             #expect(mismatches.isEmpty, Comment(rawValue: OracleComparison.report(caseID, mismatches)))
             return

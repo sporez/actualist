@@ -618,6 +618,12 @@ function repairGraph(
     child('dead-parent-two-dead-child', 'dead-parent-two', { date: '2026-09-17', amount: -1000 });
     dead.push('dead-parent-two-dead-child', 'dead-parent-two');
     break;
+  case 'repair-deleted-transfer-child':
+    parent('split', { payee: 'payee-to-target' });
+    child('live', 'split', { amount: -1000, payee: 'payee-regular' });
+    child('deleted', 'split', { amount: -1700, payee: null, category: null });
+    dead.push('deleted');
+    break;
   case 'repair-dead-child':
     // A deleted child of a live parent that has a blank payee and a cleared mismatch.
     parent('deadchild-parent', { date: '2026-09-18', cleared: true, payee: 'payee-regular' });

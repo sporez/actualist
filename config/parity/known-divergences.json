@@ -1916,6 +1916,21 @@
       "status": "intended",
       "decided": "2026-12-23",
       "reason": "User decision 2026-12-23: importing a foreign amount as the booked amount changes balances, and an import cannot be undone."
+    },
+    {
+      "id": "OP-275",
+      "domain": "transaction-commands",
+      "cases": [
+        "TransactionCommandOracleReplayTests/replaysTransactionCommandCase"
+      ],
+      "fixtureCases": [
+        "R10-deleted-transfer-child"
+      ],
+      "summary": "Actual adds a transfer counterpart for a deleted split line during repair. Actualist repairs only the deleted line.",
+      "opened": "2026-12-23",
+      "status": "intended",
+      "decided": "2026-12-23",
+      "reason": "User decision 2026-12-23: the repair must not add money to an account, and it cannot be undone."
     }
   ]
 }

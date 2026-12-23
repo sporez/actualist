@@ -366,6 +366,9 @@ enum SplitFamilySQL {
                 columns: columns,
                 builder: &builder
             )
+            // Repair still updates a deleted line's own cells and counts.
+            // It must never create, unlink or edit a live counterpart for it.
+            guard !old.deleted, !new.deleted else { continue }
             let transfer = try TransferSQL.transferMessagesOnUpdate(
                 old: old,
                 new: new,

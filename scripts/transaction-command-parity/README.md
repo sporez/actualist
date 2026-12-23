@@ -10,8 +10,8 @@ through the database review, commit and undo path (and the repair tool, which ha
   against the committed fixture.
 - `verify.mjs`: checks the committed fixture against the manifest and the matrix.
   Needs no oracle.
-- `matrix.json`: the 48 case IDs (D1/D2 duplicate source graphs, M1–M4 merge
-  inputs, R1–R9 split repair graphs), each with its selected row IDs in caller order and a named graph.
+- `matrix.json`: the 49 case IDs (D1/D2 duplicate source graphs, M1–M4 merge
+  inputs, R1–R10 split repair graphs), each with its selected row IDs in caller order and a named graph.
   Pure input, no expectations.
 - `oracle-runner.template`: the vitest test copied into a git-ignored folder of the oracle's
   loot-core package for one run (`scripts/parity/lib/oracle-scratch.mjs`), with the package's
@@ -45,7 +45,7 @@ then calls the real handler:
 - **Merge (M1–M4).** The selected IDs, in matrix order, go to
   `transactions-merge`.
 
-- **Repair (R1–R9).** `tools/fix-split-transactions` runs on a deliberately
+- **Repair (R1–R10).** `tools/fix-split-transactions` runs on a deliberately
   malformed graph (blank child payee, child cleared flag out of step, children of
   a deleted or missing parent, a deleted child, transfer legs that hold a
   category, errors on non-parents, a parent that holds a category, split totals

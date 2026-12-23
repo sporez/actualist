@@ -50,6 +50,7 @@
     { "id": "R6-transfer-with-category", "gate": "R", "selected": [], "graph": "repair-transfer-category" },
     { "id": "R7-non-parent-errors", "gate": "R", "selected": [], "graph": "repair-non-parent-errors" },
     { "id": "R8-parent-category", "gate": "R", "selected": [], "graph": "repair-parent-category" },
+    { "id": "R10-deleted-transfer-child", "gate": "R", "selected": [], "graph": "repair-deleted-transfer-child" },
     { "id": "R9-mismatched-split-totals", "gate": "R", "selected": [], "graph": "repair-mismatched-splits" }
   ]
 }

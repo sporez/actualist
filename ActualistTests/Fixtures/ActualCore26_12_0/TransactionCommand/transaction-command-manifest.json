@@ -12,11 +12,11 @@
   "helpers": [
     {
       "path": "scripts/transaction-command-parity/matrix.json",
-      "sha256": "4f2108f7bfc0a11b9552189af1defeb987053b5cb89d6145690c594d99cda7a1"
+      "sha256": "ea9aab5ed13031a8594da4472093865bf2ddcb4919ccec125e344ce0741a3530"
     },
     {
       "path": "scripts/transaction-command-parity/oracle-runner.template",
-      "sha256": "3d690260eea3587ae5eb2f87740f33485681c2533854fb4c347d4b192c219167"
+      "sha256": "e42ac8bd973b92832741e69fe04b1f8b6c41b9ae26aff892e1d08e845e4bd00c"
     },
     {
       "path": "scripts/parity/lib/oracle-pin.mjs",
@@ -29,7 +29,7 @@
   ],
   "seed": null,
   "timeZone": "UTC",
-  "caseCount": 48,
+  "caseCount": 49,
   "amountUnits": "integer minor units",
   "execution": "Actual transactions-batch-update (duplicate: the added rows the desktop client builds), transactions-merge and tools/fix-split-transactions (repair) handlers on an offline in-memory SQLite database, then one real undo (not for repair, which is not undoable)",
   "scope": "synthetic local handler behavior only; no server round trip",
@@ -81,8 +81,8 @@
   "fixtures": [
     {
       "path": "ActualistTests/Fixtures/ActualCore26_12_0/TransactionCommand/transaction-command-contract.json",
-      "sha256": "a9b9eed87dadc6caaed4cb57341517c96743aec24a72dc15a72731b114ca6ece",
-      "caseCount": 48,
+      "sha256": "8ce27064f3fc52bc359c8ab4e7c1a7ead5699cf3039fe964cd40bc0359b9240f",
+      "caseCount": 49,
       "caseIDs": [
         "D1-simple-root",
         "D1-split-root-two-children",
@@ -131,6 +131,7 @@
         "R6-transfer-with-category",
         "R7-non-parent-errors",
         "R8-parent-category",
+        "R10-deleted-transfer-child",
         "R9-mismatched-split-totals"
       ]
     }
