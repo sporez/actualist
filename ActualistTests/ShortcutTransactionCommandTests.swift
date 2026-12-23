@@ -69,13 +69,29 @@ struct ShortcutTransactionCommandTests {
         #expect(transaction.amount?.amount == Decimal(200))
     }
 
+    nonisolated private static let groupedAccounts = """
+        INSERT INTO messages_crdt (timestamp, dataset, row, column, value) VALUES
+            ('2026-07-01T12:00:00.000Z-0000-remote', 'account_groups', 'cash', 'name', 'S:Cash'),
+            ('2026-07-01T12:00:01.000Z-0000-remote', 'accounts', 'checking', 'account_group_id', 'S:cash'),
+            ('2026-07-01T12:00:02.000Z-0000-remote', 'accounts', 'savings', 'account_group_id', 'S:cash');
+        """
+
+    // Missing id makes the group query fail while accounts and transaction writes still work.
+    nonisolated private static let unreadableGroups = "CREATE TABLE account_groups (name TEXT);"
+
     @Test(arguments: [
         ("checking", "", false, "checking"),
+        ("tracking", "", false, "tracking"),
         (nil, "", false, "savings"),
         ("checking", "UPDATE accounts SET closed = 1 WHERE id = 'checking'", false, "savings"),
         ("deleted", "", false, "savings"),
         (nil, "UPDATE accounts SET closed = 1 WHERE id = 'savings'", false, "credit"),
-        (nil, "", true, "checking"),
+        (nil, "UPDATE accounts SET sort_order = 0 WHERE id = 'tracking'", true, "checking"),
+        (nil, groupedAccounts, true, "credit"),
+        (nil, groupedAccounts, false, "credit"),
+        ("savings", unreadableGroups, true, "savings"),
+        (nil, unreadableGroups, true, nil),
+        (nil, "UPDATE accounts SET closed = 1 WHERE offbudget = 0", false, "tracking"),
         (nil, "UPDATE accounts SET closed = 1", false, nil)
     ])
     func logWithoutAccount(
@@ -91,8 +107,11 @@ struct ShortcutTransactionCommandTests {
             try await session.prepare()
             try #require(store.accounts.cachedAccountDisplays == nil)
         } else {
-            state.updateAccountOrder(["savings", "credit"], budgetID: "group-1")
+            state.updateAccountOrder(["tracking", "savings", "credit"], budgetID: "group-1")
             try await store.accounts.refreshAccountsWithBalances(budgetID: "group-1")
+            if fixtureSQL == Self.groupedAccounts {
+                store.accounts.invalidateCaches([.accountGroups], in: try #require(store.session))
+            }
         }
 
         let input = ShortcutTransactionCommand.LogInput(amountMinorUnits: 500, direction: .spend, payeeName: "Snack")
@@ -102,7 +121,8 @@ struct ShortcutTransactionCommandTests {
             #expect(try await session.actualTransaction(id: saved.id).account == expectedID)
             expectedRows.insert(saved.id)
         } else {
-            await #expect(throws: ShortcutsError.defaultAccountMissing) {
+            let error: ShortcutsError = fixtureSQL == Self.unreadableGroups ? .writeFailed : .defaultAccountMissing
+            await #expect(throws: error) {
                 try await ShortcutTransactionCommand.log(input, session: session)
             }
         }

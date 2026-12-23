@@ -319,7 +319,8 @@ struct PreparedBudget {
     private func accountDisplays() async throws -> [AccountDisplay] {
         try requireCurrent()
         if store.accounts.cachedAccountDisplays == nil {
-            try await store.accounts.refreshAccountsWithBalances(budgetID: budgetID)
+            guard let opening = store.session else { throw ShortcutsError.budgetBusy }
+            try await store.accounts.reloadAccountCaches(in: opening, caches: [.accounts])
             try requireCurrent()
         }
         guard let displays = store.accounts.cachedAccountDisplays else { throw ShortcutsError.budgetBusy }
@@ -327,15 +328,21 @@ struct PreparedBudget {
     }
 
     func accountForLogging(id: String?) async throws -> ActualAccount {
-        let accounts = try await accountDisplays().map(\.account)
+        let displays = try await accountDisplays()
         if let id {
-            guard let account = accounts.first(where: { $0.id == id }) else { throw ShortcutsError.accountNotFound }
+            guard let account = displays.first(where: { $0.id == id })?.account else { throw ShortcutsError.accountNotFound }
             guard !account.closed else { throw ShortcutsError.accountClosed }
             return account
         }
-        guard let account = AccountOrderPreference.transactionAccount(
-            in: appState.orderedAccounts(accounts, budgetID: budgetID),
-            defaultID: appState.defaultAccountID(forBudgetID: budgetID)
+        let defaultID = appState.defaultAccountID(forBudgetID: budgetID)
+        if let account = AccountListLayout.openDefault(in: displays, id: defaultID) { return account }
+
+        let groups = try await store.accounts.loadedAccountGroups(budgetID: budgetID)
+        try requireCurrent()
+        guard let currentDisplays = store.accounts.cachedAccountDisplays else { throw ShortcutsError.budgetBusy }
+        guard let account = AccountListLayout.firstOpenAccount(
+            displays: currentDisplays, groups: groups,
+            preferredIDs: appState.settings.accountOrderByBudgetID[budgetID] ?? []
         ) else { throw ShortcutsError.defaultAccountMissing }
         return account
     }

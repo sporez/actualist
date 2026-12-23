@@ -62,6 +62,21 @@ enum AccountListLayout {
         var id: String { group?.id ?? "ungrouped" }
     }
 
+    static func openDefault(in displays: [AccountDisplay], id: String?) -> ActualAccount? {
+        guard let id else { return nil }
+        return displays.first { $0.id == id && !$0.account.closed }?.account
+    }
+
+    /// "First in Order" follows Accounts, including section and group boundaries.
+    static func firstOpenAccount(
+        displays: [AccountDisplay],
+        groups: [ActualAccountGroup],
+        preferredIDs: [String]
+    ) -> ActualAccount? {
+        sections(displays: displays, groups: groups, preferredIDs: preferredIDs)
+            .lazy.flatMap(\.accounts).first { !$0.account.closed }?.account
+    }
+
     static func sections(
         displays: [AccountDisplay],
         groups: [ActualAccountGroup],

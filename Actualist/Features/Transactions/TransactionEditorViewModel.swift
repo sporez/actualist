@@ -405,33 +405,33 @@ final class TransactionEditorViewModel {
     }
 
     func load(using appState: AppState, prefilledAccount: ActualAccount?) async {
-        guard let budgetID = appState.settings.selectedBudgetID else {
-            return
-        }
-        let repository = appState.transactionRepository
-        let preferredAccountIDs = appState.settings.accountOrderByBudgetID[budgetID] ?? []
-        currency = appState.localFirstStore.budgetCurrency(budgetID: budgetID)
-
-        if !isEditing, let prefilledAccount {
-            selectedAccountID = prefilledAccount.id
-        }
-
+        guard let budgetID = appState.settings.selectedBudgetID else { return }
+        let store = appState.localFirstStore
+        currency = store.budgetCurrency(budgetID: budgetID)
+        if !isEditing, selectedAccountID == nil, let prefilledAccount { selectedAccountID = prefilledAccount.id }
         isLoading = true
         errorMessage = nil
 
         do {
             let month = YearMonth(date: date).rawValue
-            let options = try await repository.editorOptions(budgetID: budgetID, month: month)
-            // Read again: a budget still opening may have published its currency meanwhile, and
-            // the number pad's scale depends on it.
-            currency = appState.localFirstStore.budgetCurrency(budgetID: budgetID)
-            apply(options, loadedMonth: month, preferredAccountIDs: preferredAccountIDs)
-
-            if selectedAccountID == nil {
-                selectedAccountID = AccountOrderPreference.transactionAccount(
-                    in: accounts, defaultID: appState.defaultAccountID(forBudgetID: budgetID)
-                )?.id
+            let options = try await appState.transactionRepository.editorOptions(budgetID: budgetID, month: month)
+            let preferredIDs = appState.settings.accountOrderByBudgetID[budgetID] ?? []
+            var initial: ActualAccount?
+            if !isEditing, selectedAccountID == nil {
+                let displays = options.accounts.map { AccountDisplay(account: $0, balance: nil) }
+                initial = AccountListLayout.openDefault(in: displays, id: appState.defaultAccountID(forBudgetID: budgetID))
+                if initial == nil {
+                    // The editor shows the fallback account for review before saving.
+                    let groups: [ActualAccountGroup]
+                    do { groups = try await store.accounts.loadedAccountGroups(budgetID: budgetID) }
+                    catch where !error.isCancellation && !Task.isCancelled { groups = [] }
+                    initial = AccountListLayout.firstOpenAccount(displays: displays, groups: groups, preferredIDs: preferredIDs)
+                }
             }
+            // An opening budget may have published the number pad's currency scale meanwhile.
+            currency = store.budgetCurrency(budgetID: budgetID)
+            apply(options, loadedMonth: month, preferredAccountIDs: preferredIDs)
+            if selectedAccountID == nil, let initial { selectedAccountID = initial.id }
         } catch {
             errorMessage = error.userFacingMessage
         }

@@ -699,6 +699,27 @@ struct TransactionEditorViewModelTests {
         #expect(previewDraft.importedPayee == "1PASSWORD*SUBSCRIPTION")
     }
 
+    @Test(arguments: [false, true])
+    func newTransactionStartsAtTopOfAccountsWithoutReorderingThePicker(unreadableGroups: Bool) async throws {
+        let fixtures = LocalFirstActualStoreTests()
+        let groupSQL = unreadableGroups ? "CREATE TABLE account_groups (name TEXT);" : ""
+        let bundle = try await fixtures.makeOpenedWritableStoreBundle(
+            additionalFixtureSQL: "UPDATE accounts SET sort_order = 0 WHERE id = 'tracking'; \(groupSQL)"
+        )
+        let state = try fixtures.makeAppState(for: bundle)
+        let model = TransactionEditorViewModel()
+        await model.load(using: state, prefilledAccount: nil)
+        #expect(model.errorMessage == nil)
+        #expect(model.selectedAccountID == "checking")
+        let tracking = try #require(model.accounts.first)
+        #expect(tracking.id == "tracking")
+
+        let savings = try #require(model.accounts.first { $0.id == "savings" })
+        model.selectAccount(savings)
+        await model.load(using: state, prefilledAccount: tracking)
+        #expect(model.selectedAccountID == "savings")
+    }
+
     @Test func applyRespectsPreferredAccountOrder() {
         let model = TransactionEditorViewModel()
         let accounts = [

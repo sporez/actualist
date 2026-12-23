@@ -32,6 +32,15 @@ final class AccountWorkflows {
         return store.session?.accounts.groups ?? []
     }
 
+    func loadedAccountGroups(budgetID: String) async throws -> [ActualAccountGroup] {
+        let opening = try BudgetSession.require(store.session, for: budgetID)
+        if opening.accounts.groups == nil {
+            try await reloadAccountCaches(in: opening, caches: [.accountGroups])
+        }
+        guard let groups = opening.accounts.groups else { throw CancellationError() }
+        return groups
+    }
+
     func refreshAccountsWithBalances(budgetID: String) async throws {
         let opening = try BudgetSession.require(store.session, for: budgetID)
         try await reloadAccountCaches(in: opening)
