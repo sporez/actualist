@@ -68,7 +68,7 @@ struct TransactionCSVImportPresentationHost: ViewModifier {
         guard let command = SimulatorLaunchCommand.fromProcessInfo(), command.enterDemo else { return nil }
         switch command.screenPath {
         case ["accounts", "csv-import-fixture", "large"]:
-            return ("qif", "!Type:Bank\n" + String(repeating: "D12/15/2026\nT-1.25\nPBulk\n^\n", count: 5_000))
+            return ("qif", "!Type:Bank\n" + String(repeating: "D12/15/2026\nT-1.25\nPBulk\n^\n", count: TransactionCSVImportLimits.maxRows))
         case ["accounts", "csv-import-fixture", "clean"]:
             return ("csv", "Date,Payee,Amount\n2026-01-19,Sample Market,42.37\n")
         case ["accounts", "csv-import-fixture", "invalid-date"]:

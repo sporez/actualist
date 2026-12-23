@@ -11,10 +11,10 @@ final class TransactionCSVImportUITests: XCTestCase {
         openImport(in: app, fixture: "large", resetDemo: true)
         let confirm = app.buttons["transaction-csv-import-confirm"]
         XCTAssertTrue(confirm.waitForExistence(timeout: 20))
-        XCTAssertTrue(confirm.label.contains("5000"), confirm.label)
+        XCTAssertTrue(confirm.label.contains("2500"), confirm.label)
         let row = app.buttons["transaction-csv-import-row-qif-row-1"].firstMatch
         tap(row)
-        XCTAssertTrue(confirm.label.contains("4999"), confirm.label)
+        XCTAssertTrue(confirm.label.contains("2499"), confirm.label)
         let scroll = app.scrollViews.containing(.button, identifier: row.identifier).firstMatch
         scroll.swipeUp()
         app.swipeUp()

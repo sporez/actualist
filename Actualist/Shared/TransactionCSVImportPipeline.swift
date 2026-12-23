@@ -10,7 +10,7 @@ extension ImportSettings {
 /// Bound the input bytes before parsing and the transaction count after filtering.
 enum TransactionCSVImportLimits {
     static let maxFileBytes = 10 * 1024 * 1024
-    static let maxRows = 5_000
+    static let maxRows = 2_500
 }
 
 /// File read, parse and map stages that do not touch the store. Each is

@@ -124,6 +124,19 @@ struct TransactionCSVImportSharedStepTests {
         #expect(!transfer)
     }
 
+    // Oracle gap: the local clock must fit all pairs in one atomic commit.
+    @Test func fullTransferImportFitsOneCommit() async throws {
+        let bundle = try await makeBundle()
+        try exec(bundle, """
+            UPDATE rules SET actions = '[{"field":"description","op":"set","value":"to-savings","type":"id"}]'
+                WHERE id = 'rule-rename';
+            """)
+        let csv = "Date,Payee,Amount\n" + String(repeating: "2026-12-19,Rule Cafe,-12.00\n", count: 2_500)
+        let result = try await importAll(bundle, csv)
+        #expect(result.insertedCount == 2_500)
+        #expect(try count(bundle, "SELECT COUNT(*) FROM transactions WHERE transferred_id IS NOT NULL") == 5_000)
+    }
+
     // MARK: Rules run before matching
 
     @Test func anImportedRowThatMatchesAPostingScheduleLinksItAndPaysIt() async throws {

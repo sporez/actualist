@@ -2,7 +2,7 @@ import Foundation
 import Testing
 @testable import Actualist
 
-/// Import size caps: 10 MB and 5,000 transactions. The pipeline
+/// Import size caps: 10 MB and 2,500 transactions. The pipeline
 /// entry points take the caps as parameters, so the boundary is exercised with
 /// a few bytes rather than a 10 MB file.
 @MainActor
@@ -175,25 +175,26 @@ struct TransactionCSVImportLimitsTests {
 
     // Oracle gap: local review limit and recovery without picking the file again.
     @Test func laterStartDateBringsFileWithinReviewLimit() async throws {
-        var data = csv(rows: 5_000)
+        var data = csv(rows: 2_500)
         data.append(Data("2026-09-26,Older,1.00\n".utf8))
         do {
             _ = try await TransactionCSVImportPipeline.prepare(from: data, settings: .init(), generation: 7)
-            Issue.record("Expected settings for 5,001 transactions")
+            Issue.record("Expected settings for 2,501 transactions")
         } catch TransactionCSVImportError.needsSettings(let configuration) {
             let editor = TransactionCSVSettingsEditor(configuration: configuration)
-            #expect(editor.message(isPrivacyModeEnabled: false)?.contains("5,001") == true)
+            let message = try #require(editor.message(isPrivacyModeEnabled: false))
+            #expect(message.contains("2,501") && message.contains("Import up to 2,500 at a time"))
             editor.startDateEnabled = true
             editor.startDate = try #require(ActualDateOnly.noonDate(fromDayID: "2026-09-27"))
             #expect(editor.canReview)
             let result = try await TransactionCSVImportPipeline.prepare(from: data, settings: editor.settings, generation: 7)
-            #expect(result.rows.count == 5_000)
+            #expect(result.rows.count == 2_500)
         }
     }
 
     @Test func capsMatchTheDecision() {
         #expect(TransactionCSVImportLimits.maxFileBytes == 10 * 1_024 * 1_024)
-        #expect(TransactionCSVImportLimits.maxRows == 5_000)
+        #expect(TransactionCSVImportLimits.maxRows == 2_500)
     }
 
     @Test func fileExactlyAtTheByteCapIsRead() async throws {
