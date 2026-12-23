@@ -18,7 +18,8 @@ struct BudgetDownloadFailoverTests {
         #expect(budgets.map(\.syncID) == ["real"])
     }
 
-    @Test func switchUsesDownloadedGroupAndMovesTargetPreferences() async throws {
+    @Test(arguments: [false, true])
+    func switchUsesDownloadedGroupAndMovesTargetPreferences(retry: Bool) async throws {
         let fresh = ActualSyncRemoteFile(fileID: "file-2", groupID: "new", name: "Fresh")
         let stale = ActualSyncRemoteFile(fileID: "file-2", groupID: "old", name: "Old")
         let server = ConfigurableConnectionTransport(
@@ -31,6 +32,11 @@ struct BudgetDownloadFailoverTests {
         let state = try fixtures.makeAppState(for: bundle)
         await state.beginForegroundSession()
         state.settings.defaultAccountIDByBudgetID = ["old": "checking", "group-1": "savings"]
+        if retry {
+            // A cancelled selection leaves the installed file and restores the previous opening.
+            _ = try await bundle.store.openBudget(stale.actualBudget, serverURLString: primaryServerURLString)
+            #expect(try await bundle.store.openCachedBudget(bundle.budget))
+        }
         #expect(await state.selectBudgetForCurrentBackend(stale.actualBudget) == .opened)
         #expect(try bundle.fileManager.loadMetadata(fileID: "file-2")?.groupID == "new")
         #expect(bundle.store.openedBudgetID == "new")

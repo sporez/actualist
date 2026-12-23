@@ -582,9 +582,9 @@ final class AppState {
 
     @discardableResult
     func selectBudgetForCurrentBackend(
-        _ budget: ActualBudget, encryptionPassword: String? = nil
+        _ requested: ActualBudget, encryptionPassword: String? = nil
     ) async -> BudgetOpenOutcome {
-        let budget = AppSessionRecovery.localBudget(for: budget, store: localFirstStore)
+        let budget = AppSessionRecovery.localBudget(for: requested, store: localFirstStore)
         do {
             if encryptionPassword?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty != false,
                try localFirstStore.requiresEncryptionPasswordToOpen(budget) {
@@ -597,7 +597,7 @@ final class AppState {
         }
         let keepsShell = settings.selectedBudgetID != budget.syncID && canRestoreSelectedBudget
         return await budgetSessionTransitions.run(.select, budgetID: budget.syncID, keepsShell: keepsShell) { [self] in
-            await openSelection(budget, encryptionPassword: encryptionPassword)
+            await openSelection(budget, requested: requested, encryptionPassword: encryptionPassword)
         } ?? .busy
     }
 
@@ -608,7 +608,7 @@ final class AppState {
 
     /// The current budget stays open, with its caches and server, until the
     /// new one is open; a failed open leaves it as it was.
-    private func openSelection(_ budget: ActualBudget, encryptionPassword: String?) async -> BudgetOpenOutcome {
+    private func openSelection(_ budget: ActualBudget, requested: ActualBudget, encryptionPassword: String?) async -> BudgetOpenOutcome {
         sessionRecovery.invalidate()
         let previousBudget = selectedBudget
         let previousStatus = connectionStatus
@@ -624,7 +624,7 @@ final class AppState {
             canRestorePreviousBudget: canRestorePreviousBudget, store: localFirstStore
         ) {
         case .opened(let opened):
-            if budget.syncID != opened.syncID {
+            if requested.syncID != opened.syncID {
                 budgets = budgets.map { $0.localFirstFileID == opened.localFirstFileID ? opened : $0 }
                 serverBudgetList.record(budgets, in: &settings)
             }
@@ -633,7 +633,7 @@ final class AppState {
                 accountNavigationPath = []
             }
             selectedBudget = opened
-            settings.selectBudget(opened, replacing: budget)
+            settings.selectBudget(opened, replacing: requested)
             settingsStore.save(settings)
             if isChangingBudget { backgroundBudgetDidChange() }
             setupPhase = .ready
