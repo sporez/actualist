@@ -78,8 +78,8 @@ permits more work or easier validation.
 - A plan states each phase's test budget: the expected net tests, with the
   edge cases that justify them (Test Economy). Progress reports give the
   phase's net tests from `scripts/lint-test-growth.sh --base <commit before the
-  phase>`. A phase that goes over its budget stops and reports; it does not
-  raise the budget itself.
+  phase>`. If a phase exceeds its budget after excluding uncapped scenarios
+  (Test Economy), stop and report the overrun without raising the budget.
 - Parallel implementation does not authorize overlapping Xcode builds, test
   invocations, simulator launches, or other operations sharing the same
   simulator or DerivedData. Coordinate those operations through one owner.
@@ -1029,10 +1029,19 @@ mechanism is necessary before examining the actual failure.
 
 A test earns its place by catching a regression no other test catches. Test
 code already outweighs app code, and every test costs run time, fixture load
-and upkeep. Write the fewest tests that pin the behavior.
+and upkeep. For work outside the scenarios below, write the fewest tests
+that pin the behavior.
 
-- One test per behavior. Cases that share a path and differ only in values
-  are one parameterized test, not several near-copies.
+Test-count limits do not apply to scenario tests for money, bank links,
+sync, imports, transfers or deletion. Ship each such change with tests for
+the combinations that apply. Cover several accounts in one run in different
+orders, a change from another device before submission, references to deleted
+or closed items and the state before anything loads. At each step, test
+cancellation, failure and app exit, each followed by a retry. On screens
+with state, cover folding or resizing, backgrounding, switching budgets and
+Sample Values.
+
+- Parameterize cases that share a path and differ only in values.
 - Never hand-write a test that repeats an oracle case. Where a parity domain
   covers a behavior, the oracle is its test. Add a hand-written test only for
   what the oracle cannot see, such as Actualist's side of a known divergence,
@@ -1430,6 +1439,12 @@ appropriate authorization.
 Builds and tests are necessary but not sufficient. Before handing off a
 production-code change, review the completed diff against the architecture gate.
 
+- Changes to money, bank links, sync, imports, transfers or deletion require
+  a reviewer who did not write the change and tries to break it. Before
+  handoff, also exercise the change in the running app as a user would.
+- Keep fixes in small batches and review each batch separately. During
+  release preparation, accept only fixes. Only incorrect amounts, data loss,
+  crashes or privacy leaks block a release.
 - Run `scripts/check.sh` after the final relevant edits, or reuse an applicable
   result. Its appearance in multiple sections is not a requirement to run it
   multiple times.
