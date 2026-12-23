@@ -147,6 +147,14 @@ struct BudgetGroupSection: View {
         return PrivacyDisplay.sampleName(for: .categoryGroup, id: group.id)
     }
 
+    /// A second line is only for wrapping between words. Two lines let a single
+    /// word that is a little too wide split inside itself ("Essen-" / "tials"),
+    /// and scaling never starts because two lines "fit". One line scales to
+    /// `minimumScaleFactor` first, then truncates.
+    private var groupNameLineLimit: Int {
+        groupName.split(whereSeparator: \.isWhitespace).count > 1 ? 2 : 1
+    }
+
     private var groupBudgetedText: String {
         currency.formatted(group.budgeted)
     }
@@ -171,8 +179,9 @@ struct BudgetGroupSection: View {
             }
         } else {
             HStack(alignment: .center, spacing: BudgetLayout.rowSpacing) {
+                // No Spacer: the heading is flexible and takes every point the two
+                // fixed-width columns leave. A Spacer would split that space with it.
                 groupHeading
-                Spacer()
                 groupTotal(label: semantics.budgetedLabel, value: groupBudgetedText, width: BudgetLayout.assignedWidth)
                 groupTotal(label: groupSecondValue.label, value: groupSecondValue.text, width: BudgetLayout.availableWidth)
             }
@@ -189,9 +198,9 @@ struct BudgetGroupSection: View {
             HStack(spacing: 6) {
                 Text(groupName)
                     .font(ActualistTypography.sectionTitle(for: density))
-                    .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 2)
+                    .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : groupNameLineLimit)
                     .fixedSize(horizontal: false, vertical: dynamicTypeSize.isAccessibilitySize)
-                    .minimumScaleFactor(dynamicTypeSize.isAccessibilitySize ? 1 : 0.82)
+                    .minimumScaleFactor(dynamicTypeSize.isAccessibilitySize ? 1 : 0.8)
                     .layoutPriority(1)
 
                 if group.hasUserNote {
@@ -199,6 +208,8 @@ struct BudgetGroupSection: View {
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(ActualistTheme.secondaryText)
                         .accessibilityHidden(true)
+                        .fixedSize()
+                        .layoutPriority(2)
                 }
             }
 
