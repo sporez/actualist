@@ -156,3 +156,254 @@ testflight_lint_message() {
 
   return "$status"
 }
+
+# ---------------------------------------------------------------------------
+# What to Test format. The whole file is up to three sections, each a heading
+# line (New, Fixed or Changed) and "- " bullets, separated by one blank line.
+# Nothing comes before the first heading or after the last bullet.
+# ---------------------------------------------------------------------------
+
+TESTFLIGHT_WHAT_TO_TEST_MAX_CHARS="${TESTFLIGHT_WHAT_TO_TEST_MAX_CHARS:-4000}"
+TESTFLIGHT_SECTIONS="New Fixed Changed"
+
+# Reads one note on stdin. Prints "Section<TAB>bullet" per sentence group.
+# A sentence starting with Added, Fixed, or Improved/Moved/Renamed/Removed/
+# Combined opens a bullet in New, Fixed, or Changed. Any other sentence is
+# appended to the bullet before it. A leading "Added " or "Fixed " is dropped
+# when the rest still reads as a phrase; otherwise the word stays.
+testflight_note_bullets() {
+  awk '
+    function is_abbreviation(word,    w) {
+      w = tolower(word)
+      return (w == "e.g" || w == "i.e" || w == "vs" || w == "etc" || w == "approx" || w == "incl")
+    }
+    function split_sentences(s,    i, n, len, c, start, word, ws, nc) {
+      count = 0
+      len = length(s)
+      start = 1
+      for (i = 1; i <= len; i++) {
+        c = substr(s, i, 1)
+        if (c != "." && c != "!" && c != "?") continue
+        if (i < len) {
+          if (substr(s, i + 1, 1) != " ") continue
+          nc = substr(s, i + 2, 1)
+          while (nc == " " && i + 2 < len) { i++; nc = substr(s, i + 2, 1) }
+          if (nc !~ /[A-Z]/) continue
+        }
+        if (c == "." && i > 1 && substr(s, i - 1, 1) == ".") continue
+        ws = i - 1
+        while (ws > 0 && substr(s, ws, 1) != " ") ws--
+        word = substr(s, ws + 1, i - ws - 1)
+        if (c == "." && is_abbreviation(word)) continue
+        count++
+        sentence[count] = substr(s, start, i - start + 1)
+        start = i + 1
+        while (substr(s, start, 1) == " ") start++
+        i = start - 1
+      }
+      if (start <= len) {
+        count++
+        sentence[count] = substr(s, start)
+      }
+    }
+    function section_of(first) {
+      if (first == "Added") return "New"
+      if (first == "Fixed") return "Fixed"
+      if (first == "Improved" || first == "Moved" || first == "Renamed" || first == "Removed" || first == "Combined") return "Changed"
+      return ""
+    }
+    # Dropping the verb must leave a phrase: not when the sentence has a second
+    # verb or a clause the heading no longer explains, and not when the first
+    # word starts lowercase with a capital inside (iPad, iOS).
+    function readable_without_verb(sec, text,    rest, first) {
+      rest = text
+      sub(/^[A-Za-z]+ +/, "", rest)
+      if (rest == "") return 0
+      first = rest
+      sub(/ .*$/, "", first)
+      if (first ~ /^[a-z]+[A-Z]/) return 0
+      if (rest ~ / (and|but) (added|fixed|improved|moved|renamed|removed|combined) /) return 0
+      if (rest ~ / (so|now) /) return 0
+      if (rest ~ /:/) return 0
+      if (sec == "Fixed") {
+        # "Sync All counting some transfers twice" reads; "Sync All so it …" does not.
+        return (rest ~ /^[^,;]* [a-z]+ing /)
+      }
+      return 1
+    }
+    function emit(    i) {
+      for (i = 1; i <= nb; i++) print bsec[i] "\t" btext[i]
+    }
+    {
+      line = $0
+      sub(/^[ \t]+/, "", line)
+      sub(/[ \t]+$/, "", line)
+      if (line == "") next
+      split_sentences(line)
+      for (k = 1; k <= count; k++) {
+        s = sentence[k]
+        first = s
+        sub(/[^A-Za-z].*$/, "", first)
+        sec = section_of(first)
+        if (sec == "") {
+          if (nb == 0) { nb = 1; bsec[1] = "Changed"; btext[1] = s }
+          else btext[nb] = btext[nb] " " s
+          continue
+        }
+        if (sec != "Changed" && readable_without_verb(sec, s)) {
+          sub(/^[A-Za-z]+ +/, "", s)
+          s = toupper(substr(s, 1, 1)) substr(s, 2)
+        }
+        nb++
+        bsec[nb] = sec
+        btext[nb] = s
+      }
+    }
+    END { emit() }
+  '
+}
+
+# Reads "Section<TAB>bullet" lines on stdin. Prints the What to Test text:
+# New, Fixed, Changed in that order, one blank line between sections, and no
+# heading for an empty section. Prints nothing when there are no bullets.
+testflight_render_sections() {
+  awk '
+    {
+      tab = index($0, "\t")
+      if (tab == 0) next
+      sec = substr($0, 1, tab - 1)
+      text = substr($0, tab + 1)
+      if (text == "") next
+      body[sec] = body[sec] "- " text "\n"
+    }
+    END {
+      n = split("New Fixed Changed", order, " ")
+      printed = 0
+      for (i = 1; i <= n; i++) {
+        if (body[order[i]] == "") continue
+        if (printed) printf "\n"
+        printf "%s\n%s", order[i], body[order[i]]
+        printed = 1
+      }
+    }
+  '
+}
+
+# Reads a What to Test file as "Section<TAB>bullet" lines (the inverse of
+# testflight_render_sections).
+testflight_sections_from_file() {
+  awk '
+    $0 == "New" || $0 == "Fixed" || $0 == "Changed" { sec = $0; next }
+    sec != "" && /^- / { print sec "\t" substr($0, 3) }
+  ' "$1"
+}
+
+testflight_what_to_test_character_count() {
+  wc -m < "$1" | tr -d '[:space:]'
+}
+
+# Checks a What to Test file against the format. Prints one error per line to
+# stderr and returns 1 on any.
+testflight_validate_what_to_test() {
+  local path="$1"
+  local status=0 character_count
+  [[ -f "$path" ]] || { echo "error: What to Test file not found: $path" >&2; return 1; }
+
+  awk '
+    function fail(msg) { print "error: line " i ": " msg > "/dev/stderr"; bad = 1 }
+    {
+      lines[NR] = $0
+    }
+    END {
+      if (NR == 0) { print "error: What to Test has no bullets" > "/dev/stderr"; exit 1 }
+      rank["New"] = 1; rank["Fixed"] = 2; rank["Changed"] = 3
+      last_rank = 0; bullets = 0; pending_heading = 0; prev_blank = 0
+      for (i = 1; i <= NR; i++) {
+        $0 = lines[i]
+        if ($0 in rank) {
+          if (i > 1 && !prev_blank) fail("a heading needs a blank line before it")
+          if (rank[$0] <= last_rank) fail("headings are New, Fixed, Changed, in that order, each once")
+          if (pending_heading) fail("a heading has no bullets")
+          last_rank = rank[$0]; pending_heading = 1; prev_blank = 0
+        } else if ($0 ~ /^- [^ ]/) {
+          if (!last_rank) fail("a bullet comes before the first heading")
+          if ($0 ~ /[0-9]+\.[0-9]+\.[0-9]+/ || $0 ~ /\([0-9]+\)/ || tolower($0) ~ /(^|[^a-z])build [0-9]/) {
+            fail("a bullet names a version or build number")
+          }
+          pending_heading = 0; bullets++; prev_blank = 0
+        } else if ($0 == "") {
+          if (i == 1 || i == NR) fail("blank line at the start or end")
+          else if (prev_blank) fail("more than one blank line in a row")
+          prev_blank = 1
+        } else if ($0 ~ /^-/) {
+          fail("a bullet is \"- \" followed by text")
+        } else {
+          fail("only the headings New, Fixed, Changed and \"- \" bullets are allowed: " $0)
+        }
+      }
+      if (pending_heading) { i = NR; fail("a heading has no bullets") }
+      if (bullets == 0) { print "error: What to Test has no bullets" > "/dev/stderr"; bad = 1 }
+      exit bad
+    }
+  ' "$path" || status=1
+
+  character_count="$(testflight_what_to_test_character_count "$path")"
+  if [[ "$character_count" -gt "$TESTFLIGHT_WHAT_TO_TEST_MAX_CHARS" ]]; then
+    echo "error: What to Test is $character_count characters; App Store Connect allows $TESTFLIGHT_WHAT_TO_TEST_MAX_CHARS" >&2
+    status=1
+  fi
+  return "$status"
+}
+
+# Adds one bullet to a What to Test file (created when missing) under a
+# section, keeping the canonical order.
+testflight_add_bullet() {
+  local path="$1" section="$2" text="$3" tmp
+  tmp="$(mktemp "${TMPDIR:-/tmp}/actualist-what-to-test.XXXXXX")"
+  {
+    [[ -f "$path" ]] && testflight_sections_from_file "$path"
+    printf '%s\t%s\n' "$section" "$text"
+  } | testflight_render_sections > "$tmp"
+  mv "$tmp" "$path"
+}
+
+# Reads a range of commits and prints the draft What to Test text from the
+# newest note per topic. Notes that are not tagged public summaries are
+# skipped with a warning. Stops at $1 notes (default 80) and skips a note
+# that would push the text past the App Store Connect limit.
+testflight_generate_draft() {
+  local range="$1"
+  local limit="${2:-80}"
+  local tmp_dir seen_topics accepted=0 line topic note pairs candidate
+  tmp_dir="$(mktemp -d "${TMPDIR:-/tmp}/actualist-what-to-test-draft.XXXXXX")"
+  seen_topics="$tmp_dir/topics"
+  pairs="$tmp_dir/pairs"
+  candidate="$tmp_dir/candidate"
+  : > "$seen_topics"
+  : > "$pairs"
+
+  while IFS= read -r line; do
+    testflight_split_note_line "$line"
+    topic="$_tf_topic"
+    note="$_tf_note"
+    [[ -n "$note" ]] || continue
+    if ! testflight_note_is_publishable "$topic" "$note"; then
+      echo "warning: skipping TestFlight-Note that is not a tagged public summary: $note" >&2
+      continue
+    fi
+    grep -Fxq -- "$topic" "$seen_topics" && continue
+    [[ "$accepted" -lt "$limit" ]] || break
+    cp "$pairs" "$candidate"
+    printf '%s\n' "$note" | testflight_note_bullets >> "$candidate"
+    if [[ "$(testflight_render_sections < "$candidate" | wc -m | tr -d '[:space:]')" -le "$TESTFLIGHT_WHAT_TO_TEST_MAX_CHARS" ]]; then
+      mv "$candidate" "$pairs"
+      printf '%s\n' "$topic" >> "$seen_topics"
+      accepted=$((accepted + 1))
+    else
+      echo "warning: skipping [$topic]; the text would exceed $TESTFLIGHT_WHAT_TO_TEST_MAX_CHARS characters" >&2
+    fi
+  done < <(testflight_note_lines "$range")
+
+  testflight_render_sections < "$pairs"
+  rm -rf "$tmp_dir"
+}

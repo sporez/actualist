@@ -433,11 +433,18 @@ TestFlight-Note: [budget] Fixed Apply Templates so it no longer assigns money yo
 TestFlight-Note: [banksync] Fixed Bank Sync so downloads find transactions you already have, even across months.
 ```
 
-The generated `what-to-test.txt` holds this build's notes and carries forward
-at most one previous build. It is a draft: before showing it for review, split
-bullets that hold several changes, cut each to its shortest clear form (the
-carried-forward ones hardest), and keep any warning the tester must act on.
-Never add detail while polishing.
+The generated `what-to-test.txt` is the whole What to Test text: only this
+build's changes, from the newest note per topic since the last released tag.
+It is up to three headings, `New`, `Fixed` and `Changed` in that order,
+each with `- ` bullets; leave a heading out when it has no bullets. It has no
+app name, version, build number, intro, previous build, closing text or
+support text. Nothing comes before the first heading or after the last bullet.
+The generator turns each sentence of a note into one bullet (`Added` into New,
+`Fixed` into Fixed, `Improved`, `Moved`, `Renamed`, `Removed` and `Combined`
+into Changed; any other sentence stays with the one before it). It is a draft:
+before showing it for review, split bullets that hold several changes, cut
+each to one short line, and put a warning the tester must act on in the bullet
+it concerns. Aim for 15 bullets or fewer. Never add detail while polishing.
 
 After writing trailers, run
 `scripts/lint-testflight-notes.sh --range <base>..HEAD` against the commits that

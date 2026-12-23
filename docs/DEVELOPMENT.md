@@ -284,13 +284,17 @@ personal financial data out of the repository.
 
 ## TestFlight
 
-Standing tester guidance lives in `config/testflight/what-to-test.txt`;
-build highlights come from `TestFlight-Note` commit trailers. The trailer format
-is documented in [AGENTS.md](../AGENTS.md#commit-and-testflight-notes).
+Build highlights come from `TestFlight-Note` commit trailers. The trailer
+format is documented in [AGENTS.md](../AGENTS.md#commit-and-testflight-notes).
 
-Most testers barely skim, so write short bullets, not paragraphs: one change
-each, one short sentence where possible, leading with what the tester notices
-and leaving out how it works. The generated notes hold the current build's
-changes and carry forward at most one previous build.
+The generated What to Test text is only this build's changes: up to three
+headings (`New`, `Fixed`, `Changed`), each with `- ` bullets, and nothing else.
+It has no app name, version, build number, intro, previous build, closing text
+or support text. `scripts/testflight-release.sh notes` writes a draft from the
+newest note per topic since the last released tag, one bullet per sentence.
+Most testers barely skim, so shorten the draft to one short line per bullet,
+leading with what the tester notices and leaving out how it works. Put a
+warning the tester must act on in the bullet it concerns, and aim for 15
+bullets or fewer. The upload and the GitHub prerelease use the file as is.
 
 Do not prepare or bump a release just to validate documentation.

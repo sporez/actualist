@@ -1,9 +1,0 @@
-Actualist {{VERSION}} ({{BUILD}}) — Beta
-
-Back up your Actual budget before testing. Compare what you see with Actual, and check that your changes sync both ways, including ones made offline.
-
-Report problems in Settings → Support → Share Diagnostic Report. Remove personal information from screenshots.
-
-Known limitations:
-- Bank Sync supports SimpleFIN and Enable Banking. Link and reconnect Enable Banking accounts in the Actual web app.
-- Some imported rules and templates can't be edited here.
