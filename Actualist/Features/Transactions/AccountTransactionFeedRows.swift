@@ -16,6 +16,7 @@ struct AccountTransactionFeedRows: View {
     @Binding var deletePresentation: TransactionDeletePresentation?
     let clearedSwipe: TransactionClearedSwipeCoordinator
     let onVisibilityChange: (String, Bool) -> Void
+    let onCenter: (String) -> Void
     let onOpenTransaction: (ActualTransaction) -> Void
     let onToggleSelection: (ActualTransaction) -> Void
     let onConvertToSchedule: (TransactionScheduleConversionEntryPoint) -> Void
@@ -51,6 +52,12 @@ struct AccountTransactionFeedRows: View {
                 transactionButton(for: row, showsBottomSeparator: position.showsSeparator)
                     // A new row paints its own highlight, which must not pass the corners.
                     .clipShape(position.shape)
+                    .onGeometryChange(for: Bool.self) { geometry in
+                        guard scope == .spending, let viewport = geometry.bounds(of: .scrollView) else { return false }
+                        return (0..<geometry.size.height).contains(viewport.midY)
+                    } action: { centered in
+                        if centered { onCenter(row.id) }
+                    }
                     .onScrollVisibilityChange(threshold: 0.5) { visible in
                         if scope == .spending, let id = row.transaction.id {
                             onVisibilityChange(id, visible)

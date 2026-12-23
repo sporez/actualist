@@ -2,6 +2,7 @@ import SwiftUI
 
 struct TransactionFeedActionsMenu: View {
     #if DEBUG && targetEnvironment(simulator)
+    @Environment(SpendingVisit.self) private var spendingVisit
     @Environment(AppState.self) private var appState
     #endif
     let viewModel: AccountTransactionsViewModel
@@ -23,6 +24,9 @@ struct TransactionFeedActionsMenu: View {
             )
             #if DEBUG && targetEnvironment(simulator)
             if NotificationReviewFixture.enabled(in: appState) {
+                Button(spendingVisit.simulateFold ? "Unfold Demo" : "Fold Demo") {
+                    spendingVisit.simulateFold.toggle()
+                }
                 Button("Open Demo Alert") {
                     Task { await NotificationReviewFixture.tap(in: appState) }
                 }

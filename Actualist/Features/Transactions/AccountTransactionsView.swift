@@ -2,7 +2,10 @@ import SwiftUI
 
 struct AccountTransactionsView: View {
     @Environment(\.scenePhase) private var scenePhase
-    @State private var notificationVisit = NotificationTransactionVisit()
+    @State private var localVisit = NotificationTransactionVisit()
+    @State private var hostID = UUID()
+    private let spendingVisit: SpendingVisit?
+    private var notificationVisit: NotificationTransactionVisit { spendingVisit?.review ?? localVisit }
     @Environment(AppState.self) private var appState
     @Environment(RootTransactionEditorPresenter.self) private var transactionPresenter
     @Environment(\.actualistDensity) private var density
@@ -33,6 +36,7 @@ struct AccountTransactionsView: View {
     @State private var isCSVImportPresented = false
 
     init(account: ActualAccount) {
+        self.spendingVisit = nil
         self.scope = .account(account)
         self.onChanged = {}
         self.categoryCarryoverIsEnabled = nil
@@ -49,6 +53,7 @@ struct AccountTransactionsView: View {
 
     init(
         scope: TransactionFeedScope,
+        spendingVisit: SpendingVisit? = nil,
         categoryModel: CategoryMonthDetailsViewModel? = nil,
         onChanged: @escaping @MainActor () -> Void = {},
         categoryCarryoverIsEnabled: Bool? = nil,
@@ -61,6 +66,7 @@ struct AccountTransactionsView: View {
         onOpenTemplates: @escaping () -> Void = {},
         presentation: AccountTransactionsPresentation = .navigation
     ) {
+        self.spendingVisit = spendingVisit
         self.scope = scope
         self.onChanged = onChanged
         self.categoryCarryoverIsEnabled = categoryCarryoverIsEnabled
@@ -72,7 +78,7 @@ struct AccountTransactionsView: View {
         self.templateDoor = templateDoor
         self.onOpenTemplates = onOpenTemplates
         self.presentation = presentation
-        _viewModel = State(initialValue: AccountTransactionsViewModel(scope: scope, categoryModel: categoryModel))
+        _viewModel = State(initialValue: spendingVisit?.model ?? AccountTransactionsViewModel(scope: scope, categoryModel: categoryModel))
     }
 
     private var budgetID: String? {
@@ -161,6 +167,11 @@ struct AccountTransactionsView: View {
     var body: some View {
         ScrollViewReader { proxy in
             feed
+                .onAppear {
+                    if let anchor = spendingVisit?.mount(hostID, state: appState) {
+                        proxy.scrollTo(anchor, anchor: .center)
+                    }
+                }
                 .onChange(of: notificationVisit.reveal) { _, reveal in
                     if let reveal, reveal.opening == appState.routeCoordinator.notificationReceipt.opening {
                         proxy.scrollTo(reveal.rowID, anchor: .center)
@@ -249,8 +260,11 @@ struct AccountTransactionsView: View {
                 deletePresentation: deletePresentationBinding,
                 clearedSwipe: clearedSwipe,
                 onVisibilityChange: { id, visible in
-                    notificationVisit.visibilityChanged(id: id, visible: visible, state: appState)
+                    spendingVisit?.visibilityChanged(
+                        id, visible: visible, in: hostID, state: appState, presented: presentationState.isVisible
+                    )
                 },
+                onCenter: { spendingVisit?.centered($0, in: hostID) },
                 onOpenTransaction: { transaction in
                     viewModel.showEditor(for: transaction, using: appState, presenter: transactionPresenter)
                 },
@@ -500,9 +514,13 @@ struct AccountTransactionsView: View {
             reconciliationCoordinator.reconcileContext(reconciliationIdentity)
         }
         .onDisappear {
-            viewModel.feedDidDisappear(editorIsPresented: transactionPresenter.presentation != nil)
             reconciliationCoordinator.cancel()
             transactionBatchPresentation.feedDidDisappear()
+            if let spendingVisit {
+                spendingVisit.unmount(hostID)
+                return
+            }
+            viewModel.feedDidDisappear(editorIsPresented: transactionPresenter.presentation != nil)
             guard notificationVisit.disappeared(
                 spending: scope == .spending, routes: appState.routeCoordinator
             ) else { return }

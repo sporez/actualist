@@ -3,7 +3,17 @@ import Foundation
 
 @MainActor
 enum NotificationReviewFixture {
-    static let requested = SimulatorLaunchCommand.fromProcessInfo()?.screenPath == ["spending", "notification-review"]
+    private static let path = SimulatorLaunchCommand.fromProcessInfo()?.screenPath ?? []
+    static let requested = path.starts(with: ["spending", "notification-review"])
+
+    static func clock() -> (() -> ContinuousClock.Instant)? {
+        guard requested, path.count == 3, let seconds = Int(path[2]), [29, 30].contains(seconds) else { return nil }
+        var instant = ContinuousClock.now
+        return {
+            defer { instant = instant.advanced(by: .seconds(seconds)) }
+            return instant
+        }
+    }
 
     static func enabled(in state: AppState) -> Bool {
         requested && state.isDemoMode && state.localFirstStore.isDemoBudgetActive

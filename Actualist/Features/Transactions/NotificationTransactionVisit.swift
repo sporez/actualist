@@ -60,6 +60,21 @@ final class NotificationTransactionVisit {
         return stamp == routes.lastNotificationID
     }
 
+    func pauseReview() {
+        active = nil
+        queued.removeAll()
+    }
+
+    func detachList() {
+        visible.removeAll()
+        pauseReview()
+    }
+
+    func endHighlights() -> Bool {
+        held.removeAll()
+        return currentOpening != nil
+    }
+
     private func resetReview() {
         review.cancel()
         queued.removeAll()
@@ -80,8 +95,7 @@ final class NotificationTransactionVisit {
             return
         }
         guard presentation.isVisible else {
-            active = nil
-            queued.removeAll()
+            pauseReview()
             return
         }
 

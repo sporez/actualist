@@ -60,9 +60,11 @@ struct NotificationTransactionVisitTests {
             """)
         var badges: [Int] = []
         let state = try fixtures.makeAppState(for: bundle, applicationBadgeUpdater: { badges.append($0) })
-        let model = AccountTransactionsViewModel(scope: .spending)
-        let visit = NotificationTransactionVisit()
-        visit.appeared(routes: state.routeCoordinator)
+        let spending = SpendingVisit()
+        let model = spending.model
+        let visit = spending.review
+        let host = UUID()
+        _ = spending.mount(host, state: state)
         model.searchText = "hidden"
         state.settings.pendingNewTransactionIDsByAccount = [
             "group-1|checking": ["txn", "older"], "group-1|savings": ["second"]
@@ -87,8 +89,48 @@ struct NotificationTransactionVisitTests {
             pendingNewTransactionIDs: visit.highlights(pending: pending, state: state), privacyModeEnabled: false
         )
         #expect(display.groups.flatMap(\.rows).filter(\.isNew).map(\.id) == ["txn", "second", "older"])
-        #expect(!visit.disappeared(spending: true, routes: state.routeCoordinator))
+        // A host replacement while Spending is still selected.
+        spending.centered("second", in: host)
+        let next = UUID()
+        #expect(spending.mount(next, state: state) == "second")
+        spending.unmount(host)
+        #expect(visit.highlights(pending: pending, state: state) == ["txn", "second", "older"])
+        #expect(state.routeCoordinator.notificationReceipt == receipt)
+        state.selectedTab = .budget
+        spending.leave(state: state)
         #expect(visit.highlights(pending: pending, state: state) == ["older"])
+    }
+
+    @Test(arguments: [false, true], [29, 30, 31])
+    func returningFromBackground(alert: Bool, seconds: Int) async throws {
+        let fixtures = LocalFirstActualStoreTests()
+        let bundle = try await fixtures.makeOpenedWritableStoreBundle(additionalFixtureSQL: """
+            INSERT INTO transactions (id, acct, date, amount, tombstone) VALUES ('older', 'checking', 20260701, 456, 0);
+            """)
+        let state = try fixtures.makeAppState(for: bundle)
+        state.selectedTab = .spending
+        state.settings.pendingNewTransactionIDsByAccount = ["group-1|checking": ["txn", "older"]]
+        let start = ContinuousClock.now
+        let elapsed = TestLatch()
+        let list = SpendingVisit { elapsed.isOpen ? start.advanced(by: .seconds(seconds)) : start }
+        let host = UUID()
+        _ = list.mount(host, state: state)
+        if alert { await state.routeToSpendingFromNotification(budgetID: "group-1") }
+        await list.review.update(.init(receipt: state.routeCoordinator.notificationReceipt, isVisible: true),
+                                 model: list.model, state: state) {}
+        list.visibilityChanged("txn", visible: true, in: host, state: state, presented: true)
+        await list.review.visibilityChanged(id: "txn", visible: true, state: state)?.value
+        list.enteredBackground()
+        list.unmount(host)
+        let folded = UUID()
+        _ = list.mount(folded, state: state)
+        list.visibilityChanged("older", visible: true, in: folded, state: state, presented: false)
+        elapsed.trip()
+        list.enteredBackground()
+        await list.returned(state: state)?.value
+        let pending = state.pendingNewTransactionIDs(budgetID: "group-1")
+        #expect(pending == (alert || seconds >= 30 ? ["older"] : ["txn", "older"]))
+        #expect(list.review.highlights(pending: pending, state: state) == (seconds >= 30 ? ["older"] : ["txn", "older"]))
     }
 
     @Test func newerTapRejectsLateProjectionAndFailedReviewLeavesMarkerPending() async throws {

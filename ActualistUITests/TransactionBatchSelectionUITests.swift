@@ -124,7 +124,9 @@ final class TransactionBatchSelectionUITests: XCTestCase {
             NSPredicate(format: "label CONTAINS[c] %@", "Undo Cleared")
         ).firstMatch
         XCTAssertTrue(undoRow.waitForExistence(timeout: 10))
-        undoRow.tap()
+        // Duo exposes both the combined History row and its nested action.
+        let undoAction = undoRow.buttons.matching(NSPredicate(format: "label BEGINSWITH[c] %@", "Undo Cleared")).firstMatch
+        (undoAction.exists ? undoAction : undoRow).tap()
         XCTAssertTrue(app.staticTexts["Undo Action"].waitForExistence(timeout: 5))
         let confirmUndo = app.buttons.matching(
             NSPredicate(format: "label BEGINSWITH[c] %@", "Confirm undo of Cleared")
@@ -151,12 +153,13 @@ final class TransactionBatchSelectionUITests: XCTestCase {
         ).firstMatch
         XCTAssertTrue(reviewScroll.waitForExistence(timeout: 5))
         let row = firstExactReviewRow(in: app)
-        for _ in 0..<8 where !row.isHittable {
-            reviewScroll.swipeUp()
-        }
+        // Expand the sheet first, then use controlled drags so a tall row
+        // cannot coast past the usable area above the confirmation buttons.
+        if !row.isHittable { reviewScroll.swipeUp() }
+        if !row.isHittable { _ = row.scrollClearOfScreenEdges(in: app, maxSteps: 7) }
+        attachScreenshot(named: "batch-clear-exact-review-light-accessibility-\(layoutName(in: app))", app: app)
         XCTAssertTrue(row.isHittable, "Exact review row must be reachable by scrolling")
         XCTAssertTrue(app.buttons["Cancel"].isHittable)
-        attachScreenshot(named: "batch-clear-exact-review-light-accessibility-\(layoutName(in: app))", app: app)
         app.buttons["Cancel"].tap()
         app.terminate()
     }
@@ -206,8 +209,14 @@ final class TransactionBatchSelectionUITests: XCTestCase {
         }
         XCTAssertTrue(firstTransaction.waitForExistence(timeout: 10))
         firstTransaction.tap()
-        XCTAssertTrue(app.staticTexts["transaction-selection-count"].waitForExistence(timeout: 5))
-        XCTAssertTrue(app.staticTexts["transaction-selection-count"].label.contains("1"))
+        let count = app.staticTexts["transaction-selection-count"]
+        // On a folded Duo at accessibility sizes, scrolling to a tall row
+        // can hide the navigation bar while the side actions stay visible.
+        if firstTransaction.isSelected && !count.exists && !app.buttons["transaction-selection-done"].exists {
+            app.swipeDown()
+        }
+        XCTAssertTrue(count.waitForExistence(timeout: 5))
+        XCTAssertTrue(count.label.contains("1"))
     }
 
     private func firstExactReviewRow(in app: XCUIApplication) -> XCUIElement {
@@ -227,9 +236,8 @@ final class TransactionBatchSelectionUITests: XCTestCase {
     }
 
     private func openBudget(in app: XCUIApplication) {
-        let tabBar = app.tabBars.firstMatch
-        if tabBar.exists {
-            let budget = tabBar.buttons["Budget"]
+        if !app.collectionViews["Sidebar"].exists {
+            let budget = app.buttons["Budget"].firstMatch
             XCTAssertTrue(budget.waitForExistence(timeout: 5))
             budget.tap()
         } else {

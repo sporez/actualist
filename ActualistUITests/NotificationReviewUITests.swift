@@ -2,16 +2,71 @@ import XCTest
 
 @MainActor
 final class NotificationReviewUITests: XCTestCase {
-    func testMountedSpendingReviewsOnlyVisibleRowsAndKeepsHighlight() throws {
+    private func launchReview(seconds: Int? = nil) -> XCUIApplication {
         continueAfterFailure = false
         let app = XCUIApplication()
         app.launchArguments = [
             "-actualist-demo", "-actualist-replace-demo-for-ui-testing",
-            "-actualist-screen", "spending/notification-review"
+            "-actualist-screen", "spending/notification-review" + (seconds.map { "/\($0)" } ?? "")
         ]
         app.launch()
         let rows = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'transaction-row-'"))
         XCTAssertTrue(rows.firstMatch.waitForExistence(timeout: 20))
+        return app
+    }
+
+    private func openAlert(_ app: XCUIApplication) -> XCUIElement {
+        app.buttons["transaction-actions-menu"].tap()
+        app.buttons["Open Demo Alert"].tap()
+        let row = app.buttons["transaction-row-xfer-00158"]
+        XCTAssertTrue(row.wait(for: \.isHittable, toEqual: true, timeout: 10))
+        let one = XCTNSPredicateExpectation(
+            predicate: NSPredicate(format: "value == '1 pending'"), object: app.buttons["Search Transactions"]
+        )
+        wait(for: [one], timeout: 8)
+        return row
+    }
+
+    func testFoldKeepsTheAlertRowAndHighlight() throws {
+        let app = launchReview()
+        guard app.collectionViews["Sidebar"].exists else { throw XCTSkip("Needs a wide window to fold") }
+        let row = openAlert(app)
+        for action in ["Fold Demo", "Unfold Demo"] {
+            app.buttons["transaction-actions-menu"].tap()
+            app.buttons[action].tap()
+            let sidebar = app.collectionViews["Sidebar"]
+            XCTAssertTrue(sidebar.wait(for: \.exists, toEqual: action == "Unfold Demo", timeout: 10))
+            XCTAssertTrue(row.wait(for: \.isHittable, toEqual: true, timeout: 8))
+            XCTAssertEqual(row.value as? String, "New")
+            XCTAssertEqual(app.buttons["Search Transactions"].value as? String, "1 pending")
+            let shot = XCTAttachment(screenshot: app.screenshot())
+            shot.lifetime = .keepAlways
+            add(shot)
+        }
+    }
+
+    func testBackgroundReturnEitherSideOfThirtySeconds() {
+        for seconds in [29, 30] {
+            let app = launchReview(seconds: seconds)
+            let row = openAlert(app)
+            let settings = XCUIApplication(bundleIdentifier: "com.apple.Preferences")
+            settings.activate()
+            XCTAssertTrue(settings.wait(for: .runningForeground, timeout: 5))
+            XCTAssertTrue(app.wait(for: .runningBackground, timeout: 5) || app.state == .runningBackgroundSuspended)
+            app.activate()
+            XCTAssertTrue(row.wait(for: \.isHittable, toEqual: true, timeout: 8))
+            let highlight = XCTNSPredicateExpectation(
+                predicate: NSPredicate(format: seconds < 30 ? "value == 'New'" : "value != 'New'"), object: row
+            )
+            wait(for: [highlight], timeout: 5)
+            XCTAssertEqual(app.buttons["Search Transactions"].value as? String, "1 pending")
+            app.terminate()
+        }
+    }
+
+    func testMountedSpendingReviewsOnlyVisibleRowsAndKeepsHighlight() throws {
+        let app = launchReview()
+        let rows = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'transaction-row-'"))
         app.buttons["transaction-actions-menu"].tap()
         app.buttons["Filter Transactions"].tap()
         app.buttons["Cleared"].tap()

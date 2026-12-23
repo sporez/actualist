@@ -11,6 +11,8 @@ struct RootView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.scenePhase) private var scenePhase
+    @State private var spendingVisit = SpendingVisit()
     @State private var budgetSession: AdaptiveBudgetSession?
     @State private var transactionPresenter = RootTransactionEditorPresenter()
     @State private var budgetSwitcher = BudgetSwitcherModel()
@@ -50,10 +52,25 @@ struct RootView: View {
         .tint(theme.chromeForeground)
         .environment(\.actualistDensity, appState.settings.displayDensity)
         .environment(transactionPresenter)
+        .environment(spendingVisit)
+        .onChange(of: appState.selectedTab) { _, tab in
+            if tab != .spending { spendingVisit.leave(state: appState) }
+        }
+        .onChange(of: adaptiveSelection) { _, selection in
+            if selection == .settings { spendingVisit.leave(state: appState) }
+        }
+        .onChange(of: scenePhase) { _, phase in
+            switch phase {
+            case .background: spendingVisit.enteredBackground()
+            case .active: spendingVisit.returned(state: appState)
+            default: break
+            }
+        }
         .syncResetHost(depth: 0, isEnabled: appState.isReadyForMainTabs)
         // After the host, which shows the switcher's menu presentations.
         .environment(budgetSwitcher)
         .onBudgetSessionChange {
+            spendingVisit = SpendingVisit()
             reconcileTransactionPresenter()
         }
         .onChange(of: isLaunchGatePending, initial: true) { _, isPending in
@@ -179,6 +196,10 @@ struct RootView: View {
                 requestSessionUpdate(mode: mode)
             }
         }
+        #if DEBUG && targetEnvironment(simulator)
+        // Simulator XCTest cannot drive the Duo hinge. Resize the real shell.
+        .frame(maxWidth: spendingVisit.simulateFold ? 390 : .infinity)
+        #endif
         .sheet(item: $transactionPresenter.presentation) { presentation in
             RootTransactionEditorContent(presentation: presentation)
                 .appSwitcherPrivacyProtected(using: appState)
