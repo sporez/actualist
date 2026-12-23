@@ -386,29 +386,31 @@ struct TransactionEditorView: View {
         .buttonStyle(.glassProminent)
         .tint(ActualistTheme.accent)
         .disabled(!viewModel.canSave)
-        .confirmationDialog(
-            "A Rule Deletes This Transaction",
-            isPresented: deleteReviewBinding,
-            titleVisibility: .visible
-        ) {
-            if viewModel.isEditing {
-                Button("Delete Transaction", role: .destructive) {
-                    Task {
-                        if await session.confirmRuleDelete(using: appState) {
-                            dismiss()
+        .neutralPresentationTint {
+            $0.confirmationDialog(
+                "A Rule Deletes This Transaction",
+                isPresented: deleteReviewBinding,
+                titleVisibility: .visible
+            ) {
+                if viewModel.isEditing {
+                    Button("Delete Transaction", role: .destructive) {
+                        Task {
+                            if await session.confirmRuleDelete(using: appState) {
+                                dismiss()
+                            }
                         }
                     }
                 }
+                Button("Keep Editing", role: .cancel) {
+                    viewModel.deleteReview.dismissReview()
+                }
+            } message: {
+                Text(
+                    viewModel.isEditing
+                        ? "One of your rules deletes transactions like this. You can delete it now or keep the original."
+                        : "One of your rules deletes transactions like this, so it will not be saved."
+                )
             }
-            Button("Keep Editing", role: .cancel) {
-                viewModel.deleteReview.dismissReview()
-            }
-        } message: {
-            Text(
-                viewModel.isEditing
-                    ? "One of your rules deletes transactions like this. You can delete it now or keep the original."
-                    : "One of your rules deletes transactions like this, so it will not be saved."
-            )
         }
         .padding(.top, 4)
         .accessibilityIdentifier("transaction-save-button")

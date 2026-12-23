@@ -59,25 +59,26 @@ struct BudgetDataSettingsView: View {
                     }
                 }
                 .disabled(isCarryoverControlDisabled)
-                .confirmationDialog(
-                    "Rollover Overspending for All Categories?",
-                    isPresented: $isCarryoverConfirmationPresented,
-                    titleVisibility: .visible
-                ) {
-                    Button("Turn On for All") {
-                        applyCarryoverToAllCategories(true)
-                    }
-                    .tint(ActualistTheme.primaryText)
-                    .disabled(carryoverViewModel.status?.canEnableAll != true)
+                .neutralPresentationTint {
+                    $0.confirmationDialog(
+                        "Rollover Overspending for All Categories?",
+                        isPresented: $isCarryoverConfirmationPresented,
+                        titleVisibility: .visible
+                    ) {
+                        Button("Turn On for All") {
+                            applyCarryoverToAllCategories(true)
+                        }
+                        .disabled(carryoverViewModel.status?.canEnableAll != true)
 
-                    Button("Turn Off for All", role: .destructive) {
-                        applyCarryoverToAllCategories(false)
-                    }
-                    .disabled(carryoverViewModel.status?.canDisableAll != true)
+                        Button("Turn Off for All", role: .destructive) {
+                            applyCarryoverToAllCategories(false)
+                        }
+                        .disabled(carryoverViewModel.status?.canDisableAll != true)
 
-                    Button("Cancel", role: .cancel) {}
-                } message: {
-                    Text(carryoverConfirmationMessage)
+                        Button("Cancel", role: .cancel) {}
+                    } message: {
+                        Text(carryoverConfirmationMessage)
+                    }
                 }
 
                 if let errorMessage = carryoverViewModel.errorMessage {
@@ -103,23 +104,25 @@ struct BudgetDataSettingsView: View {
                         )
                     }
                     .disabled(isReimporting || appState.settings.selectedBudgetID == nil)
-                    .confirmationDialog(
-                        "Reimport Budget?",
-                        isPresented: $isReimportConfirmationPresented,
-                        titleVisibility: .visible,
-                        presenting: appState.settings.selectedBudgetID
-                    ) { budgetID in
-                        Button("Reimport", role: .destructive) {
-                            // The download, its password prompt and its failure belong to SyncResetHost.
-                            Task {
-                                if await appState.syncReset.download(budgetID: budgetID, appState: appState) {
-                                    ActualistHaptics.success()
+                    .neutralPresentationTint {
+                        $0.confirmationDialog(
+                            "Reimport Budget?",
+                            isPresented: $isReimportConfirmationPresented,
+                            titleVisibility: .visible,
+                            presenting: appState.settings.selectedBudgetID
+                        ) { budgetID in
+                            Button("Reimport", role: .destructive) {
+                                // The download, its password prompt and its failure belong to SyncResetHost.
+                                Task {
+                                    if await appState.syncReset.download(budgetID: budgetID, appState: appState) {
+                                        ActualistHaptics.success()
+                                    }
                                 }
                             }
+                            Button("Cancel", role: .cancel) {}
+                        } message: { _ in
+                            Text(reimportConfirmationMessage)
                         }
-                        Button("Cancel", role: .cancel) {}
-                    } message: { _ in
-                        Text(reimportConfirmationMessage)
                     }
                 } header: {
                     Text("Data")

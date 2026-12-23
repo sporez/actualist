@@ -199,17 +199,19 @@ struct SavedTransactionFiltersView: View {
                     .contentShape(Rectangle())
             }
             .accessibilityLabel("Actions for \(filter.name)")
-            .confirmationDialog(
-                "Delete Saved Filter?",
-                isPresented: deleteBinding.isPresented(matching: filter.id),
-                titleVisibility: .visible
-            ) {
-                Button("Delete \(filter.name)", role: .destructive) {
-                    Task { await coordinator.confirmDelete(filter) }
+            .neutralPresentationTint {
+                $0.confirmationDialog(
+                    "Delete Saved Filter?",
+                    isPresented: deleteBinding.isPresented(matching: filter.id),
+                    titleVisibility: .visible
+                ) {
+                    Button("Delete \(filter.name)", role: .destructive) {
+                        Task { await coordinator.confirmDelete(filter) }
+                    }
+                    Button("Cancel", role: .cancel) { coordinator.cancelDelete() }
+                } message: {
+                    Text("This removes \(filter.name) from your saved filters.")
                 }
-                Button("Cancel", role: .cancel) { coordinator.cancelDelete() }
-            } message: {
-                Text("This removes \(filter.name) from your saved filters.")
             }
         }
         .actualistReviewCard(padding: 12)

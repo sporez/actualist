@@ -57,17 +57,19 @@ struct PayeesView: View {
                                     .tint(ActualistTheme.danger)
                                 }
                             }
-                            .confirmationDialog(
-                                "Delete Payee?",
-                                isPresented: $pendingDeletePayee.isPresented(matching: payee.id),
-                                titleVisibility: .visible
-                            ) {
-                                Button("Delete \(payee.displayName)", role: .destructive) {
-                                    Task { _ = await viewModel.delete(payeeID: payee.id, using: appState) }
+                            .neutralPresentationTint {
+                                $0.confirmationDialog(
+                                    "Delete Payee?",
+                                    isPresented: $pendingDeletePayee.isPresented(matching: payee.id),
+                                    titleVisibility: .visible
+                                ) {
+                                    Button("Delete \(payee.displayName)", role: .destructive) {
+                                        Task { _ = await viewModel.delete(payeeID: payee.id, using: appState) }
+                                    }
+                                    Button("Cancel", role: .cancel) {}
+                                } message: {
+                                    Text(viewModel.deleteMessage(for: payee))
                                 }
-                                Button("Cancel", role: .cancel) {}
-                            } message: {
-                                Text(viewModel.deleteMessage(for: payee))
                             }
                     }
                 }
@@ -425,21 +427,23 @@ private struct PayeeDetailView: View {
                             isDeleteConfirmationPresented = true
                         }
                         .disabled(viewModel.isSubmitting)
-                        .confirmationDialog(
-                            "Delete Payee?",
-                            isPresented: $isDeleteConfirmationPresented,
-                            titleVisibility: .visible
-                        ) {
-                            Button("Delete", role: .destructive) {
-                                Task {
-                                    if await viewModel.delete(payeeID: payeeID, using: appState) {
-                                        dismiss()
+                        .neutralPresentationTint {
+                            $0.confirmationDialog(
+                                "Delete Payee?",
+                                isPresented: $isDeleteConfirmationPresented,
+                                titleVisibility: .visible
+                            ) {
+                                Button("Delete", role: .destructive) {
+                                    Task {
+                                        if await viewModel.delete(payeeID: payeeID, using: appState) {
+                                            dismiss()
+                                        }
                                     }
                                 }
+                                Button("Cancel", role: .cancel) {}
+                            } message: {
+                                Text(viewModel.deleteMessage(for: payee))
                             }
-                            Button("Cancel", role: .cancel) {}
-                        } message: {
-                            Text(viewModel.deleteMessage(for: payee))
                         }
                     }
                     .settingsSectionChrome()
@@ -562,17 +566,19 @@ private struct PayeeMergeTargetSheet: View {
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
-                    .confirmationDialog(
-                        "Merge Payees?",
-                        isPresented: $pendingMergeTarget.isPresented(matching: payee.id),
-                        titleVisibility: .visible
-                    ) {
-                        Button("Merge into \(payee.displayName)", role: .destructive) {
-                            onChoose(payee)
+                    .neutralPresentationTint {
+                        $0.confirmationDialog(
+                            "Merge Payees?",
+                            isPresented: $pendingMergeTarget.isPresented(matching: payee.id),
+                            titleVisibility: .visible
+                        ) {
+                            Button("Merge into \(payee.displayName)", role: .destructive) {
+                                onChoose(payee)
+                            }
+                            Button("Cancel", role: .cancel) {}
+                        } message: {
+                            Text("Transactions will display as \(payee.displayName). The other selected payees will be removed.")
                         }
-                        Button("Cancel", role: .cancel) {}
-                    } message: {
-                        Text("Transactions will display as \(payee.displayName). The other selected payees will be removed.")
                     }
                 }
             }

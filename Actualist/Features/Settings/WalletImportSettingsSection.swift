@@ -15,23 +15,25 @@ struct WalletLinkAction: View {
                 }
             }
             .disabled(coordinator.phase != .idle || coordinator.isPrivacyModeEnabled)
-            .alert(coordinator.settingsTitle, isPresented: .presented(
-                when: { coordinator.offersSettings },
-                onDismiss: { coordinator.dismissSettingsPrompt() }
-            )) {
-                Button("Cancel", role: .cancel) { coordinator.dismissSettingsPrompt() }
-                Button("Open Settings") {
-                    coordinator.openingSettings()
-                    guard let url = URL(string: UIApplication.openSettingsURLString) else {
-                        coordinator.settingsUnavailable()
-                        return
+            .neutralPresentationTint {
+                $0.alert(coordinator.settingsTitle, isPresented: .presented(
+                    when: { coordinator.offersSettings },
+                    onDismiss: { coordinator.dismissSettingsPrompt() }
+                )) {
+                    Button("Cancel", role: .cancel) { coordinator.dismissSettingsPrompt() }
+                    Button("Open Settings") {
+                        coordinator.openingSettings()
+                        guard let url = URL(string: UIApplication.openSettingsURLString) else {
+                            coordinator.settingsUnavailable()
+                            return
+                        }
+                        openURL(url) { opened in
+                            if !opened { Task { @MainActor in coordinator.settingsUnavailable() } }
+                        }
                     }
-                    openURL(url) { opened in
-                        if !opened { Task { @MainActor in coordinator.settingsUnavailable() } }
-                    }
+                } message: {
+                    Text("In Settings, tap Wallet and choose the accounts to share.")
                 }
-            } message: {
-                Text("In Settings, tap Wallet and choose the accounts to share.")
             }
             if coordinator.isPrivacyModeEnabled {
                 Text(BankSyncCopy.privacyLinkNotice)

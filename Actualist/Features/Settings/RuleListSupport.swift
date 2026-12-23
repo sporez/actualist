@@ -64,17 +64,19 @@ private struct RuleDeleteConfirmationModifier: ViewModifier {
     let viewModel: RulesListViewModel
 
     func body(content: Content) -> some View {
-        content.confirmationDialog(
-            "Delete Rule?",
-            isPresented: $pendingRule.isPresented(matching: rule.id),
-            titleVisibility: .visible
-        ) {
-            Button("Delete Rule", role: .destructive) {
-                Task { _ = await viewModel.delete(ruleID: rule.id, using: appState) }
+        content.neutralPresentationTint {
+            $0.confirmationDialog(
+                "Delete Rule?",
+                isPresented: $pendingRule.isPresented(matching: rule.id),
+                titleVisibility: .visible
+            ) {
+                Button("Delete Rule", role: .destructive) {
+                    Task { _ = await viewModel.delete(ruleID: rule.id, using: appState) }
+                }
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                Text("This rule will stop applying to new transactions.")
             }
-            Button("Cancel", role: .cancel) {}
-        } message: {
-            Text("This rule will stop applying to new transactions.")
         }
     }
 }
