@@ -391,7 +391,7 @@ final class AppState {
         }
         syncReset.observe(self)
         launchWarmupCoordinator.beginForeground(appState: self)
-        refreshCredentialAvailability()
+        if !isDemoMode { refreshCredentialAvailability() }
 
         if setupPhase == .restoringBudget {
             await LaunchSignpost.measure(LaunchStage.cachedBudgetRestore) {

@@ -65,7 +65,7 @@ extension LocalFirstActualStore {
             throw LocalFirstError.missingSyncToken
         }
 
-        let files = try await client.listUserFiles(token: token)
+        let files = try await client.listUserFiles(token: token).filter { !DemoBudget.isReservedFileID($0.fileID) }
         let budgets = files.map(\.actualBudget)
         // An authenticated account with no files is a successful connection:
         // it routes to the picker's empty state (Create / Import). A stale
@@ -107,7 +107,7 @@ extension LocalFirstActualStore {
         }
 
         let files = try await withConnectionFailover(serverURLString: serverURLString) { client in
-            try await client.listUserFiles(token: token)
+            try await client.listUserFiles(token: token).filter { !DemoBudget.isReservedFileID($0.fileID) }
         }
         try Task.checkCancellation()
         guard identity == budgetDiscoveryGeneration else { throw CancellationError() }
@@ -123,6 +123,7 @@ extension LocalFirstActualStore {
         guard let fileID = budget.localFirstFileID else {
             return false
         }
+        if DemoBudget.isReservedFileID(fileID) { return false }
         if openedBudgetID == budget.syncID, isOpenBudgetEncrypted {
             return false
         }
@@ -157,6 +158,8 @@ extension LocalFirstActualStore {
         guard let fileID = budget.localFirstFileID else {
             throw LocalFirstError.missingBudgetFileID
         }
+
+        guard !DemoBudget.isReservedFileID(fileID) else { throw LocalFirstError.selectedBudgetUnavailable }
 
         // Reopening would discard the current database actor and caches.
         if isOpen(budgetID: budget.syncID) {
@@ -553,6 +556,10 @@ extension LocalFirstActualStore {
         try LaunchSignpost.measureSync(LaunchStage.budgetFileHardening) {
             try fileManager.hardenCachedBudget(fileID: fileID)
         }
+        let demo = DemoBudget.isReservedFileID(fileID)
+        guard demo == DemoBudget.isReservedFileID(metadata.cloudFileID),
+              !demo || (metadata.groupID == DemoBudget.groupID && metadata.encryptionKeyID == nil)
+        else { throw LocalFirstError.invalidDownloadedBudget }
         let encryptionContext = try providedEncryptionContext ?? encryptionContext(metadata: metadata)
         let launchFiles = try fileManager.launchSnapshotFiles(fileID: fileID)
         let databaseURL = try fileManager.databaseURL(fileID: fileID)
@@ -568,6 +575,8 @@ extension LocalFirstActualStore {
             )
         }
         guard expectedGeneration == budgetSessionGeneration else { throw CancellationError() }
+        // Older builds queued edits to a restored demo. Keep the applied edits.
+        if demo { _ = try await database.drainAllPendingLocalSyncMessages() }
         // Opening SQLite creates sidecar files, so the excluded-from-backup and
         // file-protection pass runs again over what the open produced.
         try LaunchSignpost.measureSync(LaunchStage.budgetFileHardening) {

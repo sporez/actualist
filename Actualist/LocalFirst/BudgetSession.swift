@@ -60,7 +60,7 @@ final class BudgetSession {
         sync = BudgetSyncState(
             budgetID: budgetID, groupID: groupID, encryptionKeyID: encryptionContext?.keyID, syncBlock: syncBlock
         )
-        isDemo = cloudFileID == DemoBudget.fileID
+        isDemo = DemoBudget.isReservedFileID(cloudFileID)
     }
 }
 

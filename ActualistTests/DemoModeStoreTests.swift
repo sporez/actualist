@@ -41,6 +41,28 @@ struct DemoModeStoreTests {
         return try #require(components.date)
     }
 
+    @Test(arguments: ["actualist-demo-budget-v10", DemoBudget.fileID])
+    func restoredDemoKeepsEditsButDropsUploads(fileID: String) async throws {
+        let fixtures = LocalFirstActualStoreTests()
+        let transport = RecordingSyncTransport()
+        let bundle = try await fixtures.makeOpenedWritableStoreBundle(syncTransportFactory: { _ in transport })
+        let store = bundle.store
+        let budget = try fixtures.installCachedBudget(in: bundle, fileID: fileID, groupID: DemoBudget.groupID)
+        try #require(try await store.openCachedBudget(budget))
+        let db = try #require(store.database)
+        var builder = LocalFirstSyncMessageBuilder()
+        let draft = try builder.makeMessage(dataset: "accounts", row: "checking", column: "name", value: .string("Elm"))
+        _ = try await db.commitLocalSyncMessagesAndEnqueue([draft])
+        store.closeOpenBudget()
+        try #require(try await store.openCachedBudget(budget))
+        #expect(store.isDemoBudgetActive)
+        #expect(try await store.pendingLocalSyncMessageCount(budgetID: budget.syncID) == 0)
+        try await store.refresh(budgetID: budget.syncID, serverURLString: "")
+        try await store.accounts.refreshAccountsWithBalances(budgetID: budget.syncID)
+        #expect(store.accounts.accountDisplays(budgetID: budget.syncID).contains { $0.account.name == "Elm" })
+        #expect(await transport.messageCounts().isEmpty)
+    }
+
     @Test func trackingDemoImportsOfflineAndIncomeAssignmentSurvivesReopen() async throws {
         let transport = RecordingSyncTransport()
         let (store, _) = makeDemoStore(transport: transport)

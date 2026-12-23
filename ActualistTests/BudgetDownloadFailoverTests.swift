@@ -7,6 +7,17 @@ import Testing
 struct BudgetDownloadFailoverTests {
     private let fixtures = LocalFirstActualStoreTests()
 
+    @Test func serverCannotOfferReservedDemoFiles() async throws {
+        let real = ActualSyncRemoteFile(fileID: "actualist-demo-budget-v10-copy", groupID: "real", name: DemoBudget.name)
+        let server = ConfigurableConnectionTransport(files: [
+            real, .init(fileID: "actualist-demo-budget-v10", groupID: "old", name: "Old"),
+            .init(fileID: DemoBudget.fileID, groupID: "current", name: "Current")
+        ])
+        let store = try makeFirstDownloadStore(primary: server, fallback: server)
+        let budgets = try await store.loadBudgets(serverURLString: primaryServerURLString)
+        #expect(budgets.map(\.syncID) == ["real"])
+    }
+
     @Test("openBudget first download fails over to fallback when primary is unreachable")
     func openBudgetFirstDownloadFailsOverWhenPrimaryUnreachable() async throws {
         let archiveData = try fixtures.makeArchiveData(databaseURL: fixtures.makeSQLiteFixture())

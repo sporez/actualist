@@ -2,14 +2,8 @@ import Foundation
 
 /// Reserved, versioned identity for the bundled demo budget.
 ///
-/// Demo mode is derived from the already-persisted budget selection, so these
-/// constants are the single source of truth for "is this the demo budget?".
-/// `AppState.isDemoMode` is `settings.selectedLocalFirstFileID == DemoBudget.fileID`,
-/// and `LocalFirstActualStore.isDemoBudgetActive` is set inside `openImportedBudget`
-/// when `metadata.cloudFileID == DemoBudget.fileID`. The generator bumps the `-vN` suffix when
-/// the committed `DemoBudget.zip` changes; entry always reinstalls when the
-/// on-disk fileID differs from the current constant, so an app update replaces
-/// a stale demo dataset.
+/// A restored selection keeps its installed version and local edits. Only
+/// explicit installation uses the version of the archive in this build.
 enum DemoBudget {
     private static let fileIDPrefix = "actualist-demo-budget-v"
 

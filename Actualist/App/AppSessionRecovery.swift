@@ -67,6 +67,10 @@ final class AppSessionRecovery {
     }
 
     func initialSession(settings: AppSettings, keychain: KeychainStore) -> (SetupPhase, ServerConnectionStatus) {
+        if DemoBudget.isReservedFileID(settings.selectedLocalFirstFileID) {
+            cachedCredentialAvailability = .absent
+            return (.restoringBudget, .offline)
+        }
         let availability = refreshCredentialAvailability(keychain: keychain)
         if settings.selectedBudgetID != nil, settings.selectedLocalFirstFileID != nil {
             return (.restoringBudget, availability == .available ? .connecting : .offline)
@@ -331,6 +335,7 @@ final class AppSessionRecovery {
         case .missingCache, .failed: break
         }
         guard generation.isCurrent(identity, requiringNotCancelled: true) else { return .superseded }
+        if isDemoMode { return .needsConnection }
         if let error = blockedError(keychain: keychain) { return .blocked(error) }
 
         do {
