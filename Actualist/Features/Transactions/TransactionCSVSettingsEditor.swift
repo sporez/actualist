@@ -16,6 +16,7 @@ final class TransactionCSVSettingsEditor: Equatable {
     private var loadedOptions: TransactionCSVParser.Options
     private var sample: ImportSourceRow?
     private var problem: String?
+    private var excessTransactionCount: Int?
     // A split with neither column picked yet cannot be inferred from the mapping.
     private(set) var amountMode: AmountMode
     private(set) var multiplierEnabled: Bool
@@ -26,6 +27,7 @@ final class TransactionCSVSettingsEditor: Equatable {
         loadedOptions = settings.fileOptions
         sample = configuration.sample
         problem = configuration.problem
+        excessTransactionCount = configuration.excessTransactionCount
         amountMode = Self.mode(for: settings)
         multiplierEnabled = !settings.multiplier.isEmpty
     }
@@ -62,6 +64,7 @@ final class TransactionCSVSettingsEditor: Equatable {
         loadedOptions = resolved.fileOptions
         sample = configuration.sample
         problem = configuration.problem
+        excessTransactionCount = configuration.excessTransactionCount
         draft.mapping = resolved.mapping
         draft.savedDateFormat = resolved.savedDateFormat
         amountMode = Self.mode(for: draft)
@@ -69,6 +72,10 @@ final class TransactionCSVSettingsEditor: Equatable {
 
     func message(isPrivacyModeEnabled: Bool) -> String? {
         guard !isUpdatingSample else { return nil }
+        if let count = excessTransactionCount {
+            let limit = TransactionCSVImportLimits.maxRows.formatted()
+            return "This file has \(count.formatted()) transactions. Import up to \(limit) at a time by choosing a later start date or splitting the file."
+        }
         if let problem {
             if format == .qif && isPrivacyModeEnabled { return "Check the QIF date format." }
             return isPrivacyModeEnabled ? "Check the file settings, date column and date format." : problem
@@ -219,6 +226,7 @@ final class TransactionCSVSettingsEditor: Equatable {
         get { draft.startDate != nil }
         set {
             guard newValue != startDateEnabled else { return }
+            excessTransactionCount = nil
             draft.startDate = newValue ? ActualDateOnly.today() : nil
         }
     }
@@ -227,6 +235,7 @@ final class TransactionCSVSettingsEditor: Equatable {
         get { draft.startDate.flatMap { ActualDateOnly.noonDate(fromDayID: $0) } ?? .now }
         set {
             guard startDateEnabled else { return }
+            excessTransactionCount = nil
             draft.startDate = ActualDateOnly.dayID(from: newValue, timeZone: .autoupdatingCurrent)
         }
     }

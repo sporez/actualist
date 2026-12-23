@@ -20,13 +20,14 @@ struct TransactionCSVConfiguration: Equatable, Sendable {
     let settings: ImportSettings
     let sample: ImportSourceRow?
     let problem: String?
+    var excessTransactionCount: Int? = nil
     let sessionGeneration: Int
 }
 
 /// One parsed row with the outcome the shared import reconcile decided for it
 /// (the same rules and matching Bank Sync uses).
 struct TransactionCSVImportReviewRow: Identifiable, Equatable, Sendable {
-    // Reviews can hold 50,000 rows. Box payloads so an absent alternative
+    // Reviews can hold 5,000 rows. Box payloads so an absent alternative
     // does not reserve space for another full matched update on every row.
     indirect enum Outcome: Equatable, Sendable {
         /// Unmatched; inserted. The candidate is the row after rules, and

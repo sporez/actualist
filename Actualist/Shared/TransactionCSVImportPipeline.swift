@@ -7,11 +7,10 @@ extension ImportSettings {
     }
 }
 
-/// Import size caps. They bound memory and the time spent
-/// on parse and match; a larger file is rejected before prepare is called.
+/// Bound the input bytes before parsing and the transaction count after filtering.
 enum TransactionCSVImportLimits {
     static let maxFileBytes = 10 * 1024 * 1024
-    static let maxRows = 50_000
+    static let maxRows = 5_000
 }
 
 /// File read, parse and map stages that do not touch the store. Each is
@@ -44,14 +43,14 @@ enum TransactionCSVImportPipeline {
         return data
     }
 
-    /// Parse and all-or-nothing mapping. The row cap is checked on the parse
-    /// result, before any row is mapped.
+    /// The optional parser bound counts raw records. Only the mapped,
+    /// date-filtered transactions count against the review limit.
     @concurrent
     static func rows(
         from data: Data,
         settings: ImportSettings = ImportSettings(),
         maxBytes: Int = TransactionCSVImportLimits.maxFileBytes,
-        maxRows: Int = TransactionCSVImportLimits.maxRows
+        maxRows: Int = .max
     ) async throws -> [TransactionCSVImportRow] {
         if settings.format != .csv {
             try Task.checkCancellation()
@@ -86,9 +85,21 @@ enum TransactionCSVImportPipeline {
     static func prepare(
         from data: Data, settings: ImportSettings, generation: Int
     ) async throws -> (rows: [TransactionCSVImportRow], configuration: TransactionCSVConfiguration) {
+        let result = try await parseFile(from: data, settings: settings, generation: generation)
+        guard result.rows.count <= TransactionCSVImportLimits.maxRows else {
+            var configuration = result.configuration
+            configuration.excessTransactionCount = result.rows.count
+            throw TransactionCSVImportError.needsSettings(configuration)
+        }
+        return result
+    }
+
+    private static func parseFile(
+        from data: Data, settings: ImportSettings, generation: Int
+    ) async throws -> (rows: [TransactionCSVImportRow], configuration: TransactionCSVConfiguration) {
         if settings.format == .qif {
             return try ImportQIFParser.prepare(
-                from: data, settings: settings, generation: generation, maxRows: TransactionCSVImportLimits.maxRows
+                from: data, settings: settings, generation: generation, maxRows: .max
             )
         }
         if settings.format.hasStatementDates {
@@ -124,7 +135,7 @@ enum TransactionCSVImportPipeline {
     private static func parse(
         _ data: Data, settings: ImportSettings,
         maxBytes: Int = TransactionCSVImportLimits.maxFileBytes,
-        maxRows: Int = TransactionCSVImportLimits.maxRows
+        maxRows: Int = .max
     ) throws -> TransactionCSVParser.Table {
         try Task.checkCancellation()
         guard data.count <= maxBytes else {

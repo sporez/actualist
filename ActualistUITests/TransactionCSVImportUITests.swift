@@ -4,6 +4,29 @@ import XCTest
 final class TransactionCSVImportUITests: XCTestCase {
     override func setUpWithError() throws { continueAfterFailure = false }
 
+    // Oracle gap: scroll a full review, change the selection and leave without saving.
+    func testLargeImportKeepsChoicesWhileScrolling() {
+        XCUIDevice.shared.orientation = .portrait
+        let app = XCUIApplication()
+        openImport(in: app, fixture: "large", resetDemo: true)
+        let confirm = app.buttons["transaction-csv-import-confirm"]
+        XCTAssertTrue(confirm.waitForExistence(timeout: 20))
+        XCTAssertTrue(confirm.label.contains("5000"), confirm.label)
+        let row = app.buttons["transaction-csv-import-row-qif-row-1"].firstMatch
+        tap(row)
+        XCTAssertTrue(confirm.label.contains("4999"), confirm.label)
+        let scroll = app.scrollViews.containing(.button, identifier: row.identifier).firstMatch
+        scroll.swipeUp()
+        app.swipeUp()
+        XCTAssertFalse(row.exists && row.isHittable)
+        capture("large-scrolled", in: app)
+        for _ in 0..<5 where !row.exists || !row.isHittable { app.swipeDown() }
+        XCTAssertTrue(row.isHittable)
+        XCTAssertTrue(row.label.contains("Skipped"), row.label)
+        tap(app.buttons["transaction-csv-import-cancel"])
+        XCTAssertTrue(confirm.waitForNonExistence(timeout: 5))
+    }
+
     // Oracle gap: conditional settings controls, the displayed sign and returning to the last good review.
     func testImportSettingsRebuildReviewAndRecoverUnreadableDate() {
         XCUIDevice.shared.orientation = .portrait

@@ -40,51 +40,53 @@ struct TransactionCSVImportReviewView: View {
     }
 
     private func reviewSheet(_ review: TransactionCSVImportReview) -> some View {
-        ReviewSheetContent {
-            ReviewSheetHeader(
-                title: "Import \((review.settings?.format ?? .csv).title)",
-                subtitle: "Review the transactions before anything is added to this account."
-            )
-            .accessibilityIdentifier("transaction-csv-import-review")
+        ReviewSheetScroll {
+            LazyVStack(alignment: .leading, spacing: 14) {
+                ReviewSheetHeader(
+                    title: "Import \((review.settings?.format ?? .csv).title)",
+                    subtitle: "Review the transactions before anything is added to this account."
+                )
+                .accessibilityIdentifier("transaction-csv-import-review")
 
-            Button(action: coordinator.editSettings) {
-                Label("Import Settings", systemImage: "slider.horizontal.3")
-                    .frame(maxWidth: .infinity)
-            }
-            .buttonStyle(.glass)
-            .accessibilityIdentifier("transaction-csv-import-settings")
-
-            if review.rows.isEmpty {
-                Text(review.settings?.startDate == nil
-                     ? "No transactions found in this file."
-                     : "No transactions on or after the selected date.")
-                    .foregroundStyle(ActualistTheme.secondaryText)
-            } else {
-                VStack(spacing: 8) {
-                    ForEach(coordinator.summaryLines) { line in
-                        ReviewSummaryRow(
-                            title: line.title,
-                            value: "\(line.count)",
-                            symbol: line.symbol
-                        )
-                    }
+                Button(action: coordinator.editSettings) {
+                    Label("Import Settings", systemImage: "slider.horizontal.3")
+                        .frame(maxWidth: .infinity)
                 }
-                .actualistReviewCard()
-            }
+                .buttonStyle(.glass)
+                .accessibilityIdentifier("transaction-csv-import-settings")
 
-            if let notice = coordinator.skippedRuleNotice {
-                ReviewSheetNotice(message: notice, symbol: "exclamationmark.triangle", tone: .warning)
-            }
+                if review.rows.isEmpty {
+                    Text(review.settings?.startDate == nil
+                         ? "No transactions found in this file."
+                         : "No transactions on or after the selected date.")
+                        .foregroundStyle(ActualistTheme.secondaryText)
+                } else {
+                    VStack(spacing: 8) {
+                        ForEach(coordinator.summaryLines) { line in
+                            ReviewSummaryRow(
+                                title: line.title,
+                                value: "\(line.count)",
+                                symbol: line.symbol
+                            )
+                        }
+                    }
+                    .actualistReviewCard()
+                }
 
-            if let notice = coordinator.reviewNotice {
-                Label(notice, systemImage: "arrow.uturn.backward.circle")
-                    .font(.caption)
-                    .foregroundStyle(ActualistTheme.secondaryText)
-                    .accessibilityIdentifier("transaction-csv-import-undo-notice")
-            }
+                if let notice = coordinator.skippedRuleNotice {
+                    ReviewSheetNotice(message: notice, symbol: "exclamationmark.triangle", tone: .warning)
+                }
 
-            ForEach(review.rows) { row in
-                importRow(row, review: review)
+                if let notice = coordinator.reviewNotice {
+                    Label(notice, systemImage: "arrow.uturn.backward.circle")
+                        .font(.caption)
+                        .foregroundStyle(ActualistTheme.secondaryText)
+                        .accessibilityIdentifier("transaction-csv-import-undo-notice")
+                }
+
+                ForEach(review.rows) { row in
+                    importRow(row, review: review)
+                }
             }
         }
         .reviewSheetBottomBar {
