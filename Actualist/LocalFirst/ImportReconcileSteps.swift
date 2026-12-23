@@ -178,13 +178,22 @@ enum ImportReconcileSteps {
             )
             let transactionMessages: [ActualSyncDecodedMessage]
             if draft.isSplit {
-                transactionMessages = try await SplitFamilySQL.createSplitTransactionMessages(
+                let split = try await SplitFamilySQL.createSplitFamilyWrite(
                     draft: draft,
                     parentTransactionID: transactionID,
                     payeeID: payeeResolution.payeeID,
                     builder: &builder,
                     in: database
                 )
+                transactionMessages = split.messages
+                writes.affectedAccountIDs.formUnion(split.affectedAccountIDs)
+                // Only counterparts are outside the edited family. Each has one account cell.
+                for message in split.messages where !split.editedTransactionIDs.contains(message.row)
+                    && TransactionRowColumns.accountAliases.contains(message.column) {
+                    if case .string(let destination) = try ActualSyncSQLiteValue(serialized: message.serializedValue) {
+                        writes.insertedIDsByAccount[destination, default: []].append(message.row)
+                    }
+                }
             } else if let transferDestinationID, let payeeID = payeeResolution.payeeID {
                 let transfer = try await TransactionCreationSQL.createTransferTransactionMessages(
                     draft: draft,

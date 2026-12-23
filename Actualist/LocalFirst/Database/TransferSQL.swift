@@ -139,20 +139,34 @@ enum TransferSQL {
         }
         affectedAccounts.insert(destination)
         affectedTransactions.insert(pairedID)
-        let paired = try newTransferLegMessages(
+        guard let day = row.date, let date = ActualDateOnly.noonDate(fromDayID: day) else {
+            throw LocalFirstError.invalidLocalWrite("missing transfer date")
+        }
+        let source = TransactionDraft(
+            accountID: account, date: date, amountMinorUnits: row.amount, payeeID: row.payee,
+            payeeName: "", categoryID: row.category, notes: row.notes, cleared: row.cleared ?? false, isTransfer: true
+        )
+        let metadata = try TransferRulePreviewSQL.preview(
+            source: source, destinationAccountID: destination, destinationPayeeID: fromPayeeID, in: database, db: db
+        )
+        var paired = try newTransferLegMessages(
             rowID: pairedID,
             accountID: destination,
             dateValue: PackedDate.packed(fromISO: row.date),
             amountMinorUnits: -row.amount,
             payeeID: fromPayeeID,
             categoryID: nil,
-            notes: row.notes,
-            cleared: false,
+            notes: metadata.notes,
+            cleared: metadata.cleared,
             sourceTransactionID: row.id,
             sortOrder: TransactionCreationSQL.newRowSortOrder,
+            scheduleID: metadata.scheduleID,
             columns: columns,
             builder: &builder
         )
+        if columns.hasSchedule, let schedule = metadata.scheduleID {
+            paired.append(try builder.makeMessage(dataset: "transactions", row: row.id, column: "schedule", value: .string(schedule)))
+        }
         return (next, paired)
     }
 

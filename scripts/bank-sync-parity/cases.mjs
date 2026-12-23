@@ -306,6 +306,31 @@ function namedCases() {
     tags: ['transfer-graph'],
   });
   add({
+    id: 'named-transfer-receiving-rules-match',
+    description: 'The savings account clears and annotates the receiving leg of an imported transfer',
+    setup: world({ transactions: [row('ex-1', { date: '2026-10-09', amount: -20000 })] }),
+    rules: [
+      rule('rule-xfer', null, [condition('imported_payee', 'is', 'Move To Savings')], [set('payee', 'pay-xfer-savings')]),
+      rule('rule-receive', null, [condition('account', 'is', SAVINGS)], [set('cleared', true), set('notes', 'Received by rule')]),
+    ],
+    call: call('csv', [csvTx('2026-10-10', -20000, 'Move To Savings')], {}),
+    tags: ['transfer-graph'],
+  });
+  add({
+    id: 'named-transfer-receiving-rules-split',
+    description: 'The savings account clears and annotates the receiving leg of an imported transfer',
+    rules: [
+      rule('rule-xfer', null, [condition('imported_payee', 'is', 'Synthetic Market')], [
+        { op: 'set-split-amount', value: -8000, options: { method: 'fixed-amount', splitIndex: 1 } },
+        { ...set('payee', 'pay-xfer-savings'), options: { splitIndex: 1 } },
+        { op: 'set-split-amount', value: 0, options: { method: 'remainder', splitIndex: 2 } },
+      ]),
+      rule('rule-receive', null, [condition('account', 'is', SAVINGS)], [set('cleared', true), set('notes', 'Received by rule')]),
+    ],
+    call: call('csv', [csvTx('2026-10-10', -20000, 'Synthetic Market')], {}),
+    tags: ['transfer-graph'],
+  });
+  add({
     id: 'named-rule-transfer-payee-insert',
     description: 'A rule sets the payee to a transfer payee on a new row: upstream creates the paired leg',
     rules: [rule('rule-xfer', null, [condition('imported_payee', 'is', 'Move To Savings')], [set('payee', 'pay-xfer-savings')])],

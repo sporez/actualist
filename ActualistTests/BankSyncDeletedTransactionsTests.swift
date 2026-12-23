@@ -279,12 +279,17 @@ struct BankSyncDeletedTransactionsTests {
             CREATE TABLE rules (id TEXT PRIMARY KEY, conditions TEXT, actions TEXT, tombstone INTEGER);
             INSERT INTO rules VALUES ('split',
                 '[{"field":"imported_payee","op":"is","value":"Coffee Shop","type":"string"}]',
-                '[{"op":"set-split-amount","value":-400,"options":{"method":"fixed-amount","splitIndex":1}},{"op":"set-split-amount","value":0,"options":{"method":"remainder","splitIndex":2}}]', 0);
+                '[{"op":"set-split-amount","value":-400,"options":{"method":"fixed-amount","splitIndex":1}},{"op":"set","field":"description","value":"xfer-checking","options":{"splitIndex":1}},{"op":"set-split-amount","value":0,"options":{"method":"remainder","splitIndex":2}}]', 0);
             """)
         let plan = try await bundle.store.downloadBankSyncPlan(accountID: "savings", budgetID: "group-1")
         #expect(plan.inserts.first?.splits.map(\.amountMinorUnits) == [-400, -600])
         #expect(plan.openingBalance?.amountMinorUnits == 11_000)
-        _ = try await bundle.store.bankSync.applyBankSyncPlan(plan, budgetID: "group-1")
+        let result = try await bundle.store.bankSync.applyBankSyncPlan(plan, budgetID: "group-1")
+        let paired = try await queue.read { db in
+            try String.fetchAll(db, sql: "SELECT id FROM transactions WHERE acct = 'checking' AND transferred_id IS NOT NULL")
+        }
+        #expect(!paired.isEmpty)
+        #expect(Set(result.insertedTransactionIDsByAccount["checking"] ?? []) == Set(paired))
         let total = try await queue.read { db in
             try Int.fetchOne(db, sql: """
                 SELECT SUM(amount) FROM transactions
