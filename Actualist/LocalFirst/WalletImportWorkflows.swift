@@ -309,7 +309,6 @@ final class WalletImportWorkflows: WalletImportRepositoryProtocol, BudgetCacheOw
             database: database,
             accountID: accountID,
             accountIsOffBudget: accountIsOffBudget,
-            candidateDayIDs: candidates.map(\.dayID),
             importedIDs: Set(candidates.compactMap(\.financialID)),
             projected: projection.candidates,
             options: .bankSync

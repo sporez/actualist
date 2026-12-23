@@ -448,6 +448,14 @@ function namedCases() {
     tags: ['rule-amount'],
   });
   add({
+    id: 'named-rule-date-reimport',
+    description: 'The previous import is already at the day assigned by the rule',
+    setup: world({ transactions: [row('ex-1', { date: '2026-09-01', amount: -2000 })] }),
+    rules: [rule('rule-date', null, [condition('imported_payee', 'is', 'Fix Me')], [set('date', '2026-09-01')])],
+    call: call('csv', [csvTx('2026-10-10', -2000, 'Fix Me')], {}),
+    tags: ['rule-date'],
+  });
+  add({
     id: 'named-rule-changes-date-then-match',
     description: 'A rule moves the date outside the window the original date matched',
     setup: world({ transactions: [row('ex-1', { date: '2026-10-10', amount: -2000 })] }),

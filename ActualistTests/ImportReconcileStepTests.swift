@@ -210,7 +210,6 @@ struct ImportReconcileStepTests {
             database: database,
             accountID: "checking",
             accountIsOffBudget: false,
-            candidateDayIDs: ["20260310"],
             projected: [candidate(id: marker)],
             options: .bankSync
         )

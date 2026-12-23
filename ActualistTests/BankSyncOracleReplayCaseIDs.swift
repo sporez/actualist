@@ -34,6 +34,7 @@ enum BankSyncOracleCaseIDs {
         "named-rule-link-schedule",
         "named-rule-stages",
         "named-rule-changes-amount-then-match",
+        "named-rule-date-reimport",
         "named-rule-changes-date-then-match",
         "named-reimport-deleted-simplefin-unset",
         "named-reimport-deleted-fuzzy-unset",

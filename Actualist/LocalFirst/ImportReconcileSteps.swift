@@ -56,15 +56,13 @@ enum ImportReconcileSteps {
     /// Reads the matching window and plans the projected candidates.
     ///
     /// - Parameters:
-    ///   - candidateDayIDs: The days before rules ran; they bound the read, so
-    ///     a rule that moves a date cannot hide a row from matching.
+    ///   - projected: Rule-adjusted days bound the same search the matcher performs.
     ///   - importedIDs: Ids matched exactly wherever the stored row sits,
     ///     because the exact tier is not date-bound (`imported_id = ?`).
     static func reconcileProjectedImport(
         database: BudgetDatabase,
         accountID: String,
         accountIsOffBudget: Bool,
-        candidateDayIDs: [String],
         importedIDs: Set<String> = [],
         projected: [BankSyncReconciliation.Candidate],
         options: ImportReconcileOptions
@@ -74,7 +72,7 @@ enum ImportReconcileSteps {
         if options.mergeExisting {
             existing = try await BankSyncMatchSQL.bankSyncExistingRows(
                 accountID: accountID,
-                window: BankSyncPlanWorkflows.monthWidenedWindow(candidateDayIDs: candidateDayIDs),
+                window: BankSyncPlanWorkflows.monthWidenedWindow(candidateDayIDs: projected.map(\.dayID)),
                 orImportedIDs: importedIDs,
                 in: database
             )

@@ -402,7 +402,6 @@ final class BankSyncPlanWorkflows: BankSyncRunRepositoryProtocol {
             database: database,
             accountID: account.id,
             accountIsOffBudget: account.offbudget,
-            candidateDayIDs: candidateDayIDs,
             importedIDs: Set(candidates.compactMap(\.financialID)),
             projected: importsRows ? prepared.projectedCandidates : [],
             options: .bankSync

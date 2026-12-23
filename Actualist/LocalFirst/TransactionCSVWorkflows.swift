@@ -107,7 +107,6 @@ extension TransactionCSVWorkflows: TransactionCSVImportRepositoryProtocol {
             database: database,
             accountID: request.accountID,
             accountIsOffBudget: accountIsOffBudget,
-            candidateDayIDs: candidates.map(\.dayID),
             importedIDs: importedIDs,
             projected: projection.candidates,
             options: options
