@@ -176,6 +176,7 @@ struct BackgroundTransactionRun {
                         )
                         _ = try remainingDuration(until: totalDeadline, clock: clock)
                         try requireOpening()
+                        let badgeCount = updateApplicationBadge(local)
                         let delivery = try await pendingStore.pendingNewTransactionDelivery(
                             budgetID: result.budgetID
                         )
@@ -187,7 +188,6 @@ struct BackgroundTransactionRun {
                         } else if let delivery {
                             details.notificationCandidateCount = delivery.transactionIDs.count
                             _ = try remainingDuration(until: totalDeadline, clock: clock)
-                            let badgeCount = updateApplicationBadge(local)
                             details.notificationOutcome = .attempted
                             debugRecorder.updateDetails(details, for: debugRunID, in: &local)
                             do {

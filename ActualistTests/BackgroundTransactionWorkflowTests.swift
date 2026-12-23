@@ -339,8 +339,9 @@ struct BackgroundTransactionWorkflowTests {
             pendingTransactions: []
         )
         let runner = FakeBackgroundTransactionRefreshRunner(result: .success(.synced(synced)))
-        let (workflow, _) = makeWorkflow(runner: runner)
-        let settings = AppSettings(backgroundTransactionRefreshEnabled: true)
+        var badges: [Int] = []
+        let (workflow, _) = makeWorkflow(badgeUpdater: { badges.append($0) }, runner: runner)
+        let settings = AppSettings(selectedBudgetID: "budget", backgroundTransactionRefreshEnabled: true)
 
         let output = await workflow.performRefresh(
             timeLimit: .seconds(25),
@@ -358,7 +359,7 @@ struct BackgroundTransactionWorkflowTests {
         let run = try #require(output.settings.backgroundRefreshDebug.recentRuns.first)
         #expect(run.succeeded == true)
         #expect(run.message == synced.completionMessage)
-        // No new transactions: pending IDs are not recorded.
+        #expect(badges == [0])
         #expect(output.settings.pendingNewTransactionIDsByAccount.isEmpty)
     }
 
