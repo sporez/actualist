@@ -33,3 +33,6 @@
 # The model owns refresh admission and the view passes the current opening.
 
 # Reviewed at 794 lines. Keep AppState.swift for selection publication and routing only.
+
+# Reviewed at 747 lines. Keep AccountTransactionsView as the shared feed host.
+# Search belongs to the existing feed model across layout changes.

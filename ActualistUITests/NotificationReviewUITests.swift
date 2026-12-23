@@ -27,6 +27,26 @@ final class NotificationReviewUITests: XCTestCase {
         return row
     }
 
+    func testSearchSurvivesLayoutChange() throws {
+        let app = launchReview()
+        let wide = app.collectionViews["Sidebar"].exists
+        app.buttons["Search Transactions"].tap()
+        let search = app.textFields["Search Transactions"]
+        XCTAssertTrue(search.waitForExistence(timeout: 5))
+        search.tap()
+        search.typeText("market")
+        if wide {
+            app.buttons["transaction-actions-menu"].tap()
+            app.buttons["Fold Demo"].tap()
+            XCTAssertTrue(app.collectionViews["Sidebar"].waitForNonExistence(timeout: 10))
+        } else {
+            XCUIDevice.shared.orientation = .landscapeLeft
+        }
+        defer { XCUIDevice.shared.orientation = .portrait }
+        XCTAssertTrue(search.wait(for: \.isHittable, toEqual: true, timeout: 5))
+        XCTAssertEqual(search.value as? String, "market")
+    }
+
     func testFoldKeepsTheAlertRowAndHighlight() throws {
         let app = launchReview()
         guard app.collectionViews["Sidebar"].exists else { throw XCTSkip("Needs a wide window to fold") }

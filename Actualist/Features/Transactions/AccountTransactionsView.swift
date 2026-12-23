@@ -6,6 +6,7 @@ struct AccountTransactionsView: View {
     @State private var hostID = UUID()
     private let spendingVisit: SpendingVisit?
     private var notificationVisit: NotificationTransactionVisit { spendingVisit?.review ?? localVisit }
+    @Environment(AccountSearchHandoff.self) private var accountSearch
     @Environment(AppState.self) private var appState
     @Environment(RootTransactionEditorPresenter.self) private var transactionPresenter
     @Environment(\.actualistDensity) private var density
@@ -24,7 +25,6 @@ struct AccountTransactionsView: View {
     let presentation: AccountTransactionsPresentation
 
     @FocusState private var isSearchFieldFocused: Bool
-    @State private var isSearchFieldVisible = false
     @State private var viewModel: AccountTransactionsViewModel
     @State private var reconciliationCoordinator = AccountReconciliationCoordinator()
     @State private var lifecycleCoordinator = AccountLifecycleCoordinator()
@@ -168,7 +168,7 @@ struct AccountTransactionsView: View {
         ScrollViewReader { proxy in
             feed
                 .onAppear {
-                    if let anchor = spendingVisit?.mount(hostID, state: appState) {
+                    if let anchor = spendingVisit?.mount(hostID, state: appState), viewModel.activeFeedQuery == .all {
                         proxy.scrollTo(anchor, anchor: .center)
                     }
                 }
@@ -197,7 +197,7 @@ struct AccountTransactionsView: View {
         )
 
         return List {
-            if isSearchFieldVisible {
+            if viewModel.isSearchFieldVisible || viewModel.isSearchActive {
                 Section {
                     AccountTransactionsSearchBar(
                         text: searchTextBinding,
@@ -460,10 +460,11 @@ struct AccountTransactionsView: View {
         .task(id: presentationState) {
             await notificationVisit.update(presentationState, model: viewModel, state: appState) {
                 isSearchFieldFocused = false
-                isSearchFieldVisible = false
+                viewModel.isSearchFieldVisible = false
             }
         }
         .task {
+            accountSearch.attach(viewModel, budgetID: budgetID)
             await viewModel.feedDidAppear(
                 budgetID: budgetID,
                 changeRevision: appState.dataRevision(of: AccountTransactionsViewModel.followedCaches),
@@ -520,6 +521,7 @@ struct AccountTransactionsView: View {
                 spendingVisit.unmount(hostID)
                 return
             }
+            accountSearch.detach(viewModel)
             viewModel.feedDidDisappear(editorIsPresented: transactionPresenter.presentation != nil)
             guard notificationVisit.disappeared(
                 spending: scope == .spending, routes: appState.routeCoordinator
@@ -686,7 +688,7 @@ struct AccountTransactionsView: View {
 
     private func showSearch() {
         withAnimation(.snappy(duration: 0.22)) {
-            isSearchFieldVisible = true
+            viewModel.isSearchFieldVisible = true
         }
     }
 
@@ -695,7 +697,7 @@ struct AccountTransactionsView: View {
         isSearchFieldFocused = false
 
         withAnimation(.snappy(duration: 0.2)) {
-            isSearchFieldVisible = false
+            viewModel.isSearchFieldVisible = false
         }
     }
 

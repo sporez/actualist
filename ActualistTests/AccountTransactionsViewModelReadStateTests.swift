@@ -4,6 +4,39 @@ import Testing
 
 @MainActor
 struct AccountTransactionsViewModelReadStateTests {
+    @Test func resizingAnAccountRestoresItsSearchAndStatusOnce() async {
+        let handoff = AccountSearchHandoff()
+        let original = AccountTransactionsViewModel(scope: .account(AccountTransactionsViewModelTests.account))
+        handoff.attach(original, budgetID: "budget")
+        await original.selectFilter(.cleared, budgetID: "budget", repository: AccountTransactionsRecordingRepository())
+        original.searchText = "market"
+        original.isSearchFieldVisible = true
+        handoff.prepareForResize()
+        // A transient destination can attach and detach before the actual replacement.
+        let transient = AccountTransactionsViewModel(scope: original.scope)
+        handoff.attach(transient, budgetID: "budget")
+        handoff.detach(transient)
+        transient.feedDidDisappear(editorIsPresented: false)
+        let replacement = AccountTransactionsViewModel(scope: original.scope)
+        handoff.attach(replacement, budgetID: "budget")
+        handoff.detach(original)
+        original.feedDidDisappear(editorIsPresented: false)
+        #expect(replacement.activeFeedQuery == TransactionFeedQuery(status: .cleared, text: "market"))
+        #expect(replacement.isSearchFieldVisible)
+        handoff.attach(transient, budgetID: "budget")
+        handoff.detach(transient)
+        handoff.prepareForResize()
+        handoff.detach(replacement)
+        replacement.feedDidDisappear(editorIsPresented: false)
+        let returning = AccountTransactionsViewModel(scope: original.scope)
+        handoff.attach(returning, budgetID: "budget")
+        #expect(returning.activeFeedQuery == TransactionFeedQuery(status: .cleared, text: "market"))
+        handoff.detach(returning)
+        let next = AccountTransactionsViewModel(scope: .account(AccountTransactionsViewModelTests.account))
+        handoff.attach(next, budgetID: "budget")
+        #expect(next.activeFeedQuery == .all)
+    }
+
     @Test func mergedFeedPagesShareOneIdentityAndMetadataPolicy() {
         let duplicate = AccountTransactionsViewModelTests.transaction(id: "duplicate")
         let current = LoadedAccountTransactions(

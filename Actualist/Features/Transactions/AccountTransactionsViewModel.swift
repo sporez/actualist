@@ -8,6 +8,40 @@ struct PendingNewTransactionReviewIntent: Equatable, Sendable {
     let transactionIDs: Set<String>
 }
 
+/// Account screens own separate models in the two shells. Carry only their
+/// current search through a resize, never a pending edit or a read task.
+@MainActor
+@Observable
+final class AccountSearchHandoff {
+    // A NavigationSplitView can mount transient destinations before the final host.
+    private struct Host { weak var model: AccountTransactionsViewModel? }
+    @ObservationIgnored private var hosts: [Host] = []
+    private var pending: (account: String, query: TransactionFeedQuery, text: String, savedID: String?, fieldVisible: Bool)?
+
+    func prepareForResize() {
+        pending = nil
+        guard let visible = hosts.last?.model, let account = visible.scope.account, visible.activeFeedQuery != .all else { return }
+        pending = (account.id, visible.activeFeedQuery, visible.searchText, visible.activeSavedFilterID, visible.isSearchFieldVisible)
+    }
+
+    func attach(_ model: AccountTransactionsViewModel, budgetID: String?) {
+        guard let account = model.scope.account else { return }
+        detach(model)
+        if pending == nil, hosts.last?.model?.scope.account?.id == account.id {
+            prepareForResize()
+        }
+        hosts.append(Host(model: model))
+        defer { pending = nil }
+        guard let pending, account.id == pending.account, let budgetID else { return }
+        model.isSearchFieldVisible = pending.fieldVisible
+        model.restoreSearch(pending.query, text: pending.text, savedID: pending.savedID, budgetID: budgetID)
+    }
+
+    func detach(_ model: AccountTransactionsViewModel) {
+        hosts.removeAll { $0.model == nil || $0.model === model }
+    }
+}
+
 @MainActor
 @Observable
 final class AccountTransactionsViewModel {
@@ -19,6 +53,7 @@ final class AccountTransactionsViewModel {
     }
 
     var isLoading: Bool { readSession.isLoading || deletingTransactionID != nil }
+    var isSearchFieldVisible = false
     var searchText = ""
     private let readSession: TransactionFeedReadSession
     var isLoadingOlder: Bool { readSession.isLoadingOlder }
@@ -94,7 +129,14 @@ final class AccountTransactionsViewModel {
         }
     }
 
+    fileprivate func restoreSearch(_ query: TransactionFeedQuery, text: String, savedID: String?, budgetID: String) {
+        searchText = text
+        activeSavedFilterID = savedID
+        readSession.activate(.init(budgetID: budgetID, scope: scope.queryScope, query: query))
+    }
+
     func resetFeedSelection() {
+        isSearchFieldVisible = false
         readSession.cancelAndReset()
         activeSavedFilterID = nil
         searchText = ""

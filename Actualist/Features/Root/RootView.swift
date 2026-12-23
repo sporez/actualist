@@ -12,6 +12,7 @@ struct RootView: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.scenePhase) private var scenePhase
+    @State private var accountSearch = AccountSearchHandoff()
     @State private var spendingVisit = SpendingVisit()
     @State private var budgetSession: AdaptiveBudgetSession?
     @State private var transactionPresenter = RootTransactionEditorPresenter()
@@ -53,6 +54,7 @@ struct RootView: View {
         .environment(\.actualistDensity, appState.settings.displayDensity)
         .environment(transactionPresenter)
         .environment(spendingVisit)
+        .environment(accountSearch)
         .onChange(of: appState.selectedTab) { _, tab in
             if tab != .spending { spendingVisit.leave(state: appState) }
         }
@@ -70,6 +72,7 @@ struct RootView: View {
         // After the host, which shows the switcher's menu presentations.
         .environment(budgetSwitcher)
         .onBudgetSessionChange {
+            accountSearch = AccountSearchHandoff()
             spendingVisit = SpendingVisit()
             reconcileTransactionPresenter()
         }
@@ -221,6 +224,7 @@ struct RootView: View {
     }
 
     private func applyPresentationMode(_ mode: AdaptiveRootPresentationMode) {
+        accountSearch.prepareForResize()
         if mode == .compact, let adaptiveSelection, adaptiveSelection.isAccount {
             AdaptiveRootRouting.activate(adaptiveSelection, using: appState)
         }
