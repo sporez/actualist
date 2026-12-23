@@ -88,7 +88,10 @@ enum ImportedIDPreconditionSQL {
         }
     }
 
-    static func validateMatchedRowsUnchanged(_ expected: MatchedRowsUnchanged?, in database: isolated BudgetDatabase, db: Database) throws {
+    static func validateMatchedRowsUnchanged(
+        _ expected: MatchedRowsUnchanged?, in database: isolated BudgetDatabase, db: Database,
+        conflict: (Int) -> any Error = { _ in LocalFirstError.importedTransactionConflict }
+    ) throws {
         guard let expected, !expected.reviewed.isEmpty else { return }
         let ids = expected.reviewed.map(\.id)
         var current: [String: BankSyncReconciliation.Existing] = [:]
@@ -105,8 +108,8 @@ enum ImportedIDPreconditionSQL {
                 current[row.id] = row
             }
         }
-        for reviewed in expected.reviewed where current[reviewed.id] != reviewed {
-            throw LocalFirstError.importedTransactionConflict
+        for (index, reviewed) in expected.reviewed.enumerated() where current[reviewed.id] != reviewed {
+            throw conflict(index)
         }
     }
 }

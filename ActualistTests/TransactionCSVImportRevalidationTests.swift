@@ -324,6 +324,16 @@ struct TransactionCSVImportRevalidationTests {
         try await expectRejected(bundle, applyRequest(reviewed))
     }
 
+    // Oracle gap: another device edits a reviewed match before this client submits.
+    @Test(arguments: ["amount = -1", "date = 20260601", "description = 'coffee'"])
+    func reviewedMatchChangedBeforeCreatingPayee(change: String) async throws {
+        let bundle = try await makeBundle()
+        let csv = Data("Date,Payee,Amount\n2026-07-03,Unknown Cafe,-123.45\n2026-07-20,Other,-1.00\n".utf8)
+        let reviewed = try await review(bundle, csv)
+        try mutate(bundle, "UPDATE transactions SET \(change) WHERE id = 'txn'")
+        try await expectRejected(bundle, applyRequest(reviewed))
+    }
+
     @Test func payeeFilledBySyncAfterReviewRejects() async throws {
         let bundle = try await makeBundle()
         let reviewed = try await review(bundle, matchAndInsertCSV)
