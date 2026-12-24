@@ -100,7 +100,7 @@ struct DemoModeStoreTests {
         let loan = try #require(accounts.first { $0.id == "carloan" })
         #expect(loan.account.closed && loan.balance == 0)
         #expect(accounts.first { $0.id == "cash" }?.balance == 5050)
-        #expect(accounts.first { $0.id == "invest" }?.balance == 3045000)
+        #expect(accounts.first { $0.id == "invest" }?.balance == 9062299)
         #expect(accounts.first { $0.id == "checking" }?.hasUserNote == true)
         let budgetMonth = try await store.budgetMonth(
             budgetID: DemoBudget.groupID,
@@ -429,7 +429,10 @@ private func checkDemoLedger(_ database: isolated BudgetDatabase, today: String 
         let totals = try Int.fetchAll(db, sql: """
             SELECT SUM(amount) FROM transactions WHERE NOT isParent GROUP BY date / 100 ORDER BY date / 100
             """)
-        #expect(totals == [-2400000, 578950] + Array(repeating: 610950, count: 10) + [539850])
+        #expect(totals == [
+            3600000, 721003, 425016, 906679, 682813, 361193, 795390,
+            544889, 1027568, -216364, 989315, 285782, 722315
+        ])
         for row in try Row.fetchAll(db, sql: """
             SELECT n.*, coalesce(json_extract(j.value, '$.value.start'), json_extract(j.value, '$.value')) AS ruleDay
             FROM schedules_next_date n JOIN schedules s ON s.id = n.schedule_id JOIN rules r ON r.id = s.rule,

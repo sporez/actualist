@@ -8,7 +8,7 @@ enum DemoBudget {
     private static let fileIDPrefix = "actualist-demo-budget-v"
 
     /// Reserved cloud file ID / local budget ID for the demo budget.
-    static let fileID = "actualist-demo-budget-v14"
+    static let fileID = "actualist-demo-budget-v15"
     /// Reserved group ID (and therefore sync ID) for the demo budget.
     static let groupID = "actualist-demo-group-v1"
     /// Deterministic node ID for the demo budget's local CRDT clock.
@@ -23,9 +23,9 @@ enum DemoBudget {
     /// SHA-256 of the committed `DemoBudget.zip`, for integrity logging and
     /// test assertions. The demo generator updates this and `artifactByteCount` together.
     public static let artifactSHA256 =
-        "1e9fd46610ae6e75707035770ae2441b9bcdb9ee564b4f977f4985ae9950f979"
+        "21f54f9755bdb6ece6689ee4fd26bf89cb334ca0f4d45c8cba783bf085bbc3eb"
     /// Byte size of the committed `DemoBudget.zip`.
-    public static let artifactByteCount = 48271
+    public static let artifactByteCount = 55723
     /// Budget month the committed zip was generated against. Month notes and
     /// the latest assignments live here. Tests must not use `Date()`.
     static let fixtureMonth = "2026-08"

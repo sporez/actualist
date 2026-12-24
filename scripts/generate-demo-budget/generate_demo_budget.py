@@ -40,6 +40,8 @@ import tempfile
 import zipfile
 from pathlib import Path
 
+from demo_history import SHOWCASE, YEAR, validate_history
+
 
 ROOT = Path(__file__).resolve().parents[2]
 BUNDLE = ROOT / "Actualist/Resources/DemoBudget.zip"
@@ -127,6 +129,9 @@ PAYEES = [
     ("outfitter", "Pinecone Outpost", "shopping", None),
     ("club", "Sparrow Swim Club", "entertainment", None),
     ("farm", "Meadowbox Produce", "groceries", None),
+    ("dentist", "Hollowbranch Dental", "personal_care", None),
+    ("garage", "Lantern Hill Motors", "transportation", None),
+    ("market-change", "Market Change", None, None),
     ("xfer-cash", "", None, "cash"),
     ("xfer-invest", "", None, "invest"),
     ("xfer-checking", "", None, "checking"),
@@ -163,136 +168,101 @@ def month_window(end_date: datetime.date, months_back: int):
     return months
 
 
-def build_transactions(months, *, history=False):
-    """Return rows of (id, acct, date, amount, category, payee, cleared,
-    transferred_id, notes)."""
+def build_transactions(months):
+    """Reserve the original 23 ID slots per month, even when more trips are added."""
     txns = []
-    counter = 0
-    namespace = "history-" if history else ""
+    savings = 0
+    statement = 32000
+    for index, ((year, month), plan) in enumerate(zip(months, YEAR)):
+        statement_start = len(txns)
+        # The first five months were prepended to the original seven.
+        namespace = "history-" if index < 5 else ""
+        base = (index if index < 5 else index - 5) * 23
 
-    def next_id(prefix: str) -> str:
-        nonlocal counter
-        counter += 1
-        return f"{namespace}{prefix}-{counter:05d}"
+        def key(prefix, slot):
+            return f"{namespace}{prefix}-{base + slot:05d}"
 
-    def add_transfer(from_acct: str, to_acct: str, day: int, amount: int,
-                     year: int, month: int):
-        from_id = next_id("xfer")
-        to_id = next_id("xfer")
-        date = date_int(year, month, day)
-        txns.append((from_id, from_acct, date, -amount, None,
-                     f"xfer-{to_acct}", 1, to_id, None))
-        txns.append((to_id, to_acct, date, amount, None,
-                     f"xfer-{from_acct}", 1, from_id, None))
+        def post(identifier, day, amount, category, payee, account="checking",
+                 cleared=True, peer=None, notes=None):
+            txns.append((identifier, account, date_int(year, month, day), amount,
+                         category, payee, cleared, peer, notes))
 
-    for (year, month) in months:
-        # Paycheck on the 1st and 15th -> checking, income.
-        for day in (1, 15):
-            txns.append((next_id("pay"), "checking", date_int(year, month, day),
-                         450000, "paycheck", "employer", 1, None, None))
-        # Rent on the 2nd -> checking, rent.
-        txns.append((next_id("rent"), "checking", date_int(year, month, 2),
-                     -180000, "rent", "landlord", 1, None, None))
-        # Groceries: a few trips.
-        for day, amt in ((5, -8400), (12, -6750), (22, -9200)):
-            txns.append((next_id("groc"), "checking", date_int(year, month, day),
-                         amt, "groceries", "grocer", 1, None, None))
-        # Utilities mid-month.
-        txns.append((next_id("util"), "checking", date_int(year, month, 18),
-                     -18400, "utilities", "utilityco", 1, None, None))
-        # Gas/transportation.
-        for day, amt in ((8, -5200), (20, -4800)):
-            txns.append((next_id("gas"), "checking", date_int(year, month, day),
-                         amt, "transportation", "gasstation", 1, None, None))
-        # Insurance monthly.
-        txns.append((next_id("ins"), "checking", date_int(year, month, 10),
-                     -12000, "insurance", "insuranceco", 1, None, None))
-        # Dining.
-        for day, amt, payee in ((6, -3400, "cafe"), (14, -7800, "restaurant"),
-                               (27, -5200, "restaurant")):
-            txns.append((next_id("din"), "checking", date_int(year, month, day),
-                         amt, "dining", payee, 0, None, None))
-        # Subscriptions on the credit card.
-        txns.append((next_id("sub1"), "credit", date_int(year, month, 3),
-                     -1500, "subscriptions", "streamflix", 1, None, None))
-        txns.append((next_id("sub2"), "credit", date_int(year, month, 7),
-                     -6000, "subscriptions", "telco", 1, None, None))
-        # Entertainment + shopping + personal care on the credit card.
-        txns.append((next_id("ent"), "credit", date_int(year, month, 9),
-                     -4200, "entertainment", "store", 0, None, None))
-        txns.append((next_id("shop"), "credit", date_int(year, month, 16),
-                     -12900, "shopping", "store", 0, None, None))
-        txns.append((next_id("care"), "credit", date_int(year, month, 23),
-                     -6500, "personal_care", "salon", 0, None, None))
-        # Interest income to savings.
-        txns.append((next_id("int"), "savings", date_int(year, month, 28),
-                     3200, "interest", None, 1, None, None))
+        def transfer(slot, account, day, amount):
+            debit, credit = key("xfer", slot), key("xfer", slot + 1)
+            post(debit, day, -amount, None, f"xfer-{account}", peer=credit)
+            post(credit, day, amount, None, "xfer-checking", account, peer=debit)
 
-        # Completed transfers.
-        add_transfer("checking", "savings", 20, 50000, year, month)
-        add_transfer("checking", "credit", 25, 30000, year, month)
+        def trips(prefix, slot, days, extra_days, amounts, category, payee, account="checking"):
+            # Original days first. Extra visits get their own IDs outside the sequence.
+            for n, amount in enumerate(amounts):
+                identifier = key(prefix, slot + n) if n < len(days) else f"{prefix}-{index}-{n}"
+                merchant = "cafe" if prefix == "din" and n in (0, 3) else payee
+                post(identifier, (days + extra_days)[n], -amount, category, merchant,
+                     account, cleared=prefix not in ("din", "shop"))
 
-    if history:
-        return txns
+        post(key("pay", 1), 1, plan.first_pay, "paycheck", "employer")
+        post(key("pay", 2), 15, plan.second_pay, "paycheck", "employer")
+        if plan.freelance:
+            post(f"freelance-{index}", 11, plan.freelance, "freelance", "freelanceclient")
+        post(key("rent", 3), 2, -180000, "rent", "landlord")
+        trips("groc", 4, (5, 12, 22), (17, 27), plan.groceries, "groceries", "grocer")
+        post(key("util", 7), 18, -plan.utilities, "utilities", "utilityco")
+        trips("gas", 8, (8, 20), (26, 14), plan.fuel, "transportation", "gasstation")
+        post(key("ins", 10), 10, -12000, "insurance", "insuranceco")
+        trips("din", 11, (6, 14, 27), (10, 22), plan.dining, "dining", "restaurant")
+        post(key("sub1", 14), 3, -1500, "subscriptions", "streamflix", "credit")
+        post(key("sub2", 15), 7, -6000, "subscriptions", "telco", "credit")
+        post(key("ent", 16), 9, -4200, "entertainment", "store", "credit", False)
+        trips("shop", 17, (16,), (4, 19, 26), plan.shopping, "shopping", "store", "credit")
+        post(key("care", 18), 23, -6500, "personal_care", "salon", "credit", False)
+        if plan.extra:
+            category, payee, amount, note = plan.extra
+            post(f"extra-{index}", 24, -amount, category, payee, notes=note)
 
-    # One purchase still needs review.
-    ly, lm = months[-1]
-    txns.append((next_id("uncat"), "checking", date_int(ly, lm, 19),
-                 -7300, None, "grocer", 0, None, "Needs a category"))
-
+        # Interest on the closing savings balance at 0.4% per month, rounded to cents.
+        deposit = {0: 81800, 11: 50000}.get(index, 65000)
+        savings += deposit
+        interest = (savings + 125) // 250
+        savings += interest
+        post(key("int", 19), 28, interest, "interest", None, "savings")
+        transfer(20, "savings", 20, deposit)
+        transfer(22, "credit", 25, statement if index < 11 else 30000)
+        # Pay this statement next month. The showcase month keeps its original partial payment.
+        statement = -sum(t[3] for t in txns[statement_start:] if t[1] == "credit" and t[3] < 0)
+        post(f"market-change-{index}", 28, plan.market, None, "market-change", "invest")
+        if index == 11:
+            post(key("uncat", 24), 19, -7300, None, "grocer", cleared=False, notes="Needs a category")
     return txns
 
 
-def build_budget_assignments(months):
-    """Return [(month_int, category, amount, carryover)] for the last 3 months,
-    tuned for green/yellow/red Budget states."""
-    last_three = months[-3:]
-    assignments = []
-    for idx, (year, month) in enumerate(last_three):
-        m = month_int(year, month)
-        if idx == 0:
-            # Two months ago: overspent groceries (red), under others (green).
-            assignments.append((m, "rent", 180000, 0))
-            assignments.append((m, "groceries", 18000, 0))      # spent ~24350 -> red
-            assignments.append((m, "utilities", 18400, 0))
-            assignments.append((m, "transportation", 20000, 0))
-            assignments.append((m, "insurance", 12000, 0))
-            assignments.append((m, "dining", 30000, 0))         # spent ~16400 -> green
-            assignments.append((m, "entertainment", 15000, 0))
-            assignments.append((m, "subscriptions", 8000, 0))
-            assignments.append((m, "shopping", 25000, 0))
-            assignments.append((m, "personal_care", 12000, 0))
-            assignments.append((m, "emergency_fund", 50000, 0))
-            assignments.append((m, "vacation", 30000, 0))
-        elif idx == 1:
-            # Last month: dining near zero, shopping overspent (red).
-            assignments.append((m, "rent", 180000, 0))
-            assignments.append((m, "groceries", 30000, 0))      # spent ~24350 -> green
-            assignments.append((m, "utilities", 18400, 0))
-            assignments.append((m, "transportation", 20000, 0))
-            assignments.append((m, "insurance", 12000, 0))
-            assignments.append((m, "dining", 16000, 0))        # spent ~16400 -> ~zero
-            assignments.append((m, "entertainment", 15000, 0))
-            assignments.append((m, "subscriptions", 8000, 0))
-            assignments.append((m, "shopping", 9000, 0))       # spent ~12900 -> red
-            assignments.append((m, "personal_care", 12000, 0))
-            assignments.append((m, "emergency_fund", 50000, 0))
-            assignments.append((m, "vacation", 30000, 0))
+def build_budget_assignments(cur, months):
+    # Match each historical bill in its own month, including the one-off costs.
+    # In the final two months leave room in the same envelopes as before.
+    for index, period in enumerate(months[:-1]):
+        month = month_int(*period)
+        amounts = dict(cur.execute("""
+            SELECT category, -SUM(amount) FROM transactions
+            WHERE date / 100 = ? AND amount < 0 AND category IS NOT NULL AND NOT isParent
+            GROUP BY category ORDER BY category
+            """, (month,)))
+        if index < 9:
+            amounts["emergency_fund"] = 150000
         else:
-            # This month: partial assignment, plenty of green available.
-            assignments.append((m, "rent", 180000, 0))
-            assignments.append((m, "groceries", 30000, 0))
-            assignments.append((m, "utilities", 18400, 0))
-            assignments.append((m, "transportation", 20000, 0))
-            assignments.append((m, "insurance", 12000, 0))
-            assignments.append((m, "dining", 25000, 0))
-            assignments.append((m, "entertainment", 15000, 0))
-            assignments.append((m, "subscriptions", 8000, 0))
-            assignments.append((m, "shopping", 25000, 0))
-            assignments.append((m, "personal_care", 8000, 0))
-            assignments.append((m, "emergency_fund", 75000, 0))
-            assignments.append((m, "vacation", 30000, 0))
-    return assignments
+            margins = {
+                "groceries": (-6350, 5650), "transportation": (10000, 10000),
+                "dining": (13600, -400), "entertainment": (10800, 10800),
+                "subscriptions": (500, 500), "shopping": (12100, -3900),
+                "personal_care": (5500, 5500), "emergency_fund": (50000, 50000),
+                "vacation": (30000, 30000),
+            }
+            for category, offsets in margins.items():
+                amounts[category] = amounts.get(category, 0) + offsets[index - 9]
+        for category, amount in amounts.items():
+            yield month, category, amount
+
+    current = month_int(*months[-1])
+    for category, (amount, _) in SHOWCASE.items():
+        yield current, category, amount
 
 
 def add_household_activity(cur, months, today):
@@ -308,29 +278,14 @@ def add_household_activity(cur, months, today):
 
     row("opening-credit", "credit", date_int(*months[0], 1), -32000, None, opening=True)
     for index, period in enumerate(months):
-        month = month_int(*period)
         # Extra principal and investment contributions leave room for the next paycheck.
         for account, category, amount, day in [
-            ("carloan", "auto", 200000, 17), ("invest", "retirement", 240000 + index * 2500, 21)
+            ("carloan", "auto", 200000, 17), ("invest", "retirement", YEAR[index].investment, 21)
         ]:
             key = f"{account}-{index + 1}"
             date = date_int(*period, day)
             row(key, "checking", date, -amount, f"xfer-{account}", category, peer=key + "-in")
             row(key + "-in", account, date, amount, "xfer-checking", peer=key)
-            cur.execute("INSERT INTO zero_budgets (id, month, category, amount) VALUES (?, ?, ?, ?)",
-                        (f"{month}-{category}", month, category, amount))
-        if index < len(months) - 3:
-            # Build a household emergency reserve over the first nine months.
-            cur.execute("INSERT INTO zero_budgets (id, month, category, amount) VALUES (?, ?, ?, ?)",
-                        (f"{month}-emergency_fund", month, "emergency_fund", 150000))
-            # Assign the historical expenses as spent. Preserve the hand-tuned final quarter.
-            cur.execute("""
-                INSERT INTO zero_budgets (id, month, category, amount)
-                SELECT ? || '-' || category, ?, category, -SUM(amount)
-                FROM transactions WHERE date / 100 = ? AND amount < 0 AND category IS NOT NULL
-                    AND category NOT IN ('auto', 'retirement') AND starting_balance_flag = 0
-                GROUP BY category ORDER BY category
-                """, (month, month, month))
 
     def on(day):
         return date_int(*months[-1], day)
@@ -494,7 +449,12 @@ def populate(conn: sqlite3.Connection, end_date: datetime.date):
     )
 
     months = month_window(end_date, months_back=11)
-    txns = build_transactions(months[:-7], history=True) + build_transactions(months[-7:])
+    cur.execute(
+        "INSERT INTO transactions (id, acct, date, amount, starting_balance_flag, cleared) "
+        "VALUES ('opening-invest', 'invest', ?, 6000000, 1, 1)",
+        (date_int(end_date.year - 1, end_date.month, 1),),
+    )
+    txns = build_transactions(months)
     cur.executemany(
         "INSERT INTO transactions (id, acct, date, amount, category, tombstone, "
         "isParent, description, cleared, transferred_id, notes) "
@@ -503,11 +463,11 @@ def populate(conn: sqlite3.Connection, end_date: datetime.date):
     )
 
     add_household_activity(cur, months, end_date)
-    assignments = build_budget_assignments(months)
+    assignments = build_budget_assignments(cur, months)
     cur.executemany(
-        "INSERT INTO zero_budgets (id, month, category, amount, carryover) VALUES (?, ?, ?, ?, ?)",
-        [(f"{month}-{category}", month, category, amount, carryover)
-         for month, category, amount, carryover in assignments],
+        "INSERT INTO zero_budgets (id, month, category, amount) VALUES (?, ?, ?, ?)",
+        [(f"{month}-{category}", month, category, amount)
+         for month, category, amount in assignments],
     )
     current = month_int(*months[-1])
     cur.execute("INSERT INTO zero_budget_months (id, buffered) VALUES (?, ?)",
@@ -516,6 +476,7 @@ def populate(conn: sqlite3.Connection, end_date: datetime.date):
     cur.executemany("UPDATE zero_budgets SET goal = ?, long_goal = ? WHERE category = ? AND month = ?",
                     [(35000, 0, "groceries", current), (150000, 1, "vacation", current)])
     apply_templates(cur, end_date)
+    validate_history(conn, [month_int(*period) for period in months])
 
     conn.commit()
 
