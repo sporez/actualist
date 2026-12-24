@@ -68,9 +68,9 @@ and iOS Liquid Glass controls.
 - Schedules in the Budget actions menu: create, edit, skip, complete, delete,
   and post them, and turn a transaction into a schedule.
 - Accounts with on-budget, off-budget, and closed balances, plus notes. Add,
-  rename, close, reopen, and reconcile accounts, and delete empty ones. Show a
-  running balance on an account's transactions. Manage groups when your Actual
-  server supports them.
+  rename, close, reopen, and reconcile accounts. Delete an account together with
+  its transactions from **Close Account**. Show a running balance on an
+  account's transactions. Manage groups when your Actual server supports them.
 - iPad sidebar, category details, and up to five budget months side by side.
   Compact layouts can use Swipe Between Months for full-width transitions.
 - History in the Budget ⋯ menu shows up to the last 25 money-flow changes on
@@ -79,10 +79,12 @@ and iOS Liquid Glass controls.
   appear alongside them without using up a slot.
 - Reports for net worth, cash flow, spending, and budget comparisons, plus a
   Report Explorer with filters and transaction drilldown.
-- When your server has no budgets, create a new one or import a budget ZIP as a
-  new budget. Export the open budget as a ZIP under Settings → Budget & Data.
+- Switch budgets from the Budget ⋯ menu. When your server has no budgets, create
+  a new one or import a budget ZIP as a new budget. Export the open budget as a
+  ZIP under Settings → Budget & Data.
 - One-tap Bank Sync for SimpleFIN, Enable Banking and linked Apple Wallet accounts.
-- Payee and rule management under Settings → Budget & Data.
+- Payee and rule management under Settings → Budget & Data, and a repair tool
+  for split transactions and transfers.
 - Widgets for account balances, category balances, the month overview, items
   that need attention, recent transactions, net worth, and quick actions.
   Configure them through Apple's **Edit Widget** controls.
@@ -121,9 +123,8 @@ reopen a dismissed amount keyboard.
 ## Requirements
 
 - An iPhone or iPad running iOS/iPadOS 26 or later.
-- A running [Actual Budget server](https://actualbudget.org/docs/install/) with at
-  least one budget already uploaded for sync, unless you only open the bundled
-  demo from onboarding.
+- A running [Actual Budget server](https://actualbudget.org/docs/install/), unless
+  you only open the bundled demo from onboarding.
 - Network access from the device to that server. If the server is available only
   through a VPN, Tailscale, or another private network, connect the device to that
   network first.
@@ -179,9 +180,6 @@ your budget's bank sync interval is longer.
   key saved on this device. Enable Banking requires a server connection set
   up in the Actual web app. Transactions from other bank providers arrive
   through regular budget sync after another client imports them.
-- You can delete an account only while it has no transactions. Actual's
-  forced delete, which removes an account together with its transactions,
-  is not supported.
 - The Rules editor supports common conditions and actions, including split
   allocations. Formula and template actions, Set Payee Name, Set Transfer,
   and split definitions the editor cannot preserve remain read-only.
