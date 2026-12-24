@@ -117,7 +117,9 @@ final class BankSyncUITests: XCTestCase {
             capture(app, "wallet-link-\(appearance)")
             link.tap()
             let wallet = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Wallet Cash'")).firstMatch
-            XCTAssertTrue(wallet.waitForExistence(timeout: 8))
+            XCTAssertTrue(link.waitForNonExistence(timeout: 8))
+            // Changes from the opening sync can push the new account below the screen.
+            XCTAssertTrue(wallet.scrollClearOfScreenEdges(in: app))
             XCTAssertTrue(wallet.label.contains("Apple Wallet · Never synced"))
             XCTAssertFalse(app.staticTexts["Unlink Apple Wallet first"].exists)
 
@@ -140,17 +142,19 @@ final class BankSyncUITests: XCTestCase {
             XCTAssertTrue(prompt.waitForNonExistence(timeout: 5))
             XCTAssertTrue(wallet.exists && linkedCard.exists)
 
-            app.buttons["Sync All"].tap()
-            let synced = app.buttons.matching(NSPredicate(
-                format: "label BEGINSWITH 'Wallet Cash' AND label CONTAINS 'Apple Wallet · Synced'"
-            )).firstMatch
-            XCTAssertTrue(synced.waitForExistence(timeout: 8))
-            capture(app, "wallet-result-\(appearance)")
             // Bind the detail list by index while its link button is visible.
             // An app-wide swipe lands in the Settings column on iPad.
             let list = try XCTUnwrap(app.collectionViews.allElementsBoundByIndex.first {
                 $0.buttons["Link Apple Wallet"].exists
             })
+            let syncAll = list.buttons["Sync All"]
+            for _ in 0..<5 where !syncAll.isHittable { list.swipeDown() }
+            syncAll.tap()
+            let synced = app.buttons.matching(NSPredicate(
+                format: "label BEGINSWITH 'Wallet Cash' AND label CONTAINS 'Apple Wallet · Synced'"
+            )).firstMatch
+            XCTAssertTrue(synced.waitForExistence(timeout: 8))
+            capture(app, "wallet-result-\(appearance)")
             if app.frame.width < 792 {
                 let start = list.coordinate(withNormalizedOffset: CGVector(dx: 0.7, dy: 0.72))
                 let end = list.coordinate(withNormalizedOffset: CGVector(dx: 0.7, dy: 0.32))
