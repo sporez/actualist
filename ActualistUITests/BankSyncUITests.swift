@@ -19,7 +19,7 @@ final class BankSyncUITests: XCTestCase {
             app.launchArguments = ["-actualist-demo", "-actualist-screen", "settings/budget-data/bank-sync"]
             app.launch()
             XCTAssertTrue(app.navigationBars["Bank Sync"].waitForExistence(timeout: 15))
-            XCTAssertTrue(app.staticTexts["Provider, Unavailable in demo mode"].waitForExistence(timeout: 5))
+            XCTAssertTrue(app.staticTexts["Connection, Unavailable in demo mode"].waitForExistence(timeout: 5))
             let background = app.switches["Background Bank Sync"]
             XCTAssertTrue(background.exists)
             XCTAssertFalse(background.isEnabled)
@@ -60,7 +60,7 @@ final class BankSyncUITests: XCTestCase {
             app.launchArguments = ["-actualist-demo", "-actualist-screen", "settings/budget-data/bank-sync", "-actualist-bank-sync-preview"]
             app.launch()
             XCTAssertTrue(app.navigationBars["Bank Sync"].waitForExistence(timeout: 15))
-            XCTAssertTrue(app.staticTexts["Provider, SimpleFIN and Enable Banking"].waitForExistence(timeout: 5))
+            XCTAssertTrue(app.staticTexts["Connections, SimpleFIN, Enable Banking"].waitForExistence(timeout: 5))
             XCTAssertTrue(app.switches["Background Bank Sync"].isEnabled)
             XCTAssertTrue(app.buttons["Sync All"].isEnabled)
             XCTAssertFalse(app.staticTexts["SimpleFIN Token"].exists)
@@ -157,21 +157,13 @@ final class BankSyncUITests: XCTestCase {
                 start.press(forDuration: 0.1, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 0.25)
             }
             capture(app, "wallet-linked-\(appearance)")
-            let hint = "Everything already matches."
-            let results = list.cells.containing(NSPredicate(
-                format: "label == %@ OR label == %@ OR label == %@", hint, "Wallet Cash, \(hint)", "Wallet Card, \(hint)"
-            ))
-            for _ in 0..<5 where results.count < 2 || !results.element(boundBy: 1).isHittable {
-                list.swipeUp()
-            }
-            capture(app, "wallet-sync-results-\(appearance)")
-            XCTAssertEqual(results.count, 2)
-            for (index, name) in ["Wallet Cash", "Wallet Card"].enumerated() {
-                let row = results.element(boundBy: index)
-                XCTAssertTrue(row.isHittable)
-                let labels = row.staticTexts.allElementsBoundByIndex.map(\.label)
-                XCTAssertTrue(labels.contains("\(name), \(hint)") || (labels.contains(name) && labels.contains(hint)), "\(labels)")
-            }
+            // The second preview sync has only the reconnect already visible in Accounts.
+            let summary = list.staticTexts.matching(NSPredicate(
+                format: "label CONTAINS 'No changes' AND label CONTAINS '1 needs attention'"
+            )).firstMatch
+            for _ in 0..<5 where !summary.isHittable { list.swipeDown() }
+            XCTAssertTrue(summary.isHittable)
+            XCTAssertFalse(list.staticTexts["Changes"].exists)
             for _ in 0..<5 where !synced.isHittable { list.swipeDown() }
             synced.tap()
             let unlink = app.buttons["Unlink Apple Wallet"].firstMatch
@@ -253,7 +245,7 @@ final class BankSyncUITests: XCTestCase {
             sync.tap()
             let result = app.alerts["Bank Sync"]
             XCTAssertTrue(result.waitForExistence(timeout: 8))
-            XCTAssertTrue(result.staticTexts["Added 2 transactions"].exists)
+            XCTAssertTrue(result.staticTexts["Everyday Checking synced\n2 added"].exists)
             result.buttons["OK"].tap()
             app.terminate()
         }

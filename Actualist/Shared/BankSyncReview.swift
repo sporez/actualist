@@ -114,9 +114,8 @@ enum BankSyncReview {
     struct ApplyResult: Equatable, Sendable {
         let insertedCount: Int
         let updatedCount: Int
-        /// Downloaded rows that already matched a stored transaction and needed no write.
-        let unchangedCount: Int
-        let openingBalanceInserted: Bool
+        let openingBalanceMinorUnits: Int?
+        var openingBalanceInserted: Bool { openingBalanceMinorUnits != nil }
         let insertedTransactionIDsByAccount: [String: [String]]
         let skippedUnsupportedRule: Bool
 
@@ -129,15 +128,13 @@ enum BankSyncReview {
         init(
             insertedCount: Int,
             updatedCount: Int,
-            unchangedCount: Int,
-            openingBalanceInserted: Bool,
+            openingBalanceMinorUnits: Int?,
             insertedTransactionIDsByAccount: [String: [String]],
             skippedUnsupportedRule: Bool = false
         ) {
             self.insertedCount = insertedCount
             self.updatedCount = updatedCount
-            self.unchangedCount = unchangedCount
-            self.openingBalanceInserted = openingBalanceInserted
+            self.openingBalanceMinorUnits = openingBalanceMinorUnits
             self.insertedTransactionIDsByAccount = insertedTransactionIDsByAccount
             self.skippedUnsupportedRule = skippedUnsupportedRule
         }

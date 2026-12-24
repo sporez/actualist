@@ -90,11 +90,16 @@ extension LocalFirstActualStoreTests {
     }
 
     @MainActor
-    @Test(arguments: ["Orchid", "Orchid · West", "Orchid · SimpleFIN · West"])
-    func savedAccountResultDropsAnUnknownName(name: String) {
-        let privacy = BankSyncPrivacyProjection(isEnabled: true, currency: .usd)
-        let result = "SimpleFIN · Added 1 transaction"
-        #expect(privacy.accountSummary("\(name) · \(result)", names: ["other": "Orchid · Other"]) == result)
+    @Test(arguments: [BankSyncLastRun.Trigger.account, .manual, .background])
+    func legacySummaryPrivacy(trigger: BankSyncLastRun.Trigger) {
+        let text = trigger == .account ? "Orchid · SimpleFIN · West · Added 1 transaction" : "Added 1 transaction"
+        let run = BankSyncLastRun(finishedAt: Date(), trigger: trigger, summary: text)
+        let masked = BankSyncPrivacyProjection(isEnabled: true, currency: .usd)
+        let visible = BankSyncPrivacyProjection(isEnabled: false, currency: .usd)
+        let projected = masked.summary(run)
+        let original = visible.summary(run)
+        #expect(projected?.text == (trigger == .account ? nil : text))
+        #expect(original?.text == text)
     }
 
     @MainActor
@@ -165,7 +170,7 @@ extension LocalFirstActualStoreTests {
         #expect(line.updatedCount == 0)
 
         #expect(model.phase == .ready)
-        #expect(model.lastRun?.summary.contains("Added 1 transaction") == true)
+        #expect(model.lastRun?.summary.contains("1 added") == true)
 
         // The write really happened.
         let messages = try storedCRDTMessages(at: try bundle.fileManager.databaseURL(fileID: "file-1"))
@@ -243,10 +248,10 @@ extension LocalFirstActualStoreTests {
         let (model, bundle) = try await makeViewModel(transport: transport, linkSavings: true)
 
         await model.syncAll()
-        #expect(model.lastRun?.summary == "Added 1 transaction")
+        #expect(model.lastRun?.summary == "1 account synced\n1 added")
         await model.syncAll()
         #expect(model.phase == .ready)
-        #expect(model.lastRun?.summary == "Everything already matches.")
+        #expect(model.lastRun?.summary == "1 account synced\nNo changes")
 
         let messages = try storedCRDTMessages(at: try bundle.fileManager.databaseURL(fileID: "file-1"))
         #expect(messages.filter { $0.dataset == "transactions" && $0.column == "financial_id" }.count == 1)
@@ -499,8 +504,8 @@ extension LocalFirstActualStoreTests {
         #expect(model.hasDeviceKey)
         #expect(model.canLinkAccounts)
         // The device-token provider text is shown, not "Not connected".
-        #expect(BankSyncCopy.providerText(support: model.serverSupport, hasDeviceKey: model.hasDeviceKey, isDemoMode: false)
-            == "SimpleFIN on this device")
+        #expect(BankSyncCopy.connections(support: model.serverSupport, hasDeviceKey: model.hasDeviceKey, isDemoMode: false).text
+            == "SimpleFIN")
     }
 
     /// Sync All would not fall back to the key after this answer, so the screen reports it.

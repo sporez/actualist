@@ -55,21 +55,13 @@ struct BankSyncPrivacyProjection {
         }
     }
 
-    /// A saved account result predates any rename or deletion. Parse from the
-    /// provider end because account names can contain the separator too.
-    func accountSummary(_ text: String, names: [String: String]) -> String {
-        guard isEnabled else { return text }
-        let separator = " · "
-        let providers = ["SimpleFIN", "Enable Banking", "Apple Wallet"]
-        let parts = text.components(separatedBy: separator)
-        guard let index = parts.indices.last(where: { $0 > 0 && providers.contains(parts[$0]) }) else {
-            // A failed Wallet-only run can lack its provider prefix.
-            return parts.count > 1 ? parts.last ?? "" : UserFacingErrorText.genericFailure
+    func summary(_ run: BankSyncLastRun) -> BankSyncRunSummary? {
+        if let tally = run.tally {
+            return tally.presentation(accountName: tally.account.map { accountName($0.name, id: $0.id) })
         }
-        let result = parts[index...].joined(separator: separator)
-        let name = parts[..<index].joined(separator: separator)
-        guard let id = names.first(where: { $0.value == name })?.key else { return result }
-        return accountName(name, id: id) + separator + result
+        // A legacy account name cannot be safely separated from its free-text result.
+        guard !isEnabled || run.trigger != .account else { return nil }
+        return run.failure == nil ? BankSyncRunSummary(detail: run.summary) : BankSyncRunSummary(attention: run.summary)
     }
 
     func institution(_ remote: SimpleFINRemoteAccount) -> String? {

@@ -65,10 +65,11 @@ struct EnableBankingBankSyncViewModelTests {
 
         #expect(model.phase == .ready)
         #expect(model.resultLines.map(\.id) == ["credit"])
-        #expect(model.resultLines.first?.addedCount == 4) // three rows and the opening balance
+        #expect(model.resultLines.first?.addedCount == 3)
+        #expect(model.resultLines.first?.openingBalanceText != nil)
         let run = try #require(model.lastRun)
         #expect(run.failure == .serverDown)
-        #expect(run.summary.hasPrefix("Synced 1 of 2 accounts."))
+        #expect(run.summary.hasPrefix("1 of 2 accounts synced"))
         #expect(run.summary.hasSuffix(BankSyncWholeRequestFailure.serverDown.otherAccountsNote(on: .server)))
         #expect(model.accountLines.first { $0.id == "savings" }?.statusText == "Not synced")
     }
@@ -82,7 +83,7 @@ struct EnableBankingBankSyncViewModelTests {
         defer { withExtendedLifetime(bundle) {} }
         await model.syncAll()
         #expect(model.resultLines.isEmpty)
-        #expect(model.lastRun?.summary == BankSyncWholeRequestFailure.serverDown.summary(on: .server))
+        #expect(model.lastRun?.summary == "No accounts synced\n" + BankSyncWholeRequestFailure.serverDown.summary(on: .server))
     }
 
     @Test func thrownSimpleFINFailureStillSyncsTheEnableBankingAccounts() async throws {
@@ -99,7 +100,7 @@ struct EnableBankingBankSyncViewModelTests {
             Issue.record("expected the SimpleFIN failure on screen")
             return
         }
-        #expect(message.hasPrefix(BankSyncRunTally.simpleFINNotSyncedNote))
+        #expect(!message.contains(BankSyncRunTally.simpleFINNotSyncedNote))
         #expect(model.lastRun?.summary.hasSuffix(BankSyncRunTally.simpleFINNotSyncedNote) == true)
         #expect(try await EnableBankingTestSupport.storedStatus(bundle.store, accountID: "credit") == "ok")
     }
@@ -143,6 +144,12 @@ struct EnableBankingBankSyncViewModelTests {
         #expect(!model.canEnableBackgroundSync)
         #expect(model.showsSimpleFINTokenSection)
         #expect(await enableBanking.requests.isEmpty)
+        #expect(await model.prepareAccount("credit"))
+        model.updatePrivacyMode(true)
+        let name = PrivacyDisplay.sampleName(for: .account, id: "credit")
+        let alert = await model.syncAccount("credit")
+        #expect(alert == "\(name) didn’t sync\nEnable Banking is unavailable. Check your Actual server.")
+        #expect(try await bundle.store.bankSync.bankSyncLastRun(budgetID: "group-1") == nil)
     }
 
     @Test func budgetWithoutEnableBankingAccountsNeverAsksItsStatus() async throws {
@@ -174,15 +181,20 @@ struct EnableBankingBankSyncViewModelTests {
     // MARK: - Copy
 
     @Test func copyNamesEveryProviderTheServerServes() {
-        #expect(BankSyncCopy.providerText(support: .configured, hasDeviceKey: false, enableBanking: .configured, isDemoMode: false)
-            == "SimpleFIN and Enable Banking")
-        #expect(BankSyncCopy.providerText(support: .notConfigured, hasDeviceKey: false, enableBanking: .configured, isDemoMode: false)
-            == "Enable Banking via your server")
-        #expect(BankSyncCopy.providerText(support: .notConfigured, hasDeviceKey: true, enableBanking: .configured, isDemoMode: false)
-            == "SimpleFIN on this device · Enable Banking via your server")
-        #expect(BankSyncCopy.providerText(support: .configured, hasDeviceKey: false, isDemoMode: false)
-            == "SimpleFIN via your server")
-        #expect(BankSyncCopy.providerText(support: nil, hasDeviceKey: false, enableBanking: .notConfigured, isDemoMode: false)
+        let mixed = BankSyncCopy.connections(support: .configured, hasDeviceKey: true, hasWallet: true, isDemoMode: false)
+        #expect(mixed.title == "Connections" && mixed.text == "SimpleFIN, Apple Wallet")
+        #expect(mixed.footer == "SimpleFIN syncs through your Actual server. Apple Wallet syncs on this device.")
+        let local = BankSyncCopy.connections(support: .notConfigured, hasDeviceKey: true, hasWallet: true, isDemoMode: false)
+        #expect(local.footer == "SimpleFIN and Apple Wallet sync on this device.")
+        #expect(BankSyncCopy.connections(support: .configured, hasDeviceKey: false, enableBanking: .configured, isDemoMode: false).text
+            == "SimpleFIN, Enable Banking")
+        #expect(BankSyncCopy.connections(support: .notConfigured, hasDeviceKey: false, enableBanking: .configured, isDemoMode: false).text
+            == "Enable Banking")
+        #expect(BankSyncCopy.connections(support: .notConfigured, hasDeviceKey: true, enableBanking: .configured, isDemoMode: false).text
+            == "SimpleFIN, Enable Banking")
+        #expect(BankSyncCopy.connections(support: .configured, hasDeviceKey: false, isDemoMode: false).text
+            == "SimpleFIN")
+        #expect(BankSyncCopy.connections(support: nil, hasDeviceKey: false, enableBanking: .notConfigured, isDemoMode: false).text
             == "Not connected")
         #expect(BankSyncCopy.backgroundSyncFooter(support: .notConfigured, enableBanking: .configured, phase: .ready, isDemoMode: false)
             == "After a background sync, Actualist downloads transactions from this budget’s linked bank accounts. You will not get a notification.")

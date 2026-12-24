@@ -62,6 +62,8 @@ final class BankSyncPreviewRepository: BankSyncRepositoryProtocol, BankSyncRunRe
         )
         return BankSyncScreenSession(model: model) {
             await model.load()
+            // Each preview opening demonstrates changes. A manual repeat finds the same rows.
+            fixture.lastRun = nil
             await model.syncAll()
         }
     }
@@ -101,9 +103,9 @@ final class BankSyncPreviewRepository: BankSyncRepositoryProtocol, BankSyncRunRe
     func sync(_ link: WalletLink, budgetID: String, notificationID: String?) async throws -> BankSyncReview.ApplyResult {
         guard let index = walletLinks.firstIndex(where: { $0.id == link.id }) else { throw WalletAccessError.accountChanged }
         walletLinks[index].lastSync = Date()
-        walletLinks[index].result = BankSyncRunTally.noChangesSummary
+        walletLinks[index].result = "Everything already matches."
         return BankSyncReview.ApplyResult(
-            insertedCount: 0, updatedCount: 0, unchangedCount: 0, openingBalanceInserted: false,
+            insertedCount: 0, updatedCount: 0, openingBalanceMinorUnits: nil,
             insertedTransactionIDsByAccount: [:]
         )
     }
@@ -149,14 +151,15 @@ final class BankSyncPreviewRepository: BankSyncRepositoryProtocol, BankSyncRunRe
 
     private func samplePlan(for row: BankSyncAccountStatusRow, index: Int) -> BankSyncReview.AccountPlan {
         let skipped = index == 2
+        let repeated = lastRun != nil
         let day = BankSyncAmounts.todayDayID(now: now)
-        let inserts: [BankSyncReconciliation.Candidate] = skipped ? [] : (0..<2).map { offset in
+        let inserts: [BankSyncReconciliation.Candidate] = skipped || repeated ? [] : (0..<2).map { offset in
             BankSyncReconciliation.Candidate(
                 financialID: "preview-\(index)-\(offset)", dayID: day, amountMinorUnits: -500,
                 payeeName: "Coffee Shop", cleared: true
             )
         }
-        let updates = index == 1 ? [
+        let updates = index == 1 && !repeated ? [
             BankSyncReconciliation.MatchedUpdate(
                 existingID: "preview-match", financialID: "preview-matched-bank-id", payeeID: nil,
                 categoryID: nil, importedPayee: nil, notes: nil, cleared: true, childIDs: []
@@ -180,7 +183,7 @@ final class BankSyncPreviewRepository: BankSyncRepositoryProtocol, BankSyncRunRe
     ) async throws -> BankSyncReview.ApplyResult {
         BankSyncReview.ApplyResult(
             insertedCount: plan.inserts.count, updatedCount: plan.updates.count,
-            unchangedCount: plan.unchangedCount, openingBalanceInserted: false,
+            openingBalanceMinorUnits: plan.openingBalance?.amountMinorUnits,
             insertedTransactionIDsByAccount: [:]
         )
     }

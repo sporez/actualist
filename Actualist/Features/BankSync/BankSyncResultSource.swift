@@ -17,15 +17,35 @@ struct BankSyncResultSource: Equatable {
     let addedCount: Int
     let updatedCount: Int
     let matches: [Match]
-    let unchangedCount: Int
     let problemCount: Int
     let problemSummary: String?
-    let statusText: String?
+    enum Status: Equatable {
+        case notSaved
+        case skipped(String)
+
+        var text: String {
+            switch self {
+            case .notSaved: "Not saved"
+            case .skipped(let reason): reason
+            }
+        }
+    }
+
+    let status: Status?
     let statusHintText: String?
     let openingBalanceMinorUnits: Int?
 
-    func line(_ privacy: BankSyncPrivacyProjection) -> BankSyncViewModel.ResultLine {
-        BankSyncViewModel.ResultLine(
+    var cause: String? { problemSummary ?? statusHintText ?? status?.text }
+
+    /// A skipped account needs a second row only if Accounts cannot explain the same failure.
+    func line(_ privacy: BankSyncPrivacyProjection, accounts: [BankSyncAccountLine]) -> BankSyncViewModel.ResultLine? {
+        if addedCount == 0, updatedCount == 0, openingBalanceMinorUnits == nil, problemCount == 0 {
+            guard let status else { return nil }
+            if case .skipped(let statusText) = status, accounts.contains(where: {
+                $0.id == id && $0.statusText == statusText && $0.statusHintText == statusHintText
+            }) { return nil }
+        }
+        return BankSyncViewModel.ResultLine(
             id: id,
             accountName: privacy.accountName(accountName, id: accountID),
             addedCount: addedCount,
@@ -41,10 +61,12 @@ struct BankSyncResultSource: Equatable {
                     }
                 )
             },
-            unchangedCount: unchangedCount,
             problemCount: problemCount,
             problemSummary: problemSummary,
-            statusText: statusText,
+            statusText: status.map {
+                if case .skipped(let reason) = $0 { return "Skipped · \(reason)" }
+                return $0.text
+            },
             statusHintText: statusHintText,
             openingBalanceText: openingBalanceMinorUnits.map { privacy.openingBalance($0, accountID: accountID) }
         )
@@ -53,55 +75,42 @@ struct BankSyncResultSource: Equatable {
 
 extension WalletBankSyncRun.Outcome {
     func resultSource(accountNames: [String: String]) -> BankSyncResultSource {
-        let added, matched, unchanged: Int
-        let status, hint: String?
-        switch result {
-        case .success(let applied):
-            added = applied.insertedCount + (applied.openingBalanceInserted ? 1 : 0)
-            matched = applied.updatedCount
-            unchanged = applied.unchangedCount
-            status = nil
-            hint = nil
-        case .failure(let error):
-            added = 0
-            matched = 0
-            unchanged = 0
-            status = "Skipped · Needs attention"
-            hint = error.userFacingMessage
-        }
+        let saved = try? result.get()
+        let failure: WalletAccessError?
+        if case .failure(let error) = result { failure = error } else { failure = nil }
         return BankSyncResultSource(
             id: BankSyncAccountLine.walletID(linkID), accountID: accountID,
             accountName: accountNames[accountID] ?? "Account",
-            addedCount: added, updatedCount: matched, matches: [], unchangedCount: unchanged,
-            problemCount: 0, problemSummary: nil, statusText: status, statusHintText: hint,
-            openingBalanceMinorUnits: nil
+            addedCount: saved?.insertedCount ?? 0, updatedCount: saved?.updatedCount ?? 0, matches: [],
+            problemCount: 0, problemSummary: nil, status: failure == nil ? nil : .skipped("Needs attention"),
+            statusHintText: failure?.userFacingMessage, openingBalanceMinorUnits: saved?.openingBalanceMinorUnits
         )
     }
 }
 
 extension BankSyncReview.AccountPlan {
-    func resultSource(accountNames: [String: String], applied: Bool) -> BankSyncResultSource {
+    func resultSource(accountNames: [String: String], applied: BankSyncReview.ApplyResult?) -> BankSyncResultSource {
         let provider = BankSyncProviderKind(syncSource: link.syncSource)
+        let saved = durableStatus == .ok ? applied : nil
         return BankSyncResultSource(
             id: link.accountID,
             accountID: link.accountID,
             accountName: accountNames[link.accountID] ?? "Account",
-            addedCount: applied ? inserts.count + (openingBalance != nil ? 1 : 0) : 0,
-            updatedCount: applied ? updates.count : 0,
-            matches: (applied ? matchDetails : []).map {
+            addedCount: saved?.insertedCount ?? 0,
+            updatedCount: saved?.updatedCount ?? 0,
+            matches: (saved != nil ? matchDetails : []).map {
                 BankSyncResultSource.Match(
                     transactionID: $0.transactionID, payeeName: $0.currentPayeeName, dayID: $0.dayID,
                     amountMinorUnits: $0.amountMinorUnits, changes: $0.changes
                 )
             },
-            unchangedCount: applied ? unchangedCount : 0,
             problemCount: problems.count,
             problemSummary: BankSyncCopy.problemSummary(problems),
-            statusText: durableStatus == .ok
-                ? (applied ? nil : "Not saved")
-                : "Skipped · \(BankSyncCopy.statusText(durableStatus: durableStatus.rawValue, provider: provider) ?? "Failed")",
+            status: durableStatus == .ok
+                ? (applied == nil ? .notSaved : nil)
+                : .skipped(BankSyncCopy.statusText(durableStatus: durableStatus.rawValue, provider: provider) ?? "Failed"),
             statusHintText: BankSyncCopy.failedHint(durableStatus: durableStatus.rawValue, provider: provider),
-            openingBalanceMinorUnits: (applied ? openingBalance : nil)?.amountMinorUnits
+            openingBalanceMinorUnits: saved?.openingBalanceMinorUnits
         )
     }
 }

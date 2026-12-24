@@ -12,20 +12,16 @@ struct BankSyncResultRow: View {
                 .foregroundStyle(ActualistTheme.primaryText)
 
             VStack(alignment: .leading, spacing: 4) {
-                if line.addedCount > 0 {
-                    Label("\(line.addedCount) added", systemImage: "plus.circle")
-                        .foregroundStyle(ActualistTheme.positive)
-                }
-                if line.updatedCount > 0 {
-                    Label("\(line.updatedCount) matched", systemImage: "arrow.triangle.merge")
-                        .foregroundStyle(ActualistTheme.accent)
-                }
-                if line.unchangedCount > 0 {
-                    Label("\(line.unchangedCount) unchanged", systemImage: "checkmark.circle")
-                        .foregroundStyle(ActualistTheme.secondaryText)
-                }
-                if line.hasNoChanges {
-                    Label("No changes", systemImage: "checkmark.circle")
+                if let added = line.addedText {
+                    let positive = Text(added).foregroundStyle(ActualistTheme.positive)
+                    if let updated = line.updatedText {
+                        Text("\(positive) · \(updated)")
+                            .foregroundStyle(ActualistTheme.secondaryText)
+                    } else {
+                        positive
+                    }
+                } else if let updated = line.updatedText {
+                    Text(updated)
                         .foregroundStyle(ActualistTheme.secondaryText)
                 }
                 if line.problemCount > 0 {

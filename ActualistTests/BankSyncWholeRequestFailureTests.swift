@@ -141,7 +141,7 @@ extension LocalFirstActualStoreTests {
             await model.syncAll()
 
             #expect(model.resultLines.isEmpty)
-            #expect(model.lastRun?.summary == failure.summary(on: .server))
+            #expect(model.lastRun?.summary == "No accounts synced\n" + failure.summary(on: .server))
             #expect(model.lastRun?.failure == failure)
             #expect(model.phase == .ready)
             #expect(model.accountLines.first { $0.id == "savings" }?.statusText == rowText)
@@ -155,7 +155,7 @@ extension LocalFirstActualStoreTests {
     }
 
     @MainActor
-    @Test func perAccountFailureKeepsItsOwnResultLine() async throws {
+    @Test func perAccountFailureAppearsOnceInAccounts() async throws {
         let transport = StubSimpleFINTransport(
             remoteAccounts: [remoteAccount()],
             response: SimpleFINTransactionsResponse(
@@ -171,7 +171,12 @@ extension LocalFirstActualStoreTests {
         await model.load()
         await model.syncAll()
         #expect(model.lastRun?.failure == nil)
-        #expect(model.resultLines.first?.statusText == "Skipped · Timed out")
+        #expect(model.resultLines.isEmpty)
+        #expect(model.accountLines.first { $0.id == "savings" }?.statusText == "Timed out")
+        #expect(await model.prepareAccount("savings"))
+        model.updatePrivacyMode(true)
+        let name = PrivacyDisplay.sampleName(for: .account, id: "savings")
+        #expect(await model.syncAccount("savings") == "\(name) didn’t sync\nTimed out")
     }
 
     @Test func backgroundRunRecordsTheSameCause() async throws {
@@ -181,7 +186,7 @@ extension LocalFirstActualStoreTests {
         let run = try #require(try await bundle.store.bankSync.bankSyncLastRun(budgetID: "group-1"))
         #expect(run.trigger == .background)
         #expect(run.failure == .serverDown)
-        #expect(run.summary == BankSyncWholeRequestFailure.serverDown.summary(on: .server))
+        #expect(run.summary == "No accounts synced\n" + BankSyncWholeRequestFailure.serverDown.summary(on: .server))
     }
 
     @Test func deviceDownloadFailureReachesTheRunSummary() async throws {
@@ -195,7 +200,7 @@ extension LocalFirstActualStoreTests {
         _ = try await bundle.store.bankSync.backgroundBankSyncApply(budgetID: "group-1")
         let run = try #require(try await bundle.store.bankSync.bankSyncLastRun(budgetID: "group-1"))
         #expect(run.failure == .accessRejected)
-        #expect(run.summary == BankSyncWholeRequestFailure.accessRejected.summary(on: .device))
+        #expect(run.summary == "No accounts synced\n" + BankSyncWholeRequestFailure.accessRejected.summary(on: .device))
     }
 
     @Test func diagnosticSnapshotHoldsStatusTimeAndCauseWithoutNamesOrIDs() async throws {

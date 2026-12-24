@@ -163,6 +163,13 @@ enum BankSyncRunSQL {
         return payeeMessages + transactionMessages + flagMessage
     }
 
+    // Older versions upsert the same row without touching the optional column.
+    // Pair its contents with the exact SQLite timestamp to reject a stale tally after a downgrade.
+    private struct StoredTally: Codable {
+        let finishedAt: Double
+        let tally: BankSyncRunTally
+    }
+
     /// Device-local record of the last finished Bank Sync run. The `actualist_`
     /// table is never part of CRDT sync, so the record stays on this device and
     /// with this budget.
@@ -178,12 +185,22 @@ enum BankSyncRunSQL {
                   let summary = row["summary"] as String? else {
                 return nil
             }
+            let cell: DatabaseValue? = row["tally"]
+            let tally: BankSyncRunTally?
+            if case .blob(let data)? = cell?.storage,
+               let stored = try? JSONDecoder().decode(StoredTally.self, from: data),
+               stored.finishedAt == finishedAt, stored.tally.hasValidCounts(for: trigger) {
+                tally = stored.tally
+            } else {
+                tally = nil
+            }
             return BankSyncLastRun(
                 finishedAt: Date(timeIntervalSince1970: finishedAt),
                 trigger: trigger,
                 summary: summary,
                 // A table written before this column existed has no `failure` value.
-                failure: (row["failure"] as String?).flatMap(BankSyncWholeRequestFailure.init(rawValue:))
+                failure: (row["failure"] as String?).flatMap(BankSyncWholeRequestFailure.init(rawValue:)),
+                tally: tally
             )
         }
     }
@@ -239,25 +256,33 @@ enum BankSyncRunSQL {
                     finished_at REAL NOT NULL,
                     trigger TEXT NOT NULL,
                     summary TEXT NOT NULL,
-                    failure TEXT
+                    failure TEXT,
+                    tally BLOB
                 )
                 """)
-            if try !db.columns(in: "actualist_bank_sync_last_run").contains(where: { $0.name == "failure" }) {
+            let columns = try db.columns(in: "actualist_bank_sync_last_run").map(\.name)
+            if !columns.contains("tally") {
+                try db.execute(sql: "ALTER TABLE actualist_bank_sync_last_run ADD COLUMN tally BLOB")
+            }
+            if !columns.contains("failure") {
                 try db.execute(sql: "ALTER TABLE actualist_bank_sync_last_run ADD COLUMN failure TEXT")
             }
             // Invalidate the cached miss. Caching true here would survive a transaction rollback.
             database.tableExistsCache["actualist_bank_sync_last_run"] = nil
+            let finishedAt = run.finishedAt.timeIntervalSince1970
+            let tally = try run.tally.map { try JSONEncoder().encode(StoredTally(finishedAt: finishedAt, tally: $0)) }
             try db.execute(
                 sql: """
-                    INSERT INTO actualist_bank_sync_last_run (id, finished_at, trigger, summary, failure)
-                    VALUES (1, ?, ?, ?, ?)
+                    INSERT INTO actualist_bank_sync_last_run (id, finished_at, trigger, summary, failure, tally)
+                    VALUES (1, ?, ?, ?, ?, ?)
                     ON CONFLICT(id) DO UPDATE SET
                         finished_at = excluded.finished_at,
                         trigger = excluded.trigger,
                         summary = excluded.summary,
-                        failure = excluded.failure
+                        failure = excluded.failure,
+                        tally = excluded.tally
                     """,
-                arguments: [run.finishedAt.timeIntervalSince1970, run.trigger.rawValue, run.summary, run.failure?.rawValue]
+                arguments: [finishedAt, run.trigger.rawValue, run.summary, run.failure?.rawValue, tally]
             )
         }
     }

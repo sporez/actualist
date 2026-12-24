@@ -40,11 +40,9 @@ struct BankSyncAccountLine: Identifiable, Equatable {
         providerName.map { "\($0) · \(lastSyncText)" } ?? lastSyncText
     }
 
-    /// Wallet runs already name their provider in the summary. For a server
-    /// run, the selected account supplies the provider even if the run failed.
-    func scopedResult(_ run: BankSyncLastRun) -> BankSyncLastRun {
-        let summary = [name, providerName, run.summary].compactMap { $0 }.joined(separator: " · ")
-        return BankSyncLastRun(finishedAt: run.finishedAt, trigger: run.trigger, summary: summary, failure: run.failure)
+    func summaryAccount(cause: String?) -> BankSyncRunTally.Account {
+        // The account menu uses the destination's account row, without the separate Wallet row.
+        .init(id: id, name: name, provider: providerName ?? "Apple Wallet", cause: cause)
     }
 
     static func walletID(_ linkID: UUID) -> String { "wallet-\(linkID)" }

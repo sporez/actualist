@@ -34,8 +34,10 @@ final class AccountBankSyncCoordinator {
         model = candidate
     }
 
-    func sync(_ expected: Identity, onCompleted: @MainActor () -> Void) async {
+    func sync(_ expected: Identity, isPrivacyModeEnabled: Bool, onCompleted: @MainActor () -> Void) async {
         guard isLinked(expected), let model, !isSyncing else { return }
+        // Sample Values can change while the menu is preparing its account.
+        model.updatePrivacyMode(isPrivacyModeEnabled)
         let request = presentation.begin()
         let result = await model.syncAccount(expected.accountID)
         guard identity == expected, self.model === model, let result else { return }

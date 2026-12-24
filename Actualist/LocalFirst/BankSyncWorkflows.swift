@@ -259,8 +259,7 @@ final class BankSyncWorkflows: BankSyncRepositoryProtocol {
         let result = BankSyncReview.ApplyResult(
             insertedCount: insertedCount,
             updatedCount: updatedCount,
-            unchangedCount: plan.unchangedCount,
-            openingBalanceInserted: plan.openingBalance != nil,
+            openingBalanceMinorUnits: plan.openingBalance?.amountMinorUnits,
             insertedTransactionIDsByAccount: insertedIDsByAccount,
             skippedUnsupportedRule: plan.skippedUnsupportedRule
         )
@@ -358,17 +357,23 @@ final class BankSyncWorkflows: BankSyncRepositoryProtocol {
         let links = (try? await wallet.snapshot(budgetID: budgetID).syncableLinks) ?? []
         try Task.checkCancellation()
         try store.requireSyncSession(database: database, budgetID: budgetID, generation: generation)
+        // A foreground run can finish during Wallet. Only merge work from this wake,
+        // including any remote results committed before an error.
+        var remoteTally: BankSyncRunTally?
         guard !links.isEmpty, wallet.isAvailable else {
-            return try await backgroundRemote(request, opening: opening, deadline: deadline, hasWallet: false)
+            return try await backgroundRemote(
+                request, opening: opening, deadline: deadline, hasWallet: false, remoteTally: &remoteTally
+            )
         }
 
         // A provider failure or a paced SimpleFIN batch must not suppress
         // Wallet. Preserve committed notifications even if a later link fails.
-        let before = try? await BankSyncRunSQL.bankSyncLastRun(in: database)
         var remote = BankSyncBackgroundApplyResult(accountCount: 0, insertedTransactionIDsByAccount: [:])
         var remoteFailure: (any Error)?
         do {
-            remote = try await backgroundRemote(request, opening: opening, deadline: deadline, hasWallet: true)
+            remote = try await backgroundRemote(
+                request, opening: opening, deadline: deadline, hasWallet: true, remoteTally: &remoteTally
+            )
         } catch {
             if error.isCancellation { throw error }
             remoteFailure = error
@@ -379,14 +384,10 @@ final class BankSyncWorkflows: BankSyncRepositoryProtocol {
         )
         try store.requireSyncSession(database: database, budgetID: budgetID, generation: generation)
         if result.count > 0 || result.failure != nil {
-            let last = try? await BankSyncRunSQL.bankSyncLastRun(in: database)
-            try store.requireSyncSession(database: database, budgetID: budgetID, generation: generation)
-            let current = last == before ? nil : last
-            let summary = current?.summary ?? (remoteFailure == nil ? nil : "Bank download failed.")
-            await recordBackgroundBankSyncRun(
-                result.summary(alongside: summary), failure: current?.failure,
-                keepingSimpleFINFailureOf: current == nil ? before : nil, in: opening
+            let combined = (remoteTally ?? BankSyncRunTally()).includingWallet(
+                result.tally, remoteDownloadFailed: remoteTally == nil && remoteFailure != nil
             )
+            await recordBackgroundBankSyncRun(combined, in: opening)
         }
         try store.requireSyncSession(database: database, budgetID: budgetID, generation: generation)
         if let remoteFailure { throw remoteFailure }
@@ -401,7 +402,7 @@ final class BankSyncWorkflows: BankSyncRepositoryProtocol {
 
     private func backgroundRemote(
         _ request: BankSyncBackgroundApplyRequest, opening: BudgetSession,
-        deadline: ContinuousClock.Instant?, hasWallet: Bool
+        deadline: ContinuousClock.Instant?, hasWallet: Bool, remoteTally: inout BankSyncRunTally?
     ) async throws -> BankSyncBackgroundApplyResult {
         let budgetID = request.budgetID
         let database = opening.database
@@ -454,22 +455,26 @@ final class BankSyncWorkflows: BankSyncRepositoryProtocol {
         }
 
         let simpleFINAccounts = linked.filter { !isEnableBanking($0) }
-        var recordBeforePacing: BankSyncLastRun?
+        var tally = BankSyncRunTally()
         if !simpleFINAccounts.isEmpty,
            try await !isBackgroundSimpleFINDownloadDue(simpleFINAccounts, in: opening) {
             try requireOpening()
             linked.removeAll { !isEnableBanking($0) }
-            // Paced, not refused: the previous run's record stays.
+            if hasWallet || !linked.isEmpty {
+                let previous = try? await BankSyncRunSQL.bankSyncLastRun(in: database)
+                try requireOpening()
+                tally.keepSimpleFINFailure(of: previous)
+            }
+            // A paced wake with no other remote work writes nothing until Wallet finishes.
             guard !linked.isEmpty else {
+                remoteTally = tally
                 return BankSyncBackgroundApplyResult(accountCount: 0, insertedTransactionIDsByAccount: [:])
             }
-            // The other accounts' result replaces that record; its SimpleFIN failure stays.
-            recordBeforePacing = try? await BankSyncRunSQL.bankSyncLastRun(in: database)
         }
 
-        var tally = BankSyncRunTally()
         var insertedTransactionIDsByAccount: [String: [String]] = [:]
         let run: BankSyncDownloadRun
+        var awaitingPlans = true
         do {
             try requireOpening()
             run = try await store.bankSyncPlans.downloadBankSyncRun(
@@ -485,8 +490,11 @@ final class BankSyncWorkflows: BankSyncRepositoryProtocol {
             if run.omittedSimpleFIN {
                 linked.removeAll { !isEnableBanking($0) }
             }
+            awaitingPlans = false
+            tally.recordFailures(in: run)
             let plans = run.plans
             if !plans.isEmpty, !plans.contains(where: \.problems.isEmpty) {
+                for _ in plans { tally.recordSkipped() }
                 await recordUnreadableDownloads(plans, budgetID: budgetID)
                 throw BankSyncStoreError.unresolvedProblems
             }
@@ -516,26 +524,21 @@ final class BankSyncWorkflows: BankSyncRepositoryProtocol {
                 }
             }
         } catch {
-            await recordBackgroundBankSyncRun(
-                tally.stoppedSummary(totalCount: linked.count)
-                    ?? (error.isCancellation ? nil : BankSyncRunTally.nothingSavedSummary),
-                keepingSimpleFINFailureOf: recordBeforePacing,
-                in: opening
+            remoteTally = (error as? BankSyncStoreError) == .unresolvedProblems ? tally : tally.stopped(
+                total: linked.count, cancelled: error.isCancellation,
+                simpleFIN: awaitingPlans && linked.allSatisfy { !isEnableBanking($0) }
             )
+            await recordBackgroundBankSyncRun(remoteTally, in: opening)
             throw error
         }
         // Nothing could serve SimpleFIN, and no other account was in the run.
         guard !linked.isEmpty else {
-            await recordBackgroundBankSyncRun(BankSyncRunTally.nothingSavedSummary, in: opening)
+            remoteTally = tally.stopped(total: 0, cancelled: false)
+            await recordBackgroundBankSyncRun(remoteTally, in: opening)
             throw BankSyncStoreError.serverCannotBankSync
         }
-        let outcome = tally.completedOutcome(plans: run.plans, simpleFINFailed: run.simpleFINFailure != nil)
-        await recordBackgroundBankSyncRun(
-            outcome.summary,
-            failure: outcome.failure,
-            keepingSimpleFINFailureOf: recordBeforePacing,
-            in: opening
-        )
+        remoteTally = tally
+        await recordBackgroundBankSyncRun(tally, in: opening)
         try requireOpening()
         // The Enable Banking accounts are saved; the step still reports the SimpleFIN failure.
         if let failure = run.simpleFINFailure { throw failure }
@@ -576,22 +579,15 @@ final class BankSyncWorkflows: BankSyncRepositoryProtocol {
     /// mid-run cannot attach the summary to another budget. The record is
     /// display-only; failing to save it must not fail the bank step.
     private func recordBackgroundBankSyncRun(
-        _ summary: String?,
-        failure: BankSyncWholeRequestFailure? = nil,
-        keepingSimpleFINFailureOf previous: BankSyncLastRun? = nil,
+        _ tally: BankSyncRunTally?,
         in opening: BudgetSession
     ) async {
         let database = opening.database
-        guard let summary, store.ownsSyncSession(
+        guard let tally, store.ownsSyncSession(
             database: database, budgetID: opening.budgetID, generation: opening.generation
         ) else { return }
-        let kept = BankSyncRunTally.keepingSimpleFINFailure(of: previous, in: summary)
-        try? await BankSyncRunSQL.saveBankSyncLastRun(BankSyncLastRun(
-            finishedAt: Date(),
-            trigger: .background,
-            summary: kept.summary,
-            failure: failure ?? kept.failure
-        ), in: database)
+        let run = tally.lastRun(trigger: .background)
+        try? await BankSyncRunSQL.saveBankSyncLastRun(run, in: database)
     }
 
     // MARK: - Last run

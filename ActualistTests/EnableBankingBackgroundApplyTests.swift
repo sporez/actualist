@@ -201,7 +201,7 @@ struct EnableBankingBackgroundApplyTests {
             #expect(paced.accountCount == 1)
             let record = try #require(try await store.bankSync.bankSyncLastRun(budgetID: "group-1"))
             #expect(record.failure == failed.failure)
-            #expect(record.summary == "Everything already matches. " + BankSyncRunTally.simpleFINNotSyncedNote)
+            #expect(record.summary == "1 account synced\nNo changes · " + BankSyncRunTally.simpleFINNotSyncedNote)
         }
         #expect(await transport.transactionsRequests.count == 1)
     }

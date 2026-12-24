@@ -33,7 +33,12 @@ struct AccountTransactionActionsMenu: View {
             }
             if bankSync.isLinked(identity) {
                 Button {
-                    Task { await bankSync.sync(identity, onCompleted: onBankSync) }
+                    Task {
+                        await bankSync.sync(
+                            identity, isPrivacyModeEnabled: appState.settings.randomizedDisplayValuesEnabled,
+                            onCompleted: onBankSync
+                        )
+                    }
                 } label: {
                     Label(bankSync.title, systemImage: "arrow.triangle.2.circlepath")
                 }
@@ -89,6 +94,7 @@ struct AccountTransactionActionsMenu: View {
                 bankSyncSource.makeSession(appState: appState, budgetID: $0).model
             }
         }
+        .onChange(of: appState.settings.randomizedDisplayValuesEnabled) { bankSync.dismiss() }
         .onDisappear { bankSync.dismiss() }
         .onChange(of: scenePhase) { _, phase in
             if phase == .background { bankSync.dismiss() }

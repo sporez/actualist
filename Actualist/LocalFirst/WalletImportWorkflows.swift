@@ -338,6 +338,7 @@ final class WalletImportWorkflows: WalletImportRepositoryProtocol, BudgetCacheOw
         var builder = LocalFirstSyncMessageBuilder()
         let sortOrderBase = Date().timeIntervalSince1970 * 1_000
         var openingID: String?
+        var openingBalanceMinorUnits: Int?
         var messages: [ActualSyncDecodedMessage] = []
         if let current = download?.currentBalance,
            let opening = BankSyncReconciliation.openingBalance(
@@ -346,6 +347,7 @@ final class WalletImportWorkflows: WalletImportRepositoryProtocol, BudgetCacheOw
            ) {
             let id = UUID().uuidString
             openingID = id
+            openingBalanceMinorUnits = opening.amountMinorUnits
             messages = try await BankSyncRunSQL.makeBankSyncOpeningBalanceMessages(
                 transactionID: id, accountID: accountID, openingBalance: opening, onBudget: !accountIsOffBudget,
                 sortOrder: sortOrderBase, builder: &builder, in: database
@@ -364,8 +366,8 @@ final class WalletImportWorkflows: WalletImportRepositoryProtocol, BudgetCacheOw
         messages.append(contentsOf: writes.messages)
         if let openingID { writes.insertedIDsByAccount[accountID, default: []].insert(openingID, at: 0) }
         let applied = BankSyncReview.ApplyResult(
-            insertedCount: writes.insertedCount, updatedCount: writes.updatedCount, unchangedCount: unchangedCount,
-            openingBalanceInserted: openingID != nil, insertedTransactionIDsByAccount: writes.insertedIDsByAccount,
+            insertedCount: writes.insertedCount, updatedCount: writes.updatedCount,
+            openingBalanceMinorUnits: openingBalanceMinorUnits, insertedTransactionIDsByAccount: writes.insertedIDsByAccount,
             skippedUnsupportedRule: result.skippedUnsupportedRule
         )
         let absent = ImportedIDAbsence(accountID: accountID, importedIDs: inserts.compactMap(\.financialID))

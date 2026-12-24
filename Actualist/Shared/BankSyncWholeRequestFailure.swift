@@ -5,7 +5,7 @@ import Foundation
 /// decoded, stored or shown; Actual sends one fixed reason per code, so the
 /// copy here is derived from the code alone. A key saved on this device
 /// produces the same codes, so the copy also says which side failed.
-enum BankSyncWholeRequestFailure: String, Equatable, Sendable, CaseIterable {
+enum BankSyncWholeRequestFailure: String, Codable, Equatable, Sendable, CaseIterable {
     case serverDown = "server-down"
     case accessRejected = "access-rejected"
     case timedOut = "timed-out"
@@ -14,7 +14,7 @@ enum BankSyncWholeRequestFailure: String, Equatable, Sendable, CaseIterable {
 
     /// Where the failed download came from: the Actual server's SimpleFIN routes, or the SimpleFIN
     /// key saved on this device.
-    enum Route: Equatable, Sendable {
+    enum Route: Codable, Equatable, Sendable {
         case server
         case device
     }

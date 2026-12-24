@@ -52,20 +52,21 @@ private struct BankSyncScreen: View {
     var body: some View {
         List {
             serverSection
+            let changes = viewModel.resultLines
+            if !changes.isEmpty {
+                Section("Changes") {
+                    ForEach(changes) { line in
+                        BankSyncResultRow(line: line)
+                    }
+                }
+                .settingsSectionChrome()
+            }
             if !isDemoMode, viewModel.showsSimpleFINTokenSection {
                 deviceTokenSection
                     .disabled(viewModel.isSyncing)
             }
             backgroundSyncSection
             accountsSection
-            if !viewModel.resultLines.isEmpty {
-                Section("Sync Results") {
-                    ForEach(viewModel.resultLines) { line in
-                        BankSyncResultRow(line: line)
-                    }
-                }
-                .settingsSectionChrome()
-            }
         }
         .onChange(of: appState.settings.randomizedDisplayValuesEnabled, initial: true) { _, isEnabled in
             viewModel.updatePrivacyMode(isEnabled)
@@ -99,33 +100,55 @@ private struct BankSyncScreen: View {
 
     private var serverSection: some View {
         Section {
-            LabeledContent("Provider") {
-                Text(viewModel.providerText)
+            LabeledContent(viewModel.connections.title) {
+                Text(viewModel.connections.text)
                     .foregroundStyle(ActualistTheme.secondaryText)
-                    .multilineTextAlignment(viewModel.hasWallet ? .leading : .trailing)
             }
 
-            if let lastRun = viewModel.lastRun, let summary = viewModel.lastRunSummary {
+            if let summary = viewModel.lastRunSummary, let caption = viewModel.lastRunCaption {
                 VStack(alignment: .leading, spacing: 4) {
-                    HStack(alignment: .firstTextBaseline) {
-                        Text("Last result")
-                        Spacer(minLength: 8)
-                        if let caption = viewModel.lastRunCaption {
-                            Text(caption)
-                                .font(.caption)
-                                .foregroundStyle(ActualistTheme.secondaryText)
+                    ViewThatFits(in: .horizontal) {
+                        HStack(alignment: .firstTextBaseline) {
+                            Text("Last sync")
+                            Spacer(minLength: 8)
+                            Text(caption).font(.caption).foregroundStyle(ActualistTheme.secondaryText)
+                        }
+                        VStack(alignment: .leading) {
+                            Text("Last sync")
+                            Text(caption).font(.caption).foregroundStyle(ActualistTheme.secondaryText)
                         }
                     }
-                    Text(summary)
-                        .font(.subheadline)
-                        .foregroundStyle(lastRun.failure == nil && summary != viewModel.failureMessage ? ActualistTheme.secondaryText : ActualistTheme.danger)
-                        .fixedSize(horizontal: false, vertical: true)
+                    if let headline = summary.headline {
+                        Text(headline)
+                            .font(.subheadline)
+                            .foregroundStyle(ActualistTheme.primaryText)
+                    }
+                    VStack(alignment: .leading, spacing: 4) {
+                        if let detail = summary.detail, let attention = summary.attention {
+                            let warning = Text(attention).foregroundStyle(ActualistTheme.danger)
+                            ViewThatFits(in: .horizontal) {
+                                Text("\(detail) · \(warning)")
+                                VStack(alignment: .leading, spacing: 4) {
+                                    Text(detail)
+                                    warning
+                                }
+                            }
+                        } else if let detail = summary.detail {
+                            Text(detail)
+                        } else if let attention = summary.attention {
+                            Text(attention).foregroundStyle(ActualistTheme.danger)
+                        }
+                        if let notice = summary.notice { Text(notice) }
+                    }
+                    .font(.footnote)
+                    .foregroundStyle(ActualistTheme.secondaryText)
                 }
+                .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .accessibilityElement(children: .combine)
             }
 
-            if let message = viewModel.failureMessage, message != viewModel.lastRunSummary {
+            if let message = viewModel.failureMessage {
                 Text(message)
                     .font(.footnote)
                     .foregroundStyle(ActualistTheme.danger)
@@ -146,7 +169,7 @@ private struct BankSyncScreen: View {
         } header: {
             Text("Bank Connection")
         } footer: {
-            if let footer = viewModel.connectionFooter {
+            if let footer = viewModel.connections.footer {
                 Text(footer)
                     .font(.caption)
                     .foregroundStyle(ActualistTheme.secondaryText)

@@ -8,26 +8,12 @@ struct WalletBankSyncRun {
         let result: Result<BankSyncReview.ApplyResult, WalletAccessError>
     }
 
-    private var tally = BankSyncRunTally()
-    private var stoppedSummary: String?
+    private(set) var tally = BankSyncRunTally()
     private(set) var outcomes: [Outcome] = []
     private(set) var failure: WalletAccessError?
     private(set) var inserted: [String: [String]] = [:]
 
-    var count: Int { tally.completedCount }
-
-    func summary(alongside remote: String?) -> String? {
-        var parts: [String] = []
-        if let remote {
-            let partial = count > 0 && remote == BankSyncRunTally.nothingSavedSummary
-            parts.append(partial ? BankSyncRunTally.unfinishedSummary : remote)
-        }
-        if count > 0 {
-            parts.append("Apple Wallet · " + (stoppedSummary ?? tally.walletSummary))
-        }
-        if failure != nil { parts.append("Some Wallet accounts couldn’t sync.") }
-        return parts.isEmpty ? nil : parts.joined(separator: "\n")
-    }
+    var count: Int { tally.syncedCount }
 
     @MainActor
     static func apply(
@@ -49,11 +35,12 @@ struct WalletBankSyncRun {
                 run.inserted.merge(applied.insertedTransactionIDsByAccount, uniquingKeysWith: +)
             } catch {
                 if foreground && (error.isCancellation || error as? WalletAccessError == .cancelled) {
-                    run.stoppedSummary = run.tally.stoppedSummary(totalCount: links.count)
+                    run.tally = run.tally.stopped(total: links.count, cancelled: true) ?? run.tally
                     break
                 }
                 if error.isCancellation { throw CancellationError() }
                 let failure = error as? WalletAccessError ?? .failed
+                run.tally.recordSkipped()
                 run.failure = failure
                 result = .failure(failure)
             }

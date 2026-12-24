@@ -96,30 +96,44 @@ enum BankSyncCopy {
         return simpleFIN + " To link this account to Enable Banking, use the Actual web app."
     }
 
-    static func providerText(
-        support: BankSyncServerSupport?,
-        hasDeviceKey: Bool,
-        enableBanking: BankSyncServerSupport? = nil,
-        isDemoMode: Bool
-    ) -> String {
-        if isDemoMode {
-            return "Unavailable in demo mode"
-        }
-        let enableBankingOnServer = enableBanking == .configured
-        switch support {
-        case .configured:
-            return enableBankingOnServer ? "SimpleFIN and Enable Banking" : "SimpleFIN via your server"
-        case .notConfigured, .unsupported, nil:
-            switch (hasDeviceKey, enableBankingOnServer) {
-            case (true, true): return "SimpleFIN on this device · Enable Banking via your server"
-            case (true, false): return "SimpleFIN on this device"
-            case (false, true): return "Enable Banking via your server"
-            case (false, false): return "Not connected"
-            }
-        }
+    struct Connections {
+        let title: String
+        let text: String
+        let footer: String?
     }
 
-    static func connectionFooter(
+    static func connections(
+        support: BankSyncServerSupport?, hasDeviceKey: Bool, enableBanking: BankSyncServerSupport? = nil,
+        hasWallet: Bool = false, isDemoMode: Bool
+    ) -> Connections {
+        var names: [String] = []
+        let simple = support == .configured || hasDeviceKey
+        let enable = enableBanking == .configured
+        if simple { names.append("SimpleFIN") }
+        if enable { names.append("Enable Banking") }
+        if hasWallet { names.append("Apple Wallet") }
+        let footer: String?
+        if !hasWallet || isDemoMode {
+            footer = connectionFooter(
+                support: support, hasDeviceKey: hasDeviceKey, enableBanking: enableBanking, isDemoMode: isDemoMode
+            )
+        } else if simple && support != .configured {
+            footer = (enable ? "Enable Banking syncs through your Actual server. " : "")
+                + "SimpleFIN and Apple Wallet sync on this device."
+        } else if simple || enable {
+            let server = simple && enable ? "SimpleFIN and Enable Banking sync" : (simple ? "SimpleFIN syncs" : "Enable Banking syncs")
+            footer = server + " through your Actual server. Apple Wallet syncs on this device."
+        } else {
+            footer = "Apple Wallet syncs on this device. You can also connect other banks with SimpleFIN."
+        }
+        return Connections(
+            title: names.count > 1 ? "Connections" : "Connection",
+            text: isDemoMode ? "Unavailable in demo mode" : (names.isEmpty ? "Not connected" : names.joined(separator: ", ")),
+            footer: footer
+        )
+    }
+
+    private static func connectionFooter(
         support: BankSyncServerSupport?,
         hasDeviceKey: Bool,
         enableBanking: BankSyncServerSupport? = nil,

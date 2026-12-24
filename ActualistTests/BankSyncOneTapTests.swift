@@ -57,13 +57,13 @@ extension LocalFirstActualStoreTests {
         // A row in another currency is not a problem, as in Actual.
         #expect(blockedLine.problemCount == 1)
         #expect(blockedLine.problemSummary?.contains("Unreadable amount") == true)
-        #expect(model.lastRun?.summary == "Synced 1 of 2 accounts. Added 1 transaction · 1 account skipped")
+        #expect(model.lastRun?.summary == "1 of 2 accounts synced\n1 added · 1 needs attention")
         #expect(try financialIDs(in: bundle) == ["valid-sibling"])
         #expect((await transport.transactionsRequests).count == 1)
 
         await model.syncAll()
-        #expect(model.resultLines.map(\.addedCount) == [0, 0])
-        #expect(model.lastRun?.summary == "Synced 1 of 2 accounts. Everything already matches. · 1 account skipped")
+        #expect(model.resultLines.map(\.id) == [blocked])
+        #expect(model.lastRun?.summary == "1 of 2 accounts synced\nNo changes · 1 needs attention")
         #expect(try financialIDs(in: bundle) == ["valid-sibling"])
 
         // With only the unreadable account left, keep the actionable failure.
@@ -71,7 +71,7 @@ extension LocalFirstActualStoreTests {
         await model.load()
         await model.syncAll()
         #expect(model.failureMessage?.contains("Some bank transactions could not be read") == true)
-        #expect(model.lastRun?.summary == BankSyncRunTally.nothingSavedSummary)
+        #expect(model.lastRun?.summary == "No accounts synced\n1 needs attention")
         #expect(model.resultLines.map(\.id) == [blocked])
         #expect(try financialIDs(in: bundle) == ["valid-sibling"])
     }
@@ -110,10 +110,9 @@ extension LocalFirstActualStoreTests {
         await model.syncAll()
 
         #expect(model.phase == .ready)
-        #expect(model.lastRun?.summary == "Synced 1 of 2 accounts. Added 1 transaction · 1 account skipped")
-        let skipped = try #require(model.resultLines.first { $0.id == "savings" })
-        #expect(skipped.addedCount == 0)
-        #expect(skipped.statusText == "Skipped · Timed out")
+        #expect(model.lastRun?.summary == "1 of 2 accounts synced\n1 added · 1 needs attention")
+        #expect(model.resultLines.map(\.id) == ["checking"])
+        #expect(model.accountLines.first { $0.id == "savings" }?.statusText == "Timed out")
         #expect(try financialIDs(in: bundle) == ["provider-valid"])
     }
 
@@ -137,9 +136,9 @@ extension LocalFirstActualStoreTests {
         await model.syncAll()
 
         #expect(model.phase == .ready)
-        #expect(model.lastRun?.summary == "No accounts synced. 1 skipped.")
-        #expect(model.lastRun?.summary != "Everything already matches.")
-        #expect(model.resultLines.first?.statusText == "Skipped · Needs attention")
+        #expect(model.lastRun?.summary == "No accounts synced\n1 needs attention")
+        #expect(model.resultLines.isEmpty)
+        #expect(model.accountLines.first { $0.id == "savings" }?.statusText == "Needs attention")
         #expect(try financialIDs(in: bundle).isEmpty)
     }
 
@@ -207,7 +206,7 @@ extension LocalFirstActualStoreTests {
             Issue.record("Expected the second account apply to fail")
             return
         }
-        let stopped = "Sync stopped after 1 of 2 accounts. Added 1 transaction"
+        let stopped = "Stopped after 1 of 2 accounts\n1 added"
         #expect(model.lastRun?.summary == stopped)
         #expect(try await bundle.store.bankSync.bankSyncLastRun(budgetID: "group-1")?.summary == stopped)
         #expect(model.resultLines.map(\.id) == ["checking"])
@@ -219,10 +218,9 @@ extension LocalFirstActualStoreTests {
         await model.syncAll()
 
         #expect(model.phase == .ready)
-        #expect(model.resultLines.map(\.id) == ["checking", "savings"])
-        #expect(model.resultLines.map(\.addedCount) == [0, 2])
-        #expect(model.resultLines.map(\.updatedCount) == [0, 0])
-        #expect(model.lastRun?.summary == "Added 1 transaction · Added 1 opening balance")
+        #expect(model.resultLines.map(\.id) == ["savings"])
+        #expect(model.resultLines.first?.addedCount == 1 && model.resultLines.first?.openingBalanceText != nil)
+        #expect(model.lastRun?.summary == "2 accounts synced\n1 added · 1 opening balance added")
         #expect(try financialIDs(in: bundle) == [
             "committed-before-failure", "rolled-back-second"
         ])
@@ -231,7 +229,7 @@ extension LocalFirstActualStoreTests {
         await model.syncAll()
 
         #expect(model.phase == .ready)
-        #expect(model.lastRun?.summary == "Everything already matches.")
+        #expect(model.lastRun?.summary == "2 accounts synced\nNo changes")
         #expect(try financialIDs(in: bundle) == [
             "committed-before-failure", "rolled-back-second"
         ])
@@ -286,8 +284,8 @@ extension LocalFirstActualStoreTests {
     }
 
     // iOS execution time and leaving the account screen are outside the server oracle.
-    @Test(arguments: [false, true])
-    func accountSyncOutlivesItsMenuUntilExpiration(expires: Bool) async throws {
+    @Test(arguments: [(false, true), (true, true), (false, false)])
+    func accountSyncOutlivesItsMenuUntilExpiration(expires: Bool, dismiss: Bool) async throws {
         let remote = oneTapRemoteAccount(id: "delayed", name: "Savings")
         let transport = SuspendedOneTapTransport(response: SimpleFINTransactionsResponse(
             downloads: [remote.accountID: oneTapDownload(transactions: [
@@ -309,7 +307,10 @@ extension LocalFirstActualStoreTests {
             )
         }
         var refreshed = false
-        let run = Task { @MainActor in await coordinator.sync(identity) { refreshed = true } }
+        // The menu was prepared with real values. By tap time Sample Values is on.
+        let run = Task { @MainActor in
+            await coordinator.sync(identity, isPrivacyModeEnabled: true) { refreshed = true }
+        }
         defer { transport.releaseTransactions() }
         do {
             try await transport.waitUntilTransactionRequested()
@@ -320,12 +321,14 @@ extension LocalFirstActualStoreTests {
             throw error
         }
         #expect(execution.active == 1 && coordinator.isSyncing)
-        coordinator.dismiss()
+        if dismiss { coordinator.dismiss() }
         if expires { execution.expirationHandlers.first?() }
         transport.releaseTransactions()
         await run.value
         #expect(execution.begins == 1 && execution.ends == 1 && !coordinator.isSyncing)
-        #expect(coordinator.message == nil && refreshed == !expires)
+        let sample = PrivacyDisplay.sampleName(for: .account, id: "savings")
+        #expect(coordinator.message == (dismiss ? nil : "\(sample) synced\n1 added"))
+        #expect(refreshed == !expires)
         #expect(try financialIDs(in: bundle) == (expires ? [] : ["late"]))
         let saved = try await store.bankSync.bankSyncLastRun(budgetID: "group-1")
         #expect(expires ? saved == nil : saved?.trigger == .account)
@@ -374,7 +377,7 @@ extension LocalFirstActualStoreTests {
         await model.syncAll()
 
         #expect(model.phase == .ready)
-        #expect(model.lastRun?.summary == "Added 1 transaction")
+        #expect(model.lastRun?.summary == "1 account synced\n1 added")
         #expect(transport.transactionRequestCount == 2)
         #expect(try financialIDs(in: bundle) == ["cancelled-late-row"])
     }
@@ -449,7 +452,7 @@ extension LocalFirstActualStoreTests {
         await replacementModel.syncAll()
 
         #expect(replacementModel.phase == .ready)
-        #expect(replacementModel.lastRun?.summary == "Added 1 transaction")
+        #expect(replacementModel.lastRun?.summary == "1 account synced\n1 added")
         #expect(transport.transactionRequestCount == 2)
         #expect(try financialIDs(in: bundle) == ["retired-session-row"])
     }
@@ -465,29 +468,49 @@ extension LocalFirstActualStoreTests {
             errorType: nil,
             errorCode: nil
         ))
+        // Installed builds have no tally column and only update the original columns on conflict.
+        let legacy = "Savings · SimpleFIN · Added 1 transaction"
         let (model, bundle) = try await makeOneTapModel(
             transport: transport,
-            links: [("savings", remote)]
+            links: [("savings", remote)],
+            additionalFixtureSQL: """
+                CREATE TABLE actualist_bank_sync_last_run (
+                    id INTEGER PRIMARY KEY, finished_at REAL, trigger TEXT, summary TEXT, failure TEXT
+                );
+                INSERT INTO actualist_bank_sync_last_run VALUES (1, 1, 'account', 'Savings · SimpleFIN · Added 1 transaction', NULL);
+                """
         )
-        #expect(model.lastRun == nil)
+        #expect(model.lastRunSummary?.text == legacy)
+        model.updatePrivacyMode(true)
+        #expect(model.lastRunSummary == nil)
 
         await model.syncAll()
-        #expect(model.lastRun?.summary == "Added 1 transaction")
+        #expect(model.lastRun?.summary == "1 account synced\n1 added")
 
         let revisit = BankSyncViewModel(store: bundle.store, budgetID: "group-1", currency: .usd)
         await revisit.load()
         let saved = try #require(model.lastRun)
         let restored = try #require(revisit.lastRun)
         #expect(restored.summary == saved.summary)
+        #expect(restored.tally != nil && restored.tally == saved.tally)
         #expect(restored.trigger == .manual)
         // SQLite REAL keeps the time to well under a millisecond, not bit-exact.
         #expect(abs(restored.finishedAt.timeIntervalSince(saved.finishedAt)) < 0.001)
         #expect(revisit.lastRunCaption == "Sync All · just now")
+        let database = try bundle.store.requireDatabase(for: "group-1")
+        try await database.queue.write { db in
+            try db.execute(sql: """
+                UPDATE actualist_bank_sync_last_run SET finished_at = 2, trigger = 'account', summary = ?, failure = NULL
+                """, arguments: [legacy])
+        }
+        await revisit.load()
+        #expect(revisit.lastRun?.tally == nil && revisit.lastRunSummary?.text == legacy)
     }
 
     private func makeOneTapModel(
         transport: any SimpleFINServerTransport,
-        links: [(localAccountID: String, remote: SimpleFINRemoteAccount)]
+        links: [(localAccountID: String, remote: SimpleFINRemoteAccount)],
+        additionalFixtureSQL: String = ""
     ) async throws -> (BankSyncViewModel, OpenedWritableStoreBundle) {
         let bundle = try await makeOpenedWritableStoreBundle(
             syncTransportFactory: { _ in RecordingSyncTransport() },
@@ -496,7 +519,7 @@ extension LocalFirstActualStoreTests {
             additionalFixtureSQL: Self.bankSyncColumnsSQL + """
                 CREATE TABLE IF NOT EXISTS preferences (id TEXT PRIMARY KEY, value TEXT);
                 INSERT OR REPLACE INTO preferences VALUES ('defaultCurrencyCode', 'USD');
-                """
+                """ + additionalFixtureSQL
         )
         bundle.store.openedServerURLString = "https://sync.example"
         try bundle.keychain.saveActualSyncToken("one-tap-sync-token")

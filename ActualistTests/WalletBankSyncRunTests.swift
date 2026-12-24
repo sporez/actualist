@@ -84,10 +84,10 @@ struct WalletBankSyncRunTests {
             await model.syncAll()
         }
         let saved = try #require(try await fixture.bank.bankSyncLastRun(budgetID: "group-1"))
-        #expect(saved.summary.contains("Apple Wallet · Added 1 transaction"))
+        #expect(saved.summary == "2 of 3 accounts synced\n1 added · 1 needs attention")
         #expect(!saved.summary.contains("Nothing was saved"))
         guard !background else { return }
-        #expect(model.failureMessage == saved.summary)
+        #expect(model.failureMessage == "Bank Sync found transactions it could not read.")
         #expect(model.resultLines.first?.problemCount == 1)
     }
 
@@ -102,7 +102,7 @@ struct WalletBankSyncRunTests {
         #expect(accounts.syncState(for: savings, wallet: wallet.cachedLinks(budgetID: "group-1")) == .healthy)
         let model = fixture.model()
         await model.load()
-        #expect(model.canSyncAll && model.canEnableBackgroundSync && model.providerText == "Apple Wallet")
+        #expect(model.canSyncAll && model.canEnableBackgroundSync && model.connections.text == "Apple Wallet")
         let initial = try #require(model.displayedAccounts.first { $0.walletRow != nil })
         #expect(initial.subtitle == "Apple Wallet · Never synced")
         #expect(!model.displayedAccounts.contains { $0.id == "savings" })
@@ -118,17 +118,14 @@ struct WalletBankSyncRunTests {
         let revision = fixture.store.cacheCoherence.revision(of: [.walletLinks], budgetID: "group-1")
         // The view still holds the pre-background result for this authorization.
         await model.syncAll()
-        #expect(model.phase == .ready && model.lastRun?.summary.contains("already matches") == true)
+        #expect(model.phase == .ready && model.lastRun?.summary == "2 accounts synced\nNo changes")
         #expect(fixture.store.cacheCoherence.revision(of: [.walletLinks], budgetID: "group-1") != revision)
         #expect(wallet.linkRevision == membership)
         #expect(accounts.syncState(for: savings, wallet: wallet.cachedLinks(budgetID: "group-1")) == .healthy)
-        let ids = ["wallet-\(fixture.link.id)", "wallet-\(fixture.card.id)"]
-        #expect(model.resultLines.map(\.id) == ids)
-        #expect(model.resultLines.map(\.accountName) == ["Savings", "Travel Card"])
-        // Sample Values masks the rows already on screen, under the same name the destination account shows elsewhere.
+        let cardID = "wallet-\(fixture.card.id)"
+        #expect(model.resultLines.isEmpty)
         model.updatePrivacyMode(true)
         let sampleNames = ["savings", "card"].map { PrivacyDisplay.sampleName(for: .account, id: $0) }
-        #expect(model.resultLines.map(\.accountName) == sampleNames)
         #expect(model.displayedAccounts.filter { $0.walletRow != nil }.map(\.name) == sampleNames)
         #expect(model.linkedAccountDisplayName(for: initial) != initial.walletRow?.link.source.name)
         model.selectAccount(initial.id)
@@ -136,14 +133,7 @@ struct WalletBankSyncRunTests {
         #expect(model.selectedAccountID == initial.id && model.canSyncAll)
         model.dismissAccountSheet()
         model.updatePrivacyMode(false)
-        #expect(model.resultLines.map(\.accountName) == ["Savings", "Travel Card"])
-        #expect(model.resultLines.allSatisfy {
-            $0.addedCount == 0 && $0.updatedCount == 0 && $0.statusText == nil && $0.statusHintText == nil
-        })
-        // The background run already saved Savings' one Wallet credit, so the repeat finds it unchanged;
-        // Travel Card has nothing to download.
-        #expect(model.resultLines.map(\.unchangedCount) == [1, 0])
-        #expect(model.resultLines.map(\.hasNoChanges) == [false, true])
+        #expect(model.resultLines.isEmpty)
         let synced = try #require(model.displayedAccounts.first { $0.id == initial.id })
         #expect(synced.subtitle == "Apple Wallet · Synced just now")
         #expect(synced.statusColorKind == .healthy && synced.canUnlink)
@@ -151,16 +141,20 @@ struct WalletBankSyncRunTests {
         fixture.addPendingCardPurchase()
         fixture.client.currentBalance = -1_000
         await model.syncAll()
-        #expect(model.resultLines.map(\.id) == ids)
-        #expect(model.resultLines.map(\.addedCount) == [0, 2])
-        #expect(model.lastRun?.summary == "Apple Wallet · Added 1 transaction · Added 1 opening balance")
+        #expect(model.resultLines.map(\.id) == [cardID])
+        #expect(model.resultLines.first?.addedCount == 1)
+        #expect(model.lastRun?.summary == "2 accounts synced\n1 added · 1 opening balance added")
+        let opening = try #require(model.resultLines.first?.openingBalanceText)
+        model.updatePrivacyMode(true)
+        #expect(model.resultLines.first?.accountName == sampleNames[1])
+        #expect(model.resultLines.first?.openingBalanceText != opening)
+        model.updatePrivacyMode(false)
+        #expect(model.resultLines.first?.openingBalanceText == opening)
         fixture.client.fields[1].status = .booked
         await model.syncAll()
-        #expect(model.resultLines.map(\.id) == ids)
-        #expect(model.resultLines.map(\.addedCount) == [0, 0])
-        #expect(model.resultLines.map(\.updatedCount) == [0, 1])
-        #expect(model.resultLines.last?.statusHintText == nil)
-        #expect(model.lastRun?.summary == "Apple Wallet · Updated 1 match")
+        #expect(model.resultLines.map(\.id) == [cardID])
+        #expect(model.resultLines.first?.addedCount == 0 && model.resultLines.first?.updatedCount == 1)
+        #expect(model.lastRun?.summary == "2 accounts synced\n1 updated")
         #expect(await fixture.simple.transactionsRequests.isEmpty)
         await #expect(throws: WalletAccessError.destinationChanged) {
             try await fixture.bank.linkBankAccount(
@@ -169,21 +163,45 @@ struct WalletBankSyncRunTests {
         }
     }
 
-    @Test(arguments: [(4, false), (0, false), (0, true)])
-    func walletResultRowReadsLikeASimpleFINRow(unchanged: Int, fails: Bool) {
-        let result: Result<BankSyncReview.ApplyResult, WalletAccessError> = fails
-            ? .failure(.denied)
-            : .success(BankSyncReview.ApplyResult(
-                insertedCount: 0, updatedCount: 0, unchangedCount: unchanged,
-                openingBalanceInserted: false, insertedTransactionIDsByAccount: [:]
-            ))
-        let outcome = WalletBankSyncRun.Outcome(linkID: UUID(), accountID: "savings", result: result)
-        let line = outcome.resultSource(accountNames: ["savings": "Savings"])
-            .line(BankSyncPrivacyProjection(isEnabled: false, currency: .usd))
-        #expect(line.unchangedCount == unchanged)
-        #expect(line.hasNoChanges == (unchanged == 0 && !fails))
-        #expect((line.statusText != nil) == fails)
-        #expect((line.statusHintText != nil) == fails)
+    @Test(arguments: ["unchanged", "added", "updated", "opening", "unreadable", "not saved", "skipped", "wallet"])
+    func changesOnlyShowInformationMissingFromAccounts(scenario: String) throws {
+        let privacy = BankSyncPrivacyProjection(isEnabled: false, currency: .usd)
+        let names = ["savings": "Savings"]
+        if scenario == "wallet" {
+            let outcome = WalletBankSyncRun.Outcome(linkID: UUID(), accountID: "savings", result: .failure(.denied))
+            let line = outcome.resultSource(accountNames: names).line(privacy, accounts: [])
+            #expect(line?.statusHintText == WalletAccessError.denied.errorDescription)
+            return
+        }
+        let status: ActualBankSyncDurableStatus = scenario == "skipped" ? .reauthRequired : .ok
+        let source = BankSyncLinkEligibility.enableBankingSource
+        let row = BankSyncAccountStatusRow(
+            id: "savings", name: "Savings", isLinked: true, syncSource: source, remoteAccountID: "eb",
+            lastSyncEpochMilliseconds: nil, durableStatus: status.rawValue
+        ).toLine(lastRunFailure: nil)
+        let plan = BankSyncReview.AccountPlan(
+            link: .init(storageID: "test", accountID: row.id, remoteAccountID: "eb", syncSource: source),
+            durableStatus: status, inserts: [], updates: [], matchDetails: [], unchangedCount: 4,
+            problems: scenario == "unreadable" ? [.invalidCustomMapping] : [],
+            openingBalance: nil, balanceDisposition: .preserve, generation: UUID()
+        )
+        let saved = BankSyncReview.ApplyResult(
+            insertedCount: scenario == "added" ? 2 : 0, updatedCount: scenario == "updated" ? 1 : 0,
+            openingBalanceMinorUnits: scenario == "opening" ? 100 : nil, insertedTransactionIDsByAccount: [:]
+        )
+        let result = plan.resultSource(accountNames: names, applied: ["unreadable", "not saved"].contains(scenario) ? nil : saved)
+        let line = result.line(privacy, accounts: [row])
+        switch scenario {
+        case "unchanged": #expect(line == nil)
+        case "added": #expect(line?.addedText == "2 added")
+        case "updated": #expect(line?.updatedText == "1 updated")
+        case "opening": #expect(line?.openingBalanceText != nil && line?.addedText == nil)
+        case "unreadable": #expect(line?.problemCount == 1)
+        case "not saved": #expect(line?.statusText == "Not saved")
+        default:
+            #expect(line == nil)
+            #expect(result.line(privacy, accounts: [])?.statusText == "Skipped · Reconnect in Actual web app")
+        }
     }
 
     @Test(arguments: ["savings", "checking", "credit"])
@@ -202,7 +220,15 @@ struct WalletBankSyncRunTests {
         #expect(saved.summary.hasPrefix("\(name) · \(provider) · "))
         #expect(BankSyncCopy.lastRunCaption(saved, now: saved.finishedAt) == "just now")
         let diagnostic = try #require(await fixture.store.bankSync.bankSyncDiagnosticSnapshot())
-        #expect(diagnostic.lastRun?.summary == "")
+        #expect(diagnostic.lastRun?.summary == "" && diagnostic.lastRun?.tally == nil)
+        #expect(message?.hasPrefix("\(name) synced\n") == true)
+        let revisit = fixture.model()
+        revisit.updatePrivacyMode(true)
+        await revisit.load()
+        let sample = PrivacyDisplay.sampleName(for: .account, id: account)
+        #expect(revisit.lastRunSummary?.headline == "\(sample) synced")
+        revisit.updatePrivacyMode(false)
+        #expect(revisit.lastRunSummary?.text == message)
         #expect(diagnostic.accounts.count == 3)
         #expect(fixture.client.queries.count == (account == "savings" ? 1 : 0))
         let simpleRequests = await fixture.simple.transactionsRequests
@@ -242,16 +268,14 @@ struct WalletBankSyncRunTests {
         #expect(model.resultLines.map(\.accountName) == ["Checking", "Credit Card", "Tracking", "Savings", "Travel Card"])
         let skipped = try #require(model.resultLines.first { $0.id == blocked.id })
         #expect(skipped.statusText == "Skipped · Needs attention" && skipped.statusHintText == blocked.walletRow?.status)
-        #expect(skipped.addedCount == 0 && skipped.updatedCount == 0 && skipped.unchangedCount == 0)
+        #expect(skipped.addedCount == 0 && skipped.updatedCount == 0)
         let saved = try #require(model.resultLines.last)
         #expect(saved.addedCount == 1 && saved.statusText == nil && saved.statusHintText == nil)
-        #expect(model.resultLines.map(\.addedCount) == [1, 1, 1, 0, 1])
+        #expect(model.resultLines.map(\.addedCount) == [1, 0, 1, 0, 1])
         #expect(model.resultLines.map(\.updatedCount) == [0, 0, 0, 0, 0])
-        #expect(model.lastRun?.summary == """
-            Added 2 transactions · Added 1 opening balance
-            Apple Wallet · Added 1 transaction
-            Some Wallet accounts couldn’t sync.
-            """)
+        #expect(model.resultLines.compactMap(\.openingBalanceText).count == 1)
+        #expect(model.lastRun?.summary == "4 of 5 accounts synced\n3 added · 1 opening balance added · 1 needs attention")
+        #expect(model.connections.text == "SimpleFIN, Enable Banking, Apple Wallet")
         #expect(await fixture.simple.transactionsRequests.count == 1)
         #expect(await fixture.enable.requests.count == 1)
         client.onAccess = nil
@@ -262,8 +286,8 @@ struct WalletBankSyncRunTests {
 
         client.error = .cancelled
         await model.syncAll()
-        #expect(model.phase == .ready && model.resultLines.map(\.id) == remoteIDs)
-        #expect(model.lastRun?.summary == "Everything already matches.")
+        #expect(model.phase == .ready && model.resultLines.isEmpty)
+        #expect(model.lastRun?.summary == "3 accounts synced\nNo changes")
         client.error = nil
 
         // The first Wallet attempt finishes before the final link is interrupted.
@@ -271,11 +295,8 @@ struct WalletBankSyncRunTests {
         fixture.store.seams.walletImportBeforeCommitHook = { _ in withUnsafeCurrentTask { $0?.cancel() } }
         await model.syncAll()
         #expect(model.phase == .ready && model.canSyncAll)
-        #expect(model.resultLines.map(\.id) == remoteIDs + ["wallet-\(fixture.link.id)"])
-        let stopped = """
-            Everything already matches.
-            Apple Wallet · Sync stopped after 1 of 2 accounts. Everything already matches.
-            """
+        #expect(model.resultLines.isEmpty)
+        let stopped = "Stopped after 4 of 5 accounts\nNo changes"
         #expect(model.lastRun?.summary == stopped)
         #expect(try await fixture.bank.bankSyncLastRun(budgetID: "group-1")?.summary == stopped)
 
@@ -289,7 +310,7 @@ struct WalletBankSyncRunTests {
         }
         await model.syncAll()
         #expect(model.phase == .applying && !model.canSyncAll)
-        #expect(model.resultLines.map(\.id) == remoteIDs)
+        #expect(model.resultLines.isEmpty)
         #expect(model.lastRun?.summary.contains("Wallet") == false)
         #expect(wallet.cachedLinks(budgetID: "group-1") == nil)
         await fixture.store.budgetLaunch.warmLaunchCaches(budgetID: "group-1")
@@ -297,6 +318,40 @@ struct WalletBankSyncRunTests {
         let replacement = fixture.model()
         await replacement.load()
         #expect(replacement.canSyncAll && replacement.resultLines.isEmpty)
+    }
+
+    // The server oracle has no concurrent foreground result or device-local Wallet step.
+    @Test(arguments: [false, true])
+    func pacedWalletRunOwnsItsCountsAcrossAnAccountSync(previousFailure: Bool) async throws {
+        let fixture = try await Fixture(mixed: true, unreadable: true)
+        let database = try fixture.store.requireDatabase(for: "group-1")
+        try await BankSyncRunSQL.saveSimpleFINBackgroundAttempt(Date(), in: database)
+        if previousFailure {
+            try await fixture.bank.recordBankSyncLastRun(.init(
+                finishedAt: Date(), trigger: .background, summary: "Previous failure", failure: .serverDown
+            ), budgetID: "group-1")
+        }
+        let entered = TestLatch()
+        let resume = TestLatch()
+        fixture.store.seams.walletImportBeforeCommitHook = { _ in
+            entered.trip()
+            await resume.wait()
+        }
+        let background = Task { try await fixture.bank.backgroundBankSyncApply(budgetID: "group-1") }
+        defer { resume.trip() }
+        try #require(await entered.wait(onTimeout: { resume.trip() }))
+        #expect(await fixture.simple.transactionsRequests.isEmpty)
+        let model = fixture.model()
+        try #require(await model.prepareAccount("checking"))
+        let message = await model.syncAccount("checking")
+        #expect(message?.hasPrefix("Checking didn’t sync") == true)
+        #expect(try await fixture.bank.bankSyncLastRun(budgetID: "group-1")?.trigger == .account)
+        resume.trip()
+        #expect(try await background.value.accountCount == 2)
+        let saved = try #require(try await fixture.bank.bankSyncLastRun(budgetID: "group-1"))
+        let note = previousFailure ? " · SimpleFIN accounts were not synced." : ""
+        #expect(saved.trigger == .background && saved.tally?.account == nil)
+        #expect(saved.summary == "2 accounts synced\n1 added" + note)
     }
 
     @Test func overlappingWalletRunCannotCommitTwice() async throws {

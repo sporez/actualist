@@ -76,11 +76,11 @@ extension LocalFirstActualStoreTests {
 
         let firstRun = try #require(try await bundle.store.bankSync.bankSyncLastRun(budgetID: "group-1"))
         #expect(firstRun.trigger == .background)
-        #expect(firstRun.summary == "Added 1 transaction · Added 1 opening balance")
+        #expect(firstRun.summary == "1 account synced\n1 added · 1 opening balance added")
 
         try allowAnotherBackgroundSimpleFINDownload(bundle)
         let second = try await bundle.store.bankSync.backgroundBankSyncApply(budgetID: "group-1")
-        #expect(try await bundle.store.bankSync.bankSyncLastRun(budgetID: "group-1")?.summary == "Everything already matches.")
+        #expect(try await bundle.store.bankSync.bankSyncLastRun(budgetID: "group-1")?.summary == "1 account synced\nNo changes")
         #expect(second.accountCount == 1)
         #expect(second.insertedTransactionIDsByAccount["savings"]?.isEmpty != false)
         // Once the account has local history, balance metadata is not needed
@@ -157,7 +157,7 @@ extension LocalFirstActualStoreTests {
         #expect(request.accountIDs == (unreadableFirst ? ["sfin-2", "sfin-1"] : ["sfin-1", "sfin-2"]))
         let run = try await bank.bankSyncLastRun(budgetID: "group-1")
         #expect(run?.trigger == .background)
-        #expect(run?.summary == "Synced 1 of 2 accounts. Added 1 transaction · 1 account skipped")
+        #expect(run?.summary == "1 of 2 accounts synced\n1 added · 1 needs attention")
 
         try allowAnotherBackgroundSimpleFINDownload(bundle)
         let retry = try await bank.backgroundBankSyncApply(request: .init(
@@ -270,7 +270,7 @@ extension LocalFirstActualStoreTests {
         }
         #expect(try importedCells(bundle).last?.contains("bank_sync_status=NULL") == true)
         #expect(try await bundle.store.bankSync.bankSyncLastRun(budgetID: "group-1")?.summary
-            == BankSyncRunTally.nothingSavedSummary)
+            == "Sync did not finish\nNothing was saved.")
     }
 
     @Test func backgroundApplyWithOnlyADeviceKeyAndNoLinksIsNotARefusal() async throws {
@@ -292,7 +292,7 @@ extension LocalFirstActualStoreTests {
         #expect(bridge.lastRequest == nil)
         #expect(try importedCells(bundle).last?.contains("bank_sync_status=NULL") == true)
         #expect(try await bundle.store.bankSync.bankSyncLastRun(budgetID: "group-1")?.summary
-            == BankSyncRunTally.nothingSavedSummary)
+            == "Sync did not finish\nNothing was saved.")
     }
 
     @Test func backgroundApplyRecordsADeviceKeyTheBridgeRefuses() async throws {
@@ -305,7 +305,7 @@ extension LocalFirstActualStoreTests {
         let run = try #require(try await bundle.store.bankSync.bankSyncLastRun(budgetID: "group-1"))
         #expect(run.trigger == .background)
         #expect(run.failure == .accessRejected)
-        #expect(run.summary == BankSyncWholeRequestFailure.accessRejected.summary(on: .device))
+        #expect(run.summary == "No accounts synced\n" + BankSyncWholeRequestFailure.accessRejected.summary(on: .device))
     }
 
     /// The workflow's deadline cancels a step whose bridge never answers.
