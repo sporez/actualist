@@ -67,7 +67,7 @@ Two evidence levels exist, and the fixture labels which is which:
 
 `ruleEngineOutput.notes` is `null`, so the rule clears notes. The oracle keeps
 that `null`. It does not restore the default note. Swift restores the default
-note (`ReconciliationSQL.swift`). This is registered as OP-17.
+note (`ReconciliationSQL.createReconciliationAdjustment`). This is registered as OP-17.
 
 ## Real-row unlock cases
 
@@ -107,7 +107,7 @@ So in Actual, unlocking a child of a reconciled parent is a no-op: the grouped
 query returns the family, but `makeChild` copies the parent's `reconciled`, so
 the update carries no change. Unlocking the parent unlocks the family. Swift
 unlocks each reconciled family row and writes `reconciled = false` to all three
-(`ReconciliationSQL.swift`). This is registered as OP-19 and is
+(`ReconciliationSQL.unlockReconciledTransaction`). This is registered as OP-19 and is
 intended (user decision 2026-10-11): unlocking any part of a split unlocks the
 family.
 
@@ -118,8 +118,8 @@ replay test does not run them.
 
 - `adjustment-rule-projection`: the expected output comes from a scripted
   rules-run outcome. No production rules seed reproduces it without a seam.
-  Real-rules coverage is `adjustment-rule-clears-notes`, and the Phase 4 rules
-  harness covers the rest.
+  Real-rules coverage is `adjustment-rule-clears-notes`, and the `rules` domain
+  covers the rest.
 - `done-nonzero-difference`: source-guard only. The oracle client stamp rule is
   not executed.
 

@@ -10,6 +10,9 @@ Domain: `payee-display` in `config/parity/domains.json`. Fixture:
 `ActualistTests/Fixtures/ActualCore26_12_0/PayeeDisplay/` (`payee-display-contract.json`,
 `payee-display-manifest.json`).
 
+Replay: `PayeeDisplayOracleReplayTests` replays the name maps, read joins, review names,
+rule editor choices, payee list, editor names and row text.
+
 ```sh
 ACTUALIST_PARITY_ORACLE_ROOT=<clean checkout of the pinned tag> node scripts/payee-display-parity/generate.mjs [--check]
 node scripts/payee-display-parity/verify.mjs

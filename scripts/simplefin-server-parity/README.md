@@ -112,8 +112,8 @@ and missing ids, bridge failures, claims, account lists, status), they cover:
 `expectError` in the plan marks the scenarios the author expects to end in an
 error envelope; the generator refuses to write a fixture that misses one.
 
-The bank-sync-matching domain imports 27 of these answers through Actual's
-`simpleFinBatchSync` (its `sfs-` cases), so the whole chain from the raw
+The bank-sync-matching domain imports the answers of its 31 `sfs-` cases through Actual's
+`simpleFinBatchSync`, so the whole chain from the raw
 bridge answer is Actual's own.
 
 ## Record shape

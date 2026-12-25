@@ -99,4 +99,4 @@ and account ids. Actual's closed list is flat, so the replay's expected value (n
 it into one ungrouped bucket `{groupId: null, accountIds}` in Actual's order; Actualist's closed
 section keeps its buckets as they are.
 
-The recorded `undo` is not replayed by this suite.
+The recorded `undo` is not replayed: Actualist has no undo for account groups.

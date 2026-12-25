@@ -62,7 +62,7 @@ Delete the `Interop Check` files afterwards (`/sync/delete-user-file`).
 2. `run.sh syncBatchCheck`: Actual downloads each budget, syncs, and must see
    every payee; then it deletes the budgets (`sync-batch-result.json`).
 
-## Check 4: Actual v26.11.0 parity fixes
+## Check 4: Actual 26.11 and 26.12 parity fixes
 
 Swift `LiveLabActual2611Tests` with `TEST_RUNNER_ACTUAL_LAB_V2611=1` (plus the
 three `TEST_RUNNER_ACTUAL_LAB_*` names), interleaved with two Node steps:
@@ -84,8 +84,8 @@ three `TEST_RUNNER_ACTUAL_LAB_*` names), interleaved with two Node steps:
    device clock ten minutes fast must be refused by the server (`clock-drift`,
    shown as `LocalFirstError.clockDrift`, still queued) and one four minutes
    fast must sync; an unparsable timestamp sent raw must come back as
-   `invalid-timestamp` (`v2611-drift.json`). The server must run a build with
-   upstream #8905 (after v26.11.0; the lab's nightly image).
+   `invalid-timestamp` (`v2611-drift.json`). The server must run Actual 26.12.0
+   or later (the clock-drift check, upstream #8905, is not in v26.11.0).
 5. `run.sh v2611Check`: Actual reads the converted schedule's split payee
    actions and posts it, sees the same-day row, finds no refused change on the
    server and the four-minute one present, then deletes the three budgets

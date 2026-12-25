@@ -83,4 +83,4 @@ store method for the case and compares:
   display name, the nonzero rule reference counts, and the sorted ids of non-transfer
   payees with `isUnused`.
 
-The recorded `undo` is not replayed by this suite; it is kept for a later undo oracle.
+The recorded `undo` is replayed by `UndoOracleReplayTests` (see `scripts/undo-parity/`), not by this suite.

@@ -104,7 +104,7 @@ Production calls are `createCategoryAndRefresh`, `createCategoryGroupAndRefresh`
 `deleteCategoryGroupAndRefresh`, and for moves a `BudgetCategoryOutlineDraft` built from
 the month's category groups (as `BudgetCategoryReorderWorkflow.begin` does) whose
 `moveCategory`/`moveGroup` result `command` goes to `applyCategoryOutlineAndRefresh`. The
-reads use `categoryNeedsTransfer`, `budgetMonth` and `loadedAccountTransactions` (category
-id and the category name the transaction list shows).
+reads use `categoryNeedsTransfer`, `budgetMonth` and the account transaction feed page
+(`TransactionFeedCacheWorkflows.page`: the category id and the category name the list shows).
 
-The recorded `undo` is not replayed by this suite; it is kept for a later undo oracle.
+The recorded `undo` is not replayed: Actualist has no undo for categories.

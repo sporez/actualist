@@ -260,25 +260,21 @@ behavior.
 
 ### Units
 
-No unit conversion or rounding is applied. Oracle `goal_def` amounts are display
-units, and Test B agrees with the oracle in 165 cases, so the stored and oracle
-units match.
+Oracle `goal_def` amounts are display units. Test B compares stored and oracle
+amounts without unit conversion or rounding.
 
 ### Results
 
-Confirmed against Actual v26.10.0 on 2026-10-11, and with the excluding cases on
-2026-10-29:
-
-- Test A: 33 pass (`tapply-named-no-templates`, `tapply-named-schedule-by-id`
-  and the 31 excluding cases); 133 known-issue results, which are the note-only
-  candidates. 132 are OP-24 and `tapply-named-stale-note-goal-def` is OP-25.
-- Test B: 165 pass; `tapply-named-stale-note-goal-def` is the one known-issue
-  result, under OP-25.
+- Test A marks 134 cases under OP-24. Two of them,
+  `tapply-named-jpy-goal-by-weekly` and
+  `tapply-named-jpy-hide-fraction-remainder`, are not among the 132 registered
+  cases.
+- Both tests mark `tapply-named-stale-note-goal-def` under OP-25. Every other
+  comparison in Test B is strict.
 
 The OP-24 entry in `config/parity/known-divergences.json` lists the 132 cases.
-The OP-25 entry lists the stale case. Both are open with a review date of
-2026-10-25. `TemplateCategorySQL.swift` describes both behaviors as
-intentional, so the product decides whether either is a divergence to fix.
+The OP-25 entry lists the stale case. Both are registered as intended
+differences; the registry holds their reasons.
 
 ## Not covered
 

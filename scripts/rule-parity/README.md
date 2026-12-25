@@ -240,7 +240,7 @@ entry use), with the time zone fixed to `America/New_York`.
   fields leave the rule unevaluated). `set-split-amount` with a formula is
   supported and replayed.
 - **No clock seam.** Rules read the wall clock only for the split-formula
-  `today` variable (`RuleSplitActionExecutor.swift`, `today:` argument). No
+  `today` variable (`RuleSplitActionExecutor`, `today:` argument). No
   replayed case reads `today`, so the fixed fixture day is not injected.
 - **Payee names.** `replaysPayeeNameAsProductionFillsIt` fills each draft with the name a screen shows
   for its payee, as the transaction editor does. Rules compare the stored row's name, as Actual does.

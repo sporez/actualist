@@ -134,7 +134,7 @@ node .yarn/releases/yarn-4.17.1.cjs workspace @actual-app/core vitest --run \
 
 The scratch folder and the run directory have random names, so the manifest records them as
 the placeholders above. The output paths passed to Vitest are absolute. `TZ=UTC` pins fixture dates;
-matching Actual's local-calendar close date remains an explicit B2 product gate,
+matching Actual's local-calendar close date remains an open product question,
 not a conclusion from this fixture. The exact normalized argv, working
 directory, pinned environment values, 180,000 ms execution ceiling, 5,000 ms
 termination grace, tool versions, dependency identities, source hashes, harness
@@ -312,6 +312,6 @@ The generator stops without promoting fixtures if any of these occurs:
 
 The earlier single-use evidence directories are historical; each generation now
 needs a fresh `--evidence` path. The 2026-10-10 re-pin to v26.10.0 regenerated
-the fixture with the same 22 cases and byte-identical oracle JSON; only the
-manifest's provenance fields changed. Do not retry unchanged code, broaden to
+the fixture with byte-identical oracle JSON; only the manifest's provenance
+fields changed. Do not retry unchanged code, broaden to
 the upstream suite, or count source inspection as oracle proof.

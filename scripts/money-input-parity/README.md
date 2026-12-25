@@ -17,6 +17,10 @@ What runs:
 - A mounted `AmountInput` with `autoDecimals`, as the Hold modal uses it: typed
   digits shift into cents, then the blur parses the field.
 
+Replay: `MoneyInputOracleReplayTests` replays every case through
+`BudgetMoneyInputFormat`, and the auto-decimals cases also through the number pads
+that shift digits.
+
 Each typed string runs under each of Actual's five number-format preferences
 (`comma-dot`, `dot-comma`, `space-comma`, `apostrophe-dot`, `comma-dot-in`) and
 both currency scales Actual has (2 decimals, and 0 for JPY). Actual has no

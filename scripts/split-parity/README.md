@@ -28,7 +28,8 @@ node scripts/split-parity/verify.mjs
 ```
 
 Consumer suites: `SplitTransactionFamilyTests`, `RuleSplitActionExecutorTests`,
-`ActualCoreSplitOracleFixtureTests`, and `SplitOracleReplayTests`, which replays
+`ActualCoreSplitOracleFixtureTests`, `TransactionSplitQueryTests` (the grouped-query
+identities) and `SplitOracleReplayTests`, which replays
 each replayed case through the production split path (see Swift replay below).
 
 ## Inputs

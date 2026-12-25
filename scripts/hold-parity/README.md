@@ -94,8 +94,8 @@ own handler output. Its timestamps are fixed inputs, not Actual output.
 `ActualistTests/HoldOracleReplayTests.swift` (suite `HoldOracleReplayTests`,
 case `replaysHoldCase`) replays each case through the production path that
 `HoldWorkflows.applyBudgetHoldAndRefresh` runs:
-`BudgetDatabase.budgetHoldReview(month:)`, then
-`budgetHoldMessages(command:review:builder:)`, then
+`BudgetHoldSQL.budgetHoldReview(month:in:)`, then
+`BudgetHoldSQL.budgetHoldMessages(command:review:builder:in:)`, then
 `commitLocalSyncMessagesAndEnqueue`. The support file
 `ActualistTests/HoldOracleReplaySupport.swift` builds a synthetic SQLite budget
 from each case's `setup`, with the rows `generate.mjs` seeds. It does not use

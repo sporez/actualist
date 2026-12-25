@@ -6,7 +6,7 @@ failure leaves, how a status is kept, replaced and cleared across syncs, and how
 needs-attention. This directory holds only the generator side; the Swift replay is separate.
 
 Why its own domain: `bank-sync-matching` compares the rows a download imports and, for a few recorded
-server answers, the account cells after them. Its plan is already 1,679 lines. This domain is the error
+server answers, the account cells after them. Its plan is already over 1,700 lines. This domain is the error
 to status mapping and the status lifecycle, which that plan has no room for. It does not repeat what
 `bank-sync-matching` and `simplefin-server` compare: rows, payees, balances, the first sync, and the
 raw bridge answer.
@@ -50,7 +50,7 @@ time), `{ op: 'relink', ... }` or `{ op: 'unlink', account }`.
 
 ## Cases
 
-198 cases: 173 replayed sync cases, 19 display cases, 6 oracle-only sync cases.
+204 cases: 179 replayed sync cases, 19 display cases, 6 oracle-only sync cases.
 
 - **Mapping (111 + 12).** 37 (error type, error code) pairs: every pair with a rule in
   `getBankSyncStatusFromError`, pairs that match only by type or only by code (including
@@ -67,6 +67,10 @@ time), `{ op: 'relink', ... }` or `{ op: 'unlink', account }`.
   an unreadable row beside a valid row on both providers, with a good peer on SimpleFIN;
   an empty answer; an error type without a code and an empty code with and without a transaction
   collection; an account without a link; unlink after a failure; relink after a failure.
+- **Batch, transfer and investment (6).** `batch-source-first` and `batch-destination-first` (both sides of
+  a transfer in one request, in either order), `transfer-deleted` and `transfer-closed` (a rule points at a
+  deleted or closed destination), `investment-first` and `investment-established` (an investment account
+  with transaction imports disabled, on its first sync and on a later one).
 - **Display (19).** Every status of Actual's union, a status Actual never writes, an empty and a missing
   one, for each provider where it changes the reason, and a failure on an account without a link.
 - **Oracle-only (6).** GoCardless, Pluggy.ai and Akahu accounts: Actualist cannot sync them, so only
@@ -75,7 +79,7 @@ time), `{ op: 'relink', ... }` or `{ op: 'unlink', account }`.
 ## Swift replay
 
 `BankSyncStatusOracleReplayTests` (with `BankSyncStatusOracleReplaySupport`, `BankSyncStatusOracleCaseIDs`)
-replays the 192 other cases.
+replays the 198 other cases.
 
 - **Sync cases** run twice, through the reviewed Bank Sync run of the store (`downloadBankSyncRun`, then
   `applyBankSyncPlan` for each plan) and through `backgroundBankSyncApply`. The server's SimpleFIN and
@@ -84,14 +88,15 @@ replays the 192 other cases.
   becomes the `ActualAPIError` the client reports for the same transfer. A starter database is seeded with
   the case's accounts. Relink and unlink call `linkBankAccount` and `unlinkBankAccount`.
   Compared after each step: every account's `bank_sync_status` and whether `last_sync` was kept or
-  replaced.
+  replaced. For transfer and investment cases the replay also compares selected transaction fields and
+  current account balances.
 - **Display cases** compare whether the account is flagged (`ActualAccount.bankSyncState == .failed`
   against `isAccountFailedSync`) and the reason shown, as a class both sides share: Actual's is the
   `getFailedSyncError` type and Actualist's is the text `BankSyncCopy.statusText` gives. The two small
   tables that turn them into classes are in the support file.
-- **Not compared.** The handler's error messages, the exact `last_sync` stamp, balances and rows, the
+- **Not compared.** The handler's error messages, the exact `last_sync` stamp, the
   wording of the status text. Providers other than SimpleFIN and Enable Banking.
-- **Intended differences.** OP-243 through OP-245, OP-248, OP-251, and OP-267
+- **Intended differences.** OP-243 through OP-245, OP-248, OP-251, OP-267 and OP-273
   (`config/parity/known-divergences.json`), each scoped to its cases.
 
 ## Upstream facts worth knowing

@@ -2,7 +2,7 @@
 
 Runs the real pinned Actual Budget filter handlers, condition-to-AQL compiler and
 transaction query executor over synthetic budgets and records the results as a
-committed fixture. A Swift replay inserts the recorded rows into its own starter
+committed fixture. A Swift replay (`TransactionQueryOracleReplayTests`) inserts the recorded rows into its own starter
 schema and compares. This harness does not implement Actualist behavior.
 
 ## Commands

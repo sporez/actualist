@@ -5,8 +5,7 @@ assign, move, transfer, cover, and hold. Actual's `budget/*` handlers run
 against a synthetic in-memory budget, and the CRDT cells and sheet state they
 produce are recorded as the expected values for the Swift replay.
 
-Domain: `budget-month` in `config/parity/domains.json`. This harness does not
-edit that file.
+Domain: `budget-month` in `config/parity/domains.json`.
 
 ## Commands
 
@@ -119,7 +118,7 @@ Tracking adds `spent-with-carryover-<id>`, `total-saved`, `real-saved`, and
 Upstream fields with no Actualist counterpart in the current model:
 `leftover-pos-<id>` (an internal envelope cell), `buffered` and `buffered-auto`
 as separate values (Actualist's automatic income hold is described in
-`BudgetHoldSQL.swift`), and `spent-with-carryover-<id>`.
+`BudgetHoldSQL`), and `spent-with-carryover-<id>`.
 
 ## Oracle-only actions
 
@@ -139,7 +138,7 @@ decide whether to implement:
 
 Entry point: `BudgetMonthOracleReplay.replay` (`ActualistTests/BudgetMonthOracleReplaySupport.swift`).
 Each action goes through the production write seam for its handler, and reads
-go through `BudgetDatabase.fetchBudgetSnapshot`. Tests are in
+go through `BudgetMonthSQL.fetchBudgetSnapshot`. Tests are in
 `BudgetMonthOracleReplayTests.swift`; the partition test checks that replayed
 cases and oracle-only cases together cover all 88 manifest cases.
 
@@ -206,14 +205,13 @@ months only; tracking months have no To Budget.
   `lastMonthOverspent`. To Budget takes last month's overspend from `envelopeCarryIn`,
   and no screen or widget reads the field. It is compared with the oracle instead.
 
-These checks are strict and are never wrapped in `withKnownIssue`. Against the
-pinned oracle, every identity holds on every envelope state (checked by a
-local script that is not committed). On the production replay, every identity holds
-in every case. The exposed `lastMonthOverspent` is the one defect found, and it is
-compared with the oracle rather than as an identity. It was OP-35, fixed and no longer
-registered: `BudgetMonthSQL.fetchBudgetMonth(month:in:db:)` once set it to 0 while
-`envelopeCarryIn` computed the value and the snapshot discarded it. Its `to-budget`
-identity always held.
+The Swift replay checks these identities strictly on the Actualist envelope
+snapshots it reaches. A failure is never a known issue. The replay does not check
+the identities on the oracle's own states or on skipped states. It compares
+`lastMonthOverspent` with the oracle separately. That field once differed (OP-35):
+`BudgetMonthSQL.fetchBudgetMonth(month:in:db:)` set it to 0 while `envelopeCarryIn`
+computed the value and the snapshot discarded it. It is fixed and no longer
+registered.
 
 Classification (`BudgetMonthOracleDivergences.swift`): each mismatch is classified
 by its path and values. Only OP-32 is classified; OP-26 through OP-31 and OP-33
@@ -230,14 +228,12 @@ through OP-35 were fixed and are no longer registered.
   step's output is corrected and the month is re-derived, to confirm that the
   attributed cascade rows disappear. Until then, downstream attribution is unverified.
 
-Stale markers: each OP's case set is a literal in `BudgetMonthOracleReplayTests.swift`
-and derived from a local, uncommitted mirror of the classifier. A listed case whose
-divergence disappears fails with "Known issue was not recorded". An unlisted case
+Stale markers: each OP's case set is a literal in `BudgetMonthOracleReplayTests`.
+A listed case whose divergence disappears fails with "Known issue was not recorded". An unlisted case
 that shows a divergence fails strictly.
 
 ## Domain registration
 
 `config/parity/domains.json` lists `budget-month` as `covered`, with
 `BudgetMonthOracleReplayTests` as its oracle suite, so
-`scripts/parity.sh verify budget-month` runs the Swift replay. This harness does not
-edit that file.
+`scripts/parity.sh verify budget-month` runs the Swift replay.

@@ -28,7 +28,7 @@ count, then transfer payees, then name, and returns ten. Under `IS_TESTING` Actu
 2017-01-01, so seeded dates are offsets from that day; the replay dates its rows from the real day
 by the same offsets (`offsets` in each case).
 
-19 cases: frequency order, ties (by name, by id against name, by case, at the tenth place), the
+20 cases (19 replayed, one oracle-only): frequency order, ties (by name, by id against name, by case, at the tenth place), the
 window edge (83, 84 and 85 days), counts that only recent use changes, the limit of ten, a transfer
 payee, a space as a name, deleted payees and transactions, a merged payee, a split, off-budget and
 closed accounts, future dates, transactions without a payee. `favorite-ignored` is oracle-only: the
@@ -41,4 +41,4 @@ handler ignores the favorite flag and Actual's autocomplete puts favorites first
 returns with Actual's common payees followed by the remaining listed payees in `payees-get` order. The
 picker is the whole list, so a payee Actualist ranks that Actual does not, or the reverse, shows as a
 different order. The picker's 5-suggestion cap and name sort of the suggestions are client code in
-Actual and are not compared. Differences from Actual: OP-253, OP-254.
+Actual and are not compared. Difference from Actual: OP-254.

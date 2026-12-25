@@ -19,6 +19,7 @@ scripts/lab/budgets.sh month "<name>" YYYY-MM   # read a month through Actual's 
 scripts/lab/budgets.sh snapshot "<name>" <dir>  # db.sqlite as a freshly synced client sees it
 scripts/lab/budgets.sh apply "<name>" YYYY-MM "<cat>,<cat>"   # run Actual's engine on those categories
 scripts/lab/budgets.sh edit "<name>" <kind> <values>          # one edit by a second client, then a sync
+scripts/lab/budgets.sh reset-sync "<name>" [--password <new> | --no-upload] [--current-password <p>]   # see reset-sync below
 ```
 
 ## Configuration

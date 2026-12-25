@@ -126,9 +126,9 @@ One synthetic budget, optional rules, and one import call.
 
 ## Cases
 
-544 cases, seed `20261011`.
+549 cases, seed `20261011`.
 
-- **Named (164)**: from known upstream behavior.
+- **Named (169)**: from known upstream behavior.
   - Rules before matching: account-moving rules, no category learning, transfer
     payees from a rule (insert and matched plain row), off-budget category
     stripping (insert, match, split children), matched transfers keeping a nil
@@ -191,13 +191,13 @@ fixture and are skipped by the replay:
 ## Swift replay
 
 `BankSyncOracleReplayTests` (with `BankSyncOracleReplaySupport`,
-`BankSyncOracleFixture`, `BankSyncOracleReplayCaseIDs`) replays the 531 other
+`BankSyncOracleFixture`, `BankSyncOracleReplayCaseIDs`) replays the 536 other
 cases through the production import reconcile CSV import and Bank Sync share.
 
 - **Entry point.** A starter database seeded with the fixture's upstream rows
   (`worldTables` once, then the case's `rules`, `schedules` and raw
   `transactions` and its preferences), then:
-  `ImportReconcileProjection.previewDraft` -> `BudgetDatabase.previewRules` ->
+  `ImportReconcileProjection.previewDraft` -> `RulePreviewSQL.previewRules` ->
   `ImportReconcileProjection.project` -> `reconcileProjectedImport` ->
   `importReconcileWrites` (plus `BankSyncReconciliation.openingBalance` and
   `makeBankSyncOpeningBalanceMessages` for a first-sync `simplefin` case),

@@ -9,8 +9,8 @@ directory is the generator side only. Each phase adds functions and cases.
   pinned Actual file the harness reads). One entry per function.
 - `cases.mjs`: the plan builder, the older families, and the structural
   invariants. It never holds an expected output. Seeded generators use
-  `mulberry32`, shared with `scripts/parity/sync-merkle/cases.mjs`. Families
-  added in Phase 2 live beside it: `case-kit.mjs` (shared draws, CSV text and
+  `mulberry32`, shared with `scripts/parity/sync-merkle/cases.mjs`. Later
+  families live beside it: `case-kit.mjs` (shared draws, CSV text and
   byte encoders), `decode-cases.mjs` (`decodeCsvBytes`),
   `csv-file-option-cases.mjs` (skip lines and encodings for `parseCsvRecords`),
   `amount-fields-cases.mjs` (`parseAmountFields`) and
@@ -112,7 +112,7 @@ QIF amount positive when the account previously used CSV direction columns.
 
 ## CAMT.053 statements
 
-`camt-cases.mjs` supplies 24 named files and 32 files of 12 seeded entries
+`camt-cases.mjs` supplies 26 named files and 32 files of 12 seeded entries
 each (seed `SEED + 15`). The runner compares Actual's real `parseFile` on
 the XML bytes with the extracted `parseCAMT`. It also checks that the
 converter produces the same results for bytes and the text decoded by
@@ -177,7 +177,7 @@ String(pref) === 'true'`, `outValue = pref ?? ''`, `hasHeaderRow = String(pref) 
 raw rows by the column literally named `date`, then
 `applyFieldMappings`, `parseDate`, `parseAmountFields`, `parseCategoryFields`,
 `amountToInteger` per row. The `import-notes-<account>-csv` preference is written by
-`onImport` but never read anywhere in v26.11.0 (only `sync-import-notes-` for Bank
+`onImport` but never read anywhere in the pinned release (only `sync-import-notes-` for Bank
 Sync is), so importing notes stays on; cases with it set pin that. `fileName` supplies
 the extension `parseFile` dispatches on and the `.tsv` test, which is case-sensitive
 (`BANK.TSV` gets a comma delimiter).

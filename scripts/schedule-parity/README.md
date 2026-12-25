@@ -49,7 +49,7 @@ removes it. A full run takes about 4 seconds.
 | `recurrence` (136) | `getNextDate`, `getNextDateAfter`, the oracle's rschedule occurrence list, and the `schedule/get-upcoming-dates` handler, at several `from` days per condition | per `from`: `nextDate`, `nextDateNoSkipWeekend`, `nextDateAfter`, 6 `occurrences` (`raw` and weekend-`adjusted`), `upcoming`; each outcome as `{value, error}` |
 | `status` (49) | `getStatus` and `getUpcomingDays` over today offsets, completed/paid flags and upcoming lengths (`7`, `1`, `14`, `oneMonth`, `currentMonth`, `2-week`, `3-day`, `1-month`, `12-month`, `1-year`, `0-day`, `5-week`, and the default) | per row: `status`, `error` |
 | `conversion` (10) | the web app's `createSingleTimeScheduleFromTransaction` (`desktop-client/src/util/schedule-actions.ts`, "Schedule this future transaction") on an in-memory budget, its `send()` calls forwarded to the server handlers of the same name | `input` (the register row passed in), `calls`, `sent.scheduleCreate` (conditions and schedule fields), `sent.ruleUpdateActions`, and the `stored` schedule and rule rows |
-| `stateful` (72) | `createSchedule`, `advanceSchedulesService`, `skipNextDate`, `setNextDate`, `updateSchedule` and `schedule/post-transaction` on an in-memory budget, with the schedule json-path service running | `before` and, after every step, `after`: `schedules`, `nextDates`, `paths`, `rules`, `transactions`, `effective` (next date, completed, has-transaction, status) and `preview` |
+| `stateful` (74) | `createSchedule`, `advanceSchedulesService`, `skipNextDate`, `setNextDate`, `updateSchedule` and `schedule/post-transaction` on an in-memory budget, with the schedule json-path service running | `before` and, after every step, `after`: `schedules`, `nextDates`, `paths`, `rules`, `transactions`, `effective` (next date, completed, has-transaction, status) and `preview` |
 
 Recurrence: 26 named (3 of them plain dates) plus 110 seeded. Seeded configs
 cross daily/weekly/monthly/yearly, intervals 1 to 12, day-of-month patterns
@@ -120,14 +120,14 @@ Oracle function to production seam:
 | `getNextDate(cond, from)` | `ScheduleRuleProjection.dateRule(from:)` (the stored-rule decoder), then `ScheduleRuleMutation.initialNextDate(for:asOf:)`, which `createSchedule` and a date edit call |
 | `getNextDate(..., noSkipWeekend)` | the same two primitives `initialNextDate` is built from, `nextOccurrence(onOrAfter:applyWeekendAdjustment: false)` then `lastOccurrence(applyWeekendAdjustment: false)` |
 | `getNextDateAfter(cond, after)` | `ScheduleRuleMutation.nextDateAfterSkip(recurrence:currentDayID:)`, what `skipNextDate` calls |
-| `getStatus`, `getUpcomingDays` | `ScheduleStatus.resolve(...)` and `ScheduleUpcomingLength.days(for:today:)`: the exact calls `BudgetDatabase.fetchSchedules(budgetID:today:)` makes per schedule (stored upcoming length, or "7"), so the pure call is the read path's own logic |
-| `advanceSchedulesService(true)` | `BudgetDatabase.advanceSchedules(budgetID:today:now:)` (the day marker `metadata.json` is removed before each run, since Actual keeps none per call) |
-| `skipNextDate`, `setNextDate({advance: true})` | `scheduleMutationReview` then `BudgetDatabase.skipNextDate(review:now:)` |
-| `setNextDate({reset: true})` | `BudgetDatabase.updateSchedule(review:fields:asOfDayID:now:)` with `resetNextDate` |
+| `getStatus`, `getUpcomingDays` | `ScheduleStatus.resolve(...)` and `ScheduleUpcomingLength.days(for:today:)`: the exact calls `ScheduleSQL.fetchSchedules(budgetID:today:in:)` makes per schedule (stored upcoming length, or "7"), so the pure call is the read path's own logic |
+| `advanceSchedulesService(true)` | `SchedulePostingSQL.advanceSchedules(budgetID:today:postingAllowed:now:in:)` (the day marker `metadata.json` is removed before each run, since Actual keeps none per call) |
+| `skipNextDate`, `setNextDate({advance: true})` | `ScheduleReviewSQL.scheduleMutationReview` then `ScheduleEditSQL.skipNextDate(review:now:in:)` |
+| `setNextDate({reset: true})` | `ScheduleEditSQL.updateSchedule(review:fields:asOfDayID:now:in:)` with `resetNextDate` |
 | `updateSchedule` date or amount edit | `updateSchedule` with `ScheduleEditFields.dateRule` / `.amount` |
-| `schedule/post-transaction` | `BudgetDatabase.postScheduleOccurrence(...)`, with the draft built as `LocalFirstActualStore.postSchedule` builds it |
-| `createSchedule` | `BudgetDatabase.createSchedule(_:now:)` with `asOfDayID` the case's `createdOn` |
-| `createSingleTimeScheduleFromTransaction` | `ScheduleTransactionConversionPlanner.plan(from:scheduleID:)`, the whole definition `BudgetDatabase.convertFutureTransaction` stores |
+| `schedule/post-transaction` | `SchedulePostingSQL.postScheduleOccurrence(...)`, with the draft built as `ScheduleWorkflows.postSchedule` builds it |
+| `createSchedule` | `ScheduleEditSQL.createSchedule(_:now:in:)` with `asOfDayID` the case's `createdOn` |
+| `createSingleTimeScheduleFromTransaction` | `ScheduleTransactionConversionPlanner.plan(from:scheduleID:)`, the whole definition `ScheduleConversionSQL.convertFutureTransaction` stores |
 
 How each family compares:
 
@@ -173,7 +173,7 @@ Excluded from the replay, each with its reason:
   containing such a step. An `advance` step with `syncSuccess: false` replays through
   `advanceSchedules(postingAllowed: false)`.
 
-Known divergences found by the replay are registered as OP-51 to OP-53 and OP-87 in
+Known divergences found by the replay are registered as OP-51, OP-53 and OP-87 in
 `config/parity/known-divergences.json`.
 
 ## Upstream behavior worth knowing

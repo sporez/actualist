@@ -1,6 +1,6 @@
 # New Budget schema generator and interop checker
 
-Evidence harness for audit item 1.1 (Z1). It builds a fresh budget through
+Evidence harness for the New Budget starter schema. It builds a fresh budget through
 upstream Actual's real `createBudget` path and loads budgets through upstream's
 real `loadBudget` path. There is no server and no network (`fetch` is replaced
 by a throwing stub in `no-network-setup.mjs`).
@@ -14,8 +14,8 @@ by a throwing stub in `no-network-setup.mjs`).
   installed or written there.
 - node `v24.21.0`, `python3`, `sqlite3`.
 
-Outputs go to `NEWBUDGET_OUT_DIR` (default
-`<repo>/.artifacts/audit-remediation-2026-10/newbudget-schema`, gitignored).
+Outputs go to `NEWBUDGET_OUT_DIR` (default: a `newbudget-schema` folder under
+`<repo>/.artifacts/`, gitignored).
 `drift` uses its own temp folder and removes it after a passing run.
 
 ## Generate
@@ -92,6 +92,8 @@ Writes the Swift starter-schema source from `schema.sql` and `seed-rows.json`
 `$NEWBUDGET_OUT_DIR/ActualStarterSchema.swift`; it never writes into the repo by
 default. Copy the output into `Actualist/LocalFirst/Database/ActualStarterSchema.swift`
 deliberately. Never edit that file by hand; regenerate after a new `generate` run.
+Swift suites: `NewBudgetStarterSchemaTests` (the seed is the schema a fresh pinned Actual
+budget holds) and `ReservedSyncDatasetTests` (server messages cannot write local tables).
 To check the Swift seed itself, run the `seedWrittenForUpstreamInterop` test,
 copy the `db.sqlite` it leaves in the test process's temp directory, and pass it
 to `run.sh check`.
