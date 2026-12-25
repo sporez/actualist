@@ -121,6 +121,13 @@ permits more work or easier validation.
   credentials/transport security, and visual primitives respectively.
 - `Actualist/Widgets/` owns app-side widget snapshots and shared widget models;
   `ActualistWidget/` owns the extension UI and timelines.
+- `Actualist/Watch/` owns the contract between the phone and watch apps and the
+  phone's side of the connection. `ActualistWatch/` is the watchOS app and
+  `ActualistWatchWidgets/` its complications. The phone holds the only database
+  and does all money math. The watch receives display text, tones and ratios,
+  never minor units: `Int` is 32 bits on Apple Watch Series 8 and older, and no
+  simulator shows a value that does not fit. Compile for a device after changing
+  a file the watch shares ([Apple Watch](docs/DEVELOPMENT.md#apple-watch)).
 - `ActualistTests/` is a flat unit/integration suite named by production type or
   workflow; `ActualistUITests/` is grouped by visible surface.
 
@@ -770,8 +777,8 @@ different ranges, guards fixed in one layout and not the other.
    "just for this file" helper.
 2. **Search before creating anything.** Before adding a function, type,
    extension, formatter, coordinator, view modifier, lint or script, run
-   `rg` across `Actualist/`, `ActualistWidget/` and, for test helpers,
-   `ActualistTests/`. Search for:
+   `rg` across `Actualist/`, `ActualistWidget/`, `ActualistWatch/`,
+   `ActualistWatchWidgets/` and, for test helpers, `ActualistTests/`. Search for:
    - its likely names, with synonyms: `dayID`/`dateID`/`isoDate`,
      `money`/`amountText`/`formatted`, `isCurrent`/`generation`;
    - its core expression: `TimeZone(secondsFromGMT: 0)`,
@@ -865,6 +872,10 @@ can be found with a regex adds its rule in the commit that creates it.
 | Watch database projection | `WatchSourceSQL` assembles spending, account order and entry choices | Running independent view queries |
 | Watch source reads | `store.watchSource` (`WatchSourceWorkflows`) checks the opening after a read | Retaining a database across a switch |
 | Watch display state | `WatchStateBuilder` uses the privacy-filtered widget snapshot and watch source | Sending unmasked names or ratios |
+| Phone and watch messages | `WatchMessage` (`Actualist/Watch/WatchMessage.swift`) encodes every WatchConnectivity payload | A second dictionary format |
+| Entries waiting on the watch | `WatchClient` (`Actualist/Watch/WatchClient.swift`) over `WatchOutbox` saves before sending or publishing. An entry leaves only when saved on the phone or deleted by the person | Sending a request from a view, dropping an entry on an error |
+| Watch tone colors and month pace | `WatchPresentation.swift` (`Actualist/Watch/`), for the app and its complications | A second tone switch or elapsed-month fraction in a watch target |
+| Today, Yesterday or a short date | `RelativeDayText.text(dayID:now:calendar:)` (`Shared/RelativeDayText.swift`), in the widget and watch targets | A local relative date for a day ID |
 | Phone connectivity | `PhoneWatchSession` adapts WCSession to `PhoneWatchLink` | Crossing actors with message dictionaries |
 | Phone watch publication | `WatchSyncCoordinator` owns refresh, invalidation and complication delivery | Publishing from individual screens |
 | Watch transaction delivery | `WatchTransactionReceiver` checks the request ID under the shared write lock | Retrying a write with a fresh ID |

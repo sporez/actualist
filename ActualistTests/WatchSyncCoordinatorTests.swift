@@ -40,7 +40,7 @@ struct WatchSyncCoordinatorTests {
         let widgets = WidgetSnapshotCoordinator(snapshotStore: files, reloadAllTimelines: {})
         let coordinator = WatchSyncCoordinator(
             appState: app, session: ShortcutsBudgetSession(appState: app), link: link,
-            widgets: widgets, snapshotStore: files, inBackground: { false }
+            widgets: widgets, inBackground: { false }
         )
         #expect(coordinator.pendingPublication == nil)
         #expect(link.contexts.isEmpty)
@@ -85,7 +85,7 @@ struct WatchSyncCoordinatorTests {
         link.isWatchAppInstalled = false
         let coordinator = WatchSyncCoordinator(
             appState: app, session: ShortcutsBudgetSession(appState: app), link: link,
-            widgets: WidgetSnapshotCoordinator(), snapshotStore: WidgetSnapshotStore(directoryURL: nil)
+            widgets: WidgetSnapshotCoordinator()
         )
         defer { withExtendedLifetime(coordinator) {} }
         await link.deliver(.refresh)
@@ -116,7 +116,7 @@ struct WatchSyncCoordinatorTests {
         let link = Link()
         let coordinator = WatchSyncCoordinator(
             appState: app, session: ShortcutsBudgetSession(appState: app), link: link,
-            widgets: WidgetSnapshotCoordinator(), snapshotStore: WidgetSnapshotStore(directoryURL: nil),
+            widgets: WidgetSnapshotCoordinator(),
             inBackground: { true }
         )
         defer { withExtendedLifetime(coordinator) {} }
@@ -147,41 +147,59 @@ struct WatchSyncCoordinatorTests {
         #expect(execution.begins == execution.ends)
     }
 
-    @Test func unavailableBudgetUsesOnlyMatchingSavedDataAndAlwaysReplies() async throws {
-        let directory = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
-        defer { try? FileManager.default.removeItem(at: directory) }
-        let files = WidgetSnapshotStore(directoryURL: directory)
+    /// A cold launch answers only once the budget is open, with everything needed to log.
+    @Test func aRefreshWaitsForABudgetThatIsStillOpening() async throws {
         let bundle = try await fixtures.makeOpenedWritableStoreBundle()
         let app = try fixtures.makeAppState(for: bundle)
-        let source = try await bundle.store.widgetSource.fetchWidgetSource(budgetID: "group-1")
-        let updated = Date(timeIntervalSince1970: 1_783_080_000)
-        try files.save(WidgetFinancialSnapshotBuilder.make(
-            source: source, budgetID: "group-1", budgetName: "Saved", privacyEnabled: false, now: updated
-        ))
+        bundle.store.reset()
+        let link = Link()
+        let coordinator = WatchSyncCoordinator(
+            appState: app, session: ShortcutsBudgetSession(appState: app), link: link, widgets: WidgetSnapshotCoordinator()
+        )
+        defer { withExtendedLifetime(coordinator) {} }
+        let opening = TestLatch(), resume = TestLatch()
+        defer { resume.trip() }
+        bundle.store.seams.budgetOpenSuspension = {
+            opening.trip()
+            await resume.wait()
+        }
+        let restore = Task {
+            await app.budgetSessionTransitions.run(.restore, budgetID: "group-1") {
+                _ = try? await bundle.store.openCachedBudget(bundle.budget)
+            }
+        }
+        try #require(await opening.wait(timeout: TestWait.defaultTimeout))
+        let refresh = Task { await link.deliver(.refresh) }
+        resume.trip()
+        _ = await restore.value
+        await refresh.value
+        guard case .state(let state)?? = link.replies.first else {
+            Issue.record("Missing refresh state")
+            return
+        }
+        #expect(state.budget?.entry != nil)
+        #expect(state.budget?.spending != nil)
+    }
+
+    @Test func aRefreshWithoutAReadableBudgetLeavesTheWatchItsCopy() async throws {
+        let bundle = try await fixtures.makeOpenedWritableStoreBundle()
+        let app = try fixtures.makeAppState(for: bundle)
         bundle.store.reset()
         app.setupPhase = .needsConnection
         let link = Link()
         let coordinator = WatchSyncCoordinator(
-            appState: app, session: ShortcutsBudgetSession(appState: app), link: link,
-            widgets: WidgetSnapshotCoordinator(), snapshotStore: files
+            appState: app, session: ShortcutsBudgetSession(appState: app), link: link, widgets: WidgetSnapshotCoordinator()
         )
         defer { withExtendedLifetime(coordinator) {} }
-        await coordinator.pendingPublication?.value
-        #expect(link.contexts.isEmpty)
-        await link.deliver(.refresh)
-        #expect(link.contexts.isEmpty)
-        app.settings.randomizedDisplayValuesEnabled = true
         await link.deliver(.refresh)
         app.settings.selectedBudgetID = nil
         await link.deliver(.refresh)
-        try #require(link.replies.count == 3)
-        guard case .state(let cached)? = link.replies[0], case .state(let empty)? = link.replies[2] else {
+        try #require(link.replies.count == 2)
+        #expect(link.replies[0] == nil)
+        guard case .state(let empty)? = link.replies[1] else {
             Issue.record("Missing refresh state")
             return
         }
-        #expect(cached.budget?.name == "Saved")
-        #expect(cached.sentAt == updated)
-        #expect(link.replies[1] == nil)
         #expect(empty.budget == nil)
     }
 }
