@@ -87,9 +87,9 @@ final class LogModel {
         path = [.review]
     }
 
-    /// Whether the phone still takes entries for the budget this one was started in.
+    /// Whether the watch still shows the real numbers of the budget this entry belongs to.
     func isAllowed(by state: WatchBudgetState?) -> Bool {
-        state?.budget?.id == budget.id && state?.budget?.entry != nil
+        state?.budget?.id == budget.id && state?.budget?.usesSampleValues == false
     }
 
     func save(with client: WatchClient) async {

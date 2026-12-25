@@ -9,26 +9,34 @@ struct WatchBudgetState: Codable, Equatable, Sendable {
     static let currentSchemaVersion = 1
 
     let schemaVersion: Int
+    let order: WatchStateOrder
+    /// How old the numbers are, for display only. Nothing is ordered by a clock.
     let sentAt: Date
     /// Always a dark theme; the watch has no light appearance.
     let theme: ActualistThemeOption
     /// Nil while no budget is open on the phone.
     let budget: WatchBudget?
 
-    init(sentAt: Date, theme: ActualistThemeOption, budget: WatchBudget?) {
+    init(order: WatchStateOrder, sentAt: Date, theme: ActualistThemeOption, budget: WatchBudget?) {
         schemaVersion = Self.currentSchemaVersion
+        self.order = order
         self.sentAt = sentAt
         self.theme = theme
         self.budget = budget
     }
 
-    /// A date later than now comes from a clock that was wrong, so nothing can be older.
-    func isNewer(than other: WatchBudgetState, now: Date = Date()) -> Bool {
-        sentAt > other.sentAt && sentAt <= now.addingTimeInterval(60)
-    }
-
     func hasSameContent(as other: WatchBudgetState) -> Bool {
         schemaVersion == other.schemaVersion && theme == other.theme && budget == other.budget
+    }
+}
+
+/// The phone's own count of the states it made. Channels deliver them in any order.
+struct WatchStateOrder: Codable, Equatable, Sendable {
+    let issuer: UUID
+    let number: Int
+
+    func isLater(than other: WatchStateOrder) -> Bool {
+        issuer == other.issuer && number > other.number
     }
 }
 
@@ -41,8 +49,6 @@ struct WatchAmount: Codable, Equatable, Sendable {
 
 struct WatchBudget: Codable, Equatable, Sendable {
     let id: String
-    /// Stays the same when a sync reset gives the budget a new ID.
-    let fileID: String?
     let name: String
     /// `yyyy-MM`, the month the numbers belong to.
     let month: String

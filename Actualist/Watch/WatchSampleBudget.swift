@@ -3,7 +3,9 @@ import Foundation
 /// Made-up numbers for the complication gallery, previews and tests.
 extension WatchBudgetState {
     static func sample(now: Date = Date()) -> WatchBudgetState {
-        WatchBudgetState(sentAt: now, theme: .actualPurple, budget: .sample(now: now))
+        WatchBudgetState(
+            order: WatchStateOrder(issuer: UUID(), number: 1), sentAt: now, theme: .actualPurple, budget: .sample(now: now)
+        )
     }
 }
 
@@ -40,7 +42,7 @@ extension WatchBudget {
         let scale = spent / steps.prefix(elapsed).reduce(0, +)
         let current = running(elapsed, scale: scale)
         return WatchBudget(
-            id: "sample", fileID: "sample-file", name: "Household", month: WidgetMonthID.current(now: now), usesSampleValues: false,
+            id: "sample", name: "Household", month: WidgetMonthID.current(now: now), usesSampleValues: false,
             overview: WatchOverview(
                 headlineTitle: "To Budget", headline: amount(65_560), spent: amount(243_120),
                 budgeted: amount(420_000), income: amount(585_000), spentFraction: 0.58,

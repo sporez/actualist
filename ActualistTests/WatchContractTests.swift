@@ -69,7 +69,7 @@ struct WatchEntryDraftTests {
 struct WatchOutboxTests {
     private func request() -> WatchTransactionRequest {
         WatchTransactionRequest(
-            id: UUID(), budgetID: "sample", budgetFileID: nil, direction: .expense, amountMinorUnits: 1_250, accountID: nil,
+            id: UUID(), budgetID: "sample", direction: .expense, amountMinorUnits: 1_250, accountID: nil,
             payeeID: nil, payeeName: "Cafe", categoryID: nil, createdAt: Date(), timeZoneIdentifier: "GMT"
         )
     }
@@ -118,7 +118,7 @@ struct WatchMessageTests {
     @Test func everyKindRoundTrips() throws {
         let now = Date(timeIntervalSince1970: 1_800_000_000)
         let request = WatchTransactionRequest(
-            id: UUID(), budgetID: "sample", budgetFileID: nil, direction: .income, amountMinorUnits: 1, accountID: "a",
+            id: UUID(), budgetID: "sample", direction: .income, amountMinorUnits: 1, accountID: "a",
             payeeID: "p", payeeName: "P", categoryID: "c", createdAt: now, timeZoneIdentifier: "GMT"
         )
         let messages: [WatchMessage] = [

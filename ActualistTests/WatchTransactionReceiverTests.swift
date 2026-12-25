@@ -7,11 +7,11 @@ struct WatchTransactionReceiverTests {
     private let fixtures = LocalFirstActualStoreTests()
 
     private func request(
-        id: UUID = UUID(), budget: String = "group-1", file: String? = nil, amount: Int = 1_234, income: Bool = false,
+        id: UUID = UUID(), budget: String = "group-1", amount: Int = 1_234, income: Bool = false,
         account: String? = "checking", payee: String? = nil, name: String? = nil, category: String? = "groceries"
     ) -> WatchTransactionRequest {
         WatchTransactionRequest(
-            id: id, budgetID: budget, budgetFileID: file, direction: income ? .income : .expense, amountMinorUnits: amount,
+            id: id, budgetID: budget, direction: income ? .income : .expense, amountMinorUnits: amount,
             accountID: account, payeeID: payee, payeeName: name, categoryID: category,
             createdAt: Date(timeIntervalSince1970: 1_783_080_000), timeZoneIdentifier: "Pacific/Kiritimati"
         )
@@ -64,7 +64,10 @@ struct WatchTransactionReceiverTests {
         let receiver = WatchTransactionReceiver(session: ShortcutsBudgetSession(appState: state))
         #expect(await receiver.receive(request(id: existing)).outcome == .saved(categoryName: "Groceries"))
         let invalid: [(WatchTransactionRequest, String)] = [
-            (request(budget: "other", file: "file-2"), "Open this entry's budget on your iPhone, then try again."),
+            (
+                request(budget: "other"),
+                "Your iPhone has another budget open. Open this entry's budget there and retry, or delete the entry."
+            ),
             (request(), ShortcutsError.accountClosed.localizedDescription),
             (request(account: "missing"), ShortcutsError.accountNotFound.localizedDescription),
             (request(account: "credit", category: "utilities"), "That category is no longer in this budget."),
@@ -77,9 +80,6 @@ struct WatchTransactionReceiverTests {
             #expect(await receiver.receive(entry).outcome == .refused(reason))
         }
         #expect(try await bundle.store.history.recentBudgetActions(budgetID: "group-1").isEmpty)
-        // A sync reset gave this file a new budget ID while the entry waited.
-        let afterReset = request(budget: "group-0", file: "file-1", account: "credit")
-        #expect(await receiver.receive(afterReset).outcome == .saved(categoryName: "Groceries"))
     }
 
     @Test func deletedPayeeFallsBackToNameAndOffBudgetIgnoresCategory() async throws {

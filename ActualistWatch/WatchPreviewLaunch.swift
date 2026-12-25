@@ -12,7 +12,7 @@ enum WatchPreviewLaunch {
     static var state: WatchBudgetState {
         let theme = UserDefaults.standard.string(forKey: "actualist-watch-theme").flatMap(ActualistThemeOption.init)
         let sample = WatchBudgetState.sample()
-        return WatchBudgetState(sentAt: sample.sentAt, theme: theme ?? sample.theme, budget: sample.budget)
+        return WatchBudgetState(order: sample.order, sentAt: sample.sentAt, theme: theme ?? sample.theme, budget: sample.budget)
     }
 
     /// `-actualist-watch-text` counts text sizes from the smallest, 0 to 11. The watch

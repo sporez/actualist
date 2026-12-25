@@ -1,20 +1,19 @@
 import Foundation
 
 struct WatchStateBuilder {
-    private let fileID: String?
     private let currency: BudgetCurrency
 
     static func make(
-        snapshot: WidgetSnapshot?, fileID: String? = nil, source: WatchBudgetSource?, appearance: ActualistAppearance,
+        order: WatchStateOrder, snapshot: WidgetSnapshot?, source: WatchBudgetSource?, appearance: ActualistAppearance,
         now: Date = Date()
     ) -> WatchBudgetState {
         let theme = SystemThemePair.seeded(from: appearance.option(for: .dark)).dark
         guard let snapshot, let overview = snapshot.overview, let summary = overview.displayedSummary else {
-            return WatchBudgetState(sentAt: now, theme: theme, budget: nil)
+            return WatchBudgetState(order: order, sentAt: now, theme: theme, budget: nil)
         }
-        let builder = WatchStateBuilder(fileID: fileID, currency: source?.currency ?? .catalog(code: snapshot.currencyCode ?? ""))
+        let builder = WatchStateBuilder(currency: source?.currency ?? .catalog(code: snapshot.currencyCode ?? ""))
         let budget = builder.budget(snapshot: snapshot, source: source, overview: overview, summary: summary, now: now)
-        return WatchBudgetState(sentAt: snapshot.updatedAt, theme: theme, budget: budget)
+        return WatchBudgetState(order: order, sentAt: snapshot.updatedAt, theme: theme, budget: budget)
     }
 
     private func amount(_ value: WidgetMoney) -> WatchAmount {
@@ -31,7 +30,7 @@ struct WatchStateBuilder {
         )
         let budgeted = progress?.base == .budgeted
         return WatchBudget(
-            id: snapshot.budgetID, fileID: fileID, name: snapshot.budgetName, month: snapshot.month,
+            id: snapshot.budgetID, name: snapshot.budgetName, month: snapshot.month,
             usesSampleValues: snapshot.privacyEnabled,
             overview: WatchOverview(
                 headlineTitle: summary.kind.title, headline: amount(summary.amount), spent: amount(overview.spent),

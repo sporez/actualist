@@ -136,7 +136,7 @@ final class WatchClient {
         switch message {
         case .state(let incoming):
             // Channels are not ordered with each other: a queued state can arrive after a newer one.
-            if let state, state.isNewer(than: incoming) { return }
+            if let state, state.order.isLater(than: incoming.order) { return }
             let changed = state?.hasSameContent(as: incoming) != true || !isStateSaved
             state = incoming
             do {

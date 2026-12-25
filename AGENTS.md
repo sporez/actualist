@@ -873,6 +873,7 @@ can be found with a regex adds its rule in the commit that creates it.
 | Watch source reads | `store.watchSource` (`WatchSourceWorkflows`) checks the opening after a read | Retaining a database across a switch |
 | Watch display state | `WatchStateBuilder` uses the privacy-filtered widget snapshot and watch source | Sending unmasked names or ratios |
 | Phone and watch messages | `WatchMessage` (`Actualist/Watch/WatchMessage.swift`) encodes every WatchConnectivity payload | A second dictionary format |
+| Order of the states sent to the watch, and an erase it still has to hear about | `WatchStateLedger` (`Actualist/Watch/WatchStateLedger.swift`): a stored count, compared by `WatchStateOrder.isLater(than:)` | Comparing dates from two clocks |
 | Entries waiting on the watch | `WatchClient` (`Actualist/Watch/WatchClient.swift`) over `WatchOutbox` saves before sending or publishing. An entry leaves only when saved on the phone or deleted by the person | Sending a request from a view, dropping an entry on an error |
 | Watch tone colors and month pace | `WatchPresentation.swift` (`Actualist/Watch/`), for the app and its complications | A second tone switch or elapsed-month fraction in a watch target |
 | Today, Yesterday or a short date | `RelativeDayText.text(dayID:now:calendar:)` (`Shared/RelativeDayText.swift`), in the widget and watch targets | A local relative date for a day ID |

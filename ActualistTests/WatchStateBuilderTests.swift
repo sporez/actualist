@@ -3,6 +3,8 @@ import Testing
 @testable import Actualist
 
 struct WatchStateBuilderTests {
+    private let order = WatchStateOrder(issuer: UUID(), number: 1)
+
     private func snapshot(sample: Bool = false, tracking: Bool = false) -> WidgetSnapshot {
         let category = BudgetMonthCategory(
             id: "food", name: "Private food", isIncome: false, hidden: false, groupID: "group",
@@ -57,7 +59,7 @@ struct WatchStateBuilderTests {
 
     @Test(arguments: [false, true])
     func monthAndComparisonUseDisplayUnits(tracking: Bool) throws {
-        let state = WatchStateBuilder.make(snapshot: snapshot(tracking: tracking), source: source(), appearance: .fixed(.blueCurrent))
+        let state = WatchStateBuilder.make(order: order, snapshot: snapshot(tracking: tracking), source: source(), appearance: .fixed(.blueCurrent))
         let budget = try #require(state.budget)
         #expect(state.theme == .blueCurrent)
         #expect(budget.overview.headlineTitle == (tracking ? "Projected Savings" : "To Budget"))
@@ -77,7 +79,7 @@ struct WatchStateBuilderTests {
         var masked = snapshot(sample: true)
         masked.updatedAt = Date(timeIntervalSince1970: 0)
         let state = WatchStateBuilder.make(
-            snapshot: masked, source: source(), appearance: .fixed(.coastalSageLight), now: Date(timeIntervalSince1970: 0)
+            order: order, snapshot: masked, source: source(), appearance: .fixed(.coastalSageLight), now: Date(timeIntervalSince1970: 0)
         )
         #expect(state.theme == SystemThemePair.seeded(from: .coastalSageLight).dark)
         let budget = try #require(state.budget)
@@ -90,7 +92,7 @@ struct WatchStateBuilderTests {
         for secret in ["Private", "123.45", "1.2345", "8,765.43", "234.56"] {
             #expect(!encoded.contains(secret))
         }
-        let other = WatchStateBuilder.make(snapshot: masked, source: source(last: [0, 0]), appearance: .fixed(.actualPurple))
+        let other = WatchStateBuilder.make(order: order, snapshot: masked, source: source(last: [0, 0]), appearance: .fixed(.actualPurple))
         #expect(other.budget?.spending == trend)
     }
 
@@ -111,7 +113,7 @@ struct WatchStateBuilderTests {
             )
         }
         let state = WatchStateBuilder.make(
-            snapshot: widget, source: source(last: [0, 0]),
+            order: order, snapshot: widget, source: source(last: [0, 0]),
             appearance: .matchingSystem(.init(light: .actualPurpleLight, dark: .emberAmber))
         )
         #expect(state.theme == .emberAmber)

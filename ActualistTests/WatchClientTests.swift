@@ -38,6 +38,14 @@ struct WatchClientTests {
     private let files = WatchFileStore(directoryURL: FileManager.default.temporaryDirectory.appending(path: UUID().uuidString))
     private let link = FakeLink()
 
+    private let phone = UUID()
+
+    private func state(_ number: Int, issuer: UUID? = nil, sentAt: Date = Date(), budget: WatchBudget? = .sample()) -> WatchMessage {
+        .state(WatchBudgetState(
+            order: WatchStateOrder(issuer: issuer ?? phone, number: number), sentAt: sentAt, theme: .whyNab, budget: budget
+        ))
+    }
+
     private func client(
         answerLimit: Duration = TestWait.defaultTimeout, onChange: @escaping @MainActor () -> Void = {}
     ) -> WatchClient {
@@ -48,7 +56,7 @@ struct WatchClientTests {
 
     private func request() -> WatchTransactionRequest {
         WatchTransactionRequest(
-            id: UUID(), budgetID: "sample", budgetFileID: nil, direction: .expense, amountMinorUnits: 1_250, accountID: nil,
+            id: UUID(), budgetID: "sample", direction: .expense, amountMinorUnits: 1_250, accountID: nil,
             payeeID: nil, payeeName: "Cafe", categoryID: nil, createdAt: Date(), timeZoneIdentifier: "GMT"
         )
     }
@@ -154,19 +162,17 @@ struct WatchClientTests {
     @Test func aStateThatCannotBeSavedRemovesTheOldOne() throws {
         var changes = 0
         let client = client { changes += 1 }
-        let now = Date(timeIntervalSince1970: 1_700_000_000)
-        link.onMessage?(.state(.sample(now: now)))
+        link.onMessage?(state(1))
         let folder = try #require(files.directoryURL)
         // A folder in the staged file's place makes the write fail and leaves removal possible.
         let blocker = folder.appending(path: "WatchState.json.staged/x")
         try FileManager.default.createDirectory(at: blocker, withIntermediateDirectories: true)
-        let cleared = WatchBudgetState(sentAt: now.addingTimeInterval(1), theme: .whyNab, budget: nil)
-        link.onMessage?(.state(cleared))
+        link.onMessage?(state(2, budget: nil))
         #expect(files.loadState() == nil)
         #expect(changes == 2)
         try FileManager.default.removeItem(at: folder.appending(path: "WatchState.json.staged"))
         // The same content again, now saved, still reaches the complications.
-        link.onMessage?(.state(WatchBudgetState(sentAt: now.addingTimeInterval(2), theme: .whyNab, budget: nil)))
+        link.onMessage?(state(3, budget: nil))
         #expect(files.loadState()?.budget == nil)
         #expect(changes == 3)
         #expect(client.state?.budget == nil)
@@ -188,17 +194,6 @@ struct WatchClientTests {
         try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: folder)
         #expect(link.refreshes == 1)
         #expect(client.outbox.waiting == [entry])
-    }
-
-    /// A phone whose clock was ahead must not keep the watch on those numbers, least of all
-    /// when the next state is an erase.
-    @Test func aStateFromTheFutureDoesNotBlockLaterOnes() {
-        let client = client()
-        link.onMessage?(.state(.sample(now: Date().addingTimeInterval(86_400))))
-        #expect(client.state?.budget != nil)
-        link.onMessage?(.state(WatchBudgetState(sentAt: Date(), theme: .whyNab, budget: nil)))
-        #expect(client.state?.budget == nil)
-        #expect(files.loadState()?.budget == nil)
     }
 
     /// The session can call a phone reachable that has just gone.
@@ -277,22 +272,25 @@ struct WatchClientTests {
         #expect(try files.loadOutbox().waiting == [earlier, later])
     }
 
-    @Test func anOlderStateNeverReplacesANewerOne() {
+    /// Channels deliver in any order and either clock can be wrong, so only the phone's count
+    /// decides. An erase must win over a real state that was sent before it and arrives late.
+    @Test func thePhonesCountDecidesWhichStateIsLater() {
         var changes = 0
         let client = client { changes += 1 }
-        let now = Date(timeIntervalSince1970: 1_700_000_000)
-        let newer = WatchBudgetState.sample(now: now)
-        link.onMessage?(.state(newer))
-        link.onMessage?(.state(WatchBudgetState(sentAt: now.addingTimeInterval(-60), theme: .whyNab, budget: nil)))
-        #expect(client.state == newer)
-        // The same numbers sent later move only the time, so complications keep their budget.
-        let resent = WatchBudgetState(sentAt: now.addingTimeInterval(60), theme: newer.theme, budget: newer.budget)
-        link.onMessage?(.state(resent))
-        #expect(client.state == resent)
-        #expect(changes == 1)
-        // An erased budget is forgotten on disk too.
-        link.onMessage?(.state(WatchBudgetState(sentAt: now.addingTimeInterval(120), theme: .whyNab, budget: nil)))
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        link.onMessage?(state(7, sentAt: now))
+        link.onMessage?(state(8, sentAt: now.addingTimeInterval(-86_400), budget: nil))
+        #expect(client.state?.budget == nil)
+        link.onMessage?(state(7, sentAt: now.addingTimeInterval(86_400)))
+        #expect(client.state?.budget == nil)
         #expect(files.loadState()?.budget == nil)
         #expect(changes == 2)
+        // The same content again changes only its age, so complications keep their budget.
+        link.onMessage?(state(9, sentAt: now, budget: nil))
+        #expect(client.state?.sentAt == now)
+        #expect(changes == 2)
+        // A reinstalled phone app counts from 1 again.
+        link.onMessage?(state(1, issuer: UUID(), sentAt: now))
+        #expect(client.state?.budget != nil)
     }
 }

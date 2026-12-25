@@ -6,6 +6,7 @@ final class WatchSyncCoordinator {
     private let appState: AppState
     private let session: ShortcutsBudgetSession
     private let link: any PhoneWatchLink
+    private let ledger: WatchStateLedger
     private let inBackground: @MainActor () -> Bool
     private var publication = OperationSlot()
     private var removal = OperationGeneration()
@@ -33,16 +34,21 @@ final class WatchSyncCoordinator {
 
     init(
         appState: AppState, session: ShortcutsBudgetSession, link: any PhoneWatchLink,
-        widgets: WidgetSnapshotCoordinator = .shared,
+        widgets: WidgetSnapshotCoordinator = .shared, defaults: UserDefaults = .standard,
         inBackground: @escaping @MainActor () -> Bool = { UIApplication.shared.applicationState == .background }
     ) {
         self.appState = appState
         self.session = session
         self.link = link
+        ledger = WatchStateLedger(defaults: defaults)
         self.inBackground = inBackground
         widgets.onPublication = { [weak self] snapshot in
             guard let self else { return }
-            if let snapshot { publish(snapshot: snapshot) } else { clear() }
+            if let snapshot {
+                publish(snapshot: snapshot)
+            } else if !session.isSelectionUnreadable {
+                clear()
+            }
         }
         link.onAvailabilityChange = { [weak self] in self?.availabilityChanged() }
         link.onMessage = { [weak self] message, reply in
@@ -85,8 +91,13 @@ final class WatchSyncCoordinator {
         publication.cancel()
         if lastContext?.budget != nil { lastContext = nil }
         if lastComplication?.budget != nil { lastComplication = nil }
+        ledger.owesClear = true
         guard installed else { return }
-        send(WatchStateBuilder.make(snapshot: nil, source: nil, appearance: appState.settings.appearance))
+        send(cleared())
+    }
+
+    private func cleared() -> WatchBudgetState {
+        WatchStateBuilder.make(order: ledger.next(), snapshot: nil, source: nil, appearance: appState.settings.appearance)
     }
 
     func enteringBackground() {
@@ -109,6 +120,8 @@ final class WatchSyncCoordinator {
                 // A later publication can retry the same content.
             }
         }
+        // Either state replaces the numbers an erase was meant to remove.
+        if lastContext?.hasSameContent(as: state) == true { ledger.owesClear = false }
         if inBackground() { transferComplication(state) }
     }
 
@@ -131,7 +144,7 @@ final class WatchSyncCoordinator {
     private func publish(snapshot: WidgetSnapshot? = nil) {
         guard installed else { return }
         guard appState.settings.selectedBudgetID != nil else {
-            if !session.isSelectionUnreadable { clear() }
+            if ledger.owesClear || !session.isSelectionUnreadable { clear() }
             return
         }
         let ticket = publication.begin()
@@ -180,21 +193,13 @@ final class WatchSyncCoordinator {
         guard current(), let snapshot, snapshot.budgetID == id, snapshot.privacyEnabled == inputs.privacy,
               snapshot.month == WidgetMonthID.current(now: now),
               snapshot.overview?.displayedSummary != nil else { return nil }
-        var source: WatchBudgetSource?
-        do {
-            source = try await store.watchSource.fetch(
-                budgetID: id, privacyEnabled: inputs.privacy, preferredIDs: inputs.order,
-                defaultID: inputs.defaultID, now: now
-            )
-        } catch where error.isCancellation {
-            // A superseded read must not send a state the watch cannot log with.
-            return nil
-        } catch {
-            // Balances still help when this budget has no readable spending days or payees.
-        }
-        guard current() else { return nil }
+        // Without this read the state could not log, and it would replace one that can.
+        guard let source = try? await store.watchSource.fetch(
+            budgetID: id, privacyEnabled: inputs.privacy, preferredIDs: inputs.order,
+            defaultID: inputs.defaultID, now: now
+        ), current() else { return nil }
         let state = WatchStateBuilder.make(
-            snapshot: snapshot, fileID: inputs.selection.fileID, source: source, appearance: inputs.appearance, now: now
+            order: ledger.next(), snapshot: snapshot, source: source, appearance: inputs.appearance, now: now
         )
         #if DEBUG
         await beforeSend?()
@@ -246,11 +251,11 @@ final class WatchSyncCoordinator {
 
     private func refresh(reply: WatchReply) async {
         guard let id = appState.settings.selectedBudgetID else {
-            guard !session.isSelectionUnreadable else {
+            guard ledger.owesClear || !session.isSelectionUnreadable else {
                 reply(nil)
                 return
             }
-            reply(.state(WatchStateBuilder.make(snapshot: nil, source: nil, appearance: appState.settings.appearance)))
+            reply(.state(cleared()))
             clear()
             return
         }
@@ -270,14 +275,14 @@ final class WatchSyncCoordinator {
               appState.budgetSelectionGeneration.isCurrent(selection, requiringNotCancelled: true),
               appState.settings.selectedBudgetID == id else {
             if appState.settings.selectedBudgetID == nil {
-                reply(.state(WatchStateBuilder.make(snapshot: nil, source: nil, appearance: appState.settings.appearance)))
+                reply(.state(cleared()))
             } else {
                 reply(lastContext.flatMap { matchesSelection($0) ? .state($0) : nil })
             }
             return
         }
         state = state.flatMap { matchesSelection($0) ? $0 : nil }
-        if let lastContext, matchesSelection(lastContext), state.map({ lastContext.isNewer(than: $0) }) ?? true {
+        if let lastContext, matchesSelection(lastContext), state.map({ lastContext.order.isLater(than: $0.order) }) ?? true {
             reply(.state(lastContext))
         } else {
             // An empty reply leaves the watch its copy when the budget cannot open yet.

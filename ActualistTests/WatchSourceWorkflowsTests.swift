@@ -57,7 +57,10 @@ struct WatchSourceWorkflowsTests {
         let snapshot = WidgetFinancialSnapshotBuilder.make(
             source: widget, budgetID: "group-1", budgetName: "Test", privacyEnabled: false, now: now
         )
-        let state = WatchStateBuilder.make(snapshot: snapshot, source: source, appearance: .fixed(.actualPurple), now: now)
+        let state = WatchStateBuilder.make(
+            order: WatchStateOrder(issuer: UUID(), number: 1), snapshot: snapshot, source: source,
+            appearance: .fixed(.actualPurple), now: now
+        )
         let budget = try #require(state.budget)
         #expect(budget.overview.spent.text == source.currency.formatted(13_045))
         #expect(budget.spending?.total.text == source.currency.formatted(12_345))

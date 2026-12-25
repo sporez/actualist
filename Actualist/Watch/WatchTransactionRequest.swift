@@ -11,8 +11,6 @@ struct WatchTransactionRequest: Codable, Equatable, Identifiable, Sendable {
     let id: UUID
     /// The budget shown when the entry was made. The phone refuses it for any other.
     let budgetID: String
-    /// Finds the same budget again after a sync reset changed its ID.
-    let budgetFileID: String?
     let direction: Direction
     /// A magnitude in stored minor units, at most `WatchEntryDraft.maximumMinorUnits`.
     let amountMinorUnits: Int

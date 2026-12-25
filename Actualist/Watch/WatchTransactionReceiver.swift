@@ -7,9 +7,7 @@ struct WatchTransactionReceiver {
     func receive(_ request: WatchTransactionRequest) async -> WatchTransactionResult {
         let outcome: WatchTransactionResult.Outcome
         do {
-            let prepared = try await session.prepare(
-                access: .watch, matching: request.budgetID, fileID: request.budgetFileID
-            )
+            let prepared = try await session.prepare(access: .watch, matching: request.budgetID)
             outcome = try await session.withExclusiveWrite(in: prepared) { budget in
                 try await save(request, in: budget)
             }
@@ -94,7 +92,7 @@ struct WatchTransactionReceiver {
         case .budgetBusy, .deviceLocked:
             .postponed(error.localizedDescription)
         case .noBudgetSelected:
-            .refused("Open this entry's budget on your iPhone, then try again.")
+            .refused("Your iPhone has another budget open. Open this entry's budget there and retry, or delete the entry.")
         case .categoryNotFound:
             .refused("That category is no longer in this budget.")
         case .accountClosed, .accountNotFound, .defaultAccountMissing, .amountInvalid, .budgetFileMissing:

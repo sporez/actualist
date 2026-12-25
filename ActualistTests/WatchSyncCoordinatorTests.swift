@@ -5,6 +5,7 @@ import Testing
 @MainActor
 struct WatchSyncCoordinatorTests {
     private let fixtures = LocalFirstActualStoreTests()
+    private let defaults = UserDefaults(suiteName: "WatchSyncCoordinatorTests.\(UUID().uuidString)")!
 
     private final class Link: PhoneWatchLink {
         var rejectContext = false
@@ -40,7 +41,7 @@ struct WatchSyncCoordinatorTests {
         let widgets = WidgetSnapshotCoordinator(snapshotStore: files, reloadAllTimelines: {})
         let coordinator = WatchSyncCoordinator(
             appState: app, session: ShortcutsBudgetSession(appState: app), link: link,
-            widgets: widgets, inBackground: { false }
+            widgets: widgets, defaults: defaults, inBackground: { false }
         )
         #expect(coordinator.pendingPublication == nil)
         #expect(link.contexts.isEmpty)
@@ -75,6 +76,46 @@ struct WatchSyncCoordinatorTests {
         resume.trip()
         await obsolete.value
         #expect(link.contexts.count == 2)
+        #expect(link.contexts[1].order.isLater(than: link.contexts[0].order))
+    }
+
+    /// Erased while the watch could not be reached: it is told the next time it can be, also
+    /// when the phone is locked by then and its settings could merely be unreadable.
+    @Test func anEraseTheWatchMissedIsSentLater() async throws {
+        let bundle = try await fixtures.makeOpenedWritableStoreBundle()
+        let app = try fixtures.makeAppState(for: bundle)
+        let link = Link()
+        let locked = TestLatch()
+        let widgets = WidgetSnapshotCoordinator(snapshotStore: WidgetSnapshotStore(directoryURL: nil), reloadAllTimelines: {})
+        func coordinator() -> WatchSyncCoordinator {
+            WatchSyncCoordinator(
+                appState: app, session: ShortcutsBudgetSession(appState: app, isDeviceLocked: { locked.isOpen }),
+                link: link, widgets: widgets, defaults: defaults, inBackground: { false }
+            )
+        }
+        var first: WatchSyncCoordinator? = coordinator()
+        await first?.pendingPublication?.value
+        try #require(link.contexts.last?.budget != nil)
+        link.isWatchAppInstalled = false
+        link.onAvailabilityChange?()
+        app.settings.selectedBudgetID = nil
+        widgets.clearSnapshot()
+        #expect(link.contexts.last?.budget != nil)
+
+        first = nil
+        locked.trip()
+        link.isWatchAppInstalled = true
+        let relaunched = coordinator()
+        await relaunched.pendingPublication?.value
+        #expect(link.contexts.last?.budget == nil)
+        let count = link.contexts.count
+        // Told once. From here an empty selection on a locked phone means unreadable settings.
+        widgets.clearSnapshot()
+        link.onAvailabilityChange?()
+        await link.deliver(.refresh)
+        #expect(link.contexts.count == count)
+        #expect(link.replies == [nil])
+        withExtendedLifetime(relaunched) {}
     }
 
     @Test func liveRefreshWorksBeforeInstallationIsReportedAndWhenContextFails() async throws {
@@ -85,7 +126,7 @@ struct WatchSyncCoordinatorTests {
         link.isWatchAppInstalled = false
         let coordinator = WatchSyncCoordinator(
             appState: app, session: ShortcutsBudgetSession(appState: app), link: link,
-            widgets: WidgetSnapshotCoordinator()
+            widgets: WidgetSnapshotCoordinator(), defaults: defaults
         )
         defer { withExtendedLifetime(coordinator) {} }
         await link.deliver(.refresh)
@@ -116,7 +157,7 @@ struct WatchSyncCoordinatorTests {
         let link = Link()
         let coordinator = WatchSyncCoordinator(
             appState: app, session: ShortcutsBudgetSession(appState: app), link: link,
-            widgets: WidgetSnapshotCoordinator(),
+            widgets: WidgetSnapshotCoordinator(), defaults: defaults,
             inBackground: { true }
         )
         defer { withExtendedLifetime(coordinator) {} }
@@ -133,7 +174,7 @@ struct WatchSyncCoordinatorTests {
             #expect(state.budget?.entry != nil)
         }
         let entry = WatchTransactionRequest(
-            id: UUID(), budgetID: "group-1", budgetFileID: nil, direction: .expense, amountMinorUnits: 100, accountID: "checking",
+            id: UUID(), budgetID: "group-1", direction: .expense, amountMinorUnits: 100, accountID: "checking",
             payeeID: nil, payeeName: nil, categoryID: "groceries", createdAt: Date(), timeZoneIdentifier: TimeZone.current.identifier
         )
         await link.deliver(.transaction(entry))
@@ -154,7 +195,7 @@ struct WatchSyncCoordinatorTests {
         bundle.store.reset()
         let link = Link()
         let coordinator = WatchSyncCoordinator(
-            appState: app, session: ShortcutsBudgetSession(appState: app), link: link, widgets: WidgetSnapshotCoordinator()
+            appState: app, session: ShortcutsBudgetSession(appState: app), link: link, widgets: WidgetSnapshotCoordinator(), defaults: defaults
         )
         defer { withExtendedLifetime(coordinator) {} }
         let opening = TestLatch(), resume = TestLatch()
@@ -190,7 +231,7 @@ struct WatchSyncCoordinatorTests {
         let unlocked = TestLatch()
         let coordinator = WatchSyncCoordinator(
             appState: app, session: ShortcutsBudgetSession(appState: app, isDeviceLocked: { !unlocked.isOpen }),
-            link: link, widgets: WidgetSnapshotCoordinator()
+            link: link, widgets: WidgetSnapshotCoordinator(), defaults: defaults
         )
         defer { withExtendedLifetime(coordinator) {} }
         await link.deliver(.refresh)
