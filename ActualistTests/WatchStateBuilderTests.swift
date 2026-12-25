@@ -74,7 +74,8 @@ struct WatchStateBuilderTests {
     }
 
     @Test func sampleReplacesAmountsNamesAndRatiosAndScalesTheEntireTrend() throws {
-        let masked = snapshot(sample: true)
+        var masked = snapshot(sample: true)
+        masked.updatedAt = Date(timeIntervalSince1970: 0)
         let state = WatchStateBuilder.make(
             snapshot: masked, source: source(), appearance: .fixed(.coastalSageLight), now: Date(timeIntervalSince1970: 0)
         )
@@ -83,6 +84,7 @@ struct WatchStateBuilderTests {
         #expect(budget.entry == nil)
         let trend = try #require(budget.spending)
         let spent = try #require(masked.overview?.spent.minorUnits)
+        #expect(trend.total == budget.overview.spent)
         #expect(trend.thisMonth.last == BudgetCurrency.usd.displayUnits(fromMinorUnits: spent))
         let encoded = String(decoding: try JSONEncoder().encode(state), as: UTF8.self)
         for secret in ["Private", "123.45", "1.2345", "8,765.43", "234.56"] {

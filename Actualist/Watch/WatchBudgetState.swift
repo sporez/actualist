@@ -74,6 +74,8 @@ struct WatchSpendingTrend: Codable, Equatable, Sendable {
     let thisMonth: [Double]
     /// Display units, one value for every day of last month.
     let lastMonth: [Double]
+    /// Expense spending through today, excluding later dates in the month.
+    let total: WatchAmount
     let today: WatchAmount
     /// How this month compares with last month at the same day, without a sign. Nil with no
     /// spending last month.

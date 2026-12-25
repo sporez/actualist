@@ -61,6 +61,7 @@ final class TransactionWorkflows {
         budgetID: String,
         transactionID callerTransactionID: String? = nil,
         actionSource: BudgetActionSource = .ui,
+        requiresLiveReferences: Bool = false,
         didCreate: @escaping @MainActor @Sendable () async -> Void
     ) async throws -> TransactionMutationResult {
         let database = try store.requireDatabase(for: budgetID)
@@ -74,7 +75,7 @@ final class TransactionWorkflows {
         let transactionID = callerTransactionID ?? UUID().uuidString
         var builder = LocalFirstSyncMessageBuilder()
         let payeeResolution = try await resolvePayeeIfNeeded(
-            draft: draft,
+            draft: draft, validatesPayeeAtCommit: requiresLiveReferences,
             database: database,
             builder: &builder
         )
@@ -143,6 +144,12 @@ final class TransactionWorkflows {
             let settled = try PayeeSQL.settlePayeeCreation(
                 resolvedPayeeID: payeeResolution.payeeID, creation: creation, in: database, db: db
             )
+            if requiresLiveReferences {
+                try TransactionCreationSQL.validateLiveReferences(
+                    draft: draft, existingPayeeID: settled.createdPayeeID == nil ? settled.payeeID : nil,
+                    in: database, db: db
+                )
+            }
             let settledTransactionMessages: [ActualSyncDecodedMessage]
             if let built = payeeResolution.payeeID, let final = settled.payeeID {
                 settledTransactionMessages = PayeeSQL.retargetingPayee(
@@ -489,6 +496,7 @@ final class TransactionWorkflows {
 
     private func resolvePayeeIfNeeded(
         draft: TransactionDraft,
+        validatesPayeeAtCommit: Bool = false,
         database: BudgetDatabase,
         builder: inout LocalFirstSyncMessageBuilder
     ) async throws -> (payeeID: String?, messages: [ActualSyncDecodedMessage]) {
@@ -497,7 +505,7 @@ final class TransactionWorkflows {
         if (draft.payeeID ?? "").isEmpty && trimmedName.isEmpty && !draft.isTransfer {
             return (nil, [])
         }
-        if let selectedPayeeID = draft.payeeID, !selectedPayeeID.isEmpty {
+        if !validatesPayeeAtCommit, let selectedPayeeID = draft.payeeID, !selectedPayeeID.isEmpty {
             try await TransactionCreationSQL.requireLivePayee(selectedPayeeID, in: database)
         }
         let resolved = try await TransactionCreationSQL.resolveOrCreatePayeeMessages(
@@ -612,7 +620,20 @@ final class TransactionWorkflows {
     }
 }
 
-extension TransactionWorkflows: TransactionRepositoryProtocol { }
+extension TransactionWorkflows: TransactionRepositoryProtocol {
+    func createTransactionAndRefresh(
+        _ draft: TransactionDraft,
+        budgetID: String,
+        transactionID: String?,
+        actionSource: BudgetActionSource,
+        didCreate: @escaping @MainActor @Sendable () async -> Void
+    ) async throws -> TransactionMutationResult {
+        try await createTransactionAndRefresh(
+            draft, budgetID: budgetID, transactionID: transactionID, actionSource: actionSource,
+            requiresLiveReferences: false, didCreate: didCreate
+        )
+    }
+}
 
 extension TransactionWorkflows: BudgetCacheOwner {
     func invalidateCaches(_ caches: Set<BudgetCache>, in opening: BudgetSession) {

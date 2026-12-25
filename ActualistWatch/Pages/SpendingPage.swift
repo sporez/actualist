@@ -9,10 +9,12 @@ struct SpendingPage: View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 6) {
                 VStack(alignment: .leading, spacing: 0) {
-                    Text("Spent in \(WidgetMonthID.displayName(budget.month) ?? budget.month)")
+                    // Through today, like the chart. Overview has the whole month, which can
+                    // include transactions dated later.
+                    Text("\(WidgetMonthID.displayName(budget.month) ?? budget.month) So Far")
                         .font(.footnote.weight(.semibold))
                         .foregroundStyle(palette.secondaryText)
-                    Text(budget.overview.spent.text)
+                    Text((budget.spending?.total ?? budget.overview.spent).text)
                         .font(.watchAmount(.title2))
                         .lineLimit(1)
                         .minimumScaleFactor(0.5)

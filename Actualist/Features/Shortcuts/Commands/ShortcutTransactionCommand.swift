@@ -154,7 +154,7 @@ enum ShortcutTransactionCommand {
         let result = try await prepared.store.transactions.createTransactionAndRefresh(
             draft,
             budgetID: prepared.budgetID, transactionID: id,
-            actionSource: actionSource,
+            actionSource: actionSource, requiresLiveReferences: actionSource == .watch,
             didCreate: {}
         )
         return (result.changed.transactions.first ?? id, draft)

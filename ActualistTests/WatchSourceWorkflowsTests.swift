@@ -44,6 +44,26 @@ struct WatchSourceWorkflowsTests {
         #expect(source.spending.lastMonth == Array(repeating: 0, count: 29) + [2800])
     }
 
+    @Test func laterTransactionsAffectOnlyTheFullMonthOverview() async throws {
+        let bundle = try await LocalFirstActualStoreTests().makeOpenedWritableStoreBundle(additionalFixtureSQL: """
+            INSERT INTO transactions (id, acct, date, amount, category, tombstone)
+            VALUES ('later', 'checking', 20260715, -700, 'groceries', 0);
+            """)
+        let now = try #require(ActualDateOnly.noonDate(fromDayID: "2026-07-04"))
+        let source = try await bundle.store.watchSource.fetch(
+            budgetID: "group-1", privacyEnabled: false, preferredIDs: [], defaultID: nil, now: now
+        )
+        let widget = try await bundle.store.widgetSource.fetchWidgetSource(budgetID: "group-1", now: now)
+        let snapshot = WidgetFinancialSnapshotBuilder.make(
+            source: widget, budgetID: "group-1", budgetName: "Test", privacyEnabled: false, now: now
+        )
+        let state = WatchStateBuilder.make(snapshot: snapshot, source: source, appearance: .fixed(.actualPurple), now: now)
+        let budget = try #require(state.budget)
+        #expect(budget.overview.spent.text == source.currency.formatted(13_045))
+        #expect(budget.spending?.total.text == source.currency.formatted(12_345))
+        #expect(budget.spending?.thisMonth.last == 123.45)
+    }
+
     // The picker oracle stops at ten and does not suggest categories.
     @Test func favoritesAndRecentMappedPayeesSuggestOnlyTheLatestVisibleExpense() async throws {
         let now = try #require(ActualDateOnly.noonDate(fromDayID: "2026-07-10"))

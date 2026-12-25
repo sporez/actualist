@@ -15,6 +15,13 @@ final class WatchSourceWorkflows {
         self.store = store
     }
 
+    func payee(id: String, budgetID: String) async throws -> ActualPayee? {
+        let opening = try BudgetSession.require(store.session, for: budgetID)
+        let payee = try await WatchSourceSQL.payee(id: id, in: opening.database)
+        guard store.session === opening else { throw CancellationError() }
+        return payee
+    }
+
     // The envelope screen omits income groups. Entry validation needs both kinds.
     func category(id: String, budgetID: String) async throws -> ActualCategory? {
         let opening = try BudgetSession.require(store.session, for: budgetID)

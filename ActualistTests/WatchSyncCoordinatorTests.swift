@@ -154,8 +154,9 @@ struct WatchSyncCoordinatorTests {
         let bundle = try await fixtures.makeOpenedWritableStoreBundle()
         let app = try fixtures.makeAppState(for: bundle)
         let source = try await bundle.store.widgetSource.fetchWidgetSource(budgetID: "group-1")
+        let updated = Date(timeIntervalSince1970: 1_783_080_000)
         try files.save(WidgetFinancialSnapshotBuilder.make(
-            source: source, budgetID: "group-1", budgetName: "Saved", privacyEnabled: false
+            source: source, budgetID: "group-1", budgetName: "Saved", privacyEnabled: false, now: updated
         ))
         bundle.store.reset()
         app.setupPhase = .needsConnection
@@ -166,7 +167,9 @@ struct WatchSyncCoordinatorTests {
         )
         defer { withExtendedLifetime(coordinator) {} }
         await coordinator.pendingPublication?.value
+        #expect(link.contexts.isEmpty)
         await link.deliver(.refresh)
+        #expect(link.contexts.isEmpty)
         app.settings.randomizedDisplayValuesEnabled = true
         await link.deliver(.refresh)
         app.settings.selectedBudgetID = nil
@@ -177,6 +180,7 @@ struct WatchSyncCoordinatorTests {
             return
         }
         #expect(cached.budget?.name == "Saved")
+        #expect(cached.sentAt == updated)
         #expect(link.replies[1] == nil)
         #expect(empty.budget == nil)
     }

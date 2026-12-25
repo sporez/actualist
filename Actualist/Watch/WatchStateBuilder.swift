@@ -12,7 +12,7 @@ struct WatchStateBuilder {
         }
         let builder = WatchStateBuilder(currency: source?.currency ?? .catalog(code: snapshot.currencyCode ?? ""))
         let budget = builder.budget(snapshot: snapshot, source: source, overview: overview, summary: summary, now: now)
-        return WatchBudgetState(sentAt: now, theme: theme, budget: budget)
+        return WatchBudgetState(sentAt: snapshot.updatedAt, theme: theme, budget: budget)
     }
 
     private func amount(_ value: WidgetMoney) -> WatchAmount {
@@ -121,7 +121,7 @@ struct WatchStateBuilder {
         return WatchSpendingTrend(
             thisMonth: current.map(currency.displayUnits(fromMinorUnits:)),
             lastMonth: previous.map(currency.displayUnits(fromMinorUnits:)),
-            today: money(today.partialValue),
+            total: money(total), today: money(today.partialValue),
             difference: previous.contains(where: { $0 != 0 }) ? money(abs(delta.partialValue)) : nil,
             isBelowLastMonth: total < comparison
         )

@@ -35,6 +35,7 @@ extension WatchBudget {
         func running(_ days: Int, scale: Double) -> [Double] {
             steps.prefix(days).reduce(into: [Double]()) { $0.append(($0.last ?? 0) + $1 * scale) }
         }
+        let current = running(elapsed, scale: 0.9)
         return WatchBudget(
             id: "sample", name: "Household", month: WidgetMonthID.current(now: now), usesSampleValues: false,
             overview: WatchOverview(
@@ -43,7 +44,8 @@ extension WatchBudget {
                 baseTitle: "Budgeted", base: amount(420_000), overspentCount: 1, uncategorizedCount: 2
             ),
             spending: WatchSpendingTrend(
-                thisMonth: running(elapsed, scale: 0.9), lastMonth: running(30, scale: 1.12),
+                thisMonth: current, lastMonth: running(30, scale: 1.12),
+                total: amount(BudgetCurrency.usd.minorUnits(fromDisplay: current.last ?? 0) ?? 0),
                 today: amount(4_210), difference: amount(18_340), isBelowLastMonth: true
             ),
             categoryGroups: [

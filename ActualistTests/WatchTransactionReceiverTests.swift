@@ -97,6 +97,98 @@ struct WatchTransactionReceiverTests {
         #expect(result.outcome == .saved(categoryName: PrivacyDisplay.sampleName(for: .category, id: "groceries")))
     }
 
+    enum RemoteChange: CaseIterable, Sendable {
+        case closeAccount, deleteAccount, deleteLegacyAccount, deleteCategory, deletePayee
+    }
+
+    // The transaction replay has no remote mutation between validation and commit.
+    @Test(arguments: RemoteChange.allCases)
+    func referencesChangeBeforeTheEntryCommits(_ change: RemoteChange) async throws {
+        let bundle = try await fixtures.makeOpenedWritableStoreBundle(
+            additionalFixtureSQL: change == .deleteLegacyAccount
+                ? "ALTER TABLE accounts RENAME COLUMN tombstone TO deleted;" : ""
+        )
+        let state = try fixtures.makeAppState(for: bundle)
+        state.settings.defaultAccountIDByBudgetID["group-1"] = "checking"
+        let session = ShortcutsBudgetSession(appState: state)
+        let entry = request(account: nil, payee: "coffee", name: "Coffee Shop")
+        let database = try #require(bundle.store.database)
+        let (dataset, row, column): (String, String, String) = switch change {
+        case .closeAccount: ("accounts", "checking", "closed")
+        case .deleteAccount: ("accounts", "checking", "tombstone")
+        case .deleteLegacyAccount: ("accounts", "checking", "deleted")
+        case .deleteCategory: ("categories", "groceries", "tombstone")
+        case .deletePayee: ("payees", "coffee", "tombstone")
+        }
+        let remote = ActualSyncDecodedMessage(
+            timestamp: "2026-07-04T12:00:00.000Z-0000-0000000000000002",
+            dataset: dataset, row: row, column: column, serializedValue: "N:1"
+        )
+        bundle.store.seams.userActionBeforeCommitHook = { [store = bundle.store] in
+            store.seams.userActionBeforeCommitHook = nil
+            do {
+                _ = try await database.applyRemoteSyncMessages([remote])
+            } catch {
+                Issue.record("Could not apply remote change: \(error)")
+            }
+        }
+        let result = await WatchTransactionReceiver(session: session).receive(entry)
+        let expected: WatchTransactionResult.Outcome = switch change {
+        case .closeAccount: .refused(ShortcutsError.accountClosed.localizedDescription)
+        case .deleteAccount, .deleteLegacyAccount: .refused(ShortcutsError.accountNotFound.localizedDescription)
+        case .deleteCategory: .refused("That category is no longer in this budget.")
+        case .deletePayee: .saved(categoryName: "Groceries")
+        }
+        #expect(result.outcome == expected)
+        let history = try await bundle.store.history.recentBudgetActions(budgetID: "group-1")
+        if change == .deletePayee {
+            let saved = try await session.actualTransaction(id: entry.id.uuidString)
+            #expect(saved.payee != nil && saved.payee != "coffee")
+            #expect(try await session.transaction(id: entry.id.uuidString).payee == "Coffee Shop")
+            #expect(history.count == 1)
+        } else {
+            #expect(history.isEmpty)
+            #expect(try await database.pendingLocalSyncMessageCount() == 0)
+            #expect(try await bundle.store.transactions.sharedTransactionLookup(
+                budgetID: "group-1", id: entry.id.uuidString
+            ) == .missing)
+        }
+    }
+
+    @Test func aMergedPayeeUsesTheCurrentNameAndID() async throws {
+        let bundle = try await fixtures.makeOpenedWritableStoreBundle(additionalFixtureSQL: """
+            INSERT INTO payees VALUES ('bakery', 'The Bakery', NULL, 0);
+            INSERT INTO payee_mapping VALUES ('bakery', 'bakery');
+            """)
+        let session = ShortcutsBudgetSession(appState: try fixtures.makeAppState(for: bundle))
+        let entry = request(payee: "coffee", name: "Coffee Shop")
+        try await bundle.store.payees.mergePayeesAndRefresh(
+            budgetID: "group-1", sourcePayeeIDs: ["coffee"], targetPayeeID: "bakery"
+        )
+        let database = try #require(bundle.store.database)
+        let before = try await PayeeSQL.fetchPayees(orderedForPicker: false, in: database)
+        let result = await WatchTransactionReceiver(session: session).receive(entry)
+        #expect(result.outcome == .saved(categoryName: "Groceries"))
+        #expect(try await session.actualTransaction(id: entry.id.uuidString).payee == "bakery")
+        #expect(try await session.transaction(id: entry.id.uuidString).payee == "The Bakery")
+        #expect(try await PayeeSQL.fetchPayees(orderedForPicker: false, in: database) == before)
+    }
+
+    @Test func missingFileIsTemporaryWhileProtectedDataIsUnavailable() async throws {
+        let bundle = try await fixtures.makeOpenedWritableStoreBundle()
+        let state = try fixtures.makeAppState(for: bundle)
+        bundle.store.reset()
+        try bundle.fileManager.deleteImportedBudget(fileID: "file-1")
+        let locked = ShortcutsBudgetSession(appState: state, isDeviceLocked: { true })
+        let unlocked = ShortcutsBudgetSession(appState: state, isDeviceLocked: { false })
+        let entry = request()
+        let waiting = await WatchTransactionReceiver(session: locked).receive(entry)
+        #expect(waiting.outcome == .postponed(ShortcutsError.deviceLocked.localizedDescription))
+        await #expect(throws: ShortcutsError.budgetFileMissing) { try await locked.prepare() }
+        let missing = await WatchTransactionReceiver(session: unlocked).receive(entry)
+        #expect(missing.outcome == .refused(ShortcutsError.budgetFileMissing.localizedDescription))
+    }
+
     @Test(arguments: [false, true])
     func queuedEntryCannotCrossASelectionChange(erase: Bool) async throws {
         let bundle = try await fixtures.makeOpenedWritableStoreBundle()

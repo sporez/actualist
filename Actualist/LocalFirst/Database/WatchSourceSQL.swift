@@ -2,6 +2,15 @@ import Foundation
 import GRDB
 
 enum WatchSourceSQL {
+    static func payee(id: String, in database: isolated BudgetDatabase) throws -> ActualPayee? {
+        let target = try database.queue.read { db in
+            try PayeeSQL.payeeMappingTargets(in: database, db: db)[id] ?? id
+        }
+        return try PayeeSQL.fetchPayees(orderedForPicker: false, in: database).first {
+            $0.id == target && $0.transferAccount == nil
+        }
+    }
+
     static func fetch(
         now: Date, privacyEnabled: Bool, preferredIDs: [String], defaultID: String?,
         in database: isolated BudgetDatabase

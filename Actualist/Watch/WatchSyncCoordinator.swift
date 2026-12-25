@@ -166,9 +166,9 @@ final class WatchSyncCoordinator {
                 && appState.budgetSelectionGeneration.isCurrent(revision, requiringNotCancelled: true)
                 && !appState.budgetSessionTransitions.isReplacingSession(of: id)
         }
-        guard current() else { return nil }
+        guard current(), store.isOpen(budgetID: id) else { return nil }
         var snapshot = supplied
-        if snapshot == nil, store.isOpen(budgetID: id),
+        if snapshot == nil,
            let local = try? await store.widgetSource.fetchWidgetSource(budgetID: id, now: now) {
             guard current() else { return nil }
             snapshot = WidgetFinancialSnapshotBuilder.make(
@@ -176,12 +176,10 @@ final class WatchSyncCoordinator {
                 privacyEnabled: inputs.privacy, now: now
             )
         }
-        let fromDisk = snapshot == nil
-        if fromDisk { snapshot = await snapshotStore.loadOffMain() }
         guard current(), let snapshot, snapshot.budgetID == id, snapshot.privacyEnabled == inputs.privacy,
               snapshot.overview?.displayedSummary != nil else { return nil }
         var source: WatchBudgetSource?
-        if !fromDisk, snapshot.month == WidgetMonthID.current(now: now) {
+        if snapshot.month == WidgetMonthID.current(now: now) {
             source = try? await store.watchSource.fetch(
                 budgetID: id, privacyEnabled: inputs.privacy, preferredIDs: inputs.order,
                 defaultID: inputs.defaultID, now: now
@@ -233,6 +231,16 @@ final class WatchSyncCoordinator {
         await work.value
     }
 
+    // A saved snapshot can answer the requesting watch but must never replace
+    // a newer application context or spend a complication transfer.
+    private func savedReply(budgetID: String) async -> WatchBudgetState? {
+        guard let snapshot = await snapshotStore.loadOffMain(),
+              snapshot.budgetID == budgetID,
+              snapshot.privacyEnabled == appState.settings.randomizedDisplayValuesEnabled,
+              snapshot.overview?.displayedSummary != nil else { return nil }
+        return WatchStateBuilder.make(snapshot: snapshot, source: nil, appearance: appState.settings.appearance)
+    }
+
     private func refresh(reply: WatchReply) async {
         guard let id = appState.settings.selectedBudgetID else {
             reply(.state(WatchStateBuilder.make(snapshot: nil, source: nil, appearance: appState.settings.appearance)))
@@ -243,17 +251,21 @@ final class WatchSyncCoordinator {
         let epoch = removal.current
         let selection = appState.budgetSelectionGeneration.current
         let store = appState.localFirstStore
-        var state: WatchBudgetState?
+        var saved: WatchBudgetState?
         // A foreground restore may still be discovering the server. Prefer the
         // matching widget file to joining that transition just to answer the watch.
         if !store.isOpen(budgetID: id), appState.budgetSessionTransitions.isTransitionInFlight {
-            state = await build(snapshot: nil)
+            saved = await savedReply(budgetID: id)
         }
-        if state == nil, !store.isOpen(budgetID: id), removal.isCurrent(epoch, requiringNotCancelled: true) {
+        if saved == nil, !store.isOpen(budgetID: id), removal.isCurrent(epoch, requiringNotCancelled: true) {
             _ = try? await session.prepare(access: .watch, matching: id)
         }
-        if state == nil, removal.isCurrent(epoch, requiringNotCancelled: true) {
-            state = await build(snapshot: nil)
+        var local: WatchBudgetState?
+        if store.isOpen(budgetID: id), removal.isCurrent(epoch, requiringNotCancelled: true) {
+            local = await build(snapshot: nil)
+        }
+        if local == nil, saved == nil, removal.isCurrent(epoch, requiringNotCancelled: true) {
+            saved = await savedReply(budgetID: id)
         }
         guard removal.isCurrent(epoch, requiringNotCancelled: true),
               appState.budgetSelectionGeneration.isCurrent(selection, requiringNotCancelled: true),
@@ -265,13 +277,15 @@ final class WatchSyncCoordinator {
             }
             return
         }
+        let state = (local ?? saved).flatMap { matchesSelection($0) ? $0 : nil }
         if let lastContext, matchesSelection(lastContext), lastContext.sentAt > (state?.sentAt ?? .distantPast) {
-            state = lastContext
+            reply(.state(lastContext))
+        } else {
+            // An empty reply preserves the watch's copy when both the budget and
+            // the widget file are inaccessible before the first unlock.
+            reply(state.map(WatchMessage.state))
+            if let local, installed, matchesSelection(local) { send(local) }
         }
-        // An unreadable reply preserves the watch's copy if the selected budget and
-        // the widget file are both inaccessible before the first unlock.
-        reply(state.map(WatchMessage.state))
-        if let state, installed, matchesSelection(state) { send(state) }
         await sync(budgetID: id)
     }
 
