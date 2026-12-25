@@ -48,9 +48,11 @@ and iOS Liquid Glass controls.
 - Share a transaction from the transaction editor or by pressing and holding
   it. Messages shows a card with its payee, amount, and date, and the link
   opens that transaction in Actualist on another device with the same budget.
-- From an account, choose **… → Import / Export → Import Transactions…**.
-  Choose a start date and review matches before saving. You can skip a match
-  or add it as a separate transaction. **You can’t undo an entire import.**
+- From an account, open **… → Import / Export**. The App Store version has
+  **Import CSV…** for CSV and TSV files. **Import Transactions…**
+  (TestFlight 1.0.3) has the options below. It lets you choose a start date,
+  and skip a match or add it as a separate transaction. Either way you review
+  the import before saving. **You can’t undo an entire import.**
   Use **Export CSV…** in the same menu to export the transactions in view.
   - **CSV and TSV** remember columns and date and amount formats for each
     account. For an Actual export, check **Import Settings → Category**.
@@ -68,9 +70,10 @@ and iOS Liquid Glass controls.
 - Schedules in the Budget actions menu: create, edit, skip, complete, delete,
   and post them, and turn a transaction into a schedule.
 - Accounts with on-budget, off-budget, and closed balances, plus notes. Add,
-  rename, close, reopen, and reconcile accounts. Delete an account together with
-  its transactions from **Close Account**. Show a running balance on an
-  account's transactions. Manage groups when your Actual server supports them.
+  rename, close, reopen, and reconcile accounts, and delete empty ones. Delete an
+  account together with its transactions from **Close Account** (TestFlight
+  1.0.3). Show a running balance on an account's transactions. Manage groups
+  when your Actual server supports them.
 - iPad sidebar, category details, and up to five budget months side by side.
   Compact layouts can use Swipe Between Months for full-width transitions.
 - History in the Budget ⋯ menu shows up to the last 25 money-flow changes on
@@ -79,12 +82,13 @@ and iOS Liquid Glass controls.
   appear alongside them without using up a slot.
 - Reports for net worth, cash flow, spending, and budget comparisons, plus a
   Report Explorer with filters and transaction drilldown.
-- Switch budgets from the Budget ⋯ menu. When your server has no budgets, create
-  a new one or import a budget ZIP as a new budget. Export the open budget as a
-  ZIP under Settings → Budget & Data.
+- Switch budgets from the Budget ⋯ menu (TestFlight 1.0.3) or under Settings →
+  Budget & Data → Change Budget. When your server has no budgets, create a new
+  one or import a budget ZIP as a new budget. Export the open budget as a ZIP
+  under Settings → Budget & Data.
 - One-tap Bank Sync for SimpleFIN, Enable Banking and linked Apple Wallet accounts.
 - Payee and rule management under Settings → Budget & Data, and a repair tool
-  for split transactions and transfers.
+  for split transactions and transfers (TestFlight 1.0.3).
 - Widgets for account balances, category balances, the month overview, items
   that need attention, recent transactions, net worth, and quick actions.
   Configure them through Apple's **Edit Widget** controls.
@@ -132,7 +136,8 @@ reopen a dismissed amount keyboard.
 - For an encrypted budget, the separate budget encryption password.
 
 App Store and TestFlight builds correspond to `testflight/v<version>-b<build>`
-source tags. Features described here reflect the current source.
+source tags. Features described here reflect the current source. Items marked
+TestFlight are not in the App Store version yet.
 
 ## Connecting to Your Server
 
@@ -180,6 +185,9 @@ your budget's bank sync interval is longer.
   key saved on this device. Enable Banking requires a server connection set
   up in the Actual web app. Transactions from other bank providers arrive
   through regular budget sync after another client imports them.
+- Split a file larger than 10 MB before importing it. In TestFlight 1.0.3 one
+  import takes up to 2,500 transactions on or after the start date. If more
+  remain, choose a later date or split the file.
 - The Rules editor supports common conditions and actions, including split
   allocations. Formula and template actions, Set Payee Name, Set Transfer,
   and split definitions the editor cannot preserve remain read-only.
@@ -200,8 +208,9 @@ Report security issues privately as described in [SECURITY.md](SECURITY.md).
 ## Privacy
 
 Actualist has no advertising, tracking, analytics SDK, or developer-operated
-backend. It connects to your chosen Actual Budget server and, if you configure a
-SimpleFIN device token, directly to SimpleFIN.
+backend. It connects to your chosen Actual Budget server (and its fallback, if
+set), to your OpenID provider if you sign in that way, and, if you configure a
+SimpleFIN setup token, directly to the SimpleFIN bridge.
 A shared transaction goes only where you send it, and its link never sends the
 transaction to the website.
 See the full [Privacy Policy](PRIVACY.md) for its local storage, TestFlight, and
