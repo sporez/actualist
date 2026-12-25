@@ -4,6 +4,8 @@ import Observation
 /// The watch's way to the phone. The production link is `WatchSessionLink`.
 @MainActor
 protocol WatchPhoneLinking: AnyObject {
+    /// Nothing can be sent or queued before the session is active.
+    var isActivated: Bool { get }
     var isReachable: Bool { get }
     /// Requests WatchConnectivity already holds for a later delivery.
     var queuedRequestIDs: Set<UUID> { get }
@@ -33,6 +35,9 @@ final class WatchClient {
     private(set) var state: WatchBudgetState?
     private(set) var outbox = WatchOutbox()
     private(set) var isPhoneReachable = false
+    /// Whether the app is on screen. Only then does the phone coming into reach ask it for
+    /// numbers: a background wake already brings what the phone wanted to say.
+    @ObservationIgnored var isActive = false
 
     @ObservationIgnored private let files: WatchFileStore
     @ObservationIgnored private let link: any WatchPhoneLinking
@@ -43,6 +48,8 @@ final class WatchClient {
     @ObservationIgnored private var delivering: Set<UUID> = []
     /// False until the saved outbox was read. Nothing writes the file before that.
     @ObservationIgnored private var hasLoadedOutbox = false
+    /// False while the saved file is missing the state shown here.
+    @ObservationIgnored private var isStateSaved = true
 
     init(
         files: WatchFileStore, link: any WatchPhoneLinking, answerLimit: Duration = .seconds(6),
@@ -92,9 +99,11 @@ final class WatchClient {
     }
 
     /// Also withdraws a copy that has not left the watch. One the phone already has stays there.
+    /// The entry stays listed when the watch cannot save its removal, because a relaunch would
+    /// bring it back and send it.
     func discard(_ id: UUID) {
+        guard update({ $0.discard(id) }) else { return }
         link.cancelQueued(id)
-        update { $0.discard(id) }
     }
 
     #if DEBUG
@@ -104,8 +113,13 @@ final class WatchClient {
     #endif
 
     private func availabilityDidChange() {
+        let wasReachable = isPhoneReachable
         isPhoneReachable = link.isReachable
-        deliverWaiting()
+        if isActive, isPhoneReachable, !wasReachable {
+            Task { await refresh() }
+        } else {
+            deliverWaiting()
+        }
     }
 
     private func receive(_ message: WatchMessage) {
@@ -113,15 +127,24 @@ final class WatchClient {
         case .state(let incoming):
             // Channels are not ordered with each other: a queued state can arrive after a newer one.
             if let state, incoming.sentAt < state.sentAt { return }
-            let changed = state?.hasSameContent(as: incoming) != true
+            let changed = state?.hasSameContent(as: incoming) != true || !isStateSaved
             state = incoming
-            try? files.save(incoming)
+            do {
+                try files.save(incoming)
+                isStateSaved = true
+            } catch {
+                // The old file may hold real names and amounts that this state replaced.
+                files.removeState()
+                isStateSaved = false
+            }
             if changed { stateDidChange() }
             // The phone is awake with a budget: a postponed entry may go through now.
             if incoming.budget != nil { deliverWaiting() }
         case .result(let result):
             let wasListed = outbox.entries.contains { $0.id == result.requestID }
             update { $0.apply(result) }
+            // Another copy must not save an entry the person was told is not saved.
+            if case .postponed = result.outcome {} else { link.cancelQueued(result.requestID) }
             // The numbers here predate the entry, and the phone's own update can take a while.
             if wasListed, case .saved = result.outcome { Task { await refresh() } }
         case .refresh, .transaction:
@@ -145,12 +168,13 @@ final class WatchClient {
     /// Nil when the phone gave no answer in time; the request is then queued for it.
     @discardableResult
     private func deliver(_ request: WatchTransactionRequest) async -> WatchTransactionResult? {
-        guard delivering.insert(request.id).inserted else { return nil }
+        // The person can delete the entry between scheduling a delivery and this point.
+        guard link.isActivated, isWaiting(request.id), delivering.insert(request.id).inserted else { return nil }
         defer { delivering.remove(request.id) }
         if link.isReachable, let result = await liveAnswer(to: request) { return result }
         // The live message may have arrived, or still arrive, without its answer. A second copy is safe: the
         // phone writes a request ID once.
-        if outbox.waiting.contains(where: { $0.id == request.id }), !link.queuedRequestIDs.contains(request.id) {
+        if isWaiting(request.id), !link.queuedRequestIDs.contains(request.id) {
             try? link.queue(.transaction(request))
         }
         return nil
@@ -177,12 +201,20 @@ final class WatchClient {
         return nil
     }
 
-    private func update(_ change: (inout WatchOutbox) -> Void) {
-        guard (try? loadOutboxIfNeeded()) != nil else { return }
+    private func isWaiting(_ id: UUID) -> Bool {
+        outbox.waiting.contains { $0.id == id }
+    }
+
+    /// Saves before publishing. When the watch cannot save, both keep the old entries: a
+    /// waiting one is sent again and answered again, which writes nothing on the phone.
+    @discardableResult
+    private func update(_ change: (inout WatchOutbox) -> Void) -> Bool {
+        guard (try? loadOutboxIfNeeded()) != nil else { return false }
         var updated = outbox
         change(&updated)
-        guard updated != outbox else { return }
+        guard updated != outbox else { return true }
+        guard (try? files.save(updated)) != nil else { return false }
         outbox = updated
-        try? files.save(updated)
+        return true
     }
 }

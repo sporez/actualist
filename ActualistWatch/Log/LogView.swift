@@ -7,7 +7,9 @@ struct LogView: View {
 
     var body: some View {
         Group {
-            if let model {
+            // An entry in progress shows real names, so it goes when the phone turns on Sample
+            // Values, erases its data or opens another budget.
+            if let model, model.isAllowed(by: client.state) {
                 LogFlowView(model: model)
             } else {
                 LogUnavailableView(usesSampleValues: client.state?.budget?.usesSampleValues == true)

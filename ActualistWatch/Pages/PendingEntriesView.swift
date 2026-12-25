@@ -59,13 +59,16 @@ private struct PendingEntryCard: View {
     @State private var isConfirmingDelete = false
     let entry: WatchOutbox.Entry
 
+    /// These are real entries, so Sample Values hides what they say.
+    private var isMasked: Bool { client.state?.budget?.usesSampleValues == true }
+
     var body: some View {
         WatchCard {
             VStack(alignment: .leading, spacing: 6) {
                 HStack(alignment: .firstTextBaseline) {
-                    Text(entry.title).font(.body.weight(.medium)).lineLimit(1)
+                    Text(isMasked ? "Logged Entry" : entry.title).font(.body.weight(.medium)).lineLimit(1)
                     Spacer(minLength: 2)
-                    Text(entry.amountText).font(.watchAmount(.footnote)).layoutPriority(1).privacySensitive()
+                    Text(isMasked ? "•••" : entry.amountText).font(.watchAmount(.footnote)).layoutPriority(1).privacySensitive()
                 }
                 if case .refused(let reason) = entry.status {
                     Text(reason)

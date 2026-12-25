@@ -87,8 +87,13 @@ final class LogModel {
         path = [.review]
     }
 
+    /// Whether the phone still takes entries for the budget this one was started in.
+    func isAllowed(by state: WatchBudgetState?) -> Bool {
+        state?.budget?.id == budget.id && state?.budget?.entry != nil
+    }
+
     func save(with client: WatchClient) async {
-        guard phase == .editing || phase == .failed, let request = draft.request(id: requestID, budget: budget) else { return }
+        guard phase == .editing || phase == .failed, isAllowed(by: client.state), let request = draft.request(id: requestID, budget: budget) else { return }
         phase = .saving
         do {
             phase = .finished(try await client.log(

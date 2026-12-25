@@ -37,7 +37,8 @@ struct WatchOutbox: Codable, Equatable, Sendable {
         switch result.outcome {
         case .saved: entries.remove(at: index)
         case .refused(let reason): entries[index].status = .refused(reason)
-        case .postponed: entries[index].status = .waiting
+        // Answers can arrive out of order. A refusal stands until the person retries.
+        case .postponed: break
         }
     }
 

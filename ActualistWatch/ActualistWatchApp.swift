@@ -39,6 +39,7 @@ struct ActualistWatchApp: App {
                 #endif
         }
         .onChange(of: scenePhase, initial: true) { _, phase in
+            client.isActive = phase == .active
             if phase == .active { Task { await client.refresh() } }
         }
         .backgroundTask(.watchConnectivity) {

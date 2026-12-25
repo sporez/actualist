@@ -9,8 +9,10 @@ struct WatchClientTests {
     private final class FakeLink: WatchPhoneLinking {
         struct Unreachable: Error {}
 
+        var isActivated = true
         var isReachable = true
         var queued: [WatchTransactionRequest] = []
+        let didQueue = TestLatch()
         var sent: [WatchTransactionRequest] = []
         var answer: @MainActor (WatchMessage) async throws -> WatchMessage = { _ in throw Unreachable() }
         var onMessage: (@MainActor (WatchMessage) -> Void)?
@@ -21,7 +23,9 @@ struct WatchClientTests {
         func cancelQueued(_ requestID: UUID) { queued.removeAll { $0.id == requestID } }
 
         func queue(_ message: WatchMessage) throws {
-            if case .transaction(let request) = message { queued.append(request) }
+            guard case .transaction(let request) = message else { return }
+            queued.append(request)
+            didQueue.trip()
         }
 
         func send(_ message: WatchMessage) async throws -> WatchMessage {
@@ -83,6 +87,88 @@ struct WatchClientTests {
         link.onMessage?(result(entry, .saved(categoryName: nil)))
         link.onMessage?(result(entry, .saved(categoryName: nil)))
         #expect(client.outbox.entries.isEmpty)
+    }
+
+    @Test func aDeletedEntryIsNeverSentAgain() async throws {
+        link.isReachable = false
+        let entry = request()
+        let client = client()
+        _ = try await client.log(entry, amountText: "-$12.50", title: "Cafe")
+        // The phone comes back and a delivery is scheduled, then the person deletes the entry.
+        link.isReachable = true
+        link.onAvailabilityChange?()
+        client.discard(entry.id)
+        #expect(link.queued.isEmpty)
+        // This one is scheduled later, so its answer means the deleted one had its turn.
+        let next = request()
+        link.answer = { _ in .result(.init(requestID: next.id, outcome: .saved(categoryName: nil))) }
+        _ = try await client.log(next, amountText: "-$2.00", title: "Next")
+        #expect(link.sent == [next])
+
+        // When the watch cannot save the removal, the entry stays listed: a relaunch would
+        // bring it back.
+        link.isReachable = false
+        let kept = request()
+        _ = try await client.log(kept, amountText: "-$1.00", title: "Kept")
+        let folder = try #require(files.directoryURL).path
+        try FileManager.default.setAttributes([.posixPermissions: 0o500], ofItemAtPath: folder)
+        client.discard(kept.id)
+        try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: folder)
+        #expect(client.outbox.waiting == [kept])
+        #expect(link.queued.map(\.id) == [kept.id])
+    }
+
+    /// Queued for one budget, refused live while another is open: the queued copy must not
+    /// save it after all, and a slower "try later" answer must not send it again.
+    @Test func aRefusalWithdrawsTheQueuedCopyAndStands() async throws {
+        link.isReachable = false
+        let entry = request()
+        let client = client()
+        _ = try await client.log(entry, amountText: "-$12.50", title: "Cafe")
+        #expect(link.queued.count == 1)
+        link.onMessage?(result(entry, .refused("Another budget is open")))
+        #expect(link.queued.isEmpty)
+        link.onMessage?(result(entry, .postponed("Locked")))
+        #expect(client.outbox.waiting.isEmpty)
+        // The phone may still have saved an earlier copy. That answer is the truth.
+        link.onMessage?(result(entry, .saved(categoryName: nil)))
+        #expect(client.outbox.entries.isEmpty)
+    }
+
+    @Test func nothingIsSentBeforeTheSessionIsActive() async throws {
+        link.isActivated = false
+        link.isReachable = false
+        let entry = request()
+        let client = client()
+        #expect(try await client.log(entry, amountText: "-$12.50", title: "Cafe") == .waiting)
+        #expect(link.queued.isEmpty)
+        link.isActivated = true
+        link.onAvailabilityChange?()
+        #expect(await link.didQueue.wait(timeout: TestWait.defaultTimeout))
+        #expect(link.queued.map(\.id) == [entry.id])
+    }
+
+    /// Complications read the file. When a masked or cleared state cannot be saved, the old
+    /// real numbers must not stay there.
+    @Test func aStateThatCannotBeSavedRemovesTheOldOne() throws {
+        var changes = 0
+        let client = client { changes += 1 }
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        link.onMessage?(.state(.sample(now: now)))
+        let folder = try #require(files.directoryURL)
+        // A folder in the staged file's place makes the write fail and leaves removal possible.
+        let blocker = folder.appending(path: "WatchState.json.staged/x")
+        try FileManager.default.createDirectory(at: blocker, withIntermediateDirectories: true)
+        let cleared = WatchBudgetState(sentAt: now.addingTimeInterval(1), theme: .whyNab, budget: nil)
+        link.onMessage?(.state(cleared))
+        #expect(files.loadState() == nil)
+        #expect(changes == 2)
+        try FileManager.default.removeItem(at: folder.appending(path: "WatchState.json.staged"))
+        // The same content again, now saved, still reaches the complications.
+        link.onMessage?(.state(WatchBudgetState(sentAt: now.addingTimeInterval(2), theme: .whyNab, budget: nil)))
+        #expect(files.loadState()?.budget == nil)
+        #expect(changes == 3)
+        #expect(client.state?.budget == nil)
     }
 
     /// The session can call a phone reachable that has just gone.

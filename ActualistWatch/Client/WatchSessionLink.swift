@@ -2,21 +2,47 @@ import Foundation
 import WatchConnectivity
 
 /// `WatchPhoneLinking` over WatchConnectivity.
+///
+/// The session calls its delegate on its own queue. One stream carries every callback to the
+/// main actor, so messages keep their order and a background launch can wait for the last one.
 @MainActor
 final class WatchSessionLink: NSObject, WatchPhoneLinking {
     var onMessage: (@MainActor (WatchMessage) -> Void)?
     var onAvailabilityChange: (@MainActor () -> Void)?
 
-    private let session = WCSession.default
+    private enum Event {
+        case message(WatchMessage)
+        case availability
+        case marker(CheckedContinuation<Void, Never>)
+    }
 
     private enum LinkError: Error { case unreadableAnswer }
 
+    private let session = WCSession.default
+    private let events: AsyncStream<Event>
+    private let event: AsyncStream<Event>.Continuation
+
+    override init() {
+        (events, event) = AsyncStream.makeStream()
+        super.init()
+    }
+
     func activate() {
+        Task {
+            for await event in events {
+                switch event {
+                case .message(let message): onMessage?(message)
+                case .availability: onAvailabilityChange?()
+                case .marker(let reached): reached.resume()
+                }
+            }
+        }
         session.delegate = self
         session.activate()
     }
 
-    var isReachable: Bool { session.activationState == .activated && session.isReachable }
+    var isActivated: Bool { session.activationState == .activated }
+    var isReachable: Bool { isActivated && session.isReachable }
 
     var queuedRequestIDs: Set<UUID> { Set(session.outstandingUserInfoTransfers.compactMap(Self.requestID)) }
 
@@ -51,18 +77,16 @@ final class WatchSessionLink: NSObject, WatchPhoneLinking {
         session.transferUserInfo(try message.dictionary())
     }
 
-    /// Returns once a background launch has taken in everything WatchConnectivity holds.
+    /// Returns once a background launch has taken in, and saved, everything WatchConnectivity
+    /// holds. The session reports pending content only after it is active.
     func finishPendingDeliveries() async {
-        for await isPending in session.publisher(for: \.hasContentPending).values where !isPending { return }
+        for await state in session.publisher(for: \.activationState).values where state == .activated { break }
+        for await isPending in session.publisher(for: \.hasContentPending).values where !isPending { break }
+        await withCheckedContinuation { reached in _ = event.yield(.marker(reached)) }
     }
 
     private nonisolated func deliver(_ dictionary: [String: Any]) {
-        guard let message = WatchMessage(dictionary: dictionary) else { return }
-        Task { @MainActor in self.onMessage?(message) }
-    }
-
-    private nonisolated func availabilityChanged() {
-        Task { @MainActor in self.onAvailabilityChange?() }
+        if let message = WatchMessage(dictionary: dictionary) { event.yield(.message(message)) }
     }
 }
 
@@ -72,10 +96,10 @@ extension WatchSessionLink: WCSessionDelegate {
     ) {
         // The latest context also covers a first launch after the phone sent it.
         deliver(session.receivedApplicationContext)
-        availabilityChanged()
+        event.yield(.availability)
     }
 
-    nonisolated func sessionReachabilityDidChange(_ session: WCSession) { availabilityChanged() }
+    nonisolated func sessionReachabilityDidChange(_ session: WCSession) { event.yield(.availability) }
 
     nonisolated func session(_ session: WCSession, didReceiveApplicationContext context: [String: Any]) { deliver(context) }
 
