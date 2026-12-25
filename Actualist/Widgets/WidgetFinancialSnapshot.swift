@@ -88,22 +88,8 @@ struct WidgetTransactionSnapshot: Codable, Equatable, Sendable, Identifiable {
     let date: String
     let amount: WidgetMoney?
 
-    /// Today, Yesterday, or a short date. Stored text that is not a date is shown as is.
     func dayText(now: Date, calendar: Calendar) -> String {
-        let parts = date.split(separator: "-").compactMap { Int($0) }
-        guard parts.count == 3,
-              let day = calendar.date(from: DateComponents(year: parts[0], month: parts[1], day: parts[2])) else {
-            return date
-        }
-        if calendar.isDate(day, inSameDayAs: now) { return "Today" }
-        if let yesterday = calendar.date(byAdding: .day, value: -1, to: now),
-           calendar.isDate(day, inSameDayAs: yesterday) {
-            return "Yesterday"
-        }
-        var style = Date.FormatStyle.dateTime.month(.abbreviated).day()
-        style.timeZone = calendar.timeZone
-        style.locale = calendar.locale ?? .autoupdatingCurrent
-        return day.formatted(style)
+        RelativeDayText.text(dayID: date, now: now, calendar: calendar)
     }
 }
 

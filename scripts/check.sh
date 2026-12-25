@@ -126,17 +126,19 @@ section "Test growth (report only)"
 "$ROOT/scripts/lint-test-growth.sh" || true
 
 section "Xcode synchronized groups"
-# Sources are auto-registered: Actualist/, ActualistTests/, and
-# ActualistWidget/ are file system synchronized root groups, so any file on
-# disk is compiled without a pbxproj edit. The check only guards that the
+# Sources are auto-registered: Actualist/, ActualistTests/, ActualistWidget/,
+# ActualistWatch/ and ActualistWatchWidgets/ are file system synchronized root
+# groups, so any file on disk is compiled without a pbxproj edit. The check only guards that the
 # project still uses synchronized groups.
 if grep -q 'PBXFileSystemSynchronizedRootGroup' Actualist.xcodeproj/project.pbxproj \
   && grep -q 'path = Actualist;' Actualist.xcodeproj/project.pbxproj \
   && grep -q 'path = ActualistTests;' Actualist.xcodeproj/project.pbxproj \
-  && grep -q 'path = ActualistWidget;' Actualist.xcodeproj/project.pbxproj; then
+  && grep -q 'path = ActualistWidget;' Actualist.xcodeproj/project.pbxproj \
+  && grep -q 'path = ActualistWatch;' Actualist.xcodeproj/project.pbxproj \
+  && grep -q 'path = ActualistWatchWidgets;' Actualist.xcodeproj/project.pbxproj; then
   echo "Synchronized root groups present; Swift files auto-register."
 else
-  echo "error: project.pbxproj no longer uses synchronized root groups for Actualist/ActualistTests/ActualistWidget"
+  echo "error: project.pbxproj no longer uses synchronized root groups for Actualist/ActualistTests/ActualistWidget/ActualistWatch/ActualistWatchWidgets"
   status=1
 fi
 

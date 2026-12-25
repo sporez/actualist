@@ -1,6 +1,6 @@
 import Foundation
 
-/// Installation-level identifiers shared by the app and its widget extension.
+/// Installation-level identifiers shared by the app, its widgets and the watch app.
 enum AppInstallationIdentity: String, CaseIterable, Sendable {
     case production = "com.sporez.actualist"
     case development = "com.sporez.actualist.dev"
@@ -18,7 +18,7 @@ enum AppInstallationIdentity: String, CaseIterable, Sendable {
 
     static func resolve(appIdentifier: String?, bundleIdentifier: String?) -> Self? {
         guard let appIdentifier, let identity = Self(rawValue: appIdentifier),
-              bundleIdentifier == identity.rawValue || bundleIdentifier == identity.widgetBundleIdentifier else {
+              let bundleIdentifier, identity.bundleIdentifiers.contains(bundleIdentifier) else {
             return nil
         }
         return identity
@@ -30,4 +30,10 @@ enum AppInstallationIdentity: String, CaseIterable, Sendable {
     var backgroundTaskIdentifier: String { "\(rawValue).transactions.refresh" }
     var quickActionPrefix: String { "\(rawValue).quick-action." }
     var widgetBundleIdentifier: String { "\(rawValue).widgets" }
+    var watchBundleIdentifier: String { "\(rawValue).watchkitapp" }
+    var watchWidgetBundleIdentifier: String { "\(watchBundleIdentifier).widgets" }
+
+    private var bundleIdentifiers: Set<String> {
+        [rawValue, widgetBundleIdentifier, watchBundleIdentifier, watchWidgetBundleIdentifier]
+    }
 }

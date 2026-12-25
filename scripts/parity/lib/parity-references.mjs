@@ -13,7 +13,7 @@ import { repositoryRoot } from './oracle-pin.mjs';
 import { globToRegExp, loadDomains, trackedFiles } from './domains.mjs';
 
 export const allowlistPath = join(repositoryRoot, 'config/parity/unmapped-actual-references.txt');
-const SOURCE_ROOTS = ['Actualist/', 'ActualistWidget/'];
+const SOURCE_ROOTS = ['Actualist/', 'ActualistWidget/', 'ActualistWatch/', 'ActualistWatchWidgets/'];
 
 // A claim of following Actual, or a citation of its source. "Actualist" never
 // matches: every alternative needs "Actual" followed by 's, a space and a

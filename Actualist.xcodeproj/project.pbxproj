@@ -30,6 +30,44 @@
 		WW0000000000000000000017 /* Actualist/Widgets/WidgetMonthProgress.swift in Sources */ = {isa = PBXBuildFile; fileRef = WW0200000000000000000017 /* Actualist/Widgets/WidgetMonthProgress.swift */; };
 		WW0000000000000000000015 /* Actualist/Widgets/WidgetPalette.swift in Sources */ = {isa = PBXBuildFile; fileRef = WW0200000000000000000015 /* Actualist/Widgets/WidgetPalette.swift */; };
 		WW0000000000000000000016 /* Actualist/Shared/AppInstallationIdentity.swift in Sources */ = {isa = PBXBuildFile; fileRef = WW0200000000000000000016 /* Actualist/Shared/AppInstallationIdentity.swift */; };
+		AC0100000000000000000001 /* Actualist/Shared/AppInstallationIdentity.swift in Sources */ = {isa = PBXBuildFile; fileRef = WW0200000000000000000016 /* Actualist/Shared/AppInstallationIdentity.swift */; };
+		AC1100000000000000000001 /* Actualist/Shared/AppInstallationIdentity.swift in Sources */ = {isa = PBXBuildFile; fileRef = WW0200000000000000000016 /* Actualist/Shared/AppInstallationIdentity.swift */; };
+		AC0100000000000000000002 /* Actualist/DesignSystem/ActualistThemePalette.swift in Sources */ = {isa = PBXBuildFile; fileRef = WW0200000000000000000013 /* Actualist/DesignSystem/ActualistThemePalette.swift */; };
+		AC1100000000000000000002 /* Actualist/DesignSystem/ActualistThemePalette.swift in Sources */ = {isa = PBXBuildFile; fileRef = WW0200000000000000000013 /* Actualist/DesignSystem/ActualistThemePalette.swift */; };
+		AC0100000000000000000003 /* Actualist/Widgets/WidgetMonthID.swift in Sources */ = {isa = PBXBuildFile; fileRef = WW0200000000000000000004 /* Actualist/Widgets/WidgetMonthID.swift */; };
+		AC1100000000000000000003 /* Actualist/Widgets/WidgetMonthID.swift in Sources */ = {isa = PBXBuildFile; fileRef = WW0200000000000000000004 /* Actualist/Widgets/WidgetMonthID.swift */; };
+		AC2100000000000000000004 /* Actualist/Shared/AmountTone.swift in Sources */ = {isa = PBXBuildFile; fileRef = AC0200000000000000000004 /* Actualist/Shared/AmountTone.swift */; };
+		AC0100000000000000000004 /* Actualist/Shared/AmountTone.swift in Sources */ = {isa = PBXBuildFile; fileRef = AC0200000000000000000004 /* Actualist/Shared/AmountTone.swift */; };
+		AC1100000000000000000004 /* Actualist/Shared/AmountTone.swift in Sources */ = {isa = PBXBuildFile; fileRef = AC0200000000000000000004 /* Actualist/Shared/AmountTone.swift */; };
+		AC2100000000000000000005 /* Actualist/Shared/RelativeDayText.swift in Sources */ = {isa = PBXBuildFile; fileRef = AC0200000000000000000005 /* Actualist/Shared/RelativeDayText.swift */; };
+		AC0100000000000000000005 /* Actualist/Shared/RelativeDayText.swift in Sources */ = {isa = PBXBuildFile; fileRef = AC0200000000000000000005 /* Actualist/Shared/RelativeDayText.swift */; };
+		AC1100000000000000000005 /* Actualist/Shared/RelativeDayText.swift in Sources */ = {isa = PBXBuildFile; fileRef = AC0200000000000000000005 /* Actualist/Shared/RelativeDayText.swift */; };
+		AC0100000000000000000006 /* Actualist/Shared/Money.swift in Sources */ = {isa = PBXBuildFile; fileRef = AC0200000000000000000006 /* Actualist/Shared/Money.swift */; };
+		AC1100000000000000000006 /* Actualist/Shared/Money.swift in Sources */ = {isa = PBXBuildFile; fileRef = AC0200000000000000000006 /* Actualist/Shared/Money.swift */; };
+		AC0100000000000000000007 /* Actualist/Shared/BudgetCurrency.swift in Sources */ = {isa = PBXBuildFile; fileRef = AC0200000000000000000007 /* Actualist/Shared/BudgetCurrency.swift */; };
+		AC1100000000000000000007 /* Actualist/Shared/BudgetCurrency.swift in Sources */ = {isa = PBXBuildFile; fileRef = AC0200000000000000000007 /* Actualist/Shared/BudgetCurrency.swift */; };
+		AC0100000000000000000008 /* Actualist/Shared/ActualNumberFormat.swift in Sources */ = {isa = PBXBuildFile; fileRef = AC0200000000000000000008 /* Actualist/Shared/ActualNumberFormat.swift */; };
+		AC1100000000000000000008 /* Actualist/Shared/ActualNumberFormat.swift in Sources */ = {isa = PBXBuildFile; fileRef = AC0200000000000000000008 /* Actualist/Shared/ActualNumberFormat.swift */; };
+		AC0100000000000000000009 /* Actualist/Watch/WatchBudgetState.swift in Sources */ = {isa = PBXBuildFile; fileRef = AC0200000000000000000009 /* Actualist/Watch/WatchBudgetState.swift */; };
+		AC1100000000000000000009 /* Actualist/Watch/WatchBudgetState.swift in Sources */ = {isa = PBXBuildFile; fileRef = AC0200000000000000000009 /* Actualist/Watch/WatchBudgetState.swift */; };
+		AC010000000000000000000A /* Actualist/Watch/WatchTransactionRequest.swift in Sources */ = {isa = PBXBuildFile; fileRef = AC020000000000000000000A /* Actualist/Watch/WatchTransactionRequest.swift */; };
+		AC110000000000000000000A /* Actualist/Watch/WatchTransactionRequest.swift in Sources */ = {isa = PBXBuildFile; fileRef = AC020000000000000000000A /* Actualist/Watch/WatchTransactionRequest.swift */; };
+		AC010000000000000000000B /* Actualist/Watch/WatchMessage.swift in Sources */ = {isa = PBXBuildFile; fileRef = AC020000000000000000000B /* Actualist/Watch/WatchMessage.swift */; };
+		AC110000000000000000000B /* Actualist/Watch/WatchMessage.swift in Sources */ = {isa = PBXBuildFile; fileRef = AC020000000000000000000B /* Actualist/Watch/WatchMessage.swift */; };
+		AC010000000000000000000C /* Actualist/Watch/WatchEntryDraft.swift in Sources */ = {isa = PBXBuildFile; fileRef = AC020000000000000000000C /* Actualist/Watch/WatchEntryDraft.swift */; };
+		AC110000000000000000000C /* Actualist/Watch/WatchEntryDraft.swift in Sources */ = {isa = PBXBuildFile; fileRef = AC020000000000000000000C /* Actualist/Watch/WatchEntryDraft.swift */; };
+		AC010000000000000000000D /* Actualist/Watch/WatchOutbox.swift in Sources */ = {isa = PBXBuildFile; fileRef = AC020000000000000000000D /* Actualist/Watch/WatchOutbox.swift */; };
+		AC110000000000000000000D /* Actualist/Watch/WatchOutbox.swift in Sources */ = {isa = PBXBuildFile; fileRef = AC020000000000000000000D /* Actualist/Watch/WatchOutbox.swift */; };
+		AC010000000000000000000E /* Actualist/Watch/WatchFileStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = AC020000000000000000000E /* Actualist/Watch/WatchFileStore.swift */; };
+		AC110000000000000000000E /* Actualist/Watch/WatchFileStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = AC020000000000000000000E /* Actualist/Watch/WatchFileStore.swift */; };
+		AC010000000000000000000F /* Actualist/Watch/WatchDeepLink.swift in Sources */ = {isa = PBXBuildFile; fileRef = AC020000000000000000000F /* Actualist/Watch/WatchDeepLink.swift */; };
+		AC0100000000000000000010 /* Actualist/Watch/WatchSampleBudget.swift in Sources */ = {isa = PBXBuildFile; fileRef = AC0200000000000000000010 /* Actualist/Watch/WatchSampleBudget.swift */; };
+		AC110000000000000000000F /* Actualist/Watch/WatchDeepLink.swift in Sources */ = {isa = PBXBuildFile; fileRef = AC020000000000000000000F /* Actualist/Watch/WatchDeepLink.swift */; };
+		AC1100000000000000000010 /* Actualist/Watch/WatchSampleBudget.swift in Sources */ = {isa = PBXBuildFile; fileRef = AC0200000000000000000010 /* Actualist/Watch/WatchSampleBudget.swift */; };
+		AC3100000000000000000041 /* Actualist/default.icon in Resources */ = {isa = PBXBuildFile; fileRef = AC0200000000000000000041 /* Actualist/default.icon */; };
+		AC3100000000000000000042 /* Actualist/dev.icon in Resources */ = {isa = PBXBuildFile; fileRef = AC0200000000000000000042 /* Actualist/dev.icon */; };
+		AC3100000000000000000001 /* ActualistWatch.app in Embed Watch Content */ = {isa = PBXBuildFile; fileRef = AC0200000000000000000051 /* ActualistWatch.app */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		AC3100000000000000000002 /* ActualistWatchWidgets.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = AC0200000000000000000052 /* ActualistWatchWidgets.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -54,6 +92,20 @@
 			remoteGlobalIDString = WW0500000000000000000001;
 			remoteInfo = ActualistWidgetExtension;
 		};
+		AC0800000000000000000001 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = AA0A00000000000000000001 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = AC0500000000000000000001;
+			remoteInfo = ActualistWatch;
+		};
+		AC0800000000000000000002 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = AA0A00000000000000000001 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = AC0500000000000000000002;
+			remoteInfo = ActualistWatchWidgets;
+		};
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXCopyFilesBuildPhase section */
@@ -64,6 +116,28 @@
 			dstSubfolderSpec = 13;
 			files = (
 				WW0000000000000000000001 /* ActualistWidgetExtension.appex in Embed Foundation Extensions */,
+			);
+			name = "Embed Foundation Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		AC0E00000000000000000001 /* Embed Watch Content */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "$(CONTENTS_FOLDER_PATH)/Watch";
+			dstSubfolderSpec = 16;
+			files = (
+				AC3100000000000000000001 /* ActualistWatch.app in Embed Watch Content */,
+			);
+			name = "Embed Watch Content";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		AC0E00000000000000000002 /* Embed Foundation Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (
+				AC3100000000000000000002 /* ActualistWatchWidgets.appex in Embed Foundation Extensions */,
 			);
 			name = "Embed Foundation Extensions";
 			runOnlyForDeploymentPostprocessing = 0;
@@ -93,6 +167,23 @@
 		WW0200000000000000000017 /* Actualist/Widgets/WidgetMonthProgress.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Actualist/Widgets/WidgetMonthProgress.swift; sourceTree = SOURCE_ROOT; };
 		WW0200000000000000000015 /* Actualist/Widgets/WidgetPalette.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Actualist/Widgets/WidgetPalette.swift; sourceTree = SOURCE_ROOT; };
 		WW0200000000000000000016 /* Actualist/Shared/AppInstallationIdentity.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Actualist/Shared/AppInstallationIdentity.swift; sourceTree = SOURCE_ROOT; };
+		AC0200000000000000000004 /* Actualist/Shared/AmountTone.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Actualist/Shared/AmountTone.swift; sourceTree = SOURCE_ROOT; };
+		AC0200000000000000000005 /* Actualist/Shared/RelativeDayText.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Actualist/Shared/RelativeDayText.swift; sourceTree = SOURCE_ROOT; };
+		AC0200000000000000000006 /* Actualist/Shared/Money.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Actualist/Shared/Money.swift; sourceTree = SOURCE_ROOT; };
+		AC0200000000000000000007 /* Actualist/Shared/BudgetCurrency.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Actualist/Shared/BudgetCurrency.swift; sourceTree = SOURCE_ROOT; };
+		AC0200000000000000000008 /* Actualist/Shared/ActualNumberFormat.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Actualist/Shared/ActualNumberFormat.swift; sourceTree = SOURCE_ROOT; };
+		AC0200000000000000000009 /* Actualist/Watch/WatchBudgetState.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Actualist/Watch/WatchBudgetState.swift; sourceTree = SOURCE_ROOT; };
+		AC020000000000000000000A /* Actualist/Watch/WatchTransactionRequest.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Actualist/Watch/WatchTransactionRequest.swift; sourceTree = SOURCE_ROOT; };
+		AC020000000000000000000B /* Actualist/Watch/WatchMessage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Actualist/Watch/WatchMessage.swift; sourceTree = SOURCE_ROOT; };
+		AC020000000000000000000C /* Actualist/Watch/WatchEntryDraft.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Actualist/Watch/WatchEntryDraft.swift; sourceTree = SOURCE_ROOT; };
+		AC020000000000000000000D /* Actualist/Watch/WatchOutbox.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Actualist/Watch/WatchOutbox.swift; sourceTree = SOURCE_ROOT; };
+		AC020000000000000000000E /* Actualist/Watch/WatchFileStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Actualist/Watch/WatchFileStore.swift; sourceTree = SOURCE_ROOT; };
+		AC020000000000000000000F /* Actualist/Watch/WatchDeepLink.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Actualist/Watch/WatchDeepLink.swift; sourceTree = SOURCE_ROOT; };
+		AC0200000000000000000010 /* Actualist/Watch/WatchSampleBudget.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Actualist/Watch/WatchSampleBudget.swift; sourceTree = SOURCE_ROOT; };
+		AC0200000000000000000041 /* Actualist/default.icon */ = {isa = PBXFileReference; lastKnownFileType = folder.iconcomposer.icon; path = Actualist/default.icon; sourceTree = SOURCE_ROOT; };
+		AC0200000000000000000042 /* Actualist/dev.icon */ = {isa = PBXFileReference; lastKnownFileType = folder.iconcomposer.icon; path = Actualist/dev.icon; sourceTree = SOURCE_ROOT; };
+		AC0200000000000000000051 /* ActualistWatch.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = ActualistWatch.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		AC0200000000000000000052 /* ActualistWatchWidgets.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = ActualistWatchWidgets.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
@@ -109,6 +200,20 @@
 				Info.plist,
 			);
 			target = WW0500000000000000000001 /* ActualistWidgetExtension */;
+		};
+		AC0F00000000000000000001 /* Exceptions for "ActualistWatch" folder in "ActualistWatch" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				Info.plist,
+			);
+			target = AC0500000000000000000001 /* ActualistWatch */;
+		};
+		AC0F00000000000000000002 /* Exceptions for "ActualistWatchWidgets" folder in "ActualistWatchWidgets" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				Info.plist,
+			);
+			target = AC0500000000000000000002 /* ActualistWatchWidgets */;
 		};
 /* End PBXFileSystemSynchronizedBuildFileExceptionSet section */
 
@@ -137,6 +242,22 @@
 				WW0F00000000000000000001 /* Exceptions for "ActualistWidget" folder in "ActualistWidgetExtension" target */,
 			);
 			path = ActualistWidget;
+			sourceTree = "<group>";
+		};
+		AC0400000000000000000001 /* ActualistWatch */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			exceptions = (
+				AC0F00000000000000000001 /* Exceptions for "ActualistWatch" folder in "ActualistWatch" target */,
+			);
+			path = ActualistWatch;
+			sourceTree = "<group>";
+		};
+		AC0400000000000000000002 /* ActualistWatchWidgets */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			exceptions = (
+				AC0F00000000000000000002 /* Exceptions for "ActualistWatchWidgets" folder in "ActualistWatchWidgets" target */,
+			);
+			path = ActualistWatchWidgets;
 			sourceTree = "<group>";
 		};
 /* End PBXFileSystemSynchronizedRootGroup section */
@@ -174,6 +295,20 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		AC0300000000000000000001 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		AC0300000000000000000002 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
@@ -184,6 +319,9 @@
 				AA0400000000000000000002 /* ActualistTests */,
 				WW0400000000000000000001 /* ActualistWidget */,
 				WW0400000000000000000002 /* Shared Widget Sources */,
+				AC0400000000000000000001 /* ActualistWatch */,
+				AC0400000000000000000002 /* ActualistWatchWidgets */,
+				AC0400000000000000000003 /* Shared Watch Sources */,
 				AA0400000000000000000012 /* Support */,
 				286E675B304B275000FF19A2 /* ActualistUITests */,
 				AA0400000000000000000011 /* Products */,
@@ -197,6 +335,8 @@
 				AA0200000000000000000016 /* ActualistTests.xctest */,
 				WW0200000000000000000001 /* ActualistWidgetExtension.appex */,
 				286E675A304B275000FF19A2 /* ActualistUITests.xctest */,
+				AC0200000000000000000051 /* ActualistWatch.app */,
+				AC0200000000000000000052 /* ActualistWatchWidgets.appex */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -233,6 +373,28 @@
 			name = "Shared Widget Sources";
 			sourceTree = "<group>";
 		};
+		AC0400000000000000000003 /* Shared Watch Sources */ = {
+			isa = PBXGroup;
+			children = (
+				AC0200000000000000000004 /* Actualist/Shared/AmountTone.swift */,
+				AC0200000000000000000005 /* Actualist/Shared/RelativeDayText.swift */,
+				AC0200000000000000000006 /* Actualist/Shared/Money.swift */,
+				AC0200000000000000000007 /* Actualist/Shared/BudgetCurrency.swift */,
+				AC0200000000000000000008 /* Actualist/Shared/ActualNumberFormat.swift */,
+				AC0200000000000000000009 /* Actualist/Watch/WatchBudgetState.swift */,
+				AC020000000000000000000A /* Actualist/Watch/WatchTransactionRequest.swift */,
+				AC020000000000000000000B /* Actualist/Watch/WatchMessage.swift */,
+				AC020000000000000000000C /* Actualist/Watch/WatchEntryDraft.swift */,
+				AC020000000000000000000D /* Actualist/Watch/WatchOutbox.swift */,
+				AC020000000000000000000E /* Actualist/Watch/WatchFileStore.swift */,
+				AC020000000000000000000F /* Actualist/Watch/WatchDeepLink.swift */,
+				AC0200000000000000000010 /* Actualist/Watch/WatchSampleBudget.swift */,
+				AC0200000000000000000041 /* Actualist/default.icon */,
+				AC0200000000000000000042 /* Actualist/dev.icon */,
+			);
+			name = "Shared Watch Sources";
+			sourceTree = "<group>";
+		};
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
@@ -267,11 +429,13 @@
 				AA0300000000000000000001 /* Frameworks */,
 				AA0700000000000000000001 /* Resources */,
 				WW0E00000000000000000001 /* Embed Foundation Extensions */,
+				AC0E00000000000000000001 /* Embed Watch Content */,
 			);
 			buildRules = (
 			);
 			dependencies = (
 				WW0800000000000000000002 /* PBXTargetDependency */,
+				AC1800000000000000000001 /* PBXTargetDependency */,
 			);
 			fileSystemSynchronizedGroups = (
 				AA0400000000000000000001 /* Actualist */,
@@ -332,6 +496,52 @@
 			productReference = WW0200000000000000000001 /* ActualistWidgetExtension.appex */;
 			productType = "com.apple.product-type.app-extension";
 		};
+		AC0500000000000000000001 /* ActualistWatch */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = AC0900000000000000000001 /* Build configuration list for PBXNativeTarget "ActualistWatch" */;
+			buildPhases = (
+				AC0600000000000000000001 /* Sources */,
+				AC0300000000000000000001 /* Frameworks */,
+				AC0700000000000000000001 /* Resources */,
+				AC0E00000000000000000002 /* Embed Foundation Extensions */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				AC1800000000000000000002 /* PBXTargetDependency */,
+			);
+			fileSystemSynchronizedGroups = (
+				AC0400000000000000000001 /* ActualistWatch */,
+			);
+			name = ActualistWatch;
+			packageProductDependencies = (
+			);
+			productName = ActualistWatch;
+			productReference = AC0200000000000000000051 /* ActualistWatch.app */;
+			productType = "com.apple.product-type.application";
+		};
+		AC0500000000000000000002 /* ActualistWatchWidgets */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = AC0900000000000000000002 /* Build configuration list for PBXNativeTarget "ActualistWatchWidgets" */;
+			buildPhases = (
+				AC0600000000000000000002 /* Sources */,
+				AC0300000000000000000002 /* Frameworks */,
+				AC0700000000000000000002 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				AC0400000000000000000002 /* ActualistWatchWidgets */,
+			);
+			name = ActualistWatchWidgets;
+			packageProductDependencies = (
+			);
+			productName = ActualistWatchWidgets;
+			productReference = AC0200000000000000000052 /* ActualistWatchWidgets.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -356,6 +566,12 @@
 					WW0500000000000000000001 = {
 						CreatedOnToolsVersion = 26.3;
 					};
+					AC0500000000000000000001 = {
+						CreatedOnToolsVersion = 27.3;
+					};
+					AC0500000000000000000002 = {
+						CreatedOnToolsVersion = 27.3;
+					};
 				};
 			};
 			buildConfigurationList = AA0900000000000000000001 /* Build configuration list for PBXProject "Actualist" */;
@@ -379,6 +595,8 @@
 				AA0500000000000000000001 /* Actualist */,
 				AA0500000000000000000002 /* ActualistTests */,
 				WW0500000000000000000001 /* ActualistWidgetExtension */,
+				AC0500000000000000000001 /* ActualistWatch */,
+				AC0500000000000000000002 /* ActualistWatchWidgets */,
 				286E6759304B275000FF19A2 /* ActualistUITests */,
 			);
 		};
@@ -416,6 +634,22 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		AC0700000000000000000001 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				AC3100000000000000000041 /* Actualist/default.icon in Resources */,
+				AC3100000000000000000042 /* Actualist/dev.icon in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		AC0700000000000000000002 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXResourcesBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
@@ -444,6 +678,8 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				AC2100000000000000000004 /* Actualist/Shared/AmountTone.swift in Sources */,
+				AC2100000000000000000005 /* Actualist/Shared/RelativeDayText.swift in Sources */,
 				WW0000000000000000000016 /* Actualist/Shared/AppInstallationIdentity.swift in Sources */,
 				WW0000000000000000000013 /* Actualist/DesignSystem/ActualistThemePalette.swift in Sources */,
 				WW0000000000000000000018 /* Actualist/DesignSystem/ActualistAppearance.swift in Sources */,
@@ -459,6 +695,52 @@
 				WW0000000000000000000010 /* Actualist/Widgets/WidgetQuickAction.swift in Sources */,
 				WW0000000000000000000012 /* Actualist/Widgets/WidgetFinancialProjection.swift in Sources */,
 				WW0000000000000000000011 /* Actualist/Widgets/WidgetFinancialSnapshot.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		AC0600000000000000000001 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				AC0100000000000000000001 /* Actualist/Shared/AppInstallationIdentity.swift in Sources */,
+				AC0100000000000000000002 /* Actualist/DesignSystem/ActualistThemePalette.swift in Sources */,
+				AC0100000000000000000003 /* Actualist/Widgets/WidgetMonthID.swift in Sources */,
+				AC0100000000000000000004 /* Actualist/Shared/AmountTone.swift in Sources */,
+				AC0100000000000000000005 /* Actualist/Shared/RelativeDayText.swift in Sources */,
+				AC0100000000000000000006 /* Actualist/Shared/Money.swift in Sources */,
+				AC0100000000000000000007 /* Actualist/Shared/BudgetCurrency.swift in Sources */,
+				AC0100000000000000000008 /* Actualist/Shared/ActualNumberFormat.swift in Sources */,
+				AC0100000000000000000009 /* Actualist/Watch/WatchBudgetState.swift in Sources */,
+				AC010000000000000000000A /* Actualist/Watch/WatchTransactionRequest.swift in Sources */,
+				AC010000000000000000000B /* Actualist/Watch/WatchMessage.swift in Sources */,
+				AC010000000000000000000C /* Actualist/Watch/WatchEntryDraft.swift in Sources */,
+				AC010000000000000000000D /* Actualist/Watch/WatchOutbox.swift in Sources */,
+				AC010000000000000000000E /* Actualist/Watch/WatchFileStore.swift in Sources */,
+				AC010000000000000000000F /* Actualist/Watch/WatchDeepLink.swift in Sources */,
+				AC0100000000000000000010 /* Actualist/Watch/WatchSampleBudget.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		AC0600000000000000000002 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				AC1100000000000000000001 /* Actualist/Shared/AppInstallationIdentity.swift in Sources */,
+				AC1100000000000000000002 /* Actualist/DesignSystem/ActualistThemePalette.swift in Sources */,
+				AC1100000000000000000003 /* Actualist/Widgets/WidgetMonthID.swift in Sources */,
+				AC1100000000000000000004 /* Actualist/Shared/AmountTone.swift in Sources */,
+				AC1100000000000000000005 /* Actualist/Shared/RelativeDayText.swift in Sources */,
+				AC1100000000000000000006 /* Actualist/Shared/Money.swift in Sources */,
+				AC1100000000000000000007 /* Actualist/Shared/BudgetCurrency.swift in Sources */,
+				AC1100000000000000000008 /* Actualist/Shared/ActualNumberFormat.swift in Sources */,
+				AC1100000000000000000009 /* Actualist/Watch/WatchBudgetState.swift in Sources */,
+				AC110000000000000000000A /* Actualist/Watch/WatchTransactionRequest.swift in Sources */,
+				AC110000000000000000000B /* Actualist/Watch/WatchMessage.swift in Sources */,
+				AC110000000000000000000C /* Actualist/Watch/WatchEntryDraft.swift in Sources */,
+				AC110000000000000000000D /* Actualist/Watch/WatchOutbox.swift in Sources */,
+				AC110000000000000000000E /* Actualist/Watch/WatchFileStore.swift in Sources */,
+				AC110000000000000000000F /* Actualist/Watch/WatchDeepLink.swift in Sources */,
+				AC1100000000000000000010 /* Actualist/Watch/WatchSampleBudget.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -479,6 +761,16 @@
 			isa = PBXTargetDependency;
 			target = WW0500000000000000000001 /* ActualistWidgetExtension */;
 			targetProxy = WW0800000000000000000001 /* PBXContainerItemProxy */;
+		};
+		AC1800000000000000000001 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = AC0500000000000000000001 /* ActualistWatch */;
+			targetProxy = AC0800000000000000000001 /* PBXContainerItemProxy */;
+		};
+		AC1800000000000000000002 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = AC0500000000000000000002 /* ActualistWatchWidgets */;
+			targetProxy = AC0800000000000000000002 /* PBXContainerItemProxy */;
 		};
 /* End PBXTargetDependency section */
 
@@ -998,6 +1290,171 @@
 			};
 			name = Dev;
 		};
+		AC0B00000000000000000011 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = default;
+				CODE_SIGN_ENTITLEMENTS = ActualistWatch/ActualistWatch.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = BJNL8CJWW6;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = ActualistWatch/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 1.0.3;
+				PRODUCT_BUNDLE_IDENTIFIER = "$(ACTUALIST_APP_IDENTIFIER).watchkitapp";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = watchos;
+				SKIP_INSTALL = YES;
+				SUPPORTED_PLATFORMS = "watchos watchsimulator";
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 6.0;
+				TARGETED_DEVICE_FAMILY = 4;
+				WATCHOS_DEPLOYMENT_TARGET = 26.0;
+			};
+			name = Debug;
+		};
+		AC0B00000000000000000012 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = default;
+				CODE_SIGN_ENTITLEMENTS = ActualistWatch/ActualistWatch.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = BJNL8CJWW6;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = ActualistWatch/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 1.0.3;
+				PRODUCT_BUNDLE_IDENTIFIER = "$(ACTUALIST_APP_IDENTIFIER).watchkitapp";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = watchos;
+				SKIP_INSTALL = YES;
+				SUPPORTED_PLATFORMS = "watchos watchsimulator";
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 6.0;
+				TARGETED_DEVICE_FAMILY = 4;
+				WATCHOS_DEPLOYMENT_TARGET = 26.0;
+			};
+			name = Release;
+		};
+		AC0B00000000000000000013 /* Dev */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = dev;
+				CODE_SIGN_ENTITLEMENTS = ActualistWatch/ActualistWatch.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = BJNL8CJWW6;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = ActualistWatch/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 1.0.3;
+				PRODUCT_BUNDLE_IDENTIFIER = "$(ACTUALIST_APP_IDENTIFIER).watchkitapp";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = watchos;
+				SKIP_INSTALL = YES;
+				SUPPORTED_PLATFORMS = "watchos watchsimulator";
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 6.0;
+				TARGETED_DEVICE_FAMILY = 4;
+				WATCHOS_DEPLOYMENT_TARGET = 26.0;
+			};
+			name = Dev;
+		};
+		AC0B00000000000000000021 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = ActualistWatchWidgets/ActualistWatchWidgets.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = BJNL8CJWW6;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = ActualistWatchWidgets/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 1.0.3;
+				PRODUCT_BUNDLE_IDENTIFIER = "$(ACTUALIST_APP_IDENTIFIER).watchkitapp.widgets";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = watchos;
+				SKIP_INSTALL = YES;
+				SUPPORTED_PLATFORMS = "watchos watchsimulator";
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 6.0;
+				TARGETED_DEVICE_FAMILY = 4;
+				WATCHOS_DEPLOYMENT_TARGET = 26.0;
+			};
+			name = Debug;
+		};
+		AC0B00000000000000000022 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = ActualistWatchWidgets/ActualistWatchWidgets.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = BJNL8CJWW6;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = ActualistWatchWidgets/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 1.0.3;
+				PRODUCT_BUNDLE_IDENTIFIER = "$(ACTUALIST_APP_IDENTIFIER).watchkitapp.widgets";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = watchos;
+				SKIP_INSTALL = YES;
+				SUPPORTED_PLATFORMS = "watchos watchsimulator";
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 6.0;
+				TARGETED_DEVICE_FAMILY = 4;
+				WATCHOS_DEPLOYMENT_TARGET = 26.0;
+			};
+			name = Release;
+		};
+		AC0B00000000000000000023 /* Dev */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = ActualistWatchWidgets/ActualistWatchWidgets.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = BJNL8CJWW6;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = ActualistWatchWidgets/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 1.0.3;
+				PRODUCT_BUNDLE_IDENTIFIER = "$(ACTUALIST_APP_IDENTIFIER).watchkitapp.widgets";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = watchos;
+				SKIP_INSTALL = YES;
+				SUPPORTED_PLATFORMS = "watchos watchsimulator";
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 6.0;
+				TARGETED_DEVICE_FAMILY = 4;
+				WATCHOS_DEPLOYMENT_TARGET = 26.0;
+			};
+			name = Dev;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -1047,6 +1504,26 @@
 				WW0B00000000000000000001 /* Debug */,
 				WW0B00000000000000000002 /* Release */,
 				WW0B00000000000000000003 /* Dev */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		AC0900000000000000000001 /* Build configuration list for PBXNativeTarget "ActualistWatch" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				AC0B00000000000000000011 /* Debug */,
+				AC0B00000000000000000012 /* Release */,
+				AC0B00000000000000000013 /* Dev */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		AC0900000000000000000002 /* Build configuration list for PBXNativeTarget "ActualistWatchWidgets" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				AC0B00000000000000000021 /* Debug */,
+				AC0B00000000000000000022 /* Release */,
+				AC0B00000000000000000023 /* Dev */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;

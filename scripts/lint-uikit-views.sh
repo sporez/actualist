@@ -14,7 +14,7 @@ if ! command -v rg >/dev/null 2>&1; then
 fi
 
 rc=0
-matches="$(cd "$ROOT_DIR" && rg --line-number --glob '*.swift' --glob "!${ALLOWED}" -e "$PATTERN" Actualist ActualistWidget)" || rc=$?
+matches="$(cd "$ROOT_DIR" && rg --line-number --glob '*.swift' --glob "!${ALLOWED}" -e "$PATTERN" Actualist ActualistWidget ActualistWatch ActualistWatchWidgets)" || rc=$?
 case "$rc" in
   0)
     echo "$matches"

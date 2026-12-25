@@ -61,9 +61,9 @@ while read -r path baseline; do
 done <<<"$recorded"
 
 # 2. +X files on app-declared types. The central types have their own lint.
-declared_types="$(rg --no-filename -o -e '\b(class|struct|enum|actor|protocol)\s+[A-Z]\w*' -g '*.swift' Actualist ActualistWidget \
+declared_types="$(rg --no-filename -o -e '\b(class|struct|enum|actor|protocol)\s+[A-Z]\w*' -g '*.swift' Actualist ActualistWidget ActualistWatch ActualistWatchWidgets \
   | awk '{print $2}' | LC_ALL=C sort -u)"
-plus_files="$(find Actualist ActualistWidget -name '*+*.swift' \
+plus_files="$(find Actualist ActualistWidget ActualistWatch ActualistWatchWidgets -name '*+*.swift' \
   ! -name 'BudgetDatabase+*' ! -name 'LocalFirstActualStore+*' | LC_ALL=C sort)"
 allowed_plus="$(entries "$CONFIG/type-extension-files.txt")"
 while read -r path; do
@@ -155,7 +155,7 @@ while IFS= read -r -d '' path; do
   if ! awk -v p="$path" '$1 == p {found = 1} END {exit !found}' <<<"$reviews"; then
     fail "$path is $lines lines with no recorded size review. Decide whether it holds more than one responsibility and add '$path $lines keep|split' with its reason to $CONFIG/size-reviews.txt (AGENTS.md, File Size And Structural Maintainability)."
   fi
-done < <(find Actualist ActualistWidget -name '*.swift' -print0)
+done < <(find Actualist ActualistWidget ActualistWatch ActualistWatchWidgets -name '*.swift' -print0)
 
 if [[ "$status" -eq 0 ]]; then
   member_total="$(awk '{sum += $2} END {print sum + 0}' <<<"$members")"

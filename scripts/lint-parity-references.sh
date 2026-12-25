@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# A Swift file in Actualist/ or ActualistWidget/ whose comments say it follows
+# A Swift file in an app, widget or watch source folder whose comments say it follows
 # Actual ("Actual's", "like Actual", "matches upstream", loot-core or
 # desktop-client paths, .ts file names) must be in a parity domain's paths in
 # config/parity/domains.json, or be listed with its reason in
