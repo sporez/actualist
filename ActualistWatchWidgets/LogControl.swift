@@ -6,10 +6,11 @@ struct LogControl: ControlWidget {
     var body: some ControlWidgetConfiguration {
         StaticControlConfiguration(kind: "WatchLogControl") {
             ControlWidgetButton(action: OpenWatchLogIntent()) {
-                Label("Log Transaction", systemImage: "plus")
+                // "Log Transaction" breaks inside a word under the button.
+                Label("Log Expense", systemImage: "plus")
             }
         }
-        .displayName("Log Transaction")
+        .displayName("Log Expense")
         .description("Opens the log screen.")
     }
 }
