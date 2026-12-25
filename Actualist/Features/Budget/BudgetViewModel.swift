@@ -655,7 +655,11 @@ final class BudgetViewModel {
         )
         guard templateWorkflow.isCurrent(
             request, currentBudgetID: loadedBudgetID, currentMonth: self.selectedMonth, currentModeIdentity: modeIdentity
-        ) else { return false }
+        ) else {
+            // The commit's own change signal can reload this month first. Keep that newer read; the apply still saved.
+            guard case .success = result else { return false }
+            return loadedBudgetID == budgetID && self.selectedMonth == request.month && modeIdentity == request.modeIdentity
+        }
         switch result {
         case .success(.loaded(let loadedMonth)):
             guard loadedMonth.modeIdentity == request.modeIdentity else { return false }

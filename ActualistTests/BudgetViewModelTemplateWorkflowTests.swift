@@ -106,6 +106,29 @@ struct BudgetViewModelTemplateWorkflowTests {
         #expect(template.month == "2026-08")
     }
 
+    /// The commit publishes its change before its own month read returns, so
+    /// the Budget screen's refresh of the same month can land first.
+    @Test(arguments: [true, false])
+    func applyOvertakenByItsOwnMonthRefreshReportsWhetherItSaved(saves: Bool) async throws {
+        let repo = ControllableTemplateRepository()
+        let model = BudgetViewModel()
+        await model.selectMonth("2026-08", budgetID: "budget", repository: repo)
+        let applyTask = Task { @MainActor in
+            await model.applyMonthTemplate(.overwrite, budgetID: "budget", opening: BudgetActionOpening { 1 }, repository: repo)
+        }
+        await repo.waitForApplySuspended()
+
+        await model.refreshSelectedMonth(budgetID: "budget", repository: repo)
+        if saves {
+            await repo.resumeApply(returningMonth: "2026-08")
+        } else {
+            await repo.resumeApply(throwing: TestError("apply failed"))
+        }
+
+        #expect(await applyTask.value == saves)
+        #expect(model.budgetMonth?.toBudget == ControllableTemplateRepository.freshMarker)
+    }
+
     // MARK: - Stale result after month switch
 
     @Test func augustTemplateResultDoesNotReplaceSeptemberAfterMonthSwitch() async throws {
@@ -161,7 +184,8 @@ struct BudgetViewModelTemplateWorkflowTests {
         await repo.resumeApply(returningMonth: "2026-08")
 
         let result = await applyTask.value
-        #expect(result == false)
+        // The write saved, so the apply still reports success.
+        #expect(result == true)
         #expect(model.selectedMonth == "2026-08")
         // The fresh August reload (from re-navigating) must remain in place;
         // its toBudget marker distinguishes it from the stale refresh.
