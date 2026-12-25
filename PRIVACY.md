@@ -1,6 +1,6 @@
 # Privacy Policy
 
-Effective September 5, 2026.
+Effective December 16, 2026.
 
 ## We Collect Nothing
 
