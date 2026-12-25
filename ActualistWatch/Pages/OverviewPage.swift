@@ -33,10 +33,11 @@ struct OverviewPage: View {
                 .padding(.horizontal, 16)
             }
             .frame(maxHeight: .infinity)
-            headline
+            // Clear of the screen's round corners, which a screenshot does not show.
+            headline.padding(.horizontal, 6)
         }
         .padding(.horizontal, 6)
-        .padding(.bottom, 10)
+        .padding(.bottom, 12)
         .ignoresSafeArea(edges: .bottom)
     }
 

@@ -106,12 +106,14 @@ private struct AmountPadView: View {
                 }
                 GridRow {
                     Button { model.draft.deleteLastDigit() } label: { Image(systemName: "delete.left.fill") }
-                        .buttonStyle(PadKeyStyle(fill: .clear, foreground: palette.secondaryText))
+                        .buttonStyle(PadKeyStyle(fill: .clear, foreground: palette.secondaryText, screenCorner: .leading))
                         .simultaneousGesture(LongPressGesture().onEnded { _ in model.draft.clearAmount() })
                         .accessibilityLabel("Delete")
                     digitKey(0)
                     Button { model.finishAmount() } label: { Image(systemName: "arrow.right").fontWeight(.heavy) }
-                        .buttonStyle(PadKeyStyle(fill: palette.positive, foreground: palette.positiveForeground))
+                        .buttonStyle(PadKeyStyle(
+                            fill: palette.positive, foreground: palette.positiveForeground, screenCorner: .trailing
+                        ))
                         .disabled(!model.draft.hasAmount)
                         .handGestureShortcut(.primaryAction)
                         .accessibilityLabel("Next")
@@ -119,7 +121,7 @@ private struct AmountPadView: View {
             }
         }
         .padding(.horizontal, 2)
-        .padding(.bottom, 8)
+        .padding(.bottom, 12)
         .ignoresSafeArea(edges: .bottom)
         .sensoryFeedback(.selection, trigger: model.draft.minorUnits)
         .containerBackground(for: .navigation) { WatchBackdrop() }
@@ -138,6 +140,9 @@ private struct PadKeyStyle: ButtonStyle {
     @Environment(\.isEnabled) private var isEnabled
     let fill: Color
     let foreground: Color
+    /// The side on which the key sits in a corner of the screen. The glass is round there and
+    /// would cut the key, although a screenshot shows it whole.
+    var screenCorner: Edge.Set = []
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
@@ -145,6 +150,7 @@ private struct PadKeyStyle: ButtonStyle {
             .foregroundStyle(foreground)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(fill, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .padding(screenCorner, 12)
             .contentShape(Rectangle())
             .opacity(isEnabled ? 1 : 0.35)
             .scaleEffect(configuration.isPressed ? 0.93 : 1)
