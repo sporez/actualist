@@ -63,14 +63,18 @@ private struct CategoryRow: View {
     var body: some View {
         WatchCard {
             VStack(spacing: 7) {
-                HStack(spacing: 6) {
-                    Text(category.name)
-                        .font(.body.weight(.medium))
-                        .lineLimit(2)
-                        .minimumScaleFactor(0.8)
-                    Spacer(minLength: 2)
-                    AmountPill(amount: category.available)
-                        .layoutPriority(1)
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 6) {
+                        name.lineLimit(1)
+                        Spacer(minLength: 2)
+                        AmountPill(amount: category.available)
+                    }
+                    // A long name keeps its words whole on lines of its own.
+                    VStack(alignment: .leading, spacing: 4) {
+                        name.lineLimit(2)
+                        AmountPill(amount: category.available)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 if let fraction = category.spentFraction {
                     ShareBar(fraction: fraction)
@@ -78,6 +82,10 @@ private struct CategoryRow: View {
             }
         }
         .accessibilityElement(children: .combine)
+    }
+
+    private var name: some View {
+        Text(category.name).font(.body.weight(.medium))
     }
 }
 

@@ -17,7 +17,8 @@ struct LogResultView: View {
         } else {
             VStack(spacing: 10) {
                 EnvelopeView(cardProgress: hasDropped ? 1 : 0, amountText: amountText, checkProgress: isSealed && isSaved ? 1 : 0)
-                    .frame(width: 124, height: 110)
+                    .aspectRatio(1.13, contentMode: .fit)
+                    .containerRelativeFrame(.horizontal) { width, _ in width * 0.54 }
                 VStack(spacing: 0) {
                     Text(isSaved ? "Saved" : "On Its Way")
                         .font(.system(.title3, design: .rounded, weight: .bold))
