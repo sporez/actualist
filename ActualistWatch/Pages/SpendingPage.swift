@@ -43,8 +43,7 @@ struct SpendingPage: View {
             Text("\(difference.text) \(spending.isBelowLastMonth ? "less" : "more") than this time last month")
                 .font(.caption2.weight(.medium))
                 .foregroundStyle(spending.isBelowLastMonth ? palette.positive : palette.warning)
-                .lineLimit(1)
-                .minimumScaleFactor(0.7)
+                .fixedSize(horizontal: false, vertical: true)
                 .privacySensitive()
         }
     }

@@ -1,5 +1,5 @@
 #if DEBUG
-import Foundation
+import SwiftUI
 
 /// Launch arguments that show the made-up budget without a phone, for screenshots.
 /// `-actualist-watch-sample` turns it on. `-actualist-watch-open` picks a page, a category ID,
@@ -7,6 +7,21 @@ import Foundation
 @MainActor
 enum WatchPreviewLaunch {
     static var isRequested: Bool { ProcessInfo.processInfo.arguments.contains("-actualist-watch-sample") }
+
+    /// `-actualist-watch-theme` takes a theme's stored name, such as `emberAmber`.
+    static var state: WatchBudgetState {
+        let theme = UserDefaults.standard.string(forKey: "actualist-watch-theme").flatMap(ActualistThemeOption.init)
+        let sample = WatchBudgetState.sample()
+        return WatchBudgetState(sentAt: sample.sentAt, theme: theme ?? sample.theme, budget: sample.budget)
+    }
+
+    /// `-actualist-watch-text` counts text sizes from the smallest, 0 to 11. The watch
+    /// simulator cannot change its own.
+    static var textSize: DynamicTypeSize? {
+        guard isRequested, let index = UserDefaults.standard.string(forKey: "actualist-watch-text").flatMap(Int.init),
+              DynamicTypeSize.allCases.indices.contains(index) else { return nil }
+        return DynamicTypeSize.allCases[index]
+    }
 
     static func apply(to navigation: WatchNavigation) {
         guard isRequested, let target = UserDefaults.standard.string(forKey: "actualist-watch-open") else { return }

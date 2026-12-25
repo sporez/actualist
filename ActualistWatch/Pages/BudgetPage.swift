@@ -35,17 +35,21 @@ private struct AttentionLine: View {
 
     var body: some View {
         if overview.overspentCount > 0 || overview.uncategorizedCount > 0 {
-            HStack(spacing: 10) {
-                if overview.overspentCount > 0 { count(overview.overspentCount, "overspent", palette.danger) }
-                if overview.uncategorizedCount > 0 { count(overview.uncategorizedCount, "uncategorized", palette.warning) }
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 10) { counts }
+                VStack(alignment: .leading, spacing: 0) { counts }
             }
             .font(.caption2.weight(.semibold))
             .lineLimit(1)
-            .minimumScaleFactor(0.7)
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, 4)
             .padding(.bottom, 2)
         }
+    }
+
+    @ViewBuilder private var counts: some View {
+        if overview.overspentCount > 0 { count(overview.overspentCount, "overspent", palette.danger) }
+        if overview.uncategorizedCount > 0 { count(overview.uncategorizedCount, "uncategorized", palette.warning) }
     }
 
     private func count(_ value: Int, _ title: String, _ color: Color) -> some View {
@@ -62,7 +66,7 @@ private struct CategoryRow: View {
                 HStack(spacing: 6) {
                     Text(category.name)
                         .font(.body.weight(.medium))
-                        .lineLimit(1)
+                        .lineLimit(2)
                         .minimumScaleFactor(0.8)
                     Spacer(minLength: 2)
                     AmountPill(amount: category.available)

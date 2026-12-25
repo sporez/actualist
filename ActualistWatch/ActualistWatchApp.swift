@@ -15,7 +15,7 @@ struct ActualistWatchApp: App {
         _client = State(initialValue: client)
         #if DEBUG
         if WatchPreviewLaunch.isRequested {
-            client.show(.sample())
+            client.show(WatchPreviewLaunch.state)
             return
         }
         #endif
@@ -36,6 +36,7 @@ struct ActualistWatchApp: App {
                 }
                 #if DEBUG
                 .task { WatchPreviewLaunch.apply(to: navigation) }
+                .transformEnvironment(\.dynamicTypeSize) { $0 = WatchPreviewLaunch.textSize ?? $0 }
                 #endif
         }
         .onChange(of: scenePhase, initial: true) { _, phase in

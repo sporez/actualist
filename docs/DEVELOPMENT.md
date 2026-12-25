@@ -81,7 +81,9 @@ xcrun simctl launch <watch> com.sporez.actualist.dev.watchkitapp \
 
 `-actualist-watch-open` takes `overview`, `budget`, `spending`, `accounts`, a
 sample category ID such as `dining`, `log`, `log-payee`, `log-review`,
-`log-category`, `log-account`, `log-saved` or `log-waiting`.
+`log-category`, `log-account`, `log-saved` or `log-waiting`. Add
+`-actualist-watch-theme emberAmber` for another theme or `-actualist-watch-text 8`
+for a larger text size, from 0 to 11.
 
 Apple Watch Series 8 and older run `arm64_32`, where Swift's `Int` is 32 bits.
 Simulators are 64-bit and never show the difference. The phone therefore sends
