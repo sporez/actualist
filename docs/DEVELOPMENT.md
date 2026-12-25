@@ -7,13 +7,14 @@ Use macOS and Xcode 26 or later.
 
 Open `Actualist.xcodeproj`, select the `Actualist` scheme, and run in Xcode.
 
-The command-line helpers resolve their simulator through `scripts/lib/simulator.sh`.
-It looks for an available simulator matching `ACTUALIST_SIMULATOR_NAME`,
-`ACTUALIST_SIMULATOR_DEVICE_TYPE` and `ACTUALIST_SIMULATOR_RUNTIME`, and creates
-one when none exists, so deleted simulators come back on the next run.
-`ACTUALIST_SIMULATOR_ID` pins a specific simulator while it exists. Set any of
-these in `scripts/lib/destinations.sh` (copied from
-`scripts/lib/destinations.example.sh`; machine-specific and gitignored).
+`scripts/lib/simulator.sh` first tries an available `ACTUALIST_SIMULATOR_ID`.
+Otherwise it chooses the first sorted available UDID matching
+`ACTUALIST_SIMULATOR_NAME`, `ACTUALIST_SIMULATOR_DEVICE_TYPE` and
+`ACTUALIST_SIMULATOR_RUNTIME`. A real run creates a missing match only if the
+runtime is available and supports that type. Test dry runs list devices
+without creating one. Set machine-specific simulator and device destinations
+in `scripts/lib/destinations.sh` (copied from
+`scripts/lib/destinations.example.sh` and gitignored).
 
 ```sh
 scripts/run-ios-simulator.sh --boot
@@ -75,9 +76,10 @@ flag preserves an existing real selected budget, which can resume normal
 server sync and appear in screenshots. Once entered, the bundled demos
 themselves are offline; a demo flag alone does not guarantee demo mode.
 
-Screens include `budget`, `spending`, `accounts`, `reports`, `settings`, and
-`uncategorized`. Settings paths can be nested, such as `settings/appearance`.
-Screenshots are saved under `.artifacts/screenshots/`.
+Screens include `budget`, `spending`, `accounts`, `reports`, `history`, `settings`
+and `uncategorized`. Settings paths can be nested, such as `settings/appearance`.
+Screenshots default to `.artifacts/screenshots/` (gitignored) unless
+`ACTUALIST_SCREENSHOT_DIR` overrides it.
 
 Debug and Dev builds never ask for an App Store rating. Add
 `--review-prompt-now` (launch argument `-actualist-review-prompt-now`) to ask
@@ -122,10 +124,12 @@ scripts/test.sh ui AdaptiveSettingsUITests/testCompactSettingsCategoriesOpenByTa
 scripts/test.sh all
 ```
 
-Use focused tests for contained changes, full unit coverage for shared money,
-database, or sync changes, and inspect affected screens for UI changes. Releases
-require full unit and UI coverage. Documentation-only changes need no app tests.
-Avoid repeating passing checks when the relevant code is unchanged.
+Use the [Validation Matrix](../AGENTS.md#validation-matrix) for scope and reuse.
+Broad UI changes require full UI coverage. Releases require full unit and UI
+coverage, plus parity verification for TestFlight. Check the
+[handoff gate](../AGENTS.md#mandatory-pre-handoff-verification-gate) for
+independent review and running-app requirements. Documentation-only changes
+need static checks and no app build or tests.
 
 Helpers use the resolved simulator's UDID and `.derivedData`.
 `scripts/test.sh --dry-run unit` prints the command without running Xcode.
@@ -135,10 +139,11 @@ UI tests run in parallel on four clones of the configured simulator
 suites listed in `serial_ui_suites` at the top of `scripts/test.sh` run after
 them in a serial pass. `ACTUALIST_TEST_PARALLEL=0` forces one serial pass for
 diagnosis. On the first launch of a demo UI test, pass
-`-actualist-replace-demo-for-ui-testing` to reset preferences and install
-the archived dates. Only tests that need dates relative to today should
-also pass `-actualist-demo-current-dates` on that launch, even when it just
-sets up the theme. Omit both flags on relaunch to keep the installed data.
+`-actualist-replace-demo-for-ui-testing` with `-actualist-demo` or
+`-actualist-tracking-demo` for a clean demo using archived dates. Only tests
+that need dates relative to today should also pass `-actualist-demo-current-dates`
+on that launch, even when it just sets up the theme. Omit the replacement and
+current-date flags on relaunch to keep the installed data.
 Detailed agent verification rules live in
 [AGENTS.md](../AGENTS.md#testing-scope-and-reuse).
 
@@ -183,21 +188,24 @@ scripts/parity.sh touched           # domains the working tree touches
 scripts/parity.sh touched main..HEAD
 scripts/parity.sh verify tracking   # hash check, regenerate-and-diff, Swift suites
 scripts/parity.sh --dry-run verify tracking
-scripts/parity.sh verify-all        # every domain, one Swift test run
+scripts/parity.sh verify-all        # eligible domains, at most one combined Swift run
 scripts/parity.sh upstream          # is there an Actual release newer than the pin?
 ```
 
-`verify` runs the domain's fixture hash check. When
-`ACTUALIST_PARITY_ORACLE_ROOT` is set, it then regenerates the fixture into a
-temporary folder and diffs it against the committed copy. Finally it runs the
-domain's Swift oracle suites through `scripts/test.sh`. Without the oracle it
-says the regenerate step was skipped.
+`verify <domain>` runs the configured hash check and, with an oracle checkout,
+any configured regenerate-and-diff check. It runs the domain's Swift suites
+through `scripts/test.sh` unless a fixture step failed.
 
-`verify-all` runs every domain's hash check and regenerate-and-diff in turn,
-then one `scripts/test.sh` run with all of their Swift oracle suites, so Xcode
-starts once. A failing suite fails every domain in that run; use `verify
-<domain>` to find which one. It is for a re-pin or a release check. For an
-ordinary change, run `verify` for each touched domain.
+`verify-all` runs fixture steps for every domain with a harness or suites.
+It runs the distinct Swift suites of domains whose fixture steps passed in
+one wrapper invocation if any remain. A shared Swift failure fails every
+participating domain with suites. Use `verify <domain>` to isolate failures.
+Both modes skip regeneration without `ACTUALIST_PARITY_ORACLE_ROOT`. Report skips.
+
+The partial `csv-import-export` domain has no hash or regeneration command.
+Its interop test normally skips. Use `file-import` for pinned parser and
+mapping coverage and `csv-export` for export. Use `verify-all` for a re-pin
+or release check and `verify <domain>` for each domain touched in routine work.
 
 `upstream` lists Actual's release tags with `git ls-remote` and reports any
 newer than `config/parity/oracle-pin.json`. It exits 1 when one exists and 2
@@ -241,7 +249,8 @@ Actualist's behavior later changes, the test goes red.
 `scripts/lint-known-divergences.sh`, run by `scripts/check.sh`, enforces this
 and lists open and intended entries. `scripts/parity.sh gate <range>` fails while an open
 entry sits in a domain the range touches, unless it is acknowledged with
-`--ack OP-nn`; intended entries never block. The TestFlight release script and the dev-to-main merge use it.
+`--ack OP-nn`. Intended entries never block. The TestFlight release script
+runs the gate. Run it manually before merging development changes into `main`.
 
 ### Adding a harness
 
@@ -284,17 +293,10 @@ personal financial data out of the repository.
 
 ## TestFlight
 
-Build highlights come from `TestFlight-Note` commit trailers. The trailer
-format is documented in [AGENTS.md](../AGENTS.md#commit-and-testflight-notes).
-
-The generated What to Test text is only this build's changes: up to three
-headings (`New`, `Fixed`, `Changed`), each with `- ` bullets, and nothing else.
-It has no app name, version, build number, intro, previous build, closing text
-or support text. `scripts/testflight-release.sh notes` writes a draft from the
-newest note per topic since the last released tag, one bullet per sentence.
-Most testers barely skim, so shorten the draft to one short line per bullet,
-leading with what the tester notices and leaving out how it works. Put a
-warning the tester must act on in the bullet it concerns, and aim for 15
-bullets or fewer. The upload and the GitHub prerelease use the file as is.
+Build highlights come from `TestFlight-Note` commit trailers.
+`scripts/testflight-release.sh notes` drafts the newest note per topic since
+the last released tag. Follow [Commit And TestFlight Notes](../AGENTS.md#commit-and-testflight-notes)
+for trailer format, grouping, editing and review. The upload and GitHub
+prerelease use the reviewed file as is.
 
 Do not prepare or bump a release just to validate documentation.

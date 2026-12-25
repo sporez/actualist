@@ -17,27 +17,26 @@ Glass-aware, and optimized for repeated budget review.
 - Development pipeline: `docs/DEVELOPMENT.md`.
 - Mechanical gate: `scripts/check.sh`. Run it before handing off a change, or
   reuse an applicable result when its relevant inputs are unchanged. It covers
-  whitespace, Liquid Glass, UIKit views, date ownership, tombstone messages, the server token header, owned patterns, central-type extension files, structure ownership (central-type members, `+X` files, store conformances, requirement defaults, size-exception lengths), code citations in docs, sheet detents, reference plan links, concurrency escape hatches (`@unchecked Sendable`,
+  whitespace, Liquid Glass, UIKit views, date ownership, tombstone messages, the server token header, owned patterns, central-type extension files, structure ownership (central-type members, `+X` files, store conformances, requirement defaults, size-exception lengths and size reviews), code citations in docs, sheet detents, reference plan links, concurrency escape hatches (`@unchecked Sendable`,
   `nonisolated(unsafe)`, `Task.detached`, `try? await Task.sleep` need an adjacent
   `// Invariant:` comment), private identifiers (patterns from an optional
-  gitignored list), TestFlight notes, internal IDs in unpushed commit
-  messages, per-commit test caps and oracle-gap comments on unpushed commits
-  (`scripts/lint-test-commits.sh`), parity fixture hashes, the
+  gitignored list), TestFlight trailers when present in the unpushed range or
+  fallback HEAD commit, internal IDs in unpushed commit messages, per-commit test caps and oracle-gap comments on unpushed commits
+  (`scripts/lint-test-commits.sh`), parity domain validation and fixture hashes, the
   known-divergence registry, Actual ports outside every parity domain,
-  synchronized-group integrity, and file-size
-  signals. It also reports touched parity domains and test growth (net @Test and test lines, store or database fixtures added) without failing on them.
-  It does not replace tests.
+  presence of a synchronized-root marker and app, unit and widget path strings
+  in the project, and file-size signals. It also reports touched parity domains and test growth (net @Test and test lines, store or database fixtures added) without failing on them.
+  It does not replace tests. Review target membership separately, including
+  the UI-test target. The touched-file failure at 1,000 lines applies to
+  unlisted Swift files under `Actualist/`. The 800-line review check covers
+  app and widget production files.
 - Parity oracles: `scripts/parity.sh` and `config/parity/domains.json`; see
   Parity Oracles under Testing Scope And Reuse.
 - Architecture guidance: `.agents/skills/actualist-architecture/SKILL.md`.
   Skill-aware clients expose it as `skill://actualist-architecture`.
-- Machine-specific simulator/device configuration: gitignored
-  `scripts/lib/destinations.sh`, based on
-  `scripts/lib/destinations.example.sh`. The scripts resolve the simulator from
-  its name, device type and runtime through `scripts/lib/simulator.sh`, and
-  create it when it is missing; `ACTUALIST_SIMULATOR_ID` is an optional pin.
-  The resolved simulator and any device still reach Xcode by UDID, never by
-  display name.
+- See [Build and run](docs/DEVELOPMENT.md#build-and-run) for machine-specific
+  destinations, the optional simulator pin and automatic creation. Follow
+  [Simulator Builds And Visual Verification](#simulator-builds-and-visual-verification).
 - Optional maintainer guidance: a gitignored local overlay may supplement this
   file. Private planning references and machine-specific procedures belong
   there.
@@ -279,11 +278,9 @@ Remove one layer of glass before handing off.
   and reload affected caches before returning, then opportunistically flush.
   A budget switch replaces the session and its caches. A connection reset
   also discards discovery results, transports and provider state.
-- The repository protocols (`BudgetRepositoryProtocol`,
-  `TransactionRepositoryProtocol`) are the dependency-injection seam. The
-  store's collaborators (`store.budget`, `store.transactions`, ...) conform to
-  them, not the store itself; inject the collaborator in production and fakes
-  in tests. There are no concrete repository structs.
+- Inject the production collaborators described in
+  [Domain Ownership And Central Types](#domain-ownership-and-central-types)
+  and inject fakes through the same repository protocols in tests.
 - Put feature screen state, loading/error handling, expansion/selection state,
   submission state machines, and derived display logic in feature view models.
 - Put reusable pure calculations or draft input interpretation in explicit
@@ -439,10 +436,10 @@ It is up to three headings, `New`, `Fixed` and `Changed` in that order,
 each with `- ` bullets; leave a heading out when it has no bullets. It has no
 app name, version, build number, intro, previous build, closing text or
 support text. Nothing comes before the first heading or after the last bullet.
-The generator turns each sentence of a note into one bullet (`Added` into New,
-`Fixed` into Fixed, `Improved`, `Moved`, `Renamed`, `Removed` and `Combined`
-into Changed; any other sentence stays with the one before it). It is a draft:
-before showing it for review, split bullets that hold several changes, cut
+A sentence beginning with `Added` starts a New bullet. `Fixed` starts a Fixed
+bullet. `Improved`, `Moved`, `Renamed`, `Removed` and `Combined` start Changed
+bullets. Other sentences stay with the previous bullet. Before showing the
+draft for review, split bullets that hold several changes, cut
 each to one short line, and put a warning the tester must act on in the bullet
 it concerns. Aim for 15 bullets or fewer. Never add detail while polishing.
 
@@ -609,7 +606,8 @@ Each successful budget open installs one `BudgetSession` in the observable
 store. The session pairs the database with its identity, encryption context,
 launch sidecar handle and write bookkeeping (`BudgetLaunchState`),
 observable `BudgetSyncState` (lane, status and pending-count ordering),
-`CacheRefreshState` (pending changes, gate and read publication revision)
+`CacheRefreshState` (pending changes, gate and read publication revision),
+`BankSyncRequestState` (per-account download generations and first-sync transfer legs)
 and observable `RuleCacheState`, `SavedFilterCacheState`, `PayeeCacheState`,
 `AccountCacheState`, `WalletLinkCacheState`, `ScheduleCacheState`,
 `TemplateBrowserCacheState`, `ReportCacheState`, `BudgetMonthCacheState`,
@@ -697,11 +695,11 @@ Enforcement, all through `scripts/check.sh`. Each list in
 `config/structure/` only shrinks, and adding a line needs the maintainer's
 approval:
 
-- `scripts/lint-central-type-extensions.sh` fails on any
+- `scripts/lint-central-type-extensions.sh` checks `Actualist/` and fails on any
   `BudgetDatabase+*.swift` or `LocalFirstActualStore+*.swift` not listed in
   `central-type-extensions.txt`, and on a listed file that no longer exists.
 - `scripts/lint-structure-ownership.sh` fails on:
-  - a member added to either central type in any file
+  - an unlisted or changed per-file member count on either central type
     (`central-type-members.txt`, per file; the store's `<Domain>Workflows`
     declarations are not counted);
   - a new `+X.swift` file for a type the app declares
@@ -754,9 +752,11 @@ type calls, and one domain calling another's helpers.
   checklist citations did. A commit that deletes or renames a file or type
   runs `rg <old name>` across the repository and fixes every tracked mention
   in the same commit. Canonical Owners rows keep their file paths and change
-  with them. `scripts/lint-doc-citations.sh` fails when a tracked Markdown
-  file, `known-divergences.json`, or an undated note in the private
-  reference folder names a `.swift` file that does not exist.
+  with them. `scripts/lint-doc-citations.sh` checks eligible Swift basenames,
+  including extension shorthand, in tracked Markdown outside fixture directories
+  and third-party notices, the divergence registry and available undated
+  top-level reference notes. It skips placeholders and globs. Check paths and
+  members separately.
 
 ## Reuse Before You Build
 
@@ -802,28 +802,28 @@ can be found with a regex adds its rule in the commit that creates it.
 
 | Concern | Use | Never |
 | --- | --- | --- |
-| Calendar day IDs (`yyyy-MM-dd`) ↔ `Date` | `ActualDateOnly` (`Shared/ActualDateOnly.swift`): `dayID(from:timeZone:)` and strict `date(from:timeZone:)`, with an explicit time zone. `today(now:timeZone:)` is the local day, as Actual's `currentDay()`; Bank Sync (`BankSyncAmounts.todayDayID` is its compact form), rule `today` formulas and the payee windows use it. `shiftedDayID(_:byDays:)` is pure day arithmetic (Actual's `addDays`/`subDays`), never `Calendar.date(byAdding:)` on a zoned `Date`. `noonDate(fromDayID:timeZone:)` is a real day at noon in a zone, nil otherwise; schedule posting dates a posted transaction with it. `lenientDate(fromDayID:calendar:hour:ignoringNonNumericParts:)` rolls "2026-02-31" forward and is for Reports, the schedule editor and the transaction filter only (the editors and filter pass `hour: 12`, as Actual's `parseDate`; Reports builds midnight in a fixed GMT calendar) | A local `dayID`/`date(from:)`, a `yyyy-MM-dd` `DateFormatter`, a raw `TimeZone(secondsFromGMT: 0)`. `scripts/lint-date-ownership.sh` fails on these outside its ALLOWED list |
+| Calendar day IDs (`yyyy-MM-dd`) ↔ `Date` | `ActualDateOnly` (`Shared/ActualDateOnly.swift`): `dayID(from:timeZone:)` and strict `date(from:timeZone:)`, with an explicit time zone. `today(now:timeZone:)` is the local day, as Actual's `currentDay()`; Bank Sync (`BankSyncAmounts.todayDayID` is its compact form), rule `today` formulas and the payee windows use it. `shiftedDayID(_:byDays:)` is pure day arithmetic (Actual's `addDays`/`subDays`), never `Calendar.date(byAdding:)` on a zoned `Date`. `noonDate(fromDayID:timeZone:)` is a real day at noon in a zone, nil otherwise; schedule posting dates a posted transaction with it. `lenientDate(fromDayID:calendar:hour:ignoringNonNumericParts:)` rolls "2026-02-31" forward and is used by Reports, the schedule editor, the transaction filter, OFX import and SimpleFIN conversion. The editor and filter pass `hour: 12` and ignore nonnumeric parts. Reports defaults to GMT midnight. Keep strict day validation where required. | A local `dayID`/`date(from:)`, a `yyyy-MM-dd` `DateFormatter`, a raw `TimeZone(secondsFromGMT: 0)`. Outside `ALLOWED`, `scripts/lint-date-ownership.sh` checks app and widget Swift for the literal GMT constructor, the `dateFormat = "yyyy-MM` prefix and `func dayID(`, `func monthID(` and `func shiftedMonth(`. Check other conversions, including `date(from:)`, in review. |
 | Schedule recurrence dates; any fixed GMT Gregorian calendar | `Calendar.actualScheduleGregorian` (`Shared/ActualScheduleRecurrence*.swift`); `ActualDateOnly.utc` for the zone | A new Gregorian or UTC calendar |
 | Month IDs (`yyyy-MM`) and month arithmetic | `YearMonth` (`Repositories/TransactionModels.swift`, `Shared/YearMonthParsing.swift`): `id(packed:)` for a packed `YYYYMM`, `shiftedID(_:by:)` for the unvalidated text roll Reports and Budget swiping keep, and for packed months the unvalidated `packedUnchecked(_:)`, `shiftedUnchecked(packed:by:)`, `nextUnchecked(packed:)`. The range-checked, throwing shift is `BudgetTemplateCalendar.shiftedMonth(_:by:)` | A local `monthID`, `String(format: "%04d-%02d")`, a database-actor month helper |
 | Packed dates (`YYYYMMDD` as `Int`) and their text | `PackedDate` (`Shared/PackedDate.swift`): `packed(fromISO:)` (0 on failure), `iso(_:)`, `iso(year:month:day:)`, `compact(_:)`, `paddedISO(_:)`, `monthID(ofDate:)`, `validatedISO(_:)` (real calendar days only) and the other named variants. Pick the one that matches the caller's failure value | A local `%08d`/`%04d-%02d-%02d` formatter, `replacingOccurrences(of: "-", with: "")`, a helper on `BudgetDatabase` reached from another extension |
 | CSV/import date formats | `Shared/ImportDateParsing.swift` (Actual parity) | Reusing it for non-import dates |
 | Money display | `BudgetCurrency.formatted` / `signedFormatted`, `Money`; Budget headlines use `BudgetCurrency.headlineFormatted` for the synced number format | `NumberFormatter`, a local `money(_:)` |
-| Currency decimal places and the storage scale | `BudgetCurrency.catalog(code:)` (`Shared/BudgetCurrency.swift`): `zeroDecimalCodes` is Actual's zero-decimal list (IRR, JPY, KRW) and every other code has two; that count is `displayDecimalPlaces`, the digits shown. Every stored amount has two implied decimals whatever the currency (Actual 26.12: ¥1,500 is 150000), `BudgetCurrency.storageScale`, which `minorUnits(fromDisplay:)`, `storedAmount(fromDisplay:)` and `displayAmount(fromMinorUnits:)` use. `minorUnitsPerTypedDigit` is what one typed digit-unit stores (whole yen is 100) and `snappedToTypedUnit(_:)` rounds a slider's amount to it. `MoneyInputOracleReplayTests.currencyDecimalPlacesMatchActualList` compares it with Actual's `currencies.ts` table from the money-input fixture | A local `code == "JPY"` check or decimal-places switch |
-| Money text input | `BudgetMoneyInputFormat.minorUnits(_:currency:)` (`Shared/BudgetMoneyInputFormat.swift`) reads a typed amount as Actual's `fromEdit` does: arithmetic (`+ - * / ^`, parentheses), then the last `.` or `,` as the decimal point by the budget's number format, then `Math.round` with Double math; it returns `MoneyInputError` (`.empty`, `.invalid`, `.outOfRange` above `Money.maximumUserAmountMinorUnits`). The number format is `ActualNumberFormat`, read from the synced `numberFormat` preference into `BudgetCurrency`, never the device locale; `ActualAmountText` holds the ports. `autoDecimalsText` is Hold's digit shifting, `digitFieldText(minorUnits:currency:)` and `digitFieldMinorUnits(_:currency:)` are the number pads that shift digits (transaction editor, split lines, Move Money; typed digits are the currency's smallest displayed unit), and `editText(minorUnits:currency:)` writes an amount back. Hold, the schedule editor, the template editor, reconciliation and the rule value editor (`RuleEditorDraftState.amountFieldValue`) use it, each with the decimal pad as Actual's `AmountInput` uses `inputMode="decimal"` (the reader still accepts a pasted `10+5`). `MoneyInputOracleReplayTests` replays Actual's fixture and `MoneyTextInputSurfacesTests` pins the four surfaces. Template notes keep their pegjs grammar. `BudgetCurrency.minorUnits(fromDisplay:)` converts a value already in display units | A new parser that formats then re-reads text, a `ParseableFormatStyle` for a new editable field, a hand-written separator normaliser or regex |
+| Currency decimal places and the storage scale | `BudgetCurrency.catalog(code:)` (`Shared/BudgetCurrency.swift`): `zeroDecimalCodes` is Actual's zero-decimal list (IRR, JPY, KRW) and every other code has two; that count is `displayDecimalPlaces`, the currency's default precision. `displayedFractionDigits` respects Hide decimal places. `showingStoredFraction(of:)` can reveal a stored fraction when permitted. Every stored amount has two implied decimals whatever the currency (Actual 26.12: ¥1,500 is 150000), `BudgetCurrency.storageScale`, which `minorUnits(fromDisplay:)`, `storedAmount(fromDisplay:)` and `displayAmount(fromMinorUnits:)` use. `minorUnitsPerTypedDigit` is what one typed digit-unit stores (whole yen is 100) and `snappedToTypedUnit(_:)` rounds a slider's amount to it. `MoneyInputOracleReplayTests.currencyDecimalPlacesMatchActualList` compares it with Actual's `currencies.ts` table from the money-input fixture | A local `code == "JPY"` check or decimal-places switch |
+| Money text input | `BudgetMoneyInputFormat.minorUnits(_:currency:)` (`Shared/BudgetMoneyInputFormat.swift`) reads a typed amount as Actual's `fromEdit` does: arithmetic (`+ - * / ^`, parentheses), then the last `.` or `,` as the decimal point by the budget's number format, then `Math.round` with Double math; it returns `Result<Int, MoneyInputError>` with failures (`.empty`, `.invalid`, `.outOfRange` for nonfinite results or magnitudes above `Money.maximumUserAmountMinorUnits`). The number format is `ActualNumberFormat`, read from the synced `numberFormat` preference into `BudgetCurrency`, never the device locale; `ActualAmountText` holds the ports. `autoDecimalsText` is Hold's digit shifting, `digitFieldText(minorUnits:currency:)` and `digitFieldMinorUnits(_:currency:)` are the number pads that shift digits (transaction editor, split lines, Move Money; typed digits are the currency's smallest displayed unit), and `editText(minorUnits:currency:)` writes an amount back. Hold, the schedule editor, the template editor, reconciliation and the rule value editor (`RuleEditorDraftState.amountFieldValue`) use it, normally with the decimal pad. For signed `amount` actions `set` and `set-split-amount`, `RuleValueEditor.amountInput` uses `.numbersAndPunctuation`. The reader accepts pasted arithmetic such as `10+5`. `MoneyInputOracleReplayTests` replays Actual's fixture. `MoneyTextInputSurfacesTests` covers Hold, schedules, templates and reconciliation. Template notes keep their pegjs grammar. `BudgetCurrency.minorUnits(fromDisplay:)` converts a value already in display units | A new parser that formats then re-reads text, a `ParseableFormatStyle` for a new editable field, a hand-written separator normaliser or regex |
 | Sample Values / privacy masking | `PrivacyDisplay.text(_:enabled:seed:currency:maximumDollars:nilText:)` (`Shared/Money.swift`); `name(_:enabled:kind:id:)` for names. `PrivacyDisplay.BudgetNames` resolves collisions using the full list for budget pickers and the selected-budget name in Settings. | An inline `privacy ? PrivacyDisplay.money(...) : ...`, a local money helper or per-picker sample names |
 | Sample Values notice (the mode is on) | `SampleValuesNotice` (`Shared/SampleValuesNotice.swift`): `.sampleValuesSubtitle()` on a main screen's navigation title, `SampleValuesTitleCaption` under a custom principal title (Budget), `SampleValuesPickerFooter` in a budget picker | A per-screen "Sample Values on" label or footer string |
 | User-facing error text | `Error.userFacingMessage` (`Shared/Error+UserFacingMessage.swift`) | Showing `localizedDescription` directly |
-| Write-error text | `Error.sanitizedMessage(fallback:)` (`Shared/Error+UserFacingMessage.swift`): `invalidLocalWrite`, `schemaUnavailable` and `referencedRowUnavailable` give the caller's `fallback`, a sentence naming what was not saved on that screen; every other error gives `userFacingMessage`. Every write path uses it, after handling cancellation: a cancelled write returns to the state before it and shows no message. A read shows `userFacingMessage`, which is nil only for cancellation | A local `switch` over `LocalFirstError` cases, showing a refusal's detail string, `userFacingMessage ?? error.localizedDescription` (`scripts/lint-owned-patterns.sh`) |
+| Write-error text | `Error.sanitizedMessage(fallback:)` (`Shared/Error+UserFacingMessage.swift`): `invalidLocalWrite`, `schemaUnavailable` and `referencedRowUnavailable` give the caller's `fallback`, a sentence naming what was not saved on that screen. Other local-first errors give their description or the fallback. Other errors give `userFacingMessage` or the fallback, including cancellation if passed in. Every write path must use `sanitizedMessage(fallback:)` after handling cancellation. Restore the prior state without a message for a cancelled write. A durable commit survives cancellation of its refresh. A read shows `userFacingMessage`, which is nil only for cancellation | A local `switch` over `LocalFirstError` cases, showing a refusal's detail string, `userFacingMessage ?? error.localizedDescription` (`scripts/lint-owned-patterns.sh`) |
 | Review/submit state for a selection command | `ReviewCommandCoordinator<Command>` (`Features/Transactions/ReviewCommandCoordinator.swift`); a command supplies a `ReviewCommand` (`accept` echo rule and submission gate). `TransactionMergeCoordinator` and `TransactionDuplicateCoordinator` are typealiases of it | A third idle/preparing/reviewing/submitting/failed enum with its own generation counter |
 | Session still owns a database (budget switch, close, reopen) | `LocalFirstActualStore.ownsSyncSession(database:budgetID:generation:)` (Bool; the generation is optional) and `requireSyncSession(database:budgetID:generation:)` (also checks cancellation, throws `CancellationError`) (`LocalFirst/LocalFirstActualStore+Sync.swift`). A check that also compares another identity (a feed ticket, a bank-sync generation) adds it beside the call | A hand-written `store.database === database && store.openedBudgetID == budgetID` |
 | The server refuses to sync this copy of a budget | `BudgetSyncBlock` (`LocalFirst/BudgetSyncBlock.swift`), built from a sync error: `.reset` (`file-has-reset`, `file-has-new-key`, `budgetEncryptionChanged`) and `.needsUpload` (`file-needs-upload`). `LocalFirstSyncStatus.syncBlock` holds the open budget's block until a sync succeeds. A blocked budget opens, stays usable and shows `.syncBlocked` | A second check for `file-has-reset` or `budgetEncryptionChanged`, showing a refused sync as offline |
 | A budget of the server's list on this device | `AppSessionRecovery.localBudget(for:store:)` gives the entry the group ID of its local copy. Match an entry to the selection or to a local copy by file ID (`localFirstFileID`): a sync reset changes the group ID, and so `syncID` | Comparing a listed budget's `syncID` with the selected or open budget ID |
-| Writing the selected budget | `AppSettings.selectBudget(_:)` (`Persistence/AppSettingsStore.swift`): the four selection fields, or nil to clear them. When the same file has a new budget ID it moves every per-budget setting; a new map keyed by budget ID joins `movePerBudgetEntries` | Assigning `settings.selectedBudgetID` or its siblings directly |
-| Downloading the open budget again | `SyncResetCoordinator.download(budgetID:encryptionPassword:appState:)` (`App/SyncResetCoordinator.swift`), for the Sync Was Reset alert and Settings → Reimport Budget: its password prompt, failure text and Cancel, shown by `SyncResetHost`. It runs `AppState.reimportLocalFirstBudget(encryptionPassword:)`: one session transition that keeps the shell, then selects the budget under the ID the store opened. A failed or cancelled one leaves the old copy open and restores the connection status; Cancel (`BudgetSessionTransitionCoordinator.cancel(.reimport, of:)`) keeps the transition until the old copy is open | Calling `reimportBudget` on the store, or `reimportLocalFirstBudget` from a screen; `BudgetSessionTransitionCoordinator.cancel()` for a user's Cancel |
+| Writing the selected budget | `AppSettings.selectBudget(_:replacing:)` (`Persistence/AppSettingsStore.swift`) sets all four selection fields or clears them for nil. When the downloaded group differs from the requested one, pass the requested budget as `replacing:`. Without `replacing:`, the previous selection supplies the old identity. For a changed ID of the same file, existing source settings move to the new ID and take precedence on collision. A new map keyed by budget ID joins `movePerBudgetEntries` | Assigning `settings.selectedBudgetID` or its siblings directly |
+| Downloading the open budget again | `SyncResetCoordinator.download(budgetID:encryptionPassword:appState:)` (`App/SyncResetCoordinator.swift`), for the Sync Was Reset alert and Settings → Reimport Budget: its password prompt, failure text and Cancel, shown by `SyncResetHost`. It runs `AppState.reimportLocalFirstBudget(encryptionPassword:)`: one session transition that keeps the shell, then selects the budget under the ID the store opened. On failure or cancellation the store tries to preserve or reopen the previous copy. A failed rollback retains the backup for recovery. `AppSessionRecovery.statusAfterUnfinishedReimport` resolves the status, including blocked or offline. Cancel (`BudgetSessionTransitionCoordinator.cancel(_:of:)` with `.reimport`) keeps the transition until recovery finishes. | Calling `reimportBudget` on the store, or `reimportLocalFirstBudget` from a screen; `BudgetSessionTransitionCoordinator.cancel()` for a user's Cancel |
 | Switching budgets from a screen: the menu's rows, the password prompt, the download cover and the failure | `BudgetSwitcherModel` (`Features/Budget/BudgetSwitcherModel.swift`), shared by the Budget screen's Switch Budget menu (`BudgetSwitcherMenu`, both layouts) and Settings → Change Budget. Each host shows only its own prompt; `SyncResetHost` shows the menu's prompt, cover and failure on the root shell. Known variant that stays: the onboarding picker (`BudgetPickerViewModel`), which has no open budget to keep | A second password-prompt state for a budget open, `selectBudgetForCurrentBackend` called from a screen |
-| Idle watchdog around a budget open | `BudgetOpenWatchdog.run(idleTimeout:cancel:open:)` (`Shared/BudgetOpenWatchdog.swift`) over `BudgetOpenProgress`: cancels the open when a whole window passes without progress, and tells a stall from a cancellation. Onboarding cancels with `BudgetSessionTransitionCoordinator.cancel()`, a switch with `cancel(.select, of:)`. `scripts/lint-owned-patterns.sh` (`budget-open-watchdog`) | A second sleep-and-compare timer around an open |
+| Idle watchdog around a budget open | `BudgetOpenWatchdog.run(idleTimeout:cancel:open:)` (`Shared/BudgetOpenWatchdog.swift`) over `BudgetOpenProgress`: cancels the open when a whole window passes without progress, and tells a stall from a cancellation. Onboarding cancels with `BudgetSessionTransitionCoordinator.cancel()`, a switch with `cancel(.select, of:)`. `scripts/lint-owned-patterns.sh` checks `BudgetOpenProgress()` and `.markStalled()` outside their owners (`budget-open-watchdog`). | A second sleep-and-compare timer around an open |
 | Whether a sheet, popover, dialog or cover is on screen | `PresentedScreens.current()` (`App/PresentedScreens.swift`): UIKit's chain of presented view controllers, with `depth` 0 for the root shell and 1 under the Settings cover. `ReviewPromptHost` and `SyncResetHost` use it | Trusting SwiftUI to show a presentation later, a second walk of `presentedViewController` |
-| Staleness counter for one in-flight operation | `OperationGeneration` (`Shared/OperationGeneration.swift`): `begin()` and `isCurrent(_:requiringNotCancelled:)`. The caller states whether `Task.isCancelled` also counts (Decision Register D9). Coordinators that compare several identities keep their own checks | A new `generation &+= 1` / `generation == request` pair |
+| Staleness counter for one in-flight operation | `OperationGeneration` (`Shared/OperationGeneration.swift`): `begin()` and `isCurrent(_:requiringNotCancelled:)`. The caller states whether `Task.isCancelled` also counts. Coordinators that compare several identities keep their own checks | A new `generation &+= 1` / `generation == request` pair |
 | In-flight task and its staleness counter (one coordinator operation) | `OperationSlot` (`Shared/OperationSlot.swift`): an `OperationGeneration` plus the running `Task`; `begin()` cancels the previous task, `isCurrent(_:)` also treats a cancelled task as stale, `finish(_:)` drops the task of the current request, `cancel()` hands back the cancelled task. The schedule posting, schedule management and schedule conversion coordinators use it; a coordinator keeps its own state, messages and cancel gate | A hand-written `operationTask` beside an `OperationGeneration` |
 | Fallback name for an account with no stored name | `AccountNameFallback.unknown` (`Shared/AccountNameFallback.swift`): "Unknown Account", used by the account feed, the report drilldown, the report filter options and the schedule conversion review | A literal "Unknown Account" |
 | Payee picker rows | `PayeePickerItem` (`Features/Transactions/PayeePickerView.swift`). The transaction editor, the schedule editor and the rule value editor each map their own payee type to it, with different titles and aliases, so there is no shared payee-to-item initializer | A fourth picker item type |
@@ -832,15 +832,15 @@ can be found with a regex adds its rule in the commit that creates it.
 | Actual's `contains` and `matches` on an account, payee or category name in a transaction filter | `ActualNameMatcher` (`Shared/ActualNameMatcher.swift`): normalised text with `%` and `?` wildcards, or a case-sensitive pattern. `TransactionConditionSQL` tests the live names with it and matches rows by id. Known variant that stays: `RuleConditionEvaluator` compares lowercased names, as Actual's in-memory rules do | A `LIKE` on a joined name for a filter condition, a second normalise-and-search helper |
 | Account is open and live before a write | `AccountSQL.isOpenAccount(_:columns:db:)` (`LocalFirst/Database/AccountSQL.swift`): a missing `closed` or `tombstone` column counts as open; a caller that requires those columns checks them first and throws its own refusal | A local `SELECT closed, tombstone FROM accounts` check |
 | Entity name before a write | `EntityName.validatedName(_:label:)` (`LocalFirst/Database/EntityName.swift`): trimmed and non-empty, else `invalidLocalWrite("<label> name cannot be empty")`. Category, category group, payee and account group writes use it. `BudgetCategoryOrganizationWorkflow` keeps its own check, which shows an editor message instead of throwing | A local trim-and-empty check in a write path |
-| A count with its noun ("1 transaction", "3 matches") | `CountedNoun.text(_:_:plural:)` and `CountedNoun.noun(for:_:plural:)` (`Shared/CountedNoun.swift`): singular only for exactly 1, plural defaults to the singular plus "s", and the count prints unformatted. A count that needs locale grouping is formatted by its caller and uses `noun(for:)`. Known variants that stay: sentences whose verb agrees with the count ("1 change has" / "N changes have", "is" / "s are connected"), "Every day" versus "Every N days", and the Wallet import sentences | `count == 1 ? "x" : "xs"`, a `"\(count) x\(count == 1 ? "" : "s")"` suffix |
+| A count with its noun ("1 transaction", "3 matches") | `CountedNoun.text(_:_:plural:)` and `CountedNoun.noun(for:_:plural:)` (`Shared/CountedNoun.swift`): singular only for exactly 1, plural defaults to the singular plus "s", and the count prints unformatted. A count that needs locale grouping is formatted by its caller and uses `noun(for:_:plural:)`. Known variants that stay: sentences whose verb agrees with the count ("1 change has" / "N changes have", "is" / "s are connected"), "Every day" versus "Every N days", and the Wallet import sentences | `count == 1 ? "x" : "xs"`, a `"\(count) x\(count == 1 ? "" : "s")"` suffix |
 | Weekday names | `ActualScheduleWeekday.fullName` (`Features/Schedules/SchedulePresentation.swift`); a site abbreviates or words it itself | A second weekday switch |
 | Editing a recurrence and its stored value | `ScheduleRecurrenceControls` over `ScheduleEditorDraft` (`Features/Schedules/`), used by the schedule editor and a rule's recurring date condition. `ScheduleRuleProjection.recurrence(from:)` reads the stored value and `ScheduleRuleMutation.recurrenceConfig` writes it | A second set of repeat controls, recurrence decoder or encoder |
 | Store write tail | `finish*` helpers (`LocalFirst/LocalFirstActualStore+CommitTail.swift`) | A hand-written commit, reload and flush sequence |
-| Opening and read ownership | `BudgetSession.require(_:for:)` captures the opening for a budget. `BudgetActionOpening` checks the issuing generation before a category deletion or pending month recovery. `CacheReadOrder` uses `OperationGeneration` for tickets and advances only on successful publication. | Using the newest attempt to suppress an earlier success |
+| Opening and read ownership | `BudgetSession.require(_:for:)` captures the opening for a budget. `BudgetActionOpening` checks the issuing generation before a category deletion or pending month recovery. `CacheReadOrder` uses `OperationGeneration` for tickets and supersedes earlier tickets on successful publication or explicit invalidation. Starting another read alone does not supersede a success. | Using the newest attempt to suppress an earlier success |
 | Schedules and automatic posting | `BudgetSession.schedules` (`ScheduleCacheState` in `LocalFirst/ScheduleWorkflows.swift`). `ScheduleWorkflows` keeps the latest started read per opening. Invalidation supersedes reads but preserves refusals and the skipped-rule notice. | A posting lease shared across openings |
 | Templates browser | `BudgetSession.templateBrowser` (`TemplateBrowserCacheState` in `LocalFirst/TemplateWorkflows.swift`). `TemplateWorkflows` overlays the selected month and checks both read order and publication revision. | Republishing a read superseded by a write |
 | Launch snapshot | `BudgetSession.launch` (`BudgetLaunchState` in `LocalFirst/BudgetLaunchWorkflows.swift`). Sidecar writes and repairs use the opening’s database fence and the manager’s shared lock. | Reusing a written revision across openings |
-| Budget months and currency | `BudgetSession.budgetMonth` (`BudgetMonthCacheState` in `LocalFirst/BudgetWorkflows.swift`). List and selection reads have independent orders. Post-save selection after the attached tail uses `BudgetWorkflows.reloadAfterSave` with the issuing opening. Currency comes from the loaded month. | A separate currency cache or a refresh that changes selection |
+| Budget months and currency | `BudgetSession.budgetMonth` (`BudgetMonthCacheState` in `LocalFirst/BudgetWorkflows.swift`). List and selection reads have independent orders. `BudgetWorkflows.reloadAfterSave` reads the requested month in the issuing opening after the attached tail without changing the displayed selection. Currency comes from the loaded month. | A separate currency cache or a refresh that changes selection |
 | Reports dashboard | `BudgetSession.reports` (`ReportCacheState` in `LocalFirst/ReportWorkflows.swift`). `ReportWorkflows` orders dashboard reads independently by `ReportDateRange` and clears them together. | A shared watermark across ranges or a second explorer cache |
 | Accounts and groups | `BudgetSession.accounts` (`AccountCacheState` in `LocalFirst/AccountWorkflows.swift`). `AccountWorkflows` orders displays and groups independently. `cachedAccountDisplays` preserves unread versus loaded-empty for diagnostics and background sync. | A shared watermark or another copy of either list |
 | Wallet links and currency | `BudgetSession.walletLinks` (`WalletLinkCacheState` in `LocalFirst/WalletImportWorkflows.swift`). `WalletImportWorkflows` orders warmup and refresh reads for the current server, file, budget and device. | Storing links on account displays or refreshing them from a view |
@@ -852,25 +852,25 @@ can be found with a regex adds its rule in the commit that creates it.
 | Which caches a change refreshes | `CacheCoherenceWorkflows.apply` (`LocalFirst/CacheCoherenceWorkflows.swift`), reached through the `finish*` tails, every sync apply, History undo and the calendar day change. `BudgetCache` lists each session cache with the tables its reads use, in refresh order; a cache's owner conforms to `BudgetCacheOwner`. A table no cache reads is in `BudgetCache.tablesNoCacheReads`. `CacheCoherenceRegistryTests` checks that every synced table is classified | A reload scope that picks caches by hand, a cache refreshed outside `apply` after a change |
 | Screen refresh after a change | A screen copying store data refetches when `appState.dataRevision(of:)` moves for the `BudgetCache` cases it copies (`CacheCoherenceWorkflows.revisions`, `BudgetChangeRevisions`), through a `BudgetChangeCursor` in its view model: a read covers every change published before it started, and a write that returned the fresh value covers its own change. A model held outside its view compares the revision when it reappears. Changes to another budget never reach it | A hand-placed revision or bump after a write, an `onChange` that reloads on every change whatever it touched, a dismiss or tab-switch reload standing in for the signal |
 | Existing payee by name before synced-account import rules | `ImportReconcileSteps.payeeIDsByName`: first non-transfer payee with an ID wins for each lowercased name, for Wallet and Bank Sync | A second lowercased name map for these imports |
-| Repository writes | One protocol requirement per write, carrying every parameter including `actionSource`. Shorter call shapes are protocol-extension conveniences that forward every parameter (`Repositories/TransactionRepository.swift`, `BudgetRepository.swift`). The store's function has default values. | An overload that emulates a default argument, or a convenience that drops a parameter |
+| Repository writes | One protocol requirement per write, carrying every parameter including `actionSource`. Shorter call shapes are protocol-extension conveniences that forward every parameter (`Repositories/TransactionRepository.swift`, `BudgetRepository.swift`). The domain's `<Domain>Workflows` implementation supplies default arguments where applicable. For example, the shorter transaction creation and budget assignment calls supply `actionSource: .ui`. | An overload that emulates a default argument, or a convenience that drops a parameter |
 | Transaction feeds | `store.transactions` (`TransactionWorkflows`) adapts repository requests to typed keys and owns the account and Spending registry entry. `transactionPage` reads uncached search results. | A separate account or Spending repository or a second search cache |
 | Transaction feed cache | `BudgetSession.transactionFeeds` (`TransactionFeedCacheState` in `LocalFirst/TransactionFeedCacheWorkflows.swift`). `TransactionFeedCacheWorkflows` owns pages, tickets, category snapshots and global uncategorized rows with monthly pickers. `BudgetWorkflows` requests both month-related feeds before the selected month. | A store dictionary, a ticket shared across openings or a separate table read per cached month |
 | Shortcut command context | `PreparedBudget` (`Features/Shortcuts/ShortcutsBudgetSession.swift`) binds reads, currency and write admission to one opening. | Preparing again during a command or to build its reply |
 | Background refresh deadline and delivery | `BackgroundTransactionRun` (`App/BackgroundTransactionRun.swift`) coordinates the pull, bank apply and notification for one wake. | A separate time budget for each stage |
-| Bank Sync request ownership | `BudgetSession.bankSync` holds download UUIDs for this opening. `BudgetSession.walletLinks` holds active Wallet imports. | Keeping in-flight requests in the connection's `BankSyncSessionCache` |
+| Bank Sync request ownership | `BudgetSession.bankSync` holds download UUIDs for this opening. `BankSyncRequestState.firstSyncLegIDsByAccount` tracks transfer legs created for a first sync in this run. Given that set, `BankSyncRunSQL.commitBankSyncMessages` refuses other live rows in that account dated through today. `BudgetSession.walletLinks` holds active Wallet imports. | Keeping in-flight requests in the connection's `BankSyncSessionCache` |
 | Background SimpleFIN download pacing | `SimpleFINRequestLimits` (`Shared/SimpleFINRequestLimits.swift`): the interval (4 hours, or a longer synced `bank-sync-interval`) and whether a background download is due, from the accounts' `last_sync` and this device's last background request (`BankSyncRunSQL.simpleFINBackgroundAttempt`). Sync All is never paced | A second interval, a due check beside a download, a throttle on a collaborator |
 | Synced preferences | `SyncedPreferences` (`LocalFirst/Database/SyncedPreferences.swift`), one `SyncedPreferenceKey` per row. `firstDayOfWeekIdx` is read through it and parsed by `ReportCalendar.firstWeekdayIndex(preference:)` (Sunday unless 0...6); only the Reports transaction calendar applies it today | Raw `preferences` rows, `Calendar.current.firstWeekday` for an Actual report |
 | Live (non-deleted) rows | `predicateForLiveRows` (`BudgetDatabase+Schema.swift`) | A hand-written `tombstone = 0` predicate |
-| Transaction row reading | `TransactionRowReader` (`LocalFirst/Database/TransactionRowReader.swift`): the raw `transactions` row by id, `parentID(in:columns:)`, `effectiveIsChild`. The split record, batch snapshot and undo snapshot loaders keep their own projections, which differ on purpose (Decision Register D1, D10) | A fourth `SELECT * FROM transactions WHERE id = ?` loader, a copy of `effectiveIsChild` |
-| Row value coercion | `SQLiteValueCoercion` (`LocalFirst/Database/SQLiteValueCoercion.swift`): `lenientBool`/`lenientString`/`lenientDouble` (zero for a non-number) or `lenientOptionalDouble` (nil) and `exactInt`/`exactInt64` for untyped values; `int`, `flag`, `number`, `numberOrText`, `nonEmptyString` and `text` (keeps `''`, reads a number as its text) for decoded cells. The variants differ on trimming, REAL handling and nil versus false (D13). Pick the one the reader always used. The decoded-cell helpers switch on the stored class, so text, blob or out-of-range REAL cells read as nil (numeric text as the number) instead of trapping in GRDB (D14); never write `row[column] as Int?` for a cell that can hold another class | A local `flexibleBool`, `intValue`/`stringValue`, or `value as? Int64` ladder |
+| Transaction row reading | `TransactionRowReader` (`LocalFirst/Database/TransactionRowReader.swift`): the raw `transactions` row by id, `parentID(in:columns:)`, `effectiveIsChild`. The split record, batch snapshot and undo snapshot loaders keep their own projections, which differ on purpose | A fourth `SELECT * FROM transactions WHERE id = ?` loader, a copy of `effectiveIsChild` |
+| Row value coercion | `SQLiteValueCoercion` (`LocalFirst/Database/SQLiteValueCoercion.swift`): `lenientBool`/`lenientString`/`lenientDouble` (zero for a non-number) or `lenientOptionalDouble` (nil) and `exactInt`/`exactInt64` for untyped values; `int`, `flag`, `number`, `numberOrText`, `nonEmptyString` and `text` (keeps `''`, reads a number as its text) for decoded cells. The variants differ on trimming, REAL handling and nil versus false. Pick the one the reader always used. The decoded-cell readers check the stored class. `int` accepts integer text and uses GRDB conversion for REAL. `flag` also recognizes true/yes and false/no. `number` accepts integers and REAL, while `numberOrText` also parses numeric text. `text` tries GRDB string conversion for blobs. `nonEmptyString` rejects empty strings. Never write `row[column] as Int?` for a cell that can hold another class | A local `flexibleBool`, `intValue`/`stringValue`, or `value as? Int64` ladder |
 | Column aliases | `TransactionRowColumns` (`LocalFirst/Database/TransactionRowColumns.swift`): `resolve(in:db:)` for the budget's `transactions` columns, `rowMessages(…)` for one row's messages, `account(in:)`, `payee(in:)`, `importedID(in:)`, `importedPayee(in:)`, `transferID(in:)`, `isParent(in:)`, `isChild(in:)` and the matching `…Aliases` lists; `CategoryColumns.group(in:)`; `AccountColumns.transferPayee(in:)`; `PayeeMappingColumns.target(in:)` | A local `["acct", "account"]`-style list or `contains("acct") \|\| contains("account")` |
 | A payee's display name | `PayeeDisplayName.resolve(storedName:isTransfer:liveAccountName:)` (`LocalFirst/Database/PayeeDisplayName.swift`) is Actual's `getPayees` name: a transfer reads its account's name and is not listed once that account is deleted; any other payee reads its stored name. `PayeeSQL.listedPayeeNames` is the `id → name` map of listed payees, and the structured query's SQL join applies the same rule. A screen keeps its own text for an unlisted or nameless payee; row text is `TransactionRowSemantics`. Rules evaluate the stored `payees.name` instead, whatever a draft shows (`RulePreviewSQL`) | A local `name.isEmpty ? accountName : name`, showing a raw `payees.name` |
 | `id → name` for accounts, payees, categories or groups | `EntityNameMapSQL.names(table:liveOnly:in:db:)` (`LocalFirst/Database/EntityNameMapSQL.swift`). Known variant that stays: `TemplateCategorySQL.templateCategoryNames` (trimmed, falls back to the id) | A local `SELECT id, name FROM …` dictionary loader |
 | Category mapping as a dictionary | `CategorySQL.mergedCategoryTargets(in:db:)` (`LocalFirst/Database/CategorySQL.swift`): category id → the category `category_mapping` reads it as. Queries that read transactions join the table (`TransactionReadJoins`) | A local `SELECT … FROM category_mapping` loader |
-| Payee mapping reads | `PayeeSQL.usablePayeeMappingColumns(in:db:)` (the id and target columns, or nil), `payeeMappingRows(in:db:)` (every row with both ids, in table order) and `payeeMappingTargets(in:db:)` (merged id → target) (`LocalFirst/Database/PayeeSQL.swift`). Known variants that stay: `TransactionReadJoins` joins without checking for an `id` column; the schedule edit, schedule conversion and account lifecycle checks require the table and throw their own errors; `TransactionCreationSQL.resolveOrCreatePayeeMessages` writes only `targetId` | A local `SELECT … FROM payee_mapping` loader or `targetId`/`target_id` check |
+| Payee mapping reads | `PayeeSQL.usablePayeeMappingColumns(in:db:)` (the id and target columns, or nil), `payeeMappingRows(in:db:)` (every row with both ids, in table order) and `payeeMappingTargets(in:db:)` (merged id → target) (`LocalFirst/Database/PayeeSQL.swift`). Known variants that stay: `TransactionReadJoins` joins without checking for an `id` column. Schedule edit and conversion require the table and throw their own errors. Account lifecycle review uses `PayeeSQL.payeeMappingTargets`, which returns an empty map without usable columns. When the table exists, account creation checks the target alias and `TransactionCreationSQL.resolveOrCreatePayeeMessages` writes only `targetId`. | A local `SELECT … FROM payee_mapping` loader or `targetId`/`target_id` check |
 | Table and column existence | `SQLiteSchema.tableExists(_:in:)` / `columns(of:in:)` (`LocalFirst/Database/SQLiteSchema.swift`), uncached and usable before an actor exists. `BudgetDatabase.tableExists` / `columnSet` (`BudgetDatabase+Schema.swift`) are the cached actor wrappers | A raw `sqlite_master` or `PRAGMA table_info` query |
 | Stored category goal (`goal`, `long_goal`) | `BudgetCategoryGoalSQL` (`LocalFirst/Database/BudgetCategoryGoalSQL.swift`): `goalCells(month:in:db:)` for the stored cells (`BudgetGoalCells`; the template preview and the template undo), `goals(month:in:db:)` for the goal a budget row is compared with (`BudgetCategoryGoal`; the month read). Apply Templates writes the cells through `TemplateApplySQL` | A local `SELECT goal …` from `zero_budgets` / `reflect_budgets`, a `row["goal"]` read |
-| Budget balance tone by stored goal (Actual's `makeBalanceAmountStyle`) | `BudgetGoalFundingStatus.state(displayed:budgeted:goal:currency:)` (`Shared/BudgetGoalFundingStatus.swift`): negative, zero, no goal, funded or underfunded, after Actual's rounding to the displayed precision (÷100 whatever the currency, half away from zero, whole units with Hide decimal places). `State.tone` is its one mapping to `AmountTone` (`Widgets/WidgetSnapshotRows.swift`, in the app and widget targets; `init(signOf:)` is a bare amount's tone), used by the Budget pill and the widgets | A sign check on a budget amount, a local goal comparison, a second switch over `State` (`scripts/lint-owned-patterns.sh`) |
+| Budget balance tone by stored goal (Actual's `makeBalanceAmountStyle`) | `BudgetGoalFundingStatus.state(displayed:budgeted:goal:currency:)` (`Shared/BudgetGoalFundingStatus.swift`): negative, zero, no goal, funded or underfunded, after Actual's rounding to the displayed precision (÷100 whatever the currency, half away from zero, whole units for zero-decimal currencies or with Hide decimal places). `State.tone` is its one mapping to `AmountTone` (`Widgets/WidgetSnapshotRows.swift`, in the app and widget targets; `init(signOf:)` is a bare amount's tone), used by the Budget pill and the widgets | A sign check on a budget amount, a local goal comparison, a second switch over `State`. `scripts/lint-owned-patterns.sh` checks `case .noGoalPositive` outside the owner (`goal-tone-switch`). |
 | Name order for a table with `sort_order` | `ActualSortOrder.byName(columns:)` (`LocalFirst/Database/ActualSortOrder.swift`): `sort_order, lower(name)`, or `lower(name)` without the column | A local `"sort_order, lower(name)"` ternary |
 | Bytes or a digest as hex | `Sequence<UInt8>.hexString` (`Shared/Sequence+HexString.swift`) | `String(format: "%02x")` per byte |
 | A rule's stored conditions and actions text | `RuleStoredJSON.text(_:)` (`LocalFirst/Database/RuleStoredJSON.swift`): sorted keys, unescaped slashes | A local `JSONEncoder` with `.withoutEscapingSlashes` for a rule cell |
@@ -878,24 +878,24 @@ can be found with a regex adds its rule in the commit that creates it.
 | Months and cells written by a rollover toggle | `BudgetCarryoverSQL.carryoverPlan` reads the active mode's horizon and builds all rollover cells and their History descriptor inside the commit | A separate horizon or rollover message loop for single-category or all-expense writes |
 | Payee category learning: history, winner, which rules update | `CategoryLearningSQL` (`LocalFirst/Database/CategoryLearningSQL.swift`): `categoryLearningRuleMessages` reads the history of the changed rows' payees, picks the category and returns the rule messages; `categoryLearningWindow` is the history's date range. `ActionLogSQL.finishActionLogCommit` runs it inside the write transaction for the rows a commit names in `learningTransactionIDs`, which are the rows Actual's client would learn from: `categoryAssignedIDs(among:)` over a write's `editedTransactionIDs`, or a single categorized row. Batch edits, reconciliation, schedule posts and imports name none. Rule rows are written through `RuleSQL.ruleMessages` | A second history query, winner count or learned-rule write, learning code in `RuleSQL`, a write path that calls the learner instead of naming its rows |
 | The other leg of a new transfer | `TransferSQL.newTransferLegMessages` (`LocalFirst/Database/TransferSQL.swift`): the inserted cells and a sort order, used when a transfer is created and when an edit turns a row into one. This includes transfers on split lines | A second `rowMessages` call for a new counterpart |
-| Destination rules for a new transfer leg | `TransferRulePreviewSQL.preview` (`LocalFirst/Database/TransferRulePreviewSQL.swift`) resolves the counterpart's notes and cleared state and the schedule for both legs during edit conversion and schedule posting | Building a second destination draft to run rules |
+| Destination rules for a new transfer leg | `TransferRulePreviewSQL.preview` (`LocalFirst/Database/TransferRulePreviewSQL.swift`) resolves the counterpart's notes and cleared state and the schedule for both legs. Callers include edit conversion, schedule posting, split lines and import inserts and matches that create transfers. `TransactionCreationSQL.createTransferTransactionMessages` defaults `applyDestinationRules` to false. | Building a second destination draft to run rules |
 | The rows of one categorize gesture | `CategorizeSelection` (`LocalFirst/CategorizeSelection.swift`): checks the selected transactions and builds the History entry | Re-checking IDs and dates beside a categorize write |
 | CRDT messages | `LocalFirstSyncMessageBuilder` (`LocalFirst/Sync/`) | Building messages outside the builder |
-| Which tables a write, an undo or a sync changed | `BudgetDataChange` (`LocalFirst/Database/BudgetDataChange.swift`). The commit core returns it in `LocalCommitResult.change`, a remote apply in `RemoteSyncApplyResult.change`, and every `finish*` tail takes it. `ActualSyncDatasetPolicy.knownTables` is the list of synced tables; a remote message for any other table counts as the whole budget | A list of changed tables written by hand at a call site, deriving one from a message count (`appliedMessageCount` also counts messages that wrote no table) |
-| Server requests and auth header | `ActualServerRequestBuilder.makeRequest(...)` (`LocalFirst/Network/ActualServerRequestBuilder.swift`): URL joining, custom headers, the single `X-ACTUAL-TOKEN` / `X-ACTUAL-FILE-ID` write and the same-origin check. Each client states its own timeout, content type and extra headers. `scripts/lint-server-token-header.sh` fails on `X-ACTUAL-TOKEN` in `Actualist/` outside the builder | A hand-built `URLRequest` for an Actual server, a local `endpointURL`, a second `X-ACTUAL-TOKEN` write |
+| Which tables a write, an undo or a sync changed | `BudgetDataChange` (`LocalFirst/Database/BudgetDataChange.swift`). The commit core returns it in `LocalCommitResult.change`, a remote apply in `RemoteSyncApplyResult.change`, and every `finish*` tail takes it. `ActualSyncDatasetPolicy.knownTables` is the list of synced tables. A new, nonsuperseded remote message for an unknown dataset counts as the whole budget. `ActualSyncDatasetPolicy.isUnknown` excludes reserved names and `prefs`. | A list of changed tables written by hand at a call site, deriving one from a message count (`appliedMessageCount` also counts messages that wrote no table) |
+| Server requests and auth header | `ActualServerRequestBuilder.makeRequest(...)` (`LocalFirst/Network/ActualServerRequestBuilder.swift`): URL joining, custom headers, the single `X-ACTUAL-TOKEN` / `X-ACTUAL-FILE-ID` write and the same-origin check. Each client states its own timeout, content type and extra headers. `scripts/lint-server-token-header.sh` fails on `X-ACTUAL-TOKEN` in Swift files under `Actualist/` outside the builder | A hand-built `URLRequest` for an Actual server, a local `endpointURL`, a second `X-ACTUAL-TOKEN` write |
 | Actual server clients (sync, connection, SimpleFIN, Enable Banking, GoCardless) | `ServerTransportCache` (`LocalFirst/Network/ServerTransportCache.swift`), the store's `transports`: one client per endpoint role and URL, built with that endpoint's custom headers; `invalidate()` on a header save, `reset()` and erase. Test factories are store init parameters | A cached client on a collaborator, a second invalidation path, a test hook in `StoreTestSeams` for a transport |
 | Server responses and transport errors | `ActualServerResponse` (`LocalFirst/Network/ActualServerResponse.swift`): `transportError(_:)` for a failed transfer (cancellation stays cancellation, app errors pass through, a `URLError` keeps its code), `http(_:redirects:)` (HTTP and not a refused redirect), `requireSuccess(_:data:)`, `apiError(statusCode:data:)` and `structuredAPIError(from:statusCode:)` for Actual's error bodies. Each client keeps its own response cap and limit error. `SimpleFINBridgeClient` talks to the SimpleFIN bridge, not an Actual server, and keeps its own chain | A local `catch let error as URLError` chain, a hand-written 2xx or redirect check |
 | SimpleFIN Bridge answer → Actual server download (and the bridge request) | `SimpleFINServerConversion` (`LocalFirst/Network/SimpleFINServerConversion.swift`), a port of `app-simplefin.js` checked value for value by `SimpleFINConversionOracleReplayTests` | A second SimpleFIN conversion or a hand-written bridge row mapping |
 | SimpleFIN server download decoding (`/simplefin/transactions`, `/simplefin/accounts`) | `SimpleFINDownloadDecoder` (`LocalFirst/Network/SimpleFINDownloadDecoder.swift`) | A second decoder of those answers, a transport building `BankSyncAccountDownload` from them itself |
 | Bank-sync endpoint selection | `BankSyncWorkflows.bankSyncRoute()` chooses the primary or fallback URL and header role. `bankSyncServerEndpoint(budgetID:)` adds the file ID and token for downloads. | Selecting a fallback in a provider client |
-| Bank unlink | `BankSyncLinkSQL.makeBankSyncUnlinkMessages` clears seven cells and preserves `last_sync`. `AccountLifecycleWorkflows.unlinkBeforeClose` commits the reviewed unlink outside History and handles GoCardless removal. Standalone unlink requires SimpleFIN. | Clearing link columns in a close action |
+| Bank unlink | `BankSyncLinkSQL.makeBankSyncUnlinkMessages` preserves `last_sync`. Lifecycle unlink requires all seven unlink columns. Standalone unlink requires SimpleFIN and clears the subset present in the schema. `AccountLifecycleWorkflows.unlinkBeforeClose` commits the reviewed unlink outside History and handles GoCardless removal. | Clearing link columns in a close action |
 | Bank-sync route requests (`/simplefin/*`, `/enablebanking/*`, `/gocardless/*`) | `ActualServerBankSyncPost` (`LocalFirst/Network/ActualServerBankSyncPost.swift`): JSON POST through `ActualServerRequestBuilder`, 60 s, the response cap, 404/405/501 as `nil`. Each provider client passes its file ID (or none) and its oversize error | A provider client with its own copy of the post, status and error handling |
 | Durable bank-provider failure status | `BankSyncAccountDownload.durableStatus` (`LocalFirst/Network/BankSyncDownloadModels.swift`) and `ActualBankSyncDurableStatus.providerFailure` (`Shared/BankSyncSupport.swift`): a nonempty provider code signals failure; the case-sensitive type and code together identify the reason. The decoders require a transaction collection for success | A code-only status mapper or using a missing or empty code as evidence of a complete server response |
-| Delete marks (`tombstone` messages) | `LocalFirstSyncMessageBuilder.tombstone(dataset:row:)` and `revive(dataset:row:)`. `scripts/lint-tombstone-messages.sh` fails on `column: "tombstone"` outside the builder | A hand-written `makeMessage(... column: "tombstone" ...)` |
+| Delete marks (`tombstone` messages) | `LocalFirstSyncMessageBuilder.tombstone(dataset:row:)` and `revive(dataset:row:)`. `scripts/lint-tombstone-messages.sh` fails on `column: "tombstone"` in Swift files under `Actualist/` outside the builder | A hand-written `makeMessage(... column: "tombstone" ...)` |
 | Stored split error | `SplitTransactionError.isPresent(_:)` (present at all), `parse(_:)` (the stored JSON), `syncValue(_:)` (the cell to write) (`LocalFirst/SplitTransactionFamily.swift`) | A local `!error.isEmpty && error != "null"`, a hand-written error JSON |
-| Budget screen sheets | `BudgetWorkspaceSheet` (`Features/Budget/BudgetWorkspaceActions.swift`). The compact `BudgetView` still uses one flag per sheet until its follow-up lands. | A new flag-based sheet on the compact Budget screen. If one cannot wait, it must also join `monthSwipePresentationBlocked`. |
+| Budget screen sheets | `BudgetWorkspaceSheet` (`Features/Budget/BudgetWorkspaceActions.swift`). The compact `BudgetView` still mixes Boolean flags and item bindings until its follow-up lands. | A new flag-based sheet on the compact Budget screen. If one cannot wait, it must also join `monthSwipePresentationBlocked`. |
 | Budget category actions (hide/show, group hide, carryover, delete) | `BudgetCategoryFlagWorkflow.commitCategoryHidden` / `commitGroupHidden` / `commitCategoryCarryover` and `BudgetCategoryLifecycleController.startDeleteCategory` / `startDeleteGroup`, with `BudgetActionBudgetScope` for the visible and selected budget. Each layout passes only its refresh closure, its `expectedMode` source and its sheet handoff. | A private copy of the guard-and-refresh or delete wrapper in `BudgetView` or `BudgetWorkspaceActions`, or an optional `currentBudgetID` |
-| Sheet detents | `reviewSheetPresentation`, `reviewSheetDetents`, `toolbarlessSheetDetents` (`DesignSystem/ReviewSheetForm.swift`). `scripts/lint-sheet-detents.sh` fails on a direct call outside `DesignSystem/` and its `EXCEPTIONS` list (today `TransactionCategorySelectionView`, whose `[.medium, .large]` would change at accessibility sizes and on Duo) | `.presentationDetents(` |
+| Sheet detents | `reviewSheetPresentation`, `reviewSheetDetents`, `toolbarlessSheetDetents` (`DesignSystem/ReviewSheetForm.swift`). `scripts/lint-sheet-detents.sh` fails on a direct call outside `DesignSystem/` and its `EXCEPTIONS` list (today `TransactionCategorySelectionView`, which keeps `[.medium, .large]` and system vertical-bar behavior at every text size) | `.presentationDetents(` |
 | Themed list surface | `themedList()` (`DesignSystem/ReviewSheetForm.swift`) for the full background, text and tint treatment. Lists that inherit text or tint keep their narrower treatment | A copy of the full list background, text and tint chain |
 | Review sheet scroll content | `ReviewSheetContent`, `ReviewSheetScroll` for custom stacks, and `reviewSheetColumn(topPadding:)` for scroll content under a fixed header (`DesignSystem/ReviewSheetStyle.swift`) | Repeating the review sheet padding and centered width limit |
 | Neutral buttons in a system alert or confirmation dialog | `neutralPresentationTint { $0.alert(…) }` / `{ $0.confirmationDialog(…) }` (`DesignSystem/NeutralPresentationTint.swift`): presents it from a clear background layer under the primary-text tint, so Cancel and other non-destructive buttons are not accent-coloured. SwiftUI reads the tint from the presenting view, so a `.tint` on the dialog's own `Button`s does nothing | `.tint(…)` on an alert or dialog button, `.tint` on the whole presenting screen |
@@ -911,9 +911,9 @@ can be found with a regex adds its rule in the commit that creates it.
 | Plain label-and-value row inside a card | `LabeledValueRow(label:value:valueColor:)` (`DesignSystem/LabeledValueRow.swift`), density-sized; `ReviewSummaryRow` is the variant with a symbol tile | A local `HStack { Text(label); Spacer(); Text(value) }` summary row |
 | Plain list row (no insets, separator or row background) | `plainListRow()` (`DesignSystem/ActualistTheme.swift`) | The `.listRowInsets(EdgeInsets()).listRowSeparator(.hidden).listRowBackground(Color.clear)` chain |
 | Colours, typography, radii | `ActualistTheme` (palette colours, the fixed `syncOnline`/`syncPending`/`syncOffline` and `moveMoneyHeaderFill` colours, and `ActualistTheme.Radius.card`/`panel`/`sheetCard`/`control` for 18/22/24/12), `ActualistTypography`, `GroupedRowPosition` (`DesignSystem/`); `.actualistScaledSymbol(size:weight:relativeTo:)` for a symbol glyph beside text that scales. A fixed `.font(.system(size:))` is allowed only with an adjacent one-line reason (fixed tile, fixed-size amount, image-rendered card) | `Color(red:…)`, a repeated radius literal, an unexplained `.font(.system(size:))` |
-| App Store rating request | `ReviewPromptCoordinator` (`App/ReviewPromptCoordinator.swift`): a screen calls `recordSuccessfulAction()` after a budget assignment, Move Money, Apply Templates or a saved transaction; `ReviewPromptPolicy` (`Shared/ReviewPromptPolicy.swift`) holds the usage and 90-day rules, and `ReviewPromptHost` alone calls `requestReview` once no sheet, popover or dialog is up. `scripts/lint-owned-patterns.sh` (`review-request`) fails on another call | A direct `requestReview`/`SKStoreReviewController` call, a second usage counter |
+| App Store rating request | `ReviewPromptCoordinator` (`App/ReviewPromptCoordinator.swift`): a screen calls `recordSuccessfulAction()` after a budget assignment, Move Money, Apply Templates or a saved transaction; `ReviewPromptPolicy` (`Shared/ReviewPromptPolicy.swift`) holds the usage and 90-day rules, and `ReviewPromptHost` alone calls `requestReview` once no sheet, popover or dialog is up. `scripts/lint-owned-patterns.sh` (`review-request`) checks `.requestReview`, `SKStoreReviewController` and `AppStore.requestReview` outside `ReviewPromptHost`. Review bare calls manually. | A direct `requestReview`/`SKStoreReviewController` call, a second usage counter |
 | Test store fixtures | `makeOpenedWritableStoreBundle` (`ActualistTests/LocalFirstActualStoreTestSupport.swift`), `TestLocalDay` | A new private bundle or date helper |
-| Test databases (a throwaway SQLite file) | `TestDatabaseFixtures` (`ActualistTests/TestDatabaseFixtures.swift`): `makeLedgerFixture` (what `makeSQLiteFixture` calls) and `makeWritableStoreDatabase` clone a template built once per process; `openedDatabase(at:localNodeID:)` opens off the main actor; `starter(at:localNodeID:)` is the oracle starter. `TestFixtureGate.shared` is held by oracle replay cases for a whole case; `TestFixtureGate.fileInstall` is for short builder file work. Never wait on one gate for the other's work. `scripts/lint-owned-patterns.sh` (`test-direct-database`) fails on a new `DatabaseQueue(path:)` or `BudgetDatabase(databaseURL:)` in a test; the baseline only shrinks | A direct `DatabaseQueue(path:)` DDL, a `BudgetDatabase(databaseURL:)` on the main thread, a new hand-rolled temp-directory database |
+| Test databases (a throwaway SQLite file) | `TestDatabaseFixtures` (`ActualistTests/TestDatabaseFixtures.swift`): `makeLedgerFixture` (what `makeSQLiteFixture` calls) and `makeWritableStoreDatabase` clone a template built once per process; `openedDatabase(at:localNodeID:)` opens off the main actor; `starter(at:localNodeID:)` is the oracle starter. `TestFixtureGate.shared` is held by database-backed oracle replay cases for a whole case; `TestFixtureGate.fileInstall` is for short builder file work. Never wait on one gate for the other's work. `scripts/lint-owned-patterns.sh` (`test-direct-database`) checks the listed constructor spellings and multiline starts in `ActualistTests` outside `TestDatabaseFixtures` against a shrinking baseline. | A direct `DatabaseQueue(path:)` DDL, a `BudgetDatabase(databaseURL:)` on the main thread, a new hand-rolled temp-directory database |
 | Test waiting | `TestLatch`, `ObservedTestState`, a fake's `waitFor…()`. A wait with a deadline is `TestLatch.wait(timeout:)` or `waitOrThrow(timeoutError:)` (`ActualistTests/TestLatch.swift`), or `ObservedTestState.holds(within:)` for an observable condition: the deadline check runs on the main actor, behind the work the event needs, and the default is `TestWait.defaultTimeout` | Yield loops, sleeps, a `withTimeLimit` whose timer throws from a nonisolated task (it fires before a queued main-actor job under load), a per-file copy of the latch wait, a new `.seconds(10)` literal |
 
 Every new owner adds its row here in the commit that creates it. Removing
@@ -955,8 +955,11 @@ a row needs the user's approval.
 - Set detents only through the helpers in
   `Actualist/DesignSystem/ReviewSheetForm.swift`:
   `reviewSheetPresentation(detents:appState:)`, `reviewSheetDetents`, or
-  `toolbarlessSheetDetents`. Do not call `.presentationDetents` directly. The
-  helpers force `.large` at accessibility text sizes and handle iPhone Duo.
+  `toolbarlessSheetDetents`. Do not call `.presentationDetents` directly.
+  `reviewSheetPresentation` and `reviewSheetDetents` force `.large` at
+  accessibility sizes. `toolbarlessSheetDetents` keeps the supplied detents.
+  On iOS 27.1 and later the shared modifier disables the vertical bar for
+  any set other than `[.large]`.
 - On iPhone Duo's front screen (iOS 27.1 and later), every sheet gets a
   vertical bar beside its content. The bar holds the status bar and any
   toolbar items. A toolbar-less sheet that can sit below full height turns the
@@ -971,21 +974,19 @@ a row needs the user's approval.
 
 ## Simulator Builds And Visual Verification
 
-Simulator and device destinations reach Xcode by UDID, not by display name.
-`scripts/lib/simulator.sh` resolves the simulator (an optional
-`ACTUALIST_SIMULATOR_ID` pin, else name, device type and runtime) and creates
-it when it is missing. Use the current configuration and actual device list;
-do not assume a historically healthy destination remains healthy.
+Simulator and device destinations reach Xcode by UDID, never by display name.
+See [Build and run](docs/DEVELOPMENT.md#build-and-run) for simulator resolution.
+Use the current configuration and actual device list. Do not assume a
+historically healthy destination remains healthy.
 
 Do not start a build, test, launch, or screenshot workflow against shared
 simulator/DerivedData resources while another invocation is using them.
 `scripts/test.sh` coordinates its own callers; other tools do not automatically
 participate in its lock.
 
-A slow or stalled run is a symptom, not a simulator diagnosis. Use the failure
-and recovery policy in Testing Scope And Reuse. Never assume that a small test
-selection cannot hang because of test code, blocking dependencies, or
-coordination defects.
+Never assume a small selection cannot stall in test code, dependencies or
+coordination. Follow [Stalls, Failures, And Lock Recovery](#stalls-failures-and-lock-recovery)
+before attributing a stall to the simulator.
 
 For UI changes, drive an appropriate pinned simulator with the bundled demo
 budget and inspect a screenshot rather than asking the user to tap through
@@ -997,7 +998,7 @@ scripts/run-ios-simulator.sh --boot --reset --demo --screen budget --screenshot
 ```
 
 `--screen` is a slash path. Roots are `budget`, `spending`, `accounts`, `reports`,
-`settings`, and `uncategorized`. Settings pages can be nested
+`history`, `settings` and `uncategorized`. Settings pages can be nested
 (`settings/appearance`) or used as a unique shorthand (`appearance`).
 
 `--reset` uninstalls first. Use it only for a confirmed disposable demo/test
@@ -1006,14 +1007,15 @@ is not disposable, choose a separate simulator/test installation; do not assume
 `--demo` will replace its selected budget. Without reset, `-actualist-demo`
 preserves a real selected budget, which may resume normal server sync.
 
-Screenshots land in `.artifacts/screenshots/` (gitignored). Read the PNG to
-confirm the result. A successfully entered bundled demo session is offline
+Screenshots default to `.artifacts/screenshots/` (gitignored) unless
+`ACTUALIST_SCREENSHOT_DIR` overrides it. Read the PNG to confirm the result.
+A successfully entered bundled demo session is offline
 and writes no sync token; the `--demo` flag alone does not guarantee that
 session was entered or that the screenshot contains demo data.
 
-Perform the required affected-screen/device/theme verification at closeout,
-not after every intermediate edit. Documentation, test-runner, or test-fixture
-changes do not require screenshots or a UI matrix.
+Follow [Verification Budget](#verification-budget) for when to check screens,
+devices and themes. Documentation, test-runner, or test-fixture changes do
+not require screenshots or a UI matrix.
 
 ## Sandbox And Escalation Defaults
 
@@ -1056,7 +1058,9 @@ Sample Values.
   sync messages the replay does not compare, or a UI state, and say which in
   a one-line comment. A new test in a suite that `config/parity/domains.json`
   lists under `oracleSuites` carries `// Oracle gap: <what the oracle cannot
-  see>` directly above it; `scripts/lint-test-commits.sh` fails without it.
+  see>` directly above it. `scripts/lint-test-commits.sh` checks new hand-written
+  tests in mapped suites for this comment only when net test growth is positive.
+  It skips `*Oracle*` paths, fixture directories and JSON.
 - Test behavior through the seam production uses. No tests of fakes or test
   helpers, and none of implementation details a refactor could change without
   changing behavior.
@@ -1073,6 +1077,10 @@ Sample Values.
   fixture lines, carries `Test-Growth: <why fewer would not do>` in its message;
   `scripts/lint-test-commits.sh` fails without it, and
   `scripts/lint-test-growth.sh --since 30.days` reports a longer stretch.
+  The commit guard counts Swift Testing and UI test declarations, and counts
+  fixture-builder matches in files adding tests using
+  `config/structure/test-fixture-builders.txt`. `Test-Growth` needs at least
+  eight characters of explanation. Phase growth reports count `@Test` declarations.
 
 ### Supported Commands And Execution Policy
 
@@ -1103,11 +1111,14 @@ Explicit `ACTUALIST_TEST_PARALLEL=1` runs the whole selection in one parallel
 pass. Explicit `ACTUALIST_TEST_PARALLEL=0` runs it in one serial pass. Other
 values, including an explicitly empty value, are invalid.
 
-UI tests must not depend on test order. Each test's first launch passes
-`-actualist-replace-demo-for-ui-testing`, which reinstalls the demo and resets
-every app preference. Later launches in the same test omit it to keep what the
-test set. Device state the app cannot reset, such as Reduce Motion in the
-Settings app, is restored in `addTeardownBlock`, never in `defer`.
+UI tests must not depend on test order. Pass
+`-actualist-replace-demo-for-ui-testing` on each test's first launch and omit
+it on relaunch. It clears an existing demo and, in DEBUG, resets preferences
+at onboarding with no selected file. To install a demo, also pass
+`-actualist-demo` or `-actualist-tracking-demo`. See [Checks](docs/DEVELOPMENT.md#checks)
+for archived versus current dates. Device state the app cannot reset, such as
+Reduce Motion in the Settings app, is restored in `addTeardownBlock`, never in
+`defer`.
 
 Use the normal defaults unless the user or an approved diagnostic plan
 explicitly specifies another mode. Serial execution is a diagnostic escape
@@ -1155,22 +1166,26 @@ that a unit-only run.
 - Do not remove legitimate production or test actor isolation, weaken
   assertions, increase time limits, or add serialization broadly to obtain a
   green run.
-- Oracle replay suites run hundreds of parameterized cases at once. Each
-  replay entry point takes `TestFixtureGate.shared` before it builds a
-  database, opens throwaway databases through `OracleReplayDatabase`
-  (off the main actor), and reads fixture files through
-  `OracleJSONFileCache`. Without these, the cases flooded the disk and the
+- Oracle replay can run many cases concurrently. A database-backed replay takes
+  `TestFixtureGate.shared` before building its database and holds the permit
+  for the case. It opens throwaway databases off the main actor through
+  `OracleReplayDatabase`. Use `OracleJSONFileCache` for shared JSON reads.
+  Without these, the cases flooded the disk and the
   main actor until a time-limited test expired and its host was replaced. A
   new replay suite follows the same pattern.
 - `scripts/test.sh` keeps the run output in `.artifacts/last-test-run.log` and
   fails when a test host was replaced mid-run (the same host name under a
   second pid within one pass). Swift Testing and the result bundle silently
   omit the tests that were still running in the replaced host, so a green
-  summary alone is not proof of a complete run. It also fails a run that
-  reports no test at all, and a run where any selector matched no test
-  (exit 4), because xcodebuild accepts such a name and still succeeds. A
-  selector naming nothing in the target's sources fails before the build
-  (exit 2). A Swift Testing method selector needs its `()`, e.g. `Suite/test()`,
+  summary alone is not proof of a complete run. Invalid selections, names absent
+  from the target's sources and a held lock fail before build (exit 2). The
+  source check searches the target, so it cannot establish that a method belongs
+  to that suite. After an otherwise successful Xcode pass, host replacement gives
+  exit 3 and no reported tests or detected missing selectors give exit 4. The
+  wrapper prefers that pass's result bundle. Its log fallback skips individual
+  selector checks if it sees serial Swift Testing results. Check the evidence.
+  Normal passes continue after a failure and return the first nonzero status.
+  A Swift Testing method selector needs its `()`, e.g. `Suite/test()`,
   and a file of tests in an `extension` is selected by the suite it extends.
 - Do not split targets or broadly reorganize fixtures as routine flake recovery.
   A future split needs an approved purpose, dependency analysis, and complete
@@ -1298,8 +1313,10 @@ option comes first and is the recommendation unless such a reason exists.
 - A change matching a domain's paths requires
   `scripts/parity.sh verify <domain>`. A hand-written test is not a substitute.
   The verify run counts toward the verification budget like any focused run.
-- `scripts/parity.sh verify-all` runs every domain with one Swift test
-  invocation. Use it for an oracle re-pin or a release check, not in place of
+- `scripts/parity.sh verify-all` processes every domain with a harness or suites
+  and makes at most one combined Swift invocation. See
+  [Everyday use](docs/DEVELOPMENT.md#everyday-use) for failures and skips.
+  Use it for an oracle re-pin or a release check, not in place of
   `verify <domain>` for a routine change. It counts as one focused run, not a
   full-suite run.
 - New behavior that Actual also has requires a new oracle case in that
@@ -1331,8 +1348,8 @@ option comes first and is the recommendation unless such a reason exists.
   Intended entries never block a release or merge.
 - `scripts/parity.sh` takes `ACTUALIST_PARITY_ORACLE_ROOT` from the
   environment or, when unset, from the gitignored `scripts/lib/lab.env`.
-  Without either, `verify` skips the regenerate-and-diff step. Report that
-  skip; it is not a fresh-oracle pass.
+  Without either, `verify` and `verify-all` skip configured regenerate-and-diff
+  steps. Report that skip. It is not a fresh-oracle pass.
 
 ### Evidence And Reuse
 
@@ -1403,6 +1420,11 @@ The wrapper's lock is `.artifacts/.test-run.lock`.
 - It coordinates cooperating `scripts/test.sh` invocations in this checkout.
   It does not cover raw Xcode commands, other checkouts, or every simulator
   process.
+- Simulator resolution precedes the lock. After locking, a real run attempts
+  to delete shut-down XCTest clones whose device metadata is at least ten
+  minutes old. On exit it attempts to delete shut-down clones absent from its
+  initial snapshot. The clone set spans checkouts. Coordinate simulator use
+  before invoking the wrapper.
 - An uninterrupted invocation releases its own lock once xcodebuild exits on
   its own and ownership is confirmed. That includes test and build failures
   (exit status below 128), so a red-first run does not strand the lock.
@@ -1488,13 +1510,14 @@ production-code change, review the completed diff against the architecture gate.
   without authorization.
 - `scripts/check.sh` includes Liquid Glass lint; do not rerun it separately
   unless relevant inputs changed or a focused diagnostic requires it.
-- If a new commit includes a `TestFlight-Note` trailer, run the required trailer
-  lint for its commit range and fix violations before handoff.
+- For new trailers, complete the range check in
+  [Commit And TestFlight Notes](#commit-and-testflight-notes) and fix
+  violations before handoff.
 - Confirm new Swift files belong to the intended synchronized groups/targets
   and that structural edits received the appropriate compile check.
 - Confirm changed `BudgetMonth`, `Account`, and `Transaction` reads/writes
   against SQLite fixtures or a throwaway synced budget.
-- Run `scripts/parity.sh verify` for every touched parity domain, and name
+- Run `scripts/parity.sh verify <domain>` for every touched parity domain, and name
   touched uncovered domains as unverified against Actual.
 - Verify money formatting/conversion against Actual amount units whenever money
   display, parsing, serialization, or calculations change.
