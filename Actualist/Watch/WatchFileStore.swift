@@ -1,8 +1,9 @@
 import Darwin
 import Foundation
 
-/// The watch's saved state and outbox. Both are in the watch's App Group container, so
-/// complications read the state without opening the app.
+/// The files of the watch connection, in each device's App Group container. On the watch they
+/// are the saved state, which complications read without opening the app, and the outbox. The
+/// phone keeps only its count of the states it sent.
 struct WatchFileStore: Sendable {
     let directoryURL: URL?
     private static let stateName = "WatchState.json"
@@ -24,10 +25,7 @@ struct WatchFileStore: Sendable {
     }
 
     /// Complications then ask for the phone instead of showing numbers that no longer apply.
-    func removeState() {
-        guard let url = directoryURL?.appending(path: Self.stateName) else { return }
-        try? FileManager.default.removeItem(at: url)
-    }
+    func removeState() { remove(Self.stateName) }
 
     /// Empty when nothing was saved. Throws when the file is there but cannot be read, as
     /// before the watch's first unlock, so the caller never replaces entries it did not see.
@@ -53,14 +51,19 @@ struct WatchFileStore: Sendable {
         try save(outbox, as: Self.outboxName)
     }
 
-    private func load<Value: Decodable>(_ name: String) -> Value? {
+    func remove(_ name: String) {
+        guard let url = directoryURL?.appending(path: name) else { return }
+        try? FileManager.default.removeItem(at: url)
+    }
+
+    func load<Value: Decodable>(_ name: String) -> Value? {
         guard let url = directoryURL?.appending(path: name), let data = try? Data(contentsOf: url) else { return nil }
         return try? JSONDecoder().decode(Value.self, from: data)
     }
 
     /// Either the old file stays or the new one is complete, so a thrown error always means
     /// that nothing changed.
-    private func save(_ value: some Encodable, as name: String) throws {
+    func save(_ value: some Encodable, as name: String) throws {
         guard let directoryURL else { throw CocoaError(.fileNoSuchFile) }
         try FileManager.default.createDirectory(at: directoryURL, withIntermediateDirectories: true)
         var staged = directoryURL.appending(path: "\(name).staged")

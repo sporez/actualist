@@ -13,6 +13,7 @@ enum BudgetCommandAccess: Sendable {
 final class ShortcutsBudgetSession {
     private let appState: AppState
     let isDeviceLocked: @MainActor () -> Bool
+    private var sawUnreadableSelection = false
     private var isWriting = false
     private var writeWaiters: [WriteWaiter] = []
 
@@ -86,8 +87,15 @@ final class ShortcutsBudgetSession {
     }
 
     /// Before the first unlock after a restart the settings can read as if no budget were
-    /// selected.
-    var isSelectionUnreadable: Bool { appState.settings.selectedBudgetID == nil && isDeviceLocked() }
+    /// selected. They are read once per launch, so the doubt outlasts the unlock.
+    func isSelectionUnreadable() -> Bool {
+        guard appState.settings.selectedBudgetID == nil else {
+            sawUnreadableSelection = false
+            return false
+        }
+        if isDeviceLocked() { sawUnreadableSelection = true }
+        return sawUnreadableSelection
+    }
 
     @discardableResult
     func prepare(access: BudgetCommandAccess = .shortcuts, matching budgetID: String? = nil) async throws -> PreparedBudget {

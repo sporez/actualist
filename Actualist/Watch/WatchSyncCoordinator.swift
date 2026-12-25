@@ -34,19 +34,19 @@ final class WatchSyncCoordinator {
 
     init(
         appState: AppState, session: ShortcutsBudgetSession, link: any PhoneWatchLink,
-        widgets: WidgetSnapshotCoordinator = .shared, defaults: UserDefaults = .standard,
+        widgets: WidgetSnapshotCoordinator = .shared, files: WatchFileStore = .live,
         inBackground: @escaping @MainActor () -> Bool = { UIApplication.shared.applicationState == .background }
     ) {
         self.appState = appState
         self.session = session
         self.link = link
-        ledger = WatchStateLedger(defaults: defaults)
+        ledger = WatchStateLedger(files: files)
         self.inBackground = inBackground
         widgets.onPublication = { [weak self] snapshot in
             guard let self else { return }
             if let snapshot {
                 publish(snapshot: snapshot)
-            } else if !session.isSelectionUnreadable {
+            } else if !session.isSelectionUnreadable() {
                 clear()
             }
         }
@@ -117,7 +117,8 @@ final class WatchSyncCoordinator {
                 try link.updateApplicationContext(.state(state))
                 lastContext = state
             } catch {
-                // A later publication can retry the same content.
+                // What the watch has now is unknown, so nothing may count as already sent.
+                lastContext = nil
             }
         }
         // Either state replaces the numbers an erase was meant to remove.
@@ -144,7 +145,7 @@ final class WatchSyncCoordinator {
     private func publish(snapshot: WidgetSnapshot? = nil) {
         guard installed else { return }
         guard appState.settings.selectedBudgetID != nil else {
-            if ledger.owesClear || !session.isSelectionUnreadable { clear() }
+            if ledger.owesClear || !session.isSelectionUnreadable() { clear() }
             return
         }
         let ticket = publication.begin()
@@ -251,7 +252,7 @@ final class WatchSyncCoordinator {
 
     private func refresh(reply: WatchReply) async {
         guard let id = appState.settings.selectedBudgetID else {
-            guard ledger.owesClear || !session.isSelectionUnreadable else {
+            guard ledger.owesClear || !session.isSelectionUnreadable() else {
                 reply(nil)
                 return
             }

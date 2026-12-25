@@ -85,7 +85,7 @@ struct WatchTransactionReceiver {
 
     private func failure(_ error: ShortcutsError) -> WatchTransactionResult.Outcome {
         switch error {
-        case .budgetFileMissing where session.isDeviceLocked(), .noBudgetSelected where session.isSelectionUnreadable:
+        case .budgetFileMissing where session.isDeviceLocked(), .noBudgetSelected where session.isSelectionUnreadable():
             .postponed(ShortcutsError.deviceLocked.localizedDescription)
         case .encryptedBudgetNeedsUnlock:
             session.isDeviceLocked() ? .postponed(error.localizedDescription) : .refused(error.localizedDescription)
