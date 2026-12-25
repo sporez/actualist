@@ -26,11 +26,11 @@ struct OverviewPage: View {
                             .font(.caption2)
                             .foregroundStyle(palette.secondaryText)
                             .lineLimit(1)
-                            .minimumScaleFactor(0.6)
+                            .minimumScaleFactor(0.5)
                             .privacySensitive()
                     }
                 }
-                .padding(.horizontal, 16)
+                .padding(.horizontal, 12)
             }
             .frame(maxHeight: .infinity)
             // Clear of the screen's round corners, which a screenshot does not show.
