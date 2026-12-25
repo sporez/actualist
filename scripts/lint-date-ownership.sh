@@ -44,7 +44,7 @@ for entry in "${ALLOWED[@]}"; do
 done
 
 rc=0
-matches="$(cd "$ROOT_DIR" && rg --line-number --glob '*.swift' "${globs[@]}" -e "$PATTERN" Actualist ActualistWidget)" || rc=$?
+matches="$(cd "$ROOT_DIR" && rg --line-number --glob '*.swift' "${globs[@]}" -e "$PATTERN" Actualist ActualistWidget ActualistWatch ActualistWatchWidgets)" || rc=$?
 case "$rc" in
   0)
     echo "$matches"

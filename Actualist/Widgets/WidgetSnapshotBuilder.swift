@@ -46,7 +46,8 @@ enum WidgetSnapshotBuilder {
                         spending: WidgetCategorySpending(
                             spent: WidgetMoney(minorUnits: spent, formatted: currency.formatted(spent)),
                             total: WidgetMoney(minorUnits: total, formatted: currency.formatted(total))
-                        )
+                        ),
+                        groupID: group.id
                     )
                 )
             }
@@ -61,7 +62,8 @@ enum WidgetSnapshotBuilder {
             month: month.month,
             privacyEnabled: privacyEnabled,
             updatedAt: now,
-            categories: categories
+            categories: categories,
+            currencyCode: currency.code
         )
     }
 

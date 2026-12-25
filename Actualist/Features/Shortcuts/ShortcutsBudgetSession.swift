@@ -1,10 +1,19 @@
 import Foundation
 import UIKit
 
+enum BudgetCommandAccess: Sendable {
+    case shortcuts, watch
+
+    func allowed(by settings: AppSettings) -> Bool {
+        self == .watch || settings.shortcutsEnabled
+    }
+}
+
 @MainActor
 final class ShortcutsBudgetSession {
     private let appState: AppState
-    private let isDeviceLocked: @MainActor () -> Bool
+    let isDeviceLocked: @MainActor () -> Bool
+    private var sawUnreadableSelection = false
     private var isWriting = false
     private var writeWaiters: [WriteWaiter] = []
 
@@ -77,13 +86,26 @@ final class ShortcutsBudgetSession {
         )
     }
 
-    @discardableResult
-    func prepare() async throws -> PreparedBudget {
-        try await prepare(request())
+    /// Before the first unlock after a restart the settings can read as if no budget were
+    /// selected. They are read once per launch, so the doubt outlasts the unlock.
+    func isSelectionUnreadable() -> Bool {
+        guard appState.settings.selectedBudgetID == nil else {
+            sawUnreadableSelection = false
+            return false
+        }
+        if isDeviceLocked() { sawUnreadableSelection = true }
+        return sawUnreadableSelection
     }
 
-    private func prepare(_ request: Request) async throws -> PreparedBudget {
-        try requireEnabled()
+    @discardableResult
+    func prepare(access: BudgetCommandAccess = .shortcuts, matching budgetID: String? = nil) async throws -> PreparedBudget {
+        let input = request()
+        if let budgetID, input.selection.budgetID != budgetID { throw ShortcutsError.noBudgetSelected }
+        return try await prepare(input, access: access)
+    }
+
+    private func prepare(_ request: Request, access: BudgetCommandAccess = .shortcuts) async throws -> PreparedBudget {
+        if access == .shortcuts { try requireEnabled() }
         let settings = appState.settings
         let store = appState.localFirstStore
         guard request.selection == ShortcutSelection(settings)
@@ -110,7 +132,7 @@ final class ShortcutsBudgetSession {
             let transitions = appState.budgetSessionTransitions
             let joining = transitions.isTransitionInFlight
             let opened = await transitions.run(.intent, budgetID: budgetID) { [appState] () -> Result<Int, ShortcutsError> in
-                guard request.selection == ShortcutSelection(appState.settings), appState.settings.shortcutsEnabled
+                guard request.selection == ShortcutSelection(appState.settings), access.allowed(by: appState.settings)
                 else { return .failure(.budgetBusy) }
                 if joining, store.isOpen(budgetID: budgetID) {
                     guard store.budgetSessionGeneration == request.generation &+ 1 else { return .failure(.budgetBusy) }
@@ -143,7 +165,7 @@ final class ShortcutsBudgetSession {
         let prepared = PreparedBudget(
             budgetID: budgetID, store: store,
             currency: currency, generation: generation,
-            selection: request.selection, appState: appState
+            selection: request.selection, appState: appState, access: access
         )
         try prepared.requireCurrent()
         return prepared
@@ -301,9 +323,10 @@ struct PreparedBudget {
     let generation: Int
     let selection: ShortcutSelection
     let appState: AppState
+    let access: BudgetCommandAccess
 
     func requireCurrent() throws {
-        guard !Task.isCancelled, appState.settings.shortcutsEnabled,
+        guard !Task.isCancelled, access.allowed(by: appState.settings),
               selection == ShortcutSelection(appState.settings),
               !appState.budgetSessionTransitions.isReplacingSession(of: budgetID),
               let opening = store.session,

@@ -15,6 +15,7 @@ struct WidgetSnapshot: Codable, Equatable, Sendable {
     var recentTransactions: [WidgetTransactionSnapshot]?
     var netWorth: WidgetNetWorthSnapshot?
     var isTrackingBudget: Bool?
+    var currencyCode: String?
 
     static let currentSchemaVersion = 4
 
@@ -31,6 +32,7 @@ struct WidgetSnapshot: Codable, Equatable, Sendable {
             && recentTransactions == other.recentTransactions
             && netWorth == other.netWorth
             && isTrackingBudget == other.isTrackingBudget
+            && currencyCode == other.currencyCode
     }
 }
 
@@ -45,6 +47,7 @@ struct WidgetCategorySnapshot: Codable, Equatable, Sendable, Identifiable {
     var balanceTone: AmountTone
     /// Absent in snapshots written before this field existed.
     var spending: WidgetCategorySpending?
+    var groupID: String?
 }
 
 /// This month's spending against everything the category had to spend, including

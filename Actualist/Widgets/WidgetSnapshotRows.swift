@@ -1,21 +1,5 @@
 import Foundation
 
-/// The money tone of an amount, shared by the Budget screen's pill and the
-/// widgets (this file is in both targets). A bare amount has a sign tone
-/// (`init(signOf:)`). A category balance also has `caution`: a stored template
-/// goal that is not met (`BudgetGoalFundingStatus.State.tone`). Widget
-/// snapshots store the raw values.
-enum AmountTone: String, Codable, Sendable, Equatable {
-    case positive
-    case zero
-    case negative
-    case caution
-
-    init(signOf minorUnits: Int) {
-        self = minorUnits < 0 ? .negative : (minorUnits == 0 ? .zero : .positive)
-    }
-}
-
 /// What a status plate or balance pill reports.
 enum WidgetStatus: Sendable, Equatable {
     case positive

@@ -5,6 +5,8 @@ ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 SOURCE_DIRS=(
   "${ROOT_DIR}/Actualist"
   "${ROOT_DIR}/ActualistWidget"
+  "${ROOT_DIR}/ActualistWatch"
+  "${ROOT_DIR}/ActualistWatchWidgets"
 )
 
 DISALLOWED_PATTERNS=(

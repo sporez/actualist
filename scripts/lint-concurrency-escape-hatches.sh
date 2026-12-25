@@ -7,7 +7,7 @@
 #   @unchecked Sendable, nonisolated(unsafe), Task.detached,
 #   and `try? await Task.sleep` (it swallows cancellation).
 #
-# Scope: Swift files under Actualist/ and ActualistWidget/. Test targets
+# Scope: Swift files under Actualist/, ActualistWidget/ and the two watch targets. Test targets
 # (ActualistTests/, ActualistUITests/) are exempt.
 #
 # A match passes only with an adjacent invariant comment, defined precisely as:
@@ -31,11 +31,11 @@ if ! command -v rg >/dev/null 2>&1; then
 fi
 
 SOURCE_DIRS=()
-for dir in Actualist ActualistWidget; do
+for dir in Actualist ActualistWidget ActualistWatch ActualistWatchWidgets; do
   [[ -d "${ROOT_DIR}/${dir}" ]] && SOURCE_DIRS+=("${ROOT_DIR}/${dir}")
 done
 if [[ "${#SOURCE_DIRS[@]}" -eq 0 ]]; then
-  echo "error: no Actualist/ or ActualistWidget/ directory under ${ROOT_DIR}." >&2
+  echo "error: no app source directory under ${ROOT_DIR}." >&2
   exit 2
 fi
 

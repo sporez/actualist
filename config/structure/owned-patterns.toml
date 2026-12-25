@@ -95,7 +95,7 @@ message = "Compare a built-in category by its kind, not by its display text; a u
 [rules.sample-name-seed]
 patterns = ['sampleName\(for: [^)]*id: "', 'PrivacyDisplay\.name\(for:']
 paths = ["Actualist"]
-owners = ["Actualist/Shared/Money.swift"]
+owners = ["Actualist/Shared/PrivacyDisplay.swift"]
 message = "Mask an entity with PrivacyDisplay.name(_:enabled:kind:id:) or sampleName(for:id:), passing the entity's own ID, so it shows one sample name on every screen."
 
 [rules.transport-error-mapping]
@@ -142,7 +142,7 @@ message = "A test gets its database from TestDatabaseFixtures (makeSQLiteFixture
 
 [rules.review-request]
 patterns = ['\.requestReview\b', 'SKStoreReviewController', 'AppStore\.requestReview']
-paths = ["Actualist", "ActualistWidget"]
+paths = ["Actualist", "ActualistWidget", "ActualistWatch", "ActualistWatchWidgets"]
 owners = ["Actualist/App/ReviewPromptHost.swift"]
 message = "Report a successful action with ReviewPromptCoordinator.recordSuccessfulAction(); only ReviewPromptHost asks for an App Store rating, after the usage and 90-day checks."
 

@@ -11,6 +11,7 @@ enum ShortcutTransactionCommand {
         var notes: String? = nil
         var date: Date? = nil
         var cleared: Bool = false
+        var transactionID: String? = nil
     }
 
     struct UpdateInput: Sendable {
@@ -135,16 +136,28 @@ enum ShortcutTransactionCommand {
         _ input: LogInput,
         prepared: PreparedBudget
     ) async throws -> TransactionEntity {
+        let saved = try await log(input, holdingWriteIn: prepared, actionSource: .shortcuts)
+        return await savedTransaction(id: saved.id, draft: saved.draft, prepared: prepared)
+    }
+
+    // Both channels commit under the same lock. Only an intent needs the account
+    // feed and name maps to build its TransactionEntity.
+    @MainActor
+    static func log(
+        _ input: LogInput,
+        holdingWriteIn prepared: PreparedBudget,
+        actionSource: BudgetActionSource
+    ) async throws -> (id: String, draft: TransactionDraft) {
         let draft = try await makeLogDraft(input, prepared: prepared)
         try prepared.requireCurrent()
-        let id = UUID().uuidString
+        let id = input.transactionID ?? UUID().uuidString
         let result = try await prepared.store.transactions.createTransactionAndRefresh(
             draft,
             budgetID: prepared.budgetID, transactionID: id,
-            actionSource: .shortcuts,
+            actionSource: actionSource,
             didCreate: {}
         )
-        return await savedTransaction(id: result.changed.transactions.first ?? id, draft: draft, prepared: prepared)
+        return (result.changed.transactions.first ?? id, draft)
     }
 
     @MainActor
@@ -200,7 +213,9 @@ enum ShortcutTransactionCommand {
         let transfer = try await isTransferPayee(input.payeeID, prepared: prepared)
         let omitCategory = account.offbudget || transfer
         var categoryID = omitCategory ? nil : input.categoryID
-        let payeeName = resolvedPayeeName(id: input.payeeID, name: input.payeeName)
+        let payeeName = prepared.access == .watch
+            ? trimmed(input.payeeName) ?? ""
+            : resolvedPayeeName(id: input.payeeID, name: input.payeeName)
         var draft = TransactionDraft(
             accountID: account.id,
             date: input.date ?? Date(),

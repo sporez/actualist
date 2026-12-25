@@ -20,3 +20,4 @@ wallet
 widgets
 banksync
 templates
+watch

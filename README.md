@@ -92,6 +92,10 @@ and iOS Liquid Glass controls.
 - Widgets for account balances, category balances, the month overview, items
   that need attention, recent transactions, net worth, and quick actions.
   Configure them through Apple's **Edit Widget** controls.
+- An Apple Watch app with the month's spending, category balances, accounts and
+  recent transactions, plus complications. Log a transaction from your wrist,
+  also while your iPhone is locked. Out of reach, the watch keeps it and your
+  iPhone saves it later.
 - Shortcuts and Siri, themes that can follow your phone's light or dark
   setting, sample-value privacy, and background refresh.
   Turn on **Allow Logging While Locked** under Settings → Privacy &
@@ -126,7 +130,8 @@ reopen a dismissed amount keyboard.
 
 ## Requirements
 
-- An iPhone or iPad running iOS/iPadOS 26 or later.
+- An iPhone or iPad running iOS/iPadOS 26 or later. The Apple Watch app needs
+  watchOS 26 and a paired iPhone.
 - A running [Actual Budget server](https://actualbudget.org/docs/install/), unless
   you only open the bundled demo from onboarding.
 - Network access from the device to that server. If the server is available only

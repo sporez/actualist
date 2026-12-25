@@ -330,11 +330,7 @@ enum TransactionCreationSQL {
         guard columns.hasSchedule else {
             throw LocalFirstError.schemaUnavailable("transactions.schedule is unavailable")
         }
-        if try database.tableExists("accounts", db: db),
-           try !database.liveRowExists(table: "accounts", rowID: draft.accountID, db: db) {
-            throw LocalFirstError.referencedRowUnavailable("missing account")
-        }
-        try validatePostingAccount(draft.accountID, in: database, db: db)
+        try requireOpenAccount(draft.accountID, in: database, db: db)
 
         if draft.isTransfer {
             guard let payeeID = draft.payeeID else {
@@ -464,7 +460,25 @@ enum TransactionCreationSQL {
         )
     }
 
-    private static func validatePostingAccount(_ accountID: String, in database: isolated BudgetDatabase, db: Database) throws {
+    static func validateLiveReferences(
+        draft: TransactionDraft, existingPayeeID: String?, in database: isolated BudgetDatabase, db: Database
+    ) throws {
+        try requireOpenAccount(draft.accountID, in: database, db: db)
+        if let categoryID = draft.categoryID,
+           try !database.liveRowExists(table: "categories", rowID: categoryID, db: db) {
+            throw LocalFirstError.referencedRowUnavailable("missing category")
+        }
+        if let existingPayeeID,
+           try !database.liveRowExists(table: "payees", rowID: existingPayeeID, db: db) {
+            throw LocalFirstError.referencedRowUnavailable("missing payee")
+        }
+    }
+
+    private static func requireOpenAccount(_ accountID: String, in database: isolated BudgetDatabase, db: Database) throws {
+        if try database.tableExists("accounts", db: db),
+           try !database.liveRowExists(table: "accounts", rowID: accountID, db: db) {
+            throw LocalFirstError.referencedRowUnavailable("missing account")
+        }
         let columns = try database.requiredColumns(table: "accounts", required: ["id"], db: db)
         guard try AccountSQL.isOpenAccount(accountID, columns: columns, db: db) else {
             throw LocalFirstError.referencedRowUnavailable("transaction account is closed or unavailable")

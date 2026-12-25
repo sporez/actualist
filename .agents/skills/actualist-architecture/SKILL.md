@@ -44,13 +44,16 @@ Build settings that affect where code runs: the app target sets no default actor
 | `Actualist/Resources/` | Bundled demo budgets (`DemoBudget.zip`, `TrackingDemoBudget.zip`). |
 | `Actualist/Widgets/` | App-side widget snapshot construction/storage, widget deep-link values, shared widget models, and publication coordination. The app-wide deep-link router is `Actualist/App/AppDeepLinkRouter.swift`. |
 | `ActualistWidget/` | Widget extension entry points, timeline providers, configuration intents, and widget views. |
+| `Actualist/Watch/` | The contract between the phone and watch apps (state, requests, message codec, entry draft, outbox, client) and the phone's side of the connection. |
+| `ActualistWatch/` | The watchOS app: pages, logging flow, theme and its WatchConnectivity link. |
+| `ActualistWatchWidgets/` | Watch complications and the Log Transaction control. |
 | `ActualistTests/` | Unit/integration tests and synthetic SQLite/Actual-core fixtures. Tests are flat and named after the production type or workflow. |
 | `ActualistUITests/` | End-to-end UI regressions grouped by visible surface. |
 | `scripts/` | Mechanical checks, simulator runner, focused test runner, parity tools, demo generation, release tooling, and `scripts/lab/` (create, reset, list and download test budgets on a disposable Actual server through upstream's own client; see its README). |
 | `config/` | Parity domain map, oracle pin and known-divergence registry (`config/parity/`), TestFlight note topics (`config/testflight/`), the Dev build's entitlements (`config/dev/`), and the UI-test Info.plist (`config/testing/`). `config/structure/` holds ownership, test and size checks. |
 | `docs/` | Public development guide. |
 
-The app, unit-test, UI-test, and widget directories are Xcode file-system synchronized groups. New Swift files under existing synchronized roots compile automatically, except explicitly excluded resources. The widget target also compiles a curated set of shared files from `Actualist/Widgets/`, `Actualist/DesignSystem/`, and `Actualist/Shared/` (currently `AppInstallationIdentity.swift`); inspect `Actualist.xcodeproj/project.pbxproj` when changing that cross-target boundary.
+The app, unit-test, UI-test, widget and watch directories are Xcode file-system synchronized groups. New Swift files under existing synchronized roots compile automatically, except explicitly excluded resources. The widget target also compiles a curated set of shared files from `Actualist/Widgets/`, `Actualist/DesignSystem/`, and `Actualist/Shared/` (currently `AppInstallationIdentity.swift`); inspect `Actualist.xcodeproj/project.pbxproj` when changing that cross-target boundary.
 
 ## App shell and lifecycle
 
@@ -156,6 +159,13 @@ For the `AppState` boundary follow `AGENTS.md` → State And Data Ownership.
 - History/undo: `Actualist/Features/History/`, `LocalFirst/HistoryWorkflows.swift`, `LocalFirst/ActionLog/` (the pure undo engine and action models), and in `LocalFirst/Database/` the stateless `ActionLogSQL` (recording, and budget undo evaluation, preview and messages), `ActionLogStorageSQL` (the local `actualist_action_log` table), `TemplateActionLogSQL` (Apply Templates facts and the cells its undo writes back), `TransactionActionLogSQL` and `TransactionCommandActionLogSQL`. The undo commit (`commitActionUndo`), the second session write fence, stays on the actor in `+LocalCommit`; `commitUserAction` is in `+UserActionPlan`.
 - Entity notes: `Actualist/Features/Notes/`, `EntityNotesRepository.swift`, `EntityNoteWorkflows` (`LocalFirst/EntityNoteWorkflows.swift`, the store's `entityNotes`, which implements that protocol), and `Database/EntityNoteSQL.swift`.
 - App Intents/Shortcuts: `Actualist/Features/Shortcuts/Intents/` for OS-facing intents, `Commands/` for parsed command values, `Entities/` for AppEntity models, and `ShortcutsBudgetSession*` for local budget access.
+
+### Apple Watch
+
+- The phone holds the only database. It sends a display-only `WatchBudgetState` (text, tones and ratios, never minor units, because `Int` is 32 bits on older watches) and applies `WatchTransactionRequest`s. All channels use `WatchMessage`.
+- Phone side: `WatchSyncCoordinator` (when and what to send, answers to the watch) over `PhoneWatchLink`, `WatchStateBuilder` (widget snapshot plus the watch source to state), `WatchSourceWorkflows` (`store.watchSource`) and `WatchTransactionReceiver` (a request through the Shortcuts write path; the request ID is the transaction ID, so a repeat writes nothing).
+- Watch side: `WatchClient` keeps the state and the outbox and delivers through `WatchPhoneLinking` (`WatchSessionLink`). `LogModel` drives one entry. `WatchFileStore` shares the state with the complications.
+- Shared files are compiled into the watch targets by reference in `Actualist.xcodeproj/project.pbxproj`. Everything under `Actualist/Watch/` also compiles into the phone app, where `ActualistTests` covers it.
 
 ### Widgets
 

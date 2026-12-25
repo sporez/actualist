@@ -16,7 +16,7 @@ import os
 import re
 import sys
 
-SOURCE_ROOTS = ("Actualist", "ActualistWidget")
+SOURCE_ROOTS = ("Actualist", "ActualistWidget", "ActualistWatch", "ActualistWatchWidgets")
 # Protocols whose requirements may not have protocol-extension defaults:
 # repository protocols and the network transport protocols.
 REQUIREMENT_DIRS = (

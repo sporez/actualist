@@ -38,8 +38,12 @@ enum BudgetFinancialCalculation {
         let tracking: TrackingBudgetSummary?
     }
 
+    static func expenseGroups(_ groups: [BudgetMonthCategoryGroup], table: BudgetTable) -> [BudgetMonthCategoryGroup] {
+        groups.filter { !$0.isIncome && (table == .envelope || $0.hidden != true) }
+    }
+
     static func totals(groups: [BudgetMonthCategoryGroup], table: BudgetTable) throws -> Totals {
-        let expenses = groups.filter { !$0.isIncome && (table == .envelope || $0.hidden != true) }
+        let expenses = expenseGroups(groups, table: table)
         let incomeGroups = groups.filter(\.isIncome)
         let budgeted = try sum(expenses.map(\.budgeted), table: table)
         let spent = try sum(expenses.map(\.spent), table: table)

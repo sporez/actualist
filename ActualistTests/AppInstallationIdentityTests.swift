@@ -29,20 +29,19 @@ struct AppInstallationIdentityTests {
     }
 
     @Test(arguments: AppInstallationIdentity.allCases)
-    func appAndWidgetResolveTheSameInstallation(identity: AppInstallationIdentity) {
-        #expect(AppInstallationIdentity.resolve(
-            appIdentifier: identity.rawValue, bundleIdentifier: identity.rawValue
-        ) == identity)
-        #expect(AppInstallationIdentity.resolve(
-            appIdentifier: identity.rawValue, bundleIdentifier: identity.widgetBundleIdentifier
-        ) == identity)
+    func everyBundleResolvesTheSameInstallation(identity: AppInstallationIdentity) {
+        let bundles: [KeyPath<AppInstallationIdentity, String>] = [
+            \.rawValue, \.widgetBundleIdentifier, \.watchBundleIdentifier, \.watchWidgetBundleIdentifier
+        ]
         let other: AppInstallationIdentity = identity == .production ? .development : .production
-        #expect(AppInstallationIdentity.resolve(
-            appIdentifier: identity.rawValue, bundleIdentifier: other.rawValue
-        ) == nil)
-        #expect(AppInstallationIdentity.resolve(
-            appIdentifier: identity.rawValue, bundleIdentifier: other.widgetBundleIdentifier
-        ) == nil)
+        for bundle in bundles {
+            #expect(AppInstallationIdentity.resolve(
+                appIdentifier: identity.rawValue, bundleIdentifier: identity[keyPath: bundle]
+            ) == identity)
+            #expect(AppInstallationIdentity.resolve(
+                appIdentifier: identity.rawValue, bundleIdentifier: other[keyPath: bundle]
+            ) == nil)
+        }
     }
 
     @Test func missingOrInvalidConfigurationCannotUseProductionResources() {

@@ -63,6 +63,9 @@ final class TransactionWorkflows {
         actionSource: BudgetActionSource = .ui,
         didCreate: @escaping @MainActor @Sendable () async -> Void
     ) async throws -> TransactionMutationResult {
+        // A watch entry can wait for hours, so its account, category and payee are checked again
+        // inside the commit.
+        let requiresLiveReferences = actionSource == .watch
         let database = try store.requireDatabase(for: budgetID)
         let generation = store.budgetSessionGeneration
         let (scheduled, skippedRule) = try await ScheduleSQL.resolveDraftSchedule(draft, in: database)
@@ -74,7 +77,7 @@ final class TransactionWorkflows {
         let transactionID = callerTransactionID ?? UUID().uuidString
         var builder = LocalFirstSyncMessageBuilder()
         let payeeResolution = try await resolvePayeeIfNeeded(
-            draft: draft,
+            draft: draft, validatesPayeeAtCommit: requiresLiveReferences,
             database: database,
             builder: &builder
         )
@@ -143,6 +146,12 @@ final class TransactionWorkflows {
             let settled = try PayeeSQL.settlePayeeCreation(
                 resolvedPayeeID: payeeResolution.payeeID, creation: creation, in: database, db: db
             )
+            if requiresLiveReferences {
+                try TransactionCreationSQL.validateLiveReferences(
+                    draft: draft, existingPayeeID: settled.createdPayeeID == nil ? settled.payeeID : nil,
+                    in: database, db: db
+                )
+            }
             let settledTransactionMessages: [ActualSyncDecodedMessage]
             if let built = payeeResolution.payeeID, let final = settled.payeeID {
                 settledTransactionMessages = PayeeSQL.retargetingPayee(
@@ -489,6 +498,7 @@ final class TransactionWorkflows {
 
     private func resolvePayeeIfNeeded(
         draft: TransactionDraft,
+        validatesPayeeAtCommit: Bool = false,
         database: BudgetDatabase,
         builder: inout LocalFirstSyncMessageBuilder
     ) async throws -> (payeeID: String?, messages: [ActualSyncDecodedMessage]) {
@@ -497,7 +507,7 @@ final class TransactionWorkflows {
         if (draft.payeeID ?? "").isEmpty && trimmedName.isEmpty && !draft.isTransfer {
             return (nil, [])
         }
-        if let selectedPayeeID = draft.payeeID, !selectedPayeeID.isEmpty {
+        if !validatesPayeeAtCommit, let selectedPayeeID = draft.payeeID, !selectedPayeeID.isEmpty {
             try await TransactionCreationSQL.requireLivePayee(selectedPayeeID, in: database)
         }
         let resolved = try await TransactionCreationSQL.resolveOrCreatePayeeMessages(

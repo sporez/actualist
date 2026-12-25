@@ -61,7 +61,7 @@ if [[ -z "$base" ]]; then
 fi
 
 tests=(ActualistTests ':!*Oracle*' ':!*/Fixtures/*' ':!*.json')
-prod=(Actualist ActualistWidget ':!*.json')
+prod=(Actualist ActualistWidget ActualistWatch ActualistWatchWidgets ':!*.json')
 
 # Fixture-building lines come from config/structure/test-fixture-builders.txt.
 fixture_pattern="$(grep -v -e '^#' -e '^[[:space:]]*$' config/structure/test-fixture-builders.txt | paste -sd'|' -)"

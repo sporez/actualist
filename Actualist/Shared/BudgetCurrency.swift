@@ -138,6 +138,19 @@ struct BudgetCurrency: Hashable, Sendable {
         Money(minorUnits: minorUnits).formatted(using: self)
     }
 
+    /// Complications have room for whole units or one digit after a compact scale.
+    func compactFormatted(_ minorUnits: Int) -> String {
+        let units = displayAmount(fromMinorUnits: minorUnits)
+        let places = units.magnitude < 1_000 ? 0 : 1
+        let value = places == 0 ? units.rounded(to: 0) : units
+        if code.isEmpty {
+            return value.formatted(numberDisplayFormat.notation(.compactName).precision(.fractionLength(0...places)))
+        }
+        return value.formatted(
+            currencyDisplayFormat.presentation(.narrow).notation(.compactName).precision(.fractionLength(0...places))
+        )
+    }
+
     /// The budget headline follows the synced number format. Round before
     /// formatting so an amount displayed as zero has no minus sign.
     func headlineFormatted(_ minorUnits: Int) -> String {

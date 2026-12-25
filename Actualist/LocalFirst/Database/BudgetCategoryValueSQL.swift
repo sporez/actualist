@@ -168,7 +168,7 @@ enum BudgetCategoryValueSQL {
     enum SpendingPeriod {
         case month
         /// Days up to and including `through` (`yyyy-MM-dd`).
-        case day(through: String, categoryIDs: [String])
+        case day(from: String? = nil, through: String, categoryIDs: [String])
     }
 
     /// On-budget category totals keyed by month or day ID, then category.
@@ -193,12 +193,13 @@ enum BudgetCategoryValueSQL {
             periodID = database.normalizedMonthExpression(split.qualifiedDate)
             periodFilter = ""
             arguments = []
-        case .day(let lastDayID, let categoryIDs):
+        case .day(let firstDayID, let lastDayID, let categoryIDs):
             guard !categoryIDs.isEmpty else { return [:] }
             periodID = database.normalizedDateExpression(split.qualifiedDate)
             let placeholders = categoryIDs.map { _ in "?" }.joined(separator: ", ")
-            periodFilter = "AND \(periodID) <= ? AND \(mappedCategory) IN (\(placeholders))"
-            arguments = StatementArguments([lastDayID] + categoryIDs)
+            let lowerBound = firstDayID == nil ? "" : "AND \(periodID) >= ? "
+            periodFilter = lowerBound + "AND \(periodID) <= ? AND \(mappedCategory) IN (\(placeholders))"
+            arguments = StatementArguments([firstDayID, lastDayID].compactMap { $0 } + categoryIDs)
         }
         let rows = try Row.fetchAll(
             db,

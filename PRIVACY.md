@@ -34,6 +34,19 @@ server and are visible to anyone who shares that budget. Unlink an account
 in Bank Sync to stop importing it or change access in iOS Settings. Neither
 action removes entries already in your budget.
 
+## Apple Watch
+
+If you install the watch app, your iPhone sends it the current month's budget,
+account balances, recent transactions and your most used payees. The watch
+sends back the transactions you log. This travels only between your iPhone and
+your watch, through Apple's Watch Connectivity. The watch never receives your
+server address, sign-in details or encryption keys. With Sample Values on, it
+receives only sample names and amounts.
+
+Disconnecting and erasing on your iPhone clears the budget from the watch. A
+transaction you logged that your iPhone has not saved stays on the watch until
+it is saved or you delete it.
+
 ## Exports
 
 Files you export leave the app only through the iOS share sheet, to the place
