@@ -33,8 +33,10 @@ struct WatchClientTests {
     private let files = WatchFileStore(directoryURL: FileManager.default.temporaryDirectory.appending(path: UUID().uuidString))
     private let link = FakeLink()
 
-    private func client(onChange: @escaping @MainActor () -> Void = {}) -> WatchClient {
-        let client = WatchClient(files: files, link: link, stateDidChange: onChange)
+    private func client(
+        answerLimit: Duration = TestWait.defaultTimeout, onChange: @escaping @MainActor () -> Void = {}
+    ) -> WatchClient {
+        let client = WatchClient(files: files, link: link, answerLimit: answerLimit, stateDidChange: onChange)
         client.activate()
         return client
     }
@@ -53,7 +55,8 @@ struct WatchClientTests {
     @Test func anEntryIsOnDiskBeforeItIsSentAndLeavesWhenSaved() async throws {
         let entry = request()
         var savedBeforeSending: [UUID] = []
-        link.answer = { [files] _ in
+        link.answer = { [files] message in
+            guard case .transaction = message else { throw FakeLink.Unreachable() }
             savedBeforeSending = try files.loadOutbox().entries.map(\.id)
             return .result(.init(requestID: entry.id, outcome: .saved(categoryName: "Dining")))
         }
@@ -80,6 +83,23 @@ struct WatchClientTests {
         link.onMessage?(result(entry, .saved(categoryName: nil)))
         link.onMessage?(result(entry, .saved(categoryName: nil)))
         #expect(client.outbox.entries.isEmpty)
+    }
+
+    /// The session can call a phone reachable that has just gone.
+    @Test func aLateAnswerStillCountsAfterTheScreenStoppedWaiting() async throws {
+        let entry = request()
+        let phoneReturns = TestLatch()
+        link.answer = { message in
+            guard case .transaction = message else { throw FakeLink.Unreachable() }
+            await phoneReturns.wait()
+            return .result(.init(requestID: entry.id, outcome: .saved(categoryName: nil)))
+        }
+        let client = client(answerLimit: .milliseconds(1))
+        #expect(try await client.log(entry, amountText: "-$12.50", title: "Cafe") == .waiting)
+        #expect(link.queued.map(\.id) == [entry.id])
+        #expect(client.outbox.waiting == [entry])
+        phoneReturns.trip()
+        #expect(await ObservedTestState { client.outbox.entries.isEmpty }.holds())
     }
 
     @Test func aRelaunchDeliversWhatWasWaiting() async throws {

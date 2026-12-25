@@ -37,13 +37,20 @@ final class WatchClient {
     @ObservationIgnored private let files: WatchFileStore
     @ObservationIgnored private let link: any WatchPhoneLinking
     @ObservationIgnored private let stateDidChange: @MainActor () -> Void
+    /// How long the log screen waits. Just after the phone leaves, the session still calls it
+    /// reachable, and WatchConnectivity gives up on the message only much later.
+    @ObservationIgnored private let answerLimit: Duration
     @ObservationIgnored private var delivering: Set<UUID> = []
     /// False until the saved outbox was read. Nothing writes the file before that.
     @ObservationIgnored private var hasLoadedOutbox = false
 
-    init(files: WatchFileStore, link: any WatchPhoneLinking, stateDidChange: @escaping @MainActor () -> Void) {
+    init(
+        files: WatchFileStore, link: any WatchPhoneLinking, answerLimit: Duration = .seconds(6),
+        stateDidChange: @escaping @MainActor () -> Void
+    ) {
         self.files = files
         self.link = link
+        self.answerLimit = answerLimit
         self.stateDidChange = stateDidChange
         state = files.loadState()
         try? loadOutboxIfNeeded()
@@ -113,7 +120,10 @@ final class WatchClient {
             // The phone is awake with a budget: a postponed entry may go through now.
             if incoming.budget != nil { deliverWaiting() }
         case .result(let result):
+            let wasListed = outbox.entries.contains { $0.id == result.requestID }
             update { $0.apply(result) }
+            // The numbers here predate the entry, and the phone's own update can take a while.
+            if wasListed, case .saved = result.outcome { Task { await refresh() } }
         case .refresh, .transaction:
             break
         }
@@ -132,22 +142,38 @@ final class WatchClient {
         }
     }
 
-    /// Nil when the phone gave no answer; the request is then queued for it.
+    /// Nil when the phone gave no answer in time; the request is then queued for it.
     @discardableResult
     private func deliver(_ request: WatchTransactionRequest) async -> WatchTransactionResult? {
         guard delivering.insert(request.id).inserted else { return nil }
         defer { delivering.remove(request.id) }
-        if link.isReachable, case .result(let result)? = try? await link.send(.transaction(request)) {
-            update { $0.apply(result) }
-            // The numbers here predate the entry, and the phone's own update can take a while.
-            if case .saved = result.outcome { Task { await refresh() } }
-            return result
-        }
-        // The live message may have arrived without its answer. A second copy is safe: the
+        if link.isReachable, let result = await liveAnswer(to: request) { return result }
+        // The live message may have arrived, or still arrive, without its answer. A second copy is safe: the
         // phone writes a request ID once.
         if outbox.waiting.contains(where: { $0.id == request.id }), !link.queuedRequestIDs.contains(request.id) {
             try? link.queue(.transaction(request))
         }
+        return nil
+    }
+
+    /// The first of an answer, a failure and `answerLimit`. An answer after the limit still
+    /// reaches the outbox.
+    private func liveAnswer(to request: WatchTransactionRequest) async -> WatchTransactionResult? {
+        let (outcomes, outcome) = AsyncStream.makeStream(of: WatchTransactionResult?.self)
+        Task {
+            guard case .result(let result)? = try? await link.send(.transaction(request)) else {
+                outcome.yield(nil)
+                return
+            }
+            receive(.result(result))
+            outcome.yield(result)
+        }
+        let limit = Task {
+            try await Task.sleep(for: answerLimit)
+            outcome.yield(nil)
+        }
+        defer { limit.cancel() }
+        for await first in outcomes { return first }
         return nil
     }
 
