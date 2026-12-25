@@ -30,6 +30,7 @@ struct LogResultView: View {
             }
             .padding(.horizontal, 8)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background { WatchBackdrop().ignoresSafeArea() }
             .sensoryFeedback(.success, trigger: isSealed)
             .contentShape(Rectangle())
             .onTapGesture { dismiss() }

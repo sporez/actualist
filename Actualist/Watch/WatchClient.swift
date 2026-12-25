@@ -139,6 +139,8 @@ final class WatchClient {
         defer { delivering.remove(request.id) }
         if link.isReachable, case .result(let result)? = try? await link.send(.transaction(request)) {
             update { $0.apply(result) }
+            // The numbers here predate the entry, and the phone's own update can take a while.
+            if case .saved = result.outcome { Task { await refresh() } }
             return result
         }
         // The live message may have arrived without its answer. A second copy is safe: the

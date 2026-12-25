@@ -208,11 +208,9 @@ private struct ReviewStepView: View {
                 Button {
                     Task { await model.save(with: client) }
                 } label: {
-                    if model.phase == .saving {
-                        ProgressView()
-                    } else {
-                        Image(systemName: "checkmark").foregroundStyle(palette.positiveForeground)
-                    }
+                    Image(systemName: "checkmark")
+                        .foregroundStyle(palette.positiveForeground)
+                        .symbolEffect(.pulse, isActive: model.phase == .saving)
                 }
                 .tint(palette.positive)
                 .disabled(model.phase == .saving)
