@@ -12,7 +12,7 @@ extension WatchBudget {
         let calendar = WidgetMonthID.gregorianCalendar()
         func day(_ daysAgo: Int) -> String {
             let date = calendar.date(byAdding: .day, value: -daysAgo, to: now) ?? now
-            return date.formatted(.iso8601.year().month().day())
+            return date.formatted(Date.ISO8601FormatStyle(timeZone: calendar.timeZone).year().month().day())
         }
         func amount(_ value: Int, sign: Bool = false) -> WatchAmount {
             let currency = BudgetCurrency.usd
