@@ -22,6 +22,11 @@ struct WatchBudgetState: Codable, Equatable, Sendable {
         self.budget = budget
     }
 
+    /// A date later than now comes from a clock that was wrong, so nothing can be older.
+    func isNewer(than other: WatchBudgetState, now: Date = Date()) -> Bool {
+        sentAt > other.sentAt && sentAt <= now.addingTimeInterval(60)
+    }
+
     func hasSameContent(as other: WatchBudgetState) -> Bool {
         schemaVersion == other.schemaVersion && theme == other.theme && budget == other.budget
     }
@@ -36,6 +41,8 @@ struct WatchAmount: Codable, Equatable, Sendable {
 
 struct WatchBudget: Codable, Equatable, Sendable {
     let id: String
+    /// Stays the same when a sync reset gives the budget a new ID.
+    let fileID: String?
     let name: String
     /// `yyyy-MM`, the month the numbers belong to.
     let month: String

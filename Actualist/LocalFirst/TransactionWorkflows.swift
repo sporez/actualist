@@ -61,9 +61,11 @@ final class TransactionWorkflows {
         budgetID: String,
         transactionID callerTransactionID: String? = nil,
         actionSource: BudgetActionSource = .ui,
-        requiresLiveReferences: Bool = false,
         didCreate: @escaping @MainActor @Sendable () async -> Void
     ) async throws -> TransactionMutationResult {
+        // A watch entry can wait for hours, so its account, category and payee are checked again
+        // inside the commit.
+        let requiresLiveReferences = actionSource == .watch
         let database = try store.requireDatabase(for: budgetID)
         let generation = store.budgetSessionGeneration
         let (scheduled, skippedRule) = try await ScheduleSQL.resolveDraftSchedule(draft, in: database)
@@ -620,20 +622,7 @@ final class TransactionWorkflows {
     }
 }
 
-extension TransactionWorkflows: TransactionRepositoryProtocol {
-    func createTransactionAndRefresh(
-        _ draft: TransactionDraft,
-        budgetID: String,
-        transactionID: String?,
-        actionSource: BudgetActionSource,
-        didCreate: @escaping @MainActor @Sendable () async -> Void
-    ) async throws -> TransactionMutationResult {
-        try await createTransactionAndRefresh(
-            draft, budgetID: budgetID, transactionID: transactionID, actionSource: actionSource,
-            requiresLiveReferences: false, didCreate: didCreate
-        )
-    }
-}
+extension TransactionWorkflows: TransactionRepositoryProtocol { }
 
 extension TransactionWorkflows: BudgetCacheOwner {
     func invalidateCaches(_ caches: Set<BudgetCache>, in opening: BudgetSession) {

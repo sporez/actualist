@@ -21,8 +21,8 @@ struct OverviewPage: View {
                         .lineLimit(1)
                         .minimumScaleFactor(0.5)
                         .privacySensitive()
-                    if overview.spentFraction != nil {
-                        Text("of \(overview.base.text)")
+                    if let fraction = overview.spentFraction {
+                        Text("\(fraction > 1 ? "over" : "of") \(overview.base.text)")
                             .font(.caption2)
                             .foregroundStyle(palette.secondaryText)
                             .lineLimit(1)

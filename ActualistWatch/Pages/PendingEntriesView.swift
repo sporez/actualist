@@ -7,12 +7,13 @@ struct PendingEntriesLink: View {
 
     var body: some View {
         let entries = client.outbox.entries
-        let needsAttention = entries.contains { $0.status != .waiting }
+        let refused = entries.count - client.outbox.waiting.count
+        let needsAttention = refused > 0
         if !entries.isEmpty {
             NavigationLink(value: WatchRoute.pending) {
                 WatchCard {
                     Label {
-                        Text(needsAttention ? "\(entries.count) not saved" : "\(entries.count) waiting for iPhone")
+                        Text(needsAttention ? "\(refused) not saved" : "\(entries.count) waiting for iPhone")
                             .font(.footnote.weight(.semibold))
                             .lineLimit(1)
                             .minimumScaleFactor(0.8)
@@ -36,8 +37,8 @@ struct PendingEntriesView: View {
             LazyVStack(spacing: 8) {
                 if client.outbox.entries.isEmpty {
                     ContentUnavailableView("All Saved", systemImage: "checkmark.circle")
-                } else {
-                    Text("Your iPhone saves these the next time it is in reach.")
+                } else if !client.outbox.waiting.isEmpty {
+                    Text("Your iPhone will save waiting entries when it can.")
                         .font(.footnote)
                         .foregroundStyle(palette.secondaryText)
                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -59,8 +60,9 @@ private struct PendingEntryCard: View {
     @State private var isConfirmingDelete = false
     let entry: WatchOutbox.Entry
 
-    /// These are real entries, so Sample Values hides what they say.
-    private var isMasked: Bool { client.state?.budget?.usesSampleValues == true }
+    /// These are real entries, so they show only beside a budget that shows real values. The
+    /// phone clears the watch for a moment before it sends sample ones.
+    private var isMasked: Bool { client.state?.budget?.usesSampleValues != false }
 
     var body: some View {
         WatchCard {
@@ -71,10 +73,13 @@ private struct PendingEntryCard: View {
                     Text(isMasked ? "•••" : entry.amountText).font(.watchAmount(.footnote)).layoutPriority(1).privacySensitive()
                 }
                 if case .refused(let reason) = entry.status {
-                    Text(reason)
-                        .font(.caption2)
-                        .foregroundStyle(palette.danger)
-                        .fixedSize(horizontal: false, vertical: true)
+                    Label {
+                        Text(reason).fixedSize(horizontal: false, vertical: true)
+                    } icon: {
+                        // Danger text this small is hard to read on some themes.
+                        Image(systemName: "exclamationmark.circle.fill").foregroundStyle(palette.danger)
+                    }
+                    .font(.caption2)
                 }
                 HStack {
                     Button("Delete", role: .destructive) { isConfirmingDelete = true }

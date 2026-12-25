@@ -15,9 +15,10 @@ struct LogView: View {
                 LogUnavailableView(usesSampleValues: client.state?.budget?.usesSampleValues == true)
             }
         }
-        .onAppear {
-            // The entry keeps the budget it started with, even if a new state arrives.
-            guard model == nil else { return }
+        .onChange(of: client.state, initial: true) {
+            // An entry keeps the budget it started with. A screen without one starts as soon as
+            // the phone sends a budget that takes entries.
+            guard model?.isAllowed(by: client.state) != true else { return }
             model = LogModel(budget: client.state?.budget, categoryID: categoryID)
             #if DEBUG
             if let model { WatchPreviewLaunch.apply(to: model) }
@@ -82,6 +83,7 @@ private struct AmountPadView: View {
                         .foregroundStyle(isExpense ? palette.primaryText : palette.positiveForeground)
                         .frame(width: 28, height: 28)
                         .background(isExpense ? palette.control : palette.positive, in: Circle())
+                        .frame(width: 44, height: 36)
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
@@ -94,9 +96,9 @@ private struct AmountPadView: View {
                     .lineLimit(1)
                     .minimumScaleFactor(0.5)
                     .contentTransition(.numericText())
+                    .privacySensitive()
                     .animation(.snappy(duration: 0.15), value: model.draft.amountText)
             }
-            .padding(.leading, 6)
             .padding(.trailing, 10)
             Grid(horizontalSpacing: 4, verticalSpacing: 4) {
                 ForEach([[1, 2, 3], [4, 5, 6], [7, 8, 9]], id: \.self) { row in
@@ -187,6 +189,7 @@ private struct ReviewStepView: View {
         ScrollView {
             VStack(spacing: 5) {
                 Text(model.signedAmountText)
+                    .privacySensitive()
                     .font(.watchAmount(.title2))
                     .foregroundStyle(model.draft.direction == .income ? palette.incomeTransactionAmount : palette.primaryText)
                     .lineLimit(1)
@@ -271,6 +274,7 @@ private struct CategoryStepView: View {
                     Text(name).lineLimit(1)
                     if let detail {
                         Text(detail.text)
+                            .privacySensitive()
                             .font(.caption2)
                             .foregroundStyle(detail.tone == .negative ? palette.danger : palette.secondaryText)
                     }
@@ -296,7 +300,7 @@ private struct AccountStepView: View {
                     VStack(alignment: .leading, spacing: 0) {
                         Text(account.name).lineLimit(1)
                         if let balance = account.balance {
-                            Text(balance.text).font(.caption2).foregroundStyle(palette.secondaryText)
+                            Text(balance.text).font(.caption2).foregroundStyle(palette.secondaryText).privacySensitive()
                         }
                     }
                     Spacer(minLength: 0)

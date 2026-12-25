@@ -130,7 +130,10 @@ final class WatchSyncCoordinator {
 
     private func publish(snapshot: WidgetSnapshot? = nil) {
         guard installed else { return }
-        guard appState.settings.selectedBudgetID != nil else { clear(); return }
+        guard appState.settings.selectedBudgetID != nil else {
+            if !session.isSelectionUnreadable { clear() }
+            return
+        }
         let ticket = publication.begin()
         let opening = appState.localFirstStore.budgetSessionGeneration
         let selection = appState.budgetSelectionGeneration.current
@@ -190,7 +193,9 @@ final class WatchSyncCoordinator {
             // Balances still help when this budget has no readable spending days or payees.
         }
         guard current() else { return nil }
-        let state = WatchStateBuilder.make(snapshot: snapshot, source: source, appearance: inputs.appearance, now: now)
+        let state = WatchStateBuilder.make(
+            snapshot: snapshot, fileID: inputs.selection.fileID, source: source, appearance: inputs.appearance, now: now
+        )
         #if DEBUG
         await beforeSend?()
         #endif
@@ -212,16 +217,20 @@ final class WatchSyncCoordinator {
                 let result = await WatchTransactionReceiver(session: session).receive(request)
                 if reply != nil { answer(.result(result)) }
                 else { try? link.transferUserInfo(.result(result)) }
-                guard case .saved = result.outcome, appState.settings.selectedBudgetID == request.budgetID else { return }
+                guard case .saved = result.outcome, appState.settings.selectedBudgetID != nil else { return }
                 let store = appState.localFirstStore
                 let flush = store.syncLane?.scheduledFlushTask
                 publish()
                 await pendingPublication?.value
                 if let flush {
                     await flush.value
+                    // The flush can bring changes from other devices. Widgets publish them only
+                    // once the Budget screen is up, which a background launch never shows.
+                    publish()
+                    await pendingPublication?.value
                 } else if store.openedServerURLString == nil {
                     // A cold cached open has no server assigned to schedule an outbox flush.
-                    await sync(budgetID: request.budgetID)
+                    await sync(budgetID: appState.settings.selectedBudgetID ?? request.budgetID)
                 }
             case .result, .state:
                 answer(nil)
@@ -237,6 +246,10 @@ final class WatchSyncCoordinator {
 
     private func refresh(reply: WatchReply) async {
         guard let id = appState.settings.selectedBudgetID else {
+            guard !session.isSelectionUnreadable else {
+                reply(nil)
+                return
+            }
             reply(.state(WatchStateBuilder.make(snapshot: nil, source: nil, appearance: appState.settings.appearance)))
             clear()
             return
@@ -264,7 +277,7 @@ final class WatchSyncCoordinator {
             return
         }
         state = state.flatMap { matchesSelection($0) ? $0 : nil }
-        if let lastContext, matchesSelection(lastContext), lastContext.sentAt > (state?.sentAt ?? .distantPast) {
+        if let lastContext, matchesSelection(lastContext), state.map({ lastContext.isNewer(than: $0) }) ?? true {
             reply(.state(lastContext))
         } else {
             // An empty reply leaves the watch its copy when the budget cannot open yet.

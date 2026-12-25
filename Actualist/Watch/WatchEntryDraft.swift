@@ -99,7 +99,7 @@ struct WatchEntryDraft: Equatable, Sendable {
         var payeeID: String?
         if case .saved(let saved) = payee { payeeID = saved.id }
         return WatchTransactionRequest(
-            id: id, budgetID: budget.id, direction: direction, amountMinorUnits: minorUnits,
+            id: id, budgetID: budget.id, budgetFileID: budget.fileID, direction: direction, amountMinorUnits: minorUnits,
             accountID: accountID, payeeID: payeeID, payeeName: payee?.name,
             categoryID: isOffBudget ? nil : categoryID,
             createdAt: now, timeZoneIdentifier: timeZone.identifier

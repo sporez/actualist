@@ -14,6 +14,7 @@ struct WatchClientTests {
         var queued: [WatchTransactionRequest] = []
         let didQueue = TestLatch()
         var sent: [WatchTransactionRequest] = []
+        var refreshes = 0
         var answer: @MainActor (WatchMessage) async throws -> WatchMessage = { _ in throw Unreachable() }
         var onMessage: (@MainActor (WatchMessage) -> Void)?
         var onAvailabilityChange: (@MainActor () -> Void)?
@@ -29,7 +30,7 @@ struct WatchClientTests {
         }
 
         func send(_ message: WatchMessage) async throws -> WatchMessage {
-            if case .transaction(let request) = message { sent.append(request) }
+            if case .transaction(let request) = message { sent.append(request) } else { refreshes += 1 }
             return try await answer(message)
         }
     }
@@ -47,7 +48,7 @@ struct WatchClientTests {
 
     private func request() -> WatchTransactionRequest {
         WatchTransactionRequest(
-            id: UUID(), budgetID: "sample", direction: .expense, amountMinorUnits: 1_250, accountID: nil,
+            id: UUID(), budgetID: "sample", budgetFileID: nil, direction: .expense, amountMinorUnits: 1_250, accountID: nil,
             payeeID: nil, payeeName: "Cafe", categoryID: nil, createdAt: Date(), timeZoneIdentifier: "GMT"
         )
     }
@@ -153,7 +154,7 @@ struct WatchClientTests {
     @Test func aStateThatCannotBeSavedRemovesTheOldOne() throws {
         var changes = 0
         let client = client { changes += 1 }
-        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        let now = Date(timeIntervalSince1970: 1_700_000_000)
         link.onMessage?(.state(.sample(now: now)))
         let folder = try #require(files.directoryURL)
         // A folder in the staged file's place makes the write fail and leaves removal possible.
@@ -169,6 +170,35 @@ struct WatchClientTests {
         #expect(files.loadState()?.budget == nil)
         #expect(changes == 3)
         #expect(client.state?.budget == nil)
+    }
+
+    /// With the watch's storage full the saved entry stays listed. Asking for numbers would send
+    /// it again, whose answer would ask again, for as long as the phone is in reach.
+    @Test func anEntryThatCannotLeaveTheListIsNotSentInALoop() async throws {
+        let entry = request()
+        let folder = try #require(files.directoryURL).path
+        link.answer = { message in
+            if case .refresh = message { return .state(.sample()) }
+            try FileManager.default.setAttributes([.posixPermissions: 0o500], ofItemAtPath: folder)
+            return .result(.init(requestID: entry.id, outcome: .saved(categoryName: nil)))
+        }
+        let client = client()
+        #expect(try await client.log(entry, amountText: "-$12.50", title: "Cafe") == .saved(categoryName: nil))
+        await client.refresh()
+        try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: folder)
+        #expect(link.refreshes == 1)
+        #expect(client.outbox.waiting == [entry])
+    }
+
+    /// A phone whose clock was ahead must not keep the watch on those numbers, least of all
+    /// when the next state is an erase.
+    @Test func aStateFromTheFutureDoesNotBlockLaterOnes() {
+        let client = client()
+        link.onMessage?(.state(.sample(now: Date().addingTimeInterval(86_400))))
+        #expect(client.state?.budget != nil)
+        link.onMessage?(.state(WatchBudgetState(sentAt: Date(), theme: .whyNab, budget: nil)))
+        #expect(client.state?.budget == nil)
+        #expect(files.loadState()?.budget == nil)
     }
 
     /// The session can call a phone reachable that has just gone.
@@ -250,7 +280,7 @@ struct WatchClientTests {
     @Test func anOlderStateNeverReplacesANewerOne() {
         var changes = 0
         let client = client { changes += 1 }
-        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        let now = Date(timeIntervalSince1970: 1_700_000_000)
         let newer = WatchBudgetState.sample(now: now)
         link.onMessage?(.state(newer))
         link.onMessage?(.state(WatchBudgetState(sentAt: now.addingTimeInterval(-60), theme: .whyNab, budget: nil)))

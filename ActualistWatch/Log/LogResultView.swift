@@ -7,6 +7,7 @@ struct LogResultView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var hasDropped = false
     @State private var isSealed = false
+    @State private var didShowRefusal = false
     let result: WatchClient.LogResult
     let amountText: String
 
@@ -45,7 +46,7 @@ struct LogResultView: View {
     private var detail: String {
         switch result {
         case .saved(let categoryName): categoryName ?? "In your budget"
-        case .waiting: "Saves when your iPhone is in reach."
+        case .waiting: "Your iPhone will save it when it can."
         case .refused(let reason): reason
         }
     }
@@ -56,6 +57,8 @@ struct LogResultView: View {
             withAnimation(reduceMotion ? nil : .spring(duration: 0.55, bounce: 0.22)) { hasDropped = true }
             try await Task.sleep(for: .milliseconds(420))
             withAnimation(reduceMotion ? nil : .easeOut(duration: 0.35)) { isSealed = true }
+            // The screen closes before VoiceOver would reach the text.
+            AccessibilityNotification.Announcement("\(isSaved ? "Saved" : "On its way"), \(detail)").post()
             #if DEBUG
             if WatchPreviewLaunch.isRequested { return }
             #endif
@@ -80,6 +83,7 @@ struct LogResultView: View {
             }
             .padding(.horizontal, 6)
         }
-        .sensoryFeedback(.error, trigger: true)
+        .sensoryFeedback(.error, trigger: didShowRefusal)
+        .onAppear { didShowRefusal = true }
     }
 }

@@ -40,7 +40,7 @@ struct SpendingPage: View {
 
     @ViewBuilder private func comparison(_ spending: WatchSpendingTrend) -> some View {
         if let difference = spending.difference {
-            Text("\(difference.text) \(spending.isBelowLastMonth ? "less" : "more") than last month")
+            Text("\(difference.text) \(spending.isBelowLastMonth ? "less" : "more") than this time last month")
                 .font(.caption2.weight(.medium))
                 .foregroundStyle(spending.isBelowLastMonth ? palette.positive : palette.warning)
                 .lineLimit(1)

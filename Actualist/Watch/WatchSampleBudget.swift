@@ -37,7 +37,7 @@ extension WatchBudget {
         }
         let current = running(elapsed, scale: 0.9)
         return WatchBudget(
-            id: "sample", name: "Household", month: WidgetMonthID.current(now: now), usesSampleValues: false,
+            id: "sample", fileID: "sample-file", name: "Household", month: WidgetMonthID.current(now: now), usesSampleValues: false,
             overview: WatchOverview(
                 headlineTitle: "To Budget", headline: amount(65_560), spent: amount(243_120),
                 budgeted: amount(420_000), income: amount(585_000), spentFraction: 0.58,

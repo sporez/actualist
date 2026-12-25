@@ -133,7 +133,7 @@ struct WatchSyncCoordinatorTests {
             #expect(state.budget?.entry != nil)
         }
         let entry = WatchTransactionRequest(
-            id: UUID(), budgetID: "group-1", direction: .expense, amountMinorUnits: 100, accountID: "checking",
+            id: UUID(), budgetID: "group-1", budgetFileID: nil, direction: .expense, amountMinorUnits: 100, accountID: "checking",
             payeeID: nil, payeeName: nil, categoryID: "groceries", createdAt: Date(), timeZoneIdentifier: TimeZone.current.identifier
         )
         await link.deliver(.transaction(entry))
@@ -159,17 +159,17 @@ struct WatchSyncCoordinatorTests {
         defer { withExtendedLifetime(coordinator) {} }
         let opening = TestLatch(), resume = TestLatch()
         defer { resume.trip() }
-        bundle.store.seams.budgetOpenSuspension = {
-            opening.trip()
-            await resume.wait()
-        }
         let restore = Task {
             await app.budgetSessionTransitions.run(.restore, budgetID: "group-1") {
+                opening.trip()
+                await resume.wait()
                 _ = try? await bundle.store.openCachedBudget(bundle.budget)
             }
         }
         try #require(await opening.wait(timeout: TestWait.defaultTimeout))
         let refresh = Task { await link.deliver(.refresh) }
+        #expect(await ObservedTestState { app.budgetSessionTransitions.waitingRequestCount == 1 }.holds())
+        #expect(link.replies.isEmpty)
         resume.trip()
         _ = await restore.value
         await refresh.value
@@ -187,16 +187,22 @@ struct WatchSyncCoordinatorTests {
         bundle.store.reset()
         app.setupPhase = .needsConnection
         let link = Link()
+        let unlocked = TestLatch()
         let coordinator = WatchSyncCoordinator(
-            appState: app, session: ShortcutsBudgetSession(appState: app), link: link, widgets: WidgetSnapshotCoordinator()
+            appState: app, session: ShortcutsBudgetSession(appState: app, isDeviceLocked: { !unlocked.isOpen }),
+            link: link, widgets: WidgetSnapshotCoordinator()
         )
         defer { withExtendedLifetime(coordinator) {} }
         await link.deliver(.refresh)
+        // Before the first unlock the selection can read as empty. That is not an erase.
         app.settings.selectedBudgetID = nil
         await link.deliver(.refresh)
-        try #require(link.replies.count == 2)
+        unlocked.trip()
+        await link.deliver(.refresh)
+        try #require(link.replies.count == 3)
         #expect(link.replies[0] == nil)
-        guard case .state(let empty)? = link.replies[1] else {
+        #expect(link.replies[1] == nil)
+        guard case .state(let empty)? = link.replies[2] else {
             Issue.record("Missing refresh state")
             return
         }

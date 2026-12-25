@@ -85,10 +85,19 @@ final class ShortcutsBudgetSession {
         )
     }
 
+    /// Before the first unlock after a restart the settings can read as if no budget were
+    /// selected.
+    var isSelectionUnreadable: Bool { appState.settings.selectedBudgetID == nil && isDeviceLocked() }
+
+    /// A sync reset gives the same file a new budget ID, so either one may match.
     @discardableResult
-    func prepare(access: BudgetCommandAccess = .shortcuts, matching budgetID: String? = nil) async throws -> PreparedBudget {
+    func prepare(
+        access: BudgetCommandAccess = .shortcuts, matching budgetID: String? = nil, fileID: String? = nil
+    ) async throws -> PreparedBudget {
         let input = request()
-        if let budgetID, input.selection.budgetID != budgetID { throw ShortcutsError.noBudgetSelected }
+        if let budgetID, input.selection.budgetID != budgetID, fileID == nil || input.selection.fileID != fileID {
+            throw ShortcutsError.noBudgetSelected
+        }
         return try await prepare(input, access: access)
     }
 

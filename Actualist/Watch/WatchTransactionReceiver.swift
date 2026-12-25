@@ -7,7 +7,9 @@ struct WatchTransactionReceiver {
     func receive(_ request: WatchTransactionRequest) async -> WatchTransactionResult {
         let outcome: WatchTransactionResult.Outcome
         do {
-            let prepared = try await session.prepare(access: .watch, matching: request.budgetID)
+            let prepared = try await session.prepare(
+                access: .watch, matching: request.budgetID, fileID: request.budgetFileID
+            )
             outcome = try await session.withExclusiveWrite(in: prepared) { budget in
                 try await save(request, in: budget)
             }
@@ -85,7 +87,7 @@ struct WatchTransactionReceiver {
 
     private func failure(_ error: ShortcutsError) -> WatchTransactionResult.Outcome {
         switch error {
-        case .budgetFileMissing where session.isDeviceLocked():
+        case .budgetFileMissing where session.isDeviceLocked(), .noBudgetSelected where session.isSelectionUnreadable:
             .postponed(ShortcutsError.deviceLocked.localizedDescription)
         case .encryptedBudgetNeedsUnlock:
             session.isDeviceLocked() ? .postponed(error.localizedDescription) : .refused(error.localizedDescription)

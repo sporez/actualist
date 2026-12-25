@@ -50,6 +50,8 @@ final class WatchClient {
     @ObservationIgnored private var hasLoadedOutbox = false
     /// False while the saved file is missing the state shown here.
     @ObservationIgnored private var isStateSaved = true
+    @ObservationIgnored private var isRefreshing = false
+    @ObservationIgnored private var needsRefresh = false
 
     init(
         files: WatchFileStore, link: any WatchPhoneLinking, answerLimit: Duration = .seconds(6),
@@ -70,11 +72,19 @@ final class WatchClient {
     }
 
     /// Asks the phone for current numbers. Without a phone in reach the saved ones stay.
+    /// Each answer is a full read on the phone, so requests made during one share the next.
     func refresh() async {
         if state == nil { state = files.loadState() }
         deliverWaiting()
         guard link.isReachable else { return }
-        if let answer = try? await link.send(.refresh) { receive(answer) }
+        needsRefresh = true
+        guard !isRefreshing else { return }
+        isRefreshing = true
+        defer { isRefreshing = false }
+        while needsRefresh {
+            needsRefresh = false
+            if let answer = try? await link.send(.refresh) { receive(answer) }
+        }
     }
 
     /// Saves the entry on the watch before sending it, so a crash or a lost answer cannot
@@ -126,7 +136,7 @@ final class WatchClient {
         switch message {
         case .state(let incoming):
             // Channels are not ordered with each other: a queued state can arrive after a newer one.
-            if let state, incoming.sentAt < state.sentAt { return }
+            if let state, state.isNewer(than: incoming) { return }
             let changed = state?.hasSameContent(as: incoming) != true || !isStateSaved
             state = incoming
             do {
@@ -142,11 +152,13 @@ final class WatchClient {
             if incoming.budget != nil { deliverWaiting() }
         case .result(let result):
             let wasListed = outbox.entries.contains { $0.id == result.requestID }
-            update { $0.apply(result) }
+            let isUpdated = update { $0.apply(result) }
             // Another copy must not save an entry the person was told is not saved.
             if case .postponed = result.outcome {} else { link.cancelQueued(result.requestID) }
             // The numbers here predate the entry, and the phone's own update can take a while.
-            if wasListed, case .saved = result.outcome { Task { await refresh() } }
+            // An entry the watch could not take off its list must not ask again: the answer
+            // would send it once more, without end.
+            if wasListed, isUpdated, case .saved = result.outcome { Task { await refresh() } }
         case .refresh, .transaction:
             break
         }
