@@ -249,6 +249,7 @@
       "paths": [
         "Actualist/LocalFirst/Database/BudgetMonthSQL.swift",
         "Actualist/LocalFirst/Database/BudgetCategoryValueSQL.swift",
+        "Actualist/LocalFirst/Database/DailySpendingSQL.swift",
         "Actualist/LocalFirst/Database/BudgetAssignmentSQL.swift",
         "Actualist/LocalFirst/Database/BudgetCarryoverSQL.swift",
         "Actualist/LocalFirst/Database/BudgetRowSQL.swift",
@@ -276,6 +277,7 @@
         "Actualist/LocalFirst/Database/BudgetFinancialCalculation.swift",
         "Actualist/LocalFirst/Database/BudgetMonthSQL.swift",
         "Actualist/LocalFirst/Database/BudgetCategoryValueSQL.swift",
+        "Actualist/LocalFirst/Database/DailySpendingSQL.swift",
         "Actualist/LocalFirst/Database/BudgetModeSQL.swift",
         "Actualist/Models/TrackingBudgetSummary.swift"
       ]
@@ -1099,7 +1101,8 @@
         "CommonPayeesOracleReplayTests"
       ],
       "paths": [
-        "Actualist/LocalFirst/Database/PayeeSQL.swift"
+        "Actualist/LocalFirst/Database/PayeeSQL.swift",
+        "Actualist/LocalFirst/Database/WatchEntrySQL.swift"
       ],
       "notes": "19 cases from Actual's real common-payees-get and payees-get handlers: frequency order, ties, the 12-week window edge, the limit of ten, a transfer payee, merged, deleted and split rows, off-budget and closed accounts. CommonPayeesOracleReplayTests replays 18 through PayeeSQL.fetchPayees, dated from the real day by the recorded offsets, comparing the picker order with Actual's common payees then the rest of payees-get; favorite-ignored is oracle-only (the favorites-first rule is client code). Not compared: the autocomplete's 5-suggestion cap. Intended difference from Actual: OP-254."
     },

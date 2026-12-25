@@ -30,6 +30,7 @@ struct WidgetFinancialPublicationGate {
 final class WidgetSnapshotCoordinator {
     static let shared = WidgetSnapshotCoordinator()
 
+    var onPublication: (@MainActor (WidgetSnapshot?) -> Void)?
     private weak var appState: AppState?
     private var snapshotStore: WidgetSnapshotStore
     private var isArmed = false
@@ -205,7 +206,10 @@ final class WidgetSnapshotCoordinator {
                 source: source, budgetID: budgetID, budgetName: inputs.budgetName ?? "",
                 privacyEnabled: inputs.randomized
             )
-            if lastWritten?.hasSameDisplayContent(as: snapshot) == true { return }
+            if lastWritten?.hasSameDisplayContent(as: snapshot) == true {
+                onPublication?(snapshot)
+                return
+            }
             let staged = try await snapshotStore.stageOffMain(snapshot)
             defer { staged.discard() }
             #if DEBUG
@@ -215,6 +219,7 @@ final class WidgetSnapshotCoordinator {
             try staged.promote()
             lastWritten = snapshot
             reloadAllTimelines()
+            onPublication?(snapshot)
         } catch {
             // Keep the last good snapshot on a transient read or write failure.
         }
@@ -234,6 +239,7 @@ final class WidgetSnapshotCoordinator {
         clearEpoch &+= 1
         lastWritten = nil
         hasSeededLastWritten = true
+        onPublication?(nil)
         if snapshotStore.clear() {
             reloadAllTimelines()
         }

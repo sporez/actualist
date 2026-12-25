@@ -592,6 +592,7 @@ enum HistoryRowPresentation {
 
         let detail = ([
             isUndone ? "Undone" : nil,
+            record.source == .watch ? "Apple Watch" : nil,
             record.source == .automatic ? "Posted automatically" : nil,
             actionDetail, occurrence, undoUnavailableReason
         ].compactMap { $0 })

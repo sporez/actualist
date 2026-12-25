@@ -46,9 +46,10 @@ enum WidgetFinancialSnapshotBuilder {
             WidgetAccountSnapshot(
                 id: display.id,
                 name: privacyEnabled ? PrivacyDisplay.sampleName(for: .account, id: display.id) : display.account.name,
-                group: display.account.offbudget ? "Off budget" : "On budget",
+                group: display.account.offbudget ? WidgetAccountSnapshot.offBudgetGroup : "On budget",
                 isClosed: display.account.closed,
-                balance: amount(display.balance, seed: "account-\(display.id)")
+                balance: amount(display.balance, seed: "account-\(display.id)"),
+                isOffBudget: display.account.offbudget
             )
         }
         snapshot.attention = source.attention.map { attention in
@@ -71,7 +72,8 @@ enum WidgetFinancialSnapshotBuilder {
                 id: id, accountID: transaction.account,
                 accountName: accountNames[transaction.account] ?? "Account unavailable",
                 payee: semantics.payeeText, date: transaction.date,
-                amount: amount(transaction.amount, seed: "transaction-\(id)", maximum: 900)
+                amount: amount(transaction.amount, seed: "transaction-\(id)", maximum: 900),
+                categoryName: transaction.category != nil && semantics.categoryKind == .named ? semantics.categoryText : nil
             )
         }
         snapshot.netWorth = source.netWorth.map { report in

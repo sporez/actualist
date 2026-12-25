@@ -40,6 +40,7 @@ final class LocalFirstActualStore {
     @ObservationIgnored private(set) lazy var walletImport = WalletImportWorkflows(store: self)
     @ObservationIgnored private(set) lazy var entityNotes = EntityNoteWorkflows(store: self)
     @ObservationIgnored private(set) lazy var payees = PayeeWorkflows(store: self)
+    @ObservationIgnored private(set) lazy var watchSource = WatchSourceWorkflows(store: self)
     @ObservationIgnored private(set) lazy var widgetSource = WidgetSourceWorkflows(store: self)
     @ObservationIgnored private(set) lazy var demoBudget = DemoBudgetWorkflows(store: self)
     @ObservationIgnored private(set) lazy var budgetLaunch = BudgetLaunchWorkflows(store: self)

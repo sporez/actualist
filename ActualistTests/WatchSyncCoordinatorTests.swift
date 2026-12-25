@@ -1,0 +1,183 @@
+import Foundation
+import Testing
+@testable import Actualist
+
+@MainActor
+struct WatchSyncCoordinatorTests {
+    private let fixtures = LocalFirstActualStoreTests()
+
+    private final class Link: PhoneWatchLink {
+        var rejectContext = false
+        var isPaired = true
+        var isWatchAppInstalled = true
+        var isComplicationEnabled = true
+        var remainingComplicationUserInfoTransfers = 2
+        var onAvailabilityChange: (@MainActor () -> Void)?
+        var onMessage: (@MainActor (WatchMessage, WatchReply?) async -> Void)?
+        var contexts = [WatchBudgetState]()
+        var complications = [WatchMessage]()
+        var queued = [WatchMessage]()
+        var replies = [WatchMessage?]()
+
+        func activate() { onAvailabilityChange?() }
+        func updateApplicationContext(_ message: WatchMessage) throws {
+            if rejectContext { throw CancellationError() }
+            if case .state(let state) = message { contexts.append(state) }
+        }
+        func transferCurrentComplicationUserInfo(_ message: WatchMessage) { complications.append(message) }
+        func transferUserInfo(_ message: WatchMessage) { queued.append(message) }
+        func deliver(_ message: WatchMessage) async {
+            await onMessage?(message, { self.replies.append($0) })
+        }
+    }
+
+    @Test func installDeduplicatesAndEraseInvalidatesAnInFlightRead() async throws {
+        let bundle = try await fixtures.makeOpenedWritableStoreBundle()
+        let app = try fixtures.makeAppState(for: bundle)
+        let link = Link()
+        link.isWatchAppInstalled = false
+        let files = WidgetSnapshotStore(directoryURL: nil)
+        let widgets = WidgetSnapshotCoordinator(snapshotStore: files, reloadAllTimelines: {})
+        let coordinator = WatchSyncCoordinator(
+            appState: app, session: ShortcutsBudgetSession(appState: app), link: link,
+            widgets: widgets, snapshotStore: files, inBackground: { false }
+        )
+        #expect(coordinator.pendingPublication == nil)
+        #expect(link.contexts.isEmpty)
+        link.isWatchAppInstalled = true
+        link.onAvailabilityChange?()
+        await coordinator.pendingPublication?.value
+        link.onAvailabilityChange?()
+        await coordinator.pendingPublication?.value
+        #expect(link.contexts.count == 1)
+        #expect(link.contexts.first?.budget?.id == "group-1")
+        #expect(link.complications.isEmpty)
+        link.remainingComplicationUserInfoTransfers = 0
+        coordinator.enteringBackground()
+        #expect(link.complications.isEmpty)
+        link.remainingComplicationUserInfoTransfers = 1
+        coordinator.enteringBackground()
+        coordinator.enteringBackground()
+        #expect(link.complications.count == 1)
+
+        let paused = TestLatch(), resume = TestLatch()
+        defer { resume.trip() }
+        coordinator.beforeSend = {
+            paused.trip()
+            await resume.wait()
+        }
+        link.onAvailabilityChange?()
+        let obsolete = try #require(coordinator.pendingPublication)
+        try #require(await paused.wait(timeout: TestWait.defaultTimeout))
+        widgets.clearSnapshot()
+        #expect(link.contexts.count == 2)
+        #expect(link.contexts.last?.budget == nil)
+        resume.trip()
+        await obsolete.value
+        #expect(link.contexts.count == 2)
+    }
+
+    @Test func liveRefreshWorksBeforeInstallationIsReportedAndWhenContextFails() async throws {
+        let bundle = try await fixtures.makeOpenedWritableStoreBundle()
+        let app = try fixtures.makeAppState(for: bundle)
+        let link = Link()
+        link.isPaired = false
+        link.isWatchAppInstalled = false
+        let coordinator = WatchSyncCoordinator(
+            appState: app, session: ShortcutsBudgetSession(appState: app), link: link,
+            widgets: WidgetSnapshotCoordinator(), snapshotStore: WidgetSnapshotStore(directoryURL: nil)
+        )
+        defer { withExtendedLifetime(coordinator) {} }
+        await link.deliver(.refresh)
+        link.isPaired = true
+        link.isWatchAppInstalled = true
+        link.rejectContext = true
+        await link.deliver(.refresh)
+        #expect(link.contexts.isEmpty)
+        try #require(link.replies.count == 2)
+        for reply in link.replies {
+            guard case .state(let state)? = reply else { Issue.record("Refresh missing"); continue }
+            #expect(state.budget?.id == "group-1")
+            #expect(state.budget?.entry != nil)
+        }
+    }
+
+    @Test func coldRefreshRepliesLocallyThenSyncsOnceAndAcknowledgesBothChannels() async throws {
+        let transport = RecordingSyncTransport()
+        let execution = FakeBackgroundExecution()
+        let bundle = try await fixtures.makeOpenedWritableStoreBundle(
+            syncTransportFactory: { _ in transport }, pendingLocalMessageFlushRetryDelays: [.zero],
+            backgroundExecution: execution
+        )
+        try bundle.keychain.saveActualSyncToken("token")
+        bundle.store.reset()
+        let app = try fixtures.makeAppState(for: bundle)
+        app.settings.shortcutsEnabled = false
+        let link = Link()
+        let coordinator = WatchSyncCoordinator(
+            appState: app, session: ShortcutsBudgetSession(appState: app), link: link,
+            widgets: WidgetSnapshotCoordinator(), snapshotStore: WidgetSnapshotStore(directoryURL: nil),
+            inBackground: { true }
+        )
+        defer { withExtendedLifetime(coordinator) {} }
+        await coordinator.pendingPublication?.value
+        await link.deliver(.refresh)
+        let counts = await transport.messageCounts()
+        #expect(!counts.isEmpty)
+        await link.deliver(.refresh)
+        #expect(await transport.messageCounts() == counts)
+        try #require(link.replies.count == 2)
+        for reply in link.replies {
+            guard case .state(let state)? = reply else { Issue.record("Refresh missing"); continue }
+            #expect(state.budget?.id == "group-1")
+            #expect(state.budget?.entry != nil)
+        }
+        let entry = WatchTransactionRequest(
+            id: UUID(), budgetID: "group-1", direction: .expense, amountMinorUnits: 100, accountID: "checking",
+            payeeID: nil, payeeName: nil, categoryID: "groceries", createdAt: Date(), timeZoneIdentifier: TimeZone.current.identifier
+        )
+        await link.deliver(.transaction(entry))
+        let answer = WatchMessage.result(.init(requestID: entry.id, outcome: .saved(categoryName: "Groceries")))
+        #expect(link.replies.last == answer)
+        #expect(link.queued.isEmpty)
+        await link.onMessage?(.transaction(entry), nil)
+        #expect(link.queued == [answer])
+        #expect(link.complications.count >= 2)
+        #expect(execution.active == 0)
+        #expect(execution.begins == execution.ends)
+    }
+
+    @Test func unavailableBudgetUsesOnlyMatchingSavedDataAndAlwaysReplies() async throws {
+        let directory = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let files = WidgetSnapshotStore(directoryURL: directory)
+        let bundle = try await fixtures.makeOpenedWritableStoreBundle()
+        let app = try fixtures.makeAppState(for: bundle)
+        let source = try await bundle.store.widgetSource.fetchWidgetSource(budgetID: "group-1")
+        try files.save(WidgetFinancialSnapshotBuilder.make(
+            source: source, budgetID: "group-1", budgetName: "Saved", privacyEnabled: false
+        ))
+        bundle.store.reset()
+        app.setupPhase = .needsConnection
+        let link = Link()
+        let coordinator = WatchSyncCoordinator(
+            appState: app, session: ShortcutsBudgetSession(appState: app), link: link,
+            widgets: WidgetSnapshotCoordinator(), snapshotStore: files
+        )
+        defer { withExtendedLifetime(coordinator) {} }
+        await coordinator.pendingPublication?.value
+        await link.deliver(.refresh)
+        app.settings.randomizedDisplayValuesEnabled = true
+        await link.deliver(.refresh)
+        app.settings.selectedBudgetID = nil
+        await link.deliver(.refresh)
+        try #require(link.replies.count == 3)
+        guard case .state(let cached)? = link.replies[0], case .state(let empty)? = link.replies[2] else {
+            Issue.record("Missing refresh state")
+            return
+        }
+        #expect(cached.budget?.name == "Saved")
+        #expect(link.replies[1] == nil)
+        #expect(empty.budget == nil)
+    }
+}

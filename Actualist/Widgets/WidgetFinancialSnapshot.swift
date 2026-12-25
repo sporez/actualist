@@ -21,6 +21,11 @@ struct WidgetAccountSnapshot: Codable, Equatable, Sendable, Identifiable {
     let group: String
     let isClosed: Bool
     let balance: WidgetMoney?
+    var isOffBudget: Bool?
+
+    // Older snapshots identified the two account sections only by this label.
+    static let offBudgetGroup = "Off budget"
+    var offBudget: Bool { isOffBudget ?? (group == Self.offBudgetGroup) }
 }
 
 struct WidgetAttentionSnapshot: Codable, Equatable, Sendable {
@@ -87,6 +92,7 @@ struct WidgetTransactionSnapshot: Codable, Equatable, Sendable, Identifiable {
     let payee: String
     let date: String
     let amount: WidgetMoney?
+    var categoryName: String?
 
     func dayText(now: Date, calendar: Calendar) -> String {
         RelativeDayText.text(dayID: date, now: now, calendar: calendar)

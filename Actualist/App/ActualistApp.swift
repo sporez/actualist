@@ -33,6 +33,7 @@ struct ActualistApp: App {
     @Environment(\.scenePhase) private var scenePhase
     @State private var appState: AppState
     @State private var reviewPrompt: ReviewPromptCoordinator
+    private let watchSync: WatchSyncCoordinator?
     private let simulatorLaunchCommand: SimulatorLaunchCommand?
 
     init() {
@@ -43,6 +44,8 @@ struct ActualistApp: App {
         #else
         let appState = AppState()
         #endif
+        let session = ShortcutsBudgetSession(appState: appState)
+        watchSync = PhoneWatchSession().map { WatchSyncCoordinator(appState: appState, session: session, link: $0) }
         PortableExportFiles().sweepStale()
         #if DEBUG
         let simulatorLaunchCommand = SimulatorLaunchCommand.fromProcessInfo()
@@ -65,7 +68,6 @@ struct ActualistApp: App {
         BackgroundTransactionRefreshCoordinator.shared.configure(appState: appState)
         WidgetSnapshotCoordinator.shared.configure(appState: appState)
         BudgetCalendarCoordinator.shared.configure(appState: appState)
-        let session = ShortcutsBudgetSession(appState: appState)
         AppDependencyManager.shared.add { session }
     }
 
@@ -121,6 +123,7 @@ struct ActualistApp: App {
                         }
                         #endif
                     } else if phase == .background {
+                        watchSync?.enteringBackground()
                         BudgetCalendarCoordinator.shared.endForeground()
                         appState.endForegroundSession()
                         BackgroundTransactionRefreshCoordinator.shared.scheduleOnEnteringBackground(for: appState)

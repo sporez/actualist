@@ -3,6 +3,7 @@ import Testing
 @testable import Actualist
 
 struct BudgetCurrencyTests {
+    // The budget text oracle has no compact complication format.
     @Test(arguments: [
         (BudgetCurrency.usd, 243_120, "$2.4K"), (.usd, -3_750, "-$38"), (.usd, -10, "$0"),
         (.jpy, 15_000_000, "¥150K"), (.none, 243_120, "2.4K"), (.none, 100_000, "1K")
