@@ -103,13 +103,13 @@ struct WatchOutboxTests {
         defer { try? FileManager.default.removeItem(at: directory) }
         let store = WatchFileStore(directoryURL: directory)
         #expect(store.loadState() == nil)
-        #expect(store.loadOutbox() == WatchOutbox())
+        #expect(try store.loadOutbox() == WatchOutbox())
         var outbox = WatchOutbox()
         outbox.add(request(), amountText: "$12.50", title: "Cafe")
         let state = WatchBudgetState.sample(now: Date(timeIntervalSince1970: 1_800_000_000))
         try store.save(outbox)
         try store.save(state)
-        #expect(store.loadOutbox() == outbox)
+        #expect(try store.loadOutbox() == outbox)
         #expect(store.loadState() == state)
     }
 }

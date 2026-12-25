@@ -109,6 +109,7 @@ private struct AmountPadView: View {
                     Button { model.finishAmount() } label: { Image(systemName: "arrow.right").fontWeight(.heavy) }
                         .buttonStyle(PadKeyStyle(fill: palette.positive, foreground: palette.positiveForeground))
                         .disabled(!model.draft.hasAmount)
+                        .handGestureShortcut(.primaryAction)
                         .accessibilityLabel("Next")
                 }
             }
@@ -215,6 +216,7 @@ private struct ReviewStepView: View {
                 }
                 .tint(palette.positive)
                 .disabled(model.phase == .saving)
+                .handGestureShortcut(.primaryAction)
                 .accessibilityLabel("Save")
             }
         }

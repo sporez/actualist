@@ -6,12 +6,14 @@ struct OverviewPage: View {
     let budget: WatchBudget
 
     private var overview: WatchOverview { budget.overview }
+    private var isCurrentMonth: Bool { budget.month == WidgetMonthID.current() }
 
     var body: some View {
         VStack(spacing: 7) {
             SpendingRing(fraction: overview.spentFraction, month: budget.month) {
                 VStack(spacing: 0) {
-                    Text("Spent")
+                    // Last month's numbers stay until the phone sends the new month, so name them.
+                    Text(isCurrentMonth ? "Spent" : WidgetMonthID.displayName(budget.month) ?? "Spent")
                         .font(.caption2.weight(.semibold))
                         .foregroundStyle(palette.secondaryText)
                     Text(overview.spent.text)
@@ -105,15 +107,5 @@ private struct SpendingRing<Center: View>: View {
                 .frame(maxHeight: .infinity, alignment: .top)
                 .offset(y: -(lineWidth + 5) / 2)
         }
-    }
-}
-
-enum WatchMonthPace {
-    /// Nil when the numbers belong to another month, whose days are not running.
-    static func elapsedFraction(of month: String, now: Date = Date()) -> Double? {
-        let calendar = WidgetMonthID.gregorianCalendar()
-        guard month == WidgetMonthID.current(now: now, calendar: calendar),
-              let days = calendar.range(of: .day, in: .month, for: now)?.count else { return nil }
-        return Double(calendar.component(.day, from: now)) / Double(days)
     }
 }

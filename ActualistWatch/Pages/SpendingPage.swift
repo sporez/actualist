@@ -30,6 +30,7 @@ struct SpendingPage: View {
                         .padding(.top, 6)
                     ForEach(day.transactions) { TransactionRow(transaction: $0) }
                 }
+                UpdatedFooter()
             }
             .padding(.horizontal, 2)
         }

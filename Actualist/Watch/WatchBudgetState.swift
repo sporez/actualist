@@ -29,6 +29,8 @@ struct WatchBudgetState: Codable, Equatable, Sendable {
 
 struct WatchAmount: Codable, Equatable, Sendable {
     let text: String
+    /// For the smallest spaces, such as "$2.4K".
+    let compact: String
     let tone: AmountTone
 }
 

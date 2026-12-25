@@ -14,17 +14,18 @@ extension WatchBudget {
             let date = calendar.date(byAdding: .day, value: -daysAgo, to: now) ?? now
             return date.formatted(Date.ISO8601FormatStyle(timeZone: calendar.timeZone).year().month().day())
         }
-        func amount(_ value: Int, sign: Bool = false) -> WatchAmount {
+        func amount(_ value: Int, sign: Bool = false, tone: AmountTone? = nil) -> WatchAmount {
             let currency = BudgetCurrency.usd
             return WatchAmount(
-                text: sign ? currency.signedFormatted(value) : currency.formatted(value), tone: AmountTone(signOf: value)
+                text: sign ? currency.signedFormatted(value) : currency.formatted(value),
+                compact: currency.compactFormatted(value), tone: tone ?? AmountTone(signOf: value)
             )
         }
         func category(_ id: String, _ name: String, spent: Int, available: Int, tone: AmountTone? = nil) -> WatchCategory {
             let total = spent + available
             return WatchCategory(
                 id: id, name: name,
-                available: WatchAmount(text: amount(available).text, tone: tone ?? AmountTone(signOf: available)),
+                available: amount(available, tone: tone),
                 spent: amount(spent), total: amount(total),
                 spentFraction: total > 0 ? Double(spent) / Double(total) : nil
             )

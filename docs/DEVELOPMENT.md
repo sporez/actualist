@@ -60,6 +60,43 @@ ACTUALIST_SCHEME='Actualist Dev' scripts/test.sh unit BankSyncReconcilerTests
 helper derives the matching bundle identifier and refuses conflicting bundle
 or configuration overrides before uninstalling or installing an app.
 
+## Apple Watch
+
+The iPhone app embeds `ActualistWatch`, a watchOS 26 app, and its complication
+extension `ActualistWatchWidgets`. Building the iPhone app therefore needs the
+watchOS platform: install it in Xcode → Settings → Components, or run
+`xcodebuild -downloadPlatform watchOS`.
+
+Run the watch app alone with the `Actualist Watch` scheme. Its Dev configuration
+builds `com.sporez.actualist.dev.watchkitapp`. Pair a watch simulator with an
+iPhone simulator (`xcrun simctl pair <watch> <phone>`) to exercise the
+connection between the two apps.
+
+Without a phone, Debug and Dev builds can show a made-up budget for screenshots:
+
+```sh
+xcrun simctl launch <watch> com.sporez.actualist.dev.watchkitapp \
+  -actualist-watch-sample -actualist-watch-open spending
+```
+
+`-actualist-watch-open` takes `overview`, `budget`, `spending`, `accounts`, a
+sample category ID such as `dining`, `log`, `log-payee`, `log-review`,
+`log-category`, `log-account`, `log-saved` or `log-waiting`.
+
+Apple Watch Series 8 and older run `arm64_32`, where Swift's `Int` is 32 bits.
+Simulators are 64-bit and never show the difference. The phone therefore sends
+the watch display text instead of stored amounts, and shared files must not use
+larger `Int` literals. Compile for the device after changing one:
+
+```sh
+xcodebuild -project Actualist.xcodeproj -scheme 'Actualist Watch' \
+  -configuration Release -destination 'generic/platform=watchOS' \
+  -derivedDataPath .derivedDataWatch build CODE_SIGNING_ALLOWED=NO
+```
+
+A physical install needs provisioning for the `.watchkitapp` and
+`.watchkitapp.widgets` identifiers, both with the app's App Group.
+
 ## Demo budgets
 
 Use the bundled offline demo for UI checks:

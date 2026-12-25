@@ -31,21 +31,22 @@ final class WatchClient {
     }
 
     private(set) var state: WatchBudgetState?
-    private(set) var outbox: WatchOutbox
+    private(set) var outbox = WatchOutbox()
     private(set) var isPhoneReachable = false
-    private(set) var isRefreshing = false
 
     @ObservationIgnored private let files: WatchFileStore
     @ObservationIgnored private let link: any WatchPhoneLinking
     @ObservationIgnored private let stateDidChange: @MainActor () -> Void
     @ObservationIgnored private var delivering: Set<UUID> = []
+    /// False until the saved outbox was read. Nothing writes the file before that.
+    @ObservationIgnored private var hasLoadedOutbox = false
 
     init(files: WatchFileStore, link: any WatchPhoneLinking, stateDidChange: @escaping @MainActor () -> Void) {
         self.files = files
         self.link = link
         self.stateDidChange = stateDidChange
         state = files.loadState()
-        outbox = files.loadOutbox()
+        try? loadOutboxIfNeeded()
     }
 
     func activate() {
@@ -56,16 +57,16 @@ final class WatchClient {
 
     /// Asks the phone for current numbers. Without a phone in reach the saved ones stay.
     func refresh() async {
+        if state == nil { state = files.loadState() }
         deliverWaiting()
-        guard link.isReachable, !isRefreshing else { return }
-        isRefreshing = true
-        defer { isRefreshing = false }
+        guard link.isReachable else { return }
         if let answer = try? await link.send(.refresh) { receive(answer) }
     }
 
     /// Saves the entry on the watch before sending it, so a crash or a lost answer cannot
     /// lose it. Throws only when it could not be saved here, and then nothing was sent.
     func log(_ request: WatchTransactionRequest, amountText: String, title: String) async throws -> LogResult {
+        try loadOutboxIfNeeded()
         var updated = outbox
         updated.add(request, amountText: amountText, title: title)
         try files.save(updated)
@@ -109,6 +110,8 @@ final class WatchClient {
             state = incoming
             try? files.save(incoming)
             if changed { stateDidChange() }
+            // The phone is awake with a budget: a postponed entry may go through now.
+            if incoming.budget != nil { deliverWaiting() }
         case .result(let result):
             update { $0.apply(result) }
         case .refresh, .transaction:
@@ -116,7 +119,14 @@ final class WatchClient {
         }
     }
 
+    private func loadOutboxIfNeeded() throws {
+        guard !hasLoadedOutbox else { return }
+        outbox = try files.loadOutbox()
+        hasLoadedOutbox = true
+    }
+
     private func deliverWaiting() {
+        guard (try? loadOutboxIfNeeded()) != nil else { return }
         for request in outbox.waiting {
             Task { await deliver(request) }
         }
@@ -140,6 +150,7 @@ final class WatchClient {
     }
 
     private func update(_ change: (inout WatchOutbox) -> Void) {
+        guard (try? loadOutboxIfNeeded()) != nil else { return }
         var updated = outbox
         change(&updated)
         guard updated != outbox else { return }

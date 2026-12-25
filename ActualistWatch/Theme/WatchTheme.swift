@@ -4,26 +4,6 @@ extension EnvironmentValues {
     @Entry var watchPalette = ActualistThemeOption.actualPurple.palette
 }
 
-extension ActualistThemePalette {
-    func fill(_ tone: AmountTone) -> Color {
-        switch tone {
-        case .positive: positive
-        case .zero: neutral
-        case .negative: danger
-        case .caution: warning
-        }
-    }
-
-    func foreground(on tone: AmountTone) -> Color {
-        switch tone {
-        case .positive: positiveForeground
-        case .zero: neutralForeground
-        case .negative: dangerForeground
-        case .caution: warningForeground
-        }
-    }
-}
-
 extension Font {
     /// Amounts share the phone's bold rounded numerals. The size follows the text size setting.
     static func watchAmount(_ style: Font.TextStyle, weight: Font.Weight = .bold) -> Font {
@@ -112,6 +92,29 @@ extension View {
         listRowBackground(
             RoundedRectangle(cornerRadius: 16, style: .continuous).fill(palette.elevatedSurface)
         )
+    }
+}
+
+/// When the phone last sent these numbers. It ends each scrolling page.
+struct UpdatedFooter: View {
+    @Environment(WatchClient.self) private var client
+    @Environment(\.watchPalette) private var palette
+
+    var body: some View {
+        if let sentAt = client.state?.sentAt {
+            TimelineView(.everyMinute) { context in
+                Label(text(sentAt, now: context.date), systemImage: client.isPhoneReachable ? "iphone" : "iphone.slash")
+                    .font(.caption2)
+                    .foregroundStyle(palette.secondaryText)
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 6)
+        }
+    }
+
+    private func text(_ sentAt: Date, now: Date) -> String {
+        guard now.timeIntervalSince(sentAt) >= 60 else { return "Updated just now" }
+        return "Updated \(sentAt.formatted(.relative(presentation: .numeric, unitsStyle: .abbreviated)))"
     }
 }
 

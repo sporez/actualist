@@ -21,6 +21,7 @@ struct BudgetPage: View {
                         .buttonStyle(.plain)
                     }
                 }
+                UpdatedFooter()
             }
             .padding(.horizontal, 2)
         }

@@ -28,6 +28,9 @@ struct ActualistWatchApp: App {
                 .environment(client)
                 .environment(navigation)
                 .environment(\.watchPalette, client.state?.theme.palette ?? ActualistThemeOption.actualPurple.palette)
+                .onChange(of: WatchLogRequest.shared.isPending, initial: true) {
+                    if WatchLogRequest.shared.take() { navigation.open(.log) }
+                }
                 .onOpenURL { url in
                     if let link = WatchDeepLink(url) { navigation.open(link) }
                 }

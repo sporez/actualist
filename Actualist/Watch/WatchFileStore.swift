@@ -4,6 +4,7 @@ import Foundation
 /// complications read the state without opening the app.
 struct WatchFileStore: Sendable {
     let directoryURL: URL?
+    private static let outboxName = "WatchOutbox.json"
 
     static var live: WatchFileStore {
         WatchFileStore(directoryURL: FileManager.default.containerURL(
@@ -20,12 +21,29 @@ struct WatchFileStore: Sendable {
         try save(state, as: "WatchState.json")
     }
 
-    func loadOutbox() -> WatchOutbox {
-        load("WatchOutbox.json") ?? WatchOutbox()
+    /// Empty when nothing was saved. Throws when the file is there but cannot be read, as
+    /// before the watch's first unlock, so the caller never replaces entries it did not see.
+    /// A file that no longer decodes is set aside, because nothing could ever read it.
+    func loadOutbox() throws -> WatchOutbox {
+        guard let url = directoryURL?.appending(path: Self.outboxName) else { throw CocoaError(.fileNoSuchFile) }
+        let data: Data
+        do {
+            data = try Data(contentsOf: url)
+        } catch CocoaError.fileReadNoSuchFile {
+            return WatchOutbox()
+        }
+        do {
+            return try JSONDecoder().decode(WatchOutbox.self, from: data)
+        } catch {
+            let aside = url.appendingPathExtension("unreadable")
+            try? FileManager.default.removeItem(at: aside)
+            try FileManager.default.moveItem(at: url, to: aside)
+            return WatchOutbox()
+        }
     }
 
     func save(_ outbox: WatchOutbox) throws {
-        try save(outbox, as: "WatchOutbox.json")
+        try save(outbox, as: Self.outboxName)
     }
 
     private func load<Value: Decodable>(_ name: String) -> Value? {

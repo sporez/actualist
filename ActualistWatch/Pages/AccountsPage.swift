@@ -11,6 +11,7 @@ struct AccountsPage: View {
                 if let netWorth = budget.netWorth { hero(netWorth) }
                 section("On Budget", budget.accounts.filter { !$0.isOffBudget })
                 section("Off Budget", budget.accounts.filter(\.isOffBudget))
+                UpdatedFooter()
             }
             .padding(.horizontal, 2)
         }
