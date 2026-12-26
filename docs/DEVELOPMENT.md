@@ -332,6 +332,9 @@ personal financial data out of the repository.
 
 ## TestFlight
 
+The app’s `ActualistSourceCommit` Info.plist value is empty in ordinary builds.
+Archives set `ACTUALIST_SOURCE_COMMIT` to the full commit SHA with a `-modified` suffix for a dirty working tree.
+
 Build highlights come from `TestFlight-Note` commit trailers.
 `scripts/testflight-release.sh notes` drafts the newest note per topic since
 the last released tag. Follow [Commit And TestFlight Notes](../AGENTS.md#commit-and-testflight-notes)

@@ -8,6 +8,8 @@
 	</array>
 	<key>ActualistAppIdentifier</key>
 	<string>$(ACTUALIST_APP_IDENTIFIER)</string>
+	<key>ActualistSourceCommit</key>
+	<string>$(ACTUALIST_SOURCE_COMMIT)</string>
 	<key>CFBundleDevelopmentRegion</key>
 	<string>$(DEVELOPMENT_LANGUAGE)</string>
 	<key>CFBundleExecutable</key>
