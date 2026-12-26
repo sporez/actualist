@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Mechanical pre-handoff gate. Cheap on purpose: whitespace, Liquid Glass,
 # owned patterns, concurrency escape hatches, private identifiers, TestFlight notes, internal IDs in unpushed commit messages, per-commit test caps, parity fixture hashes, unmapped Actual ports and
-# known divergences, pbxproj membership, file-size signals, and reference-doc link integrity.
+# known divergences, pbxproj membership, file-size signals, the privacy policy's Effective date, and reference-doc link integrity.
 # Reports touched parity domains and test growth without failing on them. Does not build, test, or archive.
 set -euo pipefail
 
@@ -60,6 +60,9 @@ section "Owned patterns"
 
 section "Code citations in docs"
 "$ROOT/scripts/lint-doc-citations.sh" || status=1
+
+section "Privacy policy date"
+"$ROOT/scripts/lint-privacy-date.sh" || status=1
 
 section "Concurrency escape hatches"
 "$ROOT/scripts/lint-concurrency-escape-hatches.sh" || status=1

@@ -17,7 +17,7 @@ Glass-aware, and optimized for repeated budget review.
 - Development pipeline: `docs/DEVELOPMENT.md`.
 - Mechanical gate: `scripts/check.sh`. Run it before handing off a change, or
   reuse an applicable result when its relevant inputs are unchanged. It covers
-  whitespace, Liquid Glass, UIKit views, date ownership, tombstone messages, the server token header, owned patterns, central-type extension files, structure ownership (central-type members, `+X` files, store conformances, requirement defaults, size-exception lengths and size reviews), code citations in docs, sheet detents, reference plan links, concurrency escape hatches (`@unchecked Sendable`,
+  whitespace, Liquid Glass, UIKit views, date ownership, tombstone messages, the server token header, owned patterns, central-type extension files, structure ownership (central-type members, `+X` files, store conformances, requirement defaults, size-exception lengths and size reviews), code citations in docs, the privacy policy's Effective date against its last text change, sheet detents, reference plan links, concurrency escape hatches (`@unchecked Sendable`,
   `nonisolated(unsafe)`, `Task.detached`, `try? await Task.sleep` need an adjacent
   `// Invariant:` comment), private identifiers (patterns from an optional
   gitignored list), TestFlight trailers when present in the unpushed range or

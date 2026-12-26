@@ -69,6 +69,7 @@ scripts/*
 !scripts/lint-liquid-glass.sh
 !scripts/lint-owned-patterns.sh
 !scripts/lint-parity-references.sh
+!scripts/lint-privacy-date.sh
 !scripts/lint-private-patterns.sh
 !scripts/lint-reference-links.sh
 !scripts/lint-server-token-header.sh
