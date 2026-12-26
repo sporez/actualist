@@ -18,7 +18,7 @@ final class NotificationReviewUITests: XCTestCase {
     private func openAlert(_ app: XCUIApplication) -> XCUIElement {
         app.buttons["transaction-actions-menu"].tap()
         app.buttons["Open Demo Alert"].tap()
-        let row = app.buttons["transaction-row-xfer-00158"]
+        let row = app.buttons["transaction-row-gas-00147"]
         XCTAssertTrue(row.wait(for: \.isHittable, toEqual: true, timeout: 10))
         let one = XCTNSPredicateExpectation(
             predicate: NSPredicate(format: "value == '1 pending'"), object: app.buttons["Search Transactions"]
