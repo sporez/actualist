@@ -27,7 +27,7 @@ usage() {
 Usage: scripts/test.sh [--dry-run] unit|ui|all [Suite[/testMethod] ...]
 
   unit [selectors]  Selected unit suites, or all unit tests when omitted.
-  ui selectors      Selected UI suites or methods; at least one is required.
+  ui [selectors]    Selected UI suites or methods, or all UI tests when omitted.
   all               Full unit and UI suites; accepts no selectors.
   --dry-run         Print the commands without invoking Xcode or taking a lock.
 
@@ -149,15 +149,20 @@ case "$mode" in
       unit_selection=(-only-testing:ActualistTests)
     fi
     ;;
-  ui) [[ $# -gt 0 ]] || fail "ui requires a suite or method; use all for full coverage" ;;
-  all)
-    [[ $# -eq 0 ]] || fail "all accepts no selectors"
-    unit_selection=(-only-testing:ActualistTests)
-    ui_parallel_selection=(-only-testing:ActualistUITests)
-    for suite in "${serial_ui_suites[@]}"; do
-      ui_parallel_selection+=("-skip-testing:ActualistUITests/$suite")
-      ui_serial_selection+=("-only-testing:ActualistUITests/$suite")
-    done
+  ui|all)
+    if [[ "$mode" == all ]]; then
+      [[ $# -eq 0 ]] || fail "all accepts no selectors"
+      unit_selection=(-only-testing:ActualistTests)
+    fi
+    if [[ $# -eq 0 ]]; then
+      ui_parallel_selection=(-only-testing:ActualistUITests)
+      if [[ "$parallel" == split ]]; then
+        for suite in "${serial_ui_suites[@]}"; do
+          ui_parallel_selection+=("-skip-testing:ActualistUITests/$suite")
+          ui_serial_selection+=("-only-testing:ActualistUITests/$suite")
+        done
+      fi
+    fi
     ;;
 esac
 

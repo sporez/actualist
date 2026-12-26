@@ -1116,7 +1116,7 @@ Supported entry points:
 
 - `scripts/test.sh unit <Suite>...`: focused unit suites.
 - `scripts/test.sh unit`: the complete populated unit target.
-- `scripts/test.sh ui <Suite[/testMethod]>...`: selected UI suites or methods.
+- `scripts/test.sh ui [Suite[/testMethod] ...]`: selected UI suites or methods, or all UI suites when omitted.
 - `scripts/test.sh all`: the complete unit and UI selection.
 - `scripts/test.sh --dry-run unit`: print the unit command without launching
   Xcode or touching the invocation lock.
