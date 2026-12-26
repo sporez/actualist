@@ -1,5 +1,5 @@
 blank_issues_enabled: false
 contact_links:
   - name: Private security report
-    url: https://github.com/sporez/actualist/security/advisories/new
-    about: Report vulnerabilities or sensitive security issues privately.
+    url: https://github.com/sporez/actualist/blob/main/SECURITY.md
+    about: Email security problems privately. Do not post them in a public issue.
