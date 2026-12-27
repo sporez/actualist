@@ -103,6 +103,10 @@ enum BankSyncReview {
         /// Apply refuses the plan when any of them changed since (5.2c).
         var reviewedRows: [BankSyncReconciliation.Existing] = []
 
+        /// Where each insert stands in the account's download. Matching the same download again keeps
+        /// these positions, so they tell rows apart that share an ID, or have none.
+        var insertSources: [Int] = []
+
         /// Set on every plan of a run whose whole request failed. The durable
         /// status above is still written per account, as Actual clients do.
         var wholeRequestFailure: BankSyncWholeRequestFailure?

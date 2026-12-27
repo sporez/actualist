@@ -317,7 +317,7 @@ final class BankSyncPlanWorkflows: BankSyncRunRepositoryProtocol {
             var fresh = try await store.bankSyncPlans.makeBankSyncPlan(
                 account: account, link: previous.link, generation: previous.generation, prepared: input,
                 remote: remoteByID[account.remoteAccountID], payeeNames: payeeNames, categoryNames: categoryNames,
-                accountHadLiveTransactions: hadTransactions, initialInserts: previous.inserts, database: database
+                accountHadLiveTransactions: hadTransactions, initial: previous, database: database
             )
             guard store.session === opening, opening.bankSync.generationByAccount[id] == previous.generation else {
                 throw BankSyncWorkflows.BankSyncStoreError.staleGeneration
@@ -399,7 +399,7 @@ final class BankSyncPlanWorkflows: BankSyncRunRepositoryProtocol {
         payeeNames: [String: String],
         categoryNames: [String: String],
         accountHadLiveTransactions: Bool,
-        initialInserts: [BankSyncReconciliation.Candidate]? = nil,
+        initial: BankSyncReview.AccountPlan? = nil,
         database: BudgetDatabase
     ) async throws -> BankSyncReview.AccountPlan {
         let importsRows = prepared.importTransactions || !accountHadLiveTransactions
@@ -417,6 +417,7 @@ final class BankSyncPlanWorkflows: BankSyncRunRepositoryProtocol {
         let reconciliation = outcome.plan
 
         let inserts = reconciliation.inserts
+        try requireZeroOpeningSupported(from: initial, by: reconciliation)
         let balanceDisposition = BankSyncBalancePlanning.disposition(
             download: prepared.download,
             fallbackRemote: remote
@@ -427,7 +428,7 @@ final class BankSyncPlanWorkflows: BankSyncRunRepositoryProtocol {
         if prepared.problems.isEmpty,
            case .set(let currentBalance) = balanceDisposition {
             // A downloaded credit may now match a leg created earlier in this run.
-            let firstInserts = initialInserts ?? inserts
+            let firstInserts = initial?.inserts ?? inserts
             let keepsZero = try await keepsZeroOpening(for: firstInserts, in: reconciliation, database: database)
             openingBalance = BankSyncReconciliation.openingBalance(
                 currentBalanceMinorUnits: currentBalance,
@@ -480,8 +481,34 @@ final class BankSyncPlanWorkflows: BankSyncRunRepositoryProtocol {
             balanceDisposition: preserveBalance ? .preserve : balanceDisposition,
             generation: generation,
             reviewedRows: reviewedRows,
+            insertSources: insertSources(in: reconciliation),
             skippedUnsupportedRule: prepared.skippedUnsupportedRule
         )
+    }
+
+    /// A zero opening worked out from the first match holds only while its new rows stay the account's new
+    /// rows. One may since match a row added meanwhile, such as a transfer leg of this run. A row that
+    /// became new, or losing only some of them, changes the opening, so the account needs a new download.
+    private func requireZeroOpeningSupported(
+        from initial: BankSyncReview.AccountPlan?, by plan: BankSyncReconciliation.Plan
+    ) throws {
+        guard let initial, initial.openingBalance?.amountMinorUnits == 0 else { return }
+        let first = Set(initial.insertSources)
+        let landed = Set(zip(plan.entries, plan.sources).compactMap { entry, source -> Int? in
+            if case .skippedDeleted = entry { return nil }
+            return source
+        })
+        guard first.isSuperset(of: insertSources(in: plan)),
+              first.isSubset(of: landed) || first.isDisjoint(with: landed) else {
+            throw BankSyncWorkflows.BankSyncStoreError.staleGeneration
+        }
+    }
+
+    private func insertSources(in plan: BankSyncReconciliation.Plan) -> [Int] {
+        zip(plan.entries, plan.sources).compactMap { entry, source -> Int? in
+            if case .insert = entry { return source }
+            return nil
+        }
     }
 
     /// Whether a first sync writes its Starting Balance at zero: it adds rows, all of them dated after
