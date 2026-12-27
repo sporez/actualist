@@ -98,10 +98,10 @@ replays the 200 other cases.
   tables that turn them into classes are in the support file.
 - **Not compared.** The handler's error messages, the exact `last_sync` stamp, the
   wording of the status text. Providers other than SimpleFIN and Enable Banking.
-- **Intended differences.** OP-243 through OP-245, OP-248, OP-251, OP-267 and OP-273
-  (`config/parity/known-divergences.json`), each scoped to its cases.
-- **Open difference, not approved.** OP-277, for the two `first-sync-future-only` cases. The replay still
-  compares every status, last sync, row and balance there; it lists the values it expects to differ.
+- **Intended differences.** OP-243 through OP-245, OP-248, OP-251, OP-267, OP-273 and
+  OP-277 (`config/parity/known-divergences.json`), each scoped to its cases. For OP-277, the two
+  `first-sync-future-only` cases, the replay still compares every status, last sync, row and balance;
+  it lists the values it expects to differ.
 
 ## Upstream facts worth knowing
 

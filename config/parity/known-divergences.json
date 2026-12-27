@@ -1942,9 +1942,11 @@
         "first-sync-future-only",
         "first-sync-future-only-zero"
       ],
-      "summary": "Actual decides a first sync only from rows dated through today (getAccountOldestTransaction). An account whose bank sends only future-dated rows gets another Starting Balance row on every sync: a repeat of the same download takes 125.00 to 225.00, or adds another 0.00 row when there is nothing to open. Actualist also counts a live Starting Balance row on any date (BankSyncLinkSQL.openingBalanceRowIDs), so the repeat adds nothing. In these two cases the first sync's rows are the same in both. In general they are not: Actual writes a Starting Balance at zero on every first sync, Actualist only when the sync adds rows, all of them are dated after today and the budget has starting_balance_flag. This difference is proposed and not yet approved. Every step here also stores balance_current, which Actual leaves empty while it takes the sync for a first one, as in OP-148, and a row without a bank ID stores NULL where Actual stores '' until the next sync matches it.",
+      "summary": "Actual decides a first sync only from rows dated through today (getAccountOldestTransaction). An account whose bank sends only future-dated rows gets another Starting Balance row on every sync: a repeat of the same download takes 125.00 to 225.00, or adds another 0.00 row when there is nothing to open. Actualist also counts a live Starting Balance row on any date (BankSyncLinkSQL.openingBalanceRowIDs), so the repeat adds nothing. In these two cases the first sync's rows are the same in both. In general they are not: Actual writes a Starting Balance at zero on every first sync, Actualist only when the sync adds rows, all of them are dated after today and the budget has starting_balance_flag. Every step here also stores balance_current, which Actual leaves empty while it takes the sync for a first one, as in OP-148, and a row without a bank ID stores NULL where Actual stores '' until the next sync matches it.",
       "opened": "2026-12-27",
-      "reviewBy": "2027-01-31"
+      "status": "intended",
+      "decided": "2026-12-27",
+      "reason": "User decision 2026-12-27: repeating a download that is all future-dated must not add another Starting Balance. The zero row a qualifying first sync records keeps the next one from adding a duplicate or false opening."
     }
   ]
 }
