@@ -25,6 +25,7 @@ enum BankSyncRunSQL {
                     SELECT id FROM transactions
                     WHERE \(split.account) = ? AND \(database.predicateForLiveRows(columns: columns)) AND date <= ?
                     """, arguments: [expectedLink.accountID, Int(BankSyncAmounts.todayDayID())])
+                    + BankSyncLinkSQL.openingBalanceRowIDs(accountID: expectedLink.accountID, in: database, db: db)
                 guard liveIDs.allSatisfy(firstSyncLegIDs.contains) else {
                     throw LocalFirstError.importedTransactionConflict
                 }
@@ -147,6 +148,7 @@ enum BankSyncRunSQL {
             draft,
             transactionID: transactionID,
             payeeID: payeeID,
+            allowsZeroAmount: true,
             builder: &builder,
             in: database
         )

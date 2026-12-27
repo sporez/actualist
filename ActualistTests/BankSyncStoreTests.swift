@@ -48,6 +48,10 @@ extension LocalFirstActualStoreTests {
             failure = error
         }
 
+        func setResponse(_ response: SimpleFINTransactionsResponse?) {
+            self.response = response
+        }
+
         func setAccountsGate(_ gate: TestLatch?) {
             accountsGate = gate
         }

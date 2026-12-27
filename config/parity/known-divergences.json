@@ -1931,6 +1931,20 @@
       "status": "intended",
       "decided": "2026-12-23",
       "reason": "User decision 2026-12-23: the repair must not add money to an account, and it cannot be undone."
+    },
+    {
+      "id": "OP-277",
+      "domain": "bank-sync-status",
+      "cases": [
+        "BankSyncStatusOracleReplayTests/compare"
+      ],
+      "fixtureCases": [
+        "first-sync-future-only",
+        "first-sync-future-only-zero"
+      ],
+      "summary": "Actual decides a first sync only from rows dated through today (getAccountOldestTransaction). An account whose bank sends only future-dated rows gets another Starting Balance row on every sync: a repeat of the same download takes 125.00 to 225.00, or adds another 0.00 row when there is nothing to open. Actualist also counts a live Starting Balance row on any date (BankSyncLinkSQL.openingBalanceRowIDs), so the repeat adds nothing. The first sync's rows are the same in both. Every step here also stores balance_current, which Actual leaves empty while it takes the sync for a first one, as in OP-148, and a row without a bank ID stores NULL where Actual stores '' until the next sync matches it.",
+      "opened": "2026-12-27",
+      "reviewBy": "2027-01-31"
     }
   ]
 }

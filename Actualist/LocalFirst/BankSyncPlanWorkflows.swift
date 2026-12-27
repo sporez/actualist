@@ -122,7 +122,9 @@ final class BankSyncPlanWorkflows: BankSyncRunRepositoryProtocol {
             startDates.append(BankSyncAmounts.lookbackStartDate(
                 oldestLiveTransactionDayID: oldest
             ))
-            accountHadLiveTransactions.append(oldest != nil)
+            let isOpened = try await BankSyncLinkSQL.bankSyncHasOpeningBalance(accountID: account.id, in: database)
+            try requireOpening()
+            accountHadLiveTransactions.append(oldest != nil || isOpened)
         }
 
         var simpleFINResponse: SimpleFINTransactionsResponse?
@@ -424,12 +426,15 @@ final class BankSyncPlanWorkflows: BankSyncRunRepositoryProtocol {
         let openingBalance: BankSyncReconciliation.OpeningBalance?
         if prepared.problems.isEmpty,
            case .set(let currentBalance) = balanceDisposition {
+            // A downloaded credit may now match a leg created earlier in this run.
+            let firstInserts = initialInserts ?? inserts
+            let today = BankSyncAmounts.todayDayID()
             openingBalance = BankSyncReconciliation.openingBalance(
                 currentBalanceMinorUnits: currentBalance,
-                // A downloaded credit may now match a leg created earlier in this run.
-                inserts: initialInserts ?? inserts,
+                inserts: firstInserts,
                 earliestDayID: candidateDayIDs.min(),
-                accountHadLiveTransactions: accountHadLiveTransactions
+                accountHadLiveTransactions: accountHadLiveTransactions,
+                keepsZero: !reconciliation.entries.isEmpty && firstInserts.allSatisfy { $0.dayID > today }
             )
         } else {
             openingBalance = nil

@@ -244,6 +244,26 @@ enum BankSyncLinkSQL {
         }
     }
 
+    /// Whether the account has a live Starting Balance row on any date. A first sync that brings only
+    /// future-dated rows dates it after today, where `bankSyncOldestLiveTransactionDayID` does not look.
+    static func bankSyncHasOpeningBalance(accountID: String, in database: isolated BudgetDatabase) throws -> Bool {
+        try database.queue.read { db in
+            guard try database.tableExists("transactions", db: db) else { return false }
+            return try !openingBalanceRowIDs(accountID: accountID, in: database, db: db).isEmpty
+        }
+    }
+
+    static func openingBalanceRowIDs(
+        accountID: String, in database: isolated BudgetDatabase, db: Database
+    ) throws -> [String] {
+        let split = TransactionSplitQueryExpressions(columns: try database.columnSet(for: "transactions", db: db))
+        return try String.fetchAll(db, sql: """
+            SELECT t.id FROM transactions t \(split.parentJoin())
+            WHERE \(split.qualifiedAccount) = ? AND \(split.qualifiedStartingBalance) = 1
+              AND \(split.qualifiedDate) IS NOT NULL AND \(split.liveEffectivePredicate())
+            """, arguments: [accountID])
+    }
+
     /// Actual `normalizeBankSyncTransactions` defaults missing pending/notes
     /// preferences to true. Custom mapping JSON is returned raw so the planner
     /// can fail closed on invalid JSON instead of this helper guessing.

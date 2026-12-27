@@ -50,7 +50,7 @@ time), `{ op: 'relink', ... }` or `{ op: 'unlink', account }`.
 
 ## Cases
 
-204 cases: 179 replayed sync cases, 19 display cases, 6 oracle-only sync cases.
+206 cases: 181 replayed sync cases, 19 display cases, 6 oracle-only sync cases.
 
 - **Mapping (111 + 12).** 37 (error type, error code) pairs: every pair with a rule in
   `getBankSyncStatusFromError`, pairs that match only by type or only by code (including
@@ -67,8 +67,10 @@ time), `{ op: 'relink', ... }` or `{ op: 'unlink', account }`.
   an unreadable row beside a valid row on both providers, with a good peer on SimpleFIN;
   an empty answer; an error type without a code and an empty code with and without a transaction
   collection; an account without a link; unlink after a failure; relink after a failure.
-- **Batch, transfer and investment (6).** `batch-source-first` and `batch-destination-first` (both sides of
-  a transfer in one request, in either order), `transfer-deleted` and `transfer-closed` (a rule points at a
+- **Batch, transfer, first sync and investment (8).** `batch-source-first` and `batch-destination-first` (both sides of
+  a transfer in one request, in either order), `first-sync-future-only` and `first-sync-future-only-zero`
+  (an empty account that downloads the same future-dated row twice, with and without a balance to open),
+  `transfer-deleted` and `transfer-closed` (a rule points at a
   deleted or closed destination), `investment-first` and `investment-established` (an investment account
   with transaction imports disabled, on its first sync and on a later one).
 - **Display (19).** Every status of Actual's union, a status Actual never writes, an empty and a missing
@@ -79,7 +81,7 @@ time), `{ op: 'relink', ... }` or `{ op: 'unlink', account }`.
 ## Swift replay
 
 `BankSyncStatusOracleReplayTests` (with `BankSyncStatusOracleReplaySupport`, `BankSyncStatusOracleCaseIDs`)
-replays the 198 other cases.
+replays the 200 other cases.
 
 - **Sync cases** run twice, through the reviewed Bank Sync run of the store (`downloadBankSyncRun`, then
   `applyBankSyncPlan` for each plan) and through `backgroundBankSyncApply`. The server's SimpleFIN and
@@ -96,7 +98,7 @@ replays the 198 other cases.
   tables that turn them into classes are in the support file.
 - **Not compared.** The handler's error messages, the exact `last_sync` stamp, the
   wording of the status text. Providers other than SimpleFIN and Enable Banking.
-- **Intended differences.** OP-243 through OP-245, OP-248, OP-251, OP-267 and OP-273
+- **Intended differences.** OP-243 through OP-245, OP-248, OP-251, OP-267, OP-273 and OP-277
   (`config/parity/known-divergences.json`), each scoped to its cases.
 
 ## Upstream facts worth knowing

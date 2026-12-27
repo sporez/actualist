@@ -505,17 +505,21 @@ enum BankSyncReconciliation {
     /// First-apply balance subtracts only final planned inserts. Rule-suppressed
     /// and deleted downloads never affect the resulting account balance;
     /// a split contributes its parent amount once.
+    ///
+    /// - Parameter keepsZero: Actual writes the row at zero too. Actualist does so only when every
+    ///   imported row is dated after today: nothing else would tell the next sync the account was opened.
     static func openingBalance(
         currentBalanceMinorUnits: Int,
         inserts: [Candidate],
         earliestDayID: String?,
         accountHadLiveTransactions: Bool,
+        keepsZero: Bool = false,
         now: Date = Date(),
         timeZone: TimeZone = .autoupdatingCurrent
     ) -> OpeningBalance? {
         guard !accountHadLiveTransactions else { return nil }
         let amount = currentBalanceMinorUnits - inserts.reduce(0) { $0 + $1.amountMinorUnits }
-        guard amount != 0 else { return nil }
+        guard amount != 0 || keepsZero else { return nil }
         return OpeningBalance(
             amountMinorUnits: amount,
             dayID: earliestDayID ?? BankSyncAmounts.todayDayID(now: now, timeZone: timeZone)

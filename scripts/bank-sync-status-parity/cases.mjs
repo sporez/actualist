@@ -138,6 +138,23 @@ function lifecycleCases() {
       accounts, [sync({ response }), sync({ response })]);
   }
 
+  // Only a row dated after today. The replay reads the real clock, so the date stays far ahead of it.
+  const ahead = (balance, transactionId, payeeName) => {
+    const row = {
+      date: '2099-01-05', transactionAmount: { amount: '25.00', currency: 'USD' },
+      payeeName, transactionId, booked: true, postedDate: '2099-01-05',
+    };
+    return {
+      transactions: { all: [row], booked: [row], pending: [] }, startingBalance: balance * 100,
+      balances: [{ balanceType: 'CLAV', balanceAmount: { amount: balance.toFixed(2), currency: 'USD' } }],
+    };
+  };
+  const repeated = (key, step) => [[{ ...account(key), transfer: true, first: true }], [step, step]];
+  add('first-sync-future-only', 'an empty account whose bank sends the same future-dated row twice',
+    ...repeated('sfinA', sync({ response: { [ACCOUNTS.sfinA.remoteID]: ahead(125, 'ahead', 'Scheduled Credit') } })));
+  add('first-sync-future-only-zero', 'the same with nothing to open, from a server that sends no ID or payee',
+    ...repeated('ebA', ebSync(ahead(25, '', ''))));
+
   for (const state of ['deleted', 'closed']) {
     const response = { [ACCOUNTS.sfinA.remoteID]: ledgerDownload(-25, 'Westbound', 'debit') };
     add('transfer-' + state, 'rule points to a ' + state + ' destination',

@@ -92,6 +92,36 @@ struct BankSyncStatusOracleReplayTests {
             comparison = OracleComparison()
             comparison.compare(expected: try Replay.expected(Replay.fixture().entry("batch-source-first")), actual: actual)
         }
+        if ["first-sync-future-only", "first-sync-future-only-zero"].contains(caseID) {
+            withKnownIssue("OP-277: a repeated future-dated download adds no second Starting Balance") {
+                #expect(comparison.mismatches.isEmpty)
+            }
+            // The rest is Actual's, except that the repeat keeps the first sync's rows, both syncs store the
+            // bank balance, which Actual leaves empty on a sync it takes for the first (OP-148), and a row
+            // without a bank ID stores NULL at once, where Actual stores '' until the repeat matches it.
+            let zero = caseID.hasSuffix("zero")
+            var steps = try OracleJSON.objects(entry["results"], "results")
+            let added = try OracleJSON.objects(steps[1]["ledger"], "ledger").count - OracleJSON.objects(steps[0]["ledger"], "ledger").count
+            #expect(added == 1)
+            for index in steps.indices {
+                var ledger = try OracleJSON.objects(steps[index]["ledger"], "ledger")
+                if index == 1 {
+                    ledger.remove(at: try #require(ledger.lastIndex { $0["amount"] as? Int == (zero ? 0 : 10_000) }))
+                } else if zero {
+                    let row = try #require(ledger.firstIndex { $0["financial_id"] as? String == "" })
+                    ledger[row]["financial_id"] = NSNull()
+                }
+                steps[index]["ledger"] = ledger
+                var balances = try OracleJSON.objects(steps[index]["balances"], "balances")
+                #expect(balances.count == 1 && balances[0]["balance_current"] is NSNull)
+                balances[0]["balance_current"] = zero ? 2_500 : 12_500
+                steps[index]["balances"] = balances
+            }
+            var kept = entry
+            kept["results"] = steps
+            comparison = OracleComparison()
+            comparison.compare(expected: try Replay.expected(kept), actual: actual)
+        }
         let detail = Comment(rawValue: OracleComparison.report(caseID, comparison.mismatches))
 
         if Self.simpleFINRequestFailureCases.contains(caseID) {
