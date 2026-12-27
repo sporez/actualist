@@ -46,7 +46,6 @@
             BuildableIdentifier = "primary"
             BlueprintIdentifier = "AC0500000000000000000001"
             BuildableName = "ActualistWatch.app"
-            BlueprintName = "ActualistWatch"
             ReferencedContainer = "container:Actualist.xcodeproj">
          </BuildableReference>
       </BuildableProductRunnable>
@@ -63,7 +62,6 @@
             BuildableIdentifier = "primary"
             BlueprintIdentifier = "AC0500000000000000000001"
             BuildableName = "ActualistWatch.app"
-            BlueprintName = "ActualistWatch"
             ReferencedContainer = "container:Actualist.xcodeproj">
          </BuildableReference>
       </BuildableProductRunnable>
