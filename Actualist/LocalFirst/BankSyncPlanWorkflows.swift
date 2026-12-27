@@ -428,13 +428,13 @@ final class BankSyncPlanWorkflows: BankSyncRunRepositoryProtocol {
            case .set(let currentBalance) = balanceDisposition {
             // A downloaded credit may now match a leg created earlier in this run.
             let firstInserts = initialInserts ?? inserts
-            let today = BankSyncAmounts.todayDayID()
+            let keepsZero = try await keepsZeroOpening(for: firstInserts, in: reconciliation, database: database)
             openingBalance = BankSyncReconciliation.openingBalance(
                 currentBalanceMinorUnits: currentBalance,
                 inserts: firstInserts,
                 earliestDayID: candidateDayIDs.min(),
                 accountHadLiveTransactions: accountHadLiveTransactions,
-                keepsZero: !reconciliation.entries.isEmpty && firstInserts.allSatisfy { $0.dayID > today }
+                keepsZero: keepsZero
             )
         } else {
             openingBalance = nil
@@ -450,6 +450,17 @@ final class BankSyncPlanWorkflows: BankSyncRunRepositoryProtocol {
         guard matchDetails.count == updates.count,
               matchDetails.allSatisfy({ !$0.changes.isEmpty }) else {
             throw LocalFirstError.invalidLocalWrite("missing bank sync match review detail")
+        }
+
+        // A zero opening stands for its rows, so the commit also re-checks the ones that need no update.
+        var reviewedRows = outcome.reviewedRows
+        if openingBalance?.amountMinorUnits == 0 {
+            let reviewed = Set(reviewedRows.map(\.id))
+            let unchanged = Set(reconciliation.entries.compactMap { entry in
+                if case .unchanged(let id) = entry { return id }
+                return nil
+            })
+            reviewedRows += existing.filter { unchanged.contains($0.id) && !reviewed.contains($0.id) }
         }
 
         return BankSyncReview.AccountPlan(
@@ -468,9 +479,28 @@ final class BankSyncPlanWorkflows: BankSyncRunRepositoryProtocol {
             openingBalance: openingBalance,
             balanceDisposition: preserveBalance ? .preserve : balanceDisposition,
             generation: generation,
-            reviewedRows: outcome.reviewedRows,
+            reviewedRows: reviewedRows,
             skippedUnsupportedRule: prepared.skippedUnsupportedRule
         )
+    }
+
+    /// Whether a first sync writes its Starting Balance at zero: it adds rows, all of them dated after
+    /// today, and the budget can mark the row for the next sync to find. A download that only resends
+    /// deleted rows or matches entered ones opens nothing. Nor does one whose new row another device
+    /// deleted before this account saves.
+    private func keepsZeroOpening(
+        for firstInserts: [BankSyncReconciliation.Candidate],
+        in plan: BankSyncReconciliation.Plan,
+        database: BudgetDatabase
+    ) async throws -> Bool {
+        let today = BankSyncAmounts.todayDayID()
+        guard !firstInserts.isEmpty, firstInserts.allSatisfy({ $0.dayID > today }) else { return false }
+        let deletedIDs = Set(plan.entries.compactMap { entry in
+            if case .skippedDeleted(let id) = entry { return id }
+            return nil
+        })
+        guard !firstInserts.contains(where: { $0.financialID.map(deletedIDs.contains) ?? false }) else { return false }
+        return try await BankSyncLinkSQL.marksOpeningBalance(in: database)
     }
 
     private func resolvedDownload(

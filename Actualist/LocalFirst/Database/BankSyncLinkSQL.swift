@@ -253,6 +253,11 @@ enum BankSyncLinkSQL {
         }
     }
 
+    /// Older budgets have no `starting_balance_flag`, so no Starting Balance row can be recognized there.
+    static func marksOpeningBalance(in database: isolated BudgetDatabase) throws -> Bool {
+        try database.queue.read { db in try TransactionRowColumns.resolve(in: database, db: db).hasStartingBalance }
+    }
+
     static func openingBalanceRowIDs(
         accountID: String, in database: isolated BudgetDatabase, db: Database
     ) throws -> [String] {

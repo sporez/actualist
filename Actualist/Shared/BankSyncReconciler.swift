@@ -506,8 +506,8 @@ enum BankSyncReconciliation {
     /// and deleted downloads never affect the resulting account balance;
     /// a split contributes its parent amount once.
     ///
-    /// - Parameter keepsZero: Actual writes the row at zero too. Actualist does so only when every
-    ///   imported row is dated after today: nothing else would tell the next sync the account was opened.
+    /// - Parameter keepsZero: Actual writes the row at zero too. Actualist does so only when the sync adds
+    ///   rows and all are dated after today: nothing else would tell the next sync the account was opened.
     static func openingBalance(
         currentBalanceMinorUnits: Int,
         inserts: [Candidate],

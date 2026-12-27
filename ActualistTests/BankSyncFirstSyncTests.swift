@@ -96,12 +96,20 @@ struct BankSyncFirstSyncTests {
         let provider: BankSyncProviderKind
         var store: LocalFirstActualStore { bundle.store }
 
-        /// The server's answer for one booked row, read by the production decoders.
-        @MainActor func answer(balance: String, amount: String, id: String, payee: String, day: String = "2099-01-05") async throws {
-            let row = """
-                {"transactionId":"\(id)","date":"\(day)","postedDate":"\(day)","payeeName":"\(payee)","booked":true,
-                 "transactionAmount":{"amount":"\(amount)","currency":"USD"}}
+        struct Row {
+            var id = "ahead"
+            var amount = "25.00"
+            var payee = "Coffee Shop"
+            var day = "2099-01-05"
+        }
+
+        /// The server's answer for these booked rows, read by the production decoders.
+        @MainActor func answer(balance: String, _ rows: [Row]) async throws {
+            let row = rows.map { row in """
+                {"transactionId":"\(row.id)","date":"\(row.day)","postedDate":"\(row.day)","payeeName":"\(row.payee)","booked":true,
+                 "transactionAmount":{"amount":"\(row.amount)","currency":"USD"}}
                 """
+            }.joined(separator: ",")
             let cents = try #require(BankSyncAmounts.minorUnits(fromDecimal: balance))
             let account = """
                 {"transactions":{"all":[\(row)],"booked":[\(row)],"pending":[]},"startingBalance":\(cents),
@@ -110,7 +118,7 @@ struct BankSyncFirstSyncTests {
             switch provider {
             case .simpleFIN:
                 await simpleFIN.setResponse(try SimpleFINDownloadDecoder.decodeTransactionsResponse(
-                    from: Data(#"{"status":"ok","data":{"remote":\#(account)}}"#.utf8)
+                    from: Data(#"{"status":"ok","data":{"remote":\#(account),"other":\#(account)}}"#.utf8)
                 ))
             case .enableBanking:
                 await enableBanking.setAnswer(.success(try ActualServerEnableBankingClient.decodeTransactionsResponse(
@@ -128,9 +136,11 @@ struct BankSyncFirstSyncTests {
         @MainActor func state() async throws -> [String] {
             let queue = try await store.requireDatabase(for: "group-1").queue
             return try await queue.read { db in
-                try String.fetchAll(db, sql: """
-                    SELECT coalesce(date, 'undated') || ' ' || amount || ' ' || coalesce(starting_balance_flag, 0)
-                    FROM transactions WHERE acct = 'savings' AND tombstone = 0 ORDER BY date, amount, starting_balance_flag
+                // An older budget has no opening flag.
+                let hasFlag = try db.columns(in: "transactions").contains { $0.name == "starting_balance_flag" }
+                return try String.fetchAll(db, sql: """
+                    SELECT coalesce(date, 'undated') || ' ' || amount || ' ' || \(hasFlag ? "coalesce(starting_balance_flag, 0)" : "'-'")
+                    FROM transactions WHERE acct = 'savings' AND tombstone = 0 ORDER BY 1
                     """) + String.fetchAll(db, sql: """
                     SELECT coalesce(bank_sync_status, 'none') || ' ' || coalesce(balance_current, 'none') FROM accounts WHERE id = 'savings'
                     """)
@@ -168,7 +178,8 @@ struct BankSyncFirstSyncTests {
         let feed = try await feed(anonymous ? .enableBanking : .simpleFIN)
         let opening = state == .nonzeroOpening ? 10_000 : 0
         let balance = state == .nonzeroOpening ? "125.00" : "25.00"
-        try await feed.answer(balance: balance, amount: "25.00", id: anonymous ? "" : "ahead", payee: anonymous ? "" : "Scheduled Credit")
+        let row = Feed.Row(id: anonymous ? "" : "ahead", payee: anonymous ? "" : "Scheduled Credit")
+        try await feed.answer(balance: balance, [row])
 
         let first = try await feed.sync()
         #expect(first.openingBalanceMinorUnits == opening)
@@ -180,7 +191,7 @@ struct BankSyncFirstSyncTests {
             await feed.enableBanking.setAnswer(.failure(.transport(.timedOut)), for: "remote")
             _ = try? await feed.sync()
             #expect(try await feed.state().last == "timed-out 2500")
-            try await feed.answer(balance: balance, amount: "25.00", id: "", payee: "")
+            try await feed.answer(balance: balance, [row])
         case .zeroOpeningRelinked:
             try await feed.store.bankSync.unlinkBankAccount("savings", budgetID: "group-1")
             #expect(try await feed.state().last == "none none")
@@ -188,7 +199,7 @@ struct BankSyncFirstSyncTests {
                 "savings", to: LocalFirstActualStoreTests().remoteAccount(id: "remote"), budgetID: "group-1"
             )
         case .zeroOpeningOtherRow:
-            try await feed.answer(balance: "65.00", amount: "40.00", id: "ahead-2", payee: "Second Credit")
+            try await feed.answer(balance: "65.00", [.init(id: "ahead-2", amount: "40.00", payee: "Second Credit")])
         case .nonzeroOpening, .zeroOpening, .zeroOpeningWithoutIdentity: break
         }
 
@@ -236,12 +247,128 @@ struct BankSyncFirstSyncTests {
             }
         }
         let before = try await feed.state().dropLast()
-        try await feed.answer(balance: "125.00", amount: "25.00", id: "ahead", payee: "Scheduled Credit")
+        try await feed.answer(balance: "125.00", [.init()])
 
         #expect(try await feed.sync().openingBalanceMinorUnits == 10_000)
         let opened = try await feed.state()
         #expect(opened.sorted() == (before + ["20990105 2500 0", "20990105 10000 1", "ok 12500"]).sorted())
         #expect(try await !feed.sync().openingBalanceInserted)
         #expect(try await feed.state() == opened)
+    }
+
+    // MARK: - When a zero opening is not written
+
+    private static let keepsDeletedRows = """
+        CREATE TABLE preferences (id TEXT PRIMARY KEY, value TEXT);
+        INSERT INTO preferences VALUES ('sync-reimport-deleted-savings', 'false');
+        """
+
+    // Oracle gap: a first download that adds nothing opens nothing, so the account can still be opened later.
+    @Test(arguments: [false, true])
+    func downloadWithoutNewRowsLeavesTheAccountUnopened(suppressed: Bool) async throws {
+        // Either the bank resends a deleted row, or both its rows are already entered ahead by hand.
+        let feed = try await feed(.simpleFIN, history: suppressed ? Self.keepsDeletedRows + """
+            INSERT INTO transactions (id, acct, date, amount, tombstone, financial_id) VALUES ('h', 'savings', 20260601, -700, 1, 'gone');
+            """ : """
+            INSERT INTO transactions (id, acct, date, amount, tombstone, description)
+            VALUES ('h1', 'savings', 20990103, 4000, 0, 'coffee'), ('h2', 'savings', 20990103, -4000, 0, 'coffee');
+            """)
+        let known: [Feed.Row] = suppressed ? [.init(id: "gone", amount: "-7.00", day: "2026-06-01")]
+            : [.init(id: "in", amount: "40.00", day: "2099-01-03"), .init(id: "out", amount: "-40.00", day: "2099-01-03")]
+        try await feed.answer(balance: "0.00", known)
+        #expect(try await feed.sync().openingBalanceMinorUnits == nil)
+        #expect(try await !feed.state().contains { $0.hasSuffix(" 1") })
+
+        try await feed.answer(balance: "125.00", known + [.init()])
+        #expect(try await feed.sync().openingBalanceMinorUnits == 10_000)
+        let queue = try await feed.store.requireDatabase(for: "group-1").queue
+        #expect(try await queue.read {
+            try Int.fetchOne($0, sql: "SELECT SUM(amount) FROM transactions WHERE acct = 'savings' AND tombstone = 0")
+        } == 12_500)
+    }
+
+    // Oracle gap: a budget too old to mark a Starting Balance could never find a zero one again.
+    @Test func schemaWithoutTheOpeningFlagGetsNoZeroRow() async throws {
+        let feed = try await feed(.simpleFIN, history: "ALTER TABLE transactions DROP COLUMN starting_balance_flag;")
+        try await feed.answer(balance: "25.00", [.init()])
+        #expect(try await feed.sync().openingBalanceMinorUnits == nil)
+        #expect(try await feed.state() == ["20990105 2500 -", "ok 2500"])
+    }
+
+    // Oracle gap: of two downloads in flight only the later one saves, and it opens the account once.
+    @Test func overlappingFutureOnlyDownloadsOpenTheAccountOnce() async throws {
+        let feed = try await feed(.simpleFIN)
+        try await feed.answer(balance: "25.00", [.init()])
+        let superseded = try await feed.store.downloadBankSyncPlan(accountID: "savings", budgetID: "group-1")
+        let current = try await feed.store.downloadBankSyncPlan(accountID: "savings", budgetID: "group-1")
+        await #expect(throws: BankSyncWorkflows.BankSyncStoreError.staleGeneration) {
+            try await feed.store.bankSync.applyBankSyncPlan(superseded, budgetID: "group-1")
+        }
+        #expect(try await feed.store.bankSync.applyBankSyncPlan(current, budgetID: "group-1").openingBalanceMinorUnits == 0)
+        let opened = try await feed.state()
+        #expect(opened == ["20990105 0 1", "20990105 2500 0", "ok 2500"])
+        #expect(try await !feed.sync().openingBalanceInserted)
+        #expect(try await feed.state() == opened)
+    }
+
+    enum PeerChange: CaseIterable, Sendable {
+        /// Another device imports the same bank row and deletes it.
+        case importedAndDeleted
+        /// Another device enters the row by hand.
+        case entered
+        /// Another device imports the row, then deletes it after the last match.
+        case importedThenDeletedBeforeSaving
+    }
+
+    // Oracle gap: another device changes the only new row between this run's download and its save.
+    @Test(arguments: PeerChange.allCases)
+    func zeroOpeningNeedsItsRow(change: PeerChange) async throws {
+        let fixtures = LocalFirstActualStoreTests()
+        let feed = try await feed(.simpleFIN, history: Self.keepsDeletedRows)
+        try await feed.store.bankSync.linkBankAccount("checking", to: fixtures.remoteAccount(id: "other"), budgetID: "group-1")
+        try await feed.answer(balance: "25.00", [.init()])
+        let database = try feed.store.requireDatabase(for: "group-1")
+        // Two accounts, so each is matched again right before it saves.
+        let run = try await feed.store.bankSyncPlans.downloadBankSyncRun(accountIDs: ["savings", "checking"], budgetID: "group-1")
+        let initial = try #require(run.plans.first)
+        #expect(initial.inserts.count == 1 && initial.openingBalance?.amountMinorUnits == 0)
+
+        let imported = change != .entered
+        _ = try await database.applyRemoteSyncMessages([
+            fixtures.remoteMessage(index: 1, row: "peer", column: "acct", value: .string("savings")),
+            fixtures.remoteMessage(index: 2, row: "peer", column: "date", value: .int(20990105)),
+            fixtures.remoteMessage(index: 3, row: "peer", column: "amount", value: .int(2_500)),
+            fixtures.remoteMessage(index: 4, row: "peer", column: "description", value: .string("coffee")),
+            fixtures.remoteMessage(index: 5, row: "peer", column: "cleared", value: .int(1)),
+            fixtures.remoteMessage(index: 6, row: "peer", column: "tombstone", value: .int(change == .importedAndDeleted ? 1 : 0))
+        ] + (imported ? [
+            fixtures.remoteMessage(index: 7, row: "peer", column: "financial_id", value: .string("ahead")),
+            fixtures.remoteMessage(index: 8, row: "peer", column: "imported_description", value: .string("Coffee Shop"))
+        ] : []))
+        let reconcile = try #require(run.reconcile)
+        let plan = try await reconcile(initial)
+        #expect(plan.inserts.isEmpty)
+
+        switch change {
+        case .importedAndDeleted:
+            // The row is gone, so the account is not opened, and the next good download can still open it.
+            #expect(try await feed.store.bankSync.applyBankSyncPlan(plan, budgetID: "group-1").openingBalanceMinorUnits == nil)
+            #expect(try await feed.state() == ["ok 2500"])
+            #expect(try await feed.sync().openingBalanceMinorUnits == 2_500)
+        case .entered:
+            #expect(try await feed.store.bankSync.applyBankSyncPlan(plan, budgetID: "group-1").openingBalanceMinorUnits == 0)
+            let opened = try await feed.state()
+            #expect(opened == ["20990105 0 1", "20990105 2500 0", "ok 2500"])
+            #expect(try await !feed.sync().openingBalanceInserted)
+            #expect(try await feed.state() == opened)
+        case .importedThenDeletedBeforeSaving:
+            _ = try await database.applyRemoteSyncMessages([
+                fixtures.remoteMessage(index: 9, row: "peer", column: "tombstone", value: .int(1))
+            ])
+            await #expect(throws: BankSyncWorkflows.BankSyncStoreError.staleGeneration) {
+                try await feed.store.bankSync.applyBankSyncPlan(plan, budgetID: "group-1")
+            }
+            #expect(try await feed.state().count == 1)
+        }
     }
 }

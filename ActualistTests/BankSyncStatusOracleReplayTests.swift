@@ -96,7 +96,7 @@ struct BankSyncStatusOracleReplayTests {
             withKnownIssue("OP-277: a repeated future-dated download adds no second Starting Balance") {
                 #expect(comparison.mismatches.isEmpty)
             }
-            // The rest is Actual's, except that the repeat keeps the first sync's rows, both syncs store the
+            // In these two cases the rest is Actual's, except that the repeat keeps the first sync's rows, both syncs store the
             // bank balance, which Actual leaves empty on a sync it takes for the first (OP-148), and a row
             // without a bank ID stores NULL at once, where Actual stores '' until the repeat matches it.
             let zero = caseID.hasSuffix("zero")
