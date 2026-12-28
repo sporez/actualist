@@ -1,9 +1,5 @@
 import Foundation
-import GRDB
-import Security
-import SwiftUI
 import Testing
-import ZIPFoundation
 @testable import Actualist
 
 extension LocalFirstActualStoreTests {
@@ -195,21 +191,7 @@ extension LocalFirstActualStoreTests {
 
     @Test func createSplitLocallyWritesParentAndChildren() async throws {
         let store = try await makeOpenedWritableStore()
-        let draft = TransactionDraft(
-            accountID: "checking",
-            date: try makeDate(year: 2026, month: 7, day: 13),
-            amountMinorUnits: -3000,
-            payeeID: "coffee",
-            payeeName: "Coffee Shop",
-            categoryID: nil,
-            notes: nil,
-            cleared: false,
-            isTransfer: false,
-            splits: [
-                TransactionSplitDraft(id: nil, categoryID: "groceries", categoryName: "Groceries", amountMinorUnits: -2000),
-                TransactionSplitDraft(id: nil, categoryID: "groceries", categoryName: "Groceries", amountMinorUnits: -1000)
-            ]
-        )
+        let draft = try makeTwoGrocerySplitDraft()
 
         let result = try await store.transactions.createTransactionAndRefresh(draft, budgetID: "group-1") {}
 
@@ -230,21 +212,7 @@ extension LocalFirstActualStoreTests {
 
     @Test func createSplitLocallyPersistsAmountMismatchError() async throws {
         let store = try await makeOpenedWritableStore()
-        let draft = TransactionDraft(
-            accountID: "checking",
-            date: try makeDate(year: 2026, month: 7, day: 13),
-            amountMinorUnits: -3000,
-            payeeID: "coffee",
-            payeeName: "Coffee Shop",
-            categoryID: nil,
-            notes: nil,
-            cleared: false,
-            isTransfer: false,
-            splits: [
-                TransactionSplitDraft(id: nil, categoryID: "groceries", categoryName: "Groceries", amountMinorUnits: -2000),
-                TransactionSplitDraft(id: nil, categoryID: "groceries", categoryName: "Groceries", amountMinorUnits: -500)
-            ]
-        )
+        let draft = try makeTwoGrocerySplitDraft(secondAmount: -500)
 
         let result = try await store.transactions.createTransactionAndRefresh(draft, budgetID: "group-1") {}
         let parent = try #require(
@@ -259,27 +227,7 @@ extension LocalFirstActualStoreTests {
 
     @Test func editSplitLocallyUpdatesAddsAndRemovesChildren() async throws {
         let store = try await makeOpenedWritableStore()
-        let createDraft = TransactionDraft(
-            accountID: "checking",
-            date: try makeDate(year: 2026, month: 7, day: 13),
-            amountMinorUnits: -3000,
-            payeeID: "coffee",
-            payeeName: "Coffee Shop",
-            categoryID: nil,
-            notes: nil,
-            cleared: false,
-            isTransfer: false,
-            splits: [
-                TransactionSplitDraft(id: nil, categoryID: "groceries", categoryName: "Groceries", amountMinorUnits: -2000),
-                TransactionSplitDraft(id: nil, categoryID: "groceries", categoryName: "Groceries", amountMinorUnits: -1000)
-            ]
-        )
-        let created = try await store.transactions.createTransactionAndRefresh(createDraft, budgetID: "group-1") {}
-        let parentID = try #require(created.changed.transactions.first)
-        let parent = try #require(
-            store.transactions.cachedTransactions(budgetID: "group-1", scope: .account("checking"), query: TransactionFeedQuery())?
-                .transactions.first { $0.id == parentID }
-        )
+        let (parentID, parent) = try await createSplitParent(in: store)
         let keptChildID = try #require(parent.subtransactions.first?.id)
         let removedChildID = try #require(parent.subtransactions.last?.id)
 
@@ -374,21 +322,7 @@ extension LocalFirstActualStoreTests {
         let created = try await store.transactions.createTransactionAndRefresh(simpleDraft, budgetID: "group-1") {}
         let transactionID = try #require(created.changed.transactions.first)
 
-        let splitDraft = TransactionDraft(
-            accountID: "checking",
-            date: try makeDate(year: 2026, month: 7, day: 14),
-            amountMinorUnits: -3000,
-            payeeID: "coffee",
-            payeeName: "Coffee Shop",
-            categoryID: nil,
-            notes: nil,
-            cleared: false,
-            isTransfer: false,
-            splits: [
-                TransactionSplitDraft(id: nil, categoryID: "groceries", categoryName: "Groceries", amountMinorUnits: -2000),
-                TransactionSplitDraft(id: nil, categoryID: "groceries", categoryName: "Groceries", amountMinorUnits: -1000)
-            ]
-        )
+        let splitDraft = try makeTwoGrocerySplitDraft(day: 14)
         _ = try await store.transactions.updateTransactionAndRefresh(
             transactionID,
             with: splitDraft,
@@ -465,27 +399,7 @@ extension LocalFirstActualStoreTests {
 
     @Test func deleteSplitParentLocallyTombstonesParentAndChildren() async throws {
         let store = try await makeOpenedWritableStore()
-        let draft = TransactionDraft(
-            accountID: "checking",
-            date: try makeDate(year: 2026, month: 7, day: 13),
-            amountMinorUnits: -3000,
-            payeeID: "coffee",
-            payeeName: "Coffee Shop",
-            categoryID: nil,
-            notes: nil,
-            cleared: false,
-            isTransfer: false,
-            splits: [
-                TransactionSplitDraft(id: nil, categoryID: "groceries", categoryName: "Groceries", amountMinorUnits: -2000),
-                TransactionSplitDraft(id: nil, categoryID: "groceries", categoryName: "Groceries", amountMinorUnits: -1000)
-            ]
-        )
-        let created = try await store.transactions.createTransactionAndRefresh(draft, budgetID: "group-1") {}
-        let parentID = try #require(created.changed.transactions.first)
-        let parent = try #require(
-            store.transactions.cachedTransactions(budgetID: "group-1", scope: .account("checking"), query: TransactionFeedQuery())?
-                .transactions.first { $0.id == parentID }
-        )
+        let (parentID, parent) = try await createSplitParent(in: store)
 
         let result = try await store.transactions.deleteTransactionAndRefresh(parent, budgetID: "group-1") {}
 
@@ -497,6 +411,39 @@ extension LocalFirstActualStoreTests {
         #expect(!checking.transactions.contains { $0.id == parentID })
         #expect(result.changed.transactions.count == 3)
         #expect(groceries.spent == -12_345)
+    }
+
+    private func makeTwoGrocerySplitDraft(day: Int = 13, secondAmount: Int = -1000) throws -> TransactionDraft {
+        TransactionDraft(
+            accountID: "checking",
+            date: try makeDate(year: 2026, month: 7, day: day),
+            amountMinorUnits: -3000,
+            payeeID: "coffee",
+            payeeName: "Coffee Shop",
+            categoryID: nil,
+            notes: nil,
+            cleared: false,
+            isTransfer: false,
+            splits: [
+                TransactionSplitDraft(id: nil, categoryID: "groceries", categoryName: "Groceries", amountMinorUnits: -2000),
+                TransactionSplitDraft(id: nil, categoryID: "groceries", categoryName: "Groceries", amountMinorUnits: secondAmount)
+            ]
+        )
+    }
+
+    /// Creates the two-line split and returns its stored ID with the cached parent row.
+    private func createSplitParent(
+        in store: LocalFirstActualStore
+    ) async throws -> (id: String, parent: ActualTransaction) {
+        let created = try await store.transactions.createTransactionAndRefresh(
+            makeTwoGrocerySplitDraft(), budgetID: "group-1"
+        ) {}
+        let parentID = try #require(created.changed.transactions.first)
+        let parent = try #require(
+            store.transactions.cachedTransactions(budgetID: "group-1", scope: .account("checking"), query: TransactionFeedQuery())?
+                .transactions.first { $0.id == parentID }
+        )
+        return (parentID, parent)
     }
 
 }

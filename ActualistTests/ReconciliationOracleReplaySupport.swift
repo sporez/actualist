@@ -284,7 +284,7 @@ enum ReconciliationOracleReplay {
                 guard let row = try rowProjection(db, id: id) else {
                     return nil
                 }
-                return (row: row, tombstoned: isTombstoned(row))
+                return (row: row, tombstoned: row.field("tombstone") == .number(1))
             }
         }
         return (
@@ -335,13 +335,6 @@ enum ReconciliationOracleReplay {
 
     private static func cell(_ row: Row, _ column: String) -> OracleValue {
         OracleValue.databaseValue(row[column])
-    }
-
-    private static func isTombstoned(_ row: OracleValue) -> Bool {
-        guard case .object(let fields) = row else {
-            return false
-        }
-        return fields["tombstone"] == .number(1)
     }
 
     // MARK: - Seeding

@@ -25,14 +25,11 @@ extension LocalFirstActualStoreTests {
             INSERT INTO category_mapping VALUES ('cat-b', 'cat-b');
             """)
         let database = try await TestDatabaseFixtures.openedDatabase(at: fixtureURL, localNodeID: "node1")
-        var builder = LocalFirstSyncMessageBuilder()
-        let messages = try await TemplateApplySQL.budgetTemplateApply(
+        try await commitTemplateApply(
             command: BudgetTemplateCommand(mode: .overwrite, categoryIDs: ["cat-a", "cat-b"]),
             month: "2026-07",
-            builder: &builder,
             in: database
-        ).messages
-        _ = try await database.commitLocalSyncMessagesAndEnqueue(messages)
+        )
 
         #expect(try zeroBudgetAmount("cat-b", at: fixtureURL) == 10_000)
         #expect(try zeroBudgetAmount("cat-a", at: fixtureURL) == 0)
@@ -73,14 +70,11 @@ extension LocalFirstActualStoreTests {
             WHERE id = 'groceries';
             """)
         let database = try await TestDatabaseFixtures.openedDatabase(at: fixtureURL, localNodeID: "node1")
-        var builder = LocalFirstSyncMessageBuilder()
-        let messages = try await TemplateApplySQL.budgetTemplateApply(
+        try await commitTemplateApply(
             command: .category("groceries"),
             month: "2026-07",
-            builder: &builder,
             in: database
-        ).messages
-        _ = try await database.commitLocalSyncMessagesAndEnqueue(messages)
+        )
         #expect(try zeroBudgetAmount("groceries", at: fixtureURL) == 5_000)
         #expect(try zeroBudgetGoal("groceries", at: fixtureURL) == 50_000)
         #expect(try zeroBudgetLongGoal("groceries", at: fixtureURL) == 1)
@@ -96,30 +90,24 @@ extension LocalFirstActualStoreTests {
             INSERT INTO transactions VALUES ('june', 'checking', 20260603, -20000, 'groceries', 0, NULL, 0);
             """)
         let database = try await TestDatabaseFixtures.openedDatabase(at: fixtureURL, localNodeID: "node1")
-        var builder = LocalFirstSyncMessageBuilder()
-        let messages = try await TemplateApplySQL.budgetTemplateApply(
+        try await commitTemplateApply(
             command: .category("groceries"),
             month: "2026-07",
             currentMonth: "2026-07",
-            builder: &builder,
             in: database
-        ).messages
-        _ = try await database.commitLocalSyncMessagesAndEnqueue(messages)
+        )
         #expect(try zeroBudgetAmount("groceries", at: fixtureURL) == 15_000)
     }
 
     @Test func budgetTemplateAverageShortensSixMonthWindowToTwoMonthsOfHistory() async throws {
         let fixtureURL = try makeAverageHistoryFixture()
         let database = try await TestDatabaseFixtures.openedDatabase(at: fixtureURL, localNodeID: "node1")
-        var builder = LocalFirstSyncMessageBuilder()
-        let messages = try await TemplateApplySQL.budgetTemplateApply(
+        try await commitTemplateApply(
             command: .category("dining"),
             month: "2026-07",
             currentMonth: "2026-07",
-            builder: &builder,
             in: database
-        ).messages
-        _ = try await database.commitLocalSyncMessagesAndEnqueue(messages)
+        )
         #expect(try zeroBudgetAmount("dining", at: fixtureURL) == 15_000)
     }
 
@@ -131,15 +119,12 @@ extension LocalFirstActualStoreTests {
                 """
         )
         let database = try await TestDatabaseFixtures.openedDatabase(at: fixtureURL, localNodeID: "node1")
-        var builder = LocalFirstSyncMessageBuilder()
-        let messages = try await TemplateApplySQL.budgetTemplateApply(
+        try await commitTemplateApply(
             command: .category("dining"),
             month: "2026-07",
             currentMonth: "2026-07",
-            builder: &builder,
             in: database
-        ).messages
-        _ = try await database.commitLocalSyncMessagesAndEnqueue(messages)
+        )
         // June -200, May 0, April -300 over the 3-month first-history window.
         #expect(try zeroBudgetAmount("dining", at: fixtureURL) == 16_667)
     }
@@ -147,15 +132,12 @@ extension LocalFirstActualStoreTests {
     @Test func budgetTemplateAverageAnchorsFutureMonthsToCompletedHistory() async throws {
         let fixtureURL = try makeAverageHistoryFixture()
         let database = try await TestDatabaseFixtures.openedDatabase(at: fixtureURL, localNodeID: "node1")
-        var builder = LocalFirstSyncMessageBuilder()
-        let messages = try await TemplateApplySQL.budgetTemplateApply(
+        try await commitTemplateApply(
             command: .category("dining"),
             month: "2026-11",
             currentMonth: "2026-08",
-            builder: &builder,
             in: database
-        ).messages
-        _ = try await database.commitLocalSyncMessagesAndEnqueue(messages)
+        )
         // Start is July (last completed), then June and May. July has no dining activity.
         #expect(try zeroBudgetAmount("dining", month: 202611, at: fixtureURL) == 10_000)
     }
@@ -170,15 +152,12 @@ extension LocalFirstActualStoreTests {
             INSERT INTO transactions VALUES ('june-d', 'checking', 20260603, 20000, 'dining', 0, NULL, 0);
             """)
         let database = try await TestDatabaseFixtures.openedDatabase(at: fixtureURL, localNodeID: "node1")
-        var builder = LocalFirstSyncMessageBuilder()
-        let messages = try await TemplateApplySQL.budgetTemplateApply(
+        try await commitTemplateApply(
             command: .category("dining"),
             month: "2026-07",
             currentMonth: "2026-07",
-            builder: &builder,
             in: database
-        ).messages
-        _ = try await database.commitLocalSyncMessagesAndEnqueue(messages)
+        )
         #expect(try zeroBudgetAmount("dining", at: fixtureURL) == 15_000)
     }
 
@@ -194,14 +173,11 @@ extension LocalFirstActualStoreTests {
             WHERE id = 'groceries';
             """)
         let database = try await TestDatabaseFixtures.openedDatabase(at: fixtureURL, localNodeID: "node1")
-        var builder = LocalFirstSyncMessageBuilder()
-        let messages = try await TemplateApplySQL.budgetTemplateApply(
+        try await commitTemplateApply(
             command: .category("groceries"),
             month: "2026-07",
-            builder: &builder,
             in: database
-        ).messages
-        _ = try await database.commitLocalSyncMessagesAndEnqueue(messages)
+        )
         #expect(try zeroBudgetAmount("groceries", at: fixtureURL) == 6_000)
     }
 
@@ -240,14 +216,11 @@ extension LocalFirstActualStoreTests {
             WHERE id = 'groceries';
             """)
         let database = try await TestDatabaseFixtures.openedDatabase(at: fixtureURL, localNodeID: "node1")
-        var builder = LocalFirstSyncMessageBuilder()
-        let messages = try await TemplateApplySQL.budgetTemplateApply(
+        try await commitTemplateApply(
             command: .category("groceries"),
             month: "2026-07",
-            builder: &builder,
             in: database
-        ).messages
-        _ = try await database.commitLocalSyncMessagesAndEnqueue(messages)
+        )
         #expect(try zeroBudgetAmount("groceries", at: fixtureURL) == 10_000)
     }
 
@@ -279,14 +252,11 @@ extension LocalFirstActualStoreTests {
             INSERT INTO schedules VALUES ('rent-sched', 'Rent', 'rent-rule', 0, 0);
             """)
         let database = try await TestDatabaseFixtures.openedDatabase(at: fixtureURL, localNodeID: "node1")
-        var builder = LocalFirstSyncMessageBuilder()
-        let messages = try await TemplateApplySQL.budgetTemplateApply(
+        try await commitTemplateApply(
             command: .category("groceries"),
             month: "2026-07",
-            builder: &builder,
             in: database
-        ).messages
-        _ = try await database.commitLocalSyncMessagesAndEnqueue(messages)
+        )
         #expect(try zeroBudgetAmount("groceries", at: fixtureURL) == 125_000)
     }
 
@@ -296,14 +266,11 @@ extension LocalFirstActualStoreTests {
             schedules: [("rent-sched", "Rent", -125000)]
         ))
         let database = try await TestDatabaseFixtures.openedDatabase(at: fixtureURL, localNodeID: "node1")
-        var builder = LocalFirstSyncMessageBuilder()
-        let messages = try await TemplateApplySQL.budgetTemplateApply(
+        try await commitTemplateApply(
             command: .category("groceries"),
             month: "2026-07",
-            builder: &builder,
             in: database
-        ).messages
-        _ = try await database.commitLocalSyncMessagesAndEnqueue(messages)
+        )
         #expect(try zeroBudgetAmount("groceries", at: fixtureURL) == 125_000)
     }
 
@@ -313,14 +280,11 @@ extension LocalFirstActualStoreTests {
             schedules: [("rent-sched", "Housing", -125000)]
         ))
         let database = try await TestDatabaseFixtures.openedDatabase(at: fixtureURL, localNodeID: "node1")
-        var builder = LocalFirstSyncMessageBuilder()
-        let messages = try await TemplateApplySQL.budgetTemplateApply(
+        try await commitTemplateApply(
             command: .category("groceries"),
             month: "2026-07",
-            builder: &builder,
             in: database
-        ).messages
-        _ = try await database.commitLocalSyncMessagesAndEnqueue(messages)
+        )
         #expect(try zeroBudgetAmount("groceries", at: fixtureURL) == 125_000)
     }
 
@@ -333,14 +297,11 @@ extension LocalFirstActualStoreTests {
             ]
         ))
         let database = try await TestDatabaseFixtures.openedDatabase(at: fixtureURL, localNodeID: "node1")
-        var builder = LocalFirstSyncMessageBuilder()
-        let messages = try await TemplateApplySQL.budgetTemplateApply(
+        try await commitTemplateApply(
             command: .category("groceries"),
             month: "2026-07",
-            builder: &builder,
             in: database
-        ).messages
-        _ = try await database.commitLocalSyncMessagesAndEnqueue(messages)
+        )
         #expect(try zeroBudgetAmount("groceries", at: fixtureURL) == 50_000)
     }
 
@@ -425,14 +386,11 @@ extension LocalFirstActualStoreTests {
             WHERE id = 'groceries';
             """)
         let database = try await TestDatabaseFixtures.openedDatabase(at: fixtureURL, localNodeID: "node1")
-        var builder = LocalFirstSyncMessageBuilder()
-        let messages = try await TemplateApplySQL.budgetTemplateApply(
+        try await commitTemplateApply(
             command: .category("groceries"),
             month: "2026-07",
-            builder: &builder,
             in: database
-        ).messages
-        _ = try await database.commitLocalSyncMessagesAndEnqueue(messages)
+        )
         #expect(try zeroBudgetAmount("groceries", at: fixtureURL) == 50_000)
         #expect(try zeroBudgetGoal("groceries", at: fixtureURL) == 50_000)
         #expect(try zeroBudgetLongGoal("groceries", at: fixtureURL) == 1)
@@ -468,14 +426,11 @@ extension LocalFirstActualStoreTests {
             UPDATE zero_budgets SET goal = 12345, long_goal = 1 WHERE category = 'groceries';
             """)
         let database = try await TestDatabaseFixtures.openedDatabase(at: fixtureURL, localNodeID: "node1")
-        var builder = LocalFirstSyncMessageBuilder()
-        let messages = try await TemplateApplySQL.budgetTemplateApply(
+        try await commitTemplateApply(
             command: .overwrite,
             month: "2026-07",
-            builder: &builder,
             in: database
-        ).messages
-        _ = try await database.commitLocalSyncMessagesAndEnqueue(messages)
+        )
         #expect(try zeroBudgetAmount("groceries", at: fixtureURL) == 50_000)
         #expect(try zeroBudgetGoal("groceries", at: fixtureURL) == nil)
         #expect(try zeroBudgetLongGoal("groceries", at: fixtureURL) == nil)
@@ -524,14 +479,11 @@ extension LocalFirstActualStoreTests {
             WHERE id = 'groceries';
             """)
         let database = try await TestDatabaseFixtures.openedDatabase(at: fixtureURL, localNodeID: "node1")
-        var builder = LocalFirstSyncMessageBuilder()
-        let messages = try await TemplateApplySQL.budgetTemplateApply(
+        try await commitTemplateApply(
             command: .category("groceries"),
             month: "2026-07",
-            builder: &builder,
             in: database
-        ).messages
-        _ = try await database.commitLocalSyncMessagesAndEnqueue(messages)
+        )
         #expect(try reflectBudgetAmount("groceries", at: fixtureURL) == 20_000)
         #expect(try zeroBudgetAmount("groceries", at: fixtureURL) == 50_000)
         #expect(try budgetAmount("groceries", table: "zero_budgets", month: 202606, at: fixtureURL) == 10_000)
@@ -573,14 +525,11 @@ extension LocalFirstActualStoreTests {
             WHERE id = 'groceries';
             """)
         let database = try await TestDatabaseFixtures.openedDatabase(at: fixtureURL, localNodeID: "node1")
-        var builder = LocalFirstSyncMessageBuilder()
-        let messages = try await TemplateApplySQL.budgetTemplateApply(
+        try await commitTemplateApply(
             command: .category("groceries"),
             month: "2026-07",
-            builder: &builder,
             in: database
-        ).messages
-        _ = try await database.commitLocalSyncMessagesAndEnqueue(messages)
+        )
         #expect(try reflectBudgetAmount("groceries", at: fixtureURL) == 12_345)
         #expect(try zeroBudgetAmount("groceries", at: fixtureURL) == 50_000)
         #expect(try budgetAmount("groceries", table: "zero_budgets", month: 202606, at: fixtureURL) == 99_999)
@@ -631,14 +580,11 @@ extension LocalFirstActualStoreTests {
             WHERE id = 'groceries';
             """)
         let database = try await TestDatabaseFixtures.openedDatabase(at: fixtureURL, localNodeID: "node1")
-        var builder = LocalFirstSyncMessageBuilder()
-        let messages = try await TemplateApplySQL.budgetTemplateApply(
+        try await commitTemplateApply(
             command: .category("groceries"),
             month: "2026-07",
-            builder: &builder,
             in: database
-        ).messages
-        _ = try await database.commitLocalSyncMessagesAndEnqueue(messages)
+        )
         #expect(try zeroBudgetAmount("groceries", at: fixtureURL) == 10_000)
     }
 
@@ -655,14 +601,11 @@ extension LocalFirstActualStoreTests {
             WHERE id = 'groceries';
             """)
         let database = try await TestDatabaseFixtures.openedDatabase(at: fixtureURL, localNodeID: "node1")
-        var builder = LocalFirstSyncMessageBuilder()
-        let messages = try await TemplateApplySQL.budgetTemplateApply(
+        try await commitTemplateApply(
             command: .category("groceries"),
             month: "2026-07",
-            builder: &builder,
             in: database
-        ).messages
-        _ = try await database.commitLocalSyncMessagesAndEnqueue(messages)
+        )
         #expect(try cleanupGroupTombstone("used", at: fixtureURL) == 0)
         #expect(try cleanupGroupTombstone("orphan-group", at: fixtureURL) == 1)
     }
@@ -706,9 +649,7 @@ extension LocalFirstActualStoreTests {
             )
         )
         #expect(result.toBudgetBefore == 25_000)
-        #expect(
-            result.amount == (try BudgetTemplateEngine.actualRound(Double(result.toBudgetBefore) * 0.1))
-        )
+        #expect(result.amount == 2_500)
     }
 
     @Test func budgetTemplateOverwriteAddsBackHeldCategoryBudget() async throws {
@@ -740,14 +681,11 @@ extension LocalFirstActualStoreTests {
             """)
         let database = try await TestDatabaseFixtures.openedDatabase(at: fixtureURL, localNodeID: "node1")
         let before = try await BudgetMonthSQL.fetchBudgetMonth(month: "2026-07", in: database)
-        var builder = LocalFirstSyncMessageBuilder()
-        let messages = try await TemplateApplySQL.budgetTemplateApply(
+        try await commitTemplateApply(
             command: .overwrite,
             month: "2026-07",
-            builder: &builder,
             in: database
-        ).messages
-        _ = try await database.commitLocalSyncMessagesAndEnqueue(messages)
+        )
         let amount = try reflectBudgetAmount("buffer", at: fixtureURL)
         #expect(before.toBudget != 7_000)
         #expect(amount == 7_000)
@@ -768,14 +706,11 @@ extension LocalFirstActualStoreTests {
             WHERE id = 'groceries';
             """)
         let database = try await TestDatabaseFixtures.openedDatabase(at: fixtureURL, localNodeID: "node1")
-        var builder = LocalFirstSyncMessageBuilder()
-        let messages = try await TemplateApplySQL.budgetTemplateApply(
+        try await commitTemplateApply(
             command: .overwrite,
             month: "2026-07",
-            builder: &builder,
             in: database
-        ).messages
-        _ = try await database.commitLocalSyncMessagesAndEnqueue(messages)
+        )
         #expect(try reflectBudgetAmount("groceries", at: fixtureURL) == 10_000)
     }
 
@@ -842,6 +777,44 @@ extension LocalFirstActualStoreTests {
             """)
     }
 
+    /// Plans a template apply from the stored budget and commits its messages, returning them for inspection.
+    /// Several applies in one test pass the same `builder`.
+    @discardableResult
+    func commitTemplateApply(
+        command: BudgetTemplateCommand,
+        month: String,
+        currentMonth: String? = nil,
+        builder: inout LocalFirstSyncMessageBuilder,
+        in database: BudgetDatabase
+    ) async throws -> [ActualSyncDecodedMessage] {
+        let messages = try await TemplateApplySQL.budgetTemplateApply(
+            command: command,
+            month: month,
+            currentMonth: currentMonth,
+            builder: &builder,
+            in: database
+        ).messages
+        _ = try await database.commitLocalSyncMessagesAndEnqueue(messages)
+        return messages
+    }
+
+    @discardableResult
+    func commitTemplateApply(
+        command: BudgetTemplateCommand,
+        month: String,
+        currentMonth: String? = nil,
+        in database: BudgetDatabase
+    ) async throws -> [ActualSyncDecodedMessage] {
+        var builder = LocalFirstSyncMessageBuilder()
+        return try await commitTemplateApply(
+            command: command,
+            month: month,
+            currentMonth: currentMonth,
+            builder: &builder,
+            in: database
+        )
+    }
+
     private func applyEnvelopeTemplate(
         extraSQL: String,
         categoryID: String = "buffer"
@@ -849,14 +822,7 @@ extension LocalFirstActualStoreTests {
         let fixtureURL = try makeSQLiteFixture(extraSQL: extraSQL)
         let database = try await TestDatabaseFixtures.openedDatabase(at: fixtureURL, localNodeID: "node1")
         let before = try await BudgetMonthSQL.fetchBudgetMonth(month: "2026-07", in: database)
-        var builder = LocalFirstSyncMessageBuilder()
-        let messages = try await TemplateApplySQL.budgetTemplateApply(
-            command: .overwrite,
-            month: "2026-07",
-            builder: &builder,
-            in: database
-        ).messages
-        _ = try await database.commitLocalSyncMessagesAndEnqueue(messages)
+        try await commitTemplateApply(command: .overwrite, month: "2026-07", in: database)
         let after = try await BudgetMonthSQL.fetchBudgetMonth(month: "2026-07", in: database)
         return (
             before.toBudget,

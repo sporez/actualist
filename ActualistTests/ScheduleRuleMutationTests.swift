@@ -158,8 +158,4 @@ private extension RuleJSONValue {
         guard case .object(let object) = self else { return nil }
         return object
     }
-
-    subscript(_ key: String) -> RuleJSONValue? {
-        objectValue?[key]
-    }
 }

@@ -25,19 +25,6 @@ struct EmptyBudgetPickerCoordinatorTests {
         )
     }
 
-    private func makeBudget(
-        fileID: String,
-        groupID: String? = nil
-    ) -> ActualBudget {
-        ActualBudget(
-            budgetID: fileID,
-            cloudFileId: fileID,
-            groupId: groupID,
-            name: "Budget \(fileID)",
-            state: nil
-        )
-    }
-
     private final class SelectionRecorder {
         var budgets: [ActualBudget] = []
         var inputs: [EmptyBudgetCreateInput] = []
@@ -97,61 +84,32 @@ struct EmptyBudgetPickerCoordinatorTests {
 
     // MARK: - Offer decision (empty vs failure vs populated vs demo)
 
-    @Test func successfulZeroBudgetDiscoveryOffersEmptyBudgetActions() {
-        let offer = EmptyBudgetPickerOffer.decide(
-            discoverySucceeded: true,
-            isDemoMode: false,
-            budgetCount: 0
-        )
-        #expect(offer == .offered)
-    }
-
-    @Test func listFailureNeverCountsAsEmptyServer() {
-        let offer = EmptyBudgetPickerOffer.decide(
-            discoverySucceeded: false,
-            isDemoMode: false,
-            budgetCount: 0
-        )
-        #expect(offer == .hidden(.discoveryIncomplete))
-    }
-
-    @Test(arguments: [1, 4])
-    func populatedPickerStillOffersCreateAndImport(budgetCount: Int) {
-        let offer = EmptyBudgetPickerOffer.decide(
-            discoverySucceeded: true,
-            isDemoMode: false,
-            budgetCount: budgetCount
-        )
-        #expect(offer == .offered)
-    }
-
-    @Test func listedBudgetsOfferWithoutARecordedDiscovery() {
+    @Test(arguments: [
+        // Successful discovery offers with no budgets, one budget or several.
+        (true, false, 0, EmptyBudgetPickerOffer.offered),
+        (true, false, 1, EmptyBudgetPickerOffer.offered),
+        (true, false, 4, EmptyBudgetPickerOffer.offered),
+        // A list failure never counts as an empty server.
+        (false, false, 0, EmptyBudgetPickerOffer.hidden(.discoveryIncomplete)),
         // Onboarding skips its own load when AppState already discovered
         // budgets; a non-empty list proves discovery succeeded.
+        (false, false, 2, EmptyBudgetPickerOffer.offered),
+        // Demo mode never offers, with or without listed budgets.
+        (true, true, 1, EmptyBudgetPickerOffer.hidden(.demoMode)),
+        (true, true, 0, EmptyBudgetPickerOffer.hidden(.demoMode))
+    ])
+    func offerDecision(
+        discoverySucceeded: Bool,
+        isDemoMode: Bool,
+        budgetCount: Int,
+        expected: EmptyBudgetPickerOffer
+    ) {
         let offer = EmptyBudgetPickerOffer.decide(
-            discoverySucceeded: false,
-            isDemoMode: false,
-            budgetCount: 2
+            discoverySucceeded: discoverySucceeded,
+            isDemoMode: isDemoMode,
+            budgetCount: budgetCount
         )
-        #expect(offer == .offered)
-    }
-
-    @Test func demoModeNeverOffersEvenWithListedBudgets() {
-        let offer = EmptyBudgetPickerOffer.decide(
-            discoverySucceeded: true,
-            isDemoMode: true,
-            budgetCount: 1
-        )
-        #expect(offer == .hidden(.demoMode))
-    }
-
-    @Test func demoModeNeverOffersEvenAfterSuccessfulEmptyDiscovery() {
-        let offer = EmptyBudgetPickerOffer.decide(
-            discoverySucceeded: true,
-            isDemoMode: true,
-            budgetCount: 0
-        )
-        #expect(offer == .hidden(.demoMode))
+        #expect(offer == expected)
     }
 
     @Test func offerCombinesDiscoveryOutcomeWithLiveSessionState() {
@@ -175,7 +133,15 @@ struct EmptyBudgetPickerCoordinatorTests {
     @Test func offerStaysWhenDiscoveryReturnsBudgets() {
         let appState = makeAppState()
         let coordinator = EmptyBudgetPickerCoordinator()
-        appState.budgets = [makeBudget(fileID: "file-one")]
+        appState.budgets = [
+            ActualBudget(
+                budgetID: "file-one",
+                cloudFileId: "file-one",
+                groupId: nil,
+                name: "Budget file-one",
+                state: nil
+            )
+        ]
 
         // Budgets discovered elsewhere (AppState) offer before any host load.
         #expect(coordinator.offer(using: appState) == .offered)

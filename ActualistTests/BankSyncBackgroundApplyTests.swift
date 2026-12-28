@@ -23,48 +23,13 @@ extension LocalFirstActualStoreTests {
                 accountID: "sfin-1"
             )
         }
-        return StubSimpleFINTransport(
-            support: support,
-            remoteAccounts: [
-                SimpleFINRemoteAccount(
-                    accountID: "sfin-1",
-                    name: "Checking",
-                    balance: "100.00",
-                    currency: "USD",
-                    institution: nil,
-                    orgName: "Chase",
-                    orgDomain: "chase.example",
-                    orgID: "org-1"
-                )
-            ],
-            response: SimpleFINTransactionsResponse(
-                downloads: [
-                    "sfin-1": BankSyncAccountDownload(
-                        transactions: transactions,
-                        startingBalance: nil,
-                        errorType: nil,
-                        errorCode: nil
-                    )
-                ],
-                errorType: nil,
-                errorCode: nil
-            )
-        )
+        return stubbedTransport(support: support, transactions: transactions, remoteAccounts: [remoteAccount()])
     }
 
     @Test func backgroundApplyInsertsAndReportsIDsThenIsIdempotent() async throws {
         let transport = backgroundTransport()
         let bundle = try await makeBankSyncStore(transport: transport)
-        try await bundle.store.bankSync.linkBankAccount("savings", to: SimpleFINRemoteAccount(
-            accountID: "sfin-1",
-            name: "Checking",
-            balance: "100.00",
-            currency: "USD",
-            institution: nil,
-            orgName: "Chase",
-            orgDomain: "chase.example",
-            orgID: "org-1"
-        ), budgetID: "group-1")
+        try await bundle.store.bankSync.linkBankAccount("savings", to: remoteAccount(), budgetID: "group-1")
 
         let first = try await bundle.store.bankSync.backgroundBankSyncApply(budgetID: "group-1")
         #expect(first.accountCount == 1)
@@ -90,16 +55,7 @@ extension LocalFirstActualStoreTests {
 
     @Test func backgroundApplyWithAlertConsentCommitsDurableMarkers() async throws {
         let bundle = try await makeBankSyncStore(transport: backgroundTransport())
-        try await bundle.store.bankSync.linkBankAccount("savings", to: SimpleFINRemoteAccount(
-            accountID: "sfin-1",
-            name: "Checking",
-            balance: "100.00",
-            currency: "USD",
-            institution: nil,
-            orgName: "Chase",
-            orgDomain: "chase.example",
-            orgID: "org-1"
-        ), budgetID: "group-1")
+        try await bundle.store.bankSync.linkBankAccount("savings", to: remoteAccount(), budgetID: "group-1")
 
         let result = try await bundle.store.bankSync.backgroundBankSyncApply(request: .init(
             budgetID: "group-1",

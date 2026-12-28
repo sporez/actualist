@@ -124,16 +124,12 @@ struct SimpleFINServerOracleReplayTests {
         let expected = SimpleFINDownloadView.flatten(
             error: data["error_code"] as? String,
             accounts: SimpleFINDownloadView.accounts(oracleData: data, accountIDs: scenario.accountIDs),
-            accountIDs: scenario.accountIDs,
-            includeStartingBalance: true,
-            payeeAsPrepared: false
+            accountIDs: scenario.accountIDs
         )
         let actual = SimpleFINDownloadView.flatten(
             error: response.errorCode,
             accounts: SimpleFINDownloadView.accounts(response),
-            accountIDs: scenario.accountIDs,
-            includeStartingBalance: true,
-            payeeAsPrepared: false
+            accountIDs: scenario.accountIDs
         )
         let mismatches = SimpleFINDownloadView.mismatches(expected: expected, actual: actual)
         #expect(mismatches.isEmpty, Comment(rawValue: OracleComparison.report(scenarioID, mismatches)))

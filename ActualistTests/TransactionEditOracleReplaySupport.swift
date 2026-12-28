@@ -119,7 +119,6 @@ enum TransactionEditOracleReplay {
         guard let baseline = try await repository.fetchTransaction(budgetID: budgetID, id: target) else {
             throw OracleReplayError.malformedFixture("no seeded row \(target)")
         }
-        // A row without a payee shows its imported text in the list, which hands that name to the editor.
         let model = TransactionEditorViewModel(editing: baseline, payeeName: baseline.payeeName ?? baseline.importedPayee)
         let month = YearMonth(date: model.date).rawValue
         model.apply(try await repository.editorOptions(budgetID: budgetID, month: month), loadedMonth: month)

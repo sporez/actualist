@@ -273,14 +273,7 @@ extension LocalFirstActualStoreTests {
     @Test func createTransactionPersistsScheduleAttachedByAMatchingRule() async throws {
         let store = try await makeOpenedWritableStore(additionalFixtureSQL: """
             ALTER TABLE transactions ADD COLUMN schedule TEXT;
-            CREATE TABLE rules (
-                id TEXT PRIMARY KEY,
-                stage TEXT,
-                conditions TEXT,
-                actions TEXT,
-                conditions_op TEXT DEFAULT 'and',
-                tombstone INTEGER DEFAULT 0
-            );
+            \(TestDatabaseFixtures.fullRulesTableSQL)
             INSERT INTO rules VALUES (
                 'internet-rule',
                 NULL,

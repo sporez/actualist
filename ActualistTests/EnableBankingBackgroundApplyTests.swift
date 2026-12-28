@@ -19,13 +19,11 @@ struct EnableBankingBackgroundApplyTests {
         )
     }
 
-    private func simpleFINDownload() -> SimpleFINTransactionsResponse {
-        SimpleFINTransactionsResponse(
-            downloads: ["sfin-1": BankSyncAccountDownload(
-                transactions: [support.remoteTransaction(id: "sf-1", amount: "-10.00", dayID: "20261001", payeeName: "Coffee Shop")],
-                startingBalance: nil, errorType: nil, errorCode: nil
-            )],
-            errorType: nil, errorCode: nil
+    private func simpleFINDownload(support status: BankSyncServerSupport = .configured) -> StubSimpleFINTransport {
+        support.stubbedTransport(
+            support: status,
+            transactions: [support.remoteTransaction(id: "sf-1", amount: "-10.00", dayID: "20261001", payeeName: "Coffee Shop")],
+            remoteAccounts: [support.remoteAccount(balance: "0.00")]
         )
     }
 
@@ -101,7 +99,7 @@ struct EnableBankingBackgroundApplyTests {
         ])
         // On is the default, so only the off case stores a preference.
         let store = try await store(
-            simpleFIN: simpleFIN(response: simpleFINDownload()),
+            simpleFIN: simpleFINDownload(),
             enableBanking: enableBanking,
             additionalFixtureSQL: importPending ? "" : """
                 CREATE TABLE IF NOT EXISTS preferences (id TEXT PRIMARY KEY, value TEXT);
@@ -128,7 +126,7 @@ struct EnableBankingBackgroundApplyTests {
             ["eb-acct-checking": .success(try EnableBankingTestSupport.download("booked-and-pending"))],
             support: probeFails ? .failure(.transport(.timedOut)) : .success(.notConfigured)
         )
-        let store = try await store(simpleFIN: simpleFIN(response: simpleFINDownload()), enableBanking: enableBanking)
+        let store = try await store(simpleFIN: simpleFINDownload(), enableBanking: enableBanking)
 
         let result = try await store.bankSync.backgroundBankSyncApply(budgetID: "group-1")
 
@@ -139,7 +137,7 @@ struct EnableBankingBackgroundApplyTests {
     }
 
     @Test func withoutServerSimpleFINOrADeviceKeyOnlyTheEnableBankingAccountsSync() async throws {
-        let transport = simpleFIN(response: simpleFINDownload(), support: .notConfigured)
+        let transport = simpleFINDownload(support: .notConfigured)
         let store = try await store(
             simpleFIN: transport,
             enableBanking: StubEnableBankingTransport([
@@ -161,7 +159,7 @@ struct EnableBankingBackgroundApplyTests {
             "eb-acct-checking": .success(try EnableBankingTestSupport.download("booked-and-pending")),
         ])
         let bundle = try await support.makeBankSyncStore(
-            transport: simpleFIN(response: simpleFINDownload(), support: .notConfigured),
+            transport: simpleFINDownload(support: .notConfigured),
             enableBankingTransportFactory: { _ in enableBanking },
             keychainBackend: backend
         )
@@ -207,7 +205,7 @@ struct EnableBankingBackgroundApplyTests {
     }
 
     @Test func aPacedRunSkipsSimpleFINAndStillSyncsEnableBanking() async throws {
-        let transport = simpleFIN(response: simpleFINDownload())
+        let transport = simpleFINDownload()
         let store = try await store(
             simpleFIN: transport,
             enableBanking: StubEnableBankingTransport([
@@ -256,7 +254,7 @@ struct EnableBankingBackgroundApplyTests {
         let enableBanking = StubEnableBankingTransport([
             "eb-acct-checking": .success(try EnableBankingTestSupport.download("booked-and-pending")),
         ])
-        let store = try await store(simpleFIN: simpleFIN(response: simpleFINDownload()), enableBanking: enableBanking)
+        let store = try await store(simpleFIN: simpleFINDownload(), enableBanking: enableBanking)
 
         let result = try await store.bankSync.backgroundBankSyncApply(request: .init(
             budgetID: "group-1", notificationID: nil,

@@ -7,19 +7,16 @@ struct AccountTransactionsViewModelTests {
     @Test func disappearanceReviewUsesCapturedBudgetIdentity() async {
         let model = AccountTransactionsViewModel(scope: .account(Self.account))
         let disappearingBudgetID: String? = "old-budget"
-        var currentBudgetID: String? = disappearingBudgetID
         let intent = model.pendingNewTransactionReviewIntent(
             sessionGeneration: 7, budgetID: disappearingBudgetID,
             pendingTransactionIDs: ["old-1"]
         )
         var reviewedIntent: PendingNewTransactionReviewIntent?
-        currentBudgetID = "new-budget"
 
         await model.reviewPendingNewTransactions(intent) { intent in
             reviewedIntent = intent
         }
 
-        #expect(currentBudgetID == "new-budget")
         #expect(reviewedIntent?.budgetID == "old-budget" && reviewedIntent?.sessionGeneration == 7)
         #expect(reviewedIntent?.accountID == Self.account.id)
         #expect(reviewedIntent?.transactionIDs == ["old-1"])
@@ -228,7 +225,7 @@ struct AccountTransactionsViewModelTests {
         #expect(!model.isSearching)
         #expect(model.showsSearchFooter(hasLoadedSnapshot: display.hasLoadedSnapshot))
         #expect(display.groups.flatMap(\.rows).map(\.id) == ["coffee"])
-        #expect(repository.searchQueries.isEmpty)
+        #expect(repository.searchRequests.isEmpty)
     }
 
     @Test func delayedSearchResultCannotReplaceTheNewerQuery() async {
@@ -484,7 +481,6 @@ struct FeedTestError: Error, LocalizedError, Sendable {
 @MainActor
 class AccountTransactionsRecordingRepository: TransactionRepositoryProtocol {
     let accountSnapshot: LoadedAccountTransactions?
-    let spendingSnapshot: LoadedAccountTransactions?
     let categorySnapshot: LoadedAccountTransactions?
     private let refreshError: FeedTestError?
     private let deleteError: FeedTestError?
@@ -499,9 +495,7 @@ class AccountTransactionsRecordingRepository: TransactionRepositoryProtocol {
 
     private(set) var refreshCalls: [String] = []
     private(set) var olderLoadCalls: [String] = []
-    private(set) var searchQueries: [String] = []
     private(set) var searchRequests: [String] = []
-    private(set) var searchBudgetIDs: [String] = []
     private(set) var searchLimits: [Int] = []
     private(set) var refreshFilters: [TransactionStatusFilter] = []
     private(set) var deletedTransactionIDs: [String] = []
@@ -522,7 +516,6 @@ class AccountTransactionsRecordingRepository: TransactionRepositoryProtocol {
 
     init(
         accountSnapshot: LoadedAccountTransactions? = nil,
-        spendingSnapshot: LoadedAccountTransactions? = nil,
         categorySnapshot: LoadedAccountTransactions? = nil,
         refreshError: FeedTestError? = nil,
         deleteError: FeedTestError? = nil,
@@ -536,7 +529,6 @@ class AccountTransactionsRecordingRepository: TransactionRepositoryProtocol {
         reconciliationReview: ReconciledTransactionMutationReview? = nil
     ) {
         self.accountSnapshot = accountSnapshot
-        self.spendingSnapshot = spendingSnapshot
         self.categorySnapshot = categorySnapshot
         self.refreshError = refreshError
         self.deleteError = deleteError
@@ -556,9 +548,9 @@ class AccountTransactionsRecordingRepository: TransactionRepositoryProtocol {
         query: TransactionFeedQuery
     ) -> LoadedAccountTransactions? {
         guard query.text == nil, !query.hasStructuredConditions else { return nil }
-        let snapshot = switch scope {
+        let snapshot: LoadedAccountTransactions? = switch scope {
         case .account: accountSnapshot
-        case .spending: spendingSnapshot
+        case .spending: nil
         }
         let loaded = filterSnapshots?[query.status] ?? (filterSnapshots == nil ? snapshot : nil)
         return loaded?.replacingFixtureQueryMetadata(for: query)
@@ -596,10 +588,12 @@ class AccountTransactionsRecordingRepository: TransactionRepositoryProtocol {
         }
         let loaded = try await search(text, budgetID: budgetID, filter: query.status, limit: limit, offset: offset)
         guard let typed = loaded.replacingFixtureQueryMetadata(for: query) else {
-            throw FeedTestError("typed query fixture is missing exact metadata")
+            throw Self.missingFixtureMetadata
         }
         return typed
     }
+
+    private static let missingFixtureMetadata = FeedTestError("typed query fixture is missing exact metadata")
 
     func cachedCategoryTransactions(
         budgetID: String,
@@ -667,8 +661,6 @@ class AccountTransactionsRecordingRepository: TransactionRepositoryProtocol {
 
     private func search(_ query: String, budgetID: String, filter: TransactionStatusFilter,
                         limit: Int, offset: Int) async throws -> LoadedAccountTransactions {
-        searchQueries.append(query)
-        searchBudgetIDs.append(budgetID)
         searchLimits.append(limit)
         let key = "\(query)|\(filter.rawValue)|\(offset)"
         searchRequests.append(key)
@@ -686,19 +678,12 @@ class AccountTransactionsRecordingRepository: TransactionRepositoryProtocol {
                 searchContinuations["\(budgetID)|\(key)"] = $0
             }
         }
-        return LoadedAccountTransactions(
-            transactions: [],
-            balance: nil,
-            categoryNames: [:],
-            payeeNames: [:],
-            transferPayeeIDs: [],
-            reachedEnd: true
-        )
+        throw Self.missingFixtureMetadata
     }
 
     func finishSearch(_ query: String, budgetID: String = "budget", filter: TransactionStatusFilter = .all,
-                      offset: Int = 0, with loaded: LoadedAccountTransactions) async {
-        let key = "\(budgetID)|\(query)|\(filter.rawValue)|\(offset)"
+                      with loaded: LoadedAccountTransactions) async {
+        let key = "\(budgetID)|\(query)|\(filter.rawValue)|0"
         searchContinuations.removeValue(forKey: key)?.resume(returning: loaded)
     }
 

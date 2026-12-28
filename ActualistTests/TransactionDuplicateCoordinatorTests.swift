@@ -92,7 +92,7 @@ struct TransactionDuplicateCoordinatorTests {
     }
 
     @Test func lateDuplicateReviewDoesNotReplaceANewReview() async throws {
-        let repository = DeferredDuplicateRepository(firstRequestFails: false)
+        let repository = DeferredDuplicateRepository()
         let presentation = TransactionBatchPresentation()
         let context = makeCommandContext()
         let first = transaction(id: "first")
@@ -185,14 +185,9 @@ struct TransactionDuplicateCoordinatorTests {
 
 @MainActor
 private final class DeferredDuplicateRepository: TransactionDuplicateRepositoryProtocol {
-    private let firstRequestFails: Bool
     private let firstRequestEntered = TestLatch()
     private let releaseFirstRequestLatch = TestLatch()
     private var requestCount = 0
-
-    init(firstRequestFails: Bool) {
-        self.firstRequestFails = firstRequestFails
-    }
 
     func waitForFirstRequest(timeout: Duration = TestWait.defaultTimeout) async -> Bool {
         let reached = await firstRequestEntered.wait(timeout: timeout) { [releaseFirstRequestLatch] in
@@ -213,7 +208,6 @@ private final class DeferredDuplicateRepository: TransactionDuplicateRepositoryP
         if requestCount == 1 {
             firstRequestEntered.trip()
             await releaseFirstRequestLatch.wait()
-            if firstRequestFails { throw DuplicateReviewFailure.expected }
         }
         return duplicateReview(
             context: context,

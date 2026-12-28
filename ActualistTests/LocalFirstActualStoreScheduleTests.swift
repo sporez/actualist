@@ -307,7 +307,7 @@ extension LocalFirstActualStoreTests {
     }
 
     private func makeScheduleStoreBundle() async throws -> OpenedWritableStoreBundle {
-        try await makeOpenedWritableStoreBundle(additionalFixtureSQL: Self.scheduleFixtureSQL)
+        try await makeOpenedWritableStoreBundle(additionalFixtureSQL: Self.rentScheduleFixtureSQL(dayID: "2026-09-27"))
     }
 
     private func scheduleRefreshTask(
@@ -333,54 +333,6 @@ extension LocalFirstActualStoreTests {
         task.cancel()
         gate.cancel()
         _ = try? await task.value
-    }
-
-    private static var scheduleFixtureSQL: String {
-        """
-        ALTER TABLE transactions ADD COLUMN schedule TEXT;
-        CREATE TABLE rules (
-            id TEXT PRIMARY KEY,
-            stage TEXT,
-            conditions TEXT,
-            actions TEXT,
-            conditions_op TEXT DEFAULT 'and',
-            tombstone INTEGER DEFAULT 0
-        );
-        CREATE TABLE schedules (
-            id TEXT PRIMARY KEY,
-            rule TEXT,
-            name TEXT,
-            completed INTEGER DEFAULT 0,
-            posts_transaction INTEGER DEFAULT 0,
-            custom_upcoming_length TEXT,
-            sort_order REAL,
-            tombstone INTEGER DEFAULT 0
-        );
-        CREATE TABLE schedules_next_date (
-            id TEXT PRIMARY KEY,
-            schedule_id TEXT,
-            local_next_date INTEGER,
-            local_next_date_ts INTEGER,
-            base_next_date INTEGER,
-            base_next_date_ts INTEGER,
-            tombstone INTEGER DEFAULT 0
-        );
-        CREATE TABLE preferences (id TEXT PRIMARY KEY, value TEXT);
-        INSERT INTO preferences VALUES ('upcomingScheduledTransactionLength', '7');
-        INSERT INTO rules (id, stage, conditions, actions, conditions_op, tombstone)
-          VALUES (
-            'rent-rule',
-            'normal',
-            '[{"op":"is","field":"account","value":"checking"},{"op":"is","field":"amount","value":-10000},{"op":"is","field":"date","value":"2026-09-27"}]',
-            '[{"op":"link-schedule","value":"rent"}]',
-            'and',
-            0
-          );
-        INSERT INTO schedules
-          VALUES ('rent', 'rent-rule', 'Rent', 0, 0, NULL, 1, 0);
-        INSERT INTO schedules_next_date
-          VALUES ('rent-next', 'rent', 20260927, 100, 20260927, 100, 0);
-        """
     }
 }
 

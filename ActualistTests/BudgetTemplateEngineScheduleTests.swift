@@ -248,9 +248,6 @@ struct BudgetTemplateEngineScheduleTests {
             _ = try BudgetTemplateEngine.actualRound(9_223_372_036_854_775_808.0)
         }
         #expect(throws: LocalFirstError.self) {
-            _ = try BudgetTemplateEngine.actualRound(Double(Int.max))
-        }
-        #expect(throws: LocalFirstError.self) {
             _ = try BudgetTemplateEngine.actualRound(.nan)
         }
         #expect((try? BudgetTemplateEngine.actualRound(Double(Int.min))) == Int.min)

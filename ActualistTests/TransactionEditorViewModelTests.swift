@@ -301,34 +301,8 @@ struct TransactionEditorViewModelTests {
                 notes: nil,
                 cleared: false,
                 subtransactions: [
-                    ActualTransaction(
-                        id: "child-1",
-                        account: "checking",
-                        date: "2026-06-14",
-                        amount: -2500,
-                        payee: nil,
-                        payeeName: nil,
-                        importedPayee: nil,
-                        category: nil,
-                        notes: "no payee child",
-                        cleared: false,
-                        isChild: true,
-                        parentID: "parent"
-                    ),
-                    ActualTransaction(
-                        id: "child-2",
-                        account: "checking",
-                        date: "2026-06-14",
-                        amount: 0,
-                        payee: "store",
-                        payeeName: "Corner Store",
-                        importedPayee: nil,
-                        category: "groceries",
-                        notes: nil,
-                        cleared: false,
-                        isChild: true,
-                        parentID: "parent"
-                    )
+                    splitChild("child-1", amount: -2500, notes: "no payee child"),
+                    splitChild("child-2", amount: 0, payee: "store", payeeName: "Corner Store", category: "groceries")
                 ],
                 isParent: true,
                 error: SplitTransactionError(difference: -2500)
@@ -392,34 +366,8 @@ struct TransactionEditorViewModelTests {
                 notes: nil,
                 cleared: false,
                 subtransactions: [
-                    ActualTransaction(
-                        id: "child-1",
-                        account: "checking",
-                        date: "2026-06-14",
-                        amount: -2500,
-                        payee: nil,
-                        payeeName: nil,
-                        importedPayee: nil,
-                        category: "groceries",
-                        notes: nil,
-                        cleared: false,
-                        isChild: true,
-                        parentID: "parent"
-                    ),
-                    ActualTransaction(
-                        id: "child-2",
-                        account: "checking",
-                        date: "2026-06-14",
-                        amount: -2500,
-                        payee: nil,
-                        payeeName: nil,
-                        importedPayee: nil,
-                        category: "household",
-                        notes: nil,
-                        cleared: false,
-                        isChild: true,
-                        parentID: "parent"
-                    )
+                    splitChild("child-1", amount: -2500, category: "groceries"),
+                    splitChild("child-2", amount: -2500, category: "household")
                 ],
                 isParent: true
             )
@@ -821,6 +769,30 @@ struct TransactionEditorViewModelTests {
         #expect(model.categories.compactMap(\.id) == ["old"])
         #expect(model.errorMessage == "Existing error")
         #expect(model.isLoadingCategoryBalances == false)
+    }
+
+    private func splitChild(
+        _ id: String,
+        amount: Int,
+        payee: String? = nil,
+        payeeName: String? = nil,
+        category: String? = nil,
+        notes: String? = nil
+    ) -> ActualTransaction {
+        ActualTransaction(
+            id: id,
+            account: "checking",
+            date: "2026-06-14",
+            amount: amount,
+            payee: payee,
+            payeeName: payeeName,
+            importedPayee: nil,
+            category: category,
+            notes: notes,
+            cleared: false,
+            isChild: true,
+            parentID: "parent"
+        )
     }
 
     private func categoryBalanceModel(errorMessage: String? = nil) -> TransactionEditorViewModel {

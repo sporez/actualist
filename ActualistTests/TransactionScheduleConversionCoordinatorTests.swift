@@ -7,30 +7,7 @@ struct TransactionScheduleConversionCoordinatorTests {
     @Test func reviewCapturesSessionBeforeAwaitAndLateResultIsDiscardedAfterCancel() async throws {
         let repository = FakeConversionRepository()
         let coordinator = TransactionScheduleConversionCoordinator()
-        let transaction = ActualTransaction(
-            id: "future",
-            account: "checking",
-            date: "2026-10-01",
-            amount: -1200,
-            payee: nil,
-            payeeName: nil,
-            importedPayee: nil,
-            category: "groceries",
-            notes: nil,
-            cleared: nil
-        )
-        let review = ScheduleConversionReview(
-            context: repository.context,
-            sourceTransactionID: "future",
-            asOfDayID: "2026-09-28",
-            identity: ScheduleCreateIdentity(scheduleID: "schedule", ruleID: "rule", nextDateID: "next"),
-            family: [ScheduleConversionTransactionFact(
-                transaction: transaction,
-                rawPayeeID: nil,
-                transferID: nil,
-                isTransferPayee: false
-            )]
-        )
+        let review = Self.review(transactionID: "future", context: repository.context)
         repository.reviewResult = review
         repository.reviewEntered = TestLatch()
         repository.releaseReview = TestLatch()
@@ -66,20 +43,7 @@ struct TransactionScheduleConversionCoordinatorTests {
     @Test func confirmsOnlyTheReviewedCurrentSessionAndRetainsDurableReceipt() async throws {
         let repository = FakeConversionRepository()
         let coordinator = TransactionScheduleConversionCoordinator()
-        let transaction = ActualTransaction(
-            id: "future", account: "checking", date: "2026-10-01", amount: -1200,
-            payee: nil, payeeName: nil, importedPayee: nil, category: "groceries",
-            notes: nil, cleared: nil
-        )
-        let review = ScheduleConversionReview(
-            context: repository.context,
-            sourceTransactionID: "future",
-            asOfDayID: "2026-09-28",
-            identity: ScheduleCreateIdentity(scheduleID: "schedule", ruleID: "rule", nextDateID: "next"),
-            family: [ScheduleConversionTransactionFact(
-                transaction: transaction, rawPayeeID: nil, transferID: nil, isTransferPayee: false
-            )]
-        )
+        let review = Self.review(transactionID: "future", context: repository.context)
         repository.reviewResult = review
         coordinator.beginReview(
             budgetID: "budget", expectedGeneration: repository.context.generation,
@@ -98,7 +62,7 @@ struct TransactionScheduleConversionCoordinatorTests {
         #expect(repository.convertedReviews == [review])
         let receipt = try #require(outcome?.receipt)
         #expect(receipt.refreshPending)
-        #expect(receipt.scheduleID == "schedule")
+        #expect(receipt.scheduleID == "schedule-future")
     }
 
     @Test func replacingACompletedReviewConvertsOnlyTheNewestSelectedRow() async throws {
@@ -212,22 +176,7 @@ struct TransactionScheduleConversionCoordinatorTests {
         let repository = FakeConversionRepository()
         let coordinator = TransactionScheduleConversionCoordinator()
         let staleReview = Self.review(transactionID: "future", context: repository.context)
-        var changed = Self.review(transactionID: "future", context: repository.context)
-        let changedSource = ActualTransaction(
-            id: "future", account: "savings", date: "2026-10-01", amount: -1200,
-            payee: nil, payeeName: nil, importedPayee: nil, category: "groceries",
-            notes: nil, cleared: nil
-        )
-        changed = ScheduleConversionReview(
-            context: changed.context,
-            sourceTransactionID: changed.sourceTransactionID,
-            asOfDayID: changed.asOfDayID,
-            identity: changed.identity,
-            family: [ScheduleConversionTransactionFact(
-                transaction: changedSource, rawPayeeID: nil, transferID: nil, isTransferPayee: false
-            )]
-        )
-        repository.reviewResult = changed
+        repository.reviewResult = Self.review(transactionID: "future", context: repository.context, account: "savings")
 
         coordinator.beginReview(
             budgetID: "budget",
@@ -312,7 +261,8 @@ struct TransactionScheduleConversionCoordinatorTests {
 
     private static func review(
         transactionID: String,
-        context: ScheduleMutationSessionContext
+        context: ScheduleMutationSessionContext,
+        account: String = "checking"
     ) -> ScheduleConversionReview {
         ScheduleConversionReview(
             context: context,
@@ -325,7 +275,7 @@ struct TransactionScheduleConversionCoordinatorTests {
             ),
             family: [ScheduleConversionTransactionFact(
                 transaction: ActualTransaction(
-                    id: transactionID, account: "checking", date: "2026-10-01", amount: -1200,
+                    id: transactionID, account: account, date: "2026-10-01", amount: -1200,
                     payee: nil, payeeName: nil, importedPayee: nil, category: "groceries",
                     notes: nil, cleared: nil
                 ),

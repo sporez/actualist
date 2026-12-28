@@ -37,7 +37,6 @@ actor StubConnectionTransport: ActualServerConnectionTransport {
         case none
         case loginMethods
         case login
-        case listBudgets
         case download
     }
 
@@ -45,7 +44,6 @@ actor StubConnectionTransport: ActualServerConnectionTransport {
     let files: [ActualSyncRemoteFile]
     let token: String
     let downloadData: Data
-    let openIDAuthorizationURL: URL
     let loginMethodsData: Data
     let loginMethodsDelay: Duration
     let listUserFilesDelay: Duration
@@ -72,7 +70,6 @@ actor StubConnectionTransport: ActualServerConnectionTransport {
         files: [ActualSyncRemoteFile] = [],
         token: String = "staged-token",
         downloadData: Data = Data(),
-        openIDAuthorizationURL: URL = URL(string: "https://identity.example/authorize")!,
         loginMethodsData: Data = Data(#"{"methods":["password"]}"#.utf8),
         loginMethodsDelay: Duration = .zero,
         listUserFilesDelay: Duration = .zero,
@@ -89,7 +86,6 @@ actor StubConnectionTransport: ActualServerConnectionTransport {
         self.files = files
         self.token = token
         self.downloadData = downloadData
-        self.openIDAuthorizationURL = openIDAuthorizationURL
         self.loginMethodsData = loginMethodsData
         self.loginMethodsDelay = loginMethodsDelay
         self.listUserFilesDelay = listUserFilesDelay
@@ -133,7 +129,7 @@ actor StubConnectionTransport: ActualServerConnectionTransport {
         capturedFirstTimeLoginPassword = firstTimeLoginPassword
         return try JSONDecoder.actual.decode(
             ActualOpenIDStartResponse.self,
-            from: Data(#"{"data":{"returnUrl":"\#(openIDAuthorizationURL.absoluteString)"}}"#.utf8)
+            from: Data(#"{"data":{"returnUrl":"https://identity.example/authorize"}}"#.utf8)
         )
     }
 
@@ -143,9 +139,6 @@ actor StubConnectionTransport: ActualServerConnectionTransport {
         if let listUserFilesHandler { return try await listUserFilesHandler(listUserFilesRequestCount) }
         if listUserFilesDelay > .zero { try await Task.sleep(for: listUserFilesDelay) }
         if let listUserFilesGate { await listUserFilesGate.wait() }
-        if failurePoint == .listBudgets {
-            throw LocalFirstTestSyncError.failed
-        }
         return files
     }
 
@@ -223,7 +216,6 @@ actor ConfigurableConnectionTransport: ActualServerConnectionTransport {
     private let writePartialPrefixBeforeThrowingDownloadError: Bool
     private let userKeyResponse: ActualUserKeyResponse?
     private let token: String
-    private let loginMethodsData: Data
     private var recorded: [Method] = []
 
     init(
@@ -233,8 +225,7 @@ actor ConfigurableConnectionTransport: ActualServerConnectionTransport {
         downloadData: Data = Data(),
         writePartialPrefixBeforeThrowingDownloadError: Bool = false,
         userKeyResponse: ActualUserKeyResponse? = nil,
-        token: String = "staged-token",
-        loginMethodsData: Data = Data(#"{"methods":["password"]}"#.utf8)
+        token: String = "staged-token"
     ) {
         self.defaultError = error
         self.methodErrors = methodErrors
@@ -243,7 +234,6 @@ actor ConfigurableConnectionTransport: ActualServerConnectionTransport {
         self.writePartialPrefixBeforeThrowingDownloadError = writePartialPrefixBeforeThrowingDownloadError
         self.userKeyResponse = userKeyResponse
         self.token = token
-        self.loginMethodsData = loginMethodsData
     }
 
     func recordedMethods() -> [Method] {
@@ -261,7 +251,7 @@ actor ConfigurableConnectionTransport: ActualServerConnectionTransport {
         try record(.loginMethods)
         return try JSONDecoder.actual.decode(
             ActualLoginMethodsResponse.self,
-            from: loginMethodsData
+            from: Data(#"{"methods":["password"]}"#.utf8)
         )
     }
 
@@ -319,7 +309,6 @@ actor RecordingSyncTransport: ActualSyncTransport {
     private var dropsUploadedMessages = false
     private var delayNanoseconds: UInt64 = 0
     private var capturedMessageCounts: [Int] = []
-    private var capturedSinceValues: [String] = []
     private var serverMessagesByTimestamp: [String: ActualSync_MessageEnvelope] = [:]
     private let lostResponseAtCall: Int?
 
@@ -347,7 +336,6 @@ actor RecordingSyncTransport: ActualSyncTransport {
 
         let request = try ActualSync_SyncRequest(serializedBytes: data)
         capturedMessageCounts.append(request.messages.count)
-        capturedSinceValues.append(request.since)
 
         var response = ActualSync_SyncResponse()
         response.messages = serverMessagesByTimestamp.values
@@ -367,10 +355,6 @@ actor RecordingSyncTransport: ActualSyncTransport {
 
     func messageCounts() -> [Int] {
         capturedMessageCounts
-    }
-
-    func sinceValues() -> [String] {
-        capturedSinceValues
     }
 
     func seedServerMessages(_ messages: [ActualSyncDecodedMessage]) throws {
@@ -469,12 +453,11 @@ final class CredentialStorageURLProtocol: URLProtocol {
     }
 
     override func startLoading() {
-        let body: Data
-        if request.url?.path.hasSuffix("/sync/list-user-files") == true {
-            body = Data(#"{"status":"ok","data":[]}"#.utf8)
-        } else {
-            body = Data(#"{"status":"ok","methods":["password"]}"#.utf8)
+        guard request.url?.path.hasSuffix("/sync/list-user-files") == true else {
+            client?.urlProtocol(self, didFailWithError: URLError(.unsupportedURL))
+            return
         }
+        let body = Data(#"{"status":"ok","data":[]}"#.utf8)
         let response = HTTPURLResponse(
             url: request.url!,
             statusCode: 200,

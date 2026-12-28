@@ -5,12 +5,7 @@ import Testing
 extension LocalFirstActualStoreTests {
     @Test func snapshotReportsMappedTransactionUsageRulesAndTransfers() async throws {
         let store = try await makeOpenedWritableStore(additionalFixtureSQL: """
-            CREATE TABLE rules (
-                id TEXT PRIMARY KEY,
-                conditions TEXT,
-                actions TEXT,
-                tombstone INTEGER
-            );
+            \(TestDatabaseFixtures.minimalRulesTableSQL)
             INSERT INTO rules VALUES (
                 'coffee-rule',
                 '[{"field":"description","op":"is","value":"coffee"}]',
@@ -156,12 +151,7 @@ extension LocalFirstActualStoreTests {
 
     @Test func deleteAllowsEveryRegularPayeeButNotTransfers() async throws {
         let store = try await makeOpenedWritableStore(additionalFixtureSQL: """
-            CREATE TABLE rules (
-                id TEXT PRIMARY KEY,
-                conditions TEXT,
-                actions TEXT,
-                tombstone INTEGER
-            );
+            \(TestDatabaseFixtures.minimalRulesTableSQL)
             INSERT INTO payees VALUES ('unused', 'Unused', NULL, 0);
             INSERT INTO payee_mapping VALUES ('unused', 'unused');
             INSERT INTO payees VALUES ('ruled', 'Ruled', NULL, 0);
@@ -236,12 +226,7 @@ extension LocalFirstActualStoreTests {
 
     @Test func unusedFollowsRuleConditionsOnDescriptionNotActions() async throws {
         let store = try await makeOpenedWritableStore(additionalFixtureSQL: """
-            CREATE TABLE rules (
-                id TEXT PRIMARY KEY,
-                conditions TEXT,
-                actions TEXT,
-                tombstone INTEGER
-            );
+            \(TestDatabaseFixtures.minimalRulesTableSQL)
             INSERT INTO payees VALUES ('cond', 'Condition', NULL, 0);
             INSERT INTO payee_mapping VALUES ('cond', 'cond');
             INSERT INTO payees VALUES ('act', 'Action', NULL, 0);
@@ -273,12 +258,7 @@ extension LocalFirstActualStoreTests {
 
     @Test func malformedRuleJSONMarksEveryPayeeAsNotUnused() async throws {
         let store = try await makeOpenedWritableStore(additionalFixtureSQL: """
-            CREATE TABLE rules (
-                id TEXT PRIMARY KEY,
-                conditions TEXT,
-                actions TEXT,
-                tombstone INTEGER
-            );
+            \(TestDatabaseFixtures.minimalRulesTableSQL)
             INSERT INTO payees VALUES ('unused', 'Unused', NULL, 0);
             INSERT INTO payee_mapping VALUES ('unused', 'unused');
             INSERT INTO rules VALUES ('broken', '{', '[]', 0);
@@ -445,14 +425,7 @@ extension LocalFirstActualStoreTests {
 
     @Test func rulesRoundTripAndPreviewAgainstPayee() async throws {
         let store = try await makeOpenedWritableStore(additionalFixtureSQL: """
-            CREATE TABLE rules (
-                id TEXT PRIMARY KEY,
-                stage TEXT,
-                conditions TEXT,
-                actions TEXT,
-                conditions_op TEXT DEFAULT 'and',
-                tombstone INTEGER DEFAULT 0
-            );
+            \(TestDatabaseFixtures.fullRulesTableSQL)
             """)
         let draft = RuleDraft(
             stage: .normal,
@@ -492,14 +465,7 @@ extension LocalFirstActualStoreTests {
 
     @Test func pwaDescriptionOneOfPayeeRuleRemainsEditable() async throws {
         let store = try await makeOpenedWritableStore(additionalFixtureSQL: """
-            CREATE TABLE rules (
-                id TEXT PRIMARY KEY,
-                stage TEXT,
-                conditions TEXT,
-                actions TEXT,
-                conditions_op TEXT DEFAULT 'and',
-                tombstone INTEGER DEFAULT 0
-            );
+            \(TestDatabaseFixtures.fullRulesTableSQL)
             INSERT INTO payees VALUES ('market', 'Neighborhood Market', NULL, 0);
             INSERT INTO payee_mapping VALUES ('market', 'market');
             INSERT INTO rules VALUES (
@@ -524,14 +490,7 @@ extension LocalFirstActualStoreTests {
 
     @Test func rulePreviewResolvesMappedPayeesAndKeepsImportedNameDistinct() async throws {
         let store = try await makeOpenedWritableStore(additionalFixtureSQL: """
-            CREATE TABLE rules (
-                id TEXT PRIMARY KEY,
-                stage TEXT,
-                conditions TEXT,
-                actions TEXT,
-                conditions_op TEXT DEFAULT 'and',
-                tombstone INTEGER DEFAULT 0
-            );
+            \(TestDatabaseFixtures.fullRulesTableSQL)
             INSERT INTO payees VALUES ('old-coffee', 'Old Coffee', NULL, 1);
             INSERT INTO payee_mapping VALUES ('old-coffee', 'coffee');
             INSERT INTO rules VALUES (
@@ -654,14 +613,7 @@ extension LocalFirstActualStoreTests {
 
     @Test func unsupportedRuleShapesStayReadOnlyAndCannotBeRewritten() async throws {
         let store = try await makeOpenedWritableStore(additionalFixtureSQL: """
-            CREATE TABLE rules (
-                id TEXT PRIMARY KEY,
-                stage TEXT,
-                conditions TEXT,
-                actions TEXT,
-                conditions_op TEXT DEFAULT 'and',
-                tombstone INTEGER DEFAULT 0
-            );
+            \(TestDatabaseFixtures.fullRulesTableSQL)
             INSERT INTO rules VALUES (
                 'unsupported',
                 NULL,
@@ -695,14 +647,7 @@ extension LocalFirstActualStoreTests {
         // entered payee name as the imported-payee text for preview matching, so
         // those rules must fire for both a selected payee and a custom-typed payee.
         let store = try await makeOpenedWritableStore(additionalFixtureSQL: """
-            CREATE TABLE rules (
-                id TEXT PRIMARY KEY,
-                stage TEXT,
-                conditions TEXT,
-                actions TEXT,
-                conditions_op TEXT DEFAULT 'and',
-                tombstone INTEGER DEFAULT 0
-            );
+            \(TestDatabaseFixtures.fullRulesTableSQL)
             INSERT INTO payees VALUES ('onepass', '1Password', NULL, 0);
             INSERT INTO payee_mapping VALUES ('onepass', 'onepass');
             INSERT INTO rules VALUES (

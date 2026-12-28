@@ -137,10 +137,10 @@ import Testing
     private func deletedTransactionFixture() async throws -> DeletedTransactionFixture {
         let bundle = try await support.makeOpenedWritableStoreBundle()
         let store = bundle.store
-        let draft = TransactionDraft(
-            accountID: "checking", date: try support.makeDate(year: 2026, month: 7, day: 11),
-            amountMinorUnits: -725, payeeID: "coffee", payeeName: "Coffee Shop",
-            categoryID: "groceries", notes: nil, cleared: false, isTransfer: false
+        let draft = makeSimpleDraft(
+            date: try support.makeDate(year: 2026, month: 7, day: 11),
+            amount: -725,
+            categoryID: "groceries"
         )
         let created = try await store.transactions.createTransactionAndRefresh(draft, budgetID: "group-1") {}
         let transactionID = try #require(created.changed.transactions.first)

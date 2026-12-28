@@ -46,63 +46,25 @@ extension TransactionEditorViewModelTests {
             account: "checking",
             payee: "transfer-savings"
         )
-        func categoryText(
-            for transaction: ActualTransaction,
-            categoryNames: [String: String],
-            transferPayeeIDs: Set<String>,
-            transferAccountIDsByPayeeID: [String: String],
-            offBudgetAccountIDs: Set<String>
-        ) -> String {
-            TransactionRowSemantics.project(
-                transaction,
-                lookup: TransactionRowLookup(
-                    categoryNames: categoryNames,
-                    transferPayeeIDs: transferPayeeIDs,
-                    transferAccountIDsByPayeeID: transferAccountIDsByPayeeID,
-                    offBudgetAccountIDs: offBudgetAccountIDs
-                )
-            ).categoryText
-        }
-        let categoryNames = ["investments": "Investments"]
-        let transferPayeeIDs: Set<String> = [
-            "transfer-checking",
-            "transfer-tracking",
-            "transfer-savings"
-        ]
-        let transferAccountIDsByPayeeID = [
-            "transfer-checking": "checking",
-            "transfer-tracking": "tracking",
-            "transfer-savings": "savings"
-        ]
+        let lookup = TransactionRowLookup(
+            categoryNames: ["investments": "Investments"],
+            transferPayeeIDs: [
+                "transfer-checking",
+                "transfer-tracking",
+                "transfer-savings"
+            ],
+            transferAccountIDsByPayeeID: [
+                "transfer-checking": "checking",
+                "transfer-tracking": "tracking",
+                "transfer-savings": "savings"
+            ],
+            offBudgetAccountIDs: ["tracking"]
+        )
 
-        #expect(categoryText(
-            for: offBudgetTransaction,
-            categoryNames: categoryNames,
-            transferPayeeIDs: transferPayeeIDs,
-            transferAccountIDsByPayeeID: transferAccountIDsByPayeeID,
-            offBudgetAccountIDs: ["tracking"]
-        ) == "Off budget")
-        #expect(categoryText(
-            for: crossBudgetTransfer,
-            categoryNames: categoryNames,
-            transferPayeeIDs: transferPayeeIDs,
-            transferAccountIDsByPayeeID: transferAccountIDsByPayeeID,
-            offBudgetAccountIDs: ["tracking"]
-        ) == "Uncategorized")
-        #expect(categoryText(
-            for: categorizedCrossBudgetTransfer,
-            categoryNames: categoryNames,
-            transferPayeeIDs: transferPayeeIDs,
-            transferAccountIDsByPayeeID: transferAccountIDsByPayeeID,
-            offBudgetAccountIDs: ["tracking"]
-        ) == "Investments")
-        #expect(categoryText(
-            for: sameBudgetTransfer,
-            categoryNames: categoryNames,
-            transferPayeeIDs: transferPayeeIDs,
-            transferAccountIDsByPayeeID: transferAccountIDsByPayeeID,
-            offBudgetAccountIDs: ["tracking"]
-        ) == "Account Transfer")
+        #expect(TransactionRowSemantics.project(offBudgetTransaction, lookup: lookup).categoryText == "Off budget")
+        #expect(TransactionRowSemantics.project(crossBudgetTransfer, lookup: lookup).categoryText == "Uncategorized")
+        #expect(TransactionRowSemantics.project(categorizedCrossBudgetTransfer, lookup: lookup).categoryText == "Investments")
+        #expect(TransactionRowSemantics.project(sameBudgetTransfer, lookup: lookup).categoryText == "Account Transfer")
     }
 
     @Test func formatsTypedDigitsAsCents() {

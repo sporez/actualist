@@ -41,8 +41,6 @@ enum BudgetMonthOracleReplay {
         /// Set when a standalone `reset-income-carryover` met a stored manual hold. The replay stops before that
         /// step, so later steps and the final states are not compared for this case.
         let seamGap: String?
-        /// Handler family of each replayed step index (`hold` for a paired UI hold). Keys the divergence split.
-        let stepLabels: [Int: String]
     }
 
     private enum Kind {
@@ -70,8 +68,6 @@ enum BudgetMonthOracleReplay {
         let stateAfter: [[String: Any]]
         /// The oracle's `returned` for a hold; nil for every other action.
         let returned: Bool?
-        /// The step's handler family (`stepLabel`), kept for the divergence split.
-        let label: String
     }
 
     /// The cell shape `HoldOracleReplay` compares, so both replays key cells identically.
@@ -117,7 +113,6 @@ enum BudgetMonthOracleReplay {
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
         let url = directory.appending(path: "db.sqlite")
-        // The starter factory opens without a local node id; reopening with one sets the clock that writes need.
         let database = try await OracleReplayDatabase.starter(at: url, localNodeID: "node1")
         try await seed(database, rows: try seedRows(setup))
 
@@ -168,8 +163,7 @@ enum BudgetMonthOracleReplay {
             mismatches: comparison.mismatches + consistency,
             refusals: refusals,
             overspentStates: overspentStates,
-            seamGap: seamGap,
-            stepLabels: Dictionary(uniqueKeysWithValues: actions.map { ($0.stepIndex, $0.label) })
+            seamGap: seamGap
         )
     }
 
@@ -338,8 +332,7 @@ enum BudgetMonthOracleReplay {
                     kind: .hold(month: try OracleJSON.string(holdArgs, "month"), amount: try integer(holdArgs, "amount")),
                     cells: cells,
                     stateAfter: try stateAfter(next),
-                    returned: committed,
-                    label: "hold"
+                    returned: committed
                 ))
                 index += 2
                 continue
@@ -390,25 +383,11 @@ enum BudgetMonthOracleReplay {
                 kind: kind,
                 cells: try cellWrites(step),
                 stateAfter: try stateAfter(step),
-                returned: nil,
-                label: stepLabel(handler, kind)
+                returned: nil
             ))
             index += 1
         }
         return actions
-    }
-
-    /// The fixture's handler family. A cover with a fixture amount is a transfer, and so is `transfer-category`.
-    private static func stepLabel(_ handler: String, _ kind: Kind) -> String {
-        switch kind {
-        case .assign: "assign"
-        case .move: handler == "budget/transfer-available" ? "transfer-available" : "transfer-category"
-        case .cover: "cover"
-        case .carryover: "carryover"
-        case .hold: "hold"
-        case .reset: "reset"
-        case .incomeCarryoverReset: "incomeCarryoverReset"
-        }
     }
 
     /// The fixture names To Budget as the literal `"to-budget"`; production represents it as a nil category.

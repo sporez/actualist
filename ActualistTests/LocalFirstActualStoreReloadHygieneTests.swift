@@ -3,7 +3,6 @@ import GRDB
 import Testing
 @testable import Actualist
 
-/// Small session/reload/key hygiene regressions from the audit's Phase 2 lane A.
 extension LocalFirstActualStoreTests {
     @Test func staleDatabaseCannotOverwriteTheActionLogDiagnosticSnapshot() async throws {
         let store = try await makeOpenedWritableStore()

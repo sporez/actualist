@@ -8,31 +8,18 @@ extension LocalFirstActualStoreTests {
         case mode
         case fixed
         case income
-        case priorityAfterIncome
-        case noCarryRefill
-        case carryRefill
+        case priorityAfterIncome = "priority"
+        case noCarryRefill = "no-carry"
+        case carryRefill = "carry"
         case copy
-        case availablePercent
-        case remainderCapped
-        case remainderOpen
-        case goalOnly
-        case mixedGoal
-        case orphanGoal
+        case availablePercent = "available"
+        case remainderCapped = "remainder-capped"
+        case remainderOpen = "remainder-open"
+        case goalOnly = "goal-only"
+        case mixedGoal = "mixed-goal"
+        case orphanGoal = "orphan-goal"
 
-        var categoryID: String {
-            switch self {
-            case .priorityAfterIncome: "priority"
-            case .noCarryRefill: "no-carry"
-            case .carryRefill: "carry"
-            case .availablePercent: "available"
-            case .remainderCapped: "remainder-capped"
-            case .remainderOpen: "remainder-open"
-            case .goalOnly: "goal-only"
-            case .mixedGoal: "mixed-goal"
-            case .orphanGoal: "orphan-goal"
-            default: rawValue
-            }
-        }
+        var categoryID: String { rawValue }
 
         var expected: BudgetTemplateApplySingleStoredRow {
             switch self {

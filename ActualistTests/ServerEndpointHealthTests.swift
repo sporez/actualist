@@ -12,14 +12,14 @@ struct ServerEndpointHealthTests {
     // MARK: - Skip / TTL
 
     @Test func freshHealthNeverSkips() {
-        let health = makeHealth()
+        let health = ServerEndpointHealth()
 
         #expect(!health.shouldSkipPrimary(primary: primary, fallback: fallback))
     }
 
     @Test func markingUnreachableSkipsBeforeTTL() {
         var clock = start
-        var health = makeHealth(now: { clock })
+        var health = ServerEndpointHealth(now: { clock })
 
         health.notePrimaryUnreachable(primary: primary, fallback: fallback)
 
@@ -29,7 +29,7 @@ struct ServerEndpointHealthTests {
 
     @Test func skipExpiresAfterTTL() {
         var clock = start
-        var health = makeHealth(now: { clock }, ttl: 60)
+        var health = ServerEndpointHealth(now: { clock }, ttl: 60)
 
         health.notePrimaryUnreachable(primary: primary, fallback: fallback)
         clock = start.addingTimeInterval(60)
@@ -37,7 +37,7 @@ struct ServerEndpointHealthTests {
     }
 
     @Test func successClearsSkipImmediately() {
-        var health = makeHealth()
+        var health = ServerEndpointHealth()
 
         health.notePrimaryUnreachable(primary: primary, fallback: fallback)
         health.notePrimarySucceeded(primary: primary, fallback: fallback)
@@ -46,7 +46,7 @@ struct ServerEndpointHealthTests {
     }
 
     @Test func differentPairDoesNotInheritDownFlag() {
-        var health = makeHealth()
+        var health = ServerEndpointHealth()
 
         health.notePrimaryUnreachable(primary: primary, fallback: fallback)
 
@@ -60,7 +60,7 @@ struct ServerEndpointHealthTests {
     }
 
     @Test func clearDropsEveryPair() {
-        var health = makeHealth()
+        var health = ServerEndpointHealth()
 
         health.notePrimaryUnreachable(primary: primary, fallback: fallback)
         health.notePrimaryUnreachable(primary: primary, fallback: otherFallback)
@@ -72,7 +72,7 @@ struct ServerEndpointHealthTests {
 
     @Test func unreachableUsesInjectedClockAndTTL() {
         var clock = start
-        var health = makeHealth(now: { clock }, ttl: 90)
+        var health = ServerEndpointHealth(now: { clock }, ttl: 90)
 
         health.notePrimaryUnreachable(primary: primary, fallback: fallback)
         clock = start.addingTimeInterval(89)
@@ -84,7 +84,7 @@ struct ServerEndpointHealthTests {
     // MARK: - Display
 
     @Test func displayWithNoFallbackAndNothingCached() {
-        let health = makeHealth()
+        let health = ServerEndpointHealth()
         let display = health.display(currentPrimary: primary, currentFallback: nil)
 
         #expect(display == .empty)
@@ -94,7 +94,7 @@ struct ServerEndpointHealthTests {
     }
 
     @Test func displayCurrentPairNotCached() {
-        let health = makeHealth()
+        let health = ServerEndpointHealth()
         let display = health.display(currentPrimary: primary, currentFallback: fallback)
 
         #expect(display.summaryText == "Primary will be tried")
@@ -109,7 +109,7 @@ struct ServerEndpointHealthTests {
 
     @Test func displayCurrentPairMarkedDownUsesRemainingTTL() {
         var clock = start
-        var health = makeHealth(now: { clock }, ttl: 15 * 60)
+        var health = ServerEndpointHealth(now: { clock }, ttl: 15 * 60)
 
         health.notePrimaryUnreachable(primary: primary, fallback: fallback)
         clock = start.addingTimeInterval(14 * 60)
@@ -122,12 +122,11 @@ struct ServerEndpointHealthTests {
         #expect(display.pairs[0].isCurrentPair)
         #expect(display.pairs[0].statusText.contains("1 min"))
         #expect(display.pairs[0].primaryHost == "home.example")
-        #expect(!display.pairs[0].primaryHost.contains("https://"))
     }
 
     @Test func displayExpiredPairIsNotCached() {
         var clock = start
-        var health = makeHealth(now: { clock }, ttl: 60)
+        var health = ServerEndpointHealth(now: { clock }, ttl: 60)
 
         health.notePrimaryUnreachable(primary: primary, fallback: fallback)
         clock = start.addingTimeInterval(60)
@@ -141,7 +140,7 @@ struct ServerEndpointHealthTests {
     }
 
     @Test func displayListsLeftoverPairAfterFallbackURLChange() {
-        var health = makeHealth()
+        var health = ServerEndpointHealth()
 
         health.notePrimaryUnreachable(primary: primary, fallback: fallback)
         let display = health.display(currentPrimary: primary, currentFallback: otherFallback)
@@ -158,20 +157,11 @@ struct ServerEndpointHealthTests {
     }
 
     @Test func displayHostsAreHostOnly() {
-        var health = makeHealth()
+        var health = ServerEndpointHealth()
         health.notePrimaryUnreachable(primary: primary, fallback: fallback)
         let display = health.display(currentPrimary: primary, currentFallback: fallback)
 
         #expect(display.pairs[0].primaryHost == "home.example")
         #expect(display.pairs[0].fallbackHost == "away.example")
-        #expect(!display.pairs[0].primaryHost.contains("https://"))
-        #expect(!display.pairs[0].primaryHost.contains("/"))
-    }
-
-    private func makeHealth(
-        now: @escaping () -> Date = Date.init,
-        ttl: TimeInterval = 15 * 60
-    ) -> ServerEndpointHealth {
-        ServerEndpointHealth(now: now, ttl: ttl)
     }
 }

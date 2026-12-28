@@ -95,16 +95,10 @@ extension LocalFirstActualStoreTests {
 
     @Test func categorizeTransactionLocallyRefreshesCachesAndUncategorizedList() async throws {
         let store = try await makeOpenedWritableStore()
-        let draft = TransactionDraft(
-            accountID: "checking",
+        let draft = makeSimpleDraft(
             date: try makeDate(year: 2026, month: 7, day: 11),
-            amountMinorUnits: -725,
-            payeeID: "coffee",
-            payeeName: "Coffee Shop",
-            categoryID: nil,
-            notes: nil,
-            cleared: false,
-            isTransfer: false
+            amount: -725,
+            categoryID: nil
         )
         let createResult = try await store.transactions.createTransactionAndRefresh(draft, budgetID: "group-1") {}
         let uncategorizedBefore = try await store.transactions.uncategorizedTransactions(budgetID: "group-1", month: "2026-07")

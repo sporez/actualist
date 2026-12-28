@@ -10,8 +10,18 @@ struct BudgetTemplateEditorSnapshotTests {
         from: DateComponents(year: 2026, month: 9, day: 15, hour: 12)
     )!
 
+    private func loadSnapshot(extraSQL: String = "") async throws -> BudgetTemplateEditorSnapshot {
+        let fixtureURL = try fixtures.makeSQLiteFixture(extraSQL: extraSQL)
+        let database = try await TestDatabaseFixtures.openedDatabase(at: fixtureURL, localNodeID: "node1")
+        return try await TemplateAuthoringSQL.categoryTemplateEditorSnapshot(
+            categoryID: "groceries",
+            now: now,
+            in: database
+        )
+    }
+
     @Test func snapshotLoadsEditableUITemplatesAndSchedules() async throws {
-        let fixtureURL = try fixtures.makeSQLiteFixture(extraSQL: """
+        let snapshot = try await loadSnapshot(extraSQL: """
             ALTER TABLE categories ADD COLUMN goal_def TEXT;
             ALTER TABLE categories ADD COLUMN template_settings TEXT;
             UPDATE categories
@@ -29,12 +39,6 @@ struct BudgetTemplateEditorSnapshotTests {
             INSERT INTO schedules VALUES ('done', 'Old Rent', 'done-rule', 1, 0);
             INSERT INTO schedules VALUES ('ghost', 'Ghost', 'ghost-rule', 0, 1);
             """)
-        let database = try await TestDatabaseFixtures.openedDatabase(at: fixtureURL, localNodeID: "node1")
-        let snapshot = try await TemplateAuthoringSQL.categoryTemplateEditorSnapshot(
-            categoryID: "groceries",
-            now: now,
-            in: database
-        )
         #expect(snapshot.categoryID == "groceries")
         #expect(snapshot.categoryName == "Groceries")
         #expect(snapshot.lock == .editable)
@@ -44,7 +48,7 @@ struct BudgetTemplateEditorSnapshotTests {
     }
 
     @Test func snapshotNormalizesLegacyFixedCapToStandaloneLimit() async throws {
-        let fixtureURL = try fixtures.makeSQLiteFixture(extraSQL: """
+        let snapshot = try await loadSnapshot(extraSQL: """
             ALTER TABLE categories ADD COLUMN goal_def TEXT;
             ALTER TABLE categories ADD COLUMN template_settings TEXT;
             UPDATE categories
@@ -52,12 +56,6 @@ struct BudgetTemplateEditorSnapshotTests {
                 template_settings = '{"source":"ui"}'
             WHERE id = 'groceries';
             """)
-        let database = try await TestDatabaseFixtures.openedDatabase(at: fixtureURL, localNodeID: "node1")
-        let snapshot = try await TemplateAuthoringSQL.categoryTemplateEditorSnapshot(
-            categoryID: "groceries",
-            now: now,
-            in: database
-        )
         #expect(snapshot.lock == .editable)
         #expect(snapshot.drafts == [
             .monthlyFixed(
@@ -74,7 +72,7 @@ struct BudgetTemplateEditorSnapshotTests {
     }
 
     @Test func snapshotLoadsStandaloneLimitAndRefillForRepair() async throws {
-        let fixtureURL = try fixtures.makeSQLiteFixture(extraSQL: """
+        let snapshot = try await loadSnapshot(extraSQL: """
             ALTER TABLE categories ADD COLUMN goal_def TEXT;
             ALTER TABLE categories ADD COLUMN template_settings TEXT;
             UPDATE categories
@@ -82,12 +80,6 @@ struct BudgetTemplateEditorSnapshotTests {
                 template_settings = '{"source":"ui"}'
             WHERE id = 'groceries';
             """)
-        let database = try await TestDatabaseFixtures.openedDatabase(at: fixtureURL, localNodeID: "node1")
-        let snapshot = try await TemplateAuthoringSQL.categoryTemplateEditorSnapshot(
-            categoryID: "groceries",
-            now: now,
-            in: database
-        )
         #expect(snapshot.lock == .editable)
         #expect(snapshot.drafts == [
             .balanceLimit(amount: 500, period: .monthly),
@@ -96,20 +88,14 @@ struct BudgetTemplateEditorSnapshotTests {
     }
 
     @Test func snapshotLocksWhenColumnsAreMissing() async throws {
-        let fixtureURL = try fixtures.makeSQLiteFixture()
-        let database = try await TestDatabaseFixtures.openedDatabase(at: fixtureURL, localNodeID: "node1")
-        let snapshot = try await TemplateAuthoringSQL.categoryTemplateEditorSnapshot(
-            categoryID: "groceries",
-            now: now,
-            in: database
-        )
+        let snapshot = try await loadSnapshot()
         #expect(snapshot.lock == .readOnly(.missingColumns))
         #expect(snapshot.drafts.isEmpty)
         #expect(!snapshot.hasDefinition)
     }
 
     @Test func snapshotUsesApplyIncomeCatalogOrderForPercentagePicker() async throws {
-        let fixtureURL = try fixtures.makeSQLiteFixture(extraSQL: """
+        let snapshot = try await loadSnapshot(extraSQL: """
             ALTER TABLE categories ADD COLUMN goal_def TEXT;
             ALTER TABLE categories ADD COLUMN template_settings TEXT;
             INSERT INTO category_groups VALUES ('income-group', 'Income', 1, 0, 0, 0);
@@ -118,12 +104,6 @@ struct BudgetTemplateEditorSnapshotTests {
             INSERT INTO categories (id, name, cat_group, is_income, hidden, tombstone, sort_order, goal_def, template_settings)
                 VALUES ('bonus', 'Bonus', 'income-group', 1, 0, 0, 0, NULL, NULL);
             """)
-        let database = try await TestDatabaseFixtures.openedDatabase(at: fixtureURL, localNodeID: "node1")
-        let snapshot = try await TemplateAuthoringSQL.categoryTemplateEditorSnapshot(
-            categoryID: "groceries",
-            now: now,
-            in: database
-        )
         #expect(snapshot.incomeCategories == [
             BudgetTemplateIncomeOption(id: "bonus", name: "Bonus"),
             BudgetTemplateIncomeOption(id: "salary", name: "Salary")
@@ -131,7 +111,7 @@ struct BudgetTemplateEditorSnapshotTests {
     }
 
     @Test func snapshotMarksHiddenIncomeSourcesUnavailableForNewSelections() async throws {
-        let fixtureURL = try fixtures.makeSQLiteFixture(extraSQL: """
+        let snapshot = try await loadSnapshot(extraSQL: """
             ALTER TABLE categories ADD COLUMN goal_def TEXT;
             ALTER TABLE categories ADD COLUMN template_settings TEXT;
             INSERT INTO category_groups VALUES ('income-group', 'Income', 1, 0, 0, 0);
@@ -140,12 +120,6 @@ struct BudgetTemplateEditorSnapshotTests {
             INSERT INTO categories (id, name, cat_group, is_income, hidden, tombstone, sort_order, goal_def, template_settings)
                 VALUES ('bonus', 'Bonus', 'income-group', 1, 0, 0, 1, NULL, NULL);
             """)
-        let database = try await TestDatabaseFixtures.openedDatabase(at: fixtureURL, localNodeID: "node1")
-        let snapshot = try await TemplateAuthoringSQL.categoryTemplateEditorSnapshot(
-            categoryID: "groceries",
-            now: now,
-            in: database
-        )
         #expect(snapshot.incomeCategories == [
             BudgetTemplateIncomeOption(id: "salary", name: "Salary", isAvailable: false),
             BudgetTemplateIncomeOption(id: "bonus", name: "Bonus")
@@ -153,7 +127,7 @@ struct BudgetTemplateEditorSnapshotTests {
     }
 
     @Test func snapshotLocksNoteManagedAndKeepsCutADrafts() async throws {
-        let fixtureURL = try fixtures.makeSQLiteFixture(extraSQL: """
+        let snapshot = try await loadSnapshot(extraSQL: """
             ALTER TABLE categories ADD COLUMN goal_def TEXT;
             ALTER TABLE categories ADD COLUMN template_settings TEXT;
             UPDATE categories
@@ -163,19 +137,13 @@ struct BudgetTemplateEditorSnapshotTests {
             CREATE TABLE notes (id TEXT PRIMARY KEY, note TEXT);
             INSERT INTO notes VALUES ('groceries', '#template 500');
             """)
-        let database = try await TestDatabaseFixtures.openedDatabase(at: fixtureURL, localNodeID: "node1")
-        let snapshot = try await TemplateAuthoringSQL.categoryTemplateEditorSnapshot(
-            categoryID: "groceries",
-            now: now,
-            in: database
-        )
         #expect(snapshot.lock == .readOnly(.noteManaged))
         #expect(snapshot.hasDefinition)
         #expect(snapshot.drafts == [.monthlyFixed(amount: 500, priority: 0, now: now)])
     }
 
     @Test func snapshotLoadsPercentageWithIncomePickerContext() async throws {
-        let fixtureURL = try fixtures.makeSQLiteFixture(extraSQL: """
+        let snapshot = try await loadSnapshot(extraSQL: """
             ALTER TABLE categories ADD COLUMN goal_def TEXT;
             ALTER TABLE categories ADD COLUMN template_settings TEXT;
             UPDATE categories
@@ -183,12 +151,6 @@ struct BudgetTemplateEditorSnapshotTests {
                 template_settings = '{"source":"ui"}'
             WHERE id = 'groceries';
             """)
-        let database = try await TestDatabaseFixtures.openedDatabase(at: fixtureURL, localNodeID: "node1")
-        let snapshot = try await TemplateAuthoringSQL.categoryTemplateEditorSnapshot(
-            categoryID: "groceries",
-            now: now,
-            in: database
-        )
         #expect(snapshot.lock == .editable)
         #expect(snapshot.drafts == [.percentage(
             percent: 10,

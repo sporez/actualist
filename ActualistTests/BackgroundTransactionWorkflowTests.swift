@@ -232,10 +232,7 @@ struct BackgroundTransactionWorkflowTests {
         )))
         let (workflow, _) = makeWorkflow(runner: runner, notificationPoster: { _, _, _ in })
         let initial = AppSettings(selectedBudgetID: "budget", backgroundTransactionRefreshEnabled: true)
-        let result = await workflow.performRefresh(
-            timeLimit: .seconds(25), isDemoMode: false, settings: initial,
-            selectedBudget: nil, budgets: [], hasSyncCredentials: true, store: makeThrowawayStore()
-        )
+        let result = await standardRefresh(workflow, settings: initial)
         var current = initial
         current.showHiddenCategories = true
         current.localFirstSyncDebug.totalEventCount = 7
@@ -343,15 +340,7 @@ struct BackgroundTransactionWorkflowTests {
         let (workflow, _) = makeWorkflow(badgeUpdater: { badges.append($0) }, runner: runner)
         let settings = AppSettings(selectedBudgetID: "budget", backgroundTransactionRefreshEnabled: true)
 
-        let output = await workflow.performRefresh(
-            timeLimit: .seconds(25),
-            isDemoMode: false,
-            settings: settings,
-            selectedBudget: nil,
-            budgets: [],
-            hasSyncCredentials: true,
-            store: makeThrowawayStore()
-        )
+        let output = await standardRefresh(workflow, settings: settings)
 
         #expect(output.outcome == .success)
         #expect(runner.callCount == 1)
@@ -370,11 +359,7 @@ struct BackgroundTransactionWorkflowTests {
         )))
         var posted = 0
         let (workflow, _) = makeWorkflow(runner: runner, notificationPoster: { _, _, _ in posted += 1 })
-        let output = await workflow.performRefresh(
-            timeLimit: .seconds(25), isDemoMode: false,
-            settings: AppSettings(backgroundTransactionRefreshEnabled: true),
-            selectedBudget: nil, budgets: [], hasSyncCredentials: true, store: makeThrowawayStore()
-        )
+        let output = await standardRefresh(workflow, settings: AppSettings(backgroundTransactionRefreshEnabled: true))
         let details = try #require(output.settings.backgroundRefreshDebug.recentRuns.first?.diagnosticDetails)
         #expect(posted == 1)
         #expect(details.alertsEnabled)
@@ -393,11 +378,7 @@ struct BackgroundTransactionWorkflowTests {
             runner: runner,
             notificationPoster: { _, _, _ in throw FakeRefreshError(message: "private host token=secret") }
         )
-        let output = await workflow.performRefresh(
-            timeLimit: .seconds(25), isDemoMode: false,
-            settings: AppSettings(backgroundTransactionRefreshEnabled: true),
-            selectedBudget: nil, budgets: [], hasSyncCredentials: true, store: makeThrowawayStore()
-        )
+        let output = await standardRefresh(workflow, settings: AppSettings(backgroundTransactionRefreshEnabled: true))
         let run = try #require(output.settings.backgroundRefreshDebug.recentRuns.first)
         #expect(output.outcome == .success)
         #expect(run.succeeded == true)
@@ -417,11 +398,7 @@ struct BackgroundTransactionWorkflowTests {
             bankSyncApplier: FakeBackgroundBankSyncApplier(result: .failure(FakeRefreshError(message: "must not run"))),
             notificationPoster: { _, _, _ in posted += 1 }
         )
-        let output = await workflow.performRefresh(
-            timeLimit: .seconds(25), isDemoMode: false,
-            settings: AppSettings(backgroundTransactionRefreshEnabled: true, simplefinBackgroundSyncEnabled: true),
-            selectedBudget: nil, budgets: [], hasSyncCredentials: true, store: makeThrowawayStore()
-        )
+        let output = await standardRefresh(workflow, settings: AppSettings(backgroundTransactionRefreshEnabled: true, simplefinBackgroundSyncEnabled: true))
         let run = try #require(output.settings.backgroundRefreshDebug.recentRuns.first)
         #expect(output.outcome == .failed("Sync failed"))
         #expect(run.succeeded == false)
@@ -448,14 +425,8 @@ struct BackgroundTransactionWorkflowTests {
         )
         let settings = AppSettings(backgroundTransactionRefreshEnabled: true)
 
-        let first = await workflow.performRefresh(
-            timeLimit: .seconds(25), isDemoMode: false, settings: settings,
-            selectedBudget: nil, budgets: [], hasSyncCredentials: true, store: makeThrowawayStore()
-        )
-        let second = await workflow.performRefresh(
-            timeLimit: .seconds(25), isDemoMode: false, settings: first.settings,
-            selectedBudget: nil, budgets: [], hasSyncCredentials: true, store: makeThrowawayStore()
-        )
+        let first = await standardRefresh(workflow, settings: settings)
+        let second = await standardRefresh(workflow, settings: first.settings)
 
         #expect(identifiers.count == 2)
         #expect(identifiers.first == identifiers.last)
@@ -475,14 +446,8 @@ struct BackgroundTransactionWorkflowTests {
             notificationPoster: { _, identifier, _ in identifiers.append(identifier) }
         )
         let settings = AppSettings(backgroundTransactionRefreshEnabled: true)
-        let first = await workflow.performRefresh(
-            timeLimit: .seconds(25), isDemoMode: false, settings: settings,
-            selectedBudget: nil, budgets: [], hasSyncCredentials: true, store: makeThrowawayStore()
-        )
-        _ = await workflow.performRefresh(
-            timeLimit: .seconds(25), isDemoMode: false, settings: first.settings,
-            selectedBudget: nil, budgets: [], hasSyncCredentials: true, store: makeThrowawayStore()
-        )
+        let first = await standardRefresh(workflow, settings: settings)
+        _ = await standardRefresh(workflow, settings: first.settings)
 
         #expect(identifiers.count == 2)
         #expect(identifiers.first == identifiers.last)
@@ -500,11 +465,7 @@ struct BackgroundTransactionWorkflowTests {
             ),
             bankSyncTimeoutSleep: { _ in throw BackgroundBankSyncStepError.timedOut }
         )
-        let output = await workflow.performRefresh(
-            timeLimit: .seconds(25), isDemoMode: false,
-            settings: AppSettings(backgroundTransactionRefreshEnabled: true, simplefinBackgroundSyncEnabled: true),
-            selectedBudget: nil, budgets: [], hasSyncCredentials: true, store: makeThrowawayStore()
-        )
+        let output = await standardRefresh(workflow, settings: AppSettings(backgroundTransactionRefreshEnabled: true, simplefinBackgroundSyncEnabled: true))
         let details = try #require(output.settings.backgroundRefreshDebug.recentRuns.first?.diagnosticDetails)
         #expect(details.bankOutcome == .timedOut)
         #expect(details.bankDurationMilliseconds != nil)
@@ -519,11 +480,7 @@ struct BackgroundTransactionWorkflowTests {
             runner: runner,
             bankSyncApplier: FakeBackgroundBankSyncApplier(result: .failure(FakeRefreshError(message: "private account secret")))
         )
-        let output = await workflow.performRefresh(
-            timeLimit: .seconds(25), isDemoMode: false,
-            settings: AppSettings(backgroundTransactionRefreshEnabled: true, simplefinBackgroundSyncEnabled: true),
-            selectedBudget: nil, budgets: [], hasSyncCredentials: true, store: makeThrowawayStore()
-        )
+        let output = await standardRefresh(workflow, settings: AppSettings(backgroundTransactionRefreshEnabled: true, simplefinBackgroundSyncEnabled: true))
         let details = try #require(output.settings.backgroundRefreshDebug.recentRuns.first?.diagnosticDetails)
         #expect(details.bankOutcome == .failed)
         #expect(!output.settings.backgroundRefreshDebug.recentRuns[0].message.contains("private account secret"))
@@ -592,15 +549,7 @@ struct BackgroundTransactionWorkflowTests {
         let (workflow, _) = makeWorkflow(runner: runner)
         let settings = AppSettings(backgroundTransactionRefreshEnabled: true)
 
-        let output = await workflow.performRefresh(
-            timeLimit: .seconds(25),
-            isDemoMode: false,
-            settings: settings,
-            selectedBudget: nil,
-            budgets: [],
-            hasSyncCredentials: true,
-            store: makeThrowawayStore()
-        )
+        let output = await standardRefresh(workflow, settings: settings)
 
         #expect(output.outcome == failure.outcome)
         let run = try #require(output.settings.backgroundRefreshDebug.recentRuns.first)
@@ -641,6 +590,21 @@ struct BackgroundTransactionWorkflowTests {
     }
 
     // MARK: Helpers
+
+    private func standardRefresh(
+        _ workflow: BackgroundTransactionWorkflow,
+        settings: AppSettings
+    ) async -> BackgroundTransactionWorkflow.RefreshResult {
+        await workflow.performRefresh(
+            timeLimit: .seconds(25),
+            isDemoMode: false,
+            settings: settings,
+            selectedBudget: nil,
+            budgets: [],
+            hasSyncCredentials: true,
+            store: makeThrowawayStore()
+        )
+    }
 
     private func makeWorkflow(
         authorizationRequester: @escaping @MainActor () async throws -> Bool = { true },

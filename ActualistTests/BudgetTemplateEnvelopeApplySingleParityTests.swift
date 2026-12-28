@@ -10,45 +10,26 @@ extension LocalFirstActualStoreTests {
         case copy
         case periodic
         case by
-        case monthlyLimit
-        case dailyLimit
-        case weeklyLimit
+        case monthlyLimit = "monthly-limit"
+        case dailyLimit = "daily-limit"
+        case weeklyLimit = "weekly-limit"
         case refill
         case average
-        case adjustedAverage
-        case currentIncomePercent
-        case previousIncomePercent
-        case availablePercent
+        case adjustedAverage = "adjusted-average"
+        case currentIncomePercent = "current-income-percent"
+        case previousIncomePercent = "previous-income-percent"
+        case availablePercent = "available-percent"
         case spend
-        case monthlySchedule
-        case annualSchedule
-        case priorityOne
-        case remainderCapped
-        case remainderOpen
-        case goalOnly
-        case mixedGoal
-        case orphanGoal
+        case monthlySchedule = "monthly-schedule"
+        case annualSchedule = "annual-schedule"
+        case priorityOne = "priority-one"
+        case remainderCapped = "remainder-capped"
+        case remainderOpen = "remainder-open"
+        case goalOnly = "goal-only"
+        case mixedGoal = "mixed-goal"
+        case orphanGoal = "orphan-goal"
 
-        var categoryID: String {
-            switch self {
-            case .monthlyLimit: "monthly-limit"
-            case .dailyLimit: "daily-limit"
-            case .weeklyLimit: "weekly-limit"
-            case .adjustedAverage: "adjusted-average"
-            case .currentIncomePercent: "current-income-percent"
-            case .previousIncomePercent: "previous-income-percent"
-            case .availablePercent: "available-percent"
-            case .monthlySchedule: "monthly-schedule"
-            case .annualSchedule: "annual-schedule"
-            case .priorityOne: "priority-one"
-            case .remainderCapped: "remainder-capped"
-            case .remainderOpen: "remainder-open"
-            case .goalOnly: "goal-only"
-            case .mixedGoal: "mixed-goal"
-            case .orphanGoal: "orphan-goal"
-            default: rawValue
-            }
-        }
+        var categoryID: String { rawValue }
 
         var expected: BudgetTemplateApplySingleStoredRow {
             switch self {

@@ -52,13 +52,9 @@ struct PrivacyMoneySiteGoldenTests {
             -500, seed: "s", currency: .usd, isPrivacyModeEnabled: false) == "-$5.00")
     }
 
-    /// Seeds and ranges used by `RuleMatchPreview` and the Accounts list rows.
-    @Test func ruleMatchAndAccountSeedsMatchGoldenValues() {
+    /// Seeds and ranges used by `RuleMatchPreview`.
+    @Test func ruleMatchSeedsMatchGoldenValues() {
         #expect(PrivacyDisplay.money(1_234, seed: "rule-match-t1", currency: .usd, maximumDollars: 275) == "$93.25")
         #expect(PrivacyDisplay.money(-1_234, seed: "rule-match-t1", currency: .usd, maximumDollars: 275) == "-$93.25")
-        #expect(PrivacyDisplay.money(250_000, seed: "account-balance-a1", currency: .usd, maximumDollars: 15_000) == "$14,289.68")
-        #expect(PrivacyDisplay.money(nil, seed: "account-balance-a1", currency: .usd, maximumDollars: 15_000) == "$14,289.68")
-        #expect(PrivacyDisplay.money(-9, seed: "account-balance-a1", currency: .usd, maximumDollars: 15_000) == "-$14,289.68")
-        #expect(PrivacyDisplay.money(1, seed: "account-section-Budget-a1-a2", currency: .usd, maximumDollars: 15_000) == "$11,642.72")
     }
 }

@@ -223,7 +223,6 @@ enum CategoryLearningOracleReplay {
         model.setAmountInput(String(abs(amount)))
         model.date = try noon(day)
         if let categoryID = input["category"] as? String {
-            // The sheet offers no category on an off-budget account; the view model ignores the pick.
             model.selectCategory(try require(model.categories.first { $0.id == categoryID }, categoryID))
         } else {
             model.clearCategory()

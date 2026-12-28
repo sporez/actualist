@@ -19,17 +19,12 @@ struct NewBudgetStarterSchemaTests {
         try ParityOraclePin.fixtureURL("NewBudget")
     }
 
-    private func makeSeed(
-        identityGenerator: @escaping @Sendable () -> String = { UUID().uuidString }
-    ) throws -> (database: BudgetDatabase, url: URL) {
+    private func makeSeed() throws -> (database: BudgetDatabase, url: URL) {
         let directory = FileManager.default.temporaryDirectory
             .appending(path: "NewBudgetSchema-\(UUID().uuidString)", directoryHint: .isDirectory)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         let url = directory.appending(path: "db.sqlite")
-        let database = try NewBudgetSeedSQL.makeNewBudgetStarterDatabase(
-            at: url,
-            identityGenerator: identityGenerator
-        )
+        let database = try NewBudgetSeedSQL.makeNewBudgetStarterDatabase(at: url)
         return (database, url)
     }
 

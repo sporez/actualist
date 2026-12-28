@@ -2,13 +2,6 @@ import Foundation
 import Testing
 @testable import Actualist
 
-/// Focused tests for `RuleEditorDraftState` covering the pure rule-editor draft
-/// logic previously embedded (untested) in SwiftUI binding setters: default
-/// values per value kind, condition operation-change value normalization,
-/// condition/action field-change re-derivation, action operation-change
-/// re-derivation, native amount values <-> Actual minor-units, calendar dates,
-/// range get/set, and
-/// multi-value array mutation including payee toggle behavior.
 struct RuleEditorDraftStateTests {
 
     // MARK: - defaultValue(for:)

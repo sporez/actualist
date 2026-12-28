@@ -14,10 +14,6 @@ struct EnableBankingPlanningTests {
     private typealias OpenedWritableStoreBundle = LocalFirstActualStoreTests.OpenedWritableStoreBundle
     private typealias StubEnableBankingTransport = EnableBankingTestSupport.StubTransport
 
-    private func enableBankingDownload(_ scenarioID: String) throws -> BankSyncAccountDownload {
-        try EnableBankingTestSupport.download(scenarioID)
-    }
-
     private func makeEnableBankingStore(
         simpleFIN: StubSimpleFINTransport = StubSimpleFINTransport(),
         enableBanking: StubEnableBankingTransport,
@@ -28,32 +24,18 @@ struct EnableBankingPlanningTests {
         )
     }
 
-    private func linkEnableBanking(
-        _ store: LocalFirstActualStore,
-        accountID: String,
-        remoteAccountID: String,
-        bankName: String?
-    ) async throws {
-        try await EnableBankingTestSupport.link(store, accountID: accountID, remoteAccountID: remoteAccountID, bankName: bankName)
-    }
-
-
     // MARK: - Routing
 
     @Test func mixedBudgetBatchesSimpleFINThenRequestsEnableBankingPerAccountInOrder() async throws {
-        let simpleFIN = StubSimpleFINTransport(
-            remoteAccounts: [support.remoteAccount(balance: "0.00")],
-            response: SimpleFINTransactionsResponse(
-                downloads: ["sfin-1": BankSyncAccountDownload(
-                    transactions: [support.remoteTransaction(id: "sf-1", amount: "-10.00", dayID: "20261001", payeeName: "Coffee Shop")],
-                    startingBalance: nil, errorType: nil, errorCode: nil
-                )],
-                errorType: nil, errorCode: nil
-            )
+        let simpleFIN = support.stubbedTransport(
+            transactions: [
+                support.remoteTransaction(id: "sf-1", amount: "-10.00", dayID: "20261001", payeeName: "Coffee Shop")
+            ],
+            remoteAccounts: [support.remoteAccount(balance: "0.00")]
         )
         let enableBanking = StubEnableBankingTransport([
-            "eb-acct-checking": .success(try enableBankingDownload("booked-and-pending")),
-            "eb-acct-gbp": .success(try enableBankingDownload("non-eur-account")),
+            "eb-acct-checking": .success(try EnableBankingTestSupport.download("booked-and-pending")),
+            "eb-acct-gbp": .success(try EnableBankingTestSupport.download("non-eur-account")),
         ])
         // Import Pending is off for `credit` (keyed by the local account ID) and unset for `tracking`.
         let bundle = try await makeEnableBankingStore(
@@ -66,8 +48,8 @@ struct EnableBankingPlanningTests {
         )
         let store = bundle.store
         try await store.bankSync.linkBankAccount("savings", to: support.remoteAccount(), budgetID: "group-1")
-        try await linkEnableBanking(store, accountID: "credit", remoteAccountID: "eb-acct-checking", bankName: "Synthetic Bank")
-        try await linkEnableBanking(store, accountID: "tracking", remoteAccountID: "eb-acct-gbp", bankName: nil)
+        try await EnableBankingTestSupport.link(store, accountID: "credit", remoteAccountID: "eb-acct-checking", bankName: "Synthetic Bank")
+        try await EnableBankingTestSupport.link(store, accountID: "tracking", remoteAccountID: "eb-acct-gbp", bankName: nil)
 
         let plans = try await store.bankSyncPlans.downloadBankSyncPlans(
             accountIDs: ["credit", "savings", "tracking"],
@@ -99,10 +81,10 @@ struct EnableBankingPlanningTests {
     @Test func enableBankingOnlyRunNeverAsksAboutSimpleFIN() async throws {
         let simpleFIN = StubSimpleFINTransport(support: .notConfigured)
         let enableBanking = StubEnableBankingTransport([
-            "eb-acct-checking": .success(try enableBankingDownload("empty-download")),
+            "eb-acct-checking": .success(try EnableBankingTestSupport.download("empty-download")),
         ])
         let bundle = try await makeEnableBankingStore(simpleFIN: simpleFIN, enableBanking: enableBanking)
-        try await linkEnableBanking(bundle.store, accountID: "credit", remoteAccountID: "eb-acct-checking", bankName: "Synthetic Bank")
+        try await EnableBankingTestSupport.link(bundle.store, accountID: "credit", remoteAccountID: "eb-acct-checking", bankName: "Synthetic Bank")
 
         let plans = try await bundle.store.bankSyncPlans.downloadBankSyncPlans(accountIDs: ["credit"], budgetID: "group-1")
 
@@ -113,7 +95,7 @@ struct EnableBankingPlanningTests {
 
     @Test func otherProvidersAreRefused() async throws {
         let bundle = try await makeEnableBankingStore(enableBanking: StubEnableBankingTransport())
-        try await linkEnableBanking(bundle.store, accountID: "credit", remoteAccountID: "gc-1", bankName: nil)
+        try await EnableBankingTestSupport.link(bundle.store, accountID: "credit", remoteAccountID: "gc-1", bankName: nil)
         let queue = try await bundle.store.requireDatabase(for: "group-1").queue
         try await queue.write { db in
             try db.execute(sql: "UPDATE accounts SET account_sync_source = 'goCardless' WHERE id = 'credit'")
@@ -130,12 +112,12 @@ struct EnableBankingPlanningTests {
         // The status answers; the transactions route is missing, so the batch throws.
         let simpleFIN = StubSimpleFINTransport(remoteAccounts: [support.remoteAccount(balance: "0.00")], response: nil)
         let enableBanking = StubEnableBankingTransport([
-            "eb-acct-checking": .success(try enableBankingDownload("booked-and-pending")),
+            "eb-acct-checking": .success(try EnableBankingTestSupport.download("booked-and-pending")),
         ])
         let bundle = try await makeEnableBankingStore(simpleFIN: simpleFIN, enableBanking: enableBanking)
         let store = bundle.store
         try await store.bankSync.linkBankAccount("savings", to: support.remoteAccount(), budgetID: "group-1")
-        try await linkEnableBanking(store, accountID: "credit", remoteAccountID: "eb-acct-checking", bankName: nil)
+        try await EnableBankingTestSupport.link(store, accountID: "credit", remoteAccountID: "eb-acct-checking", bankName: nil)
 
         let run = try await store.bankSyncPlans.downloadBankSyncRun(accountIDs: ["savings", "credit"], budgetID: "group-1")
 
@@ -152,7 +134,7 @@ struct EnableBankingPlanningTests {
     @Test func unreachableSimpleFINRecordsItsStatusAndTheEnableBankingAccountsStillDownload() async throws {
         let simpleFIN = StubSimpleFINTransport(failure: .transport(.cannotConnectToHost))
         let enableBanking = StubEnableBankingTransport([
-            "eb-acct-checking": .success(try enableBankingDownload("empty-download")),
+            "eb-acct-checking": .success(try EnableBankingTestSupport.download("empty-download")),
         ])
         let bundle = try await makeEnableBankingStore(simpleFIN: simpleFIN, enableBanking: enableBanking)
         let store = bundle.store
@@ -163,7 +145,7 @@ struct EnableBankingPlanningTests {
                 UPDATE accounts SET account_id = 'sfin-1', account_sync_source = 'simpleFin' WHERE id = 'savings'
                 """)
         }
-        try await linkEnableBanking(store, accountID: "credit", remoteAccountID: "eb-acct-checking", bankName: nil)
+        try await EnableBankingTestSupport.link(store, accountID: "credit", remoteAccountID: "eb-acct-checking", bankName: nil)
 
         let run = try await store.bankSyncPlans.downloadBankSyncRun(accountIDs: ["savings", "credit"], budgetID: "group-1")
 
@@ -176,10 +158,10 @@ struct EnableBankingPlanningTests {
     /// for the accounts it did not reach.
     @Test func passedDeadlineLeavesTheEnableBankingAccountsForTheNextRun() async throws {
         let enableBanking = StubEnableBankingTransport([
-            "eb-acct-checking": .success(try enableBankingDownload("booked-and-pending")),
+            "eb-acct-checking": .success(try EnableBankingTestSupport.download("booked-and-pending")),
         ])
         let bundle = try await makeEnableBankingStore(enableBanking: enableBanking)
-        try await linkEnableBanking(bundle.store, accountID: "credit", remoteAccountID: "eb-acct-checking", bankName: nil)
+        try await EnableBankingTestSupport.link(bundle.store, accountID: "credit", remoteAccountID: "eb-acct-checking", bankName: nil)
 
         let run = try await bundle.store.bankSyncPlans.downloadBankSyncRun(
             accountIDs: ["credit"], budgetID: "group-1", enableBankingDeadline: .now
@@ -193,14 +175,14 @@ struct EnableBankingPlanningTests {
 
     @Test func requestStillRunningAtTheDeadlineIsAbandoned() async throws {
         let enableBanking = StubEnableBankingTransport([
-            "eb-acct-checking": .success(try enableBankingDownload("booked-and-pending")),
-            "eb-acct-gbp": .success(try enableBankingDownload("non-eur-account")),
+            "eb-acct-checking": .success(try EnableBankingTestSupport.download("booked-and-pending")),
+            "eb-acct-gbp": .success(try EnableBankingTestSupport.download("non-eur-account")),
         ])
         let gate = TestLatch()
         await enableBanking.setGate(gate)
         let bundle = try await makeEnableBankingStore(enableBanking: enableBanking)
-        try await linkEnableBanking(bundle.store, accountID: "credit", remoteAccountID: "eb-acct-checking", bankName: nil)
-        try await linkEnableBanking(bundle.store, accountID: "tracking", remoteAccountID: "eb-acct-gbp", bankName: nil)
+        try await EnableBankingTestSupport.link(bundle.store, accountID: "credit", remoteAccountID: "eb-acct-checking", bankName: nil)
+        try await EnableBankingTestSupport.link(bundle.store, accountID: "tracking", remoteAccountID: "eb-acct-gbp", bankName: nil)
         // The gate stays closed past the deadline, so the first request is still running at it.
         // The deadline also covers the planner's reads before that request, so it leaves
         // room for them on a loaded machine.
@@ -222,25 +204,21 @@ struct EnableBankingPlanningTests {
 
     @Test(arguments: ["routes-missing", "not-configured"])
     func serverWithoutEnableBankingMarksThoseAccountsNotConfiguredAndKeepsSimpleFIN(scenarioID: String) async throws {
-        let simpleFIN = StubSimpleFINTransport(
-            remoteAccounts: [support.remoteAccount(balance: "0.00")],
-            response: SimpleFINTransactionsResponse(
-                downloads: ["sfin-1": BankSyncAccountDownload(
-                    transactions: [support.remoteTransaction(id: "sf-1", amount: "-10.00", dayID: "20261001", payeeName: "Coffee Shop")],
-                    startingBalance: nil, errorType: nil, errorCode: nil
-                )],
-                errorType: nil, errorCode: nil
-            )
+        let simpleFIN = support.stubbedTransport(
+            transactions: [
+                support.remoteTransaction(id: "sf-1", amount: "-10.00", dayID: "20261001", payeeName: "Coffee Shop")
+            ],
+            remoteAccounts: [support.remoteAccount(balance: "0.00")]
         )
         // routes-missing: an unlisted account answers like a server without the routes.
         let enableBanking = StubEnableBankingTransport(scenarioID == "not-configured"
-            ? ["eb-acct-checking": .success(try enableBankingDownload("not-configured"))]
+            ? ["eb-acct-checking": .success(try EnableBankingTestSupport.download("not-configured"))]
             : [:])
         let bundle = try await makeEnableBankingStore(simpleFIN: simpleFIN, enableBanking: enableBanking)
         let store = bundle.store
         try await store.bankSync.linkBankAccount("savings", to: support.remoteAccount(), budgetID: "group-1")
-        try await linkEnableBanking(store, accountID: "credit", remoteAccountID: "eb-acct-checking", bankName: "Synthetic Bank")
-        try await linkEnableBanking(store, accountID: "tracking", remoteAccountID: "eb-acct-gbp", bankName: "Synthetic UK Bank")
+        try await EnableBankingTestSupport.link(store, accountID: "credit", remoteAccountID: "eb-acct-checking", bankName: "Synthetic Bank")
+        try await EnableBankingTestSupport.link(store, accountID: "tracking", remoteAccountID: "eb-acct-gbp", bankName: "Synthetic UK Bank")
 
         let plans = try await store.bankSyncPlans.downloadBankSyncPlans(
             accountIDs: ["credit", "savings", "tracking"], budgetID: "group-1"
@@ -260,11 +238,11 @@ struct EnableBankingPlanningTests {
 
     @Test func expiredConsentIsReauthRequiredAndKeepsTheBalance() async throws {
         let enableBanking = StubEnableBankingTransport([
-            "eb-acct-checking": .success(try enableBankingDownload("expired-session-unauthorized")),
+            "eb-acct-checking": .success(try EnableBankingTestSupport.download("expired-session-unauthorized")),
         ])
         let bundle = try await makeEnableBankingStore(enableBanking: enableBanking)
         let store = bundle.store
-        try await linkEnableBanking(store, accountID: "credit", remoteAccountID: "eb-acct-checking", bankName: "Synthetic Bank")
+        try await EnableBankingTestSupport.link(store, accountID: "credit", remoteAccountID: "eb-acct-checking", bankName: "Synthetic Bank")
 
         let plan = try await store.downloadBankSyncPlan(accountID: "credit", budgetID: "group-1")
         #expect(plan.durableStatus == .reauthRequired)
@@ -278,12 +256,12 @@ struct EnableBankingPlanningTests {
     @Test func oneAccountsFailedRequestDoesNotStopTheNext() async throws {
         let enableBanking = StubEnableBankingTransport([
             "eb-acct-checking": .failure(.transport(.timedOut)),
-            "eb-acct-gbp": .success(try enableBankingDownload("non-eur-account")),
+            "eb-acct-gbp": .success(try EnableBankingTestSupport.download("non-eur-account")),
         ])
         let bundle = try await makeEnableBankingStore(enableBanking: enableBanking)
         let store = bundle.store
-        try await linkEnableBanking(store, accountID: "credit", remoteAccountID: "eb-acct-checking", bankName: "Synthetic Bank")
-        try await linkEnableBanking(store, accountID: "tracking", remoteAccountID: "eb-acct-gbp", bankName: "Synthetic UK Bank")
+        try await EnableBankingTestSupport.link(store, accountID: "credit", remoteAccountID: "eb-acct-checking", bankName: "Synthetic Bank")
+        try await EnableBankingTestSupport.link(store, accountID: "tracking", remoteAccountID: "eb-acct-gbp", bankName: "Synthetic UK Bank")
 
         let plans = try await store.bankSyncPlans.downloadBankSyncPlans(accountIDs: ["credit", "tracking"], budgetID: "group-1")
 
@@ -295,11 +273,11 @@ struct EnableBankingPlanningTests {
     @Test func expiredSignInEndsTheRun() async throws {
         let enableBanking = StubEnableBankingTransport([
             "eb-acct-checking": .failure(.httpStatus(401)),
-            "eb-acct-gbp": .success(try enableBankingDownload("non-eur-account")),
+            "eb-acct-gbp": .success(try EnableBankingTestSupport.download("non-eur-account")),
         ])
         let bundle = try await makeEnableBankingStore(enableBanking: enableBanking)
-        try await linkEnableBanking(bundle.store, accountID: "credit", remoteAccountID: "eb-acct-checking", bankName: nil)
-        try await linkEnableBanking(bundle.store, accountID: "tracking", remoteAccountID: "eb-acct-gbp", bankName: nil)
+        try await EnableBankingTestSupport.link(bundle.store, accountID: "credit", remoteAccountID: "eb-acct-checking", bankName: nil)
+        try await EnableBankingTestSupport.link(bundle.store, accountID: "tracking", remoteAccountID: "eb-acct-gbp", bankName: nil)
 
         await #expect(throws: ActualAPIError.self) {
             _ = try await bundle.store.bankSyncPlans.downloadBankSyncPlans(accountIDs: ["credit", "tracking"], budgetID: "group-1")
@@ -309,15 +287,15 @@ struct EnableBankingPlanningTests {
 
     @Test func budgetSwitchMidLoopStopsBeforeTheNextAccount() async throws {
         let enableBanking = StubEnableBankingTransport([
-            "eb-acct-checking": .success(try enableBankingDownload("booked-and-pending")),
-            "eb-acct-gbp": .success(try enableBankingDownload("non-eur-account")),
+            "eb-acct-checking": .success(try EnableBankingTestSupport.download("booked-and-pending")),
+            "eb-acct-gbp": .success(try EnableBankingTestSupport.download("non-eur-account")),
         ])
         let gate = TestLatch()
         await enableBanking.setGate(gate)
         let bundle = try await makeEnableBankingStore(enableBanking: enableBanking)
         let store = bundle.store
-        try await linkEnableBanking(store, accountID: "credit", remoteAccountID: "eb-acct-checking", bankName: nil)
-        try await linkEnableBanking(store, accountID: "tracking", remoteAccountID: "eb-acct-gbp", bankName: nil)
+        try await EnableBankingTestSupport.link(store, accountID: "credit", remoteAccountID: "eb-acct-checking", bankName: nil)
+        try await EnableBankingTestSupport.link(store, accountID: "tracking", remoteAccountID: "eb-acct-gbp", bankName: nil)
 
         let run = Task { @MainActor in
             try await store.bankSyncPlans.downloadBankSyncPlans(accountIDs: ["credit", "tracking"], budgetID: "group-1")
@@ -338,12 +316,12 @@ struct EnableBankingPlanningTests {
     @Test(arguments: [true, false])
     func rowsTheBankSentWithoutIDsImportOnceAndMatchOnTheNextSync(serverDerivesIDs: Bool) async throws {
         let download = serverDerivesIDs
-            ? try enableBankingDownload("missing-ids")
+            ? try EnableBankingTestSupport.download("missing-ids")
             : try EnableBankingTestSupport.downloadWithoutDerivedIDs("missing-ids")
         let enableBanking = StubEnableBankingTransport(["eb-acct-checking": .success(download)])
         let bundle = try await makeEnableBankingStore(enableBanking: enableBanking)
         let store = bundle.store
-        try await linkEnableBanking(store, accountID: "credit", remoteAccountID: "eb-acct-checking", bankName: nil)
+        try await EnableBankingTestSupport.link(store, accountID: "credit", remoteAccountID: "eb-acct-checking", bankName: nil)
 
         let first = try await store.downloadBankSyncPlan(accountID: "credit", budgetID: "group-1")
         #expect(first.problems.isEmpty)
@@ -360,15 +338,11 @@ struct EnableBankingPlanningTests {
     }
 
     @Test func simpleFINStillRefusesARowWithoutATransactionID() async throws {
-        let simpleFIN = StubSimpleFINTransport(
-            remoteAccounts: [support.remoteAccount(balance: "0.00")],
-            response: SimpleFINTransactionsResponse(
-                downloads: ["sfin-1": BankSyncAccountDownload(
-                    transactions: [support.remoteTransaction(id: " ", amount: "-10.00", dayID: "20261001", payeeName: "Coffee Shop")],
-                    startingBalance: nil, errorType: nil, errorCode: nil
-                )],
-                errorType: nil, errorCode: nil
-            )
+        let simpleFIN = support.stubbedTransport(
+            transactions: [
+                support.remoteTransaction(id: " ", amount: "-10.00", dayID: "20261001", payeeName: "Coffee Shop")
+            ],
+            remoteAccounts: [support.remoteAccount(balance: "0.00")]
         )
         let bundle = try await makeEnableBankingStore(simpleFIN: simpleFIN, enableBanking: StubEnableBankingTransport())
         try await bundle.store.bankSync.linkBankAccount("savings", to: support.remoteAccount(), budgetID: "group-1")
@@ -381,22 +355,18 @@ struct EnableBankingPlanningTests {
     /// a payee instead of blocking the account. SimpleFIN keeps refusing a row without one.
     @Test func enableBankingRowWithoutAPayeeImportsWithoutOne() async throws {
         let enableBanking = StubEnableBankingTransport([
-            "eb-acct-checking": .success(try enableBankingDownload("payee-and-sign")),
+            "eb-acct-checking": .success(try EnableBankingTestSupport.download("payee-and-sign")),
         ])
-        let simpleFIN = StubSimpleFINTransport(
-            remoteAccounts: [support.remoteAccount(balance: "0.00")],
-            response: SimpleFINTransactionsResponse(
-                downloads: ["sfin-1": BankSyncAccountDownload(
-                    transactions: [support.remoteTransaction(id: "sf-1", amount: "-10.00", dayID: "20261001", payeeName: " ")],
-                    startingBalance: nil, errorType: nil, errorCode: nil
-                )],
-                errorType: nil, errorCode: nil
-            )
+        let simpleFIN = support.stubbedTransport(
+            transactions: [
+                support.remoteTransaction(id: "sf-1", amount: "-10.00", dayID: "20261001", payeeName: " ")
+            ],
+            remoteAccounts: [support.remoteAccount(balance: "0.00")]
         )
         let bundle = try await makeEnableBankingStore(simpleFIN: simpleFIN, enableBanking: enableBanking)
         let store = bundle.store
         try await store.bankSync.linkBankAccount("savings", to: support.remoteAccount(), budgetID: "group-1")
-        try await linkEnableBanking(store, accountID: "credit", remoteAccountID: "eb-acct-checking", bankName: nil)
+        try await EnableBankingTestSupport.link(store, accountID: "credit", remoteAccountID: "eb-acct-checking", bankName: nil)
 
         let plans = try await store.bankSyncPlans.downloadBankSyncPlans(accountIDs: ["credit", "savings"], budgetID: "group-1")
 
@@ -419,11 +389,11 @@ struct EnableBankingPlanningTests {
     /// no review line, so the whole sync was refused.
     @Test func resyncClearsTheBlankBankPayeeOfARowWithoutAPayee() async throws {
         let enableBanking = StubEnableBankingTransport([
-            "eb-sandbox-mock-aspsp-account": .success(try enableBankingDownload("sandbox-mock-aspsp")),
+            "eb-sandbox-mock-aspsp-account": .success(try EnableBankingTestSupport.download("sandbox-mock-aspsp")),
         ])
         let bundle = try await makeEnableBankingStore(enableBanking: enableBanking)
         let store = bundle.store
-        try await linkEnableBanking(store, accountID: "credit", remoteAccountID: "eb-sandbox-mock-aspsp-account", bankName: "Mock ASPSP")
+        try await EnableBankingTestSupport.link(store, accountID: "credit", remoteAccountID: "eb-sandbox-mock-aspsp-account", bankName: "Mock ASPSP")
 
         let first = try await store.downloadBankSyncPlan(accountID: "credit", budgetID: "group-1")
         #expect(first.problems.isEmpty)
@@ -450,16 +420,16 @@ struct EnableBankingPlanningTests {
     /// A pending card payment the bank later books under a different ID updates the imported row.
     @Test func pendingRowBookedUnderANewIDUpdatesInsteadOfDuplicating() async throws {
         let enableBanking = StubEnableBankingTransport([
-            "eb-acct-checking": .success(try enableBankingDownload("pending-before-booking")),
+            "eb-acct-checking": .success(try EnableBankingTestSupport.download("pending-before-booking")),
         ])
         let bundle = try await makeEnableBankingStore(enableBanking: enableBanking)
         let store = bundle.store
-        try await linkEnableBanking(store, accountID: "credit", remoteAccountID: "eb-acct-checking", bankName: nil)
+        try await EnableBankingTestSupport.link(store, accountID: "credit", remoteAccountID: "eb-acct-checking", bankName: nil)
         let pending = try await store.downloadBankSyncPlan(accountID: "credit", budgetID: "group-1")
         #expect(pending.inserts.map(\.cleared) == [false])
         _ = try await store.bankSync.applyBankSyncPlan(pending, budgetID: "group-1")
 
-        await enableBanking.setAnswer(.success(try enableBankingDownload("pending-after-booking")), for: "eb-acct-checking")
+        await enableBanking.setAnswer(.success(try EnableBankingTestSupport.download("pending-after-booking")), for: "eb-acct-checking")
         let booked = try await store.downloadBankSyncPlan(accountID: "credit", budgetID: "group-1")
 
         #expect(booked.inserts.isEmpty)
@@ -470,7 +440,7 @@ struct EnableBankingPlanningTests {
 
     @Test func rowsAndBalanceInAnotherCurrencyImport() async throws {
         let enableBanking = StubEnableBankingTransport([
-            "eb-acct-gbp": .success(try enableBankingDownload("non-eur-account")),
+            "eb-acct-gbp": .success(try EnableBankingTestSupport.download("non-eur-account")),
         ])
         let bundle = try await makeEnableBankingStore(
             enableBanking: enableBanking,
@@ -479,7 +449,7 @@ struct EnableBankingPlanningTests {
                 INSERT INTO preferences VALUES ('defaultCurrencyCode', 'EUR');
                 """
         )
-        try await linkEnableBanking(bundle.store, accountID: "credit", remoteAccountID: "eb-acct-gbp", bankName: nil)
+        try await EnableBankingTestSupport.link(bundle.store, accountID: "credit", remoteAccountID: "eb-acct-gbp", bankName: nil)
 
         let plan = try await bundle.store.downloadBankSyncPlan(accountID: "credit", budgetID: "group-1")
         #expect(plan.problems.isEmpty)
@@ -490,10 +460,10 @@ struct EnableBankingPlanningTests {
     /// First sync of an empty account: the balance is the server's minor-unit
     /// balance, and the opening balance subtracts the planned inserts.
     @Test func firstSyncTakesTheServersMinorUnitBalance() async throws {
-        let download = try enableBankingDownload("booked-and-pending")
+        let download = try EnableBankingTestSupport.download("booked-and-pending")
         let enableBanking = StubEnableBankingTransport(["eb-acct-checking": .success(download)])
         let bundle = try await makeEnableBankingStore(enableBanking: enableBanking)
-        try await linkEnableBanking(bundle.store, accountID: "credit", remoteAccountID: "eb-acct-checking", bankName: nil)
+        try await EnableBankingTestSupport.link(bundle.store, accountID: "credit", remoteAccountID: "eb-acct-checking", bankName: nil)
 
         let plan = try await bundle.store.downloadBankSyncPlan(accountID: "credit", budgetID: "group-1")
         let balance = try #require(download.minorUnitBalance?.amount)
@@ -509,10 +479,10 @@ struct EnableBankingPlanningTests {
             BankSyncBalancePlanning.disposition(download: download, fallbackRemote: nil)
         }
         for name in ["booked-and-pending", "non-eur-account", "zero-decimal-currency"] {
-            let download = try enableBankingDownload(name)
+            let download = try EnableBankingTestSupport.download(name)
             #expect(disposition(download) == .set(try #require(download.minorUnitBalance).amount))
         }
-        #expect(disposition(try enableBankingDownload("balances-empty")) == .clear)
-        #expect(disposition(try enableBankingDownload("rate-limited")) == .preserve)
+        #expect(disposition(try EnableBankingTestSupport.download("balances-empty")) == .clear)
+        #expect(disposition(try EnableBankingTestSupport.download("rate-limited")) == .preserve)
     }
 }

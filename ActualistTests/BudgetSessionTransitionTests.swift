@@ -189,8 +189,6 @@ struct BudgetSessionTransitionTests {
         }
     }
 
-    /// Selecting a cached budget pulls after the open, so it needs a token
-    /// and a transport that answers.
     @Test func storeCancellationDuringLaunchRestoreIsSupersededWithoutDiscovery() async throws {
         let server = StubConnectionTransport(files: [fixtures.testRemoteFile()])
         let bundle = try await fixtures.makeOpenedWritableStoreBundle(

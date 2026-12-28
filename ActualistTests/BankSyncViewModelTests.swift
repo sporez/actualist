@@ -50,27 +50,6 @@ extension LocalFirstActualStoreTests {
         return (model, bundle)
     }
 
-    private func stubbedTransport(
-        transactions: [BankSyncRemoteTransaction],
-        remoteAccounts: [SimpleFINRemoteAccount] = []
-    ) -> StubSimpleFINTransport {
-        StubSimpleFINTransport(
-            remoteAccounts: remoteAccounts,
-            response: SimpleFINTransactionsResponse(
-                downloads: [
-                    "sfin-1": BankSyncAccountDownload(
-                        transactions: transactions,
-                        startingBalance: nil,
-                        errorType: nil,
-                        errorCode: nil
-                    )
-                ],
-                errorType: nil,
-                errorCode: nil
-            )
-        )
-    }
-
     @MainActor
     @Test func bankCancellationLeavesLoadsAndDownloadsRetryable() async throws {
         let transport = StubSimpleFINTransport(accountsFailure: .transport(.cancelled))

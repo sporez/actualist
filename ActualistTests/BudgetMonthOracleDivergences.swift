@@ -7,7 +7,7 @@ enum BudgetMonthDivergence: String, CaseIterable {
 }
 
 /// One case's mismatches split by divergence. Three kinds of row exist:
-/// - A cell or outcome row is classified directly, by its path, its step label, and its values (`classify`).
+/// - A cell or outcome row is classified directly, by its path and its values (`classify`).
 /// - A summary or cascade row at or after the case's first directly classified step (the anchor) takes that
 ///   anchor's divergence. This is co-occurrence within the case, not a trace of each row. A `final.` row is at or
 ///   after every step.
@@ -17,13 +17,13 @@ struct BudgetMonthDivergenceSplit {
     private(set) var byDivergence: [BudgetMonthDivergence: [ReplayMismatch]] = [:]
     private(set) var unclassified: [ReplayMismatch] = []
 
-    init(_ mismatches: [ReplayMismatch], stepLabels: [Int: String]) {
+    init(_ mismatches: [ReplayMismatch]) {
         var classified: [(step: Int, divergence: BudgetMonthDivergence, mismatch: ReplayMismatch)] = []
         var cascades: [(step: Int, mismatch: ReplayMismatch)] = []
         for mismatch in mismatches {
             if mismatch.path.contains(".consistency.") {
                 unclassified.append(mismatch)
-            } else if let divergence = Self.classify(mismatch, stepLabels: stepLabels) {
+            } else if let divergence = Self.classify(mismatch) {
                 classified.append((Self.stepIndex(mismatch.path), divergence, mismatch))
             } else {
                 cascades.append((Self.stepIndex(mismatch.path), mismatch))
@@ -61,7 +61,7 @@ struct BudgetMonthDivergenceSplit {
 
     /// Values use the canonical form: strings are quoted (`"N:0"`), numbers are bare, and an absent side is
     /// `missing`. Only OP-32 remains: every other budget-month divergence was fixed.
-    static func classify(_ mismatch: ReplayMismatch, stepLabels: [Int: String]) -> BudgetMonthDivergence? {
+    static func classify(_ mismatch: ReplayMismatch) -> BudgetMonthDivergence? {
         // `step<n>.cell.<dataset>/<row>/<column>`
         let parts = mismatch.path.split(separator: ".", maxSplits: 2, omittingEmptySubsequences: false)
         guard parts.count == 3, parts[1] == "cell" else { return nil }

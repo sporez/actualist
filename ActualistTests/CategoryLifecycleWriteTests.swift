@@ -9,7 +9,7 @@ struct CategoryLifecycleWriteTests {
 
     @Test func createCategoryRejectsDuplicatesIncomeInEnvelopeAndMissingSchema() async throws {
         let database = try await TestDatabaseFixtures.openedDatabase(
-            at: try makeSQLiteFixture(extraSQL: "INSERT INTO category_groups VALUES ('income', 'Income', 1, 0, 0, 2);"),
+            at: try support.makeSQLiteFixture(extraSQL: "INSERT INTO category_groups VALUES ('income', 'Income', 1, 0, 0, 2);"),
             localNodeID: "node1"
         )
         var builder = LocalFirstSyncMessageBuilder()
@@ -27,7 +27,7 @@ struct CategoryLifecycleWriteTests {
     }
 
     @Test func createCategorySupportsSnakeCaseMappingColumn() async throws {
-        let fixtureURL = try makeSQLiteFixture()
+        let fixtureURL = try support.makeSQLiteFixture()
         let queue = try DatabaseQueue(path: fixtureURL.path)
         try await queue.write { db in
             try db.execute(sql: "ALTER TABLE category_mapping RENAME COLUMN transferId TO transfer_id")
@@ -47,7 +47,7 @@ struct CategoryLifecycleWriteTests {
 
     @Test func trackingBudgetAllowsIncomeCategoryAndGroupRenames() async throws {
         let database = try await TestDatabaseFixtures.openedDatabase(
-            at: try makeSQLiteFixture(extraSQL: """
+            at: try support.makeSQLiteFixture(extraSQL: """
                 CREATE TABLE preferences (id TEXT PRIMARY KEY, value TEXT);
                 INSERT INTO preferences VALUES ('budgetType', 'tracking');
                 INSERT INTO category_groups VALUES ('income', 'Income', 1, 0, 0, 2);
@@ -69,7 +69,7 @@ struct CategoryLifecycleWriteTests {
 
     @Test func createGroupAppendsAndRejectsEmptyAndHiddenDuplicateNames() async throws {
         let database = try await TestDatabaseFixtures.openedDatabase(
-            at: try makeSQLiteFixture(extraSQL: "INSERT INTO category_groups VALUES ('hidden', 'Archived', 0, 1, 0, 4);"),
+            at: try support.makeSQLiteFixture(extraSQL: "INSERT INTO category_groups VALUES ('hidden', 'Archived', 0, 1, 0, 4);"),
             localNodeID: "node1"
         )
         var builder = LocalFirstSyncMessageBuilder()
@@ -86,7 +86,7 @@ struct CategoryLifecycleWriteTests {
 
     @Test func renameCategoryAndGroupTrimNoOpAndEnforceUniqueNames() async throws {
         let database = try await TestDatabaseFixtures.openedDatabase(
-            at: try makeSQLiteFixture(extraSQL: """
+            at: try support.makeSQLiteFixture(extraSQL: """
                 INSERT INTO category_groups VALUES ('bills', 'Bills', 0, 0, 0, 2);
                 INSERT INTO categories VALUES ('fuel', 'Fuel', 'group', 0, 0, 0, 2);
                 INSERT INTO category_mapping VALUES ('fuel', 'fuel');
@@ -109,7 +109,7 @@ struct CategoryLifecycleWriteTests {
 
     @Test func outlineWritesIntraAndCrossGroupChangesAndRejectsInvalidMoves() async throws {
         let database = try await TestDatabaseFixtures.openedDatabase(
-            at: try makeSQLiteFixture(extraSQL: """
+            at: try support.makeSQLiteFixture(extraSQL: """
                 INSERT INTO category_groups VALUES ('bills', 'Bills', 0, 0, 0, 2);
                 INSERT INTO category_groups VALUES ('income', 'Income', 1, 0, 0, 3);
                 INSERT INTO categories VALUES ('fuel', 'Fuel', 'group', 0, 0, 0, 2);
@@ -144,7 +144,7 @@ struct CategoryLifecycleWriteTests {
             _ = try await CategorySQL.applyCategoryOutlineMessages(stale, builder: &builder, in: database)
         }
         let trackingDatabase = try await TestDatabaseFixtures.openedDatabase(
-            at: try makeSQLiteFixture(extraSQL: """
+            at: try support.makeSQLiteFixture(extraSQL: """
                 CREATE TABLE preferences (id TEXT PRIMARY KEY, value TEXT);
                 INSERT INTO preferences VALUES ('budgetType', 'tracking');
                 INSERT INTO category_groups VALUES ('bills', 'Bills', 0, 0, 0, 2);
@@ -167,7 +167,7 @@ struct CategoryLifecycleWriteTests {
 
     @Test func outlineReplaysEachDragWithActualsShoveInOrder() async throws {
         let database = try await TestDatabaseFixtures.openedDatabase(
-            at: try makeSQLiteFixture(extraSQL: """
+            at: try support.makeSQLiteFixture(extraSQL: """
                 INSERT INTO category_groups VALUES ('bills', 'Bills', 0, 0, 0, 2);
                 INSERT INTO categories VALUES ('fuel', 'Fuel', 'group', 0, 0, 0, 2);
                 INSERT INTO categories VALUES ('rent', 'Rent', 'bills', 0, 0, 0, 1);
@@ -201,7 +201,7 @@ struct CategoryLifecycleWriteTests {
 
     @Test func feedRowWhoseCategoryWasDeletedReadsAsHavingNoCategory() async throws {
         let database = try await TestDatabaseFixtures.openedDatabase(
-            at: try makeSQLiteFixture(extraSQL: "UPDATE categories SET tombstone = 1 WHERE id = 'groceries';"),
+            at: try support.makeSQLiteFixture(extraSQL: "UPDATE categories SET tombstone = 1 WHERE id = 'groceries';"),
             localNodeID: "node1"
         )
         let transaction = try #require(try await TransactionReadSQL.fetchTransactions(in: database).first { $0.id == "txn" })
@@ -210,7 +210,7 @@ struct CategoryLifecycleWriteTests {
 
     @Test func fetchCategoryGroupsKeepsIncomeGroupsLast() async throws {
         let database = try await TestDatabaseFixtures.openedDatabase(
-            at: try makeSQLiteFixture(extraSQL: """
+            at: try support.makeSQLiteFixture(extraSQL: """
                 INSERT INTO category_groups VALUES ('income', 'Income', 1, 0, 0, 0.5);
                 INSERT INTO category_groups VALUES ('bills', 'Bills', 0, 0, 0, 9);
                 """),
@@ -221,7 +221,7 @@ struct CategoryLifecycleWriteTests {
     }
 
     @Test func storeCategoryLifecycleCommitsReloadsAndReturnsTheRequestedMonth() async throws {
-        let bundle = try await makeOpenedWritableStoreBundle()
+        let bundle = try await support.makeOpenedWritableStoreBundle()
         let loaded = try #require(await bundle.store.categoryLifecycle.createCategoryAndRefresh(
             name: "Fuel",
             groupID: "group",
@@ -254,7 +254,7 @@ struct CategoryLifecycleWriteTests {
     }
 
     @Test func storeCategoryLifecycleReloadsWithSnakeCaseMappingColumn() async throws {
-        let bundle = try await makeOpenedWritableStoreBundle(additionalFixtureSQL: """
+        let bundle = try await support.makeOpenedWritableStoreBundle(additionalFixtureSQL: """
             ALTER TABLE category_mapping RENAME COLUMN transferId TO transfer_id;
             """)
 
@@ -272,7 +272,7 @@ struct CategoryLifecycleWriteTests {
     }
 
     @Test func categoryNeedsTransferUsesMappedTransactionsBudgetAmountsAndDirectFallback() async throws {
-        let fixtureURL = try makeSQLiteFixture(extraSQL: """
+        let fixtureURL = try support.makeSQLiteFixture(extraSQL: """
             INSERT INTO categories VALUES ('mapped', 'Mapped', 'group', 0, 0, 0, 2);
             INSERT INTO categories VALUES ('funded', 'Funded', 'group', 0, 0, 0, 3);
             INSERT INTO categories VALUES ('clean', 'Clean', 'group', 0, 0, 0, 4);
@@ -296,7 +296,7 @@ struct CategoryLifecycleWriteTests {
     }
 
     @Test func deleteWithoutTransferWritesOnlyTombstoneAndRemovesCategoryFromReads() async throws {
-        let fixtureURL = try makeSQLiteFixture(extraSQL: """
+        let fixtureURL = try support.makeSQLiteFixture(extraSQL: """
             INSERT INTO categories VALUES ('clean', 'Clean', 'group', 0, 0, 0, 2);
             INSERT INTO category_mapping VALUES ('clean', 'clean');
             INSERT INTO zero_budgets VALUES (202607, 'clean', 0, 0);
@@ -325,7 +325,7 @@ struct CategoryLifecycleWriteTests {
     }
 
     @Test func deleteWithTransferMovesEachBudgetMonthForwardsMappingChainAndPreservesReads() async throws {
-        let fixtureURL = try makeSQLiteFixture(extraSQL: """
+        let fixtureURL = try support.makeSQLiteFixture(extraSQL: """
             INSERT INTO categories VALUES ('source', 'Source', 'group', 0, 0, 0, 2);
             INSERT INTO categories VALUES ('alias', 'Alias', 'group', 0, 0, 0, 3);
             INSERT INTO categories VALUES ('destination', 'Destination', 'group', 0, 0, 0, 4);
@@ -374,7 +374,7 @@ struct CategoryLifecycleWriteTests {
     }
 
     @Test func transferDeleteSupportsSnakeCaseMappingAndRejectsInvalidDestinationsAndSchema() async throws {
-        let fixtureURL = try makeSQLiteFixture(extraSQL: """
+        let fixtureURL = try support.makeSQLiteFixture(extraSQL: """
             INSERT INTO category_groups VALUES ('income', 'Income', 1, 0, 0, 2);
             INSERT INTO categories VALUES ('clean', 'Clean', 'group', 0, 0, 0, 2);
             INSERT INTO categories VALUES ('destination', 'Destination', 'group', 0, 0, 0, 3);
@@ -416,7 +416,7 @@ struct CategoryLifecycleWriteTests {
             )
         }
 
-        let missingTombstoneURL = try makeSQLiteFixture(extraSQL: """
+        let missingTombstoneURL = try support.makeSQLiteFixture(extraSQL: """
             INSERT INTO categories VALUES ('clean', 'Clean', 'group', 0, 0, 0, 2);
             INSERT INTO category_mapping VALUES ('clean', 'clean');
             """)
@@ -437,7 +437,7 @@ struct CategoryLifecycleWriteTests {
 
     @Test func transferDeleteRejectsBudgetAmountOverflow() async throws {
         let database = try await TestDatabaseFixtures.openedDatabase(
-            at: try makeSQLiteFixture(extraSQL: """
+            at: try support.makeSQLiteFixture(extraSQL: """
                 INSERT INTO categories VALUES ('source', 'Source', 'group', 0, 0, 0, 2);
                 INSERT INTO categories VALUES ('destination', 'Destination', 'group', 0, 0, 0, 3);
                 INSERT INTO category_mapping VALUES ('source', 'source');
@@ -458,7 +458,7 @@ struct CategoryLifecycleWriteTests {
     }
 
     @Test func groupDeleteTombstonesEveryChildAndTransfersWithOneExternalDestination() async throws {
-        let fixtureURL = try makeSQLiteFixture(extraSQL: """
+        let fixtureURL = try support.makeSQLiteFixture(extraSQL: """
             INSERT INTO category_groups VALUES ('victim', 'Victim', 0, 0, 0, 2);
             INSERT INTO category_groups VALUES ('empty', 'Empty', 0, 0, 0, 3);
             INSERT INTO categories VALUES ('one', 'One', 'victim', 0, 0, 0, 1);
@@ -500,7 +500,7 @@ struct CategoryLifecycleWriteTests {
     }
 
     @Test func inboundWebTransferAndTombstoneApplyGenericallyAndPreserveMoneyReads() async throws {
-        let fixtureURL = try makeSQLiteFixture(extraSQL: """
+        let fixtureURL = try support.makeSQLiteFixture(extraSQL: """
             INSERT INTO categories VALUES ('destination', 'Destination', 'group', 0, 0, 0, 2);
             INSERT INTO category_mapping VALUES ('destination', 'destination');
             """)
@@ -524,7 +524,7 @@ struct CategoryLifecycleWriteTests {
     }
 
     @Test func storeDeleteCommitsReloadsAndReturnsRequestedMonth() async throws {
-        let bundle = try await makeOpenedWritableStoreBundle(additionalFixtureSQL: """
+        let bundle = try await support.makeOpenedWritableStoreBundle(additionalFixtureSQL: """
             INSERT INTO categories VALUES ('clean-delete', 'Clean Delete', 'group', 0, 0, 0, 20, NULL);
             INSERT INTO category_mapping VALUES ('clean-delete', 'clean-delete');
             INSERT INTO zero_budgets VALUES (202607, 'clean-delete', 0, 0);
@@ -562,19 +562,9 @@ struct CategoryLifecycleWriteTests {
     }
 
     private func makeCategoryLifecycleFixtureWithoutMapping() throws -> URL {
-        let url = try makeSQLiteFixture()
+        let url = try support.makeSQLiteFixture()
         let queue = try DatabaseQueue(path: url.path)
         try queue.write { db in try db.execute(sql: "DROP TABLE category_mapping") }
         return url
-    }
-
-    private func makeSQLiteFixture(extraSQL: String = "") throws -> URL {
-        try support.makeSQLiteFixture(extraSQL: extraSQL)
-    }
-
-    private func makeOpenedWritableStoreBundle(
-        additionalFixtureSQL: String = ""
-    ) async throws -> LocalFirstActualStoreTests.OpenedWritableStoreBundle {
-        try await support.makeOpenedWritableStoreBundle(additionalFixtureSQL: additionalFixtureSQL)
     }
 }

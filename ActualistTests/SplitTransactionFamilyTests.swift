@@ -140,35 +140,7 @@ struct SplitTransactionFamilyTests {
             ResultExpected.self,
             fixture.caseData("parent-payee-update-preserves-child-override")
         )
-        let exactParent = SplitTransactionFamilyOps.recalculateSplit(
-            parent(isParent: true, payee: nil, children: [
-                child("child-1", amount: -6_000, sortOrder: -1),
-                child("child-2", amount: -4_000, sortOrder: -2),
-            ])
-        )
-        let source = [
-            exactParent.selected(),
-            SplitTransactionFamilyOps.makeChild(
-                parent: exactParent,
-                data: SplitTransactionPatch(
-                    id: "child-1",
-                    amount: -6_000,
-                    payee: .value("coffee"),
-                    notes: .value("inherited payee"),
-                    sortOrder: .value(-1)
-                )
-            ),
-            SplitTransactionFamilyOps.makeChild(
-                parent: exactParent,
-                data: SplitTransactionPatch(
-                    id: "child-2",
-                    amount: -4_000,
-                    payee: .value("market"),
-                    notes: .value("override payee"),
-                    sortOrder: .value(-2)
-                )
-            ),
-        ]
+        let (exactParent, source) = balancedParentAndSource()
         var overlay = exactParent
         overlay.payee = "tea"
         let result = SplitTransactionFamilyOps.updateTransaction(source, transaction: overlay)
@@ -183,35 +155,7 @@ struct SplitTransactionFamilyTests {
             ResultExpected.self,
             fixture.caseData("child-delete-recalculates-parent-error")
         )
-        let exactParent = SplitTransactionFamilyOps.recalculateSplit(
-            parent(isParent: true, payee: nil, children: [
-                child("child-1", amount: -6_000, sortOrder: -1),
-                child("child-2", amount: -4_000, sortOrder: -2),
-            ])
-        )
-        let source = [
-            exactParent.selected(),
-            SplitTransactionFamilyOps.makeChild(
-                parent: exactParent,
-                data: SplitTransactionPatch(
-                    id: "child-1",
-                    amount: -6_000,
-                    payee: .value("coffee"),
-                    notes: .value("inherited payee"),
-                    sortOrder: .value(-1)
-                )
-            ),
-            SplitTransactionFamilyOps.makeChild(
-                parent: exactParent,
-                data: SplitTransactionPatch(
-                    id: "child-2",
-                    amount: -4_000,
-                    payee: .value("market"),
-                    notes: .value("override payee"),
-                    sortOrder: .value(-2)
-                )
-            ),
-        ]
+        let source = balancedParentAndSource().source
         let result = SplitTransactionFamilyOps.deleteTransaction(source, id: "child-1")
         let observed = SplitTransactionFamilyOps.family(from: result.data)
         #expect(observed.rows == expected.result.rows)
@@ -226,12 +170,7 @@ struct SplitTransactionFamilyTests {
             ResultExpected.self,
             fixture.caseData("final-child-delete-collapses-parent")
         )
-        let exactParent = SplitTransactionFamilyOps.recalculateSplit(
-            parent(isParent: true, payee: nil, children: [
-                child("child-1", amount: -6_000, sortOrder: -1),
-                child("child-2", amount: -4_000, sortOrder: -2),
-            ])
-        )
+        let exactParent = balancedParent()
         let source = [
             exactParent.selected(),
             SplitTransactionFamilyOps.makeChild(
@@ -254,12 +193,7 @@ struct SplitTransactionFamilyTests {
     }
 
     @Test func addSplitTransactionAppendsZeroChildWithoutRecalculating() throws {
-        let exactParent = SplitTransactionFamilyOps.recalculateSplit(
-            parent(isParent: true, payee: nil, children: [
-                child("child-1", amount: -6_000, sortOrder: -1),
-                child("child-2", amount: -4_000, sortOrder: -2),
-            ])
-        )
+        let exactParent = balancedParent()
         let source = [
             exactParent.selected(),
             SplitTransactionFamilyOps.makeChild(
@@ -307,35 +241,7 @@ struct SplitTransactionFamilyTests {
             ResultExpected.self,
             mutationFixture().caseData("child-amount-update-recalculates-error")
         )
-        let exactParent = SplitTransactionFamilyOps.recalculateSplit(
-            parent(isParent: true, payee: nil, children: [
-                child("child-1", amount: -6_000, sortOrder: -1),
-                child("child-2", amount: -4_000, sortOrder: -2),
-            ])
-        )
-        let source = [
-            exactParent.selected(),
-            SplitTransactionFamilyOps.makeChild(
-                parent: exactParent,
-                data: SplitTransactionPatch(
-                    id: "child-1",
-                    amount: -6_000,
-                    payee: .value("coffee"),
-                    notes: .value("inherited payee"),
-                    sortOrder: .value(-1)
-                )
-            ),
-            SplitTransactionFamilyOps.makeChild(
-                parent: exactParent,
-                data: SplitTransactionPatch(
-                    id: "child-2",
-                    amount: -4_000,
-                    payee: .value("market"),
-                    notes: .value("override payee"),
-                    sortOrder: .value(-2)
-                )
-            ),
-        ]
+        let source = balancedParentAndSource().source
         var overlay = source[1]
         overlay.amount = -7_000
         let result = SplitTransactionFamilyOps.updateTransaction(source, transaction: overlay)
@@ -350,35 +256,7 @@ struct SplitTransactionFamilyTests {
             ResultExpected.self,
             mutationFixture().caseData("parent-date-account-cleared-propagate")
         )
-        let exactParent = SplitTransactionFamilyOps.recalculateSplit(
-            parent(isParent: true, payee: nil, children: [
-                child("child-1", amount: -6_000, sortOrder: -1),
-                child("child-2", amount: -4_000, sortOrder: -2),
-            ])
-        )
-        let source = [
-            exactParent.selected(),
-            SplitTransactionFamilyOps.makeChild(
-                parent: exactParent,
-                data: SplitTransactionPatch(
-                    id: "child-1",
-                    amount: -6_000,
-                    payee: .value("coffee"),
-                    notes: .value("inherited payee"),
-                    sortOrder: .value(-1)
-                )
-            ),
-            SplitTransactionFamilyOps.makeChild(
-                parent: exactParent,
-                data: SplitTransactionPatch(
-                    id: "child-2",
-                    amount: -4_000,
-                    payee: .value("market"),
-                    notes: .value("override payee"),
-                    sortOrder: .value(-2)
-                )
-            ),
-        ]
+        let (exactParent, source) = balancedParentAndSource()
         var overlay = exactParent.selected()
         overlay.date = "2026-08-20"
         overlay.account = "savings"
@@ -446,6 +324,45 @@ struct SplitTransactionFamilyTests {
             parent: baseParent,
             data: SplitTransactionPatch(id: id, amount: amount, sortOrder: .value(sortOrder))
         )
+    }
+
+    /// A 10,000 parent with two children, -6,000 and -4,000, that add up.
+    private func balancedParent() -> SplitTransactionRecord {
+        SplitTransactionFamilyOps.recalculateSplit(
+            parent(isParent: true, payee: nil, children: [
+                child("child-1", amount: -6_000, sortOrder: -1),
+                child("child-2", amount: -4_000, sortOrder: -2),
+            ])
+        )
+    }
+
+    /// The balanced parent and its rows as stored: children paid to coffee and market, with notes.
+    private func balancedParentAndSource() -> (parent: SplitTransactionRecord, source: [SplitTransactionRecord]) {
+        let exactParent = balancedParent()
+        let source = [
+            exactParent.selected(),
+            SplitTransactionFamilyOps.makeChild(
+                parent: exactParent,
+                data: SplitTransactionPatch(
+                    id: "child-1",
+                    amount: -6_000,
+                    payee: .value("coffee"),
+                    notes: .value("inherited payee"),
+                    sortOrder: .value(-1)
+                )
+            ),
+            SplitTransactionFamilyOps.makeChild(
+                parent: exactParent,
+                data: SplitTransactionPatch(
+                    id: "child-2",
+                    amount: -4_000,
+                    payee: .value("market"),
+                    notes: .value("override payee"),
+                    sortOrder: .value(-2)
+                )
+            ),
+        ]
+        return (exactParent, source)
     }
 
     private func selectedFamily(_ record: SplitTransactionRecord) -> SplitTransactionFamily {

@@ -10,8 +10,8 @@ struct ActualScheduleRecurrenceTests {
     }
 
     @Test func dailyAndInterval() throws {
-        let daily = try recurrence(start: "2026-09-01", frequency: .daily)
-        let everyThreeDays = try recurrence(start: "2026-09-01", frequency: .daily, interval: 3)
+        let daily = try ActualScheduleRecurrence(startDayID: "2026-09-01", frequency: .daily)
+        let everyThreeDays = try ActualScheduleRecurrence(startDayID: "2026-09-01", frequency: .daily, interval: 3)
         #expect(try daily.nextOccurrence(onOrAfter: "2026-09-04") == "2026-09-04")
         #expect(try everyThreeDays.nextOccurrence(onOrAfter: "2026-09-02") == "2026-09-04")
     }
@@ -19,8 +19,8 @@ struct ActualScheduleRecurrenceTests {
     @Test func weeklyAcrossDST() throws {
         var newYork = Calendar(identifier: .gregorian)
         newYork.timeZone = try #require(TimeZone(identifier: "America/New_York"))
-        let weekly = try recurrence(
-            start: "2026-03-01",
+        let weekly = try ActualScheduleRecurrence(
+            startDayID: "2026-03-01",
             frequency: .weekly,
             interval: 1,
             calendar: newYork
@@ -40,8 +40,8 @@ struct ActualScheduleRecurrenceTests {
     }
 
     @Test func monthlyMultipleDays() throws {
-        let monthly = try recurrence(
-            start: "2026-01-20",
+        let monthly = try ActualScheduleRecurrence(
+            startDayID: "2026-01-20",
             frequency: .monthly,
             patterns: [.dayOfMonth(15), .dayOfMonth(30)]
         )
@@ -50,8 +50,8 @@ struct ActualScheduleRecurrenceTests {
     }
 
     @Test func monthlyNthAndLastWeekday() throws {
-        let monthly = try recurrence(
-            start: "2026-01-01",
+        let monthly = try ActualScheduleRecurrence(
+            startDayID: "2026-01-01",
             frequency: .monthly,
             patterns: [
                 .weekday(.friday, ordinal: 2),
@@ -63,33 +63,33 @@ struct ActualScheduleRecurrenceTests {
     }
 
     @Test func monthEndAndLeapDay() throws {
-        let monthEnd = try recurrence(
-            start: "2026-01-01",
+        let monthEnd = try ActualScheduleRecurrence(
+            startDayID: "2026-01-01",
             frequency: .monthly,
             patterns: [.dayOfMonth(-1)]
         )
-        let leapDay = try recurrence(start: "2024-02-29", frequency: .yearly)
+        let leapDay = try ActualScheduleRecurrence(startDayID: "2024-02-29", frequency: .yearly)
         #expect(try monthEnd.nextOccurrence(onOrAfter: "2026-02-01") == "2026-02-28")
         #expect(try leapDay.nextOccurrence(onOrAfter: "2025-01-01") == "2028-02-29")
     }
 
     @Test func yearly() throws {
-        let yearly = try recurrence(start: "2024-11-15", frequency: .yearly, interval: 2)
+        let yearly = try ActualScheduleRecurrence(startDayID: "2024-11-15", frequency: .yearly, interval: 2)
         #expect(try yearly.nextOccurrence(onOrAfter: "2025-01-01") == "2026-11-15")
     }
 
     @Test func weekendBeforeAfter() throws {
-        let after = try recurrence(
-            start: "2026-09-05",
+        let after = try ActualScheduleRecurrence(
+            startDayID: "2026-09-05",
             frequency: .weekly,
             skipWeekend: true,
-            adjustment: .after
+            weekendAdjustment: .after
         )
-        let before = try recurrence(
-            start: "2026-09-05",
+        let before = try ActualScheduleRecurrence(
+            startDayID: "2026-09-05",
             frequency: .weekly,
             skipWeekend: true,
-            adjustment: .before
+            weekendAdjustment: .before
         )
         #expect(try after.nextOccurrence(onOrAfter: "2026-09-05") == "2026-09-07")
         #expect(try before.nextOccurrence(onOrAfter: "2026-09-01") == "2026-09-04")
@@ -98,8 +98,8 @@ struct ActualScheduleRecurrenceTests {
     }
 
     @Test func endAfterOccurrences() throws {
-        let limited = try recurrence(
-            start: "2026-09-01",
+        let limited = try ActualScheduleRecurrence(
+            startDayID: "2026-09-01",
             frequency: .weekly,
             ending: .afterOccurrences(3)
         )
@@ -108,8 +108,8 @@ struct ActualScheduleRecurrenceTests {
     }
 
     @Test func endOnDate() throws {
-        let limited = try recurrence(
-            start: "2026-09-01",
+        let limited = try ActualScheduleRecurrence(
+            startDayID: "2026-09-01",
             frequency: .daily,
             interval: 2,
             ending: .onDate("2026-09-05")
@@ -119,8 +119,8 @@ struct ActualScheduleRecurrenceTests {
     }
 
     @Test func exhaustedRecurrence() throws {
-        let exhausted = try recurrence(
-            start: "2026-09-01",
+        let exhausted = try ActualScheduleRecurrence(
+            startDayID: "2026-09-01",
             frequency: .daily,
             ending: .afterOccurrences(1)
         )
@@ -128,50 +128,50 @@ struct ActualScheduleRecurrenceTests {
     }
 
     @Test func lastOccurrenceOfCountAndDateEndings() throws {
-        #expect(try recurrence(start: "2026-09-01", frequency: .weekly, ending: .afterOccurrences(3))
+        #expect(try ActualScheduleRecurrence(startDayID: "2026-09-01", frequency: .weekly, ending: .afterOccurrences(3))
             .lastOccurrence() == "2026-09-15")
-        #expect(try recurrence(start: "2026-09-01", frequency: .daily, interval: 2, ending: .onDate("2026-09-06"))
+        #expect(try ActualScheduleRecurrence(startDayID: "2026-09-01", frequency: .daily, interval: 2, ending: .onDate("2026-09-06"))
             .lastOccurrence() == "2026-09-05")
         // February has no 31st, so the third occurrence is in May.
-        #expect(try recurrence(start: "2026-01-31", frequency: .monthly, ending: .afterOccurrences(3))
+        #expect(try ActualScheduleRecurrence(startDayID: "2026-01-31", frequency: .monthly, ending: .afterOccurrences(3))
             .lastOccurrence() == "2026-05-31")
-        #expect(try recurrence(start: "2024-02-29", frequency: .yearly, ending: .onDate("2027-12-31"))
+        #expect(try ActualScheduleRecurrence(startDayID: "2024-02-29", frequency: .yearly, ending: .onDate("2027-12-31"))
             .lastOccurrence() == "2024-02-29")
-        #expect(try recurrence(start: "2026-09-01", frequency: .weekly).lastOccurrence() == nil)
+        #expect(try ActualScheduleRecurrence(startDayID: "2026-09-01", frequency: .weekly).lastOccurrence() == nil)
     }
 
     @Test func lastOccurrenceEndBeforeStartIsNilAndZeroCountIsRejected() throws {
-        #expect(try recurrence(start: "2026-09-10", frequency: .daily, ending: .onDate("2026-09-01"))
+        #expect(try ActualScheduleRecurrence(startDayID: "2026-09-10", frequency: .daily, ending: .onDate("2026-09-01"))
             .lastOccurrence() == nil)
         #expect(throws: ActualScheduleRecurrenceError.invalidEnding) {
-            try recurrence(start: "2026-09-01", frequency: .daily, ending: .afterOccurrences(0))
+            try ActualScheduleRecurrence(startDayID: "2026-09-01", frequency: .daily, ending: .afterOccurrences(0))
         }
     }
 
     @Test func nextDateAfterLeavesAFridayThatStandsInForWeekendOccurrences() throws {
         // Daily: Saturday and Sunday both display as Friday 2026-10-09 under "before".
-        let daily = try recurrence(start: "2026-10-01", frequency: .daily, skipWeekend: true, adjustment: .before)
+        let daily = try ActualScheduleRecurrence(startDayID: "2026-10-01", frequency: .daily, skipWeekend: true, weekendAdjustment: .before)
         #expect(try daily.nextDateAfter("2026-10-09") == "2026-10-12")
         #expect(try daily.nextDateAfter("2026-10-08") == "2026-10-09")
         // Monthly on the 10th (a Saturday this October) is shown on Friday; the next is in November.
-        let monthly = try recurrence(start: "2026-08-10", frequency: .monthly, skipWeekend: true, adjustment: .before)
+        let monthly = try ActualScheduleRecurrence(startDayID: "2026-08-10", frequency: .monthly, skipWeekend: true, weekendAdjustment: .before)
         #expect(try monthly.nextDateAfter("2026-10-09") == "2026-11-10")
     }
 
     @Test func nextDateAfterReturnsNilWhenTheScheduleHasEnded() throws {
-        let ended = try recurrence(start: "2026-09-05", frequency: .weekly, ending: .afterOccurrences(2))
+        let ended = try ActualScheduleRecurrence(startDayID: "2026-09-05", frequency: .weekly, ending: .afterOccurrences(2))
         #expect(try ended.nextDateAfter("2026-09-12") == nil)
     }
 
     @Test func lastOccurrenceAppliesWeekendSolveAfterChoosingTheNaturalDate() throws {
         // 2026-09-05 is a Saturday; the second weekly occurrence is Saturday 2026-09-12.
-        let after = try recurrence(
-            start: "2026-09-05", frequency: .weekly, skipWeekend: true,
-            adjustment: .after, ending: .afterOccurrences(2)
+        let after = try ActualScheduleRecurrence(
+            startDayID: "2026-09-05", frequency: .weekly, skipWeekend: true,
+            weekendAdjustment: .after, ending: .afterOccurrences(2)
         )
-        let before = try recurrence(
-            start: "2026-09-05", frequency: .weekly, skipWeekend: true,
-            adjustment: .before, ending: .afterOccurrences(2)
+        let before = try ActualScheduleRecurrence(
+            startDayID: "2026-09-05", frequency: .weekly, skipWeekend: true,
+            weekendAdjustment: .before, ending: .afterOccurrences(2)
         )
         #expect(try after.lastOccurrence() == "2026-09-14")
         #expect(try before.lastOccurrence() == "2026-09-11")
@@ -179,8 +179,8 @@ struct ActualScheduleRecurrenceTests {
     }
 
     @Test func lastOccurrenceOfSplitMonthlyRulesUsesEachFamilyCount() throws {
-        let split = try recurrence(
-            start: "2026-09-01",
+        let split = try ActualScheduleRecurrence(
+            startDayID: "2026-09-01",
             frequency: .monthly,
             patterns: [.dayOfMonth(1), .weekday(.friday, ordinal: 1)],
             ending: .afterOccurrences(3)
@@ -246,8 +246,8 @@ struct ActualScheduleRecurrenceTests {
     }
 
     @Test func endCountAppliesToEachActualMonthlyPatternRule() throws {
-        let limited = try recurrence(
-            start: "2026-01-01",
+        let limited = try ActualScheduleRecurrence(
+            startDayID: "2026-01-01",
             frequency: .monthly,
             patterns: [
                 .dayOfMonth(1),
@@ -263,8 +263,8 @@ struct ActualScheduleRecurrenceTests {
     }
 
     @Test func monthlySearchJumpsToTheSupportedCalendarUpperBound() throws {
-        let monthly = try recurrence(
-            start: "0001-01-31",
+        let monthly = try ActualScheduleRecurrence(
+            startDayID: "0001-01-31",
             frequency: .monthly,
             patterns: [.dayOfMonth(31)]
         )
@@ -272,40 +272,18 @@ struct ActualScheduleRecurrenceTests {
     }
 
     @Test func intervalsBeyondTheSupportedCalendarReturnNoOccurrence() throws {
-        let monthly = try recurrence(
-            start: "0001-01-31",
+        let monthly = try ActualScheduleRecurrence(
+            startDayID: "0001-01-31",
             frequency: .monthly,
             interval: .max
         )
-        let yearly = try recurrence(
-            start: "0001-01-31",
+        let yearly = try ActualScheduleRecurrence(
+            startDayID: "0001-01-31",
             frequency: .yearly,
             interval: .max
         )
 
         #expect(try monthly.nextOccurrence(onOrAfter: "9999-12-01") == nil)
         #expect(try yearly.nextOccurrence(onOrAfter: "9999-12-01") == nil)
-    }
-
-    private func recurrence(
-        start: String,
-        frequency: ActualScheduleFrequency,
-        interval: Int = 1,
-        patterns: [ActualSchedulePattern] = [],
-        skipWeekend: Bool = false,
-        adjustment: ActualScheduleWeekendAdjustment = .after,
-        ending: ActualScheduleEnding = .never,
-        calendar: Calendar = .actualScheduleGregorian
-    ) throws -> ActualScheduleRecurrence {
-        try ActualScheduleRecurrence(
-            startDayID: start,
-            frequency: frequency,
-            interval: interval,
-            patterns: patterns,
-            skipWeekend: skipWeekend,
-            weekendAdjustment: adjustment,
-            ending: ending,
-            calendar: calendar
-        )
     }
 }

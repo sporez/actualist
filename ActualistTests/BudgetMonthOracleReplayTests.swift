@@ -113,7 +113,7 @@ struct BudgetMonthOracleReplayTests {
         let entry = try cases.entry(caseID)
         let seed = String(describing: entry["seed"] ?? "none")
         let replay = try await BudgetMonthOracleReplay.replay(entry)
-        let split = BudgetMonthDivergenceSplit(replay.mismatches, stepLabels: replay.stepLabels)
+        let split = BudgetMonthDivergenceSplit(replay.mismatches)
         let counts = BudgetMonthDivergence.allCases
             .map { "\($0.rawValue)=\(split.mismatches(for: $0).count)" }
             .joined(separator: " ")

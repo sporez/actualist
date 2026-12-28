@@ -2,10 +2,6 @@ import Foundation
 import Testing
 @testable import Actualist
 
-/// Focused tests for `TransactionEditorSubmissionCoordinator` covering
-/// create/update, `.submitting` → `.refetching` → `.clean` callback sequencing,
-/// duplicate-submit rejection, create/refresh failure/retry, cancellation, and
-/// stale-completion (a late callback after `cancel()` is a no-op).
 @MainActor
 struct TransactionEditorSubmissionCoordinatorTests {
     private static let testDate = Date(timeIntervalSince1970: 1_788_000_000)

@@ -149,12 +149,7 @@ extension LocalFirstActualStoreTests {
             syncError: .syncRejected(status: 400, reason: .fileHasReset)
         )
 
-        _ = try await bundle.store.budget.assignCategoryBudgetAndRefresh(expectedMode: nil,
-            categoryID: "groceries",
-            budgeted: 62_500,
-            budgetID: "group-1",
-            month: "2026-07"
-        ) {}
+        try await assignGroceries(bundle.store, budgeted: 62_500)
         let pendingCount = try await bundle.store.pendingLocalSyncMessageCount(budgetID: "group-1")
         #expect(pendingCount > 0)
 

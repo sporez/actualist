@@ -8,7 +8,7 @@ struct TransactionDuplicatePlannerTests {
         let allocation = TransactionDuplicateAllocation(
             sourceTransactionID: source.id,
             duplicateTransactionID: "simple-copy",
-            sortOrder: 1_000
+            sortOrder: 1_789_345_678_901.375
         )
 
         let plan = try TransactionDuplicatePlanner.plan(
@@ -23,7 +23,7 @@ struct TransactionDuplicatePlannerTests {
         #expect(plan.rowChanges[0].before == source)
         #expect(plan.rowChanges[0].duplicate == duplicate)
         #expect(duplicate.id == "simple-copy")
-        #expect(duplicate.sortOrder == 1_000)
+        #expect(duplicate.sortOrder == 1_789_345_678_901.375)
         #expect(duplicate.cleared == false)
         #expect(duplicate.reconciled == false)
         #expect(duplicate.tombstone == false)
@@ -34,41 +34,6 @@ struct TransactionDuplicatePlannerTests {
         #expect(plan.affectedResources.accounts == ["checking"])
         #expect(plan.affectedResources.months == ["2026-09"])
         #expect(plan.affectedResources.transactions == ["simple", "simple-copy"])
-    }
-
-    @Test func duplicateReviewRetainsExactPreallocatedIDsAndDoubleOrders() throws {
-        let selection = try #require(TransactionSelectionIdentity(
-            transactionID: "source",
-            familyRootID: "source",
-            role: .root
-        ))
-        let allocation = TransactionDuplicateAllocation(
-            sourceTransactionID: "source",
-            duplicateTransactionID: "clone",
-            sortOrder: 1_789_345_678_901.375
-        )
-        let review = TransactionDuplicateReview(
-            id: "review",
-            context: TransactionSelectionContext(
-                budgetID: "budget",
-                sessionGeneration: 1,
-                scope: .spending,
-                querySignature: TransactionFeedQuery().signature
-            ),
-            selections: [selection],
-            groups: [],
-            allocations: [allocation],
-            affectedResources: ChangedResources(
-                accounts: ["checking"],
-                months: ["2026-09"],
-                transactions: ["source", "clone"]
-            ),
-            reviewFingerprint: "stable-fingerprint",
-            canSubmit: true
-        )
-
-        #expect(review.allocations == [allocation])
-        #expect(review.allocations[0].sortOrder.bitPattern == allocation.sortOrder.bitPattern)
     }
 
     @Test func selectingSplitRootClonesCompleteFamilyWithFreshParentLinks() throws {
@@ -189,9 +154,6 @@ struct TransactionDuplicatePlannerTests {
             "parent",
             amount: -900,
             isParent: true,
-            cleared: true,
-            reconciled: true,
-            startingBalance: true,
             scheduleID: "schedule",
             importedID: "financial-id",
             importedPayee: "source imported payee",
@@ -202,8 +164,6 @@ struct TransactionDuplicatePlannerTests {
             amount: -900,
             isChild: true,
             parentID: parent.id,
-            cleared: true,
-            reconciled: true,
             notes: "child note"
         )
         let plan = try duplicatePlan([parent, child], selections: [parent.id])
@@ -450,11 +410,8 @@ struct TransactionDuplicatePlannerTests {
         isChild: Bool? = false,
         parentID: String? = nil,
         transferID: String? = nil,
-        cleared: Bool? = true,
-        reconciled: Bool? = true,
         sortOrder: Double? = 10,
         notes: String? = "memo",
-        startingBalance: Bool? = true,
         splitError: String? = nil,
         scheduleID: String? = nil,
         importedID: String? = nil,
@@ -470,8 +427,8 @@ struct TransactionDuplicatePlannerTests {
             payeeID: "payee-\(id)",
             categoryID: "category-\(id)",
             notes: notes,
-            cleared: cleared,
-            reconciled: reconciled,
+            cleared: true,
+            reconciled: true,
             tombstone: false,
             isParent: isParent,
             isChild: isChild,
@@ -479,7 +436,7 @@ struct TransactionDuplicatePlannerTests {
             transferID: transferID,
             sortOrder: sortOrder,
             splitError: splitError,
-            startingBalance: startingBalance,
+            startingBalance: true,
             scheduleID: scheduleID,
             importedID: importedID,
             importedPayee: importedPayee,

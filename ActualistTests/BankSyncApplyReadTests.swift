@@ -12,14 +12,9 @@ struct BankSyncApplyReadTests {
     private static let existingRowsMarker = "AS financial_id"
 
     private func transport(transactions: [BankSyncRemoteTransaction]) -> LocalFirstActualStoreTests.StubSimpleFINTransport {
-        .init(
-            remoteAccounts: [fixtures.remoteAccount(balance: "0.00")],
-            response: SimpleFINTransactionsResponse(
-                downloads: ["sfin-1": BankSyncAccountDownload(
-                    transactions: transactions, startingBalance: nil, errorType: nil, errorCode: nil)],
-                errorType: nil,
-                errorCode: nil
-            )
+        fixtures.stubbedTransport(
+            transactions: transactions,
+            remoteAccounts: [fixtures.remoteAccount(balance: "0.00")]
         )
     }
 

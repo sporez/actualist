@@ -137,6 +137,30 @@ extension LocalFirstActualStoreTests {
         )
     }
 
+    /// One account, `sfin-1`, whose download is `transactions` and has no errors.
+    func stubbedTransport(
+        support: BankSyncServerSupport = .configured,
+        transactions: [BankSyncRemoteTransaction],
+        remoteAccounts: [SimpleFINRemoteAccount] = []
+    ) -> StubSimpleFINTransport {
+        StubSimpleFINTransport(
+            support: support,
+            remoteAccounts: remoteAccounts,
+            response: SimpleFINTransactionsResponse(
+                downloads: [
+                    "sfin-1": BankSyncAccountDownload(
+                        transactions: transactions,
+                        startingBalance: nil,
+                        errorType: nil,
+                        errorCode: nil
+                    )
+                ],
+                errorType: nil,
+                errorCode: nil
+            )
+        )
+    }
+
     func remoteTransaction(
         id: String,
         amount: String,
@@ -173,22 +197,11 @@ extension LocalFirstActualStoreTests {
     // MARK: - Second apply is a no-op
 
     @Test func secondApplyHasZeroInsertsAndZeroUpdates() async throws {
-        let transport = StubSimpleFINTransport(
-            remoteAccounts: [remoteAccount(balance: "0.00")],
-            response: SimpleFINTransactionsResponse(
-                downloads: [
-                    "sfin-1": BankSyncAccountDownload(
-                        transactions: [
-                            remoteTransaction(id: "d1", amount: "-10.00", dayID: "20260701", payeeName: "Coffee Shop")
-                        ],
-                        startingBalance: nil,
-                        errorType: nil,
-                        errorCode: nil
-                    )
-                ],
-                errorType: nil,
-                errorCode: nil
-            )
+        let transport = stubbedTransport(
+            transactions: [
+                remoteTransaction(id: "d1", amount: "-10.00", dayID: "20260701", payeeName: "Coffee Shop")
+            ],
+            remoteAccounts: [remoteAccount(balance: "0.00")]
         )
         let bundle = try await makeBankSyncStore(transport: transport)
         let store = bundle.store
@@ -212,22 +225,11 @@ extension LocalFirstActualStoreTests {
     // MARK: - Hand-entered same amount is adopted, not duplicated
 
     @Test func handEnteredSameAmountInsideWindowIsAdopted() async throws {
-        let transport = StubSimpleFINTransport(
-            remoteAccounts: [remoteAccount(balance: "0.00")],
-            response: SimpleFINTransactionsResponse(
-                downloads: [
-                    "sfin-1": BankSyncAccountDownload(
-                        transactions: [
-                            remoteTransaction(id: "d1", amount: "-10.00", dayID: "20260701", payeeName: "Coffee Shop")
-                        ],
-                        startingBalance: nil,
-                        errorType: nil,
-                        errorCode: nil
-                    )
-                ],
-                errorType: nil,
-                errorCode: nil
-            )
+        let transport = stubbedTransport(
+            transactions: [
+                remoteTransaction(id: "d1", amount: "-10.00", dayID: "20260701", payeeName: "Coffee Shop")
+            ],
+            remoteAccounts: [remoteAccount(balance: "0.00")]
         )
         // Hand-entered row inside the window: same payee, same amount,
         // no financial id yet.
@@ -257,27 +259,16 @@ extension LocalFirstActualStoreTests {
     }
 
     @Test func matchingRemoveNotesRulePreventsBankNoteWrite() async throws {
-        let transport = StubSimpleFINTransport(
-            remoteAccounts: [remoteAccount(balance: "0.00")],
-            response: SimpleFINTransactionsResponse(
-                downloads: [
-                    "sfin-1": BankSyncAccountDownload(
-                        transactions: [
-                            remoteTransaction(
-                                id: "rule-note",
-                                amount: "-10.00",
-                                dayID: "20260701",
-                                payeeName: "Coffee Shop"
-                            )
-                        ],
-                        startingBalance: nil,
-                        errorType: nil,
-                        errorCode: nil
-                    )
-                ],
-                errorType: nil,
-                errorCode: nil
-            )
+        let transport = stubbedTransport(
+            transactions: [
+                remoteTransaction(
+                    id: "rule-note",
+                    amount: "-10.00",
+                    dayID: "20260701",
+                    payeeName: "Coffee Shop"
+                )
+            ],
+            remoteAccounts: [remoteAccount(balance: "0.00")]
         )
         let bundle = try await makeBankSyncStore(
             transport: transport,
@@ -316,22 +307,11 @@ extension LocalFirstActualStoreTests {
     // MARK: - Split-parent cleared cascade in one commit
 
     @Test func splitParentMatchWritesClearedCascadeOntoLiveChildren() async throws {
-        let transport = StubSimpleFINTransport(
-            remoteAccounts: [remoteAccount(balance: "0.00")],
-            response: SimpleFINTransactionsResponse(
-                downloads: [
-                    "sfin-1": BankSyncAccountDownload(
-                        transactions: [
-                            remoteTransaction(id: "d2", amount: "-50.00", dayID: "20260705", payeeName: "Coffee Shop")
-                        ],
-                        startingBalance: nil,
-                        errorType: nil,
-                        errorCode: nil
-                    )
-                ],
-                errorType: nil,
-                errorCode: nil
-            )
+        let transport = stubbedTransport(
+            transactions: [
+                remoteTransaction(id: "d2", amount: "-50.00", dayID: "20260705", payeeName: "Coffee Shop")
+            ],
+            remoteAccounts: [remoteAccount(balance: "0.00")]
         )
         let bundle = try await makeBankSyncStore(
             transport: transport,
@@ -368,22 +348,11 @@ extension LocalFirstActualStoreTests {
     }
 
     @Test func unmigratedSplitChildrenStillReceiveClearedCascade() async throws {
-        let transport = StubSimpleFINTransport(
-            remoteAccounts: [remoteAccount(balance: "0.00")],
-            response: SimpleFINTransactionsResponse(
-                downloads: [
-                    "sfin-1": BankSyncAccountDownload(
-                        transactions: [
-                            remoteTransaction(id: "d2", amount: "-50.00", dayID: "20260705", payeeName: "Coffee Shop")
-                        ],
-                        startingBalance: nil,
-                        errorType: nil,
-                        errorCode: nil
-                    )
-                ],
-                errorType: nil,
-                errorCode: nil
-            )
+        let transport = stubbedTransport(
+            transactions: [
+                remoteTransaction(id: "d2", amount: "-50.00", dayID: "20260705", payeeName: "Coffee Shop")
+            ],
+            remoteAccounts: [remoteAccount(balance: "0.00")]
         )
         let bundle = try await makeBankSyncStore(
             transport: transport,
@@ -552,20 +521,9 @@ extension LocalFirstActualStoreTests {
             booked: true,
             accountID: "sfin-1"
         )
-        let transport = StubSimpleFINTransport(
-            remoteAccounts: [remoteAccount(balance: "0.00")],
-            response: SimpleFINTransactionsResponse(
-                downloads: [
-                    "sfin-1": BankSyncAccountDownload(
-                        transactions: [transaction, missingID, missingPayee],
-                        startingBalance: nil,
-                        errorType: nil,
-                        errorCode: nil
-                    )
-                ],
-                errorType: nil,
-                errorCode: nil
-            )
+        let transport = stubbedTransport(
+            transactions: [transaction, missingID, missingPayee],
+            remoteAccounts: [remoteAccount(balance: "0.00")]
         )
         let bundle = try await makeBankSyncStore(transport: transport)
         let store = bundle.store
@@ -601,15 +559,11 @@ extension LocalFirstActualStoreTests {
 
     /// Only the current download of the same link may mark its account failed.
     @Test func anOlderCancelledOrRelinkedUnreadableDownloadWritesNothing() async throws {
-        let transport = StubSimpleFINTransport(
-            remoteAccounts: [remoteAccount(balance: "0.00")],
-            response: SimpleFINTransactionsResponse(
-                downloads: ["sfin-1": BankSyncAccountDownload(
-                    transactions: [remoteTransaction(id: " ", amount: "-10.00", dayID: "20260701", payeeName: "Coffee Shop")],
-                    startingBalance: nil, errorType: nil, errorCode: nil
-                )],
-                errorType: nil, errorCode: nil
-            )
+        let transport = stubbedTransport(
+            transactions: [
+                remoteTransaction(id: " ", amount: "-10.00", dayID: "20260701", payeeName: "Coffee Shop")
+            ],
+            remoteAccounts: [remoteAccount(balance: "0.00")]
         )
         let bundle = try await makeBankSyncStore(transport: transport)
         let store = bundle.store
@@ -645,23 +599,12 @@ extension LocalFirstActualStoreTests {
     }
 
     @Test func staleGenerationDoesNotApply() async throws {
-        let transport = StubSimpleFINTransport(
-            remoteAccounts: [remoteAccount(balance: "0.00")],
-            response: SimpleFINTransactionsResponse(
-                downloads: [
-                    "sfin-1": BankSyncAccountDownload(
-                        transactions: [
-                            remoteTransaction(id: "d1", amount: "-10.00", dayID: "20260701", payeeName: "Coffee Shop"),
-                            remoteTransaction(id: "d2", amount: "-12.00", dayID: "20260702", payeeName: "Coffee Shop")
-                        ],
-                        startingBalance: nil,
-                        errorType: nil,
-                        errorCode: nil
-                    )
-                ],
-                errorType: nil,
-                errorCode: nil
-            )
+        let transport = stubbedTransport(
+            transactions: [
+                remoteTransaction(id: "d1", amount: "-10.00", dayID: "20260701", payeeName: "Coffee Shop"),
+                remoteTransaction(id: "d2", amount: "-12.00", dayID: "20260702", payeeName: "Coffee Shop")
+            ],
+            remoteAccounts: [remoteAccount(balance: "0.00")]
         )
         let bundle = try await makeBankSyncStore(transport: transport)
         let store = bundle.store

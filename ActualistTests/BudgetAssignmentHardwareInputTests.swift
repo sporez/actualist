@@ -20,6 +20,7 @@ struct BudgetAssignmentHardwareInputTests {
             #expect(BudgetAssignmentHardwareInput.minorDigits(for: value, currency: .usd) == nil)
         }
         #expect(BudgetAssignmentHardwareInput.action(for: "12") == nil)
+        #expect(BudgetAssignmentHardwareInput.action(for: "1x") == nil)
     }
 
     @Test func scalesSupportedCurrencyPrecisionsWithoutRounding() {

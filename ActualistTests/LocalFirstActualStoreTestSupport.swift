@@ -1,7 +1,5 @@
 import Foundation
 import GRDB
-import Security
-import SwiftUI
 import Testing
 import ZIPFoundation
 @testable import Actualist
@@ -162,8 +160,6 @@ extension LocalFirstActualStoreTests {
         payee: String? = nil,
         date: String = "2026-07-03",
         isParent: Bool = false,
-        isChild: Bool = false,
-        parentID: String? = nil,
         subtransactions: [ActualTransaction] = []
     ) -> ActualTransaction {
         ActualTransaction(
@@ -178,9 +174,7 @@ extension LocalFirstActualStoreTests {
             notes: nil,
             cleared: nil,
             subtransactions: subtransactions,
-            isParent: isParent,
-            isChild: isChild,
-            parentID: parentID
+            isParent: isParent
         )
     }
 
@@ -246,10 +240,7 @@ extension LocalFirstActualStoreTests {
 
     func makeRestoredSelectionAppState(
         savedServerURLString: String = "https://sync.example",
-        connectionTransportFactory: @escaping @Sendable (URL) -> any ActualServerConnectionTransport,
-        syncTransportFactory: @escaping @Sendable (URL) -> any ActualSyncTransport = {
-            _ in RecordingSyncTransport()
-        }
+        connectionTransportFactory: @escaping @Sendable (URL) -> any ActualServerConnectionTransport
     ) throws -> (
         appState: AppState,
         fileManager: BudgetFileManager,
@@ -277,7 +268,7 @@ extension LocalFirstActualStoreTests {
         let store = LocalFirstActualStore(
             keychain: keychain,
             fileManager: fileManager,
-            syncTransportFactory: syncTransportFactory,
+            syncTransportFactory: { _ in RecordingSyncTransport() },
             connectionTransportFactory: connectionTransportFactory
         )
         let appState = AppState(
@@ -407,6 +398,36 @@ extension LocalFirstActualStoreTests {
 
     func makeSQLiteFixture(extraSQL: String = "", file: String = #fileID) throws -> URL {
         try TestDatabaseFixtures.makeLedgerFixture(extraSQL: extraSQL, file: file)
+    }
+
+    /// The schedule tables and a "Rent" schedule whose rule and next date fall on `dayID` (`yyyy-MM-dd`).
+    static func rentScheduleFixtureSQL(dayID: String) -> String {
+        """
+        ALTER TABLE transactions ADD COLUMN schedule TEXT;
+        CREATE TABLE rules (
+            id TEXT PRIMARY KEY, stage TEXT, conditions TEXT, actions TEXT,
+            conditions_op TEXT DEFAULT 'and', tombstone INTEGER DEFAULT 0
+        );
+        CREATE TABLE schedules (
+            id TEXT PRIMARY KEY, rule TEXT, name TEXT, completed INTEGER DEFAULT 0,
+            posts_transaction INTEGER DEFAULT 0, custom_upcoming_length TEXT,
+            sort_order REAL, tombstone INTEGER DEFAULT 0
+        );
+        CREATE TABLE schedules_next_date (
+            id TEXT PRIMARY KEY, schedule_id TEXT, local_next_date INTEGER,
+            local_next_date_ts INTEGER, base_next_date INTEGER, base_next_date_ts INTEGER,
+            tombstone INTEGER DEFAULT 0
+        );
+        CREATE TABLE preferences (id TEXT PRIMARY KEY, value TEXT);
+        INSERT INTO preferences VALUES ('upcomingScheduledTransactionLength', '7');
+        INSERT INTO rules VALUES (
+            'rent-rule', 'normal',
+            '[{"op":"is","field":"account","value":"checking"},{"op":"is","field":"amount","value":-10000},{"op":"is","field":"date","value":"\(dayID)"}]',
+            '[{"op":"link-schedule","value":"rent"}]', 'and', 0
+        );
+        INSERT INTO schedules VALUES ('rent', 'rent-rule', 'Rent', 0, 0, NULL, 1, 0);
+        INSERT INTO schedules_next_date VALUES ('rent-next', 'rent', \(PackedDate.packed(fromISO: dayID)), 100, \(PackedDate.packed(fromISO: dayID)), 100, 0);
+        """
     }
 
     func storedCRDTMessages(at databaseURL: URL) throws -> [ActualSyncDecodedMessage] {

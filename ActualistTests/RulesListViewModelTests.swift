@@ -5,19 +5,9 @@ import Testing
 @MainActor
 struct RulesListViewModelTests {
     private let fixtures = LocalFirstActualStoreTests()
-    private static let rulesTableSQL = """
-        CREATE TABLE rules (
-            id TEXT PRIMARY KEY,
-            stage TEXT,
-            conditions TEXT,
-            actions TEXT,
-            conditions_op TEXT DEFAULT 'and',
-            tombstone INTEGER DEFAULT 0
-        );
-        """
 
     @Test func doubleDuplicateWritesOnceAndFailedRefreshKeepsPreviousOptions() async throws {
-        let bundle = try await fixtures.makeOpenedWritableStoreBundle(additionalFixtureSQL: Self.rulesTableSQL)
+        let bundle = try await fixtures.makeOpenedWritableStoreBundle(additionalFixtureSQL: TestDatabaseFixtures.fullRulesTableSQL)
         let appState = try fixtures.makeAppState(for: bundle)
         let draft = RuleDraft(
             stage: .normal,

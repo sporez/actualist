@@ -137,10 +137,6 @@ extension LocalFirstActualStoreTests {
         }
     }
 
-    private func loginErrorMessage(using protocolClass: AnyClass) async -> String? {
-        await loginError(using: protocolClass)?.localizedDescription
-    }
-
     private func loginError(using protocolClass: AnyClass) async -> ActualAPIError? {
         let configuration = URLSessionConfiguration.ephemeral
         configuration.protocolClasses = [protocolClass]
@@ -363,9 +359,9 @@ struct FirstConnectionRetryTests {
     @Test func retriesOnNonLocalNetworkTransportCodeBeforeFirstSuccess() async throws {
         // iOS 26 has been observed failing the first socket while the Local
         // Network permission sheet is pending with a code other than
-        // `.cannotConnectToHost`/`.cannotFindHost`. The retry loop must still
-        // engage, because the safety invariant is `!hasConnected` (no bytes
-        // reached the server), not the specific error code.
+        // `.cannotConnectToHost`/`.cannotFindHost`. `.secureConnectionFailed`
+        // is one of the admitted codes, so the retry loop must still engage
+        // before the first successful connection.
         FirstConnectionRetryURLProtocol.attemptCount = 0
         FirstConnectionRetryURLProtocol.failuresRemaining = 2
         FirstConnectionRetryURLProtocol.errorCode = .secureConnectionFailed

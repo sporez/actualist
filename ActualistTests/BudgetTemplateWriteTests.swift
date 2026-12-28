@@ -8,19 +8,15 @@ import Testing
 struct BudgetTemplateWriteTests {
     private let fixtures = LocalFirstActualStoreTests()
 
-    private func makeSQLiteFixture(extraSQL: String = "") throws -> URL {
-        try fixtures.makeSQLiteFixture(extraSQL: extraSQL)
+    private func makeUITemplateStoreBundle() async throws -> LocalFirstActualStoreTests.OpenedWritableStoreBundle {
+        try await fixtures.makeOpenedWritableStoreBundle(additionalFixtureSQL: """
+            ALTER TABLE categories ADD COLUMN template_settings TEXT;
+            UPDATE categories SET template_settings = '{"source":"ui"}' WHERE id = 'groceries';
+            """)
     }
 
-    private func makeOpenedWritableStoreBundle(
-        additionalFixtureSQL: String = ""
-    ) async throws -> LocalFirstActualStoreTests.OpenedWritableStoreBundle {
-        try await fixtures.makeOpenedWritableStoreBundle(
-            additionalFixtureSQL: additionalFixtureSQL
-        )
-    }
     @Test func templateWriteSetsGoalDefAndUISourceWithoutApplyingBudget() async throws {
-        let fixtureURL = try makeSQLiteFixture(extraSQL: """
+        let fixtureURL = try fixtures.makeSQLiteFixture(extraSQL: """
             ALTER TABLE categories ADD COLUMN goal_def TEXT;
             ALTER TABLE categories ADD COLUMN template_settings TEXT;
             """)
@@ -62,7 +58,7 @@ struct BudgetTemplateWriteTests {
     }
 
     @Test func templateWriteEmptyListNullsGoalDefAndKeepsUISource() async throws {
-        let fixtureURL = try makeSQLiteFixture(extraSQL: """
+        let fixtureURL = try fixtures.makeSQLiteFixture(extraSQL: """
             ALTER TABLE categories ADD COLUMN goal_def TEXT;
             ALTER TABLE categories ADD COLUMN template_settings TEXT;
             UPDATE categories
@@ -95,7 +91,7 @@ struct BudgetTemplateWriteTests {
     }
 
     @Test func templateWriteFailsClosedWhenColumnsAreMissing() async throws {
-        let fixtureURL = try makeSQLiteFixture()
+        let fixtureURL = try fixtures.makeSQLiteFixture()
         let database = try await TestDatabaseFixtures.openedDatabase(at: fixtureURL, localNodeID: "node1")
         var builder = LocalFirstSyncMessageBuilder()
         await #expect(throws: LocalFirstError.refusedChange(
@@ -112,7 +108,7 @@ struct BudgetTemplateWriteTests {
     }
 
     @Test func templateWriteFailsClosedWhenGoalDefColumnExistsWithoutSettings() async throws {
-        let fixtureURL = try makeSQLiteFixture(extraSQL: """
+        let fixtureURL = try fixtures.makeSQLiteFixture(extraSQL: """
             ALTER TABLE categories ADD COLUMN goal_def TEXT;
             """)
         let database = try await TestDatabaseFixtures.openedDatabase(at: fixtureURL, localNodeID: "node1")
@@ -130,7 +126,7 @@ struct BudgetTemplateWriteTests {
     }
 
     @Test func templateWriteRefusesNoteManagedAndStaleCategories() async throws {
-        let fixtureURL = try makeSQLiteFixture(extraSQL: """
+        let fixtureURL = try fixtures.makeSQLiteFixture(extraSQL: """
             ALTER TABLE categories ADD COLUMN goal_def TEXT;
             ALTER TABLE categories ADD COLUMN template_settings TEXT;
             UPDATE categories
@@ -156,7 +152,7 @@ struct BudgetTemplateWriteTests {
     }
 
     @Test func templateWriteRefusesMatchingNoteManagedCategory() async throws {
-        let fixtureURL = try makeSQLiteFixture(extraSQL: """
+        let fixtureURL = try fixtures.makeSQLiteFixture(extraSQL: """
             ALTER TABLE categories ADD COLUMN goal_def TEXT;
             ALTER TABLE categories ADD COLUMN template_settings TEXT;
             UPDATE categories
@@ -182,7 +178,7 @@ struct BudgetTemplateWriteTests {
     }
 
     @Test func templateWriteReplacesExistingPercentageWithMonthlyTemplate() async throws {
-        let fixtureURL = try makeSQLiteFixture(extraSQL: """
+        let fixtureURL = try fixtures.makeSQLiteFixture(extraSQL: """
             ALTER TABLE categories ADD COLUMN goal_def TEXT;
             ALTER TABLE categories ADD COLUMN template_settings TEXT;
             UPDATE categories
@@ -205,7 +201,7 @@ struct BudgetTemplateWriteTests {
     }
 
     @Test func templateWriteAcceptsPercentageOnEditableCategory() async throws {
-        let fixtureURL = try makeSQLiteFixture(extraSQL: """
+        let fixtureURL = try fixtures.makeSQLiteFixture(extraSQL: """
             ALTER TABLE categories ADD COLUMN goal_def TEXT;
             ALTER TABLE categories ADD COLUMN template_settings TEXT;
             UPDATE categories SET template_settings = '{"source":"ui"}' WHERE id = 'groceries';
@@ -225,10 +221,7 @@ struct BudgetTemplateWriteTests {
     }
 
     @Test func templateStoreRoundTripsDateTargetsAndPercentageSources() async throws {
-        let bundle = try await makeOpenedWritableStoreBundle(additionalFixtureSQL: """
-            ALTER TABLE categories ADD COLUMN template_settings TEXT;
-            UPDATE categories SET template_settings = '{"source":"ui"}' WHERE id = 'groceries';
-            """)
+        let bundle = try await makeUITemplateStoreBundle()
         let drafts: [BudgetTemplateDraft] = [
             .dateTarget(
                 amount: 1_200,
@@ -264,7 +257,7 @@ struct BudgetTemplateWriteTests {
     }
 
     @Test func templateWriteRefusesUnknownEditorFieldsBeforeCreatingMessages() async throws {
-        let fixtureURL = try makeSQLiteFixture(extraSQL: """
+        let fixtureURL = try fixtures.makeSQLiteFixture(extraSQL: """
             ALTER TABLE categories ADD COLUMN goal_def TEXT;
             ALTER TABLE categories ADD COLUMN template_settings TEXT;
             UPDATE categories SET template_settings = '{"source":"ui"}' WHERE id = 'groceries';
@@ -285,7 +278,7 @@ struct BudgetTemplateWriteTests {
     }
 
     @Test func templateWritePreservesAutomationDescriptionWithoutChangingBudget() async throws {
-        let fixtureURL = try makeSQLiteFixture(extraSQL: """
+        let fixtureURL = try fixtures.makeSQLiteFixture(extraSQL: """
             ALTER TABLE categories ADD COLUMN goal_def TEXT;
             ALTER TABLE categories ADD COLUMN template_settings TEXT;
             UPDATE categories SET template_settings = '{"source":"ui"}' WHERE id = 'groceries';
@@ -318,10 +311,7 @@ struct BudgetTemplateWriteTests {
     }
 
     @Test func templateStoreSaveReloadsDefinitionAndDoesNotRecordHistory() async throws {
-        let bundle = try await makeOpenedWritableStoreBundle(additionalFixtureSQL: """
-            ALTER TABLE categories ADD COLUMN template_settings TEXT;
-            UPDATE categories SET template_settings = '{"source":"ui"}' WHERE id = 'groceries';
-            """)
+        let bundle = try await makeUITemplateStoreBundle()
         let before = try await bundle.store.budgetMonth(budgetID: "group-1", selectedMonth: "2026-07")
         let groceriesBefore = try #require(
             before.month.categoryGroups.first { $0.id == "group" }?
@@ -359,10 +349,7 @@ struct BudgetTemplateWriteTests {
     }
 
     @Test func templateStoreRoundTripsFixedLimitAndRefillAsStandaloneRows() async throws {
-        let bundle = try await makeOpenedWritableStoreBundle(additionalFixtureSQL: """
-            ALTER TABLE categories ADD COLUMN template_settings TEXT;
-            UPDATE categories SET template_settings = '{"source":"ui"}' WHERE id = 'groceries';
-            """)
+        let bundle = try await makeUITemplateStoreBundle()
         let drafts: [BudgetTemplateDraft] = [
             .monthlyFixed(amount: 250, now: Self.templateWriteNow),
             .balanceLimit(amount: 500, hold: true, period: .monthly),

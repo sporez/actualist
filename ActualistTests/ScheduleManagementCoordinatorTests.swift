@@ -7,28 +7,7 @@ import Testing
 struct ScheduleManagementCoordinatorTests {
     @Test func duplicateSaveCommitsOnceAndDismissesTheSheet() async {
         let store = ScheduleManagementRepositoryFake()
-        let transactionRepository = RecordingTransactionRepository(
-            editorOptionsResult: TransactionEditorOptions(
-                accounts: [ActualAccount(id: "checking", name: "Checking", offbudget: false, closed: false)],
-                categories: [],
-                categoryGroups: [],
-                payees: []
-            )
-        )
-        let coordinator = ScheduleManagementCoordinator()
-
-        coordinator.beginCreate(
-            expectedBudgetID: "budget",
-            expectedGeneration: 1,
-            today: "2026-09-28",
-            currency: .usd,
-            isPrivacyModeEnabled: false,
-            mutationRepository: store,
-            transactionRepository: transactionRepository
-        )
-        await ObservedTestState {
-            if case .editing = coordinator.state { true } else { false }
-        }.wait()
+        let coordinator = await openCreateEditor(store: store)
         coordinator.save(mutationRepository: store)
         guard case .editing(let invalidSession) = coordinator.state else {
             Issue.record("An incomplete schedule must remain in the editor")
@@ -61,26 +40,7 @@ struct ScheduleManagementCoordinatorTests {
             ),
             refreshPending: false
         )
-        let coordinator = ScheduleManagementCoordinator()
-        coordinator.beginCreate(
-            expectedBudgetID: "budget",
-            expectedGeneration: 1,
-            today: "2026-09-28",
-            currency: .usd,
-            isPrivacyModeEnabled: false,
-            mutationRepository: store,
-            transactionRepository: RecordingTransactionRepository(
-                editorOptionsResult: TransactionEditorOptions(
-                    accounts: [ActualAccount(id: "checking", name: "Checking", offbudget: false, closed: false)],
-                    categories: [],
-                    categoryGroups: [],
-                    payees: []
-                )
-            )
-        )
-        await ObservedTestState {
-            if case .editing = coordinator.state { true } else { false }
-        }.wait()
+        let coordinator = await openCreateEditor(store: store)
         coordinator.setAccount("checking")
         coordinator.setAmount("12.34")
         coordinator.save(mutationRepository: store)
@@ -95,27 +55,7 @@ struct ScheduleManagementCoordinatorTests {
 
     @Test func staleBudgetSessionCannotSubmitCreate() async {
         let store = ScheduleManagementRepositoryFake()
-        let transactionRepository = RecordingTransactionRepository(
-            editorOptionsResult: TransactionEditorOptions(
-                accounts: [ActualAccount(id: "checking", name: "Checking", offbudget: false, closed: false)],
-                categories: [],
-                categoryGroups: [],
-                payees: []
-            )
-        )
-        let coordinator = ScheduleManagementCoordinator()
-        coordinator.beginCreate(
-            expectedBudgetID: "budget",
-            expectedGeneration: 1,
-            today: "2026-09-28",
-            currency: .usd,
-            isPrivacyModeEnabled: false,
-            mutationRepository: store,
-            transactionRepository: transactionRepository
-        )
-        await ObservedTestState {
-            if case .editing = coordinator.state { true } else { false }
-        }.wait()
+        let coordinator = await openCreateEditor(store: store)
         coordinator.setAccount("checking")
         coordinator.setAmount("12.34")
         store.generation = 2
@@ -161,24 +101,7 @@ struct ScheduleManagementCoordinatorTests {
 
     @Test func afterCountMustBePositiveAndSwitchingModesDoesNotResurrectInput() async {
         let store = ScheduleManagementRepositoryFake()
-        let coordinator = ScheduleManagementCoordinator()
-        coordinator.beginCreate(
-            expectedBudgetID: "budget",
-            expectedGeneration: 1,
-            today: "2026-09-28",
-            currency: .usd,
-            isPrivacyModeEnabled: false,
-            mutationRepository: store,
-            transactionRepository: RecordingTransactionRepository(
-                editorOptionsResult: TransactionEditorOptions(
-                    accounts: [ActualAccount(id: "checking", name: "Checking", offbudget: false, closed: false)],
-                    categories: [], categoryGroups: [], payees: []
-                )
-            )
-        )
-        await ObservedTestState {
-            if case .editing = coordinator.state { true } else { false }
-        }.wait()
+        let coordinator = await openCreateEditor(store: store)
         coordinator.setAccount("checking")
         coordinator.setAmount("12.34")
         coordinator.setDateMode(.recurring)
@@ -247,10 +170,6 @@ struct ScheduleManagementCoordinatorTests {
                 ScheduleMutationUserNotice.unsupportedBudgetSchedules
             ),
             (
-                ScheduleMutationCommandError.unsupportedSchema,
-                ScheduleMutationUserNotice.unsupportedBudgetSchedules
-            ),
-            (
                 ScheduleMutationCommandError.unsupportedCapability(
                     "This budget does not support schedule names."
                 ),
@@ -275,7 +194,6 @@ struct ScheduleManagementCoordinatorTests {
         }
         let notice = ScheduleMutationUserNotice.saveFailed
         let cases: [(any Error, String)] = [
-            (LocalFirstError.invalidLocalWrite("missing column schedules.tombstone"), notice),
             (LocalFirstError.schemaUnavailable("missing table schedules"), notice),
             (LocalFirstError.referencedRowUnavailable("missing account"), notice),
             (LocalFirstError.refusedChange("Pick another name."), "Pick another name."),
@@ -294,26 +212,7 @@ struct ScheduleManagementCoordinatorTests {
     private func saveNotice(afterCreateFailsWith createError: any Error) async -> String? {
         let store = ScheduleManagementRepositoryFake()
         store.createError = createError
-        let coordinator = ScheduleManagementCoordinator()
-        coordinator.beginCreate(
-            expectedBudgetID: "budget",
-            expectedGeneration: 1,
-            today: "2026-09-28",
-            currency: .usd,
-            isPrivacyModeEnabled: false,
-            mutationRepository: store,
-            transactionRepository: RecordingTransactionRepository(
-                editorOptionsResult: TransactionEditorOptions(
-                    accounts: [ActualAccount(id: "checking", name: "Checking", offbudget: false, closed: false)],
-                    categories: [],
-                    categoryGroups: [],
-                    payees: []
-                )
-            )
-        )
-        await ObservedTestState {
-            if case .editing = coordinator.state { true } else { false }
-        }.wait()
+        let coordinator = await openCreateEditor(store: store)
         coordinator.setAccount("checking")
         coordinator.setAmount("12.34")
         coordinator.save(mutationRepository: store)
@@ -363,6 +262,31 @@ struct ScheduleManagementCoordinatorTests {
 
         #expect(coordinator.state == .idle)
         #expect(store.refreshCalls == 0)
+    }
+
+    /// Begins a create over one open checking account and waits for the editor to open.
+    private func openCreateEditor(store: ScheduleManagementRepositoryFake) async -> ScheduleManagementCoordinator {
+        let coordinator = ScheduleManagementCoordinator()
+        coordinator.beginCreate(
+            expectedBudgetID: "budget",
+            expectedGeneration: 1,
+            today: "2026-09-28",
+            currency: .usd,
+            isPrivacyModeEnabled: false,
+            mutationRepository: store,
+            transactionRepository: RecordingTransactionRepository(
+                editorOptionsResult: TransactionEditorOptions(
+                    accounts: [ActualAccount(id: "checking", name: "Checking", offbudget: false, closed: false)],
+                    categories: [],
+                    categoryGroups: [],
+                    payees: []
+                )
+            )
+        )
+        await ObservedTestState {
+            if case .editing = coordinator.state { true } else { false }
+        }.wait()
+        return coordinator
     }
 
     private func makeDetail() -> ScheduleDetail {

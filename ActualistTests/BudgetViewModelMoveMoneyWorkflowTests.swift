@@ -25,17 +25,7 @@ struct BudgetViewModelMoveMoneyWorkflowTests {
     }
 
     @Test func moveMoneyForPositiveCategoryAllowsAmountsPastAvailableBalance() throws {
-        let model = BudgetViewModel(initialBudgetID: "budget")
-        let month = try BudgetViewModelFixtures.decodeBudgetMonth(
-            visibleCategoryBalance: 11_220,
-            hiddenCategoryBalance: 0,
-            lastMonthOverspent: 0
-        )
-        model.budgetMonth = month
-
-        let category = try #require(month.categoryGroups.first(where: { !$0.isIncome })?.visibleCategories.first)
-        model.beginAssignmentEditing(for: category)
-        model.beginMoveMoney()
+        let model = try makeMoveMoneyModel(visibleCategoryBalance: 11_220)
 
         #expect(model.moveMoneyDraft?.amount == 0)
         #expect(model.moveMoneyDraft?.direction == .outOfFocusedCategory)
@@ -53,18 +43,7 @@ struct BudgetViewModelMoveMoneyWorkflowTests {
     }
 
     @Test func moveMoneyForOverspentCategoryDefaultsToCoverAmountIntoFocusedCategory() async throws {
-        let model = BudgetViewModel(initialBudgetID: "budget")
-        let month = try BudgetViewModelFixtures.decodeBudgetMonth(
-            visibleCategoryBalance: -7_693,
-            hiddenCategoryBalance: 0,
-            counterpartyCategoryBalance: 12_000,
-            lastMonthOverspent: 0
-        )
-        model.budgetMonth = month
-
-        let category = try #require(month.categoryGroups.first(where: { !$0.isIncome })?.visibleCategories.first)
-        model.beginAssignmentEditing(for: category)
-        model.beginMoveMoney()
+        let model = try makeMoveMoneyModel(visibleCategoryBalance: -7_693, counterpartyCategoryBalance: 12_000)
 
         #expect(model.moveMoneyWorkflow.isPresented(from: .budget))
         #expect(!model.moveMoneyWorkflow.isPresented(from: .overspentCover))
@@ -119,18 +98,7 @@ struct BudgetViewModelMoveMoneyWorkflowTests {
     }
 
     @Test func moveMoneyCoverAmountDoesNotClampToSelectedSourceAvailability() async throws {
-        let model = BudgetViewModel(initialBudgetID: "budget")
-        let month = try BudgetViewModelFixtures.decodeBudgetMonth(
-            visibleCategoryBalance: -7_693,
-            hiddenCategoryBalance: 0,
-            counterpartyCategoryBalance: 5_000,
-            lastMonthOverspent: 0
-        )
-        model.budgetMonth = month
-
-        let category = try #require(month.categoryGroups.first(where: { !$0.isIncome })?.visibleCategories.first)
-        model.beginAssignmentEditing(for: category)
-        model.beginMoveMoney()
+        let model = try makeMoveMoneyModel(visibleCategoryBalance: -7_693, counterpartyCategoryBalance: 5_000)
         model.selectMoveMoneyDestination(.category(id: "utilities", name: "🧹 Utilities"))
         await finishCoverIntro(model)
 
@@ -143,35 +111,15 @@ struct BudgetViewModelMoveMoneyWorkflowTests {
     }
 
     @Test func moveMoneyDestinationOptionsUseToBudgetAndExcludeSourceCategory() throws {
-        let model = BudgetViewModel(initialBudgetID: "budget")
-        let month = try BudgetViewModelFixtures.decodeBudgetMonth(
-            visibleCategoryBalance: 11_220,
-            hiddenCategoryBalance: 0,
-            lastMonthOverspent: 0
-        )
-        model.budgetMonth = month
-
-        let category = try #require(month.categoryGroups.first(where: { !$0.isIncome })?.visibleCategories.first)
-        model.beginAssignmentEditing(for: category)
-        model.beginMoveMoney()
+        let model = try makeMoveMoneyModel(visibleCategoryBalance: 11_220)
+        let category = try #require(model.budgetMonth?.categoryGroups.first(where: { !$0.isIncome })?.visibleCategories.first)
 
         #expect(model.toBudgetDestinationOption().title == "To Budget")
         #expect(model.moveMoneyDestinationGroups(matching: "").flatMap(\.options).contains(where: { $0.id == category.id }) == false)
     }
 
     @Test func moveMoneyCounterpartyBalanceUsesSelectedCategoryAmount() throws {
-        let model = BudgetViewModel(initialBudgetID: "budget")
-        let month = try BudgetViewModelFixtures.decodeBudgetMonth(
-            visibleCategoryBalance: 11_220,
-            hiddenCategoryBalance: 0,
-            counterpartyCategoryBalance: 5_000,
-            lastMonthOverspent: 0
-        )
-        model.budgetMonth = month
-
-        let category = try #require(month.categoryGroups.first(where: { !$0.isIncome })?.visibleCategories.first)
-        model.beginAssignmentEditing(for: category)
-        model.beginMoveMoney()
+        let model = try makeMoveMoneyModel(visibleCategoryBalance: 11_220, counterpartyCategoryBalance: 5_000)
         model.selectMoveMoneyDestination(.category(id: "utilities", name: "🧹 Utilities"))
         model.moveMoneyWorkflow.setAmountDollars(25, currency: model.currency)
 
@@ -325,20 +273,12 @@ struct BudgetViewModelMoveMoneyWorkflowTests {
     }
 
     @Test func moveMoneyDirectionToggleMovesFromSelectedCategoryIntoFocusedCategory() async throws {
-        let model = BudgetViewModel(initialBudgetID: "budget")
-        let repository = RecordingBudgetRepository()
-
-        model.selectedMonth = "2026-06"
-        model.budgetMonth = try BudgetViewModelFixtures.decodeBudgetMonth(
+        let model = try makeMoveMoneyModel(
             visibleCategoryBalance: 7_693,
-            hiddenCategoryBalance: 0,
             counterpartyCategoryBalance: 12_000,
-            lastMonthOverspent: 0
+            selectedMonth: "2026-06"
         )
-
-        let category = try #require(model.budgetMonth?.categoryGroups.first(where: { !$0.isIncome })?.visibleCategories.first)
-        model.beginAssignmentEditing(for: category)
-        model.beginMoveMoney()
+        let repository = RecordingBudgetRepository()
         model.toggleMoveMoneyDirection()
         model.selectMoveMoneyDestination(.category(id: "utilities", name: "🧹 Utilities"))
         model.moveMoneyWorkflow.setAmountDollars(25, currency: model.currency)
@@ -364,20 +304,12 @@ struct BudgetViewModelMoveMoneyWorkflowTests {
     }
 
     @Test func multiDestinationMoveMoneyBuildsOneCommandPerAllocation() async throws {
-        let model = BudgetViewModel(initialBudgetID: "budget")
-        let repository = RecordingBudgetRepository()
-
-        model.selectedMonth = "2026-06"
-        model.budgetMonth = try BudgetViewModelFixtures.decodeBudgetMonth(
+        let model = try makeMoveMoneyModel(
             visibleCategoryBalance: 10_000,
-            hiddenCategoryBalance: 0,
             counterpartyCategoryBalance: 1_000,
-            lastMonthOverspent: 0
+            selectedMonth: "2026-06"
         )
-
-        let category = try #require(model.budgetMonth?.categoryGroups.first(where: { !$0.isIncome })?.visibleCategories.first)
-        model.beginAssignmentEditing(for: category)
-        model.beginMoveMoney()
+        let repository = RecordingBudgetRepository()
         model.toggleMoveMoneyDestination(.category(id: "utilities", name: "🧹 Utilities"))
         model.setFocusedMoveMoneyAllocation("utilities")
         model.moveMoneyWorkflow.setAmountDollars(249.29, currency: model.currency)
@@ -430,18 +362,11 @@ struct BudgetViewModelMoveMoneyWorkflowTests {
     }
 
     @Test func moveMoneyKeypadDigitsApplyToFocusedAllocation() async throws {
-        let model = BudgetViewModel(initialBudgetID: "budget")
-        model.selectedMonth = "2026-06"
-        model.budgetMonth = try BudgetViewModelFixtures.decodeBudgetMonth(
+        let model = try makeMoveMoneyModel(
             visibleCategoryBalance: 10_000,
-            hiddenCategoryBalance: 0,
             counterpartyCategoryBalance: 1_000,
-            lastMonthOverspent: 0
+            selectedMonth: "2026-06"
         )
-
-        let category = try #require(model.budgetMonth?.categoryGroups.first(where: { !$0.isIncome })?.visibleCategories.first)
-        model.beginAssignmentEditing(for: category)
-        model.beginMoveMoney()
         model.toggleMoveMoneyDestination(.category(id: "utilities", name: "🧹 Utilities"))
         model.toggleMoveMoneyDestination(.toBudget)
 
@@ -461,19 +386,8 @@ struct BudgetViewModelMoveMoneyWorkflowTests {
     }
 
     @Test func failedMoveMoneyKeepsDraftOpenWithInlineError() async throws {
-        let model = BudgetViewModel(initialBudgetID: "budget")
+        let model = try makeMoveMoneyModel(visibleCategoryBalance: 11_220, selectedMonth: "2026-06")
         let repository = RecordingBudgetRepository(moveError: TestError("transfer failed"))
-
-        model.selectedMonth = "2026-06"
-        model.budgetMonth = try BudgetViewModelFixtures.decodeBudgetMonth(
-            visibleCategoryBalance: 11_220,
-            hiddenCategoryBalance: 0,
-            lastMonthOverspent: 0
-        )
-
-        let category = try #require(model.budgetMonth?.categoryGroups.first(where: { !$0.isIncome })?.visibleCategories.first)
-        model.beginAssignmentEditing(for: category)
-        model.beginMoveMoney()
         model.moveMoneyWorkflow.setAmountDollars(25, currency: model.currency)
         model.selectMoveMoneyDestination(.category(id: "gas", name: "Gas"))
 
@@ -601,18 +515,11 @@ struct BudgetViewModelMoveMoneyWorkflowTests {
     }
 
     @Test func splitLinesShowTheirOwnEndingBalance() throws {
-        let model = BudgetViewModel(initialBudgetID: "budget")
-        let month = try BudgetViewModelFixtures.decodeBudgetMonth(
+        let model = try makeMoveMoneyModel(
             visibleCategoryBalance: 10_000,
-            hiddenCategoryBalance: 0,
             toBudget: 500,
-            counterpartyCategoryBalance: 1_000,
-            lastMonthOverspent: 0
+            counterpartyCategoryBalance: 1_000
         )
-        model.budgetMonth = month
-        let category = try #require(month.categoryGroups.first(where: { !$0.isIncome })?.visibleCategories.first)
-        model.beginAssignmentEditing(for: category)
-        model.beginMoveMoney()
 
         model.toggleMoveMoneyDestination(.category(id: "utilities", name: "🧹 Utilities"))
         model.moveMoneyWorkflow.setAmountDollars(25, currency: model.currency)
@@ -675,11 +582,19 @@ struct BudgetViewModelMoveMoneyWorkflowTests {
         await model.moveMoneyWorkflow.playCoverIntro(sleep: { _ in })
     }
 
-    private func makeMoveMoneyModel(visibleCategoryBalance: Int) throws -> BudgetViewModel {
+    private func makeMoveMoneyModel(
+        visibleCategoryBalance: Int,
+        toBudget: Int = 0,
+        counterpartyCategoryBalance: Int? = nil,
+        selectedMonth: String? = nil
+    ) throws -> BudgetViewModel {
         let model = BudgetViewModel(initialBudgetID: "budget")
+        if let selectedMonth { model.selectedMonth = selectedMonth }
         let month = try BudgetViewModelFixtures.decodeBudgetMonth(
             visibleCategoryBalance: visibleCategoryBalance,
             hiddenCategoryBalance: 0,
+            toBudget: toBudget,
+            counterpartyCategoryBalance: counterpartyCategoryBalance,
             lastMonthOverspent: 0
         )
         model.budgetMonth = month

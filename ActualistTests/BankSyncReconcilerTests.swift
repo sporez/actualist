@@ -272,13 +272,7 @@ struct BankSyncReconcilerTests: BankSyncReconcilerFixtures {
             TransactionRulePreview(
                 categoryID: nil,
                 notes: nil,
-                payeeID: "payee-b",
-                amountMinorUnits: nil,
-                date: nil,
-                cleared: nil,
-                scheduleID: nil,
-                deletesTransaction: false,
-                splits: []
+                payeeID: "payee-b"
             ),
             to: base
         )
@@ -291,14 +285,7 @@ struct BankSyncReconcilerTests: BankSyncReconcilerFixtures {
         let projected = BankSyncReconciliation.applyingRulePreview(
             TransactionRulePreview(
                 categoryID: nil,
-                notes: nil,
-                payeeID: nil,
-                amountMinorUnits: nil,
-                date: nil,
-                cleared: nil,
-                scheduleID: nil,
-                deletesTransaction: false,
-                splits: []
+                notes: nil
             ),
             to: candidate(notes: "downloaded bank description")
         )
@@ -314,13 +301,7 @@ struct BankSyncReconcilerTests: BankSyncReconcilerFixtures {
             TransactionRulePreview(
                 categoryID: nil,
                 notes: nil,
-                payeeID: nil,
-                amountMinorUnits: -9_900,
-                date: nil,
-                cleared: nil,
-                scheduleID: nil,
-                deletesTransaction: false,
-                splits: []
+                amountMinorUnits: -9_900
             ),
             to: candidate(day: "20240301", amount: -1_000)
         )
@@ -334,13 +315,7 @@ struct BankSyncReconcilerTests: BankSyncReconcilerFixtures {
             TransactionRulePreview(
                 categoryID: nil,
                 notes: nil,
-                payeeID: nil,
-                amountMinorUnits: nil,
-                date: nil,
-                cleared: nil,
-                scheduleID: nil,
-                deletesTransaction: true,
-                splits: []
+                deletesTransaction: true
             ),
             to: candidate()
         ))
@@ -582,13 +557,8 @@ struct BankSyncReconcilerTests: BankSyncReconcilerFixtures {
             TransactionRulePreview(
                 categoryID: nil,
                 notes: nil,
-                payeeID: nil,
-                amountMinorUnits: nil,
                 date: BankSyncAmounts.date(fromDayID: "20240315"),
-                cleared: nil,
-                scheduleID: "sched-1",
-                deletesTransaction: false,
-                splits: []
+                scheduleID: "sched-1"
             ),
             to: candidate(day: "20240301")
         )
@@ -602,11 +572,6 @@ struct BankSyncReconcilerTests: BankSyncReconcilerFixtures {
                 categoryID: "dining",
                 notes: "Rule applied",
                 payeeID: "coffee",
-                amountMinorUnits: nil,
-                date: nil,
-                cleared: nil,
-                scheduleID: nil,
-                deletesTransaction: false,
                 splits: [
                     TransactionSplitDraft(
                         id: nil,

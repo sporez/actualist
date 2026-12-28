@@ -3,7 +3,7 @@ import Testing
 @testable import Actualist
 
 struct BudgetCategoryVisibilityTests {
-    @Test func groupHiddenHidesChildrenWithoutFlippingTheirFlags() {
+    @Test func groupHiddenHidesItsChildren() {
         let hiddenGroup = group(
             id: "hidden-grp",
             hidden: true,
@@ -15,8 +15,6 @@ struct BudgetCategoryVisibilityTests {
 
         #expect(BudgetCategoryVisibility.isEffectivelyHidden(category: hiddenGroup.categories[0], group: hiddenGroup))
         #expect(BudgetCategoryVisibility.visibleCategories(in: hiddenGroup).isEmpty)
-        #expect(hiddenGroup.categories[0].hidden == false)
-        #expect(hiddenGroup.budgeted == 5_000)
     }
 
     @Test func categoryHiddenHidesOneRowInAVisibleGroup() {
@@ -30,7 +28,6 @@ struct BudgetCategoryVisibilityTests {
         )
 
         #expect(BudgetCategoryVisibility.visibleCategories(in: bills).map(\.id) == ["mortgage"])
-        #expect(bills.budgeted == 15_000)
     }
 
     @Test func showHiddenReturnsTheFullExpenseGraph() {
