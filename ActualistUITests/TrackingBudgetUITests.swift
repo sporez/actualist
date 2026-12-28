@@ -29,7 +29,7 @@ final class TrackingBudgetUITests: XCTestCase {
         let income = wide ? app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'assigned-' AND identifier ENDSWITH '-paycheck'")).firstMatch : app.buttons["budget-category-paycheck"]
         XCTAssertTrue(income.waitForExistence(timeout: 15))
         XCTAssertFalse(app.staticTexts["To Budget"].exists)
-        capture("tracking-income-before", app)
+        attachScreenScreenshot(named: "tracking-income-before")
         income.tap()
         XCTAssertFalse(app.buttons["Move Money"].exists)
         app.buttons["1"].tap()
@@ -37,7 +37,7 @@ final class TrackingBudgetUITests: XCTestCase {
         app.buttons["3"].tap()
         app.buttons["Save budgeted amount"].tap()
         XCTAssertTrue(income.waitForExistence(timeout: 5))
-        capture("tracking-income-saved", app)
+        attachScreenScreenshot(named: "tracking-income-saved")
         if wide {
             app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'available-' AND identifier ENDSWITH '-paycheck'")).firstMatch.tap()
         } else {
@@ -46,7 +46,7 @@ final class TrackingBudgetUITests: XCTestCase {
         }
         XCTAssertTrue(app.staticTexts["Received"].waitForExistence(timeout: 5))
         XCTAssertFalse(app.switches["Rollover Balance"].exists)
-        capture("tracking-income-details", app)
+        attachScreenScreenshot(named: "tracking-income-details")
     }
 
     @MainActor
@@ -82,7 +82,7 @@ final class TrackingBudgetUITests: XCTestCase {
             let changed = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value != %@ AND enabled == true", before), object: rollover)
             XCTAssertEqual(XCTWaiter.wait(for: [changed], timeout: 5), .completed)
             XCTAssertTrue(transaction.waitForExistence(timeout: 5))
-            capture("tracking-rollover-preserved-\(index)", app)
+            attachScreenScreenshot(named: "tracking-rollover-preserved-\(index)")
         }
     }
 
@@ -90,9 +90,9 @@ final class TrackingBudgetUITests: XCTestCase {
     func testTrackingAccessibilityLayout() throws {
         let app = launch(dynamicType: "UICTContentSizeCategoryAccessibilityXXXL")
         XCTAssertTrue(app.buttons["budget-category-paycheck"].waitForExistence(timeout: 15))
-        capture("tracking-accessibility-income", app)
+        attachScreenScreenshot(named: "tracking-accessibility-income")
         app.swipeUp()
-        capture("tracking-accessibility-expenses", app)
+        attachScreenScreenshot(named: "tracking-accessibility-expenses")
     }
 
     @MainActor
@@ -105,7 +105,7 @@ final class TrackingBudgetUITests: XCTestCase {
             selectCompactBudgetMonth(year: 2026, abbreviation: "Aug", in: app)
         }
         XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'Saved'")).firstMatch.waitForExistence(timeout: 5))
-        capture("tracking-past-month-dark", app)
+        attachScreenScreenshot(named: "tracking-past-month-dark")
         let wide = app.frame.width >= 792
         let expense = wide ? app.buttons["available-2026-08-groceries"] : app.buttons["budget-category-groceries"]
         if !expense.isHittable { app.swipeUp() }
@@ -118,7 +118,7 @@ final class TrackingBudgetUITests: XCTestCase {
         rollover.tap()
         let changed = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value != %@", before ?? ""), object: rollover)
         XCTAssertEqual(XCTWaiter.wait(for: [changed], timeout: 5), .completed)
-        capture("tracking-expense-rollover", app)
+        attachScreenScreenshot(named: "tracking-expense-rollover")
         app.terminate()
         app = launch(screen: "settings/appearance")
         let picker = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Theme'")).firstMatch
@@ -128,7 +128,7 @@ final class TrackingBudgetUITests: XCTestCase {
         app.terminate()
         app = launch()
         XCTAssertTrue(app.buttons["Add Transaction"].waitForExistence(timeout: 10))
-        capture("tracking-light", app)
+        attachScreenScreenshot(named: "tracking-light")
         app.terminate()
         restoreSampleValuesOnTeardown()
         app = launch(screen: "settings/privacy")
@@ -140,7 +140,7 @@ final class TrackingBudgetUITests: XCTestCase {
         app = launch()
         XCTAssertTrue(app.buttons["Add Transaction"].waitForExistence(timeout: 10))
         XCTAssertFalse(app.staticTexts["Paycheck"].exists)
-        capture("tracking-private", app)
+        attachScreenScreenshot(named: "tracking-private")
         app.terminate()
         app = launch(screen: "settings/privacy")
         let restore = app.switches["Use Sample Values"]
@@ -176,10 +176,10 @@ final class TrackingBudgetUITests: XCTestCase {
         XCTAssertFalse(app.buttons["Cover"].exists)
         let category = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'budget-overspent-'")).firstMatch
         XCTAssertTrue(category.waitForExistence(timeout: 5))
-        capture("tracking-private-deficit-review", app)
+        attachScreenScreenshot(named: "tracking-private-deficit-review")
         category.tap()
         XCTAssertTrue(app.staticTexts["Spent"].waitForExistence(timeout: 5))
-        capture("tracking-private-deficit-details", app)
+        attachScreenScreenshot(named: "tracking-private-deficit-details")
     }
 
     @MainActor
@@ -205,7 +205,7 @@ final class TrackingBudgetUITests: XCTestCase {
             let paycheck = app.buttons["Paycheck"]
             XCTAssertTrue(paycheck.waitForExistence(timeout: 5))
             XCTAssertFalse(app.staticTexts["To Budget"].exists)
-            capture("tracking-transaction-income-\(theme)", app)
+            attachScreenScreenshot(named: "tracking-transaction-income-\(theme)")
             paycheck.tap()
             XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label CONTAINS 'Category' AND label CONTAINS 'Paycheck'")).firstMatch.waitForExistence(timeout: 5))
             app.terminate()
@@ -225,7 +225,7 @@ final class TrackingBudgetUITests: XCTestCase {
         let income = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'available-' AND identifier ENDSWITH '-paycheck'")).firstMatch
         XCTAssertTrue(income.label.contains("Received"))
         XCTAssertFalse(income.label.contains("rollover"))
-        capture("tracking-shared-grid-landscape", app)
+        attachScreenScreenshot(named: "tracking-shared-grid-landscape")
 
         let first = assigned.firstMatch
         let before = first.label
@@ -242,13 +242,13 @@ final class TrackingBudgetUITests: XCTestCase {
         app.buttons["1"].tap()
         XCTAssertTrue(grid.waitForExistence(timeout: 5))
         XCTAssertEqual(Set(assigned.allElementsBoundByIndex.map { String($0.identifier.dropFirst(9).prefix(7)) }).count, 1)
-        capture("tracking-shared-grid-one-month", app)
+        attachScreenScreenshot(named: "tracking-shared-grid-one-month")
         app.buttons["Budget Actions"].tap()
         picker.tap()
         app.buttons["Auto"].tap()
         XCUIDevice.shared.orientation = .portrait
         XCTAssertTrue(app.buttons["Add Transaction"].waitForExistence(timeout: 5))
-        capture("tracking-shared-grid-portrait", app)
+        attachScreenScreenshot(named: "tracking-shared-grid-portrait")
         XCUIDevice.shared.orientation = .landscapeLeft
     }
 
@@ -297,13 +297,5 @@ final class TrackingBudgetUITests: XCTestCase {
             XCUIDevice.shared.orientation = .landscapeLeft
         }
         return app
-    }
-
-    @MainActor
-    private func capture(_ name: String, _ app: XCUIApplication) {
-        let attachment = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
-        attachment.name = name
-        attachment.lifetime = .keepAlways
-        add(attachment)
     }
 }

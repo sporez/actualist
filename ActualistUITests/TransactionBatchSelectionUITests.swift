@@ -28,7 +28,7 @@ final class TransactionBatchSelectionUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Mark as Cleared"].waitForExistence(timeout: 10))
         XCTAssertTrue(app.staticTexts["Selected transactions"].exists)
         XCTAssertTrue(firstExactReviewRow(in: app).waitForExistence(timeout: 5))
-        attachScreenshot(named: "batch-clear-exact-review-dark-\(layoutName(in: app))", app: app)
+        attachAppScreenshot(named: "batch-clear-exact-review-dark-\(layoutName(in: app))", app: app)
         app.buttons["Cancel"].tap()
 
         XCTAssertTrue(app.staticTexts["transaction-selection-count"].waitForExistence(timeout: 5))
@@ -48,12 +48,12 @@ final class TransactionBatchSelectionUITests: XCTestCase {
             NSPredicate(format: "identifier BEGINSWITH %@", "transaction-batch-category-")
         ).firstMatch
         XCTAssertTrue(category.waitForExistence(timeout: 10))
-        attachScreenshot(named: "batch-category-picker-dark-\(layoutName(in: app))", app: app)
+        attachAppScreenshot(named: "batch-category-picker-dark-\(layoutName(in: app))", app: app)
         category.tap()
 
         XCTAssertTrue(app.staticTexts["Change Categories"].waitForExistence(timeout: 10))
         XCTAssertTrue(firstExactReviewRow(in: app).waitForExistence(timeout: 5))
-        attachScreenshot(named: "batch-category-exact-review-dark-\(layoutName(in: app))", app: app)
+        attachAppScreenshot(named: "batch-category-exact-review-dark-\(layoutName(in: app))", app: app)
         app.buttons["Cancel"].tap()
         XCTAssertTrue(app.buttons["transaction-selection-done"].waitForExistence(timeout: 5))
     }
@@ -67,7 +67,7 @@ final class TransactionBatchSelectionUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Delete Transactions"].waitForExistence(timeout: 10))
         XCTAssertTrue(app.staticTexts["Selected transactions"].exists)
         XCTAssertTrue(firstExactReviewRow(in: app).waitForExistence(timeout: 5))
-        attachScreenshot(named: "batch-delete-exact-review-\(layoutName(in: app))", app: app)
+        attachAppScreenshot(named: "batch-delete-exact-review-\(layoutName(in: app))", app: app)
         app.buttons["Cancel"].tap()
         XCTAssertTrue(app.buttons["transaction-selection-done"].waitForExistence(timeout: 5))
     }
@@ -112,7 +112,7 @@ final class TransactionBatchSelectionUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Mark as Cleared"].waitForNonExistence(timeout: 10))
         XCTAssertFalse(app.staticTexts["Changes Saved"].exists)
         XCTAssertTrue(app.staticTexts["transaction-selection-count"].waitForNonExistence(timeout: 10))
-        attachScreenshot(named: "batch-clear-saved-dark-\(layoutName(in: app))", app: app)
+        attachAppScreenshot(named: "batch-clear-saved-dark-\(layoutName(in: app))", app: app)
 
         openBudget(in: app)
         XCTAssertTrue(app.buttons["Budget Actions"].waitForExistence(timeout: 10))
@@ -132,7 +132,7 @@ final class TransactionBatchSelectionUITests: XCTestCase {
             NSPredicate(format: "label BEGINSWITH[c] %@", "Confirm undo of Cleared")
         ).firstMatch
         XCTAssertTrue(confirmUndo.waitForExistence(timeout: 5))
-        attachScreenshot(named: "batch-clear-history-undo-dark-\(layoutName(in: app))", app: app)
+        attachAppScreenshot(named: "batch-clear-history-undo-dark-\(layoutName(in: app))", app: app)
         confirmUndo.tap()
         XCTAssertTrue(app.staticTexts["Undo Action"].waitForNonExistence(timeout: 10))
     }
@@ -157,7 +157,7 @@ final class TransactionBatchSelectionUITests: XCTestCase {
         // cannot coast past the usable area above the confirmation buttons.
         if !row.isHittable { reviewScroll.swipeUp() }
         if !row.isHittable { _ = row.scrollClearOfScreenEdges(in: app, maxSteps: 7) }
-        attachScreenshot(named: "batch-clear-exact-review-light-accessibility-\(layoutName(in: app))", app: app)
+        attachAppScreenshot(named: "batch-clear-exact-review-light-accessibility-\(layoutName(in: app))", app: app)
         XCTAssertTrue(row.isHittable, "Exact review row must be reachable by scrolling")
         XCTAssertTrue(app.buttons["Cancel"].isHittable)
         app.buttons["Cancel"].tap()
@@ -286,12 +286,5 @@ final class TransactionBatchSelectionUITests: XCTestCase {
 
     private func layoutName(in app: XCUIApplication) -> String {
         app.frame.width >= 792 ? "wide" : "compact"
-    }
-
-    private func attachScreenshot(named name: String, app: XCUIApplication) {
-        let attachment = XCTAttachment(screenshot: app.screenshot())
-        attachment.name = name
-        attachment.lifetime = .keepAlways
-        add(attachment)
     }
 }

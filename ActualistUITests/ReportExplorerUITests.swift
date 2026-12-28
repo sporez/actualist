@@ -32,7 +32,7 @@ final class ReportExplorerUITests: XCTestCase {
             app.descendants(matching: .any)["report-explorer-chart"].firstMatch,
             in: app, navigationTitle: "This Month"
         )
-        attachScreenshot(named: "reports-chart-dark-\(layoutName(in: app))", app: app)
+        attachAppScreenshot(named: "reports-chart-dark-\(layoutName(in: app))", app: app)
         openFilters(in: app)
         assertSwitch("report-filter-off-budget", equals: false, in: app)
         assertSwitch("report-filter-hidden-categories", equals: true, in: app)
@@ -42,7 +42,7 @@ final class ReportExplorerUITests: XCTestCase {
         scrollUntilHittable(closedAccounts, in: filterScroller(in: app), direction: .down)
         closedAccounts.tap()
         let carLoan = assertSwitch("report-filter-account-carloan", equals: false, in: app)
-        attachScreenshot(named: "reports-filter-closed-accounts-dark-\(layoutName(in: app))", app: app)
+        attachAppScreenshot(named: "reports-filter-closed-accounts-dark-\(layoutName(in: app))", app: app)
         carLoan.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap()
         assertSwitch("report-filter-account-carloan", equals: true, in: app)
         assertSwitch("report-filter-off-budget", equals: true, fallbackDirection: .down, in: app)
@@ -70,7 +70,7 @@ final class ReportExplorerUITests: XCTestCase {
         assertSwitch("report-filter-uncategorized", equals: true, in: app)
         revealCategoryGroup("Essentials", in: app)
         assertSwitch("report-filter-category-rent", equals: false, in: app)
-        attachScreenshot(named: "reports-filter-empty-dark-\(layoutName(in: app))", app: app)
+        attachAppScreenshot(named: "reports-filter-empty-dark-\(layoutName(in: app))", app: app)
 
         let reset = app.buttons["report-filter-reset"]
         scrollUntilHittable(reset, in: filterScroller(in: app), direction: .down)
@@ -97,7 +97,7 @@ final class ReportExplorerUITests: XCTestCase {
             "report-drilldown-row-", "Counted"
         )).firstMatch
         XCTAssertTrue(countedRow.waitForExistence(timeout: 5))
-        attachScreenshot(named: "reports-drilldown-dark-\(layoutName(in: app))", app: app)
+        attachAppScreenshot(named: "reports-drilldown-dark-\(layoutName(in: app))", app: app)
 
         app.navigationBars["This Month Transactions"].buttons["This Month"].tap()
         XCTAssertTrue(app.navigationBars["This Month"].waitForExistence(timeout: 5))
@@ -111,7 +111,7 @@ final class ReportExplorerUITests: XCTestCase {
             app.descendants(matching: .any)["report-explorer-chart"].firstMatch,
             in: app, navigationTitle: "Budget Overview"
         )
-        attachScreenshot(named: "reports-budget-chart-dark-\(layoutName(in: app))", app: app)
+        attachAppScreenshot(named: "reports-budget-chart-dark-\(layoutName(in: app))", app: app)
     }
 
     func testAdaptiveAverageAndNetWorthStayPrivateAtAccessibilitySizeInLightTheme() throws {
@@ -149,18 +149,18 @@ final class ReportExplorerUITests: XCTestCase {
         assertSwitch("report-filter-uncategorized", equals: true, in: app)
         app.buttons["report-filter-cancel"].tap()
         XCTAssertTrue(app.staticTexts["Filter This Report"].waitForNonExistence(timeout: 5))
-        attachScreenshot(named: "reports-average-light-privacy-ax-\(layoutName(in: app))", app: app)
+        attachAppScreenshot(named: "reports-average-light-privacy-ax-\(layoutName(in: app))", app: app)
 
         let drilldown = app.buttons["report-drilldown-button"]
         revealReportElement(drilldown, in: app, navigationTitle: "3-Month Average")
         XCTAssertTrue(drilldown.isHittable)
-        attachScreenshot(named: "reports-drilldown-button-light-privacy-ax-\(layoutName(in: app))", app: app)
+        attachAppScreenshot(named: "reports-drilldown-button-light-privacy-ax-\(layoutName(in: app))", app: app)
 
         revealReportElement(
             app.descendants(matching: .any)["report-explorer-chart"].firstMatch,
             in: app, navigationTitle: "3-Month Average"
         )
-        attachScreenshot(named: "reports-chart-light-privacy-ax-\(layoutName(in: app))", app: app)
+        attachAppScreenshot(named: "reports-chart-light-privacy-ax-\(layoutName(in: app))", app: app)
 
         returnToReports(from: "3-Month Average", in: app)
         try openReportCard(named: "Net Worth", in: app)
@@ -177,7 +177,7 @@ final class ReportExplorerUITests: XCTestCase {
         )
         XCTAssertFalse(app.switches["report-filter-uncategorized"].exists)
         XCTAssertEqual(elements(in: app, identifierPrefix: "report-filter-category-").count, 0)
-        attachScreenshot(named: "reports-net-worth-filter-light-privacy-ax-\(layoutName(in: app))", app: app)
+        attachAppScreenshot(named: "reports-net-worth-filter-light-privacy-ax-\(layoutName(in: app))", app: app)
     }
 
     func testCalendarDetailStartsWithItsCardsAccountsAndTransfers() throws {
@@ -196,7 +196,7 @@ final class ReportExplorerUITests: XCTestCase {
         assertSwitch("report-filter-off-budget", equals: true, in: app)
         // The bundled calendar card excludes transfers across all accounts.
         assertSwitch("report-filter-transfers", equals: false, in: app)
-        attachScreenshot(named: "reports-calendar-filter-dark-\(layoutName(in: app))", app: app)
+        attachAppScreenshot(named: "reports-calendar-filter-dark-\(layoutName(in: app))", app: app)
         app.buttons["report-filter-cancel"].tap()
         XCTAssertTrue(app.staticTexts["Filter This Report"].waitForNonExistence(timeout: 5))
     }
@@ -222,7 +222,7 @@ final class ReportExplorerUITests: XCTestCase {
         let endPicker = app.datePickers["report-custom-range-end"].buttons["Date Picker"]
         XCTAssertTrue(startPicker.waitForExistence(timeout: 5))
         XCTAssertTrue(endPicker.waitForExistence(timeout: 5))
-        attachScreenshot(named: "reports-custom-range-dark-\(layoutName(in: app))", app: app)
+        attachAppScreenshot(named: "reports-custom-range-dark-\(layoutName(in: app))", app: app)
         let hierarchy = XCTAttachment(string: app.debugDescription)
         hierarchy.name = "custom-range-native-date-controls"
         hierarchy.lifetime = .keepAlways
@@ -598,12 +598,5 @@ final class ReportExplorerUITests: XCTestCase {
 
     private func layoutName(in app: XCUIApplication) -> String {
         app.tabBars.firstMatch.exists ? "compact" : "wide"
-    }
-
-    private func attachScreenshot(named name: String, app: XCUIApplication) {
-        let attachment = XCTAttachment(screenshot: app.screenshot())
-        attachment.name = name
-        attachment.lifetime = .keepAlways
-        add(attachment)
     }
 }

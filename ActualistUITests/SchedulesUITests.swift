@@ -22,7 +22,7 @@ final class SchedulesUITests: XCTestCase {
         openSchedules(in: app)
         let row = scheduleRow(named: fixtureScheduleName, in: app)
         XCTAssertTrue(row.waitForExistence(timeout: 8))
-        attachScreenshot(named: "schedules-compact-dark", app: app)
+        attachAppScreenshot(named: "schedules-compact-dark", app: app)
 
         try exerciseFixtureDetailAndBack(in: app, layout: "compact")
         exerciseSearchAndRefresh(for: fixtureScheduleName, in: app)
@@ -48,7 +48,7 @@ final class SchedulesUITests: XCTestCase {
         XCTAssertTrue(app.buttons["schedules-close"].isHittable)
         assertMaskedFixture(in: app)
         XCTAssertTrue(scheduleRow(named: maskedScheduleName, in: app).isHittable)
-        attachScreenshot(named: "schedules-compact-light-privacy-axxxl", app: app)
+        attachAppScreenshot(named: "schedules-compact-light-privacy-axxxl", app: app)
 
         exerciseMaskedDetailAndBack(in: app, layout: "compact-light-privacy-axxxl")
         exerciseSearchAndRefresh(for: maskedScheduleName, in: app)
@@ -67,7 +67,7 @@ final class SchedulesUITests: XCTestCase {
 
         openSchedules(in: app)
         XCTAssertTrue(scheduleRow(named: fixtureScheduleName, in: app).waitForExistence(timeout: 8))
-        attachScreenshot(named: "schedules-wide-dark", app: app)
+        attachAppScreenshot(named: "schedules-wide-dark", app: app)
 
         try exerciseFixtureDetailAndBack(in: app, layout: "wide")
         closeSchedules(in: app)
@@ -85,7 +85,7 @@ final class SchedulesUITests: XCTestCase {
 
         openSchedules(in: app)
         assertMaskedFixture(in: app)
-        attachScreenshot(named: "schedules-wide-light-privacy", app: app)
+        attachAppScreenshot(named: "schedules-wide-light-privacy", app: app)
 
         exerciseMaskedDetailAndBack(in: app, layout: "wide-light-privacy")
         exerciseSearchAndRefresh(for: maskedScheduleName, in: app)
@@ -129,13 +129,13 @@ final class SchedulesUITests: XCTestCase {
         if app.isKeyboardOnScreen { app.staticTexts["New Schedule"].tap() }
         XCTAssertTrue(app.waitUntilKeyboardDismissed())
         XCTAssertTrue(app.buttons["schedule-save-button"].exists)
-        attachScreenshot(named: "schedules-create-editor-dark", app: app)
+        attachAppScreenshot(named: "schedules-create-editor-dark", app: app)
 
         app.buttons["schedule-editor-payee"].tap()
         let clearPayee = app.buttons["payee-picker-clear"]
         XCTAssertTrue(clearPayee.waitForExistence(timeout: 5))
         XCTAssertTrue(app.textFields["Search payees"].exists)
-        attachScreenshot(named: "schedules-create-payee-picker-dark", app: app)
+        attachAppScreenshot(named: "schedules-create-payee-picker-dark", app: app)
         clearPayee.tap()
         XCTAssertTrue(clearPayee.waitForNonExistence(timeout: 5))
         XCTAssertTrue(app.buttons["schedule-editor-payee"].staticTexts["No payee"].exists)
@@ -397,7 +397,7 @@ final class SchedulesUITests: XCTestCase {
         let detailList = app.scrollViews["schedule-detail-content"]
         XCTAssertTrue(detailList.waitForExistence(timeout: 5), file: file, line: line)
         XCTAssertTrue(detailList.isHittable, file: file, line: line)
-        attachScreenshot(named: "schedules-\(layout)-dark-detail-top", app: app)
+        attachAppScreenshot(named: "schedules-\(layout)-dark-detail-top", app: app)
 
         let next = try XCTUnwrap(Calendar.current.date(byAdding: .day, value: 25, to: Date()))
         for expectedText in [
@@ -426,7 +426,7 @@ final class SchedulesUITests: XCTestCase {
         // Full schedule-write support in the demo schema makes the fixture's
         // management actions available.
         XCTAssertTrue(app.buttons["schedule-manage"].exists, file: file, line: line)
-        attachScreenshot(named: "schedules-\(layout)-dark-detail-bottom", app: app)
+        attachAppScreenshot(named: "schedules-\(layout)-dark-detail-bottom", app: app)
 
         let back = detail.buttons["Schedules"]
         XCTAssertTrue(back.waitForExistence(timeout: 5), file: file, line: line)
@@ -443,10 +443,10 @@ final class SchedulesUITests: XCTestCase {
         XCTAssertTrue(content.waitForExistence(timeout: 5))
         XCTAssertTrue(content.staticTexts[maskedScheduleName].exists)
         XCTAssertFalse(content.staticTexts[fixtureScheduleName].exists)
-        attachScreenshot(named: "schedules-\(layout)-detail", app: app)
+        attachAppScreenshot(named: "schedules-\(layout)-detail", app: app)
         let account = content.descendants(matching: .any)["schedule-detail-account"]
         scrollToVisible(account, named: "Account", in: content, file: #filePath, line: #line)
-        attachScreenshot(named: "schedules-\(layout)-detail-account", app: app)
+        attachAppScreenshot(named: "schedules-\(layout)-detail-account", app: app)
         detail.buttons["Schedules"].tap()
         XCTAssertTrue(app.navigationBars["Schedules"].waitForExistence(timeout: 5))
     }
@@ -506,7 +506,7 @@ final class SchedulesUITests: XCTestCase {
             file: file,
             line: line
         )
-        attachScreenshot(
+        attachAppScreenshot(
             named: "schedules-\(layout)-dark-detail-transaction-dense",
             app: app
         )
@@ -522,7 +522,7 @@ final class SchedulesUITests: XCTestCase {
         XCTAssertTrue(refresh.waitForExistence(timeout: 5), file: file, line: line)
         XCTAssertTrue(refresh.isHittable, file: file, line: line)
         refresh.tap()
-        XCTAssertTrue(waitForEnabled(refresh), file: file, line: line)
+        XCTAssertTrue(refresh.wait(for: \.isEnabled, toEqual: true, timeout: 8), file: file, line: line)
         XCTAssertTrue(scheduleRow(named: scheduleName, in: app).waitForExistence(timeout: 8), file: file, line: line)
 
         let search = app.textFields["Search schedules"]
@@ -588,16 +588,6 @@ final class SchedulesUITests: XCTestCase {
 
     private func scheduleRow(named name: String, in app: XCUIApplication) -> XCUIElement {
         app.buttons.matching(NSPredicate(format: "label CONTAINS %@", name)).firstMatch
-    }
-
-    private func waitForEnabled(_ element: XCUIElement) -> Bool {
-        XCTWaiter.wait(
-            for: [XCTNSPredicateExpectation(
-                predicate: NSPredicate(format: "enabled == true"),
-                object: element
-            )],
-            timeout: 8
-        ) == .completed
     }
 
     private func prepareDemo(theme: String, sampleValues: Bool, currentDates: Bool = false) {
@@ -751,12 +741,5 @@ final class SchedulesUITests: XCTestCase {
 
     private func requireWide(_ app: XCUIApplication) throws {
         guard isWide(app) else { throw XCTSkip("Requires the wide sidebar layout; compact Schedules runs in the testCompact* tests") }
-    }
-
-    private func attachScreenshot(named name: String, app: XCUIApplication) {
-        let attachment = XCTAttachment(screenshot: app.screenshot())
-        attachment.name = name
-        attachment.lifetime = .keepAlways
-        add(attachment)
     }
 }

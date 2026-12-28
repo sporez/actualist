@@ -33,7 +33,7 @@ final class IPadReviewUITests: XCTestCase {
         XCTAssertTrue(app.descendants(matching: .any).matching(
             NSPredicate(format: "identifier BEGINSWITH 'template-preview-category-'")
         ).firstMatch.waitForExistence(timeout: 5))
-        screenshot("review-wide-template-overwrite")
+        attachScreenScreenshot(named: "review-wide-template-overwrite")
         let tile = app.descendants(matching: .any).matching(
             NSPredicate(format: "identifier BEGINSWITH 'template-preview-category-'")
         ).firstMatch
@@ -44,7 +44,7 @@ final class IPadReviewUITests: XCTestCase {
         XCTAssertEqual(XCTWaiter().wait(for: [skipped], timeout: 5), .completed)
         let enabled = XCTNSPredicateExpectation(predicate: NSPredicate(format: "isEnabled == true"), object: confirm)
         XCTAssertEqual(XCTWaiter().wait(for: [enabled], timeout: 10), .completed)
-        screenshot("review-wide-template-skipped-tile")
+        attachScreenScreenshot(named: "review-wide-template-skipped-tile")
         confirm.tap()
         XCTAssertTrue(confirm.waitForNonExistence(timeout: 10))
     }
@@ -60,7 +60,7 @@ final class IPadReviewUITests: XCTestCase {
         add.firstMatch.tap()
         let editor = app.navigationBars["Add Transaction"]
         XCTAssertTrue(editor.waitForExistence(timeout: 5))
-        screenshot("review-wide-spending-add-transaction")
+        attachScreenScreenshot(named: "review-wide-spending-add-transaction")
         waitForAmountInput(in: app)
         dismissNumberPadPopover(in: app, editor: editor)
         app.buttons["transaction-editor-close"].tap()
@@ -89,7 +89,7 @@ final class IPadReviewUITests: XCTestCase {
             account.tap()
             let opened = app.navigationBars[name].waitForExistence(timeout: 5)
             if !opened {
-                screenshot("review-account-navigation-failure")
+                attachScreenScreenshot(named: "review-account-navigation-failure")
                 let hierarchy = XCTAttachment(string: app.debugDescription)
                 hierarchy.lifetime = .keepAlways
                 add(hierarchy)
@@ -99,7 +99,7 @@ final class IPadReviewUITests: XCTestCase {
             XCTAssertTrue(app.navigationBars["Accounts"].waitForExistence(timeout: 5))
             XCTAssertTrue(app.buttons["Add Account"].isHittable)
         }
-        screenshot("review-accounts-overview")
+        attachScreenScreenshot(named: "review-accounts-overview")
     }
 
     @MainActor
@@ -127,9 +127,9 @@ final class IPadReviewUITests: XCTestCase {
             let amount = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'assigned-'")).firstMatch
             XCTAssertTrue(amount.waitForExistence(timeout: 5))
             heights.append(amount.frame.height)
-            screenshot("review-wide-density-\(name)")
+            attachScreenScreenshot(named: "review-wide-density-\(name)")
             app.scrollViews["budget-grid"].swipeUp()
-            screenshot("review-wide-density-\(name)-bottom")
+            attachScreenScreenshot(named: "review-wide-density-\(name)-bottom")
             app.terminate()
         }
         XCTAssertTrue(zip(heights, heights.dropFirst()).allSatisfy { $0 < $1 }, "Row heights: \(heights)")
@@ -156,10 +156,10 @@ final class IPadReviewUITests: XCTestCase {
         restoreWindowOnTeardown(window, width: originalWidth)
         try narrow(window, app: app)
         XCTAssertTrue(app.buttons["Save budgeted amount"].waitForExistence(timeout: 5))
-        screenshot("review-assignment-compact-retained")
+        attachScreenScreenshot(named: "review-assignment-compact-retained")
         restore(window, width: originalWidth)
         XCTAssertTrue(app.buttons["Save budgeted amount"].waitForExistence(timeout: 8))
-        screenshot("review-assignment-wide-retained")
+        attachScreenScreenshot(named: "review-assignment-wide-retained")
         app.buttons["Save budgeted amount"].tap()
         XCTAssertTrue(app.buttons["Save budgeted amount"].waitForNonExistence(timeout: 5))
         XCTAssertTrue(app.buttons[identity].label.contains("0.07"))
@@ -192,7 +192,7 @@ final class IPadReviewUITests: XCTestCase {
             removed = !app.buttons[identity].exists
         }
         XCTAssertTrue(removed)
-        screenshot("resize-departing-month-draft")
+        attachScreenScreenshot(named: "resize-departing-month-draft")
         app.buttons["Save budgeted amount"].tap()
         XCTAssertTrue(app.buttons["Save budgeted amount"].waitForNonExistence(timeout: 5))
         restore(window, width: originalWidth)
@@ -221,14 +221,14 @@ final class IPadReviewUITests: XCTestCase {
         restoreWindowOnTeardown(window, width: originalWidth)
         try narrow(window, app: app, expectsTabs: false)
         XCTAssertTrue(picker.waitForExistence(timeout: 5))
-        screenshot("review-editor-picker-compact")
+        attachScreenScreenshot(named: "review-editor-picker-compact")
         picker.buttons.firstMatch.tap()
         XCTAssertTrue(editor.waitForExistence(timeout: 5))
         XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS '12.34'")).firstMatch.exists)
         restore(window, width: originalWidth)
         XCTAssertTrue(editor.waitForExistence(timeout: 5))
         XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS '12.34'")).firstMatch.exists)
-        screenshot("review-editor-wide-retained")
+        attachScreenScreenshot(named: "review-editor-wide-retained")
         // The draft has edits, so closing asks before discarding them.
         editor.buttons.firstMatch.tap()
         let discard = app.buttons["Discard Changes"]
@@ -252,7 +252,7 @@ final class IPadReviewUITests: XCTestCase {
             } else {
                 XCTAssertTrue(app.staticTexts[title].waitForExistence(timeout: 10))
             }
-            screenshot("review-settings-route-\(title)")
+            attachScreenScreenshot(named: "review-settings-route-\(title)")
             app.terminate()
         }
     }
@@ -270,7 +270,7 @@ final class IPadReviewUITests: XCTestCase {
         app.navigationBars.buttons["Add Transaction"].firstMatch.tap()
         XCTAssertTrue(app.navigationBars["Add Transaction"].waitForExistence(timeout: 5))
         app.typeText("1234")
-        screenshot("review-compact-category-editor")
+        attachScreenScreenshot(named: "review-compact-category-editor")
     }
 
     @MainActor
@@ -293,13 +293,13 @@ final class IPadReviewUITests: XCTestCase {
         XCUIDevice.shared.orientation = .portrait
         XCTAssertLessThan(app.frame.width, 792)
         XCTAssertTrue(picker.waitForExistence(timeout: 5))
-        screenshot("review-account-picker-compact-rotation")
+        attachScreenScreenshot(named: "review-account-picker-compact-rotation")
         picker.buttons.firstMatch.tap()
         XCTAssertTrue(editor.waitForExistence(timeout: 5))
         XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS '12.34'")).firstMatch.exists)
         XCUIDevice.shared.orientation = .landscapeLeft
         XCTAssertTrue(editor.waitForExistence(timeout: 5))
-        screenshot("review-account-editor-restored-rotation")
+        attachScreenScreenshot(named: "review-account-editor-restored-rotation")
         closeEditorDiscardingTypedAmount(editor, in: app)
         XCTAssertTrue(app.navigationBars["Everyday Checking"].waitForExistence(timeout: 5))
         XCUIDevice.shared.orientation = .portrait
@@ -363,12 +363,5 @@ final class IPadReviewUITests: XCTestCase {
         handle.press(forDuration: 0.5, thenDragTo: handle.withOffset(CGVector(dx: delta, dy: 0)))
         let predicate = NSPredicate { _, _ in abs(window.frame.width - width) > 20 }
         return XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: predicate, object: nil)], timeout: 5) == .completed
-    }
-
-    private func screenshot(_ name: String) {
-        let attachment = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
-        attachment.name = name
-        attachment.lifetime = .keepAlways
-        add(attachment)
     }
 }

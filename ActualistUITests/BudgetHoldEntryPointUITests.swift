@@ -27,21 +27,21 @@ final class BudgetHoldEntryPointUITests: XCTestCase {
         XCTAssertEqual(XCTWaiter.wait(for: [partialResult], timeout: 5), .completed)
         XCTAssertNotEqual(resultAvailable.label, initialAvailable)
         let confirm = app.buttons["budget-hold-confirm"]
-        XCTAssertTrue(waitForEnabled(confirm))
+        XCTAssertTrue(confirm.wait(for: \.isEnabled, toEqual: true, timeout: 5))
         confirm.tap()
         XCTAssertTrue(sheet.waitForNonExistence(timeout: 10))
 
         openCompactHold(in: app)
         XCTAssertNotEqual(app.staticTexts["budget-hold-current-available"].label, initialAvailable)
         XCTAssertNotEqual(app.staticTexts["budget-hold-current-held"].label, initialHeld)
-        capture("budget-hold-partial-dark", app)
+        attachAppScreenshot(named: "budget-hold-partial-dark", app: app)
 
         let release = app.buttons["budget-hold-release"]
         XCTAssertTrue(release.isEnabled)
         release.tap()
         let releaseConfirm = app.alerts.buttons.matching(identifier: "budget-hold-release-confirm").firstMatch
         XCTAssertTrue(releaseConfirm.waitForExistence(timeout: 5))
-        capture("budget-hold-release-confirmation-dark", app)
+        attachAppScreenshot(named: "budget-hold-release-confirmation-dark", app: app)
         app.buttons["Cancel"].tap()
         XCTAssertTrue(releaseConfirm.waitForNonExistence(timeout: 5))
         XCTAssertTrue(sheet.exists)
@@ -58,7 +58,7 @@ final class BudgetHoldEntryPointUITests: XCTestCase {
         XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(
             predicate: NSPredicate(format: "label != %@", availableBeforeAll), object: resultAvailable
         )], timeout: 5), .completed)
-        XCTAssertTrue(waitForEnabled(confirm))
+        XCTAssertTrue(confirm.wait(for: \.isEnabled, toEqual: true, timeout: 5))
         confirm.tap()
         XCTAssertTrue(sheet.waitForNonExistence(timeout: 10))
 
@@ -68,7 +68,7 @@ final class BudgetHoldEntryPointUITests: XCTestCase {
         openCompactHold(in: app)
         XCTAssertNotEqual(app.staticTexts["budget-hold-current-held"].label, initialHeld)
         XCTAssertNotEqual(app.staticTexts["budget-hold-current-available"].label, initialAvailable)
-        capture("budget-hold-all-dark", app)
+        attachAppScreenshot(named: "budget-hold-all-dark", app: app)
 
         app.buttons["budget-hold-release"].tap()
         XCTAssertTrue(releaseConfirm.waitForExistence(timeout: 5))
@@ -83,7 +83,7 @@ final class BudgetHoldEntryPointUITests: XCTestCase {
             setTheme("Actual Purple (dark)")
         }
         openCompactHold(in: light)
-        capture("budget-hold-review-light", light)
+        attachAppScreenshot(named: "budget-hold-review-light", app: light)
         light.buttons["budget-hold-close"].tap()
     }
 
@@ -114,7 +114,7 @@ final class BudgetHoldEntryPointUITests: XCTestCase {
         let destination = try XCTUnwrap(calendar.date(byAdding: .month, value: 1, to: followingDate))
         XCTAssertEqual(app.staticTexts["budget-hold-month"].label, "\(followingTitle) → \(Self.monthTitle(for: destination))")
         XCTAssertTrue(app.descendants(matching: .any)["budget-hold-sheet"].exists)
-        capture("budget-hold-following-month-light", app)
+        attachAppScreenshot(named: "budget-hold-following-month-light", app: app)
         app.buttons["budget-hold-close"].tap()
     }
 
@@ -149,7 +149,7 @@ final class BudgetHoldEntryPointUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["budget-hold-month"].label.hasPrefix(monthTitle + " → "))
         XCTAssertTrue(entryLabel.contains(app.staticTexts["budget-hold-current-available"].label))
         assertReadableReview(in: app)
-        capture("budget-hold-wide-captured-month", app)
+        attachAppScreenshot(named: "budget-hold-wide-captured-month", app: app)
         app.buttons["budget-hold-close"].tap()
         app.terminate()
         setTheme("Actual Purple (light)")
@@ -168,7 +168,7 @@ final class BudgetHoldEntryPointUITests: XCTestCase {
         lightEntry.tap()
         XCTAssertTrue(light.staticTexts["budget-hold-current-available"].waitForExistence(timeout: 5))
         assertReadableReview(in: light)
-        capture("budget-hold-wide-light", light)
+        attachAppScreenshot(named: "budget-hold-wide-light", app: light)
         light.buttons["budget-hold-close"].tap()
     }
 
@@ -214,13 +214,6 @@ final class BudgetHoldEntryPointUITests: XCTestCase {
         XCTAssertTrue(app.waitUntilKeyboardDismissed())
     }
 
-    private func waitForEnabled(_ element: XCUIElement) -> Bool {
-        XCTWaiter.wait(
-            for: [XCTNSPredicateExpectation(predicate: NSPredicate(format: "enabled == true"), object: element)],
-            timeout: 5
-        ) == .completed
-    }
-
     /// `replaceDemo` resets the demo and preferences; pass it only on a test's first launch.
     private func setTheme(_ name: String, replaceDemo: Bool = false) {
         let settings = launchDemo(screen: "settings/appearance", replaceDemo: replaceDemo)
@@ -248,13 +241,6 @@ final class BudgetHoldEntryPointUITests: XCTestCase {
 
     private func requireWide(_ app: XCUIApplication) throws {
         guard app.frame.width >= 792 else { throw XCTSkip("Requires a wide iPad window") }
-    }
-
-    private func capture(_ name: String, _ app: XCUIApplication) {
-        let attachment = XCTAttachment(screenshot: app.screenshot())
-        attachment.name = name
-        attachment.lifetime = .keepAlways
-        add(attachment)
     }
 
     private static func monthTitle(for date: Date) -> String {

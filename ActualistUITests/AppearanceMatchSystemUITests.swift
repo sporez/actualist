@@ -18,7 +18,7 @@ final class AppearanceMatchSystemUITests: XCTestCase {
         XCTAssertTrue(lightPicker(in: app).waitForExistence(timeout: 5))
         XCTAssertTrue(darkPicker(in: app).exists)
         XCTAssertFalse(fixedPicker(in: app).exists)
-        attachScreenshot(named: "appearance-match-system-on", app: app)
+        attachAppScreenshot(named: "appearance-match-system-on", app: app)
         app.terminate()
 
         app.launchArguments = ["-actualist-screen", "settings/appearance"]
@@ -50,12 +50,5 @@ final class AppearanceMatchSystemUITests: XCTestCase {
 
     private func darkPicker(in app: XCUIApplication) -> XCUIElement {
         app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Dark Theme'")).firstMatch
-    }
-
-    private func attachScreenshot(named name: String, app: XCUIApplication) {
-        let attachment = XCTAttachment(screenshot: app.screenshot())
-        attachment.name = name
-        attachment.lifetime = .keepAlways
-        add(attachment)
     }
 }

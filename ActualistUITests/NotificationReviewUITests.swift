@@ -59,9 +59,7 @@ final class NotificationReviewUITests: XCTestCase {
             XCTAssertTrue(row.wait(for: \.isHittable, toEqual: true, timeout: 8))
             XCTAssertEqual(row.value as? String, "New")
             XCTAssertEqual(app.buttons["Search Transactions"].value as? String, "1 pending")
-            let shot = XCTAttachment(screenshot: app.screenshot())
-            shot.lifetime = .keepAlways
-            add(shot)
+            attachAppScreenshot(named: "notification-review-\(action)", app: app)
         }
     }
 
@@ -99,10 +97,7 @@ final class NotificationReviewUITests: XCTestCase {
         let search = app.buttons["Search Transactions"]
         let one = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == '1 pending'"), object: search)
         let result = XCTWaiter.wait(for: [one], timeout: 8)
-        let screenshot = XCTAttachment(screenshot: app.screenshot())
-        screenshot.name = "notification-review"
-        screenshot.lifetime = .keepAlways
-        add(screenshot)
+        attachAppScreenshot(named: "notification-review", app: app)
         XCTAssertEqual(result, .completed)
         let highlighted = rows.matching(NSPredicate(format: "value == 'New'")).firstMatch
         XCTAssertTrue(highlighted.waitForExistence(timeout: 5))

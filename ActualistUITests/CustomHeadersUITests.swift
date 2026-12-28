@@ -35,10 +35,7 @@ final class CustomHeadersUITests: XCTestCase {
         XCTAssertFalse(app.buttons["Custom Headers"].isEnabled)
         server.tap()
         server.typeText("https://headers.example")
-        let loginAttachment = XCTAttachment(screenshot: app.screenshot())
-        loginAttachment.name = "onboarding-server-\(suffix)"
-        loginAttachment.lifetime = .keepAlways
-        add(loginAttachment)
+        attachAppScreenshot(named: "onboarding-server-\(suffix)", app: app)
         app.swipeUp()
         let headers = app.buttons["Custom Headers"]
         XCTAssertTrue(headers.waitForExistence(timeout: 5))
@@ -60,10 +57,7 @@ final class CustomHeadersUITests: XCTestCase {
         let revealed = app.textFields["Value"].firstMatch
         XCTAssertTrue(revealed.waitForExistence(timeout: 5))
         XCTAssertEqual(revealed.value as? String, "sample-credential")
-        let attachment = XCTAttachment(screenshot: app.screenshot())
-        attachment.name = "custom-headers-populated-\(suffix)"
-        attachment.lifetime = .keepAlways
-        add(attachment)
+        attachAppScreenshot(named: "custom-headers-populated-\(suffix)", app: app)
         revealed.tap()
         revealed.typeText("-edited")
         app.buttons["Hide Header Value"].firstMatch.tap()

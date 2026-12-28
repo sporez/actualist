@@ -103,7 +103,7 @@ final class TransactionEditorUITests: XCTestCase {
         let save = app.buttons["transaction-save-button"]
         XCTAssertTrue(save.waitForExistence(timeout: 5))
         XCTAssertFalse(save.isEnabled)
-        captureScreenshot(named: "split-one-line-unbalanced")
+        attachScreenScreenshot(named: "split-one-line-unbalanced")
 
         fill.tap()
         XCTAssertTrue(save.isEnabled)
@@ -226,7 +226,7 @@ final class TransactionEditorUITests: XCTestCase {
         XCTAssertTrue(editor.waitForExistence(timeout: 5))
         let editorScroll = app.scrollViews["transaction-editor-scroll"]
         XCTAssertTrue(editorScroll.waitForExistence(timeout: 5))
-        captureScreenshot(named: requireWide ? "transaction-editor-ipad-start" : "transaction-editor-iphone-start")
+        attachScreenScreenshot(named: requireWide ? "transaction-editor-ipad-start" : "transaction-editor-iphone-start")
 
         let amountField = app.descendants(matching: .any)["transaction-amount-field"]
         XCTAssertTrue(amountField.waitForExistence(timeout: 5))
@@ -345,7 +345,7 @@ final class TransactionEditorUITests: XCTestCase {
         XCTAssertTrue(childPayeePicker.waitForNonExistence(timeout: 5))
         assertNoEditorKeyboard(in: app)
 
-        captureScreenshot(named: requireWide ? "transaction-editor-ipad-picker-return" : "transaction-editor-iphone-picker-return")
+        attachScreenScreenshot(named: requireWide ? "transaction-editor-ipad-picker-return" : "transaction-editor-iphone-picker-return")
         // The draft has edits, so closing asks before discarding them.
         editor.buttons.firstMatch.tap()
         let discard = app.buttons["Discard Changes"]
@@ -362,13 +362,6 @@ final class TransactionEditorUITests: XCTestCase {
     private func assertNoEditorKeyboard(in app: XCUIApplication) {
         XCTAssertTrue(app.waitUntilKeyboardDismissed())
         XCTAssertTrue(app.popovers.containing(.key, identifier: "1").firstMatch.waitForNonExistence(timeout: 5))
-    }
-
-    private func captureScreenshot(named name: String) {
-        let attachment = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
-        attachment.name = name
-        attachment.lifetime = .keepAlways
-        add(attachment)
     }
 
     /// The first launch of each test resets the demo and preferences; later launches keep them.
@@ -414,7 +407,7 @@ final class TransactionEditorUITests: XCTestCase {
         XCTAssertGreaterThanOrEqual(visibleDays.count, 28)
         XCTAssertTrue(visibleDays.allSatisfy { $0.frame.width >= 30 })
         XCTAssertTrue(visibleDays.allSatisfy { app.windows.firstMatch.frame.contains($0.frame) })
-        captureScreenshot(named: "transaction-editor-full-calendar")
+        attachScreenScreenshot(named: "transaction-editor-full-calendar")
         visibleDays.first?.tap()
         assertNoEditorKeyboard(in: app)
     }
@@ -434,10 +427,7 @@ final class TransactionEditorUITests: XCTestCase {
         if app.isKeyboardOnScreen { editorScroll.swipeDown() }
         assertNoEditorKeyboard(in: app)
 
-        let screenshot = XCTAttachment(screenshot: app.screenshot())
-        screenshot.name = "Transaction editor portrait"
-        screenshot.lifetime = .keepAlways
-        add(screenshot)
+        attachAppScreenshot(named: "Transaction editor portrait", app: app)
 
         if app.windows.firstMatch.frame.width > 700 {
             XCTAssertLessThanOrEqual(editorScroll.frame.width, 640)
@@ -448,10 +438,7 @@ final class TransactionEditorUITests: XCTestCase {
             XCTAssertTrue(app.navigationBars["Add Transaction"].waitForExistence(timeout: 5))
             XCTAssertLessThanOrEqual(editorScroll.frame.width, 640)
             XCTAssertGreaterThan(editorScroll.frame.height, app.windows.firstMatch.frame.height * 0.75)
-            let landscape = XCTAttachment(screenshot: app.screenshot())
-            landscape.name = "Transaction editor landscape"
-            landscape.lifetime = .keepAlways
-            add(landscape)
+            attachAppScreenshot(named: "Transaction editor landscape", app: app)
             editorScroll.swipeUp()
             XCTAssertTrue(app.buttons["transaction-save-button"].isHittable)
             XCUIDevice.shared.orientation = .portrait

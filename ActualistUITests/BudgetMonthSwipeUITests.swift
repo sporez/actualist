@@ -14,7 +14,7 @@ final class BudgetMonthSwipeUITests: XCTestCase {
         XCTAssertTrue(waitForTitleChange(app, from: original), "\(scroll.value ?? "nil")")
         let next = title(app)
         XCTAssertNotEqual(next, original)
-        capture("month-next", app)
+        attachAppScreenshot(named: "month-next", app: app)
         drag(scroll, from: .init(dx: 0.01, dy: 0.5), to: .init(dx: 0.5, dy: 0.5))
         XCTAssertTrue(waitForTitle(app, original))
 
@@ -29,18 +29,18 @@ final class BudgetMonthSwipeUITests: XCTestCase {
         drag(scroll, from: .init(dx: 0.01, dy: 0.8), to: .init(dx: 0.025, dy: 0.3))
         XCTAssertEqual(title(app), original)
         XCTAssertTrue(!first.exists || before - first.frame.minY > 60)
-        capture("month-edge-scroll", app)
+        attachAppScreenshot(named: "month-edge-scroll", app: app)
         // Move off the bottom so clamping cannot hide a lost row position.
         let start = scroll.coordinate(withNormalizedOffset: .init(dx: 0.5, dy: 0.4))
         start.press(forDuration: 0.1, thenDragTo: start.withOffset(.init(dx: 0, dy: 100)),
                     withVelocity: XCUIGestureVelocity(rawValue: 180), thenHoldForDuration: 0.25)
         let anchor = app.buttons["budget-category-dining"]
         let y = anchor.frame.minY
-        capture("month-scrolled-before", app)
+        attachAppScreenshot(named: "month-scrolled-before", app: app)
         drag(scroll, from: .init(dx: 0.99, dy: 0.5), to: .init(dx: 0.5, dy: 0.5))
         XCTAssertTrue(waitForTitle(app, next))
         XCTAssertEqual(anchor.frame.minY, y, accuracy: 3)
-        capture("month-scrolled-forward", app)
+        attachAppScreenshot(named: "month-scrolled-forward", app: app)
     }
 
     @MainActor func testShortSwipesSpringBackAndCommittedSlideFinishes() throws {
@@ -69,7 +69,7 @@ final class BudgetMonthSwipeUITests: XCTestCase {
             from.press(forDuration: 0.1,
                 thenDragTo: from.withOffset(CGVector(dx: distance, dy: 0)),
                 withVelocity: XCUIGestureVelocity(rawValue: 180), thenHoldForDuration: 0.25)
-            XCTAssertTrue(waitForEnabled(row))
+            XCTAssertTrue(row.wait(for: \.isEnabled, toEqual: true, timeout: 5))
             XCTAssertEqual(title(app), originalTitle)
             XCTAssertEqual(row.frame.minX, originalFrame.minX, accuracy: 1)
             XCTAssertEqual(row.frame.minY, originalFrame.minY, accuracy: 1)
@@ -79,12 +79,12 @@ final class BudgetMonthSwipeUITests: XCTestCase {
             thenDragTo: scroll.coordinate(withNormalizedOffset: .init(dx: 0.64, dy: 0.5)),
             withVelocity: XCUIGestureVelocity(rawValue: 180), thenHoldForDuration: 0)
         XCTAssertTrue(waitForTitleChange(app, from: originalTitle))
-        XCTAssertTrue(waitForEnabled(row))
+        XCTAssertTrue(row.wait(for: \.isEnabled, toEqual: true, timeout: 5))
         XCTAssertEqual(row.frame.minX, originalFrame.minX, accuracy: 1)
         XCTAssertEqual(summary.frame.minY, top, accuracy: 1)
         XCTAssertFalse(app.buttons["budget-alert-overspending"].exists)
         XCTAssertTrue(app.buttons["budget-alert-uncategorizedTransactions"].isHittable)
-        capture("month-full-slide-complete", app)
+        attachAppScreenshot(named: "month-full-slide-complete", app: app)
     }
 
     @MainActor func testSettledRowsKeepTheirBrightness() throws {
@@ -103,10 +103,10 @@ final class BudgetMonthSwipeUITests: XCTestCase {
             drag(scroll, from: .init(dx: 0.99, dy: 0.5), to: .init(dx: 0.9, dy: 0.5))
         }
         for (index, row) in rows.enumerated() {
-            XCTAssertTrue(waitForEnabled(row))
+            XCTAssertTrue(row.wait(for: \.isEnabled, toEqual: true, timeout: 5))
             XCTAssertEqual(try brightness(row.screenshot()) / before[index], 1, accuracy: 0.03, identifiers[index])
         }
-        capture("settled-row-brightness", app)
+        attachAppScreenshot(named: "settled-row-brightness", app: app)
     }
 
     private func brightness(_ screenshot: XCUIScreenshot) throws -> Double {
@@ -138,7 +138,7 @@ final class BudgetMonthSwipeUITests: XCTestCase {
         drag(scroll, from: .init(dx: 0.01, dy: 0.5), to: .init(dx: 0.5, dy: 0.5))
         XCTAssertTrue(waitForTitle(app, original))
         XCTAssertEqual(app.buttons[identity].frame.minY, y, accuracy: 3)
-        capture("month-scrolled-round-trip", app)
+        attachAppScreenshot(named: "month-scrolled-round-trip", app: app)
         scroll.swipeDown()
         scroll.swipeDown()
         XCTAssertEqual(title(app), original)
@@ -154,7 +154,7 @@ final class BudgetMonthSwipeUITests: XCTestCase {
         XCTAssertTrue(expanded.waitForExistence(timeout: 5))
 
         for _ in 0..<4 { scroll.swipeUp() }
-        capture("bottom-rubber-band-before-assertion", app)
+        attachAppScreenshot(named: "bottom-rubber-band-before-assertion", app: app)
         XCTAssertTrue(collapsed.waitForExistence(timeout: 5))
 
         let expandsWithoutInteraction = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == true"), object: expanded)
@@ -163,7 +163,7 @@ final class BudgetMonthSwipeUITests: XCTestCase {
 
         scroll.swipeDown()
         XCTAssertTrue(expanded.waitForExistence(timeout: 5))
-        capture("bottom-rubber-band-add-transaction", app)
+        attachAppScreenshot(named: "bottom-rubber-band-add-transaction", app: app)
     }
 
     @MainActor func testPickerStillOpensAfterRejectedGesture() throws {
@@ -175,7 +175,7 @@ final class BudgetMonthSwipeUITests: XCTestCase {
         XCTAssertEqual(title(app), original)
         app.navigationBars.buttons.matching(NSPredicate(format: "label CONTAINS %@", original)).firstMatch.tap()
         XCTAssertTrue(app.buttons["Jan"].waitForExistence(timeout: 5))
-        capture("month-picker-after-drag", app)
+        attachAppScreenshot(named: "month-picker-after-drag", app: app)
     }
 
     @MainActor func testRowTapAndLongPressSurviveWhileEditingBlocksSwipe() throws {
@@ -203,7 +203,7 @@ final class BudgetMonthSwipeUITests: XCTestCase {
         scroll.swipeDown()
         row.press(forDuration: 1)
         XCTAssertTrue(app.buttons["Notes"].waitForExistence(timeout: 5))
-        capture("month-row-context-menu", app)
+        attachAppScreenshot(named: "month-row-context-menu", app: app)
     }
 
     @MainActor func testAssignmentDismissalLeavesNoBlankScrollRegion() throws {
@@ -224,7 +224,7 @@ final class BudgetMonthSwipeUITests: XCTestCase {
             // selected row's 8-point surface gap.
             let rowToDismissControlGap = dismissKeypad.frame.minY - row.frame.maxY
             XCTAssertEqual(rowToDismissControlGap, 26, accuracy: 4)
-            capture("assignment-\(categoryID)-opening-settled", app)
+            attachAppScreenshot(named: "assignment-\(categoryID)-opening-settled", app: app)
             dismissKeypad.tap()
             XCTAssertTrue(dismissKeypad.waitForNonExistence(timeout: 5))
 
@@ -232,7 +232,7 @@ final class BudgetMonthSwipeUITests: XCTestCase {
             XCTAssertTrue(addTransaction.waitForExistence(timeout: 5))
             XCTAssertEqual(row.frame.maxY, originalRowMaxY, accuracy: 3)
             XCTAssertGreaterThanOrEqual(row.frame.maxY, addTransaction.frame.minY - 90)
-            capture("assignment-\(categoryID)-dismissal-valid-scroll", app)
+            attachAppScreenshot(named: "assignment-\(categoryID)-dismissal-valid-scroll", app: app)
         }
     }
 
@@ -263,7 +263,7 @@ final class BudgetMonthSwipeUITests: XCTestCase {
         let lastRowToDismissControlGap = dismissKeypad.frame.minY - lastRow.frame.maxY
         XCTAssertGreaterThanOrEqual(lastRowToDismissControlGap, 18)
         XCTAssertLessThanOrEqual(lastRowToDismissControlGap, 48)
-        capture("assignment-visible-row-no-artificial-scroll-range", app)
+        attachAppScreenshot(named: "assignment-visible-row-no-artificial-scroll-range", app: app)
     }
 
     @MainActor func testShownHiddenCategoryDetailsAndMoveMoneyOpen() throws {
@@ -307,7 +307,7 @@ final class BudgetMonthSwipeUITests: XCTestCase {
         XCTAssertTrue(app.buttons["Move Money"].waitForExistence(timeout: 5))
         app.buttons["Move Money"].tap()
         XCTAssertTrue(app.staticTexts["Move to"].waitForExistence(timeout: 5))
-        capture("shown-hidden-category-actions", app)
+        attachAppScreenshot(named: "shown-hidden-category-actions", app: app)
     }
 
     @MainActor func testAssignmentExitPathsRestoreBottomRow() throws {
@@ -360,7 +360,7 @@ final class BudgetMonthSwipeUITests: XCTestCase {
         theme.tap()
         app.buttons["Actual Purple (light)"].tap()
         setMonthSwiping(true, app: app)
-        capture("month-swipe-setting-light", app)
+        attachAppScreenshot(named: "month-swipe-setting-light", app: app)
         app.terminate()
         app.launchArguments = ["-actualist-demo", "-actualist-screen", "budget", "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryXXXL"]
         app.launch()
@@ -369,7 +369,7 @@ final class BudgetMonthSwipeUITests: XCTestCase {
         let original = title(app)
         drag(scroll, from: .init(dx: 0.99, dy: 0.5), to: .init(dx: 0.5, dy: 0.5))
         XCTAssertTrue(waitForTitleChange(app, from: original))
-        capture("month-light-large-type", app)
+        attachAppScreenshot(named: "month-light-large-type", app: app)
         app.terminate()
         app.launchArguments = ["-actualist-demo", "-actualist-screen", "settings/appearance"]
         app.launch()
@@ -394,7 +394,7 @@ final class BudgetMonthSwipeUITests: XCTestCase {
         let month = title(app)
         drag(scroll, from: .init(dx: 0.99, dy: 0.5), to: .init(dx: 0.5, dy: 0.5))
         XCTAssertTrue(waitForTitleChange(app, from: month))
-        capture("month-reduce-motion", app)
+        attachAppScreenshot(named: "month-reduce-motion", app: app)
     }
 
     @MainActor func testSidebarSingleAndMultipleMonthsIgnoreEdgeDrags() throws {
@@ -415,7 +415,7 @@ final class BudgetMonthSwipeUITests: XCTestCase {
             let original = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'assigned-'" )).allElementsBoundByIndex.map(\.identifier)
             drag(grid, from: .init(dx: 0.99, dy: 0.5), to: .init(dx: 0.5, dy: 0.5))
             XCTAssertEqual(app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'assigned-'" )).allElementsBoundByIndex.map(\.identifier), original)
-            capture("month-sidebar-\(preference)", app)
+            attachAppScreenshot(named: "month-sidebar-\(preference)", app: app)
         }
     }
 
@@ -473,7 +473,7 @@ final class BudgetMonthSwipeUITests: XCTestCase {
             app.launchArguments = ["-actualist-demo", "-actualist-screen", "settings/appearance"]
             app.launch()
             setMonthSwiping(enabled, app: app)
-            capture("month-swipe-setting-\(enabled)", app)
+            attachAppScreenshot(named: "month-swipe-setting-\(enabled)", app: app)
             app.terminate()
             app.launchArguments = ["-actualist-demo", "-actualist-screen", "budget"]
             app.launch()
@@ -513,22 +513,7 @@ final class BudgetMonthSwipeUITests: XCTestCase {
         app.navigationBars[expected].waitForExistence(timeout: 5)
     }
 
-    @MainActor private func waitForEnabled(_ element: XCUIElement) -> Bool {
-        let expectation = XCTNSPredicateExpectation(
-            predicate: NSPredicate(format: "enabled == true"),
-            object: element
-        )
-        return XCTWaiter.wait(for: [expectation], timeout: 5) == .completed
-    }
-
     @MainActor private func drag(_ element: XCUIElement, from: CGVector, to: CGVector) {
         element.coordinate(withNormalizedOffset: from).press(forDuration: 0.05, thenDragTo: element.coordinate(withNormalizedOffset: to))
-    }
-
-    @MainActor private func capture(_ name: String, _ app: XCUIApplication) {
-        let attachment = XCTAttachment(screenshot: app.screenshot())
-        attachment.name = name
-        attachment.lifetime = .keepAlways
-        add(attachment)
     }
 }

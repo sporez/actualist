@@ -20,10 +20,7 @@ final class AccountReconciliationUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Cleared balance"].exists)
         XCTAssertTrue(app.staticTexts["Last reconciled"].exists)
 
-        let targetAttachment = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
-        targetAttachment.name = "account-reconciliation-target-sheet"
-        targetAttachment.lifetime = .keepAlways
-        add(targetAttachment)
+        attachScreenScreenshot(named: "account-reconciliation-target-sheet")
 
         let start = app.buttons["reconciliation-start-button"]
         XCTAssertTrue(start.waitForExistence(timeout: 3))
@@ -37,10 +34,7 @@ final class AccountReconciliationUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Difference"].exists)
         XCTAssertTrue(app.buttons["reconciliation-lock-button"].waitForExistence(timeout: 3))
 
-        let attachment = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
-        attachment.name = "account-reconciliation-balanced-panel"
-        attachment.lifetime = .keepAlways
-        add(attachment)
+        attachScreenScreenshot(named: "account-reconciliation-balanced-panel")
     }
 
     @MainActor
@@ -58,10 +52,7 @@ final class AccountReconciliationUITests: XCTestCase {
         XCTAssertTrue(value.contains("12.34"), value)
         XCTAssertEqual(value.filter { $0 == "." }.count, 1, value)
 
-        let typingAttachment = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
-        typingAttachment.name = "account-reconciliation-target-typing"
-        typingAttachment.lifetime = .keepAlways
-        add(typingAttachment)
+        attachScreenScreenshot(named: "account-reconciliation-target-typing")
 
         // The sheet title is plain text above the keyboard; the Reconcile
         // button's label shares its text, so take the topmost match.
@@ -110,10 +101,7 @@ final class AccountReconciliationUITests: XCTestCase {
         XCTAssertTrue(confirmation.waitForExistence(timeout: 5))
         XCTAssertTrue(app.buttons["Unlock Transaction"].exists)
 
-        let attachment = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
-        attachment.name = "reconciled-transaction-unlock-confirmation"
-        attachment.lifetime = .keepAlways
-        add(attachment)
+        attachScreenScreenshot(named: "reconciled-transaction-unlock-confirmation")
 
         app.buttons["Unlock Transaction"].tap()
         XCTAssertTrue(confirmation.waitForNonExistence(timeout: 5))

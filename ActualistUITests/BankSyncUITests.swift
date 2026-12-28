@@ -25,10 +25,7 @@ final class BankSyncUITests: XCTestCase {
             XCTAssertFalse(background.isEnabled)
             XCTAssertFalse(app.buttons["Sync All"].isEnabled)
             XCTAssertFalse(app.navigationBars["Review Bank Sync"].exists)
-            let screenshot = XCTAttachment(screenshot: app.screenshot())
-            screenshot.name = "bank-sync-\(suffix)"
-            screenshot.lifetime = .keepAlways
-            add(screenshot)
+            attachAppScreenshot(named: "bank-sync-\(suffix)", app: app)
             app.terminate()
 
             app.launchArguments = ["-actualist-demo", "-actualist-screen", "settings/developer"]
@@ -36,10 +33,7 @@ final class BankSyncUITests: XCTestCase {
             XCTAssertTrue(app.navigationBars["Developer"].waitForExistence(timeout: 15))
             XCTAssertFalse(app.staticTexts["Experimental Features"].exists)
             XCTAssertFalse(app.switches["Background Bank Sync"].exists)
-            let developer = XCTAttachment(screenshot: app.screenshot())
-            developer.name = "developer-\(suffix)"
-            developer.lifetime = .keepAlways
-            add(developer)
+            attachAppScreenshot(named: "developer-\(suffix)", app: app)
             app.terminate()
         }
     }
@@ -64,10 +58,7 @@ final class BankSyncUITests: XCTestCase {
             XCTAssertTrue(app.switches["Background Bank Sync"].isEnabled)
             XCTAssertTrue(app.buttons["Sync All"].isEnabled)
             XCTAssertFalse(app.staticTexts["SimpleFIN Token"].exists)
-            let top = XCTAttachment(screenshot: app.screenshot())
-            top.name = "bank-sync-mixed-\(suffix)"
-            top.lifetime = .keepAlways
-            add(top)
+            attachAppScreenshot(named: "bank-sync-mixed-\(suffix)", app: app)
 
             let reconnect = app.staticTexts["Reconnect in Actual web app"].firstMatch
             for _ in 0..<4 where !reconnect.isHittable {
@@ -76,10 +67,7 @@ final class BankSyncUITests: XCTestCase {
             XCTAssertTrue(reconnect.exists)
             XCTAssertTrue(app.staticTexts["Server couldn’t be reached"].exists)
             XCTAssertFalse(app.staticTexts["Failed"].exists)
-            let accounts = XCTAttachment(screenshot: app.screenshot())
-            accounts.name = "bank-sync-mixed-accounts-\(suffix)"
-            accounts.lifetime = .keepAlways
-            add(accounts)
+            attachAppScreenshot(named: "bank-sync-mixed-accounts-\(suffix)", app: app)
             app.terminate()
         }
     }
@@ -98,12 +86,12 @@ final class BankSyncUITests: XCTestCase {
             XCTAssertTrue(history.waitForExistence(timeout: 5))
             XCTAssertEqual(history.value as? String, "0")
             XCTAssertFalse(app.buttons["Link Accounts"].isEnabled)
-            capture(app, "wallet-destinations-\(appearance)")
+            attachAppScreenshot(named: "wallet-destinations-\(appearance)", app: app)
             cash.tap()
             let occupied = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Everyday Checking'")).firstMatch
             XCTAssertTrue(occupied.waitForExistence(timeout: 5))
             XCTAssertFalse(occupied.isEnabled)
-            capture(app, "wallet-menu-\(appearance)")
+            attachAppScreenshot(named: "wallet-menu-\(appearance)", app: app)
             createWalletDestination("Wallet Cash", in: app)
             let link = app.buttons["Link Accounts"]
             XCTAssertTrue(link.wait(for: \.isEnabled, toEqual: true, timeout: 8))
@@ -114,7 +102,7 @@ final class BankSyncUITests: XCTestCase {
                 XCTAssertEqual(XCTWaiter.wait(for: [enabled], timeout: 5), .completed)
             }
             XCTAssertEqual(cash.value as? String, "Wallet Cash")
-            capture(app, "wallet-link-\(appearance)")
+            attachAppScreenshot(named: "wallet-link-\(appearance)", app: app)
             link.tap()
             let wallet = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Wallet Cash'")).firstMatch
             XCTAssertTrue(link.waitForNonExistence(timeout: 8))
@@ -137,7 +125,7 @@ final class BankSyncUITests: XCTestCase {
             let prompt = app.alerts["Share another account?"]
             XCTAssertTrue(prompt.waitForExistence(timeout: 5))
             XCTAssertTrue(prompt.buttons["Open Settings"].isEnabled)
-            capture(app, "wallet-sharing-\(appearance)")
+            attachAppScreenshot(named: "wallet-sharing-\(appearance)", app: app)
             prompt.buttons["Cancel"].tap()
             XCTAssertTrue(prompt.waitForNonExistence(timeout: 5))
             XCTAssertTrue(wallet.exists && linkedCard.exists)
@@ -154,13 +142,13 @@ final class BankSyncUITests: XCTestCase {
                 format: "label BEGINSWITH 'Wallet Cash' AND label CONTAINS 'Apple Wallet · Synced'"
             )).firstMatch
             XCTAssertTrue(synced.waitForExistence(timeout: 8))
-            capture(app, "wallet-result-\(appearance)")
+            attachAppScreenshot(named: "wallet-result-\(appearance)", app: app)
             if app.frame.width < 792 {
                 let start = list.coordinate(withNormalizedOffset: CGVector(dx: 0.7, dy: 0.72))
                 let end = list.coordinate(withNormalizedOffset: CGVector(dx: 0.7, dy: 0.32))
                 start.press(forDuration: 0.1, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 0.25)
             }
-            capture(app, "wallet-linked-\(appearance)")
+            attachAppScreenshot(named: "wallet-linked-\(appearance)", app: app)
             // The second preview sync has only the reconnect already visible in Accounts.
             let summary = list.staticTexts.matching(NSPredicate(
                 format: "label CONTAINS 'No changes' AND label CONTAINS '1 needs attention'"
@@ -174,7 +162,7 @@ final class BankSyncUITests: XCTestCase {
             XCTAssertTrue(unlink.waitForExistence(timeout: 5))
             XCTAssertTrue(app.staticTexts["Apple Wallet, Apple Cash"].exists)
             XCTAssertTrue(app.staticTexts["Everything already matches."].exists)
-            capture(app, "wallet-detail-\(appearance)")
+            attachAppScreenshot(named: "wallet-detail-\(appearance)", app: app)
             unlink.tap()
             XCTAssertTrue(unlink.waitForNonExistence(timeout: 5))
             XCTAssertTrue(synced.waitForNonExistence(timeout: 5))
@@ -183,7 +171,7 @@ final class BankSyncUITests: XCTestCase {
                 XCTAssertTrue(remote.waitForExistence(timeout: 5))
                 remote.tap()
                 XCTAssertTrue(app.buttons["Unlink Bank Account"].waitForExistence(timeout: 5))
-                capture(app, "remote-detail-\(appearance)")
+                attachAppScreenshot(named: "remote-detail-\(appearance)", app: app)
                 app.buttons["Close"].firstMatch.tap()
                 XCTAssertTrue(app.buttons["Unlink Bank Account"].waitForNonExistence(timeout: 5))
                 let overview = app.collectionViews["Sidebar"].staticTexts["All Accounts"]
@@ -212,7 +200,7 @@ final class BankSyncUITests: XCTestCase {
             XCTAssertTrue(cardRow.label.contains("Bank sync healthy"))
             XCTAssertTrue(cashRow.exists)
             XCTAssertFalse(cashRow.label.contains("Bank sync"))
-            capture(app, "wallet-unlinked-\(appearance)")
+            attachAppScreenshot(named: "wallet-unlinked-\(appearance)", app: app)
             app.terminate()
         }
     }
@@ -232,7 +220,7 @@ final class BankSyncUITests: XCTestCase {
                 XCTAssertTrue(row.label.contains("Bank sync \(status)"), row.label)
             }
             XCTAssertFalse(app.buttons["account-row-checking"].label.contains("Bank sync"))
-            capture(app, "wallet-dot-\(appearance)")
+            attachAppScreenshot(named: "wallet-dot-\(appearance)", app: app)
             let checking = app.frame.width >= 792
                 ? app.collectionViews["Sidebar"].staticTexts["Everyday Checking"]
                 : app.buttons["account-row-checking"]
@@ -245,7 +233,7 @@ final class BankSyncUITests: XCTestCase {
             XCTAssertTrue(sync.waitForExistence(timeout: 5))
             XCTAssertEqual(sync.label, "Bank Sync Now")
             XCTAssertTrue(app.buttons["Reconcile"].exists)
-            capture(app, "account-bank-sync-\(appearance)")
+            attachAppScreenshot(named: "account-bank-sync-\(appearance)", app: app)
             sync.tap()
             let result = app.alerts["Bank Sync"]
             XCTAssertTrue(result.waitForExistence(timeout: 8))
@@ -275,12 +263,5 @@ final class BankSyncUITests: XCTestCase {
         app.terminate()
         app.launchArguments = ["-actualist-demo", "-actualist-screen", screen, "-actualist-bank-sync-preview"]
         app.launch()
-    }
-
-    private func capture(_ app: XCUIApplication, _ name: String) {
-        let shot = XCTAttachment(screenshot: app.screenshot())
-        shot.name = name
-        shot.lifetime = .keepAlways
-        add(shot)
     }
 }
