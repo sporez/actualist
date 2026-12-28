@@ -53,24 +53,12 @@ struct BudgetAssignmentDraft: Equatable {
             checkedSubtract(originalBudgeted, inputAmount)
         }
     }
-
-    var signedDelta: Int {
-        switch inputMode {
-        case .direct:
-            0
-        case .addition:
-            inputAmount
-        case .subtraction:
-            -inputAmount
-        }
-    }
 }
 
 struct BudgetAssignedAmountDisplay: Equatable {
     let primaryText: String
     let secondaryText: String?
     let isEditing: Bool
-    let isDeltaMode: Bool
 }
 
 enum BudgetMoveMoneyDestination: Equatable, Sendable {

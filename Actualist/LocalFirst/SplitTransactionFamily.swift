@@ -78,7 +78,7 @@ struct SplitTransactionPatch: Equatable, Sendable {
 
 /// Canonical split-family row. Field names match the pinned
 /// `family-transformations.json` `selected()` shape.
-struct SplitTransactionRecord: Equatable, Sendable, Codable {
+struct SplitTransactionRecord: Equatable, Sendable, Decodable {
     var id: String
     var amount: Int
     var account: String?
@@ -156,13 +156,7 @@ struct SplitTransactionRecord: Equatable, Sendable, Codable {
         cleared = try container.decodeIfPresent(Bool.self, forKey: .cleared)
         reconciled = try container.decodeIfPresent(Bool.self, forKey: .reconciled)
         startingBalance = try container.decodeIfPresent(Bool.self, forKey: .startingBalance)
-        if let sortOrder = try container.decodeIfPresent(Double.self, forKey: .sortOrder) {
-            self.sortOrder = sortOrder
-        } else if let sortOrder = try container.decodeIfPresent(Int.self, forKey: .sortOrder) {
-            self.sortOrder = Double(sortOrder)
-        } else {
-            sortOrder = nil
-        }
+        sortOrder = try container.decodeIfPresent(Double.self, forKey: .sortOrder)
         isParent = try container.decodeIfPresent(Bool.self, forKey: .isParent) ?? false
         isChild = try container.decodeIfPresent(Bool.self, forKey: .isChild) ?? false
         parentID = try container.decodeIfPresent(String.self, forKey: .parentID)
@@ -170,30 +164,6 @@ struct SplitTransactionRecord: Equatable, Sendable, Codable {
         error = try container.decodeIfPresent(SplitTransactionError.self, forKey: .error)
         deleted = try container.decodeIfPresent(Bool.self, forKey: .deleted) ?? false
         subtransactions = try container.decodeIfPresent([SplitTransactionRecord].self, forKey: .subtransactions) ?? []
-    }
-
-    func encode(to encoder: Encoder) throws {
-        var container = encoder.container(keyedBy: CodingKeys.self)
-        try container.encode(id, forKey: .id)
-        try container.encode(amount, forKey: .amount)
-        try container.encodeIfPresent(account, forKey: .account)
-        try container.encodeIfPresent(date, forKey: .date)
-        try container.encodeIfPresent(category, forKey: .category)
-        try container.encodeIfPresent(payee, forKey: .payee)
-        try container.encodeIfPresent(notes, forKey: .notes)
-        try container.encodeIfPresent(cleared, forKey: .cleared)
-        try container.encodeIfPresent(reconciled, forKey: .reconciled)
-        try container.encodeIfPresent(startingBalance, forKey: .startingBalance)
-        try container.encodeIfPresent(sortOrder, forKey: .sortOrder)
-        try container.encode(isParent, forKey: .isParent)
-        try container.encode(isChild, forKey: .isChild)
-        try container.encodeIfPresent(parentID, forKey: .parentID)
-        try container.encodeIfPresent(transferID, forKey: .transferID)
-        try container.encodeIfPresent(error, forKey: .error)
-        try container.encode(deleted, forKey: .deleted)
-        if !subtransactions.isEmpty {
-            try container.encode(subtransactions, forKey: .subtransactions)
-        }
     }
 
     /// `selected()` shape used by the pinned oracle JSON.

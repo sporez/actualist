@@ -1,8 +1,6 @@
 import SwiftUI
 
-/// Settings → Budget & Data → Bank Sync (plan Phase 4, Settings-only MVP).
-/// Layout and bindings only: state, copy, and write coordination live in
-/// `BankSyncViewModel` and the store.
+/// Settings → Budget & Data → Bank Sync.
 struct BankSyncView: View {
     @Environment(AppState.self) private var appState
     @Environment(\.bankSyncScreenSource) private var screenSource
@@ -333,11 +331,11 @@ private struct BankSyncAccountRow: View {
     }
 
     private var dotColor: Color {
-        switch line.statusColorKind {
+        switch line.syncState {
         case .healthy: return ActualistTheme.positive
         case .pending: return ActualistTheme.warning
         case .failed: return ActualistTheme.danger
-        case .none: return ActualistTheme.secondaryText
+        case nil: return ActualistTheme.secondaryText
         }
     }
 }

@@ -77,8 +77,8 @@ enum ShortcutTransactionCommand {
                     fromAccountID: source.id,
                     toAccountID: destination.id,
                     amountMinorUnits: parsed.amountMinorUnits,
-                    date: parsed.date,
-                    notes: parsed.notes,
+                    date: nil,
+                    notes: nil,
                     prepared: prepared
                 )
             }
@@ -93,8 +93,6 @@ enum ShortcutTransactionCommand {
                     payeeID: nil,
                     payeeName: parsed.payeeText,
                     categoryID: category?.id,
-                    notes: parsed.notes,
-                    date: parsed.date,
                     cleared: false
                 ),
                 prepared: prepared

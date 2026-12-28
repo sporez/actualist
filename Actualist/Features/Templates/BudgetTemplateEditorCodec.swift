@@ -38,10 +38,6 @@ enum BudgetTemplateEditorCodec {
         }
         return drafts
     }
-
-    static func encode(_ drafts: [BudgetTemplateDraft]) throws -> String {
-        try BudgetTemplateEditorEncoder.encode(drafts)
-    }
 }
 
 extension BudgetTemplateEditorCodec {

@@ -182,8 +182,7 @@ final class BudgetAssignmentWorkflow {
             return BudgetAssignedAmountDisplay(
                 primaryText: currency.formatted(category.budgeted),
                 secondaryText: nil,
-                isEditing: false,
-                isDeltaMode: false
+                isEditing: false
             )
         }
 
@@ -197,8 +196,7 @@ final class BudgetAssignmentWorkflow {
             return BudgetAssignedAmountDisplay(
                 primaryText: currency.formatted(displayDraft.finalBudgeted),
                 secondaryText: nil,
-                isEditing: true,
-                isDeltaMode: false
+                isEditing: true
             )
         case .addition, .subtraction:
             return BudgetAssignedAmountDisplay(
@@ -208,8 +206,7 @@ final class BudgetAssignmentWorkflow {
                     mode: draft.inputMode,
                     currency: currency
                 ),
-                isEditing: true,
-                isDeltaMode: true
+                isEditing: true
             )
         }
     }

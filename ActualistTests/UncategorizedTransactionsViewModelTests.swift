@@ -20,7 +20,7 @@ struct UncategorizedTransactionsViewModelTests {
         #expect(model.hasLoadedSnapshot)
         #expect(!model.isLoading)
         #expect(model.transactions.map(\.rowID) == ["cached"])
-        #expect(model.payeeName(for: transaction) == "Corner Store")
+        #expect(model.rowSemantics(for: transaction).payeeText == "Corner Store")
     }
 
     @Test func successfulCategorizationRemovesResolvedTransaction() async throws {
@@ -285,7 +285,7 @@ struct UncategorizedTransactionsViewModelTests {
         #expect(model.canCategorize(crossBudgetTransfer))
         #expect(!model.canCategorize(sameBudgetTransfer))
         #expect(model.canCategorize(unavailableTransfer))
-        #expect(model.categoryNames(for: unavailableTransfer) == ["Uncategorized"])
+        #expect(model.rowSemantics(for: unavailableTransfer).categoryText == "Uncategorized")
         #expect(model.canCategorize(Self.transaction(id: "child", isChild: true, parentID: "parent")))
         #expect(!model.canCategorize(Self.transaction(id: "parent", isParent: true)))
 
@@ -412,9 +412,9 @@ struct UncategorizedTransactionsViewModelTests {
 
         await model.load(budgetID: "budget", month: "2026-06", repository: repository)
 
-        #expect(model.categoryNames(for: transfer) == ["Account Transfer"])
-        #expect(model.categoryNames(for: crossBudgetTransfer) == ["Uncategorized"])
-        #expect(model.categoryNames(for: regular) == ["Uncategorized"])
+        #expect(model.rowSemantics(for: transfer).categoryText == "Account Transfer")
+        #expect(model.rowSemantics(for: crossBudgetTransfer).categoryText == "Uncategorized")
+        #expect(model.rowSemantics(for: regular).categoryText == "Uncategorized")
     }
 
     @Test func olderLoadFinishingLastDoesNotOverwriteNewerSnapshot() async throws {

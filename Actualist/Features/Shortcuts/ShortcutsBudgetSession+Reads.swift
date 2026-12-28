@@ -29,14 +29,6 @@ extension ShortcutsBudgetSession {
         return category
     }
 
-    func payee(id: String, includeTransfers: Bool = true) async throws -> PayeeEntity {
-        let payees = try await payees(includeTransfers: includeTransfers)
-        guard let payee = payees.first(where: { $0.id == id }) else {
-            throw ShortcutsError.payeeNotFound
-        }
-        return payee
-    }
-
     func budgetSummary(month: String? = nil) async throws -> BudgetSummaryEntity {
         let loaded = try await loadedMonth(preferred: month)
         return BudgetSummaryEntity.make(from: loaded)
@@ -203,40 +195,24 @@ extension ShortcutsBudgetSession {
         let budgetID = prepared.budgetID
         let query = search?.trimmingCharacters(in: .whitespacesAndNewlines)
         let hasQuery = query.map { !$0.isEmpty } ?? false
-        if let accountID {
-            if hasQuery, let query {
-                return try await store.transactions.transactionPage(
-                    budgetID: budgetID,
-                    scope: .account(accountID),
-                    query: TransactionFeedQuery(text: query),
-                    limit: limit,
-                    offset: 0
-                )
-            }
-            if let cached = store.transactions.cachedTransactions(budgetID: budgetID, scope: .account(accountID), query: TransactionFeedQuery()) {
-                return cached
-            }
-            try await store.transactions.refreshTransactions(budgetID: budgetID, scope: .account(accountID), query: TransactionFeedQuery())
-            try prepared.requireCurrent()
-            return try requireCachedTransactions(
-                store.transactions.cachedTransactions(budgetID: budgetID, scope: .account(accountID), query: TransactionFeedQuery())
-            )
-        }
+        let scope = accountID.map(TransactionQueryScope.account) ?? .spending
         if hasQuery, let query {
             return try await store.transactions.transactionPage(
                 budgetID: budgetID,
-                scope: .spending,
+                scope: scope,
                 query: TransactionFeedQuery(text: query),
                 limit: limit,
                 offset: 0
             )
         }
-        if let cached = store.transactions.cachedTransactions(budgetID: budgetID,scope: .spending,query: TransactionFeedQuery()) {
+        if let cached = store.transactions.cachedTransactions(budgetID: budgetID, scope: scope, query: TransactionFeedQuery()) {
             return cached
         }
-        try await store.transactions.refreshTransactions(budgetID: budgetID,scope: .spending,query: TransactionFeedQuery())
+        try await store.transactions.refreshTransactions(budgetID: budgetID, scope: scope, query: TransactionFeedQuery())
         try prepared.requireCurrent()
-        return try requireCachedTransactions(store.transactions.cachedTransactions(budgetID: budgetID,scope: .spending,query: TransactionFeedQuery()))
+        return try requireCachedTransactions(
+            store.transactions.cachedTransactions(budgetID: budgetID, scope: scope, query: TransactionFeedQuery())
+        )
     }
 
     private func requireCachedTransactions(

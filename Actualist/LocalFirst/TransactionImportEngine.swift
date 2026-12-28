@@ -3,8 +3,7 @@ import Foundation
 /// The file-import steps between parsing and writing that need no store or
 /// session state: name lookups for the candidates, each row's review outcome,
 /// and the split of reviewed rows into inserts and re-checked matches.
-/// `LocalFirstActualStore` keeps the orchestration (session guards, rule
-/// preview, the shared reconcile and the commit).
+/// `TransactionCSVWorkflows` coordinates the review and commit.
 enum TransactionImportEngine {
     /// Name lookups from the open budget's live payees and its categories in
     /// Actual's list order (`TransactionImportSQL.categoryList`).

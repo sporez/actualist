@@ -122,8 +122,7 @@ struct BudgetTemplateEditorAdjustmentFields: View {
                 field: .adjustment,
                 itemID: itemID,
                 viewModel: viewModel,
-                focus: focus,
-                isDecimal: true
+                focus: focus
             )
         case .percent:
             Picker("Direction", selection: directionBinding) {
@@ -137,8 +136,7 @@ struct BudgetTemplateEditorAdjustmentFields: View {
                 field: .adjustment,
                 itemID: itemID,
                 viewModel: viewModel,
-                focus: focus,
-                isDecimal: true
+                focus: focus
             )
         }
     }

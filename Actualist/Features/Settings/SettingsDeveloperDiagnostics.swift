@@ -315,7 +315,7 @@ private struct BackgroundRefreshDebugRows: View {
 
     var body: some View {
         LabeledContent("Schedule Count") {
-            Text(debug.scheduleAttemptCount.formatted())
+            Text(debug.totalScheduleAttemptCount.formatted())
                 .foregroundStyle(ActualistTheme.secondaryText)
         }
 
@@ -330,7 +330,7 @@ private struct BackgroundRefreshDebugRows: View {
         }
 
         LabeledContent("Wake Count") {
-            Text(debug.wakeCount.formatted())
+            Text(debug.totalWakeCount.formatted())
                 .foregroundStyle(ActualistTheme.secondaryText)
         }
 

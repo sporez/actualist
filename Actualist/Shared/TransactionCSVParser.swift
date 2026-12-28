@@ -51,11 +51,6 @@ struct TransactionCSVParser {
         /// fields); fields past the header width are dropped, as
         /// `relax_column_count` does with `columns: true`.
         let rows: [[String]]
-
-        /// Positional lookup; missing fields yield nil.
-        func value(at index: Int, in row: [String]) -> String? {
-            index < row.count ? row[index] : nil
-        }
     }
 
     /// csv-parse refuses these files; Actual's import then shows

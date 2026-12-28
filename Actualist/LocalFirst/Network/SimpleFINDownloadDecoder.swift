@@ -50,7 +50,6 @@ enum SimpleFINDownloadDecoder {
         for (accountID, entry) in payload.accounts {
             guard let entry else {
                 // Null entry: the bridge had nothing for this account.
-                // Phase 3 maps the absence to `account-missing`.
                 continue
             }
             var errorType = entry.errorType

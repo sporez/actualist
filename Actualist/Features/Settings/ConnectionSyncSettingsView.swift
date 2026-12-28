@@ -5,7 +5,6 @@ import SwiftUI
 /// Disconnect & Erase Local Data action.
 struct ConnectionSyncSettingsView: View {
     @Environment(AppState.self) private var appState
-    @Environment(\.dismiss) private var dismiss
 
     @State private var viewModel = SettingsViewModel()
     @State private var isSyncingNow = false
@@ -134,7 +133,6 @@ struct ConnectionSyncSettingsView: View {
 
     // MARK: - Non-demo sections (extracted so the demo body can omit them)
 
-    @ViewBuilder
     private var serverSection: some View {
         Section("Server") {
             LabeledURLField(
@@ -189,7 +187,6 @@ struct ConnectionSyncSettingsView: View {
         .settingsSectionChrome()
     }
 
-    @ViewBuilder
     private var statusSection: some View {
         Section("Status") {
             if let recoveryMessage = appState.credentialRecoveryMessage {
@@ -228,7 +225,6 @@ struct ConnectionSyncSettingsView: View {
         .settingsSectionChrome()
     }
 
-    @ViewBuilder
     private var actionsSection: some View {
         Section {
             Button {
@@ -266,7 +262,6 @@ struct ConnectionSyncSettingsView: View {
         .settingsSectionChrome()
     }
 
-    @ViewBuilder
     private var eraseSection: some View {
         Section {
             Button(role: .destructive) {

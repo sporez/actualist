@@ -102,7 +102,6 @@ final class TransactionFilterWorkflow {
         insert(draft)
     }
 
-    /// Only a further condition on a field can be removed; the first one is cleared instead.
     func canRemove(_ draft: TransactionFilterConditionDraft) -> Bool {
         drafts.count { $0.field == draft.field } > 1
     }

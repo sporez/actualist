@@ -10,9 +10,7 @@ enum ShortcutsError: LocalizedError, CustomLocalizedStringResourceConvertible, E
     case budgetBusy
     case accountNotFound
     case categoryNotFound
-    case payeeNotFound
     case transactionNotFound
-    case amountMissing
     case amountInvalid
     case transferDestinationMissing
     case defaultAccountMissing
@@ -52,12 +50,8 @@ enum ShortcutsError: LocalizedError, CustomLocalizedStringResourceConvertible, E
             "Actualist could not find that account in the selected budget."
         case .categoryNotFound:
             "Actualist could not find that category in the selected budget."
-        case .payeeNotFound:
-            "Actualist could not find that payee in the selected budget."
         case .transactionNotFound:
             "Actualist could not find that transaction in the selected budget."
-        case .amountMissing:
-            "Enter an amount."
         case .amountInvalid:
             "That amount is not valid. Enter a number."
         case .transferDestinationMissing:

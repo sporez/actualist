@@ -83,7 +83,6 @@ struct BudgetTemplateApplyPreviewDisplay: Equatable, Sendable {
         randomized: Bool
     ) -> BudgetTemplateApplyPreviewDisplay {
         let currency = preview.currency
-        let isPrivate = randomized
         let hasGoalOnlyUpdates = preview.categories.contains { $0.isGoalOnlyUpdate }
         let hasNoFundsWarning = preview.assigned == 0 && preview.released == 0
             && !hasGoalOnlyUpdates && preview.stillNeeded > 0
@@ -97,12 +96,11 @@ struct BudgetTemplateApplyPreviewDisplay: Equatable, Sendable {
                 ? "Every category already matches its template."
                 : "No templates apply to this month."
         }()
-        let availableBefore = preview.availableBefore
         return BudgetTemplateApplyPreviewDisplay(
             fundingRequiredText: moneyOrHidden(
                 preview.fundingRequired,
                 currency: currency,
-                randomized: isPrivate
+                randomized: randomized
             ),
             assignedText: moneyOrHidden(
                 preview.assigned,
@@ -113,24 +111,24 @@ struct BudgetTemplateApplyPreviewDisplay: Equatable, Sendable {
             releasedText: preview.released > 0 ? moneyOrHidden(
                 preview.released,
                 currency: currency,
-                randomized: isPrivate
+                randomized: randomized
             ) : nil,
             stillNeededText: moneyOrHidden(
                 preview.stillNeeded,
                 currency: currency,
-                randomized: isPrivate
+                randomized: randomized
             ),
             hasOutstandingFunding: preview.stillNeeded > 0,
             leftoverTitle: leftoverTitle(isTrackingBudget: preview.isTrackingBudget),
             leftoverBeforeText: moneyOrHidden(
-                availableBefore,
+                preview.availableBefore,
                 currency: currency,
-                randomized: isPrivate
+                randomized: randomized
             ),
             leftoverAfterText: moneyOrHidden(
                 preview.availableAfter,
                 currency: currency,
-                randomized: isPrivate
+                randomized: randomized
             ),
             changeCountText: changeCountText(preview.categories.count),
             hasNonMoneyUpdates: hasGoalOnlyUpdates,
@@ -206,7 +204,6 @@ struct BudgetTemplateApplyPreviewDisplay: Equatable, Sendable {
         currency: BudgetCurrency,
         randomized: Bool
     ) -> Category {
-        let isPrivate = randomized
         return Category(
             id: category.categoryID,
             name: name(category, randomized: randomized),
@@ -216,18 +213,18 @@ struct BudgetTemplateApplyPreviewDisplay: Equatable, Sendable {
                 ? "Hidden"
                 : currency.signedFormatted(category.proposed - category.current),
             metricTitle: category.metric.title,
-            metricBeforeText: moneyOrHidden(category.metric.before, currency: currency, randomized: isPrivate),
-            metricAfterText: moneyOrHidden(category.metric.after, currency: currency, randomized: isPrivate),
+            metricBeforeText: moneyOrHidden(category.metric.before, currency: currency, randomized: randomized),
+            metricAfterText: moneyOrHidden(category.metric.after, currency: currency, randomized: randomized),
             statusText: status(for: category),
             statusTone: statusTone(for: category),
             priorityText: priorityText(for: category.priorityLevels),
             shortfallText: category.shortfall > 0
-                ? moneyOrHidden(category.shortfall, currency: currency, randomized: isPrivate)
+                ? moneyOrHidden(category.shortfall, currency: currency, randomized: randomized)
                 : nil,
             targetAmountText: category.shortfall > 0 ? category.goalAfter.map {
-                moneyOrHidden($0, currency: currency, randomized: isPrivate)
+                moneyOrHidden($0, currency: currency, randomized: randomized)
             } : nil,
-            targetDetailText: targetDetailText(for: category, currency: currency, randomized: isPrivate),
+            targetDetailText: targetDetailText(for: category, currency: currency, randomized: randomized),
             contributions: contributions(category, currency: currency, randomized: randomized)
         )
     }

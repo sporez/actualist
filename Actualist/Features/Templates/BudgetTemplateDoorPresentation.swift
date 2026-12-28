@@ -110,13 +110,11 @@ enum BudgetTemplateDoorKind: Equatable, Sendable {
 struct BudgetTemplateDoorRow: Equatable, Sendable {
     var kind: BudgetTemplateDoorKind
     var summary: String
-    var lockReason: String?
 
     static func placeholder(hasDefinition: Bool) -> BudgetTemplateDoorRow {
         BudgetTemplateDoorRow(
             kind: .kind(hasDefinition: hasDefinition),
-            summary: "",
-            lockReason: nil
+            summary: ""
         )
     }
 
@@ -132,8 +130,7 @@ struct BudgetTemplateDoorRow: Equatable, Sendable {
                 currency: currency,
                 randomized: randomized,
                 seed: snapshot.categoryID
-            ),
-            lockReason: snapshot.lock.testerFacingReason
+            )
         )
     }
 }

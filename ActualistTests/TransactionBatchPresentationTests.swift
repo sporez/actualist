@@ -110,8 +110,7 @@ struct TransactionBatchPresentationTests {
             selections: [selected],
             dispositions: [.eligible(TransactionBatchEffectSummary(
                 selection: selected,
-                affectedTransactionIDs: ["selected", "paired"],
-                description: "Delete the selected transaction and its transfer."
+                affectedTransactionIDs: ["selected", "paired"]
             ))],
             rowChanges: [
                 TransactionBatchRowChange(before: selectedBefore, after: tombstoned(selectedBefore)),
@@ -125,7 +124,6 @@ struct TransactionBatchPresentationTests {
             ),
             clearTarget: nil,
             reviewFingerprint: "fingerprint",
-            effectsDescription: "Two rows will be deleted.",
             authorization: nil,
             canSubmit: true
         )
@@ -180,7 +178,6 @@ struct TransactionBatchPresentationTests {
             ),
             clearTarget: true,
             reviewFingerprint: "fingerprint",
-            effectsDescription: "No rows can change.",
             authorization: nil,
             canSubmit: false
         )
@@ -216,7 +213,6 @@ struct TransactionBatchPresentationTests {
             ),
             clearTarget: nil,
             reviewFingerprint: "fingerprint",
-            effectsDescription: "The batch is blocked.",
             authorization: nil,
             canSubmit: false
         )
@@ -245,8 +241,7 @@ struct TransactionBatchPresentationTests {
             selections: [selected],
             dispositions: [.eligible(.init(
                 selection: selected,
-                affectedTransactionIDs: ["selected"],
-                description: "Update the selected transaction."
+                affectedTransactionIDs: ["selected"]
             ))],
             rowChanges: [.init(before: before, after: after)],
             metadata: .init(
@@ -257,7 +252,6 @@ struct TransactionBatchPresentationTests {
             ),
             clearTarget: nil,
             reviewFingerprint: "fingerprint",
-            effectsDescription: "One row changes.",
             authorization: nil,
             canSubmit: true
         )
@@ -571,8 +565,7 @@ private final class DeferredFirstBatchReviewRepository: TransactionBatchReposito
             dispositions: selections.map {
                 .eligible(TransactionBatchEffectSummary(
                     selection: $0,
-                    affectedTransactionIDs: [$0.transactionID],
-                    description: "One row would be changed."
+                    affectedTransactionIDs: [$0.transactionID]
                 ))
             },
             rowChanges: selections.map {
@@ -582,7 +575,6 @@ private final class DeferredFirstBatchReviewRepository: TransactionBatchReposito
             metadata: reviewMetadata,
             clearTarget: nil,
             reviewFingerprint: "fingerprint-\(selections[0].transactionID)",
-            effectsDescription: "One physical row is affected.",
             authorization: nil,
             canSubmit: true
         )

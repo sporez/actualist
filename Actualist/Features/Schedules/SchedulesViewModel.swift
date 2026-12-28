@@ -27,8 +27,6 @@ final class SchedulesViewModel {
         self.context = context
     }
 
-    var budgetID: String? { loadedIdentity?.budgetID }
-
     var sections: [ScheduleListSection] {
         let rows = filteredRows
         return ScheduleListSectionKind.allCases.compactMap { kind in
@@ -54,10 +52,6 @@ final class SchedulesViewModel {
 
     var completedScheduleCount: Int {
         snapshot?.schedules.count { $0.status == .completed } ?? 0
-    }
-
-    var isEmpty: Bool {
-        snapshot?.schedules.isEmpty == true && !isLoading
     }
 
     /// Authoring (the "+" entry) is offered only when the loaded snapshot

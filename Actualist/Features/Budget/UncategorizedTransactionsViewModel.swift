@@ -5,7 +5,6 @@ import Observation
 @Observable
 final class UncategorizedTransactionsViewModel {
     var transactions: [ActualTransaction] = []
-    var accountNames: [String: String] = [:]
     var categoryNames: [String: String] = [:]
     var payeeNames: [String: String] = [:]
     var transferPayeeIDs: Set<String> = []
@@ -229,7 +228,7 @@ final class UncategorizedTransactionsViewModel {
         budgetID: String,
         repository: any TransactionRepositoryProtocol
     ) async -> Bool {
-        let result = await categorizeAndMaybeRefreshRemaining(
+        let result = await categorize(
             transaction,
             categoryID: categoryID,
             budgetID: budgetID,
@@ -428,7 +427,7 @@ final class UncategorizedTransactionsViewModel {
         let budgetID = pending.budgetID
         switch pending.scope {
         case .single(let transaction):
-            return await categorizeAndMaybeRefreshRemaining(
+            return await categorize(
                 transaction,
                 categoryID: pending.categoryID,
                 budgetID: budgetID,
@@ -456,22 +455,6 @@ final class UncategorizedTransactionsViewModel {
     }
 
     func categorize(
-        _ transaction: ActualTransaction,
-        categoryID: String,
-        budgetID: String,
-        monthForRemainingRefresh month: String,
-        repository: any TransactionRepositoryProtocol
-    ) async -> CategorizationResult {
-        await categorizeAndMaybeRefreshRemaining(
-            transaction,
-            categoryID: categoryID,
-            budgetID: budgetID,
-            monthForRemainingRefresh: month,
-            repository: repository
-        )
-    }
-
-    private func categorizeAndMaybeRefreshRemaining(
         _ transaction: ActualTransaction,
         categoryID: String,
         budgetID: String,
@@ -528,14 +511,6 @@ final class UncategorizedTransactionsViewModel {
         }
     }
 
-    func payeeName(for transaction: ActualTransaction) -> String {
-        rowSemantics(for: transaction).payeeText
-    }
-
-    func categoryNames(for transaction: ActualTransaction) -> [String] {
-        [rowSemantics(for: transaction).categoryText]
-    }
-
     func rowSemantics(
         for transaction: ActualTransaction,
         privacyEnabled: Bool = false
@@ -555,7 +530,6 @@ final class UncategorizedTransactionsViewModel {
 
     private func apply(_ loaded: LoadedUncategorizedTransactions) {
         transactions = loaded.transactions
-        accountNames = loaded.accountNames
         categoryNames = loaded.categoryNames
         payeeNames = loaded.payeeNames
         transferPayeeIDs = loaded.transferPayeeIDs

@@ -307,7 +307,6 @@ enum TransactionCreationSQL {
         let write: BudgetDatabase.TransactionWriteResult
         let graph: BudgetTransactionGraph
         let primaryScheduleID: String?
-        let primaryDate: Date
         /// A rule preview this graph evaluated (a transfer's destination leg)
         /// skipped a matching rule.
         var skippedUnsupportedRule = false
@@ -362,7 +361,6 @@ enum TransactionCreationSQL {
                 ),
                 graph: .transfer(pairedID: transfer.pairedTransactionID),
                 primaryScheduleID: transferMetadata.scheduleID,
-                primaryDate: draft.date,
                 skippedUnsupportedRule: transferMetadata.skippedUnsupportedRule
             )
         }
@@ -379,8 +377,7 @@ enum TransactionCreationSQL {
             return PlannedTransactionGraph(
                 write: write,
                 graph: .split(childIDs: write.affectedTransactionIDs.filter { $0 != transactionID }),
-                primaryScheduleID: draft.scheduleID,
-                primaryDate: draft.date
+                primaryScheduleID: draft.scheduleID
             )
         }
 
@@ -399,8 +396,7 @@ enum TransactionCreationSQL {
                 affectedTransactionIDs: [transactionID]
             ),
             graph: .simple,
-            primaryScheduleID: draft.scheduleID,
-            primaryDate: draft.date
+            primaryScheduleID: draft.scheduleID
         )
     }
 

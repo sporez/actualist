@@ -19,11 +19,6 @@ enum AccountReconciliationUnavailableReason: Hashable, Sendable {
 enum AccountReconciliationCapability: Hashable, Sendable {
     case available
     case unavailable(AccountReconciliationUnavailableReason)
-
-    var isAvailable: Bool {
-        if case .available = self { return true }
-        return false
-    }
 }
 
 struct AccountReconciliationSnapshot: Hashable, Sendable {

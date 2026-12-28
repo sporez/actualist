@@ -11,12 +11,6 @@ extension BudgetDatabase {
     // read of `accounts`/`account_groups`). The historical `messages_crdt` replay
     // runs once per file: it exists to materialize CRDT that predates the physical
     // columns, and later sync writes those columns directly.
-    //
-    // Audit of the sibling preparations, which need no watermark:
-    // `prepareBankSyncStatusCompatibility` already returns early once
-    // `accounts.bank_sync_status` exists; `prepareBankSyncSchemaCompatibility`
-    // and `prepareBudgetIdentity` are DDL-only and must stay unconditional so
-    // local writes keep validating on older imports.
     static func prepareAccountGroupCompatibility(in queue: DatabaseQueue) throws {
         try queue.write { db in
             let accountTableExists = try SQLiteSchema.tableExists("accounts", in: db)

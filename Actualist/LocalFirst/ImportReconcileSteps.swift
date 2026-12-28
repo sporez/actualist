@@ -275,8 +275,7 @@ enum ImportReconcileSteps {
         return draft
     }
 
-    /// A row with no payee text stays payee-less (CSV allows it; Bank Sync
-    /// rejects such a row before it becomes a candidate).
+    /// Without a selected ID, resolve the parent payee by name or leave it unset for a blank name.
     private static func resolveReconcileInsertPayee(
         candidate: BankSyncReconciliation.Candidate,
         resolvedPayeeIDs: inout [String: String],
@@ -287,7 +286,6 @@ enum ImportReconcileSteps {
         if let selectedPayeeID = candidate.payeeID, !selectedPayeeID.isEmpty {
             return (selectedPayeeID, [])
         }
-        // Splits carry no payee of their own; the parent name drives creation.
         return try await resolveReconcilePayee(
             named: candidate.payeeName ?? "",
             resolvedPayeeIDs: &resolvedPayeeIDs,

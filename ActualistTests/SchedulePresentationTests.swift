@@ -202,7 +202,7 @@ struct SchedulePresentationTests {
             rawConditionsJSON: nil,
             rawActionsJSON: nil,
             capabilities: ScheduleMutationCapabilities(
-                canRead: true, canEditMetadata: false, canEditAccount: false,
+                canEditMetadata: false, canEditAccount: false,
                 canEditPayee: false, canEditAmount: false, canEditDate: false,
                 canSkip: false, canComplete: false, canDelete: false, canPost: false
             ),

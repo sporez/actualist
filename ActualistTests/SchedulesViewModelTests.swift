@@ -90,7 +90,7 @@ struct SchedulesViewModelTests {
 
         #expect(model.snapshot == cached)
         #expect(model.errorMessage != nil)
-        #expect(!model.isEmpty)
+        #expect(model.emptyState == .none)
     }
 
     @Test func budgetSwitchRejectsStaleCompletion() async {
@@ -123,7 +123,7 @@ struct SchedulesViewModelTests {
         oldRelease.trip()
         await oldTask.value
 
-        #expect(model.budgetID == "new")
+        #expect(model.loadedIdentity == newContext.identity)
         #expect(model.snapshot?.schedules.map(\.id) == ["new-row"])
     }
 
@@ -467,7 +467,7 @@ struct SchedulesViewModelTests {
             postsTransaction: false, customUpcomingLength: nil, sortOrder: nil,
             rawConditionsJSON: nil, rawActionsJSON: nil,
             capabilities: ScheduleMutationCapabilities(
-                canRead: true, canEditMetadata: true, canEditAccount: true,
+                canEditMetadata: true, canEditAccount: true,
                 canEditPayee: true, canEditAmount: true, canEditDate: true,
                 canSkip: true, canComplete: true, canDelete: true, canPost: true
             ),

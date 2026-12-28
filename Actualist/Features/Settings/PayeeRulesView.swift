@@ -78,8 +78,7 @@ struct PayeeRulesView: View {
 
 /// Identifiable presentation target for the rule-editor sheet: the existing
 /// rule to edit (or `nil` for a new rule) and the payee used to seed a new
-/// rule's default condition. Widened to internal so `RuleEditorView` (now in its
-/// own file) can consume it; it remains a presentation bridge, not a model.
+/// rule's default condition. It is a presentation bridge, not a model.
 struct RuleEditorTarget: Identifiable {
     let id = UUID()
     let rule: ManagedRule?

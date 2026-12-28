@@ -112,13 +112,12 @@ struct BudgetLayoutMetricsTests {
         #expect(metrics.monthColumnWidth.isFinite)
     }
 
-    @Test func narrowRootRemainsCompactAndSingleMonthHasInspectorCapacity() {
+    @Test func narrowRootRemainsCompactAndWiderRootSplitsIntoSingleMonth() {
         let compact = BudgetLayoutMetrics.resolve(BudgetLayoutInputs(rootWidth: 699, budgetDetailWidth: 900))
         let single = BudgetLayoutMetrics.resolve(BudgetLayoutInputs(rootWidth: 900, budgetDetailWidth: 660))
 
         #expect(compact.presentationMode == .compact)
         #expect(single.presentationMode == .splitSingleMonth)
-        #expect(single.inspectorAvailable)
     }
 
     @Test func narrowInspectorFallbackFitsMeasuredDetailWidth() {

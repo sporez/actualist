@@ -430,32 +430,36 @@ struct TransactionEditorViewModelTests {
         #expect(model.splitRows.map { $0.amountFieldDigits(currency: .usd) } == ["2500", "2500"])
     }
 
-    @Test func splitTransactionDecodesParentAndChildren() throws {
-        let data = """
-        {
-          "id": "parent",
-          "account": "checking",
-          "date": "2026-06-14",
-          "amount": -5000,
-          "payee_name": "Target",
-          "category": null,
-          "cleared": true,
-          "is_parent": true,
-          "subtransactions": [
-            {
-              "id": "child-1",
-              "account": "checking",
-              "date": "2026-06-14",
-              "amount": -2500,
-              "category": "groceries",
-              "is_child": true,
-              "parent_id": "parent"
-            }
-          ]
-        }
-        """.data(using: .utf8)!
-
-        let transaction = try JSONDecoder.actual.decode(ActualTransaction.self, from: data)
+    @Test func splitTransactionKeepsParentAndChildFlags() {
+        let transaction = ActualTransaction(
+            id: "parent",
+            account: "checking",
+            date: "2026-06-14",
+            amount: -5000,
+            payee: nil,
+            payeeName: "Target",
+            importedPayee: nil,
+            category: nil,
+            notes: nil,
+            cleared: .bool(true),
+            subtransactions: [
+                ActualTransaction(
+                    id: "child-1",
+                    account: "checking",
+                    date: "2026-06-14",
+                    amount: -2500,
+                    payee: nil,
+                    payeeName: nil,
+                    importedPayee: nil,
+                    category: "groceries",
+                    notes: nil,
+                    cleared: nil,
+                    isChild: true,
+                    parentID: "parent"
+                )
+            ],
+            isParent: true
+        )
 
         #expect(transaction.isParent)
         #expect(transaction.subtransactions.count == 1)

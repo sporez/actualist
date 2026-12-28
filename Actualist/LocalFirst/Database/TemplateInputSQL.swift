@@ -294,17 +294,10 @@ enum TemplateInputSQL {
             }
             totalIncomeByLookBack[lookBack] = total
         }
-        return BudgetTemplateEngine.MonthSources(
-            totalIncomeByLookBack: totalIncomeByLookBack,
-            incomeActivityByCategoryID: incomeActivityByCategoryID,
-            incomeCategoryIDs: catalog.incomeCategoryIDs,
-            incomeCategoryIDByLocalizedName: catalog.incomeCategoryIDByLocalizedName,
-            incomeCategoryIDsInOrder: catalog.incomeCategoryIDsInOrder,
-            incomeCategoryNamesByID: catalog.incomeCategoryNamesByID,
-            hiddenIncomeCategoryIDs: catalog.hiddenIncomeCategoryIDs,
-            activeScheduleNames: catalog.activeScheduleNames,
-            activeScheduleIDs: catalog.activeScheduleIDs
-        )
+        var sources = catalog
+        sources.totalIncomeByLookBack = totalIncomeByLookBack
+        sources.incomeActivityByCategoryID = incomeActivityByCategoryID
+        return sources
     }
 
     private static func averageActivityByMonth(

@@ -71,7 +71,9 @@ enum ReportExplorerSQL {
                 )
                 let budgetedByMonth: [String: Int]
                 if query.metric == .budgetOverview {
-                    let categoryIDs = reportExplorerCategoryIDs(query: query, catalog: activity.catalog)
+                    let categoryIDs = reportExplorerSelectedCategoryIDs(
+                        query: query, catalog: activity.catalog, includesIncome: false
+                    )
                     budgetedByMonth = try Dictionary(uniqueKeysWithValues: ReportCalendar.monthIDs(
                         from: String(query.startDay.prefix(7)),
                         through: String(query.endDay.prefix(7))
@@ -520,13 +522,6 @@ enum ReportExplorerSQL {
         case .only(let selected):
             return selected.intersection(eligible)
         }
-    }
-
-    private static func reportExplorerCategoryIDs(
-        query: ReportExplorerQuery,
-        catalog: ReportExplorerFilterCatalog
-    ) -> Set<String> {
-        reportExplorerSelectedCategoryIDs(query: query, catalog: catalog, includesIncome: false)
     }
 
     /// One category-selection rule for both the budgeted-amount ids and the

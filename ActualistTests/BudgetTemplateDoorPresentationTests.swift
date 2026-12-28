@@ -55,7 +55,6 @@ struct BudgetTemplateDoorPresentationTests {
         )
         #expect(visible.kind == .edit)
         #expect(visible.summary == "\(BudgetCurrency.usd.formatted(40_000))/mo")
-        #expect(visible.lockReason == nil)
 
         let privateRow = BudgetTemplateDoorRow.make(
             snapshot: snapshot,

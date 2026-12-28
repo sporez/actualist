@@ -62,9 +62,3 @@ enum RuleRanking {
             ?? .normal
     }
 }
-
-extension Array where Element == ManagedRule {
-    func rankedForExecution() -> [ManagedRule] {
-        RuleRanking.rank(self)
-    }
-}

@@ -1,15 +1,8 @@
 import SwiftUI
 import WidgetKit
 
-private struct WidgetPaletteKey: EnvironmentKey {
-    static let defaultValue = WidgetPalette(theme: .actualPurple, renderingMode: .fullColor)
-}
-
 extension EnvironmentValues {
-    var widgetPalette: WidgetPalette {
-        get { self[WidgetPaletteKey.self] }
-        set { self[WidgetPaletteKey.self] = newValue }
-    }
+    @Entry var widgetPalette = WidgetPalette(theme: .actualPurple, renderingMode: .fullColor)
 }
 
 private struct WidgetThemeModifier: ViewModifier {

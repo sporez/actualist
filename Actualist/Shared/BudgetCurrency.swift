@@ -191,12 +191,6 @@ struct BudgetCurrency: Hashable, Sendable {
             .locale(Locale(identifier: "en_US_POSIX"))
         return displayAmount(fromMinorUnits: value).formatted(style)
     }
-
-    /// Whole-currency rounding used by template `removeFraction`.
-    /// USD `12345` → `12300`; JPY `150050` → `150100`.
-    func removingFraction(fromMinorUnits value: Int) -> Int {
-        minorUnits(fromDisplay: displayAmount(fromMinorUnits: value).rounded(to: 0)) ?? value
-    }
 }
 
 extension Money {

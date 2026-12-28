@@ -144,10 +144,6 @@ final class ReportExplorerViewModel {
         requestIdentity = UUID()
     }
 
-    func retry() {
-        reload()
-    }
-
     /// Reloads once for a change newer than the report shows.
     func followChange(_ revision: UInt64?) {
         guard changes.isStale(revision) else { return }

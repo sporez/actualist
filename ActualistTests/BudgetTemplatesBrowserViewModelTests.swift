@@ -45,7 +45,6 @@ struct BudgetTemplatesBrowserViewModelTests {
             ["utilities"],
         ])
         #expect(viewModel.pickerHiddenSection?.rows.map(\.id) == ["spare-hidden"])
-        #expect(!viewModel.pickerIsEmpty)
         #expect(viewModel.editorTarget(for: "spare")?.categoryName == "Spare")
         #expect(viewModel.editorTarget(for: "spare")?.month == "2026-09")
     }

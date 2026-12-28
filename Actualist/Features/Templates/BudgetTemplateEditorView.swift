@@ -17,7 +17,6 @@ struct BudgetTemplateEditorView: View {
     }
 
     var body: some View {
-        @Bindable var viewModel = viewModel
         Form {
             ReviewSheetListHeader(title: viewModel.navigationTitle)
             if viewModel.phase == .loading {

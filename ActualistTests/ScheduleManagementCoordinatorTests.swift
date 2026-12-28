@@ -383,7 +383,7 @@ struct ScheduleManagementCoordinatorTests {
             rawConditionsJSON: nil,
             rawActionsJSON: nil,
             capabilities: ScheduleMutationCapabilities(
-                canRead: true, canEditMetadata: true, canEditAccount: true,
+                canEditMetadata: true, canEditAccount: true,
                 canEditPayee: true, canEditAmount: true, canEditDate: true,
                 canSkip: false, canComplete: true, canDelete: true, canPost: false
             ),

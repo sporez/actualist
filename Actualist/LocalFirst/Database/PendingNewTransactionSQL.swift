@@ -181,12 +181,20 @@ enum PendingNewTransactionSQL {
 
     static func acknowledgePendingNewTransactionDelivery(_ transactionIDs: [String], in database: isolated BudgetDatabase) throws {
         guard !transactionIDs.isEmpty else { return }
-        try updatePendingNewTransactions(
-            transactionIDs: transactionIDs,
-            assignment: "notification_acknowledged_at = COALESCE(notification_acknowledged_at, ?)",
-            value: Date().timeIntervalSince1970,
-            in: database
-        )
+        let acknowledgedAt = Date().timeIntervalSince1970
+        try database.queue.write { db in
+            guard database.sessionWritesAllowed.load(ordering: .acquiring) else { throw CancellationError() }
+            for transactionID in transactionIDs {
+                try db.execute(
+                    sql: """
+                        UPDATE actualist_pending_new_transactions
+                        SET notification_acknowledged_at = COALESCE(notification_acknowledged_at, ?)
+                        WHERE transaction_id = ?
+                        """,
+                    arguments: [acknowledgedAt, transactionID]
+                )
+            }
+        }
     }
 
     static func suppressPendingNewTransactionDeliveries(in database: isolated BudgetDatabase) throws {
@@ -237,27 +245,6 @@ enum PendingNewTransactionSQL {
                 reviewedCount += db.changesCount
             }
             return reviewedCount
-        }
-    }
-
-    private static func updatePendingNewTransactions(
-        transactionIDs: [String],
-        assignment: String,
-        value: Double,
-        in database: isolated BudgetDatabase
-    ) throws {
-        try database.queue.write { db in
-            guard database.sessionWritesAllowed.load(ordering: .acquiring) else { throw CancellationError() }
-            for transactionID in transactionIDs {
-                try db.execute(
-                    sql: """
-                        UPDATE actualist_pending_new_transactions
-                        SET \(assignment)
-                        WHERE transaction_id = ?
-                        """,
-                    arguments: [value, transactionID]
-                )
-            }
         }
     }
 }

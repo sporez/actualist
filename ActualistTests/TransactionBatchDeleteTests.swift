@@ -81,7 +81,7 @@ struct TransactionBatchDeleteTests {
         #expect(state["c2"] == 1, "second selected child must not be skipped")
         #expect(state["c3"] == 0)
         #expect(state["p"] == 0)
-        #expect(review.effectsDescription == "Delete 2 transaction rows.")
+        #expect(review.rowChanges.filter { $0.after.tombstone == true }.map(\.id).sorted() == ["c1", "c2"])
     }
 
     @Test func deletingEveryChildMakesTheParentAPlainTransaction() async throws {
@@ -100,7 +100,7 @@ struct TransactionBatchDeleteTests {
         #expect(parent?["amount"] as Int? == -600)
         #expect(parent?["category"] as String? == nil)
         #expect(parent?["error"] as String? == nil)
-        #expect(review.effectsDescription == "Delete 2 transaction rows.")
+        #expect(review.rowChanges.filter { $0.after.tombstone == true }.map(\.id).sorted() == ["c1", "c2"])
     }
 
     @Test(arguments: [true, false])
@@ -111,7 +111,7 @@ struct TransactionBatchDeleteTests {
         let state = try tombstones(bundle)
         #expect(state["p"] == 1, "selected parent must not be skipped")
         #expect(["c1", "c2", "c3"].allSatisfy { state[$0] == 1 })
-        #expect(review.effectsDescription.hasPrefix("Delete 4 transaction rows."))
+        #expect(review.rowChanges.filter { $0.after.tombstone == true }.map(\.id).sorted() == ["c1", "c2", "c3", "p"])
     }
 
     @Test(arguments: [true, false])
@@ -127,7 +127,7 @@ struct TransactionBatchDeleteTests {
         #expect(state["c1"] == 0)
         #expect(state["c2"] == 0)
         #expect(state["p"] == 0)
-        #expect(review.effectsDescription.hasPrefix("Delete 2 transaction rows."))
+        #expect(review.rowChanges.filter { $0.after.tombstone == true }.map(\.id).sorted() == ["c3", "leg"])
     }
 
     @Test func unselectedSplitChildKeepsItsFamilyWhenOnlyItsTransferLegIsDeleted() async throws {
@@ -153,7 +153,7 @@ struct TransactionBatchDeleteTests {
             + Self.row("leg-b", account: "credit", amount: 500, transfer: "leg-a", category: ""))
         let before = try fullState(bundle)
         let review = try await commitDelete(bundle, order.map { base.identity($0) })
-        #expect(review.effectsDescription == "Delete 2 transaction rows.")
+        #expect(review.rowChanges.filter { $0.after.tombstone == true }.map(\.id).sorted() == ["leg-a", "leg-b"])
         let database = try bundle.store.requireDatabase(for: "group-1")
         let sent = try await database.pendingLocalSyncMessages().map(\.message)
             .map { "\($0.dataset)|\($0.row)|\($0.column)|\($0.serializedValue)" }

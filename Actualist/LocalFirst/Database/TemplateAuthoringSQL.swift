@@ -211,7 +211,6 @@ enum TemplateAuthoringSQL {
             struct RawCategory {
                 var id: String
                 var name: String
-                var groupID: String
                 var isIncome: Bool
                 var hidden: Bool
                 var goalDefJSON: String?
@@ -233,7 +232,6 @@ enum TemplateAuthoringSQL {
                 let raw = RawCategory(
                     id: id,
                     name: (row["name"] as String?) ?? "",
-                    groupID: groupID,
                     isIncome: SQLiteValueCoercion.lenientBool(row["is_income"]),
                     hidden: SQLiteValueCoercion.lenientBool(row["hidden"]),
                     goalDefJSON: goalDefJSON,
@@ -388,7 +386,7 @@ enum TemplateAuthoringSQL {
 
             let goalValue: LocalFirstSyncValue = incomingJSON.map(LocalFirstSyncValue.string) ?? .null
             var messages: [ActualSyncDecodedMessage] = []
-            if !goalDefUnchanged(current: currentGoalDef, incoming: incomingJSON) {
+            if normalizedGoalDefJSON(currentGoalDef) != incomingJSON {
                 messages.append(
                     try builder.makeMessage(
                         dataset: "categories",
@@ -447,10 +445,6 @@ enum TemplateAuthoringSQL {
         default:
             return trimmed
         }
-    }
-
-    private static func goalDefUnchanged(current: String?, incoming: String?) -> Bool {
-        normalizedGoalDefJSON(current) == incoming
     }
 
     static func templateSource(from raw: String?) -> String? {

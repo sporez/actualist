@@ -46,17 +46,6 @@ struct AccountLifecycleModelsTests {
         #expect(draft.command?.newName == "savings")
     }
 
-    @Test func eligibilityExcludesClosedAccountsAndDistinguishesMissingIDs() {
-        let open = lifecycleAccount(id: "open", name: "Open")
-        let closed = lifecycleAccount(id: "closed", name: "Closed", closed: true)
-        let snapshot = AccountEligibilitySnapshot(accounts: [open, closed])
-
-        #expect(snapshot.eligiblePostingAccounts == [open])
-        #expect(snapshot.postingEligibility(accountID: "open") == .eligible(open))
-        #expect(snapshot.postingEligibility(accountID: "closed") == .closed(closed))
-        #expect(snapshot.postingEligibility(accountID: "missing") == .missing(accountID: "missing"))
-    }
-
     @Test func reviewPresentationHidesFinancialIdentityAndRemoteBankValues() throws {
         let account = lifecycleAccount(id: "checking", name: "Checking")
         let category = AccountLifecycleCategory(

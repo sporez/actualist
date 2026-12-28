@@ -138,14 +138,7 @@ enum BudgetTemplateAuthoringValidation {
         if limitCount > 1 {
             issues.append(.multipleLimits)
         }
-        let hasContributor = drafts.contains { draft in
-            switch draft {
-            case .goal, .balanceLimit:
-                false
-            default:
-                true
-            }
-        }
+        let hasContributor = drafts.contains(where: \.showsContribution)
         if drafts.contains(where: { if case .refill = $0 { true } else { false } })
                 && limitCount != 1 {
             issues.append(.refillRequiresLimit)

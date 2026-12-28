@@ -200,13 +200,13 @@ struct RuleEditorDraftStateTests {
     @Test func dateRangeBound_keepsStoredOrderAndABlankBoundDisablesSave() {
         let reversed: RuleJSONValue = .object(["num1": .string("2026-06-01"), "num2": .string("2026-01-01")])
         var condition = RuleCondition(field: "date", operation: "isbetween", value: reversed, type: "date")
-        condition.value = RuleEditorDraftState.dateRangeValue(
+        condition.value = RuleEditorDraftState.rangeValue(
             setting: .string("2026-07-01"), key: "num1", in: condition.value
         )
         #expect(condition.value == .object(["num1": .string("2026-07-01"), "num2": .string("2026-01-01")]))
         #expect(condition.canRoundTripAndEvaluate)
 
-        condition.value = RuleEditorDraftState.dateRangeValue(setting: .null, key: "num2", in: condition.value)
+        condition.value = RuleEditorDraftState.rangeValue(setting: .null, key: "num2", in: condition.value)
         #expect(!condition.canRoundTripAndEvaluate)
     }
 
@@ -463,14 +463,10 @@ struct RuleEditorDraftStateTests {
 
     // MARK: - multi-value arrays
 
-    @Test func selectedIDs_extractsStringIdentifiers() {
-        #expect(RuleEditorDraftState.selectedIDs(.array([.string("a"), .string("b")])) == ["a", "b"])
-    }
-
-    @Test func selectedIDs_filtersNonStringsAndNonArrays() {
-        #expect(RuleEditorDraftState.selectedIDs(.array([.string("a"), .number(5)])) == ["a"])
-        #expect(RuleEditorDraftState.selectedIDs(.null) == [])
-        #expect(RuleEditorDraftState.selectedIDs(.string("a")) == [])
+    @Test func stringValues_filtersNumbersAndNonArrays() {
+        #expect(RuleEditorDraftState.stringValues(.array([.string("a"), .number(5)])) == ["a"])
+        #expect(RuleEditorDraftState.stringValues(.null) == [])
+        #expect(RuleEditorDraftState.stringValues(.string("a")) == [])
     }
 
     @Test func stringValues_extractsStrings() {

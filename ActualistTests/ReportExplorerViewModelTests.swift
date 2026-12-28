@@ -386,7 +386,7 @@ struct ReportExplorerViewModelTests {
         #expect(model.errorMessage != nil)
 
         let failedRequestIdentity = model.requestIdentity
-        model.retry()
+        model.reload()
         #expect(model.requestIdentity != failedRequestIdentity)
         await model.load(budgetID: "budget", repository: repository, privacyModeEnabled: false)
 

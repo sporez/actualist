@@ -162,8 +162,8 @@ final class BudgetHoldViewModel {
 
     func useAllAvailable() {
         guard canEnterHold, case .editing(var draft) = state else { return }
-        draft.text = BudgetHoldAmountInput.text(
-            amount: max(0, draft.review.holdableAmount), currency: draft.review.currency
+        draft.text = BudgetMoneyInputFormat.editText(
+            minorUnits: max(0, draft.review.holdableAmount), currency: draft.review.currency
         )
         state = .editing(draft)
     }
@@ -213,8 +213,8 @@ final class BudgetHoldViewModel {
             }
             state = .editing(Draft(
                 review: review,
-                text: previousText ?? BudgetHoldAmountInput.text(
-                    amount: max(0, review.holdableAmount), currency: review.currency
+                text: previousText ?? BudgetMoneyInputFormat.editText(
+                    minorUnits: max(0, review.holdableAmount), currency: review.currency
                 )
             ))
         } catch {
@@ -225,7 +225,8 @@ final class BudgetHoldViewModel {
 
     /// How a submit ended. `committedButInvalidated` means the repository
     /// committed the write but the sheet was invalidated while it ran, so the
-    /// caller must still publish the data mutation.
+    /// sheet does not report completion. The repository's commit tail has
+    /// already refreshed the caches.
     enum SubmitOutcome: Equatable {
         case completed
         case failed
@@ -249,14 +250,6 @@ final class BudgetHoldViewModel {
         return outcome == .completed
     }
 
-    func submitHold(repository: any BudgetHoldRepositoryProtocol) async -> Bool {
-        await holdOutcome(repository: repository) == .completed
-    }
-
-    func submitRelease(repository: any BudgetHoldRepositoryProtocol) async -> Bool {
-        await releaseOutcome(repository: repository) == .completed
-    }
-
     func holdOutcome(repository: any BudgetHoldRepositoryProtocol) async -> SubmitOutcome {
         guard canHold, let amount else { return .failed }
         return await submit(.hold(amount: amount), repository: repository)
@@ -276,11 +269,11 @@ final class BudgetHoldViewModel {
             let loaded = try await repository.applyBudgetHoldAndRefresh(
                 command: command, review: draft.review, budgetID: target.budgetID
             )
-            // The repository already committed. Invalidation only means the sheet
-            // no longer owns the result, so callers must still publish it.
+            // The repository already committed and refreshed. Invalidation only
+            // means the sheet no longer owns the result.
             guard generation.isCurrent(request, requiringNotCancelled: false) else { return .committedButInvalidated }
-            // Committed with the month not yet read back: the caller's
-            // local-data mutation publish refreshes the screen.
+            // Committed, but the loaded month is not the one this sheet
+            // reviewed, so the sheet no longer owns the result.
             if let loaded, loaded.selectedMonth != target.month || loaded.modeIdentity != target.modeIdentity {
                 invalidate()
                 return .committedButInvalidated

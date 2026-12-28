@@ -30,8 +30,8 @@ struct HistoryRowModel: Identifiable, Equatable, Sendable {
     let amountTone: AmountTone
     let visual: Visual
     let isUndone: Bool
-    /// LIFO: only the newest applied row offers Undo (Q2). Undone rows stay
-    /// visible and never re-offer it (Q15).
+    /// LIFO: only the newest applied row that takes part in the undo order
+    /// offers Undo. Undone rows stay visible and never re-offer it.
     let canUndo: Bool
 }
 
@@ -186,7 +186,6 @@ enum HistoryRowPresentation {
         case .payee, .rule, .account, .carryover, .learningPref, .transactionMetadata:
             return metadataTitle(
                 for: record.summary,
-                categoryNames: categoryNames,
                 privacyEnabled: privacyEnabled,
                 recordID: record.id
             ).title
@@ -195,7 +194,6 @@ enum HistoryRowPresentation {
 
     private static func metadataTitle(
         for summary: BudgetActionSummary,
-        categoryNames: [String: String],
         privacyEnabled: Bool,
         recordID: String
     ) -> (title: String, detail: String) {
@@ -581,7 +579,6 @@ enum HistoryRowPresentation {
         case .payee, .rule, .account, .carryover, .learningPref, .transactionMetadata:
             let metadata = metadataTitle(
                 for: record.summary,
-                categoryNames: categoryNames,
                 privacyEnabled: privacyEnabled,
                 recordID: record.id
             )

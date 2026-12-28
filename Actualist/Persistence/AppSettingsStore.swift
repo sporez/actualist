@@ -371,14 +371,6 @@ struct BackgroundRefreshDebugInfo: Codable, Equatable {
     var recentScheduleAttempts: [BackgroundRefreshScheduleAttempt] = []
     var recentPendingIDClears: [BackgroundPendingIDClearEvent] = []
 
-    var wakeCount: Int {
-        totalWakeCount
-    }
-
-    var scheduleAttemptCount: Int {
-        totalScheduleAttemptCount
-    }
-
     private enum CodingKeys: String, CodingKey {
         case totalWakeCount, recentRuns, totalScheduleAttemptCount, recentScheduleAttempts
         case recentPendingIDClears

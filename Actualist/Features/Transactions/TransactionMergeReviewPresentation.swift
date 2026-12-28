@@ -120,12 +120,7 @@ struct TransactionMergeReviewDisplay: Equatable {
         keptLabel = inputs.first { $0.isKept }?.positionLabel
         droppedLabel = inputs.first { $0.outcomeLabel == "Dropped" }?.positionLabel
         keptEffects = canSubmit
-            ? Self.effects(
-                review.fieldEffects,
-                currency: currency,
-                locale: locale,
-                isPrivacyModeEnabled: isPrivacyModeEnabled
-            )
+            ? Self.effects(review.fieldEffects, isPrivacyModeEnabled: isPrivacyModeEnabled)
             : []
     }
 
@@ -172,25 +167,17 @@ struct TransactionMergeReviewDisplay: Equatable {
 
     private static func effects(
         _ effects: [TransactionMergeFieldEffect],
-        currency: BudgetCurrency,
-        locale: Locale,
         isPrivacyModeEnabled: Bool
     ) -> [Effect] {
         effects.compactMap { effect in
             guard effect.beforeValue != effect.afterValue else { return nil }
             if isPrivacyModeEnabled, effect.field == .notes { return nil }
-            guard let title = title(for: effect.field) else { return nil }
+            guard let title = title(for: effect.field),
+                  let value = valueText(effect.afterValue, field: effect.field) else { return nil }
             return Effect(
                 id: "\(effect.transactionID)|\(effect.field.rawValue)",
                 title: title,
-                value: valueText(
-                    effect.afterValue,
-                    field: effect.field,
-                    currency: currency,
-                    locale: locale,
-                    isPrivacyModeEnabled: isPrivacyModeEnabled,
-                    seed: "merge-effect-\(effect.transactionID)-\(effect.field.rawValue)"
-                )
+                value: value
             )
         }
     }
@@ -207,38 +194,20 @@ struct TransactionMergeReviewDisplay: Equatable {
         }
     }
 
-    private static func valueText(
-        _ value: TransactionMergeFieldValue,
-        field: TransactionMergeField,
-        currency: BudgetCurrency,
-        locale: Locale,
-        isPrivacyModeEnabled: Bool,
-        seed: String
-    ) -> String {
-        switch value {
-        case .text(let text):
-            if field == .notes, isPrivacyModeEnabled { return "Hidden" }
+    /// The planner emits text for notes and booleans for the flags; any other
+    /// pairing is dropped rather than guessed at.
+    private static func valueText(_ value: TransactionMergeFieldValue, field: TransactionMergeField) -> String? {
+        switch (field, value) {
+        case (.notes, .text(let text)):
             return text?.trimmingCharacters(in: .whitespacesAndNewlines).nonEmpty ?? "None"
-        case .boolean(let flag):
+        case (.cleared, .boolean(let flag)), (.reconciled, .boolean(let flag)):
             switch flag {
             case true: return "Yes"
             case false: return "No"
             case nil: return "Unavailable"
             }
-        case .integer(let number):
-            guard let number else { return "Unavailable" }
-            if field == .amount {
-                return TransactionCommandReviewFormatting.amountText(
-                    number,
-                    seed: seed,
-                    currency: currency,
-                    isPrivacyModeEnabled: isPrivacyModeEnabled
-                )
-            }
-            return number.formatted(.number.locale(locale))
-        case .decimal(let number):
-            guard let number else { return "Unavailable" }
-            return number.formatted(.number.locale(locale))
+        default:
+            return nil
         }
     }
 }

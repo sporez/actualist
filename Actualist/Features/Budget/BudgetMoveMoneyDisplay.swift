@@ -40,10 +40,7 @@ struct BudgetMoveMoneyDisplay {
     }
 
     func allocationTitle(_ allocation: BudgetMoveMoneyAllocation) -> String {
-        guard isPrivacyModeEnabled else {
-            return allocation.destination.title
-        }
-        return destinationTitle(allocation.destination)
+        destinationTitle(allocation.destination)
     }
 
     func allocationAmountText(_ allocation: BudgetMoveMoneyAllocation) -> String {

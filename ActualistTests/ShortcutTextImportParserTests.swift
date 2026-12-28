@@ -17,7 +17,7 @@ struct ShortcutTextImportParserTests {
             expected = .success(.init(
                 amountMinorUnits: amount, direction: destination == nil ? direction : .transfer,
                 payeeText: payee, accountText: account, destinationAccountText: destination,
-                categoryText: category, notes: nil, date: nil
+                categoryText: category
             ))
         }
 

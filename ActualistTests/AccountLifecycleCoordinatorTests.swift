@@ -229,10 +229,7 @@ struct AccountLifecycleCoordinatorTests {
         let coordinator = AccountLifecycleCoordinator()
         coordinator.beginReopen(identity: identity, account: closedAccount)
 
-        coordinator.contextDidChange(to: AccountLifecycleIdentity(
-            budgetID: "other-budget",
-            accountID: "checking"
-        ))
+        coordinator.invalidate()
 
         #expect(coordinator.state == .idle)
 
@@ -286,10 +283,7 @@ struct AccountLifecycleCoordinatorTests {
             throw error
         }
 
-        coordinator.contextDidChange(to: AccountLifecycleIdentity(
-            budgetID: "other-budget",
-            accountID: "checking"
-        ))
+        coordinator.invalidate()
         repository.finishRename(with: .applied(outcome(
             operation: .rename,
             account: AccountLifecycleAccount(

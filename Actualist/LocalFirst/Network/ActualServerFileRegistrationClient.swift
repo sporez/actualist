@@ -118,8 +118,6 @@ enum ActualFileRegistrationError: LocalizedError, Equatable {
 /// `ActualServerSyncClient`, which is already at its responsibility limit;
 /// shares auth-at-call-time only.
 actor ActualServerFileRegistrationClient: ActualFileRegistrationTransport {
-    let baseURL: URL
-    let customHeaders: HTTPHeaderFields
     private let session: URLSession
     private let requests: ActualServerRequestBuilder
 
@@ -133,8 +131,6 @@ actor ActualServerFileRegistrationClient: ActualFileRegistrationTransport {
         customHeaders: HTTPHeaderFields = .empty,
         session: URLSession? = nil
     ) {
-        self.baseURL = baseURL
-        self.customHeaders = customHeaders
         self.requests = ActualServerRequestBuilder(baseURL: baseURL, customHeaders: customHeaders)
         self.session = session ?? URLSession(configuration: ActualServerSyncClient.secureSessionConfiguration())
     }

@@ -165,8 +165,53 @@ enum ActionLogSQL {
             return try PayeeActionLogSQL.captureFacts(payee, in: database, db: db)
         case .learningPref(let learning):
             return try PayeeActionLogSQL.captureFacts(learning, in: database, db: db)
-        case .rule, .account, .carryover, .transactionMetadata:
-            return try captureMetadataActionLogFacts(descriptor: descriptor)
+        case .rule(let rule):
+            let payload = RuleBudgetAction(operation: rule.operation)
+            return ActionLogFacts(
+                kind: .rule,
+                month: "",
+                summary: .rule(payload),
+                inverse: .rule(payload),
+                affectedCategoryIDs: []
+            )
+        case .account(let account):
+            let payload = AccountBudgetAction(
+                name: account.name, offbudget: account.offbudget, operation: account.operation
+            )
+            return ActionLogFacts(
+                kind: .account,
+                month: "",
+                summary: .account(payload),
+                inverse: .account(payload),
+                affectedCategoryIDs: []
+            )
+        case .carryover(let carryover):
+            let payload = CarryoverBudgetAction(
+                startMonth: carryover.startMonth,
+                after: carryover.after,
+                categoryCount: carryover.categoryCount
+            )
+            return ActionLogFacts(
+                kind: .carryover,
+                month: carryover.startMonth,
+                summary: .carryover(payload),
+                inverse: .carryover(payload),
+                affectedCategoryIDs: []
+            )
+        case .transactionMetadata(let metadata):
+            let payload = TransactionMetadataBudgetAction(
+                month: metadata.month,
+                payeeName: metadata.payeeName,
+                notesChanged: metadata.notesChanged,
+                clearedChanged: metadata.clearedChanged
+            )
+            return ActionLogFacts(
+                kind: .transactionMetadata,
+                month: metadata.month,
+                summary: .transactionMetadata(payload),
+                inverse: .transactionMetadata(payload),
+                affectedCategoryIDs: []
+            )
         }
     }
 
@@ -423,64 +468,6 @@ enum ActionLogSQL {
                 messages += try SchedulePostingSQL.advancementUndoMessages(advancement, builder: &builder)
             }
             return messages
-        }
-    }
-
-    private static func captureMetadataActionLogFacts(
-        descriptor: BudgetActionDescriptor
-    ) throws -> ActionLogFacts {
-        switch descriptor {
-        case .rule(let rule):
-            let payload = RuleBudgetAction(operation: rule.operation)
-            return ActionLogFacts(
-                kind: .rule,
-                month: "",
-                summary: .rule(payload),
-                inverse: .rule(payload),
-                affectedCategoryIDs: []
-            )
-        case .account(let account):
-            let payload = AccountBudgetAction(
-                name: account.name, offbudget: account.offbudget, operation: account.operation
-            )
-            return ActionLogFacts(
-                kind: .account,
-                month: "",
-                summary: .account(payload),
-                inverse: .account(payload),
-                affectedCategoryIDs: []
-            )
-        case .carryover(let carryover):
-            let payload = CarryoverBudgetAction(
-                startMonth: carryover.startMonth,
-                after: carryover.after,
-                categoryCount: carryover.categoryCount
-            )
-            return ActionLogFacts(
-                kind: .carryover,
-                month: carryover.startMonth,
-                summary: .carryover(payload),
-                inverse: .carryover(payload),
-                affectedCategoryIDs: []
-            )
-        case .transactionMetadata(let metadata):
-            let payload = TransactionMetadataBudgetAction(
-                month: metadata.month,
-                payeeName: metadata.payeeName,
-                notesChanged: metadata.notesChanged,
-                clearedChanged: metadata.clearedChanged
-            )
-            return ActionLogFacts(
-                kind: .transactionMetadata,
-                month: metadata.month,
-                summary: .transactionMetadata(payload),
-                inverse: .transactionMetadata(payload),
-                affectedCategoryIDs: []
-            )
-        case .assign, .move, .template, .createTransaction, .editTransaction, .deleteTransaction,
-                .categorize, .transactionBatch, .transactionDuplicate, .transactionMerge,
-                .payee, .learningPref:
-            throw LocalFirstError.invalidLocalWrite("unexpected undoable action in metadata capture")
         }
     }
 }

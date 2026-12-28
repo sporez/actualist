@@ -393,7 +393,7 @@ final class AccountTransactionsViewModel {
         }
         await sync()
         guard let budgetID, readSession.acceptsBudget(budgetID) else { return }
-        await refreshCurrentData(budgetID: budgetID, repository: repository)
+        await loadLocal(budgetID: budgetID, repository: repository)
         onChanged()
     }
 
@@ -498,16 +498,6 @@ final class AccountTransactionsViewModel {
         return true
     }
 
-    private func refreshCurrentData(budgetID: String?, repository: any TransactionRepositoryProtocol) async {
-        guard let budgetID, readSession.acceptsBudget(budgetID),
-              let identity = readIdentity(budgetID: budgetID) else { return }
-        if identity.searchText != nil {
-            await readSession.refreshSearch(identity, scope: scope, repository: repository)
-        } else {
-            await loadLocal(identity, repository: repository)
-        }
-    }
-
     func loadOlder(
         budgetID: String?,
         repository: any TransactionRepositoryProtocol
@@ -539,15 +529,6 @@ final class AccountTransactionsViewModel {
         } catch {
             readSession.fail(requestID, identity: identity, error: error)
         }
-    }
-
-    func scheduleSearch(
-        budgetID: String?,
-        repository: any TransactionRepositoryProtocol
-    ) {
-        guard let budgetID, readSession.acceptsBudget(budgetID),
-              let identity = readIdentity(budgetID: budgetID), identity.searchText != nil else { return }
-        readSession.startSearch(identity, scope: scope, repository: repository, debounced: true)
     }
 
     func clearSearch(budgetID: String?, repository: any TransactionRepositoryProtocol) {

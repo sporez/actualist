@@ -289,8 +289,7 @@ enum TransactionBatchSQL {
             let changedIDs = Array(Set(messages[messageStartIndex...].map(\.row))).sorted()
             let effect = TransactionBatchEffectSummary(
                 selection: selection,
-                affectedTransactionIDs: changedIDs,
-                description: Self.effectDescription(intent, categoryID: categoryID)
+                affectedTransactionIDs: changedIDs
             )
             if let reconciledRequirement {
                 dispositions.append(.requiresAuthorization(TransactionBatchAuthorizationRequirement(
@@ -360,13 +359,6 @@ enum TransactionBatchSQL {
             metadata: metadata,
             clearTarget: targetClear,
             reviewFingerprint: fingerprint,
-            effectsDescription: Self.batchEffectsDescription(
-                intent: intent,
-                selectedCount: selections.count,
-                changedCount: isDelete ? familyOverlay.tombstoned.count : affectedIDs.count,
-                skippedCount: dispositions.filter { if case .skipped = $0 { true } else { false } }.count,
-                categoryID: categoryID
-            ),
             authorization: authorization,
             canSubmit: canSubmit
         )
@@ -587,32 +579,6 @@ enum TransactionBatchSQL {
     private static func nonemptyBatchName(_ value: String?) -> String? {
         guard let value, !value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
         return value
-    }
-
-    private static func effectDescription(_ intent: TransactionBatchIntent, categoryID: String?) -> String {
-        switch intent {
-        case .clear: "Set the selected transaction's cleared state to the reviewed target."
-        case .categorize: categoryID.map { "Set the selected transaction category to \($0)." } ?? "Remove the selected transaction category."
-        case .delete: "Delete the selected transaction and the linked rows shown in this review."
-        }
-    }
-
-    private static func batchEffectsDescription(
-        intent: TransactionBatchIntent,
-        selectedCount: Int,
-        changedCount: Int,
-        skippedCount: Int,
-        categoryID: String?
-    ) -> String {
-        let base: String
-        switch intent {
-        case .clear: base = "Set the cleared state for \(changedCount) transaction rows."
-        case .categorize: base = categoryID.map { "Categorize \(changedCount) transaction rows as \($0)." } ?? "Remove the category from \(changedCount) transaction rows."
-        case .delete: base = "Delete \(changedCount) transaction rows."
-        }
-        let skipped = skippedCount > 0 ? " \(skippedCount) reconciled selected rows will be left unchanged." : ""
-        let count = changedCount == selectedCount ? "" : " This includes linked rows beyond the \(selectedCount) selected entries."
-        return base + skipped + count
     }
 
     /// Clear for a selected split parent or child. Actual's `updateTransaction`

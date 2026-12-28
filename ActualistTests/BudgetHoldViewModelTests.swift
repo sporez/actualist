@@ -23,11 +23,11 @@ struct BudgetHoldViewModelTests {
         #expect(model.amountText == "25.50")
         #expect(model.resultingAvailableText == review.currency.formatted(7_450))
         #expect(model.resultingHeldText == review.currency.formatted(7_550))
-        #expect(await model.submitHold(repository: repository))
+        #expect(await model.holdOutcome(repository: repository) == .completed)
         #expect(await requests.commands == [.hold(amount: 2_550)])
         #expect(await requests.reviews == [review])
         #expect(!model.canHold)
-        #expect(!(await model.submitHold(repository: repository)))
+        #expect(await model.holdOutcome(repository: repository) == .failed)
     }
 
     @Test func amountAboveToBudgetIsHeldAtToBudgetAfterTheReviewStep() async {
@@ -48,7 +48,7 @@ struct BudgetHoldViewModelTests {
         #expect(model.holdExplanation == "That is more than is left in To Budget. Only \(review.currency.formatted(10_000)) will be held.")
         #expect(model.resultingAvailableText == review.currency.formatted(0))
         #expect(model.resultingHeldText == review.currency.formatted(review.manualHeldAmount + 10_000))
-        #expect(await model.submitHold(repository: repository))
+        #expect(await model.holdOutcome(repository: repository) == .completed)
         #expect(await requests.commands == [.hold(amount: 10_000)])
     }
 
@@ -86,7 +86,7 @@ struct BudgetHoldViewModelTests {
         #expect(await requests.commands.isEmpty)
         model.requestRelease()
         model.cancelRelease() // SwiftUI dismisses the alert binding before starting its action task.
-        #expect(await model.submitRelease(repository: repository))
+        #expect(await model.releaseOutcome(repository: repository) == .completed)
         #expect(await requests.commands == [.reset])
     }
 
@@ -98,7 +98,7 @@ struct BudgetHoldViewModelTests {
         let model = makeModel()
         await model.load(repository: repository)
         model.setAmountText("2500")
-        #expect(!(await model.submitHold(repository: repository)))
+        #expect(await model.holdOutcome(repository: repository) == .failed)
         #expect(model.errorMessage != nil)
         #expect(!model.canHold)
         model.setAmountText("3000")
@@ -176,7 +176,7 @@ struct BudgetHoldViewModelTests {
         })
         let model = makeModel()
         await model.load(repository: repository)
-        #expect(!(await model.submitHold(repository: repository)))
+        #expect(await model.holdOutcome(repository: repository) == .failed)
         #expect(model.errorMessage == nil)
         #expect(model.canHold)
         #expect(!model.isSaving)
@@ -190,7 +190,7 @@ struct BudgetHoldViewModelTests {
         let repository = RecordingBudgetRepository(holdReview: { review }, holdApply: { _, _ in changed })
         let model = makeModel()
         await model.load(repository: repository)
-        #expect(!(await model.submitHold(repository: repository)))
+        #expect(await model.holdOutcome(repository: repository) == .committedButInvalidated)
         #expect(model.draft == nil)
         #expect(!model.canHold)
     }
@@ -239,7 +239,7 @@ struct BudgetHoldViewModelTests {
         })
         let model = makeModel()
         await model.load(repository: repository)
-        let task = Task { await model.submitHold(repository: repository) }
+        let task = Task { await model.holdOutcome(repository: repository) }
         let deadline = Task {
             try await Task.sleep(for: .seconds(5))
             entered.trip()
@@ -251,10 +251,10 @@ struct BudgetHoldViewModelTests {
         #expect(model.isSaving)
         model.cancel()
         #expect(model.isSaving)
-        #expect(!(await model.submitHold(repository: repository)))
+        #expect(await model.holdOutcome(repository: repository) == .failed)
         model.invalidate()
         release.trip()
-        #expect(!(await task.value))
+        #expect(await task.value == .committedButInvalidated)
         #expect(!model.canHold)
         #expect(model.draft == nil)
         #expect(await requests.commands.count == 1)

@@ -2,10 +2,6 @@ import Foundation
 
 struct Money: Hashable, Sendable {
     var minorUnits: Int
-
-    init(minorUnits: Int) {
-        self.minorUnits = minorUnits
-    }
 }
 
 extension Int {

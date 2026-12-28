@@ -46,8 +46,6 @@ struct DigitAmountEntryTests {
         model.setFocusedMoveMoneyAllocation("utilities")
         for digit in [1, 5, 0, 0] { model.appendMoveMoneyDigit(digit) }
         #expect(model.moveMoneyDraft?.allocations.first(where: { $0.id == "utilities" })?.amount == 150_000)
-        model.deleteMoveMoneyDigit()
-        #expect(model.moveMoneyDraft?.allocations.first(where: { $0.id == "utilities" })?.amount == 15_000)
     }
 
     /// Actual's edit text shows a stored fraction of a yen, so the amount field does too, and its

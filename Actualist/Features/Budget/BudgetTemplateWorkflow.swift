@@ -26,9 +26,8 @@ final class BudgetTemplateWorkflow {
         let generation: Int
     }
 
-    /// Called by the view model whenever the displayed month/budget selection
-    /// changes (its single `apply` choke point). Bumps the generation so any
-    /// in-flight template request is superseded by the new selection.
+    /// Called by the view model for every snapshot it applies, a reload of the
+    /// same month included. The applied snapshot supersedes any in-flight request.
     func noteSelectionChange() {
         selectionGeneration.begin()
         submissionState = .draft
@@ -52,7 +51,7 @@ final class BudgetTemplateWorkflow {
     }
 
     /// True when the view model is still on the same budget + month and no
-    /// selection change or newer request has superseded `request`. The view
+    /// applied snapshot has superseded `request`. The view
     /// model supplies its current `budgetID`/`month` (it owns the selection);
     /// `currentBudgetID == nil` mirrors `apply`'s rule that an unestablished
     /// budget matches any request on the budget axis.

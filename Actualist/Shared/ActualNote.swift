@@ -146,18 +146,15 @@ struct ActualNotePresentation: Equatable, Sendable {
         var result = source
         result = replacing(
             pattern: #"!\[([^\]]*)\]\([^)]*\)"#,
-            in: result,
-            with: "$1"
+            in: result
         )
         result = replacing(
             pattern: #"\[([^\]]*)\]\([^)]*\)"#,
-            in: result,
-            with: "$1"
+            in: result
         )
         result = replacing(
             pattern: #"<((?:https?|mailto):[^>\s]+)>"#,
             in: result,
-            with: "$1",
             options: .caseInsensitive
         )
         return result
@@ -166,7 +163,6 @@ struct ActualNotePresentation: Equatable, Sendable {
     private static func replacing(
         pattern: String,
         in source: String,
-        with template: String,
         options: NSRegularExpression.Options = []
     ) -> String {
         guard let regex = try? NSRegularExpression(pattern: pattern, options: options) else {
@@ -177,7 +173,7 @@ struct ActualNotePresentation: Equatable, Sendable {
             in: source,
             options: [],
             range: range,
-            withTemplate: template
+            withTemplate: "$1"
         )
     }
 }

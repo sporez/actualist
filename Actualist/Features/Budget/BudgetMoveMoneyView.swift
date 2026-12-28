@@ -59,7 +59,6 @@ struct BudgetMoveMoneyView: View {
                                     canSubmit: viewModel.canSubmitMoveMoney,
                                     isSubmitting: viewModel.isSubmittingMoveMoney,
                                     appendDigit: { viewModel.appendMoveMoneyDigit($0) },
-                                    deleteDigit: { viewModel.deleteMoveMoneyDigit() },
                                     clear: { viewModel.clearMoveMoneyAmount() },
                                     submit: submitMoveMoney
                                 )
@@ -419,7 +418,6 @@ private struct BudgetMoveMoneyNumberPad: View {
     let canSubmit: Bool
     let isSubmitting: Bool
     let appendDigit: (Int) -> Void
-    let deleteDigit: () -> Void
     let clear: () -> Void
     let submit: () -> Void
 

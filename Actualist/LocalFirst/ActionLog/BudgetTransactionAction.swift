@@ -71,19 +71,7 @@ struct TransactionUndoSnapshot: Codable, Equatable, Sendable {
     /// cleared are included so a later untracked memo/cleared edit blocks
     /// instead of being overwritten.
     func matches(_ other: TransactionUndoSnapshot) -> Bool {
-        id == other.id
-            && accountID == other.accountID
-            && dateValue == other.dateValue
-            && amount == other.amount
-            && payeeID == other.payeeID
-            && categoryID == other.categoryID
-            && notes == other.notes
-            && cleared == other.cleared
-            && tombstone == other.tombstone
-            && transferID == other.transferID
-            && isParent == other.isParent
-            && isChild == other.isChild
-            && parentID == other.parentID
+        self == other
     }
 }
 

@@ -10,14 +10,6 @@ struct TransactionMergePlannerInput: Equatable, Sendable {
     let referenceMetadata: TransactionMergeReferenceMetadata
 }
 
-/// Complete pre-write snapshot data retained for a database-owned fingerprint.
-struct TransactionMergeFingerprintInputs: Equatable, Sendable {
-    let orderedTransactionIDs: [String]
-    let firstGraph: [TransactionBatchTransactionSnapshot]
-    let secondGraph: [TransactionBatchTransactionSnapshot]
-    let referenceMetadata: TransactionMergeReferenceMetadata
-}
-
 /// Database-only write projection. Repository callers receive display rows and
 /// a fingerprint string instead of physical before/after snapshots.
 struct TransactionMergePlan: Equatable, Sendable {
@@ -34,7 +26,6 @@ struct TransactionMergePlan: Equatable, Sendable {
     let tombstonedPeerIDs: [String]
     let reconciledTransactionIDs: [String]
     let affectedResources: TransactionMergeAffectedResources
-    let fingerprintInputs: TransactionMergeFingerprintInputs
 }
 
 enum TransactionMergePlanningResult: Equatable, Sendable {

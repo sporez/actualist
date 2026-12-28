@@ -93,10 +93,7 @@ struct EntityNotesView: View {
             .animation(reduceMotion ? nil : .smooth(duration: 0.2), value: isMarkdownHelpExpanded)
             .accessibilityIdentifier("notes-markdown-help")
 
-            TextEditor(text: Binding(
-                get: { viewModel.text },
-                set: { viewModel.text = $0 }
-            ))
+            TextEditor(text: $viewModel.text)
             .font(ActualistTypography.body(for: density))
             .foregroundStyle(ActualistTheme.primaryText)
             .accessibilityIdentifier("entity-notes-editor")

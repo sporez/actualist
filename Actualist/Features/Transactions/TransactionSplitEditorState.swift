@@ -18,10 +18,6 @@ struct TransactionSplitEditorRow: Identifiable, Hashable, Sendable {
         amountMinorUnits == 0 ? "" : BudgetMoneyInputFormat.digitFieldText(minorUnits: amountMinorUnits, currency: currency)
     }
 
-    var isInflow: Bool {
-        amountMinorUnits > 0
-    }
-
     var hasNoPayee: Bool {
         trimmed(payeeID) == nil && trimmed(payeeName) == nil
     }
@@ -136,20 +132,7 @@ struct TransactionSplitEditorState: Equatable, Sendable {
         parentCategoryName: String?
     ) {
         guard !isActive else { return }
-        let inherited = TransactionSplitEditorRow(
-            id: UUID().uuidString,
-            transactionID: nil,
-            amountMinorUnits: 0,
-            categoryID: parentCategoryID,
-            categoryName: parentCategoryName,
-            payeeID: parentPayeeID,
-            payeeName: parentPayeeName,
-            notes: nil,
-            isTransfer: parentPayeeIsTransfer,
-            sortOrder: -1
-        )
-        children = [
-            inherited,
+        children = [-1.0, -2.0].map { sortOrder in
             TransactionSplitEditorRow(
                 id: UUID().uuidString,
                 transactionID: nil,
@@ -160,9 +143,9 @@ struct TransactionSplitEditorState: Equatable, Sendable {
                 payeeName: parentPayeeName,
                 notes: nil,
                 isTransfer: parentPayeeIsTransfer,
-                sortOrder: -2
+                sortOrder: sortOrder
             )
-        ]
+        }
         isActive = true
     }
 

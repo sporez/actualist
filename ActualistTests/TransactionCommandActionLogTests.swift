@@ -219,13 +219,13 @@ import Testing
             ]
         )
         var builder = LocalFirstSyncMessageBuilder()
-        let drafts = try await SplitFamilySQL.createSplitTransactionMessages(
+        let drafts = try await SplitFamilySQL.createSplitFamilyWrite(
             draft: draft,
             parentTransactionID: cloneIDs[0],
             payeeID: "coffee",
             builder: &builder,
             in: database
-        )
+        ).messages
         let record = try await makeAction(
             database: database,
             drafts: drafts,
@@ -437,13 +437,13 @@ import Testing
             ]
         )
         var builder = LocalFirstSyncMessageBuilder()
-        let drafts = try await SplitFamilySQL.createSplitTransactionMessages(
+        let drafts = try await SplitFamilySQL.createSplitFamilyWrite(
             draft: draft,
             parentTransactionID: cloneIDs[0],
             payeeID: "coffee",
             builder: &builder,
             in: database
-        )
+        ).messages
         let record = try await makeAction(
             database: database,
             drafts: drafts,

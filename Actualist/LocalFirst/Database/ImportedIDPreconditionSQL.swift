@@ -14,7 +14,7 @@ struct ImportedIDAbsence: Sendable {
     }
 }
 
-/// Concurrency 5.2c (audit CA-12): the matched rows an import will update,
+/// The matched rows an import will update,
 /// exactly as the review saw them. The commit transaction re-reads them, so
 /// an edit (local or synced) made after the review is not overwritten.
 struct MatchedRowsUnchanged: Sendable {
@@ -23,9 +23,8 @@ struct MatchedRowsUnchanged: Sendable {
 }
 
 enum ImportedIDPreconditionSQL {
-    /// Ids compare exactly, as upstream's `imported_id = ?` does (sync.ts ~850):
-    /// whitespace is trimmed and nothing else changes, so `A1` and `a1` are
-    /// different ids for every importer.
+    /// Trim surrounding whitespace and preserve case so `A1` and `a1`
+    /// remain distinct imported IDs.
     static func normalizedImportedID(_ value: String) -> String? {
         let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
         return trimmed.isEmpty ? nil : trimmed

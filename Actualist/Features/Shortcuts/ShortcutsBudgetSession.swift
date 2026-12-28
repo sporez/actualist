@@ -126,7 +126,12 @@ final class ShortcutsBudgetSession {
             ) else { throw ShortcutsError.budgetBusy }
         } else {
             guard request.generation == store.budgetSessionGeneration, !store.hasOpenBudget else { throw ShortcutsError.budgetBusy }
-            guard let budget = reconstructedBudget(budgetID: budgetID, settings: settings) else {
+            guard let budget = ActualBudget.resolved(
+                budgetID: budgetID,
+                selectedBudget: appState.selectedBudget,
+                budgets: appState.budgets,
+                settings: settings
+            ) else {
                 throw ShortcutsError.noBudgetSelected
             }
             let transitions = appState.budgetSessionTransitions
@@ -277,15 +282,6 @@ final class ShortcutsBudgetSession {
 
     func loadedMonth(preferred: String? = nil) async throws -> LoadedBudgetMonth {
         try await prepare().loadedMonth(preferred: preferred)
-    }
-
-    private func reconstructedBudget(budgetID: String, settings: AppSettings) -> ActualBudget? {
-        ActualBudget.resolved(
-            budgetID: budgetID,
-            selectedBudget: appState.selectedBudget,
-            budgets: appState.budgets,
-            settings: settings
-        )
     }
 }
 

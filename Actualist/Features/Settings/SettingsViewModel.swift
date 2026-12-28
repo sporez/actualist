@@ -31,6 +31,16 @@ final class SettingsViewModel {
         return accounts.first { $0.id == id }?.name ?? "First in Order"
     }
 
+    static func selectedBudgetDisplayName(using appState: AppState) -> String {
+        PrivacyDisplay.selectedBudgetName(
+            name: appState.settings.selectedBudgetName,
+            id: appState.settings.selectedBudgetID,
+            fileID: appState.settings.selectedLocalFirstFileID,
+            budgets: appState.budgets,
+            randomized: appState.settings.randomizedDisplayValuesEnabled
+        )
+    }
+
     func hydrate(from appState: AppState) {
         serverURLString = appState.settings.localFirstServerURLString
         fallbackServerURLString = appState.settings.fallbackServerURLString

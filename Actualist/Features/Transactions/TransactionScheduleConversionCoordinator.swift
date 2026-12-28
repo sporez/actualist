@@ -49,10 +49,7 @@ final class TransactionScheduleConversionCoordinator {
     private(set) var commitFeedback = 0
     @ObservationIgnored private var slot = OperationSlot()
 
-    var isPresented: Bool {
-        get { state != .idle }
-        set { if !newValue { _ = cancel() } }
-    }
+    var isPresented: Bool { state != .idle }
 
     func beginReview(
         budgetID: String,
@@ -162,20 +159,10 @@ final class TransactionScheduleConversionCoordinator {
         return canceled
     }
 
-    func dismissFailure() {
-        guard case .failed = state else { return }
-        _ = cancel()
-    }
-
     private func message(for error: Error) -> String {
         switch error {
         case let conversionError as ScheduleConversionError:
-            switch conversionError {
-            case .reviewChanged, .transactionNotFuture, .identityConflict, .unsupportedSchema:
-                conversionError.errorDescription ?? conversionSaveFailed
-            case .unsupportedSource(let reason):
-                reason
-            }
+            conversionError.errorDescription ?? conversionSaveFailed
         default:
             error.sanitizedMessage(fallback: conversionSaveFailed)
         }

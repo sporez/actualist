@@ -41,7 +41,7 @@ struct BudgetViewModelMoveMoneyWorkflowTests {
         #expect(model.moveMoneyDraft?.direction == .outOfFocusedCategory)
         #expect(model.moveMoneySliderSpec().detentAmount == 11_220)
         #expect(
-            model.moveMoneyMaximumAmount
+            model.moveMoneySliderSpec().maximumAmount
                 == BudgetMoveMoneySliderMetrics.maximumAmount(baselineAmount: 11_220, currentAmount: 0)
         )
 
@@ -78,11 +78,11 @@ struct BudgetViewModelMoveMoneyWorkflowTests {
         model.selectMoveMoneyDestination(.category(id: "utilities", name: "🧹 Utilities"))
         await finishCoverIntro(model)
         #expect(model.moveMoneyDraft?.amount == 7_693)
-        #expect(abs(model.moveMoneyWorkflow.amountDollars(using: model.currency) - 76.93) < 0.001)
+        #expect(abs(model.moveMoneySliderSpec().amountDollars - 76.93) < 0.001)
         #expect(model.moveMoneySliderDetentFeedback == 1)
         #expect(model.moveMoneySliderSpec().detentAmount == 12_000)
         #expect(
-            model.moveMoneyMaximumAmount
+            model.moveMoneySliderSpec().maximumAmount
                 == BudgetMoveMoneySliderMetrics.maximumAmount(baselineAmount: 12_000, currentAmount: 7_693)
         )
         #expect(model.canSubmitMoveMoney)
@@ -137,7 +137,7 @@ struct BudgetViewModelMoveMoneyWorkflowTests {
         #expect(model.moveMoneyDraft?.amount == 7_693)
         #expect(model.moveMoneySliderSpec().detentAmount == 5_000)
         #expect(
-            model.moveMoneyMaximumAmount
+            model.moveMoneySliderSpec().maximumAmount
                 == BudgetMoveMoneySliderMetrics.maximumAmount(baselineAmount: 5_000, currentAmount: 7_693)
         )
     }
@@ -346,7 +346,7 @@ struct BudgetViewModelMoveMoneyWorkflowTests {
         #expect(model.moveMoneyDraft?.direction == .intoFocusedCategory)
         #expect(model.moveMoneySliderSpec().detentAmount == 12_000)
         #expect(
-            model.moveMoneyMaximumAmount
+            model.moveMoneySliderSpec().maximumAmount
                 == BudgetMoveMoneySliderMetrics.maximumAmount(baselineAmount: 12_000, currentAmount: 2_500)
         )
         #expect(model.moveMoneyAvailableDisplayAmount == 10_193)
@@ -517,7 +517,7 @@ struct BudgetViewModelMoveMoneyWorkflowTests {
         #expect(model.moveMoneyDraft?.amount == 11_220)
 
         model.setMoveMoneySliderEditing(false)
-        model.setMoveMoneySliderAmountDollars(model.currency.displayUnits(fromMinorUnits: max(model.moveMoneyMaximumAmount, 1)))
+        model.setMoveMoneySliderAmountDollars(model.currency.displayUnits(fromMinorUnits: max(model.moveMoneySliderSpec().maximumAmount, 1)))
         #expect(model.moveMoneyDraft?.amount == 11_220)
         #expect(model.moveMoneySliderDetentFeedback == 1)
     }
@@ -535,11 +535,11 @@ struct BudgetViewModelMoveMoneyWorkflowTests {
         model.setMoveMoneySliderEditing(true)
 
         for _ in 0..<40 {
-            model.setMoveMoneySliderAmountDollars(model.currency.displayUnits(fromMinorUnits: max(model.moveMoneyMaximumAmount, 1)))
+            model.setMoveMoneySliderAmountDollars(model.currency.displayUnits(fromMinorUnits: max(model.moveMoneySliderSpec().maximumAmount, 1)))
         }
 
         #expect(model.moveMoneyDraft?.amount == scaledAvailable)
-        #expect(model.moveMoneyMaximumAmount == scaledAvailable)
+        #expect(model.moveMoneySliderSpec().maximumAmount == scaledAvailable)
     }
 
     @Test func moveMoneyKeypadDoesNotTriggerSliderDetent() throws {

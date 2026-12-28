@@ -7,7 +7,6 @@ struct ReportExplorerFilterView: View {
     @State private var showsClosedAccounts = false
 
     let metric: ReportExplorerMetric
-    let defaults: ReportExplorerFilters
     let catalog: ReportExplorerFilterCatalog
     let onApply: (ReportExplorerFilters) -> Void
 
@@ -19,7 +18,6 @@ struct ReportExplorerFilterView: View {
         onApply: @escaping (ReportExplorerFilters) -> Void
     ) {
         self.metric = metric
-        self.defaults = defaults
         self.catalog = catalog
         self.onApply = onApply
         _draft = State(initialValue: ReportExplorerFilterDraft(

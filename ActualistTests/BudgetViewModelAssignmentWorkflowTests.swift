@@ -264,14 +264,12 @@ struct BudgetViewModelAssignmentWorkflowTests {
         model.appendAssignmentDigit(0)
 
         #expect(model.assignmentWorkflow.draft?.finalBudgeted == 5_783)
-        #expect(model.assignmentWorkflow.draft?.signedDelta == 500)
         #expect(model.assignedAmountDisplay(for: category).secondaryText?.contains("5.00") == true)
 
         model.setAssignmentInputMode(.subtraction)
 
         #expect(model.assignedAmountDisplay(for: category).secondaryText?.hasPrefix("-") == true)
         #expect(model.assignmentWorkflow.draft?.finalBudgeted == 4_783)
-        #expect(model.assignmentWorkflow.draft?.signedDelta == -500)
         #expect(model.assignedAmountDisplay(for: category).secondaryText?.contains("-") == true)
     }
 

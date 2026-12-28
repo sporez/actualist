@@ -274,15 +274,6 @@ struct TransactionFeedQuery: Hashable, Sendable {
         )
     }
 
-    init(signature: TransactionQuerySignature) {
-        self.init(
-            status: signature.status,
-            text: signature.text,
-            conditionsJoin: signature.conditionsJoin,
-            conditions: signature.conditions
-        )
-    }
-
     func replacingStatus(_ status: TransactionStatusFilter) -> Self {
         Self(status: status, text: text, conditionsJoin: conditionsJoin, conditions: conditions)
     }

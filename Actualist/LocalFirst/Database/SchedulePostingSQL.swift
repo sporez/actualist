@@ -8,7 +8,6 @@ struct SchedulePostingWriteReceipt: Hashable, Sendable {
     let postedDayID: String
     let appliedMessageCount: Int
     let affectedAccountIDs: [String]
-    let affectedTransactionIDs: [String]
     let affectedMonthIDs: [String]
     /// The committed rule preview skipped a matching rule it cannot evaluate.
     let skippedUnsupportedRule: Bool
@@ -91,7 +90,6 @@ enum SchedulePostingSQL {
                 postedDayID: planned.postedDayID,
                 appliedMessageCount: committed.appliedCount,
                 affectedAccountIDs: planned.affectedAccountIDs,
-                affectedTransactionIDs: planned.affectedTransactionIDs,
                 affectedMonthIDs: planned.affectedMonthIDs,
                 skippedUnsupportedRule: planned.skippedUnsupportedRule
             ),
@@ -224,7 +222,6 @@ enum SchedulePostingSQL {
             postedDayID: ActualDateOnly.dayID(from: finalDraft.date, timeZone: .autoupdatingCurrent),
             appliedMessageCount: 0,
             affectedAccountIDs: graph.write.affectedAccountIDs,
-            affectedTransactionIDs: graph.write.affectedTransactionIDs,
             affectedMonthIDs: [YearMonth(date: finalDraft.date).rawValue],
             skippedUnsupportedRule: evaluated.skippedUnsupportedRule || graph.skippedUnsupportedRule
         )

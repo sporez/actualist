@@ -42,12 +42,7 @@ enum AppIcon: String, CaseIterable, Identifiable {
 
     @MainActor
     static func current() -> AppIcon {
-        current(in: .shared)
-    }
-
-    @MainActor
-    static func current(in application: UIApplication) -> AppIcon {
-        let name = application.alternateIconName
+        let name = UIApplication.shared.alternateIconName
         return allCases.first { $0.alternateIconName == name } ?? .default
     }
 }

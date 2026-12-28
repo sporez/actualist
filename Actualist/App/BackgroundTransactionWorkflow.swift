@@ -288,11 +288,6 @@ final class BackgroundTransactionWorkflow {
         case failed(String)
     }
 
-    /// Runs one background transaction refresh, recording a debug run, syncing
-    /// via the runner, recording pending new-transaction IDs, updating the
-    /// badge, posting a notification when new transactions arrive, and
-    /// recording the completion outcome. Returns a focused result so AppState
-    /// can set `lastErrorMessage` for the caller.
     func performRefresh(
         timeLimit: Duration,
         isDemoMode: Bool,

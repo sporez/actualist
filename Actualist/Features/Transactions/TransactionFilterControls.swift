@@ -2,9 +2,8 @@ import SwiftUI
 
 struct TransactionStatusFilterMenu: View {
     let selection: TransactionStatusFilter
-    var showsTitle = false
-    var onMoreFilters: (() -> Void)?
-    var onSavedFilters: (() -> Void)?
+    let onMoreFilters: () -> Void
+    let onSavedFilters: () -> Void
     let onSelect: (TransactionStatusFilter) -> Void
 
     var body: some View {
@@ -14,21 +13,13 @@ struct TransactionStatusFilterMenu: View {
                 selection: selection,
                 onSelect: onSelect
             )
-            if let onMoreFilters {
-                Divider()
-                Button("More Filters…", systemImage: "slider.horizontal.3", action: onMoreFilters)
-                    .accessibilityIdentifier("transaction-more-filters")
-            }
-            if let onSavedFilters {
-                Button("Saved Filters…", systemImage: "bookmark", action: onSavedFilters)
-                    .accessibilityIdentifier("transaction-saved-filters")
-            }
+            Divider()
+            Button("More Filters…", systemImage: "slider.horizontal.3", action: onMoreFilters)
+                .accessibilityIdentifier("transaction-more-filters")
+            Button("Saved Filters…", systemImage: "bookmark", action: onSavedFilters)
+                .accessibilityIdentifier("transaction-saved-filters")
         } label: {
-            if showsTitle {
-                Label("Filter Transactions", systemImage: "line.3.horizontal.decrease")
-            } else {
-                Image(systemName: "line.3.horizontal.decrease")
-            }
+            Label("Filter Transactions", systemImage: "line.3.horizontal.decrease")
         }
         .accessibilityLabel("Filter Transactions")
     }

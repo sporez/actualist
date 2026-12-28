@@ -155,7 +155,6 @@ enum ScheduleUnsupportedReason: Hashable, Sendable {
 }
 
 struct ScheduleMutationCapabilities: Hashable, Sendable {
-    let canRead: Bool
     let canEditMetadata: Bool
     let canEditAccount: Bool
     let canEditPayee: Bool
@@ -196,8 +195,6 @@ struct ScheduleSummary: Identifiable, Hashable, Sendable {
         let trimmed = name?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         return trimmed.isEmpty ? "Unnamed schedule" : trimmed
     }
-
-    var isSupported: Bool { unsupportedReasons.isEmpty }
 }
 
 struct ScheduleDetail: Identifiable, Hashable, Sendable {

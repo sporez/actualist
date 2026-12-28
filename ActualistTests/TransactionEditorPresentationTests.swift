@@ -139,11 +139,12 @@ extension TransactionEditorViewModelTests {
             ActualPayee(id: "transfer-checking", name: "Ally Checking", category: nil, transferAccount: "checking")
         ]
 
-        let sections = TransactionEditorPayeeOptions(accounts: model.accounts, payees: model.payees).sections
+        let items = TransactionEditorPayeeOptions(accounts: model.accounts, payees: model.payees).pickerItems
+        let sections = PayeePickerProjection(items: items, searchText: "").sections
 
-        #expect(sections.map(\.kind) == [.payees, .transfers])
-        #expect(sections.first?.options.map(\.title) == ["Corner Store"])
-        #expect(sections.last?.options.map(\.title) == ["Ally Checking"])
+        #expect(sections.map(\.id) == ["payees", "transfers"])
+        #expect(sections.first?.items.map(\.title) == ["Corner Store"])
+        #expect(sections.last?.items.map(\.title) == ["Ally Checking"])
     }
 
     @Test func payeeSectionsHideUnresolvedBlankTransferPayees() {
@@ -153,10 +154,11 @@ extension TransactionEditorViewModelTests {
             ActualPayee(id: "blank-transfer", name: "", category: nil, transferAccount: "missing-account")
         ]
 
-        let sections = TransactionEditorPayeeOptions(accounts: model.accounts, payees: model.payees).sections
+        let items = TransactionEditorPayeeOptions(accounts: model.accounts, payees: model.payees).pickerItems
+        let sections = PayeePickerProjection(items: items, searchText: "").sections
 
-        #expect(sections.map(\.kind) == [.payees])
-        #expect(sections.first?.options.map(\.title) == ["Corner Store"])
+        #expect(sections.map(\.id) == ["payees"])
+        #expect(sections.first?.items.map(\.title) == ["Corner Store"])
     }
 
     @Test func sharedPayeePickerMatchesTitlesAliasesAndTransferHeading() {

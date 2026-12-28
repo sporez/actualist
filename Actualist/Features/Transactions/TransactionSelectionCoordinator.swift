@@ -54,7 +54,6 @@ final class TransactionSelectionCoordinator {
 
     @discardableResult
     func toggle(_ identity: TransactionSelectionIdentity) -> Bool {
-        guard isValid(identity) else { return false }
         switch state {
         case .selecting(let context, var selections), .failed(let context, var selections, _):
             selections.toggle(identity)
@@ -212,7 +211,7 @@ final class TransactionSelectionCoordinator {
         )
     }
 
-    private var activeContext: TransactionSelectionContext? {
+    var activeContext: TransactionSelectionContext? {
         switch state {
         case .selecting(let context, _), .failed(let context, _, _): context
         case .preparing(let preparation): preparation.context
@@ -223,9 +222,5 @@ final class TransactionSelectionCoordinator {
 
     private func invalidatePendingWork() {
         generation.begin()
-    }
-
-    private func isValid(_ identity: TransactionSelectionIdentity) -> Bool {
-        !identity.transactionID.isEmpty && !identity.familyRootID.isEmpty
     }
 }

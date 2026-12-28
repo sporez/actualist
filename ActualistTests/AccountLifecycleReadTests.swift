@@ -103,15 +103,12 @@ struct AccountLifecycleReadTests {
             INSERT INTO accounts VALUES ('deleted', 'Deleted', 0, 0, 1, 3);
             """))
 
-        let snapshot = AccountEligibilitySnapshot(accounts: try await AccountLifecycleReviewSQL.accountLifecycleAccounts(in: database))
+        let accounts = try await AccountLifecycleReviewSQL.accountLifecycleAccounts(in: database)
 
-        #expect(snapshot.eligiblePostingAccounts.map(\.id) == ["checking"])
-        if case .closed(let account) = snapshot.postingEligibility(accountID: "closed") {
-            #expect(account.name == "Closed")
-        } else {
-            Issue.record("Expected explicit closed-account eligibility")
-        }
-        #expect(snapshot.postingEligibility(accountID: "deleted") == .missing(accountID: "deleted"))
+        #expect(accounts.filter { !$0.isClosed }.map(\.id) == ["checking"])
+        #expect(accounts.first { $0.id == "closed" }?.isClosed == true)
+        #expect(accounts.first { $0.id == "closed" }?.name == "Closed")
+        #expect(!accounts.contains { $0.id == "deleted" })
     }
 
     @Test func reviewFailsClosedWhenTransferIdentitySchemaIsMissing() async throws {

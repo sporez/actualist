@@ -1,6 +1,6 @@
 import Foundation
 
-/// Errors from the SimpleFIN bridge (device-claim path, plan Phase 5).
+/// Errors from the SimpleFIN bridge.
 /// Wording never echoes the token, access key, or host.
 enum SimpleFINBridgeError: LocalizedError, Equatable {
     case invalidSetupToken

@@ -274,8 +274,7 @@ private final class ThrowingCommitSwipeRepository: TransactionBatchRepositoryPro
             dispositions: selections.map {
                 .eligible(TransactionBatchEffectSummary(
                     selection: $0,
-                    affectedTransactionIDs: [$0.transactionID],
-                    description: "One row would be changed."
+                    affectedTransactionIDs: [$0.transactionID]
                 ))
             },
             rowChanges: [],
@@ -287,7 +286,6 @@ private final class ThrowingCommitSwipeRepository: TransactionBatchRepositoryPro
             ),
             clearTarget: true,
             reviewFingerprint: "fingerprint",
-            effectsDescription: "One row would be changed.",
             authorization: nil,
             canSubmit: true
         )

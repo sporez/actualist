@@ -23,21 +23,9 @@ struct BudgetView: View {
     @State private var categoryFlagWorkflow = BudgetCategoryFlagWorkflow()
     @State private var categoryLifecycleSheet: BudgetCategoryLifecycleSheet?
     @State private var categoryLifecycle = BudgetCategoryLifecycleController()
-    let loadsOnAppear: Bool
 
-    init(viewModel: BudgetViewModel, loadsOnAppear: Bool = true) {
+    init(viewModel: BudgetViewModel) {
         _viewModel = State(initialValue: viewModel)
-        self.loadsOnAppear = loadsOnAppear
-    }
-
-    init(initialMonth: LoadedBudgetMonth? = nil, initialBudgetID: String? = nil) {
-        _viewModel = State(
-            initialValue: BudgetViewModel(
-                initialMonth: initialMonth,
-                initialBudgetID: initialBudgetID
-            )
-        )
-        self.loadsOnAppear = true
     }
 
     var body: some View {
@@ -217,9 +205,6 @@ struct BudgetView: View {
                         .controlSize(.small)
                         .accessibilityLabel("Budget Actions")
                     }
-                }
-                .task {
-                    if loadsOnAppear { await viewModel.load(using: appState) }
                 }
                 .refreshable { await viewModel.refresh(using: appState) }
                 .onChange(of: viewModel.assignmentWorkflow.completionRevision) {
@@ -511,10 +496,6 @@ struct BudgetView: View {
     }
 
     private func open(_ alert: BudgetAlert) {
-        guard alert.isActionable || alert.kind == .toBudget else {
-            return
-        }
-
         switch alert.kind {
         case .uncategorizedTransactions:
             isUncategorizedTransactionsPresented = true

@@ -7,9 +7,6 @@ enum BudgetPresentationMode: Equatable {
     case multiMonth
 }
 
-/// The inputs measured by the adaptive shell. `budgetDetailWidth` should be
-/// the width inside the native split view (and inspector, when presented).
-/// When it is present, the resolver does not subtract those widths again.
 struct BudgetLayoutInputs: Equatable {
     var rootWidth: CGFloat
     /// The measured detail container width before content margins. When set,
@@ -21,26 +18,6 @@ struct BudgetLayoutInputs: Equatable {
     var horizontalMargins: CGFloat = BudgetLayoutMetrics.defaultHorizontalMargins
     var preference: MonthDisplayPreference = .automatic
     var density: ActualistDisplayDensity = .compact
-
-    init(
-        rootWidth: CGFloat,
-        budgetDetailWidth: CGFloat? = nil,
-        sidebarWidth: CGFloat = BudgetLayoutMetrics.defaultSidebarWidth,
-        inspectorWidth: CGFloat = 0,
-        dynamicTypeScale: CGFloat = 1,
-        horizontalMargins: CGFloat = BudgetLayoutMetrics.defaultHorizontalMargins,
-        preference: MonthDisplayPreference = .automatic,
-        density: ActualistDisplayDensity = .compact
-    ) {
-        self.rootWidth = rootWidth
-        self.budgetDetailWidth = budgetDetailWidth
-        self.sidebarWidth = sidebarWidth
-        self.inspectorWidth = inspectorWidth
-        self.dynamicTypeScale = dynamicTypeScale
-        self.horizontalMargins = horizontalMargins
-        self.preference = preference
-        self.density = density
-    }
 }
 
 struct BudgetLayoutMetrics: Equatable {
@@ -49,9 +26,7 @@ struct BudgetLayoutMetrics: Equatable {
     static let defaultHorizontalMargins: CGFloat = 32
     static let minimumMonthGroupWidth: CGFloat = 216
     static let minimumMoneyColumnWidth: CGFloat = 104
-    static let minimumCategoryColumnWidth: CGFloat = 180
     static let preferredCategoryColumnWidth: CGFloat = 240
-    static let maximumCategoryColumnWidth: CGFloat = 300
     /// The narrowest the category column may go to make room for a second month.
     static let compressedCategoryColumnWidth: CGFloat = 205
     static let maximumSingleMonthTableWidth: CGFloat = 760
@@ -61,7 +36,6 @@ struct BudgetLayoutMetrics: Equatable {
     let visibleMonthCount: Int
     let categoryColumnWidth: CGFloat
     let monthColumnWidth: CGFloat
-    let inspectorAvailable: Bool
 
     var tableWidth: CGFloat {
         categoryColumnWidth + monthColumnWidth * CGFloat(visibleMonthCount)
@@ -78,10 +52,7 @@ struct BudgetLayoutMetrics: Equatable {
         let margins = finiteNonnegative(inputs.horizontalMargins)
         let sidebar = finiteNonnegative(inputs.sidebarWidth)
         let inspector = finiteNonnegative(inputs.inspectorWidth)
-        let preferredCategoryWidth = min(
-            max(preferredCategoryColumnWidth * categoryScale, minimumCategoryColumnWidth * categoryScale),
-            maximumCategoryColumnWidth * categoryScale
-        )
+        let preferredCategoryWidth = preferredCategoryColumnWidth * categoryScale
         let measuredDetail = inputs.budgetDetailWidth.map(finiteNonnegative)
         let detailWidth = measuredDetail.map { max($0 - margins, 0) }
             ?? max(rootWidth - sidebar - inspector - margins, 0)
@@ -96,8 +67,7 @@ struct BudgetLayoutMetrics: Equatable {
                 presentationMode: .compact,
                 visibleMonthCount: 1,
                 categoryColumnWidth: min(categoryWidth, max(detailWidth - minimumMoneyColumnWidth * moneyColumns, 0)),
-                monthColumnWidth: max(detailWidth, 0),
-                inspectorAvailable: false
+                monthColumnWidth: max(detailWidth, 0)
             )
         }
 
@@ -137,8 +107,7 @@ struct BudgetLayoutMetrics: Equatable {
             presentationMode: mode,
             visibleMonthCount: visibleCount,
             categoryColumnWidth: tableCategoryWidth,
-            monthColumnWidth: monthWidth,
-            inspectorAvailable: detailWidth >= (singleMonthMinimumWidth + 80) * scale
+            monthColumnWidth: monthWidth
         )
     }
 

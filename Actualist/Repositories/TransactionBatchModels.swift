@@ -50,12 +50,7 @@ enum TransactionBatchDisposition: Hashable, Sendable, Identifiable {
     case blocked(TransactionBatchDispositionReason)
 
     var id: String {
-        switch self {
-        case .eligible(let summary): summary.selection.transactionID
-        case .skipped(let reason): reason.selection.transactionID
-        case .requiresAuthorization(let requirement): requirement.selection.transactionID
-        case .blocked(let reason): reason.selection.transactionID
-        }
+        selection.transactionID
     }
 
     var selection: TransactionSelectionIdentity {
@@ -71,7 +66,6 @@ enum TransactionBatchDisposition: Hashable, Sendable, Identifiable {
 struct TransactionBatchEffectSummary: Hashable, Sendable {
     let selection: TransactionSelectionIdentity
     let affectedTransactionIDs: [String]
-    let description: String
 }
 
 struct TransactionBatchDispositionReason: Hashable, Sendable {
@@ -167,7 +161,6 @@ struct TransactionBatchReview: Hashable, Sendable, Identifiable {
     let metadata: TransactionBatchReviewMetadata
     let clearTarget: Bool?
     let reviewFingerprint: String
-    let effectsDescription: String
     let authorization: TransactionBatchAuthorization?
     let canSubmit: Bool
 

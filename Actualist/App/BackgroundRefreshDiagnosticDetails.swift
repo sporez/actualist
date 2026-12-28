@@ -45,14 +45,6 @@ struct BackgroundRefreshDiagnosticDetails: Codable, Equatable, Sendable {
     init(alertsEnabled: Bool) {
         self.alertsEnabled = alertsEnabled
         self.refreshOutcome = .running
-        self.serverInsertedCount = nil
-        self.serverSyncDurationMilliseconds = nil
-        self.bankOutcome = nil
-        self.bankAccountCount = nil
-        self.bankInsertedCount = nil
-        self.bankDurationMilliseconds = nil
-        self.notificationCandidateCount = nil
-        self.durablePendingIDCount = nil
         self.notificationOutcome = .notAttempted
     }
 }

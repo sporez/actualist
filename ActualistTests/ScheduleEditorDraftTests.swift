@@ -61,7 +61,6 @@ struct ScheduleEditorDraftTests {
         let detail = detail(
             payeeID: "coffee",
             capabilities: ScheduleMutationCapabilities(
-                canRead: true,
                 canEditMetadata: true,
                 canEditAccount: false,
                 canEditPayee: false,
@@ -396,7 +395,6 @@ struct ScheduleEditorDraftTests {
     private func detail(
         payeeID: String,
         capabilities: ScheduleMutationCapabilities = ScheduleMutationCapabilities(
-            canRead: true,
             canEditMetadata: true,
             canEditAccount: true,
             canEditPayee: true,

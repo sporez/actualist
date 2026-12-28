@@ -132,7 +132,7 @@ extension LocalFirstActualStoreTests {
         #expect(!credit.isLinked)
         #expect(!credit.isSyncable)
         #expect(credit.lastSyncText == "Not linked")
-        #expect(credit.statusColorKind == .none)
+        #expect(credit.syncState == nil)
 
         await model.ensureRemoteAccounts()
         #expect(model.remoteAccountsStatus == .ready)

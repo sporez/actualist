@@ -56,20 +56,6 @@ enum BankSyncCopy {
         return "If this keeps happening, reconnect it in the Actual web app."
     }
 
-    static func statusColorKind(durableStatus: String?, isLinked: Bool) -> BankSyncAccountLine.StatusColorKind {
-        guard isLinked else {
-            return .none
-        }
-        switch durableStatus {
-        case nil, "ok":
-            return .healthy
-        case "pending", "sync-requested":
-            return .pending
-        default:
-            return .failed
-        }
-    }
-
     /// The sheet footer of a linked account.
     static func linkedFooter(provider: BankSyncProviderKind?, durableStatus: String?) -> String {
         switch provider {

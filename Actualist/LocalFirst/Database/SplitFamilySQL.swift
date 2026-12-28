@@ -2,22 +2,6 @@ import Foundation
 import GRDB
 
 enum SplitFamilySQL {
-    static func createSplitTransactionMessages(
-        draft: TransactionDraft,
-        parentTransactionID: String,
-        payeeID: String?,
-        builder: inout LocalFirstSyncMessageBuilder,
-        in database: isolated BudgetDatabase
-    ) throws -> [ActualSyncDecodedMessage] {
-        try createSplitFamilyWrite(
-            draft: draft,
-            parentTransactionID: parentTransactionID,
-            payeeID: payeeID,
-            builder: &builder,
-            in: database
-        ).messages
-    }
-
     static func createSplitFamilyWrite(
         draft: TransactionDraft,
         parentTransactionID: String,

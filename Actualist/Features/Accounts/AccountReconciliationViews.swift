@@ -82,8 +82,6 @@ struct AccountReconciliationTargetSheet: View {
                     MoneyAmountEntryField(
                         text: targetTextBinding,
                         displayText: presentation.amountText,
-                        foreground: ActualistTheme.primaryText,
-                        keyboard: .decimal,
                         focus: $isAmountFocused,
                         accessibilityLabel: "Target Balance",
                         accessibilityIdentifier: "reconciliation-target-field"
@@ -166,8 +164,7 @@ struct AccountReconciliationTargetSheet: View {
 
     private func detailRow(
         label: String,
-        value: String,
-        showsChevron: Bool = false
+        value: String
     ) -> some View {
         HStack(spacing: 12) {
             Text(label)
@@ -178,11 +175,6 @@ struct AccountReconciliationTargetSheet: View {
                 .font(ActualistTypography.rowValue(for: density))
                 .foregroundStyle(ActualistTheme.primaryText)
                 .multilineTextAlignment(.trailing)
-            if showsChevron {
-                Image(systemName: "chevron.right")
-                    .font(.footnote.weight(.semibold))
-                    .foregroundStyle(ActualistTheme.secondaryText)
-            }
         }
         .padding(.vertical, 14)
         .contentShape(Rectangle())

@@ -124,7 +124,7 @@ struct DemoModeStoreTests {
         #expect((0..<100000).contains(budgetMonth.toBudget))
         #expect(categories.filter { $0.balance < 0 }.map(\.id) == ["transportation"])
         let schedules = try await store.schedules.refreshSchedules(budgetID: DemoBudget.groupID, asOf: fixtureToday)
-        #expect(schedules.schedules.allSatisfy { $0.isSupported })
+        #expect(schedules.schedules.allSatisfy { $0.unsupportedReasons.isEmpty })
         #expect(Set(schedules.schedules.map(\.status)) == Set(ScheduleStatus.allCases))
         try await store.rules.refreshRules(budgetID: DemoBudget.groupID)
         let rules = try #require(store.rules.cachedRules(budgetID: DemoBudget.groupID))
@@ -161,7 +161,7 @@ struct DemoModeStoreTests {
         #expect(budget.month.categoryGroups.flatMap(\.categories).first { $0.id == "groceries" }?.budgeted == (tracking ? 100 : 30000))
         if !tracking { #expect(budget.month.forNextMonth == 45000) }
         let loaded = try await store.schedules.refreshSchedules(budgetID: id, asOf: today)
-        #expect(loaded.schedules.allSatisfy { $0.isSupported })
+        #expect(loaded.schedules.allSatisfy { $0.unsupportedReasons.isEmpty })
         let expected: [String: ScheduleStatus] = [
             "annual-insurance": .scheduled, "power": .paid, "camp-deposit": .completed,
             "lessons": .missed, "produce": .due, "bonus": .upcoming

@@ -16,10 +16,6 @@ export function rng(seed) {
 
 const pad = n => String(n).padStart(2, '0');
 const ymd = (y, m, d) => `${y}-${pad(m)}-${pad(d)}`;
-export const today = () => {
-  const n = new Date();
-  return ymd(n.getFullYear(), n.getMonth() + 1, n.getDate());
-};
 
 // Oldest-first list of {y, m, key, days} for the last `count` months, the
 // current month being partial (days up to today).

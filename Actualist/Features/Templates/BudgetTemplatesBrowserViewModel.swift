@@ -104,10 +104,6 @@ final class BudgetTemplatesBrowserViewModel {
         return BudgetTemplatesBrowserSection(kind: .hidden, title: "Hidden", rows: rows)
     }
 
-    var pickerIsEmpty: Bool {
-        pickerVisibleSections.isEmpty && pickerHiddenSection == nil
-    }
-
     var emptyTitle: String {
         hasBudget ? "No Templates" : "No Budget"
     }

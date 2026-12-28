@@ -21,7 +21,8 @@ struct BankSyncAccountLine: Identifiable, Equatable {
     let statusText: String?
     /// A line under the account, e.g. where to reconnect a failing link.
     let statusHintText: String?
-    let statusColorKind: StatusColorKind
+    /// Nil for an account that is not linked.
+    let syncState: ActualBankSyncState?
     /// The account sheet's footer for a linked account.
     let linkedFooterText: String
 
@@ -57,7 +58,7 @@ struct BankSyncAccountLine: Identifiable, Equatable {
                 id: walletID(row.id), name: row.name, isLinked: true, provider: nil, remoteAccountID: nil,
                 lastSync: row.link.lastSync,
                 statusText: row.needsAttention ? "Needs attention" : nil, statusHintText: nil,
-                statusColorKind: StatusColorKind(row.state),
+                syncState: row.state,
                 linkedFooterText: "Unlinking stops imports on this device and keeps existing transactions.",
                 walletRow: row
             )
@@ -69,18 +70,6 @@ struct BankSyncAccountLine: Identifiable, Equatable {
     var isSyncable: Bool { provider != nil }
     /// Enable Banking links belong to the Actual web app.
     var canUnlink: Bool { walletRow != nil || provider == .simpleFIN }
-
-    enum StatusColorKind {
-        case none, healthy, pending, failed
-
-        init(_ state: ActualBankSyncState) {
-            switch state {
-            case .healthy: self = .healthy
-            case .pending: self = .pending
-            case .failed: self = .failed
-            }
-        }
-    }
 }
 
 extension BankSyncAccountStatusRow {
@@ -99,10 +88,7 @@ extension BankSyncAccountStatusRow {
                 provider: provider
             ),
             statusHintText: BankSyncCopy.failedHint(durableStatus: durableStatus, provider: provider),
-            statusColorKind: BankSyncCopy.statusColorKind(
-                durableStatus: durableStatus,
-                isLinked: isLinked
-            ),
+            syncState: isLinked ? ActualBankSyncState(durableStatus: durableStatus) : nil,
             linkedFooterText: BankSyncCopy.linkedFooter(provider: provider, durableStatus: durableStatus)
         )
     }

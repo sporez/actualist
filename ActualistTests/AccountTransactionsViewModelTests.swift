@@ -116,10 +116,10 @@ struct AccountTransactionsViewModelTests {
         await emptyModel.selectFilter(.reconciled, budgetID: "budget", repository: emptyRepository)
         let empty = emptyModel.displayState(budgetID: "budget", repository: emptyRepository,
                                             pendingNewTransactionIDs: [], privacyModeEnabled: false)
-        #expect(empty.statusFilter == .reconciled)
+        #expect(emptyModel.statusFilter == .reconciled)
         #expect(empty.transactionCount == 0)
         #expect(empty.reachedEnd)
-        #expect(empty.statusFilter.emptyMessage == "No reconciled transactions")
+        #expect(emptyModel.statusFilter.emptyMessage == "No reconciled transactions")
 
         let failingRepository = AccountTransactionsRecordingRepository(
             refreshError: FeedTestError("read failed")
@@ -214,10 +214,10 @@ struct AccountTransactionsViewModelTests {
             budgetID: "budget", repository: AccountTransactionsRecordingRepository(),
             pendingNewTransactionIDs: [], privacyModeEnabled: false
         )
-        #expect(unread.isSearchActive && !unread.hasLoadedSnapshot)
+        #expect(model.isSearchActive && !unread.hasLoadedSnapshot)
         #expect(!model.showsSearchFooter(hasLoadedSnapshot: unread.hasLoadedSnapshot))
 
-        model.scheduleSearch(budgetID: "budget", repository: repository)
+        model.searchTextDidChange("coffee", budgetID: "budget", repository: repository)
         let display = model.displayState(
             budgetID: "budget",
             repository: repository,
@@ -241,12 +241,10 @@ struct AccountTransactionsViewModelTests {
             searchDelay: .zero
         )
 
-        model.searchText = "first"
-        model.scheduleSearch(budgetID: "budget", repository: repository)
+        model.searchTextDidChange("first", budgetID: "budget", repository: repository)
         await repository.waitForSearch("first|all|0")
 
-        model.searchText = "second"
-        model.scheduleSearch(budgetID: "budget", repository: repository)
+        model.searchTextDidChange("second", budgetID: "budget", repository: repository)
         await repository.waitForSearch("second|all|0")
 
         await repository.finishSearch(
@@ -273,8 +271,7 @@ struct AccountTransactionsViewModelTests {
     @Test func filterChangeCancelsOldSearchAndSearchUsesSelectedFilter() async {
         let repository = AccountTransactionsRecordingRepository(suspendsSearches: true)
         let model = AccountTransactionsViewModel(scope: .account(Self.account), searchDelay: .zero)
-        model.searchText = "market"
-        model.scheduleSearch(budgetID: "budget", repository: repository)
+        model.searchTextDidChange("market", budgetID: "budget", repository: repository)
         await repository.waitForSearch("market|all|0")
 
         await model.selectFilter(.cleared, budgetID: "budget", repository: repository)
@@ -301,8 +298,7 @@ struct AccountTransactionsViewModelTests {
             searchPages: ["market|all|0": firstPage, "market|all|50": secondPage]
         )
         let model = AccountTransactionsViewModel(scope: .spending, searchDelay: .zero)
-        model.searchText = "market"
-        model.scheduleSearch(budgetID: "budget", repository: repository)
+        model.searchTextDidChange("market", budgetID: "budget", repository: repository)
         await repository.waitForSearch("market|all|0")
         await ObservedTestState { !model.isSearching }.wait()
 
@@ -321,8 +317,7 @@ struct AccountTransactionsViewModelTests {
         )
         let model = AccountTransactionsViewModel(scope: .account(Self.account))
         await model.selectFilter(.reconciled, budgetID: "budget", repository: repository)
-        model.searchText = "old query"
-        model.scheduleSearch(budgetID: "budget", repository: repository)
+        model.searchTextDidChange("old query", budgetID: "budget", repository: repository)
         model.resetFeedSelection()
 
         #expect(model.statusFilter == .all)
@@ -331,8 +326,7 @@ struct AccountTransactionsViewModelTests {
 
     @Test func clearingSearchPreservesTheSelectedFilter() async {
         let model = AccountTransactionsViewModel(scope: .spending)
-        model.searchText = "market"
-        model.scheduleSearch(budgetID: "budget", repository: AccountTransactionsRecordingRepository())
+        model.searchTextDidChange("market", budgetID: "budget", repository: AccountTransactionsRecordingRepository())
         await ObservedTestState { model.isSearching }.wait()
         await model.selectFilter(.reconciled, budgetID: "budget",
                                  repository: AccountTransactionsRecordingRepository())
@@ -346,8 +340,7 @@ struct AccountTransactionsViewModelTests {
     @Test func newerBudgetSearchRejectsAnOlderBudgetCompletion() async {
         let repository = AccountTransactionsRecordingRepository(suspendsSearches: true)
         let model = AccountTransactionsViewModel(scope: .spending, searchDelay: .zero)
-        model.searchText = "market"
-        model.scheduleSearch(budgetID: "old-budget", repository: repository)
+        model.searchTextDidChange("market", budgetID: "old-budget", repository: repository)
         await repository.waitForSearch("market|all|0", budgetID: "old-budget")
         await model.budgetDidChange(to: "new-budget", repository: repository)
         model.searchTextDidChange("market", budgetID: "new-budget", repository: repository)
@@ -395,8 +388,7 @@ struct AccountTransactionsViewModelTests {
             searchPages: ["market|all|0": result]
         )
         let model = AccountTransactionsViewModel(scope: .account(Self.account), searchDelay: .zero)
-        model.searchText = "market"
-        model.scheduleSearch(budgetID: "budget", repository: repository)
+        model.searchTextDidChange("market", budgetID: "budget", repository: repository)
         await repository.waitForSearch("market|all|0")
         await ObservedTestState { !model.isSearching }.wait()
 

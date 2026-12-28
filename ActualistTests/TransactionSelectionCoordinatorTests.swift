@@ -201,7 +201,6 @@ struct TransactionSelectionCoordinatorTests {
             metadata: incompleteReview.metadata,
             clearTarget: incompleteReview.clearTarget,
             reviewFingerprint: incompleteReview.reviewFingerprint,
-            effectsDescription: incompleteReview.effectsDescription,
             authorization: nil,
             canSubmit: true
         )
@@ -243,7 +242,6 @@ struct TransactionSelectionCoordinatorTests {
             metadata: allowedSubset.metadata,
             clearTarget: nil,
             reviewFingerprint: allowedSubset.reviewFingerprint,
-            effectsDescription: "The whole batch is blocked.",
             authorization: nil,
             canSubmit: false
         )
@@ -275,8 +273,7 @@ struct TransactionSelectionCoordinatorTests {
             dispositions: [
                 .eligible(TransactionBatchEffectSummary(
                     selection: identity,
-                    affectedTransactionIDs: [identity.transactionID],
-                    description: "One row would be changed."
+                    affectedTransactionIDs: [identity.transactionID]
                 )),
                 .skipped(TransactionBatchDispositionReason(
                     selection: foreign,
@@ -290,7 +287,6 @@ struct TransactionSelectionCoordinatorTests {
             metadata: reviewMetadata,
             clearTarget: true,
             reviewFingerprint: "fingerprint",
-            effectsDescription: "One row would be changed.",
             authorization: nil,
             canSubmit: true
         )
@@ -533,8 +529,7 @@ struct TransactionSelectionCoordinatorTests {
             dispositions: selections.map {
                 .eligible(TransactionBatchEffectSummary(
                     selection: $0,
-                    affectedTransactionIDs: [$0.transactionID],
-                    description: "One row would be changed."
+                    affectedTransactionIDs: [$0.transactionID]
                 ))
             },
             rowChanges: selections.map {
@@ -544,7 +539,6 @@ struct TransactionSelectionCoordinatorTests {
             metadata: reviewMetadata,
             clearTarget: preparation.intent == .clear ? true : nil,
             reviewFingerprint: "fingerprint",
-            effectsDescription: "One physical row is affected.",
             authorization: nil,
             canSubmit: true
         )

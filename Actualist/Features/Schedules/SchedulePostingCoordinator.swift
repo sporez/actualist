@@ -3,7 +3,6 @@ import Observation
 
 struct SchedulePostingReviewContent: Hashable, Sendable {
     let review: SchedulePostingReview
-    let scheduleID: String
     let title: String
     let amountText: String
     let statusText: String
@@ -13,7 +12,7 @@ struct SchedulePostingReviewContent: Hashable, Sendable {
     let scheduledDayID: String?
     let todayDateText: String
     let todayDayID: String
-    let selectedDate: SchedulePostingDate
+    fileprivate(set) var selectedDate: SchedulePostingDate
     let canSubmit: Bool
     let unavailableReason: String?
 
@@ -62,10 +61,7 @@ final class SchedulePostingCoordinator {
     private(set) var committedRevision: UInt64 = 0
     @ObservationIgnored private var slot = OperationSlot()
 
-    var isPresented: Bool {
-        get { state != .idle }
-        set { if !newValue { _ = cancel() } }
-    }
+    var isPresented: Bool { state != .idle }
 
     func beginReview(
         scheduleID: String,
@@ -154,7 +150,6 @@ final class SchedulePostingCoordinator {
                 }
                 state = .review(SchedulePostingReviewContent(
                     review: review,
-                    scheduleID: scheduleID,
                     title: presentation.title,
                     amountText: amountText,
                     statusText: presentation.statusText,
@@ -178,8 +173,9 @@ final class SchedulePostingCoordinator {
     }
 
     func selectDate(_ date: SchedulePostingDate) {
-        guard case .review(let content) = state else { return }
-        state = .review(replacing(content, date: date))
+        guard case .review(var content) = state else { return }
+        content.selectedDate = date
+        state = .review(content)
     }
 
     func confirm(postingRepository: any SchedulePostingRepositoryProtocol) {
@@ -220,33 +216,6 @@ final class SchedulePostingCoordinator {
         let canceled = slot.cancel()
         state = .idle
         return canceled
-    }
-
-    func dismissFailure() {
-        guard case .failed = state else { return }
-        _ = cancel()
-    }
-
-    private func replacing(
-        _ content: SchedulePostingReviewContent,
-        date: SchedulePostingDate
-    ) -> SchedulePostingReviewContent {
-        SchedulePostingReviewContent(
-            review: content.review,
-            scheduleID: content.scheduleID,
-            title: content.title,
-            amountText: content.amountText,
-            statusText: content.statusText,
-            accountText: content.accountText,
-            payeeText: content.payeeText,
-            scheduledDateText: content.scheduledDateText,
-            scheduledDayID: content.scheduledDayID,
-            todayDateText: content.todayDateText,
-            todayDayID: content.todayDayID,
-            selectedDate: date,
-            canSubmit: content.canSubmit,
-            unavailableReason: content.unavailableReason
-        )
     }
 
     private func message(for error: Error) -> String {

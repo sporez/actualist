@@ -124,7 +124,7 @@ private struct ReportsLoadingView: View {
     }
 }
 
-private struct ReportsErrorBanner: View {
+struct ReportsErrorBanner: View {
     @Environment(\.actualistDensity) private var density
     let message: String
 

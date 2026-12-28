@@ -75,7 +75,7 @@ final class TransactionBatchPresentation {
 
     func contextChanged(to context: TransactionSelectionContext?) {
         guard !selection.isSubmitting, !duplicate.isSubmitting, !merge.isSubmitting else { return }
-        guard context != currentSelectionContext else { return }
+        guard context != selection.activeContext else { return }
         endCommandFlows()
         if let context {
             selection.contextChanged(to: context)
@@ -414,15 +414,6 @@ final class TransactionBatchPresentation {
             return true
         case .inactive, .selecting, .preparing, .reviewing, .failed:
             return duplicate.isSubmitting || merge.isSubmitting
-        }
-    }
-
-    private var currentSelectionContext: TransactionSelectionContext? {
-        switch selection.state {
-        case .selecting(let context, _), .failed(let context, _, _): context
-        case .preparing(let preparation): preparation.context
-        case .reviewing(let review), .submitting(let review): review.context
-        case .inactive: nil
         }
     }
 

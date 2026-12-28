@@ -21,9 +21,6 @@ struct TransactionRowColumns {
     var hasError: Bool { all.contains("error") }
     var hasStartingBalance: Bool { all.contains("starting_balance_flag") }
 
-    var importedID: String? { Self.importedID(in: all) }
-    var importedPayee: String? { Self.importedPayee(in: all) }
-
     // Each alias list is in preference order. A reader that needs a column
     // to exist passes the list to `firstExistingColumn`, which names it in
     // its error.

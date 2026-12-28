@@ -3,7 +3,6 @@ import Foundation
 /// Pure display projection for the exact rows pinned by a batch review.
 struct TransactionBatchReviewDisplay: Equatable {
     enum Tone: Equatable {
-        case normal
         case positive
         case warning
         case danger

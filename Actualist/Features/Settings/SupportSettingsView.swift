@@ -83,9 +83,6 @@ struct SupportSettingsView: View {
         .themedList()
         .navigationTitle("Support")
         .navigationBarTitleDisplayMode(.inline)
-        .onAppear {
-            viewModel.hydrate(from: appState)
-        }
         .task {
             await supportViewModel.prepareDiagnosticReport(using: appState)
         }

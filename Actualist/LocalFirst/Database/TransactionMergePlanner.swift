@@ -190,18 +190,6 @@ enum TransactionMergePlanner {
         }).sorted {
             ($0.firstTransactionID, $0.secondTransactionID) < ($1.firstTransactionID, $1.secondTransactionID)
         }
-        let metadata = TransactionMergeReferenceMetadata(
-            accounts: input.referenceMetadata.accounts.sorted { $0.id < $1.id },
-            transferPayeeDestinations: input.referenceMetadata.transferPayeeDestinations.sorted {
-                ($0.payeeID, $0.accountID) < ($1.payeeID, $1.accountID)
-            }
-        )
-        let fingerprintInputs = TransactionMergeFingerprintInputs(
-            orderedTransactionIDs: orderedIDs,
-            firstGraph: first.rows.values.sorted { $0.id < $1.id },
-            secondGraph: second.rows.values.sorted { $0.id < $1.id },
-            referenceMetadata: metadata
-        )
         let resources = affectedResources(beforeSnapshots)
         let reconciledIDs = beforeSnapshots.filter { $0.reconciled == true }.map(\.id).sorted()
         return .ready(TransactionMergePlan(
@@ -219,8 +207,7 @@ enum TransactionMergePlanner {
             tombstonedTransactionIDs: tombstones,
             tombstonedPeerIDs: tombstonedPeers,
             reconciledTransactionIDs: reconciledIDs,
-            affectedResources: resources,
-            fingerprintInputs: fingerprintInputs
+            affectedResources: resources
         ))
     }
 
@@ -674,48 +661,7 @@ enum TransactionMergePlanner {
             guard !overflow else { return false }
             total = nextTotal
         }
-        guard total == parentAmount else { return false }
-        let family = SplitTransactionRecord(
-            id: parent.id,
-            amount: parentAmount,
-            account: parent.accountID,
-            date: parent.dateValue.map { String($0) },
-            category: parent.categoryID,
-            payee: parent.payeeID,
-            notes: parent.notes,
-            cleared: parent.cleared,
-            reconciled: parent.reconciled,
-            startingBalance: parent.startingBalance,
-            sortOrder: parent.sortOrder,
-            isParent: true,
-            isChild: false,
-            parentID: nil,
-            transferID: parent.transferID,
-            error: nil,
-            deleted: false,
-            subtransactions: children.map { child in
-                SplitTransactionRecord(
-                    id: child.id,
-                    amount: child.amount ?? 0,
-                    account: child.accountID,
-                    date: child.dateValue.map { String($0) },
-                    category: child.categoryID,
-                    payee: child.payeeID,
-                    notes: child.notes,
-                    cleared: child.cleared,
-                    reconciled: child.reconciled,
-                    startingBalance: child.startingBalance,
-                    sortOrder: child.sortOrder,
-                    isParent: false,
-                    isChild: true,
-                    parentID: parent.id,
-                    transferID: child.transferID,
-                    error: nil,
-                    deleted: false
-                )
-            }
-        )
-        return SplitTransactionFamilyOps.recalculateSplit(family).error == nil
+        return total == parentAmount
     }
 
     private static func affectedResources(

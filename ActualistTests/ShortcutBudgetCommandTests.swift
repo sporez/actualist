@@ -180,7 +180,8 @@ struct ShortcutBudgetCommandTests {
         #expect(payee.name == "New Cafe")
         #expect(!payee.isTransfer)
 
-        #expect(try await session.payee(id: payee.id).name == payee.name)
+        let listed = try await session.payees(includeTransfers: true)
+        #expect(listed.first { $0.id == payee.id }?.name == payee.name)
 
         // Retire the opening during the postcommit reload. The receipt is still usable.
         let result = try await fixtures.parkedRead(.accounts, on: bundle.store, read: {

@@ -67,10 +67,7 @@ final class ScheduleManagementCoordinator {
 
     @ObservationIgnored private var slot = OperationSlot()
 
-    var isPresented: Bool {
-        get { state != .idle }
-        set { if !newValue { cancel() } }
-    }
+    var isPresented: Bool { state != .idle }
 
     var isSubmitting: Bool { state.isSubmitting }
 
@@ -490,11 +487,6 @@ final class ScheduleManagementCoordinator {
         return canceledOperation
     }
 
-    func dismissFailure() {
-        guard !isSubmitting else { return }
-        cancel()
-    }
-
     private func beginRequest(title: String) -> Int {
         let request = slot.begin()
         state = .loading(title)
@@ -543,7 +535,6 @@ final class ScheduleManagementCoordinator {
     }
 
     private static let createCapabilities = ScheduleMutationCapabilities(
-        canRead: true,
         canEditMetadata: true,
         canEditAccount: true,
         canEditPayee: true,

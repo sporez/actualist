@@ -53,7 +53,7 @@ final class BankSyncViewModel {
     /// `/enablebanking/status`, asked only when an account is linked to
     /// Enable Banking.
     private(set) var enableBankingSupport: BankSyncServerSupport?
-    /// A device-claimed SimpleFIN access key exists (Phase 5). Used as the
+    /// A device-claimed SimpleFIN access key exists. Used as the
     /// provider only when the server cannot serve SimpleFIN itself.
     private(set) var hasDeviceKey = false
     private(set) var isClaiming = false
@@ -642,7 +642,7 @@ final class BankSyncViewModel {
         lastRun = run
     }
 
-    // MARK: - Device token (Phase 5)
+    // MARK: - Device token
 
     /// Claims the pasted setup token once and stores the derived access key
     /// in the Keychain. The token draft is cleared either way on success.

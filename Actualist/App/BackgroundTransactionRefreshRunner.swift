@@ -107,17 +107,20 @@ struct BackgroundTransactionRefreshRunner: BackgroundTransactionRefreshing {
         guard let budgetID = settings.selectedBudgetID else {
             return .skipped("Skipped: no selected budget")
         }
-        guard let budget = budget(
-            for: budgetID,
-            settings: settings,
+        guard let budget = ActualBudget.resolved(
+            budgetID: budgetID,
             selectedBudget: selectedBudget,
-            budgets: budgets
+            budgets: budgets,
+            settings: settings
         ) else {
             return .skipped("Skipped: selected budget metadata unavailable")
         }
 
         let generation = store.budgetSessionGeneration
-        let result = try await runWithinDeadline(timeLimit) {
+        let result = try await withDeadline(
+            timeLimit,
+            timeoutError: BackgroundTransactionRefreshRunnerError.timeLimitExceeded
+        ) {
             guard generation == store.budgetSessionGeneration else { throw CancellationError() }
             return try await sync(
                 budget: budget,
@@ -193,13 +196,6 @@ struct BackgroundTransactionRefreshRunner: BackgroundTransactionRefreshing {
         )
     }
 
-    private func runWithinDeadline<Result: Sendable>(
-        _ timeLimit: Duration,
-        operation: @escaping @MainActor @Sendable () async throws -> Result
-    ) async throws -> Result {
-        try await withDeadline(timeLimit, timeoutError: BackgroundTransactionRefreshRunnerError.timeLimitExceeded, operation: operation)
-    }
-
     private func skipReason(
         settings: AppSettings,
         hasSyncCredentials: Bool,
@@ -224,20 +220,6 @@ struct BackgroundTransactionRefreshRunner: BackgroundTransactionRefreshing {
             return nil
         }
         return "Skipped: \(reasons.joined(separator: ", "))"
-    }
-
-    private func budget(
-        for budgetID: String,
-        settings: AppSettings,
-        selectedBudget: ActualBudget?,
-        budgets: [ActualBudget]
-    ) -> ActualBudget? {
-        ActualBudget.resolved(
-            budgetID: budgetID,
-            selectedBudget: selectedBudget,
-            budgets: budgets,
-            settings: settings
-        )
     }
 }
 

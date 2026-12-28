@@ -195,8 +195,7 @@ struct SchedulesView: View {
             case .management:
                 ScheduleManagementSheet(
                     coordinator: managementCoordinator,
-                    mutationRepository: mutationRepository,
-                    currency: context.currency
+                    mutationRepository: mutationRepository
                 )
             case .posting:
                 SchedulePostingReviewView(

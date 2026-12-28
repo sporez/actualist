@@ -37,7 +37,7 @@ struct TransactionBatchInteractionSheet: View {
     private var reviewContent: some View {
         switch presentation.selection.state {
         case .preparing:
-            progressContent(title: "Preparing Review", message: "Checking your selection…")
+            TransactionCommandProgressSheet(title: "Preparing Review", message: "Checking your selection…")
         case .reviewing(let review):
             TransactionBatchReviewSheet(
                 review: review,
@@ -52,23 +52,9 @@ struct TransactionBatchInteractionSheet: View {
                 }
             )
         case .submitting:
-            progressContent(title: "Saving Changes", message: "Saving your changes…")
+            TransactionCommandProgressSheet(title: "Saving Changes", message: "Saving your changes…")
         case .inactive, .selecting, .failed:
             EmptyView()
         }
-    }
-
-    private func progressContent(title: String, message: String) -> some View {
-        VStack(spacing: 12) {
-            ReviewSheetHeader(title: title)
-            ProgressView(message)
-                .frame(maxWidth: .infinity)
-                .actualistReviewCard()
-        }
-        .padding(.horizontal, 22)
-        .padding(.vertical, 16)
-        .background(ActualistTheme.background)
-        .toolbarlessSheetDetents([.medium, .large])
-        .presentationDragIndicator(.visible)
     }
 }
