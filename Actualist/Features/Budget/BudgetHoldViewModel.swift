@@ -225,8 +225,8 @@ final class BudgetHoldViewModel {
 
     /// How a submit ended. `committedButInvalidated` means the repository
     /// committed the write but the sheet was invalidated while it ran, so the
-    /// sheet does not report completion. The repository's commit tail has
-    /// already refreshed the caches.
+    /// sheet does not report completion. The repository owns the refresh after
+    /// a commit, which can still be pending.
     enum SubmitOutcome: Equatable {
         case completed
         case failed
@@ -269,8 +269,8 @@ final class BudgetHoldViewModel {
             let loaded = try await repository.applyBudgetHoldAndRefresh(
                 command: command, review: draft.review, budgetID: target.budgetID
             )
-            // The repository already committed and refreshed. Invalidation only
-            // means the sheet no longer owns the result.
+            // The repository already committed and owns the refresh. Invalidation
+            // only means the sheet no longer owns the result.
             guard generation.isCurrent(request, requiringNotCancelled: false) else { return .committedButInvalidated }
             // Committed, but the loaded month is not the one this sheet
             // reviewed, so the sheet no longer owns the result.

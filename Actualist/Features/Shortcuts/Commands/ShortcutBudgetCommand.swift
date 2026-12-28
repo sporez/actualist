@@ -124,7 +124,7 @@ enum ShortcutBudgetCommand {
         return try await session.withExclusiveWrite { prepared in
             let loaded = try await prepared.loadedMonth(preferred: startMonth)
             let monthID = loaded.selectedMonth
-            var before = try category(categoryID, in: loaded)
+            let before = try category(categoryID, in: loaded)
             let saved = try await committedMonth(in: prepared) {
                 try await prepared.store.budget.setCategoryCarryoverAndRefresh(expectedMode: loaded.modeIdentity,
                     categoryID: categoryID, carryover: enabled, budgetID: prepared.budgetID,
@@ -208,7 +208,7 @@ enum ShortcutBudgetCommand {
         assigned: Int? = nil, currency: BudgetCurrency? = nil
     ) -> CategoryEntity {
         if let saved, let updated = try? category(before.id, in: saved) { return updated }
-        var result = before
+        let result = before
         result.available = nil
         result.balance = nil
         result.spent = nil

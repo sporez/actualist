@@ -20,7 +20,7 @@ extension ShortcutTransactionCommand {
                 throw ShortcutsError.unsupportedSplit
             }
             let maps = try await prepared.nameMaps(for: original)
-            guard var snapshot = TransactionEntity.make(from: original, maps: maps, currency: prepared.currency)
+            guard let snapshot = TransactionEntity.make(from: original, maps: maps, currency: prepared.currency)
             else { throw ShortcutsError.transactionNotFound }
             snapshot.category = maps.categoryNames[categoryID]
             try prepared.requireCurrent()
