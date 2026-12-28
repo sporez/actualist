@@ -73,7 +73,7 @@ struct TransactionEditorDraftSnapshotTests {
                 importedPayee: nil,
                 category: nil,
                 notes: nil,
-                cleared: .bool(false)
+                cleared: false
             )
         )
         model.captureDraftBaselineIfNeeded()

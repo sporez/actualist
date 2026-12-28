@@ -693,7 +693,7 @@ final class TransactionEditorViewModel {
         selectedPayeeID = transaction.payee
         date = transaction.date.actualDate ?? date
         notes = transaction.notes ?? ""
-        isCleared = transaction.cleared?.boolValue ?? false
+        isCleared = transaction.cleared ?? false
         splitState.load(from: transaction)
         if transaction.isParent {
             categoryState.clear()

@@ -102,7 +102,7 @@ struct TransactionEditorViewModelTests {
                 importedPayee: "Imported Employer",
                 category: "income",
                 notes: "paycheck",
-                cleared: .bool(true)
+                cleared: true
             ),
             payeeName: "Employer",
             categoryName: "Income"
@@ -134,7 +134,7 @@ struct TransactionEditorViewModelTests {
                 importedPayee: nil,
                 category: nil,
                 notes: nil,
-                cleared: .bool(false)
+                cleared: false
             )
         )
 
@@ -158,7 +158,7 @@ struct TransactionEditorViewModelTests {
                 importedPayee: nil,
                 category: nil,
                 notes: nil,
-                cleared: .bool(false)
+                cleared: false
             )
         )
         model.amountDigits = "1299"
@@ -192,7 +192,7 @@ struct TransactionEditorViewModelTests {
                 importedPayee: nil,
                 category: "groceries",
                 notes: nil,
-                cleared: .bool(false)
+                cleared: false
             ),
             categoryName: "Groceries"
         )
@@ -299,7 +299,7 @@ struct TransactionEditorViewModelTests {
                 importedPayee: "imported-source",
                 category: nil,
                 notes: nil,
-                cleared: .bool(false),
+                cleared: false,
                 subtransactions: [
                     ActualTransaction(
                         id: "child-1",
@@ -311,7 +311,7 @@ struct TransactionEditorViewModelTests {
                         importedPayee: nil,
                         category: nil,
                         notes: "no payee child",
-                        cleared: .bool(false),
+                        cleared: false,
                         isChild: true,
                         parentID: "parent"
                     ),
@@ -325,7 +325,7 @@ struct TransactionEditorViewModelTests {
                         importedPayee: nil,
                         category: "groceries",
                         notes: nil,
-                        cleared: .bool(false),
+                        cleared: false,
                         isChild: true,
                         parentID: "parent"
                     )
@@ -356,7 +356,7 @@ struct TransactionEditorViewModelTests {
             importedPayee: "SQ *COFFEE 1234",
             category: nil,
             notes: nil,
-            cleared: .bool(false)
+            cleared: false
         )
         let rowText = TransactionRowSemantics.project(transaction, lookup: TransactionRowLookup()).payeeText
         #expect(rowText == TransactionRowSemantics.noPayeeText)
@@ -390,7 +390,7 @@ struct TransactionEditorViewModelTests {
                 importedPayee: nil,
                 category: nil,
                 notes: nil,
-                cleared: .bool(false),
+                cleared: false,
                 subtransactions: [
                     ActualTransaction(
                         id: "child-1",
@@ -402,7 +402,7 @@ struct TransactionEditorViewModelTests {
                         importedPayee: nil,
                         category: "groceries",
                         notes: nil,
-                        cleared: .bool(false),
+                        cleared: false,
                         isChild: true,
                         parentID: "parent"
                     ),
@@ -416,7 +416,7 @@ struct TransactionEditorViewModelTests {
                         importedPayee: nil,
                         category: "household",
                         notes: nil,
-                        cleared: .bool(false),
+                        cleared: false,
                         isChild: true,
                         parentID: "parent"
                     )
@@ -441,7 +441,7 @@ struct TransactionEditorViewModelTests {
             importedPayee: nil,
             category: nil,
             notes: nil,
-            cleared: .bool(true),
+            cleared: true,
             subtransactions: [
                 ActualTransaction(
                     id: "child-1",
@@ -689,7 +689,7 @@ struct TransactionEditorViewModelTests {
                 importedPayee: "1PASSWORD*SUBSCRIPTION",
                 category: nil,
                 notes: nil,
-                cleared: .bool(false)
+                cleared: false
             )
         )
         model.amountDigits = "4999"

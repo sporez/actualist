@@ -62,7 +62,7 @@ extension LocalFirstActualStoreTests {
         #expect(updated.payeeName == "Edited Payee")
         #expect(updated.category == nil)
         #expect(updated.notes == "updated note")
-        #expect(updated.cleared?.boolValue == true)
+        #expect(updated.cleared == true)
         #expect(options.payees.contains { $0.name == "Edited Payee" })
     }
 

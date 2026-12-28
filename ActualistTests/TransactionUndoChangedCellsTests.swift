@@ -99,7 +99,7 @@ struct TransactionUndoChangedCellsTests {
         let draft = TransactionDraft(
             accountID: baseline.account, date: try support.makeDate(year: 2026, month: 7, day: 3),
             amountMinorUnits: -20_000, payeeID: baseline.payee, payeeName: "", categoryID: baseline.category,
-            notes: baseline.notes, cleared: baseline.cleared?.boolValue ?? false, isTransfer: false
+            notes: baseline.notes, cleared: baseline.cleared ?? false, isTransfer: false
         )
         _ = try await store.transactions.updateTransactionAndRefresh(
             "txn", with: draft, budgetID: "group-1", originalAccountID: baseline.account, originalMonth: "2026-07",
@@ -122,7 +122,7 @@ struct TransactionUndoChangedCellsTests {
         let draft = TransactionDraft(
             accountID: baseline.account, date: try support.makeDate(year: 2026, month: 7, day: 3),
             amountMinorUnits: -20_000, payeeID: baseline.payee, payeeName: "", categoryID: baseline.category,
-            notes: "", cleared: baseline.cleared?.boolValue ?? false, isTransfer: false
+            notes: "", cleared: baseline.cleared ?? false, isTransfer: false
         )
 
         _ = try await store.transactions.updateTransactionAndRefresh(

@@ -175,7 +175,7 @@ enum UndoOracleReplay {
                 amount: OracleJSON.int(input["amount"]) ?? 0,
                 payeeName: try OracleJSON.string(input, "newPayeeName"),
                 notes: existing.notes ?? "",
-                cleared: existing.cleared?.boolValue ?? false,
+                cleared: existing.cleared ?? false,
                 categoryID: existing.category,
                 date: try date(existing.date),
                 realImportedPayee: existing.importedPayee,

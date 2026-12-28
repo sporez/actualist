@@ -21,7 +21,7 @@ extension TransactionEditorViewModelTests {
                 importedPayee: nil,
                 category: category,
                 notes: nil,
-                cleared: .bool(true)
+                cleared: true
             )
         }
 
@@ -210,7 +210,7 @@ extension TransactionEditorViewModelTests {
                 importedPayee: nil,
                 category: nil,
                 notes: nil,
-                cleared: .bool(false)
+                cleared: false
             )
         )
         model.accounts = [
@@ -262,7 +262,7 @@ extension TransactionEditorViewModelTests {
                 importedPayee: nil,
                 category: nil,
                 notes: nil,
-                cleared: .bool(false)
+                cleared: false
             ),
             payeeName: "Credit Card",
             categoryName: "Account Transfer",
@@ -423,7 +423,7 @@ extension TransactionEditorViewModelTests {
     @Test func aCategoryNamedLikeABuiltInOneIsAnOrdinaryCategory() {
         let transaction = ActualTransaction(
             id: "t1", account: "checking", date: "2026-10-12", amount: -1_000, payee: nil, payeeName: nil,
-            importedPayee: nil, category: "user-category", notes: nil, cleared: .bool(false)
+            importedPayee: nil, category: "user-category", notes: nil, cleared: false
         )
         let model = TransactionEditorViewModel(
             editing: transaction, categoryName: "Off budget", categoryKind: .named

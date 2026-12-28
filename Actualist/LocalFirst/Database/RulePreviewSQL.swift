@@ -293,7 +293,7 @@ enum RulePreviewSQL {
                 ?? transaction.payeeName
                 ?? "",
             importedPayee: transaction.importedPayee,
-            cleared: transaction.cleared?.boolValue == true,
+            cleared: transaction.cleared == true,
             reconciled: transaction.reconciled,
             isTransfer: transaction.payee.map { metadata.transferPayeeIDs.contains($0) } ?? false,
             isParent: transaction.isParent,

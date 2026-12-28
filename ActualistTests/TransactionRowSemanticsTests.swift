@@ -228,7 +228,7 @@ struct TransactionRowSemanticsTests {
             importedPayee: importedPayee,
             category: category,
             notes: notes,
-            cleared: .bool(cleared),
+            cleared: cleared,
             reconciled: reconciled,
             subtransactions: children,
             isParent: isParent,

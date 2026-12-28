@@ -307,7 +307,7 @@ enum TransactionReadSQL {
             importedPayee: row["imported_payee"],
             category: isParent ? nil : row["category_id"],
             notes: row["notes"],
-            cleared: SQLiteValueCoercion.lenientBool(row["cleared"]) ? .bool(true) : .bool(false),
+            cleared: SQLiteValueCoercion.lenientBool(row["cleared"]),
             reconciled: SQLiteValueCoercion.lenientBool(row["reconciled"]),
             isParent: isParent,
             isChild: isChild,

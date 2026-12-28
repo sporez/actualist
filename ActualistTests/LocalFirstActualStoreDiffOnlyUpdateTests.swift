@@ -38,7 +38,7 @@ extension LocalFirstActualStoreTests {
             payeeName: "",
             categoryID: categoryID ?? baseline.category,
             notes: notes ?? baseline.notes,
-            cleared: baseline.cleared?.boolValue ?? false,
+            cleared: baseline.cleared ?? false,
             isTransfer: isTransfer
         )
     }

@@ -58,10 +58,10 @@ extension LocalFirstActualStoreTests {
         #expect(secondResult == WalletTransactionImportResult(addedCount: 1, matchedCount: 1))
         #expect(existing == [firstID.uuidString.lowercased(), secondID.uuidString.lowercased()])
         #expect(importedCafe.amount == -840)
-        #expect(importedCafe.cleared == .bool(true))
+        #expect(importedCafe.cleared == true)
         #expect(importedCafe.payeeName == "Wallet Cafe")
         #expect(importedRefund.amount == 1_500)
-        #expect(importedRefund.cleared == .bool(false))
+        #expect(importedRefund.cleared == false)
         #expect(loaded.transactions.filter {
             $0.importedPayee == "SQ * WALLET CAFE #99"
         }.count == 1)
@@ -434,7 +434,7 @@ extension LocalFirstActualStoreTests {
             .transactions.filter { $0.importedPayee == "Pending Cafe" }
         #expect(result == WalletTransactionImportResult(addedCount: 0, matchedCount: 1))
         #expect(rows.count == 1)
-        #expect(rows.first?.cleared == .bool(true))
+        #expect(rows.first?.cleared == true)
     }
 
     /// A transaction the user entered by hand is matched and takes the Wallet

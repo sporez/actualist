@@ -140,7 +140,7 @@ extension ShortcutTransactionCommand {
             payeeName: payeeName,
             categoryID: input.categoryID ?? original.category,
             notes: input.notes.map(trimmed) ?? original.notes,
-            cleared: input.cleared ?? original.cleared?.boolValue ?? false,
+            cleared: input.cleared ?? original.cleared ?? false,
             isTransfer: originalIsTransfer || transfer
         )
     }
@@ -169,7 +169,7 @@ extension ShortcutTransactionCommand {
             payeeName: resolvedPayeeName(id: original.payee, name: original.payeeName),
             categoryID: original.category,
             notes: input.notes.map(trimmed) ?? original.notes,
-            cleared: input.cleared ?? original.cleared?.boolValue ?? false,
+            cleared: input.cleared ?? original.cleared ?? false,
             isTransfer: false,
             isParent: true,
             splits: original.subtransactions.map { child in

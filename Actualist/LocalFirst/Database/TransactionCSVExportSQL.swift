@@ -24,7 +24,7 @@ enum TransactionCSVExportSQL {
                     categoryGroupName: category?.group ?? "",
                     categoryName: category?.name ?? "",
                     amountMinorUnits: transaction.amount ?? 0,
-                    isCleared: transaction.cleared?.boolValue ?? false,
+                    isCleared: transaction.cleared ?? false,
                     isReconciled: transaction.reconciled,
                     isParent: transaction.isParent,
                     isChild: transaction.isChild

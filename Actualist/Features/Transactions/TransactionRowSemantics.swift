@@ -244,7 +244,7 @@ struct TransactionRowSemantics: Equatable, Hashable, Sendable {
         if transaction.reconciled {
             return .reconciled
         }
-        if transaction.cleared?.boolValue == true {
+        if transaction.cleared == true {
             return .cleared
         }
         return .uncleared

@@ -36,11 +36,11 @@ struct TransactionStatusFilterBaselineTests {
         #expect(mixedParent.subtransactions.map(\.id) == [
             "mixed-uncategorized-child", "mixed-categorized-child",
         ])
-        #expect(mixedParent.cleared?.boolValue == true)
+        #expect(mixedParent.cleared == true)
         #expect(!mixedParent.reconciled)
-        #expect(mixedParent.subtransactions[0].cleared?.boolValue == false)
+        #expect(mixedParent.subtransactions[0].cleared == false)
         #expect(mixedParent.subtransactions[0].reconciled == false)
-        #expect(mixedParent.subtransactions[1].cleared?.boolValue == true)
+        #expect(mixedParent.subtransactions[1].cleared == true)
         #expect(mixedParent.subtransactions[1].reconciled)
 
         let reviewRows = try await TransactionReadSQL.fetchUncategorizedTransactions(in: database)
@@ -103,7 +103,7 @@ struct TransactionStatusFilterBaselineTests {
         let uncleared = try await TransactionReadSQL.fetchTransactionPage(statusFilter: .uncleared, in: database)
         let cleared = try await TransactionReadSQL.fetchTransactionPage(statusFilter: .cleared, in: database)
 
-        #expect(transaction.cleared?.boolValue == false)
+        #expect(transaction.cleared == false)
         #expect(!transaction.reconciled)
         #expect(semantics.status == .uncleared)
         #expect(uncleared.transactions.map(\.id) == ["legacy-no-status"])

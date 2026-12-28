@@ -479,7 +479,7 @@ struct UncategorizedTransactionsViewModelTests {
             importedPayee: nil,
             category: nil,
             notes: nil,
-            cleared: .bool(false),
+            cleared: false,
             isParent: isParent,
             isChild: isChild,
             parentID: parentID

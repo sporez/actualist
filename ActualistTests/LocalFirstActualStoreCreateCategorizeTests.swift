@@ -37,7 +37,7 @@ extension LocalFirstActualStoreTests {
         #expect(created.payeeName == "Coffee Shop")
         #expect(created.category == "groceries")
         #expect(created.notes == "morning")
-        #expect(created.cleared == .bool(true))
+        #expect(created.cleared == true)
         #expect(loaded.balance == -12_795)
         #expect(store.accounts.accountDisplays(budgetID: "group-1").first { $0.id == "checking" }?.balance == -12_795)
     }
@@ -65,7 +65,7 @@ extension LocalFirstActualStoreTests {
         #expect(created.payee == newPayee.id)
         #expect(created.payeeName == "New Cafe")
         #expect(created.category == nil)
-        #expect(created.cleared == .bool(false))
+        #expect(created.cleared == false)
         #expect(loaded.payeeNames[newPayee.id ?? ""] == "New Cafe")
     }
 

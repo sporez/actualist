@@ -435,7 +435,7 @@ struct TransactionBatchPresentationTests {
             importedPayee: nil,
             category: nil,
             notes: nil,
-            cleared: .bool(false)
+            cleared: false
         )
     }
 

@@ -32,7 +32,7 @@ struct TransactionClearedSwipeCoordinatorTests {
         ActualTransaction(
             id: id, account: "checking", date: "2026-07-05", amount: -500,
             payee: nil, payeeName: nil, importedPayee: nil, category: "groceries", notes: nil,
-            cleared: .bool(cleared), reconciled: reconciled,
+            cleared: cleared, reconciled: reconciled,
             isChild: isChild, parentID: isChild ? "p" : nil
         )
     }

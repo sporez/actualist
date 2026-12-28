@@ -436,7 +436,7 @@ struct AccountReconciliationWriteTests {
         #expect(adjustment.amount == 1_000)
         #expect(adjustment.payee == nil)
         #expect(adjustment.category == nil)
-        #expect(adjustment.cleared == .bool(true))
+        #expect(adjustment.cleared == true)
         #expect(result.snapshot.clearedBalance == 1_000)
     }
 

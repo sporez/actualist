@@ -84,7 +84,7 @@ struct ActualDateDisplayTests {
             .addingTimeInterval(8 * 3_600)
         let existing = ActualTransaction(
             id: "t1", account: "checking", date: "2026-03-05", amount: -1_200, payee: "market",
-            payeeName: nil, importedPayee: nil, category: "food", notes: nil, cleared: .bool(false)
+            payeeName: nil, importedPayee: nil, category: "food", notes: nil, cleared: false
         )
         let draft = TransactionDraft(
             accountID: "checking", date: eveningInLosAngeles, amountMinorUnits: -1_200,

@@ -185,7 +185,7 @@ enum BudgetTransactionLogging {
         let existingNotes = existing.notes ?? ""
         let draftNotes = draft.notes ?? ""
         let notesChanged = existingNotes != draftNotes
-        let existingCleared = existing.cleared?.boolValue ?? false
+        let existingCleared = existing.cleared ?? false
         let clearedChanged = existingCleared != draft.cleared
         return (notesChanged, clearedChanged)
     }

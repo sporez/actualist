@@ -7,7 +7,7 @@ struct AccountRunningBalancesTests {
     ) -> ActualTransaction {
         ActualTransaction(
             id: id, account: "checking", date: date, amount: amount, payee: nil, payeeName: nil,
-            importedPayee: nil, category: nil, notes: nil, cleared: .bool(false),
+            importedPayee: nil, category: nil, notes: nil, cleared: false,
             subtransactions: subtransactions, isParent: !subtransactions.isEmpty
         )
     }

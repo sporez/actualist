@@ -34,6 +34,6 @@ func transaction(id: String) -> ActualTransaction {
         importedPayee: nil,
         category: nil,
         notes: nil,
-        cleared: .bool(false)
+        cleared: false
     )
 }

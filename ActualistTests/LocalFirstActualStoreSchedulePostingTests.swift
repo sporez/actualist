@@ -29,7 +29,7 @@ struct LocalFirstActualStoreSchedulePostingTests {
         let posted = try #require(try await TransactionReadSQL.fetchTransaction(id: receipt.transactionID, in: database))
         #expect(posted.schedule == "rent")
         #expect(posted.amount == -10_000)
-        #expect(posted.cleared?.boolValue == false)
+        #expect(posted.cleared == false)
         #expect((outboxObservation.pendingCount ?? 0) > 0)
         #expect(try await ScheduleSQL.fetchSchedules(budgetID: "group-1", today: Self.today(), in: database)
             .detail(id: "rent")?.status == .paid)

@@ -348,7 +348,7 @@ struct ActualTransaction: Identifiable, Hashable, Sendable {
     let importedPayee: String?
     let category: String?
     let notes: String?
-    let cleared: FlexibleBool?
+    let cleared: Bool?
     let reconciled: Bool
     let subtransactions: [ActualTransaction]
     let isParent: Bool
@@ -369,7 +369,7 @@ struct ActualTransaction: Identifiable, Hashable, Sendable {
         importedPayee: String?,
         category: String?,
         notes: String?,
-        cleared: FlexibleBool?,
+        cleared: Bool?,
         reconciled: Bool = false,
         subtransactions: [ActualTransaction] = [],
         isParent: Bool = false,
@@ -397,15 +397,5 @@ struct ActualTransaction: Identifiable, Hashable, Sendable {
         self.schedule = schedule
         self.error = error
         self.sortOrder = sortOrder
-    }
-}
-
-enum FlexibleBool: Hashable, Sendable {
-    case bool(Bool)
-
-    var boolValue: Bool {
-        switch self {
-        case .bool(let value): value
-        }
     }
 }

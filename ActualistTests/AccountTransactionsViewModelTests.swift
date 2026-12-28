@@ -437,7 +437,7 @@ struct AccountTransactionsViewModelTests {
             importedPayee: nil,
             category: category,
             notes: nil,
-            cleared: .bool(false)
+            cleared: false
         )
     }
 

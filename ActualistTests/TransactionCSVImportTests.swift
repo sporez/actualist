@@ -515,7 +515,7 @@ struct TransactionCSVImportTests {
         // uncleared, no category.
         #expect(mirror.amount == 5_000)
         #expect(mirror.payee == "xfer-checking")
-        #expect(mirror.cleared == FlexibleBool.bool(false))
+        #expect(mirror.cleared == false)
         #expect(mirror.category == nil)
         #expect(mirror.date == "2026-09-10")
 
@@ -598,7 +598,7 @@ struct TransactionCSVImportTests {
         let imported = try await checkingRows(database).filter { $0.id != "txn" }
         #expect(imported.count == 2)
         #expect(imported.contains { $0.amount == -12_345 && $0.payeeName == "Sample Shop" })
-        #expect(imported.contains { $0.amount == 67_890 && $0.cleared == .bool(true) && $0.category == nil })
+        #expect(imported.contains { $0.amount == 67_890 && $0.cleared == true && $0.category == nil })
     }
 
     // MARK: - Helpers
