@@ -541,9 +541,12 @@ final class UncategorizedTransactionsViewModel {
     }
 
     /// Starts the commit before it returns, because closing the alert cancels a review still waiting.
-    func confirmTransfer(month: String, using appState: AppState) -> Task<CategorizationResult, Never>? {
+    func confirmTransfer(
+        reviewID: String, month: String, using appState: AppState
+    ) -> Task<CategorizationResult, Never>? {
         transferResult(
-            of: transfer.confirm(
+            of: transfer.confirmTransfer(
+                reviewID: reviewID,
                 repository: appState.localFirstStore.transactionCommands,
                 currentFeedContext: { [weak self] in self?.transferContext(using: appState) },
                 onCommitted: { _ in }
@@ -555,8 +558,10 @@ final class UncategorizedTransactionsViewModel {
 
     /// Keeps the selection and loads a change that landed while the alert was open.
     @discardableResult
-    func cancelTransferConfirmation(month: String, using appState: AppState) -> Task<Void, Never> {
-        transfer.cancelSheet()
+    func cancelTransferConfirmation(
+        reviewID: String, month: String, using appState: AppState
+    ) -> Task<Void, Never>? {
+        guard transfer.cancelTransfer(reviewID: reviewID) else { return nil }
         transfer.exitSelection()
         return Task { await followChangeAfterTransfer(month: month, using: appState) }
     }

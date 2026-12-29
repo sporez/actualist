@@ -68,6 +68,7 @@ struct RootView: View {
             default: break
             }
         }
+        .modifier(MakeTransferConfirmationAlert(warning: spendingVisit.transferWarning))
         .syncResetHost(depth: 0, isEnabled: appState.isReadyForMainTabs)
         // After the host, which shows the switcher's menu presentations.
         .environment(budgetSwitcher)

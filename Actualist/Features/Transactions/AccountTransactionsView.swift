@@ -546,6 +546,7 @@ struct AccountTransactionsView: View {
         ))
         .modifier(TransactionBatchPresentationHost(
             presentation: transactionBatchPresentation,
+            spendingVisit: spendingVisit,
             selectedBudgetID: budgetID,
             sessionGeneration: appState.localFirstStore.budgetSessionGeneration,
             context: transactionBatchFeedContext,

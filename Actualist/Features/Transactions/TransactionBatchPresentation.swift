@@ -268,6 +268,26 @@ final class TransactionBatchPresentation {
         }
     }
 
+    /// Commits the link its warning asked about. Nil when that review is no longer the one waiting.
+    @discardableResult
+    func confirmTransfer(
+        reviewID: String,
+        repository: any TransactionBatchRepositoryProtocol,
+        currentFeedContext: @escaping @MainActor () -> TransactionSelectionContext?,
+        onCommitted: @escaping @MainActor (TransactionBatchOutcome) -> Void
+    ) -> Task<TransactionBatchOutcome?, Never>? {
+        guard transferConfirmation?.id == reviewID else { return nil }
+        return confirm(repository: repository, currentFeedContext: currentFeedContext, onCommitted: onCommitted)
+    }
+
+    /// Closes the warning and keeps the selection. False when that review is no longer the one waiting.
+    @discardableResult
+    func cancelTransfer(reviewID: String) -> Bool {
+        guard transferConfirmation?.id == reviewID else { return false }
+        cancelSheet()
+        return true
+    }
+
     /// Commits the review. The task gives the outcome, or nil when nothing was saved.
     @discardableResult
     func confirm(

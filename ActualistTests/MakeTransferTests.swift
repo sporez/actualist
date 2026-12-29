@@ -331,6 +331,56 @@ struct MakeTransferTests {
         #expect(try await harness.linkedPairCount() == "1")
     }
 
+    /// Its screen can go away, and the pair be selected again, while an earlier warning is still closing.
+    @Test func warningActsOnlyOnItsOwnReview() async throws {
+        let harness = try await downloadedPayment()
+        try await harness.execute("UPDATE transactions SET cleared = 1, reconciled = 1 WHERE financial_id = 'credit'")
+        let rows = try await harness.rows()
+        let before = try await harness.ledger()
+        let presentation = TransactionBatchPresentation()
+        var commits: [Task<TransactionBatchOutcome?, Never>] = []
+        func ask() async throws -> MakeTransferWarning {
+            presentation.enter(context: harness.context)
+            rows.forEach(presentation.toggle)
+            #expect(await tap(presentation, harness) == nil)
+            let warning = MakeTransferWarning(
+                presentation: presentation,
+                onConfirm: { reviewID in
+                    let commit = presentation.confirmTransfer(
+                        reviewID: reviewID, repository: harness.store.transactionCommands,
+                        currentFeedContext: { harness.context }, onCommitted: { _ in }
+                    )
+                    if let commit { commits.append(commit) }
+                },
+                onCancel: { presentation.cancelTransfer(reviewID: $0) }
+            )
+            return try #require(warning)
+        }
+
+        let first = try await ask()
+        #expect(first.isCurrent)
+        presentation.feedDidDisappear()
+        #expect(!first.isCurrent)
+        first.confirm()
+        first.cancel()
+        #expect(commits.isEmpty)
+
+        let second = try await ask()
+        #expect(second.isCurrent && !first.isCurrent)
+        first.cancel()
+        #expect(second.isCurrent)
+        first.confirm()
+        for commit in commits { _ = await commit.value }
+        #expect(second.isCurrent && commits.isEmpty)
+        #expect(try await harness.ledger() == before)
+
+        second.confirm()
+        // The closing alert cancels the review it asked about, which is being saved.
+        second.cancel()
+        #expect(await commits.last?.value != nil)
+        #expect(try await harness.linkedPairCount() == "1")
+    }
+
     @Test(arguments: [false, true])
     func uncategorizedListLinksItsTwoRows(isReconciled: Bool) async throws {
         let harness = try await downloadedPayment()
@@ -358,21 +408,27 @@ struct MakeTransferTests {
 
         var result = await sheet.makeTransfer(month: "2026-07", using: state)?.value
         if isReconciled {
-            #expect(result == .failed && sheet.transfer.transferConfirmation != nil)
+            #expect(result == .failed)
+            let first = try #require(sheet.transfer.transferConfirmation?.id)
             // A change from elsewhere waits for the alert and shows once it closes.
             let payeeID = try #require(try await harness.strings("SELECT id FROM payees WHERE name = 'Payment'").first)
             try await harness.store.payees.renamePayeeAndRefresh(budgetID: "group-1", payeeID: payeeID, name: "Renamed")
             await sheet.followChange(
                 state.dataRevision(of: UncategorizedTransactionsViewModel.followedCaches), month: "2026-07", using: state
             )
-            await sheet.cancelTransferConfirmation(month: "2026-07", using: state).value
+            await sheet.cancelTransferConfirmation(reviewID: first, month: "2026-07", using: state)?.value
             #expect(sheet.payeeNames.values.contains("Renamed"))
             #expect(sheet.canMakeTransfer)
             #expect(try await harness.linkedPairCount() == "0")
             _ = await sheet.makeTransfer(month: "2026-07", using: state)?.value
-            let commit = sheet.confirmTransfer(month: "2026-07", using: state)
+            let second = try #require(sheet.transfer.transferConfirmation?.id)
+            // The first warning is gone. Nothing it still sends reaches the second.
+            #expect(sheet.cancelTransferConfirmation(reviewID: first, month: "2026-07", using: state) == nil)
+            #expect(sheet.confirmTransfer(reviewID: first, month: "2026-07", using: state) == nil)
+            #expect(sheet.transfer.transferConfirmation?.id == second)
+            let commit = sheet.confirmTransfer(reviewID: second, month: "2026-07", using: state)
             // Closing the alert runs its cancel handler, also after a confirm.
-            sheet.cancelTransferConfirmation(month: "2026-07", using: state)
+            sheet.cancelTransferConfirmation(reviewID: second, month: "2026-07", using: state)
             result = await commit?.value
         }
         #expect(result == .categorized(hasRemainingTransactions: false))

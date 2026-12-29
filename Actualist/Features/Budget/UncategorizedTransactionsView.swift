@@ -129,15 +129,15 @@ struct UncategorizedTransactionsView: View {
             }
             .appSwitcherPrivacyProtected(using: appState)
         }
-        .modifier(MakeTransferConfirmationAlert(
+        .modifier(MakeTransferConfirmationAlert(warning: MakeTransferWarning(
             presentation: viewModel.transfer,
-            onCancel: { viewModel.cancelTransferConfirmation(month: month, using: appState) },
             onConfirm: {
-                if let submission = viewModel.confirmTransfer(month: month, using: appState) {
+                if let submission = viewModel.confirmTransfer(reviewID: $0, month: month, using: appState) {
                     Task { handle(await submission.value) }
                 }
-            }
-        ))
+            },
+            onCancel: { viewModel.cancelTransferConfirmation(reviewID: $0, month: month, using: appState) }
+        )))
         .sensoryFeedback(.success, trigger: viewModel.transfer.commitFeedback)
         .confirmationDialog(
             viewModel.reconciledCategorization?.presentation?.title ?? "Reconciled Transaction",
