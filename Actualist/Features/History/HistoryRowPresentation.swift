@@ -391,6 +391,9 @@ enum HistoryRowPresentation {
                     proposed = line.proposedAmount.map {
                         money($0, seed: "\(preview.actionID)-txn-before-\(line.id)")
                     } ?? "Before merge"
+                case .unlinkTransfer:
+                    current = line.amount.map { money($0, seed: amountSeed) } ?? "Transfer"
+                    proposed = "Unlinked"
                 }
                 return HistoryUndoReviewPresentation.Entry(
                     categoryID: line.id,
@@ -469,7 +472,7 @@ enum HistoryRowPresentation {
             line.isLinkedEntry ? "Linked duplicate" : "Duplicate"
         case .mergeRestoration:
             line.isLinkedEntry ? "Linked transaction" : "Selected transaction"
-        case .delete, .restore, .recategorize, .edit, .cleared:
+        case .delete, .restore, .recategorize, .edit, .cleared, .unlinkTransfer:
             "Transaction"
         }
     }
@@ -508,6 +511,8 @@ enum HistoryRowPresentation {
             return "Categorized \(batch.selectedCount) as \(category)"
         case .delete:
             return "Deleted \(batch.selectedCount) transactions"
+        case .makeTransfer:
+            return "Made a transfer"
         }
     }
 
@@ -627,6 +632,8 @@ enum HistoryRowPresentation {
                 actionDetail = "\(batch.changedCount) transaction entries"
             case .delete:
                 actionDetail = "Deleted \(batch.changedCount) entries"
+            case .makeTransfer:
+                actionDetail = "Linked \(batch.changedCount) transactions"
             }
             visual = .transactionBatch
 

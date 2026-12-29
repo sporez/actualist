@@ -211,6 +211,7 @@ enum TransactionEditOracleReplay {
         case "categorize": .categorize(categoryID: input["category"] as? String)
         case "clear": .clear
         case "delete": .delete
+        case "make-transfer": .makeTransfer
         default: throw OracleReplayError.malformedFixture("unknown batch operation \(operation)")
         }
         let review = try await store.transactionCommands.reviewTransactionBatch(
@@ -327,13 +328,13 @@ enum TransactionEditOracleReplay {
     /// as Actual held them before the call.
     private static func seed(_ database: BudgetDatabase, rows: [String: Any]) async throws {
         var insertions: [SeedRow] = []
-        for table in ["payees", "transactions", "rules"] {
-            if table == "rules", rows[table] == nil { continue }
+        for table in ["payees", "transactions", "rules", "categories", "category_mapping", "schedules"] {
+            if !["payees", "transactions"].contains(table), rows[table] == nil { continue }
             for row in try OracleJSON.objects(rows[table], table) {
                 let columns = row.keys.sorted()
                 let placeholders = Array(repeating: "?", count: columns.count).joined(separator: ", ")
                 insertions.append(SeedRow(
-                    sql: "INSERT INTO \(table) (\(columns.joined(separator: ", "))) VALUES (\(placeholders))",
+                    sql: "INSERT OR REPLACE INTO \(table) (\(columns.joined(separator: ", "))) VALUES (\(placeholders))",
                     values: try columns.map { try OracleWriteReplay.seedValue(row[$0] ?? NSNull(), column: "\(table).\($0)") }
                 ))
             }

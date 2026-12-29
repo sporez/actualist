@@ -51,6 +51,7 @@ calls `undo()` once per undoable call:
 | categorize | `TransactionEdit.tsx` `onSave` | `transactions-batch-update {updated: [{id, category}], learnCategories: true}` |
 | batch-delete | `hooks/useTransactionBatchActions.ts` `onBatchDelete`, used by `mobile/transactions/TransactionList.tsx` | `transactions-batch-update {added, deleted, updated}` |
 | batch-categorize | `useTransactionBatchActions.ts` `onBatchEdit` (`category`) | `transactions-batch-update {added, deleted, updated}` |
+| make-transfer | `useTransactionBatchActions.ts` `onSetTransfer`, on a split line and a deposit that `input.prior` unlinks first | `transactions-batch-update {updated, runTransfers: false}` with both whole rows |
 | reconcile | `mobile/accounts/AccountTransactions.tsx` (`onCreateReconciliationTransaction`, `onDoneReconciling`), `accounts/reconciliation.ts` and `TransactionEdit.tsx` `onSave` | adjust: `rules-run`, then `transactions-batch-update {added, deleted}`; Done: `transactions-batch-update {updated}` when nothing is left over, then `account-update {...account, last_reconciled}`; unlock: `transactions-batch-update {updated}`; edit: `transactions-batch-update {updated, learnCategories: true}` |
 | template-apply | `modals/EnvelopeBudgetMonthMenuModal.tsx` -> `useBudgetActions`; a category's Apply from `mobile/budget/BudgetCell.tsx` | `budget/overwrite-goal-template {month}` (Overwrite), `budget/apply-goal-template {month}` (Fill Empty) or `budget/apply-single-template {month, category}` (one category) |
 
@@ -109,7 +110,7 @@ compares `outcome` (`applied` or `blocked`), `rowsBefore`, `rowsAfterAction`, th
 | create, edit | `TransactionDraftBuilder.makeSubmissionDraft`, then `createTransactionAndRefresh` / `updateTransactionAndRefresh` |
 | delete | `deleteTransactionAndRefresh` |
 | categorize | `categorizeTransactionAndRefresh` |
-| batch-delete, batch-categorize | `reviewTransactionBatch`, then `commitTransactionBatch` |
+| batch-delete, batch-categorize, make-transfer | `reviewTransactionBatch`, then `commitTransactionBatch` |
 | template-apply | `applyBudgetTemplateAndRefresh` with `BudgetTemplateCommand.overwrite`, `.fillEmpty` or `.category(id)` |
 
 The reconcile cases go through `UndoReconcileOracleReplay`: each step through the store method its

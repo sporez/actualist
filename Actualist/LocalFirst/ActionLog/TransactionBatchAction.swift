@@ -4,6 +4,7 @@ enum TransactionBatchActionKind: String, Codable, Sendable {
     case clear
     case categorize
     case delete
+    case makeTransfer
 }
 
 struct TransactionBatchBudgetAction: Codable, Equatable, Sendable {

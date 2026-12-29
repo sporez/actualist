@@ -1,0 +1,208 @@
+import Foundation
+import GRDB
+import Testing
+@testable import Actualist
+
+/// Make Transfer on two bank rows, through the store and its real database.
+@MainActor
+struct MakeTransferTests {
+    private let fixtures = LocalFirstActualStoreTests()
+
+    private struct Harness {
+        let bundle: LocalFirstActualStoreTests.OpenedWritableStoreBundle
+        let database: BudgetDatabase
+        @MainActor var store: LocalFirstActualStore { bundle.store }
+
+        @MainActor var context: TransactionSelectionContext {
+            TransactionSelectionContext(
+                budgetID: "group-1", sessionGeneration: store.budgetSessionGeneration,
+                scope: .spending, querySignature: TransactionFeedQuery().signature
+            )
+        }
+
+        /// The two bank rows as a list shows them.
+        @MainActor func rows() async throws -> [ActualTransaction] {
+            var rows: [ActualTransaction] = []
+            for id in try await strings("SELECT id FROM transactions WHERE financial_id IN ('debit', 'credit') ORDER BY financial_id") {
+                rows.append(try #require(try await store.transactions.fetchTransaction(budgetID: "group-1", id: id)))
+            }
+            return rows
+        }
+
+        func linkedPairCount() async throws -> String? {
+            try await strings("""
+                SELECT COUNT(*) FROM transactions a JOIN transactions b ON a.transferred_id = b.id AND b.transferred_id = a.id
+                WHERE a.financial_id = 'debit' AND b.financial_id = 'credit'
+                """).first
+        }
+
+        @MainActor func sync(_ accountIDs: [String]) async throws {
+            let run = try await store.bankSyncPlans.downloadBankSyncRun(accountIDs: accountIDs, budgetID: "group-1")
+            for initial in run.saveOrder(run.plans) {
+                let plan = try await run.reconcile?(initial) ?? initial
+                _ = try await store.bankSync.applyBankSyncPlan(plan, budgetID: "group-1")
+            }
+        }
+
+        @MainActor func review() async throws -> TransactionBatchReview {
+            try await store.transactionCommands.reviewTransactionBatch(
+                context: context, intent: .makeTransfer, selections: rows().compactMap(TransactionSelectionIdentity.init)
+            )
+        }
+
+        @MainActor func commit(_ review: TransactionBatchReview) async throws {
+            _ = try await store.transactionCommands.commitTransactionBatch(review: review, authorization: review.authorization)
+        }
+
+        func execute(_ sql: String) async throws {
+            let queue = await database.queue
+            try await queue.write { try $0.execute(sql: sql) }
+        }
+
+        func strings(_ sql: String) async throws -> [String] {
+            let queue = await database.queue
+            return try await queue.read { try String.fetchAll($0, sql: sql) }
+        }
+
+        /// Every live row of both accounts, whole.
+        func ledger() async throws -> [String] {
+            let queue = await database.queue
+            return try await queue.read { db in
+                try Row.fetchAll(db, sql: "SELECT * FROM transactions WHERE tombstone = 0 AND acct IN ('checking', 'savings') ORDER BY id")
+                    .map(\.description)
+            }
+        }
+
+        /// `account: balance, live rows` for both accounts.
+        func totals() async throws -> [String] {
+            try await strings("""
+                SELECT acct || ': ' || SUM(amount) || ', ' || COUNT(*) FROM transactions
+                WHERE tombstone = 0 AND acct IN ('checking', 'savings') GROUP BY acct ORDER BY acct
+                """)
+        }
+
+        func pendingCount() async throws -> Int {
+            try await database.pendingLocalSyncMessages(limit: 100_000).count
+        }
+    }
+
+    /// A card payment downloaded into both accounts a day apart, each side with its own category.
+    private func downloadedPayment() async throws -> Harness {
+        let transport = LocalFirstActualStoreTests.StubSimpleFINTransport()
+        let bundle = try await fixtures.makeBankSyncStore(transport: transport)
+        for account in ["checking", "savings"] {
+            try await bundle.store.bankSync.linkBankAccount(
+                account, to: fixtures.remoteAccount(id: "remote-\(account)"), budgetID: "group-1"
+            )
+        }
+        func download(_ id: String, _ amount: String, _ dayID: String, _ payee: String) -> BankSyncAccountDownload {
+            BankSyncAccountDownload(
+                transactions: [fixtures.remoteTransaction(id: id, amount: amount, dayID: dayID, payeeName: payee)],
+                startingBalance: nil, errorType: nil, errorCode: nil
+            )
+        }
+        await transport.setResponse(SimpleFINTransactionsResponse(
+            downloads: [
+                "remote-checking": download("debit", "-25.00", "20260713", "Card Payment"),
+                "remote-savings": download("credit", "25.00", "20260712", "Payment"),
+            ],
+            errorType: nil, errorCode: nil
+        ))
+        let harness = Harness(bundle: bundle, database: try bundle.store.requireDatabase(for: "group-1"))
+        try await harness.sync(["savings", "checking"])
+        try await harness.execute("""
+            UPDATE transactions SET category = 'groceries' WHERE financial_id = 'debit';
+            UPDATE transactions SET category = 'dining' WHERE financial_id = 'credit';
+            """)
+        return harness
+    }
+
+    @Test func linkedBankRowsSurviveRepeatSyncsAndUndoRestoresThem() async throws {
+        let harness = try await downloadedPayment()
+        let before = try await harness.ledger()
+        let totals = try await harness.totals()
+
+        try await harness.commit(harness.review())
+
+        let linked = try await harness.ledger()
+        #expect(linked != before)
+        // One pair: each side keeps its imported ID and its own day, names the other account and row,
+        // and has no category.
+        #expect(try await harness.strings("""
+            SELECT a.financial_id || '-' || a.date || '-' || b.financial_id || '-' || b.date
+            FROM transactions a JOIN transactions b ON a.transferred_id = b.id AND b.transferred_id = a.id
+            WHERE a.financial_id = 'debit' AND a.description = 'xfer-savings' AND b.description = 'xfer-checking'
+                AND a.category IS NULL AND b.category IS NULL
+            """) == ["debit-20260713-credit-20260712"])
+        #expect(try await harness.totals() == totals)
+
+        for accounts in [["savings", "checking"], ["checking"], ["savings"], ["checking", "savings"]] {
+            try await harness.sync(accounts)
+            #expect(try await harness.ledger() == linked, "\(accounts)")
+        }
+        #expect(try await harness.totals() == totals)
+
+        let action = try #require(try await ActionLogStorageSQL.recentBudgetActions(in: harness.database).first)
+        try await harness.store.history.undoBudgetActionAndRefresh(actionID: action.id, budgetID: "group-1")
+        #expect(try await harness.ledger() == before)
+        try await harness.sync(["savings", "checking"])
+        #expect(try await harness.ledger() == before)
+    }
+
+    /// Something changed after the rows were selected, here or on another device.
+    @Test(arguments: [
+        "UPDATE transactions SET amount = 2600 WHERE financial_id = 'credit'",
+        "UPDATE transactions SET tombstone = 1 WHERE financial_id = 'credit'",
+        "UPDATE transactions SET acct = 'checking' WHERE financial_id = 'credit'",
+        "UPDATE transactions SET category = 'utilities' WHERE financial_id = 'debit'",
+        "UPDATE transactions SET reconciled = 1 WHERE financial_id = 'debit'",
+        "UPDATE accounts SET offbudget = 1 WHERE id = 'savings'",
+    ])
+    func changedSelectionIsRefusedAtCommit(change: String) async throws {
+        let harness = try await downloadedPayment()
+        let review = try await harness.review()
+        #expect(review.canSubmit)
+        try await harness.execute(change)
+        let before = try await harness.ledger()
+        let pending = try await harness.pendingCount()
+
+        await #expect(throws: LocalFirstError.self) { try await harness.commit(review) }
+
+        #expect(try await harness.ledger() == before)
+        #expect(try await harness.pendingCount() == pending)
+        #expect(try await ActionLogStorageSQL.recentBudgetActions(in: harness.database).isEmpty)
+    }
+
+    @Test func reconciledRowIsLinkedOnlyWithItsAuthorization() async throws {
+        let harness = try await downloadedPayment()
+        try await harness.execute("UPDATE transactions SET cleared = 1, reconciled = 1 WHERE financial_id = 'credit'")
+        let before = try await harness.ledger()
+        let review = try await harness.review()
+        #expect(review.authorization?.reconciledTransactionIDs.count == 1)
+
+        await #expect(throws: LocalFirstError.self) {
+            try await harness.store.transactionCommands.commitTransactionBatch(review: review, authorization: nil)
+        }
+        #expect(try await harness.ledger() == before)
+
+        try await harness.commit(review)
+        #expect(try await harness.strings(
+            "SELECT financial_id || reconciled FROM transactions WHERE transferred_id IS NOT NULL ORDER BY financial_id"
+        ) == ["credit1", "debit0"])
+    }
+
+    /// Undo would overwrite a later edit, or change a row locked since.
+    @Test(arguments: ["notes = 'Edited later'", "cleared = 1, reconciled = 1"])
+    func undoIsRefusedAfterASideChanges(change: String) async throws {
+        let harness = try await downloadedPayment()
+        try await harness.commit(harness.review())
+        try await harness.execute("UPDATE transactions SET \(change) WHERE financial_id = 'credit'")
+        let linked = try await harness.ledger()
+        let action = try #require(try await ActionLogStorageSQL.recentBudgetActions(in: harness.database).first)
+
+        await #expect(throws: LocalFirstError.self) {
+            try await harness.store.history.undoBudgetActionAndRefresh(actionID: action.id, budgetID: "group-1")
+        }
+        #expect(try await harness.ledger() == linked)
+    }
+}

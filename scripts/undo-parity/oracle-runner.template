@@ -27,6 +27,7 @@ import {
   ungroupTransactions,
   updateTransaction,
 } from '#shared/transactions';
+import { validForTransfer } from '#shared/transfer';
 import { applyChanges, diffItems } from '#shared/util';
 
 const plan = JSON.parse(readFileSync(__PLAN_PATH__, 'utf8'));
@@ -248,6 +249,13 @@ function seedPrior(prior) {
   }
 }
 
+// Two rows of the world as a bank import leaves them: not linked, each with its own payee and category.
+function seedUnlinked(rows) {
+  for (const { id, payee, category } of rows) {
+    db.runQuery('UPDATE transactions SET transferred_id = NULL, description = ?, category = ? WHERE id = ?', [payee, category, id]);
+  }
+}
+
 // The calls of desktop-client's accounts/reconciliation.ts (which loot-core cannot import) and
 // mobile/accounts/AccountTransactions.tsx, built with the same shared helpers.
 async function performReconcileStep(step, send) {
@@ -451,6 +459,29 @@ async function perform(item, send) {
       await send('transactions-batch-update', changes);
       return;
     }
+    case 'make-transfer': {
+      // hooks/useTransactionBatchActions.ts onSetTransfer.
+      const payees = await runHandler(handlers['payees-get']);
+      const { data: transactions } = await aqlQuery(q('transactions').filter({ id: { $oneof: input.ids } }).select('*'));
+      const [fromTrans, toTrans] = transactions;
+      if (transactions.length !== 2 || !validForTransfer(fromTrans, toTrans)) {
+        throw new Error('Actual does not offer Make transfer for this selection');
+      }
+      const { data: accounts } = await aqlQuery(
+        q('accounts').filter({ id: { $oneof: [fromTrans.account, toTrans.account] } }).select(['id', 'offbudget']),
+      );
+      const offBudget = id => accounts.find(account => account.id === id)?.offbudget;
+      const cleared = offBudget(fromTrans.account) === offBudget(toTrans.account) ? { category: null } : {};
+      const payeeOf = account => payees.find(payee => payee.transfer_acct === account)?.id;
+      await send('transactions-batch-update', {
+        updated: [
+          { ...fromTrans, ...cleared, payee: payeeOf(toTrans.account), transfer_id: toTrans.id },
+          { ...toTrans, ...cleared, payee: payeeOf(fromTrans.account), transfer_id: fromTrans.id },
+        ],
+        runTransfers: false,
+      });
+      return;
+    }
     case 'reconcile':
       for (const step of input.steps) {
         vi.setSystemTime(new Date(step.at));
@@ -492,6 +523,7 @@ test(
           seedPrior(item.input.prior);
           record.stateBefore = await accountState();
         }
+        if (item.kind === 'make-transfer') seedUnlinked(item.input.prior);
         record.rowsBefore = await rowsOf();
         record.handlerCall = [];
         record.handlerResults = [];

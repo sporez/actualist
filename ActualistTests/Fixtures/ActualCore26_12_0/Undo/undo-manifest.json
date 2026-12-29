@@ -7,16 +7,16 @@
   },
   "generator": {
     "command": "ACTUALIST_PARITY_ORACLE_ROOT=<pinned-actual> node scripts/undo-parity/generate.mjs",
-    "sha256": "ada1aaae6df704fc1a8ccd627265a8613fb11bfc97532688f30bd0dc362f630e"
+    "sha256": "57e71cfe647f4c2ca3fb8d2833331a1c39fcc6d984c3dc86abd650e67ccd5185"
   },
   "helpers": [
     {
       "path": "scripts/undo-parity/cases.mjs",
-      "sha256": "b81e6846509305bf5e116bca622c032cb755e09600b44a4e900eae2587e82321"
+      "sha256": "2d572c047dc3a9cd375590d0d8ef64a42440db4231ccac080f802bc2a47f1dde"
     },
     {
       "path": "scripts/undo-parity/oracle-runner.template",
-      "sha256": "e06ca00ea64042742cacb3daa6101ddc3786673bc99225ac626f0bbf588fe061"
+      "sha256": "b192df071093c93d83cda93bfaed5fb2b049d8a9628201f1dfa598cfbdfeae48"
     },
     {
       "path": "scripts/parity/lib/oracle-pin.mjs",
@@ -29,7 +29,7 @@
   ],
   "seed": null,
   "timeZone": "UTC",
-  "caseCount": 26,
+  "caseCount": 27,
   "amountUnits": "integer minor units",
   "execution": "Actual handlers (budget/budget-amount, budget/transfer-category, transactions-batch-update, payee-create, budget/overwrite-goal-template, budget/apply-goal-template, rules-run, account-update) on an offline in-memory SQLite database with a loaded envelope spreadsheet, called as the mobile client calls them with the clock frozen, then loot-core's undo() once per undoable call",
   "scope": "synthetic local handler behavior only; no server round trip",
@@ -86,6 +86,10 @@
     {
       "path": "packages/loot-core/src/server/transactions/transfer.ts",
       "sha256": "309ebae609b20dee6053bc0a84e80e310a0d53fd4aed7c284d7e4379c9305701"
+    },
+    {
+      "path": "packages/loot-core/src/shared/transfer.ts",
+      "sha256": "4a6a6b81a40188bf17326319978e783b324ba7aee926999a9d26e1ceaa8c3bb6"
     },
     {
       "path": "packages/loot-core/src/server/payees/app.ts",
@@ -159,8 +163,8 @@
   "fixtures": [
     {
       "path": "ActualistTests/Fixtures/ActualCore26_12_0/Undo/undo-contract.json",
-      "sha256": "59baaae51ddfa4fb49bf7ac45426c4d5299b6a90e51aed1f652112d5dfc5124e",
-      "caseCount": 26,
+      "sha256": "e712bfb7e5bf431075c5d09766ae6d456f01495e8c4cea0b9f24a0eb8d8c98f5",
+      "caseCount": 27,
       "caseIDs": [
         "assign-groceries",
         "move-dining-to-groceries",
@@ -173,6 +177,7 @@
         "categorize-uncat",
         "batch-delete",
         "batch-categorize",
+        "make-transfer-split-line",
         "template-overwrite-month-with-rows",
         "template-overwrite-month-without-rows",
         "template-fill-empty",

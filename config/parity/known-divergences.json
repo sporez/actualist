@@ -1970,6 +1970,21 @@
       "status": "intended",
       "decided": "2026-12-28",
       "reason": "User decision 2026-12-28: preserve synced edits. Actual's undo sends the values from before the reconciliation whatever the cells hold by then. In the pinned Actual, with synthetic messages for an account rename and a new amount and note on the other leg applied through applyMessages after the reconciliation (one budget, not a second client), the first undo brought the old name back and the second the old amount and note. Covers only the undo of a reconciliation or an unlock, not the writes of Lock, Exit or Unlock themselves."
+    },
+    {
+      "id": "OP-279",
+      "domain": "undo-history",
+      "cases": [
+        "UndoOracleReplayTests/replaysUndoCase"
+      ],
+      "fixtureCases": [
+        "make-transfer-split-line"
+      ],
+      "summary": "Undoing Make Transfer sends only the cells it changes: the payee, the transfer link and the category of the two rows. Actual's onSetTransfer updates both whole rows, so its undo sends every column of both, 40 writes where 6 change a value. The rows after the action and after the undo are the same. The test requires exactly those six writes, with Actual's values.",
+      "opened": "2026-12-29",
+      "status": "intended",
+      "decided": "2026-12-29",
+      "reason": "Make Transfer writes only the cells that change (plan approved 2026-12-29). Same reason as OP-278: a whole-row undo would put back an amount, note or date that another device changed after the link."
     }
   ]
 }

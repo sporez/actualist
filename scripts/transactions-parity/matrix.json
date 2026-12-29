@@ -805,6 +805,79 @@
       ],
       "operation": "delete",
       "select": ["txn-a", "txn-b"]
+    },
+    {
+      "id": "batch-make-transfer",
+      "kind": "batch",
+      "seed": [
+        {"id": "txn-a", "account": "acct-main", "date": "2026-10-28", "amount": -597117, "payee": "payee-regular", "category": "category-food", "notes": "Autopay", "cleared": true, "reconciled": false, "imported_payee": "CARD PAYMENT"},
+        {"id": "txn-b", "account": "acct-target", "date": "2026-10-27", "amount": 597117, "payee": null, "category": "category-fun", "notes": null, "cleared": false, "reconciled": false, "imported_payee": "Payment"}
+      ],
+      "operation": "make-transfer",
+      "select": ["txn-a", "txn-b"]
+    },
+    {
+      "id": "batch-make-transfer-to-off-budget",
+      "kind": "batch",
+      "seed": [
+        {"id": "txn-a", "account": "acct-main", "date": "2026-10-05", "amount": -5000, "payee": "payee-regular", "category": "category-food", "notes": null, "cleared": true, "reconciled": false},
+        {"id": "txn-b", "account": "acct-off-a", "date": "2026-10-06", "amount": 5000, "payee": null, "category": "category-fun", "notes": "Stray category", "cleared": true, "reconciled": false}
+      ],
+      "operation": "make-transfer",
+      "select": ["txn-a", "txn-b"]
+    },
+    {
+      "id": "batch-make-transfer-from-off-budget",
+      "kind": "batch",
+      "seed": [
+        {"id": "txn-a", "account": "acct-off-a", "date": "2026-10-05", "amount": -5000, "payee": "payee-second", "category": null, "notes": null, "cleared": false, "reconciled": false, "schedule": "schedule-rent"},
+        {"id": "txn-b", "account": "acct-main", "date": "2026-10-09", "amount": 5000, "payee": "payee-regular", "category": "category-income", "notes": "Back on budget", "cleared": false, "reconciled": false}
+      ],
+      "references": {"schedules": [{"id": "schedule-rent", "tombstone": 0}]},
+      "operation": "make-transfer",
+      "select": ["txn-b", "txn-a"]
+    },
+    {
+      "id": "batch-make-transfer-both-off-budget",
+      "kind": "batch",
+      "seed": [
+        {"id": "txn-a", "account": "acct-off-a", "date": "2026-10-05", "amount": -5000, "payee": null, "category": "category-food", "notes": null, "cleared": false, "reconciled": false},
+        {"id": "txn-b", "account": "acct-off-b", "date": "2026-10-05", "amount": 5000, "payee": null, "category": null, "notes": null, "cleared": false, "reconciled": false}
+      ],
+      "operation": "make-transfer",
+      "select": ["txn-a", "txn-b"]
+    },
+    {
+      "id": "batch-make-transfer-named-not-linked-reconciled",
+      "kind": "batch",
+      "seed": [
+        {"id": "txn-a", "account": "acct-main", "date": "2026-10-26", "amount": -349225, "payee": "payee-to-target", "category": null, "notes": "Autopay", "cleared": true, "reconciled": true},
+        {"id": "txn-b", "account": "acct-target", "date": "2026-10-25", "amount": 349225, "payee": "payee-to-main", "category": null, "notes": "Thank you", "cleared": true, "reconciled": true}
+      ],
+      "operation": "make-transfer",
+      "select": ["txn-a", "txn-b"]
+    },
+    {
+      "id": "batch-make-transfer-deleted-references",
+      "kind": "batch",
+      "seed": [
+        {"id": "txn-a", "account": "acct-main", "date": "2026-10-05", "amount": -5000, "payee": "payee-regular", "category": "category-gone", "notes": null, "cleared": false, "reconciled": false, "schedule": "schedule-gone"},
+        {"id": "txn-b", "account": "acct-off-a", "date": "2026-10-05", "amount": 5000, "payee": null, "category": null, "notes": null, "cleared": false, "reconciled": false}
+      ],
+      "references": {"schedules": [{"id": "schedule-gone", "tombstone": 1}], "categories": [{"id": "category-gone"}]},
+      "operation": "make-transfer",
+      "select": ["txn-a", "txn-b"]
+    },
+    {
+      "id": "batch-make-transfer-merged-category",
+      "kind": "batch",
+      "seed": [
+        {"id": "txn-a", "account": "acct-main", "date": "2026-10-05", "amount": -5000, "payee": "payee-regular", "category": "category-old", "notes": null, "cleared": false, "reconciled": false},
+        {"id": "txn-b", "account": "acct-off-a", "date": "2026-10-05", "amount": 5000, "payee": null, "category": null, "notes": null, "cleared": false, "reconciled": false}
+      ],
+      "references": {"categories": [{"id": "category-old", "mergedInto": "category-food"}]},
+      "operation": "make-transfer",
+      "select": ["txn-a", "txn-b"]
     }
   ]
 }

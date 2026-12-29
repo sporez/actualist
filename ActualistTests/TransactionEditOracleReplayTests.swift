@@ -70,6 +70,13 @@ struct TransactionEditOracleReplayTests {
         "batch-delete",
         "batch-delete-both-transfer-legs",
         "batch-delete-reconciled",
+        "batch-make-transfer",
+        "batch-make-transfer-to-off-budget",
+        "batch-make-transfer-from-off-budget",
+        "batch-make-transfer-both-off-budget",
+        "batch-make-transfer-named-not-linked-reconciled",
+        "batch-make-transfer-deleted-references",
+        "batch-make-transfer-merged-category",
     ]
 
     @Test

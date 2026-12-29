@@ -56,7 +56,9 @@ enum TransactionBatchSQL {
                   plan.review.clearTarget == review.clearTarget,
                   plan.review.canSubmit,
                   plan.review.blockedCount == 0 else {
-                throw LocalFirstError.refusedChange("The selected transactions changed. Review the batch again.")
+                throw LocalFirstError.refusedChange(review.intent == .makeTransfer
+                    ? "The selected transactions changed. Select them again."
+                    : "The selected transactions changed. Review the batch again.")
             }
             guard authorization == plan.review.authorization else {
                 throw LocalFirstError.refusedChange("Confirm the reconciled transaction warning again.")
@@ -139,6 +141,10 @@ enum TransactionBatchSQL {
                 continue
             }
         }
+
+        let transferCounterparts = intent == .makeTransfer
+            ? TransferLinkSQL.counterparts(of: selections.compactMap { graphs[$0.transactionID]?.snapshots[$0.transactionID] })
+            : nil
 
         let graphRows = graphSnapshots.values.sorted { $0.id < $1.id }
         let targetClear: Bool?
@@ -283,6 +289,20 @@ enum TransactionBatchSQL {
                     accountIDs.formUnion(write.affectedAccountIDs)
                     if let account = row.accountID { accountIDs.insert(account) }
                     if let month = PackedDate.monthID(ofDate: row.dateValue) { monthIDs.insert(month) }
+                case .makeTransfer:
+                    guard let counterpart = transferCounterparts?[selection.transactionID] else {
+                        dispositions.append(.blocked(TransactionBatchDispositionReason(
+                            selection: selection,
+                            explanation: "These transactions can no longer be linked as a transfer."
+                        )))
+                        continue
+                    }
+                    messages += try TransferLinkSQL.linkMessages(
+                        row: row, counterpart: counterpart, columns: columns, builder: &builder, in: database, db: db
+                    )
+                    affectedIDs.insert(selection.transactionID)
+                    if let account = row.accountID { accountIDs.insert(account) }
+                    if let month = PackedDate.monthID(ofDate: row.dateValue) { monthIDs.insert(month) }
                 }
             }
 
@@ -417,6 +437,7 @@ enum TransactionBatchSQL {
         case .clear: intentText = "clear|\(clearTarget.map { $0 ? "true" : "false" } ?? "unknown")"
         case .categorize(let categoryID): intentText = "categorize|\(categoryID ?? "none")"
         case .delete: intentText = "delete"
+        case .makeTransfer: intentText = "make-transfer"
         }
         let scopeText: String
         switch context.scope {
@@ -636,6 +657,7 @@ private extension TransactionBatchIntent {
         case .clear: .clear
         case .categorize: .categorize
         case .delete: .delete
+        case .makeTransfer: .makeTransfer
         }
     }
 }

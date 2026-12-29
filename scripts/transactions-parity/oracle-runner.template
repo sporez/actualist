@@ -9,6 +9,7 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { expect, test } from 'vitest';
 
+import { aqlQuery } from '#server/aql';
 import * as db from '#server/db';
 import { loadMappings } from '#server/db/mappings';
 import { handlers } from '#server/main';
@@ -17,7 +18,9 @@ import { setSyncingMode } from '#server/sync';
 import { deserializeValue } from '#server/sync/serialization';
 import { insertRule, loadRules } from '#server/transactions/transaction-rules';
 import * as monthUtils from '#shared/months';
+import { q } from '#shared/query';
 import { deleteTransaction, updateTransaction } from '#shared/transactions';
+import { validForTransfer } from '#shared/transfer';
 import { applyChanges } from '#shared/util';
 
 const plan = JSON.parse(readFileSync(__PLAN_PATH__, 'utf8'));
@@ -68,9 +71,18 @@ const normalizeError = (error: unknown) =>
   error instanceof Error ? `${error.name}: ${error.message}` : String(error);
 
 // Extra rows only the edit cases use, so the creation cases' world is unchanged.
-async function seedEditWorld(rules): Promise<void> {
+async function seedEditWorld({ rules, references }): Promise<void> {
   await db.insertCategory({ id: 'category-fun', name: 'Fun', cat_group: 'group-oracle', is_income: 0 });
   await db.insertPayee({ id: 'payee-second', name: 'Grocer' });
+  // What a row can still point at: schedules, a deleted category and one merged into another.
+  for (const { id, tombstone } of references?.schedules ?? []) {
+    db.runQuery('INSERT INTO schedules (id, rule, tombstone) VALUES (?, ?, ?)', [id, `rule-${id}`, tombstone]);
+  }
+  for (const { id, mergedInto } of references?.categories ?? []) {
+    await db.insertCategory({ id, name: id, cat_group: 'group-oracle', is_income: 0 });
+    db.runQuery('UPDATE categories SET tombstone = 1 WHERE id = ?', [id]);
+    if (mergedInto) db.runQuery('UPDATE category_mapping SET transferId = ? WHERE id = ?', [mergedInto, id]);
+  }
   await loadMappings();
   for (const rule of rules ?? []) await insertRule(rule);
   await loadRules();
@@ -139,6 +151,32 @@ async function batchChanges(item, ids: string[]) {
   return changes;
 }
 
+// desktop-client useTransactionBatchActions: onSetTransfer, after its reconciled confirmation. It
+// sends both whole rows with `runTransfers: false`.
+async function makeTransferChanges(ids: string[]) {
+  const payees = await runHandler(handlers['payees-get']);
+  const { data: transactions } = await aqlQuery(q('transactions').filter({ id: { $oneof: ids } }).select('*'));
+  const [fromTrans, toTrans] = transactions;
+  if (transactions.length !== 2 || !validForTransfer(fromTrans, toTrans)) {
+    throw new Error('Actual does not offer Make transfer for this selection');
+  }
+  const fromPayee = payees.find(p => p.transfer_acct === fromTrans.account);
+  const toPayee = payees.find(p => p.transfer_acct === toTrans.account);
+  const { data: accounts } = await aqlQuery(
+    q('accounts').filter({ id: { $oneof: [fromTrans.account, toTrans.account] } }).select(['id', 'offbudget']),
+  );
+  const fromAccount = accounts.find(a => a.id === fromTrans.account);
+  const toAccount = accounts.find(a => a.id === toTrans.account);
+  const clearCategory = fromAccount?.offbudget === toAccount?.offbudget;
+  return {
+    updated: [
+      { ...fromTrans, ...(clearCategory ? { category: null } : {}), payee: toPayee?.id, transfer_id: toTrans.id },
+      { ...toTrans, ...(clearCategory ? { category: null } : {}), payee: fromPayee?.id, transfer_id: fromTrans.id },
+    ],
+    runTransfers: false,
+  };
+}
+
 async function runEdit(item, realID: (id: string) => string) {
   if (item.kind === 'update') {
     const changes = { ...item.changes };
@@ -156,7 +194,9 @@ async function runEdit(item, realID: (id: string) => string) {
       deleted: item.targets.map(id => ({ id: realID(id) })),
     });
   } else if (item.kind === 'batch') {
-    await runHandler(handlers['transactions-batch-update'], await batchChanges(item, item.select.map(realID)));
+    const ids = item.select.map(realID);
+    const changes = item.operation === 'make-transfer' ? await makeTransferChanges(ids) : await batchChanges(item, ids);
+    await runHandler(handlers['transactions-batch-update'], changes);
   } else {
     throw new Error(`unknown edit kind ${item.kind}`);
   }
@@ -218,7 +258,7 @@ test(
     for (const item of plan.editCases) {
       await global.emptyDatabase()();
       await seedWorld();
-      await seedEditWorld(item.rules);
+      await seedEditWorld(item);
       const record: Record<string, unknown> = { id: item.id, kind: item.kind, error: null };
       let pairs: Record<string, string> = {};
       let marker = 0;
@@ -228,6 +268,13 @@ test(
         record.seeded = await storedRows(true);
         if (item.rules) {
           record.seeded.rules = await db.all('SELECT * FROM rules ORDER BY id');
+        }
+        if (item.references) {
+          record.seeded.categories = await db.all(
+            'SELECT id, name, is_income, cat_group, sort_order, tombstone FROM categories ORDER BY id',
+          );
+          record.seeded.category_mapping = await db.all('SELECT id, transferId FROM category_mapping ORDER BY id');
+          record.seeded.schedules = await db.all('SELECT id, rule, tombstone FROM schedules ORDER BY id');
         }
         marker = await crdtMarker();
         await runEdit(item, id => minted.get(id) ?? id);

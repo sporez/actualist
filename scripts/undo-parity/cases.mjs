@@ -114,6 +114,18 @@ export const CASES = [
   { id: 'categorize-uncat', kind: 'categorize', input: { transactionID: 't-uncat', categoryID: 'cat-dining' } },
   { id: 'batch-delete', kind: 'batch-delete', input: { ids: ['t-simple', 't-uncat'] } },
   { id: 'batch-categorize', kind: 'batch-categorize', input: { ids: ['t-simple', 't-uncat'], categoryID: 'cat-bills' } },
+  // A split line and the card's deposit, unlinked and categorized before the action (`prior`).
+  {
+    id: 'make-transfer-split-line',
+    kind: 'make-transfer',
+    input: {
+      prior: [
+        { id: 't-mixed-2', payee: 'payee-grocer', category: 'cat-dining' },
+        { id: 't-mixed-card', payee: null, category: 'cat-misc' },
+      ],
+      ids: ['t-mixed-2', 't-mixed-card'],
+    },
+  },
   // Apply Templates then undo. 2026-09 has rows for groceries, dining and misc (misc with a goal) and
   // none for bills; 2026-10 has none at all.
   { id: 'template-overwrite-month-with-rows', kind: 'template-apply', input: { month: '2026-09', mode: 'overwrite' } },

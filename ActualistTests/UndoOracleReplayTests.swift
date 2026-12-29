@@ -26,6 +26,7 @@ struct UndoOracleReplayTests {
         "categorize-uncat",
         "batch-delete",
         "batch-categorize",
+        "make-transfer-split-line",
         "template-overwrite-month-with-rows",
         "template-overwrite-month-without-rows",
         "template-fill-empty",
@@ -92,10 +93,19 @@ struct UndoOracleReplayTests {
             !divergences.contains { $0.covers(mismatch.path) }
         }
         #expect(strict.isEmpty, Comment(rawValue: OracleComparison.report(caseID, strict) + values))
+        if let cells = Self.changedUndoCells[caseID] {
+            let needed = try UndoReconcileOracleReplay.writes(expected.field("undoWrites")).filter { cells.contains($0.cell) }
+            #expect(needed.count == cells.count)
+            #expect(try UndoReconcileOracleReplay.writes(actual.field("undoWrites")) == needed, Comment(rawValue: values))
+        }
         for divergence in divergences {
             let known = comparison.mismatches.filter { divergence.covers($0.path) }
             let report = Comment(rawValue: OracleComparison.report(caseID, known) + values)
             switch divergence.op {
+            case "OP-279":
+                withKnownIssue("OP-279: undoing Make Transfer sends only the cells it changes") {
+                    #expect(known.isEmpty, report)
+                }
             case "OP-122":
                 withKnownIssue("OP-122: undoing a move clears no Reassigned note") {
                     #expect(known.isEmpty, report)
@@ -200,12 +210,20 @@ struct UndoOracleReplayTests {
 
     private static let divergences: [String: [OracleKnownDivergence]] = [
         "move-dining-to-groceries": [OracleKnownDivergence(op: "OP-122", patterns: [prefix("undoWrites")])],
+        "make-transfer-split-line": [OracleKnownDivergence(op: "OP-279", patterns: ["^undoWrites$"])],
         // Actual also writes an empty row for the category without a template, so the row lists differ in
         // length.
         "template-overwrite-month-without-rows": [
             OracleKnownDivergence(op: "OP-128", patterns: [#"^rowsAfter(Action|Undo)\.zero_budgets$"#]),
             OracleKnownDivergence(op: "OP-181", patterns: [prefix("undoWrites")]),
         ],
+    ]
+
+    /// OP-279: the cells the undo changes. Actualist sends exactly these, with Actual's values.
+    private static let changedUndoCells: [String: Set<String>] = [
+        "make-transfer-split-line": Set(["t-mixed-2", "t-mixed-card"].flatMap { row in
+            ["category", "description", "transferred_id"].map { "transactions.\(row).\($0)" }
+        }),
     ]
 
     /// OP-278, by case and undo (from 0): the cells Actual's undo sends although they already hold the value.

@@ -167,6 +167,7 @@ struct BudgetActionUndoPreview: Equatable, Sendable {
             case cleared
             case duplicateRemoval
             case mergeRestoration
+            case unlinkTransfer
         }
 
         var id: String

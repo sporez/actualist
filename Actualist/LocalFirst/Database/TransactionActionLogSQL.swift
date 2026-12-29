@@ -524,6 +524,7 @@ enum TransactionActionLogSQL {
                 case .clear: effect = .cleared
                 case .categorize: effect = .recategorize
                 case .delete: effect = .restore
+                case .makeTransfer: effect = .unlinkTransfer
                 }
                 return BudgetActionUndoPreview.TransactionLine(
                     id: id,

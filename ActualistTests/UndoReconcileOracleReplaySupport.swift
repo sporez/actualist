@@ -315,7 +315,7 @@ enum UndoReconcileOracleReplay {
         }
     }
 
-    private static func writes(_ value: OracleValue?) throws -> [Write] {
+    static func writes(_ value: OracleValue?) throws -> [Write] {
         guard case .array(let items)? = value else { throw OracleReplayError.malformedFixture("an undo without writes") }
         return try items.map { item in
             guard case .string(let dataset)? = item.field("dataset"), case .string(let row)? = item.field("row"),

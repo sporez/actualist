@@ -358,6 +358,8 @@ struct ActualTransaction: Identifiable, Hashable, Sendable {
     let error: SplitTransactionError?
     /// A split line's stored `sort_order`; local reads leave it nil on other rows.
     let sortOrder: Double?
+    /// The other side of a linked transfer. A row can name a transfer payee without one.
+    let transferID: String?
 
     init(
         id: String?,
@@ -377,7 +379,8 @@ struct ActualTransaction: Identifiable, Hashable, Sendable {
         parentID: String? = nil,
         schedule: String? = nil,
         error: SplitTransactionError? = nil,
-        sortOrder: Double? = nil
+        sortOrder: Double? = nil,
+        transferID: String? = nil
     ) {
         self.id = id
         self.account = account
@@ -397,5 +400,6 @@ struct ActualTransaction: Identifiable, Hashable, Sendable {
         self.schedule = schedule
         self.error = error
         self.sortOrder = sortOrder
+        self.transferID = transferID
     }
 }

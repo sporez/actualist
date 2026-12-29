@@ -296,6 +296,7 @@ extension TransactionBatchReview {
         case .clear: clearTarget == false ? "Mark as Uncleared" : "Mark as Cleared"
         case .categorize: "Change Categories"
         case .delete: "Delete Transactions"
+        case .makeTransfer: "Make Transfer"
         }
     }
 
@@ -304,6 +305,7 @@ extension TransactionBatchReview {
         case .clear: clearTarget == false ? "Unclear" : "Clear"
         case .categorize: "Categorize"
         case .delete: "Delete"
+        case .makeTransfer: "Make Transfer"
         }
     }
 }

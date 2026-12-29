@@ -72,6 +72,9 @@ enum UndoOracleReplay {
         let url = directory.appending(path: "db.sqlite")
         let database = try await OracleReplayDatabase.starter(at: url, localNodeID: "node1")
         try await seed(database, world: world)
+        if kind == "make-transfer" {
+            try await unlink(try OracleJSON.objects(input["prior"], "prior"), in: database)
+        }
 
         let store = LocalFirstActualStore(
             keychain: KeychainStore(service: UUID().uuidString, account: "token", backend: FakeKeychainBackend())
@@ -210,6 +213,8 @@ enum UndoOracleReplay {
                 ids: input["ids"] as? [String] ?? [],
                 intent: .categorize(categoryID: try OracleJSON.string(input, "categoryID"))
             )
+        case "make-transfer":
+            try await commitBatch(store, ids: input["ids"] as? [String] ?? [], intent: .makeTransfer)
         case "template-apply":
             let command: BudgetTemplateCommand = switch try OracleJSON.string(input, "mode") {
             case "overwrite": .overwrite
@@ -273,6 +278,22 @@ enum UndoOracleReplay {
             throw OracleReplayError.malformedFixture("the editor builds no draft for this input")
         }
         return draft
+    }
+
+    /// Two rows of the world as a bank import leaves them: not linked, each with its own payee and category.
+    private static func unlink(_ rows: [[String: Any]], in database: BudgetDatabase) async throws {
+        let updates = try rows.map { row in
+            (payee: row["payee"] as? String, category: row["category"] as? String, id: try OracleJSON.string(row, "id"))
+        }
+        let queue = await database.queue
+        try await queue.write { db in
+            for row in updates {
+                try db.execute(
+                    sql: "UPDATE transactions SET transferred_id = NULL, description = ?, category = ? WHERE id = ?",
+                    arguments: [row.payee, row.category, row.id]
+                )
+            }
+        }
     }
 
     /// The selection toolbar's review, then the review sheet's confirmation.

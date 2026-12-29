@@ -41,6 +41,8 @@ enum TransactionBatchIntent: Hashable, Sendable {
     case clear
     case categorize(categoryID: String?)
     case delete
+    /// Links the two selected transactions as one transfer.
+    case makeTransfer
 }
 
 enum TransactionBatchDisposition: Hashable, Sendable, Identifiable {

@@ -36,7 +36,7 @@ the rows, makes the call, and records the messages and the rows again.
 | --- | --- |
 | `update` | `transactions-batch-update` `updated: [{id, ...changed fields}]` with `learnCategories: true`, as the desktop table and mobile editor send with the default preference; `payee-create` first for a new payee |
 | `delete` | `transactions-batch-update` `deleted: [{id}]` |
-| `batch` | The diff `useTransactionBatchActions` builds from the selected rows with `shared/transactions`: `categorize` (None is sent as `''`), `clear` (clears all if any is uncleared, skipping reconciled rows) or `delete`. No `learnCategories`, as the hook sends none |
+| `batch` | The diff `useTransactionBatchActions` builds from the selected rows with `shared/transactions`: `categorize` (None is sent as `''`), `clear` (clears all if any is uncleared, skipping reconciled rows) or `delete`. `make-transfer` is the hook's `onSetTransfer` after its reconciled confirmation: both whole rows with each other's transfer payee and link, `runTransfers: false`, and no category when both accounts are on or both off budget. The hook reads the rows with a query that resolves references, so it also stores a deleted schedule or category as null and a merged category as its target; a case's `references` seeds those. No `learnCategories`, as the hook sends none |
 
 The two clients' rules are mirrored in the runner; the manifest hashes the client
 sources so a re-pin shows when they change. Learning cases use 2016 dates, because

@@ -50,6 +50,7 @@ const sourceFiles = [
   'packages/loot-core/src/server/mutators.ts',
   'packages/loot-core/src/server/transactions/transaction-rules.ts',
   'packages/loot-core/src/shared/transactions.ts',
+  'packages/loot-core/src/shared/transfer.ts',
   'packages/loot-core/src/shared/util.ts',
   'packages/loot-core/src/shared/months.ts',
   'packages/loot-core/src/mocks/setup.ts',
@@ -222,6 +223,10 @@ function normalizeEditRecord(record) {
     if ([...roles.values()].includes(role)) throw new Error(`${record.id}: two minted ids want the role ${role}`);
     roles.set(message.row, role);
   }
+  // A whole-row update resends a seeded row's own sort order; only a new one becomes the token.
+  const seededOrder = new Map(record.seeded.transactions.map(row => [row.id, row.sort_order]));
+  const isNewOrder = message => message.column === 'sort_order' && message.value !== null
+    && message.value !== seededOrder.get(message.row);
   const rename = value => {
     if (typeof value !== 'string') return value;
     if (roles.has(value)) return roles.get(value);
@@ -243,7 +248,7 @@ function normalizeEditRecord(record) {
       dataset: message.dataset,
       row: rename(message.row),
       column: message.column,
-      value: message.column === 'sort_order' && message.value !== null ? SORT_ORDER_TOKEN : rename(message.value),
+      value: isNewOrder(message) ? SORT_ORDER_TOKEN : rename(message.value),
     })),
     rows: renameRows(record.rows),
   };

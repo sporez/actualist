@@ -314,7 +314,8 @@ enum TransactionReadSQL {
             parentID: isChild ? parentID : nil,
             schedule: row["schedule"],
             error: SplitTransactionError.parse(row["error"]),
-            sortOrder: isChild ? SQLiteValueCoercion.number(row, "sort_order") : nil
+            sortOrder: isChild ? SQLiteValueCoercion.number(row, "sort_order") : nil,
+            transferID: SQLiteValueCoercion.nonEmptyString(row, "transfer_id")
         )
     }
 
@@ -405,7 +406,8 @@ enum TransactionReadSQL {
             \(split.qualifiedIsChild) AS is_child,
             \(split.qualifiedSchedule) AS schedule,
             \(split.qualifiedError) AS error,
-            \(split.qualifiedSortOrder) AS sort_order
+            \(split.qualifiedSortOrder) AS sort_order,
+            \(joins.transferIDExpression) AS transfer_id
             """
     }
 

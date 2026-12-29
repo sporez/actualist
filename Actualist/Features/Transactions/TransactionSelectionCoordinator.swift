@@ -122,7 +122,7 @@ final class TransactionSelectionCoordinator {
                 && Set(skippedIDs).count == skippedIDs.count
                 && Set(skippedIDs).isSubset(of: Set(selected.map(\.transactionID)))
                 && skippedIDs.allSatisfy { rowsByID[$0]?.reconciled == true }
-        case .categorize, .delete:
+        case .categorize, .delete, .makeTransfer:
             clearContractMatches = review.clearTarget == nil && skippedIDs.isEmpty
         }
         let authorizationMatches: Bool

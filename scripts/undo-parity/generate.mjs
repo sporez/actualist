@@ -56,6 +56,8 @@ const expectedSourceHashes = {
     '2c32a9e4a3f54da01dd54d9a141abaef9f3740daa6900640f804da17db9e6c02',
   'packages/loot-core/src/server/transactions/transfer.ts':
     '309ebae609b20dee6053bc0a84e80e310a0d53fd4aed7c284d7e4379c9305701',
+  'packages/loot-core/src/shared/transfer.ts':
+    '4a6a6b81a40188bf17326319978e783b324ba7aee926999a9d26e1ceaa8c3bb6',
   'packages/loot-core/src/server/payees/app.ts':
     '1a43aa76ea22fe96a2b10f9b93727d4ec7f1f80138dd2a4a776f5a4687507b76',
   'packages/loot-core/src/server/accounts/app.ts':

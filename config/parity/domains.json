@@ -545,6 +545,8 @@
         "Actualist/LocalFirst/Database/TransactionEditSQL.swift",
         "Actualist/LocalFirst/Database/TransferSQL.swift",
         "Actualist/LocalFirst/Database/TransferRulePreviewSQL.swift",
+        "Actualist/LocalFirst/Database/TransferLinkSQL.swift",
+        "Actualist/Shared/TransferPairing.swift",
         "Actualist/LocalFirst/Database/TransactionBatchSQL.swift",
         "Actualist/LocalFirst/Database/TransactionBatchDeleteSQL.swift",
         "Actualist/LocalFirst/Database/TransactionBatchSnapshotSQL.swift",
