@@ -27,6 +27,9 @@ struct UndoOracleReplayTests {
         "batch-delete",
         "batch-categorize",
         "make-transfer-split-line",
+        "make-transfer-deleted-category",
+        "make-transfer-merged-category",
+        "make-transfer-deleted-schedule",
         "template-overwrite-month-with-rows",
         "template-overwrite-month-without-rows",
         "template-fill-empty",
@@ -93,11 +96,6 @@ struct UndoOracleReplayTests {
             !divergences.contains { $0.covers(mismatch.path) }
         }
         #expect(strict.isEmpty, Comment(rawValue: OracleComparison.report(caseID, strict) + values))
-        if let cells = Self.changedUndoCells[caseID] {
-            let needed = try UndoReconcileOracleReplay.writes(expected.field("undoWrites")).filter { cells.contains($0.cell) }
-            #expect(needed.count == cells.count)
-            #expect(try UndoReconcileOracleReplay.writes(actual.field("undoWrites")) == needed, Comment(rawValue: values))
-        }
         for divergence in divergences {
             let known = comparison.mismatches.filter { divergence.covers($0.path) }
             let report = Comment(rawValue: OracleComparison.report(caseID, known) + values)
@@ -211,6 +209,9 @@ struct UndoOracleReplayTests {
     private static let divergences: [String: [OracleKnownDivergence]] = [
         "move-dining-to-groceries": [OracleKnownDivergence(op: "OP-122", patterns: [prefix("undoWrites")])],
         "make-transfer-split-line": [OracleKnownDivergence(op: "OP-279", patterns: ["^undoWrites$"])],
+        "make-transfer-deleted-category": [OracleKnownDivergence(op: "OP-279", patterns: ["^undoWrites$"])],
+        "make-transfer-merged-category": [OracleKnownDivergence(op: "OP-279", patterns: ["^undoWrites$"])],
+        "make-transfer-deleted-schedule": [OracleKnownDivergence(op: "OP-279", patterns: ["^undoWrites$"])],
         // Actual also writes an empty row for the category without a template, so the row lists differ in
         // length.
         "template-overwrite-month-without-rows": [
@@ -219,12 +220,97 @@ struct UndoOracleReplayTests {
         ],
     ]
 
-    /// OP-279: the cells the undo changes. Actualist sends exactly these, with Actual's values.
-    private static let changedUndoCells: [String: Set<String>] = [
-        "make-transfer-split-line": Set(["t-mixed-2", "t-mixed-card"].flatMap { row in
-            ["category", "description", "transferred_id"].map { "transactions.\(row).\($0)" }
-        }),
-    ]
+    /// The cells Make Transfer and its undo change (OP-279). Undoing a merged category leaves its target,
+    /// which the link already stored.
+    nonisolated private static let makeTransferCells: [String: (forward: Set<String>, undo: Set<String>)] = {
+        let split: Set = [
+            "t-mixed-2.category", "t-mixed-2.description", "t-mixed-2.transferred_id",
+            "t-mixed-card.category", "t-mixed-card.description", "t-mixed-card.transferred_id",
+        ]
+        let links: Set = [
+            "t-xfer.description", "t-xfer.transferred_id", "t-xfer-card.description", "t-xfer-card.transferred_id",
+        ]
+        let category = links.union(["t-xfer.category"])
+        let schedule = category.union(["t-xfer.schedule"])
+        return [
+            "make-transfer-split-line": (split, split),
+            "make-transfer-deleted-category": (category, category),
+            "make-transfer-merged-category": (category, links),
+            "make-transfer-deleted-schedule": (schedule, schedule),
+        ]
+    }()
+
+    /// Actual's raw messages for a Make Transfer case beside the stored cells before them. `ours` starts as
+    /// exactly what Actualist should send.
+    private static func audit(_ caseID: String, undo: Bool) throws -> MakeTransferWriteAudit {
+        let entry = try OracleFixtureCases(domain: domain, fileName: fileName, outputKey: "rowsAfterUndo").entry(caseID)
+        let cells = try #require(makeTransferCells[caseID])
+        let rows = try #require(try OracleJSON.object(entry["input"], "input")["ids"] as? [String])
+        let before = try OracleJSON.object(entry[undo ? "rowsAfterAction" : "rowsBefore"], "rows")
+        let stored = try UndoReconcileOracleReplay.cells(transactions: before["transactions"], accounts: [Any]())
+        let actual = try UndoReconcileOracleReplay.writes(OracleValue(json: entry[undo ? "undoMessages" : "messages"] ?? NSNull()))
+        let changed = undo ? cells.undo : cells.forward
+        return MakeTransferWriteAudit(
+            rows: rows,
+            changed: changed,
+            stored: Dictionary(uniqueKeysWithValues: stored.flatMap { row, columns in
+                columns.map { ("\(row).\($0.key)", $0.value) }
+            }),
+            actual: actual,
+            ours: actual.filter { changed.contains(String($0.cell.dropFirst("transactions.".count))) }
+        )
+    }
+
+    /// The raw messages of the link and of its undo, against Actual's, and every stored cell at each stage.
+    @Test(arguments: makeTransferCells.keys.sorted())
+    func makeTransferSendsExactlyTheCellsThatChange(caseID: String) async throws {
+        let entry = try OracleFixtureCases(domain: Self.domain, fileName: Self.fileName, outputKey: "rowsAfterUndo").entry(caseID)
+        let run = try await UndoOracleReplay.run(entry: entry, world: try Self.world(Self.domain, Self.fileName))
+        #expect(run.outcome == "applied")
+        for (undo, messages) in [(false, run.forward), (true, run.undone)] {
+            var audit = try Self.audit(caseID, undo: undo)
+            audit.ours = messages.map { message in
+                MakeTransferWriteAudit.Write(
+                    cell: "\(message.dataset).\(message.row).\(message.column)",
+                    value: ReplayNormalizer.parse(message.serializedValue)
+                )
+            }
+            #expect(audit.problems.isEmpty, "undo \(undo): \(audit.problems)")
+        }
+        // No row is new here, so `sort_order` compares too.
+        for (key, rows) in [
+            ("rowsBefore", run.rowsBefore), ("rowsAfterAction", run.rowsAfterAction), ("rowsAfterUndo", run.rowsAfterUndo),
+        ] {
+            let expected = OracleWriteReplay.sortedRows(try OracleValue(json: entry[key] ?? NSNull()))
+            #expect(OracleWriteReplay.sortedRows(rows).field("transactions") == expected.field("transactions"), "\(key)")
+        }
+    }
+
+    enum AuditChange: CaseIterable {
+        case actualDropsACell, actualAddsACell, actualRepeatsACell, actualChangesAnOmittedSortOrder
+        case oursDropsACell, oursRepeatsACell, oursSendsAnUnchangedCell, oursSendsAnotherValue
+    }
+
+    /// The audit accepts Actual's own list and none of these.
+    @Test(arguments: AuditChange.allCases)
+    func makeTransferAuditNoticesEveryChange(change: AuditChange) throws {
+        var audit = try Self.audit("make-transfer-split-line", undo: true)
+        #expect(audit.problems.isEmpty, "\(audit.problems)")
+        #expect(audit.actual.count == 40 && audit.ours.count == 6)
+        let sortOrder = try #require(audit.actual.firstIndex { $0.cell == "transactions.t-mixed-2.sort_order" })
+        switch change {
+        case .actualDropsACell: audit.actual.remove(at: sortOrder)
+        case .actualAddsACell: audit.actual.append(.init(cell: "transactions.t-mixed-2.pending", value: .null))
+        case .actualRepeatsACell: audit.actual.append(audit.actual[sortOrder])
+        case .actualChangesAnOmittedSortOrder:
+            audit.actual[sortOrder] = .init(cell: audit.actual[sortOrder].cell, value: try OracleValue(json: -3))
+        case .oursDropsACell: audit.ours.removeLast()
+        case .oursRepeatsACell: audit.ours.append(audit.ours[0])
+        case .oursSendsAnUnchangedCell: audit.ours.append(audit.actual[sortOrder])
+        case .oursSendsAnotherValue: audit.ours[0] = .init(cell: audit.ours[0].cell, value: .string("other"))
+        }
+        #expect(!audit.problems.isEmpty)
+    }
 
     /// OP-278, by case and undo (from 0): the cells Actual's undo sends although they already hold the value.
     private static let omittedUndoWrites: [String: [Int: Set<String>]] = [

@@ -9,7 +9,7 @@ import GRDB
 @MainActor
 enum UndoReconcileOracleReplay {
     private static let budgetID = UndoOracleReplay.budgetID
-    private typealias Cells = [String: [String: OracleValue]]
+    typealias Cells = [String: [String: OracleValue]]
 
     // MARK: Expected
 
@@ -338,7 +338,7 @@ enum UndoReconcileOracleReplay {
         })
     }
 
-    private static func cells(transactions: Any?, accounts: Any?) throws -> Cells {
+    static func cells(transactions: Any?, accounts: Any?) throws -> Cells {
         cells(
             transactions: .object(["transactions": try OracleValue(json: transactions ?? NSNull())]),
             accounts: .object(["accounts": try OracleValue(json: accounts ?? NSNull())])

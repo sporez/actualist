@@ -506,6 +506,7 @@ enum BudgetActionUndo {
             }
         case .transactionBatch(let batch):
             for snapshot in batch.beforeSnapshots { add(accountID: snapshot.accountID, categoryID: snapshot.assignedCategoryID) }
+            references.categoryIDs.subtract(batch.obsoleteCategoryIDs ?? [])
         case .transactionMerge(let merge):
             for snapshot in merge.beforeSnapshots { add(accountID: snapshot.accountID, categoryID: snapshot.assignedCategoryID) }
         case .assign, .move, .template, .createTransaction, .editTransaction, .categorize,

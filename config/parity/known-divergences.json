@@ -1978,13 +1978,15 @@
         "UndoOracleReplayTests/replaysUndoCase"
       ],
       "fixtureCases": [
-        "make-transfer-split-line"
+        "make-transfer-split-line",
+        "make-transfer-deleted-category",
+        "make-transfer-merged-category",
+        "make-transfer-deleted-schedule"
       ],
-      "summary": "Undoing Make Transfer sends only the cells it changes: the payee, the transfer link and the category of the two rows. Actual's onSetTransfer updates both whole rows, so its undo sends every column of both, 40 writes where 6 change a value. The rows after the action and after the undo are the same. The test requires exactly those six writes, with Actual's values.",
+      "summary": "Undoing Make Transfer sends only the cells it changes: the payee, the transfer link, and the category or schedule the link cleared. Actual's onSetTransfer updates both whole rows, so its undo sends all 20 columns of each, 40 writes. The rows after the action and after the undo are the same. Undecided. The narrower undo keeps an edit from another device that has not arrived yet; the whole-row undo replaces it. An edit that has arrived blocks the undo either way. MakeTransferWriteAudit pins every omitted cell and its value.",
       "opened": "2026-12-29",
-      "status": "intended",
-      "decided": "2026-12-29",
-      "reason": "Make Transfer writes only the cells that change (plan approved 2026-12-29). Same reason as OP-278: a whole-row undo would put back an amount, note or date that another device changed after the link."
+      "status": "open",
+      "reviewBy": "2027-01-31"
     }
   ]
 }

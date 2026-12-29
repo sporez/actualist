@@ -250,10 +250,23 @@ function seedPrior(prior) {
 }
 
 // Two rows of the world as a bank import leaves them: not linked, each with its own payee and category.
-function seedUnlinked(rows) {
-  for (const { id, payee, category } of rows) {
-    db.runQuery('UPDATE transactions SET transferred_id = NULL, description = ?, category = ? WHERE id = ?', [payee, category, id]);
+// `references` are the deleted schedules and the deleted or merged categories they still point at.
+async function seedUnlinked({ prior, references, offBudget }) {
+  for (const { id, mergedInto } of references?.categories ?? []) {
+    db.runQuery('INSERT INTO categories (id, name, is_income, cat_group, sort_order, tombstone) VALUES (?, ?, 0, ?, 1, 1)', [id, id, 'grp-expenses']);
+    db.runQuery('INSERT INTO category_mapping (id, transferId) VALUES (?, ?)', [id, mergedInto ?? id]);
   }
+  for (const { id } of references?.schedules ?? []) {
+    db.runQuery('INSERT INTO schedules (id, rule, tombstone) VALUES (?, ?, 1)', [id, `rule-${id}`]);
+  }
+  for (const id of offBudget ?? []) db.runQuery('UPDATE accounts SET offbudget = 1 WHERE id = ?', [id]);
+  for (const { id, payee, category, schedule } of prior) {
+    db.runQuery(
+      'UPDATE transactions SET transferred_id = NULL, description = ?, category = ?, schedule = ? WHERE id = ?',
+      [payee, category, schedule ?? null, id],
+    );
+  }
+  await loadMappings();
 }
 
 // The calls of desktop-client's accounts/reconciliation.ts (which loot-core cannot import) and
@@ -523,7 +536,7 @@ test(
           seedPrior(item.input.prior);
           record.stateBefore = await accountState();
         }
-        if (item.kind === 'make-transfer') seedUnlinked(item.input.prior);
+        if (item.kind === 'make-transfer') await seedUnlinked(item.input);
         record.rowsBefore = await rowsOf();
         record.handlerCall = [];
         record.handlerResults = [];

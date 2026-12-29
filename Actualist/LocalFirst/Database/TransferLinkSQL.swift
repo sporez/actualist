@@ -58,6 +58,25 @@ enum TransferLinkSQL {
         }
     }
 
+    /// The categories the undo of a link puts back. Actual's undo reads a row's old category through the
+    /// merge mapping (loot-core `sync/index.ts`, `fetchAll`), so a merged one comes back as its target.
+    /// One already deleted comes back as stored, and is recorded so that Undo does not require it.
+    static func resolveUndoCategories(
+        of inverse: inout TransactionBatchTransactionInverse,
+        in database: isolated BudgetDatabase,
+        db: Database
+    ) throws {
+        let targets = try CategorySQL.mergedCategoryTargets(in: database, db: db)
+        for index in inverse.beforeSnapshots.indices
+        where inverse.selectedTransactionIDs.contains(inverse.beforeSnapshots[index].id) {
+            guard let stored = inverse.beforeSnapshots[index].categoryID else { continue }
+            inverse.beforeSnapshots[index].categoryID = targets[stored] ?? stored
+        }
+        inverse.obsoleteCategoryIDs = try Set(inverse.beforeSnapshots.compactMap(\.assignedCategoryID)).filter {
+            try !TransactionBatchSnapshotSQL.transactionBatchLiveCategoryExists(id: $0, in: database, db: db)
+        }.sorted()
+    }
+
     private static func liveCategoryID(
         _ storedID: String?,
         in database: isolated BudgetDatabase,

@@ -206,6 +206,32 @@ struct MakeTransferTests {
         #expect(try await harness.ledger() == linked)
     }
 
+    /// A reference already gone at the link may come back with the undo (the oracle covers those). One
+    /// deleted afterwards still blocks it, also when a merged category had resolved to it.
+    @Test(arguments: [false, true])
+    func undoIsRefusedWhenItsCategoryIsDeletedAfterTheLink(mergedBefore: Bool) async throws {
+        let harness = try await downloadedPayment()
+        if mergedBefore {
+            try await harness.execute("""
+                UPDATE category_mapping SET transferId = 'utilities' WHERE id = 'groceries';
+                UPDATE categories SET tombstone = 1 WHERE id = 'groceries';
+                """)
+        }
+        try await harness.commit(harness.review())
+        try await harness.execute("UPDATE categories SET tombstone = 1 WHERE id = '\(mergedBefore ? "utilities" : "groceries")'")
+        let linked = try await harness.ledger()
+        let pending = try await harness.pendingCount()
+        let action = try #require(try await ActionLogStorageSQL.recentBudgetActions(in: harness.database).first)
+
+        let preview = try await harness.store.history.budgetActionUndoPreview(actionID: action.id, budgetID: "group-1")
+        #expect(preview.block == .referencedRowMissing)
+        await #expect(throws: LocalFirstError.self) {
+            try await harness.store.history.undoBudgetActionAndRefresh(actionID: action.id, budgetID: "group-1")
+        }
+        #expect(try await harness.ledger() == linked)
+        #expect(try await harness.pendingCount() == pending)
+    }
+
     // MARK: - Screens
 
     @Test func oneTapLinksTheSelectionAndAStaleOneSaysWhy() async throws {

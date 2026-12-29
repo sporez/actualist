@@ -24,7 +24,7 @@ struct TransactionBatchTransactionSnapshot: Codable, Equatable, Sendable {
     let dateValue: Int?
     let amount: Int?
     let payeeID: String?
-    let categoryID: String?
+    var categoryID: String?
     let notes: String?
     let cleared: Bool?
     let reconciled: Bool?
@@ -69,4 +69,7 @@ struct TransactionBatchTransactionInverse: Codable, Equatable, Sendable {
     var beforeSnapshots: [TransactionBatchTransactionSnapshot]
     var afterSnapshots: [TransactionBatchTransactionSnapshot]
     var learning: BudgetActionLearningSideEffect
+    /// Categories the before rows named that were already deleted at the action. Undo may put these
+    /// back; one deleted since still blocks it. Only Make Transfer records them.
+    var obsoleteCategoryIDs: [String]? = nil
 }

@@ -126,6 +126,45 @@ export const CASES = [
       ids: ['t-mixed-2', 't-mixed-card'],
     },
   },
+  // Rows that still point at something already gone when they are linked (`references`). A merged category
+  // stays, as its target, only on an on-budget row linked to an off-budget account (`offBudget`).
+  {
+    id: 'make-transfer-deleted-category',
+    kind: 'make-transfer',
+    input: {
+      references: { categories: [{ id: 'cat-gone' }] },
+      prior: [
+        { id: 't-xfer', payee: 'payee-grocer', category: 'cat-gone' },
+        { id: 't-xfer-card', payee: null, category: null },
+      ],
+      ids: ['t-xfer', 't-xfer-card'],
+    },
+  },
+  {
+    id: 'make-transfer-merged-category',
+    kind: 'make-transfer',
+    input: {
+      references: { categories: [{ id: 'cat-old', mergedInto: 'cat-dining' }] },
+      offBudget: ['acct-card'],
+      prior: [
+        { id: 't-xfer', payee: 'payee-grocer', category: 'cat-old' },
+        { id: 't-xfer-card', payee: null, category: null },
+      ],
+      ids: ['t-xfer', 't-xfer-card'],
+    },
+  },
+  {
+    id: 'make-transfer-deleted-schedule',
+    kind: 'make-transfer',
+    input: {
+      references: { schedules: [{ id: 'sched-gone' }] },
+      prior: [
+        { id: 't-xfer', payee: 'payee-grocer', category: 'cat-dining', schedule: 'sched-gone' },
+        { id: 't-xfer-card', payee: null, category: null },
+      ],
+      ids: ['t-xfer', 't-xfer-card'],
+    },
+  },
   // Apply Templates then undo. 2026-09 has rows for groceries, dining and misc (misc with a goal) and
   // none for bills; 2026-10 has none at all.
   { id: 'template-overwrite-month-with-rows', kind: 'template-apply', input: { month: '2026-09', mode: 'overwrite' } },

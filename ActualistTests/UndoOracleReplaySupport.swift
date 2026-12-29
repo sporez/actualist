@@ -59,7 +59,38 @@ enum UndoOracleReplay {
 
     // MARK: Replay
 
+    /// One case as it ran: the stored rows at each stage and the raw messages, in the order they were sent.
+    struct Run {
+        var outcome: String
+        let rowsBefore: OracleValue
+        let rowsAfterAction: OracleValue
+        let rowsAfterUndo: OracleValue
+        let forward: [ActualSyncDecodedMessage]
+        let undone: [ActualSyncDecodedMessage]
+    }
+
     static func replay(entry: [String: Any], world: [String: Any]) async throws -> OracleValue {
+        let run = try await run(entry: entry, world: world)
+        let aliases = newIDAliases(
+            messages: run.forward + run.undone,
+            rows: [run.rowsBefore, run.rowsAfterAction, run.rowsAfterUndo],
+            seeded: seededIDs(world)
+        )
+        func rows(_ value: OracleValue) -> OracleValue {
+            comparableRows(OracleWriteReplay.aliased(value, aliases))
+        }
+        return .object([
+            "outcome": .string(run.outcome),
+            "rowsBefore": rows(run.rowsBefore),
+            "rowsAfterAction": rows(run.rowsAfterAction),
+            "undoWrites": OracleWriteReplay.sortedWrites(
+                OracleWriteReplay.aliased(OracleWriteReplay.netWrites(run.undone), aliases)
+            ),
+            "rowsAfterUndo": rows(run.rowsAfterUndo),
+        ])
+    }
+
+    static func run(entry: [String: Any], world: [String: Any]) async throws -> Run {
         let permit = await TestFixtureGate.shared.acquire()
         defer { permit.release() }
         let kind = try OracleJSON.string(entry, "kind")
@@ -73,7 +104,7 @@ enum UndoOracleReplay {
         let database = try await OracleReplayDatabase.starter(at: url, localNodeID: "node1")
         try await seed(database, world: world)
         if kind == "make-transfer" {
-            try await unlink(try OracleJSON.objects(input["prior"], "prior"), in: database)
+            try await unlink(input, in: database)
         }
 
         let store = LocalFirstActualStore(
@@ -96,25 +127,10 @@ enum UndoOracleReplay {
             outcome = await undoOutcome(actionID: record.id, store: store)
         }
         let undone = try await database.pendingLocalSyncMessages(limit: 100_000).map(\.message).dropFirst(forward.count)
-        let rowsAfterUndo = try await readRows(database)
-
-        let aliases = newIDAliases(
-            messages: forward + undone,
-            rows: [rowsBefore, rowsAfterAction, rowsAfterUndo],
-            seeded: seededIDs(world)
+        return Run(
+            outcome: outcome, rowsBefore: rowsBefore, rowsAfterAction: rowsAfterAction,
+            rowsAfterUndo: try await readRows(database), forward: forward, undone: Array(undone)
         )
-        func rows(_ value: OracleValue) -> OracleValue {
-            comparableRows(OracleWriteReplay.aliased(value, aliases))
-        }
-        return .object([
-            "outcome": .string(outcome),
-            "rowsBefore": rows(rowsBefore),
-            "rowsAfterAction": rows(rowsAfterAction),
-            "undoWrites": OracleWriteReplay.sortedWrites(
-                OracleWriteReplay.aliased(OracleWriteReplay.netWrites(Array(undone)), aliases)
-            ),
-            "rowsAfterUndo": rows(rowsAfterUndo),
-        ])
     }
 
     /// `applied` when History offers the undo and it commits; `blocked` when the preview or the commit
@@ -280,17 +296,42 @@ enum UndoOracleReplay {
         return draft
     }
 
-    /// Two rows of the world as a bank import leaves them: not linked, each with its own payee and category.
-    private static func unlink(_ rows: [[String: Any]], in database: BudgetDatabase) async throws {
-        let updates = try rows.map { row in
-            (payee: row["payee"] as? String, category: row["category"] as? String, id: try OracleJSON.string(row, "id"))
+    /// Two rows of the world as a bank import leaves them, as `seedUnlinked` in the oracle runner does.
+    private static func unlink(_ input: [String: Any], in database: BudgetDatabase) async throws {
+        let references = input["references"] as? [String: Any] ?? [:]
+        let categories = try (references["categories"] as? [[String: Any]] ?? []).map { category in
+            (id: try OracleJSON.string(category, "id"), mergedInto: category["mergedInto"] as? String)
+        }
+        let schedules = try (references["schedules"] as? [[String: Any]] ?? []).map { try OracleJSON.string($0, "id") }
+        let offBudget = input["offBudget"] as? [String] ?? []
+        let updates = try OracleJSON.objects(input["prior"], "prior").map { row in
+            (
+                payee: row["payee"] as? String, category: row["category"] as? String,
+                schedule: row["schedule"] as? String, id: try OracleJSON.string(row, "id")
+            )
         }
         let queue = await database.queue
         try await queue.write { db in
+            for category in categories {
+                try db.execute(
+                    sql: """
+                        INSERT INTO categories (id, name, is_income, cat_group, sort_order, tombstone)
+                            VALUES (?, ?, 0, 'grp-expenses', 1, 1);
+                        INSERT INTO category_mapping (id, transferId) VALUES (?, ?);
+                        """,
+                    arguments: [category.id, category.id, category.id, category.mergedInto ?? category.id]
+                )
+            }
+            for id in schedules {
+                try db.execute(sql: "INSERT INTO schedules (id, rule, tombstone) VALUES (?, ?, 1)", arguments: [id, "rule-\(id)"])
+            }
+            for id in offBudget {
+                try db.execute(sql: "UPDATE accounts SET offbudget = 1 WHERE id = ?", arguments: [id])
+            }
             for row in updates {
                 try db.execute(
-                    sql: "UPDATE transactions SET transferred_id = NULL, description = ?, category = ? WHERE id = ?",
-                    arguments: [row.payee, row.category, row.id]
+                    sql: "UPDATE transactions SET transferred_id = NULL, description = ?, category = ?, schedule = ? WHERE id = ?",
+                    arguments: [row.payee, row.category, row.schedule, row.id]
                 )
             }
         }

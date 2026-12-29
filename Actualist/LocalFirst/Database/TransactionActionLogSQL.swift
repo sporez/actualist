@@ -120,17 +120,21 @@ enum TransactionActionLogSQL {
                 clearTarget: batch.clearTarget,
                 categoryID: batch.categoryID
             )
+            var inverse = TransactionBatchTransactionInverse(
+                operation: batch.operation,
+                selectedTransactionIDs: batch.selectedTransactionIDs,
+                beforeSnapshots: before,
+                afterSnapshots: before,
+                learning: .empty
+            )
+            if batch.operation == .makeTransfer {
+                try TransferLinkSQL.resolveUndoCategories(of: &inverse, in: database, db: db)
+            }
             return ActionLogSQL.ActionLogFacts(
                 kind: .transactionBatch,
                 month: "",
                 summary: .transactionBatch(summary),
-                inverse: .transactionBatch(TransactionBatchTransactionInverse(
-                    operation: batch.operation,
-                    selectedTransactionIDs: batch.selectedTransactionIDs,
-                    beforeSnapshots: before,
-                    afterSnapshots: before,
-                    learning: .empty
-                )),
+                inverse: .transactionBatch(inverse),
                 affectedCategoryIDs: Array(Set(
                     before.compactMap(\.assignedCategoryID) + [batch.categoryID].compactMap { $0 }
                 )).sorted()
