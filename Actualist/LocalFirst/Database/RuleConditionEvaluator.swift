@@ -184,7 +184,28 @@ enum RuleConditionEvaluator {
         if kind == .date {
             return compareDate(actual: actual, operation: condition.operation, expected: condition.value)
         }
+        if kind == .string, !isTextEqualityActualAccepts(condition, field: field) { return false }
         return compare(actual: actual, operation: condition.operation, expected: condition.value, kind: kind)
+    }
+
+    /// Actual refuses a rule that lists notes or compares text with another JSON type,
+    /// so its negated form must not match either. A list drops its null entries.
+    private static func isTextEqualityActualAccepts(_ condition: RuleCondition, field: String) -> Bool {
+        switch (condition.operation, condition.value) {
+        case ("is", .string), ("isNot", .string):
+            return true
+        case ("is", _), ("isNot", _):
+            return false
+        case ("oneOf", .array(let values)), ("notOneOf", .array(let values)):
+            return field != "notes" && values.allSatisfy { value in
+                switch value {
+                case .string, .null: true
+                case .bool, .number, .array, .object: false
+                }
+            }
+        default:
+            return true
+        }
     }
 
     private static func compare(
@@ -302,7 +323,7 @@ enum RuleConditionEvaluator {
         _ rhs: RuleJSONValue,
         kind: RuleCondition.ValueKind?
     ) -> Bool {
-        if let lhsNumber = lhs.number, let rhsNumber = rhs.number {
+        if kind == .number, let lhsNumber = lhs.number, let rhsNumber = rhs.number {
             return lhsNumber == rhsNumber
         }
         switch (lhs, rhs) {

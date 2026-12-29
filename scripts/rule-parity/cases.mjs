@@ -722,6 +722,61 @@ function namedCases() {
     inputs: [input('base')],
   });
   add({
+    id: 'rank-hasanytag-after-is',
+    description: 'A matching tag keeps the score of the exact notes condition, so the rule overrides the outflow category.',
+    rules: [
+      rule('rule-01', null, AND, [condition('notes', 'is', BASE.notes), condition('notes', 'hasAnyTag', '#food')], [set('category', 'cat-groceries')]),
+      rule('rule-02', null, AND, [condition('amount', 'lt', 0)], [set('category', 'cat-dining')]),
+    ],
+    inputs: [input('both'), input('outflow-only', { notes: 'other' })],
+  });
+  add({
+    id: 'notes-leading-zeros',
+    description: 'An exact notes comparison preserves leading zeros.',
+    rules: [rule('rule-01', null, AND, [condition('notes', 'is', '1')], [set('category', 'cat-groceries')])],
+    inputs: [input('padded', { notes: '001' }), input('exact', { notes: '1' })],
+  });
+  add({
+    id: 'notes-oneof-leading-zeros',
+    description: 'Actual rejects oneOf and notOneOf on notes at load time. The stored rules leave the transaction unchanged.',
+    mustApply: false,
+    rules: [
+      rule('rule-01', null, AND, [condition('notes', 'oneOf', ['1'])], [set('cleared', true)]),
+      rule('rule-02', null, AND, [condition('notes', 'notOneOf', ['1'])], [set('category', 'cat-groceries')]),
+    ],
+    inputs: [input('padded', { notes: '001' }), input('exact', { notes: '1' })],
+  });
+  add({
+    id: 'text-condition-stored-as-other-type',
+    description: 'Actual rejects a text condition whose value is a JSON number or null, so neither is nor isNot matches.',
+    mustApply: false,
+    rules: [
+      rule('rule-01', null, AND, [condition('notes', 'is', 1)], [set('cleared', true)]),
+      rule('rule-02', null, AND, [condition('notes', 'isNot', 1)], [set('category', 'cat-groceries')]),
+      rule('rule-03', null, AND, [condition('notes', 'isNot', null)], [set('category', 'cat-dining')]),
+    ],
+    inputs: [input('same-digits', { notes: '1' }), input('other', { notes: 'other' })],
+  });
+  add({
+    id: 'imported-payee-leading-zeros',
+    description: 'Imported payee text keeps leading zeros in is and oneOf comparisons.',
+    rules: [
+      rule('rule-01', null, AND, [condition('imported_payee', 'is', '1')], [set('category', 'cat-groceries')]),
+      rule('rule-02', null, AND, [condition('imported_payee', 'oneOf', ['1'])], [set('cleared', true)]),
+    ],
+    inputs: [input('padded', { imported_payee: '001' }), input('exact', { imported_payee: '1' })],
+  });
+  add({
+    id: 'payee-name-and-id-leading-zeros',
+    description: 'Payee name isNot and payee ID notOneOf distinguish padded text from the same digits without padding.',
+    setup: { ...world(), payees: [...PAYEES, { id: '001', name: '001' }, { id: '1', name: '1' }] },
+    rules: [
+      rule('rule-01', null, AND, [condition('payee_name', 'isNot', '1')], [set('category', 'cat-groceries')]),
+      rule('rule-02', null, AND, [condition('payee', 'notOneOf', ['1'])], [set('cleared', true)]),
+    ],
+    inputs: [input('padded', { payee: '001' }), input('exact', { payee: '1' })],
+  });
+  add({
     id: 'notes-unicode-and-case',
     description: 'contains, matches and hasTags with accents, ligature-like capitals, a dotted capital I and emoji.',
     rules: [

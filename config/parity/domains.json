@@ -626,7 +626,7 @@
         "Actualist/LocalFirst/Database/RuleCandidateIndex.swift",
         "Actualist/Shared/ActualDateOnly.swift"
       ],
-      "notes": "RuleOracleReplayTests replays 248 of 272 cases through previewRules (America/New_York). 24 are oracle-only: Handlebars and non-split formula set actions, payee creation by name, reconciled and imported_payee writes, rule errors. Split actions are covered through the splits domain."
+      "notes": "RuleOracleReplayTests replays 254 of 278 cases through previewRules (America/New_York). 24 are oracle-only: Handlebars and non-split formula set actions, payee creation by name, reconciled and imported_payee writes, rule errors. Split actions are covered through the splits domain."
     },
     {
       "id": "rule-editor",
@@ -982,7 +982,7 @@
         "Actualist/LocalFirst/Database/TransactionCommandActionLogSQL.swift",
         "Actualist/LocalFirst/Database/TransactionUndoCellDiff.swift"
       ],
-      "notes": "10 cases (assign, move, create, edit, delete x3, categorize, batch delete and categorize) compare Actualist's History undo with loot-core undo(); the Payees fixture's recorded undo is replayed through History undo too. Duplicate and merge are covered by TransactionCommandOracleReplayTests; the template action and categories/account groups have no comparison."
+      "notes": "11 cases (assign, move, create, edit, delete x4, categorize, batch delete and categorize) compare Actualist's History undo with loot-core undo(); the Payees fixture's recorded undo is replayed through History undo too. Duplicate and merge are covered by TransactionCommandOracleReplayTests; the template action and categories/account groups have no comparison."
     },
     {
       "id": "encryption",

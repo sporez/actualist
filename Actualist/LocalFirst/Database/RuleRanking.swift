@@ -18,6 +18,7 @@ enum RuleRanking {
         "doesNotContain": 0,
         "matches": 0,
         "hasTags": 0,
+        "hasAnyTag": 0,
         "onBudget": 0,
         "offBudget": 0
     ]
