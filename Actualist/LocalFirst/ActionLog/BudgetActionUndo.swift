@@ -43,7 +43,7 @@ enum BudgetActionUndoBlock: Equatable, Sendable {
     case referencedRowMissing
     /// The undo would change a transaction reconciled after the action.
     case transactionReconciled
-    /// The account's reconciliation date or one of the step's locks changed later.
+    /// The account's reconciliation date or one of the step's rows changed later.
     case reconciliationChanged
 
     /// Shared copy for undo refusals surfaced through `LocalFirstError`
@@ -463,8 +463,15 @@ enum BudgetActionUndo {
             return .clean(.restoreLearningPreference(change.before))
 
         case .reconciliation(let step):
-            guard liveReconciliation.lastReconciled == step.lastReconciled.after,
-                  step.transactionIDs.allSatisfy({ liveReconciliation.isLocked[$0] == (step.operation == .lock) }) else {
+            let live = liveReconciliation
+            guard live.accountIsLive,
+                  live.lastReconciled == step.lastReconciled.after,
+                  live.otherLineIDs == step.otherLineIDs,
+                  step.transactionIDs.allSatisfy({ id in
+                      guard let row = live.rows[id] else { return false }
+                      return row.isLive && row.accountID == step.accountID && row.isLocked == (step.operation == .lock)
+                          && (step.operation == .lock || step.unlockedRows[id] == row.facts)
+                  }) else {
                 return .blocked(.reconciliationChanged)
             }
             return .clean(.restoreReconciliation(step))

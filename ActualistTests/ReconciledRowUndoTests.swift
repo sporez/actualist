@@ -29,12 +29,16 @@ struct ReconciledRowUndoTests {
         try await expectRefused(record, .transactionReconciled, bundle: bundle)
     }
 
-    @Test(arguments: [Action.edit, .categorize])
-    func anActionConfirmedOnALockedRowIsUndoableUntilAnotherDeviceReconcilesAgain(_ action: Action) async throws {
+    @Test(arguments: [Action.edit, .categorize], [false, true])
+    func anActionConfirmedOnALockedRowIsUndoableUntilAnotherDeviceReconcilesAgain(
+        _ action: Action,
+        recordedByAnOlderVersion: Bool
+    ) async throws {
         let bundle = try await makeBundle()
         try await reconcile(bundle.store)
         let before = try await state(bundle)
         try await perform(action, store: bundle.store)
+        if recordedByAnOlderVersion { try await reopenAsRecordedByAnOlderVersion(bundle) }
         let record = try #require(try await undoCandidate(bundle.store))
         #expect(try await preview(record, bundle.store).isUndoable)
 
@@ -83,6 +87,122 @@ struct ReconciledRowUndoTests {
         }
     }
 
+    enum PeerRowChange: String, CaseIterable, Sendable {
+        case movedAndReconciledThere, movedStillLocked, removed, split
+    }
+
+    /// Checking's own date is the one the step expects in each of these, so only the row tells.
+    @Test(arguments: PeerRowChange.allCases)
+    func aLockedRowAnotherDeviceMovedOrRemovedStopsTheUnlock(_ change: PeerRowChange) async throws {
+        let bundle = try await makeBundle()
+        try await reconcile(bundle.store)
+        try await undo(try #require(try await undoCandidate(bundle.store)), bundle.store)
+        let record = try #require(try await undoCandidate(bundle.store))
+        #expect(try await preview(record, bundle.store).isUndoable)
+
+        switch change {
+        case .movedAndReconciledThere:
+            try await peerWrites(bundle, [
+                ("transactions", "txn", "reconciled", .bool(false)), ("transactions", "txn", "acct", .string("savings")),
+            ])
+            try await peerReconciles(bundle, locking: ["txn"], accountID: "savings")
+        case .movedStillLocked:
+            try await peerWrites(bundle, [("transactions", "txn", "acct", .string("savings"))])
+        case .removed:
+            try await peerWrites(bundle, [("transactions", "txn", "tombstone", .bool(true))])
+        case .split:
+            try await peerSplits("txn", into: ["line-a", "line-b"], locked: true, bundle)
+        }
+
+        try await expectRefused(record, .reconciliationChanged, bundle: bundle)
+    }
+
+    // MARK: Undoing an unlock
+
+    /// The editor's cleared switch leaves only a display row in History, so the unlock stays the
+    /// newest undo. Locking the row again while it is uncleared would lock what no reconciliation counted.
+    @Test(arguments: [Action.edit, .split])
+    func clearingARowOffAfterItsUnlockStopsTheRelockUntilItIsClearedAgain(_ rows: Action) async throws {
+        let bundle = try await makeBundle()
+        var id = "txn"
+        if rows == .split {
+            try await perform(.split, store: bundle.store)
+            id = try #require(try await splitParentID(bundle))
+            try await setCleared(true, id: id, bundle)
+        }
+        try await reconcile(bundle.store)
+        try await unlock(id, bundle.store)
+        let record = try #require(try await undoCandidate(bundle.store))
+        let unlocked = try await state(bundle)
+        #expect(try await preview(record, bundle.store).isUndoable)
+
+        try await setCleared(false, id: id, bundle)
+        #expect(try await undoCandidate(bundle.store)?.id == record.id)
+        try await expectRefused(record, .reconciliationChanged, bundle: bundle)
+
+        try await setCleared(true, id: id, bundle)
+        #expect(try await state(bundle).rows == unlocked.rows)
+        try await undo(record, bundle.store)
+        #expect(try await state(bundle).rows.allSatisfy { $0.contains("|1|1|") })
+    }
+
+    enum PeerUnlockedChange: String, CaseIterable, Sendable {
+        case uncleared, amount, moved, removed, split, reconciledWithoutIt, note
+    }
+
+    @Test(arguments: PeerUnlockedChange.allCases)
+    func aChangeFromAnotherDeviceToAnUnlockedRowStopsTheRelock(_ change: PeerUnlockedChange) async throws {
+        let bundle = try await makeBundle()
+        try await reconcile(bundle.store)
+        try await unlock("txn", bundle.store)
+        let record = try #require(try await undoCandidate(bundle.store))
+        #expect(try await preview(record, bundle.store).isUndoable)
+
+        switch change {
+        case .uncleared: try await peerWrites(bundle, [("transactions", "txn", "cleared", .bool(false))])
+        case .amount: try await peerWrites(bundle, [("transactions", "txn", "amount", .int(-1))])
+        case .moved: try await peerWrites(bundle, [("transactions", "txn", "acct", .string("savings"))])
+        case .removed: try await peerWrites(bundle, [("transactions", "txn", "tombstone", .bool(true))])
+        case .split: try await peerSplits("txn", into: ["line-a", "line-b"], locked: false, bundle)
+        case .reconciledWithoutIt: try await peerReconciles(bundle, locking: [])
+        case .note: try await peerWrites(bundle, [("transactions", "txn", "notes", .string("elsewhere"))])
+        }
+
+        if change == .note {
+            try await undo(record, bundle.store)
+            #expect(try await state(bundle).rows == ["txn|-12345|groceries|1|1|0"])
+        } else {
+            try await expectRefused(record, .reconciliationChanged, bundle: bundle)
+        }
+    }
+
+    // MARK: Untouched rows
+
+    /// Actual's undo also writes back the account's name and the other leg of each locked transfer,
+    /// as they were before, and loses a change another device made to them since.
+    @Test func undoingAReconciliationKeepsAnotherDevicesAccountNameAndTransferLeg() async throws {
+        let bundle = try await makeBundle(additionalSQL: """
+            INSERT INTO transactions (id, acct, date, amount, category, tombstone, description, cleared, reconciled, transferred_id)
+                VALUES ('leg-a', 'checking', 20260705, -700, NULL, 0, 'xfer-credit', 1, 0, 'leg-b'),
+                       ('leg-b', 'credit', 20260705, 700, NULL, 0, 'xfer-checking', 1, 0, 'leg-a');
+            """)
+        try await reconcile(bundle.store)
+        try await peerWrites(bundle, [
+            ("accounts", "checking", "name", .string("Renamed elsewhere")),
+            ("transactions", "leg-b", "amount", .int(650)), ("transactions", "leg-b", "notes", .string("elsewhere")),
+        ])
+        for _ in 0..<2 { try await undo(try #require(try await undoCandidate(bundle.store)), bundle.store) }
+
+        let kept = try await bundle.store.requireDatabase(for: budgetID).queue.read { db in
+            [
+                try String.fetchOne(db, sql: "SELECT name FROM accounts WHERE id = 'checking'"),
+                try String.fetchOne(db, sql: "SELECT amount || ' ' || notes FROM transactions WHERE id = 'leg-b'"),
+                try String.fetchOne(db, sql: "SELECT GROUP_CONCAT(reconciled) FROM transactions"),
+            ]
+        }
+        #expect(kept == ["Renamed elsewhere", "650 elsewhere", "0,0,0"])
+    }
+
     /// Changing only one leg's date leaves the other leg alone, so its lock does not matter.
     @Test func aLockOnTheUntouchedLegOfATransferDoesNotStopTheUndo() async throws {
         let bundle = try await makeBundle(additionalSQL: """
@@ -127,12 +247,12 @@ struct ReconciledRowUndoTests {
         let ids = try await perform(action, store: bundle.store)
         let record = try #require(try await undoCandidate(bundle.store))
         try await sql(bundle, "UPDATE actualist_action_log SET lock_baseline_json = NULL")
-        // Text is not how Actual stores a lock, but every other reader accepts it.
-        try await sql(bundle, "UPDATE transactions SET reconciled = 'true' WHERE id = '\(ids[0])'")
+        // Text is not how Actual writes a lock, but every other reader accepts it.
+        try await peerWrites(bundle, [("transactions", ids[0], "reconciled", .string("true"))])
         try await expectRefused(record, .transactionReconciled, bundle: bundle)
 
         // Reconciling now adds steps above it; undoing them brings the unlocked row back.
-        try await sql(bundle, "UPDATE transactions SET reconciled = 0")
+        try await peerWrites(bundle, [("transactions", ids[0], "reconciled", .bool(false))])
         try await reconcile(bundle.store)
         for _ in 0..<2 { try await undo(try #require(try await undoCandidate(bundle.store)), bundle.store) }
         #expect(try await undoCandidate(bundle.store)?.id == record.id)
@@ -140,21 +260,60 @@ struct ReconciledRowUndoTests {
         #expect(try await state(bundle).clearedBalance == balanceBefore)
     }
 
+    enum BatchAction: String, CaseIterable, Sendable {
+        case categorize, delete
+    }
+
+    /// A batch confirmed on a locked row before the update. The stored changes tell which date the
+    /// account had then, so a later reconciliation from another device is seen, and this device's
+    /// own later one does not count once it is undone.
+    @Test(arguments: BatchAction.allCases)
+    func aBatchRecordedByAnOlderVersionIsRefusedAfterANewerReconciliation(_ action: BatchAction) async throws {
+        let bundle = try await makeBundle()
+        try await reconcile(bundle.store)
+        let before = try await state(bundle)
+        try await performBatch(action, bundle)
+        try await reopenAsRecordedByAnOlderVersion(bundle)
+        let record = try #require(try await undoCandidate(bundle.store))
+        #expect(record.kind == .transactionBatch && record.lockBaseline == nil)
+        #expect(try await preview(record, bundle.store).isUndoable)
+
+        try await peerReconciles(bundle, locking: [])
+        try await expectRefused(record, .transactionReconciled, bundle: bundle)
+        try await peerWrites(bundle, [("accounts", "checking", "last_reconciled", before.lastReconciled.map(LocalFirstSyncValue.string) ?? .null)])
+
+        try await reconcile(bundle.store)
+        try await undo(try #require(try await undoCandidate(bundle.store)), bundle.store)
+        #expect(try await undoCandidate(bundle.store)?.id == record.id)
+        try await undo(record, bundle.store)
+        #expect(try await state(bundle).rows == before.rows)
+    }
+
+    /// An unlocked row of an old batch is not the newer reconciliation's business.
+    @Test func anOlderBatchOnUnlockedRowsSurvivesAReconciliationThatLeftThemOut() async throws {
+        let bundle = try await makeBundle()
+        try await performBatch(.categorize, bundle)
+        #expect(try await state(bundle).rows == ["txn|-12345|utilities|1|0|0"])
+        try await reopenAsRecordedByAnOlderVersion(bundle)
+        let record = try #require(try await undoCandidate(bundle.store))
+        try await peerReconciles(bundle, locking: [])
+        try await undo(record, bundle.store)
+        #expect(try await state(bundle).rows == ["txn|-12345|groceries|1|0|0"])
+    }
+
     /// A log table created before the baseline column gains it, and its rows still read.
     @Test func aLogWithoutTheLockColumnKeepsItsRowsAndRecordsNewOnes() async throws {
         let bundle = try await makeBundle()
         try await perform(.edit, store: bundle.store)
         let old = try #require(try await undoCandidate(bundle.store))
-        try await sql(bundle, "ALTER TABLE actualist_action_log DROP COLUMN lock_baseline_json")
-        bundle.store.closeOpenBudget()
-        _ = try await bundle.store.openCachedBudget(bundle.budget)
+        try await reopenAsRecordedByAnOlderVersion(bundle)
 
         let read = try #require(try await undoCandidate(bundle.store))
         #expect(read.id == old.id && read.lockBaseline == nil)
         try await reconcile(bundle.store)
         #expect(try await bundle.store.history.recentBudgetActions(budgetID: budgetID).count == 3)
         try await perform(.categorize, store: bundle.store)
-        #expect(try await undoCandidate(bundle.store)?.lockBaseline?.reconciledDates.keys.sorted() == ["txn"])
+        #expect(try await undoCandidate(bundle.store)?.lockBaseline?.locks.keys.sorted() == ["txn"])
     }
 
     // MARK: Atomicity
@@ -193,7 +352,7 @@ struct ReconciledRowUndoTests {
                     operation: operation, accountID: "checking", accountName: "Checking", transactionCount: 2
                 )),
                 inverse: .reconciliation(ReconciliationActionInverse(
-                    operation: operation, accountID: "checking", transactionIDs: [],
+                    operation: operation, accountID: "checking", transactionIDs: [], otherLineIDs: [], unlockedRows: [:],
                     lastReconciled: BudgetCellChange(before: before, after: after)
                 )),
                 affectedCategoryIDs: [], forwardTimestampStart: nil, forwardTimestampEnd: nil, source: .ui
@@ -291,6 +450,64 @@ struct ReconciledRowUndoTests {
         _ = try await store.reconciliation.finishReconciliationAndRefresh(
             budgetID: budgetID, accountID: "checking", targetBalance: snapshot.clearedBalance
         )
+    }
+
+    private func unlock(_ id: String, _ store: LocalFirstActualStore) async throws {
+        _ = try await store.reconciliation.unlockReconciledTransactionAndRefresh(
+            budgetID: budgetID, accountID: "checking", transactionID: id
+        )
+    }
+
+    /// The editor's Cleared switch and Update.
+    private func setCleared(_ cleared: Bool, id: String, _ bundle: Bundle) async throws {
+        let defaults = try #require(UserDefaults(suiteName: "ReconciledRowUndoTests.\(UUID().uuidString)"))
+        let settings = AppSettingsStore(defaults: defaults)
+        settings.save(AppSettings(selectedBudgetID: budgetID))
+        let appState = AppState(settingsStore: settings, keychain: bundle.keychain, localFirstStore: bundle.store)
+        let row = try #require(try await bundle.store.transactions.fetchTransaction(budgetID: budgetID, id: id))
+        let model = TransactionEditorViewModel(editing: row, payeeName: row.payeeName)
+        await model.load(using: appState, prefilledAccount: nil)
+        await model.requestClearedChange(cleared, using: appState)
+        #expect(model.isCleared == cleared)
+        #expect(await model.submit(budgetID: budgetID, repository: bundle.store.transactions), Comment(rawValue: model.errorMessage ?? ""))
+    }
+
+    /// The selection toolbar's action on the seeded row, with its reconciled warning confirmed.
+    private func performBatch(_ action: BatchAction, _ bundle: Bundle) async throws {
+        let commands = bundle.store.transactionCommands
+        let review = try await commands.reviewTransactionBatch(
+            context: TransactionSelectionContext(
+                budgetID: budgetID, sessionGeneration: bundle.store.budgetSessionGeneration,
+                scope: .spending, querySignature: TransactionFeedQuery().signature
+            ),
+            intent: action == .delete ? .delete : .categorize(categoryID: "utilities"),
+            selections: [try #require(TransactionSelectionIdentity(transactionID: "txn", familyRootID: "txn", role: .root))]
+        )
+        _ = try await commands.commitTransactionBatch(review: review, authorization: review.authorization)
+    }
+
+    /// The log as an older version left it, opened by this one.
+    private func reopenAsRecordedByAnOlderVersion(_ bundle: Bundle) async throws {
+        try await sql(bundle, "ALTER TABLE actualist_action_log DROP COLUMN lock_baseline_json")
+        bundle.store.closeOpenBudget()
+        _ = try await bundle.store.openCachedBudget(bundle.budget)
+    }
+
+    private func splitParentID(_ bundle: Bundle) async throws -> String? {
+        try await bundle.store.requireDatabase(for: budgetID).queue.read { db in
+            try String.fetchOne(db, sql: "SELECT id FROM transactions WHERE is_parent = 1 AND tombstone = 0")
+        }
+    }
+
+    /// Another client's split of a simple row; the lines take the row's cleared and locked state.
+    private func peerSplits(_ id: String, into lines: [String], locked: Bool, _ bundle: Bundle) async throws {
+        try await peerWrites(bundle, [("transactions", id, "is_parent", .bool(true)), ("transactions", id, "category", .null)]
+            + lines.flatMap { line -> [(dataset: String, row: String, column: String, value: LocalFirstSyncValue)] in [
+                ("transactions", line, "acct", .string("checking")), ("transactions", line, "date", .int(20_260_703)),
+                ("transactions", line, "amount", .int(-6_000)), ("transactions", line, "isChild", .bool(true)),
+                ("transactions", line, "parent_id", .string(id)), ("transactions", line, "cleared", .bool(true)),
+                ("transactions", line, "reconciled", .bool(locked)),
+            ] })
     }
 
     /// Another client's Done, as its messages arrive in a sync.
