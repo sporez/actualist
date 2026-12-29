@@ -744,8 +744,11 @@ final class TransactionEditorViewModel {
         resolvePrefillCategoryIfNeeded()
     }
 
+    /// Only a new transaction can carry a category by name. A stored row without a category ID has
+    /// none: its text is a display label, which a user's category can share.
     private func resolvePrefillCategoryIfNeeded() {
-        guard categoryState.selectedCategoryID == nil,
+        guard !isEditing,
+              categoryState.selectedCategoryID == nil,
               let fallback = categoryState.selectedCategoryFallbackName?.trimmingCharacters(in: .whitespacesAndNewlines),
               !fallback.isEmpty else {
             return

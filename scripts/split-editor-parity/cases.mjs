@@ -18,6 +18,8 @@ export const WORLD = {
     { id: 'cat-food', name: 'Food', group: 'group-spend' },
     { id: 'cat-fun', name: 'Fun', group: 'group-spend' },
     { id: 'cat-home', name: 'Home', group: 'group-spend' },
+    // A user's own category whose name is also the label of a row without one.
+    { id: 'cat-uncategorized', name: 'Uncategorized', group: 'group-spend' },
     { id: 'cat-income', name: 'Salary', group: 'group-income' },
   ],
   payees: [
@@ -115,6 +117,7 @@ const payee = (index, value) => ({ op: 'childPayee', index, value });
 const notes = (index, value) => ({ op: 'childNotes', index, value });
 const remove = index => ({ op: 'deleteChild', index });
 const parentPayee = value => ({ op: 'parentPayee', value });
+const parentCategory = value => ({ op: 'parentCategory', value });
 const parentNotes = value => ({ op: 'parentNotes', value });
 const account = value => ({ op: 'account', value });
 const cleared = value => ({ op: 'cleared', value });
@@ -250,6 +253,12 @@ export const CASES = [
     'The note of a split is edited.'),
   mobile('parent-cleared-then-add', split([cafeFood(-6000), marketFun(-3000)]),
     [cleared(true), addSplit, amount(2, -1000), save], 'A split is marked cleared, then given another split.'),
+
+  // A transaction that is not split, in a budget with a category named Uncategorized.
+  mobile('notes-edit-without-category', plain({ category: null }), [parentNotes('changed'), save],
+    'The note of a transaction without a category is edited.'),
+  mobile('category-named-uncategorized-chosen', plain({ category: null }), [parentCategory('cat-uncategorized'), save],
+    'The category named Uncategorized is chosen.'),
 
   // Split changes, including transfers.
   mobile('child-transfer-on-new-split', plain(), [splitStep, ...fill(-6000, -4000), payee(1, 'payee-to-savings'), save],

@@ -58,8 +58,11 @@ manifest lists the normalizations.
 ## Swift replay
 
 `SplitEditorOracleReplayTests` (through `SplitEditorOracleReplay`) seeds the same rows, drives
-`TransactionEditorViewModel` with the intents each control calls, saves through the store, and
-compares:
+`TransactionEditorViewModel` with the intents each control calls and saves through the store. A stored
+transaction is opened from the Spending feed (`AccountTransactionsViewModel.showEditor`), so the replay
+covers the category text the feed hands the editor. The world has a category named Uncategorized, the
+label of a row without one: `notes-edit-without-category` edits only the note of such a row, and
+`category-named-uncategorized-chosen` picks that category. It compares:
 
 - **States** (mobile cases), on opening and after every step: whether the transaction is split,
   each split's amount, payee, category and note, the payee and category shown, the account, the

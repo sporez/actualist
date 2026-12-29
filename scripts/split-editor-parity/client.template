@@ -255,6 +255,9 @@ async function perform(step, store) {
     case 'parentPayee':
       await pick(form().querySelector('[data-testid="payee-field"]'), 'payee-autocomplete', step.value, 'payee');
       break;
+    case 'parentCategory':
+      await pick(form().querySelector('[data-testid="category-field"]'), 'category-autocomplete', step.value, 'category');
+      break;
     case 'account':
       await pick(form().querySelector('[data-testid="account-field"]'), 'account-autocomplete', step.value, 'account');
       break;

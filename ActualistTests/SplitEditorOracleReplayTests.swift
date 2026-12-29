@@ -30,6 +30,7 @@ struct SplitEditorOracleReplayTests {
         "child-transfer-on-stored-child", "child-transfer-same-day-destination",
         "child-transfer-removed", "child-cross-budget-transfer",
         "child-notes-set-and-cleared", "child-category-cleared",
+        "notes-edit-without-category", "category-named-uncategorized-chosen",
         "desktop-delete-child-of-three", "desktop-delete-child-of-two", "desktop-delete-only-child",
         "desktop-delete-transfer-child", "desktop-delete-child-of-reconciled-split", "desktop-delete-parent",
     ]

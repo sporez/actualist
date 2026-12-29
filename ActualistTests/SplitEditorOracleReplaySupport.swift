@@ -100,10 +100,7 @@ enum SplitEditorOracleReplay {
             session = Session(store: store, appState: appState, model: TransactionEditorViewModel())
             try await add(newTransaction, world: world, session: session)
         } else {
-            let baseline = try require(try await store.transactions.fetchTransaction(budgetID: budgetID, id: targetID), targetID)
-            let model = TransactionEditorViewModel(editing: baseline, payeeName: baseline.payeeName ?? baseline.importedPayee)
-            session = Session(store: store, appState: appState, model: model)
-            await model.load(using: appState, prefilledAccount: nil)
+            session = Session(store: store, appState: appState, model: try await openFromSpending(appState: appState))
         }
         if let message = session.model.errorMessage {
             throw OracleReplayError.malformedFixture("the editor did not load: \(message)")
@@ -134,6 +131,23 @@ enum SplitEditorOracleReplay {
     }
 
     // MARK: Actions
+
+    /// Tapping the row in Spending: the feed's own projection names the payee and category, and the
+    /// editor session loads the options.
+    private static func openFromSpending(appState: AppState) async throws -> TransactionEditorViewModel {
+        let repository = appState.transactionRepository
+        let feed = AccountTransactionsViewModel(scope: .spending)
+        await feed.loadLocal(budgetID: budgetID, repository: repository)
+        let rows = feed.displayState(
+            budgetID: budgetID, repository: repository, pendingNewTransactionIDs: [], privacyModeEnabled: false
+        ).groups.flatMap(\.rows)
+        let row = try require(rows.first { $0.transaction.id == targetID }, "\(targetID) in Spending")
+        let presenter = RootTransactionEditorPresenter()
+        feed.showEditor(for: row.transaction, using: appState, presenter: presenter)
+        let editor = try require(presenter.presentation, "the editor")
+        await editor.prepare(using: appState)
+        return editor.model
+    }
 
     /// The add screen as a user fills it: load, then amount, account, payee, category and note.
     private static func add(_ entry: [String: Any], world: [String: Any], session: Session) async throws {
@@ -205,6 +219,9 @@ enum SplitEditorOracleReplay {
             let payeeID = try OracleJSON.string(step, "value")
             model.selectPayee(try require(model.payees.first { $0.id == payeeID }, payeeID))
             await model.previewRules(budgetID: budgetID, repository: session.store.transactions)
+        case "parentCategory":
+            let categoryID = try OracleJSON.string(step, "value")
+            model.selectCategory(try require(model.categories.first { $0.id == categoryID }, categoryID))
         case "account":
             let accountID = try OracleJSON.string(step, "value")
             model.selectAccount(try require(model.accounts.first { $0.id == accountID }, accountID))
