@@ -302,8 +302,9 @@ struct ScheduleEditorView: View {
                     get: { draft?.operation ?? "is" },
                     set: { coordinator.setOperation($0) }
                 )) {
-                    Text("On date").tag("is")
-                    Text("About this date").tag("isapprox")
+                    ForEach(["is", "isapprox"], id: \.self) { operation in
+                        Text(SchedulePresentation.dateMatchLabel(operation: operation)).tag(operation)
+                    }
                 }
                 .pickerStyle(.menu)
                 .labelsHidden()

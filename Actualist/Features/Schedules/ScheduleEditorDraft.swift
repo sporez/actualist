@@ -171,6 +171,9 @@ struct ScheduleEditorDraft: Hashable, Sendable {
         name = ""
         accountID = nil
         payeeID = nil
+        // A payment often posts a day or two late, or for a slightly different amount.
+        amountMode = .approximate
+        operation = "isapprox"
         oneTimeDayID = todayDayID
         recurrenceStartDayID = todayDayID
         endingDayID = todayDayID

@@ -117,6 +117,9 @@ struct ScheduleDetailView: View {
                 ReviewSummaryRow(title: "State", value: presentation.stateText, symbol: "checkmark.circle")
                 ReviewSummaryRow(title: "Next date", value: presentation.dateText, symbol: "calendar")
                 ReviewSummaryRow(title: "Repeats", value: presentation.recurrenceText, symbol: "repeat")
+                if let dateMatchText = presentation.dateMatchText {
+                    ReviewSummaryRow(title: "Date match", value: dateMatchText, symbol: "calendar.badge.checkmark")
+                }
                 if let weekendText = presentation.weekendText {
                     ReviewSummaryRow(title: "Weekend", value: weekendText, symbol: "sun.max")
                 }

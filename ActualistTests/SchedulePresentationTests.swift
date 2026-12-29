@@ -75,6 +75,7 @@ struct SchedulePresentationTests {
         #expect(presentation.accountAvailability == .closed)
         #expect(presentation.payeeText == "No payee")
         #expect(presentation.automaticPostingText == "Enabled")
+        #expect(presentation.dateMatchText == "On date")
         #expect(presentation.upcomingWindowText == "7 days (Budget default)")
         #expect(presentation.unsupportedMessages == [
             ScheduleUnsupportedReason.unsupportedDate.message,

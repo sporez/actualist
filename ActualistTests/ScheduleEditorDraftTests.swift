@@ -194,9 +194,9 @@ struct ScheduleEditorDraftTests {
         #expect(draft.amountSign == .spend)
         draft.amountText = "45.00"
 
-        #expect(draft.amountDraft(currency: .usd) == .exact(-4_500))
-        draft.amountMode = .approximate
         #expect(draft.amountDraft(currency: .usd) == .approximate(-4_500))
+        draft.amountMode = .exact
+        #expect(draft.amountDraft(currency: .usd) == .exact(-4_500))
         draft.amountMode = .range
         draft.rangeEndText = "60.00"
         #expect(draft.amountDraft(currency: .usd) == .range(lower: -6_000, upper: -4_500))
@@ -211,6 +211,7 @@ struct ScheduleEditorDraftTests {
 
     @Test func typedMinusDoesNotFlipTheChosenSignAndZeroStaysZero() {
         var draft = ScheduleEditorDraft(todayDayID: "2026-09-28")
+        draft.amountMode = .exact
         draft.amountText = "-45.00"
         #expect(draft.amountDraft(currency: .usd) == .exact(-4_500))
         draft.amountSign = .deposit
@@ -227,9 +228,11 @@ struct ScheduleEditorDraftTests {
         draft.accountID = "checking"
         draft.amountText = "12.50"
 
-        #expect(try #require(draft.createDefinition(currency: .usd)).amount == .exact(-1_250))
+        let expense = try #require(draft.createDefinition(currency: .usd))
+        #expect(expense.amount == .approximate(-1_250))
+        #expect(expense.dateRule == .oneTime(dayID: "2026-09-28", operation: "isapprox"))
         draft.amountSign = .deposit
-        #expect(try #require(draft.createDefinition(currency: .usd)).amount == .exact(1_250))
+        #expect(try #require(draft.createDefinition(currency: .usd)).amount == .approximate(1_250))
     }
 
     @Test func editingStoredNegativeAmountShowsSpendAndOnlyAChangeProducesACommand() throws {
