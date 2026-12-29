@@ -23,6 +23,7 @@ enum UndoReconcileOracleReplay {
             let wroteNothing = writes == .array([])
             steps.append(.object([
                 "outcome": .string(step["error"] is NSNull ? (wroteNothing ? "nothing" : "applied") : "error"),
+                "writes": OracleWriteReplay.sortedWrites(writes),
                 "changedCells": changedCells(writes, before: before),
                 "transactions": try transactions(step["transactions"]),
                 "accounts": try OracleValue(json: step["accounts"] ?? NSNull()).sortedByID,
@@ -134,6 +135,7 @@ enum UndoReconcileOracleReplay {
         for step in undone {
             steps.append(.object([
                 "outcome": .string(step.outcome),
+                "writes": OracleWriteReplay.sortedWrites(OracleWriteReplay.aliased(step.writes, aliases)),
                 "changedCells": changedCells(OracleWriteReplay.aliased(step.writes, aliases), before: before),
                 "transactions": rows(step.rows).field("transactions") ?? .null,
                 "accounts": aliased(step.state).field("accounts") ?? .null,
@@ -278,11 +280,23 @@ enum UndoReconcileOracleReplay {
         return .object(["accounts": .array(accounts.map(OracleValue.object)), "balances": .array(balances)])
     }
 
-    // MARK: Changed cells
+    // MARK: Writes and changed cells
 
-    /// The writes that changed a stored cell. Actual's lock also rewrites the other leg of each
-    /// transfer, and its date write the account's name and group, with the values they already hold;
-    /// Actualist sends only what changes. The rows themselves are compared in full either way.
+    /// Splits a result into its state (everything but the full writes) and the full net writes of
+    /// each undo, so a difference in the writes cannot hide one in the state.
+    static func parts(_ value: OracleValue) -> (state: OracleValue, writes: OracleValue) {
+        guard case .object(var fields) = value, case .array(let steps)? = fields["undoSteps"] else { return (value, .null) }
+        var writes: [OracleValue] = []
+        fields["undoSteps"] = .array(steps.map { step in
+            guard case .object(var parts) = step else { return step }
+            writes.append(parts.removeValue(forKey: "writes") ?? .null)
+            return .object(parts)
+        })
+        return (.object(fields), .array(writes))
+    }
+
+    /// The writes that changed a stored cell. This is part of the state comparison and says nothing
+    /// about write parity, which `writes` compares without any filter.
     private static func changedCells(_ writes: OracleValue, before: Cells) -> OracleValue {
         guard case .array(let items) = OracleWriteReplay.sortedWrites(writes) else { return writes }
         return .array(items.filter { item in

@@ -113,14 +113,25 @@ compares `outcome` (`applied` or `blocked`), `rowsBefore`, `rowsAfterAction`, th
 | template-apply | `applyBudgetTemplateAndRefresh` with `BudgetTemplateCommand.overwrite`, `.fillEmpty` or `.category(id)` |
 
 The reconcile cases go through `UndoReconcileOracleReplay`: each step through the store method its
-button calls, then one History undo per recorded `undo()`, once with the budget open throughout and once
-reopening it before every undo. Each undo compares its outcome, every transaction, every account's name,
-group and `last_reconciled`, the working and cleared balances, and the cells it changed, read from the
-outbox. Two normalizations:
-- A write whose value the cell already holds is left out on both sides. Actual's lock rewrites the other
-  leg of each transfer and its date write the account's name and group; the rows are compared in full.
-- The store stamps the real time, so each date a step stored is renamed to that step's fixture time, and
-  an adjustment dated today gets the fixture's day.
+button calls, then one History undo per recorded `undo()`. Two tests compare them:
+
+- `replaysReconcileCaseUndoByUndo` compares the state after each undo: its outcome, every transaction,
+  every account's name, group and `last_reconciled`, the working and cleared balances, and the cells
+  the undo changed, read from the outbox. It runs once with the budget open throughout and once
+  reopening it before every undo.
+- `reconcileUndoSendsEveryWriteActualSends` compares all net writes of each undo, unfiltered. **It fails
+  for every case except `reconcile-unlock-simple`**: Actual also writes cells that already hold the
+  value. `account-update` is sent the whole account, so the date's undo writes its name and group too.
+  `transfer.ts` (`updateTransfer`, `clearCategory`, `removeTransfer`) rewrites the other leg of each
+  locked transfer, and a split parent's transfer link, so the lock's undo writes those too.
+
+Those writes are not neutral. Actual's `undo()` sends the values from before the action whatever the
+cells hold by then: after another device renames the account and edits the other leg, undoing the date
+brings the old name back, and undoing the lock the leg's old note and amount. The state comparison
+is therefore not a claim of write parity.
+
+The store stamps the real time, so each date a step stored is renamed to that step's fixture time, and
+an adjustment dated today gets the fixture's day.
 
 The Payees fixture's recorded `undo` is replayed too (no new generation): the Payees suite's own
 seeding and command, then History's `undoBudgetActionAndRefresh`, compared on the undo's net writes and the

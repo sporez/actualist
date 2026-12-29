@@ -122,8 +122,32 @@ struct UndoOracleReplayTests {
             entry: entry, world: try Self.world(Self.domain, Self.fileName), reopensBetweenUndos: reopensBetweenUndos
         )
         var comparison = OracleComparison()
-        comparison.compare(expected: try UndoReconcileOracleReplay.expected(entry), actual: actual)
+        comparison.compare(
+            expected: UndoReconcileOracleReplay.parts(try UndoReconcileOracleReplay.expected(entry)).state,
+            actual: UndoReconcileOracleReplay.parts(actual).state
+        )
         #expect(comparison.mismatches.isEmpty, Comment(rawValue: OracleComparison.report(caseID, comparison.mismatches)))
+    }
+
+    /// Every net write of every undo, including the ones that repeat the value a cell already holds.
+    @Test(arguments: reconcileCaseIDs)
+    func reconcileUndoSendsEveryWriteActualSends(caseID: String) async throws {
+        let cases = try OracleFixtureCases(domain: Self.domain, fileName: Self.fileName, outputKey: "rowsAfterUndo")
+        let entry = try cases.entry(caseID)
+        let actual = try await UndoReconcileOracleReplay.replay(
+            entry: entry, world: try Self.world(Self.domain, Self.fileName), reopensBetweenUndos: false
+        )
+        let writes = (
+            expected: UndoReconcileOracleReplay.parts(try UndoReconcileOracleReplay.expected(entry)).writes,
+            actual: UndoReconcileOracleReplay.parts(actual).writes
+        )
+        var comparison = OracleComparison()
+        comparison.compare(expected: writes.expected, actual: writes.actual, path: "undoWrites")
+        #expect(
+            comparison.mismatches.isEmpty,
+            Comment(rawValue: OracleComparison.report(caseID, comparison.mismatches)
+                + "\nexpected \(writes.expected.canonical)\nactual \(writes.actual.canonical)")
+        )
     }
 
     @Test(arguments: replayedPayeeCaseIDs)
