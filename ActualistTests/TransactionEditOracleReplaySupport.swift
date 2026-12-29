@@ -351,6 +351,7 @@ enum TransactionEditOracleReplay {
             try db.execute(sql: """
                 INSERT INTO categories (id, name, is_income, cat_group, sort_order, tombstone)
                     VALUES ('category-fun', 'Fun', 0, 'group-oracle', 32768, 0);
+                INSERT INTO category_mapping (id, transferId) VALUES ('category-fun', 'category-fun');
                 DELETE FROM payee_mapping; DELETE FROM payees;
                 """)
             for row in seedRows {

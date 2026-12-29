@@ -134,6 +134,8 @@ enum BudgetActionUndoPlan: Equatable, Sendable {
         snapshots: [TransactionBatchTransactionSnapshot],
         learning: BudgetActionLearningSideEffect
     )
+    /// The two rows of a Make Transfer as they were before it.
+    case restoreLinkedTransactions([TransactionBatchTransactionSnapshot])
     case tombstoneDuplicateTransactions(transactionIDs: [String])
     case restoreMergedTransactions(snapshots: [TransactionBatchTransactionSnapshot])
     /// Every cell a payee action changed, back to its value before.
@@ -405,6 +407,11 @@ enum BudgetActionUndo {
             }
             if referencesMissing(record.inverse, liveTransactions: liveTransactions, live: liveReferences) {
                 return .blocked(.referencedRowMissing)
+            }
+            if batch.operation == .makeTransfer {
+                return .clean(.restoreLinkedTransactions(
+                    batch.beforeSnapshots.filter { batch.selectedTransactionIDs.contains($0.id) }
+                ))
             }
             return .clean(.restoreBatchTransactions(
                 snapshots: batch.beforeSnapshots,

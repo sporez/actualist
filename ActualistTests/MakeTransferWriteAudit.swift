@@ -2,8 +2,8 @@ import Foundation
 
 /// Compares the messages Actualist sends for a Make Transfer case, or for its undo, with Actual's raw
 /// ones. Actual sends both whole rows and Actualist only the cells that change, so every other cell is
-/// checked too: Actual sends each once, with the value it already holds. Nothing is masked, `sort_order`
-/// included, and a repeated write counts.
+/// checked too: Actual sends each once, with the value it already holds or, for a flag stored as text,
+/// exactly the one in `coerced`. Nothing is masked, `sort_order` included, and a repeated write counts.
 struct MakeTransferWriteAudit {
     typealias Write = UndoReconcileOracleReplay.Write
 
@@ -18,6 +18,9 @@ struct MakeTransferWriteAudit {
     let rows: [String]
     /// The cells that change, as `row.column`.
     let changed: Set<String>
+    /// Flags stored as text, as `row.column`, with the value Actual writes over them. Its query reads any
+    /// text as false, so the link writes 0, and its undo puts the text back. Actualist leaves them alone.
+    let coerced: [String: OracleValue]
     /// Every cell of the rows before the messages, by `dataset.row.column`.
     let stored: [String: OracleValue]
     var actual: [Write]
@@ -25,6 +28,7 @@ struct MakeTransferWriteAudit {
 
     var problems: [String] {
         let changedCells = Set(changed.map { "transactions.\($0)" })
+        let coercedCells = Dictionary(uniqueKeysWithValues: coerced.map { ("transactions.\($0.key)", $0.value) })
         let allCells = Set(rows.flatMap { row in Self.columns.map { "transactions.\(row).\($0)" } })
         var problems: [String] = []
         func requireOnce(_ cells: Set<String>, in writes: [Write], _ name: String) {
@@ -40,9 +44,12 @@ struct MakeTransferWriteAudit {
                 problems.append("\(write.cell) has no stored value")
                 continue
             }
-            if (value != write.value) != changedCells.contains(write.cell) {
-                problems.append("Actual writes \(write) over \(value.canonical)")
+            let isExpected = if let coercedValue = coercedCells[write.cell] {
+                write.value == coercedValue && write.value != value
+            } else {
+                (write.value != value) == changedCells.contains(write.cell)
             }
+            if !isExpected { problems.append("Actual writes \(write) over \(value.canonical)") }
         }
         for write in ours where !actual.contains(write) {
             problems.append("Actualist writes \(write), which Actual does not")

@@ -228,6 +228,26 @@ struct MakeTransferTests {
         ) == ["credit1", "debit0"])
     }
 
+    /// The undo writes only the two linked rows, but still not after another row of the split changed.
+    @Test func undoIsRefusedAfterTheRestOfItsSplitChanges() async throws {
+        let harness = try await downloadedPayment()
+        try await harness.execute("""
+            INSERT INTO transactions (id, acct, date, amount, is_parent, tombstone) VALUES ('family', 'checking', 20260713, -3000, 1, 0);
+            INSERT INTO transactions (id, acct, date, amount, category, isChild, parent_id, tombstone)
+                VALUES ('sibling', 'checking', 20260713, -500, 'dining', 1, 'family', 0);
+            UPDATE transactions SET isChild = 1, parent_id = 'family' WHERE financial_id = 'debit';
+            """)
+        try await harness.commit(harness.review())
+        try await harness.execute("UPDATE transactions SET notes = 'Edited later' WHERE id = 'sibling'")
+        let linked = try await harness.ledger()
+        let action = try #require(try await ActionLogStorageSQL.recentBudgetActions(in: harness.database).first)
+
+        await #expect(throws: LocalFirstError.self) {
+            try await harness.store.history.undoBudgetActionAndRefresh(actionID: action.id, budgetID: "group-1")
+        }
+        #expect(try await harness.ledger() == linked)
+    }
+
     /// Undo would overwrite a later edit, or change a row locked since.
     @Test(arguments: ["notes = 'Edited later'", "cleared = 1, reconciled = 1"])
     func undoIsRefusedAfterASideChanges(change: String) async throws {

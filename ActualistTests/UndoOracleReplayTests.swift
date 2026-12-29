@@ -30,6 +30,9 @@ struct UndoOracleReplayTests {
         "make-transfer-deleted-category",
         "make-transfer-merged-category",
         "make-transfer-deleted-schedule",
+        "make-transfer-uncategorized",
+        "make-transfer-unmapped-category",
+        "make-transfer-text-flags",
         "template-overwrite-month-with-rows",
         "template-overwrite-month-without-rows",
         "template-fill-empty",
@@ -101,7 +104,7 @@ struct UndoOracleReplayTests {
             let report = Comment(rawValue: OracleComparison.report(caseID, known) + values)
             switch divergence.op {
             case "OP-279":
-                withKnownIssue("OP-279: undoing Make Transfer sends only the cells it changes") {
+                withKnownIssue("OP-279: Make Transfer and its undo send only the cells that change") {
                     #expect(known.isEmpty, report)
                 }
             case "OP-122":
@@ -212,6 +215,15 @@ struct UndoOracleReplayTests {
         "make-transfer-deleted-category": [OracleKnownDivergence(op: "OP-279", patterns: ["^undoWrites$"])],
         "make-transfer-merged-category": [OracleKnownDivergence(op: "OP-279", patterns: ["^undoWrites$"])],
         "make-transfer-deleted-schedule": [OracleKnownDivergence(op: "OP-279", patterns: ["^undoWrites$"])],
+        "make-transfer-uncategorized": [OracleKnownDivergence(op: "OP-279", patterns: ["^undoWrites$"])],
+        "make-transfer-unmapped-category": [OracleKnownDivergence(op: "OP-279", patterns: ["^undoWrites$"])],
+        // Rows 2 and 3 are the linked ones, `t-mixed-2` and `t-mixed-card`. `makeTransferSendsExactlyTheCellsThatChange`
+        // checks both sides of each flag.
+        "make-transfer-text-flags": [OracleKnownDivergence(op: "OP-279", patterns: [
+            "^undoWrites$",
+            #"^rowsAfterAction\.transactions\[2\]\.(cleared|reconciled)$"#,
+            #"^rowsAfterAction\.transactions\[3\]\.cleared$"#,
+        ])],
         // Actual also writes an empty row for the category without a template, so the row lists differ in
         // length.
         "template-overwrite-month-without-rows": [
@@ -221,7 +233,7 @@ struct UndoOracleReplayTests {
     ]
 
     /// The cells Make Transfer and its undo change (OP-279). Undoing a merged category leaves its target,
-    /// which the link already stored.
+    /// which the link already stored, and undoing '' or one without a mapping leaves the row without one.
     nonisolated private static let makeTransferCells: [String: (forward: Set<String>, undo: Set<String>)] = {
         let split: Set = [
             "t-mixed-2.category", "t-mixed-2.description", "t-mixed-2.transferred_id",
@@ -237,8 +249,36 @@ struct UndoOracleReplayTests {
             "make-transfer-deleted-category": (category, category),
             "make-transfer-merged-category": (category, links),
             "make-transfer-deleted-schedule": (schedule, schedule),
+            "make-transfer-uncategorized": (category, links),
+            "make-transfer-unmapped-category": (category, links),
+            "make-transfer-text-flags": (split, split),
         ]
     }()
+
+    /// The linked rows' flags stored as text, with what Actual's link and its undo write over each.
+    nonisolated private static let coercedFlags: [String: [String: (forward: OracleValue, undo: OracleValue)]] = [
+        "make-transfer-text-flags": [
+            "t-mixed-2.cleared": (.number(0), .string("yes")),
+            "t-mixed-2.reconciled": (.number(0), .string("no")),
+            "t-mixed-card.cleared": (.number(0), .string("true")),
+        ],
+    ]
+
+    /// Actual's rows after the link, with the text flags it overwrote put back: the rows Actualist leaves.
+    private static func keepingTextFlags(_ rows: OracleValue, caseID: String) -> OracleValue {
+        guard let flags = coercedFlags[caseID], case .object(var tables) = rows,
+              case .array(let transactions)? = tables["transactions"] else { return rows }
+        tables["transactions"] = .array(transactions.map { row in
+            guard case .object(var fields) = row, case .string(let id)? = fields["id"] else { return row }
+            for (cell, values) in flags where cell.hasPrefix("\(id).") {
+                let column = String(cell.dropFirst(id.count + 1))
+                #expect(fields[column] == values.forward, "\(cell)")
+                fields[column] = values.undo
+            }
+            return .object(fields)
+        })
+        return .object(tables)
+    }
 
     /// Actual's raw messages for a Make Transfer case beside the stored cells before them. `ours` starts as
     /// exactly what Actualist should send.
@@ -253,6 +293,7 @@ struct UndoOracleReplayTests {
         return MakeTransferWriteAudit(
             rows: rows,
             changed: changed,
+            coerced: (coercedFlags[caseID] ?? [:]).mapValues { undo ? $0.undo : $0.forward },
             stored: Dictionary(uniqueKeysWithValues: stored.flatMap { row, columns in
                 columns.map { ("\(row).\($0.key)", $0.value) }
             }),
@@ -276,38 +317,50 @@ struct UndoOracleReplayTests {
                 )
             }
             #expect(audit.problems.isEmpty, "undo \(undo): \(audit.problems)")
+            withKnownIssue("OP-279: Make Transfer and its undo send only the cells that change") {
+                #expect(audit.ours.count == audit.actual.count)
+            }
         }
         // No row is new here, so `sort_order` compares too.
         for (key, rows) in [
             ("rowsBefore", run.rowsBefore), ("rowsAfterAction", run.rowsAfterAction), ("rowsAfterUndo", run.rowsAfterUndo),
         ] {
-            let expected = OracleWriteReplay.sortedRows(try OracleValue(json: entry[key] ?? NSNull()))
+            var expected = OracleWriteReplay.sortedRows(try OracleValue(json: entry[key] ?? NSNull()))
+            if key == "rowsAfterAction" { expected = Self.keepingTextFlags(expected, caseID: caseID) }
             #expect(OracleWriteReplay.sortedRows(rows).field("transactions") == expected.field("transactions"), "\(key)")
         }
     }
 
     enum AuditChange: CaseIterable {
         case actualDropsACell, actualAddsACell, actualRepeatsACell, actualChangesAnOmittedSortOrder
+        case actualDropsATextFlag, actualWritesAnotherFlag
         case oursDropsACell, oursRepeatsACell, oursSendsAnUnchangedCell, oursSendsAnotherValue
+        case oursSendsATextFlag, oursWritesAnotherRowOfTheSplit
     }
 
     /// The audit accepts Actual's own list and none of these.
     @Test(arguments: AuditChange.allCases)
     func makeTransferAuditNoticesEveryChange(change: AuditChange) throws {
-        var audit = try Self.audit("make-transfer-split-line", undo: true)
+        var audit = try Self.audit("make-transfer-text-flags", undo: true)
         #expect(audit.problems.isEmpty, "\(audit.problems)")
         #expect(audit.actual.count == 40 && audit.ours.count == 6)
         let sortOrder = try #require(audit.actual.firstIndex { $0.cell == "transactions.t-mixed-2.sort_order" })
+        let flag = try #require(audit.actual.firstIndex { $0.cell == "transactions.t-mixed-2.cleared" })
         switch change {
         case .actualDropsACell: audit.actual.remove(at: sortOrder)
         case .actualAddsACell: audit.actual.append(.init(cell: "transactions.t-mixed-2.pending", value: .null))
         case .actualRepeatsACell: audit.actual.append(audit.actual[sortOrder])
         case .actualChangesAnOmittedSortOrder:
             audit.actual[sortOrder] = .init(cell: audit.actual[sortOrder].cell, value: try OracleValue(json: -3))
+        case .actualDropsATextFlag: audit.actual.remove(at: flag)
+        case .actualWritesAnotherFlag: audit.actual[flag] = .init(cell: audit.actual[flag].cell, value: .number(1))
         case .oursDropsACell: audit.ours.removeLast()
         case .oursRepeatsACell: audit.ours.append(audit.ours[0])
         case .oursSendsAnUnchangedCell: audit.ours.append(audit.actual[sortOrder])
         case .oursSendsAnotherValue: audit.ours[0] = .init(cell: audit.ours[0].cell, value: .string("other"))
+        case .oursSendsATextFlag: audit.ours.append(audit.actual[flag])
+        case .oursWritesAnotherRowOfTheSplit:
+            audit.ours.append(.init(cell: "transactions.t-mixed-1.cleared", value: .number(1)))
         }
         #expect(!audit.problems.isEmpty)
     }

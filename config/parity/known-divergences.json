@@ -1975,18 +1975,23 @@
       "id": "OP-279",
       "domain": "undo-history",
       "cases": [
-        "UndoOracleReplayTests/replaysUndoCase"
+        "UndoOracleReplayTests/replaysUndoCase",
+        "UndoOracleReplayTests/makeTransferSendsExactlyTheCellsThatChange"
       ],
       "fixtureCases": [
         "make-transfer-split-line",
         "make-transfer-deleted-category",
         "make-transfer-merged-category",
-        "make-transfer-deleted-schedule"
+        "make-transfer-deleted-schedule",
+        "make-transfer-uncategorized",
+        "make-transfer-unmapped-category",
+        "make-transfer-text-flags"
       ],
-      "summary": "Undoing Make Transfer sends only the cells it changes: the payee, the transfer link, and the category or schedule the link cleared. Actual's onSetTransfer updates both whole rows, so its undo sends all 20 columns of each, 40 writes. The rows after the action and after the undo are the same. Undecided. The narrower undo keeps an edit from another device that has not arrived yet; the whole-row undo replaces it. An edit that has arrived blocks the undo either way. MakeTransferWriteAudit pins every omitted cell and its value.",
+      "summary": "Make Transfer and its undo each send only the cells that change on the two selected rows: the transfer link, the payee, the category and a link to a deleted schedule, 4 to 6 writes in these cases. Actual's onSetTransfer sends both whole rows and its undo writes them back, 20 columns each, 40 writes in each direction. In the seven fixture cases the stored rows are the same after the link and after the undo, category included, with one exception: a flag stored as text (make-transfer-text-flags). Actual's query reads it as false, so its link stores 0 and its undo puts the text back; Actualist writes no flag in either direction, on the two rows or on the rest of their split. MakeTransferWriteAudit lists the cells that change and requires every skipped one to be a cell Actual sends exactly once, with the value already stored or the listed flag. Only these cases compare raw writes.",
       "opened": "2026-12-29",
-      "status": "open",
-      "reviewBy": "2027-01-31"
+      "status": "intended",
+      "decided": "2026-12-29",
+      "reason": "User decision 2026-12-29: linking and undoing a transfer keep the shared batch logic and sync only the fields that need changing on the two selected rows. Category results match Actual's; unrelated fields, cleared among them, stay as they are. Covers only Make Transfer and its undo. A write left out does not compete for its cell. Nothing here says how often another device's edit arrives late, or which of two edits wins."
     }
   ]
 }

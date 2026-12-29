@@ -70,6 +70,8 @@ enum TransactionCreateOracleReplay {
             ('category-food', 'Food', 0, 'group-oracle', 16384, 0),
             ('category-income', 'Income', 1, 'group-income', 16384, 0),
             ('category-starting', 'Starting Balances', 1, 'group-income', 32768, 0);
+        INSERT INTO category_mapping (id, transferId)
+            SELECT id, id FROM categories;
         INSERT INTO accounts (id, name, offbudget, closed, tombstone, sort_order) VALUES
             ('acct-main', 'Main', 0, 0, 0, 16384), ('acct-target', 'Target', 0, 0, 0, 32768),
             ('acct-off-a', 'Off budget A', 1, 0, 0, 49152), ('acct-off-b', 'Off budget B', 1, 0, 0, 65536),

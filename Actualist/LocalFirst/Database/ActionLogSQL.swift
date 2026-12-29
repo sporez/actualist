@@ -309,7 +309,7 @@ enum ActionLogSQL {
                         block: nil
                     )
                 case .tombstoneTransactions, .unTombstoneTransactions, .restoreSnapshots,
-                        .restoreCategories, .restoreBatchTransactions,
+                        .restoreCategories, .restoreBatchTransactions, .restoreLinkedTransactions,
                         .tombstoneDuplicateTransactions, .restoreMergedTransactions:
                     return BudgetActionUndoPreview(
                         actionID: record.id,
@@ -483,7 +483,7 @@ enum ActionLogSQL {
         case .restoreReconciliation(let step):
             return try ReconciliationActionLogSQL.undoMessages(step, builder: &builder)
         case .tombstoneTransactions, .unTombstoneTransactions, .restoreSnapshots,
-                .restoreCategories, .restoreBatchTransactions,
+                .restoreCategories, .restoreBatchTransactions, .restoreLinkedTransactions,
                 .tombstoneDuplicateTransactions, .restoreMergedTransactions:
             var messages = try TransactionActionLogSQL.transactionUndoMessages(
                 plan: plan, builder: &builder, in: database, db: db

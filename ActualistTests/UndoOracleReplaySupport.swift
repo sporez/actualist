@@ -111,8 +111,12 @@ enum UndoOracleReplay {
             keychain: KeychainStore(service: UUID().uuidString, account: "token", backend: FakeKeychainBackend())
         )
         store.installTestSession(database: database, budgetID: budgetID)
+        if let ids = input["uncategorize"] as? [String] {
+            try await commitBatch(store, ids: ids, intent: .categorize(categoryID: nil))
+        }
 
         let rowsBefore = try await readRows(database)
+        let priorCount = try await database.pendingLocalSyncMessages(limit: 100_000).count
         var outcome: String
         do {
             try await perform(kind: kind, input: input, store: store)
@@ -120,13 +124,16 @@ enum UndoOracleReplay {
         } catch {
             outcome = "action-refused"
         }
-        let forward = try await database.pendingLocalSyncMessages(limit: 100_000).map(\.message)
+        let forward = try await Array(
+            database.pendingLocalSyncMessages(limit: 100_000).map(\.message).dropFirst(priorCount)
+        )
         let rowsAfterAction = try await readRows(database)
 
         if outcome == "not-offered", let record = try await ActionLogStorageSQL.recentBudgetActions(in: database).first {
             outcome = await undoOutcome(actionID: record.id, store: store)
         }
-        let undone = try await database.pendingLocalSyncMessages(limit: 100_000).map(\.message).dropFirst(forward.count)
+        let undone = try await database.pendingLocalSyncMessages(limit: 100_000).map(\.message)
+            .dropFirst(priorCount + forward.count)
         return Run(
             outcome: outcome, rowsBefore: rowsBefore, rowsAfterAction: rowsAfterAction,
             rowsAfterUndo: try await readRows(database), forward: forward, undone: Array(undone)
@@ -308,7 +315,10 @@ enum UndoOracleReplay {
     private static func unlink(_ input: [String: Any], in database: BudgetDatabase) async throws {
         let references = input["references"] as? [String: Any] ?? [:]
         let categories = try (references["categories"] as? [[String: Any]] ?? []).map { category in
-            (id: try OracleJSON.string(category, "id"), mergedInto: category["mergedInto"] as? String)
+            (
+                id: try OracleJSON.string(category, "id"), mergedInto: category["mergedInto"] as? String,
+                isUnmapped: category["isUnmapped"] as? Bool ?? false
+            )
         }
         let schedules = try (references["schedules"] as? [[String: Any]] ?? []).map { try OracleJSON.string($0, "id") }
         let offBudget = input["offBudget"] as? [String] ?? []
@@ -318,16 +328,27 @@ enum UndoOracleReplay {
                 schedule: row["schedule"] as? String, id: try OracleJSON.string(row, "id")
             )
         }
+        let flags = try (input["flags"] as? [[String: Any]] ?? []).map { row in
+            (
+                cleared: DatabaseValue(value: row["cleared"] ?? NSNull()),
+                reconciled: DatabaseValue(value: row["reconciled"] ?? NSNull()),
+                id: try OracleJSON.string(row, "id")
+            )
+        }
         let queue = await database.queue
         try await queue.write { db in
             for category in categories {
                 try db.execute(
                     sql: """
                         INSERT INTO categories (id, name, is_income, cat_group, sort_order, tombstone)
-                            VALUES (?, ?, 0, 'grp-expenses', 1, 1);
-                        INSERT INTO category_mapping (id, transferId) VALUES (?, ?);
+                            VALUES (?, ?, 0, 'grp-expenses', 1, ?)
                         """,
-                    arguments: [category.id, category.id, category.id, category.mergedInto ?? category.id]
+                    arguments: [category.id, category.id, category.isUnmapped ? 0 : 1]
+                )
+                guard !category.isUnmapped else { continue }
+                try db.execute(
+                    sql: "INSERT INTO category_mapping (id, transferId) VALUES (?, ?)",
+                    arguments: [category.id, category.mergedInto ?? category.id]
                 )
             }
             for id in schedules {
@@ -340,6 +361,12 @@ enum UndoOracleReplay {
                 try db.execute(
                     sql: "UPDATE transactions SET transferred_id = NULL, description = ?, category = ?, schedule = ? WHERE id = ?",
                     arguments: [row.payee, row.category, row.schedule, row.id]
+                )
+            }
+            for row in flags {
+                try db.execute(
+                    sql: "UPDATE transactions SET cleared = ?, reconciled = ? WHERE id = ?",
+                    arguments: [row.cleared, row.reconciled, row.id]
                 )
             }
         }

@@ -165,6 +165,52 @@ export const CASES = [
       ids: ['t-xfer', 't-xfer-card'],
     },
   },
+  // No category in two spellings: '' as a batch uncategorize stores it (`uncategorize`, a real call before
+  // the action), and a live category that has no mapping row. Only the off-budget pair would keep one.
+  {
+    id: 'make-transfer-uncategorized',
+    kind: 'make-transfer',
+    input: {
+      offBudget: ['acct-card'],
+      prior: [
+        { id: 't-xfer', payee: 'payee-grocer', category: 'cat-dining' },
+        { id: 't-xfer-card', payee: null, category: null },
+      ],
+      uncategorize: ['t-xfer'],
+      ids: ['t-xfer', 't-xfer-card'],
+    },
+  },
+  {
+    id: 'make-transfer-unmapped-category',
+    kind: 'make-transfer',
+    input: {
+      references: { categories: [{ id: 'cat-unmapped', isUnmapped: true }] },
+      offBudget: ['acct-card'],
+      prior: [
+        { id: 't-xfer', payee: 'payee-grocer', category: 'cat-unmapped' },
+        { id: 't-xfer-card', payee: null, category: null },
+      ],
+      ids: ['t-xfer', 't-xfer-card'],
+    },
+  },
+  // Flags stored as text, on the two rows and on the split's other rows (`flags`).
+  {
+    id: 'make-transfer-text-flags',
+    kind: 'make-transfer',
+    input: {
+      prior: [
+        { id: 't-mixed-2', payee: 'payee-grocer', category: 'cat-dining' },
+        { id: 't-mixed-card', payee: null, category: 'cat-misc' },
+      ],
+      flags: [
+        { id: 't-mixed', cleared: 'yes', reconciled: 'no' },
+        { id: 't-mixed-1', cleared: 'yes', reconciled: 'no' },
+        { id: 't-mixed-2', cleared: 'yes', reconciled: 'no' },
+        { id: 't-mixed-card', cleared: 'true', reconciled: 0 },
+      ],
+      ids: ['t-mixed-2', 't-mixed-card'],
+    },
+  },
   // Apply Templates then undo. 2026-09 has rows for groceries, dining and misc (misc with a goal) and
   // none for bills; 2026-10 has none at all.
   { id: 'template-overwrite-month-with-rows', kind: 'template-apply', input: { month: '2026-09', mode: 'overwrite' } },

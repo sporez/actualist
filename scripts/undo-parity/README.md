@@ -51,7 +51,7 @@ calls `undo()` once per undoable call:
 | categorize | `TransactionEdit.tsx` `onSave` | `transactions-batch-update {updated: [{id, category}], learnCategories: true}` |
 | batch-delete | `hooks/useTransactionBatchActions.ts` `onBatchDelete`, used by `mobile/transactions/TransactionList.tsx` | `transactions-batch-update {added, deleted, updated}` |
 | batch-categorize | `useTransactionBatchActions.ts` `onBatchEdit` (`category`) | `transactions-batch-update {added, deleted, updated}` |
-| make-transfer | `useTransactionBatchActions.ts` `onSetTransfer`, on two rows that `input.prior` unlinks first: a split line with a deposit, and rows that point at a deleted category, a merged one or a deleted schedule (`input.references`) | `transactions-batch-update {updated, runTransfers: false}` with both whole rows |
+| make-transfer | `useTransactionBatchActions.ts` `onSetTransfer`, on two rows that `input.prior` unlinks first: a split line with a deposit, and rows that point at a deleted, merged or unmapped category or a deleted schedule (`input.references`), that `onBatchEdit` left without a category (`input.uncategorize`, stored as `''`) or whose flags are stored as text (`input.flags`) | `transactions-batch-update {updated, runTransfers: false}` with both whole rows |
 | reconcile | `mobile/accounts/AccountTransactions.tsx` (`onCreateReconciliationTransaction`, `onDoneReconciling`), `accounts/reconciliation.ts` and `TransactionEdit.tsx` `onSave` | adjust: `rules-run`, then `transactions-batch-update {added, deleted}`; Done: `transactions-batch-update {updated}` when nothing is left over, then `account-update {...account, last_reconciled}`; unlock: `transactions-batch-update {updated}`; edit: `transactions-batch-update {updated, learnCategories: true}` |
 | template-apply | `modals/EnvelopeBudgetMonthMenuModal.tsx` -> `useBudgetActions`; a category's Apply from `mobile/budget/BudgetCell.tsx` | `budget/overwrite-goal-template {month}` (Overwrite), `budget/apply-goal-template {month}` (Fill Empty) or `budget/apply-single-template {month, category}` (one category) |
 
@@ -115,10 +115,14 @@ compares `outcome` (`applied` or `blocked`), `rowsBefore`, `rowsAfterAction`, th
 
 The make-transfer cases also compare the raw messages of the link and of its undo
 (`makeTransferSendsExactlyTheCellsThatChange`, `MakeTransferWriteAudit`). Actual sends all 20 columns of both
-rows; Actualist sends the ones that change (OP-279, undecided). The audit requires every omitted cell to be one
+rows; Actualist sends the ones that change (OP-279, intended). The audit requires every omitted cell to be one
 Actual sends once with the value it already holds, and compares `sort_order` and repeats too.
-Actual's undo takes a row's old category through `category_mapping` (`sync/index.ts`, `fetchAll`), so a merged
-category comes back as its target and a deleted one as stored.
+
+- Actual's undo takes a row's old category through `category_mapping` (`sync/index.ts`, `fetchAll`), so a merged
+  category comes back as its target, a deleted one as stored, and `''` or one without a mapping row as null.
+- Actual's query reads a flag stored as text as false. Its link stores 0 on the two rows and its undo puts the
+  text back. Actualist writes neither, so its rows after the link keep the text. The audit pins each of those
+  writes (`coercedFlags`), and the split's other rows stay as they are in both apps.
 
 The reconcile cases go through `UndoReconcileOracleReplay`: each step through the store method its
 button calls, then one History undo per recorded `undo()`. Two tests compare them:

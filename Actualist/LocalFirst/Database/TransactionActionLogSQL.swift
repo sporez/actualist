@@ -444,6 +444,10 @@ enum TransactionActionLogSQL {
             }
             messages += try learningUndoMessages(learning, builder: &builder, in: database, db: db)
             return messages
+        case .restoreLinkedTransactions(let rows):
+            return try TransferLinkSQL.undoMessages(
+                rows: rows, columns: TransactionRowColumns.resolve(in: database, db: db), builder: &builder, db: db
+            )
         case .tombstoneDuplicateTransactions, .restoreMergedTransactions:
             return try TransactionCommandActionLogSQL.transactionCommandUndoMessages(plan: plan, builder: &builder, in: database, db: db)
         case .restoreCategories(let items, let learning):
@@ -517,7 +521,10 @@ enum TransactionActionLogSQL {
                 )
             }
         case .transactionBatch(let batch):
-            guard case .restoreBatchTransactions = plan else { return [] }
+            switch plan {
+            case .restoreBatchTransactions, .restoreLinkedTransactions: break
+            default: return []
+            }
             guard case .transactionBatch(let inverse) = record.inverse else { return [] }
             let afterByID = Dictionary(uniqueKeysWithValues: inverse.afterSnapshots.map { ($0.id, $0) })
             let beforeByID = Dictionary(uniqueKeysWithValues: inverse.beforeSnapshots.map { ($0.id, $0) })
