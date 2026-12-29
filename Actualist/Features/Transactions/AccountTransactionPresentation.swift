@@ -148,7 +148,7 @@ struct TransactionRow: View {
                 }
 
                 if let displayedCents = semantics.errorDisplayedCents {
-                    Text(SplitRemainingPresentation.statusText(displayedCents: displayedCents, currency: currency))
+                    Text(SplitRemainingPresentation.statusText(displayedCents: shownRemainder(displayedCents), currency: currency))
                         .font(ActualistTypography.rowBadge(for: density))
                         .foregroundStyle(ActualistTheme.warning)
                         .lineLimit(1)
@@ -317,6 +317,17 @@ struct TransactionRow: View {
             transaction.amount,
             enabled: isPrivacyModeEnabled,
             seed: "transaction-amount-\(transaction.rowID)",
+            currency: currency,
+            maximumDollars: 275
+        )
+    }
+
+    /// Sample Values keeps the direction, left or over, and hides the amount.
+    private func shownRemainder(_ displayedCents: Int) -> Int {
+        guard isPrivacyModeEnabled else { return displayedCents }
+        return PrivacyDisplay.amount(
+            displayedCents,
+            seed: "split-remainder-\(transaction.rowID)",
             currency: currency,
             maximumDollars: 275
         )

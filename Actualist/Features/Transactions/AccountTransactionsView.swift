@@ -70,14 +70,6 @@ struct AccountTransactionsView: View {
         appState.settings.selectedBudgetID
     }
 
-    /// Schedule-authoring capability from the store's cached schedules read.
-    /// Unknown (schedules not loaded yet) keeps the entry available; the write
-    /// path's tester-voiced failure remains the backstop.
-    private var supportsScheduleAuthoring: Bool {
-        guard let budgetID else { return true }
-        return appState.localFirstStore.schedules.cachedSchedules(budgetID: budgetID)?.supportsAuthoring ?? true
-    }
-
     private var transactionRepository: any TransactionRepositoryProtocol {
         appState.transactionRepository
     }
@@ -126,18 +118,6 @@ struct AccountTransactionsView: View {
         )
     }
 
-    private var pendingNewTransactionIDs: Set<String> {
-        guard let budgetID else {
-            return []
-        }
-        switch scope {
-        case .account(let account):
-            return appState.pendingNewTransactionIDs(budgetID: budgetID, accountID: account.id)
-        case .spending, .category:
-            return appState.pendingNewTransactionIDs(budgetID: budgetID)
-        }
-    }
-
     private var notificationPresentation: NotificationTransactionVisit.Presentation {
         .init(
             receipt: appState.routeCoordinator.notificationReceipt,
@@ -167,19 +147,12 @@ struct AccountTransactionsView: View {
 
     private var feed: some View {
         let presentationState = notificationPresentation
-        let pendingIDs = pendingNewTransactionIDs
+        let pendingIDs = viewModel.pendingNewTransactionIDs(in: appState)
         let reviewIntent = viewModel.pendingNewTransactionReviewIntent(
             sessionGeneration: appState.localFirstStore.budgetSessionGeneration,
             budgetID: budgetID, pendingTransactionIDs: pendingIDs
         )
-        let displayState = viewModel.displayState(
-            budgetID: budgetID,
-            repository: transactionRepository,
-            pendingNewTransactionIDs: notificationVisit.highlights(pending: pendingIDs, state: appState),
-            privacyModeEnabled: appState.settings.randomizedDisplayValuesEnabled,
-            currency: budgetCurrency,
-            supportsScheduleAuthoring: supportsScheduleAuthoring
-        )
+        let displayState = viewModel.displayState(in: appState, visit: notificationVisit, currency: budgetCurrency)
 
         return List {
             if viewModel.isSearchFieldVisible || viewModel.isSearchActive {
@@ -558,6 +531,10 @@ struct AccountTransactionsView: View {
             onDuplicateCommitted: { localDataDidMutate(ifSessionCurrent: $0.sessionCurrent) },
             onMergeCommitted: { localDataDidMutate(ifSessionCurrent: $0.sessionCurrent) }
         ))
+        .registerScreenshotSource(
+            model: viewModel, visit: notificationVisit,
+            isEditing: transactionBatchPresentation.isBatchFlowActive || reconciliationCoordinator.state != .idle
+        )
     }
 
     private var searchTextBinding: Binding<String> {

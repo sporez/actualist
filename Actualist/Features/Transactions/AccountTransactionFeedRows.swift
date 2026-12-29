@@ -26,7 +26,7 @@ struct AccountTransactionFeedRows: View {
     let onConfirmUnlock: (TransactionClearedSwipeCoordinator.UnlockRequest) -> Void
 
     /// Matches the 16 point inset of the feed's other sections.
-    private static let cardMargin: CGFloat = 16
+    static let cardMargin: CGFloat = 16
 
     var body: some View {
         if let selectionFailureMessage {
@@ -38,13 +38,7 @@ struct AccountTransactionFeedRows: View {
         }
 
         ForEach(groups.values) { group in
-            Text(group.title)
-                .font(ActualistTypography.sectionTitle(for: density))
-                .foregroundStyle(ActualistTheme.primaryText)
-                .textCase(nil)
-                .padding(.top, 16)
-                .padding(.bottom, 8)
-                .padding(.horizontal, Self.cardMargin + density.rowHorizontalPadding)
+            AccountTransactionGroupHeading(title: group.title)
                 .plainListRow()
 
             ForEach(Array(group.rows.enumerated()), id: \.element.id) { index, row in
@@ -161,15 +155,10 @@ struct AccountTransactionFeedRows: View {
                 }
 
                 TransactionRow(
-                    transaction: row.transaction,
-                    semantics: row.semantics,
-                    accountName: row.accountName,
+                    row: row,
                     isPrivacyModeEnabled: isPrivacyModeEnabled,
                     highlightsIncomeAmounts: highlightsIncomeAmounts,
-                    isNew: row.isNew,
-                    showsBottomSeparator: showsBottomSeparator,
-                    runningBalanceText: row.runningBalanceText,
-                    runningBalanceTone: row.runningBalanceTone
+                    showsBottomSeparator: showsBottomSeparator
                 )
             }
             .contentShape(Rectangle())
@@ -249,6 +238,44 @@ struct AccountTransactionFeedRows: View {
     private func selectionColor(identity: TransactionSelectionIdentity?, isSelected: Bool) -> Color {
         guard identity != nil else { return ActualistTheme.warning }
         return isSelected ? ActualistTheme.positive : ActualistTheme.secondaryText
+    }
+}
+
+/// The date above a day's card, in the feed and in its Full Page screenshot.
+struct AccountTransactionGroupHeading: View {
+    @Environment(\.actualistDensity) private var density
+    let title: String
+
+    var body: some View {
+        Text(title)
+            .font(ActualistTypography.sectionTitle(for: density))
+            .foregroundStyle(ActualistTheme.primaryText)
+            .textCase(nil)
+            .padding(.top, 16)
+            .padding(.bottom, 8)
+            .padding(.horizontal, AccountTransactionFeedRows.cardMargin + density.rowHorizontalPadding)
+    }
+}
+
+extension TransactionRow {
+    /// A feed row as projected, in the feed and in its Full Page screenshot.
+    init(
+        row: AccountTransactionRowPresentation,
+        isPrivacyModeEnabled: Bool,
+        highlightsIncomeAmounts: Bool,
+        showsBottomSeparator: Bool
+    ) {
+        self.init(
+            transaction: row.transaction,
+            semantics: row.semantics,
+            accountName: row.accountName,
+            isPrivacyModeEnabled: isPrivacyModeEnabled,
+            highlightsIncomeAmounts: highlightsIncomeAmounts,
+            isNew: row.isNew,
+            showsBottomSeparator: showsBottomSeparator,
+            runningBalanceText: row.runningBalanceText,
+            runningBalanceTone: row.runningBalanceTone
+        )
     }
 }
 

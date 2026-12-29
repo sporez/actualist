@@ -27,6 +27,12 @@ enum PresentedScreens {
             .first(where: { $0.activationState == .foregroundActive }) else {
             return .unavailable(reason: "the app is not in the foreground")
         }
+        return current(in: scene)
+    }
+
+    /// What one window presents, whether or not it is in the foreground, for a
+    /// caller that checks that itself.
+    static func current(in scene: UIWindowScene) -> Reading {
         guard let root = scene.keyWindow?.rootViewController else {
             return .unavailable(reason: "no key window")
         }

@@ -186,6 +186,37 @@ final class AccountTransactionsViewModel {
         ))
     }
 
+    /// The register as its screen shows it now. The feed's body and a Full
+    /// Page screenshot both read this, so they cannot disagree.
+    func displayState(
+        in appState: AppState,
+        visit: NotificationTransactionVisit,
+        currency: BudgetCurrency
+    ) -> AccountTransactionsDisplayState {
+        let budgetID = appState.settings.selectedBudgetID
+        // Unknown (schedules not loaded yet) keeps the Convert to Schedule entry
+        // available; the write path's failure message remains the backstop.
+        let supportsScheduleAuthoring = budgetID.flatMap {
+            appState.localFirstStore.schedules.cachedSchedules(budgetID: $0)?.supportsAuthoring
+        } ?? true
+        return displayState(
+            budgetID: budgetID,
+            repository: appState.transactionRepository,
+            pendingNewTransactionIDs: visit.highlights(pending: pendingNewTransactionIDs(in: appState), state: appState),
+            privacyModeEnabled: appState.settings.randomizedDisplayValuesEnabled,
+            currency: currency,
+            supportsScheduleAuthoring: supportsScheduleAuthoring
+        )
+    }
+
+    func pendingNewTransactionIDs(in appState: AppState) -> Set<String> {
+        guard let budgetID = appState.settings.selectedBudgetID else { return [] }
+        if let account = scope.account {
+            return appState.pendingNewTransactionIDs(budgetID: budgetID, accountID: account.id)
+        }
+        return appState.pendingNewTransactionIDs(budgetID: budgetID)
+    }
+
     func transactionBatchFeedContext(
         budgetID: String?,
         sessionGeneration: Int,

@@ -1,3 +1,4 @@
+import Observation
 import UIKit
 
 enum SpringboardQuickAction {
@@ -78,13 +79,21 @@ final class ActualistApplicationDelegate: NSObject, UIApplicationDelegate {
     }
 }
 
+/// One per window. SwiftUI puts an observable scene delegate in its window's
+/// environment, which is how a screen reaches its own window's coordinator.
 @MainActor
+@Observable
 final class ActualistSceneDelegate: NSObject, UIWindowSceneDelegate {
+    @ObservationIgnored let registerScreenshots = RegisterScreenshotCoordinator()
+
     func scene(
         _ scene: UIScene,
         willConnectTo session: UISceneSession,
         options connectionOptions: UIScene.ConnectionOptions
     ) {
+        if let windowScene = scene as? UIWindowScene {
+            registerScreenshots.connect(to: windowScene)
+        }
         guard let shortcutItem = connectionOptions.shortcutItem else {
             return
         }
