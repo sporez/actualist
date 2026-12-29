@@ -127,7 +127,7 @@ extension ShortcutTransactionCommand {
         } else {
             signedAmount = originalAmount
         }
-        let payeeName = resolvedPayeeName(
+        let payeeName = editedPayeeName(
             id: input.payeeID ?? original.payee,
             name: input.payeeName ?? original.payeeName
         )
@@ -166,7 +166,7 @@ extension ShortcutTransactionCommand {
             date: input.date ?? original.date.actualDate ?? Date(),
             amountMinorUnits: original.amount ?? 0,
             payeeID: original.payee,
-            payeeName: resolvedPayeeName(id: original.payee, name: original.payeeName),
+            payeeName: editedPayeeName(id: original.payee, name: original.payeeName),
             categoryID: original.category,
             notes: input.notes.map(trimmed) ?? original.notes,
             cleared: input.cleared ?? original.cleared ?? false,
@@ -183,6 +183,15 @@ extension ShortcutTransactionCommand {
                 )
             }
         )
+    }
+
+    /// An edit that ends with no payee ID and no payee name keeps the row without a payee.
+    /// The display fallback of `resolvedPayeeName` would make the edit create a payee with that name.
+    private static func editedPayeeName(id: String?, name: String?) -> String {
+        if (id ?? "").isEmpty && trimmed(name) == nil {
+            return ""
+        }
+        return resolvedPayeeName(id: id, name: name)
     }
 
     @MainActor

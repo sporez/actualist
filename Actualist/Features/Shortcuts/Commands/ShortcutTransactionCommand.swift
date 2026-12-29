@@ -163,7 +163,7 @@ enum ShortcutTransactionCommand {
         if let entity = try? await prepared.transaction(id: id) { return entity }
         return TransactionEntity(
             id: id, amount: ShortcutMoney.intentAmount(minorUnits: draft.amountMinorUnits, currency: prepared.currency),
-            date: draft.date, payee: draft.payeeName, account: draft.accountID, category: nil,
+            date: draft.date, payee: trimmed(draft.payeeName) ?? "Unknown payee", account: draft.accountID, category: nil,
             notes: draft.notes, cleared: draft.cleared, isTransfer: draft.isTransfer
         )
     }

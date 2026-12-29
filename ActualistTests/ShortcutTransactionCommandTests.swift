@@ -310,6 +310,41 @@ struct ShortcutTransactionCommandTests {
         #expect(try await session.actualTransaction(id: "split-b").id == "split-b")
     }
 
+    // Setting Cleared or notes on a row with no payee must not turn the display
+    // fallback "Unknown" into a payee the edit then creates.
+    @Test(arguments: ["plain-txn", "empty-payee-txn", "split-parent"])
+    func clearingAPayeelessTransactionKeepsItPayeeless(transactionID: String) async throws {
+        let bundle = try await fixtures.makeOpenedWritableStoreBundle(
+            additionalFixtureSQL: """
+            INSERT INTO transactions (id, acct, date, amount, category, tombstone, parent_id, is_parent, isChild, description)
+                VALUES ('plain-txn', 'checking', 20260712, -1500, NULL, 0, NULL, 0, 0, NULL);
+            INSERT INTO transactions (id, acct, date, amount, category, tombstone, parent_id, is_parent, isChild, description)
+                VALUES ('empty-payee-txn', 'checking', 20260712, -1600, NULL, 0, NULL, 0, 0, '');
+            INSERT INTO transactions (id, acct, date, amount, category, tombstone, parent_id, is_parent, isChild)
+                VALUES ('split-parent', 'checking', 20260710, -5000, NULL, 0, NULL, 1, 0);
+            INSERT INTO transactions (id, acct, date, amount, category, tombstone, parent_id, is_parent, isChild)
+                VALUES ('split-a', 'checking', 20260710, -2000, 'groceries', 0, 'split-parent', 0, 1);
+            INSERT INTO transactions (id, acct, date, amount, category, tombstone, parent_id, is_parent, isChild)
+                VALUES ('split-b', 'checking', 20260710, -3000, 'utilities', 0, 'split-parent', 0, 1);
+            """
+        )
+        let session = ShortcutsBudgetSession(appState: try fixtures.makeAppState(for: bundle))
+        let database = try bundle.store.requireDatabase(for: "group-1")
+        #expect(try await database.pendingLocalSyncMessages().isEmpty)
+
+        let cleared = try await ShortcutTransactionCommand.setCleared(
+            transactionID: transactionID,
+            cleared: true,
+            session: session
+        )
+
+        #expect(cleared.cleared)
+        #expect(try await session.actualTransaction(id: transactionID).payee == nil)
+        // No payee cell on the row, and no new payee.
+        let queued = try await database.pendingLocalSyncMessages().map(\.message)
+        #expect(Set(queued.map { "\($0.dataset).\($0.column)" }) == ["transactions.cleared"])
+    }
+
     @Test func splitStructureChangesFailInsteadOfCorrupting() async throws {
         let session = try await makeSplitSession()
 
