@@ -28,6 +28,25 @@ struct PrivacyMoneySiteGoldenTests {
         #expect(plain.optionValueText(option) == "$9.00")
     }
 
+    @Test func moveMoneySliderAccessibilityValueFollowsVisibleText() {
+        let masked = BudgetMoveMoneyDisplay(isPrivacyModeEnabled: true, currency: .usd)
+        let plain = BudgetMoveMoneyDisplay(isPrivacyModeEnabled: false, currency: .usd)
+        let draft = BudgetMoveMoneyDraft(focusedCategoryID: "cat1", focusedCategoryName: "Food", focusedAvailable: 1_000)
+        let within = BudgetMoveMoneySliderSpec(amount: 500, detentAmount: 1_000, maximumAmount: 1_250)
+        let past = BudgetMoveMoneySliderSpec(amount: 1_100, detentAmount: 1_000, maximumAmount: 1_250)
+
+        let visible = masked.amountText(draft, amount: 500)
+        #expect(masked.sliderAccessibilityValue(within, amountText: visible) == visible)
+        #expect(!masked.sliderAccessibilityValue(within, amountText: visible).contains("$5.00"))
+        let visiblePast = masked.amountText(draft, amount: 1_100)
+        #expect(masked.sliderAccessibilityValue(past, amountText: visiblePast) == "\(visiblePast), past available")
+        #expect(!masked.sliderAccessibilityValue(past, amountText: visiblePast).contains("$11.00"))
+
+        let plainVisible = plain.amountText(draft, amount: 500)
+        #expect(plain.sliderAccessibilityValue(within, amountText: plainVisible) == "$5.00")
+        #expect(plain.sliderAccessibilityValue(past, amountText: "$11.00") == "$11.00, past available")
+    }
+
     @Test func templateSummaryMasksAmountWithGoldenValue() {
         let draft = BudgetTemplateDraft.monthlyFixed(amount: 100)
         #expect(BudgetTemplateSummary.label(draft, currency: .usd, randomized: true, seed: "tpl-seed") == "$409.02/mo")

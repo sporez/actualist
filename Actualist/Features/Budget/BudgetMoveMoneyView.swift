@@ -288,8 +288,13 @@ struct BudgetMoveMoneyView: View {
             }
 
             if draft.allocations.isEmpty {
+                let sliderSpec = viewModel.moveMoneySliderSpec()
                 BudgetMoveMoneyAmountSlider(
-                    spec: viewModel.moveMoneySliderSpec(),
+                    spec: sliderSpec,
+                    accessibilityValue: display.sliderAccessibilityValue(
+                        sliderSpec,
+                        amountText: display.amountText(draft, amount: viewModel.moveMoneyDisplayAmount)
+                    ),
                     isDisabled: draft.isSubmitting,
                     onEditingChanged: { isEditing in
                         viewModel.setMoveMoneySliderEditing(isEditing)
@@ -364,8 +369,13 @@ struct BudgetMoveMoneyView: View {
                 )
             }
 
+            let sliderSpec = viewModel.moveMoneySliderSpec(for: allocation.id)
             BudgetMoveMoneyAmountSlider(
-                spec: viewModel.moveMoneySliderSpec(for: allocation.id),
+                spec: sliderSpec,
+                accessibilityValue: display.sliderAccessibilityValue(
+                    sliderSpec,
+                    amountText: display.allocationAmountText(allocation)
+                ),
                 isDisabled: draft.isSubmitting,
                 onEditingChanged: { isEditing in
                     if isEditing {

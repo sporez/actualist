@@ -217,10 +217,10 @@ struct BudgetMoveMoneyDetentHaptic: ViewModifier {
 
 struct BudgetMoveMoneyAmountSlider: View {
     let spec: BudgetMoveMoneySliderSpec
+    let accessibilityValue: String
     let isDisabled: Bool
     var onEditingChanged: (Bool) -> Void = { _ in }
     let onAmountDollarsChanged: @MainActor (Double) -> Void
-    @Environment(\.budgetCurrency) private var currency
 
     var body: some View {
         Slider(
@@ -234,10 +234,6 @@ struct BudgetMoveMoneyAmountSlider: View {
         }
         .tint(spec.isOvershooting ? ActualistTheme.danger : ActualistTheme.accent)
         .disabled(isDisabled)
-        .accessibilityValue(
-            spec.isOvershooting
-                ? "\(currency.formatted(spec.amount)), past available"
-                : currency.formatted(spec.amount)
-        )
+        .accessibilityValue(accessibilityValue)
     }
 }
