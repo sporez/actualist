@@ -64,6 +64,10 @@ export const WORLD = {
     // A checking-to-card transfer, linked both ways, each leg on its destination's transfer payee.
     { id: 't-xfer', account: 'acct-checking', date: '2026-09-08', amount: -5000, payee: 'payee-xfer-card', category: null, transfer_id: 't-xfer-card' },
     { id: 't-xfer-card', account: 'acct-card', date: '2026-09-08', amount: 5000, payee: 'payee-xfer-checking', category: null, transfer_id: 't-xfer' },
+    { id: 't-mixed', account: 'acct-checking', date: '2026-09-09', amount: -3000, category: null, is_parent: true },
+    { id: 't-mixed-1', account: 'acct-checking', date: '2026-09-09', amount: -2000, category: 'cat-groceries', is_child: true, parent_id: 't-mixed' },
+    { id: 't-mixed-2', account: 'acct-checking', date: '2026-09-09', amount: -1000, payee: 'payee-xfer-card', category: null, is_child: true, parent_id: 't-mixed', transfer_id: 't-mixed-card' },
+    { id: 't-mixed-card', account: 'acct-card', date: '2026-09-09', amount: 1000, payee: 'payee-xfer-checking', category: null, transfer_id: 't-mixed-2' },
   ],
 };
 
@@ -74,6 +78,7 @@ export const CASES = [
   { id: 'edit-amount-payee', kind: 'edit', input: { transactionID: 't-simple', amount: -2600, newPayeeName: 'Corner Shop' } },
   { id: 'delete-simple', kind: 'delete', input: { transactionID: 't-simple' } },
   { id: 'delete-split', kind: 'delete', input: { transactionID: 't-split' } },
+  { id: 'delete-split-with-transfer', kind: 'delete', input: { transactionID: 't-mixed' } },
   { id: 'delete-transfer', kind: 'delete', input: { transactionID: 't-xfer' } },
   { id: 'categorize-uncat', kind: 'categorize', input: { transactionID: 't-uncat', categoryID: 'cat-dining' } },
   { id: 'batch-delete', kind: 'batch-delete', input: { ids: ['t-simple', 't-uncat'] } },

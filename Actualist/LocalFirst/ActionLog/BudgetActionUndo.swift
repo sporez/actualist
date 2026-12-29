@@ -315,6 +315,16 @@ enum BudgetActionUndo {
             if case .transfer(let pairedID) = delete.graph,
                let deletedID = delete.transactionIDs.first(where: { $0 != pairedID }) {
                 transferLinks[deletedID] = pairedID
+            } else if case .split(let childIDs) = delete.graph {
+                // A deleted transfer child loses its link, but its tombstoned counterpart keeps the backlink.
+                let rows: [TransactionUndoSnapshot] = delete.transactionIDs.compactMap { liveTransactions[$0] ?? nil }
+                let backlinks = Dictionary(grouping: rows, by: \.transferID)
+                for row in rows where childIDs.contains(row.id) && row.transferID == nil {
+                    if let matches = backlinks[row.id], matches.count == 1,
+                       matches[0].amount.magnitude == row.amount.magnitude {
+                        transferLinks[row.id] = matches[0].id
+                    }
+                }
             }
             return .clean(.unTombstoneTransactions(transactionIDs: delete.transactionIDs, transferLinks: transferLinks))
 

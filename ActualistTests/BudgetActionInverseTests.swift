@@ -59,6 +59,54 @@ import Testing
         try #expect(inverse.codableRoundTrip() == inverse)
     }
 
+    // Oracle gap: older History rows can have missing, ambiguous or changed backlinks at undo time.
+    @Test func splitDeleteUndoRestoresOnlyUniqueBacklinksWithinTheDelete() throws {
+        let children = ["a", "b", "ordinary"]
+        let ids = ["card", "p", "savings"] + children
+        let inverse = BudgetActionInverse.deleteTransaction(DeleteTransactionInverse(
+            month: "2026-07", transactionIDs: ids, graph: .split(childIDs: children)
+        ))
+        let record = BudgetActionRecord(
+            id: "delete", createdAt: .distantPast, kind: .deleteTransaction, status: .applied, month: "2026-07",
+            summary: .deleteTransaction(TransactionBudgetAction(
+                month: "2026-07", amount: -900, payeeName: nil, categoryID: nil, graph: .split, transactionCount: ids.count
+            )),
+            inverse: try inverse.codableRoundTrip(), affectedCategoryIDs: [],
+            forwardTimestampStart: nil, forwardTimestampEnd: nil, source: .ui
+        )
+        let backlinks = ["card": "b", "savings": "a", "outside": "ordinary"]
+        var live: [String: TransactionUndoSnapshot] = [:]
+        for id in ids + ["outside"] {
+            let child = children.contains(id)
+            live[id] = TransactionUndoSnapshot(
+                id: id, accountID: backlinks[id] == nil ? "checking" : id, dateValue: 20260705,
+                amount: id == "p" ? -900 : (child ? -300 : 300), payeeID: nil, categoryID: nil, notes: nil,
+                cleared: false, tombstone: true, transferID: backlinks[id],
+                // An older row can lack the child flag. The recorded graph still names it.
+                isParent: id == "p", isChild: child && id != "b", parentID: child ? "p" : nil
+            )
+        }
+        #expect(BudgetActionUndo.evaluate(record: record, liveBudgeted: [:], liveTransactions: live) ==
+            .clean(.unTombstoneTransactions(transactionIDs: ids, transferLinks: ["a": "savings", "b": "card"])))
+
+        live["b"]?.transferID = "new-leg"
+        #expect(BudgetActionUndo.evaluate(record: record, liveBudgeted: [:], liveTransactions: live) ==
+            .clean(.unTombstoneTransactions(transactionIDs: ids, transferLinks: ["a": "savings"])))
+
+        live["b"]?.transferID = nil
+        live["card"]?.transferID = "a"
+        #expect(BudgetActionUndo.evaluate(record: record, liveBudgeted: [:], liveTransactions: live) ==
+            .clean(.unTombstoneTransactions(transactionIDs: ids)))
+
+        live["card"]?.transferID = "b"
+        live["b"]?.amount = -200
+        #expect(BudgetActionUndo.evaluate(record: record, liveBudgeted: [:], liveTransactions: live) ==
+            .clean(.unTombstoneTransactions(transactionIDs: ids, transferLinks: ["a": "savings"])))
+
+        live["card"]?.tombstone = false
+        #expect(BudgetActionUndo.evaluate(record: record, liveBudgeted: [:], liveTransactions: live) == .blocked(.alreadyLive))
+    }
+
     @Test func transactionBatchSummaryAndInverseCodableRoundTrip() throws {
         let snapshot = TransactionBatchTransactionSnapshot(
             id: "txn-1",

@@ -9,7 +9,7 @@ Generates the Undo fixture from Actual's own handlers and `undo()` at the pinned
   Actual sources it depends on are pinned by sha256 in the file.
 - `verify.mjs`: checks the committed fixture against the manifest and `cases.mjs`, and that the
   Payees undo lists partition the Payees fixture. Needs no oracle.
-- `cases.mjs`: the seed world, the 15 case ids with their user input, and the Payees undo lists.
+- `cases.mjs`: the seed world, the 16 case ids with their user input, and the Payees undo lists.
   Pure input, no expectations.
 - `oracle-runner.template`: the vitest test copied into a git-ignored folder of the oracle's
   loot-core package for one run (`scripts/parity/lib/oracle-scratch.mjs`), with the package's
@@ -35,7 +35,8 @@ The world is an envelope budget seeded through upstream's db functions with expl
 (plus an empty income group, which Actual's envelope summary needs to build the sheet), payee
 `payee-grocer` and the two transfer payees, 2026-09 budgets (groceries 40000, dining 10000) and the
 transactions `t-simple`, `t-uncat`, `t-split` (children `t-split-1` and `t-split-2`) and the transfer
-pair `t-xfer` (checking leg) and `t-xfer-card`. The clock is frozen at 2026-09-15.
+pair `t-xfer` (checking leg) and `t-xfer-card`. A second split, `t-mixed`, has an ordinary child
+and a transfer child linked to `t-mixed-card`. The clock is frozen at 2026-09-15.
 
 Each case builds the payload the mobile UI sends, calls the real handler through `runHandler`, then
 calls `undo()` once per undoable call:

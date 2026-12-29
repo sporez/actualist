@@ -57,6 +57,38 @@ struct TransactionUndoChangedCellsTests {
         #expect(try link("leg-a", in: bundle) == "leg-b")
     }
 
+    // Oracle gap: net writes cannot detect duplicate messages in the sync queue.
+    @Test func historyUndoOfSplitDeleteRestoresChildTransferAndQueuesOnlyChangedCells() async throws {
+        let bundle = try await batch.makeBatchFixture(additionalFixtureSQL:
+            TransactionBatchDeleteTests.family(children: 2, transferOn: "c2", to: "leg")
+            + TransactionBatchDeleteTests.row("leg", account: "credit", amount: 300, transfer: "c2"))
+        let store = bundle.store
+        let database = try store.requireDatabase(for: "group-1")
+        let parent = try #require(try await store.transactions.fetchTransaction(budgetID: "group-1", id: "p"))
+        _ = try await store.transactions.deleteTransactionAndRefresh(parent, budgetID: "group-1", didDelete: {})
+
+        #expect(try link("c2", in: bundle) == nil)
+        #expect(try link("leg", in: bundle) == "c2")
+        let beforeUndo = try await database.pendingLocalSyncMessageCount()
+        let record = try await latestRecord(in: bundle)
+        try await store.history.undoBudgetActionAndRefresh(actionID: record.id, budgetID: "group-1")
+
+        #expect(try link("c2", in: bundle) == "leg")
+        #expect(try link("leg", in: bundle) == "c2")
+        let restored = try batch.readRows(bundle) { db in
+            try String.fetchAll(db, sql: """
+                SELECT id FROM transactions WHERE id IN ('p', 'c1', 'c2', 'leg') AND tombstone = 0 ORDER BY id
+                """)
+        }
+        #expect(restored == ["c1", "c2", "leg", "p"])
+        let queued = try await database.pendingLocalSyncMessages().dropFirst(beforeUndo).map(\.message)
+            .map { "\($0.dataset)|\($0.row)|\($0.column)|\($0.serializedValue)" }
+        #expect(queued.sorted() == [
+            "transactions|c1|tombstone|N:0", "transactions|c2|tombstone|N:0", "transactions|c2|transferred_id|S:leg",
+            "transactions|leg|tombstone|N:0", "transactions|p|tombstone|N:0",
+        ])
+    }
+
     @Test func batchDeleteOfATransferLegClearsItsLinkAndUndoWritesOnlyChangedCells() async throws {
         let bundle = try await batch.makeBatchFixture(additionalFixtureSQL: Self.legs)
         let store = bundle.store

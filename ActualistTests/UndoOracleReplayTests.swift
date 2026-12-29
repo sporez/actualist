@@ -21,6 +21,7 @@ struct UndoOracleReplayTests {
         "edit-amount-payee",
         "delete-simple",
         "delete-split",
+        "delete-split-with-transfer",
         "delete-transfer",
         "categorize-uncat",
         "batch-delete",

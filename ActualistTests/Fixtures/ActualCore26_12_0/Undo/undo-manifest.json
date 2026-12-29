@@ -12,7 +12,7 @@
   "helpers": [
     {
       "path": "scripts/undo-parity/cases.mjs",
-      "sha256": "eda8e09e30df7eddababac12f14a8f30b3840d6c891fb3027e755c8da6d3cfa3"
+      "sha256": "65ebf921b07f9ccebc336ccfe9f4f514a7f26f2547dad1928d450df69752086b"
     },
     {
       "path": "scripts/undo-parity/oracle-runner.template",
@@ -29,7 +29,7 @@
   ],
   "seed": null,
   "timeZone": "UTC",
-  "caseCount": 15,
+  "caseCount": 16,
   "amountUnits": "integer minor units",
   "execution": "Actual handlers (budget/budget-amount, budget/transfer-category, transactions-batch-update, payee-create, budget/overwrite-goal-template, budget/apply-goal-template) on an offline in-memory SQLite database with a loaded envelope spreadsheet, called as the mobile client calls them with the clock frozen, then loot-core's undo() once per undoable call",
   "scope": "synthetic local handler behavior only; no server round trip",
@@ -138,8 +138,8 @@
   "fixtures": [
     {
       "path": "ActualistTests/Fixtures/ActualCore26_12_0/Undo/undo-contract.json",
-      "sha256": "f815715da027f293a1aab241382e7c232b5a9b4ba6ab8b78382a317537bf5524",
-      "caseCount": 15,
+      "sha256": "b99fbce678059367708af32b7182c8759155b03dec73c286cfdcc4326e62f8f6",
+      "caseCount": 16,
       "caseIDs": [
         "assign-groceries",
         "move-dining-to-groceries",
@@ -147,6 +147,7 @@
         "edit-amount-payee",
         "delete-simple",
         "delete-split",
+        "delete-split-with-transfer",
         "delete-transfer",
         "categorize-uncat",
         "batch-delete",
