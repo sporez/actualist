@@ -41,8 +41,8 @@ final class TransactionSelectionCoordinator {
         switch state {
         case .selecting(_, let selections), .failed(_, let selections, _): selections.identities
         case .preparing(let preparation): preparation.selections
-        case .reviewing(let review): review.selections
-        case .submitting, .inactive: []
+        case .reviewing(let review), .submitting(let review): review.selections
+        case .inactive: []
         }
     }
 

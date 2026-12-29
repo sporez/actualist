@@ -6,6 +6,8 @@ struct TransactionSelectionBar: ToolbarContent {
     let onDone: () -> Void
     let onClear: () -> Void
     let onCategorize: () -> Void
+    let canMakeTransfer: Bool
+    let onMakeTransfer: () -> Void
     let onDelete: () -> Void
     var onDuplicate: (() -> Void)? = nil
     var onMerge: (() -> Void)? = nil
@@ -28,6 +30,9 @@ struct TransactionSelectionBar: ToolbarContent {
             Menu {
                 Button("Clear Transactions", systemImage: "checkmark.circle", action: onClear)
                 Button("Categorize Transactions…", systemImage: "tag", action: onCategorize)
+                Button("Make Transfer", systemImage: "arrow.left.arrow.right", action: onMakeTransfer)
+                    .disabled(!canMakeTransfer)
+                    .accessibilityIdentifier("transaction-selection-make-transfer")
                 if let onDuplicate {
                     Button("Duplicate Transactions…", systemImage: "plus.square.on.square", action: onDuplicate)
                         .accessibilityIdentifier("transaction-selection-duplicate")

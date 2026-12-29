@@ -47,6 +47,10 @@ struct AccountTransactionsDisplayState: Hashable {
     var transactionCount: Int {
         groups.reduce(into: 0) { $0 += $1.rows.count }
     }
+
+    var transactions: some Sequence<ActualTransaction> {
+        groups.lazy.flatMap { $0.rows.lazy.map(\.transaction) }
+    }
 }
 
 struct AccountTransactionFeedProjection {

@@ -6,6 +6,9 @@ struct AccountTransactionsSelectionToolbar: ToolbarContent {
     let budgetID: String?
     let transactionRepository: any TransactionRepositoryProtocol
     let appState: AppState
+    let canMakeTransfer: Bool
+    let currentFeedContext: @MainActor () -> TransactionSelectionContext?
+    let onCommitted: @MainActor (TransactionBatchOutcome) -> Void
 
     var body: some ToolbarContent {
         TransactionSelectionBar(
@@ -23,6 +26,15 @@ struct AccountTransactionsSelectionToolbar: ToolbarContent {
                 batchPresentation.presentCategoryPicker(
                     budgetID: budgetID,
                     repository: transactionRepository
+                )
+            },
+            canMakeTransfer: canMakeTransfer,
+            onMakeTransfer: {
+                batchPresentation.makeTransfer(
+                    feedContext: feedContext,
+                    repository: appState.localFirstStore.transactionCommands,
+                    currentFeedContext: currentFeedContext,
+                    onCommitted: onCommitted
                 )
             },
             onDelete: {

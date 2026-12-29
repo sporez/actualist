@@ -361,7 +361,10 @@ struct AccountTransactionsView: View {
                             feedContext: transactionBatchFeedContext,
                             budgetID: budgetID,
                             transactionRepository: transactionRepository,
-                            appState: appState
+                            appState: appState,
+                            canMakeTransfer: transactionBatchPresentation.canMakeTransfer(among: displayState.transactions),
+                            currentFeedContext: { transactionBatchFeedContext },
+                            onCommitted: { localDataDidMutate(ifSessionCurrent: $0.sessionCurrent) }
                         )
                     }
                 } else {

@@ -20,6 +20,15 @@ struct TransactionBatchPresentationHost: ViewModifier {
                     .appSwitcherPrivacyProtected(using: appState)
                     .interactiveDismissDisabled(presentation.preventsSheetDismissal)
             }
+            .modifier(MakeTransferConfirmationAlert(
+                presentation: presentation,
+                onCancel: { presentation.cancelSheet() },
+                onConfirm: {
+                    presentation.confirm(
+                        repository: batchRepository, currentFeedContext: feedContext, onCommitted: onCommitted
+                    )
+                }
+            ))
             .sensoryFeedback(.success, trigger: presentation.commitFeedback)
             .onChange(of: context) { _, context in presentation.contextChanged(to: context) }
             .onChange(of: selectedBudgetID) { _, _ in presentation.contextChanged(to: context) }

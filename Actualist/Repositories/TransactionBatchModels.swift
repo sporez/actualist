@@ -201,6 +201,14 @@ struct TransactionBatchReview: Hashable, Sendable, Identifiable {
             if case .blocked = disposition { count += 1 }
         }
     }
+
+    /// Why the first blocked row cannot change.
+    var blockedExplanation: String? {
+        dispositions.lazy.compactMap { disposition in
+            if case .blocked(let reason) = disposition { return reason.explanation }
+            return nil
+        }.first
+    }
 }
 
 struct TransactionBatchResult: Hashable, Sendable {

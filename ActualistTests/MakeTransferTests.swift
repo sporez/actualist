@@ -205,4 +205,80 @@ struct MakeTransferTests {
         }
         #expect(try await harness.ledger() == linked)
     }
+
+    // MARK: - Screens
+
+    @Test func oneTapLinksTheSelectionAndAStaleOneSaysWhy() async throws {
+        let harness = try await downloadedPayment()
+        let rows = try await harness.rows()
+        let presentation = TransactionBatchPresentation()
+        func tap() async -> TransactionBatchOutcome? {
+            await presentation.makeTransfer(
+                feedContext: harness.context, repository: harness.store.transactionCommands,
+                currentFeedContext: { harness.context }, onCommitted: { _ in }
+            )?.value
+        }
+        presentation.enter(context: harness.context)
+        presentation.toggle(rows[0])
+        #expect(!presentation.canMakeTransfer(among: rows))
+        presentation.toggle(rows[1])
+        #expect(presentation.canMakeTransfer(among: rows))
+        // A selected row that left the list does not count.
+        #expect(!presentation.canMakeTransfer(among: [rows[0]]))
+
+        // Without a reconciled row no warning shows, not even while the reviewed link waits to commit.
+        await presentation.prepare(
+            intent: .makeTransfer, feedContext: harness.context, repository: harness.store.transactionCommands
+        )?.value
+        #expect(presentation.transferConfirmation == nil)
+        presentation.cancelSheet()
+
+        // The list still shows the old amount.
+        try await harness.execute("UPDATE transactions SET amount = 2600 WHERE financial_id = 'credit'")
+        #expect(await tap() == nil)
+        #expect(presentation.selectionFailureMessage == "These transactions can no longer be linked as a transfer.")
+        #expect(try await harness.linkedPairCount() == "0")
+
+        try await harness.execute("UPDATE transactions SET amount = 2500 WHERE financial_id = 'credit'")
+        presentation.toggle(rows[1])
+        presentation.toggle(rows[1])
+        #expect(await tap()?.receipt.changedTransactionIDs.count == 2)
+        #expect(!presentation.isSheetPresented && !presentation.isBatchFlowActive)
+        #expect(presentation.commitFeedback == 1)
+        #expect(try await harness.linkedPairCount() == "1")
+        let linkedRows = try await harness.rows()
+        #expect(Set(linkedRows.compactMap(\.transferID)) == Set(linkedRows.compactMap(\.id)))
+    }
+
+    @Test func reconciledSelectionWaitsForTheWarning() async throws {
+        let harness = try await downloadedPayment()
+        try await harness.execute("UPDATE transactions SET cleared = 1, reconciled = 1 WHERE financial_id = 'credit'")
+        let before = try await harness.ledger()
+        let presentation = TransactionBatchPresentation()
+        presentation.enter(context: harness.context)
+        try await harness.rows().forEach(presentation.toggle)
+        for confirms in [false, true] {
+            let outcome = await presentation.makeTransfer(
+                feedContext: harness.context, repository: harness.store.transactionCommands,
+                currentFeedContext: { harness.context }, onCommitted: { _ in }
+            )?.value
+            #expect(outcome == nil)
+            #expect(presentation.transferConfirmation != nil)
+            #expect(presentation.isSelectionMode && !presentation.isSheetPresented)
+            #expect(try await harness.ledger() == before)
+            guard confirms else {
+                presentation.cancelSheet()
+                #expect(presentation.transferConfirmation == nil)
+                #expect(presentation.selectedCount == 2 && presentation.canActOnSelection)
+                continue
+            }
+            let commit = presentation.confirm(
+                repository: harness.store.transactionCommands, currentFeedContext: { harness.context }, onCommitted: { _ in }
+            )
+            // The closing alert cancels whatever still waits, which must not stop the commit.
+            presentation.cancelSheet()
+            #expect(await commit?.value != nil)
+        }
+        #expect(try await harness.linkedPairCount() == "1")
+    }
 }
