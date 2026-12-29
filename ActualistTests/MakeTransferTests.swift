@@ -281,4 +281,35 @@ struct MakeTransferTests {
         }
         #expect(try await harness.linkedPairCount() == "1")
     }
+
+    @Test(arguments: [false, true])
+    func uncategorizedListLinksItsTwoRows(isReconciled: Bool) async throws {
+        let harness = try await downloadedPayment()
+        try await harness.execute("""
+            UPDATE transactions SET category = CASE WHEN financial_id IN ('debit', 'credit') THEN NULL ELSE 'groceries' END;
+            UPDATE transactions SET cleared = 1, reconciled = \(isReconciled ? 1 : 0) WHERE financial_id = 'debit';
+            """)
+        let state = try fixtures.makeAppState(for: harness.bundle)
+        let sheet = UncategorizedTransactionsViewModel(sessionGeneration: harness.store.budgetSessionGeneration)
+        await sheet.load(month: "2026-07", using: state)
+        #expect(sheet.transactions.count == 2)
+        sheet.beginSelection()
+        sheet.toggleSelection(sheet.transactions[0])
+        #expect(!sheet.canMakeTransfer)
+        sheet.toggleSelection(sheet.transactions[1])
+        #expect(sheet.canMakeTransfer)
+
+        var result = await sheet.makeTransfer(month: "2026-07", using: state)?.value
+        if isReconciled {
+            #expect(result == .failed && sheet.transfer.transferConfirmation != nil)
+            sheet.cancelTransferConfirmation()
+            #expect(sheet.canMakeTransfer)
+            #expect(try await harness.linkedPairCount() == "0")
+            _ = await sheet.makeTransfer(month: "2026-07", using: state)?.value
+            result = await sheet.confirmTransfer(month: "2026-07", using: state)?.value
+        }
+        #expect(result == .categorized(hasRemainingTransactions: false))
+        #expect(sheet.transactions.isEmpty && !sheet.isSelecting && !sheet.isCategorizing)
+        #expect(try await harness.linkedPairCount() == "1")
+    }
 }

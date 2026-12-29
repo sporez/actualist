@@ -58,6 +58,18 @@ struct UncategorizedTransactionsView: View {
                 }
                 .disabled(!viewModel.canSubmitSelection)
                 .accessibilityIdentifier("uncategorized-categorize")
+
+                ReviewSheetMoreMenu(accessibilityLabel: "Selected Transaction Actions") {
+                    Button("Make Transfer", systemImage: "arrow.left.arrow.right") {
+                        if let submission = viewModel.makeTransfer(month: month, using: appState) {
+                            Task { handle(await submission.value) }
+                        }
+                    }
+                    .disabled(!viewModel.canMakeTransfer)
+                    .accessibilityIdentifier("uncategorized-make-transfer")
+                }
+                .disabled(viewModel.isCategorizing)
+                .accessibilityIdentifier("uncategorized-selection-actions")
             } else {
                 ReviewSheetSecondaryButton(title: "Close") { dismiss() }
                     .accessibilityIdentifier("uncategorized-close")
@@ -117,6 +129,16 @@ struct UncategorizedTransactionsView: View {
             }
             .appSwitcherPrivacyProtected(using: appState)
         }
+        .modifier(MakeTransferConfirmationAlert(
+            presentation: viewModel.transfer,
+            onCancel: { viewModel.cancelTransferConfirmation() },
+            onConfirm: {
+                if let submission = viewModel.confirmTransfer(month: month, using: appState) {
+                    Task { handle(await submission.value) }
+                }
+            }
+        ))
+        .sensoryFeedback(.success, trigger: viewModel.transfer.commitFeedback)
         .confirmationDialog(
             viewModel.reconciledCategorization?.presentation?.title ?? "Reconciled Transaction",
             isPresented: reconciledCategorizationBinding,

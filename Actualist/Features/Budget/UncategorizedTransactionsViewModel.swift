@@ -22,6 +22,8 @@ final class UncategorizedTransactionsViewModel {
     @ObservationIgnored private var loadGeneration = OperationGeneration()
     @ObservationIgnored private var changes = BudgetChangeCursor()
     private(set) var reconciledCategorization: UncategorizedReconciledCategorization?
+    /// Make Transfer for the selected rows, through the same flow as the registers. Idle otherwise.
+    let transfer = TransactionBatchPresentation()
 
     private let sessionGeneration: Int
 
@@ -36,7 +38,7 @@ final class UncategorizedTransactionsViewModel {
     }
 
     var isCategorizing: Bool {
-        categorizingTransactionID != nil || isBulkCategorizing
+        categorizingTransactionID != nil || isBulkCategorizing || transfer.isBatchFlowActive
     }
 
     var selectedTransactions: [ActualTransaction] {
@@ -49,6 +51,10 @@ final class UncategorizedTransactionsViewModel {
 
     var canSubmitSelection: Bool {
         !selectedTransactionIDs.isEmpty && !isCategorizing
+    }
+
+    var canMakeTransfer: Bool {
+        isSelecting && !isCategorizing && TransferPairing.canLink(selectedTransactions)
     }
 
     var transactionGroups: [TransactionDateGroup] {
@@ -508,6 +514,76 @@ final class UncategorizedTransactionsViewModel {
                 errorMessage = error.userFacingMessage
             }
             return .failed
+        }
+    }
+
+    /// Links the two selected rows, or leaves `transfer` waiting for the reconciled warning. A linked
+    /// row between on-budget accounts needs no category, so both leave the list.
+    func makeTransfer(month: String, using appState: AppState) -> Task<CategorizationResult, Never>? {
+        guard canMakeTransfer, let context = transferContext(using: appState) else { return nil }
+        errorMessage = nil
+        transfer.enter(context: context)
+        selectedTransactions.forEach(transfer.toggle)
+        return transferResult(
+            of: transfer.makeTransfer(
+                feedContext: context,
+                repository: appState.localFirstStore.transactionCommands,
+                currentFeedContext: { [weak self] in self?.transferContext(using: appState) },
+                onCommitted: { _ in }
+            ),
+            month: month,
+            using: appState
+        )
+    }
+
+    /// Starts the commit before it returns, because closing the alert cancels a review still waiting.
+    func confirmTransfer(month: String, using appState: AppState) -> Task<CategorizationResult, Never>? {
+        transferResult(
+            of: transfer.confirm(
+                repository: appState.localFirstStore.transactionCommands,
+                currentFeedContext: { [weak self] in self?.transferContext(using: appState) },
+                onCommitted: { _ in }
+            ),
+            month: month,
+            using: appState
+        )
+    }
+
+    func cancelTransferConfirmation() {
+        transfer.cancelSheet()
+        transfer.exitSelection()
+    }
+
+    private func transferContext(using appState: AppState) -> TransactionSelectionContext? {
+        guard let budgetID = appState.settings.selectedBudgetID,
+              sessionGeneration == appState.localFirstStore.budgetSessionGeneration else { return nil }
+        return TransactionSelectionContext(
+            budgetID: budgetID,
+            sessionGeneration: sessionGeneration,
+            scope: .spending,
+            querySignature: TransactionFeedQuery().signature
+        )
+    }
+
+    private func transferResult(
+        of commit: Task<TransactionBatchOutcome?, Never>?,
+        month: String,
+        using appState: AppState
+    ) -> Task<CategorizationResult, Never>? {
+        guard let commit else { return nil }
+        let linkedIDs = selectedTransactionIDs
+        return Task {
+            let outcome = await commit.value
+            guard transfer.transferConfirmation == nil else { return .failed }
+            guard let outcome, outcome.sessionCurrent else {
+                errorMessage = transfer.selectionFailureMessage
+                transfer.exitSelection()
+                return .failed
+            }
+            transactions.removeAll { linkedIDs.contains($0.rowID) }
+            endSelection()
+            await load(month: month, using: appState)
+            return .categorized(hasRemainingTransactions: !transactions.isEmpty)
         }
     }
 
