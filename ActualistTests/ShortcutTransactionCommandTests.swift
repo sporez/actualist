@@ -160,6 +160,45 @@ struct ShortcutTransactionCommandTests {
         #expect(transaction.category == nil)
     }
 
+    @Test(arguments: ["Coffee Shop", "Bakery"])
+    func updatingOnlyThePayeeNameReplacesThePayee(name: String) async throws {
+        let (session, _) = try await makeSession()
+        let created = try await ShortcutTransactionCommand.log(
+            .init(amountMinorUnits: 900, direction: .spend, accountID: "checking", payeeName: "Shop", cleared: false),
+            session: session
+        )
+
+        let updated = try await ShortcutTransactionCommand.update(
+            .init(transactionID: created.id, payeeName: name),
+            session: session
+        )
+
+        #expect(updated.payee == name)
+        let storedPayeeID = try await session.actualTransaction(id: created.id).payee
+        let payees = try await session.payees(includeTransfers: false)
+        #expect(payees.first { $0.id == storedPayeeID }?.name == name)
+        #expect(payees.count { $0.name == name } == 1)
+    }
+
+    @Test(arguments: ["coffee", "coffee-2"])
+    func updatingWithTheCurrentPayeeNameKeepsThatPayeeAmongDuplicates(payeeID: String) async throws {
+        let (session, _) = try await makeSession(extraSQL: """
+            INSERT INTO payees VALUES ('coffee-2', 'Coffee Shop', NULL, 0);
+            INSERT INTO payee_mapping VALUES ('coffee-2', 'coffee-2');
+            """)
+        let created = try await ShortcutTransactionCommand.log(
+            .init(amountMinorUnits: 900, direction: .spend, accountID: "checking", payeeID: payeeID, cleared: false),
+            session: session
+        )
+
+        _ = try await ShortcutTransactionCommand.update(
+            .init(transactionID: created.id, payeeName: "coffee shop"),
+            session: session
+        )
+
+        #expect(try await session.actualTransaction(id: created.id).payee == payeeID)
+    }
+
     @Test func updateAndCategorizeAndDeleteApplyImmediately() async throws {
         let (session, _) = try await makeSession()
         let created = try await ShortcutTransactionCommand.log(
