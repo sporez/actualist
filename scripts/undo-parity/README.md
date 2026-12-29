@@ -9,7 +9,7 @@ Generates the Undo fixture from Actual's own handlers and `undo()` at the pinned
   Actual sources it depends on are pinned by sha256 in the file.
 - `verify.mjs`: checks the committed fixture against the manifest and `cases.mjs`, and that the
   Payees undo lists partition the Payees fixture. Needs no oracle.
-- `cases.mjs`: the seed world, the 16 case ids with their user input, and the Payees undo lists.
+- `cases.mjs`: the seed world, the 17 case ids with their user input, and the Payees undo lists.
   Pure input, no expectations.
 - `oracle-runner.template`: the vitest test copied into a git-ignored folder of the oracle's
   loot-core package for one run (`scripts/parity/lib/oracle-scratch.mjs`), with the package's
@@ -51,6 +51,7 @@ calls `undo()` once per undoable call:
 | categorize | `TransactionEdit.tsx` `onSave` | `transactions-batch-update {updated: [{id, category}], learnCategories: true}` |
 | batch-delete | `hooks/useTransactionBatchActions.ts` `onBatchDelete`, used by `mobile/transactions/TransactionList.tsx` | `transactions-batch-update {added, deleted, updated}` |
 | batch-categorize | `useTransactionBatchActions.ts` `onBatchEdit` (`category`) | `transactions-batch-update {added, deleted, updated}` |
+| reconcile | `mobile/accounts/AccountTransactions.tsx` (`onCreateReconciliationTransaction`, `onDoneReconciling`) and `accounts/reconciliation.ts` | `rules-run {transaction}`, `transactions-batch-update {added, deleted}`, `transactions-batch-update {updated}` (the lock), `account-update {...account, last_reconciled}`; three undo steps |
 | template-apply | `modals/EnvelopeBudgetMonthMenuModal.tsx` -> `useBudgetActions`; a category's Apply from `mobile/budget/BudgetCell.tsx` | `budget/overwrite-goal-template {month}` (Overwrite), `budget/apply-goal-template {month}` (Fill Empty) or `budget/apply-single-template {month, category}` (one category) |
 
 The template cases use stored editor templates in the world (`categories.goal_def` with
@@ -70,6 +71,12 @@ fit. 2026-09 has rows for Groceries, Dining and Misc and none for Bills; 2026-10
   writes only its goal; the undo clears it. Actual records it as one undoable call.
 - `template-single-orphan-only`: Misc's Apply only clears its orphan goal (Actual answers
   `templates-up-to-date`); the undo brings 7000 back.
+
+`reconcile-adjustment-then-lock` reconciles Checking to 700 above its cleared balance. Actual undoes
+that in reverse, one step per call, and `undoSteps` records each: the first `undo()` clears only
+`last_reconciled`, the second unlocks the rows, the third deletes the adjustment. No step changes the
+amount of a locked row or deletes it. The two desktop-client functions cannot be imported from loot-core, so the runner makes
+their calls in their order with the same shared helpers; both files are pinned by hash.
 
 The mobile payloads are built with the client's own shared helpers (`updateTransaction`,
 `deleteTransaction`, `diffItems`, `applyChanges`, `realizeTempTransactions`). The mobile new-transaction
@@ -97,6 +104,12 @@ compares `outcome` (`applied` or `blocked`), `rowsBefore`, `rowsAfterAction`, th
 | categorize | `categorizeTransactionAndRefresh` |
 | batch-delete, batch-categorize | `reviewTransactionBatch`, then `commitTransactionBatch` |
 | template-apply | `applyBudgetTemplateAndRefresh` with `BudgetTemplateCommand.overwrite`, `.fillEmpty` or `.category(id)` |
+
+`reconcile-adjustment-then-lock` runs `ReconciliationSQL.createReconciliationAdjustment` and
+`finishReconciliation` (they take the fixture's date) and compares `rowsBefore`, `rowsAfterAction` and
+the transactions after the first undo with Actual's first undo step. Not compared, because the two
+differ: Actual's first undo clears the reconciliation date, while History records neither the lock
+nor the date, so its newest action is the adjustment and the undo is refused until the row is unlocked.
 
 The Payees fixture's recorded `undo` is replayed too (no new generation): the Payees suite's own
 seeding and command, then History's `undoBudgetActionAndRefresh`, compared on the undo's net writes and the

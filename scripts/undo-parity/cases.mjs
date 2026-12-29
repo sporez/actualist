@@ -92,6 +92,9 @@ export const CASES = [
   // orphan goal cleared.
   { id: 'template-single-goal-only', kind: 'template-apply', input: { month: '2026-09', mode: 'single', categoryID: 'cat-dining' } },
   { id: 'template-single-orphan-only', kind: 'template-apply', input: { month: '2026-09', mode: 'single', categoryID: 'cat-misc' } },
+  // Reconcile Checking to a balance 700 above its cleared one: create the adjustment, then lock.
+  // Actual takes three undo steps back from there, so each one is recorded (`undoSteps`).
+  { id: 'reconcile-adjustment-then-lock', kind: 'reconcile', input: { accountID: 'acct-checking', targetBalance: -14000, date: TODAY } },
 ];
 
 // The Payees fixture cases whose recorded undo this suite replays. Every other Payees case is

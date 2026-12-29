@@ -7,16 +7,16 @@
   },
   "generator": {
     "command": "ACTUALIST_PARITY_ORACLE_ROOT=<pinned-actual> node scripts/undo-parity/generate.mjs",
-    "sha256": "50b19c6c3a2a88116f4cebbb7bde3dae87200540d4d8dd10fa913822f78b46b3"
+    "sha256": "a4add300817fabd2e6c114aded74369c35e7afddb604792e3b333357c01f287e"
   },
   "helpers": [
     {
       "path": "scripts/undo-parity/cases.mjs",
-      "sha256": "65ebf921b07f9ccebc336ccfe9f4f514a7f26f2547dad1928d450df69752086b"
+      "sha256": "2693fca7d1c53e7f5bdb05ef31d6d3c7b4f28b6580195e86f9c448cc4cc36ebb"
     },
     {
       "path": "scripts/undo-parity/oracle-runner.template",
-      "sha256": "845d1dd1bf5e2731404e35479bae9a39006795e349e259c33235d1aabc75e2b1"
+      "sha256": "7d74cd9b0bc359d2c9239734afae3c2bdcb7312573bd10bf390838778eda3b3e"
     },
     {
       "path": "scripts/parity/lib/oracle-pin.mjs",
@@ -29,9 +29,9 @@
   ],
   "seed": null,
   "timeZone": "UTC",
-  "caseCount": 16,
+  "caseCount": 17,
   "amountUnits": "integer minor units",
-  "execution": "Actual handlers (budget/budget-amount, budget/transfer-category, transactions-batch-update, payee-create, budget/overwrite-goal-template, budget/apply-goal-template) on an offline in-memory SQLite database with a loaded envelope spreadsheet, called as the mobile client calls them with the clock frozen, then loot-core's undo() once per undoable call",
+  "execution": "Actual handlers (budget/budget-amount, budget/transfer-category, transactions-batch-update, payee-create, budget/overwrite-goal-template, budget/apply-goal-template, rules-run, account-update) on an offline in-memory SQLite database with a loaded envelope spreadsheet, called as the mobile client calls them with the clock frozen, then loot-core's undo() once per undoable call",
   "scope": "synthetic local handler behavior only; no server round trip",
   "normalization": [
     "ids Actual mints (id1, ... from the loot-core test uuid mock) are uuid-N by first appearance in the case; setup ids are explicit",
@@ -39,7 +39,8 @@
     "repeated CRDT messages are kept verbatim, in the order Actual wrote them",
     "names, values and amounts are never normalized",
     "handlerCall is the ordered list of calls the UI sends; undoCalls is how many undo() calls the case needs (an edit that creates a payee is two undo steps)",
-    "minted ids are normalized across the whole case, world and undo included"
+    "minted ids are normalized across the whole case, world and undo included",
+    "undoSteps (the reconcile case) holds the net writes, transactions and account reconciliation dates after each undo() call"
   ],
   "sourceFiles": [
     {
@@ -91,12 +92,32 @@
       "sha256": "1a43aa76ea22fe96a2b10f9b93727d4ec7f1f80138dd2a4a776f5a4687507b76"
     },
     {
+      "path": "packages/loot-core/src/server/accounts/app.ts",
+      "sha256": "11d9c88775fb067397354d6c214b6841f4f4b88b44b8dba403638c9b1eb8cd87"
+    },
+    {
+      "path": "packages/loot-core/src/server/rules/app.ts",
+      "sha256": "905808b5cbfa4e438a41ef23aeaeda5682f7c7bcec67c845d45e0931da0ec5f6"
+    },
+    {
       "path": "packages/loot-core/src/shared/transactions.ts",
       "sha256": "99563d32b2fcefa4a33e512fbdb4c3d9c5ba804e9fc9acd50054f2b58addd5c9"
     },
     {
       "path": "packages/loot-core/src/shared/util.ts",
       "sha256": "9ea3252854b0cc2f9f237cd9a2fa9b2e23fa856921ce5841cb0b44141a0a6dd1"
+    },
+    {
+      "path": "packages/desktop-client/src/accounts/reconciliation.ts",
+      "sha256": "da00774e458201d7e97aeeb51f7090fdceb52c47acb270fea4c923b767019c01"
+    },
+    {
+      "path": "packages/desktop-client/src/accounts/mutations.ts",
+      "sha256": "5beb4df24b74049e4bd66ce39252d01dd7feb6317dda6d9a60ee042cf6077b9b"
+    },
+    {
+      "path": "packages/desktop-client/src/components/mobile/accounts/AccountTransactions.tsx",
+      "sha256": "18d0ffb5b47856bf6b4fb13b40af527e55b85e31dc80c4dce29cd353beb5b45e"
     },
     {
       "path": "packages/desktop-client/src/budget/mutations.ts",
@@ -138,8 +159,8 @@
   "fixtures": [
     {
       "path": "ActualistTests/Fixtures/ActualCore26_12_0/Undo/undo-contract.json",
-      "sha256": "b99fbce678059367708af32b7182c8759155b03dec73c286cfdcc4326e62f8f6",
-      "caseCount": 16,
+      "sha256": "d2eb166feab5659af6d79233e938ec39ea8d3a10a5b495f31089ccc4efdfb12f",
+      "caseCount": 17,
       "caseIDs": [
         "assign-groceries",
         "move-dining-to-groceries",
@@ -156,7 +177,8 @@
         "template-overwrite-month-without-rows",
         "template-fill-empty",
         "template-single-goal-only",
-        "template-single-orphan-only"
+        "template-single-orphan-only",
+        "reconcile-adjustment-then-lock"
       ]
     }
   ],

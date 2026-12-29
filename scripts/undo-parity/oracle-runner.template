@@ -228,6 +228,9 @@ async function fetchFlat(ids) {
 
 const emptyDiff = () => ({ added: [], deleted: [], updated: [] });
 
+// The accounts' reconciliation date, which only the reconcile case writes.
+const reconciledAccounts = () => db.all('SELECT id, last_reconciled FROM accounts ORDER BY id');
+
 // What the UI sends for the case, as an ordered list of calls; a later payload may depend on an
 // earlier call's result. `send` runs one call and returns its result, or null when it threw.
 async function perform(item, send) {
@@ -346,6 +349,53 @@ async function perform(item, send) {
       await send('transactions-batch-update', changes);
       return;
     }
+    case 'reconcile': {
+      // mobile/accounts/AccountTransactions.tsx, with desktop-client's accounts/reconciliation.ts:
+      // onCreateReconciliationTransaction, then onDoneReconciling once the balances agree.
+      const cleared = q('transactions').filter({ cleared: true, account: input.accountID });
+      const clearedBalance = async () =>
+        (await aqlQuery(cleared.options({ splits: 'none' }).calculate({ $sum: '$amount' }))).data ?? 0;
+      const realized = realizeTempTransactions([
+        {
+          id: 'temp',
+          account: input.accountID,
+          cleared: true,
+          reconciled: false,
+          amount: input.targetBalance - (await clearedBalance()),
+          date: input.date,
+          notes: 'Reconciliation balance adjustment',
+        },
+      ]);
+      const ruled = [];
+      for (const transaction of realized) ruled.push(await send('rules-run', { transaction }, { undoable: false }));
+      await send('transactions-batch-update', {
+        added: ruled.filter(trans => !trans.tombstone),
+        deleted: ruled.filter(trans => trans.tombstone),
+      });
+
+      if ((await clearedBalance()) !== input.targetBalance) throw new Error('the adjustment left a difference');
+      const { data } = await aqlQuery(
+        q('transactions')
+          .filter({ cleared: true, reconciled: false, account: input.accountID })
+          .select('*')
+          .options({ splits: 'grouped' }),
+      );
+      let transactions = ungroupTransactions(data);
+      const updated = [];
+      transactions.forEach(trans => {
+        const { diff } = updateTransaction(transactions, { ...trans, reconciled: true });
+        transactions = applyChanges(diff, transactions);
+        updated.push(...diff.updated);
+      });
+      await send('transactions-batch-update', { updated });
+
+      const accounts = await runHandler(handlers['accounts-get']);
+      await send('account-update', {
+        ...accounts.find(account => account.id === input.accountID),
+        last_reconciled: new Date().getTime().toString(),
+      });
+      return;
+    }
     case 'template-apply':
       // modals/EnvelopeBudgetMonthMenuModal.tsx -> budget/mutations.ts: Apply budget template
       // (fill empty) and Overwrite with budget template; mobile/budget/BudgetCell.tsx: a category's
@@ -382,12 +432,12 @@ test(
         record.handlerError = null;
         let succeeded = 0;
         const marker = await crdtMarker();
-        const send = async (method, payload) => {
+        const send = async (method, payload, { undoable = true } = {}) => {
           record.handlerCall.push({ method, payload: toJSON(payload) });
           try {
             const result = toJSON(await runHandler(handlers[method], payload, { name: method }));
             record.handlerResults.push(result);
-            succeeded += 1;
+            if (undoable) succeeded += 1;
             return result ?? true;
           } catch (error) {
             // A refusal is evidence, not an assumed failure.
@@ -400,18 +450,28 @@ test(
         await sheet.waitOnSpreadsheet();
         record.messages = await crdtMessagesSince(marker);
         record.rowsAfterAction = await rowsOf();
+        if (item.kind === 'reconcile') {
+          record.accountsAfterAction = await reconciledAccounts();
+          record.undoSteps = [];
+        }
 
         // One undo() per undoable call: the payee-create of an edit is its own undo step.
         record.undoCalls = succeeded;
         const undoMarker = await crdtMarker();
         record.undoErrors = [];
         for (let step = 0; step < succeeded; step += 1) {
+          const stepMarker = await crdtMarker();
           try {
             await undo();
             await sheet.waitOnSpreadsheet();
           } catch (error) {
             record.undoErrors.push(normalizeError(error));
           }
+          record.undoSteps?.push({
+            messages: await crdtMessagesSince(stepMarker),
+            transactions: (await rowsOf()).transactions,
+            accounts: await reconciledAccounts(),
+          });
         }
         record.undoMessages = await crdtMessagesSince(undoMarker);
         record.rowsAfterUndo = await rowsOf();

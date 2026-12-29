@@ -33,6 +33,9 @@ struct UndoOracleReplayTests {
         "template-single-orphan-only",
     ]
 
+    /// Compared by `firstUndoAfterReconcilingLeavesEveryLockedRow`, step by step.
+    nonisolated private static let reconcileCaseID = "reconcile-adjustment-then-lock"
+
     /// The Payees fixture cases whose recorded undo this suite replays.
     nonisolated private static let replayedPayeeCaseIDs = [
         "create-plain",
@@ -100,6 +103,22 @@ struct UndoOracleReplayTests {
         }
     }
 
+    @Test func firstUndoAfterReconcilingLeavesEveryLockedRow() async throws {
+        let cases = try OracleFixtureCases(domain: Self.domain, fileName: Self.fileName, outputKey: "rowsAfterUndo")
+        let entry = try cases.entry(Self.reconcileCaseID)
+        var comparison = OracleComparison()
+        comparison.compare(
+            expected: try UndoOracleReplay.expectedFirstReconcileUndo(entry),
+            actual: try await UndoOracleReplay.replayFirstReconcileUndo(
+                entry: entry, world: try Self.world(Self.domain, Self.fileName)
+            )
+        )
+        #expect(
+            comparison.mismatches.isEmpty,
+            Comment(rawValue: OracleComparison.report(Self.reconcileCaseID, comparison.mismatches))
+        )
+    }
+
     @Test(arguments: replayedPayeeCaseIDs)
     func replaysPayeeUndoCase(caseID: String) async throws {
         let cases = try OracleFixtureCases(domain: Self.payeeDomain, fileName: Self.payeeFileName, outputKey: "rows")
@@ -156,7 +175,7 @@ struct UndoOracleReplayTests {
     @Test func partitionsEveryUndoFixtureCase() throws {
         let manifest = try OracleManifest(domain: Self.domain, manifestName: "undo-manifest.json", fileName: Self.fileName)
         let cases = try OracleFixtureCases(domain: Self.domain, fileName: Self.fileName, outputKey: "rowsAfterUndo")
-        let problems = manifest.partitionProblems(fixtureIDs: cases.ids, replayed: Self.replayedCaseIDs)
+        let problems = manifest.partitionProblems(fixtureIDs: cases.ids, replayed: Self.replayedCaseIDs + [Self.reconcileCaseID])
         #expect(problems.isEmpty, Comment(rawValue: problems.joined(separator: "; ")))
     }
 

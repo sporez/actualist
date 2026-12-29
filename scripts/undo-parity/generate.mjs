@@ -58,10 +58,20 @@ const expectedSourceHashes = {
     '309ebae609b20dee6053bc0a84e80e310a0d53fd4aed7c284d7e4379c9305701',
   'packages/loot-core/src/server/payees/app.ts':
     '1a43aa76ea22fe96a2b10f9b93727d4ec7f1f80138dd2a4a776f5a4687507b76',
+  'packages/loot-core/src/server/accounts/app.ts':
+    '11d9c88775fb067397354d6c214b6841f4f4b88b44b8dba403638c9b1eb8cd87',
+  'packages/loot-core/src/server/rules/app.ts':
+    '905808b5cbfa4e438a41ef23aeaeda5682f7c7bcec67c845d45e0931da0ec5f6',
   'packages/loot-core/src/shared/transactions.ts':
     '99563d32b2fcefa4a33e512fbdb4c3d9c5ba804e9fc9acd50054f2b58addd5c9',
   'packages/loot-core/src/shared/util.ts':
     '9ea3252854b0cc2f9f237cd9a2fa9b2e23fa856921ce5841cb0b44141a0a6dd1',
+  'packages/desktop-client/src/accounts/reconciliation.ts':
+    'da00774e458201d7e97aeeb51f7090fdceb52c47acb270fea4c923b767019c01',
+  'packages/desktop-client/src/accounts/mutations.ts':
+    '5beb4df24b74049e4bd66ce39252d01dd7feb6317dda6d9a60ee042cf6077b9b',
+  'packages/desktop-client/src/components/mobile/accounts/AccountTransactions.tsx':
+    '18d0ffb5b47856bf6b4fb13b40af527e55b85e31dc80c4dce29cd353beb5b45e',
   'packages/desktop-client/src/budget/mutations.ts':
     'd0781dba39ddccd4de2cb5939d0559076741a91f272ad9c9921ca9507f1c01b9',
   'packages/desktop-client/src/payees/mutations.ts':
@@ -243,6 +253,10 @@ const records = raw.map(record => {
   output.rowsBefore = record.rowsBefore;
   output.rowsAfterAction = record.rowsAfterAction;
   output.rowsAfterUndo = record.rowsAfterUndo;
+  if (record.undoSteps) {
+    output.accountsAfterAction = record.accountsAfterAction;
+    output.undoSteps = record.undoSteps.map(({ messages, ...rows }) => ({ writes: netWrites(messages), ...rows }));
+  }
   return withNormalizedIDs(output);
 });
 
@@ -277,7 +291,7 @@ const manifestText = JSON.stringify({
   timeZone: TIME_ZONE,
   caseCount: records.length,
   amountUnits: 'integer minor units',
-  execution: "Actual handlers (budget/budget-amount, budget/transfer-category, transactions-batch-update, payee-create, budget/overwrite-goal-template, budget/apply-goal-template) on an offline in-memory SQLite database with a loaded envelope spreadsheet, called as the mobile client calls them with the clock frozen, then loot-core's undo() once per undoable call",
+  execution: "Actual handlers (budget/budget-amount, budget/transfer-category, transactions-batch-update, payee-create, budget/overwrite-goal-template, budget/apply-goal-template, rules-run, account-update) on an offline in-memory SQLite database with a loaded envelope spreadsheet, called as the mobile client calls them with the clock frozen, then loot-core's undo() once per undoable call",
   scope: 'synthetic local handler behavior only; no server round trip',
   normalization: [
     'ids Actual mints (id1, ... from the loot-core test uuid mock) are uuid-N by first appearance in the case; setup ids are explicit',
@@ -286,6 +300,7 @@ const manifestText = JSON.stringify({
     'names, values and amounts are never normalized',
     'handlerCall is the ordered list of calls the UI sends; undoCalls is how many undo() calls the case needs (an edit that creates a payee is two undo steps)',
     'minted ids are normalized across the whole case, world and undo included',
+    'undoSteps (the reconcile case) holds the net writes, transactions and account reconciliation dates after each undo() call',
   ],
   sourceFiles: Object.keys(expectedSourceHashes).map(path => ({ path, sha256: sha256(readFileSync(join(checkout, path))) })),
   fixtures: [{

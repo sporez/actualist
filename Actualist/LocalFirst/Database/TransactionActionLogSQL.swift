@@ -90,6 +90,11 @@ enum TransactionActionLogSQL {
             )
 
         case .categorize(let categorize):
+            let items = try categorize.items.map { item in
+                var item = item
+                item.reconciled = try transactionUndoSnapshot(id: item.transactionID, in: database, db: db)?.reconciled
+                return item
+            }
             return ActionLogSQL.ActionLogFacts(
                 kind: .categorize,
                 month: categorize.month,
@@ -100,7 +105,7 @@ enum TransactionActionLogSQL {
                 )),
                 inverse: .categorize(CategorizeTransactionInverse(
                     month: categorize.month,
-                    items: categorize.items,
+                    items: items,
                     learning: .empty
                 )),
                 affectedCategoryIDs: Array(Set(
@@ -321,6 +326,7 @@ enum TransactionActionLogSQL {
         let category = SQLiteValueCoercion.nonEmptyString(row, "category")
         let notes = columns.hasNotes ? SQLiteValueCoercion.nonEmptyString(row, "notes") : nil
         let cleared = columns.hasCleared ? (SQLiteValueCoercion.int(row, "cleared") ?? 0) != 0 : false
+        let reconciled = columns.hasReconciled ? (SQLiteValueCoercion.int(row, "reconciled") ?? 0) != 0 : false
         let tombstone = columns.hasTombstone ? (SQLiteValueCoercion.int(row, "tombstone") ?? 0) != 0 : false
         var isParent = false
         if let column = columns.isParent {
@@ -345,7 +351,8 @@ enum TransactionActionLogSQL {
             transferID: transferID,
             isParent: isParent,
             isChild: isChild,
-            parentID: parentID
+            parentID: parentID,
+            reconciled: reconciled
         )
     }
 

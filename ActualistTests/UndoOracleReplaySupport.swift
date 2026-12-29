@@ -57,6 +57,33 @@ enum UndoOracleReplay {
         return .object(tables)
     }
 
+    /// The reconcile case. Actual's first undo clears the account's reconciliation date and leaves
+    /// every transaction alone; `undoSteps` also records the unlock and the adjustment's removal.
+    static func expectedFirstReconcileUndo(_ entry: [String: Any]) throws -> OracleValue {
+        guard let first = try OracleJSON.objects(entry["undoSteps"], "undoSteps").first else {
+            throw OracleReplayError.malformedFixture("the reconcile case has no undo step")
+        }
+        return .object([
+            "rowsBefore": try comparableRows(OracleValue(json: entry["rowsBefore"] ?? NSNull())),
+            "rowsAfterAction": try comparableRows(OracleValue(json: entry["rowsAfterAction"] ?? NSNull())),
+            "transactionsAfterFirstUndo": comparableRows(
+                .object(["transactions": try OracleValue(json: first["transactions"] ?? NSNull())])
+            ),
+        ])
+    }
+
+    /// History records neither the lock nor the date, so only the rows are compared.
+    static func replayFirstReconcileUndo(entry: [String: Any], world: [String: Any]) async throws -> OracleValue {
+        let replayed = try await replay(entry: entry, world: world)
+        return .object([
+            "rowsBefore": replayed.field("rowsBefore") ?? .null,
+            "rowsAfterAction": replayed.field("rowsAfterAction") ?? .null,
+            "transactionsAfterFirstUndo": .object([
+                "transactions": replayed.field("rowsAfterUndo")?.field("transactions") ?? .null,
+            ]),
+        ])
+    }
+
     // MARK: Replay
 
     static func replay(entry: [String: Any], world: [String: Any]) async throws -> OracleValue {
@@ -209,6 +236,18 @@ enum UndoOracleReplay {
                 store,
                 ids: input["ids"] as? [String] ?? [],
                 intent: .categorize(categoryID: try OracleJSON.string(input, "categoryID"))
+            )
+        case "reconcile":
+            // Dated by the fixture's clock, which the store's own entry points do not take.
+            let database = try store.requireDatabase(for: budgetID)
+            let accountID = try OracleJSON.string(input, "accountID")
+            let target = OracleJSON.int(input["targetBalance"]) ?? 0
+            let now = try date(try OracleJSON.string(input, "date"))
+            _ = try await ReconciliationSQL.createReconciliationAdjustment(
+                accountID: accountID, targetBalance: target, now: now, in: database
+            )
+            _ = try await ReconciliationSQL.finishReconciliation(
+                accountID: accountID, targetBalance: target, now: now, in: database
             )
         case "template-apply":
             let command: BudgetTemplateCommand = switch try OracleJSON.string(input, "mode") {

@@ -982,7 +982,7 @@
         "Actualist/LocalFirst/Database/TransactionCommandActionLogSQL.swift",
         "Actualist/LocalFirst/Database/TransactionUndoCellDiff.swift"
       ],
-      "notes": "11 cases (assign, move, create, edit, delete x4, categorize, batch delete and categorize) compare Actualist's History undo with loot-core undo(); the Payees fixture's recorded undo is replayed through History undo too. Duplicate and merge are covered by TransactionCommandOracleReplayTests; the template action and categories/account groups have no comparison."
+      "notes": "17 cases (assign, move, create, edit, delete x4, categorize, batch delete and categorize, template apply x5, reconcile) compare Actualist's History undo with loot-core undo(); for the reconcile case only the rows after the first undo, because History records neither the lock nor the reconciliation date; the Payees fixture's recorded undo is replayed through History undo too. Duplicate and merge are covered by TransactionCommandOracleReplayTests; categories and account groups have no comparison."
     },
     {
       "id": "encryption",

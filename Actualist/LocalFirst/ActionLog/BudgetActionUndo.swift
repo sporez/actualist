@@ -41,6 +41,8 @@ enum BudgetActionUndoBlock: Equatable, Sendable {
     /// Restoring would put a transaction into an account or category that was
     /// deleted since. A closed account that still exists is allowed.
     case referencedRowMissing
+    /// A transaction this undo would remove or change was reconciled after the action.
+    case transactionReconciled
 
     /// Shared copy for undo refusals surfaced through `LocalFirstError`
     /// (store-thrown) and the History review sheet.
@@ -80,6 +82,8 @@ enum BudgetActionUndoBlock: Equatable, Sendable {
             "Category learning was changed again after this action. Undo would overwrite that newer change, so it was not done."
         case .referencedRowMissing:
             "An account or category from this action was deleted. Undo would put transactions back into it, so it was not done."
+        case .transactionReconciled:
+            "A transaction from this action was reconciled later. Unlock it in its account first, then undo."
         }
     }
 }
@@ -298,6 +302,10 @@ enum BudgetActionUndo {
             if let block = createGraphBlock(create, live: liveTransactions) {
                 return .blocked(block)
             }
+            // Every create writes its rows unlocked.
+            if create.transactionIDs.contains(where: { (liveTransactions[$0] ?? nil)?.isLocked(since: false) == true }) {
+                return .blocked(.transactionReconciled)
+            }
             return .clean(.tombstoneTransactions(
                 transactionIDs: create.transactionIDs,
                 createdPayeeID: create.createdPayeeID,
@@ -345,6 +353,9 @@ enum BudgetActionUndo {
                 guard live.matches(snapshot) else {
                     return .blocked(.transactionChanged)
                 }
+                if live.isLocked(since: snapshot.reconciled) {
+                    return .blocked(.transactionReconciled)
+                }
             }
             return .clean(.restoreSnapshots(
                 snapshots: edit.allBeforeSnapshots,
@@ -370,6 +381,9 @@ enum BudgetActionUndo {
                 if live.categoryID != item.afterCategoryID {
                     blockedCount += 1
                     continue
+                }
+                if live.isLocked(since: item.reconciled) {
+                    return .blocked(.transactionReconciled)
                 }
                 restorables.append(item)
             }
