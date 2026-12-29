@@ -55,6 +55,22 @@ extension LocalFirstActualStoreTests {
         }.count == 1)
     }
 
+    @Test func walletImportWithoutAMerchantKeepsThePayeeBlank() async throws {
+        let store = try await makeOpenedWritableStore(additionalFixtureSQL: Self.walletImportColumnsSQL + """
+            INSERT INTO payees VALUES ('nameless', '', NULL, 0);
+            """)
+        let candidate = try walletFields("22222222-3333-4444-5555-666666666666", amount: "4.50", merchant: " ", day: 18)
+
+        _ = try await store.walletImport.importWalletTransactions(
+            [candidate], intoAccountID: "checking", budgetID: "group-1"
+        )
+
+        let loaded = try #require(store.transactions.cachedTransactions(budgetID: "group-1", scope: .account("checking"), query: TransactionFeedQuery()))
+        let imported = try #require(loaded.transactions.first { $0.amount == -450 })
+        #expect(imported.payee == nil)
+        #expect(imported.importedPayee == nil)
+    }
+
     /// One imported Wallet purchase run through one stored rule, and what the feed shows afterwards.
     struct WalletRuleImportCase: Sendable, CustomTestStringConvertible {
         let name: String

@@ -285,7 +285,7 @@ final class WalletImportWorkflows: WalletImportRepositoryProtocol, BudgetCacheOw
         let candidates = walletCandidates.map {
             WalletTransactionMapper.reconcileCandidate(
                 from: $0,
-                payeeID: payeeIDsByName[$0.payeeName.lowercased()]
+                payeeID: $0.payeeName.isEmpty ? nil : payeeIDsByName[$0.payeeName.lowercased()]
             )
         }
         let previews = try await RulePreviewSQL.previewRules(
