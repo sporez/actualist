@@ -34,6 +34,8 @@ struct EntityNotesView: View {
                 privacyContent
             } else if viewModel.isLoading || viewModel.phase == .idle {
                 loadingContent
+            } else if case .loadFailed(let message) = viewModel.phase {
+                loadFailedContent(message: message)
             } else {
                 editorContent
             }
@@ -119,6 +121,20 @@ struct EntityNotesView: View {
                 .font(ActualistTypography.rowTitle(for: density))
                 .foregroundStyle(ActualistTheme.secondaryText)
         }
+    }
+
+    private func loadFailedContent(message: String?) -> some View {
+        VStack(spacing: 16) {
+            Text(message ?? "Could not load this note.")
+                .font(ActualistTypography.rowLabel(for: density))
+                .foregroundStyle(ActualistTheme.danger)
+                .multilineTextAlignment(.center)
+            Button("Try Again") {
+                Task { await viewModel.load(repository: repository) }
+            }
+            .buttonStyle(.glass)
+        }
+        .padding()
     }
 
     private var privacyContent: some View {

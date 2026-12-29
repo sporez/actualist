@@ -129,6 +129,29 @@ struct EntityNotesViewModelTests {
         #expect(repository.savedBodies.isEmpty)
     }
 
+    @Test func failedLoadRefusesSavingAndRetryLoadsTheStoredNote() async throws {
+        let target = try #require(ActualNoteTarget.category(id: "cat", title: "Category"))
+        let repository = FakeEntityNotesRepository(note: ActualNoteBody(storedNote: "Original"))
+        repository.error = URLError(.notConnectedToInternet)
+        let model = EntityNotesViewModel(target: target, budgetID: "budget", isPrivacyModeEnabled: false)
+
+        await model.load(repository: repository)
+        #expect(model.phase == .loadFailed(message: URLError(.notConnectedToInternet).userFacingMessage))
+        #expect(model.errorMessage != nil)
+        #expect(!model.canSave)
+        model.text = "Typed over an unseen note"
+        #expect(await model.save(repository: repository) == false)
+        #expect(repository.savedBodies.isEmpty)
+
+        repository.error = nil
+        await model.load(repository: repository)
+        #expect(model.phase == .editing(errorMessage: nil))
+        #expect(model.text == "Original")
+        #expect(model.canSave)
+        #expect(await model.save(repository: repository))
+        #expect(repository.savedBodies.isEmpty)
+    }
+
     @Test func privacyModeNeverLoadsOrSavesNoteText() async throws {
         let target = try #require(ActualNoteTarget.category(id: "cat-1", title: "Groceries"))
         let repository = FakeEntityNotesRepository(note: ActualNoteBody(storedNote: "Secret"))
