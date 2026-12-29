@@ -119,16 +119,26 @@ button calls, then one History undo per recorded `undo()`. Two tests compare the
   every account's name, group and `last_reconciled`, the working and cleared balances, and the cells
   the undo changed, read from the outbox. It runs once with the budget open throughout and once
   reopening it before every undo.
-- `reconcileUndoSendsEveryWriteActualSends` compares all net writes of each undo, unfiltered. **It fails
-  for every case except `reconcile-unlock-simple`**: Actual also writes cells that already hold the
-  value. `account-update` is sent the whole account, so the date's undo writes its name and group too.
-  `transfer.ts` (`updateTransfer`, `clearCategory`, `removeTransfer`) rewrites the other leg of each
-  locked transfer, and a split parent's transfer link, so the lock's undo writes those too.
+- `reconcileUndoSendsOnlyTheWritesItNeeds` compares every net write of each undo, unfiltered. Actual also
+  sends cells that already hold the value, 98 of its 158 writes in these cases, and Actualist does not
+  (OP-278, intended). `account-update` is sent the whole account, so the date's undo writes its name and
+  group too. `transfer.ts` (`updateTransfer`, `clearCategory`, `removeTransfer`) rewrites the other leg of
+  each locked transfer, both legs' category and a split parent's transfer link, so the lock's undo writes
+  those too. `omittedUndoWrites` lists those cells for each undo. Only the comparison with Actual's whole
+  list is a known issue, and only for a listed undo. Checked strictly outside it: the listed cells are
+  exactly the ones Actual sent unchanged, and Actualist's writes are Actual's others with the same values.
+  An undo without listed cells, such as `reconcile-unlock-simple`, must match Actual's whole list.
 
 Those writes are not neutral. Actual's `undo()` sends the values from before the action whatever the
-cells hold by then: after another device renames the account and edits the other leg, undoing the date
-brings the old name back, and undoing the lock the leg's old note and amount. The state comparison
-is therefore not a claim of write parity.
+cells hold by then. To reproduce it, take `reconcile-both-transfer-accounts` after its first Done and
+call loot-core's `applyMessages` with a new name for the checking account and a new amount and note for
+the other leg `t-xfer-card`: the first `undo()` brings the old name back, and the second the leg's old
+amount and note. That stands in for a sync with synthetic messages in one budget, not a second client,
+and it is not a recorded case.
+`ReconciledRowUndoTests.undoingAReconciliationKeepsAnotherDevicesAccountNameAndTransferLeg` does the same
+with synthetic messages through the app's own sync apply and expects all three to stay.
+
+The writes of Done, Exit and Unlock themselves are not compared.
 
 The store stamps the real time, so each date a step stored is renamed to that step's fixture time, and
 an adjustment dated today gets the fixture's day.

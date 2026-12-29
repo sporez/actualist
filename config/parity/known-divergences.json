@@ -1947,6 +1947,29 @@
       "status": "intended",
       "decided": "2026-12-27",
       "reason": "User decision 2026-12-27: repeating a download that is all future-dated must not add another Starting Balance. The zero row a qualifying first sync records keeps the next one from adding a duplicate or false opening."
+    },
+    {
+      "id": "OP-278",
+      "domain": "undo-history",
+      "cases": [
+        "UndoOracleReplayTests/reconcileUndoSendsOnlyTheWritesItNeeds"
+      ],
+      "fixtureCases": [
+        "reconcile-adjustment-first-time",
+        "reconcile-adjustment-after-earlier",
+        "reconcile-nothing-to-lock",
+        "reconcile-exit-with-difference",
+        "reconcile-twice",
+        "reconcile-both-transfer-accounts",
+        "reconcile-unlock-split",
+        "reconcile-edit-locked-then-again",
+        "reconcile-edit-unlock-then-again"
+      ],
+      "summary": "Undoing a reconciliation sends only the cells it changes: last_reconciled for the date, reconciled for the locks, and the adjustment's own undo. Actual's undo also sends cells that already hold the value. For the date, account-update is given the whole account, so its name and account_group_id. For the locks, updateTransfer the other leg's acct, amount, description, notes and schedule, clearCategory the category of both legs, and removeTransfer the transferred_id of a split parent. In the ten sequences that is 98 of Actual's 158 writes. The undo steps, their order and the state after each are the same. The test lists every omitted cell by undo and compares the rest strictly; reconcile-unlock-simple has none.",
+      "opened": "2026-12-28",
+      "status": "intended",
+      "decided": "2026-12-28",
+      "reason": "User decision 2026-12-28: preserve synced edits. Actual's undo sends the values from before the reconciliation whatever the cells hold by then. In the pinned Actual, with synthetic messages for an account rename and a new amount and note on the other leg applied through applyMessages after the reconciliation (one budget, not a second client), the first undo brought the old name back and the second the old amount and note. Covers only the undo of a reconciliation or an unlock, not the writes of Lock, Exit or Unlock themselves."
     }
   ]
 }

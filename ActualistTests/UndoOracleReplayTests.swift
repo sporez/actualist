@@ -123,31 +123,42 @@ struct UndoOracleReplayTests {
         )
         var comparison = OracleComparison()
         comparison.compare(
-            expected: UndoReconcileOracleReplay.parts(try UndoReconcileOracleReplay.expected(entry)).state,
-            actual: UndoReconcileOracleReplay.parts(actual).state
+            expected: UndoReconcileOracleReplay.withoutWrites(try UndoReconcileOracleReplay.expected(entry)),
+            actual: UndoReconcileOracleReplay.withoutWrites(actual)
         )
         #expect(comparison.mismatches.isEmpty, Comment(rawValue: OracleComparison.report(caseID, comparison.mismatches)))
     }
 
-    /// Every net write of every undo, including the ones that repeat the value a cell already holds.
+    /// Every net write of every undo. Actual's undo also sends cells that already hold the value, and
+    /// Actualist leaves out exactly those in `omittedUndoWrites`. The comparison with Actual's whole list is
+    /// expected to fail only for the undos listed there; what may differ is checked outside the known issue.
     @Test(arguments: reconcileCaseIDs)
-    func reconcileUndoSendsEveryWriteActualSends(caseID: String) async throws {
+    func reconcileUndoSendsOnlyTheWritesItNeeds(caseID: String) async throws {
         let cases = try OracleFixtureCases(domain: Self.domain, fileName: Self.fileName, outputKey: "rowsAfterUndo")
         let entry = try cases.entry(caseID)
-        let actual = try await UndoReconcileOracleReplay.replay(
+        let expected = try UndoReconcileOracleReplay.undoWrites(UndoReconcileOracleReplay.expected(entry))
+        let actual = try UndoReconcileOracleReplay.undoWrites(await UndoReconcileOracleReplay.replay(
             entry: entry, world: try Self.world(Self.domain, Self.fileName), reopensBetweenUndos: false
-        )
-        let writes = (
-            expected: UndoReconcileOracleReplay.parts(try UndoReconcileOracleReplay.expected(entry)).writes,
-            actual: UndoReconcileOracleReplay.parts(actual).writes
-        )
-        var comparison = OracleComparison()
-        comparison.compare(expected: writes.expected, actual: writes.actual, path: "undoWrites")
-        #expect(
-            comparison.mismatches.isEmpty,
-            Comment(rawValue: OracleComparison.report(caseID, comparison.mismatches)
-                + "\nexpected \(writes.expected.canonical)\nactual \(writes.actual.canonical)")
-        )
+        ))
+        let omitted = Self.omittedUndoWrites[caseID] ?? [:]
+        try #require(actual.count == expected.count)
+        #expect(omitted.keys.allSatisfy(expected.indices.contains))
+
+        for (index, step) in expected.enumerated() {
+            let sent = actual[index].all
+            let cells = omitted[index] ?? []
+            let values = Comment(rawValue: "\(caseID) undo \(index + 1)\nexpected \(step.all)\nactual \(sent)")
+            #expect(Set(step.unchanged.map(\.cell)) == cells, values)
+            #expect(actual[index].unchanged.isEmpty, values)
+            guard !cells.isEmpty else {
+                #expect(sent == step.all, values)
+                continue
+            }
+            #expect(sent == step.all.filter { !cells.contains($0.cell) }, values)
+            withKnownIssue("OP-278: a reconciliation undo sends no cell that already holds the value") {
+                #expect(sent == step.all, values)
+            }
+        }
     }
 
     @Test(arguments: replayedPayeeCaseIDs)
@@ -196,6 +207,46 @@ struct UndoOracleReplayTests {
             OracleKnownDivergence(op: "OP-181", patterns: [prefix("undoWrites")]),
         ],
     ]
+
+    /// OP-278, by case and undo (from 0): the cells Actual's undo sends although they already hold the value.
+    private static let omittedUndoWrites: [String: [Int: Set<String>]] = [
+        "reconcile-adjustment-first-time": [0: account("acct-checking"), 1: checkingLock.union(parent("t-split"))],
+        "reconcile-adjustment-after-earlier": [0: account("acct-checking"), 1: checkingLock],
+        "reconcile-nothing-to-lock": [0: account("acct-checking")],
+        "reconcile-exit-with-difference": [0: account("acct-checking")],
+        "reconcile-twice": [
+            0: account("acct-checking"), 3: account("acct-checking"), 4: checkingLock.union(parent("t-split")),
+        ],
+        "reconcile-both-transfer-accounts": [
+            0: account("acct-card"),
+            1: leg("t-xfer-card", other: "t-xfer").union(leg("t-mixed-card", other: "t-mixed-2")),
+            2: account("acct-checking"),
+            3: checkingLock.union(parent("t-split")),
+        ],
+        "reconcile-unlock-split": [0: parent("t-split")],
+        "reconcile-edit-locked-then-again": [0: account("acct-checking")],
+        "reconcile-edit-unlock-then-again": [0: account("acct-checking")],
+    ]
+
+    /// The locked transfers of the checking account: one plain, one a line of the split `t-mixed`.
+    private static let checkingLock = leg("t-xfer", other: "t-xfer-card")
+        .union(leg("t-mixed-2", other: "t-mixed-card")).union(parent("t-mixed"))
+
+    /// `account-update` is sent the whole account.
+    private static func account(_ id: String) -> Set<String> {
+        ["accounts.\(id).name", "accounts.\(id).account_group_id"]
+    }
+
+    /// `removeTransfer` clears the link of every split parent.
+    private static func parent(_ id: String) -> Set<String> {
+        ["transactions.\(id).transferred_id"]
+    }
+
+    /// `updateTransfer` rewrites the other leg of a locked transfer, and `clearCategory` both categories.
+    private static func leg(_ id: String, other: String) -> Set<String> {
+        Set(["acct", "amount", "category", "description", "notes", "schedule"].map { "transactions.\(other).\($0)" })
+            .union(["transactions.\(id).category"])
+    }
 
     private static let payeeDivergences: [String: [OracleKnownDivergence]] = [
         "rename-unchanged": [OracleKnownDivergence(op: "OP-98", patterns: ["^(writes|outcome)$"])],

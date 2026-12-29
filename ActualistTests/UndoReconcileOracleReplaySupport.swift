@@ -282,21 +282,52 @@ enum UndoReconcileOracleReplay {
 
     // MARK: Writes and changed cells
 
-    /// Splits a result into its state (everything but the full writes) and the full net writes of
-    /// each undo, so a difference in the writes cannot hide one in the state.
-    static func parts(_ value: OracleValue) -> (state: OracleValue, writes: OracleValue) {
-        guard case .object(var fields) = value, case .array(let steps)? = fields["undoSteps"] else { return (value, .null) }
-        var writes: [OracleValue] = []
+    /// A result without the full writes of each undo, which `undoWrites` gives. A difference in those
+    /// writes cannot hide one in the state.
+    static func withoutWrites(_ value: OracleValue) -> OracleValue {
+        guard case .object(var fields) = value, case .array(let steps)? = fields["undoSteps"] else { return value }
         fields["undoSteps"] = .array(steps.map { step in
             guard case .object(var parts) = step else { return step }
-            writes.append(parts.removeValue(forKey: "writes") ?? .null)
+            parts["writes"] = nil
             return .object(parts)
         })
-        return (.object(fields), .array(writes))
+        return .object(fields)
+    }
+
+    struct Write: Equatable, CustomStringConvertible {
+        /// `dataset.row.column`.
+        let cell: String
+        let value: OracleValue
+
+        var description: String { "\(cell) = \(value.canonical)" }
+    }
+
+    /// Each undo's net writes in cell order, unfiltered, and those among them that repeat the value the
+    /// cell held just before that undo.
+    static func undoWrites(_ value: OracleValue) throws -> [(all: [Write], unchanged: [Write])] {
+        guard case .array(let steps)? = value.field("undoSteps") else {
+            throw OracleReplayError.malformedFixture("no undo steps")
+        }
+        return try steps.map { step in
+            let all = try writes(step.field("writes"))
+            let changed = Set(try writes(step.field("changedCells")).map(\.cell))
+            return (all, all.filter { !changed.contains($0.cell) })
+        }
+    }
+
+    private static func writes(_ value: OracleValue?) throws -> [Write] {
+        guard case .array(let items)? = value else { throw OracleReplayError.malformedFixture("an undo without writes") }
+        return try items.map { item in
+            guard case .string(let dataset)? = item.field("dataset"), case .string(let row)? = item.field("row"),
+                  case .string(let column)? = item.field("column"), let value = item.field("value") else {
+                throw OracleReplayError.malformedFixture("an incomplete write")
+            }
+            return Write(cell: "\(dataset).\(row).\(column)", value: value)
+        }
     }
 
     /// The writes that changed a stored cell. This is part of the state comparison and says nothing
-    /// about write parity, which `writes` compares without any filter.
+    /// about write parity, which `undoWrites` compares without any filter.
     private static func changedCells(_ writes: OracleValue, before: Cells) -> OracleValue {
         guard case .array(let items) = OracleWriteReplay.sortedWrites(writes) else { return writes }
         return .array(items.filter { item in
