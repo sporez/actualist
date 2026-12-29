@@ -165,6 +165,7 @@ struct EntityNotesViewModelTests {
         let saved = await viewModel.save(repository: repository)
 
         #expect(viewModel.phase == .privacy)
+        #expect(viewModel.title == "Notes")
         #expect(viewModel.text.isEmpty)
         #expect(!saved)
         #expect(repository.loadCount == 0)

@@ -36,6 +36,8 @@ final class EntityNotesViewModel {
         phase = isPrivacyModeEnabled ? .privacy : .idle
     }
 
+    /// With Sample Values on, the real account or category name stays hidden like the note.
+    var title: String { isPrivacyModeEnabled ? "Notes" : target.title }
     var isLoading: Bool { phase == .loading }
     var isSaving: Bool { phase == .saving }
 

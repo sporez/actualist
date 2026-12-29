@@ -29,7 +29,7 @@ struct EntityNotesView: View {
 
     var body: some View {
         ReviewSheetContent {
-            ReviewSheetHeader(title: viewModel.target.title)
+            ReviewSheetHeader(title: viewModel.title)
             if viewModel.isPrivacyModeEnabled {
                 privacyContent
             } else if viewModel.isLoading || viewModel.phase == .idle {
