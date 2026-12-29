@@ -287,7 +287,7 @@ struct ShortcutCatalogCoverageTests {
             )
         }
         #expect(ShortcutTransactionCommand.resolvedPayeeName(id: "x", name: nil) == "Payee")
-        #expect(ShortcutTransactionCommand.resolvedPayeeName(id: nil, name: nil) == "Unknown")
+        #expect(ShortcutTransactionCommand.resolvedPayeeName(id: nil, name: nil).isEmpty)
         #expect(ShortcutTransactionCommand.trimmed("  ") == nil)
 
         let created = try await ShortcutTransactionCommand.log(

@@ -211,9 +211,7 @@ enum ShortcutTransactionCommand {
         let transfer = try await isTransferPayee(input.payeeID, prepared: prepared)
         let omitCategory = account.offbudget || transfer
         var categoryID = omitCategory ? nil : input.categoryID
-        let payeeName = prepared.access == .watch
-            ? trimmed(input.payeeName) ?? ""
-            : resolvedPayeeName(id: input.payeeID, name: input.payeeName)
+        let payeeName = resolvedPayeeName(id: input.payeeID, name: input.payeeName)
         var draft = TransactionDraft(
             accountID: account.id,
             date: input.date ?? Date(),
@@ -302,15 +300,11 @@ enum ShortcutTransactionCommand {
         return try await prepared.payees(includeTransfers: true).contains { $0.id == payeeID && $0.isTransfer }
     }
 
+    /// The payee name a draft carries. Without a payee ID, empty keeps the transaction without
+    /// a payee, and any other text makes the write find or create a payee with that name.
     static func resolvedPayeeName(id: String?, name: String?) -> String {
-        let trimmedName = name?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        if !trimmedName.isEmpty {
-            return trimmedName
-        }
-        if id != nil {
-            return "Payee"
-        }
-        return "Unknown"
+        if let name = trimmed(name) { return name }
+        return (id ?? "").isEmpty ? "" : "Payee"
     }
 
     static func trimmed(_ value: String?) -> String? {

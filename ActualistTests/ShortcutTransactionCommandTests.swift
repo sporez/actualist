@@ -558,6 +558,7 @@ struct ShortcutTransactionCommandTests {
         let row = try await session.actualTransaction(id: saved.id)
         #expect(row.account == accountID)
         #expect(row.amount == amount)
+        #expect((row.payee == nil) == (payee == nil))
         if let payee { #expect(saved.payee == payee) }
     }
 
