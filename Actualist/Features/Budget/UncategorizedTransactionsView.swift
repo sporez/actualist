@@ -270,13 +270,13 @@ struct UncategorizedTransactionsView: View {
                 if viewModel.isSelecting {
                     HStack {
                         Image(
-                            systemName: viewModel.selectedTransactionIDs.contains(transaction.rowID)
+                            systemName: viewModel.isSelected(transaction)
                                 ? "checkmark.circle.fill"
                                 : "circle"
                         )
                         .font(.title3.weight(.semibold))
                         .foregroundStyle(
-                            viewModel.selectedTransactionIDs.contains(transaction.rowID)
+                            viewModel.isSelected(transaction)
                                 ? ActualistTheme.accent
                                 : ActualistTheme.secondaryText
                         )

@@ -56,7 +56,7 @@ enum TransactionBatchSQL {
                   plan.review.clearTarget == review.clearTarget,
                   plan.review.canSubmit,
                   plan.review.blockedCount == 0 else {
-                throw LocalFirstError.refusedChange(review.intent == .makeTransfer
+                throw LocalFirstError.refusedChange(review.intent.isMakeTransfer
                     ? "The selected transactions changed. Select them again."
                     : "The selected transactions changed. Review the batch again.")
             }
@@ -142,9 +142,19 @@ enum TransactionBatchSQL {
             }
         }
 
-        let transferCounterparts = intent == .makeTransfer
-            ? TransferLinkSQL.counterparts(of: selections.compactMap { graphs[$0.transactionID]?.snapshots[$0.transactionID] })
-            : nil
+        var transferCounterparts: [String: TransactionBatchTransactionSnapshot]?
+        if case .makeTransfer(let selected) = intent {
+            transferCounterparts = TransferLinkSQL.counterparts(
+                of: selections.compactMap { graphs[$0.transactionID]?.snapshots[$0.transactionID] }
+            )
+            for selection in selections where blockedReasons[selection.transactionID] == nil {
+                let live = try TransactionReadSQL.fetchTransaction(id: selection.transactionID, in: database, db: db)
+                if !selected.contains(where: { $0 == live.map(TransferSelectionRow.init) }) {
+                    blockedReasons[selection.transactionID] =
+                        "These transactions changed after you selected them. Select them again."
+                }
+            }
+        }
 
         let graphRows = graphSnapshots.values.sorted { $0.id < $1.id }
         let targetClear: Bool?
@@ -437,6 +447,7 @@ enum TransactionBatchSQL {
         case .clear: intentText = "clear|\(clearTarget.map { $0 ? "true" : "false" } ?? "unknown")"
         case .categorize(let categoryID): intentText = "categorize|\(categoryID ?? "none")"
         case .delete: intentText = "delete"
+        // The rows in the fingerprint are the ones the selection was checked against.
         case .makeTransfer: intentText = "make-transfer"
         }
         let scopeText: String

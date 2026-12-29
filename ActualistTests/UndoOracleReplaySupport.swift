@@ -230,7 +230,15 @@ enum UndoOracleReplay {
                 intent: .categorize(categoryID: try OracleJSON.string(input, "categoryID"))
             )
         case "make-transfer":
-            try await commitBatch(store, ids: input["ids"] as? [String] ?? [], intent: .makeTransfer)
+            let ids = input["ids"] as? [String] ?? []
+            var selected: [TransferSelectionRow] = []
+            for id in ids {
+                guard let row = try await store.transactions.fetchTransaction(budgetID: budgetID, id: id) else {
+                    throw OracleReplayError.malformedFixture("transaction \(id) is not seeded")
+                }
+                selected.append(TransferSelectionRow(row))
+            }
+            try await commitBatch(store, ids: ids, intent: .makeTransfer(selected: selected))
         case "template-apply":
             let command: BudgetTemplateCommand = switch try OracleJSON.string(input, "mode") {
             case "overwrite": .overwrite

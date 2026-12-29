@@ -207,11 +207,15 @@ enum TransactionEditOracleReplay {
             )
             return
         }
+        var selected: [TransferSelectionRow] = []
+        if operation == "make-transfer" {
+            for id in ids { selected.append(TransferSelectionRow(try await storedTransaction(id, store: store))) }
+        }
         let intent: TransactionBatchIntent = switch operation {
         case "categorize": .categorize(categoryID: input["category"] as? String)
         case "clear": .clear
         case "delete": .delete
-        case "make-transfer": .makeTransfer
+        case "make-transfer": .makeTransfer(selected: selected)
         default: throw OracleReplayError.malformedFixture("unknown batch operation \(operation)")
         }
         let review = try await store.transactionCommands.reviewTransactionBatch(

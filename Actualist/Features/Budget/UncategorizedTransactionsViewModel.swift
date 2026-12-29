@@ -14,7 +14,9 @@ final class UncategorizedTransactionsViewModel {
     var isLoading = true
     var errorMessage: String?
     var categorizingTransactionID: String?
-    var selectedTransactionIDs: Set<String> = []
+    var selectedTransactionIDs: Set<String> { Set(selectedRows.keys) }
+    /// The selected rows as they were when they were selected. A reload does not touch them.
+    private var selectedRows: [String: ActualTransaction] = [:]
     var isSelecting = false
     var isBulkCategorizing = false
     private(set) var hasLoadedSnapshot = false
@@ -42,7 +44,11 @@ final class UncategorizedTransactionsViewModel {
     }
 
     var selectedTransactions: [ActualTransaction] {
-        transactions.filter { selectedTransactionIDs.contains($0.rowID) }
+        transactions.filter(isSelected)
+    }
+
+    func isSelected(_ transaction: ActualTransaction) -> Bool {
+        selectedRows[transaction.rowID] != nil
     }
 
     var canBeginSelection: Bool {
@@ -82,12 +88,12 @@ final class UncategorizedTransactionsViewModel {
         guard canBeginSelection else {
             return
         }
-        selectedTransactionIDs = []
+        selectedRows = [:]
         isSelecting = true
     }
 
     func endSelection() {
-        selectedTransactionIDs = []
+        selectedRows = [:]
         isSelecting = false
     }
 
@@ -95,10 +101,8 @@ final class UncategorizedTransactionsViewModel {
         guard isSelecting, canCategorize(transaction), !isCategorizing else {
             return
         }
-        if selectedTransactionIDs.contains(transaction.rowID) {
-            selectedTransactionIDs.remove(transaction.rowID)
-        } else {
-            selectedTransactionIDs.insert(transaction.rowID)
+        if selectedRows.removeValue(forKey: transaction.rowID) == nil {
+            selectedRows[transaction.rowID] = transaction
         }
     }
 
@@ -523,7 +527,7 @@ final class UncategorizedTransactionsViewModel {
         guard canMakeTransfer, let context = transferContext(using: appState) else { return nil }
         errorMessage = nil
         transfer.enter(context: context)
-        selectedTransactions.forEach(transfer.toggle)
+        selectedTransactions.compactMap { selectedRows[$0.rowID] }.forEach(transfer.toggle)
         return transferResult(
             of: transfer.makeTransfer(
                 feedContext: context,
@@ -624,6 +628,6 @@ final class UncategorizedTransactionsViewModel {
         offBudgetAccountIDs = loaded.offBudgetAccountIDs
         categoryGroups = loaded.categoryGroups
         let currentEligibleIDs = Set(transactions.filter(canCategorize).map(\.rowID))
-        selectedTransactionIDs.formIntersection(currentEligibleIDs)
+        selectedRows = selectedRows.filter { currentEligibleIDs.contains($0.key) }
     }
 }

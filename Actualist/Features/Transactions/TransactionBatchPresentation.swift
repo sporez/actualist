@@ -23,6 +23,11 @@ final class TransactionBatchPresentation {
     /// Bumped once per committed batch, duplicate or merge. The host plays the
     /// success haptic from it because the review sheet closes on commit.
     private(set) var commitFeedback = 0
+    /// Why the last Make Transfer saved nothing. The selection stays usable, as after a failed Merge or
+    /// Duplicate, so the same tap tries again with a new review.
+    private(set) var transferFailure: String?
+    /// The rows as they were when they were selected. A refresh of the list does not touch them.
+    @ObservationIgnored private var selectedRows: [String: TransferSelectionRow] = [:]
 
     var selectedCount: Int { selection.selectedCount }
 
@@ -33,8 +38,8 @@ final class TransactionBatchPresentation {
         switch selection.state {
         case .selecting, .failed: return true
         // Make Transfer opens no sheet, so its rows and controls stay as they are while it runs.
-        case .preparing(let preparation): return preparation.intent == .makeTransfer
-        case .reviewing(let review), .submitting(let review): return review.intent == .makeTransfer
+        case .preparing(let preparation): return preparation.intent.isMakeTransfer
+        case .reviewing(let review), .submitting(let review): return review.intent.isMakeTransfer
         case .inactive: return false
         }
     }
@@ -52,7 +57,7 @@ final class TransactionBatchPresentation {
 
     var selectionFailureMessage: String? {
         if case .failed(_, _, let message) = selection.state { return message }
-        return duplicate.failureMessage ?? merge.failureMessage
+        return duplicate.failureMessage ?? merge.failureMessage ?? transferFailure
     }
 
     var preventsSheetDismissal: Bool {
@@ -65,6 +70,7 @@ final class TransactionBatchPresentation {
         endCommandFlows()
         cancelCategoryPicker()
         sheetContent = nil
+        selectedRows = [:]
         selection.enter(context: context)
     }
 
@@ -72,8 +78,10 @@ final class TransactionBatchPresentation {
         guard !duplicate.hidesSelectionChrome, !merge.hidesSelectionChrome else { return }
         duplicate.dismissFailure()
         merge.dismissFailure()
-        guard let identity = TransactionSelectionIdentity(transaction: transaction) else { return }
-        selection.toggle(identity)
+        guard let identity = TransactionSelectionIdentity(transaction: transaction),
+              selection.toggle(identity) else { return }
+        transferFailure = nil
+        selectedRows[identity.transactionID] = TransferSelectionRow(transaction)
     }
 
     func contextChanged(to context: TransactionSelectionContext?) {
@@ -187,7 +195,7 @@ final class TransactionBatchPresentation {
         }
         endCommandFlows()
         guard let preparation = selection.beginPreparation(for: intent) else { return nil }
-        sheetContent = intent == .makeTransfer ? nil : .review
+        sheetContent = intent.isMakeTransfer ? nil : .review
         return Task { @MainActor [self] in
             do {
                 let review = try await repository.reviewTransactionBatch(
@@ -196,20 +204,20 @@ final class TransactionBatchPresentation {
                     selections: preparation.selections
                 )
                 guard isCurrentPreparation(preparation) else { return }
-                if intent == .makeTransfer, let reason = review.blockedExplanation {
-                    selection.failPreparation(preparation, message: reason)
+                if intent.isMakeTransfer, let reason = review.blockedExplanation {
+                    failPreparation(preparation, message: reason)
                     return
                 }
                 guard selection.accept(review, for: preparation) else {
                     guard isCurrentPreparation(preparation) else { return }
-                    selection.failPreparation(preparation, message: "This selection changed. Review it again before continuing.")
+                    failPreparation(preparation, message: "This selection changed. Review it again before continuing.")
                     sheetContent = nil
                     return
                 }
             } catch {
                 guard isCurrentPreparation(preparation) else { return }
                 if let message = error.userFacingMessage {
-                    selection.failPreparation(preparation, message: message)
+                    failPreparation(preparation, message: message)
                 } else {
                     selection.cancelPreparation(preparation)
                 }
@@ -234,7 +242,7 @@ final class TransactionBatchPresentation {
     }
 
     private var reviewedTransfer: TransactionBatchReview? {
-        guard case .reviewing(let review) = selection.state, review.intent == .makeTransfer else { return nil }
+        guard case .reviewing(let review) = selection.state, review.intent.isMakeTransfer else { return nil }
         return review
     }
 
@@ -247,9 +255,10 @@ final class TransactionBatchPresentation {
         currentFeedContext: @escaping @MainActor () -> TransactionSelectionContext?,
         onCommitted: @escaping @MainActor (TransactionBatchOutcome) -> Void
     ) -> Task<TransactionBatchOutcome?, Never>? {
-        guard let preparation = prepare(intent: .makeTransfer, feedContext: feedContext, repository: repository) else {
-            return nil
-        }
+        let selected = selection.orderedSelectedIdentities.compactMap { selectedRows[$0.transactionID] }
+        guard let preparation = prepare(
+            intent: .makeTransfer(selected: selected), feedContext: feedContext, repository: repository
+        ) else { return nil }
         return Task { @MainActor [self] in
             await preparation.value
             guard let review = reviewedTransfer, review.authorization == nil else { return nil }
@@ -283,10 +292,13 @@ final class TransactionBatchPresentation {
                 if error.isCancellation {
                     selection.cancelSubmission(reviewID: review.id)
                 } else {
-                    selection.failSubmission(
-                        reviewID: review.id,
-                        message: error.sanitizedMessage(fallback: "The selected transactions were not changed. Try again.")
-                    )
+                    let message = error.sanitizedMessage(fallback: "The selected transactions were not changed. Try again.")
+                    if review.intent.isMakeTransfer {
+                        selection.cancelSubmission(reviewID: review.id)
+                        transferFailure = message
+                    } else {
+                        selection.failSubmission(reviewID: review.id, message: message)
+                    }
                 }
                 let currentContext = currentFeedContext()
                 if currentContext != review.context {
@@ -484,9 +496,19 @@ final class TransactionBatchPresentation {
         return (context, selections.identities)
     }
 
+    private func failPreparation(_ preparation: TransactionSelectionCoordinator.Preparation, message: String) {
+        guard preparation.intent.isMakeTransfer else {
+            selection.failPreparation(preparation, message: message)
+            return
+        }
+        selection.cancelPreparation(preparation)
+        transferFailure = message
+    }
+
     private func endCommandFlows() {
         duplicate.invalidate()
         merge.invalidate()
+        transferFailure = nil
         commandSheet = nil
     }
 

@@ -45,8 +45,10 @@ struct MakeTransferTests {
         }
 
         @MainActor func review() async throws -> TransactionBatchReview {
-            try await store.transactionCommands.reviewTransactionBatch(
-                context: context, intent: .makeTransfer, selections: rows().compactMap(TransactionSelectionIdentity.init)
+            let rows = try await rows()
+            return try await store.transactionCommands.reviewTransactionBatch(
+                context: context, intent: .makeTransfer(selected: rows.map(TransferSelectionRow.init)),
+                selections: rows.compactMap(TransactionSelectionIdentity.init)
             )
         }
 
@@ -154,6 +156,7 @@ struct MakeTransferTests {
         "UPDATE transactions SET amount = 2600 WHERE financial_id = 'credit'",
         "UPDATE transactions SET tombstone = 1 WHERE financial_id = 'credit'",
         "UPDATE transactions SET acct = 'checking' WHERE financial_id = 'credit'",
+        "UPDATE transactions SET acct = 'credit' WHERE financial_id = 'credit'",
         "UPDATE transactions SET category = 'utilities' WHERE financial_id = 'debit'",
         "UPDATE transactions SET reconciled = 1 WHERE financial_id = 'debit'",
         "UPDATE accounts SET offbudget = 1 WHERE id = 'savings'",
@@ -238,12 +241,6 @@ struct MakeTransferTests {
         let harness = try await downloadedPayment()
         let rows = try await harness.rows()
         let presentation = TransactionBatchPresentation()
-        func tap() async -> TransactionBatchOutcome? {
-            await presentation.makeTransfer(
-                feedContext: harness.context, repository: harness.store.transactionCommands,
-                currentFeedContext: { harness.context }, onCommitted: { _ in }
-            )?.value
-        }
         presentation.enter(context: harness.context)
         presentation.toggle(rows[0])
         #expect(!presentation.canMakeTransfer(among: rows))
@@ -254,21 +251,20 @@ struct MakeTransferTests {
 
         // Without a reconciled row no warning shows, not even while the reviewed link waits to commit.
         await presentation.prepare(
-            intent: .makeTransfer, feedContext: harness.context, repository: harness.store.transactionCommands
+            intent: .makeTransfer(selected: rows.map(TransferSelectionRow.init)),
+            feedContext: harness.context, repository: harness.store.transactionCommands
         )?.value
         #expect(presentation.transferConfirmation == nil)
         presentation.cancelSheet()
 
         // The list still shows the old amount.
         try await harness.execute("UPDATE transactions SET amount = 2600 WHERE financial_id = 'credit'")
-        #expect(await tap() == nil)
-        #expect(presentation.selectionFailureMessage == "These transactions can no longer be linked as a transfer.")
+        #expect(await tap(presentation, harness) == nil)
+        #expect(presentation.selectionFailureMessage == "These transactions changed after you selected them. Select them again.")
         #expect(try await harness.linkedPairCount() == "0")
 
         try await harness.execute("UPDATE transactions SET amount = 2500 WHERE financial_id = 'credit'")
-        presentation.toggle(rows[1])
-        presentation.toggle(rows[1])
-        #expect(await tap()?.receipt.changedTransactionIDs.count == 2)
+        #expect(await tap(presentation, harness)?.receipt.changedTransactionIDs.count == 2)
         #expect(!presentation.isSheetPresented && !presentation.isBatchFlowActive)
         #expect(presentation.commitFeedback == 1)
         #expect(try await harness.linkedPairCount() == "1")
@@ -284,11 +280,7 @@ struct MakeTransferTests {
         presentation.enter(context: harness.context)
         try await harness.rows().forEach(presentation.toggle)
         for confirms in [false, true] {
-            let outcome = await presentation.makeTransfer(
-                feedContext: harness.context, repository: harness.store.transactionCommands,
-                currentFeedContext: { harness.context }, onCommitted: { _ in }
-            )?.value
-            #expect(outcome == nil)
+            #expect(await tap(presentation, harness) == nil)
             #expect(presentation.transferConfirmation != nil)
             #expect(presentation.isSelectionMode && !presentation.isSheetPresented)
             #expect(try await harness.ledger() == before)
@@ -325,6 +317,14 @@ struct MakeTransferTests {
         sheet.toggleSelection(sheet.transactions[1])
         #expect(sheet.canMakeTransfer)
 
+        // A link that could not be saved keeps the selection for another try.
+        let before = try await harness.ledger()
+        try await harness.execute("UPDATE payees SET tombstone = 1 WHERE id = 'xfer-savings'")
+        #expect(await sheet.makeTransfer(month: "2026-07", using: state)?.value == .failed)
+        #expect(sheet.errorMessage != nil && sheet.canMakeTransfer)
+        #expect(try await harness.ledger() == before)
+        try await harness.execute("UPDATE payees SET tombstone = 0 WHERE id = 'xfer-savings'")
+
         var result = await sheet.makeTransfer(month: "2026-07", using: state)?.value
         if isReconciled {
             #expect(result == .failed && sheet.transfer.transferConfirmation != nil)
@@ -347,5 +347,141 @@ struct MakeTransferTests {
         #expect(result == .categorized(hasRemainingTransactions: false))
         #expect(sheet.transactions.isEmpty && !sheet.isSelecting && !sheet.isCategorizing)
         #expect(try await harness.linkedPairCount() == "1")
+    }
+
+    /// The pair still qualifies, but it is no longer what was selected.
+    enum SelectedRowChange: String, CaseIterable {
+        case account = "acct = 'credit'"
+        case category = "category = 'utilities'"
+        case payee = "description = 'coffee'"
+
+        var sql: String { "UPDATE transactions SET \(rawValue) WHERE financial_id = 'credit'" }
+    }
+
+    /// The change lands between the selection and the review, whether or not the list shows it by then.
+    @Test(arguments: SelectedRowChange.allCases, [false, true])
+    func rowChangedSinceItWasSelectedIsNotLinked(change: SelectedRowChange, refreshed: Bool) async throws {
+        let harness = try await downloadedPayment()
+        let selected = try await harness.rows()
+        let presentation = TransactionBatchPresentation()
+        presentation.enter(context: harness.context)
+        selected.forEach(presentation.toggle)
+        try await harness.execute(change.sql)
+        let before = try await harness.ledger()
+        let pending = try await harness.pendingCount()
+        let listed = refreshed ? try await harness.rows() : selected
+        #expect(presentation.canMakeTransfer(among: listed))
+
+        for _ in 0..<2 {
+            #expect(await tap(presentation, harness) == nil)
+            #expect(presentation.selectionFailureMessage == "These transactions changed after you selected them. Select them again.")
+            #expect(try await harness.ledger() == before)
+            #expect(try await harness.pendingCount() == pending)
+        }
+
+        // Selecting the row again accepts what it is now.
+        let row = try #require(try await harness.rows().first { $0.id == selected[0].id })
+        presentation.toggle(row)
+        presentation.toggle(row)
+        #expect(await tap(presentation, harness) != nil)
+        #expect(try await harness.linkedPairCount() == "1")
+    }
+
+    @Test(arguments: SelectedRowChange.allCases)
+    func uncategorizedRowChangedSinceItWasSelectedIsNotLinked(change: SelectedRowChange) async throws {
+        let harness = try await downloadedPayment()
+        try await harness.execute("""
+            UPDATE transactions SET category = CASE WHEN financial_id IN ('debit', 'credit') THEN NULL ELSE 'groceries' END
+            """)
+        let state = try fixtures.makeAppState(for: harness.bundle)
+        let sheet = UncategorizedTransactionsViewModel(sessionGeneration: harness.store.budgetSessionGeneration)
+        await sheet.load(month: "2026-07", using: state)
+        sheet.beginSelection()
+        sheet.transactions.forEach(sheet.toggleSelection)
+        try await harness.execute(change.sql)
+        // A row that got a category leaves the refreshed list, and so the selection.
+        if change != .category { await sheet.load(month: "2026-07", using: state) }
+        let before = try await harness.ledger()
+        let pending = try await harness.pendingCount()
+        #expect(sheet.canMakeTransfer)
+
+        #expect(await sheet.makeTransfer(month: "2026-07", using: state)?.value == .failed)
+
+        #expect(sheet.errorMessage == "These transactions changed after you selected them. Select them again.")
+        #expect(try await harness.ledger() == before)
+        #expect(try await harness.pendingCount() == pending)
+    }
+
+    @Test(arguments: [false, true])
+    func failedTransferIsRetriedWithTheSameSelection(failsAtCommit: Bool) async throws {
+        let harness = try await downloadedPayment()
+        let repository = FailingOnceBatchRepository(harness.store.transactionCommands, failsAtCommit: failsAtCommit)
+        let rows = try await harness.rows()
+        let before = try await harness.ledger()
+        let pending = try await harness.pendingCount()
+        let presentation = TransactionBatchPresentation()
+        presentation.enter(context: harness.context)
+        rows.forEach(presentation.toggle)
+
+        #expect(await tap(presentation, harness, repository: repository) == nil)
+        #expect(presentation.selectionFailureMessage != nil)
+        #expect(try await harness.ledger() == before)
+        #expect(try await harness.pendingCount() == pending)
+        #expect(presentation.canActOnSelection && presentation.canMakeTransfer(among: rows))
+
+        #expect(await tap(presentation, harness, repository: repository) != nil)
+        #expect(repository.reviewCount == 2)
+        #expect(presentation.selectionFailureMessage == nil)
+        #expect(try await harness.linkedPairCount() == "1")
+        #expect(try await ActionLogStorageSQL.recentBudgetActions(in: harness.database).count == 1)
+    }
+
+    private func tap(
+        _ presentation: TransactionBatchPresentation,
+        _ harness: Harness,
+        repository: (any TransactionBatchRepositoryProtocol)? = nil
+    ) async -> TransactionBatchOutcome? {
+        await presentation.makeTransfer(
+            feedContext: harness.context, repository: repository ?? harness.store.transactionCommands,
+            currentFeedContext: { harness.context }, onCommitted: { _ in }
+        )?.value
+    }
+}
+
+/// The store's batch commands, failing the first review or the first commit.
+@MainActor
+private final class FailingOnceBatchRepository: TransactionBatchRepositoryProtocol {
+    private let commands: any TransactionBatchRepositoryProtocol
+    private let failsAtCommit: Bool
+    private var hasFailed = false
+    private(set) var reviewCount = 0
+
+    init(_ commands: any TransactionBatchRepositoryProtocol, failsAtCommit: Bool) {
+        self.commands = commands
+        self.failsAtCommit = failsAtCommit
+    }
+
+    func reviewTransactionBatch(
+        context: TransactionSelectionContext,
+        intent: TransactionBatchIntent,
+        selections: [TransactionSelectionIdentity]
+    ) async throws -> TransactionBatchReview {
+        reviewCount += 1
+        if !failsAtCommit { try failOnce() }
+        return try await commands.reviewTransactionBatch(context: context, intent: intent, selections: selections)
+    }
+
+    func commitTransactionBatch(
+        review: TransactionBatchReview,
+        authorization: TransactionBatchAuthorization?
+    ) async throws -> TransactionBatchOutcome {
+        if failsAtCommit { try failOnce() }
+        return try await commands.commitTransactionBatch(review: review, authorization: authorization)
+    }
+
+    private func failOnce() throws {
+        guard !hasFailed else { return }
+        hasFailed = true
+        throw LocalFirstError.localWriteSuperseded
     }
 }

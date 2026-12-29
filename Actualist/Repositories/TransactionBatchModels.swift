@@ -41,8 +41,33 @@ enum TransactionBatchIntent: Hashable, Sendable {
     case clear
     case categorize(categoryID: String?)
     case delete
-    /// Links the two selected transactions as one transfer.
-    case makeTransfer
+    /// Links the two selected transactions as one transfer, if they are still what was selected.
+    case makeTransfer(selected: [TransferSelectionRow])
+
+    var isMakeTransfer: Bool {
+        if case .makeTransfer = self { return true }
+        return false
+    }
+}
+
+/// What a link reads or replaces on a selected row, as the list showed it when it was selected. A row
+/// that qualifies again after a move or an edit is still not the one that was picked.
+struct TransferSelectionRow: Hashable, Sendable {
+    let transactionID: String?
+    let accountID: String
+    let amount: Int?
+    let payeeID: String?
+    let categoryID: String?
+    let transferID: String?
+
+    init(_ transaction: ActualTransaction) {
+        transactionID = transaction.id
+        accountID = transaction.account
+        amount = transaction.amount
+        payeeID = transaction.payee
+        categoryID = transaction.category
+        transferID = transaction.transferID
+    }
 }
 
 enum TransactionBatchDisposition: Hashable, Sendable, Identifiable {
