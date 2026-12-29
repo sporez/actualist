@@ -93,7 +93,10 @@ struct MakeTransferTests {
     /// A card payment downloaded into both accounts a day apart, each side with its own category.
     private func downloadedPayment() async throws -> Harness {
         let transport = LocalFirstActualStoreTests.StubSimpleFINTransport()
-        let bundle = try await fixtures.makeBankSyncStore(transport: transport)
+        let bundle = try await fixtures.makeBankSyncStore(transport: transport, additionalFixtureSQL: """
+            ALTER TABLE transactions ADD COLUMN schedule TEXT;
+            CREATE TABLE schedules (id TEXT PRIMARY KEY, name TEXT, rule TEXT, completed INTEGER, tombstone INTEGER);
+            """)
         for account in ["checking", "savings"] {
             try await bundle.store.bankSync.linkBankAccount(
                 account, to: fixtures.remoteAccount(id: "remote-\(account)"), budgetID: "group-1"
@@ -441,8 +444,16 @@ struct MakeTransferTests {
         case account = "acct = 'credit'"
         case category = "category = 'utilities'"
         case payee = "description = 'coffee'"
+        case schedule = "schedule = 'sched-live'"
+        /// A link drops a schedule that was deleted, so it would clear this one without a word.
+        case deletedSchedule = "schedule = 'sched-gone'"
 
-        var sql: String { "UPDATE transactions SET \(rawValue) WHERE financial_id = 'credit'" }
+        var sql: String {
+            """
+            INSERT INTO schedules VALUES ('sched-live', 'Card', 'rule-live', 0, 0), ('sched-gone', 'Card', 'rule-gone', 0, 1);
+            UPDATE transactions SET \(rawValue) WHERE financial_id = 'credit'
+            """
+        }
     }
 
     /// The change lands between the selection and the review, whether or not the list shows it by then.
@@ -474,8 +485,8 @@ struct MakeTransferTests {
         #expect(try await harness.linkedPairCount() == "1")
     }
 
-    @Test(arguments: SelectedRowChange.allCases)
-    func uncategorizedRowChangedSinceItWasSelectedIsNotLinked(change: SelectedRowChange) async throws {
+    @Test(arguments: SelectedRowChange.allCases, [false, true])
+    func uncategorizedRowChangedSinceItWasSelectedIsNotLinked(change: SelectedRowChange, refreshed: Bool) async throws {
         let harness = try await downloadedPayment()
         try await harness.execute("""
             UPDATE transactions SET category = CASE WHEN financial_id IN ('debit', 'credit') THEN NULL ELSE 'groceries' END
@@ -486,8 +497,12 @@ struct MakeTransferTests {
         sheet.beginSelection()
         sheet.transactions.forEach(sheet.toggleSelection)
         try await harness.execute(change.sql)
+        if refreshed { await sheet.load(month: "2026-07", using: state) }
         // A row that got a category leaves the refreshed list, and so the selection.
-        if change != .category { await sheet.load(month: "2026-07", using: state) }
+        guard change != .category || !refreshed else {
+            #expect(sheet.selectedTransactionIDs.count == 1 && !sheet.canMakeTransfer)
+            return
+        }
         let before = try await harness.ledger()
         let pending = try await harness.pendingCount()
         #expect(sheet.canMakeTransfer)

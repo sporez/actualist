@@ -59,6 +59,7 @@ struct TransferSelectionRow: Hashable, Sendable {
     let payeeID: String?
     let categoryID: String?
     let transferID: String?
+    let scheduleID: String?
 
     init(_ transaction: ActualTransaction) {
         transactionID = transaction.id
@@ -67,6 +68,7 @@ struct TransferSelectionRow: Hashable, Sendable {
         payeeID = transaction.payee
         categoryID = transaction.category
         transferID = transaction.transferID
+        scheduleID = transaction.schedule
     }
 }
 
