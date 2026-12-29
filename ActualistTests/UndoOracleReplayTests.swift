@@ -33,8 +33,19 @@ struct UndoOracleReplayTests {
         "template-single-orphan-only",
     ]
 
-    /// Compared by `firstUndoAfterReconcilingLeavesEveryLockedRow`, step by step.
-    nonisolated private static let reconcileCaseID = "reconcile-adjustment-then-lock"
+    /// The reconcile cases, compared undo by undo.
+    nonisolated private static let reconcileCaseIDs = [
+        "reconcile-adjustment-first-time",
+        "reconcile-adjustment-after-earlier",
+        "reconcile-nothing-to-lock",
+        "reconcile-exit-with-difference",
+        "reconcile-twice",
+        "reconcile-both-transfer-accounts",
+        "reconcile-unlock-simple",
+        "reconcile-unlock-split",
+        "reconcile-edit-locked-then-again",
+        "reconcile-edit-unlock-then-again",
+    ]
 
     /// The Payees fixture cases whose recorded undo this suite replays.
     nonisolated private static let replayedPayeeCaseIDs = [
@@ -103,20 +114,16 @@ struct UndoOracleReplayTests {
         }
     }
 
-    @Test func firstUndoAfterReconcilingLeavesEveryLockedRow() async throws {
+    @Test(arguments: reconcileCaseIDs, [false, true])
+    func replaysReconcileCaseUndoByUndo(caseID: String, reopensBetweenUndos: Bool) async throws {
         let cases = try OracleFixtureCases(domain: Self.domain, fileName: Self.fileName, outputKey: "rowsAfterUndo")
-        let entry = try cases.entry(Self.reconcileCaseID)
+        let entry = try cases.entry(caseID)
+        let actual = try await UndoReconcileOracleReplay.replay(
+            entry: entry, world: try Self.world(Self.domain, Self.fileName), reopensBetweenUndos: reopensBetweenUndos
+        )
         var comparison = OracleComparison()
-        comparison.compare(
-            expected: try UndoOracleReplay.expectedFirstReconcileUndo(entry),
-            actual: try await UndoOracleReplay.replayFirstReconcileUndo(
-                entry: entry, world: try Self.world(Self.domain, Self.fileName)
-            )
-        )
-        #expect(
-            comparison.mismatches.isEmpty,
-            Comment(rawValue: OracleComparison.report(Self.reconcileCaseID, comparison.mismatches))
-        )
+        comparison.compare(expected: try UndoReconcileOracleReplay.expected(entry), actual: actual)
+        #expect(comparison.mismatches.isEmpty, Comment(rawValue: OracleComparison.report(caseID, comparison.mismatches)))
     }
 
     @Test(arguments: replayedPayeeCaseIDs)
@@ -175,7 +182,7 @@ struct UndoOracleReplayTests {
     @Test func partitionsEveryUndoFixtureCase() throws {
         let manifest = try OracleManifest(domain: Self.domain, manifestName: "undo-manifest.json", fileName: Self.fileName)
         let cases = try OracleFixtureCases(domain: Self.domain, fileName: Self.fileName, outputKey: "rowsAfterUndo")
-        let problems = manifest.partitionProblems(fixtureIDs: cases.ids, replayed: Self.replayedCaseIDs + [Self.reconcileCaseID])
+        let problems = manifest.partitionProblems(fixtureIDs: cases.ids, replayed: Self.replayedCaseIDs + Self.reconcileCaseIDs)
         #expect(problems.isEmpty, Comment(rawValue: problems.joined(separator: "; ")))
     }
 

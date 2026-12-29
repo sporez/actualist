@@ -21,6 +21,7 @@ enum BudgetActionKind: String, Codable, Sendable {
     case transactionBatch
     case transactionDuplicate
     case transactionMerge
+    case reconciliation
 }
 
 enum BudgetActionStatus: String, Codable, Sendable {
@@ -130,6 +131,7 @@ enum BudgetActionSummary: Equatable, Sendable {
     case transactionBatch(TransactionBatchBudgetAction)
     case transactionDuplicate(TransactionDuplicateBudgetAction)
     case transactionMerge(TransactionMergeBudgetAction)
+    case reconciliation(ReconciliationBudgetAction)
 }
 
 /// A persisted money-flow gesture, decoded from `actualist_action_log`.
@@ -149,6 +151,8 @@ struct BudgetActionRecord: Equatable, Sendable {
     /// was committed. Nil is retained for legacy rows and is never sufficient
     /// to undo a budget-table action.
     var modeIdentity: BudgetModeIdentity? = nil
+    /// Nil for an action without transactions, and for rows recorded before it was kept.
+    var lockBaseline: TransactionLockBaseline? = nil
 }
 
 extension BudgetActionSummary: Codable {
@@ -193,6 +197,8 @@ extension BudgetActionSummary: Codable {
             self = .transactionDuplicate(try payload.decode(TransactionDuplicateBudgetAction.self, forKey: .payload))
         case .transactionMerge:
             self = .transactionMerge(try payload.decode(TransactionMergeBudgetAction.self, forKey: .payload))
+        case .reconciliation:
+            self = .reconciliation(try payload.decode(ReconciliationBudgetAction.self, forKey: .payload))
         }
     }
 
@@ -248,6 +254,9 @@ extension BudgetActionSummary: Codable {
         case .transactionMerge(let merge):
             try container.encode(BudgetActionKind.transactionMerge, forKey: .type)
             try payload.encode(merge, forKey: .payload)
+        case .reconciliation(let step):
+            try container.encode(BudgetActionKind.reconciliation, forKey: .type)
+            try payload.encode(step, forKey: .payload)
         }
     }
 }

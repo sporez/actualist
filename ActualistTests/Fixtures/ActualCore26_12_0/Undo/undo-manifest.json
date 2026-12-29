@@ -7,16 +7,16 @@
   },
   "generator": {
     "command": "ACTUALIST_PARITY_ORACLE_ROOT=<pinned-actual> node scripts/undo-parity/generate.mjs",
-    "sha256": "a4add300817fabd2e6c114aded74369c35e7afddb604792e3b333357c01f287e"
+    "sha256": "ada1aaae6df704fc1a8ccd627265a8613fb11bfc97532688f30bd0dc362f630e"
   },
   "helpers": [
     {
       "path": "scripts/undo-parity/cases.mjs",
-      "sha256": "2693fca7d1c53e7f5bdb05ef31d6d3c7b4f28b6580195e86f9c448cc4cc36ebb"
+      "sha256": "b81e6846509305bf5e116bca622c032cb755e09600b44a4e900eae2587e82321"
     },
     {
       "path": "scripts/undo-parity/oracle-runner.template",
-      "sha256": "7d74cd9b0bc359d2c9239734afae3c2bdcb7312573bd10bf390838778eda3b3e"
+      "sha256": "e06ca00ea64042742cacb3daa6101ddc3786673bc99225ac626f0bbf588fe061"
     },
     {
       "path": "scripts/parity/lib/oracle-pin.mjs",
@@ -29,7 +29,7 @@
   ],
   "seed": null,
   "timeZone": "UTC",
-  "caseCount": 17,
+  "caseCount": 26,
   "amountUnits": "integer minor units",
   "execution": "Actual handlers (budget/budget-amount, budget/transfer-category, transactions-batch-update, payee-create, budget/overwrite-goal-template, budget/apply-goal-template, rules-run, account-update) on an offline in-memory SQLite database with a loaded envelope spreadsheet, called as the mobile client calls them with the clock frozen, then loot-core's undo() once per undoable call",
   "scope": "synthetic local handler behavior only; no server round trip",
@@ -40,7 +40,7 @@
     "names, values and amounts are never normalized",
     "handlerCall is the ordered list of calls the UI sends; undoCalls is how many undo() calls the case needs (an edit that creates a payee is two undo steps)",
     "minted ids are normalized across the whole case, world and undo included",
-    "undoSteps (the reconcile case) holds the net writes, transactions and account reconciliation dates after each undo() call"
+    "undoSteps (the reconcile cases) holds the net writes, transactions, accounts and balances after each undo() call; undoCalls counts the undoable calls sent, so a call that wrote nothing leaves a last undo() with nothing to do"
   ],
   "sourceFiles": [
     {
@@ -159,8 +159,8 @@
   "fixtures": [
     {
       "path": "ActualistTests/Fixtures/ActualCore26_12_0/Undo/undo-contract.json",
-      "sha256": "d2eb166feab5659af6d79233e938ec39ea8d3a10a5b495f31089ccc4efdfb12f",
-      "caseCount": 17,
+      "sha256": "59baaae51ddfa4fb49bf7ac45426c4d5299b6a90e51aed1f652112d5dfc5124e",
+      "caseCount": 26,
       "caseIDs": [
         "assign-groceries",
         "move-dining-to-groceries",
@@ -178,7 +178,16 @@
         "template-fill-empty",
         "template-single-goal-only",
         "template-single-orphan-only",
-        "reconcile-adjustment-then-lock"
+        "reconcile-adjustment-first-time",
+        "reconcile-adjustment-after-earlier",
+        "reconcile-nothing-to-lock",
+        "reconcile-exit-with-difference",
+        "reconcile-twice",
+        "reconcile-both-transfer-accounts",
+        "reconcile-unlock-simple",
+        "reconcile-unlock-split",
+        "reconcile-edit-locked-then-again",
+        "reconcile-edit-unlock-then-again"
       ]
     }
   ],

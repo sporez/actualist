@@ -254,8 +254,9 @@ const records = raw.map(record => {
   output.rowsAfterAction = record.rowsAfterAction;
   output.rowsAfterUndo = record.rowsAfterUndo;
   if (record.undoSteps) {
-    output.accountsAfterAction = record.accountsAfterAction;
-    output.undoSteps = record.undoSteps.map(({ messages, ...rows }) => ({ writes: netWrites(messages), ...rows }));
+    output.stateBefore = record.stateBefore;
+    output.stateAfterAction = record.stateAfterAction;
+    output.undoSteps = record.undoSteps.map(({ messages, ...state }) => ({ writes: netWrites(messages), ...state }));
   }
   return withNormalizedIDs(output);
 });
@@ -300,7 +301,7 @@ const manifestText = JSON.stringify({
     'names, values and amounts are never normalized',
     'handlerCall is the ordered list of calls the UI sends; undoCalls is how many undo() calls the case needs (an edit that creates a payee is two undo steps)',
     'minted ids are normalized across the whole case, world and undo included',
-    'undoSteps (the reconcile case) holds the net writes, transactions and account reconciliation dates after each undo() call',
+    'undoSteps (the reconcile cases) holds the net writes, transactions, accounts and balances after each undo() call; undoCalls counts the undoable calls sent, so a call that wrote nothing leaves a last undo() with nothing to do',
   ],
   sourceFiles: Object.keys(expectedSourceHashes).map(path => ({ path, sha256: sha256(readFileSync(join(checkout, path))) })),
   fixtures: [{

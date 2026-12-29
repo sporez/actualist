@@ -14,6 +14,7 @@ struct HistoryRowModel: Identifiable, Equatable, Sendable {
         case transactionBatch
         case transactionDuplicate
         case transactionMerge
+        case reconciliation
         case metadata
     }
 
@@ -183,6 +184,8 @@ enum HistoryRowPresentation {
             return linkedCount == 0
                 ? "Undo restores the merged transactions"
                 : "Undo restores the merged transactions and \(linkedCount) linked transactions"
+        case .reconciliation(let step):
+            return "\(reconciliationTitle(step)) · \(accountName(step, privacyEnabled: privacyEnabled))"
         case .payee, .rule, .account, .carryover, .learningPref, .transactionMetadata:
             return metadataTitle(
                 for: record.summary,
@@ -248,9 +251,69 @@ enum HistoryRowPresentation {
             return (payee.map { "Updated cleared · \($0)" } ?? "Updated cleared", "Transaction")
         case .assign, .move, .template, .createTransaction, .editTransaction,
                 .deleteTransaction, .categorize, .transactionBatch,
-                .transactionDuplicate, .transactionMerge:
+                .transactionDuplicate, .transactionMerge, .reconciliation:
             return ("Updated budget", "")
         }
+    }
+
+    private static func reconciliationTitle(_ step: ReconciliationBudgetAction) -> String {
+        switch step.operation {
+        case .lock: "Locked \(CountedNoun.text(step.transactionCount, "transaction"))"
+        case .unlock: "Unlocked \(CountedNoun.text(step.transactionCount, "transaction"))"
+        case .date: "Updated reconciliation date"
+        }
+    }
+
+    private static func accountName(_ step: ReconciliationBudgetAction, privacyEnabled: Bool) -> String {
+        privacyEnabled ? PrivacyDisplay.sampleName(for: .account, id: step.accountID) : step.accountName
+    }
+
+    /// The review of a reconciliation step, from what the step recorded.
+    private static func reconciliationEntry(
+        for record: BudgetActionRecord,
+        privacyEnabled: Bool,
+        now: Date
+    ) -> HistoryUndoReviewPresentation.Entry? {
+        guard case .reconciliation(let step) = record.summary,
+              case .reconciliation(let inverse) = record.inverse else { return nil }
+        let current: String
+        let proposed: String
+        switch step.operation {
+        case .lock:
+            (current, proposed) = ("Locked", "Unlocked")
+        case .unlock:
+            (current, proposed) = ("Unlocked", "Locked")
+        case .date:
+            (current, proposed) = reconciliationDateTexts(
+                inverse.lastReconciled, privacyEnabled: privacyEnabled, now: now
+            )
+        }
+        return HistoryUndoReviewPresentation.Entry(
+            categoryID: step.accountID,
+            name: step.operation == .date ? "Last reconciled" : accountName(step, privacyEnabled: privacyEnabled),
+            currentText: current,
+            proposedText: proposed
+        )
+    }
+
+    /// Short dates, or times to the second when those read the same. The row has no room for both.
+    private static func reconciliationDateTexts(
+        _ change: BudgetCellChange<String?>,
+        privacyEnabled: Bool,
+        now: Date
+    ) -> (String, String) {
+        guard !privacyEnabled else { return ("Hidden", "Hidden") }
+        func date(_ stored: String?) -> Date? {
+            stored.flatMap(Double.init).map { Date(timeIntervalSince1970: $0 / 1_000) }
+        }
+        let (current, proposed) = (date(change.after), date(change.before))
+        func text(_ date: Date?, format: (Date) -> String) -> String {
+            date.map(format) ?? "Never"
+        }
+        let short = { timeText(for: $0, now: now) }
+        let seconds = { (date: Date) in date.formatted(date: .omitted, time: .standard) }
+        let texts = (text(current, format: short), text(proposed, format: short))
+        return texts.0 == texts.1 ? (text(current, format: seconds), text(proposed, format: seconds)) : texts
     }
 
     private static func transactionGesture(
@@ -277,7 +340,8 @@ enum HistoryRowPresentation {
         fallbackSummary: String,
         categoryNames: [String: String],
         currency: BudgetCurrency,
-        privacyEnabled: Bool
+        privacyEnabled: Bool,
+        now: Date = Date()
     ) -> HistoryUndoReviewPresentation {
         func money(_ amount: Int, seed: String) -> String {
             moneyText(amount, seed: seed, currency: currency, privacyEnabled: privacyEnabled)
@@ -339,7 +403,12 @@ enum HistoryRowPresentation {
         if entries.isEmpty {
             entries = preview.payeeLines.map { payeeEntry(for: $0, privacyEnabled: privacyEnabled) }
         }
-        let summary = records.first { $0.id == preview.actionID }.map {
+        let record = records.first { $0.id == preview.actionID }
+        if let record, preview.isUndoable,
+           let entry = reconciliationEntry(for: record, privacyEnabled: privacyEnabled, now: now) {
+            entries = [entry]
+        }
+        let summary = record.map {
             gestureSummary(
                 for: $0,
                 categoryNames: categoryNames,
@@ -575,6 +644,11 @@ enum HistoryRowPresentation {
                 ? "Undo restores \(rowCount) rows"
                 : "Undo restores \(rowCount) rows, including \(linkedCount) linked entries"
             visual = .transactionMerge
+
+        case .reconciliation(let step):
+            title = reconciliationTitle(step)
+            actionDetail = accountName(step, privacyEnabled: privacyEnabled)
+            visual = .reconciliation
 
         case .payee, .rule, .account, .carryover, .learningPref, .transactionMetadata:
             let metadata = metadataTitle(

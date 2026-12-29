@@ -114,6 +114,78 @@ final class AccountReconciliationUITests: XCTestCase {
         XCTAssertFalse(confirmation.exists)
     }
 
+    /// Each Undo takes back one step of a reconciliation, newest first: the date, the locks, then
+    /// the adjustment.
+    @MainActor
+    func testHistoryUndoesAReconciliationOneStepAtATime() throws {
+        let app = launchCheckingAccount()
+        let balance = app.staticTexts["10,110.93"].firstMatch
+        XCTAssertTrue(balance.waitForExistence(timeout: 5))
+        openReconciliationTarget(in: app)
+        XCTAssertTrue(app.staticTexts["Not yet reconciled"].exists)
+        let targetField = app.descendants(matching: .any)["reconciliation-target-field"]
+        targetField.tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
+        targetField.typeText("10300")
+        app.buttons["reconciliation-start-button"].tap()
+        let adjust = app.buttons["reconciliation-adjustment-button"]
+        XCTAssertTrue(adjust.waitForExistence(timeout: 5))
+        adjust.tap()
+        let lock = app.buttons["reconciliation-lock-button"]
+        XCTAssertTrue(lock.waitForExistence(timeout: 5))
+        lock.tap()
+        XCTAssertTrue(lock.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(adjustmentRow("Reconciled", in: app).waitForExistence(timeout: 5))
+
+        undoNewest("Updated reconciliation date", proposing: "Never", in: app)
+        XCTAssertTrue(adjustmentRow("Reconciled", in: app).waitForExistence(timeout: 5))
+        openReconciliationTarget(in: app)
+        XCTAssertTrue(app.staticTexts["Not yet reconciled"].waitForExistence(timeout: 5))
+        app.buttons["Close Reconciliation"].tap()
+        XCTAssertTrue(targetField.waitForNonExistence(timeout: 5))
+
+        undoNewest("Locked", proposing: "Unlocked", in: app)
+        XCTAssertTrue(adjustmentRow("Cleared", in: app).waitForExistence(timeout: 5))
+        XCTAssertFalse(balance.exists)
+
+        undoNewest("Added", proposing: "Deleted", in: app)
+        XCTAssertTrue(balance.waitForExistence(timeout: 5))
+        XCTAssertFalse(adjustmentRow("Cleared", in: app).exists)
+        attachScreenScreenshot(named: "reconciliation-undone")
+    }
+
+    /// Undoes from the History sheet and comes back to the account.
+    @MainActor
+    private func undoNewest(_ title: String, proposing proposed: String, in app: XCUIApplication) {
+        app.tabBars.buttons["Budget"].tap()
+        let actions = app.buttons["Budget Actions"]
+        XCTAssertTrue(actions.waitForExistence(timeout: 5))
+        actions.tap()
+        app.buttons["History"].tap()
+        let undo = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Undo \(title)"))
+        XCTAssertTrue(undo.firstMatch.waitForExistence(timeout: 10))
+        XCTAssertEqual(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Undo '")).count, 1)
+        attachScreenScreenshot(named: "reconciliation-history-\(title)")
+        undo.firstMatch.tap()
+        let confirm = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Confirm undo of'")).firstMatch
+        XCTAssertTrue(confirm.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts[proposed].exists)
+        attachScreenScreenshot(named: "reconciliation-undo-review-\(title)")
+        confirm.tap()
+        XCTAssertTrue(app.staticTexts["Undo Action"].waitForNonExistence(timeout: 10))
+        app.buttons["history-close"].tap()
+        XCTAssertTrue(app.buttons["history-close"].waitForNonExistence(timeout: 5))
+        app.tabBars.buttons["Accounts"].tap()
+        XCTAssertTrue(app.navigationBars["Everyday Checking"].waitForExistence(timeout: 5))
+    }
+
+    @MainActor
+    private func adjustmentRow(_ status: String, in app: XCUIApplication) -> XCUIElement {
+        app.buttons.matching(NSPredicate(
+            format: "label CONTAINS 'Reconciliation balance adjustment' AND label ENDSWITH %@", status
+        )).firstMatch
+    }
+
     @MainActor
     private func launchCheckingAccount() -> XCUIApplication {
         XCUIDevice.shared.orientation = .portrait

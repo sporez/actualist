@@ -18,7 +18,8 @@ enum ActionLogSQL {
             createdAt: Date,
             source: BudgetActionSource,
             forwardTimestampStart: String?,
-            forwardTimestampEnd: String?
+            forwardTimestampEnd: String?,
+            lockBaseline: TransactionLockBaseline?
         ) -> BudgetActionRecord {
             BudgetActionRecord(
                 id: id,
@@ -32,7 +33,8 @@ enum ActionLogSQL {
                 forwardTimestampStart: forwardTimestampStart,
                 forwardTimestampEnd: forwardTimestampEnd,
                 source: source,
-                modeIdentity: modeIdentity
+                modeIdentity: modeIdentity,
+                lockBaseline: lockBaseline
             )
         }
 
@@ -104,7 +106,10 @@ enum ActionLogSQL {
                     createdAt: now,
                     source: commit.source,
                     forwardTimestampStart: applied.firstTimestamp,
-                    forwardTimestampEnd: applied.lastTimestamp
+                    forwardTimestampEnd: applied.lastTimestamp,
+                    lockBaseline: try ReconciliationActionLogSQL.lockBaseline(
+                        for: actionLogFacts.inverse, in: database, db: db
+                    )
                 ),
                 db: db
             )
@@ -165,6 +170,8 @@ enum ActionLogSQL {
             return try PayeeActionLogSQL.captureFacts(payee, in: database, db: db)
         case .learningPref(let learning):
             return try PayeeActionLogSQL.captureFacts(learning, in: database, db: db)
+        case .reconciliation(let step):
+            return try ReconciliationActionLogSQL.captureFacts(step, in: database, db: db)
         case .rule(let rule):
             let payload = RuleBudgetAction(operation: rule.operation)
             return ActionLogFacts(
@@ -311,6 +318,14 @@ enum ActionLogSQL {
                         transactionLines: TransactionActionLogSQL.undoPreviewLines(record: record, plan: plan),
                         block: nil
                     )
+                case .restoreReconciliation:
+                    // The review reads the step from the record.
+                    return BudgetActionUndoPreview(
+                        actionID: record.id,
+                        month: record.inverse.month,
+                        entries: [],
+                        block: nil
+                    )
                 case .restorePayeeCells, .restoreLearningPreference:
                     return BudgetActionUndoPreview(
                         actionID: record.id,
@@ -363,7 +378,8 @@ enum ActionLogSQL {
             }
             expectedGraphSnapshots = merge.afterSnapshots
         case .assign, .move, .template, .createTransaction, .editTransaction, .deleteTransaction,
-                .categorize, .payee, .rule, .account, .carryover, .learningPref, .transactionMetadata:
+                .categorize, .payee, .rule, .account, .carryover, .learningPref, .transactionMetadata,
+                .reconciliation:
             expectedGraphSnapshots = nil
         }
         let liveBatchSnapshots: [String: TransactionBatchTransactionSnapshot?]
@@ -406,13 +422,21 @@ enum ActionLogSQL {
                 BudgetActionUndo.restoredReferences(inverse: record.inverse, liveTransactions: liveTransactions),
                 in: database,
                 db: db
-            )
+            ),
+            liveReconciliation: try ReconciliationActionLogSQL.liveStateForUndo(record: record, in: database, db: db)
         )
         if case .clean = evaluation,
            case .createTransaction(let create) = record.inverse,
            let advancement = create.scheduleAdvancement,
            try !SchedulePostingSQL.matchesPostedAdvancement(advancement, in: database, db: db) {
             return .blocked(.transactionCommandChanged)
+        }
+        if case .clean(let plan) = evaluation, !record.inverse.transactionIDs.isEmpty {
+            var builder = LocalFirstSyncMessageBuilder()
+            let messages = try undoMessages(for: plan, record: record, builder: &builder, in: database, db: db)
+            if try ReconciliationActionLogSQL.changesRowReconciledSince(record, messages: messages, in: database, db: db) {
+                return .blocked(.transactionReconciled)
+            }
         }
         return evaluation
     }
@@ -456,6 +480,8 @@ enum ActionLogSQL {
             return try PayeeActionLogSQL.undoMessages(changes, builder: &builder, in: database, db: db)
         case .restoreLearningPreference(let value):
             return try PayeeActionLogSQL.undoMessages(learningPreference: value, builder: &builder)
+        case .restoreReconciliation(let step):
+            return try ReconciliationActionLogSQL.undoMessages(step, builder: &builder)
         case .tombstoneTransactions, .unTombstoneTransactions, .restoreSnapshots,
                 .restoreCategories, .restoreBatchTransactions,
                 .tombstoneDuplicateTransactions, .restoreMergedTransactions:

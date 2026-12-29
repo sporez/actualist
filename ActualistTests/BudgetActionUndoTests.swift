@@ -378,37 +378,6 @@ import Testing
         #expect(blocked == .blocked(.alreadyLive))
     }
 
-    /// History rows recorded before the lock was kept decode without it. They stay undoable until
-    /// a row is locked.
-    @Test func editRecordedWithoutTheLockIsBlockedOnlyWhileTheRowIsReconciled() throws {
-        let stored = Data("""
-            {"id":"txn-1","accountID":"checking","dateValue":20260708,"amount":-450,"cleared":true,
-             "tombstone":false,"isParent":false,"isChild":false}
-            """.utf8)
-        let after = try JSONDecoder().decode(TransactionUndoSnapshot.self, from: stored)
-        var before = after
-        before.amount = -400
-        let record = makeRecord(
-            inverse: .editTransaction(EditTransactionInverse(
-                month: "2026-07", primaryBefore: before, primaryAfter: after, relatedBefore: [], relatedAfter: [],
-                unsafeGraph: false, createdPayeeID: nil, learning: .empty
-            )),
-            summary: .editTransaction(EditTransactionBudgetAction(
-                month: "2026-07", amountBefore: -400, amountAfter: -450, payeeName: nil, graph: .simple, unsafeGraph: false
-            )),
-            affectedCategoryIDs: []
-        )
-        func evaluation(reconciled: Bool) -> BudgetActionUndoEvaluation {
-            var live = after
-            live.reconciled = reconciled
-            return BudgetActionUndo.evaluate(record: record, liveBudgeted: [:], liveTransactions: ["txn-1": live])
-        }
-        #expect(evaluation(reconciled: true) == .blocked(.transactionReconciled))
-        #expect(evaluation(reconciled: false) == .clean(.restoreSnapshots(
-            snapshots: [before], createdPayeeID: nil, learning: .empty
-        )))
-    }
-
     @Test func categorizeSkipsAlreadyChangedItemsAndBlocksWhenNoneRemain() {
         let items = [
             BudgetCategorizeFact(transactionID: "txn-1", beforeCategoryID: nil, afterCategoryID: "groceries"),

@@ -32,6 +32,7 @@ enum BudgetActionInverse: Equatable, Sendable {
     case transactionBatch(TransactionBatchTransactionInverse)
     case transactionDuplicate(TransactionDuplicateTransactionInverse)
     case transactionMerge(TransactionMergeTransactionInverse)
+    case reconciliation(ReconciliationActionInverse)
 }
 
 extension BudgetActionInverse {
@@ -49,7 +50,7 @@ extension BudgetActionInverse {
         case .createTransaction, .editTransaction, .deleteTransaction,
                 .categorize, .payee, .rule, .account, .learningPref,
                 .transactionMetadata, .transactionBatch, .transactionDuplicate,
-                .transactionMerge:
+                .transactionMerge, .reconciliation:
             false
         }
     }
@@ -71,7 +72,7 @@ extension BudgetActionInverse {
             return delete.month
         case .categorize(let categorize):
             return categorize.month
-        case .payee, .rule, .account, .learningPref:
+        case .payee, .rule, .account, .learningPref, .reconciliation:
             return ""
         case .carryover(let carryover):
             return carryover.startMonth
@@ -92,7 +93,7 @@ extension BudgetActionInverse {
         case .transactionBatch(let batch): batch.learning
         case .transactionDuplicate, .transactionMerge: .empty
         case .assign, .move, .template, .deleteTransaction,
-                .payee, .rule, .account, .carryover, .learningPref, .transactionMetadata:
+                .payee, .rule, .account, .carryover, .learningPref, .transactionMetadata, .reconciliation:
             .empty
         }
     }
@@ -113,8 +114,9 @@ extension BudgetActionInverse {
             duplicate.afterSnapshots.map(\.id)
         case .transactionMerge(let merge):
             merge.afterSnapshots.map(\.id)
+        // A reconciliation step compares its own rows (`ReconciliationLiveState`).
         case .assign, .move, .template,
-                .payee, .rule, .account, .carryover, .learningPref, .transactionMetadata:
+                .payee, .rule, .account, .carryover, .learningPref, .transactionMetadata, .reconciliation:
             []
         }
     }
@@ -137,7 +139,7 @@ extension BudgetActionInverse {
         case .transactionDuplicate, .transactionMerge:
             return self
         case .assign, .move, .template, .deleteTransaction,
-                .payee, .rule, .account, .carryover, .learningPref, .transactionMetadata:
+                .payee, .rule, .account, .carryover, .learningPref, .transactionMetadata, .reconciliation:
             return self
         }
     }
@@ -172,6 +174,7 @@ enum BudgetActionDescriptor: Equatable, Sendable {
     case carryover(CarryoverActionDescriptor)
     case learningPref(LearningPrefActionDescriptor)
     case transactionMetadata(TransactionMetadataActionDescriptor)
+    case reconciliation(ReconciliationActionDescriptor)
 }
 
 extension BudgetActionInverse: Codable {
@@ -216,6 +219,8 @@ extension BudgetActionInverse: Codable {
             self = .transactionDuplicate(try payload.decode(TransactionDuplicateTransactionInverse.self, forKey: .payload))
         case .transactionMerge:
             self = .transactionMerge(try payload.decode(TransactionMergeTransactionInverse.self, forKey: .payload))
+        case .reconciliation:
+            self = .reconciliation(try payload.decode(ReconciliationActionInverse.self, forKey: .payload))
         }
     }
 
@@ -271,6 +276,9 @@ extension BudgetActionInverse: Codable {
         case .transactionMerge(let merge):
             try container.encode(BudgetActionKind.transactionMerge, forKey: .type)
             try payload.encode(merge, forKey: .payload)
+        case .reconciliation(let step):
+            try container.encode(BudgetActionKind.reconciliation, forKey: .type)
+            try payload.encode(step, forKey: .payload)
         }
     }
 }

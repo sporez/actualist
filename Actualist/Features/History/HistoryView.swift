@@ -219,6 +219,8 @@ private struct HistoryRowView: View {
             "plus.square.on.square"
         case .transactionMerge:
             "arrow.triangle.merge"
+        case .reconciliation:
+            "checkmark.seal"
         case .metadata:
             "pencil.and.outline"
         }

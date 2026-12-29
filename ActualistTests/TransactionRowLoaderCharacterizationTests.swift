@@ -207,8 +207,7 @@ struct TransactionRowLoaderCharacterizationTests {
                 transferID: nil,
                 isParent: undoBool,
                 isChild: false,
-                parentID: nil,
-                reconciled: undoBool
+                parentID: nil
             ), "undo \(label)")
         }
     }
@@ -410,8 +409,7 @@ struct TransactionRowLoaderCharacterizationTests {
             transferID: nil,
             isParent: false,
             isChild: false,
-            parentID: "p1",
-            reconciled: false
+            parentID: "p1"
         ))
 
         // An explicit isChild = 0 with parent_id: split drops the parent, batch
@@ -499,8 +497,7 @@ struct TransactionRowLoaderCharacterizationTests {
             transferID: "xfer-1",
             isParent: false,
             isChild: true,
-            parentID: "p1",
-            reconciled: false
+            parentID: "p1"
         ))
     }
 

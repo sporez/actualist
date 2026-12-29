@@ -3,183 +3,394 @@ import GRDB
 import Testing
 @testable import Actualist
 
-/// History undo of an action whose transactions were reconciled afterwards, through the store
-/// writes the reconcile bar and History use.
+/// History undo around reconciliations the oracle cannot see: ones made on another device or by an
+/// older version, failures inside the commit, and the review's texts. `UndoOracleReplayTests` compares
+/// the undo steps of this device's own reconciliations with Actual's.
 @MainActor
 struct ReconciledRowUndoTests {
     private let support = LocalFirstActualStoreTests()
     private let budgetID = "group-1"
 
     enum Action: String, CaseIterable, Sendable {
-        case adjustment, edit, categorize
+        case adjustment, edit, categorize, split
     }
 
-    @Test func firstUndoAfterReconcilingLeavesTheLockedAdjustmentUntilItIsUnlocked() async throws {
-        let bundle = try await makeBundle()
-        let store = bundle.store
-        let adjustmentID = try await perform(.adjustment, store: store)
-        try await reconcile(store)
-        let record = try #require(try await undoCandidate(store))
-        let locked = try await state(bundle)
-        #expect(locked.rows.contains("\(adjustmentID)|2345|-|Reconciliation balance adjustment|1|1|0"))
-        #expect(locked.clearedBalance == -10_000)
-        #expect(locked.lastReconciled != nil)
-
-        let preview = try await store.history.budgetActionUndoPreview(actionID: record.id, budgetID: budgetID)
-        #expect(preview.block == .transactionReconciled)
-        #expect(preview.transactionLines.isEmpty)
-        await expectUndoRefused(record, store: store)
-        #expect(try await state(bundle) == locked)
-
-        _ = try await store.reconciliation.unlockReconciledTransactionAndRefresh(
-            budgetID: budgetID, accountID: "checking", transactionID: adjustmentID
-        )
-        #expect(try await undoCandidate(store)?.id == record.id)
-        try await store.history.undoBudgetActionAndRefresh(actionID: record.id, budgetID: budgetID)
-
-        let undone = try await state(bundle)
-        #expect(undone.rows.contains("\(adjustmentID)|2345|-|Reconciliation balance adjustment|1|0|1"))
-        #expect(undone.clearedBalance == -12_345)
-        #expect(undone.lastReconciled == locked.lastReconciled)
-        #expect(undone.history == ["createTransaction|undone"])
-    }
+    // MARK: Another device
 
     @Test(arguments: Action.allCases)
-    func aLockArrivingAfterThePreviewStopsTheUndoCommit(_ action: Action) async throws {
+    func aLockFromAnotherDeviceAfterThePreviewStopsTheUndoCommit(_ action: Action) async throws {
         let bundle = try await makeBundle()
-        let store = bundle.store
-        try await perform(action, store: store)
-        let record = try #require(try await undoCandidate(store))
-        let preview = try await store.history.budgetActionUndoPreview(actionID: record.id, budgetID: budgetID)
-        #expect(preview.isUndoable)
+        let ids = try await perform(action, store: bundle.store)
+        let record = try #require(try await undoCandidate(bundle.store))
+        #expect(try await preview(record, bundle.store).isUndoable)
 
-        try await reconcile(store)
-        let locked = try await state(bundle)
+        try await peerReconciles(bundle, locking: ids)
 
-        await expectUndoRefused(record, store: store)
-        #expect(try await state(bundle) == locked)
+        try await expectRefused(record, .transactionReconciled, bundle: bundle)
     }
 
-    /// Actual undoes an edit made to a row that was already locked, and so does History: the
-    /// person confirmed that edit, and nothing was reconciled since.
     @Test(arguments: [Action.edit, .categorize])
-    func anActionConfirmedOnALockedTransactionStaysUndoable(_ action: Action) async throws {
+    func anActionConfirmedOnALockedRowIsUndoableUntilAnotherDeviceReconcilesAgain(_ action: Action) async throws {
         let bundle = try await makeBundle()
-        let store = bundle.store
-        try await reconcile(store)
+        try await reconcile(bundle.store)
         let before = try await state(bundle)
-        let review = try #require(
-            try await store.reconciliation.reconciledMutationReview(budgetID: budgetID, transactionID: "txn")
+        try await perform(action, store: bundle.store)
+        let record = try #require(try await undoCandidate(bundle.store))
+        #expect(try await preview(record, bundle.store).isUndoable)
+
+        // The row was locked before and still is; only the account's date shows the newer one.
+        try await peerReconciles(bundle, locking: [])
+        try await expectRefused(record, .transactionReconciled, bundle: bundle)
+
+        try await peerWrites(bundle, [("accounts", "checking", "last_reconciled", before.lastReconciled.map(LocalFirstSyncValue.string) ?? .null)])
+        try await undo(record, bundle.store)
+        #expect(try await state(bundle).rows == before.rows)
+    }
+
+    enum PeerChange: String, CaseIterable, Sendable {
+        case reconciledAgain, unlockedARow
+    }
+
+    @Test(arguments: PeerChange.allCases, [ReconciliationBudgetOperation.date, .lock])
+    func aChangeFromAnotherDeviceStopsTheReconciliationStep(
+        _ change: PeerChange,
+        step: ReconciliationBudgetOperation
+    ) async throws {
+        let bundle = try await makeBundle()
+        try await reconcile(bundle.store)
+        if step == .lock { try await undo(try #require(try await undoCandidate(bundle.store)), bundle.store) }
+        let record = try #require(try await undoCandidate(bundle.store))
+        guard case .reconciliation(let summary) = record.summary else {
+            Issue.record("expected a reconciliation step")
+            return
+        }
+        #expect(summary.operation == step)
+        #expect(try await preview(record, bundle.store).isUndoable)
+
+        switch change {
+        case .reconciledAgain:
+            try await peerReconciles(bundle, locking: [])
+        case .unlockedARow:
+            try await peerWrites(bundle, [("transactions", "txn", "reconciled", .bool(false))])
+        }
+
+        if change == .unlockedARow, step == .date {
+            // The date step wrote no row, so another device's unlock is no conflict for it.
+            try await undo(record, bundle.store)
+            #expect(try await state(bundle).lastReconciled == nil)
+        } else {
+            try await expectRefused(record, .reconciliationChanged, bundle: bundle)
+        }
+    }
+
+    /// Changing only one leg's date leaves the other leg alone, so its lock does not matter.
+    @Test func aLockOnTheUntouchedLegOfATransferDoesNotStopTheUndo() async throws {
+        let bundle = try await makeBundle(additionalSQL: """
+            INSERT INTO transactions (id, acct, date, amount, category, tombstone, description, cleared, reconciled, transferred_id)
+                VALUES ('leg-a', 'checking', 20260705, -700, NULL, 0, 'xfer-credit', 1, 0, 'leg-b'),
+                       ('leg-b', 'credit', 20260705, 700, NULL, 0, 'xfer-checking', 1, 0, 'leg-a');
+            """)
+        let row = try #require(try await bundle.store.transactions.fetchTransaction(budgetID: budgetID, id: "leg-a"))
+        let draft = TransactionDraft(
+            accountID: "checking", date: try support.makeDate(year: 2026, month: 7, day: 9), amountMinorUnits: -700,
+            payeeID: "xfer-credit", payeeName: "", categoryID: nil, notes: nil, cleared: true, isTransfer: true
         )
-        try await perform(action, store: store, authorization: review.authorization)
-        #expect(try await state(bundle).rows != before.rows)
+        _ = try await bundle.store.transactions.updateTransactionAndRefresh(
+            "leg-a", with: draft, budgetID: budgetID, originalAccountID: "checking", originalMonth: "2026-07", baseline: row
+        ) {}
+        let record = try #require(try await undoCandidate(bundle.store))
+        #expect(record.inverse.transactionIDs.sorted() == ["leg-a", "leg-b"])
 
-        let record = try #require(try await undoCandidate(store))
-        try await store.history.undoBudgetActionAndRefresh(actionID: record.id, budgetID: budgetID)
+        try await peerReconciles(bundle, locking: ["leg-b"], accountID: "credit")
+        try await undo(record, bundle.store)
+        #expect(try await date(of: "leg-a", bundle) == 20_260_705)
 
-        let undone = try await state(bundle)
-        #expect(undone.rows == before.rows)
-        #expect(undone.clearedBalance == before.clearedBalance)
-        #expect(undone.lastReconciled == before.lastReconciled)
+        // The leg the edit did change is protected.
+        _ = try await bundle.store.transactions.updateTransactionAndRefresh(
+            "leg-a", with: draft, budgetID: budgetID, originalAccountID: "checking", originalMonth: "2026-07",
+            reconciliationAuthorization: try await bundle.store.reconciliation
+                .reconciledMutationReview(budgetID: budgetID, transactionID: "leg-a")?.authorization
+        ) {}
+        let second = try #require(try await undoCandidate(bundle.store))
+        try await peerReconciles(bundle, locking: ["leg-a"])
+        try await expectRefused(second, .transactionReconciled, bundle: bundle)
+    }
+
+    // MARK: Older versions
+
+    /// An older version kept no lock with an action and recorded no reconciliation.
+    @Test(arguments: [Action.adjustment, .edit, .categorize])
+    func anActionRecordedByAnOlderVersionIsRefusedOnlyWhileARowIsLocked(_ action: Action) async throws {
+        let bundle = try await makeBundle()
+        let balanceBefore = try await bundle.store.reconciliation
+            .accountReconciliationSnapshot(budgetID: budgetID, accountID: "checking").clearedBalance
+        let ids = try await perform(action, store: bundle.store)
+        let record = try #require(try await undoCandidate(bundle.store))
+        try await sql(bundle, "UPDATE actualist_action_log SET lock_baseline_json = NULL")
+        // Text is not how Actual stores a lock, but every other reader accepts it.
+        try await sql(bundle, "UPDATE transactions SET reconciled = 'true' WHERE id = '\(ids[0])'")
+        try await expectRefused(record, .transactionReconciled, bundle: bundle)
+
+        // Reconciling now adds steps above it; undoing them brings the unlocked row back.
+        try await sql(bundle, "UPDATE transactions SET reconciled = 0")
+        try await reconcile(bundle.store)
+        for _ in 0..<2 { try await undo(try #require(try await undoCandidate(bundle.store)), bundle.store) }
+        #expect(try await undoCandidate(bundle.store)?.id == record.id)
+        try await undo(record, bundle.store)
+        #expect(try await state(bundle).clearedBalance == balanceBefore)
+    }
+
+    /// A log table created before the baseline column gains it, and its rows still read.
+    @Test func aLogWithoutTheLockColumnKeepsItsRowsAndRecordsNewOnes() async throws {
+        let bundle = try await makeBundle()
+        try await perform(.edit, store: bundle.store)
+        let old = try #require(try await undoCandidate(bundle.store))
+        try await sql(bundle, "ALTER TABLE actualist_action_log DROP COLUMN lock_baseline_json")
+        bundle.store.closeOpenBudget()
+        _ = try await bundle.store.openCachedBudget(bundle.budget)
+
+        let read = try #require(try await undoCandidate(bundle.store))
+        #expect(read.id == old.id && read.lockBaseline == nil)
+        try await reconcile(bundle.store)
+        #expect(try await bundle.store.history.recentBudgetActions(budgetID: budgetID).count == 3)
+        try await perform(.categorize, store: bundle.store)
+        #expect(try await undoCandidate(bundle.store)?.lockBaseline?.reconciledDates.keys.sorted() == ["txn"])
+    }
+
+    // MARK: Atomicity
+
+    /// Done is one commit: when its second History row cannot be written, nothing is.
+    @Test func doneWritesNothingWhenItsHistoryCannotBeWritten() async throws {
+        let bundle = try await makeBundle()
+        try await perform(.adjustment, store: bundle.store)
+        let before = try await state(bundle)
+        try await sql(bundle, """
+            CREATE TRIGGER refuse_date BEFORE INSERT ON actualist_action_log
+            WHEN NEW.summary_json LIKE '%"operation":"date"%'
+            BEGIN SELECT RAISE(ABORT, 'injected'); END;
+            """)
+        await #expect(throws: (any Error).self) { try await reconcile(bundle.store) }
+        #expect(try await state(bundle) == before)
+
+        try await sql(bundle, "DROP TRIGGER refuse_date")
+        try await reconcile(bundle.store)
+        let after = try await state(bundle)
+        #expect(after.history == ["reconciliation|applied", "reconciliation|applied", "createTransaction|applied"])
+        #expect(after.lastReconciled != nil)
+    }
+
+    // MARK: Presentation
+
+    @Test func historyNamesEachStepAndItsReview() throws {
+        let day = Date(timeIntervalSince1970: 1_786_000_000)
+        func stored(_ date: Date) -> String { String(Int64(date.timeIntervalSince1970 * 1_000)) }
+        func record(
+            _ operation: ReconciliationBudgetOperation, before: String? = nil, after: String? = nil
+        ) -> BudgetActionRecord {
+            BudgetActionRecord(
+                id: operation.rawValue, createdAt: day, kind: .reconciliation, status: .applied, month: nil,
+                summary: .reconciliation(ReconciliationBudgetAction(
+                    operation: operation, accountID: "checking", accountName: "Checking", transactionCount: 2
+                )),
+                inverse: .reconciliation(ReconciliationActionInverse(
+                    operation: operation, accountID: "checking", transactionIDs: [],
+                    lastReconciled: BudgetCellChange(before: before, after: after)
+                )),
+                affectedCategoryIDs: [], forwardTimestampStart: nil, forwardTimestampEnd: nil, source: .ui
+            )
+        }
+        func review(_ record: BudgetActionRecord, privacy: Bool = false) throws -> [String] {
+            let review = HistoryRowPresentation.undoReview(
+                from: BudgetActionUndoPreview(actionID: record.id, month: "", entries: []), records: [record],
+                fallbackSummary: "", categoryNames: [:], currency: .usd, privacyEnabled: privacy, now: day
+            )
+            let entry = try #require(review.entries.first)
+            return [review.gestureSummary, entry.name, entry.currentText, entry.proposedText]
+        }
+        let rows = HistoryRowPresentation.rows(
+            from: [record(.date), record(.lock), record(.unlock)], categoryNames: [:], undoableActionID: "date",
+            currency: .usd, privacyEnabled: false, now: day
+        )
+        #expect(rows.map(\.title) == ["Updated reconciliation date", "Locked 2 transactions", "Unlocked 2 transactions"])
+        #expect(rows.allSatisfy { $0.detail.hasPrefix("Checking · ") && $0.visual == .reconciliation })
+        #expect(rows.map(\.canUndo) == [true, false, false])
+
+        #expect(try review(record(.lock)) == ["Locked 2 transactions · Checking", "Checking", "Locked", "Unlocked"])
+        #expect(try review(record(.unlock))[2...] == ["Unlocked", "Locked"])
+        let earlier = day.addingTimeInterval(-40 * 86_400)
+        let dated = try review(record(.date, before: stored(earlier), after: stored(day)))
+        #expect(dated[1] == "Last reconciled")
+        #expect(dated[3] == earlier.formatted(date: .abbreviated, time: .omitted))
+        #expect(try review(record(.date, after: stored(day)))[3] == "Never")
+        let sameDay = try review(record(
+            .date, before: stored(earlier), after: stored(earlier.addingTimeInterval(20))
+        ))
+        #expect(sameDay[2] != sameDay[3] && sameDay[3] == earlier.formatted(date: .omitted, time: .standard))
+
+        let hidden = try review(record(.date, before: stored(earlier), after: stored(day)), privacy: true)
+        #expect(hidden[2...] == ["Hidden", "Hidden"])
+        #expect(try review(record(.lock), privacy: true).allSatisfy { !$0.contains("Checking") })
     }
 
     // MARK: Steps
 
-    private func makeBundle() async throws -> LocalFirstActualStoreTests.OpenedWritableStoreBundle {
+    private typealias Bundle = LocalFirstActualStoreTests.OpenedWritableStoreBundle
+
+    private func makeBundle(additionalSQL: String = "") async throws -> Bundle {
         try await support.makeOpenedWritableStoreBundle(additionalFixtureSQL: """
             ALTER TABLE accounts ADD COLUMN last_reconciled TEXT;
             ALTER TABLE transactions ADD COLUMN reconciled INTEGER DEFAULT 0;
             UPDATE transactions SET cleared = 1 WHERE id = 'txn';
+            \(additionalSQL)
             """)
     }
 
-    /// Returns the transaction the action wrote. The adjustment raises the cleared balance by 23.45.
+    /// Returns the rows the action wrote. An edit or categorization of a locked row is confirmed.
     @discardableResult
-    private func perform(
-        _ action: Action,
-        store: LocalFirstActualStore,
-        authorization: ReconciledTransactionMutationAuthorization? = nil
-    ) async throws -> String {
+    private func perform(_ action: Action, store: LocalFirstActualStore) async throws -> [String] {
+        let day = try support.makeDate(year: 2026, month: 7, day: 3)
         switch action {
         case .adjustment:
-            let result = try await store.reconciliation.createReconciliationAdjustmentAndRefresh(
+            return try await store.reconciliation.createReconciliationAdjustmentAndRefresh(
                 budgetID: budgetID, accountID: "checking", targetBalance: -10_000
-            )
-            return try #require(result.changed.transactions.first)
-        case .edit:
+            ).changed.transactions
+        case .split:
+            var draft = makeSimpleDraft(date: day, amount: -1_000, categoryID: nil)
+            draft.splits = [
+                TransactionSplitDraft(id: "split-a", categoryID: "groceries", categoryName: "Groceries", amountMinorUnits: -400),
+                TransactionSplitDraft(id: "split-b", categoryID: "utilities", categoryName: "Utilities", amountMinorUnits: -600),
+            ]
+            _ = try await store.transactions.createTransactionAndRefresh(draft, budgetID: budgetID) {}
+            return try #require(try await undoCandidate(store)).inverse.transactionIDs
+        case .edit, .categorize:
+            let row = try #require(try await store.transactions.fetchTransaction(budgetID: budgetID, id: "txn"))
+            let authorization = try await store.reconciliation
+                .reconciledMutationReview(budgetID: budgetID, transactionID: "txn")?.authorization
+            if action == .categorize {
+                _ = try await store.transactions.categorizeTransactionAndRefresh(
+                    row, categoryID: "utilities", budgetID: budgetID,
+                    reconciliationAuthorizations: authorization.map { ["txn": $0] } ?? [:]
+                ) {}
+                return ["txn"]
+            }
             var draft = TransactionDraft(
-                accountID: "checking", date: try support.makeDate(year: 2026, month: 7, day: 3),
-                amountMinorUnits: -9_999, payeeID: nil, payeeName: "", categoryID: "groceries",
-                notes: nil, cleared: true, isTransfer: false
+                accountID: "checking", date: day, amountMinorUnits: -9_999, payeeID: nil, payeeName: "",
+                categoryID: row.category, notes: nil, cleared: true, isTransfer: false
             )
-            draft.reconciled = authorization != nil
+            draft.reconciled = row.reconciled
             _ = try await store.transactions.updateTransactionAndRefresh(
                 "txn", with: draft, budgetID: budgetID, originalAccountID: "checking", originalMonth: "2026-07",
                 reconciliationAuthorization: authorization
             ) {}
-        case .categorize:
-            let row = try #require(try await store.transactions.fetchTransaction(budgetID: budgetID, id: "txn"))
-            _ = try await store.transactions.categorizeTransactionAndRefresh(
-                row, categoryID: "utilities", budgetID: budgetID,
-                reconciliationAuthorizations: authorization.map { ["txn": $0] } ?? [:]
-            ) {}
+            return ["txn"]
         }
-        return "txn"
     }
 
     private func reconcile(_ store: LocalFirstActualStore) async throws {
-        let snapshot = try await store.reconciliation.accountReconciliationSnapshot(
-            budgetID: budgetID, accountID: "checking"
-        )
+        let snapshot = try await store.reconciliation.accountReconciliationSnapshot(budgetID: budgetID, accountID: "checking")
         _ = try await store.reconciliation.finishReconciliationAndRefresh(
             budgetID: budgetID, accountID: "checking", targetBalance: snapshot.clearedBalance
         )
+    }
+
+    /// Another client's Done, as its messages arrive in a sync.
+    private func peerReconciles(_ bundle: Bundle, locking ids: [String], accountID: String = "checking") async throws {
+        let date = String(Int64(Date().timeIntervalSince1970 * 1_000) + 1)
+        try await peerWrites(
+            bundle,
+            ids.map { ("transactions", $0, "reconciled", .bool(true)) }
+                + [("accounts", accountID, "last_reconciled", .string(date))]
+        )
+    }
+
+    private func peerWrites(
+        _ bundle: Bundle,
+        _ cells: [(dataset: String, row: String, column: String, value: LocalFirstSyncValue)]
+    ) async throws {
+        // Later than anything stored, so the peer's write wins as a newer one does.
+        let database = try bundle.store.requireDatabase(for: budgetID)
+        let newest = try await database.queue.read { db in
+            try String.fetchOne(db, sql: "SELECT MAX(timestamp) FROM messages_crdt")
+        }
+        let stored = newest.flatMap { SyncTimestamp.wallTimeDate(from: String($0.prefix(24))) } ?? .distantPast
+        let wallTime = SyncTimestamp.wallTimeString(for: max(Date(), stored).addingTimeInterval(1))
+        let messages = cells.enumerated().map { index, cell in
+            ActualSyncDecodedMessage(
+                timestamp: "\(wallTime)-\(String(format: "%04X", index))-00000000000000ff",
+                dataset: cell.dataset, row: cell.row, column: cell.column, serializedValue: cell.value.serialized
+            )
+        }
+        let result = try await database.applyRemoteSyncMessagesTrackingInserts(messages)
+        try #require(result.appliedMessageCount == cells.count)
     }
 
     private func undoCandidate(_ store: LocalFirstActualStore) async throws -> BudgetActionRecord? {
         BudgetActionUndoOrder.undoCandidate(in: try await store.history.recentBudgetActions(budgetID: budgetID))
     }
 
-    private func expectUndoRefused(_ record: BudgetActionRecord, store: LocalFirstActualStore) async {
-        await #expect(throws: LocalFirstError.actionUndoBlocked(
-            BudgetActionUndoBlock.transactionReconciled.userFacingReason
-        )) {
-            try await store.history.undoBudgetActionAndRefresh(actionID: record.id, budgetID: budgetID)
+    private func preview(_ record: BudgetActionRecord, _ store: LocalFirstActualStore) async throws -> BudgetActionUndoPreview {
+        try await store.history.budgetActionUndoPreview(actionID: record.id, budgetID: budgetID)
+    }
+
+    private func undo(_ record: BudgetActionRecord, _ store: LocalFirstActualStore) async throws {
+        try await store.history.undoBudgetActionAndRefresh(actionID: record.id, budgetID: budgetID)
+    }
+
+    /// The review and the commit both refuse, and nothing is written.
+    private func expectRefused(_ record: BudgetActionRecord, _ block: BudgetActionUndoBlock, bundle: Bundle) async throws {
+        let before = try await state(bundle)
+        #expect(try await preview(record, bundle.store).block == block)
+        await #expect(throws: LocalFirstError.actionUndoBlocked(block.userFacingReason)) {
+            try await undo(record, bundle.store)
         }
+        #expect(try await state(bundle) == before)
     }
 
     // MARK: State
 
     private struct StoredState: Equatable {
-        /// id, amount, category, notes, cleared, reconciled, tombstone.
+        /// id, amount, category, cleared, reconciled, tombstone.
         let rows: [String]
         let clearedBalance: Int
         let lastReconciled: String?
         let history: [String]
         let messages: Int
         let outbox: Int
+        let clock: HybridLogicalClock?
     }
 
-    private func state(_ bundle: LocalFirstActualStoreTests.OpenedWritableStoreBundle) async throws -> StoredState {
+    private func state(_ bundle: Bundle) async throws -> StoredState {
+        let database = try bundle.store.requireDatabase(for: budgetID)
         let clearedBalance = try await bundle.store.reconciliation.accountReconciliationSnapshot(
             budgetID: budgetID, accountID: "checking"
         ).clearedBalance
         let history = try await bundle.store.history.recentBudgetActions(budgetID: budgetID)
             .map { "\($0.kind.rawValue)|\($0.status.rawValue)" }
-        let queue = await (try bundle.store.requireDatabase(for: budgetID)).queue
-        return try await queue.read { db in
+        let clock = await database.localClock
+        return try await database.queue.read { db in
             StoredState(
                 rows: try String.fetchAll(db, sql: """
-                    SELECT id || '|' || amount || '|' || COALESCE(category, '-') || '|' || COALESCE(notes, '-') || '|'
-                           || COALESCE(cleared, 0) || '|' || COALESCE(reconciled, 0) || '|' || COALESCE(tombstone, 0)
-                    FROM transactions WHERE acct = 'checking' ORDER BY id
+                    SELECT id || '|' || amount || '|' || COALESCE(category, '-') || '|' || COALESCE(cleared, 0) || '|'
+                           || COALESCE(reconciled, 0) || '|' || COALESCE(tombstone, 0)
+                    FROM transactions ORDER BY id
                     """),
                 clearedBalance: clearedBalance,
                 lastReconciled: try String.fetchOne(db, sql: "SELECT last_reconciled FROM accounts WHERE id = 'checking'"),
                 history: history,
                 messages: try Int.fetchOne(db, sql: "SELECT COUNT(*) FROM messages_crdt") ?? 0,
-                outbox: try Int.fetchOne(db, sql: "SELECT COUNT(*) FROM actualist_outbox") ?? 0
+                outbox: try Int.fetchOne(db, sql: "SELECT COUNT(*) FROM actualist_outbox") ?? 0,
+                clock: clock
             )
         }
+    }
+
+    private func date(of id: String, _ bundle: Bundle) async throws -> Int? {
+        try await bundle.store.requireDatabase(for: budgetID).queue.read { db in
+            try Int.fetchOne(db, sql: "SELECT date FROM transactions WHERE id = ?", arguments: [id])
+        }
+    }
+
+    private func sql(_ bundle: Bundle, _ statement: String) async throws {
+        try await bundle.store.requireDatabase(for: budgetID).queue.write { db in try db.execute(sql: statement) }
     }
 }

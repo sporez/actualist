@@ -61,6 +61,8 @@ extension BudgetDatabase {
     struct LocalCommitPlan<Outcome: Sendable> {
         let drafts: [ActualSyncDecodedMessage]
         let action: ActionLogCommit?
+        /// A second History row of the same commit, newer than `action`'s: Done is two undo steps.
+        var laterAction: ActionLogCommit? = nil
         let outcome: Outcome
         var pendingNewTransactions: PendingNewTransactionCommit? = nil
     }
@@ -100,8 +102,8 @@ extension BudgetDatabase {
                     sql: "SELECT MAX(timestamp) FROM messages_crdt"
                 ) ?? "1970-01-01T00:00:00.000Z-0000-0000000000000000"
 
-                let actionLogFacts = try plan.action.map {
-                    try ActionLogSQL.captureActionLogFacts(descriptor: $0.descriptor, in: self, db: db)
+                let actions = try [plan.action, plan.laterAction].compactMap(\.self).map {
+                    (commit: $0, facts: try ActionLogSQL.captureActionLogFacts(descriptor: $0.descriptor, in: self, db: db))
                 }
                 var applied = try applyCommittedDrafts(
                     plan.drafts,
@@ -115,10 +117,10 @@ extension BudgetDatabase {
                         try PendingNewTransactionSQL.recordPendingNewTransactions(pendingNewTransactions, in: self, db: db)
                     )
                 }
-                if let actionLogCommit = plan.action {
+                for action in actions {
                     applied = try ActionLogSQL.finishActionLogCommit(
-                        actionLogCommit,
-                        facts: actionLogFacts,
+                        action.commit,
+                        facts: action.facts,
                         applied: applied,
                         clock: &clock,
                         now: now,
@@ -254,7 +256,8 @@ extension BudgetDatabase {
             try Task.checkCancellation()
             return try performActionUndoCommit(record: record, now: now)
         case .assign, .move, .template, .createTransaction, .editTransaction, .deleteTransaction,
-                .categorize, .payee, .rule, .account, .carryover, .learningPref, .transactionMetadata:
+                .categorize, .payee, .rule, .account, .carryover, .learningPref, .transactionMetadata,
+                .reconciliation:
             break
         }
         return try performActionUndoCommit(record: record, now: now)

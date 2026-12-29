@@ -66,23 +66,12 @@ struct TransactionUndoSnapshot: Codable, Equatable, Sendable {
     var isParent: Bool
     var isChild: Bool
     var parentID: String?
-    /// Locked by a reconciliation. Nil in rows recorded before History kept it.
-    var reconciled: Bool? = nil
 
     /// Field-level last-write-wins match for "still at after". Notes and
     /// cleared are included so a later untracked memo/cleared edit blocks
-    /// instead of being overwritten. The lock is `isLocked(since:)`'s: undo
-    /// never writes it, so unlocking a row must not block.
+    /// instead of being overwritten.
     func matches(_ other: TransactionUndoSnapshot) -> Bool {
-        var other = other
-        other.reconciled = reconciled
-        return self == other
-    }
-
-    /// Whether this live row is locked and was not when the action recorded
-    /// it. An action confirmed on a locked row stays undoable.
-    func isLocked(since recorded: Bool?) -> Bool {
-        reconciled == true && recorded != true
+        self == other
     }
 }
 
@@ -141,8 +130,6 @@ struct BudgetCategorizeFact: Codable, Equatable, Sendable {
     var transactionID: String
     var beforeCategoryID: String?
     var afterCategoryID: String
-    /// As in `TransactionUndoSnapshot.reconciled`, read when the action commits.
-    var reconciled: Bool? = nil
 }
 
 struct CategorizeTransactionInverse: Codable, Equatable, Sendable {

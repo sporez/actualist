@@ -41,8 +41,10 @@ enum BudgetActionUndoBlock: Equatable, Sendable {
     /// Restoring would put a transaction into an account or category that was
     /// deleted since. A closed account that still exists is allowed.
     case referencedRowMissing
-    /// A transaction this undo would remove or change was reconciled after the action.
+    /// The undo would change a transaction reconciled after the action.
     case transactionReconciled
+    /// The account's reconciliation date or one of the step's locks changed later.
+    case reconciliationChanged
 
     /// Shared copy for undo refusals surfaced through `LocalFirstError`
     /// (store-thrown) and the History review sheet.
@@ -83,7 +85,9 @@ enum BudgetActionUndoBlock: Equatable, Sendable {
         case .referencedRowMissing:
             "An account or category from this action was deleted. Undo would put transactions back into it, so it was not done."
         case .transactionReconciled:
-            "A transaction from this action was reconciled later. Unlock it in its account first, then undo."
+            "A transaction from this action was reconciled later. Undo would change a reconciled balance, so it was not done."
+        case .reconciliationChanged:
+            "This account's reconciliation changed after this action. Undo would overwrite that newer change, so it was not done."
         }
     }
 }
@@ -136,6 +140,7 @@ enum BudgetActionUndoPlan: Equatable, Sendable {
     case restorePayeeCells([PayeeCellChange])
     /// The stored category-learning preference before; nil when there was none.
     case restoreLearningPreference(String?)
+    case restoreReconciliation(ReconciliationActionInverse)
 }
 
 /// Result of running an inverse against live cells.
@@ -223,7 +228,8 @@ enum BudgetActionUndo {
         liveTransactions: [String: TransactionUndoSnapshot?] = [:],
         liveTransactionBatchSnapshots: [String: TransactionBatchTransactionSnapshot?] = [:],
         liveRuleActions: [String: String?] = [:],
-        liveReferences: RestoredReferences? = nil
+        liveReferences: RestoredReferences? = nil,
+        liveReconciliation: ReconciliationLiveState = ReconciliationLiveState()
     ) -> BudgetActionUndoEvaluation {
         guard record.status == .applied else {
             return .blocked(.alreadyUndone)
@@ -302,10 +308,6 @@ enum BudgetActionUndo {
             if let block = createGraphBlock(create, live: liveTransactions) {
                 return .blocked(block)
             }
-            // Every create writes its rows unlocked.
-            if create.transactionIDs.contains(where: { (liveTransactions[$0] ?? nil)?.isLocked(since: false) == true }) {
-                return .blocked(.transactionReconciled)
-            }
             return .clean(.tombstoneTransactions(
                 transactionIDs: create.transactionIDs,
                 createdPayeeID: create.createdPayeeID,
@@ -353,9 +355,6 @@ enum BudgetActionUndo {
                 guard live.matches(snapshot) else {
                     return .blocked(.transactionChanged)
                 }
-                if live.isLocked(since: snapshot.reconciled) {
-                    return .blocked(.transactionReconciled)
-                }
             }
             return .clean(.restoreSnapshots(
                 snapshots: edit.allBeforeSnapshots,
@@ -381,9 +380,6 @@ enum BudgetActionUndo {
                 if live.categoryID != item.afterCategoryID {
                     blockedCount += 1
                     continue
-                }
-                if live.isLocked(since: item.reconciled) {
-                    return .blocked(.transactionReconciled)
                 }
                 restorables.append(item)
             }
@@ -466,6 +462,13 @@ enum BudgetActionUndo {
             }
             return .clean(.restoreLearningPreference(change.before))
 
+        case .reconciliation(let step):
+            guard liveReconciliation.lastReconciled == step.lastReconciled.after,
+                  step.transactionIDs.allSatisfy({ liveReconciliation.isLocked[$0] == (step.operation == .lock) }) else {
+                return .blocked(.reconciliationChanged)
+            }
+            return .clean(.restoreReconciliation(step))
+
         case .rule, .account, .carryover, .transactionMetadata:
             return .blocked(.notOfferedFromHistory)
         }
@@ -499,7 +502,7 @@ enum BudgetActionUndo {
             for snapshot in merge.beforeSnapshots { add(accountID: snapshot.accountID, categoryID: snapshot.assignedCategoryID) }
         case .assign, .move, .template, .createTransaction, .editTransaction, .categorize,
                 .transactionDuplicate, .payee, .rule, .account, .carryover, .learningPref,
-                .transactionMetadata:
+                .transactionMetadata, .reconciliation:
             break
         }
         return references

@@ -80,8 +80,8 @@ added.
 - iPad sidebar, category details, and up to five budget months side by side.
   Compact layouts can use Swipe Between Months for full-width transitions.
 - History in the Budget ⋯ menu shows up to the last 25 money-flow changes on
-  this device (assignments, moves, templates, and transaction changes), with
-  review and undo for the most recent eligible one. Note and cleared-flag edits
+  this device (assignments, moves, templates, transaction changes, and
+  reconciliations), with review and undo for the most recent eligible one. Note and cleared-flag edits
   appear alongside them without using up a slot.
 - Reports for net worth, cash flow, spending, and budget comparisons, plus a
   Report Explorer with filters and transaction drilldown.

@@ -9,7 +9,7 @@ import GRDB
 /// `replayPayeeUndo` does the same for the Payees fixture's recorded `undo`. The compared and excluded parts are in `scripts/undo-parity/README.md`.
 @MainActor
 enum UndoOracleReplay {
-    private static let budgetID = "budget"
+    static let budgetID = "budget"
     private static let month = "2026-09"
 
     /// Tables the world seeds, parents before children.
@@ -44,7 +44,7 @@ enum UndoOracleReplay {
 
     /// Rows ordered by id, without `sort_order`: Actual's is the frozen clock (123456789 for a row
     /// that has none, the frozen day in ms for a new one); Actualist allocates a fresh order.
-    private static func comparableRows(_ rows: OracleValue) -> OracleValue {
+    static func comparableRows(_ rows: OracleValue) -> OracleValue {
         guard case .object(var tables) = OracleWriteReplay.sortedRows(rows),
               case .array(let transactions)? = tables["transactions"] else {
             return rows
@@ -55,33 +55,6 @@ enum UndoOracleReplay {
             return .object(fields)
         })
         return .object(tables)
-    }
-
-    /// The reconcile case. Actual's first undo clears the account's reconciliation date and leaves
-    /// every transaction alone; `undoSteps` also records the unlock and the adjustment's removal.
-    static func expectedFirstReconcileUndo(_ entry: [String: Any]) throws -> OracleValue {
-        guard let first = try OracleJSON.objects(entry["undoSteps"], "undoSteps").first else {
-            throw OracleReplayError.malformedFixture("the reconcile case has no undo step")
-        }
-        return .object([
-            "rowsBefore": try comparableRows(OracleValue(json: entry["rowsBefore"] ?? NSNull())),
-            "rowsAfterAction": try comparableRows(OracleValue(json: entry["rowsAfterAction"] ?? NSNull())),
-            "transactionsAfterFirstUndo": comparableRows(
-                .object(["transactions": try OracleValue(json: first["transactions"] ?? NSNull())])
-            ),
-        ])
-    }
-
-    /// History records neither the lock nor the date, so only the rows are compared.
-    static func replayFirstReconcileUndo(entry: [String: Any], world: [String: Any]) async throws -> OracleValue {
-        let replayed = try await replay(entry: entry, world: world)
-        return .object([
-            "rowsBefore": replayed.field("rowsBefore") ?? .null,
-            "rowsAfterAction": replayed.field("rowsAfterAction") ?? .null,
-            "transactionsAfterFirstUndo": .object([
-                "transactions": replayed.field("rowsAfterUndo")?.field("transactions") ?? .null,
-            ]),
-        ])
     }
 
     // MARK: Replay
@@ -237,18 +210,6 @@ enum UndoOracleReplay {
                 ids: input["ids"] as? [String] ?? [],
                 intent: .categorize(categoryID: try OracleJSON.string(input, "categoryID"))
             )
-        case "reconcile":
-            // Dated by the fixture's clock, which the store's own entry points do not take.
-            let database = try store.requireDatabase(for: budgetID)
-            let accountID = try OracleJSON.string(input, "accountID")
-            let target = OracleJSON.int(input["targetBalance"]) ?? 0
-            let now = try date(try OracleJSON.string(input, "date"))
-            _ = try await ReconciliationSQL.createReconciliationAdjustment(
-                accountID: accountID, targetBalance: target, now: now, in: database
-            )
-            _ = try await ReconciliationSQL.finishReconciliation(
-                accountID: accountID, targetBalance: target, now: now, in: database
-            )
         case "template-apply":
             let command: BudgetTemplateCommand = switch try OracleJSON.string(input, "mode") {
             case "overwrite": .overwrite
@@ -344,7 +305,7 @@ enum UndoOracleReplay {
         _ = try await store.transactionCommands.commitTransactionBatch(review: review, authorization: review.authorization)
     }
 
-    private static func date(_ dayID: String) throws -> Date {
+    static func date(_ dayID: String) throws -> Date {
         guard let date = ActualDateOnly.date(from: dayID, timeZone: .autoupdatingCurrent) else {
             throw OracleReplayError.malformedFixture("bad date \(dayID)")
         }
@@ -421,7 +382,7 @@ enum UndoOracleReplay {
 
     /// The same four tables Actual's runner records, with `transactions` under the transaction-command
     /// harness's column names.
-    private static func readRows(_ database: BudgetDatabase) async throws -> OracleValue {
+    static func readRows(_ database: BudgetDatabase) async throws -> OracleValue {
         let select = TransactionCommandOracleReplay.transactionColumns
             .map { "\($0.column) AS \($0.key)" }
             .joined(separator: ", ")
@@ -453,7 +414,7 @@ enum UndoOracleReplay {
     // MARK: Aliasing
 
     /// Ids the world seeds; an id outside it is one the action minted.
-    private static func seededIDs(_ world: [String: Any]) -> Set<String> {
+    static func seededIDs(_ world: [String: Any]) -> Set<String> {
         var ids: Set<String> = []
         for table in ["transactions", "payees", "payee_mapping"] {
             for row in (world[table] as? [[String: Any]]) ?? [] {
@@ -465,7 +426,7 @@ enum UndoOracleReplay {
 
     /// Actual's minted ids are `uuid-N` by first appearance; the store mints UUIDs. Only transaction and
     /// payee ids are minted.
-    private static func newIDAliases(
+    static func newIDAliases(
         messages: [ActualSyncDecodedMessage],
         rows: [OracleValue],
         seeded: Set<String>
@@ -496,7 +457,7 @@ enum UndoOracleReplay {
         let values: [DatabaseValue]
     }
 
-    private static func seed(_ database: BudgetDatabase, world: [String: Any]) async throws {
+    static func seed(_ database: BudgetDatabase, world: [String: Any]) async throws {
         var rows: [SeedRow] = []
         for table in seedTables {
             for row in try OracleJSON.objects(world[table] ?? [], table) {

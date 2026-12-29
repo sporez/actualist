@@ -31,13 +31,14 @@ enum ActionLogStorageSQL {
                 undone_at TEXT,
                 undone_by_action_id TEXT,
                 source TEXT NOT NULL,
-                mode_identity_json TEXT
+                mode_identity_json TEXT,
+                lock_baseline_json TEXT
             )
             """)
         database.columnSetCache["actualist_action_log"] = nil
         let columns = try database.columnSet(for: "actualist_action_log", db: db)
-        if !columns.contains("mode_identity_json") {
-            try db.execute(sql: "ALTER TABLE actualist_action_log ADD COLUMN mode_identity_json TEXT")
+        for column in ["mode_identity_json", "lock_baseline_json"] where !columns.contains(column) {
+            try db.execute(sql: "ALTER TABLE actualist_action_log ADD COLUMN \(column) TEXT")
             database.columnSetCache["actualist_action_log"] = nil
         }
         try db.execute(sql: """
@@ -53,13 +54,16 @@ enum ActionLogStorageSQL {
         let modeIdentityJSON = try record.modeIdentity.map {
             String(decoding: try encoder.encode($0), as: UTF8.self)
         }
+        let lockBaselineJSON = try record.lockBaseline.map {
+            String(decoding: try encoder.encode($0), as: UTF8.self)
+        }
         try db.execute(
             sql: """
                 INSERT INTO actualist_action_log
                     (id, created_at, kind, status, month, summary_json, inverse_json,
                      affected_json, forward_ts_start, forward_ts_end, undone_at,
-                     undone_by_action_id, source, mode_identity_json)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL, ?, ?)
+                     undone_by_action_id, source, mode_identity_json, lock_baseline_json)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL, ?, ?, ?)
                 """,
             arguments: [
                 record.id,
@@ -73,12 +77,14 @@ enum ActionLogStorageSQL {
                 record.forwardTimestampStart,
                 record.forwardTimestampEnd,
                 record.source.rawValue,
-                modeIdentityJSON
+                modeIdentityJSON,
+                lockBaselineJSON
             ]
         )
     }
 
-    /// Newest first. Empty when the table does not exist (fresh import before
+    /// Newest first; rows of the same instant, such as the two of one Done, in the order they were
+    /// written. Empty when the table does not exist (fresh import before
     /// the first recorded write), which is the reimport / first-launch state.
     /// `limit` nil returns every retained row (retention already bounds the
     /// table); rows that cannot be decoded are skipped, not fatal.
@@ -91,16 +97,14 @@ enum ActionLogStorageSQL {
             guard try database.tableExists("actualist_action_log", db: db) else {
                 return BudgetActionLogPage(records: [], skippedRowCount: 0)
             }
-            let modeColumn = try database.columnSet(for: "actualist_action_log", db: db).contains("mode_identity_json")
-                ? ", mode_identity_json"
-                : ""
+            let laterColumns = try laterColumnList(in: database, db: db)
             let rows = try Row.fetchAll(
                 db,
                 sql: """
                     SELECT id, created_at, kind, status, month, summary_json, inverse_json,
-                           affected_json, forward_ts_start, forward_ts_end, source\(modeColumn)
+                           affected_json, forward_ts_start, forward_ts_end, source\(laterColumns)
                     FROM actualist_action_log
-                    ORDER BY created_at DESC, id DESC
+                    ORDER BY created_at DESC, rowid DESC
                     LIMIT ?
                     """,
                 arguments: [limit.map { max($0, 0) } ?? -1]
@@ -118,6 +122,12 @@ enum ActionLogStorageSQL {
             }
             return BudgetActionLogPage(records: records, skippedRowCount: skipped)
         }
+    }
+
+    /// The columns a log created by an older version can lack.
+    private static func laterColumnList(in database: isolated BudgetDatabase, db: Database) throws -> String {
+        let columns = try database.columnSet(for: "actualist_action_log", db: db)
+        return ["mode_identity_json", "lock_baseline_json"].filter(columns.contains).map { ", \($0)" }.joined()
     }
 
     private static func decodeActionLogRow(_ row: Row) throws -> BudgetActionRecord {
@@ -154,7 +164,10 @@ enum ActionLogStorageSQL {
             forwardTimestampStart: row["forward_ts_start"] as String?,
             forwardTimestampEnd: row["forward_ts_end"] as String?,
             source: source,
-            modeIdentity: modeIdentity
+            modeIdentity: modeIdentity,
+            lockBaseline: try (row["lock_baseline_json"] as String?).map {
+                try decoder.decode(TransactionLockBaseline.self, from: Data($0.utf8))
+            }
         )
     }
 
@@ -163,14 +176,12 @@ enum ActionLogStorageSQL {
             guard try database.tableExists("actualist_action_log", db: db) else {
                 return nil
             }
-            let modeColumn = try database.columnSet(for: "actualist_action_log", db: db).contains("mode_identity_json")
-                ? ", mode_identity_json"
-                : ""
+            let laterColumns = try laterColumnList(in: database, db: db)
             guard let row = try Row.fetchOne(
                 db,
                 sql: """
                     SELECT id, created_at, kind, status, month, summary_json, inverse_json,
-                           affected_json, forward_ts_start, forward_ts_end, source\(modeColumn)
+                           affected_json, forward_ts_start, forward_ts_end, source\(laterColumns)
                     FROM actualist_action_log
                     WHERE id = ?
                     """,
@@ -229,41 +240,33 @@ enum ActionLogStorageSQL {
             db,
             sql: """
                 SELECT id, kind, created_at, \(slots.sql) AS takes_slot FROM actualist_action_log
-                ORDER BY created_at DESC, id DESC
+                ORDER BY created_at DESC, rowid DESC
                 """,
             arguments: StatementArguments(slots.arguments)
         )
         guard !rows.isEmpty else { return }
         var slotIDs: [String] = []
-        var metadata: [(id: String, createdAt: String, idTie: String)] = []
+        // Newest first, so the rows read before the oldest kept slot are the ones in its window.
+        var metadataIDs: [String] = []
+        var metadataInWindow = 0
         for row in rows {
             guard let id = row["id"] as String?,
                   let kindValue = row["kind"] as String?,
-                  let createdAt = row["created_at"] as String?,
+                  row["created_at"] as String? != nil,
                   BudgetActionKind(rawValue: kindValue) != nil else {
                 continue
             }
             if SQLiteValueCoercion.flag(row, "takes_slot") == true {
                 if slotIDs.count < limit {
                     slotIDs.append(id)
+                    metadataInWindow = metadataIDs.count
                 }
             } else {
-                metadata.append((id, createdAt, id))
+                metadataIDs.append(id)
             }
         }
         var keep = Set(slotIDs)
-        if let oldestKept = slotIDs.last {
-            let oldestRow = rows.first { ($0["id"] as String?) == oldestKept }
-            let oldestCreated = oldestRow?["created_at"] as String? ?? ""
-            for item in metadata {
-                if item.createdAt > oldestCreated
-                    || (item.createdAt == oldestCreated && item.idTie >= oldestKept) {
-                    keep.insert(item.id)
-                }
-            }
-        } else {
-            keep.formUnion(metadata.prefix(limit).map(\.id))
-        }
+        keep.formUnion(metadataIDs.prefix(slotIDs.isEmpty ? limit : metadataInWindow))
         let allIDs = rows.compactMap { $0["id"] as String? }
         let stale = allIDs.filter { !keep.contains($0) }
         guard !stale.isEmpty else { return }
@@ -290,7 +293,8 @@ enum ActionLogStorageSQL {
                 SELECT COUNT(*) FROM actualist_action_log
                 WHERE status = ?
                   AND \(filter.sql)
-                  AND (created_at > ? OR (created_at = ? AND id > ?))
+                  AND (created_at > ? OR (created_at = ?
+                       AND rowid > (SELECT rowid FROM actualist_action_log WHERE id = ?)))
                 """,
             arguments: StatementArguments(
                 [BudgetActionStatus.applied.rawValue] + filter.arguments + [createdAt, createdAt, record.id]

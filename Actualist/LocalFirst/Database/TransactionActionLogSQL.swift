@@ -90,11 +90,6 @@ enum TransactionActionLogSQL {
             )
 
         case .categorize(let categorize):
-            let items = try categorize.items.map { item in
-                var item = item
-                item.reconciled = try transactionUndoSnapshot(id: item.transactionID, in: database, db: db)?.reconciled
-                return item
-            }
             return ActionLogSQL.ActionLogFacts(
                 kind: .categorize,
                 month: categorize.month,
@@ -105,7 +100,7 @@ enum TransactionActionLogSQL {
                 )),
                 inverse: .categorize(CategorizeTransactionInverse(
                     month: categorize.month,
-                    items: items,
+                    items: categorize.items,
                     learning: .empty
                 )),
                 affectedCategoryIDs: Array(Set(
@@ -147,7 +142,8 @@ enum TransactionActionLogSQL {
         case .transactionMerge(let merge):
             return try TransactionCommandActionLogSQL.captureTransactionMergeActionLogFacts(merge, in: database, db: db)
 
-        case .assign, .move, .template, .payee, .rule, .account, .carryover, .learningPref, .transactionMetadata:
+        case .assign, .move, .template, .payee, .rule, .account, .carryover, .learningPref, .transactionMetadata,
+                .reconciliation:
             throw LocalFirstError.invalidLocalWrite("unexpected budget action in transaction capture")
         }
     }
@@ -168,7 +164,7 @@ enum TransactionActionLogSQL {
             )
         case .assign, .move, .template, .createTransaction, .editTransaction,
                 .deleteTransaction, .categorize, .transactionBatch,
-                .payee, .rule, .account, .carryover, .learningPref, .transactionMetadata:
+                .payee, .rule, .account, .carryover, .learningPref, .transactionMetadata, .reconciliation:
             break
         }
         if case .transactionBatch(let batch) = descriptor,
@@ -326,7 +322,6 @@ enum TransactionActionLogSQL {
         let category = SQLiteValueCoercion.nonEmptyString(row, "category")
         let notes = columns.hasNotes ? SQLiteValueCoercion.nonEmptyString(row, "notes") : nil
         let cleared = columns.hasCleared ? (SQLiteValueCoercion.int(row, "cleared") ?? 0) != 0 : false
-        let reconciled = columns.hasReconciled ? (SQLiteValueCoercion.int(row, "reconciled") ?? 0) != 0 : false
         let tombstone = columns.hasTombstone ? (SQLiteValueCoercion.int(row, "tombstone") ?? 0) != 0 : false
         var isParent = false
         if let column = columns.isParent {
@@ -351,8 +346,7 @@ enum TransactionActionLogSQL {
             transferID: transferID,
             isParent: isParent,
             isChild: isChild,
-            parentID: parentID,
-            reconciled: reconciled
+            parentID: parentID
         )
     }
 
@@ -363,7 +357,7 @@ enum TransactionActionLogSQL {
         db: Database
     ) throws -> [ActualSyncDecodedMessage] {
         switch plan {
-        case .assignments, .restoreTemplateCells, .restorePayeeCells, .restoreLearningPreference:
+        case .assignments, .restoreTemplateCells, .restorePayeeCells, .restoreLearningPreference, .restoreReconciliation:
             return []
         case .tombstoneTransactions(let transactionIDs, let createdPayeeID, let learning):
             var messages: [ActualSyncDecodedMessage] = []
@@ -549,7 +543,7 @@ enum TransactionActionLogSQL {
             guard case .restoreMergedTransactions = plan else { return [] }
             return TransactionCommandActionLogSQL.transactionCommandUndoPreviewLines(record: record, plan: plan)
         case .assign, .move, .template, .payee, .rule, .account,
-                .carryover, .learningPref, .transactionMetadata:
+                .carryover, .learningPref, .transactionMetadata, .reconciliation:
             return []
         }
     }

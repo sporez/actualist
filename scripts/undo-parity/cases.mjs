@@ -71,6 +71,37 @@ export const WORLD = {
   ],
 };
 
+// Reconciling: each case is the sequence of things a person does, with the clock moving between them,
+// then one undo() per undoable call (`undoSteps`). `prior` is the reconciliation the account already
+// had: its stored date and the rows that one locked. Every seeded Checking row is cleared.
+const PRIOR_DATE = '1786000000000';
+const CHECKING_ROWS = ['t-simple', 't-uncat', 't-split', 't-split-1', 't-split-2', 't-xfer', 't-mixed', 't-mixed-1', 't-mixed-2'];
+const at = minute => `${TODAY}T12:${String(minute).padStart(2, '0')}:00.000Z`;
+const adjust = (minute, targetBalance, accountID = 'acct-checking') => ({ op: 'adjust', at: at(minute), accountID, targetBalance });
+const finish = (minute, targetBalance, accountID = 'acct-checking') => ({ op: 'finish', at: at(minute), accountID, targetBalance });
+const unlock = (minute, transactionID) => ({ op: 'unlock', at: at(minute), accountID: 'acct-checking', transactionID });
+const edit = (minute, transactionID, amount) => ({ op: 'edit', at: at(minute), transactionID, amount });
+const reconcile = (id, prior, steps) => ({ id, kind: 'reconcile', input: { prior, steps } });
+const never = [];
+const before = locked => [{ accountID: 'acct-checking', lastReconciled: PRIOR_DATE, locked }];
+const RECONCILE_CASES = [
+  // The cleared balance is -147.00.
+  reconcile('reconcile-adjustment-first-time', never, [adjust(1, -14000), finish(2, -14000)]),
+  reconcile('reconcile-adjustment-after-earlier', before(['t-simple', 't-split', 't-split-1', 't-split-2']),
+    [adjust(1, -14000), finish(2, -14000)]),
+  reconcile('reconcile-nothing-to-lock', before(CHECKING_ROWS), [finish(1, -14700)]),
+  // Done while a difference is left: Actual locks nothing and still stamps the date.
+  reconcile('reconcile-exit-with-difference', before(['t-simple']), [finish(1, -14000)]),
+  reconcile('reconcile-twice', never, [adjust(1, -14000), finish(2, -14000), adjust(3, -13500), finish(4, -13500)]),
+  reconcile('reconcile-both-transfer-accounts', never, [finish(1, -14700), finish(2, 6000, 'acct-card')]),
+  reconcile('reconcile-unlock-simple', before(CHECKING_ROWS), [unlock(1, 't-simple')]),
+  reconcile('reconcile-unlock-split', before(CHECKING_ROWS), [unlock(1, 't-split')]),
+  // An edit confirmed on a locked row, then a second reconciliation with and without unlocking it.
+  reconcile('reconcile-edit-locked-then-again', before(CHECKING_ROWS), [edit(1, 't-simple', -2600), finish(2, -14800)]),
+  reconcile('reconcile-edit-unlock-then-again', before(CHECKING_ROWS),
+    [edit(1, 't-simple', -2600), unlock(2, 't-simple'), finish(3, -14800)]),
+];
+
 export const CASES = [
   { id: 'assign-groceries', kind: 'assign', input: { month: BUDGET_MONTH, categoryID: 'cat-groceries', amount: 55000 } },
   { id: 'move-dining-to-groceries', kind: 'move', input: { month: BUDGET_MONTH, fromID: 'cat-dining', toID: 'cat-groceries', amount: 4000 } },
@@ -92,9 +123,7 @@ export const CASES = [
   // orphan goal cleared.
   { id: 'template-single-goal-only', kind: 'template-apply', input: { month: '2026-09', mode: 'single', categoryID: 'cat-dining' } },
   { id: 'template-single-orphan-only', kind: 'template-apply', input: { month: '2026-09', mode: 'single', categoryID: 'cat-misc' } },
-  // Reconcile Checking to a balance 700 above its cleared one: create the adjustment, then lock.
-  // Actual takes three undo steps back from there, so each one is recorded (`undoSteps`).
-  { id: 'reconcile-adjustment-then-lock', kind: 'reconcile', input: { accountID: 'acct-checking', targetBalance: -14000, date: TODAY } },
+  ...RECONCILE_CASES,
 ];
 
 // The Payees fixture cases whose recorded undo this suite replays. Every other Payees case is
