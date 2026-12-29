@@ -83,9 +83,11 @@ struct MakeTransferTests {
                 """)
         }
 
-        func pendingCount() async throws -> Int {
-            try await database.pendingLocalSyncMessages(limit: 100_000).count
+        func pending() async throws -> [ActualSyncDecodedMessage] {
+            try await database.pendingLocalSyncMessages(limit: 100_000).map(\.message)
         }
+
+        func pendingCount() async throws -> Int { try await pending().count }
     }
 
     /// A card payment downloaded into both accounts a day apart, each side with its own category.
@@ -152,6 +154,35 @@ struct MakeTransferTests {
     }
 
     /// Something changed after the rows were selected, here or on another device.
+    /// The app closes before a link is sent. The next opening still has it to send and to undo, and a
+    /// second copy of the budget ends up with the same rows both times.
+    @Test func unsentLinkSurvivesARestartAndReachesAnotherCopy() async throws {
+        let first = try await downloadedPayment()
+        let before = try await first.ledger()
+        _ = try fixtures.installCachedBudget(in: first.bundle, fileID: "file-2", groupID: "group-2")
+        let peer = Harness(bundle: first.bundle, database: try await TestDatabaseFixtures.openedDatabase(
+            at: first.bundle.fileManager.databaseURL(fileID: "file-2"), localNodeID: "bbbbbbbbbbbbbbbb"
+        ))
+        try await first.commit(first.review())
+        let linked = try await first.ledger()
+        let unsent = try await first.pending()
+
+        first.store.reset()
+        #expect(try await first.store.openCachedBudget(first.bundle.budget))
+        let reopened = Harness(bundle: first.bundle, database: try first.store.requireDatabase(for: "group-1"))
+        #expect(try await reopened.ledger() == linked)
+        #expect(try await reopened.pending() == unsent)
+        #expect(try await peer.ledger() == before)
+        _ = try await peer.database.applyRemoteSyncMessagesTrackingInserts(unsent)
+        #expect(try await peer.ledger() == linked)
+
+        let action = try #require(try await ActionLogStorageSQL.recentBudgetActions(in: reopened.database).first)
+        try await reopened.store.history.undoBudgetActionAndRefresh(actionID: action.id, budgetID: "group-1")
+        #expect(try await reopened.ledger() == before)
+        _ = try await peer.database.applyRemoteSyncMessagesTrackingInserts(reopened.pending())
+        #expect(try await peer.ledger() == before)
+    }
+
     @Test(arguments: [
         "UPDATE transactions SET amount = 2600 WHERE financial_id = 'credit'",
         "UPDATE transactions SET tombstone = 1 WHERE financial_id = 'credit'",
