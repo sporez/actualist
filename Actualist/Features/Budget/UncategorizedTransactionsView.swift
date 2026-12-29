@@ -131,7 +131,7 @@ struct UncategorizedTransactionsView: View {
         }
         .modifier(MakeTransferConfirmationAlert(
             presentation: viewModel.transfer,
-            onCancel: { viewModel.cancelTransferConfirmation() },
+            onCancel: { viewModel.cancelTransferConfirmation(month: month, using: appState) },
             onConfirm: {
                 if let submission = viewModel.confirmTransfer(month: month, using: appState) {
                     Task { handle(await submission.value) }

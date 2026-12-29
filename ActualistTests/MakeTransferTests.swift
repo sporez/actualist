@@ -302,11 +302,21 @@ struct MakeTransferTests {
         var result = await sheet.makeTransfer(month: "2026-07", using: state)?.value
         if isReconciled {
             #expect(result == .failed && sheet.transfer.transferConfirmation != nil)
-            sheet.cancelTransferConfirmation()
+            // A change from elsewhere waits for the alert and shows once it closes.
+            let payeeID = try #require(try await harness.strings("SELECT id FROM payees WHERE name = 'Payment'").first)
+            try await harness.store.payees.renamePayeeAndRefresh(budgetID: "group-1", payeeID: payeeID, name: "Renamed")
+            await sheet.followChange(
+                state.dataRevision(of: UncategorizedTransactionsViewModel.followedCaches), month: "2026-07", using: state
+            )
+            await sheet.cancelTransferConfirmation(month: "2026-07", using: state).value
+            #expect(sheet.payeeNames.values.contains("Renamed"))
             #expect(sheet.canMakeTransfer)
             #expect(try await harness.linkedPairCount() == "0")
             _ = await sheet.makeTransfer(month: "2026-07", using: state)?.value
-            result = await sheet.confirmTransfer(month: "2026-07", using: state)?.value
+            let commit = sheet.confirmTransfer(month: "2026-07", using: state)
+            // Closing the alert runs its cancel handler, also after a confirm.
+            sheet.cancelTransferConfirmation(month: "2026-07", using: state)
+            result = await commit?.value
         }
         #expect(result == .categorized(hasRemainingTransactions: false))
         #expect(sheet.transactions.isEmpty && !sheet.isSelecting && !sheet.isCategorizing)

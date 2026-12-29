@@ -549,9 +549,19 @@ final class UncategorizedTransactionsViewModel {
         )
     }
 
-    func cancelTransferConfirmation() {
+    /// Keeps the selection and loads a change that landed while the alert was open.
+    @discardableResult
+    func cancelTransferConfirmation(month: String, using appState: AppState) -> Task<Void, Never> {
         transfer.cancelSheet()
         transfer.exitSelection()
+        return Task { await followChangeAfterTransfer(month: month, using: appState) }
+    }
+
+    /// The list follows no change while a transfer runs. One that saved nothing catches up here.
+    private func followChangeAfterTransfer(month: String, using appState: AppState) async {
+        await followChange(
+            appState.dataRevision(of: Self.followedCaches), month: month, using: appState, keepingError: true
+        )
     }
 
     private func transferContext(using appState: AppState) -> TransactionSelectionContext? {
@@ -578,6 +588,7 @@ final class UncategorizedTransactionsViewModel {
             guard let outcome, outcome.sessionCurrent else {
                 errorMessage = transfer.selectionFailureMessage
                 transfer.exitSelection()
+                await followChangeAfterTransfer(month: month, using: appState)
                 return .failed
             }
             transactions.removeAll { linkedIDs.contains($0.rowID) }
