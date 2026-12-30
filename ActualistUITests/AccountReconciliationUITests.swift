@@ -157,7 +157,13 @@ final class AccountReconciliationUITests: XCTestCase {
     /// Undoes from the History sheet and comes back to the account.
     @MainActor
     private func undoNewest(_ title: String, proposing proposed: String, in app: XCUIApplication) {
-        app.tabBars.buttons["Budget"].tap()
+        let compact = app.usesCompactLayout
+        let sidebar = app.collectionViews["Sidebar"]
+        let budget = compact
+            ? app.tabBars.buttons["Budget"]
+            : sidebar.cells.containing(.staticText, identifier: "Budget").firstMatch
+        XCTAssertTrue(budget.waitForExistence(timeout: 5))
+        budget.tap()
         let actions = app.buttons["Budget Actions"]
         XCTAssertTrue(actions.waitForExistence(timeout: 5))
         actions.tap()
@@ -175,7 +181,9 @@ final class AccountReconciliationUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Undo Action"].waitForNonExistence(timeout: 10))
         app.buttons["history-close"].tap()
         XCTAssertTrue(app.buttons["history-close"].waitForNonExistence(timeout: 5))
-        app.tabBars.buttons["Accounts"].tap()
+        let account = compact ? app.tabBars.buttons["Accounts"] : sidebar.staticTexts["Everyday Checking"]
+        XCTAssertTrue(account.waitForExistence(timeout: 5))
+        account.tap()
         XCTAssertTrue(app.navigationBars["Everyday Checking"].waitForExistence(timeout: 5))
     }
 
