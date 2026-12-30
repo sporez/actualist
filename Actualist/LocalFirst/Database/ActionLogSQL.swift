@@ -18,7 +18,8 @@ enum ActionLogSQL {
             createdAt: Date,
             source: BudgetActionSource,
             forwardTimestampStart: String?,
-            forwardTimestampEnd: String?
+            forwardTimestampEnd: String?,
+            lockBaseline: TransactionLockBaseline?
         ) -> BudgetActionRecord {
             BudgetActionRecord(
                 id: id,
@@ -32,7 +33,8 @@ enum ActionLogSQL {
                 forwardTimestampStart: forwardTimestampStart,
                 forwardTimestampEnd: forwardTimestampEnd,
                 source: source,
-                modeIdentity: modeIdentity
+                modeIdentity: modeIdentity,
+                lockBaseline: lockBaseline
             )
         }
 
@@ -104,7 +106,10 @@ enum ActionLogSQL {
                     createdAt: now,
                     source: commit.source,
                     forwardTimestampStart: applied.firstTimestamp,
-                    forwardTimestampEnd: applied.lastTimestamp
+                    forwardTimestampEnd: applied.lastTimestamp,
+                    lockBaseline: try ReconciliationActionLogSQL.lockBaseline(
+                        for: actionLogFacts.inverse, in: database, db: db
+                    )
                 ),
                 db: db
             )
@@ -165,8 +170,55 @@ enum ActionLogSQL {
             return try PayeeActionLogSQL.captureFacts(payee, in: database, db: db)
         case .learningPref(let learning):
             return try PayeeActionLogSQL.captureFacts(learning, in: database, db: db)
-        case .rule, .account, .carryover, .transactionMetadata:
-            return try captureMetadataActionLogFacts(descriptor: descriptor)
+        case .reconciliation(let step):
+            return try ReconciliationActionLogSQL.captureFacts(step, in: database, db: db)
+        case .rule(let rule):
+            let payload = RuleBudgetAction(operation: rule.operation)
+            return ActionLogFacts(
+                kind: .rule,
+                month: "",
+                summary: .rule(payload),
+                inverse: .rule(payload),
+                affectedCategoryIDs: []
+            )
+        case .account(let account):
+            let payload = AccountBudgetAction(
+                name: account.name, offbudget: account.offbudget, operation: account.operation
+            )
+            return ActionLogFacts(
+                kind: .account,
+                month: "",
+                summary: .account(payload),
+                inverse: .account(payload),
+                affectedCategoryIDs: []
+            )
+        case .carryover(let carryover):
+            let payload = CarryoverBudgetAction(
+                startMonth: carryover.startMonth,
+                after: carryover.after,
+                categoryCount: carryover.categoryCount
+            )
+            return ActionLogFacts(
+                kind: .carryover,
+                month: carryover.startMonth,
+                summary: .carryover(payload),
+                inverse: .carryover(payload),
+                affectedCategoryIDs: []
+            )
+        case .transactionMetadata(let metadata):
+            let payload = TransactionMetadataBudgetAction(
+                month: metadata.month,
+                payeeName: metadata.payeeName,
+                notesChanged: metadata.notesChanged,
+                clearedChanged: metadata.clearedChanged
+            )
+            return ActionLogFacts(
+                kind: .transactionMetadata,
+                month: metadata.month,
+                summary: .transactionMetadata(payload),
+                inverse: .transactionMetadata(payload),
+                affectedCategoryIDs: []
+            )
         }
     }
 
@@ -257,13 +309,21 @@ enum ActionLogSQL {
                         block: nil
                     )
                 case .tombstoneTransactions, .unTombstoneTransactions, .restoreSnapshots,
-                        .restoreCategories, .restoreBatchTransactions,
+                        .restoreCategories, .restoreBatchTransactions, .restoreLinkedTransactions,
                         .tombstoneDuplicateTransactions, .restoreMergedTransactions:
                     return BudgetActionUndoPreview(
                         actionID: record.id,
                         month: record.inverse.month,
                         entries: [],
                         transactionLines: TransactionActionLogSQL.undoPreviewLines(record: record, plan: plan),
+                        block: nil
+                    )
+                case .restoreReconciliation:
+                    // The review reads the step from the record.
+                    return BudgetActionUndoPreview(
+                        actionID: record.id,
+                        month: record.inverse.month,
+                        entries: [],
                         block: nil
                     )
                 case .restorePayeeCells, .restoreLearningPreference:
@@ -318,7 +378,8 @@ enum ActionLogSQL {
             }
             expectedGraphSnapshots = merge.afterSnapshots
         case .assign, .move, .template, .createTransaction, .editTransaction, .deleteTransaction,
-                .categorize, .payee, .rule, .account, .carryover, .learningPref, .transactionMetadata:
+                .categorize, .payee, .rule, .account, .carryover, .learningPref, .transactionMetadata,
+                .reconciliation:
             expectedGraphSnapshots = nil
         }
         let liveBatchSnapshots: [String: TransactionBatchTransactionSnapshot?]
@@ -361,13 +422,21 @@ enum ActionLogSQL {
                 BudgetActionUndo.restoredReferences(inverse: record.inverse, liveTransactions: liveTransactions),
                 in: database,
                 db: db
-            )
+            ),
+            liveReconciliation: try ReconciliationActionLogSQL.liveStateForUndo(record: record, in: database, db: db)
         )
         if case .clean = evaluation,
            case .createTransaction(let create) = record.inverse,
            let advancement = create.scheduleAdvancement,
            try !SchedulePostingSQL.matchesPostedAdvancement(advancement, in: database, db: db) {
             return .blocked(.transactionCommandChanged)
+        }
+        if case .clean(let plan) = evaluation, !record.inverse.transactionIDs.isEmpty {
+            var builder = LocalFirstSyncMessageBuilder()
+            let messages = try undoMessages(for: plan, record: record, builder: &builder, in: database, db: db)
+            if try ReconciliationActionLogSQL.changesRowReconciledSince(record, messages: messages, in: database, db: db) {
+                return .blocked(.transactionReconciled)
+            }
         }
         return evaluation
     }
@@ -411,8 +480,10 @@ enum ActionLogSQL {
             return try PayeeActionLogSQL.undoMessages(changes, builder: &builder, in: database, db: db)
         case .restoreLearningPreference(let value):
             return try PayeeActionLogSQL.undoMessages(learningPreference: value, builder: &builder)
+        case .restoreReconciliation(let step):
+            return try ReconciliationActionLogSQL.undoMessages(step, builder: &builder)
         case .tombstoneTransactions, .unTombstoneTransactions, .restoreSnapshots,
-                .restoreCategories, .restoreBatchTransactions,
+                .restoreCategories, .restoreBatchTransactions, .restoreLinkedTransactions,
                 .tombstoneDuplicateTransactions, .restoreMergedTransactions:
             var messages = try TransactionActionLogSQL.transactionUndoMessages(
                 plan: plan, builder: &builder, in: database, db: db
@@ -423,64 +494,6 @@ enum ActionLogSQL {
                 messages += try SchedulePostingSQL.advancementUndoMessages(advancement, builder: &builder)
             }
             return messages
-        }
-    }
-
-    private static func captureMetadataActionLogFacts(
-        descriptor: BudgetActionDescriptor
-    ) throws -> ActionLogFacts {
-        switch descriptor {
-        case .rule(let rule):
-            let payload = RuleBudgetAction(operation: rule.operation)
-            return ActionLogFacts(
-                kind: .rule,
-                month: "",
-                summary: .rule(payload),
-                inverse: .rule(payload),
-                affectedCategoryIDs: []
-            )
-        case .account(let account):
-            let payload = AccountBudgetAction(
-                name: account.name, offbudget: account.offbudget, operation: account.operation
-            )
-            return ActionLogFacts(
-                kind: .account,
-                month: "",
-                summary: .account(payload),
-                inverse: .account(payload),
-                affectedCategoryIDs: []
-            )
-        case .carryover(let carryover):
-            let payload = CarryoverBudgetAction(
-                startMonth: carryover.startMonth,
-                after: carryover.after,
-                categoryCount: carryover.categoryCount
-            )
-            return ActionLogFacts(
-                kind: .carryover,
-                month: carryover.startMonth,
-                summary: .carryover(payload),
-                inverse: .carryover(payload),
-                affectedCategoryIDs: []
-            )
-        case .transactionMetadata(let metadata):
-            let payload = TransactionMetadataBudgetAction(
-                month: metadata.month,
-                payeeName: metadata.payeeName,
-                notesChanged: metadata.notesChanged,
-                clearedChanged: metadata.clearedChanged
-            )
-            return ActionLogFacts(
-                kind: .transactionMetadata,
-                month: metadata.month,
-                summary: .transactionMetadata(payload),
-                inverse: .transactionMetadata(payload),
-                affectedCategoryIDs: []
-            )
-        case .assign, .move, .template, .createTransaction, .editTransaction, .deleteTransaction,
-                .categorize, .transactionBatch, .transactionDuplicate, .transactionMerge,
-                .payee, .learningPref:
-            throw LocalFirstError.invalidLocalWrite("unexpected undoable action in metadata capture")
         }
     }
 }

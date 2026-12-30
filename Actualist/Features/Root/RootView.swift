@@ -68,13 +68,14 @@ struct RootView: View {
             default: break
             }
         }
+        .modifier(MakeTransferConfirmationAlert(warning: spendingVisit.transferWarning))
         .syncResetHost(depth: 0, isEnabled: appState.isReadyForMainTabs)
         // After the host, which shows the switcher's menu presentations.
         .environment(budgetSwitcher)
         .onBudgetSessionChange {
             accountSearch = AccountSearchHandoff()
             spendingVisit = SpendingVisit()
-            reconcileTransactionPresenter()
+            transactionPresenter.reconcile(using: appState)
         }
         .onChange(of: isLaunchGatePending, initial: true) { _, isPending in
             updateLaunchPlaceholderReveal(isPending)
@@ -83,7 +84,7 @@ struct RootView: View {
             handleSetupPhaseChange(phase)
         }
         .onChange(of: appState.settings.localFirstServerURLString) {
-            reconcileTransactionPresenter()
+            transactionPresenter.reconcile(using: appState)
         }
         .onChange(of: transactionPresenter.presentation?.id) { _, id in
             guard id == nil else { return }
@@ -106,10 +107,6 @@ struct RootView: View {
                 budgetSession = AdaptiveBudgetSession(repository: appState.budgetRepository, expansionStore: appState)
             }
         }
-    }
-
-    private func reconcileTransactionPresenter() {
-        transactionPresenter.reconcile(using: appState)
     }
 
     /// A session teardown unmounts the adaptive shell while RootView keeps this

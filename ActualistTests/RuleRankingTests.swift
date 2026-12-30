@@ -58,7 +58,7 @@ struct RuleRankingTests {
             id: "mixed",
             conditions: [
                 RuleCondition(field: "notes", operation: "is", value: .string("x")),
-                RuleCondition(field: "notes", operation: "hasAnyTag", value: .string("#x"))
+                RuleCondition(field: "notes", operation: "unknown", value: .string("#x"))
             ]
         )
         #expect(RuleRanking.score(of: rule) == 0)

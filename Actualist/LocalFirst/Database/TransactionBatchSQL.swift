@@ -56,7 +56,9 @@ enum TransactionBatchSQL {
                   plan.review.clearTarget == review.clearTarget,
                   plan.review.canSubmit,
                   plan.review.blockedCount == 0 else {
-                throw LocalFirstError.refusedChange("The selected transactions changed. Review the batch again.")
+                throw LocalFirstError.refusedChange(review.intent.isMakeTransfer
+                    ? "The selected transactions changed. Select them again."
+                    : "The selected transactions changed. Review the batch again.")
             }
             guard authorization == plan.review.authorization else {
                 throw LocalFirstError.refusedChange("Confirm the reconciled transaction warning again.")
@@ -137,6 +139,20 @@ enum TransactionBatchSQL {
                   selection.role == .child || selection.familyRootID == selection.transactionID else {
                 blockedReasons[selection.transactionID] = "The selected transaction no longer has the reviewed family identity."
                 continue
+            }
+        }
+
+        var transferCounterparts: [String: TransactionBatchTransactionSnapshot]?
+        if case .makeTransfer(let selected) = intent {
+            transferCounterparts = TransferLinkSQL.counterparts(
+                of: selections.compactMap { graphs[$0.transactionID]?.snapshots[$0.transactionID] }
+            )
+            for selection in selections where blockedReasons[selection.transactionID] == nil {
+                let live = try TransactionReadSQL.fetchTransaction(id: selection.transactionID, in: database, db: db)
+                if !selected.contains(where: { $0 == live.map(TransferSelectionRow.init) }) {
+                    blockedReasons[selection.transactionID] =
+                        "These transactions changed after you selected them. Select them again."
+                }
             }
         }
 
@@ -283,14 +299,27 @@ enum TransactionBatchSQL {
                     accountIDs.formUnion(write.affectedAccountIDs)
                     if let account = row.accountID { accountIDs.insert(account) }
                     if let month = PackedDate.monthID(ofDate: row.dateValue) { monthIDs.insert(month) }
+                case .makeTransfer:
+                    guard let counterpart = transferCounterparts?[selection.transactionID] else {
+                        dispositions.append(.blocked(TransactionBatchDispositionReason(
+                            selection: selection,
+                            explanation: "These transactions can no longer be linked as a transfer."
+                        )))
+                        continue
+                    }
+                    messages += try TransferLinkSQL.linkMessages(
+                        row: row, counterpart: counterpart, columns: columns, builder: &builder, in: database, db: db
+                    )
+                    affectedIDs.insert(selection.transactionID)
+                    if let account = row.accountID { accountIDs.insert(account) }
+                    if let month = PackedDate.monthID(ofDate: row.dateValue) { monthIDs.insert(month) }
                 }
             }
 
             let changedIDs = Array(Set(messages[messageStartIndex...].map(\.row))).sorted()
             let effect = TransactionBatchEffectSummary(
                 selection: selection,
-                affectedTransactionIDs: changedIDs,
-                description: Self.effectDescription(intent, categoryID: categoryID)
+                affectedTransactionIDs: changedIDs
             )
             if let reconciledRequirement {
                 dispositions.append(.requiresAuthorization(TransactionBatchAuthorizationRequirement(
@@ -360,13 +389,6 @@ enum TransactionBatchSQL {
             metadata: metadata,
             clearTarget: targetClear,
             reviewFingerprint: fingerprint,
-            effectsDescription: Self.batchEffectsDescription(
-                intent: intent,
-                selectedCount: selections.count,
-                changedCount: isDelete ? familyOverlay.tombstoned.count : affectedIDs.count,
-                skippedCount: dispositions.filter { if case .skipped = $0 { true } else { false } }.count,
-                categoryID: categoryID
-            ),
             authorization: authorization,
             canSubmit: canSubmit
         )
@@ -425,6 +447,8 @@ enum TransactionBatchSQL {
         case .clear: intentText = "clear|\(clearTarget.map { $0 ? "true" : "false" } ?? "unknown")"
         case .categorize(let categoryID): intentText = "categorize|\(categoryID ?? "none")"
         case .delete: intentText = "delete"
+        // The rows in the fingerprint are the ones the selection was checked against.
+        case .makeTransfer: intentText = "make-transfer"
         }
         let scopeText: String
         switch context.scope {
@@ -589,32 +613,6 @@ enum TransactionBatchSQL {
         return value
     }
 
-    private static func effectDescription(_ intent: TransactionBatchIntent, categoryID: String?) -> String {
-        switch intent {
-        case .clear: "Set the selected transaction's cleared state to the reviewed target."
-        case .categorize: categoryID.map { "Set the selected transaction category to \($0)." } ?? "Remove the selected transaction category."
-        case .delete: "Delete the selected transaction and the linked rows shown in this review."
-        }
-    }
-
-    private static func batchEffectsDescription(
-        intent: TransactionBatchIntent,
-        selectedCount: Int,
-        changedCount: Int,
-        skippedCount: Int,
-        categoryID: String?
-    ) -> String {
-        let base: String
-        switch intent {
-        case .clear: base = "Set the cleared state for \(changedCount) transaction rows."
-        case .categorize: base = categoryID.map { "Categorize \(changedCount) transaction rows as \($0)." } ?? "Remove the category from \(changedCount) transaction rows."
-        case .delete: base = "Delete \(changedCount) transaction rows."
-        }
-        let skipped = skippedCount > 0 ? " \(skippedCount) reconciled selected rows will be left unchanged." : ""
-        let count = changedCount == selectedCount ? "" : " This includes linked rows beyond the \(selectedCount) selected entries."
-        return base + skipped + count
-    }
-
     /// Clear for a selected split parent or child. Actual's `updateTransaction`
     /// rebuilds every child with `makeChild`, which copies the parent's
     /// `cleared`. Setting it on a parent therefore reaches its children, and a
@@ -670,6 +668,7 @@ private extension TransactionBatchIntent {
         case .clear: .clear
         case .categorize: .categorize
         case .delete: .delete
+        case .makeTransfer: .makeTransfer
         }
     }
 }

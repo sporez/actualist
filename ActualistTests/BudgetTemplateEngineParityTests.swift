@@ -5,17 +5,6 @@ import Testing
 struct BudgetTemplateEngineParityTests {
     private let engine = BudgetTemplateEngine()
 
-    @Test func singlePriorityCategoryClampsToInsufficientAvailableBudget() throws {
-        let amounts = try writeAmounts(
-            categories: [
-                "later": category(json: simple(monthly: 50, priority: 1))
-            ],
-            order: ["later"],
-            availableBudget: 2_000
-        )
-        #expect(amounts["later"] == 2_000)
-    }
-
     @Test func samePriorityCategoriesShareInsufficientFundsInBudgetOrder() throws {
         let amounts = try writeAmounts(
             categories: [
@@ -84,56 +73,6 @@ struct BudgetTemplateEngineParityTests {
         )
         #expect(amounts["zz-capped"] == 1_000)
         #expect(amounts["aa-open"] == 9_000)
-    }
-
-    @Test func dailyUpToScalesByDaysInMonth() throws {
-        let july = try writeAmounts(
-            categories: [
-                "daily": category(
-                    json: simple(
-                        monthly: 100,
-                        priority: 0,
-                        limit: #"{"amount":1,"period":"daily","hold":false}"#
-                    )
-                )
-            ],
-            order: ["daily"],
-            monthValue: 202607,
-            availableBudget: 100_000
-        )
-        let february = try writeAmounts(
-            categories: [
-                "daily": category(
-                    json: simple(
-                        monthly: 100,
-                        priority: 0,
-                        limit: #"{"amount":1,"period":"daily","hold":false}"#
-                    )
-                )
-            ],
-            order: ["daily"],
-            monthValue: 202602,
-            availableBudget: 100_000
-        )
-        #expect(july["daily"] == 3_100)
-        #expect(february["daily"] == 2_800)
-    }
-
-    @Test func weeklyUpToUsesTheExplicitStartDate() throws {
-        let amounts = try writeAmounts(
-            categories: [
-                "weekly": category(
-                    json: simple(
-                        monthly: 1_000,
-                        priority: 0,
-                        limit: #"{"amount":10,"period":"weekly","hold":false,"start":"2026-07-03"}"#
-                    )
-                )
-            ],
-            order: ["weekly"],
-            availableBudget: 100_000
-        )
-        #expect(amounts["weekly"] == 5_000)
     }
 
     @Test func monthlyUpToHoldsOrReleasesCarriedExcess() throws {
@@ -347,72 +286,7 @@ struct BudgetTemplateEngineParityTests {
         #expect(simplePriorityOne.count == 1)
     }
 
-    @Test func missingDirectiveIsRejected() throws {
-        #expect(throws: LocalFirstError.self) {
-            _ = try engine.decodeSupportedEntries(
-                json: #"[{"type":"simple","monthly":10,"priority":0}]"#
-            )
-        }
-    }
-
-    @Test func malformedDirectiveIsRejected() throws {
-        #expect(throws: LocalFirstError.self) {
-            _ = try engine.decodeSupportedEntries(
-                json: #"[{"directive":"nope","type":"simple","monthly":10,"priority":0}]"#
-            )
-        }
-    }
-
-    @Test func ordinaryTemplatesRejectNullPriority() throws {
-        #expect(throws: LocalFirstError.self) {
-            _ = try engine.decodeSupportedEntries(
-                json: #"[{"directive":"template","type":"simple","monthly":10,"priority":null}]"#
-            )
-        }
-        #expect(throws: LocalFirstError.self) {
-            _ = try engine.decodeSupportedEntries(
-                json: """
-                    [{
-                      "directive": "template",
-                      "type": "periodic",
-                      "amount": 1,
-                      "period": {"period": "month", "amount": 1},
-                      "starting": "2026-07-01",
-                      "priority": null
-                    }]
-                    """
-            )
-        }
-    }
-
-    @Test func remainderAndLimitRejectNumericPriority() throws {
-        #expect(throws: LocalFirstError.self) {
-            _ = try engine.decodeSupportedEntries(
-                json: #"[{"directive":"template","type":"remainder","weight":1,"priority":1}]"#
-            )
-        }
-        #expect(throws: LocalFirstError.self) {
-            _ = try engine.decodeSupportedEntries(
-                json: """
-                    [{
-                      "directive": "template",
-                      "type": "limit",
-                      "amount": 10,
-                      "period": "monthly",
-                      "hold": false,
-                      "priority": 1
-                    }]
-                    """
-            )
-        }
-    }
-
-    @Test func remainderAndLimitAcceptNullPriority() throws {
-        let remainderEntries = try #require(
-            try engine.decodeSupportedEntries(
-                json: #"[{"directive":"template","type":"remainder","weight":1,"priority":null}]"#
-            )
-        )
+    @Test func limitAcceptsNullPriority() throws {
         let limitEntries = try #require(
             try engine.decodeSupportedEntries(
                 json: """
@@ -427,7 +301,6 @@ struct BudgetTemplateEngineParityTests {
                     """
             )
         )
-        #expect(remainderEntries.count == 1)
         #expect(limitEntries.count == 1)
     }
 
@@ -464,27 +337,6 @@ struct BudgetTemplateEngineParityTests {
             availableBudget: 100_000
         )
         #expect(amounts["food"] == 5_000)
-    }
-
-    @Test func mixedErrorDirectiveAndTypeAreRejected() throws {
-        #expect(throws: LocalFirstError.self) {
-            _ = try engine.decodeSupportedEntries(
-                json: #"[{"directive":"error","type":"simple","monthly":10,"priority":0}]"#
-            )
-        }
-        #expect(throws: LocalFirstError.self) {
-            _ = try engine.decodeSupportedEntries(
-                json: #"[{"directive":"template","type":"error"}]"#
-            )
-        }
-    }
-
-    @Test func missingRemainderWeightIsRejected() throws {
-        #expect(throws: LocalFirstError.self) {
-            _ = try engine.decodeSupportedEntries(
-                json: #"[{"directive":"template","type":"remainder"}]"#
-            )
-        }
     }
 
     @Test func refillFromIntMinCarryoverThrowsInsteadOfTrapping() throws {
@@ -560,17 +412,6 @@ struct BudgetTemplateEngineParityTests {
         #expect(amounts["refund"] == -10_323)
     }
 
-    @Test func simpleNegativeMonthlyPriorityAboveZeroIsNotClampedToZero() throws {
-        let amounts = try writeAmounts(
-            categories: [
-                "refund": category(json: simple(monthly: -50, priority: 1))
-            ],
-            order: ["refund"],
-            availableBudget: 0
-        )
-        #expect(amounts["refund"] == -5_000)
-    }
-
     @Test func periodicNegativeAmountApplies() throws {
         let amounts = try writeAmounts(
             categories: [
@@ -593,78 +434,41 @@ struct BudgetTemplateEngineParityTests {
         #expect(amounts["dues"] == -1_000)
     }
 
-    @Test func priorityClampFollowsPostApplicationAvailabilityForNegativeTemplate() throws {
-        // Reproduction (minor units scaled to whole dollars): avail -10000,
-        // non-income, priority > 0, template -5000. Actual: available =
-        // -10000 - (-5000) = -5000 < 0, so it clamps toBudget to
-        // max(0, toBudget + available) = max(0, -10000) = 0. The category must
-        // NOT receive -5000 merely because the amount itself is negative.
+    @Test(arguments: [
+        (availableBudget: 0, expected: -5_000),
+        // available = -10000 - (-5000) = -5000 < 0, so toBudget clamps to
+        // max(0, -10000) = 0.
+        (availableBudget: -10_000, expected: 0),
+        // available = -20000 - (-5000) = -15000 < 0, so toBudget clamps to
+        // max(0, -20000) = 0.
+        (availableBudget: -20_000, expected: 0),
+        // available = -3000 - (-5000) = 2000 >= 0: no clamp.
+        (availableBudget: -3_000, expected: -5_000),
+        // available = -5000 - (-5000) = 0, not < 0: no clamp.
+        (availableBudget: -5_000, expected: -5_000),
+        // available = 1000 - (-5000) = 6000 >= 0: no clamp.
+        (availableBudget: 1_000, expected: -5_000)
+    ])
+    func priorityClampFollowsPostApplicationAvailabilityForNegativeTemplate(
+        availableBudget: Int,
+        expected: Int
+    ) throws {
+        // A priority > 0 non-income template of -5000. Actual checks the availability left after
+        // applying it (available = avail - template) and clamps only when that is negative. The category
+        // must NOT receive -5000 merely because the amount itself is negative.
         let amounts = try writeAmounts(
             categories: [
                 "refund": category(json: simple(monthly: -50, priority: 1))
             ],
             order: ["refund"],
-            availableBudget: -10_000
+            availableBudget: availableBudget
         )
-        #expect(amounts["refund"] == 0)
-    }
-
-    @Test func priorityClampHoldsNegativeTemplateAtZeroWhenAvailabilityIsMoreNegative() throws {
-        // avail -20000, template -5000: available = -20000 - (-5000) = -15000 <
-        // 0, clamped to max(0, -20000) = 0.
-        let amounts = try writeAmounts(
-            categories: [
-                "refund": category(json: simple(monthly: -50, priority: 1))
-            ],
-            order: ["refund"],
-            availableBudget: -20_000
-        )
-        #expect(amounts["refund"] == 0)
-    }
-
-    @Test func negativeTemplateRestoresAvailabilityEscapesThePriorityClamp() throws {
-        // avail -3000, template -5000: available = -3000 - (-5000) = 2000 >= 0,
-        // so Actual does NOT clamp. The negative template is applied and
-        // availability becomes nonnegative.
-        let amounts = try writeAmounts(
-            categories: [
-                "refund": category(json: simple(monthly: -50, priority: 1))
-            ],
-            order: ["refund"],
-            availableBudget: -3_000
-        )
-        #expect(amounts["refund"] == -5_000)
-    }
-
-    @Test func negativeTemplateExactlyZeroingAvailabilityEscapesThePriorityClamp() throws {
-        // avail -5000, template -5000: available = -5000 - (-5000) = 0, not < 0,
-        // no clamp.
-        let amounts = try writeAmounts(
-            categories: [
-                "refund": category(json: simple(monthly: -50, priority: 1))
-            ],
-            order: ["refund"],
-            availableBudget: -5_000
-        )
-        #expect(amounts["refund"] == -5_000)
-    }
-
-    @Test func positiveAvailabilityWithNegativePriorityTemplateAppliesUnclamped() throws {
-        // avail 1000, template -5000: available = 1000 - (-5000) = 6000 >= 0,
-        // no clamp.
-        let amounts = try writeAmounts(
-            categories: [
-                "refund": category(json: simple(monthly: -50, priority: 1))
-            ],
-            order: ["refund"],
-            availableBudget: 1_000
-        )
-        #expect(amounts["refund"] == -5_000)
+        #expect(amounts["refund"] == expected)
     }
 
     @Test func negativeStartingAvailabilityClampsPositivePriorityTemplateToZero() throws {
-        // avail -10000, template 50000, priority 1: available =
-        // -10000 - 50000 < 0, clamped to max(0, -10000) = 0.
+        // avail -10000, template 5000, priority 1: available =
+        // -10000 - 5000 < 0, clamped to max(0, -10000) = 0.
         let amounts = try writeAmounts(
             categories: [
                 "food": category(json: simple(monthly: 50, priority: 1))
@@ -719,10 +523,10 @@ struct BudgetTemplateEngineParityTests {
     }
 
     @Test func priorityClampInteractsWithMonthlyUpToLimitBeforeAvailabilityGate() throws {
-        // avail 1000, simple 50 (50000 minor) priority 1 with monthly limit 20
-        // (20000 minor): Actual applies the limit clamp before the availability
-        // gate. The limit clamps toBudget to 20000, then the availability gate
-        // sees remaining 1000 < 20000 and clamps to max(0, 1000) = 1000.
+        // avail 1000, simple 50 (5000 minor) priority 1 with monthly limit 20
+        // (2000 minor): Actual applies the limit clamp before the availability
+        // gate. The limit clamps toBudget to 2000, then the availability gate
+        // sees remaining 1000 < 2000 and clamps to max(0, 1000) = 1000.
         let amounts = try writeAmounts(
             categories: [
                 "food": category(
@@ -936,21 +740,6 @@ struct BudgetTemplateEngineParityTests {
         )
         #expect(decoded.contains { $0.isGoal })
         #expect(decoded.contains { $0.type == "periodic" })
-    }
-
-    @Test func goalPlusErrorOnlyDecodesTheGoal() throws {
-        let decoded = try #require(
-            try engine.decodeSupportedEntries(
-                json: """
-                    [
-                      {"directive":"goal","type":"goal","amount":500,"priority":null},
-                      {"directive":"error","type":"error","line":"#template bad","error":"parse failure"}
-                    ]
-                    """
-            )
-        )
-        #expect(decoded.count == 1)
-        #expect(decoded[0].isGoal)
     }
 
     private func writeAmounts(

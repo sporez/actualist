@@ -215,7 +215,6 @@ enum ScheduleSQL {
             let canEditPayee = projection.capabilities.canEditPayee && supportsScheduleRuleEdit && hasUniqueRuleOwner
             let canEditAmount = projection.capabilities.canEditAmount && supportsScheduleRuleEdit && hasUniqueRuleOwner
             let capabilities = ScheduleMutationCapabilities(
-                canRead: true,
                 canEditMetadata: canEditMetadata,
                 canEditAccount: canEditAccount,
                 canEditPayee: canEditPayee,

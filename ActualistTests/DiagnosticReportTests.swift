@@ -306,9 +306,6 @@ struct ActualServerErrorRedactionTests {
         } catch {
             let message = error.localizedDescription
             #expect(message == "Actualist could not understand the server's reply. Try again later.")
-            #expect(!message.contains("private-token"))
-            #expect(!message.contains("123456789"))
-            #expect(!message.contains("actual.private.example"))
         }
     }
 
@@ -321,9 +318,6 @@ struct ActualServerErrorRedactionTests {
         } catch {
             let message = error.localizedDescription
             #expect(message == "Your sign-in has expired. Sign in again to resume syncing.")
-            #expect(!message.contains("private-token"))
-            #expect(!message.contains("123456789"))
-            #expect(!message.contains("actual.private.example"))
         }
     }
 
@@ -338,8 +332,6 @@ struct ActualServerErrorRedactionTests {
         } catch {
             let message = error.localizedDescription
             #expect(message == "Actualist could not reach the server. If you tapped \"Don't Allow\" for Local Network access, turn it on for Actualist in Settings > Privacy & Security > Local Network. Otherwise, check that the server is running and the address is correct.")
-            #expect(!message.contains("offline.actual.private.example"))
-            #expect(!message.contains("private-token"))
         }
     }
 

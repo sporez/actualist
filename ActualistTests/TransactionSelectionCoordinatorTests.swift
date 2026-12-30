@@ -61,16 +61,8 @@ struct TransactionSelectionCoordinatorTests {
     @Test func parentAndChildRemainDistinctExplicitSelections() throws {
         let coordinator = TransactionSelectionCoordinator()
         coordinator.enter(context: makeContext())
-        let parent = try #require(TransactionSelectionIdentity(
-            transactionID: "root",
-            familyRootID: "root",
-            role: .root
-        ))
-        let child = try #require(TransactionSelectionIdentity(
-            transactionID: "child",
-            familyRootID: "root",
-            role: .child
-        ))
+        let parent = try identity("root")
+        let child = try identity("child", familyRootID: "root", role: .child)
 
         #expect(coordinator.toggle(parent))
         #expect(coordinator.toggle(child))
@@ -81,16 +73,8 @@ struct TransactionSelectionCoordinatorTests {
     @Test func repeatedPhysicalIDCannotCreateSecondSelectionIdentity() throws {
         let coordinator = TransactionSelectionCoordinator()
         coordinator.enter(context: makeContext())
-        let original = try #require(TransactionSelectionIdentity(
-            transactionID: "txn",
-            familyRootID: "root",
-            role: .child
-        ))
-        let moved = try #require(TransactionSelectionIdentity(
-            transactionID: "txn",
-            familyRootID: "txn",
-            role: .root
-        ))
+        let original = try identity("txn", familyRootID: "root", role: .child)
+        let moved = try identity("txn")
 
         #expect(coordinator.toggle(original))
         #expect(coordinator.toggle(moved))
@@ -101,12 +85,8 @@ struct TransactionSelectionCoordinatorTests {
         let coordinator = TransactionSelectionCoordinator()
         let initial = makeContext()
         coordinator.enter(context: initial)
-        let identity = try #require(TransactionSelectionIdentity(
-            transactionID: "txn",
-            familyRootID: "txn",
-            role: .root
-        ))
-        #expect(coordinator.toggle(identity))
+        let selected = try identity("txn")
+        #expect(coordinator.toggle(selected))
 
         coordinator.contextChanged(to: TransactionSelectionContext(
             budgetID: "other-budget",
@@ -117,9 +97,9 @@ struct TransactionSelectionCoordinatorTests {
         #expect(coordinator.state == .inactive)
 
         coordinator.enter(context: initial)
-        #expect(coordinator.toggle(identity))
+        #expect(coordinator.toggle(selected))
         coordinator.contextChanged(to: initial)
-        #expect(coordinator.selectedIdentities == [identity])
+        #expect(coordinator.selectedIdentities == [selected])
         coordinator.contextChanged(to: TransactionSelectionContext(
             budgetID: initial.budgetID,
             sessionGeneration: initial.sessionGeneration,
@@ -135,7 +115,7 @@ struct TransactionSelectionCoordinatorTests {
             querySignature: initial.querySignature
         )
         coordinator.enter(context: initial)
-        #expect(coordinator.toggle(identity))
+        #expect(coordinator.toggle(selected))
         coordinator.contextChanged(to: scoped)
         #expect(coordinator.state == .inactive)
     }
@@ -144,10 +124,8 @@ struct TransactionSelectionCoordinatorTests {
         let coordinator = TransactionSelectionCoordinator()
         let context = makeContext()
         coordinator.enter(context: context)
-        let identity = try #require(TransactionSelectionIdentity(
-            transactionID: "txn", familyRootID: "txn", role: .root
-        ))
-        #expect(coordinator.toggle(identity))
+        let selected = try identity("txn")
+        #expect(coordinator.toggle(selected))
 
         coordinator.contextChanged(to: TransactionSelectionContext(
             budgetID: context.budgetID,
@@ -161,12 +139,8 @@ struct TransactionSelectionCoordinatorTests {
     @Test func lateReviewIsRejectedAfterSelectionExit() throws {
         let coordinator = TransactionSelectionCoordinator()
         coordinator.enter(context: makeContext())
-        let identity = try #require(TransactionSelectionIdentity(
-            transactionID: "txn",
-            familyRootID: "txn",
-            role: .root
-        ))
-        #expect(coordinator.toggle(identity))
+        let selected = try identity("txn")
+        #expect(coordinator.toggle(selected))
         let preparation = try #require(coordinator.beginPreparation(for: .delete))
         coordinator.exit()
 
@@ -177,16 +151,8 @@ struct TransactionSelectionCoordinatorTests {
     @Test func reviewMustPartitionExactlyTheSelectedRows() throws {
         let coordinator = TransactionSelectionCoordinator()
         coordinator.enter(context: makeContext())
-        let first = try #require(TransactionSelectionIdentity(
-            transactionID: "first",
-            familyRootID: "first",
-            role: .root
-        ))
-        let second = try #require(TransactionSelectionIdentity(
-            transactionID: "second",
-            familyRootID: "second",
-            role: .root
-        ))
+        let first = try identity("first")
+        let second = try identity("second")
         #expect(coordinator.toggle(first))
         #expect(coordinator.toggle(second))
         let preparation = try #require(coordinator.beginPreparation(for: .clear))
@@ -201,7 +167,6 @@ struct TransactionSelectionCoordinatorTests {
             metadata: incompleteReview.metadata,
             clearTarget: incompleteReview.clearTarget,
             reviewFingerprint: incompleteReview.reviewFingerprint,
-            effectsDescription: incompleteReview.effectsDescription,
             authorization: nil,
             canSubmit: true
         )
@@ -213,16 +178,8 @@ struct TransactionSelectionCoordinatorTests {
     @Test func blockedDispositionCannotAuthorizeAnyPartOfBatch() throws {
         let coordinator = TransactionSelectionCoordinator()
         coordinator.enter(context: makeContext())
-        let first = try #require(TransactionSelectionIdentity(
-            transactionID: "first",
-            familyRootID: "first",
-            role: .root
-        ))
-        let second = try #require(TransactionSelectionIdentity(
-            transactionID: "second",
-            familyRootID: "second",
-            role: .root
-        ))
+        let first = try identity("first")
+        let second = try identity("second")
         #expect(coordinator.toggle(first))
         #expect(coordinator.toggle(second))
         let preparation = try #require(coordinator.beginPreparation(for: .delete))
@@ -243,7 +200,6 @@ struct TransactionSelectionCoordinatorTests {
             metadata: allowedSubset.metadata,
             clearTarget: nil,
             reviewFingerprint: allowedSubset.reviewFingerprint,
-            effectsDescription: "The whole batch is blocked.",
             authorization: nil,
             canSubmit: false
         )
@@ -255,18 +211,10 @@ struct TransactionSelectionCoordinatorTests {
     @Test func clearReviewRejectsSkippedIDsOutsideSelection() throws {
         let coordinator = TransactionSelectionCoordinator()
         coordinator.enter(context: makeContext())
-        let identity = try #require(TransactionSelectionIdentity(
-            transactionID: "reconciled",
-            familyRootID: "reconciled",
-            role: .root
-        ))
-        #expect(coordinator.toggle(identity))
+        let selected = try identity("reconciled")
+        #expect(coordinator.toggle(selected))
         let preparation = try #require(coordinator.beginPreparation(for: .clear))
-        let foreign = try #require(TransactionSelectionIdentity(
-            transactionID: "not-selected",
-            familyRootID: "not-selected",
-            role: .root
-        ))
+        let foreign = try identity("not-selected")
         let outsideSkip = TransactionBatchReview(
             id: preparation.id.uuidString,
             context: preparation.context,
@@ -274,9 +222,8 @@ struct TransactionSelectionCoordinatorTests {
             selections: preparation.selections,
             dispositions: [
                 .eligible(TransactionBatchEffectSummary(
-                    selection: identity,
-                    affectedTransactionIDs: [identity.transactionID],
-                    description: "One row would be changed."
+                    selection: selected,
+                    affectedTransactionIDs: [selected.transactionID]
                 )),
                 .skipped(TransactionBatchDispositionReason(
                     selection: foreign,
@@ -290,7 +237,6 @@ struct TransactionSelectionCoordinatorTests {
             metadata: reviewMetadata,
             clearTarget: true,
             reviewFingerprint: "fingerprint",
-            effectsDescription: "One row would be changed.",
             authorization: nil,
             canSubmit: true
         )
@@ -335,12 +281,8 @@ struct TransactionSelectionCoordinatorTests {
         let coordinator = TransactionSelectionCoordinator()
         let originalContext = makeContext()
         coordinator.enter(context: originalContext)
-        let identity = try #require(TransactionSelectionIdentity(
-            transactionID: "txn",
-            familyRootID: "txn",
-            role: .root
-        ))
-        #expect(coordinator.toggle(identity))
+        let selected = try identity("txn")
+        #expect(coordinator.toggle(selected))
         let preparation = try #require(coordinator.beginPreparation(for: .delete))
         let review = makeReview(for: preparation)
         #expect(coordinator.accept(review, for: preparation))
@@ -362,24 +304,20 @@ struct TransactionSelectionCoordinatorTests {
     @Test func cancellingReviewReturnsToSelectionAndFailedSubmitRetainsIt() throws {
         let coordinator = TransactionSelectionCoordinator()
         coordinator.enter(context: makeContext())
-        let identity = try #require(TransactionSelectionIdentity(
-            transactionID: "txn",
-            familyRootID: "txn",
-            role: .root
-        ))
-        #expect(coordinator.toggle(identity))
+        let selected = try identity("txn")
+        #expect(coordinator.toggle(selected))
         let preparation = try #require(coordinator.beginPreparation(for: .delete))
         let review = makeReview(for: preparation)
         #expect(coordinator.accept(review, for: preparation))
         coordinator.cancelReview()
-        #expect(coordinator.selectedIdentities == [identity])
+        #expect(coordinator.selectedIdentities == [selected])
 
         let retry = try #require(coordinator.beginPreparation(for: .delete))
         let retryReview = makeReview(for: retry)
         #expect(coordinator.accept(retryReview, for: retry))
         #expect(coordinator.beginSubmission() == retryReview)
         coordinator.failSubmission(reviewID: retryReview.id, message: "Could not save")
-        #expect(coordinator.selectedIdentities == [identity])
+        #expect(coordinator.selectedIdentities == [selected])
         if case .failed(_, _, let message) = coordinator.state {
             #expect(message == "Could not save")
         } else {
@@ -391,12 +329,8 @@ struct TransactionSelectionCoordinatorTests {
         let coordinator = TransactionSelectionCoordinator()
         let context = makeContext()
         coordinator.enter(context: context)
-        let later = try #require(TransactionSelectionIdentity(
-            transactionID: "z", familyRootID: "z", role: .root
-        ))
-        let earlier = try #require(TransactionSelectionIdentity(
-            transactionID: "a", familyRootID: "a", role: .root
-        ))
+        let later = try identity("z")
+        let earlier = try identity("a")
         #expect(coordinator.toggle(later))
         #expect(coordinator.toggle(earlier))
         let preparation = try #require(coordinator.beginPreparation(for: .delete))
@@ -415,10 +349,8 @@ struct TransactionSelectionCoordinatorTests {
     @Test func staleCancelledSubmissionChangesNothing() throws {
         let coordinator = TransactionSelectionCoordinator()
         coordinator.enter(context: makeContext())
-        let identity = try #require(TransactionSelectionIdentity(
-            transactionID: "txn", familyRootID: "txn", role: .root
-        ))
-        #expect(coordinator.toggle(identity))
+        let selected = try identity("txn")
+        #expect(coordinator.toggle(selected))
         let preparation = try #require(coordinator.beginPreparation(for: .delete))
         let review = makeReview(for: preparation)
         #expect(coordinator.accept(review, for: preparation))
@@ -432,12 +364,8 @@ struct TransactionSelectionCoordinatorTests {
     @Test func tapOrderSurvivesPreparationCancellationAndRetryableFailures() throws {
         let coordinator = TransactionSelectionCoordinator()
         coordinator.enter(context: makeContext())
-        let lastAlphabetically = try #require(TransactionSelectionIdentity(
-            transactionID: "z", familyRootID: "z", role: .root
-        ))
-        let firstAlphabetically = try #require(TransactionSelectionIdentity(
-            transactionID: "a", familyRootID: "a", role: .root
-        ))
+        let lastAlphabetically = try identity("z")
+        let firstAlphabetically = try identity("a")
         let ordered = [lastAlphabetically, firstAlphabetically]
         for identity in ordered { #expect(coordinator.toggle(identity)) }
         #expect(coordinator.orderedSelectedIdentities == ordered)
@@ -478,12 +406,8 @@ struct TransactionSelectionCoordinatorTests {
     @Test func reviewCannotReverseOrderedInputs() throws {
         let coordinator = TransactionSelectionCoordinator()
         coordinator.enter(context: makeContext())
-        let first = try #require(TransactionSelectionIdentity(
-            transactionID: "z", familyRootID: "z", role: .root
-        ))
-        let second = try #require(TransactionSelectionIdentity(
-            transactionID: "a", familyRootID: "a", role: .root
-        ))
+        let first = try identity("z")
+        let second = try identity("a")
         #expect(coordinator.toggle(first))
         #expect(coordinator.toggle(second))
         let preparation = try #require(coordinator.beginPreparation(for: .delete))
@@ -494,15 +418,9 @@ struct TransactionSelectionCoordinatorTests {
     }
 
     @Test func orderedSelectionDeduplicatesPhysicalRowsWithoutReorderingFamilies() throws {
-        let child = try #require(TransactionSelectionIdentity(
-            transactionID: "child", familyRootID: "root", role: .child
-        ))
-        let root = try #require(TransactionSelectionIdentity(
-            transactionID: "root", familyRootID: "root", role: .root
-        ))
-        let movedChild = try #require(TransactionSelectionIdentity(
-            transactionID: "child", familyRootID: "child", role: .root
-        ))
+        let child = try identity("child", familyRootID: "root", role: .child)
+        let root = try identity("root")
+        let movedChild = try identity("child")
         var selection = TransactionOrderedSelection([child, root, movedChild, root])
         #expect(selection.identities == [child, root])
         selection.toggle(movedChild)
@@ -533,8 +451,7 @@ struct TransactionSelectionCoordinatorTests {
             dispositions: selections.map {
                 .eligible(TransactionBatchEffectSummary(
                     selection: $0,
-                    affectedTransactionIDs: [$0.transactionID],
-                    description: "One row would be changed."
+                    affectedTransactionIDs: [$0.transactionID]
                 ))
             },
             rowChanges: selections.map {
@@ -544,7 +461,6 @@ struct TransactionSelectionCoordinatorTests {
             metadata: reviewMetadata,
             clearTarget: preparation.intent == .clear ? true : nil,
             reviewFingerprint: "fingerprint",
-            effectsDescription: "One physical row is affected.",
             authorization: nil,
             canSubmit: true
         )

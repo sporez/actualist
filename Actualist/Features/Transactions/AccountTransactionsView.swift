@@ -17,7 +17,6 @@ struct AccountTransactionsView: View {
     let categoryCarryoverIsEnabled: Bool?
     let categoryNotePresentation: ActualNotePresentation?
     let categoryCarryoverIsUpdating: Bool
-    let canEditCategoryCarryover: Bool
     let categoryCarryoverErrorMessage: String?
     let onCategoryCarryoverChanged: @MainActor (Bool) -> Void
     let templateDoor: BudgetTemplateDoorRow?
@@ -36,19 +35,7 @@ struct AccountTransactionsView: View {
     @State private var isCSVImportPresented = false
 
     init(account: ActualAccount) {
-        self.spendingVisit = nil
-        self.scope = .account(account)
-        self.onChanged = {}
-        self.categoryCarryoverIsEnabled = nil
-        self.categoryNotePresentation = nil
-        self.categoryCarryoverIsUpdating = false
-        self.canEditCategoryCarryover = false
-        self.categoryCarryoverErrorMessage = nil
-        self.onCategoryCarryoverChanged = { _ in }
-        self.templateDoor = nil
-        self.onOpenTemplates = {}
-        self.presentation = .navigation
-        _viewModel = State(initialValue: AccountTransactionsViewModel(scope: .account(account)))
+        self.init(scope: .account(account))
     }
 
     init(
@@ -59,7 +46,6 @@ struct AccountTransactionsView: View {
         categoryCarryoverIsEnabled: Bool? = nil,
         categoryNotePresentation: ActualNotePresentation? = nil,
         categoryCarryoverIsUpdating: Bool = false,
-        canEditCategoryCarryover: Bool = false,
         categoryCarryoverErrorMessage: String? = nil,
         onCategoryCarryoverChanged: @escaping @MainActor (Bool) -> Void = { _ in },
         templateDoor: BudgetTemplateDoorRow? = nil,
@@ -72,7 +58,6 @@ struct AccountTransactionsView: View {
         self.categoryCarryoverIsEnabled = categoryCarryoverIsEnabled
         self.categoryNotePresentation = categoryNotePresentation
         self.categoryCarryoverIsUpdating = categoryCarryoverIsUpdating
-        self.canEditCategoryCarryover = canEditCategoryCarryover
         self.categoryCarryoverErrorMessage = categoryCarryoverErrorMessage
         self.onCategoryCarryoverChanged = onCategoryCarryoverChanged
         self.templateDoor = templateDoor
@@ -83,14 +68,6 @@ struct AccountTransactionsView: View {
 
     private var budgetID: String? {
         appState.settings.selectedBudgetID
-    }
-
-    /// Schedule-authoring capability from the store's cached schedules read.
-    /// Unknown (schedules not loaded yet) keeps the entry available; the write
-    /// path's tester-voiced failure remains the backstop.
-    private var supportsScheduleAuthoring: Bool {
-        guard let budgetID else { return true }
-        return appState.localFirstStore.schedules.cachedSchedules(budgetID: budgetID)?.supportsAuthoring ?? true
     }
 
     private var transactionRepository: any TransactionRepositoryProtocol {
@@ -141,18 +118,6 @@ struct AccountTransactionsView: View {
         )
     }
 
-    private var pendingNewTransactionIDs: Set<String> {
-        guard let budgetID else {
-            return []
-        }
-        switch scope {
-        case .account(let account):
-            return appState.pendingNewTransactionIDs(budgetID: budgetID, accountID: account.id)
-        case .spending, .category:
-            return appState.pendingNewTransactionIDs(budgetID: budgetID)
-        }
-    }
-
     private var notificationPresentation: NotificationTransactionVisit.Presentation {
         .init(
             receipt: appState.routeCoordinator.notificationReceipt,
@@ -182,19 +147,12 @@ struct AccountTransactionsView: View {
 
     private var feed: some View {
         let presentationState = notificationPresentation
-        let pendingIDs = pendingNewTransactionIDs
+        let pendingIDs = viewModel.pendingNewTransactionIDs(in: appState)
         let reviewIntent = viewModel.pendingNewTransactionReviewIntent(
             sessionGeneration: appState.localFirstStore.budgetSessionGeneration,
             budgetID: budgetID, pendingTransactionIDs: pendingIDs
         )
-        let displayState = viewModel.displayState(
-            budgetID: budgetID,
-            repository: transactionRepository,
-            pendingNewTransactionIDs: notificationVisit.highlights(pending: pendingIDs, state: appState),
-            privacyModeEnabled: appState.settings.randomizedDisplayValuesEnabled,
-            currency: budgetCurrency,
-            supportsScheduleAuthoring: supportsScheduleAuthoring
-        )
+        let displayState = viewModel.displayState(in: appState, visit: notificationVisit, currency: budgetCurrency)
 
         return List {
             if viewModel.isSearchFieldVisible || viewModel.isSearchActive {
@@ -257,7 +215,7 @@ struct AccountTransactionsView: View {
                 isPrivacyModeEnabled: appState.settings.randomizedDisplayValuesEnabled,
                 highlightsIncomeAmounts: appState.settings.greenIncomeTransactionAmountsEnabled,
                 deletingTransactionID: viewModel.deletingTransactionID,
-                deletePresentation: deletePresentationBinding,
+                deletePresentation: Bindable(viewModel).deletePresentation,
                 clearedSwipe: clearedSwipe,
                 onVisibilityChange: { id, visible in
                     spendingVisit?.visibilityChanged(
@@ -298,7 +256,7 @@ struct AccountTransactionsView: View {
                         await viewModel.confirmDelete(
                             review, currentContext: rowContext,
                             repository: transactionRepository,
-                            onChanged: localDataDidMutate
+                            onChanged: onChanged
                         )
                     }
                 },
@@ -308,7 +266,7 @@ struct AccountTransactionsView: View {
                         await clearedSwipe.confirmUnlock(
                             request, currentContext: rowContext,
                             reconciliationRepository: reconciliationRepository,
-                            onUnlocked: localDataDidMutate
+                            onUnlocked: onChanged
                         )
                     }
                 }
@@ -376,7 +334,10 @@ struct AccountTransactionsView: View {
                             feedContext: transactionBatchFeedContext,
                             budgetID: budgetID,
                             transactionRepository: transactionRepository,
-                            appState: appState
+                            appState: appState,
+                            canMakeTransfer: transactionBatchPresentation.canMakeTransfer(among: displayState.transactions),
+                            currentFeedContext: { transactionBatchFeedContext },
+                            onCommitted: { localDataDidMutate(ifSessionCurrent: $0.sessionCurrent) }
                         )
                     }
                 } else {
@@ -401,7 +362,7 @@ struct AccountTransactionsView: View {
                                 repository: transactionRepository,
                                 runningBalanceSetting: displayState.runningBalanceSetting,
                                 onReconcile: startReconciliation,
-                                onBankSync: localDataDidMutate,
+                                onBankSync: onChanged,
                                 onMoreFilters: presentTransactionFilters,
                                 onSavedFilters: presentSavedTransactionFilters,
                                 onSelectTransactions: {
@@ -558,16 +519,11 @@ struct AccountTransactionsView: View {
         ))
         .modifier(TransactionBatchPresentationHost(
             presentation: transactionBatchPresentation,
+            spendingVisit: spendingVisit,
             selectedBudgetID: budgetID,
             sessionGeneration: appState.localFirstStore.budgetSessionGeneration,
             context: transactionBatchFeedContext,
-            feedContext: {
-                viewModel.transactionBatchFeedContext(
-                    budgetID: budgetID,
-                    sessionGeneration: appState.localFirstStore.budgetSessionGeneration,
-                    repository: transactionRepository
-                )
-            },
+            feedContext: { transactionBatchFeedContext },
             batchRepository: appState.localFirstStore.transactionCommands,
             onCommitted: { localDataDidMutate(ifSessionCurrent: $0.sessionCurrent) },
             duplicateRepository: appState.localFirstStore.transactionCommands,
@@ -575,19 +531,16 @@ struct AccountTransactionsView: View {
             onDuplicateCommitted: { localDataDidMutate(ifSessionCurrent: $0.sessionCurrent) },
             onMergeCommitted: { localDataDidMutate(ifSessionCurrent: $0.sessionCurrent) }
         ))
+        .registerScreenshotSource(
+            model: viewModel, visit: notificationVisit,
+            isEditing: transactionBatchPresentation.isBatchFlowActive || reconciliationCoordinator.state != .idle
+        )
     }
 
     private var searchTextBinding: Binding<String> {
         Binding(
             get: { viewModel.searchText },
             set: { viewModel.searchTextDidChange($0, budgetID: budgetID, repository: transactionRepository) }
-        )
-    }
-
-    private var deletePresentationBinding: Binding<TransactionDeletePresentation?> {
-        Binding(
-            get: { viewModel.deletePresentation },
-            set: { viewModel.deletePresentation = $0 }
         )
     }
 
@@ -605,7 +558,6 @@ struct AccountTransactionsView: View {
             categoryCarryoverIsEnabled: categoryCarryoverIsEnabled,
             categoryNotePresentation: categoryNotePresentation,
             categoryCarryoverIsUpdating: categoryCarryoverIsUpdating,
-            canEditCategoryCarryover: canEditCategoryCarryover,
             categoryCarryoverErrorMessage: categoryCarryoverErrorMessage,
             onCategoryCarryoverChanged: onCategoryCarryoverChanged,
             templateDoor: templateDoor,
@@ -659,19 +611,19 @@ struct AccountTransactionsView: View {
             onCreateAdjustment: {
                 reconciliationCoordinator.createAdjustment(
                     repository: reconciliationRepository,
-                    didMutate: localDataDidMutate
+                    didMutate: onChanged
                 )
             },
             onLockTransactions: {
                 reconciliationCoordinator.lockTransactions(
                     repository: reconciliationRepository,
-                    didMutate: localDataDidMutate
+                    didMutate: onChanged
                 )
             },
             onExit: {
                 reconciliationCoordinator.exit(
                     repository: reconciliationRepository,
-                    didMutate: localDataDidMutate
+                    didMutate: onChanged
                 )
             },
             onRetryRefresh: {
@@ -737,13 +689,9 @@ struct AccountTransactionsView: View {
         }
     }
 
-    private func localDataDidMutate() {
-        onChanged()
-    }
-
     /// A commit's tail reports whether the budget it wrote is still open; a
     /// write to a closed session changes nothing on this screen.
     private func localDataDidMutate(ifSessionCurrent sessionCurrent: Bool) {
-        if sessionCurrent { localDataDidMutate() }
+        if sessionCurrent { onChanged() }
     }
 }

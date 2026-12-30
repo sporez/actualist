@@ -33,6 +33,7 @@ struct WalletTransactionCandidate: Equatable, Sendable, Identifiable {
     /// Raw FinanceKit merchant/description text for `imported_payee` rules.
     var importedPayee: String?
     /// Presentation/payee-lookup value after the existing Wallet cleanup.
+    /// Empty when Wallet gives no merchant or description.
     var payeeName: String
     var date: Date
     var amountMinorUnits: Int
@@ -94,7 +95,7 @@ enum WalletTransactionMapper {
         return WalletTransactionCandidate(
             financialID: fields.id.uuidString.lowercased(),
             importedPayee: rawPayee.isEmpty ? nil : rawPayee,
-            payeeName: payeeName.isEmpty ? "Unknown" : payeeName,
+            payeeName: payeeName,
             date: fields.transactionDate,
             amountMinorUnits: amountMinorUnits,
             isCleared: fields.status == .booked

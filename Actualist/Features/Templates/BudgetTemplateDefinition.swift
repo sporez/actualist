@@ -54,7 +54,7 @@ enum BudgetTemplateDefinition {
     }
 
     static func encode(_ drafts: [BudgetTemplateDraft]) throws -> String {
-        try BudgetTemplateEditorCodec.encode(drafts)
+        try BudgetTemplateEditorEncoder.encode(drafts)
     }
 
     /// Strictly decode and normalize the complete pinned Actual catalog.
@@ -63,13 +63,7 @@ enum BudgetTemplateDefinition {
     }
 
     static func isEditorEditableJSON(_ json: String?, now: Date = Date()) -> Bool {
-        switch BudgetTemplateEditorCodec.decodeEditor(json: json, now: now) {
-        case .success(let drafts?):
-            return drafts.count <= BudgetTemplateEngine.Bounds.maximumEntriesPerCategory
-                && drafts.allSatisfy(BudgetTemplateEditorCodec.isEditorReady)
-        case .success(nil), .failure:
-            return false
-        }
+        drafts(fromJSON: json, now: now) != nil
     }
 
     enum ParseFailure: Error, Equatable {

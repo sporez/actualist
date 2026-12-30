@@ -24,7 +24,7 @@ final class TransactionCommandUITests: XCTestCase {
         XCTAssertTrue(app.descendants(matching: .any)["transaction-merge-input-2-pay-00139"].exists)
         XCTAssertTrue(app.staticTexts["Transaction 1"].exists)
         XCTAssertTrue(app.staticTexts["Transaction 2"].exists)
-        attachScreenshot(named: "merge-input-order-\(layoutName(in: app))", app: app)
+        attachAppScreenshot(named: "merge-input-order-\(layoutName(in: app))", app: app)
         app.buttons["Cancel"].tap()
         XCTAssertTrue(app.staticTexts["transaction-selection-count"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.staticTexts["transaction-selection-count"].label.contains("2"))
@@ -40,7 +40,7 @@ final class TransactionCommandUITests: XCTestCase {
         XCTAssertTrue(app.descendants(matching: .any)["transaction-merge-kept"].exists)
         XCTAssertTrue(app.descendants(matching: .any)["transaction-merge-dropped"].exists)
         XCTAssertTrue(app.buttons["transaction-merge-confirm"].isEnabled)
-        attachScreenshot(named: "merge-kept-dropped-\(layoutName(in: app))", app: app)
+        attachAppScreenshot(named: "merge-kept-dropped-\(layoutName(in: app))", app: app)
         app.buttons["Cancel"].tap()
     }
 
@@ -54,7 +54,7 @@ final class TransactionCommandUITests: XCTestCase {
         XCTAssertTrue(reason.label.contains("different amounts"))
         XCTAssertFalse(app.buttons["transaction-merge-confirm"].isEnabled)
         XCTAssertFalse(app.descendants(matching: .any)["transaction-merge-reconciled-warning"].exists)
-        attachScreenshot(named: "merge-blocked-amount-\(layoutName(in: app))", app: app)
+        attachAppScreenshot(named: "merge-blocked-amount-\(layoutName(in: app))", app: app)
         app.buttons["Cancel"].tap()
         XCTAssertTrue(app.buttons["transaction-selection-done"].waitForExistence(timeout: 5))
     }
@@ -132,7 +132,7 @@ final class TransactionCommandUITests: XCTestCase {
             NSPredicate(format: "label CONTAINS[c] %@", "duplicate entr")
         ).firstMatch
         XCTAssertTrue(confirmUndo.waitForExistence(timeout: 5))
-        attachScreenshot(named: "duplicate-history-undo-\(layoutName(in: app))", app: app)
+        attachAppScreenshot(named: "duplicate-history-undo-\(layoutName(in: app))", app: app)
         confirmUndo.tap()
         XCTAssertTrue(app.staticTexts["Undo Action"].waitForNonExistence(timeout: 10))
     }
@@ -212,12 +212,5 @@ final class TransactionCommandUITests: XCTestCase {
 
     private func layoutName(in app: XCUIApplication) -> String {
         app.frame.width >= 792 ? "wide" : "compact"
-    }
-
-    private func attachScreenshot(named name: String, app: XCUIApplication) {
-        let attachment = XCTAttachment(screenshot: app.screenshot())
-        attachment.name = name
-        attachment.lifetime = .keepAlways
-        add(attachment)
     }
 }

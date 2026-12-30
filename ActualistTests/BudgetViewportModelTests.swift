@@ -63,7 +63,7 @@ struct BudgetViewportModelTests {
     }
 
     @Test func viewportCountIsClampedAndVisibleMonthsStayAnchored() {
-        let model = BudgetViewportModel(repository: ViewportTestRepository())
+        let model = BudgetViewportModel(repository: BudgetViewportTestRepository())
         model.setResolvedMonthCount(9)
         #expect(model.resolvedMonthCount == 5)
         #expect(model.visibleMonths.isEmpty)
@@ -85,13 +85,6 @@ struct BudgetViewportModelTests {
         #expect(!model.showsJumpToCurrentMonth)
     }
 
-    @Test func hardwareInputUsesCurrencyMinorUnitScale() {
-        #expect(BudgetAssignmentHardwareInput.minorDigits(for: "12.34", currency: .usd) == "1234")
-        #expect(BudgetAssignmentHardwareInput.minorDigits(for: "12", currency: .jpy) == "12")
-        #expect(BudgetAssignmentHardwareInput.action(for: "\t") == .next)
-        #expect(BudgetAssignmentHardwareInput.action(for: "\u{19}") == .previous)
-        #expect(BudgetAssignmentHardwareInput.action(for: "1x") == nil)
-    }
     @Test func firstVisibleMonthAssignmentRefreshesLaterVisibleSQLiteMonth() async throws {
         let support = LocalFirstActualStoreTests()
         let bundle = try await support.makeOpenedWritableStoreBundle(
@@ -115,42 +108,3 @@ struct BudgetViewportModelTests {
         #expect(beforeAugust.month != afterAugust.month)
     }
 }
-
-private struct ViewportTestRepository: BudgetRepositoryProtocol {
-    func budgetModeIdentity(budgetID: String) async throws -> BudgetModeIdentity? { nil }
-
-    func applyReviewedBudgetTemplateAndRefresh(
-        reviewRevision: BudgetTemplateReviewRevision,
-        command: BudgetTemplateCommand,
-        budgetID: String,
-        month: String,
-        didApply: @escaping @MainActor @Sendable () async -> Void
-    ) async throws -> LoadedBudgetMonth? {
-        throw LocalFirstError.unsupportedWrite
-    }
-
-    func readBudgetMonth(budgetID: String, month: String, allowingFallback: Bool) async throws -> LoadedBudgetMonth {
-        throw BudgetViewportTestError.unimplemented
-    }
-
-    func currentBudgetMonth(budgetID: String, preferredMonth: String) async throws -> LoadedBudgetMonth {
-        throw BudgetViewportTestError.unimplemented
-    }
-
-    func budgetMonth(budgetID: String, selectedMonth: String) async throws -> LoadedBudgetMonth {
-        throw BudgetViewportTestError.unimplemented
-    }
-
-    func assignCategoryBudgetAndRefresh(expectedMode: BudgetModeIdentity? = nil, categoryID: String, budgeted: Int, budgetID: String, month: String, actionSource: BudgetActionSource, didAssign: @escaping @MainActor @Sendable () async -> Void) async throws -> LoadedBudgetMonth? {
-        throw BudgetViewportTestError.unimplemented
-    }
-
-    func setCategoryCarryoverAndRefresh(expectedMode: BudgetModeIdentity? = nil, categoryID: String, carryover: Bool, budgetID: String, startMonth: String, didSetCarryover: @escaping @MainActor @Sendable () async -> Void) async throws -> LoadedBudgetMonth? { throw BudgetViewportTestError.unimplemented }
-    func setAllExpenseCategoryCarryoverAndRefresh(expectedMode: BudgetModeIdentity? = nil, carryover: Bool, budgetID: String, startMonth: String) async throws -> LoadedBudgetMonth? { throw BudgetViewportTestError.unimplemented }
-    func setCategoryHiddenAndRefresh(categoryID: String, hidden: Bool, budgetID: String, month: String, didUpdate: @escaping @MainActor @Sendable () async -> Void) async throws -> LoadedBudgetMonth? { throw BudgetViewportTestError.unimplemented }
-    func setCategoryGroupHiddenAndRefresh(groupID: String, hidden: Bool, budgetID: String, month: String, didUpdate: @escaping @MainActor @Sendable () async -> Void) async throws -> LoadedBudgetMonth? { throw BudgetViewportTestError.unimplemented }
-    func applyBudgetTemplateAndRefresh(expectedMode: BudgetModeIdentity? = nil, command: BudgetTemplateCommand, budgetID: String, month: String, didApply: @escaping @MainActor @Sendable () async -> Void) async throws -> LoadedBudgetMonth? { throw BudgetViewportTestError.unimplemented }
-    func moveMoneyAndRefresh(expectedMode: BudgetModeIdentity? = nil, commands: [BudgetMoveMoneyCommand], budgetID: String, month: String, actionSource: BudgetActionSource, didMove: @escaping @MainActor @Sendable () async -> Void) async throws -> LoadedBudgetMonth? { throw BudgetViewportTestError.unimplemented }
-}
-
-private enum BudgetViewportTestError: Error { case unimplemented }

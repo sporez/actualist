@@ -14,7 +14,7 @@ final class AccountLifecycleUITests: XCTestCase {
 
         try openOverviewRename(for: originalName, in: app)
         try replaceRenameField(expectedCurrentName: originalName, with: cancelledName, in: app)
-        attachScreenshot(named: "account-lifecycle-row-rename-cancel-\(layoutName(for: app))", app: app)
+        attachAppScreenshot(named: "account-lifecycle-row-rename-cancel-\(layoutName(for: app))", app: app)
         app.buttons["Cancel"].tap()
 
         XCTAssertTrue(app.buttons["account-lifecycle-rename-button"].waitForNonExistence(timeout: 5))
@@ -29,7 +29,7 @@ final class AccountLifecycleUITests: XCTestCase {
 
         let savedRow = accountOverviewButton(accountID: "checking", expectedName: savedName, in: app)
         XCTAssertFalse(savedRow.label.contains(originalName))
-        attachScreenshot(named: "account-lifecycle-row-renamed-\(layoutName(for: app))", app: app)
+        attachAppScreenshot(named: "account-lifecycle-row-renamed-\(layoutName(for: app))", app: app)
     }
 
     func testAccountDetailMenuSupportsRepeatedRenameAndRefreshesHeaderAndList() throws {
@@ -45,7 +45,7 @@ final class AccountLifecycleUITests: XCTestCase {
         try openAccountDetail(named: originalName, in: app)
         try openDetailRename(in: app)
         try replaceRenameField(expectedCurrentName: originalName, with: firstName, in: app)
-        attachScreenshot(named: "account-lifecycle-detail-rename-light-\(layoutName(for: app))", app: app)
+        attachAppScreenshot(named: "account-lifecycle-detail-rename-light-\(layoutName(for: app))", app: app)
         try submitRename(in: app)
         XCTAssertTrue(app.navigationBars[firstName].waitForExistence(timeout: 8))
 
@@ -59,7 +59,7 @@ final class AccountLifecycleUITests: XCTestCase {
         let finalRow = accountOverviewButton(accountID: "checking", expectedName: secondName, in: app)
         XCTAssertFalse(finalRow.label.contains(originalName))
         XCTAssertFalse(finalRow.label.contains(firstName))
-        attachScreenshot(named: "account-lifecycle-detail-renamed-twice-light-\(layoutName(for: app))", app: app)
+        attachAppScreenshot(named: "account-lifecycle-detail-renamed-twice-light-\(layoutName(for: app))", app: app)
     }
 
     func testAccountsRowHasNoActionsButtonAndLongPressOpensTheActions() throws {
@@ -96,7 +96,7 @@ final class AccountLifecycleUITests: XCTestCase {
         let reopenButton = app.buttons["account-lifecycle-reopen-button"]
         XCTAssertTrue(reopenButton.waitForExistence(timeout: 5))
         XCTAssertTrue(reopenButton.isEnabled)
-        attachScreenshot(named: "account-lifecycle-reopen-sheet-\(layoutName(for: app))", app: app)
+        attachAppScreenshot(named: "account-lifecycle-reopen-sheet-\(layoutName(for: app))", app: app)
         reopenButton.tap()
 
         XCTAssertTrue(app.buttons["account-lifecycle-reopen-button"].waitForNonExistence(timeout: 8))
@@ -106,7 +106,7 @@ final class AccountLifecycleUITests: XCTestCase {
         XCTAssertTrue(reopened.waitForExistence(timeout: 8))
         XCTAssertGreaterThanOrEqual(reopened.frame.minY, offBudgetSection.frame.maxY)
         XCTAssertTrue(closedSection.waitForNonExistence(timeout: 5))
-        attachScreenshot(named: "account-lifecycle-reopened-off-budget-\(layoutName(for: app))", app: app)
+        attachAppScreenshot(named: "account-lifecycle-reopened-off-budget-\(layoutName(for: app))", app: app)
     }
 
     func testOrdinaryCloseReviewsTransferBeforeConfirmation() throws {
@@ -122,7 +122,7 @@ final class AccountLifecycleUITests: XCTestCase {
         ].exists)
         let close = try selectClosingDestination("High-Yield Savings", in: app)
         XCTAssertTrue(close.isEnabled)
-        attachScreenshot(named: "account-lifecycle-close-review-\(layoutName(for: app))", app: app)
+        attachAppScreenshot(named: "account-lifecycle-close-review-\(layoutName(for: app))", app: app)
 
         app.buttons["Cancel"].tap()
         XCTAssertTrue(app.staticTexts["Review what changes before continuing."].waitForNonExistence(timeout: 5))
@@ -155,12 +155,12 @@ final class AccountLifecycleUITests: XCTestCase {
         let warning = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "This can't be undone.")).firstMatch
         XCTAssertTrue(warning.waitForExistence(timeout: 5))
         let originalWarning = warning.label
-        attachScreenshot(named: "force-delete-review-\(layoutName(for: app))", app: app)
+        attachAppScreenshot(named: "force-delete-review-\(layoutName(for: app))", app: app)
 
         let dialog = app.staticTexts["Delete Everyday Checking and all its transactions?"]
         primary.tap()
         XCTAssertTrue(dialog.waitForExistence(timeout: 5))
-        attachScreenshot(named: "force-delete-confirmation-\(layoutName(for: app))", app: app)
+        attachAppScreenshot(named: "force-delete-confirmation-\(layoutName(for: app))", app: app)
         // Native confirmation popovers dismiss outside on both compact and wide layouts.
         app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.18)).tap()
         XCTAssertTrue(dialog.waitForNonExistence(timeout: 5))
@@ -211,7 +211,7 @@ final class AccountLifecycleUITests: XCTestCase {
             in: app
         )
         XCTAssertTrue(closedChecking.waitForExistence(timeout: 8))
-        attachScreenshot(named: "account-lifecycle-close-submitted-\(layoutName(for: app))", app: app)
+        attachAppScreenshot(named: "account-lifecycle-close-submitted-\(layoutName(for: app))", app: app)
     }
 
     func testCloseDestinationChangesKeepReviewInPlace() throws {
@@ -233,7 +233,7 @@ final class AccountLifecycleUITests: XCTestCase {
         let reviewHeader = app.staticTexts["Review what changes before continuing."]
         XCTAssertTrue(reviewHeader.waitForExistence(timeout: 5))
         let initialNavigationFrame = reviewHeader.frame
-        attachScreenshot(named: "close-picker-before-\(theme)-\(layoutName(for: app))", app: app)
+        attachAppScreenshot(named: "close-picker-before-\(theme)-\(layoutName(for: app))", app: app)
 
         for (index, destination) in ["High-Yield Savings", "Harbor Credit Card", "High-Yield Savings"].enumerated() {
             let close = try selectClosingDestination(destination, in: app)
@@ -247,7 +247,7 @@ final class AccountLifecycleUITests: XCTestCase {
                 accuracy: 1
             )
             XCTAssertTrue(app.buttons["account-lifecycle-destination-picker"].label.contains(destination))
-            attachScreenshot(named: "close-picker-\(index)-\(theme)-\(layoutName(for: app))", app: app)
+            attachAppScreenshot(named: "close-picker-\(index)-\(theme)-\(layoutName(for: app))", app: app)
         }
         app.buttons["Cancel"].tap()
         XCTAssertTrue(app.staticTexts["Review what changes before continuing."].waitForNonExistence(timeout: 5))
@@ -305,7 +305,7 @@ final class AccountLifecycleUITests: XCTestCase {
         XCTAssertFalse(disabledReopen.isEnabled)
         XCTAssertFalse(app.buttons["account-lifecycle-rename-button"].exists)
         XCTAssertFalse(app.buttons["account-lifecycle-reopen-button"].exists)
-        attachScreenshot(named: "account-lifecycle-sample-values-gating-\(layoutName(for: app))", app: app)
+        attachAppScreenshot(named: "account-lifecycle-sample-values-gating-\(layoutName(for: app))", app: app)
     }
 
     private func launchMutableAccounts(theme: String? = nil, lightOnWide: Bool = false) -> XCUIApplication {
@@ -556,12 +556,5 @@ final class AccountLifecycleUITests: XCTestCase {
 
     private func layoutName(for app: XCUIApplication) -> String {
         isWide(app) ? "wide" : "compact"
-    }
-
-    private func attachScreenshot(named name: String, app: XCUIApplication) {
-        let attachment = XCTAttachment(screenshot: app.screenshot())
-        attachment.name = name
-        attachment.lifetime = .keepAlways
-        add(attachment)
     }
 }

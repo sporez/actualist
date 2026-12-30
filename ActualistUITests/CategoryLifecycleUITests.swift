@@ -11,7 +11,7 @@ final class CategoryLifecycleUITests: XCTestCase {
         let app = launchDemo()
         guard app.frame.width < 792 else { throw XCTSkip("Requires a compact native window") }
         XCTAssertTrue(app.buttons["Budget Actions"].waitForExistence(timeout: 15))
-        attachScreenshot(named: "category-lifecycle-compact-budget")
+        attachScreenScreenshot(named: "category-lifecycle-compact-budget")
 
         let group = app.buttons["budget-group-essentials"]
         XCTAssertTrue(group.waitForExistence(timeout: 5))
@@ -23,7 +23,7 @@ final class CategoryLifecycleUITests: XCTestCase {
         let renameSheet = app.descendants(matching: .any)["budget-category-lifecycle-name-sheet"]
         XCTAssertTrue(renameSheet.waitForExistence(timeout: 5))
         assertMediumSheet(renameSheet, in: app)
-        attachScreenshot(named: "category-lifecycle-compact-rename")
+        attachScreenScreenshot(named: "category-lifecycle-compact-rename")
         app.buttons["Cancel"].tap()
 
         app.buttons["Budget Actions"].tap()
@@ -32,20 +32,20 @@ final class CategoryLifecycleUITests: XCTestCase {
         XCTAssertTrue(app.buttons["History"].exists)
         XCTAssertTrue(app.buttons["Notes"].exists)
         XCTAssertTrue(app.buttons["Templates"].exists)
-        attachScreenshot(named: "category-lifecycle-compact-actions-root")
+        attachScreenScreenshot(named: "category-lifecycle-compact-actions-root")
 
         categoriesMenu.tap()
         XCTAssertTrue(app.buttons["budget-new-category"].waitForExistence(timeout: 3))
         XCTAssertTrue(app.buttons["budget-new-group"].exists)
         XCTAssertTrue(app.buttons["Show Hidden Categories"].exists)
-        attachScreenshot(named: "category-lifecycle-compact-actions-categories")
+        attachScreenScreenshot(named: "category-lifecycle-compact-actions-categories")
         app.buttons["budget-new-category"].tap()
         let createSheet = app.descendants(matching: .any)["budget-category-lifecycle-name-sheet"]
         XCTAssertTrue(createSheet.waitForExistence(timeout: 5))
         assertMediumSheet(createSheet, in: app)
         XCTAssertTrue(app.textFields["budget-category-lifecycle-name"].exists)
         XCTAssertTrue(app.buttons["budget-category-lifecycle-group"].exists)
-        attachScreenshot(named: "category-lifecycle-compact-create")
+        attachScreenScreenshot(named: "category-lifecycle-compact-create")
         app.buttons["Cancel"].tap()
 
         let category = app.buttons["budget-category-rent"]
@@ -60,7 +60,7 @@ final class CategoryLifecycleUITests: XCTestCase {
         assertLargeSheet(reorderSheet, in: app)
         XCTAssertTrue(app.descendants(matching: .any)["budget-category-reorder-category-rent"].exists)
         XCTAssertTrue(app.buttons["budget-category-reorder-save"].exists)
-        attachScreenshot(named: "category-lifecycle-compact-reorder")
+        attachScreenScreenshot(named: "category-lifecycle-compact-reorder")
         app.buttons["budget-category-reorder-save"].tap()
         XCTAssertTrue(app.descendants(matching: .any)["budget-category-reorder-sheet"]
             .waitForNonExistence(timeout: 5))
@@ -80,7 +80,7 @@ final class CategoryLifecycleUITests: XCTestCase {
         assertMediumSheet(deleteSheet, in: app)
         XCTAssertTrue(app.buttons["budget-category-delete-destination"].exists)
         XCTAssertFalse(app.buttons["budget-category-delete-confirm"].isEnabled)
-        attachScreenshot(named: "category-lifecycle-compact-delete")
+        attachScreenScreenshot(named: "category-lifecycle-compact-delete")
         app.buttons["Cancel"].tap()
     }
 
@@ -114,7 +114,7 @@ final class CategoryLifecycleUITests: XCTestCase {
             reorderedGroupHandles.element(boundBy: 0).identifier,
             "budget-category-reorder-group-lifestyle"
         )
-        attachScreenshot(named: "category-lifecycle-compact-group-reordered")
+        attachScreenScreenshot(named: "category-lifecycle-compact-group-reordered")
 
         app.buttons["budget-category-reorder-save"].tap()
         XCTAssertTrue(app.descendants(matching: .any)["budget-category-reorder-sheet"]
@@ -173,7 +173,7 @@ final class CategoryLifecycleUITests: XCTestCase {
             reorderedCategoryHandles.element(boundBy: 0).identifier,
             "budget-category-reorder-category-groceries"
         )
-        attachScreenshot(named: "category-lifecycle-compact-category-reordered")
+        attachScreenScreenshot(named: "category-lifecycle-compact-category-reordered")
 
         groceries.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
             .press(
@@ -192,7 +192,7 @@ final class CategoryLifecycleUITests: XCTestCase {
             reorderedCategoryHandles.element(boundBy: 2).identifier,
             "budget-category-reorder-category-groceries"
         )
-        attachScreenshot(named: "category-lifecycle-compact-category-reordered-twice")
+        attachScreenScreenshot(named: "category-lifecycle-compact-category-reordered-twice")
 
         app.buttons["budget-category-reorder-save"].tap()
         XCTAssertTrue(app.descendants(matching: .any)["budget-category-reorder-sheet"]
@@ -240,7 +240,7 @@ final class CategoryLifecycleUITests: XCTestCase {
         app.buttons["Templates"].tap()
         XCTAssertTrue(app.buttons["Apply Template"].waitForExistence(timeout: 3))
         XCTAssertTrue(app.buttons["Apply Template Overwrite"].exists)
-        attachScreenshot(named: "category-lifecycle-compact-actions-templates")
+        attachScreenScreenshot(named: "category-lifecycle-compact-actions-templates")
     }
 
     func testCompactTemplatePreviewSwitchesTwiceAndAppliesSelectedMode() throws {
@@ -269,12 +269,12 @@ final class CategoryLifecycleUITests: XCTestCase {
         ).firstMatch.waitForExistence(timeout: 5))
         XCTAssertTrue(app.staticTexts["Priority 1"].firstMatch.waitForExistence(timeout: 5))
         XCTAssertTrue(app.staticTexts["Priority 0"].firstMatch.waitForExistence(timeout: 5))
-        attachScreenshot(named: "template-preview-overwrite-after-switches")
+        attachScreenScreenshot(named: "template-preview-overwrite-after-switches")
         let previewScroll = app.scrollViews.firstMatch
         previewScroll.swipeUp()
         XCTAssertTrue(app.staticTexts["Priorities 1, 2"].firstMatch.waitForExistence(timeout: 5))
         XCTAssertTrue(apply.isHittable)
-        attachScreenshot(named: "template-preview-overwrite-scrolled")
+        attachScreenScreenshot(named: "template-preview-overwrite-scrolled")
 
         XCTAssertTrue(apply.isEnabled)
         apply.tap()
@@ -309,15 +309,15 @@ final class CategoryLifecycleUITests: XCTestCase {
         XCTAssertTrue(waitForValue("Skipped", of: name))
         XCTAssertTrue(tile.exists, "A skipped tile stays in the list")
         XCTAssertTrue(app.staticTexts[Self.categoryCount(tileCount - 1)].firstMatch.waitForExistence(timeout: 5))
-        XCTAssertTrue(waitForEnabled(apply))
-        attachScreenshot(named: "template-preview-skipped-tile")
+        XCTAssertTrue(apply.wait(for: \.isEnabled, toEqual: true, timeout: 10))
+        attachScreenScreenshot(named: "template-preview-skipped-tile")
 
         tile.tap()
         XCTAssertTrue(waitForValue("Included", of: name))
         XCTAssertTrue(app.staticTexts[Self.categoryCount(tileCount)].firstMatch.waitForExistence(timeout: 5))
         tile.tap()
         XCTAssertTrue(waitForValue("Skipped", of: name))
-        XCTAssertTrue(waitForEnabled(apply))
+        XCTAssertTrue(apply.wait(for: \.isEnabled, toEqual: true, timeout: 10))
         apply.tap()
         XCTAssertTrue(apply.waitForNonExistence(timeout: 10))
     }
@@ -331,13 +331,6 @@ final class CategoryLifecycleUITests: XCTestCase {
             predicate: NSPredicate(format: "value == %@", value), object: element
         )
         return XCTWaiter().wait(for: [expectation], timeout: 5) == .completed
-    }
-
-    private func waitForEnabled(_ element: XCUIElement) -> Bool {
-        let expectation = XCTNSPredicateExpectation(
-            predicate: NSPredicate(format: "isEnabled == true"), object: element
-        )
-        return XCTWaiter().wait(for: [expectation], timeout: 10) == .completed
     }
 
     func testCompactTemplatePreviewSurvivesAppSwitcherReturn() throws {
@@ -371,7 +364,7 @@ final class CategoryLifecycleUITests: XCTestCase {
             XCTAssertTrue(apply.isEnabled)
             XCTAssertEqual(apply.label, "Apply Template Overwrite")
         }
-        attachScreenshot(named: "template-preview-after-app-switcher-return")
+        attachScreenScreenshot(named: "template-preview-after-app-switcher-return")
     }
 
     func testCompactTemplatePreviewUsesLightPalette() throws {
@@ -390,13 +383,13 @@ final class CategoryLifecycleUITests: XCTestCase {
         XCTAssertTrue(app.descendants(matching: .any).matching(
             NSPredicate(format: "identifier BEGINSWITH 'template-preview-category-'")
         ).firstMatch.waitForExistence(timeout: 5))
-        attachScreenshot(named: "template-preview-light-overwrite")
+        attachScreenScreenshot(named: "template-preview-light-overwrite")
         let firstTile = app.descendants(matching: .any).matching(
             NSPredicate(format: "identifier BEGINSWITH 'template-preview-category-'")
         ).firstMatch
         firstTile.tap()
         XCTAssertTrue(waitForValue("Skipped", of: firstTile.descendants(matching: .any)["template-review-tile-name"]))
-        attachScreenshot(named: "template-preview-light-skipped-tile")
+        attachScreenScreenshot(named: "template-preview-light-skipped-tile")
         app.buttons["Cancel"].tap()
         app.terminate()
 
@@ -410,7 +403,7 @@ final class CategoryLifecycleUITests: XCTestCase {
         guard app.frame.width < 792 else { throw XCTSkip("Requires a compact native window") }
         openUnfundedTemplatePreview(in: app)
         assertUnfundedTemplatePreview(in: app)
-        attachScreenshot(named: "template-preview-unfunded-dark")
+        attachScreenScreenshot(named: "template-preview-unfunded-dark")
     }
 
     func testCompactTemplatePreviewShowsReadableUnfundedTargetsInLightTheme() throws {
@@ -423,7 +416,7 @@ final class CategoryLifecycleUITests: XCTestCase {
         app = launchDemo(replaceDemo: false)
         openUnfundedTemplatePreview(in: app)
         assertUnfundedTemplatePreview(in: app)
-        attachScreenshot(named: "template-preview-unfunded-light")
+        attachScreenScreenshot(named: "template-preview-unfunded-light")
         app.buttons["Cancel"].tap()
         app.terminate()
 
@@ -483,7 +476,7 @@ final class CategoryLifecycleUITests: XCTestCase {
         let createSheet = app.descendants(matching: .any)["budget-category-lifecycle-name-sheet"]
         XCTAssertTrue(createSheet.waitForExistence(timeout: 5))
         assertMediumSheet(createSheet, in: app)
-        attachScreenshot(named: "category-lifecycle-light-create")
+        attachScreenScreenshot(named: "category-lifecycle-light-create")
         app.buttons["Cancel"].tap()
 
         let category = app.buttons["budget-category-rent"]
@@ -494,7 +487,7 @@ final class CategoryLifecycleUITests: XCTestCase {
         let reorderSheet = app.descendants(matching: .any)["budget-category-reorder-sheet"]
         XCTAssertTrue(reorderSheet.waitForExistence(timeout: 5))
         assertLargeSheet(reorderSheet, in: app)
-        attachScreenshot(named: "category-lifecycle-light-reorder")
+        attachScreenScreenshot(named: "category-lifecycle-light-reorder")
         app.buttons["Cancel"].tap()
 
         category.press(forDuration: 1)
@@ -503,7 +496,7 @@ final class CategoryLifecycleUITests: XCTestCase {
         let deleteSheet = app.descendants(matching: .any)["budget-category-delete-sheet"]
         XCTAssertTrue(deleteSheet.waitForExistence(timeout: 5))
         assertMediumSheet(deleteSheet, in: app)
-        attachScreenshot(named: "category-lifecycle-light-delete")
+        attachScreenScreenshot(named: "category-lifecycle-light-delete")
         app.buttons["Cancel"].tap()
         app.terminate()
 
@@ -526,7 +519,7 @@ final class CategoryLifecycleUITests: XCTestCase {
         app.buttons["Rename"].tap()
         XCTAssertTrue(app.descendants(matching: .any)["budget-category-lifecycle-name-sheet"]
             .waitForExistence(timeout: 5))
-        attachScreenshot(named: "category-lifecycle-wide-rename")
+        attachScreenScreenshot(named: "category-lifecycle-wide-rename")
         app.buttons["Cancel"].tap()
 
         app.buttons["Budget Actions"].tap()
@@ -543,12 +536,12 @@ final class CategoryLifecycleUITests: XCTestCase {
         XCTAssertTrue(app.buttons["budget-grid-category-rename-rent"].waitForExistence(timeout: 3))
         XCTAssertTrue(app.buttons["budget-grid-category-reorder-rent"].exists)
         XCTAssertTrue(app.buttons["budget-grid-category-delete-rent"].exists)
-        attachScreenshot(named: "category-lifecycle-wide-delete-menu")
+        attachScreenScreenshot(named: "category-lifecycle-wide-delete-menu")
         app.buttons["budget-grid-category-reorder-rent"].tap()
         XCTAssertTrue(app.descendants(matching: .any)["budget-category-reorder-sheet"]
             .waitForExistence(timeout: 5))
         XCTAssertTrue(app.descendants(matching: .any)["budget-category-reorder-category-rent"].exists)
-        attachScreenshot(named: "category-lifecycle-wide-reorder")
+        attachScreenScreenshot(named: "category-lifecycle-wide-reorder")
         app.buttons["Cancel"].tap()
     }
 
@@ -647,12 +640,5 @@ final class CategoryLifecycleUITests: XCTestCase {
             file: file,
             line: line
         )
-    }
-
-    private func attachScreenshot(named name: String) {
-        let attachment = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
-        attachment.name = name
-        attachment.lifetime = .keepAlways
-        add(attachment)
     }
 }

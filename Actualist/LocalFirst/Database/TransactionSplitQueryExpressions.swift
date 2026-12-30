@@ -28,7 +28,6 @@ struct TransactionSplitQueryExpressions: Equatable, Sendable {
     let importedPayee: String
     let schedule: String
     let tombstone: String?
-    let hasIsChildColumn: Bool
     let hasParentIDColumn: Bool
     let hasSortOrderColumn: Bool
     let hasStartingBalanceColumn: Bool
@@ -137,11 +136,9 @@ extension TransactionSplitQueryExpressions {
         func physical(_ names: [String], fallback: String) -> String {
             names.first(where: columns.contains) ?? fallback
         }
-        let hasIsChildColumn = TransactionRowColumns.isChild(in: columns) != nil
         let hasParentIDColumn = columns.contains("parent_id")
         let isChild: String
-        if hasIsChildColumn {
-            let name = physical(TransactionRowColumns.isChildAliases, fallback: "0")
+        if let name = TransactionRowColumns.isChild(in: columns) {
             if hasParentIDColumn {
                 // NULL isChild is unmigrated, not an explicit 0. Explicit 0 still wins over parent_id.
                 isChild = """
@@ -185,7 +182,6 @@ extension TransactionSplitQueryExpressions {
             importedPayee: physical(TransactionRowColumns.importedPayeeAliases, fallback: "NULL"),
             schedule: physical(["schedule"], fallback: "NULL"),
             tombstone: columns.contains("tombstone") ? "tombstone" : (columns.contains("deleted") ? "deleted" : nil),
-            hasIsChildColumn: hasIsChildColumn,
             hasParentIDColumn: hasParentIDColumn,
             hasSortOrderColumn: columns.contains("sort_order"),
             hasStartingBalanceColumn: columns.contains("starting_balance_flag")

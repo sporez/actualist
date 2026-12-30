@@ -33,7 +33,6 @@ struct WatchRootView: View {
 
 private struct WatchPagesView: View {
     @Environment(WatchNavigation.self) private var navigation
-    @Environment(\.watchPalette) private var palette
     let budget: WatchBudget
 
     var body: some View {

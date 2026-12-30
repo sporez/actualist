@@ -36,20 +36,13 @@ struct QuickActionsWidget: Widget {
             intent: QuickActionsConfigurationIntent.self,
             provider: QuickActionsTimelineProvider()
         ) { entry in
-            QuickActionsWidgetView(entry: entry).widgetTheme(entry.appearance)
+            QuickActionsRow(actions: entry.configuration.actions)
+                .frame(maxHeight: .infinity)
+                .widgetTheme(entry.appearance)
         }
         .configurationDisplayName("Quick Actions")
         .description("Open your favorite actions. Choose four and set their order in Edit Widget.")
         .supportedFamilies([.systemMedium])
-    }
-}
-
-struct QuickActionsWidgetView: View {
-    let entry: QuickActionsEntry
-
-    var body: some View {
-        QuickActionsRow(actions: entry.configuration.actions)
-            .frame(maxHeight: .infinity)
     }
 }
 

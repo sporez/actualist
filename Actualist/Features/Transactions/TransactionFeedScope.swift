@@ -310,14 +310,6 @@ enum TransactionFeedScope: Hashable {
         }
     }
 
-    var refreshTargetDescription: String {
-        switch self {
-        case .account: "this account"
-        case .spending: "Spending"
-        case .category: "this category"
-        }
-    }
-
     var categoryDetails: CategoryMonthDetails? {
         guard case .category(let details) = self else { return nil }
         return details

@@ -131,12 +131,7 @@ struct BudgetLaunchRevisionRecord: Codable, Equatable, Sendable {
 
 /// One immutable per-budget handle. All revision and snapshot operations share
 /// the manager-owned lock, making compare-and-write atomic with revision bumps.
-///
-/// Invariant: every stored property is an immutable `let` (strings, URLs, and
-/// the lock-protected `access` object), and all file operations go through
-/// `access`, which serializes them. Plan item 7.3 is expected to drop the
-/// `@unchecked` here.
-struct BudgetLaunchSnapshotFiles: @unchecked Sendable {
+struct BudgetLaunchSnapshotFiles: Sendable {
     let localFileID: String
     let revisionURL: URL
     let snapshotURL: URL
@@ -220,7 +215,7 @@ final class BudgetLaunchSnapshotFileAccess: @unchecked Sendable {
         #if DEBUG
         MainThreadCallLog.record("launchSnapshotPrepare", key: revisionURL.path)
         #endif
-        return try withLock {
+        return try lock.withLock {
             if let record = try validRevisionRecord(at: revisionURL, localFileID: localFileID) {
                 return record.revision
             }
@@ -240,7 +235,7 @@ final class BudgetLaunchSnapshotFileAccess: @unchecked Sendable {
         #if DEBUG
         MainThreadCallLog.record("launchSnapshotRead", key: revisionURL.path)
         #endif
-        return try withLock {
+        return try lock.withLock {
             guard let record = try validRevisionRecord(at: revisionURL, localFileID: localFileID) else {
                 try removeIfPresent(snapshotURL)
                 let initial = BudgetLaunchRevisionRecord(localFileID: localFileID, revision: 0)
@@ -261,7 +256,7 @@ final class BudgetLaunchSnapshotFileAccess: @unchecked Sendable {
     }
 
     func advanceRevision(localFileID: String, revisionURL: URL, snapshotURL: URL) throws -> UInt64 {
-        try withLock {
+        try lock.withLock {
             let record = try validRevisionRecord(at: revisionURL, localFileID: localFileID)
             if record == nil {
                 try removeIfPresent(snapshotURL)
@@ -286,7 +281,7 @@ final class BudgetLaunchSnapshotFileAccess: @unchecked Sendable {
         #if DEBUG
         MainThreadCallLog.record("launchSnapshotWrite", key: snapshotURL.path)
         #endif
-        return try withLock {
+        return try lock.withLock {
             guard let record = try validRevisionRecord(at: revisionURL, localFileID: localFileID),
                   record.revision == expectedRevision,
                   snapshot.revision == expectedRevision,
@@ -338,11 +333,5 @@ final class BudgetLaunchSnapshotFileAccess: @unchecked Sendable {
         if fileManager.fileExists(atPath: url.path) {
             try fileManager.removeItem(at: url)
         }
-    }
-
-    private func withLock<T>(_ operation: () throws -> T) rethrows -> T {
-        lock.lock()
-        defer { lock.unlock() }
-        return try operation()
     }
 }

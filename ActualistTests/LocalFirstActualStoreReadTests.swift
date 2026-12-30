@@ -1,9 +1,5 @@
 import Foundation
-import GRDB
-import Security
-import SwiftUI
 import Testing
-import ZIPFoundation
 @testable import Actualist
 
 extension LocalFirstActualStoreTests {
@@ -315,8 +311,6 @@ extension LocalFirstActualStoreTests {
         ]
         #expect(july.alerts.first(where: { $0.kind == "uncategorizedTransactions" })?.count == 4)
         #expect(Set(julyCached.transactions.compactMap(\.id)) == reviewableIDs)
-        #expect(!julyCached.transactions.contains { $0.id == "july-split" || $0.id == "july-split-b" })
-        #expect(!julyCached.transactions.contains { $0.id == "july-on-budget-xfer" || $0.id == "july-tracking" })
         #expect(june.alerts.first(where: { $0.kind == "uncategorizedTransactions" })?.count == 4)
         #expect(Set(juneCached.transactions.compactMap(\.id)) == reviewableIDs)
     }

@@ -115,7 +115,7 @@ final class TransactionScheduleConversionUITests: XCTestCase {
         let review = app.descendants(matching: .any)["transaction-schedule-conversion-review"]
         XCTAssertTrue(review.waitForExistence(timeout: 10))
         XCTAssertTrue(app.staticTexts["Convert Future Transaction"].exists)
-        attachScreenshot(named: "\(screenshotName)-\(layoutName(in: app))", app: app)
+        attachAppScreenshot(named: "\(screenshotName)-\(layoutName(in: app))", app: app)
         let reviewScroll = app.scrollViews.containing(
             .staticText, identifier: "Convert Future Transaction"
         ).firstMatch
@@ -125,7 +125,7 @@ final class TransactionScheduleConversionUITests: XCTestCase {
             reviewScroll.swipeUp()
         }
         XCTAssertTrue(account.isHittable, "The reviewed account must be reachable by scrolling")
-        attachScreenshot(named: "\(screenshotName)-account-\(layoutName(in: app))", app: app)
+        attachAppScreenshot(named: "\(screenshotName)-account-\(layoutName(in: app))", app: app)
         XCTAssertTrue(app.buttons["transaction-schedule-conversion-cancel"].isHittable)
         app.buttons["transaction-schedule-conversion-cancel"].tap()
         XCTAssertTrue(review.waitForNonExistence(timeout: 5))
@@ -201,12 +201,5 @@ final class TransactionScheduleConversionUITests: XCTestCase {
 
     private func layoutName(in app: XCUIApplication) -> String {
         app.tabBars.firstMatch.exists ? "compact" : "wide"
-    }
-
-    private func attachScreenshot(named name: String, app: XCUIApplication) {
-        let attachment = XCTAttachment(screenshot: app.screenshot())
-        attachment.name = name
-        attachment.lifetime = .keepAlways
-        add(attachment)
     }
 }

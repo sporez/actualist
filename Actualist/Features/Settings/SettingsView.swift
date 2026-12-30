@@ -206,7 +206,7 @@ struct SettingsView: View {
                     SettingsCategoryRow(
                         systemImage: "questionmark.circle",
                         title: "Support",
-                        subtitle: isSplit ? nil : supportSubtitle
+                        subtitle: isSplit ? nil : "Get Help"
                     )
                 }
             } footer: {
@@ -325,7 +325,7 @@ struct SettingsView: View {
         let security = appState.localFirstSyncStatus?.encryptionKeyID != nil
             ? "Encrypted"
             : "Not encrypted"
-        return "\(selectedBudgetDisplayName) · \(security)"
+        return "\(SettingsViewModel.selectedBudgetDisplayName(using: appState)) · \(security)"
     }
 
     private var appearanceSubtitle: String {
@@ -347,20 +347,6 @@ struct SettingsView: View {
         appState.settings.reportCardOrder == ReportCardOrderPreference.defaultOrder
             ? "Default order"
             : "Custom order"
-    }
-
-    private var supportSubtitle: String {
-        "Get Help"
-    }
-
-    private var selectedBudgetDisplayName: String {
-        PrivacyDisplay.selectedBudgetName(
-            name: appState.settings.selectedBudgetName,
-            id: appState.settings.selectedBudgetID,
-            fileID: appState.settings.selectedLocalFirstFileID,
-            budgets: appState.budgets,
-            randomized: appState.settings.randomizedDisplayValuesEnabled
-        )
     }
 
     private var appVersionText: String {

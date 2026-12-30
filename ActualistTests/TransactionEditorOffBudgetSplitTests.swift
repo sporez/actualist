@@ -24,7 +24,7 @@ struct TransactionEditorOffBudgetSplitTests {
             importedPayee: nil,
             category: category,
             notes: notes,
-            cleared: .bool(false),
+            cleared: false,
             isChild: true,
             parentID: "txn"
         )
@@ -41,7 +41,7 @@ struct TransactionEditorOffBudgetSplitTests {
             importedPayee: nil,
             category: nil,
             notes: "parent note",
-            cleared: .bool(false),
+            cleared: false,
             subtransactions: [
                 child("kid-1", account: account, amount: -6000, payee: "cafe", category: categories[0], notes: "first"),
                 child("kid-2", account: account, amount: -4000, payee: "market", category: categories[1], notes: "second"),

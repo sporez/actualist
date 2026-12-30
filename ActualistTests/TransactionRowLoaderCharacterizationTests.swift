@@ -45,10 +45,10 @@ struct TransactionRowLoaderCharacterizationTests {
     /// SQL literal for each stored value. The columns are untyped, so SQLite
     /// keeps each value in the storage class it was written with.
     ///
-    /// Only the split loader reads a boolean without decoding it as a number
-    /// first, so only it survives every storage class. The batch and undo
-    /// loaders used to decode a number with `row[column] as Int?`, which trapped
-    /// on text and blobs (GRDB `try!`). `textAndBlobCellsReadWithoutTrappingInBatchAndUndo`
+    /// The split loader reads a boolean from any storage class. The batch and
+    /// undo loaders read numbers through `SQLiteValueCoercion`; they once
+    /// decoded with `row[column] as Int?`, which trapped on text and blobs
+    /// (GRDB `try!`). `textAndBlobCellsReadWithoutTrappingInBatchAndUndo`
     /// pins them over the other classes.
     private static let allProbes: [(label: String, literal: String)] = [
         ("null", "NULL"), ("0", "0"), ("1", "1"), ("2", "2"), ("-1", "-1"),
@@ -63,12 +63,12 @@ struct TransactionRowLoaderCharacterizationTests {
 
     // Split record booleans: `flexibleBool` on the raw value. A REAL is false.
     private static let splitBool: Set<String> = ["1", "2", "-1", "max", "'1'", "'true'", "'yes'", "'TRUE'"]
-    // Undo booleans and amounts: `row[column] as Int?`. A REAL truncates toward zero.
+    // Undo booleans and amounts: `SQLiteValueCoercion.int`. A REAL truncates toward zero.
     private static let undoInt: [String: Int] = [
         "0": 0, "1": 1, "2": 2, "-1": -1, "max": Int.max, "0.0": 0, "1.0": 1, "1.5": 1,
     ]
-    // Batch flag (D13): a non-zero integer. Unknown text would be nil, but the
-    // integer read traps first.
+    // Batch flag (D13): a non-zero integer. Text that is no number or boolean
+    // spelling reads as no value.
     private static let batchFlag: [String: Bool] = [
         "0": false, "1": true, "2": true, "-1": true, "max": true, "0.0": false, "1.0": true, "1.5": true,
     ]
@@ -347,8 +347,8 @@ struct TransactionRowLoaderCharacterizationTests {
         let loaded = try await loadAll(database, ids: ["child-null", "child-zero"])
         let columns = try #require(loaded["child-null"]).columns
 
-        // Empty strings. A text-typed integer is not pinned: every loader
-        // decodes numbers with `row[column] as Int?`, which traps on text.
+        // Empty strings. Text-typed integers are pinned in
+        // `textAndBlobCellsReadWithoutTrappingInBatchAndUndo`.
         let null = try #require(loaded["child-null"])
         #expect(null.split == SplitTransactionRecord(
             id: "child-null",

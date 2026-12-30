@@ -21,7 +21,7 @@ extension LocalFirstActualStoreTests {
             payeeName: "",
             categoryID: baseline.category,
             notes: baseline.notes,
-            cleared: baseline.cleared?.boolValue ?? false,
+            cleared: baseline.cleared ?? false,
             isTransfer: false
         )
         draft.reconciled = baseline.reconciled

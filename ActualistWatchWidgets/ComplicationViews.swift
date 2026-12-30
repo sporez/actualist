@@ -219,9 +219,13 @@ struct ComplicationBar: View {
     }
 }
 
-/// Before the phone has sent a budget, and while none is open there.
+/// Before the phone has sent a budget, and while none is open there. The
+/// parameters let another notice reuse the same four family layouts.
 struct OpenPhoneComplication: View {
-    private let message = "Open Actualist on iPhone"
+    var symbolName = "iphone"
+    var message = "Open Actualist on iPhone"
+    var rectangularTitle = "Actualist"
+    var rectangularMessage: String?
 
     var body: some View {
         ComplicationFamilies {
@@ -234,12 +238,12 @@ struct OpenPhoneComplication: View {
         } inline: {
             Text(message)
         } rectangular: {
-            NoticeComplication(title: "Actualist", message: message)
+            NoticeComplication(title: rectangularTitle, message: rectangularMessage ?? message)
         }
     }
 
     private var symbol: some View {
-        Image(systemName: "iphone")
+        Image(systemName: symbolName)
             .font(.title3)
             .widgetAccentable()
             .accessibilityLabel(message)

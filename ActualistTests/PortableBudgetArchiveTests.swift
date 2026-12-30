@@ -176,8 +176,6 @@ import ZIPFoundation
         try assertNoPartialInstall(staging: suite.staging)
     }
 
-    // MARK: - Reject-before-extraction cases
-
     // MARK: - Resource limits
 
     @Test func rejectsArchivesOverTheCompressedLimitBeforeExtraction() throws {

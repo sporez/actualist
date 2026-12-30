@@ -122,7 +122,7 @@ struct PayeesView: View {
         .navigationBarTitleDisplayMode(.inline)
         .searchable(text: $viewModel.searchText, prompt: "Search payees")
         .toolbar {
-            if canShowMutationControls {
+            if !privacyModeEnabled {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button(viewModel.isSelecting ? "Done" : "Select") {
                         if viewModel.isSelecting {
@@ -258,10 +258,6 @@ struct PayeesView: View {
 
     private var privacyModeEnabled: Bool {
         appState.settings.randomizedDisplayValuesEnabled
-    }
-
-    private var canShowMutationControls: Bool {
-        !privacyModeEnabled
     }
 
     private var privacyBanner: some View {

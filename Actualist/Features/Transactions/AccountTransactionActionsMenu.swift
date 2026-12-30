@@ -80,8 +80,7 @@ struct AccountTransactionActionsMenu: View {
                 budgetID: budgetID,
                 repository: repository,
                 onMoreFilters: onMoreFilters,
-                onSavedFilters: onSavedFilters,
-                showsTitle: true
+                onSavedFilters: onSavedFilters
             )
             Button("Select Transactions", systemImage: "checkmark.circle", action: onSelectTransactions)
                 .accessibilityIdentifier("transaction-selection-enter")

@@ -543,37 +543,46 @@ struct TransactionEditorView: View {
             focusedField = nil
             action()
         } label: {
-            HStack(spacing: 16) {
-                Image(systemName: systemImage)
-                    .font(.body.weight(.semibold))
-                    .foregroundStyle(ActualistTheme.secondaryText.opacity(isEnabled ? 1 : 0.68))
-                    .frame(width: density.iconSize)
-
-                VStack(alignment: .leading, spacing: 6) {
-                    Text(title)
-                        .font(ActualistTypography.body(for: density))
-                        .foregroundStyle(ActualistTheme.secondaryText.opacity(isEnabled ? 1 : 0.68))
-                    Text(value)
-                        .font(ActualistTypography.rowTitle(for: density))
-                        .foregroundStyle(isEnabled ? ActualistTheme.primaryText : ActualistTheme.secondaryText)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.8)
-                }
-
-                Spacer()
-
-                if isEnabled {
-                    Image(systemName: "chevron.right")
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(ActualistTheme.secondaryText)
-                }
-            }
-            .contentShape(Rectangle())
+            editorRowLabel(title: title, systemImage: systemImage, value: value, isEnabled: isEnabled)
         }
         .buttonStyle(.plain)
         .disabled(!isEnabled)
         .padding(.horizontal, density.rowHorizontalPadding)
         .padding(.vertical, density.editorRowVerticalPadding)
+    }
+
+    private func editorRowLabel(
+        title: String,
+        systemImage: String,
+        value: String,
+        isEnabled: Bool
+    ) -> some View {
+        HStack(spacing: 16) {
+            Image(systemName: systemImage)
+                .font(.body.weight(.semibold))
+                .foregroundStyle(ActualistTheme.secondaryText.opacity(isEnabled ? 1 : 0.68))
+                .frame(width: density.iconSize)
+
+            VStack(alignment: .leading, spacing: 6) {
+                Text(title)
+                    .font(ActualistTypography.body(for: density))
+                    .foregroundStyle(ActualistTheme.secondaryText.opacity(isEnabled ? 1 : 0.68))
+                Text(value)
+                    .font(ActualistTypography.rowTitle(for: density))
+                    .foregroundStyle(isEnabled ? ActualistTheme.primaryText : ActualistTheme.secondaryText)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+            }
+
+            Spacer()
+
+            if isEnabled {
+                Image(systemName: "chevron.right")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(ActualistTheme.secondaryText)
+            }
+        }
+        .contentShape(Rectangle())
     }
 
     private func editorPickerRow<MenuContent: View>(
@@ -585,30 +594,7 @@ struct TransactionEditorView: View {
         Menu {
             menuContent()
         } label: {
-            HStack(spacing: 16) {
-                Image(systemName: systemImage)
-                    .font(.body.weight(.semibold))
-                    .foregroundStyle(ActualistTheme.secondaryText)
-                    .frame(width: density.iconSize)
-
-                VStack(alignment: .leading, spacing: 6) {
-                    Text(title)
-                        .font(ActualistTypography.body(for: density))
-                        .foregroundStyle(ActualistTheme.secondaryText)
-                    Text(value)
-                        .font(ActualistTypography.rowTitle(for: density))
-                        .foregroundStyle(ActualistTheme.primaryText)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.8)
-                }
-
-                Spacer()
-
-                Image(systemName: "chevron.right")
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(ActualistTheme.secondaryText)
-            }
-            .contentShape(Rectangle())
+            editorRowLabel(title: title, systemImage: systemImage, value: value, isEnabled: true)
         }
         .buttonStyle(.plain)
         .padding(.horizontal, density.rowHorizontalPadding)

@@ -34,6 +34,25 @@ func transaction(id: String) -> ActualTransaction {
         importedPayee: nil,
         category: nil,
         notes: nil,
-        cleared: .bool(false)
+        cleared: false
+    )
+}
+
+func makeSimpleDraft(
+    date: Date,
+    amount: Int,
+    categoryID: String?,
+    notes: String? = nil
+) -> TransactionDraft {
+    TransactionDraft(
+        accountID: "checking",
+        date: date,
+        amountMinorUnits: amount,
+        payeeID: "coffee",
+        payeeName: "Coffee Shop",
+        categoryID: categoryID,
+        notes: notes,
+        cleared: false,
+        isTransfer: false
     )
 }

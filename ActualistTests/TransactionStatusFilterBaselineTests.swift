@@ -36,18 +36,18 @@ struct TransactionStatusFilterBaselineTests {
         #expect(mixedParent.subtransactions.map(\.id) == [
             "mixed-uncategorized-child", "mixed-categorized-child",
         ])
-        #expect(mixedParent.cleared?.boolValue == true)
+        #expect(mixedParent.cleared == true)
         #expect(!mixedParent.reconciled)
-        #expect(mixedParent.subtransactions[0].cleared?.boolValue == false)
+        #expect(mixedParent.subtransactions[0].cleared == false)
         #expect(mixedParent.subtransactions[0].reconciled == false)
-        #expect(mixedParent.subtransactions[1].cleared?.boolValue == true)
+        #expect(mixedParent.subtransactions[1].cleared == true)
         #expect(mixedParent.subtransactions[1].reconciled)
 
         let reviewRows = try await TransactionReadSQL.fetchUncategorizedTransactions(in: database)
         // "raw-category" maps to NULL and has no live categories row, so the row reads as
         // uncategorized, as Actual's transactions view reads it (category from the mapping,
         // joined to live categories only).
-        #expect(reviewRows.compactMap(\.id) == [
+        #expect(reviewRows.map(\.id) == [
             "mapped-null-target",
             "mapped-empty-target",
             "unknown-source-account",
@@ -55,12 +55,6 @@ struct TransactionStatusFilterBaselineTests {
             "ordinary-uncategorized",
             "offbudget-destination-transfer",
         ])
-        #expect(!reviewRows.contains { $0.id == "offbudget-source" })
-        #expect(!reviewRows.contains { $0.id == "onbudget-transfer" })
-        #expect(!reviewRows.contains { $0.id == "mixed-parent" || $0.id == "mixed-categorized-child" })
-        #expect(!reviewRows.contains { $0.id == "mixed-tombstoned-child" })
-        #expect(!reviewRows.contains { $0.id == "dead-parent" || $0.id == "orphan-of-dead-parent" })
-        #expect(!reviewRows.contains { $0.id == "uncategorized-tombstone" })
     }
 
     @Test func existingSearchPagesInterleavedMatchesBeforeApplyingOffsets() async throws {
@@ -103,7 +97,7 @@ struct TransactionStatusFilterBaselineTests {
         let uncleared = try await TransactionReadSQL.fetchTransactionPage(statusFilter: .uncleared, in: database)
         let cleared = try await TransactionReadSQL.fetchTransactionPage(statusFilter: .cleared, in: database)
 
-        #expect(transaction.cleared?.boolValue == false)
+        #expect(transaction.cleared == false)
         #expect(!transaction.reconciled)
         #expect(semantics.status == .uncleared)
         #expect(uncleared.transactions.map(\.id) == ["legacy-no-status"])
@@ -134,7 +128,6 @@ struct TransactionStatusFilterBaselineTests {
         #expect(reconciled.transactions.compactMap(\.id).filter { $0.hasPrefix("status-") } == [
             "status-reconciled", "status-reconciled-uncleared",
         ])
-        #expect(!cleared.transactions.contains { $0.id == "status-reconciled" })
         #expect(uncleared.transactions.first?.id != "other-account-row")
 
         let flatChildSearch = try await TransactionReadSQL.fetchTransactionPage(
@@ -155,7 +148,7 @@ struct TransactionStatusFilterBaselineTests {
             accountID: "checking", matching: "mixed uncategorized search needle", statusFilter: .uncategorized, in: database
         )
 
-        #expect(grouped.transactions.compactMap(\.id) == [
+        #expect(grouped.transactions.map(\.id) == [
             "mapped-null-target", "mapped-empty-target", "mixed-parent",
             "ordinary-uncategorized", "offbudget-destination-transfer",
         ])
@@ -164,12 +157,6 @@ struct TransactionStatusFilterBaselineTests {
             "mixed-uncategorized-child", "mixed-categorized-child",
         ])
         #expect(search.transactions.map(\.id) == ["mixed-uncategorized-child"])
-        #expect(!grouped.transactions.contains { $0.id == "unknown-source-account" })
-        #expect(!grouped.transactions.contains { $0.id == "offbudget-source" || $0.id == "onbudget-transfer" })
-        #expect(!grouped.transactions.contains { $0.id == "mixed-tombstoned-child" || $0.id == "dead-parent" })
-        #expect(!grouped.transactions.contains {
-            $0.id == "categorized-only-parent" || $0.id == "dead-only-parent"
-        })
     }
 
     @Test func groupedStatusFiltersSelectMatchingPhysicalRowsBeforeFamilyAssembly() async throws {

@@ -40,18 +40,12 @@ struct BudgetMonthEntityQuery: EntityQuery {
     }
 
     func defaultResult() async -> BudgetMonthEntity? {
-        try? await session.loadedMonth().selectedMonth.displayMonthEntity
+        try? await BudgetMonthEntity.make(monthID: session.loadedMonth().selectedMonth)
     }
 }
 
 extension BudgetMonthEntityQuery: EntityStringQuery {
     func entities(matching string: String) async throws -> [BudgetMonthEntity] {
         try await session.months(matching: string)
-    }
-}
-
-private extension String {
-    var displayMonthEntity: BudgetMonthEntity {
-        BudgetMonthEntity.make(monthID: self)
     }
 }

@@ -5,7 +5,6 @@ struct ScheduleConversionWriteReceipt: Hashable, Sendable {
     let scheduleID: String
     let sourceTransactionIDs: [String]
     let sourceAccountID: String
-    let sourceMonthID: String
     let appliedMessageCount: Int
 }
 
@@ -135,7 +134,6 @@ enum ScheduleConversionSQL {
                         scheduleID: review.identity.scheduleID,
                         sourceTransactionIDs: currentFacts.compactMap { $0.transaction.id },
                         sourceAccountID: accountID,
-                        sourceMonthID: monthID,
                         appliedMessageCount: 0
                     )
                 )
@@ -153,7 +151,6 @@ enum ScheduleConversionSQL {
                 scheduleID: receipt.scheduleID,
                 sourceTransactionIDs: receipt.sourceTransactionIDs,
                 sourceAccountID: receipt.sourceAccountID,
-                sourceMonthID: receipt.sourceMonthID,
                 appliedMessageCount: committed.appliedCount
             ),
             appliedCount: committed.appliedCount,

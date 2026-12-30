@@ -139,7 +139,7 @@ struct PayeePickerView: View {
 
     @ViewBuilder
     private var customPayeeButton: some View {
-        if let onCustomSelect, shouldOfferCustomPayee {
+        if let onCustomSelect, projection.shouldOfferCustomPayee {
             Button {
                 onCustomSelect(trimmedSearchText)
                 dismiss()
@@ -268,10 +268,6 @@ struct PayeePickerView: View {
 
     private var trimmedSearchText: String {
         searchText.trimmingCharacters(in: .whitespacesAndNewlines)
-    }
-
-    private var shouldOfferCustomPayee: Bool {
-        onCustomSelect != nil && projection.shouldOfferCustomPayee
     }
 
     private var projection: PayeePickerProjection {

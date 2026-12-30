@@ -21,7 +21,7 @@ struct ActualBudget: Codable, Identifiable, Hashable, Sendable {
     }
 }
 
-struct ActualAccount: Codable, Identifiable, Hashable, Sendable {
+struct ActualAccount: Identifiable, Hashable, Sendable {
     let id: String
     let name: String
     let offbudget: Bool
@@ -48,35 +48,12 @@ struct ActualAccount: Codable, Identifiable, Hashable, Sendable {
         self.accountGroupId = accountGroupId
     }
 
-    enum CodingKeys: String, CodingKey {
-        case id, name, offbudget, closed, bankSyncLinked, bankSyncStatus, accountGroupId
-    }
-
-    init(from decoder: Decoder) throws {
-        let container = try decoder.container(keyedBy: CodingKeys.self)
-        id = try container.decode(String.self, forKey: .id)
-        name = try container.decode(String.self, forKey: .name)
-        offbudget = try container.decode(Bool.self, forKey: .offbudget)
-        closed = try container.decode(Bool.self, forKey: .closed)
-        bankSyncLinked = try container.decodeIfPresent(Bool.self, forKey: .bankSyncLinked) ?? false
-        bankSyncStatus = try container.decodeIfPresent(String.self, forKey: .bankSyncStatus)
-        accountGroupId = try container.decodeIfPresent(String.self, forKey: .accountGroupId)
-    }
-
     var bankSyncState: ActualBankSyncState? {
         guard bankSyncLinked else {
             return nil
         }
 
-        switch bankSyncStatus {
-        case "pending", "sync-requested":
-            return .pending
-        case nil, "ok":
-            return .healthy
-        default:
-            // Unknown durable statuses are failures too.
-            return .failed
-        }
+        return ActualBankSyncState(durableStatus: bankSyncStatus)
     }
 }
 
@@ -84,6 +61,19 @@ enum ActualBankSyncState: Hashable, Sendable {
     case healthy
     case pending
     case failed
+
+    /// The state of a linked account's stored status.
+    init(durableStatus: String?) {
+        switch durableStatus {
+        case "pending", "sync-requested":
+            self = .pending
+        case nil, "ok":
+            self = .healthy
+        default:
+            // Unknown durable statuses are failures too.
+            self = .failed
+        }
+    }
 }
 
 struct ActualAccountGroup: Identifiable, Hashable, Sendable {
@@ -324,30 +314,19 @@ struct BudgetCategoryGoal: Codable, Hashable, Sendable {
     let isLongGoal: Bool
 }
 
-struct ActualPayee: Codable, Identifiable, Hashable, Sendable {
+struct ActualPayee: Identifiable, Hashable, Sendable {
     let id: String?
     let name: String
     let category: String?
     let transferAccount: String?
-
-    enum CodingKeys: String, CodingKey {
-        case id, name, category
-        case transferAccount = "transfer_acct"
-    }
 }
 
-struct ActualCategory: Codable, Identifiable, Hashable, Sendable {
+struct ActualCategory: Identifiable, Hashable, Sendable {
     let id: String?
     let name: String
     let isIncome: Bool?
     let hidden: Bool?
     let groupID: String?
-
-    enum CodingKeys: String, CodingKey {
-        case id, name, hidden
-        case isIncome = "is_income"
-        case groupID = "group_id"
-    }
 }
 
 extension Sequence where Element == ActualCategory {
@@ -359,7 +338,7 @@ extension Sequence where Element == ActualCategory {
     }
 }
 
-struct ActualTransaction: Codable, Identifiable, Hashable, Sendable {
+struct ActualTransaction: Identifiable, Hashable, Sendable {
     let id: String?
     let account: String
     let date: String
@@ -369,7 +348,7 @@ struct ActualTransaction: Codable, Identifiable, Hashable, Sendable {
     let importedPayee: String?
     let category: String?
     let notes: String?
-    let cleared: FlexibleBool?
+    let cleared: Bool?
     let reconciled: Bool
     let subtransactions: [ActualTransaction]
     let isParent: Bool
@@ -379,6 +358,8 @@ struct ActualTransaction: Codable, Identifiable, Hashable, Sendable {
     let error: SplitTransactionError?
     /// A split line's stored `sort_order`; local reads leave it nil on other rows.
     let sortOrder: Double?
+    /// The other side of a linked transfer. A row can name a transfer payee without one.
+    let transferID: String?
 
     init(
         id: String?,
@@ -390,7 +371,7 @@ struct ActualTransaction: Codable, Identifiable, Hashable, Sendable {
         importedPayee: String?,
         category: String?,
         notes: String?,
-        cleared: FlexibleBool?,
+        cleared: Bool?,
         reconciled: Bool = false,
         subtransactions: [ActualTransaction] = [],
         isParent: Bool = false,
@@ -398,7 +379,8 @@ struct ActualTransaction: Codable, Identifiable, Hashable, Sendable {
         parentID: String? = nil,
         schedule: String? = nil,
         error: SplitTransactionError? = nil,
-        sortOrder: Double? = nil
+        sortOrder: Double? = nil,
+        transferID: String? = nil
     ) {
         self.id = id
         self.account = account
@@ -418,70 +400,6 @@ struct ActualTransaction: Codable, Identifiable, Hashable, Sendable {
         self.schedule = schedule
         self.error = error
         self.sortOrder = sortOrder
-    }
-
-    enum CodingKeys: String, CodingKey {
-        case id, account, date, amount, payee, category, notes, cleared, reconciled, schedule
-        case payeeName = "payee_name"
-        case importedPayee = "imported_payee"
-        case subtransactions
-        case isParent = "is_parent"
-        case isChild = "is_child"
-        case parentID = "parent_id"
-        case error
-        case sortOrder = "sort_order"
-    }
-
-    init(from decoder: Decoder) throws {
-        let container = try decoder.container(keyedBy: CodingKeys.self)
-        id = try container.decodeIfPresent(String.self, forKey: .id)
-        account = try container.decodeIfPresent(String.self, forKey: .account) ?? ""
-        date = try container.decodeIfPresent(String.self, forKey: .date) ?? ""
-        amount = try container.decodeIfPresent(Int.self, forKey: .amount)
-        payee = try container.decodeIfPresent(String.self, forKey: .payee)
-        payeeName = try container.decodeIfPresent(String.self, forKey: .payeeName)
-        importedPayee = try container.decodeIfPresent(String.self, forKey: .importedPayee)
-        category = try container.decodeIfPresent(String.self, forKey: .category)
-        notes = try container.decodeIfPresent(String.self, forKey: .notes)
-        cleared = try container.decodeIfPresent(FlexibleBool.self, forKey: .cleared)
-        reconciled = try container.decodeIfPresent(Bool.self, forKey: .reconciled) ?? false
-        subtransactions = try container.decodeIfPresent([ActualTransaction].self, forKey: .subtransactions) ?? []
-        isParent = try container.decodeIfPresent(Bool.self, forKey: .isParent) ?? !subtransactions.isEmpty
-        isChild = try container.decodeIfPresent(Bool.self, forKey: .isChild) ?? false
-        parentID = try container.decodeIfPresent(String.self, forKey: .parentID)
-        schedule = try container.decodeIfPresent(String.self, forKey: .schedule)
-        error = try container.decodeIfPresent(SplitTransactionError.self, forKey: .error)
-        sortOrder = try container.decodeIfPresent(Double.self, forKey: .sortOrder)
-    }
-}
-
-enum FlexibleBool: Codable, Hashable, Sendable {
-    case bool(Bool)
-    case string(String)
-
-    init(from decoder: Decoder) throws {
-        let container = try decoder.singleValueContainer()
-        if let value = try? container.decode(Bool.self) {
-            self = .bool(value)
-        } else {
-            self = .string((try? container.decode(String.self)) ?? "")
-        }
-    }
-
-    func encode(to encoder: Encoder) throws {
-        var container = encoder.singleValueContainer()
-        switch self {
-        case .bool(let value):
-            try container.encode(value)
-        case .string(let value):
-            try container.encode(value)
-        }
-    }
-
-    var boolValue: Bool {
-        switch self {
-        case .bool(let value): value
-        case .string(let value): ["true", "cleared", "1"].contains(value.lowercased())
-        }
+        self.transferID = transferID
     }
 }

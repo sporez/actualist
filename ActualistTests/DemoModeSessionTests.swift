@@ -35,26 +35,14 @@ struct DemoModeSessionTests {
         )
     }
 
-    private func makeAppState(
-        settingsStore: AppSettingsStore,
-        keychain: KeychainStore,
-        store: LocalFirstActualStore
-    ) -> AppState {
-        AppState(
-            settingsStore: settingsStore,
-            keychain: keychain,
-            localFirstStore: store
-        )
-    }
-
     @Test func enterDemoModeRoutesToReadyWithoutServerContact() async throws {
         let transport = RecordingSyncTransport()
         let (fileManager, keychain) = makeSharedFileStorage()
         let settingsStore = AppSettingsStore(defaults: try makeDefaults())
-        let state = makeAppState(
+        let state = AppState(
             settingsStore: settingsStore,
             keychain: keychain,
-            store: makeStore(fileManager: fileManager, keychain: keychain, transport: transport)
+            localFirstStore: makeStore(fileManager: fileManager, keychain: keychain, transport: transport)
         )
 
         #expect(state.setupPhase == .needsConnection)
@@ -83,10 +71,10 @@ struct DemoModeSessionTests {
         let transport = RecordingSyncTransport()
         let (fileManager, keychain) = makeSharedFileStorage()
         let settingsStore = AppSettingsStore(defaults: try makeDefaults())
-        let state = makeAppState(
+        let state = AppState(
             settingsStore: settingsStore,
             keychain: keychain,
-            store: makeStore(fileManager: fileManager, keychain: keychain, transport: transport)
+            localFirstStore: makeStore(fileManager: fileManager, keychain: keychain, transport: transport)
         )
         #expect(state.canEnterDemoMode)
         await state.enterDemoMode()
@@ -108,10 +96,10 @@ struct DemoModeSessionTests {
         let transport = RecordingSyncTransport()
         let (fileManager, keychain) = makeSharedFileStorage()
         let settingsStore = AppSettingsStore(defaults: try makeDefaults())
-        let state = makeAppState(
+        let state = AppState(
             settingsStore: settingsStore,
             keychain: keychain,
-            store: makeStore(fileManager: fileManager, keychain: keychain, transport: transport)
+            localFirstStore: makeStore(fileManager: fileManager, keychain: keychain, transport: transport)
         )
 
         let onboarding = OnboardingViewModel()
@@ -130,20 +118,20 @@ struct DemoModeSessionTests {
         let settingsStore = AppSettingsStore(defaults: try makeDefaults())
 
         // First app instance installs the demo budget and persists selection.
-        let stateA = makeAppState(
+        let stateA = AppState(
             settingsStore: settingsStore,
             keychain: keychain,
-            store: makeStore(fileManager: fileManager, keychain: keychain, transport: transportA)
+            localFirstStore: makeStore(fileManager: fileManager, keychain: keychain, transport: transportA)
         )
         await stateA.enterDemoMode()
         #expect(fileManager.importedDatabaseExists(fileID: DemoBudget.fileID))
 
         // A fresh app instance (new store over the same on-disk budget) restores
         // from the persisted demo selection on launch.
-        let stateB = makeAppState(
+        let stateB = AppState(
             settingsStore: settingsStore,
             keychain: keychain,
-            store: makeStore(fileManager: fileManager, keychain: keychain, transport: transportB)
+            localFirstStore: makeStore(fileManager: fileManager, keychain: keychain, transport: transportB)
         )
         #expect(stateB.setupPhase == .restoringBudget)
 
@@ -160,10 +148,10 @@ struct DemoModeSessionTests {
         let transport = RecordingSyncTransport()
         let (fileManager, keychain) = makeSharedFileStorage()
         let settingsStore = AppSettingsStore(defaults: try makeDefaults())
-        let state = makeAppState(
+        let state = AppState(
             settingsStore: settingsStore,
             keychain: keychain,
-            store: makeStore(fileManager: fileManager, keychain: keychain, transport: transport)
+            localFirstStore: makeStore(fileManager: fileManager, keychain: keychain, transport: transport)
         )
         await state.enterDemoMode()
 
@@ -182,10 +170,10 @@ struct DemoModeSessionTests {
         let transport = RecordingSyncTransport()
         let (fileManager, keychain) = makeSharedFileStorage()
         let settingsStore = AppSettingsStore(defaults: try makeDefaults())
-        let state = makeAppState(
+        let state = AppState(
             settingsStore: settingsStore,
             keychain: keychain,
-            store: makeStore(fileManager: fileManager, keychain: keychain, transport: transport)
+            localFirstStore: makeStore(fileManager: fileManager, keychain: keychain, transport: transport)
         )
         await state.enterDemoMode()
         #expect(state.isDemoMode)

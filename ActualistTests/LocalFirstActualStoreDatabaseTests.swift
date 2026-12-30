@@ -118,13 +118,12 @@ extension LocalFirstActualStoreTests {
         let database = try await TestDatabaseFixtures.openedDatabase(at: fixtureURL, localNodeID: "node1")
         var builder = LocalFirstSyncMessageBuilder()
 
-        let julyMessages = try await TemplateApplySQL.budgetTemplateApply(
+        try await commitTemplateApply(
             command: .category("buffer"),
             month: "2026-07",
             builder: &builder,
             in: database
-        ).messages
-        _ = try await database.commitLocalSyncMessagesAndEnqueue(julyMessages)
+        )
         let july = try await BudgetMonthSQL.fetchBudgetMonth(month: "2026-07", in: database)
         let julyBuffer = try #require(
             july.categoryGroups.flatMap(\.categories).first { $0.id == "buffer" }
@@ -132,13 +131,12 @@ extension LocalFirstActualStoreTests {
         #expect(julyBuffer.budgeted == 2_000)
         #expect(julyBuffer.balance == 7_000)
 
-        let augustMessages = try await TemplateApplySQL.budgetTemplateApply(
+        try await commitTemplateApply(
             command: .category("buffer"),
             month: "2026-08",
             builder: &builder,
             in: database
-        ).messages
-        _ = try await database.commitLocalSyncMessagesAndEnqueue(augustMessages)
+        )
         let august = try await BudgetMonthSQL.fetchBudgetMonth(month: "2026-08", in: database)
         let augustBuffer = try #require(
             august.categoryGroups.flatMap(\.categories).first { $0.id == "buffer" }
@@ -172,29 +170,26 @@ extension LocalFirstActualStoreTests {
         let database = try await TestDatabaseFixtures.openedDatabase(at: fixtureURL, localNodeID: "node1")
         var builder = LocalFirstSyncMessageBuilder()
 
-        let refillMessages = try await TemplateApplySQL.budgetTemplateApply(
+        try await commitTemplateApply(
             command: .category("refill"),
             month: "2026-07",
             builder: &builder,
             in: database
-        ).messages
-        _ = try await database.commitLocalSyncMessagesAndEnqueue(refillMessages)
+        )
 
-        let releaseMessages = try await TemplateApplySQL.budgetTemplateApply(
+        try await commitTemplateApply(
             command: .category("release"),
             month: "2026-07",
             builder: &builder,
             in: database
-        ).messages
-        _ = try await database.commitLocalSyncMessagesAndEnqueue(releaseMessages)
+        )
 
-        let holdMessages = try await TemplateApplySQL.budgetTemplateApply(
+        try await commitTemplateApply(
             command: .category("hold"),
             month: "2026-07",
             builder: &builder,
             in: database
-        ).messages
-        _ = try await database.commitLocalSyncMessagesAndEnqueue(holdMessages)
+        )
 
         let july = try await BudgetMonthSQL.fetchBudgetMonth(month: "2026-07", in: database)
         let categories = july.categoryGroups.flatMap(\.categories)
@@ -213,15 +208,11 @@ extension LocalFirstActualStoreTests {
             INSERT INTO category_mapping VALUES ('allowance', 'allowance');
             """)
         let database = try await TestDatabaseFixtures.openedDatabase(at: fixtureURL, localNodeID: "node1")
-        var builder = LocalFirstSyncMessageBuilder()
-
-        let messages = try await TemplateApplySQL.budgetTemplateApply(
+        try await commitTemplateApply(
             command: .category("allowance"),
             month: "2026-07",
-            builder: &builder,
             in: database
-        ).messages
-        _ = try await database.commitLocalSyncMessagesAndEnqueue(messages)
+        )
         let july = try await BudgetMonthSQL.fetchBudgetMonth(month: "2026-07", in: database)
         let allowance = try #require(
             july.categoryGroups.flatMap(\.categories).first { $0.id == "allowance" }
@@ -241,15 +232,11 @@ extension LocalFirstActualStoreTests {
             INSERT INTO category_mapping VALUES ('weekly', 'weekly');
             """)
         let database = try await TestDatabaseFixtures.openedDatabase(at: fixtureURL, localNodeID: "node1")
-        var builder = LocalFirstSyncMessageBuilder()
-
-        let messages = try await TemplateApplySQL.budgetTemplateApply(
+        try await commitTemplateApply(
             command: .category("weekly"),
             month: "2026-07",
-            builder: &builder,
             in: database
-        ).messages
-        _ = try await database.commitLocalSyncMessagesAndEnqueue(messages)
+        )
         let july = try await BudgetMonthSQL.fetchBudgetMonth(month: "2026-07", in: database)
         let weekly = try #require(
             july.categoryGroups.flatMap(\.categories).first { $0.id == "weekly" }
@@ -268,15 +255,11 @@ extension LocalFirstActualStoreTests {
             INSERT INTO category_mapping VALUES ('daily', 'daily');
             """)
         let database = try await TestDatabaseFixtures.openedDatabase(at: fixtureURL, localNodeID: "node1")
-        var builder = LocalFirstSyncMessageBuilder()
-
-        let messages = try await TemplateApplySQL.budgetTemplateApply(
+        try await commitTemplateApply(
             command: .category("daily"),
             month: "2026-07",
-            builder: &builder,
             in: database
-        ).messages
-        _ = try await database.commitLocalSyncMessagesAndEnqueue(messages)
+        )
         let july = try await BudgetMonthSQL.fetchBudgetMonth(month: "2026-07", in: database)
         let daily = try #require(
             july.categoryGroups.flatMap(\.categories).first { $0.id == "daily" }
@@ -304,14 +287,11 @@ extension LocalFirstActualStoreTests {
             INSERT INTO category_mapping VALUES ('a-second', 'a-second');
             """)
         let database = try await TestDatabaseFixtures.openedDatabase(at: fixtureURL, localNodeID: "node1")
-        var builder = LocalFirstSyncMessageBuilder()
-        let messages = try await TemplateApplySQL.budgetTemplateApply(
+        try await commitTemplateApply(
             command: .overwrite,
             month: "2026-07",
-            builder: &builder,
             in: database
-        ).messages
-        _ = try await database.commitLocalSyncMessagesAndEnqueue(messages)
+        )
         let july = try await BudgetMonthSQL.fetchBudgetMonth(month: "2026-07", in: database)
         let categories = Dictionary(
             uniqueKeysWithValues: july.categoryGroups.flatMap(\.categories).map { ($0.id, $0.budgeted) }
@@ -364,14 +344,11 @@ extension LocalFirstActualStoreTests {
             INSERT INTO category_mapping VALUES ('salary', 'salary');
             """)
         let database = try await TestDatabaseFixtures.openedDatabase(at: fixtureURL, localNodeID: "node1")
-        var builder = LocalFirstSyncMessageBuilder()
-        let messages = try await TemplateApplySQL.budgetTemplateApply(
+        let messages = try await commitTemplateApply(
             command: .category("salary"),
             month: "2026-07",
-            builder: &builder,
             in: database
-        ).messages
-        _ = try await database.commitLocalSyncMessagesAndEnqueue(messages)
+        )
         let july = try await BudgetMonthSQL.fetchBudgetMonth(month: "2026-07", in: database)
         let salary = try #require(
             july.categoryGroups.flatMap(\.categories).first { $0.id == "salary" }
@@ -419,14 +396,11 @@ extension LocalFirstActualStoreTests {
             WHERE id = 'groceries';
             """)
         let database = try await TestDatabaseFixtures.openedDatabase(at: fixtureURL, localNodeID: "node1")
-        var builder = LocalFirstSyncMessageBuilder()
-        let messages = try await TemplateApplySQL.budgetTemplateApply(
+        try await commitTemplateApply(
             command: .category("groceries"),
             month: "2026-07",
-            builder: &builder,
             in: database
-        ).messages
-        _ = try await database.commitLocalSyncMessagesAndEnqueue(messages)
+        )
         let july = try await BudgetMonthSQL.fetchBudgetMonth(month: "2026-07", in: database)
         let groceries = try #require(
             july.categoryGroups.flatMap(\.categories).first { $0.id == "groceries" }
@@ -456,34 +430,31 @@ extension LocalFirstActualStoreTests {
         let database = try await TestDatabaseFixtures.openedDatabase(at: fixtureURL, localNodeID: "node1")
         var builder = LocalFirstSyncMessageBuilder()
 
-        let wholeBudget = try await TemplateApplySQL.budgetTemplateApply(
+        try await commitTemplateApply(
             command: .overwrite,
             month: "2026-07",
             builder: &builder,
             in: database
-        ).messages
-        _ = try await database.commitLocalSyncMessagesAndEnqueue(wholeBudget)
+        )
 
         #expect(try zeroBudgetAmount("groceries", at: fixtureURL) == 1_000)
         #expect(try zeroBudgetAmount("orphan", at: fixtureURL) == nil)
         #expect(try zeroBudgetAmount("hidden-cat", at: fixtureURL) == nil)
 
-        let orphanMessages = try await TemplateApplySQL.budgetTemplateApply(
+        try await commitTemplateApply(
             command: .category("orphan"),
             month: "2026-07",
             builder: &builder,
             in: database
-        ).messages
-        _ = try await database.commitLocalSyncMessagesAndEnqueue(orphanMessages)
+        )
         #expect(try zeroBudgetAmount("orphan", at: fixtureURL) == 2_500)
 
-        let hiddenMessages = try await TemplateApplySQL.budgetTemplateApply(
+        try await commitTemplateApply(
             command: .category("hidden-cat"),
             month: "2026-07",
             builder: &builder,
             in: database
-        ).messages
-        _ = try await database.commitLocalSyncMessagesAndEnqueue(hiddenMessages)
+        )
         #expect(try zeroBudgetAmount("hidden-cat", at: fixtureURL) == 4_000)
     }
 

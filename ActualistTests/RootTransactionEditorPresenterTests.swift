@@ -85,10 +85,7 @@ extension RootTransactionEditorPresenterTests {
     @Test func initialRulePreviewRunsOnceAcrossRepeatedPreparation() async throws {
         let support = LocalFirstActualStoreTests()
         let bundle = try await support.makeOpenedWritableStoreBundle(additionalFixtureSQL: """
-            CREATE TABLE rules (
-                id TEXT PRIMARY KEY, stage TEXT, conditions TEXT, actions TEXT,
-                conditions_op TEXT DEFAULT 'and', tombstone INTEGER DEFAULT 0
-            );
+            \(TestDatabaseFixtures.fullRulesTableSQL)
             INSERT INTO rules VALUES (
                 'initial-preview', NULL,
                 '[{"field":"imported_payee","op":"contains","value":"Coffee","type":"string"}]',

@@ -23,7 +23,7 @@ final class HistoryViewModel {
         case preparing(actionID: String)
         case reviewing(HistoryUndoReviewPresentation)
         case committing(HistoryUndoReviewPresentation)
-        case failed(actionID: String, message: String)
+        case failed(message: String)
     }
 
     private(set) var loadState: LoadState = .idle
@@ -63,7 +63,7 @@ final class HistoryViewModel {
     }
 
     var undoFailureMessage: String? {
-        if case .failed(_, let message) = undoState {
+        if case .failed(let message) = undoState {
             return message
         }
         return nil
@@ -126,7 +126,7 @@ final class HistoryViewModel {
         }
     }
 
-    /// LIFO policy (Q2): the newest applied row that takes part in the undo order is
+    /// LIFO policy: the newest applied row that takes part in the undo order is
     /// the only row offering Undo (automatic posts never do).
     /// After that row is undone, the previous applied row becomes undoable.
     private func rebuildRows() {
@@ -170,7 +170,7 @@ final class HistoryViewModel {
             guard preparationGeneration.isCurrent(generation, requiringNotCancelled: false) else {
                 return
             }
-            undoState = error.isCancellation ? .idle : .failed(actionID: row.id, message: Self.undoFailureMessage(for: error))
+            undoState = error.isCancellation ? .idle : .failed(message: Self.undoFailureMessage(for: error))
         }
     }
 
@@ -216,10 +216,7 @@ final class HistoryViewModel {
                   undoState == .committing(presentation) else {
                 return false
             }
-            undoState = error.isCancellation ? .idle : .failed(
-                actionID: presentation.actionID,
-                message: Self.undoFailureMessage(for: error)
-            )
+            undoState = error.isCancellation ? .idle : .failed(message: Self.undoFailureMessage(for: error))
             return false
         }
     }

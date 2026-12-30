@@ -102,7 +102,7 @@ struct TransactionEditorViewModelTests {
                 importedPayee: "Imported Employer",
                 category: "income",
                 notes: "paycheck",
-                cleared: .bool(true)
+                cleared: true
             ),
             payeeName: "Employer",
             categoryName: "Income"
@@ -134,7 +134,7 @@ struct TransactionEditorViewModelTests {
                 importedPayee: nil,
                 category: nil,
                 notes: nil,
-                cleared: .bool(false)
+                cleared: false
             )
         )
 
@@ -158,7 +158,7 @@ struct TransactionEditorViewModelTests {
                 importedPayee: nil,
                 category: nil,
                 notes: nil,
-                cleared: .bool(false)
+                cleared: false
             )
         )
         model.amountDigits = "1299"
@@ -192,7 +192,7 @@ struct TransactionEditorViewModelTests {
                 importedPayee: nil,
                 category: "groceries",
                 notes: nil,
-                cleared: .bool(false)
+                cleared: false
             ),
             categoryName: "Groceries"
         )
@@ -299,36 +299,10 @@ struct TransactionEditorViewModelTests {
                 importedPayee: "imported-source",
                 category: nil,
                 notes: nil,
-                cleared: .bool(false),
+                cleared: false,
                 subtransactions: [
-                    ActualTransaction(
-                        id: "child-1",
-                        account: "checking",
-                        date: "2026-06-14",
-                        amount: -2500,
-                        payee: nil,
-                        payeeName: nil,
-                        importedPayee: nil,
-                        category: nil,
-                        notes: "no payee child",
-                        cleared: .bool(false),
-                        isChild: true,
-                        parentID: "parent"
-                    ),
-                    ActualTransaction(
-                        id: "child-2",
-                        account: "checking",
-                        date: "2026-06-14",
-                        amount: 0,
-                        payee: "store",
-                        payeeName: "Corner Store",
-                        importedPayee: nil,
-                        category: "groceries",
-                        notes: nil,
-                        cleared: .bool(false),
-                        isChild: true,
-                        parentID: "parent"
-                    )
+                    splitChild("child-1", amount: -2500, notes: "no payee child"),
+                    splitChild("child-2", amount: 0, payee: "store", payeeName: "Corner Store", category: "groceries")
                 ],
                 isParent: true,
                 error: SplitTransactionError(difference: -2500)
@@ -356,7 +330,7 @@ struct TransactionEditorViewModelTests {
             importedPayee: "SQ *COFFEE 1234",
             category: nil,
             notes: nil,
-            cleared: .bool(false)
+            cleared: false
         )
         let rowText = TransactionRowSemantics.project(transaction, lookup: TransactionRowLookup()).payeeText
         #expect(rowText == TransactionRowSemantics.noPayeeText)
@@ -390,36 +364,10 @@ struct TransactionEditorViewModelTests {
                 importedPayee: nil,
                 category: nil,
                 notes: nil,
-                cleared: .bool(false),
+                cleared: false,
                 subtransactions: [
-                    ActualTransaction(
-                        id: "child-1",
-                        account: "checking",
-                        date: "2026-06-14",
-                        amount: -2500,
-                        payee: nil,
-                        payeeName: nil,
-                        importedPayee: nil,
-                        category: "groceries",
-                        notes: nil,
-                        cleared: .bool(false),
-                        isChild: true,
-                        parentID: "parent"
-                    ),
-                    ActualTransaction(
-                        id: "child-2",
-                        account: "checking",
-                        date: "2026-06-14",
-                        amount: -2500,
-                        payee: nil,
-                        payeeName: nil,
-                        importedPayee: nil,
-                        category: "household",
-                        notes: nil,
-                        cleared: .bool(false),
-                        isChild: true,
-                        parentID: "parent"
-                    )
+                    splitChild("child-1", amount: -2500, category: "groceries"),
+                    splitChild("child-2", amount: -2500, category: "household")
                 ],
                 isParent: true
             )
@@ -430,32 +378,36 @@ struct TransactionEditorViewModelTests {
         #expect(model.splitRows.map { $0.amountFieldDigits(currency: .usd) } == ["2500", "2500"])
     }
 
-    @Test func splitTransactionDecodesParentAndChildren() throws {
-        let data = """
-        {
-          "id": "parent",
-          "account": "checking",
-          "date": "2026-06-14",
-          "amount": -5000,
-          "payee_name": "Target",
-          "category": null,
-          "cleared": true,
-          "is_parent": true,
-          "subtransactions": [
-            {
-              "id": "child-1",
-              "account": "checking",
-              "date": "2026-06-14",
-              "amount": -2500,
-              "category": "groceries",
-              "is_child": true,
-              "parent_id": "parent"
-            }
-          ]
-        }
-        """.data(using: .utf8)!
-
-        let transaction = try JSONDecoder.actual.decode(ActualTransaction.self, from: data)
+    @Test func splitTransactionKeepsParentAndChildFlags() {
+        let transaction = ActualTransaction(
+            id: "parent",
+            account: "checking",
+            date: "2026-06-14",
+            amount: -5000,
+            payee: nil,
+            payeeName: "Target",
+            importedPayee: nil,
+            category: nil,
+            notes: nil,
+            cleared: true,
+            subtransactions: [
+                ActualTransaction(
+                    id: "child-1",
+                    account: "checking",
+                    date: "2026-06-14",
+                    amount: -2500,
+                    payee: nil,
+                    payeeName: nil,
+                    importedPayee: nil,
+                    category: "groceries",
+                    notes: nil,
+                    cleared: nil,
+                    isChild: true,
+                    parentID: "parent"
+                )
+            ],
+            isParent: true
+        )
 
         #expect(transaction.isParent)
         #expect(transaction.subtransactions.count == 1)
@@ -685,7 +637,7 @@ struct TransactionEditorViewModelTests {
                 importedPayee: "1PASSWORD*SUBSCRIPTION",
                 category: nil,
                 notes: nil,
-                cleared: .bool(false)
+                cleared: false
             )
         )
         model.amountDigits = "4999"
@@ -817,6 +769,30 @@ struct TransactionEditorViewModelTests {
         #expect(model.categories.compactMap(\.id) == ["old"])
         #expect(model.errorMessage == "Existing error")
         #expect(model.isLoadingCategoryBalances == false)
+    }
+
+    private func splitChild(
+        _ id: String,
+        amount: Int,
+        payee: String? = nil,
+        payeeName: String? = nil,
+        category: String? = nil,
+        notes: String? = nil
+    ) -> ActualTransaction {
+        ActualTransaction(
+            id: id,
+            account: "checking",
+            date: "2026-06-14",
+            amount: amount,
+            payee: payee,
+            payeeName: payeeName,
+            importedPayee: nil,
+            category: category,
+            notes: notes,
+            cleared: false,
+            isChild: true,
+            parentID: "parent"
+        )
     }
 
     private func categoryBalanceModel(errorMessage: String? = nil) -> TransactionEditorViewModel {

@@ -265,14 +265,6 @@ struct BudgetTemplateEngineTests {
         #expect(amounts["b"] == 20_000)
     }
 
-    @Test func remainderRejectsMissingWeight() throws {
-        #expect(throws: LocalFirstError.self) {
-            _ = try engine.decodeSupportedEntries(
-                json: #"[{"directive":"template","type":"remainder"}]"#
-            )
-        }
-    }
-
     @Test func remainderHideFractionAbsorbsLeftoverWholeUnits() throws {
         let hidden = BudgetTemplateEngine(
             currency: BudgetCurrency.catalog(code: "USD", hideFraction: true)
@@ -359,7 +351,9 @@ struct BudgetTemplateEngineTests {
             availableBudget: 100_000
         )
 
+        #expect(july.map(\.categoryID) == ["daily"])
         #expect(july.map(\.amount) == [3_100])
+        #expect(february.map(\.categoryID) == ["daily"])
         #expect(february.map(\.amount) == [2_800])
     }
 
@@ -390,6 +384,7 @@ struct BudgetTemplateEngineTests {
             availableBudget: 100_000
         )
 
+        #expect(writes.map(\.categoryID) == ["weekly"])
         #expect(writes.map(\.amount) == [5_000])
     }
 
@@ -459,6 +454,7 @@ struct BudgetTemplateEngineTests {
             availableBudget: 2_000
         )
 
+        #expect(writes.map(\.categoryID) == ["later"])
         #expect(writes.map(\.amount) == [2_000])
     }
 

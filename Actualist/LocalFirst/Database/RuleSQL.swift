@@ -71,7 +71,7 @@ enum RuleSQL {
         let payeeTargets = try PayeeSQL.payeeMappingTargets(in: database, db: db)
         let decoder = JSONDecoder()
 
-        return rows.compactMap { row in
+        let rules: [ManagedRule] = rows.compactMap { row in
             guard let id = row["id"] as String? else { return nil }
             let rawStage = row["stage"] as String?
             let rawConditions = row["conditions"] as String? ?? "[]"
@@ -92,8 +92,8 @@ enum RuleSQL {
                     RuleDraft(stage: stage, conditionsJoin: join, conditions: conditions, actions: actions)
                 }
             }
-            let hasOnlyKnownKeys = ruleJSONHasOnlyKnownKeys(rawConditions, kind: .condition)
-                && ruleJSONHasOnlyKnownKeys(rawActions, kind: .action)
+            let hasOnlyKnownKeys = ruleJSONHasOnlyKnownKeys(rawConditions)
+                && ruleJSONHasOnlyKnownKeys(rawActions)
                 && (rawStage == nil || RuleStage(rawValue: rawStage ?? "") != nil)
                 && RuleConditionJoin(rawValue: row["conditions_op"] as String? ?? "and") != nil
             let draft = decodedDraft.flatMap {
@@ -114,7 +114,7 @@ enum RuleSQL {
                 viewOnlyDraft: viewOnlyDraft
             )
         }
-        .rankedForExecution()
+        return RuleRanking.rank(rules)
     }
 
     static func createRuleMessages(
@@ -201,24 +201,13 @@ enum RuleSQL {
         return messages
     }
 
-    private enum RuleJSONKind {
-        case condition
-        case action
-
-        var allowedKeys: Set<String> {
-            switch self {
-            case .condition: ["field", "op", "value", "type", "options"]
-            case .action: ["op", "field", "value", "type", "options"]
-            }
-        }
-    }
-
-    private static func ruleJSONHasOnlyKnownKeys(_ json: String, kind: RuleJSONKind) -> Bool {
+    private static func ruleJSONHasOnlyKnownKeys(_ json: String) -> Bool {
         guard let data = json.data(using: .utf8),
               let objects = try? JSONSerialization.jsonObject(with: data) as? [[String: Any]] else {
             return false
         }
-        return objects.allSatisfy { Set($0.keys).isSubset(of: kind.allowedKeys) }
+        let allowedKeys: Set<String> = ["field", "op", "value", "type", "options"]
+        return objects.allSatisfy { Set($0.keys).isSubset(of: allowedKeys) }
     }
 
     private static func conditionByResolvingPayeeMappings(

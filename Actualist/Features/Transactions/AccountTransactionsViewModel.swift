@@ -186,6 +186,37 @@ final class AccountTransactionsViewModel {
         ))
     }
 
+    /// The register as its screen shows it now. The feed's body and a Full
+    /// Page screenshot both read this, so they cannot disagree.
+    func displayState(
+        in appState: AppState,
+        visit: NotificationTransactionVisit,
+        currency: BudgetCurrency
+    ) -> AccountTransactionsDisplayState {
+        let budgetID = appState.settings.selectedBudgetID
+        // Unknown (schedules not loaded yet) keeps the Convert to Schedule entry
+        // available; the write path's failure message remains the backstop.
+        let supportsScheduleAuthoring = budgetID.flatMap {
+            appState.localFirstStore.schedules.cachedSchedules(budgetID: $0)?.supportsAuthoring
+        } ?? true
+        return displayState(
+            budgetID: budgetID,
+            repository: appState.transactionRepository,
+            pendingNewTransactionIDs: visit.highlights(pending: pendingNewTransactionIDs(in: appState), state: appState),
+            privacyModeEnabled: appState.settings.randomizedDisplayValuesEnabled,
+            currency: currency,
+            supportsScheduleAuthoring: supportsScheduleAuthoring
+        )
+    }
+
+    func pendingNewTransactionIDs(in appState: AppState) -> Set<String> {
+        guard let budgetID = appState.settings.selectedBudgetID else { return [] }
+        if let account = scope.account {
+            return appState.pendingNewTransactionIDs(budgetID: budgetID, accountID: account.id)
+        }
+        return appState.pendingNewTransactionIDs(budgetID: budgetID)
+    }
+
     func transactionBatchFeedContext(
         budgetID: String?,
         sessionGeneration: Int,
@@ -393,7 +424,7 @@ final class AccountTransactionsViewModel {
         }
         await sync()
         guard let budgetID, readSession.acceptsBudget(budgetID) else { return }
-        await refreshCurrentData(budgetID: budgetID, repository: repository)
+        await loadLocal(budgetID: budgetID, repository: repository)
         onChanged()
     }
 
@@ -498,16 +529,6 @@ final class AccountTransactionsViewModel {
         return true
     }
 
-    private func refreshCurrentData(budgetID: String?, repository: any TransactionRepositoryProtocol) async {
-        guard let budgetID, readSession.acceptsBudget(budgetID),
-              let identity = readIdentity(budgetID: budgetID) else { return }
-        if identity.searchText != nil {
-            await readSession.refreshSearch(identity, scope: scope, repository: repository)
-        } else {
-            await loadLocal(identity, repository: repository)
-        }
-    }
-
     func loadOlder(
         budgetID: String?,
         repository: any TransactionRepositoryProtocol
@@ -539,15 +560,6 @@ final class AccountTransactionsViewModel {
         } catch {
             readSession.fail(requestID, identity: identity, error: error)
         }
-    }
-
-    func scheduleSearch(
-        budgetID: String?,
-        repository: any TransactionRepositoryProtocol
-    ) {
-        guard let budgetID, readSession.acceptsBudget(budgetID),
-              let identity = readIdentity(budgetID: budgetID), identity.searchText != nil else { return }
-        readSession.startSearch(identity, scope: scope, repository: repository, debounced: true)
     }
 
     func clearSearch(budgetID: String?, repository: any TransactionRepositoryProtocol) {

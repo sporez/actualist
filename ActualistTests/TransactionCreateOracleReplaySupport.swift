@@ -22,13 +22,6 @@ enum TransactionCreateOracleReplay {
         }
     }
 
-    struct Result {
-        let expected: [String]
-        let actual: [String]
-        /// Every cell in `expected` or `actual` that the other side lacks, as a multiset difference.
-        let differences: [Difference]
-    }
-
     /// The open divergence that accounts for a difference, or nil when none does (a strict failure).
     /// Which OPs may apply to a case is declared per case in the test; this only attributes lines.
     static func divergence(for difference: Difference, caseID: String) -> String? {
@@ -77,6 +70,8 @@ enum TransactionCreateOracleReplay {
             ('category-food', 'Food', 0, 'group-oracle', 16384, 0),
             ('category-income', 'Income', 1, 'group-income', 16384, 0),
             ('category-starting', 'Starting Balances', 1, 'group-income', 32768, 0);
+        INSERT INTO category_mapping (id, transferId)
+            SELECT id, id FROM categories;
         INSERT INTO accounts (id, name, offbudget, closed, tombstone, sort_order) VALUES
             ('acct-main', 'Main', 0, 0, 0, 16384), ('acct-target', 'Target', 0, 0, 0, 32768),
             ('acct-off-a', 'Off budget A', 1, 0, 0, 49152), ('acct-off-b', 'Off budget B', 1, 0, 0, 65536),
@@ -102,7 +97,8 @@ enum TransactionCreateOracleReplay {
         }
     }
 
-    static func replay(_ entry: [String: Any], makeDirectory: () throws -> URL) async throws -> Result {
+    /// Every cell the oracle wrote or Actualist wrote that the other side lacks, as a multiset difference.
+    static func replay(_ entry: [String: Any], makeDirectory: () throws -> URL) async throws -> [Difference] {
         let permit = await TestFixtureGate.shared.acquire()
         defer { permit.release() }
         let input = try OracleJSON.object(entry["input"], "input")
@@ -131,7 +127,7 @@ enum TransactionCreateOracleReplay {
         } catch is LocalFirstError {
             // A refusal writes nothing; the oracle's cells then all count as missing.
             let wanted = try expected(entry)
-            return Result(expected: wanted, actual: [], differences: differences(expected: wanted, actual: []))
+            return differences(expected: wanted, actual: [])
         }
         let actual = messages.map { message -> String in
             let column = message.column
@@ -144,7 +140,7 @@ enum TransactionCreateOracleReplay {
             )
         }
         let wanted = try expected(entry)
-        return Result(expected: wanted, actual: actual, differences: differences(expected: wanted, actual: actual))
+        return differences(expected: wanted, actual: actual)
     }
 
     // MARK: - Kinds

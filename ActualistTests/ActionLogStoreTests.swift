@@ -6,12 +6,7 @@ extension LocalFirstActualStoreTests {
     @Test func assignRecordsOneActionLogRowWithInverseFacts() async throws {
         let store = try await makeOpenedWritableStore()
 
-        _ = try await store.budget.assignCategoryBudgetAndRefresh(expectedMode: nil,
-            categoryID: "groceries",
-            budgeted: 62_500,
-            budgetID: "group-1",
-            month: "2026-07"
-        ) {}
+        try await assignGroceries(store, budgeted: 62_500)
 
         let rows = try await store.history.recentBudgetActions(budgetID: "group-1")
         let row = try #require(rows.only)
@@ -231,12 +226,7 @@ extension LocalFirstActualStoreTests {
 
     @Test func undoAssignRestoresBeforeAndMarksRowUndoneWithoutANewRow() async throws {
         let store = try await makeOpenedWritableStore()
-        _ = try await store.budget.assignCategoryBudgetAndRefresh(expectedMode: nil,
-            categoryID: "groceries",
-            budgeted: 62_500,
-            budgetID: "group-1",
-            month: "2026-07"
-        ) {}
+        try await assignGroceries(store, budgeted: 62_500)
         let row = try #require(try await store.history.recentBudgetActions(budgetID: "group-1").only)
         let pendingBefore = try await store.pendingLocalSyncMessageCount(budgetID: "group-1")
 
@@ -257,9 +247,7 @@ extension LocalFirstActualStoreTests {
 
     @Test func legacyBudgetHistoryRowIsVisibleButCannotUndo() async throws {
         let store = try await makeOpenedWritableStore()
-        _ = try await store.budget.assignCategoryBudgetAndRefresh(
-            categoryID: "groceries", budgeted: 62_500, budgetID: "group-1", month: "2026-07"
-        ) {}
+        try await assignGroceries(store, budgeted: 62_500)
         let database = try store.requireDatabase(for: "group-1")
         try await database.queue.write { db in
             try db.execute(
@@ -278,9 +266,7 @@ extension LocalFirstActualStoreTests {
 
     @Test func conversionBackBlocksOldBudgetUndoButAllowsNewBudgetUndo() async throws {
         let store = try await makeOpenedWritableStore()
-        _ = try await store.budget.assignCategoryBudgetAndRefresh(
-            categoryID: "groceries", budgeted: 62_500, budgetID: "group-1", month: "2026-07"
-        ) {}
+        try await assignGroceries(store, budgeted: 62_500)
         let database = try store.requireDatabase(for: "group-1")
         let old = try #require(try await store.history.recentBudgetActions(budgetID: "group-1").only)
         _ = try await database.applyRemoteSyncMessages([
@@ -296,9 +282,7 @@ extension LocalFirstActualStoreTests {
         let oldPreview = try await store.history.budgetActionUndoPreview(actionID: old.id, budgetID: "group-1")
         #expect(oldPreview.block == .budgetModeChanged)
 
-        _ = try await store.budget.assignCategoryBudgetAndRefresh(
-            categoryID: "groceries", budgeted: 63_500, budgetID: "group-1", month: "2026-07"
-        ) {}
+        try await assignGroceries(store, budgeted: 63_500)
         let rows = try await store.history.recentBudgetActions(budgetID: "group-1")
         let fresh = try #require(rows.first)
         #expect(fresh.modeIdentity != nil)
@@ -331,18 +315,8 @@ extension LocalFirstActualStoreTests {
 
     @Test func undoOfAnOlderAppliedRowIsRefusedLIFO() async throws {
         let store = try await makeOpenedWritableStore()
-        _ = try await store.budget.assignCategoryBudgetAndRefresh(expectedMode: nil,
-            categoryID: "groceries",
-            budgeted: 61_000,
-            budgetID: "group-1",
-            month: "2026-07"
-        ) {}
-        _ = try await store.budget.assignCategoryBudgetAndRefresh(expectedMode: nil,
-            categoryID: "groceries",
-            budgeted: 63_000,
-            budgetID: "group-1",
-            month: "2026-07"
-        ) {}
+        try await assignGroceries(store, budgeted: 61_000)
+        try await assignGroceries(store, budgeted: 63_000)
         let rows = try await store.history.recentBudgetActions(budgetID: "group-1")
         #expect(rows.count == 2)
         let older = try #require(rows.last)
@@ -361,18 +335,8 @@ extension LocalFirstActualStoreTests {
 
     @Test func undoNewestThenPreviousRestoresInReverseOrder() async throws {
         let store = try await makeOpenedWritableStore()
-        _ = try await store.budget.assignCategoryBudgetAndRefresh(expectedMode: nil,
-            categoryID: "groceries",
-            budgeted: 61_000,
-            budgetID: "group-1",
-            month: "2026-07"
-        ) {}
-        _ = try await store.budget.assignCategoryBudgetAndRefresh(expectedMode: nil,
-            categoryID: "groceries",
-            budgeted: 63_000,
-            budgetID: "group-1",
-            month: "2026-07"
-        ) {}
+        try await assignGroceries(store, budgeted: 61_000)
+        try await assignGroceries(store, budgeted: 63_000)
         var rows = try await store.history.recentBudgetActions(budgetID: "group-1")
 
         try await store.history.undoBudgetActionAndRefresh(actionID: rows[0].id, budgetID: "group-1")
@@ -389,12 +353,7 @@ extension LocalFirstActualStoreTests {
 
     @Test func undoIsBlockedWhenAnUntrackedChangeOwnsTheCell() async throws {
         let store = try await makeOpenedWritableStore()
-        _ = try await store.budget.assignCategoryBudgetAndRefresh(expectedMode: nil,
-            categoryID: "groceries",
-            budgeted: 62_500,
-            budgetID: "group-1",
-            month: "2026-07"
-        ) {}
+        try await assignGroceries(store, budgeted: 62_500)
         let row = try #require(try await store.history.recentBudgetActions(budgetID: "group-1").only)
 
         // A remote-style or peer write that History never grouped: the live
@@ -445,12 +404,7 @@ extension LocalFirstActualStoreTests {
 
     @Test func undoPreviewShowsCurrentAndProposedAmounts() async throws {
         let store = try await makeOpenedWritableStore()
-        _ = try await store.budget.assignCategoryBudgetAndRefresh(expectedMode: nil,
-            categoryID: "groceries",
-            budgeted: 62_500,
-            budgetID: "group-1",
-            month: "2026-07"
-        ) {}
+        try await assignGroceries(store, budgeted: 62_500)
         let row = try #require(try await store.history.recentBudgetActions(budgetID: "group-1").only)
 
         let preview = try await store.history.budgetActionUndoPreview(actionID: row.id, budgetID: "group-1")
@@ -463,12 +417,7 @@ extension LocalFirstActualStoreTests {
 
     @Test func undoOfAnAlreadyUndoneRowIsRefused() async throws {
         let store = try await makeOpenedWritableStore()
-        _ = try await store.budget.assignCategoryBudgetAndRefresh(expectedMode: nil,
-            categoryID: "groceries",
-            budgeted: 62_500,
-            budgetID: "group-1",
-            month: "2026-07"
-        ) {}
+        try await assignGroceries(store, budgeted: 62_500)
         let row = try #require(try await store.history.recentBudgetActions(budgetID: "group-1").only)
         try await store.history.undoBudgetActionAndRefresh(actionID: row.id, budgetID: "group-1")
 
@@ -514,16 +463,10 @@ extension LocalFirstActualStoreTests {
 
     @Test func deleteTransactionRecordsAndUndoRestoresIt() async throws {
         let store = try await makeOpenedWritableStore()
-        let draft = TransactionDraft(
-            accountID: "checking",
+        let draft = makeSimpleDraft(
             date: try makeDate(year: 2026, month: 7, day: 11),
-            amountMinorUnits: -725,
-            payeeID: "coffee",
-            payeeName: "Coffee Shop",
-            categoryID: "groceries",
-            notes: nil,
-            cleared: false,
-            isTransfer: false
+            amount: -725,
+            categoryID: "groceries"
         )
         let created = try await store.transactions.createTransactionAndRefresh(draft, budgetID: "group-1") {}
         let transactionID = try #require(created.changed.transactions.first)
@@ -545,16 +488,10 @@ extension LocalFirstActualStoreTests {
 
     @Test func categorizeRecordsAndUndoRestoresThePreviousCategory() async throws {
         let store = try await makeOpenedWritableStore()
-        let draft = TransactionDraft(
-            accountID: "checking",
+        let draft = makeSimpleDraft(
             date: try makeDate(year: 2026, month: 7, day: 11),
-            amountMinorUnits: -725,
-            payeeID: "coffee",
-            payeeName: "Coffee Shop",
-            categoryID: nil,
-            notes: nil,
-            cleared: false,
-            isTransfer: false
+            amount: -725,
+            categoryID: nil
         )
         let created = try await store.transactions.createTransactionAndRefresh(draft, budgetID: "group-1") {}
         let transactionID = try #require(created.changed.transactions.first)
@@ -581,30 +518,15 @@ extension LocalFirstActualStoreTests {
 
     @Test func notesOnlyEditRecordsMetadataWithoutStealingMoneyFlowUndo() async throws {
         let store = try await makeOpenedWritableStore()
-        let draft = TransactionDraft(
-            accountID: "checking",
+        let draft = makeSimpleDraft(
             date: try makeDate(year: 2026, month: 7, day: 11),
-            amountMinorUnits: -725,
-            payeeID: "coffee",
-            payeeName: "Coffee Shop",
+            amount: -725,
             categoryID: "groceries",
-            notes: "old note",
-            cleared: false,
-            isTransfer: false
+            notes: "old note"
         )
         let created = try await store.transactions.createTransactionAndRefresh(draft, budgetID: "group-1") {}
         let transactionID = try #require(created.changed.transactions.first)
-        let notesOnly = TransactionDraft(
-            accountID: "checking",
-            date: try makeDate(year: 2026, month: 7, day: 11),
-            amountMinorUnits: -725,
-            payeeID: "coffee",
-            payeeName: "Coffee Shop",
-            categoryID: "groceries",
-            notes: "new note",
-            cleared: false,
-            isTransfer: false
-        )
+        let notesOnly = draft.withNotes("new note")
         _ = try await store.transactions.updateTransactionAndRefresh(
             transactionID,
             with: notesOnly,
@@ -680,29 +602,17 @@ extension LocalFirstActualStoreTests {
 
     @Test func amountEditRecordsAndUndoRestoresThePreviousAmount() async throws {
         let store = try await makeOpenedWritableStore()
-        let draft = TransactionDraft(
-            accountID: "checking",
+        let draft = makeSimpleDraft(
             date: try makeDate(year: 2026, month: 7, day: 11),
-            amountMinorUnits: -725,
-            payeeID: "coffee",
-            payeeName: "Coffee Shop",
-            categoryID: "groceries",
-            notes: nil,
-            cleared: false,
-            isTransfer: false
+            amount: -725,
+            categoryID: "groceries"
         )
         let created = try await store.transactions.createTransactionAndRefresh(draft, budgetID: "group-1") {}
         let transactionID = try #require(created.changed.transactions.first)
-        let edited = TransactionDraft(
-            accountID: "checking",
+        let edited = makeSimpleDraft(
             date: try makeDate(year: 2026, month: 7, day: 11),
-            amountMinorUnits: -900,
-            payeeID: "coffee",
-            payeeName: "Coffee Shop",
-            categoryID: "groceries",
-            notes: nil,
-            cleared: false,
-            isTransfer: false
+            amount: -900,
+            categoryID: "groceries"
         )
         _ = try await store.transactions.updateTransactionAndRefresh(
             transactionID,
@@ -725,12 +635,7 @@ extension LocalFirstActualStoreTests {
 
     @Test func payeeCreateIsUndoneBeforeTheOlderAssignment() async throws {
         let store = try await makeOpenedWritableStore()
-        _ = try await store.budget.assignCategoryBudgetAndRefresh(expectedMode: nil,
-            categoryID: "groceries",
-            budgeted: 62_500,
-            budgetID: "group-1",
-            month: "2026-07"
-        ) {}
+        try await assignGroceries(store, budgeted: 62_500)
         try await store.payees.createPayeeAndRefresh(budgetID: "group-1", name: "New Cafe")
         let rows = try await store.history.recentBudgetActions(budgetID: "group-1")
         #expect(rows.count == 2)
@@ -747,12 +652,7 @@ extension LocalFirstActualStoreTests {
     /// A row recorded before payee undo existed has no `changes`.
     @Test func legacyPayeeRowIsNotUndoableAndDoesNotBlockOlderUndo() async throws {
         let store = try await makeOpenedWritableStore()
-        _ = try await store.budget.assignCategoryBudgetAndRefresh(expectedMode: nil,
-            categoryID: "groceries",
-            budgeted: 62_500,
-            budgetID: "group-1",
-            month: "2026-07"
-        ) {}
+        try await assignGroceries(store, budgeted: 62_500)
         try await store.payees.createPayeeAndRefresh(budgetID: "group-1", name: "New Cafe")
         let queue = try await store.requireDatabase(for: "group-1").queue
         try await queue.write { db in
@@ -828,16 +728,10 @@ extension LocalFirstActualStoreTests {
 
     @Test func shortcutTransactionWritesRecordShortcutsSource() async throws {
         let store = try await makeOpenedWritableStore()
-        let draft = TransactionDraft(
-            accountID: "checking",
+        let draft = makeSimpleDraft(
             date: try makeDate(year: 2026, month: 7, day: 8),
-            amountMinorUnits: -450,
-            payeeID: "coffee",
-            payeeName: "Coffee Shop",
-            categoryID: "groceries",
-            notes: nil,
-            cleared: false,
-            isTransfer: false
+            amount: -450,
+            categoryID: "groceries"
         )
         _ = try await store.transactions.createTransactionAndRefresh(
             draft,

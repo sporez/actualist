@@ -5,19 +5,16 @@ import Testing
 struct BankSyncFieldMappingTests {
     private func transaction(
         amount: String = "-10.00",
-        payeeName: String = "Coffee Shop",
-        notes: String? = "provider #memo",
-        dayID: String = "20240301",
         raw: [String: BankSyncRawValue] = [:]
     ) -> BankSyncRemoteTransaction {
-        let seconds = Int64(BankSyncAmounts.date(fromDayID: dayID, timeZone: ActualDateOnly.utc)!.timeIntervalSince1970)
+        let seconds = Int64(BankSyncAmounts.date(fromDayID: "20240301", timeZone: ActualDateOnly.utc)!.timeIntervalSince1970)
         return BankSyncRemoteTransaction(
             id: "t1",
             dateUnixSeconds: seconds,
             amount: amount,
             currency: "USD",
-            payeeName: payeeName,
-            notes: notes,
+            payeeName: "Coffee Shop",
+            notes: "provider #memo",
             booked: true,
             accountID: "acct",
             rawFields: BankSyncRawFields(raw)

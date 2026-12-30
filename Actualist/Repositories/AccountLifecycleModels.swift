@@ -371,24 +371,3 @@ struct AccountLifecycleReview: Hashable, Sendable {
         deletesAccount ? .unlinkedBeforeDelete : .unlinkedBeforeClose
     }
 }
-
-enum AccountPostingEligibility: Hashable, Sendable {
-    case eligible(AccountLifecycleAccount)
-    case closed(AccountLifecycleAccount)
-    case missing(accountID: String)
-}
-
-struct AccountEligibilitySnapshot: Hashable, Sendable {
-    let accounts: [AccountLifecycleAccount]
-
-    func postingEligibility(accountID: String) -> AccountPostingEligibility {
-        guard let account = accounts.first(where: { $0.id == accountID }) else {
-            return .missing(accountID: accountID)
-        }
-        return account.isClosed ? .closed(account) : .eligible(account)
-    }
-
-    var eligiblePostingAccounts: [AccountLifecycleAccount] {
-        accounts.filter { !$0.isClosed }
-    }
-}

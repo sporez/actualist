@@ -40,14 +40,18 @@ struct BudgetMoveMoneyDisplay {
     }
 
     func allocationTitle(_ allocation: BudgetMoveMoneyAllocation) -> String {
-        guard isPrivacyModeEnabled else {
-            return allocation.destination.title
-        }
-        return destinationTitle(allocation.destination)
+        destinationTitle(allocation.destination)
     }
 
     func allocationAmountText(_ allocation: BudgetMoveMoneyAllocation) -> String {
         editableMoney(allocation.amount, seed: "move-allocation-\(allocation.id)-\(allocation.amount)")
+    }
+
+    /// What VoiceOver reads for a slider. With Sample Values on it is the row's
+    /// masked amount, so the real figure never reaches the accessibility tree.
+    func sliderAccessibilityValue(_ spec: BudgetMoveMoneySliderSpec, amountText: String) -> String {
+        let amount = isPrivacyModeEnabled ? amountText : currency.formatted(spec.amount)
+        return spec.isOvershooting ? "\(amount), past available" : amount
     }
 
     func groupName(_ group: BudgetMoveMoneyDestinationGroup) -> String {

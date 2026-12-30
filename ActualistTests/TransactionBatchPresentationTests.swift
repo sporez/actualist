@@ -4,8 +4,9 @@ import Testing
 
 @MainActor
 struct TransactionBatchPresentationTests {
-    @Test func latePreparationErrorDoesNotDismissNewReview() async throws {
-        let repository = DeferredFirstBatchReviewRepository(firstRequestFails: true)
+    @Test(arguments: [true, false])
+    func latePreparationDoesNotReplaceNewReview(firstRequestFails: Bool) async throws {
+        let repository = DeferredFirstBatchReviewRepository(firstRequestFails: firstRequestFails)
         let presentation = TransactionBatchPresentation()
         let context = makeContext()
         presentation.enter(context: context)
@@ -30,45 +31,6 @@ struct TransactionBatchPresentationTests {
         }
         await currentTask.value
         #expect(presentation.sheetContent == .review)
-        guard case .reviewing(let currentReview) = presentation.selection.state else {
-            repository.releaseFirstRequest()
-            await obsoleteTask.value
-            Issue.record("Expected the new request to reach review")
-            return
-        }
-
-        repository.releaseFirstRequest()
-        await obsoleteTask.value
-
-        #expect(presentation.sheetContent == .review)
-        #expect(presentation.selection.state == .reviewing(currentReview))
-    }
-
-    @Test func latePreparationSuccessDoesNotReplaceNewReview() async throws {
-        let repository = DeferredFirstBatchReviewRepository(firstRequestFails: false)
-        let presentation = TransactionBatchPresentation()
-        let context = makeContext()
-        presentation.enter(context: context)
-        presentation.toggle(transaction(id: "first"))
-        let obsoleteTask = try #require(presentation.prepare(intent: .delete, feedContext: context, repository: repository))
-        guard await repository.waitForFirstRequest() else {
-            obsoleteTask.cancel()
-            repository.releaseFirstRequest()
-            await obsoleteTask.value
-            Issue.record("The first review did not reach its bounded gate")
-            return
-        }
-
-        presentation.cancelSheet()
-        presentation.enter(context: context)
-        presentation.toggle(transaction(id: "second"))
-        guard let currentTask = presentation.prepare(intent: .delete, feedContext: context, repository: repository) else {
-            repository.releaseFirstRequest()
-            await obsoleteTask.value
-            Issue.record("Expected a new review task")
-            return
-        }
-        await currentTask.value
         guard case .reviewing(let currentReview) = presentation.selection.state else {
             repository.releaseFirstRequest()
             await obsoleteTask.value
@@ -110,8 +72,7 @@ struct TransactionBatchPresentationTests {
             selections: [selected],
             dispositions: [.eligible(TransactionBatchEffectSummary(
                 selection: selected,
-                affectedTransactionIDs: ["selected", "paired"],
-                description: "Delete the selected transaction and its transfer."
+                affectedTransactionIDs: ["selected", "paired"]
             ))],
             rowChanges: [
                 TransactionBatchRowChange(before: selectedBefore, after: tombstoned(selectedBefore)),
@@ -125,7 +86,6 @@ struct TransactionBatchPresentationTests {
             ),
             clearTarget: nil,
             reviewFingerprint: "fingerprint",
-            effectsDescription: "Two rows will be deleted.",
             authorization: nil,
             canSubmit: true
         )
@@ -180,7 +140,6 @@ struct TransactionBatchPresentationTests {
             ),
             clearTarget: true,
             reviewFingerprint: "fingerprint",
-            effectsDescription: "No rows can change.",
             authorization: nil,
             canSubmit: false
         )
@@ -216,7 +175,6 @@ struct TransactionBatchPresentationTests {
             ),
             clearTarget: nil,
             reviewFingerprint: "fingerprint",
-            effectsDescription: "The batch is blocked.",
             authorization: nil,
             canSubmit: false
         )
@@ -245,8 +203,7 @@ struct TransactionBatchPresentationTests {
             selections: [selected],
             dispositions: [.eligible(.init(
                 selection: selected,
-                affectedTransactionIDs: ["selected"],
-                description: "Update the selected transaction."
+                affectedTransactionIDs: ["selected"]
             ))],
             rowChanges: [.init(before: before, after: after)],
             metadata: .init(
@@ -257,7 +214,6 @@ struct TransactionBatchPresentationTests {
             ),
             clearTarget: nil,
             reviewFingerprint: "fingerprint",
-            effectsDescription: "One row changes.",
             authorization: nil,
             canSubmit: true
         )
@@ -441,7 +397,7 @@ struct TransactionBatchPresentationTests {
             importedPayee: nil,
             category: nil,
             notes: nil,
-            cleared: .bool(false)
+            cleared: false
         )
     }
 
@@ -571,8 +527,7 @@ private final class DeferredFirstBatchReviewRepository: TransactionBatchReposito
             dispositions: selections.map {
                 .eligible(TransactionBatchEffectSummary(
                     selection: $0,
-                    affectedTransactionIDs: [$0.transactionID],
-                    description: "One row would be changed."
+                    affectedTransactionIDs: [$0.transactionID]
                 ))
             },
             rowChanges: selections.map {
@@ -582,7 +537,6 @@ private final class DeferredFirstBatchReviewRepository: TransactionBatchReposito
             metadata: reviewMetadata,
             clearTarget: nil,
             reviewFingerprint: "fingerprint-\(selections[0].transactionID)",
-            effectsDescription: "One physical row is affected.",
             authorization: nil,
             canSubmit: true
         )

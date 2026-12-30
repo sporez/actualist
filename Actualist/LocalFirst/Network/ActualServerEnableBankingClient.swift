@@ -26,12 +26,10 @@ protocol EnableBankingServerTransport: Sendable {
 }
 
 actor ActualServerEnableBankingClient: EnableBankingServerTransport {
-    let baseURL: URL
     private let customHeaders: HTTPHeaderFields
     private let poster: ActualServerBankSyncPost
 
     init(baseURL: URL, customHeaders: HTTPHeaderFields = .empty, session: URLSession? = nil) {
-        self.baseURL = baseURL
         self.customHeaders = customHeaders
         poster = ActualServerBankSyncPost(
             requests: ActualServerRequestBuilder(baseURL: baseURL, customHeaders: customHeaders),

@@ -190,7 +190,7 @@ enum RunningBalancesOracleReplay {
         ActualTransaction(
             id: try OracleJSON.string(row, "id"), account: try accountID, date: try OracleJSON.string(row, "date"),
             amount: OracleJSON.int(row["amount"]), payee: nil, payeeName: nil, importedPayee: nil, category: nil,
-            notes: nil, cleared: .bool(row["cleared"] as? Bool == true), reconciled: row["reconciled"] as? Bool == true,
+            notes: nil, cleared: row["cleared"] as? Bool == true, reconciled: row["reconciled"] as? Bool == true,
             subtransactions: children, isParent: row["is_parent"] as? Bool == true,
             isChild: row["is_child"] as? Bool == true, parentID: row["parent_id"] as? String
         )

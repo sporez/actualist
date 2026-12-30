@@ -58,6 +58,18 @@ struct UncategorizedTransactionsView: View {
                 }
                 .disabled(!viewModel.canSubmitSelection)
                 .accessibilityIdentifier("uncategorized-categorize")
+
+                ReviewSheetMoreMenu(accessibilityLabel: "Selected Transaction Actions") {
+                    Button("Make Transfer", systemImage: "arrow.left.arrow.right") {
+                        if let submission = viewModel.makeTransfer(month: month, using: appState) {
+                            Task { handle(await submission.value) }
+                        }
+                    }
+                    .disabled(!viewModel.canMakeTransfer)
+                    .accessibilityIdentifier("uncategorized-make-transfer")
+                }
+                .disabled(viewModel.isCategorizing)
+                .accessibilityIdentifier("uncategorized-selection-actions")
             } else {
                 ReviewSheetSecondaryButton(title: "Close") { dismiss() }
                     .accessibilityIdentifier("uncategorized-close")
@@ -117,6 +129,16 @@ struct UncategorizedTransactionsView: View {
             }
             .appSwitcherPrivacyProtected(using: appState)
         }
+        .modifier(MakeTransferConfirmationAlert(warning: MakeTransferWarning(
+            presentation: viewModel.transfer,
+            onConfirm: {
+                if let submission = viewModel.confirmTransfer(reviewID: $0, month: month, using: appState) {
+                    Task { handle(await submission.value) }
+                }
+            },
+            onCancel: { viewModel.cancelTransferConfirmation(reviewID: $0, month: month, using: appState) }
+        )))
+        .sensoryFeedback(.success, trigger: viewModel.transfer.commitFeedback)
         .confirmationDialog(
             viewModel.reconciledCategorization?.presentation?.title ?? "Reconciled Transaction",
             isPresented: reconciledCategorizationBinding,
@@ -248,13 +270,13 @@ struct UncategorizedTransactionsView: View {
                 if viewModel.isSelecting {
                     HStack {
                         Image(
-                            systemName: viewModel.selectedTransactionIDs.contains(transaction.rowID)
+                            systemName: viewModel.isSelected(transaction)
                                 ? "checkmark.circle.fill"
                                 : "circle"
                         )
                         .font(.title3.weight(.semibold))
                         .foregroundStyle(
-                            viewModel.selectedTransactionIDs.contains(transaction.rowID)
+                            viewModel.isSelected(transaction)
                                 ? ActualistTheme.accent
                                 : ActualistTheme.secondaryText
                         )

@@ -12,10 +12,7 @@ struct RulePreviewBalanceOfFailureTests {
 
     @Test func unreadableBalanceDataThrowsInsteadOfPreviewingAZeroBalance() async throws {
         let url = try support.makeSQLiteFixture(extraSQL: #"""
-            CREATE TABLE rules (
-                id TEXT PRIMARY KEY, stage TEXT, conditions TEXT, actions TEXT,
-                conditions_op TEXT DEFAULT 'and', tombstone INTEGER DEFAULT 0
-            );
+            \#(TestDatabaseFixtures.fullRulesTableSQL)
             INSERT INTO rules VALUES (
                 'balance-rule', 'normal',
                 '[{"op":"is","field":"acct","value":"checking"}]',

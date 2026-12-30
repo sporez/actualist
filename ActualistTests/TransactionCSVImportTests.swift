@@ -12,84 +12,43 @@ struct TransactionCSVImportTests {
 
     // MARK: - Parse stage
 
-    private struct FixtureCase {
-        let id: String
-        let options: TransactionCSVParser.Options
-        let csv: String
-    }
-
-    private static let fixtureCases: [FixtureCase] = [
-        FixtureCase(
-            id: "utf8-bom-header-comma",
-            options: TransactionCSVParser.Options(delimiter: ",", hasHeaderRow: true),
-            csv: "\u{FEFF}Date,Payee,Notes,Amount\r\n2026-09-27,Sample Market,Groceries,12.34\r\n"
-        ),
-        FixtureCase(
-            id: "quoted-delimiter-and-escaped-quote",
-            options: TransactionCSVParser.Options(delimiter: ",", hasHeaderRow: true),
-            csv: "Date,Payee,Notes,Amount\n2026-09-27,\"Market, North\",\"Said \"\"hello\"\"\",12.34\n"
-        ),
-        FixtureCase(
-            id: "quoted-embedded-newline",
-            options: TransactionCSVParser.Options(delimiter: ",", hasHeaderRow: true),
-            csv: "Date,Payee,Notes,Amount\n2026-09-27,Sample Store,\"First line\nSecond line\",12.34\n"
-        ),
-        FixtureCase(
-            id: "tab-delimiter",
-            options: TransactionCSVParser.Options(delimiter: "\t", hasHeaderRow: true),
-            csv: "Date\tPayee\tAmount\n2026-09-27\tSample Store\t12.34\n"
-        ),
-        FixtureCase(
-            id: "relaxed-short-row",
-            options: TransactionCSVParser.Options(delimiter: ",", hasHeaderRow: true),
-            csv: "Date,Payee,Notes,Amount\n2026-09-27,Sample Store,,12.34\n2026-09-28,Second Store\n"
-        ),
-        FixtureCase(
-            id: "relaxed-extra-column",
-            options: TransactionCSVParser.Options(delimiter: ",", hasHeaderRow: true),
-            csv: "Date,Payee,Amount\n2026-09-27,Sample Store,12.34,unmapped synthetic value\n"
-        ),
-        FixtureCase(
-            id: "blank-lines",
-            options: TransactionCSVParser.Options(delimiter: ",", hasHeaderRow: true),
-            csv: "Date,Payee,Amount\n\n2026-09-27,Sample Store,12.34\n\n"
-        ),
-        FixtureCase(
-            id: "headerless-configured-columns",
-            options: TransactionCSVParser.Options(delimiter: ",", hasHeaderRow: false),
-            csv: "2026-09-27,Sample Store,synthetic note,12.34\n"
-        ),
-    ]
-
     @Test func parsesBOMHeaderCommaWithCRLF() throws {
-        let table = try TransactionCSVParser(options: fixtureCase("utf8-bom-header-comma").options)
-            .parse(Data(fixtureCase("utf8-bom-header-comma").csv.utf8))
+        let table = try TransactionCSVParser().parse(Data(
+            "\u{FEFF}Date,Payee,Notes,Amount\r\n2026-09-27,Sample Market,Groceries,12.34\r\n".utf8
+        ))
         #expect(table.headers == ["Date", "Payee", "Notes", "Amount"])
         #expect(table.rows.count == 1)
         #expect(table.rows[0] == ["2026-09-27", "Sample Market", "Groceries", "12.34"])
     }
 
     @Test func parsesQuotedDelimiterAndEscapedQuote() throws {
-        let table = try parseFixtureCase("quoted-delimiter-and-escaped-quote")
+        let table = try TransactionCSVParser().parse(Data(
+            "Date,Payee,Notes,Amount\n2026-09-27,\"Market, North\",\"Said \"\"hello\"\"\",12.34\n".utf8
+        ))
         #expect(table.rows.count == 1)
         #expect(table.rows[0] == ["2026-09-27", "Market, North", "Said \"hello\"", "12.34"])
     }
 
     @Test func parsesQuotedEmbeddedNewlineAsOneRow() throws {
-        let table = try parseFixtureCase("quoted-embedded-newline")
+        let table = try TransactionCSVParser().parse(Data(
+            "Date,Payee,Notes,Amount\n2026-09-27,Sample Store,\"First line\nSecond line\",12.34\n".utf8
+        ))
         #expect(table.rows.count == 1)
         #expect(table.rows[0][2] == "First line\nSecond line")
     }
 
     @Test func parsesTabDelimiter() throws {
-        let table = try parseFixtureCase("tab-delimiter")
+        let table = try TransactionCSVParser(options: TransactionCSVParser.Options(delimiter: "\t"))
+            .parse(Data("Date\tPayee\tAmount\n2026-09-27\tSample Store\t12.34\n".utf8))
         #expect(table.headers == ["Date", "Payee", "Amount"])
         #expect(table.rows.count == 1)
         #expect(table.rows[0] == ["2026-09-27", "Sample Store", "12.34"])
     }
 
     @Test func parsesRelaxedShortRowWithMissingFields() throws {
-        let table = try parseFixtureCase("relaxed-short-row")
+        let table = try TransactionCSVParser().parse(Data(
+            "Date,Payee,Notes,Amount\n2026-09-27,Sample Store,,12.34\n2026-09-28,Second Store\n".utf8
+        ))
         #expect(table.rows.count == 2)
         #expect(table.rows[0] == ["2026-09-27", "Sample Store", "", "12.34"])
         // Short rows are accepted with the missing fields absent.
@@ -97,13 +56,17 @@ struct TransactionCSVImportTests {
     }
 
     @Test func parsesRelaxedExtraColumnByDroppingExtras() throws {
-        let table = try parseFixtureCase("relaxed-extra-column")
+        let table = try TransactionCSVParser().parse(Data(
+            "Date,Payee,Amount\n2026-09-27,Sample Store,12.34,unmapped synthetic value\n".utf8
+        ))
         #expect(table.rows.count == 1)
         #expect(table.rows[0] == ["2026-09-27", "Sample Store", "12.34"])
     }
 
     @Test func dropsBlankLinesInsteadOfRejectingThem() throws {
-        let table = try parseFixtureCase("blank-lines")
+        let table = try TransactionCSVParser().parse(Data(
+            "Date,Payee,Amount\n\n2026-09-27,Sample Store,12.34\n\n".utf8
+        ))
         #expect(table.rows.count == 1)
         #expect(table.rows[0] == ["2026-09-27", "Sample Store", "12.34"])
     }
@@ -126,7 +89,8 @@ struct TransactionCSVImportTests {
     }
 
     @Test func parsesHeaderlessRowsPositionally() throws {
-        let table = try parseFixtureCase("headerless-configured-columns")
+        let table = try TransactionCSVParser(options: TransactionCSVParser.Options(hasHeaderRow: false))
+            .parse(Data("2026-09-27,Sample Store,synthetic note,12.34\n".utf8))
         #expect(table.headers == nil)
         #expect(table.rows == [["2026-09-27", "Sample Store", "synthetic note", "12.34"]])
     }
@@ -391,27 +355,13 @@ struct TransactionCSVImportTests {
         )
         let before = try await checkingRows(database).count
 
-        let first = try await bundle.store.transactionCSV.applyTransactionCSVImport(
-            TransactionCSVImportApplyRequest(
-                budgetID: "group-1",
-                accountID: "checking",
-                sessionGeneration: bundle.store.budgetSessionGeneration,
-                rows: try preparedRows(bundle.store, data: data, accountID: "checking")
-            )
-        )
+        let first = try await importCSV(bundle, data: data)
         #expect(first.insertedCount == 3)
         let imported = try await checkingRows(database).filter { $0.importedPayee == "Sample Market" }
         #expect(imported.compactMap(\.amount).sorted() == [-2_000, -1_000, 0])
         #expect(try await checkingRows(database).count == before + 3)
 
-        let second = try await bundle.store.transactionCSV.applyTransactionCSVImport(
-            TransactionCSVImportApplyRequest(
-                budgetID: "group-1",
-                accountID: "checking",
-                sessionGeneration: bundle.store.budgetSessionGeneration,
-                rows: try preparedRows(bundle.store, data: data, accountID: "checking")
-            )
-        )
+        let second = try await importCSV(bundle, data: data)
         #expect(second.insertedCount == 0)
         #expect(second.updatedCount == 0)
         #expect(try await checkingRows(database).count == before + 3)
@@ -422,25 +372,11 @@ struct TransactionCSVImportTests {
         let database = try #require(bundle.store.database)
         let data = csv("2026-09-27,Sample Market,Groceries,12.34")
 
-        let first = try await bundle.store.transactionCSV.applyTransactionCSVImport(
-            TransactionCSVImportApplyRequest(
-                budgetID: "group-1",
-                accountID: "checking",
-                sessionGeneration: bundle.store.budgetSessionGeneration,
-                rows: try preparedRows(bundle.store, data: data, accountID: "checking")
-            )
-        )
+        let first = try await importCSV(bundle, data: data)
         #expect(first.insertedCount == 1)
         #expect(try await checkingRows(database).count == 2)
 
-        let second = try await bundle.store.transactionCSV.applyTransactionCSVImport(
-            TransactionCSVImportApplyRequest(
-                budgetID: "group-1",
-                accountID: "checking",
-                sessionGeneration: bundle.store.budgetSessionGeneration,
-                rows: try preparedRows(bundle.store, data: data, accountID: "checking")
-            )
-        )
+        let second = try await importCSV(bundle, data: data)
         #expect(second.insertedCount == 0)
         #expect(second.updatedCount == 0)
         #expect(try await checkingRows(database).count == 2)
@@ -452,22 +388,8 @@ struct TransactionCSVImportTests {
         let firstFile = csv("2026-09-02,Fuzzy Market,,-19.99")
         let secondFile = csv("2026-09-05,Different Payee,,-19.99")
 
-        _ = try await bundle.store.transactionCSV.applyTransactionCSVImport(
-            TransactionCSVImportApplyRequest(
-                budgetID: "group-1",
-                accountID: "checking",
-                sessionGeneration: bundle.store.budgetSessionGeneration,
-                rows: try preparedRows(bundle.store, data: firstFile, accountID: "checking")
-            )
-        )
-        let second = try await bundle.store.transactionCSV.applyTransactionCSVImport(
-            TransactionCSVImportApplyRequest(
-                budgetID: "group-1",
-                accountID: "checking",
-                sessionGeneration: bundle.store.budgetSessionGeneration,
-                rows: try preparedRows(bundle.store, data: secondFile, accountID: "checking")
-            )
-        )
+        _ = try await importCSV(bundle, data: firstFile)
+        let second = try await importCSV(bundle, data: secondFile)
         #expect(second.updatedCount == 1)
         #expect(second.insertedCount == 0)
         #expect(try await checkingRows(database).count == 2)
@@ -481,14 +403,7 @@ struct TransactionCSVImportTests {
         let database = try #require(bundle.store.database)
         let data = csv("2026-09-27,Sample Market,Groceries,12.34\n2026-09-27,Sample Market,Groceries,12.34")
 
-        let result = try await bundle.store.transactionCSV.applyTransactionCSVImport(
-            TransactionCSVImportApplyRequest(
-                budgetID: "group-1",
-                accountID: "checking",
-                sessionGeneration: bundle.store.budgetSessionGeneration,
-                rows: try preparedRows(bundle.store, data: data, accountID: "checking")
-            )
-        )
+        let result = try await importCSV(bundle, data: data)
         #expect(result.insertedCount == 2)
         #expect(try await checkingRows(database).count == 3)
     }
@@ -498,14 +413,7 @@ struct TransactionCSVImportTests {
         let database = try #require(bundle.store.database)
         let data = csv("2026-09-10,To Savings,,-50.00")
 
-        let result = try await bundle.store.transactionCSV.applyTransactionCSVImport(
-            TransactionCSVImportApplyRequest(
-                budgetID: "group-1",
-                accountID: "checking",
-                sessionGeneration: bundle.store.budgetSessionGeneration,
-                rows: try preparedRows(bundle.store, data: data, accountID: "checking")
-            )
-        )
+        let result = try await importCSV(bundle, data: data)
         #expect(result.insertedCount == 1)
 
         let savingsRows = try await TransactionReadSQL.fetchTransactions(accountID: "savings", in: database)
@@ -515,7 +423,7 @@ struct TransactionCSVImportTests {
         // uncleared, no category.
         #expect(mirror.amount == 5_000)
         #expect(mirror.payee == "xfer-checking")
-        #expect(mirror.cleared == FlexibleBool.bool(false))
+        #expect(mirror.cleared == false)
         #expect(mirror.category == nil)
         #expect(mirror.date == "2026-09-10")
 
@@ -562,7 +470,7 @@ struct TransactionCSVImportTests {
                 isParent: false, isChild: false
             ),
         ]
-        let export = await TransactionCSVEncoder().encode(exportedRows, generatedAt: Self.fixedGenerationDate())
+        let export = await TransactionCSVEncoder().encode(exportedRows)
 
         let review = try await bundle.store.transactionCSV.prepareTransactionCSVImport(
             TransactionCSVImportPreparationRequest(
@@ -598,38 +506,30 @@ struct TransactionCSVImportTests {
         let imported = try await checkingRows(database).filter { $0.id != "txn" }
         #expect(imported.count == 2)
         #expect(imported.contains { $0.amount == -12_345 && $0.payeeName == "Sample Shop" })
-        #expect(imported.contains { $0.amount == 67_890 && $0.cleared == .bool(true) && $0.category == nil })
+        #expect(imported.contains { $0.amount == 67_890 && $0.cleared == true && $0.category == nil })
     }
 
     // MARK: - Helpers
 
-    private func parseFixtureCase(_ id: String) throws -> TransactionCSVParser.Table {
-        let fixture = fixtureCase(id)
-        return try TransactionCSVParser(options: fixture.options).parse(Data(fixture.csv.utf8))
-    }
-
-    private func fixtureCase(_ id: String) -> FixtureCase {
-        Self.fixtureCases.first { $0.id == id }!
-    }
-
-    private func preparedRows(
-        _ store: LocalFirstActualStore,
-        data: Data,
-        accountID: String
-    ) async throws -> [TransactionCSVImportReviewRow] {
-        let review = try await store.transactionCSV.prepareTransactionCSVImport(
+    /// Prepares `data` for the checking account, then applies the rows its review would write.
+    private func importCSV(
+        _ bundle: LocalFirstActualStoreTests.OpenedWritableStoreBundle,
+        data: Data
+    ) async throws -> TransactionCSVImportApplyResult {
+        let review = try await bundle.store.transactionCSV.prepareTransactionCSVImport(
             TransactionCSVImportPreparationRequest(
                 budgetID: "group-1",
-                accountID: accountID,
+                accountID: "checking",
                 data: data
             )
         )
-        return review.rows.filter { $0.outcome.writes }
-    }
-
-    private static func fixedGenerationDate() -> Date {
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = TimeZone(secondsFromGMT: 0)!
-        return calendar.date(from: DateComponents(year: 2026, month: 9, day: 29))!
+        return try await bundle.store.transactionCSV.applyTransactionCSVImport(
+            TransactionCSVImportApplyRequest(
+                budgetID: "group-1",
+                accountID: "checking",
+                sessionGeneration: review.sessionGeneration,
+                rows: review.rows.filter { $0.outcome.writes }
+            )
+        )
     }
 }

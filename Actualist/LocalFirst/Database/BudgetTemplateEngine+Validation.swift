@@ -57,10 +57,10 @@ extension BudgetTemplateEngine {
         try validateSignedAmount(entry.adjustment, field: "adjustment")
         try validatePercentage(entry.percentage)
         try validatePercentage(entry.percent)
-        try validateNumMonths(entry.numMonths)
-        try validateInterval(entry.period?.amount, field: "period interval")
-        try validateLookBack(entry.lookBack)
-        try validateRepeatInterval(entry.repeatInterval)
+        try validateInterval(entry.numMonths, in: Bounds.numMonths, field: "average window")
+        try validateInterval(entry.period?.amount, in: Bounds.periodInterval, field: "period interval")
+        try validateInterval(entry.lookBack, in: Bounds.lookBack, field: "look-back window")
+        try validateInterval(entry.repeatInterval, in: Bounds.repeatInterval, field: "repeat interval")
         try validateWeight(entry.weight)
 
         switch entry.type {
@@ -323,45 +323,12 @@ extension BudgetTemplateEngine {
         }
     }
 
-    private func validateNumMonths(_ numMonths: Int?) throws {
-        guard let numMonths else {
-            return
-        }
-        guard Bounds.numMonths.contains(numMonths) else {
-            throw LocalFirstError.unsupportedTemplate(
-                "average window is outside the supported range"
-            )
-        }
-    }
-
-    private func validateInterval(_ interval: Int?, field: String) throws {
+    private func validateInterval(_ interval: Int?, in bounds: ClosedRange<Int>, field: String) throws {
         guard let interval else {
             return
         }
-        guard Bounds.periodInterval.contains(interval) else {
+        guard bounds.contains(interval) else {
             throw LocalFirstError.unsupportedTemplate("\(field) is outside the supported range")
-        }
-    }
-
-    private func validateLookBack(_ lookBack: Int?) throws {
-        guard let lookBack else {
-            return
-        }
-        guard Bounds.lookBack.contains(lookBack) else {
-            throw LocalFirstError.unsupportedTemplate(
-                "look-back window is outside the supported range"
-            )
-        }
-    }
-
-    private func validateRepeatInterval(_ interval: Int?) throws {
-        guard let interval else {
-            return
-        }
-        guard Bounds.repeatInterval.contains(interval) else {
-            throw LocalFirstError.unsupportedTemplate(
-                "repeat interval is outside the supported range"
-            )
         }
     }
 

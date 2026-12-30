@@ -135,11 +135,7 @@ final class OnboardingViewModel {
         guard hasLoadedLoginMethods, !supportsPassword, !supportsOpenID else {
             return nil
         }
-        let identifiers = loginMethods.map(\.identifier)
-        if identifiers.contains("header") {
-            return "This server signs people in with a method Actualist does not support."
-        }
-        if identifiers.isEmpty {
+        if loginMethods.isEmpty {
             return "Actualist cannot sign in to this server. It does not offer a sign-in method Actualist supports."
         }
         return "This server signs people in with a method Actualist does not support."
@@ -169,7 +165,6 @@ enum BudgetPickerOpenState: Equatable {
 @MainActor
 @Observable
 final class BudgetPickerViewModel {
-    var isLoading = false
     var openState: BudgetPickerOpenState = .idle
 
     init(openIdleTimeout: Duration = .seconds(60)) {
@@ -196,7 +191,6 @@ final class BudgetPickerViewModel {
     /// callers must never treat it as a discovered empty server.
     @discardableResult
     func reload(using appState: AppState) async -> Bool {
-        isLoading = true
         let succeeded: Bool
         do {
             try await appState.loadBudgets()
@@ -209,7 +203,6 @@ final class BudgetPickerViewModel {
             openState = error.userFacingMessage.map { .failed(message: $0) } ?? .idle
             succeeded = false
         }
-        isLoading = false
         return succeeded
     }
 
@@ -269,7 +262,6 @@ final class BudgetPickerViewModel {
             case .failed(let message?):
                 openState = .failed(message: message)
             case .opened, .failed(nil), .superseded, .busy:
-                // Success: AppState moves to .ready and RootView swaps in MainTabView.
                 openState = .idle
             }
         }

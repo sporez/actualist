@@ -13,8 +13,6 @@ struct ShortcutTextImportParse: Equatable, Sendable {
     var accountText: String?
     var destinationAccountText: String?
     var categoryText: String?
-    var notes: String?
-    var date: Date?
 }
 
 enum ShortcutTextImportParser {
@@ -57,9 +55,7 @@ enum ShortcutTextImportParser {
             payeeText: payeeText,
             accountText: accountText,
             destinationAccountText: nil,
-            categoryText: categoryText,
-            notes: nil,
-            date: nil
+            categoryText: categoryText
         )
     }
 
@@ -91,9 +87,7 @@ enum ShortcutTextImportParser {
             payeeText: nil,
             accountText: source.replacingOccurrences(of: "\t", with: " "),
             destinationAccountText: destination.replacingOccurrences(of: "\t", with: " "),
-            categoryText: nil,
-            notes: nil,
-            date: nil
+            categoryText: nil
         )
     }
 

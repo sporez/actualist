@@ -84,6 +84,7 @@ struct ScheduleDetailPresentation: Hashable, Sendable {
     let stateText: String
     let dateText: String
     let recurrenceText: String
+    let dateMatchText: String?
     let weekendText: String?
     let endingText: String?
     let upcomingWindowText: String
@@ -202,6 +203,7 @@ enum SchedulePresentation {
             stateText: detail.completed ? "Completed" : "Active",
             dateText: dateLabel(detail.effectiveNextDate),
             recurrenceText: recurrenceLabel(detail.dateRule),
+            dateMatchText: dateMatchLabel(detail.dateRule),
             weekendText: weekendLabel(detail.dateRule),
             endingText: endingLabel(detail.dateRule),
             upcomingWindowText: upcomingWindowLabel(
@@ -298,6 +300,17 @@ enum SchedulePresentation {
             let frequency = interval == 1 ? "Every \(unit)" : "Every \(interval) \(unit)"
             guard !recurrence.patterns.isEmpty else { return frequency }
             return "\(frequency) • \(recurrence.patterns.map(patternLabel).joined(separator: ", "))"
+        }
+    }
+
+    static func dateMatchLabel(operation: String) -> String {
+        operation == "isapprox" ? "About this date" : "On date"
+    }
+
+    private static func dateMatchLabel(_ rule: ScheduleDateRule) -> String? {
+        switch rule {
+        case .oneTime(_, let operation), .recurring(_, let operation): dateMatchLabel(operation: operation)
+        case .unavailable: nil
         }
     }
 

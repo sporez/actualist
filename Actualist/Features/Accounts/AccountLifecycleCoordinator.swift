@@ -430,11 +430,6 @@ final class AccountLifecycleCoordinator {
         return nil
     }
 
-    func contextDidChange(to identity: AccountLifecycleIdentity?) {
-        guard stateIdentity != identity else { return }
-        invalidate()
-    }
-
     func updatePrivacyMode(_ isEnabled: Bool) {
         guard isPrivacyModeEnabled != isEnabled else { return }
         isPrivacyModeEnabled = isEnabled

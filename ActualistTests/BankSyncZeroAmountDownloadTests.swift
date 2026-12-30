@@ -4,8 +4,9 @@ import Testing
 @testable import Actualist
 
 /// A zero-amount download. The pinned Actual adds it like any other row
-/// (Bank Sync oracle case `named-provider-zero-amount`, oracle-only because
-/// the replay skips provider mapping).
+/// (Bank Sync oracle case `named-provider-zero-amount` replays the provider
+/// mapping). These tests add a mixed batch through the store and the
+/// background run.
 @MainActor
 struct BankSyncZeroAmountDownloadTests {
     private let support = LocalFirstActualStoreTests()

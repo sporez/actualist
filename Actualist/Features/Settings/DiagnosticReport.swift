@@ -228,7 +228,7 @@ enum ActualistDiagnosticReportBuilder {
 
         return ActualistDiagnosticReport(
             text: lines.joined(separator: "\n"),
-            filename: "Actualist-Diagnostics-\(filenameTimestamp(generatedAt)).txt"
+            filename: "Actualist-Diagnostics-\(diagnosticFilenameFormatter.string(from: generatedAt)).txt"
         )
     }
 
@@ -419,10 +419,6 @@ enum ActualistDiagnosticReportBuilder {
             return "never"
         }
         return diagnosticTimestampFormatter.string(from: date)
-    }
-
-    private static func filenameTimestamp(_ date: Date) -> String {
-        diagnosticFilenameFormatter.string(from: date)
     }
 
     private static let diagnosticTimestampFormatter: ISO8601DateFormatter = {

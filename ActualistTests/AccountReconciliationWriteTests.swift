@@ -62,12 +62,9 @@ struct AccountReconciliationWriteTests {
 
         let preview = try await RulePreviewSQL.previewRules(for: draft, in: bundle.database)
         let projected = TransactionRulePreviewProjection.applying(preview, to: draft)
-        let restored = projected.notes == nil && preview.notes == nil
-            ? projected.withNotes(draft.notes)
-            : projected
 
         #expect(preview.notes == "Reconciliation balance adjustment")
-        #expect(restored.notes == "Reconciliation balance adjustment")
+        #expect(projected.notes == "Reconciliation balance adjustment")
     }
 
     @Test func adjustmentUsesFreshDifferenceFixedDateNullPayeeAndHistory() async throws {
@@ -436,7 +433,7 @@ struct AccountReconciliationWriteTests {
         #expect(adjustment.amount == 1_000)
         #expect(adjustment.payee == nil)
         #expect(adjustment.category == nil)
-        #expect(adjustment.cleared == .bool(true))
+        #expect(adjustment.cleared == true)
         #expect(result.snapshot.clearedBalance == 1_000)
     }
 

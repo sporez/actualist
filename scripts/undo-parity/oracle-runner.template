@@ -27,6 +27,7 @@ import {
   ungroupTransactions,
   updateTransaction,
 } from '#shared/transactions';
+import { validForTransfer } from '#shared/transfer';
 import { applyChanges, diffItems } from '#shared/util';
 
 const plan = JSON.parse(readFileSync(__PLAN_PATH__, 'utf8'));
@@ -228,6 +229,146 @@ async function fetchFlat(ids) {
 
 const emptyDiff = () => ({ added: [], deleted: [], updated: [] });
 
+// What the reconcile cases also compare: the accounts and their balances.
+async function accountState() {
+  const accounts = await db.all('SELECT id, name, account_group_id, last_reconciled FROM accounts ORDER BY id');
+  const balances = [];
+  for (const { id } of accounts) {
+    const rows = q('transactions').filter({ account: id }).options({ splits: 'none' });
+    const sum = async query => (await aqlQuery(query.calculate({ $sum: '$amount' }))).data ?? 0;
+    balances.push({ id, balance: await sum(rows), cleared: await sum(rows.filter({ cleared: true })) });
+  }
+  return { accounts: normalizeRows(accounts), balances };
+}
+
+// The account's earlier reconciliation, written straight into the tables: it is state, not an action.
+function seedPrior(prior) {
+  for (const { accountID, lastReconciled, locked } of prior) {
+    db.runQuery('UPDATE accounts SET last_reconciled = ? WHERE id = ?', [lastReconciled, accountID]);
+    for (const id of locked) db.runQuery('UPDATE transactions SET reconciled = 1 WHERE id = ?', [id]);
+  }
+}
+
+// Two rows of the world as a bank import leaves them: not linked, each with its own payee and category.
+// `references` are the deleted schedules and the deleted, merged or unmapped (and live) categories they
+// still point at. `uncategorize` then runs the client's batch edit on some of them.
+async function seedUnlinked({ prior, references, offBudget, flags, uncategorize }) {
+  for (const { id, mergedInto, isUnmapped } of references?.categories ?? []) {
+    db.runQuery(
+      'INSERT INTO categories (id, name, is_income, cat_group, sort_order, tombstone) VALUES (?, ?, 0, ?, 1, ?)',
+      [id, id, 'grp-expenses', isUnmapped ? 0 : 1],
+    );
+    if (!isUnmapped) db.runQuery('INSERT INTO category_mapping (id, transferId) VALUES (?, ?)', [id, mergedInto ?? id]);
+  }
+  for (const { id } of references?.schedules ?? []) {
+    db.runQuery('INSERT INTO schedules (id, rule, tombstone) VALUES (?, ?, 1)', [id, `rule-${id}`]);
+  }
+  for (const id of offBudget ?? []) db.runQuery('UPDATE accounts SET offbudget = 1 WHERE id = ?', [id]);
+  for (const { id, payee, category, schedule } of prior) {
+    db.runQuery(
+      'UPDATE transactions SET transferred_id = NULL, description = ?, category = ?, schedule = ? WHERE id = ?',
+      [payee, category, schedule ?? null, id],
+    );
+  }
+  for (const { id, cleared, reconciled } of flags ?? []) {
+    db.runQuery('UPDATE transactions SET cleared = ?, reconciled = ? WHERE id = ?', [cleared, reconciled, id]);
+  }
+  await loadMappings();
+  if (uncategorize) {
+    // onBatchEdit sends '' for no category.
+    await perform({ kind: 'batch-categorize', input: { ids: uncategorize, categoryID: '' } }, (method, payload) =>
+      runHandler(handlers[method], payload, { name: method }),
+    );
+    await sheet.waitOnSpreadsheet();
+    clearUndo();
+  }
+}
+
+// The calls of desktop-client's accounts/reconciliation.ts (which loot-core cannot import) and
+// mobile/accounts/AccountTransactions.tsx, built with the same shared helpers.
+async function performReconcileStep(step, send) {
+  const clearedBalance = async () =>
+    (
+      await aqlQuery(
+        q('transactions')
+          .filter({ cleared: true, account: step.accountID })
+          .options({ splits: 'none' })
+          .calculate({ $sum: '$amount' }),
+      )
+    ).data ?? 0;
+  switch (step.op) {
+    case 'adjust': {
+      // onCreateReconciliationTransaction -> createReconciliationTransaction.
+      const realized = realizeTempTransactions([
+        {
+          id: 'temp',
+          account: step.accountID,
+          cleared: true,
+          reconciled: false,
+          amount: step.targetBalance - (await clearedBalance()),
+          date: step.at.slice(0, 10),
+          notes: 'Reconciliation balance adjustment',
+        },
+      ]);
+      const ruled = [];
+      for (const transaction of realized) ruled.push(await send('rules-run', { transaction }, { undoable: false }));
+      await send('transactions-batch-update', {
+        added: ruled.filter(trans => !trans.tombstone),
+        deleted: ruled.filter(trans => trans.tombstone),
+      });
+      return;
+    }
+    case 'finish': {
+      // onDoneReconciling -> finishReconciliation -> lockTransactions, then updateAccount.
+      if (step.targetBalance - (await clearedBalance()) === 0) {
+        const { data } = await aqlQuery(
+          q('transactions')
+            .filter({ cleared: true, reconciled: false, account: step.accountID })
+            .select('*')
+            .options({ splits: 'grouped' }),
+        );
+        let transactions = ungroupTransactions(data);
+        const updated = [];
+        transactions.forEach(trans => {
+          const { diff } = updateTransaction(transactions, { ...trans, reconciled: true });
+          transactions = applyChanges(diff, transactions);
+          updated.push(...diff.updated);
+        });
+        await send('transactions-batch-update', { updated });
+      }
+      const accounts = await runHandler(handlers['accounts-get']);
+      await send('account-update', {
+        ...accounts.find(account => account.id === step.accountID),
+        last_reconciled: new Date().getTime().toString(),
+      });
+      return;
+    }
+    case 'unlock': {
+      // unlockTransaction.
+      const fetched = await fetchFlat([step.transactionID]);
+      const { diff } = updateTransaction(fetched, {
+        ...fetched.find(trans => trans.id === step.transactionID),
+        reconciled: false,
+      });
+      await send('transactions-batch-update', { updated: diff.updated });
+      return;
+    }
+    case 'edit': {
+      // TransactionEdit.tsx onSave, after its reconciled-transaction confirmation.
+      const fetched = await fetchFlat([step.transactionID]);
+      const edited = updateTransaction(fetched, {
+        ...fetched.find(trans => trans.id === step.transactionID),
+        amount: step.amount,
+      }).data;
+      const { added, deleted, updated } = diffItems(fetched, edited);
+      await send('transactions-batch-update', { added, deleted, updated, learnCategories: true });
+      return;
+    }
+    default:
+      throw new Error(`Unknown reconcile step ${step.op}`);
+  }
+}
+
 // What the UI sends for the case, as an ordered list of calls; a later payload may depend on an
 // earlier call's result. `send` runs one call and returns its result, or null when it threw.
 async function perform(item, send) {
@@ -346,6 +487,35 @@ async function perform(item, send) {
       await send('transactions-batch-update', changes);
       return;
     }
+    case 'make-transfer': {
+      // hooks/useTransactionBatchActions.ts onSetTransfer.
+      const payees = await runHandler(handlers['payees-get']);
+      const { data: transactions } = await aqlQuery(q('transactions').filter({ id: { $oneof: input.ids } }).select('*'));
+      const [fromTrans, toTrans] = transactions;
+      if (transactions.length !== 2 || !validForTransfer(fromTrans, toTrans)) {
+        throw new Error('Actual does not offer Make transfer for this selection');
+      }
+      const { data: accounts } = await aqlQuery(
+        q('accounts').filter({ id: { $oneof: [fromTrans.account, toTrans.account] } }).select(['id', 'offbudget']),
+      );
+      const offBudget = id => accounts.find(account => account.id === id)?.offbudget;
+      const cleared = offBudget(fromTrans.account) === offBudget(toTrans.account) ? { category: null } : {};
+      const payeeOf = account => payees.find(payee => payee.transfer_acct === account)?.id;
+      await send('transactions-batch-update', {
+        updated: [
+          { ...fromTrans, ...cleared, payee: payeeOf(toTrans.account), transfer_id: toTrans.id },
+          { ...toTrans, ...cleared, payee: payeeOf(fromTrans.account), transfer_id: fromTrans.id },
+        ],
+        runTransfers: false,
+      });
+      return;
+    }
+    case 'reconcile':
+      for (const step of input.steps) {
+        vi.setSystemTime(new Date(step.at));
+        await performReconcileStep(step, send);
+      }
+      return;
     case 'template-apply':
       // modals/EnvelopeBudgetMonthMenuModal.tsx -> budget/mutations.ts: Apply budget template
       // (fill empty) and Overwrite with budget template; mobile/budget/BudgetCell.tsx: a category's
@@ -373,21 +543,27 @@ test(
     const records = [];
     try {
       for (const item of CASES) {
+        vi.setSystemTime(new Date(`${plan.today}T12:00:00.000Z`));
         await seedWorld();
         const world = await dumpTables(DUMP_TABLES);
         const record = { id: item.id, kind: item.kind, input: item.input, world };
+        if (item.kind === 'reconcile') {
+          seedPrior(item.input.prior);
+          record.stateBefore = await accountState();
+        }
+        if (item.kind === 'make-transfer') await seedUnlinked(item.input);
         record.rowsBefore = await rowsOf();
         record.handlerCall = [];
         record.handlerResults = [];
         record.handlerError = null;
         let succeeded = 0;
         const marker = await crdtMarker();
-        const send = async (method, payload) => {
+        const send = async (method, payload, { undoable = true } = {}) => {
           record.handlerCall.push({ method, payload: toJSON(payload) });
           try {
             const result = toJSON(await runHandler(handlers[method], payload, { name: method }));
             record.handlerResults.push(result);
-            succeeded += 1;
+            if (undoable) succeeded += 1;
             return result ?? true;
           } catch (error) {
             // A refusal is evidence, not an assumed failure.
@@ -400,18 +576,30 @@ test(
         await sheet.waitOnSpreadsheet();
         record.messages = await crdtMessagesSince(marker);
         record.rowsAfterAction = await rowsOf();
+        if (item.kind === 'reconcile') {
+          record.stateAfterAction = await accountState();
+          record.undoSteps = [];
+        }
 
         // One undo() per undoable call: the payee-create of an edit is its own undo step.
         record.undoCalls = succeeded;
         const undoMarker = await crdtMarker();
         record.undoErrors = [];
         for (let step = 0; step < succeeded; step += 1) {
+          const stepMarker = await crdtMarker();
+          const errorsBefore = record.undoErrors.length;
           try {
             await undo();
             await sheet.waitOnSpreadsheet();
           } catch (error) {
             record.undoErrors.push(normalizeError(error));
           }
+          record.undoSteps?.push({
+            error: record.undoErrors.length > errorsBefore ? record.undoErrors.at(-1) : null,
+            messages: await crdtMessagesSince(stepMarker),
+            transactions: (await rowsOf()).transactions,
+            ...(await accountState()),
+          });
         }
         record.undoMessages = await crdtMessagesSince(undoMarker);
         record.rowsAfterUndo = await rowsOf();

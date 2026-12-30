@@ -119,7 +119,6 @@ enum TransactionEditOracleReplay {
         guard let baseline = try await repository.fetchTransaction(budgetID: budgetID, id: target) else {
             throw OracleReplayError.malformedFixture("no seeded row \(target)")
         }
-        // A row without a payee shows its imported text in the list, which hands that name to the editor.
         let model = TransactionEditorViewModel(editing: baseline, payeeName: baseline.payeeName ?? baseline.importedPayee)
         let month = YearMonth(date: model.date).rawValue
         model.apply(try await repository.editorOptions(budgetID: budgetID, month: month), loadedMonth: month)
@@ -208,10 +207,15 @@ enum TransactionEditOracleReplay {
             )
             return
         }
+        var selected: [TransferSelectionRow] = []
+        if operation == "make-transfer" {
+            for id in ids { selected.append(TransferSelectionRow(try await storedTransaction(id, store: store))) }
+        }
         let intent: TransactionBatchIntent = switch operation {
         case "categorize": .categorize(categoryID: input["category"] as? String)
         case "clear": .clear
         case "delete": .delete
+        case "make-transfer": .makeTransfer(selected: selected)
         default: throw OracleReplayError.malformedFixture("unknown batch operation \(operation)")
         }
         let review = try await store.transactionCommands.reviewTransactionBatch(
@@ -328,13 +332,13 @@ enum TransactionEditOracleReplay {
     /// as Actual held them before the call.
     private static func seed(_ database: BudgetDatabase, rows: [String: Any]) async throws {
         var insertions: [SeedRow] = []
-        for table in ["payees", "transactions", "rules"] {
-            if table == "rules", rows[table] == nil { continue }
+        for table in ["payees", "transactions", "rules", "categories", "category_mapping", "schedules"] {
+            if !["payees", "transactions"].contains(table), rows[table] == nil { continue }
             for row in try OracleJSON.objects(rows[table], table) {
                 let columns = row.keys.sorted()
                 let placeholders = Array(repeating: "?", count: columns.count).joined(separator: ", ")
                 insertions.append(SeedRow(
-                    sql: "INSERT INTO \(table) (\(columns.joined(separator: ", "))) VALUES (\(placeholders))",
+                    sql: "INSERT OR REPLACE INTO \(table) (\(columns.joined(separator: ", "))) VALUES (\(placeholders))",
                     values: try columns.map { try OracleWriteReplay.seedValue(row[$0] ?? NSNull(), column: "\(table).\($0)") }
                 ))
             }
@@ -347,6 +351,7 @@ enum TransactionEditOracleReplay {
             try db.execute(sql: """
                 INSERT INTO categories (id, name, is_income, cat_group, sort_order, tombstone)
                     VALUES ('category-fun', 'Fun', 0, 'group-oracle', 32768, 0);
+                INSERT INTO category_mapping (id, transferId) VALUES ('category-fun', 'category-fun');
                 DELETE FROM payee_mapping; DELETE FROM payees;
                 """)
             for row in seedRows {

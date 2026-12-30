@@ -11,7 +11,7 @@ struct MainTabView: View {
 
     var body: some View {
         TabView(selection: selectedTab) {
-            BudgetView(viewModel: budgetViewModel, loadsOnAppear: false)
+            BudgetView(viewModel: budgetViewModel)
                 .tabItem {
                     Label(AppTab.budget.title, systemImage: AppTab.budget.symbolName)
                 }

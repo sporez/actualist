@@ -18,10 +18,7 @@ final class SettingsAccountOrderUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Account Order"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.staticTexts["Everyday Checking"].firstMatch.waitForExistence(timeout: 5))
         XCTAssertFalse(app.staticTexts["Loading accounts"].exists)
-        let capture = XCTAttachment(screenshot: app.screenshot())
-        capture.name = "account-order-loaded"
-        capture.lifetime = .keepAlways
-        add(capture)
+        attachAppScreenshot(named: "account-order-loaded", app: app)
         app.buttons["Done"].tap()
         XCTAssertTrue(app.navigationBars["Budget & Data"].waitForExistence(timeout: 5))
     }

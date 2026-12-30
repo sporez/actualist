@@ -17,7 +17,7 @@ final class TransactionStatusFilterUITests: XCTestCase {
         let indicator = app.buttons["Clear Uncleared Filter"]
         XCTAssertTrue(indicator.waitForExistence(timeout: 5))
         XCTAssertTrue(indicator.label.contains("Uncleared"))
-        attachScreenshot(named: "spending-status-filter-dark", app: app)
+        attachAppScreenshot(named: "spending-status-filter-dark", app: app)
 
         let pill = app.buttons["transaction-filter-status"]
         XCTAssertTrue(pill.isHittable)
@@ -110,7 +110,7 @@ final class TransactionStatusFilterUITests: XCTestCase {
         XCTAssertTrue(indicator.waitForExistence(timeout: 5))
         XCTAssertTrue(indicator.isHittable)
         XCTAssertEqual(summary.label, balance)
-        attachScreenshot(named: "account-status-filter-dark", app: app)
+        attachAppScreenshot(named: "account-status-filter-dark", app: app)
 
         indicator.tap()
         XCTAssertTrue(indicator.waitForNonExistence(timeout: 5))
@@ -138,7 +138,7 @@ final class TransactionStatusFilterUITests: XCTestCase {
         openSpendingFilterMenu(in: spending)
         spending.buttons["Reconciled"].tap()
         XCTAssertTrue(spending.buttons["Clear Reconciled Filter"].waitForExistence(timeout: 5))
-        attachScreenshot(named: "spending-status-filter-light", app: spending)
+        attachAppScreenshot(named: "spending-status-filter-light", app: spending)
     }
 
     func testFilterSurvivesEditorReturnAndResetsAfterTabExit() throws {
@@ -185,12 +185,5 @@ final class TransactionStatusFilterUITests: XCTestCase {
         for filter in ["All", "Uncategorized", "Uncleared", "Cleared", "Reconciled"] {
             XCTAssertTrue(app.buttons[filter].exists, "Missing \(filter) filter choice")
         }
-    }
-
-    private func attachScreenshot(named name: String, app: XCUIApplication) {
-        let attachment = XCTAttachment(screenshot: app.screenshot())
-        attachment.name = name
-        attachment.lifetime = .keepAlways
-        add(attachment)
     }
 }

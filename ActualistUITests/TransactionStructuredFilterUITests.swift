@@ -23,7 +23,7 @@ final class TransactionStructuredFilterUITests: XCTestCase {
             XCTAssertTrue(summary.label.contains(selectedTitle), "Selection summary omitted \(selectedTitle)")
         }
         XCTAssertTrue(app.buttons["transaction-filter-apply"].isHittable)
-        screenshot("structured-filter-spending-dark-compact", app: app)
+        attachAppScreenshot(named: "structured-filter-spending-dark-compact", app: app)
         app.buttons["transaction-filter-apply"].tap()
 
         let structured = app.buttons["transaction-filter-clear-structured"]
@@ -81,7 +81,7 @@ final class TransactionStructuredFilterUITests: XCTestCase {
         XCTAssertTrue(join.waitForExistence(timeout: 5))
         join.buttons["Any (OR)"].tap()
         XCTAssertTrue(join.buttons["Any (OR)"].isSelected)
-        screenshot("structured-filter-spending-dark-wide-review", app: app)
+        attachAppScreenshot(named: "structured-filter-spending-dark-wide-review", app: app)
         app.buttons["transaction-filter-apply"].tap()
 
         let clear = app.buttons["transaction-filter-clear-structured"]
@@ -127,11 +127,8 @@ final class TransactionStructuredFilterUITests: XCTestCase {
         openMoreFilters(in: app)
         XCTAssertTrue(app.staticTexts["More Filters"].exists)
         XCTAssertTrue(app.buttons["transaction-filter-select-category"].exists)
-        screenshot("structured-filter-spending-dark-wide", app: app)
-        let screenAttachment = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
-        screenAttachment.name = "structured-filter-spending-dark-wide-full-screen"
-        screenAttachment.lifetime = .keepAlways
-        add(screenAttachment)
+        attachAppScreenshot(named: "structured-filter-spending-dark-wide", app: app)
+        attachScreenScreenshot(named: "structured-filter-spending-dark-wide-full-screen")
         _ = selectFirstOption(field: "payee", in: app)
         app.buttons["transaction-filter-cancel"].tap()
     }
@@ -151,7 +148,7 @@ final class TransactionStructuredFilterUITests: XCTestCase {
         let app = launch(screen: "spending", replaceDemo: false)
         openMoreFilters(in: app)
         app.switches["transaction-filter-date-enabled"].tap()
-        screenshot("structured-filter-spending-light-compact", app: app)
+        attachAppScreenshot(named: "structured-filter-spending-light-compact", app: app)
         _ = selectFirstOption(field: "category", in: app)
         app.buttons["transaction-filter-cancel"].tap()
     }
@@ -207,7 +204,7 @@ final class TransactionStructuredFilterUITests: XCTestCase {
         XCTAssertTrue(option.waitForExistence(timeout: 10), "No options loaded for \(field)")
         let title = option.label
         option.tap()
-        screenshot("structured-filter-\(field)-selection", app: app)
+        attachAppScreenshot(named: "structured-filter-\(field)-selection", app: app)
         app.navigationBars[field.capitalized].buttons.firstMatch.tap()
         XCTAssertTrue(app.staticTexts["More Filters"].waitForExistence(timeout: 5))
         return title
@@ -265,12 +262,5 @@ final class TransactionStructuredFilterUITests: XCTestCase {
 
     private func isWide(_ app: XCUIApplication) -> Bool {
         app.frame.width >= 792
-    }
-
-    private func screenshot(_ name: String, app: XCUIApplication) {
-        let attachment = XCTAttachment(screenshot: app.screenshot())
-        attachment.name = name
-        attachment.lifetime = .keepAlways
-        add(attachment)
     }
 }

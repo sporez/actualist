@@ -109,23 +109,14 @@ enum AccountListLayout {
             let members = displays.filter { display in
                 belongs(display.account, to: kind)
             }
-            // Closed accounts are one flat list, as in Actual's sidebar (`useSidebarAccountTree`).
-            if kind == .closed {
-                guard !members.isEmpty else { return nil }
-                return Section(
-                    kind: kind,
-                    buckets: [Bucket(
-                        group: nil,
-                        accounts: AccountOrderPreference.ordered(members, preferredIDs: preferredIDs)
-                    )]
-                )
-            }
             let includeEmptyGroups = kind == .budget && !emptyGroups.isEmpty
             guard !members.isEmpty || includeEmptyGroups else {
                 return nil
             }
 
-            let hasGroupedMember = members.contains { groupedAccountIDs.contains($0.account.id) }
+            // Closed accounts are one flat list, as in Actual's sidebar (`useSidebarAccountTree`).
+            let hasGroupedMember = kind != .closed
+                && members.contains { groupedAccountIDs.contains($0.account.id) }
             if !hasGroupedMember && !includeEmptyGroups {
                 return Section(
                     kind: kind,

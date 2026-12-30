@@ -12,7 +12,6 @@ struct AccountTransactionRowPresentation: Identifiable, Hashable {
 
     var id: String { transaction.rowID }
     var payeeName: String { semantics.payeeText }
-    var categoryNames: [String] { [semantics.categoryText] }
     var selectionIdentity: TransactionSelectionIdentity? {
         TransactionSelectionIdentity(transaction: transaction)
     }
@@ -40,8 +39,6 @@ struct AccountTransactionsDisplayState: Hashable {
     let categorySummary: AccountTransactionCategorySummaryPresentation?
     let hasLoadedSnapshot: Bool
     let reachedEnd: Bool
-    let statusFilter: TransactionStatusFilter
-    let isSearchActive: Bool
     /// Whether rows carry running balances (account scope, unfiltered, setting on).
     let showsRunningBalances: Bool
     /// The account's synced setting; nil hides the menu toggle.
@@ -49,6 +46,10 @@ struct AccountTransactionsDisplayState: Hashable {
 
     var transactionCount: Int {
         groups.reduce(into: 0) { $0 += $1.rows.count }
+    }
+
+    var transactions: some Sequence<ActualTransaction> {
+        groups.lazy.flatMap { $0.rows.lazy.map(\.transaction) }
     }
 }
 
@@ -82,8 +83,6 @@ struct AccountTransactionFeedProjection {
             categorySummary: categorySummary,
             hasLoadedSnapshot: activePage != nil,
             reachedEnd: activePage?.reachedEnd ?? false,
-            statusFilter: statusFilter,
-            isSearchActive: !query.isEmpty,
             showsRunningBalances: balances != nil,
             runningBalanceSetting: scope.account == nil ? nil : activePage?.runningBalanceSetting
         )

@@ -57,14 +57,7 @@ struct RuleSplitActionSafetyTests {
 extension LocalFirstActualStoreTests {
     @Test func importedSplitRuleIsEditableAndExecutesOneBasedFamily() async throws {
         let store = try await makeOpenedWritableStore(additionalFixtureSQL: """
-            CREATE TABLE rules (
-                id TEXT PRIMARY KEY,
-                stage TEXT,
-                conditions TEXT,
-                actions TEXT,
-                conditions_op TEXT DEFAULT 'and',
-                tombstone INTEGER DEFAULT 0
-            );
+            \(TestDatabaseFixtures.fullRulesTableSQL)
             INSERT INTO rules VALUES (
                 'split-rule',
                 NULL,
@@ -105,14 +98,7 @@ extension LocalFirstActualStoreTests {
 
     @Test func programmaticSkippedSplitRuleWritesFailClosed() async throws {
         let store = try await makeOpenedWritableStore(additionalFixtureSQL: """
-            CREATE TABLE rules (
-                id TEXT PRIMARY KEY,
-                stage TEXT,
-                conditions TEXT,
-                actions TEXT,
-                conditions_op TEXT DEFAULT 'and',
-                tombstone INTEGER DEFAULT 0
-            );
+            \(TestDatabaseFixtures.fullRulesTableSQL)
             INSERT INTO rules VALUES (
                 'existing-rule',
                 NULL,

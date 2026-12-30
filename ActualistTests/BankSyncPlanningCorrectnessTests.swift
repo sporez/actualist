@@ -654,39 +654,13 @@ extension LocalFirstActualStoreTests {
 
     // MARK: - Store read window across calendar boundaries
 
-    @Test func marchCandidateLoadsEligibleFebruaryTransaction() async throws {
-        try await expectExistingTransaction(
-            id: "february-match",
-            existingDayID: "20260227",
-            candidateDayID: "20260302"
-        )
-    }
-
-    @Test func januaryCandidateLoadsEligibleDecemberTransaction() async throws {
-        try await expectExistingTransaction(
-            id: "december-match",
-            existingDayID: "20251229",
-            candidateDayID: "20260102"
-        )
-    }
-
-    @Test func sameMonthCandidateStillLoadsEligibleTransaction() async throws {
-        try await expectExistingTransaction(
-            id: "same-month-match",
-            existingDayID: "20260301",
-            candidateDayID: "20260302"
-        )
-    }
-
-    @Test func marchCandidateLoadsEligibleLeapDayTransaction() async throws {
-        try await expectExistingTransaction(
-            id: "leap-day-match",
-            existingDayID: "20240229",
-            candidateDayID: "20240302"
-        )
-    }
-
-    private func expectExistingTransaction(
+    @Test(arguments: [
+        ("february-match", "20260227", "20260302"),
+        ("december-match", "20251229", "20260102"),
+        ("same-month-match", "20260301", "20260302"),
+        ("leap-day-match", "20240229", "20240302"),
+    ])
+    func candidateLoadsEligibleExistingTransaction(
         id: String,
         existingDayID: String,
         candidateDayID: String

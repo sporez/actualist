@@ -9,7 +9,7 @@ Generates the Undo fixture from Actual's own handlers and `undo()` at the pinned
   Actual sources it depends on are pinned by sha256 in the file.
 - `verify.mjs`: checks the committed fixture against the manifest and `cases.mjs`, and that the
   Payees undo lists partition the Payees fixture. Needs no oracle.
-- `cases.mjs`: the seed world, the 15 case ids with their user input, and the Payees undo lists.
+- `cases.mjs`: the seed world, the 26 case ids with their user input, and the Payees undo lists.
   Pure input, no expectations.
 - `oracle-runner.template`: the vitest test copied into a git-ignored folder of the oracle's
   loot-core package for one run (`scripts/parity/lib/oracle-scratch.mjs`), with the package's
@@ -35,7 +35,8 @@ The world is an envelope budget seeded through upstream's db functions with expl
 (plus an empty income group, which Actual's envelope summary needs to build the sheet), payee
 `payee-grocer` and the two transfer payees, 2026-09 budgets (groceries 40000, dining 10000) and the
 transactions `t-simple`, `t-uncat`, `t-split` (children `t-split-1` and `t-split-2`) and the transfer
-pair `t-xfer` (checking leg) and `t-xfer-card`. The clock is frozen at 2026-09-15.
+pair `t-xfer` (checking leg) and `t-xfer-card`. A second split, `t-mixed`, has an ordinary child
+and a transfer child linked to `t-mixed-card`. The clock is frozen at 2026-09-15.
 
 Each case builds the payload the mobile UI sends, calls the real handler through `runHandler`, then
 calls `undo()` once per undoable call:
@@ -50,6 +51,8 @@ calls `undo()` once per undoable call:
 | categorize | `TransactionEdit.tsx` `onSave` | `transactions-batch-update {updated: [{id, category}], learnCategories: true}` |
 | batch-delete | `hooks/useTransactionBatchActions.ts` `onBatchDelete`, used by `mobile/transactions/TransactionList.tsx` | `transactions-batch-update {added, deleted, updated}` |
 | batch-categorize | `useTransactionBatchActions.ts` `onBatchEdit` (`category`) | `transactions-batch-update {added, deleted, updated}` |
+| make-transfer | `useTransactionBatchActions.ts` `onSetTransfer`, on two rows that `input.prior` unlinks first: a split line with a deposit, and rows that point at a deleted, merged or unmapped category or a deleted schedule (`input.references`), that `onBatchEdit` left without a category (`input.uncategorize`, stored as `''`) or whose flags are stored as text (`input.flags`) | `transactions-batch-update {updated, runTransfers: false}` with both whole rows |
+| reconcile | `mobile/accounts/AccountTransactions.tsx` (`onCreateReconciliationTransaction`, `onDoneReconciling`), `accounts/reconciliation.ts` and `TransactionEdit.tsx` `onSave` | adjust: `rules-run`, then `transactions-batch-update {added, deleted}`; Done: `transactions-batch-update {updated}` when nothing is left over, then `account-update {...account, last_reconciled}`; unlock: `transactions-batch-update {updated}`; edit: `transactions-batch-update {updated, learnCategories: true}` |
 | template-apply | `modals/EnvelopeBudgetMonthMenuModal.tsx` -> `useBudgetActions`; a category's Apply from `mobile/budget/BudgetCell.tsx` | `budget/overwrite-goal-template {month}` (Overwrite), `budget/apply-goal-template {month}` (Fill Empty) or `budget/apply-single-template {month, category}` (one category) |
 
 The template cases use stored editor templates in the world (`categories.goal_def` with
@@ -69,6 +72,19 @@ fit. 2026-09 has rows for Groceries, Dining and Misc and none for Bills; 2026-10
   writes only its goal; the undo clears it. Actual records it as one undoable call.
 - `template-single-orphan-only`: Misc's Apply only clears its orphan goal (Actual answers
   `templates-up-to-date`); the undo brings 7000 back.
+
+The reconcile cases are sequences (`input.steps`, with the clock moving a minute per step) that start
+from an account's earlier reconciliation (`input.prior`: its date and the rows it locked). `undo()` runs
+once per undoable call, and `undoSteps` records the writes, transactions, accounts and balances after
+each. What Actual does:
+- After a Done, the first undo restores the earlier `last_reconciled` (null when there was none), the
+  next unlocks only the rows that Done locked, and the next deletes the adjustment.
+- A Done that locks nothing, and a Done with a difference left, are one step: the date. The empty lock
+  call leaves nothing to undo, so the last `undo()` of `reconcile-nothing-to-lock` writes nothing.
+- An unlock is a step of its own, and its undo locks the rows again.
+
+`accounts/reconciliation.ts` cannot be imported from loot-core, so the runner makes its calls in its
+order with the same shared helpers; the client files are pinned by hash. The handlers and `undo()` are real.
 
 The mobile payloads are built with the client's own shared helpers (`updateTransaction`,
 `deleteTransaction`, `diffItems`, `applyChanges`, `realizeTempTransactions`). The mobile new-transaction
@@ -94,8 +110,50 @@ compares `outcome` (`applied` or `blocked`), `rowsBefore`, `rowsAfterAction`, th
 | create, edit | `TransactionDraftBuilder.makeSubmissionDraft`, then `createTransactionAndRefresh` / `updateTransactionAndRefresh` |
 | delete | `deleteTransactionAndRefresh` |
 | categorize | `categorizeTransactionAndRefresh` |
-| batch-delete, batch-categorize | `reviewTransactionBatch`, then `commitTransactionBatch` |
+| batch-delete, batch-categorize, make-transfer | `reviewTransactionBatch`, then `commitTransactionBatch` |
 | template-apply | `applyBudgetTemplateAndRefresh` with `BudgetTemplateCommand.overwrite`, `.fillEmpty` or `.category(id)` |
+
+The make-transfer cases also compare the raw messages of the link and of its undo
+(`makeTransferSendsExactlyTheCellsThatChange`, `MakeTransferWriteAudit`). Actual sends all 20 columns of both
+rows; Actualist sends the ones that change (OP-279, intended). The audit requires every omitted cell to be one
+Actual sends once with the value it already holds, and compares `sort_order` and repeats too.
+
+- Actual's undo takes a row's old category through `category_mapping` (`sync/index.ts`, `fetchAll`), so a merged
+  category comes back as its target, a deleted one as stored, and `''` or one without a mapping row as null.
+- Actual's query reads a flag stored as text as false. Its link stores 0 on the two rows and its undo puts the
+  text back. Actualist writes neither, so its rows after the link keep the text. The audit pins each of those
+  writes (`coercedFlags`), and the split's other rows stay as they are in both apps.
+
+The reconcile cases go through `UndoReconcileOracleReplay`: each step through the store method its
+button calls, then one History undo per recorded `undo()`. Two tests compare them:
+
+- `replaysReconcileCaseUndoByUndo` compares the state after each undo: its outcome, every transaction,
+  every account's name, group and `last_reconciled`, the working and cleared balances, and the cells
+  the undo changed, read from the outbox. It runs once with the budget open throughout and once
+  reopening it before every undo.
+- `reconcileUndoSendsOnlyTheWritesItNeeds` compares every net write of each undo, unfiltered. Actual also
+  sends cells that already hold the value, 98 of its 158 writes in these cases, and Actualist does not
+  (OP-278, intended). `account-update` is sent the whole account, so the date's undo writes its name and
+  group too. `transfer.ts` (`updateTransfer`, `clearCategory`, `removeTransfer`) rewrites the other leg of
+  each locked transfer, both legs' category and a split parent's transfer link, so the lock's undo writes
+  those too. `omittedUndoWrites` lists those cells for each undo. Only the comparison with Actual's whole
+  list is a known issue, and only for a listed undo. Checked strictly outside it: the listed cells are
+  exactly the ones Actual sent unchanged, and Actualist's writes are Actual's others with the same values.
+  An undo without listed cells, such as `reconcile-unlock-simple`, must match Actual's whole list.
+
+Those writes are not neutral. Actual's `undo()` sends the values from before the action whatever the
+cells hold by then. To reproduce it, take `reconcile-both-transfer-accounts` after its first Done and
+call loot-core's `applyMessages` with a new name for the checking account and a new amount and note for
+the other leg `t-xfer-card`: the first `undo()` brings the old name back, and the second the leg's old
+amount and note. That stands in for a sync with synthetic messages in one budget, not a second client,
+and it is not a recorded case.
+`ReconciledRowUndoTests.undoingAReconciliationKeepsAnotherDevicesAccountNameAndTransferLeg` does the same
+with synthetic messages through the app's own sync apply and expects all three to stay.
+
+The writes of Done, Exit and Unlock themselves are not compared.
+
+The store stamps the real time, so each date a step stored is renamed to that step's fixture time, and
+an adjustment dated today gets the fixture's day.
 
 The Payees fixture's recorded `undo` is replayed too (no new generation): the Payees suite's own
 seeding and command, then History's `undoBudgetActionAndRefresh`, compared on the undo's net writes and the

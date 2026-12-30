@@ -2,6 +2,8 @@ import SwiftUI
 
 struct TransactionBatchPresentationHost: ViewModifier {
     @Bindable var presentation: TransactionBatchPresentation
+    /// Shows the Make Transfer warning. Only Spending has one: two rows of one account never qualify.
+    let spendingVisit: SpendingVisit?
     let selectedBudgetID: String?
     let sessionGeneration: Int
     let context: TransactionSelectionContext?
@@ -19,6 +21,18 @@ struct TransactionBatchPresentationHost: ViewModifier {
                 sheet
                     .appSwitcherPrivacyProtected(using: appState)
                     .interactiveDismissDisabled(presentation.preventsSheetDismissal)
+            }
+            .onChange(of: presentation.transferConfirmation?.id) {
+                spendingVisit?.transferWarning = MakeTransferWarning(
+                    presentation: presentation,
+                    onConfirm: {
+                        presentation.confirmTransfer(
+                            reviewID: $0, repository: batchRepository,
+                            currentFeedContext: feedContext, onCommitted: onCommitted
+                        )
+                    },
+                    onCancel: { presentation.cancelTransfer(reviewID: $0) }
+                )
             }
             .sensoryFeedback(.success, trigger: presentation.commitFeedback)
             .onChange(of: context) { _, context in presentation.contextChanged(to: context) }

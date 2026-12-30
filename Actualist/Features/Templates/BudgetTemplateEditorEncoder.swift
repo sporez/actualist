@@ -17,21 +17,6 @@ enum BudgetTemplateEditorEncoder {
         let hold: Bool
         let period: String
         let start: String?
-
-        private enum CodingKeys: String, CodingKey {
-            case amount
-            case hold
-            case period
-            case start
-        }
-
-        func encode(to encoder: Encoder) throws {
-            var container = encoder.container(keyedBy: CodingKeys.self)
-            try container.encode(amount, forKey: .amount)
-            try container.encode(hold, forKey: .hold)
-            try container.encode(period, forKey: .period)
-            try container.encodeIfPresent(start, forKey: .start)
-        }
     }
 
     private struct EncodedPeriod: Encodable {

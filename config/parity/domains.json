@@ -545,6 +545,8 @@
         "Actualist/LocalFirst/Database/TransactionEditSQL.swift",
         "Actualist/LocalFirst/Database/TransferSQL.swift",
         "Actualist/LocalFirst/Database/TransferRulePreviewSQL.swift",
+        "Actualist/LocalFirst/Database/TransferLinkSQL.swift",
+        "Actualist/Shared/TransferPairing.swift",
         "Actualist/LocalFirst/Database/TransactionBatchSQL.swift",
         "Actualist/LocalFirst/Database/TransactionBatchDeleteSQL.swift",
         "Actualist/LocalFirst/Database/TransactionBatchSnapshotSQL.swift",
@@ -626,7 +628,7 @@
         "Actualist/LocalFirst/Database/RuleCandidateIndex.swift",
         "Actualist/Shared/ActualDateOnly.swift"
       ],
-      "notes": "RuleOracleReplayTests replays 248 of 272 cases through previewRules (America/New_York). 24 are oracle-only: Handlebars and non-split formula set actions, payee creation by name, reconciled and imported_payee writes, rule errors. Split actions are covered through the splits domain."
+      "notes": "RuleOracleReplayTests replays 254 of 278 cases through previewRules (America/New_York). 24 are oracle-only: Handlebars and non-split formula set actions, payee creation by name, reconciled and imported_payee writes, rule errors. Split actions are covered through the splits domain."
     },
     {
       "id": "rule-editor",
@@ -977,12 +979,14 @@
         "Actualist/LocalFirst/Database/ActionLogSQL.swift",
         "Actualist/LocalFirst/Database/ActionLogStorageSQL.swift",
         "Actualist/LocalFirst/Database/PayeeActionLogSQL.swift",
+        "Actualist/LocalFirst/Database/ReconciliationActionLogSQL.swift",
+        "Actualist/LocalFirst/Database/ReconciliationSQL.swift",
         "Actualist/LocalFirst/Database/TemplateActionLogSQL.swift",
         "Actualist/LocalFirst/Database/TransactionActionLogSQL.swift",
         "Actualist/LocalFirst/Database/TransactionCommandActionLogSQL.swift",
         "Actualist/LocalFirst/Database/TransactionUndoCellDiff.swift"
       ],
-      "notes": "10 cases (assign, move, create, edit, delete x3, categorize, batch delete and categorize) compare Actualist's History undo with loot-core undo(); the Payees fixture's recorded undo is replayed through History undo too. Duplicate and merge are covered by TransactionCommandOracleReplayTests; the template action and categories/account groups have no comparison."
+      "notes": "26 cases (assign, move, create, edit, delete x4, categorize, batch delete and categorize, template apply x5, reconcile x10) compare Actualist's History undo with loot-core undo(); the reconcile cases compare the state after every undo of their sequence (outcome, transactions, accounts, balances and changed cells), also with the budget reopened before each, and separately every net write, where only the listed cells Actual rewrites unchanged may differ (OP-278); the Payees fixture's recorded undo is replayed through History undo too. Duplicate and merge are covered by TransactionCommandOracleReplayTests; categories and account groups have no comparison."
     },
     {
       "id": "encryption",

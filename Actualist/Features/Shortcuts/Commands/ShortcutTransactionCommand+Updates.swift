@@ -20,7 +20,7 @@ extension ShortcutTransactionCommand {
                 throw ShortcutsError.unsupportedSplit
             }
             let maps = try await prepared.nameMaps(for: original)
-            guard var snapshot = TransactionEntity.make(from: original, maps: maps, currency: prepared.currency)
+            guard let snapshot = TransactionEntity.make(from: original, maps: maps, currency: prepared.currency)
             else { throw ShortcutsError.transactionNotFound }
             snapshot.category = maps.categoryNames[categoryID]
             try prepared.requireCurrent()
@@ -127,20 +127,28 @@ extension ShortcutTransactionCommand {
         } else {
             signedAmount = originalAmount
         }
-        let payeeName = resolvedPayeeName(
-            id: input.payeeID ?? original.payee,
-            name: input.payeeName ?? original.payeeName
-        )
-        let transfer = try await isTransferPayee(input.payeeID ?? original.payee, prepared: prepared)
+        let payeeID: String?
+        if input.payeeID == nil, let name = trimmed(input.payeeName) {
+            // The current payee's ID would win over the name. A new name has no ID until the edit creates it.
+            let matches = try await prepared.payees(includeTransfers: false)
+                .filter { $0.name.caseInsensitiveCompare(name) == .orderedSame }
+                .map(\.id)
+            // Two devices can each create a payee with the same name. Keep the one the row has.
+            payeeID = matches.first { $0 == original.payee } ?? matches.first
+        } else {
+            payeeID = input.payeeID ?? original.payee
+        }
+        let payeeName = resolvedPayeeName(id: payeeID, name: input.payeeName ?? original.payeeName)
+        let transfer = try await isTransferPayee(payeeID, prepared: prepared)
         return TransactionDraft(
             accountID: accountID,
             date: input.date ?? original.date.actualDate ?? Date(),
             amountMinorUnits: signedAmount,
-            payeeID: input.payeeID ?? original.payee,
+            payeeID: payeeID,
             payeeName: payeeName,
             categoryID: input.categoryID ?? original.category,
             notes: input.notes.map(trimmed) ?? original.notes,
-            cleared: input.cleared ?? original.cleared?.boolValue ?? false,
+            cleared: input.cleared ?? original.cleared ?? false,
             isTransfer: originalIsTransfer || transfer
         )
     }
@@ -169,7 +177,7 @@ extension ShortcutTransactionCommand {
             payeeName: resolvedPayeeName(id: original.payee, name: original.payeeName),
             categoryID: original.category,
             notes: input.notes.map(trimmed) ?? original.notes,
-            cleared: input.cleared ?? original.cleared?.boolValue ?? false,
+            cleared: input.cleared ?? original.cleared ?? false,
             isTransfer: false,
             isParent: true,
             splits: original.subtransactions.map { child in

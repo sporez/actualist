@@ -16,7 +16,7 @@ extension BudgetActionKind {
         switch self {
         case .assign, .move, .template,
                 .createTransaction, .editTransaction, .deleteTransaction, .categorize,
-                .transactionBatch, .transactionDuplicate, .transactionMerge:
+                .transactionBatch, .transactionDuplicate, .transactionMerge, .reconciliation:
             true
         case .payee, .rule, .account, .carryover, .learningPref, .transactionMetadata:
             false
@@ -34,7 +34,8 @@ extension BudgetActionKind {
             categorize.rawValue,
             transactionBatch.rawValue,
             transactionDuplicate.rawValue,
-            transactionMerge.rawValue
+            transactionMerge.rawValue,
+            reconciliation.rawValue
         ]
     }
 }

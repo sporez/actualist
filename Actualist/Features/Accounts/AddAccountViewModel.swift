@@ -53,7 +53,7 @@ final class AddAccountViewModel {
 
     func submit(
         budgetID: String?,
-        repository: (any AccountRepositoryProtocol)?,
+        repository: any AccountRepositoryProtocol,
         sessionIsCurrent: () -> Bool = { true },
         onCreated: (String) -> Void = { _ in }
     ) async -> Bool {
@@ -65,11 +65,6 @@ final class AddAccountViewModel {
 
         guard let budgetID, sessionIsCurrent() else {
             errorMessage = "Choose a budget before adding an account."
-            return false
-        }
-
-        guard let repository else {
-            errorMessage = "Account changes are unavailable right now."
             return false
         }
 

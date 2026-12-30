@@ -377,7 +377,7 @@ private func reportTransaction(
         importedPayee: "Test Payee",
         category: category,
         notes: nil,
-        cleared: .bool(false),
+        cleared: false,
         subtransactions: subtransactions,
         isParent: isParent,
         isChild: isChild,

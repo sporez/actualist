@@ -235,13 +235,7 @@ extension LocalFirstActualStoreTests {
         let files = try bundle.fileManager.launchSnapshotFiles(fileID: "file-1")
         let initial = try files.prepareRevision()
 
-        _ = try await bundle.store.budget.assignCategoryBudgetAndRefresh(
-            expectedMode: nil,
-            categoryID: "groceries",
-            budgeted: 62_500,
-            budgetID: "group-1",
-            month: "2026-07"
-        ) {}
+        try await assignGroceries(bundle.store, budgeted: 62_500)
         let afterAssignment = try files.prepareRevision()
         #expect(afterAssignment > initial)
 

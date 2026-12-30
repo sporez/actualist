@@ -8,7 +8,7 @@ final class CredentialRecoveryUITests: XCTestCase {
         let app = launch("uncached")
         XCTAssertTrue(app.staticTexts["Saved Sign-In Unavailable"].waitForExistence(timeout: 15))
         XCTAssertFalse(app.textFields["Server URL"].exists)
-        capture("credential-blocked-iphone-dark", app: app)
+        attachAppScreenshot(named: "credential-blocked-iphone-dark", app: app)
         app.buttons["credentialRecoveryRetry"].tap()
         XCTAssertTrue(app.textFields["Server URL"].waitForExistence(timeout: 15))
         XCTAssertFalse(app.staticTexts["Saved Sign-In Unavailable"].exists)
@@ -19,7 +19,7 @@ final class CredentialRecoveryUITests: XCTestCase {
         XCTAssertTrue(app.navigationBars["Connection & Sync"].waitForExistence(timeout: 20))
         XCTAssertTrue(app.buttons["credentialRecoveryRetry"].waitForExistence(timeout: 10))
         XCTAssertFalse(app.staticTexts["Demo Mode"].exists)
-        capture("credential-cached-iphone-dark", app: app)
+        attachAppScreenshot(named: "credential-cached-iphone-dark", app: app)
         app.buttons["credentialRecoveryRetry"].tap()
         XCTAssertFalse(app.buttons["credentialRecoveryRetry"].waitForExistence(timeout: 3))
         XCTAssertTrue(app.navigationBars["Connection & Sync"].exists)
@@ -30,12 +30,12 @@ final class CredentialRecoveryUITests: XCTestCase {
     func testLightRecoveryAndNormalOnboarding() {
         let blocked = launch("uncached", light: true)
         XCTAssertTrue(blocked.staticTexts["Saved Sign-In Unavailable"].waitForExistence(timeout: 15))
-        capture("credential-blocked-iphone-light", app: blocked)
+        attachAppScreenshot(named: "credential-blocked-iphone-light", app: blocked)
         blocked.terminate()
 
         let cached = launch("cached", screen: "settings/connection", light: true)
         XCTAssertTrue(cached.buttons["credentialRecoveryRetry"].waitForExistence(timeout: 20))
-        capture("credential-cached-iphone-light", app: cached)
+        attachAppScreenshot(named: "credential-cached-iphone-light", app: cached)
         cached.terminate()
 
         let onboarding = launch("onboarding")
@@ -52,14 +52,14 @@ final class CredentialRecoveryUITests: XCTestCase {
         ).firstMatch
         XCTAssertTrue(explanation.exists)
         XCTAssertLessThanOrEqual(explanation.frame.maxX, app.frame.maxX)
-        capture("credential-blocked-ipad-dark", app: app)
+        attachAppScreenshot(named: "credential-blocked-ipad-dark", app: app)
         app.buttons["credentialRecoveryRetry"].tap()
         XCTAssertTrue(app.textFields["Server URL"].waitForExistence(timeout: 15))
         app.terminate()
 
         let light = launch("uncached", light: true)
         XCTAssertTrue(light.staticTexts["Saved Sign-In Unavailable"].waitForExistence(timeout: 15))
-        capture("credential-blocked-ipad-light", app: light)
+        attachAppScreenshot(named: "credential-blocked-ipad-light", app: light)
     }
 
     private func launch(_ mode: String, screen: String? = nil, light: Bool = false) -> XCUIApplication {
@@ -71,12 +71,5 @@ final class CredentialRecoveryUITests: XCTestCase {
         if let screen { app.launchArguments += ["-actualist-screen", screen] }
         app.launch()
         return app
-    }
-
-    private func capture(_ name: String, app: XCUIApplication) {
-        let attachment = XCTAttachment(screenshot: app.screenshot())
-        attachment.name = name
-        attachment.lifetime = .keepAlways
-        add(attachment)
     }
 }

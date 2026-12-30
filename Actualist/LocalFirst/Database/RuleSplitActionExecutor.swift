@@ -86,7 +86,7 @@ enum RuleSplitActionExecutor {
         for action in splitAmountActions where action.splitMethod == "fixed-percent" {
             let splitTransactionIndex = (action.splitIndex ?? 0) + 1
             guard splitTransactionIndex < rows.count,
-                  let percent = numericValue(action.value) else { return .failedClosed }
+                  let percent = action.value.number else { return .failedClosed }
             do {
                 rows[splitTransactionIndex].amount = try RuleFormulaEvaluator.javascriptRound(
                     Double(remainingAfterFixedAmounts) * (percent / 100)
@@ -258,13 +258,13 @@ enum RuleSplitActionExecutor {
         case "amount":
             if let amount = integerAmount(value) { record.amount = amount }
         case "category":
-            record.category = stringOrNil(value)
+            record.category = value.nonEmptyString
         case "date":
             if case .string(let date) = value { record.date = date }
         case "notes":
-            record.notes = stringOrNil(value)
+            record.notes = value.nonEmptyString
         case "payee", "description":
-            record.payee = stringOrNil(value)
+            record.payee = value.nonEmptyString
         case "cleared":
             if case .bool(let cleared) = value { record.cleared = cleared }
         default:
@@ -287,19 +287,6 @@ enum RuleSplitActionExecutor {
         default:
             return nil
         }
-    }
-
-    private static func numericValue(_ value: RuleJSONValue) -> Double? {
-        switch value {
-        case .number(let number): number
-        case .string(let text): Double(text)
-        default: nil
-        }
-    }
-
-    private static func stringOrNil(_ value: RuleJSONValue) -> String? {
-        if case .string(let string) = value { return string.isEmpty ? nil : string }
-        return nil
     }
 
     private static func record(from context: RuleEvaluationContext) -> SplitTransactionRecord? {

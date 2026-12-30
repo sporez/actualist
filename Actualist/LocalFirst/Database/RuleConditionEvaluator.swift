@@ -184,7 +184,28 @@ enum RuleConditionEvaluator {
         if kind == .date {
             return compareDate(actual: actual, operation: condition.operation, expected: condition.value)
         }
+        if kind == .string, !isTextEqualityActualAccepts(condition, field: field) { return false }
         return compare(actual: actual, operation: condition.operation, expected: condition.value, kind: kind)
+    }
+
+    /// Actual refuses a rule that lists notes or compares text with another JSON type,
+    /// so its negated form must not match either. A list drops its null entries.
+    private static func isTextEqualityActualAccepts(_ condition: RuleCondition, field: String) -> Bool {
+        switch (condition.operation, condition.value) {
+        case ("is", .string), ("isNot", .string):
+            return true
+        case ("is", _), ("isNot", _):
+            return false
+        case ("oneOf", .array(let values)), ("notOneOf", .array(let values)):
+            return field != "notes" && values.allSatisfy { value in
+                switch value {
+                case .string, .null: true
+                case .bool, .number, .array, .object: false
+                }
+            }
+        default:
+            return true
+        }
     }
 
     private static func compare(
@@ -221,7 +242,7 @@ enum RuleConditionEvaluator {
             }
             return operation == "doesNotContain" ? !matches : matches
         case "gt", "gte", "lt", "lte", "isapprox":
-            guard let lhs = numericValue(actual), let rhs = numericValue(expected) else { return false }
+            guard let lhs = actual.number, let rhs = expected.number else { return false }
             switch operation {
             case "gt": return lhs > rhs
             case "gte": return lhs >= rhs
@@ -302,7 +323,7 @@ enum RuleConditionEvaluator {
         _ rhs: RuleJSONValue,
         kind: RuleCondition.ValueKind?
     ) -> Bool {
-        if let lhsNumber = numericValue(lhs), let rhsNumber = numericValue(rhs) {
+        if kind == .number, let lhsNumber = lhs.number, let rhsNumber = rhs.number {
             return lhsNumber == rhsNumber
         }
         switch (lhs, rhs) {
@@ -333,14 +354,6 @@ enum RuleConditionEvaluator {
         return tags
     }
 
-    private static func numericValue(_ value: RuleJSONValue) -> Double? {
-        switch value {
-        case .number(let number): number
-        case .string(let string): Double(string)
-        default: nil
-        }
-    }
-
     static func apply(action: RuleAction, context: inout RuleEvaluationContext) {
         switch action.operation {
         case "set":
@@ -352,11 +365,11 @@ enum RuleConditionEvaluator {
                     context.accountIsOffBudget = context.offBudgetAccountIDs.contains(value)
                 }
             case "amount":
-                if let value = numericValue(action.value), let amount = Int(exactly: value.rounded()) {
+                if let value = action.value.number, let amount = Int(exactly: value.rounded()) {
                     context.amount = amount
                 }
             case "category":
-                context.categoryID = stringOrNil(action.value)
+                context.categoryID = action.value.nonEmptyString
                 context.categoryName = context.categoryID.flatMap { context.categoryNames[$0] }
                 context.categoryGroupID = context.categoryID.flatMap { context.categoryGroupsByCategoryID[$0] }
                 context.categoryGroupName = context.categoryGroupID.flatMap { context.categoryGroupNames[$0] }
@@ -370,7 +383,7 @@ enum RuleConditionEvaluator {
                 if case .string(let notes) = action.value { context.notes = notes } else { context.notes = nil }
             case "payee":
                 // payee_name stays what it was before any rule ran, as in Actual.
-                context.payeeID = stringOrNil(action.value)
+                context.payeeID = action.value.nonEmptyString
             case "cleared":
                 if case .bool(let value) = action.value { context.cleared = value }
             default: break
@@ -385,10 +398,5 @@ enum RuleConditionEvaluator {
             }
         default: break
         }
-    }
-
-    private static func stringOrNil(_ value: RuleJSONValue) -> String? {
-        if case .string(let string) = value { return string.isEmpty ? nil : string }
-        return nil
     }
 }

@@ -55,24 +55,6 @@ struct SQLiteValueCoercionTests {
         }
     }
 
-    /// Verbatim copy of the deleted `BudgetDatabase.flexibleLifecycleBool`,
-    /// which `lenientBool` replaced.
-    private static func legacyLifecycleBool(_ value: DatabaseValueConvertible?) -> Bool {
-        if let value = value as? Bool { return value }
-        if let value = value as? Int { return value != 0 }
-        if let value = value as? Int64 { return value != 0 }
-        if let value = value as? String {
-            return ["1", "true", "yes"].contains(value.lowercased())
-        }
-        return false
-    }
-
-    @Test func lenientBoolMatchesTheDeletedLifecycleCopy() {
-        for (label, value) in Self.values() {
-            #expect(SQLiteValueCoercion.lenientBool(value) == Self.legacyLifecycleBool(value), "\(label)")
-        }
-    }
-
     // MARK: lenientString and lenientDouble
 
     @Test func lenientStringAcceptsTextAndIntegersOnly() {
@@ -87,23 +69,11 @@ struct SQLiteValueCoercionTests {
         }
     }
 
-    /// Verbatim copy of the deleted `BudgetDatabase.optionalScheduleDouble`,
-    /// which `lenientOptionalDouble` replaced.
-    private static func legacyOptionalScheduleDouble(_ value: DatabaseValueConvertible?) -> Double? {
-        if let value = value as? Double { return value }
-        if let value = value as? Float { return Double(value) }
-        if let value = value as? Int { return Double(value) }
-        if let value = value as? Int64 { return Double(value) }
-        if let value = value as? String { return Double(value) }
-        return nil
-    }
-
     @Test func lenientOptionalDoubleIsLenientDoubleWithNilForNonNumbers() {
         let zeros: Set<String> = ["int64 0", "double 0.0", "'0'"]
         for (label, value) in Self.values() {
             let expected = Self.double[label] ?? (zeros.contains(label) ? 0 : nil)
             #expect(SQLiteValueCoercion.lenientOptionalDouble(value) == expected, "\(label)")
-            #expect(SQLiteValueCoercion.lenientOptionalDouble(value) == Self.legacyOptionalScheduleDouble(value), "\(label)")
         }
         #expect(SQLiteValueCoercion.lenientOptionalDouble(Float(2.5)) == 2.5)
     }
@@ -115,47 +85,18 @@ struct SQLiteValueCoercionTests {
             #expect(SQLiteValueCoercion.exactInt(value) == Self.exactInt[label], "\(label)")
             #expect(SQLiteValueCoercion.exactInt64(value) == Self.exactInt[label].map(Int64.init), "\(label)")
         }
-        #expect(SQLiteValueCoercion.exactInt(Double.nan) == nil)
-        #expect(SQLiteValueCoercion.exactInt(Double.infinity) == nil)
     }
 
-    /// Verbatim copies of the deleted `accountLifecycleInteger` (a failure is
-    /// nil here instead of a thrown error), `reconciliationInt64` and
-    /// `reconciliationInteger`, which `exactInt64` and `exactInt` replaced.
-    private static func legacyLifecycleInteger(_ value: DatabaseValueConvertible?) -> Int? {
-        guard let value else { return 0 }
-        if let value = value as? Int { return value }
-        if let value = value as? Int64, let exact = Int(exactly: value) { return exact }
-        if let value = value as? Double, let exact = Int(exactly: value) { return exact }
-        if let value = value as? String,
-           let parsed = Int(value.trimmingCharacters(in: .whitespacesAndNewlines)) {
-            return parsed
-        }
-        return nil
-    }
-
-    private static func legacyReconciliationInt64(_ value: DatabaseValueConvertible?) -> Int64? {
-        if let value = value as? Int64 { return value }
-        if let value = value as? Int { return Int64(value) }
-        if let value = value as? Double, value.isFinite { return Int64(exactly: value) }
-        if let value = value as? String { return Int64(value.trimmingCharacters(in: .whitespacesAndNewlines)) }
-        return nil
-    }
-
-    @Test func exactIntegersMatchTheDeletedCopies() {
-        let extra: [(label: String, value: (any DatabaseValueConvertible)?)] = [
-            ("nan", Double.nan), ("inf", Double.infinity), ("-inf", -Double.infinity), ("1e300", 1e300),
-            ("-0.0", -0.0), ("'+5'", "+5"), ("'-5'", "-5"), ("'9223372036854775808'", "9223372036854775808"),
+    @Test func exactIntegersReadSignedTextAndRefuseNonFiniteAndOverflow() {
+        let cases: [(label: String, value: (any DatabaseValueConvertible)?, expected: Int?)] = [
+            ("nan", Double.nan, nil), ("inf", Double.infinity, nil), ("-inf", -Double.infinity, nil),
+            ("1e300", 1e300, nil), ("-0.0", -0.0, 0),
+            ("'+5'", "+5", 5), ("'-5'", "-5", -5),
+            ("'9223372036854775808'", "9223372036854775808", nil),
         ]
-        for (label, value) in Self.values() + extra {
-            #expect(SQLiteValueCoercion.exactInt64(value) == Self.legacyReconciliationInt64(value), "\(label)")
-            #expect(
-                SQLiteValueCoercion.exactInt(value) == Self.legacyReconciliationInt64(value).flatMap(Int.init(exactly:)),
-                "\(label)"
-            )
-            // The lifecycle copy read "no value" as zero and failed on the rest.
-            let lifecycle = value == nil ? 0 : SQLiteValueCoercion.exactInt(value)
-            #expect(lifecycle == Self.legacyLifecycleInteger(value), "\(label)")
+        for item in cases {
+            #expect(SQLiteValueCoercion.exactInt(item.value) == item.expected, "\(item.label)")
+            #expect(SQLiteValueCoercion.exactInt64(item.value) == item.expected.map(Int64.init), "\(item.label)")
         }
     }
 

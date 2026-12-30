@@ -164,7 +164,7 @@ final class TransactionEditorSubmissionCoordinator {
                 submissionState = .draft
                 return .cancelled
             }
-            fail(token: token, message: message)
+            submissionState = .failed(message)
             return .failed(message: message)
         }
     }
@@ -185,10 +185,5 @@ final class TransactionEditorSubmissionCoordinator {
     private func transitionToRefetching(token: Int) {
         guard generation.isCurrent(token, requiringNotCancelled: false) else { return }
         submissionState = .refetching
-    }
-
-    private func fail(token: Int, message: String) {
-        guard generation.isCurrent(token, requiringNotCancelled: false) else { return }
-        submissionState = .failed(message)
     }
 }

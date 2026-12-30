@@ -20,7 +20,6 @@ protocol ActualServerConnectionTransport: Sendable {
 }
 
 actor ActualServerSyncClient: ActualSyncTransport, ActualServerConnectionTransport {
-    let baseURL: URL
     nonisolated let customHeaders: HTTPHeaderFields
     private let requests: ActualServerRequestBuilder
     private let session: URLSession
@@ -38,7 +37,6 @@ actor ActualServerSyncClient: ActualSyncTransport, ActualServerConnectionTranspo
         resourceLimits: LocalFirstResourceLimits = .standard,
         firstConnectionRetryDelays: [Duration] = ActualServerSyncClient.defaultFirstConnectionRetryDelays
     ) {
-        self.baseURL = baseURL
         self.customHeaders = customHeaders
         self.requests = ActualServerRequestBuilder(baseURL: baseURL, customHeaders: customHeaders)
         self.session = session ?? URLSession(configuration: Self.secureSessionConfiguration())

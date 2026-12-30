@@ -115,16 +115,6 @@ final class TransactionFeedReadSession {
         return requestID
     }
 
-    func beginSearchRefresh(_ identity: Identity) -> UUID {
-        let retainedPage = state.identity == identity ? state.searchPage : nil
-        invalidateRequest()
-        let requestID = UUID()
-        state = State(identity: identity, requestID: requestID,
-                      phase: retainedPage == nil ? .loading : .refreshing,
-                      searchPage: retainedPage, errorMessage: nil)
-        return requestID
-    }
-
     func startSearch(
         _ identity: Identity,
         scope: TransactionFeedScope,
@@ -155,7 +145,7 @@ final class TransactionFeedReadSession {
         repository: any TransactionRepositoryProtocol
     ) async {
         guard identity.searchText != nil else { return }
-        let requestID = beginSearchRefresh(identity)
+        let requestID = beginSearch(identity, debounced: false)
         let task = Task { [weak self] in
             guard let self else { return }
             await performSearch(requestID, identity: identity, scope: scope, repository: repository)

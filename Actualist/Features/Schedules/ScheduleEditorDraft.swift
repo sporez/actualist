@@ -171,6 +171,9 @@ struct ScheduleEditorDraft: Hashable, Sendable {
         name = ""
         accountID = nil
         payeeID = nil
+        // A payment often posts a day or two late, or for a slightly different amount.
+        amountMode = .approximate
+        operation = "isapprox"
         oneTimeDayID = todayDayID
         recurrenceStartDayID = todayDayID
         endingDayID = todayDayID
@@ -395,7 +398,7 @@ struct ScheduleEditorDraft: Hashable, Sendable {
         guard let date = ActualScheduleRecurrence.date(from: recurrenceStartDayID) else { return }
         let day = Calendar.actualScheduleGregorian.component(.day, from: date)
         patterns.append(.dayOfMonth(day))
-        markPatternsChanged()
+        dateWasChanged = true
     }
 
     mutating func addMonthlyWeekdayPattern() {
@@ -403,30 +406,23 @@ struct ScheduleEditorDraft: Hashable, Sendable {
         guard let date = ActualScheduleRecurrence.date(from: recurrenceStartDayID) else { return }
         let weekday = calendar.component(.weekday, from: date)
         let dayOfMonth = calendar.component(.day, from: date)
-        let weekdays: [ActualScheduleWeekday] = [
-            .sunday, .monday, .tuesday, .wednesday, .thursday, .friday, .saturday
-        ]
-        guard let selectedDay = weekdays.first(where: { $0.calendarWeekday == weekday }) else { return }
+        guard let selectedDay = ActualScheduleWeekday.allCases.first(where: { $0.calendarWeekday == weekday }) else { return }
         let ordinal = calendar.date(byAdding: .day, value: 7, to: date).map {
             calendar.component(.month, from: $0) == calendar.component(.month, from: date)
         } == true ? (dayOfMonth + 6) / 7 : -1
         patterns.append(.weekday(selectedDay, ordinal: ordinal))
-        markPatternsChanged()
+        dateWasChanged = true
     }
 
     mutating func replacePattern(at index: Int, with pattern: ActualSchedulePattern) {
         guard patterns.indices.contains(index) else { return }
         patterns[index] = pattern
-        markPatternsChanged()
+        dateWasChanged = true
     }
 
     mutating func removePattern(at index: Int) {
         guard patterns.indices.contains(index) else { return }
         patterns.remove(at: index)
-        markPatternsChanged()
-    }
-
-    private mutating func markPatternsChanged() {
         dateWasChanged = true
     }
 

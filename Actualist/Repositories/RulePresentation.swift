@@ -373,7 +373,7 @@ extension ManagedRule {
         if let data = rawConditionsJSON.data(using: .utf8),
            let conditions = try? decoder.decode([RuleCondition].self, from: data) {
             details += conditions.map {
-                "Condition: " + capitalizingFirst(readOnlyConditionText($0, options: options))
+                "Condition: " + RulePresentation.capitalizingFirst(readOnlyConditionText($0, options: options))
             }
         } else {
             details.append("Unsupported conditions")
@@ -400,9 +400,5 @@ extension ManagedRule {
             parts.append(RulePresentation.valueText(condition.value, field: field, options: options))
         }
         return parts.joined(separator: " ")
-    }
-
-    private func capitalizingFirst(_ text: String) -> String {
-        RulePresentation.capitalizingFirst(text)
     }
 }

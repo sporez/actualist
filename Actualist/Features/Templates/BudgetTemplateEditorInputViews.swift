@@ -16,8 +16,6 @@ struct BudgetTemplateEditorInput: View {
     let itemID: UUID
     let viewModel: BudgetTemplateEditorViewModel
     let focus: FocusState<BudgetTemplateEditorFocus?>.Binding
-    var isDecimal = false
-    var isMonth = false
 
     var body: some View {
         if let range = field.integerRange {
@@ -36,7 +34,7 @@ struct BudgetTemplateEditorInput: View {
                 .foregroundStyle(.secondary)
             input
             .keyboardType(viewModel.isMoneyInput(field, id: itemID)
-                ? .decimalPad : (isMonth || isDecimal ? .numbersAndPunctuation : .numberPad))
+                ? .decimalPad : .numbersAndPunctuation)
             .autocorrectionDisabled()
             .textInputAutocapitalization(.never)
             .multilineTextAlignment(.leading)

@@ -13,6 +13,13 @@ struct BudgetDatabaseScheduleWriteTests {
         let url: URL
         let database: BudgetDatabase
         let mutationRevisionCalls: MutationCounter
+
+        func review() async throws -> ScheduleMutationReview {
+            try await ScheduleReviewSQL.scheduleMutationReview(
+                budgetID: "budget", scheduleID: "schedule",
+                in: database
+            )
+        }
     }
 
     private final class MutationCounter: Sendable {
@@ -26,10 +33,7 @@ struct BudgetDatabaseScheduleWriteTests {
             conditions: "{not-json",
             actions: #"[{"op":"link-schedule","value":"schedule","future":true}]"#
         )
-        let review = try await ScheduleReviewSQL.scheduleMutationReview(
-            budgetID: "budget", scheduleID: "schedule",
-            in: fixture.database
-        )
+        let review = try await fixture.review()
         let result = try await ScheduleEditSQL.updateSchedule(
             review: review,
             fields: ScheduleEditFields(name: .set("  Updated  ")),
@@ -51,10 +55,7 @@ struct BudgetDatabaseScheduleWriteTests {
         let conditions = #"[{"op":"is","field":"account","value":"checking","futureCondition":7},{"op":"is","field":"amount","value":-100,"futureAmount":true},{"op":"is","field":"date","value":"2026-10-01","futureDate":[true,2]}]"#
         let actions = #"[{"op":"link-schedule","value":"schedule","futureLink":"keep"},{"op":"set","field":"amount","value":-100,"custom":"keep"},{"op":"set","field":"amount","value":-5,"options":{"formula":"=1+1"},"other":true}]"#
         let fixture = try await makeFixture(conditions: conditions, actions: actions)
-        let review = try await ScheduleReviewSQL.scheduleMutationReview(
-            budgetID: "budget", scheduleID: "schedule",
-            in: fixture.database
-        )
+        let review = try await fixture.review()
         _ = try await ScheduleEditSQL.updateSchedule(
             review: review,
             fields: ScheduleEditFields(amount: .set(.exact(-250))),
@@ -96,10 +97,7 @@ struct BudgetDatabaseScheduleWriteTests {
                     """
                 let actions = #"[{"op":"link-schedule","value":"schedule"},{"op":"set","field":"amount","value":-100,"custom":true}]"#
                 let fixture = try await makeFixture(conditions: conditions, actions: actions)
-                let review = try await ScheduleReviewSQL.scheduleMutationReview(
-                    budgetID: "budget", scheduleID: "schedule",
-                    in: fixture.database
-                )
+                let review = try await fixture.review()
                 _ = try await ScheduleEditSQL.updateSchedule(
                     review: review,
                     fields: ScheduleEditFields(amount: .set(draft)),
@@ -199,10 +197,7 @@ struct BudgetDatabaseScheduleWriteTests {
         let conditions = #"[{"op":"is","field":"account","value":"checking"},{"op":"is","field":"amount","value":-100},{"op":"is","field":"date","value":{"start":"2026-10-02","frequency":"weekly","skipWeekend":true,"weekendSolveMode":"before"}}]"#
         let actions = #"[{"op":"link-schedule","value":"schedule"},{"op":"future-action","value":{"keep":true}}]"#
         let fixture = try await makeFixture(conditions: conditions, actions: actions, nextDate: "2026-10-02")
-        let review = try await ScheduleReviewSQL.scheduleMutationReview(
-            budgetID: "budget", scheduleID: "schedule",
-            in: fixture.database
-        )
+        let review = try await fixture.review()
         let result = try await ScheduleEditSQL.skipNextDate(review: review, now: date(2026, 9, 27), in: fixture.database).outcome
 
         #expect(result.kind == .skipped)
@@ -218,10 +213,7 @@ struct BudgetDatabaseScheduleWriteTests {
         // current next date, so nothing is written.
         let conditions = #"[{"op":"is","field":"account","value":"checking"},{"op":"is","field":"amount","value":-100},{"op":"is","field":"date","value":{"start":"2026-09-25","frequency":"weekly","endMode":"on_date","endDate":"2026-10-02"}}]"#
         let fixture = try await makeFixture(conditions: conditions, nextDate: "2026-10-02")
-        let review = try await ScheduleReviewSQL.scheduleMutationReview(
-            budgetID: "budget", scheduleID: "schedule",
-            in: fixture.database
-        )
+        let review = try await fixture.review()
         let result = try await ScheduleEditSQL.skipNextDate(review: review, now: date(2026, 10, 3), in: fixture.database).outcome
 
         #expect(result.kind == .unchanged)
@@ -232,10 +224,7 @@ struct BudgetDatabaseScheduleWriteTests {
     @Test func dateResetChangesBaseOnlyWhenCalculatedDateDiffers() async throws {
         let conditions = #"[{"op":"is","field":"account","value":"checking"},{"op":"is","field":"amount","value":-100},{"op":"is","field":"date","value":{"start":"2026-09-27","frequency":"weekly"}}]"#
         let fixture = try await makeFixture(conditions: conditions, nextDate: "2026-09-27")
-        let review = try await ScheduleReviewSQL.scheduleMutationReview(
-            budgetID: "budget", scheduleID: "schedule",
-            in: fixture.database
-        )
+        let review = try await fixture.review()
         let sameDate = try await ScheduleEditSQL.updateSchedule(
             review: review,
             fields: ScheduleEditFields(resetNextDate: true),
@@ -246,10 +235,7 @@ struct BudgetDatabaseScheduleWriteTests {
         #expect(sameDate.kind == .unchanged)
         #expect(try readString("SELECT base_next_date_ts FROM schedules_next_date WHERE id = 'next'", fixture.url) == "100")
 
-        let freshReview = try await ScheduleReviewSQL.scheduleMutationReview(
-            budgetID: "budget", scheduleID: "schedule",
-            in: fixture.database
-        )
+        let freshReview = try await fixture.review()
         let changedDate = try await ScheduleEditSQL.updateSchedule(
             review: freshReview,
             fields: ScheduleEditFields(resetNextDate: true),
@@ -264,16 +250,10 @@ struct BudgetDatabaseScheduleWriteTests {
 
     @Test func completeIsOneTimeOnlyAndRepeatedReviewedCompleteIsNoOp() async throws {
         let fixture = try await makeFixture(conditions: oneTimeConditions)
-        let review = try await ScheduleReviewSQL.scheduleMutationReview(
-            budgetID: "budget", scheduleID: "schedule",
-            in: fixture.database
-        )
+        let review = try await fixture.review()
         let completed = try await ScheduleEditSQL.completeSchedule(review: review, in: fixture.database).outcome
         #expect(completed.kind == .completed)
-        let after = try await ScheduleReviewSQL.scheduleMutationReview(
-            budgetID: "budget", scheduleID: "schedule",
-            in: fixture.database
-        )
+        let after = try await fixture.review()
         let noOp = try await ScheduleEditSQL.completeSchedule(review: after, in: fixture.database).outcome
         #expect(noOp.kind == .unchanged)
         #expect(noOp.appliedMessageCount == 0)
@@ -283,10 +263,7 @@ struct BudgetDatabaseScheduleWriteTests {
     @Test func unchangedReviewedValuesDoNotAdvanceClockRevisionMessagesOutboxOrHistory() async throws {
         let fixture = try await makeFixture()
         try installOutboxSentinel(fixture.url)
-        let review = try await ScheduleReviewSQL.scheduleMutationReview(
-            budgetID: "budget", scheduleID: "schedule",
-            in: fixture.database
-        )
+        let review = try await fixture.review()
         let clockBefore = await fixture.database.localClock?.lastTimestamp
         let snapshotBefore = try databaseSnapshot(fixture.url)
         let revisionCallbackCountBefore = fixture.mutationRevisionCalls.value
@@ -323,10 +300,7 @@ struct BudgetDatabaseScheduleWriteTests {
     func atomicWriteFailureRollsBackEntitiesMessagesOutboxClockRevisionAndHistory(table: String) async throws {
         let fixture = try await makeFixture()
         try installOutboxSentinel(fixture.url)
-        let review = try await ScheduleReviewSQL.scheduleMutationReview(
-            budgetID: "budget", scheduleID: "schedule",
-            in: fixture.database
-        )
+        let review = try await fixture.review()
         let event = ["messages_crdt", "actualist_outbox"].contains(table) ? "INSERT" : "UPDATE"
         try execute(fixture.url, sql: """
             CREATE TRIGGER reject_schedule_mutation
@@ -358,10 +332,7 @@ struct BudgetDatabaseScheduleWriteTests {
 
     @Test func metadataAndCompletionWorkWithoutNextDateSchemaButDateWritesRefuseIt() async throws {
         let metadata = try await makeFixture(includeNextDate: false)
-        let review = try await ScheduleReviewSQL.scheduleMutationReview(
-            budgetID: "budget", scheduleID: "schedule",
-            in: metadata.database
-        )
+        let review = try await metadata.review()
         let renamed = try await ScheduleEditSQL.updateSchedule(
             review: review,
             fields: ScheduleEditFields(name: .set("Utilities")),
@@ -371,18 +342,12 @@ struct BudgetDatabaseScheduleWriteTests {
         ).outcome
         #expect(renamed.kind == .updated)
 
-        let current = try await ScheduleReviewSQL.scheduleMutationReview(
-            budgetID: "budget", scheduleID: "schedule",
-            in: metadata.database
-        )
+        let current = try await metadata.review()
         let completed = try await ScheduleEditSQL.completeSchedule(review: current, in: metadata.database).outcome
         #expect(completed.kind == .completed)
 
         let dateWrite = try await makeFixture(includeNextDate: false)
-        let dateReview = try await ScheduleReviewSQL.scheduleMutationReview(
-            budgetID: "budget", scheduleID: "schedule",
-            in: dateWrite.database
-        )
+        let dateReview = try await dateWrite.review()
         await #expect(throws: ScheduleMutationCommandError.self) {
             try await ScheduleEditSQL.updateSchedule(
                 review: dateReview,
@@ -402,10 +367,7 @@ struct BudgetDatabaseScheduleWriteTests {
                  base_next_date, base_next_date_ts, tombstone)
             VALUES ('duplicate-next', 'schedule', 20261002, 100, 20261002, 100, 0)
             """)
-        let review = try await ScheduleReviewSQL.scheduleMutationReview(
-            budgetID: "budget", scheduleID: "schedule",
-            in: fixture.database
-        )
+        let review = try await fixture.review()
         let renamed = try await ScheduleEditSQL.updateSchedule(
             review: review,
             fields: ScheduleEditFields(name: .set("Utilities")),
@@ -415,49 +377,34 @@ struct BudgetDatabaseScheduleWriteTests {
         ).outcome
         #expect(renamed.kind == .updated)
 
-        let current = try await ScheduleReviewSQL.scheduleMutationReview(
-            budgetID: "budget", scheduleID: "schedule",
-            in: fixture.database
-        )
+        let current = try await fixture.review()
         #expect(try await ScheduleEditSQL.completeSchedule(review: current, in: fixture.database).outcome.kind == .completed)
     }
 
     @Test func staleScheduleNextDateBaseTimestampAndAccountReviewsAreRejected() async throws {
         let scheduleChange = try await makeFixture()
-        let scheduleReview = try await ScheduleReviewSQL.scheduleMutationReview(
-            budgetID: "budget", scheduleID: "schedule",
-            in: scheduleChange.database
-        )
+        let scheduleReview = try await scheduleChange.review()
         try execute(scheduleChange.url, sql: "UPDATE schedules SET posts_transaction = 1 WHERE id = 'schedule'")
         await #expect(throws: ScheduleMutationCommandError.self) {
             try await ScheduleEditSQL.completeSchedule(review: scheduleReview, in: scheduleChange.database)
         }
 
         let nextDateChange = try await makeFixture()
-        let nextDateReview = try await ScheduleReviewSQL.scheduleMutationReview(
-            budgetID: "budget", scheduleID: "schedule",
-            in: nextDateChange.database
-        )
+        let nextDateReview = try await nextDateChange.review()
         try execute(nextDateChange.url, sql: "UPDATE schedules_next_date SET local_next_date_ts = 101 WHERE id = 'next'")
         await #expect(throws: ScheduleMutationCommandError.self) {
             try await ScheduleEditSQL.completeSchedule(review: nextDateReview, in: nextDateChange.database)
         }
 
         let baseChange = try await makeFixture()
-        let baseReview = try await ScheduleReviewSQL.scheduleMutationReview(
-            budgetID: "budget", scheduleID: "schedule",
-            in: baseChange.database
-        )
+        let baseReview = try await baseChange.review()
         try execute(baseChange.url, sql: "UPDATE schedules_next_date SET base_next_date_ts = 200 WHERE id = 'next'")
         await #expect(throws: ScheduleMutationCommandError.self) {
             try await ScheduleEditSQL.completeSchedule(review: baseReview, in: baseChange.database)
         }
 
         let accountChange = try await makeFixture()
-        let accountReview = try await ScheduleReviewSQL.scheduleMutationReview(
-            budgetID: "budget", scheduleID: "schedule",
-            in: accountChange.database
-        )
+        let accountReview = try await accountChange.review()
         try execute(accountChange.url, sql: "UPDATE accounts SET name = 'Renamed' WHERE id = 'checking'")
         await #expect(throws: ScheduleMutationCommandError.self) {
             try await ScheduleEditSQL.completeSchedule(review: accountReview, in: accountChange.database)
@@ -466,10 +413,7 @@ struct BudgetDatabaseScheduleWriteTests {
 
     @Test func cancellationAndInvalidatedSessionRejectBeforeAnyMutation() async throws {
         let canceled = try await makeFixture()
-        let canceledReview = try await ScheduleReviewSQL.scheduleMutationReview(
-            budgetID: "budget", scheduleID: "schedule",
-            in: canceled.database
-        )
+        let canceledReview = try await canceled.review()
         let task = Task {
             withUnsafeCurrentTask { $0?.cancel() }
             return try await ScheduleEditSQL.completeSchedule(review: canceledReview, in: canceled.database).outcome
@@ -480,10 +424,7 @@ struct BudgetDatabaseScheduleWriteTests {
         #expect(try databaseSnapshot(canceled.url).messageCount == 0)
 
         let invalidated = try await makeFixture()
-        let invalidatedReview = try await ScheduleReviewSQL.scheduleMutationReview(
-            budgetID: "budget", scheduleID: "schedule",
-            in: invalidated.database
-        )
+        let invalidatedReview = try await invalidated.review()
         invalidated.database.invalidateSessionWrites()
         await #expect(throws: LocalFirstError.self) {
             try await ScheduleEditSQL.completeSchedule(review: invalidatedReview, in: invalidated.database)
@@ -533,10 +474,7 @@ struct BudgetDatabaseScheduleWriteTests {
             conditions: "{bad",
             actions: #"[{"op":"link-schedule","value":"schedule"}]"#
         )
-        let review = try await ScheduleReviewSQL.scheduleMutationReview(
-            budgetID: "budget", scheduleID: "schedule",
-            in: fixture.database
-        )
+        let review = try await fixture.review()
         let deleted = try await ScheduleEditSQL.deleteSchedule(review: review, in: fixture.database).outcome
         #expect(deleted.kind == .deleted)
         #expect(try readString("SELECT tombstone FROM schedules WHERE id = 'schedule'", fixture.url) == "1")
@@ -544,19 +482,13 @@ struct BudgetDatabaseScheduleWriteTests {
         #expect(try readString("SELECT tombstone FROM schedules_next_date WHERE id = 'next'", fixture.url) == "0")
 
         let bad = try await makeFixture(actions: #"[{"op":"link-schedule","value":"schedule"},{"op":"link-schedule","value":"schedule"}]"#)
-        let badReview = try await ScheduleReviewSQL.scheduleMutationReview(
-            budgetID: "budget", scheduleID: "schedule",
-            in: bad.database
-        )
+        let badReview = try await bad.review()
         await #expect(throws: ScheduleMutationCommandError.self) {
             try await ScheduleEditSQL.deleteSchedule(review: badReview, in: bad.database)
         }
 
         let malformed = try await makeFixture(actions: "{malformed")
-        let malformedReview = try await ScheduleReviewSQL.scheduleMutationReview(
-            budgetID: "budget", scheduleID: "schedule",
-            in: malformed.database
-        )
+        let malformedReview = try await malformed.review()
         await #expect(throws: ScheduleMutationCommandError.self) {
             try await ScheduleEditSQL.deleteSchedule(review: malformedReview, in: malformed.database)
         }
@@ -564,20 +496,14 @@ struct BudgetDatabaseScheduleWriteTests {
 
     @Test func staleRuleReviewAndSharedRuleOwnerAreRejected() async throws {
         let fixture = try await makeFixture()
-        let review = try await ScheduleReviewSQL.scheduleMutationReview(
-            budgetID: "budget", scheduleID: "schedule",
-            in: fixture.database
-        )
+        let review = try await fixture.review()
         try updateRuleActions(fixture.url, #"[{"op":"link-schedule","value":"schedule","remote":true}]"#)
         await #expect(throws: ScheduleMutationCommandError.self) {
             try await ScheduleEditSQL.completeSchedule(review: review, in: fixture.database)
         }
 
         let staleConditions = try await makeFixture()
-        let conditionReview = try await ScheduleReviewSQL.scheduleMutationReview(
-            budgetID: "budget", scheduleID: "schedule",
-            in: staleConditions.database
-        )
+        let conditionReview = try await staleConditions.review()
         try execute(staleConditions.url, sql: "UPDATE rules SET conditions = '[{\"op\":\"is\",\"field\":\"amount\",\"value\":-200}]' WHERE id = 'rule'")
         await #expect(throws: ScheduleMutationCommandError.self) {
             try await ScheduleEditSQL.completeSchedule(review: conditionReview, in: staleConditions.database)
@@ -585,10 +511,7 @@ struct BudgetDatabaseScheduleWriteTests {
 
         let shared = try await makeFixture()
         try insertSharedSchedule(shared.url)
-        let sharedReview = try await ScheduleReviewSQL.scheduleMutationReview(
-            budgetID: "budget", scheduleID: "schedule",
-            in: shared.database
-        )
+        let sharedReview = try await shared.review()
         await #expect(throws: ScheduleMutationCommandError.self) {
             try await ScheduleEditSQL.deleteSchedule(review: sharedReview, in: shared.database)
         }
@@ -602,10 +525,7 @@ struct BudgetDatabaseScheduleWriteTests {
                  base_next_date, base_next_date_ts, tombstone)
             VALUES ('retired-next', 'schedule', 20261002, 90, 20261002, 90, 1)
             """)
-        let review = try await ScheduleReviewSQL.scheduleMutationReview(
-            budgetID: "budget", scheduleID: "schedule",
-            in: fixture.database
-        )
+        let review = try await fixture.review()
         try execute(fixture.url, sql: "UPDATE schedules_next_date SET base_next_date = 20261003 WHERE id = 'retired-next'")
         await #expect(throws: ScheduleMutationCommandError.self) {
             try await ScheduleEditSQL.completeSchedule(review: review, in: fixture.database)

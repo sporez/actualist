@@ -38,7 +38,6 @@ struct CategoryMonthDetailsContent: View {
                 ? nil
                 : viewModel.categoryNotePresentation,
             categoryCarryoverIsUpdating: viewModel.isUpdatingCarryover,
-            canEditCategoryCarryover: true,
             categoryCarryoverErrorMessage: viewModel.carryoverErrorMessage,
             onCategoryCarryoverChanged: { enabled in
                 Task { await viewModel.setCarryover(enabled, using: appState) }

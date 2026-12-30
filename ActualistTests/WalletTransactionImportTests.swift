@@ -9,19 +9,7 @@ extension LocalFirstActualStoreTests {
         let secondID = UUID(uuidString: "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee")!
         let store = try await makeOpenedWritableStore(additionalFixtureSQL: Self.walletImportColumnsSQL)
         let date = try makeDate(year: 2026, month: 7, day: 18)
-        let first = try #require(
-            WalletTransactionMapper.map(
-                WalletTransactionFields(
-                    id: firstID,
-                    amount: Decimal(string: "8.40")!,
-                    creditDebitIndicator: .debit,
-                    merchantName: "SQ * WALLET CAFE #99",
-                    transactionDescription: "SQ * WALLET CAFE #99",
-                    transactionDate: date,
-                    status: .booked
-                )
-            )
-        )
+        let first = try walletFields(firstID.uuidString, amount: "8.40", merchant: "SQ * WALLET CAFE #99", day: 18, month: 7)
         let second = try #require(
             WalletTransactionMapper.map(
                 WalletTransactionFields(
@@ -58,13 +46,29 @@ extension LocalFirstActualStoreTests {
         #expect(secondResult == WalletTransactionImportResult(addedCount: 1, matchedCount: 1))
         #expect(existing == [firstID.uuidString.lowercased(), secondID.uuidString.lowercased()])
         #expect(importedCafe.amount == -840)
-        #expect(importedCafe.cleared == .bool(true))
+        #expect(importedCafe.cleared == true)
         #expect(importedCafe.payeeName == "Wallet Cafe")
         #expect(importedRefund.amount == 1_500)
-        #expect(importedRefund.cleared == .bool(false))
+        #expect(importedRefund.cleared == false)
         #expect(loaded.transactions.filter {
             $0.importedPayee == "SQ * WALLET CAFE #99"
         }.count == 1)
+    }
+
+    @Test func walletImportWithoutAMerchantKeepsThePayeeBlank() async throws {
+        let store = try await makeOpenedWritableStore(additionalFixtureSQL: Self.walletImportColumnsSQL + """
+            INSERT INTO payees VALUES ('nameless', '', NULL, 0);
+            """)
+        let candidate = try walletFields("22222222-3333-4444-5555-666666666666", amount: "4.50", merchant: " ", day: 18)
+
+        _ = try await store.walletImport.importWalletTransactions(
+            [candidate], intoAccountID: "checking", budgetID: "group-1"
+        )
+
+        let loaded = try #require(store.transactions.cachedTransactions(budgetID: "group-1", scope: .account("checking"), query: TransactionFeedQuery()))
+        let imported = try #require(loaded.transactions.first { $0.amount == -450 })
+        #expect(imported.payee == nil)
+        #expect(imported.importedPayee == nil)
     }
 
     /// One imported Wallet purchase run through one stored rule, and what the feed shows afterwards.
@@ -119,12 +123,7 @@ extension LocalFirstActualStoreTests {
         let store = try await makeOpenedWritableStore(
             additionalFixtureSQL: """
             \(Self.walletImportColumnsSQL)
-            CREATE TABLE rules (
-                id TEXT PRIMARY KEY,
-                conditions TEXT,
-                actions TEXT,
-                tombstone INTEGER
-            );
+            \(TestDatabaseFixtures.minimalRulesTableSQL)
             INSERT INTO rules VALUES (
                 'wallet-rule',
                 '\(testCase.conditions)',
@@ -133,19 +132,8 @@ extension LocalFirstActualStoreTests {
             );
             """
         )
-        let amount = try #require(Decimal(string: testCase.amount))
-        let candidate = try #require(
-            WalletTransactionMapper.map(
-                WalletTransactionFields(
-                    id: UUID(uuidString: "99999999-8888-7777-6666-555555555555")!,
-                    amount: amount,
-                    creditDebitIndicator: .debit,
-                    merchantName: testCase.merchant,
-                    transactionDescription: testCase.merchant,
-                    transactionDate: try makeDate(year: 2026, month: 7, day: 19),
-                    status: .booked
-                )
-            )
+        let candidate = try walletFields(
+            "99999999-8888-7777-6666-555555555555", amount: testCase.amount, merchant: testCase.merchant, day: 19, month: 7
         )
 
         let result = try await store.walletImport.importWalletTransactions(
@@ -169,12 +157,7 @@ extension LocalFirstActualStoreTests {
         let store = try await makeOpenedWritableStore(
             additionalFixtureSQL: """
             \(Self.walletImportColumnsSQL)
-            CREATE TABLE rules (
-                id TEXT PRIMARY KEY,
-                conditions TEXT,
-                actions TEXT,
-                tombstone INTEGER
-            );
+            \(TestDatabaseFixtures.minimalRulesTableSQL)
             INSERT INTO rules VALUES (
                 'wallet-transfer-payee-rule',
                 '[{"field":"payee_name","op":"is","value":"Move To Savings"}]',
@@ -183,18 +166,8 @@ extension LocalFirstActualStoreTests {
             );
             """
         )
-        let candidate = try #require(
-            WalletTransactionMapper.map(
-                WalletTransactionFields(
-                    id: UUID(uuidString: "abababab-cdcd-efef-aaaa-bbbbbbbbbbbb")!,
-                    amount: Decimal(string: "10.00")!,
-                    creditDebitIndicator: .debit,
-                    merchantName: "Move To Savings",
-                    transactionDescription: "Move To Savings",
-                    transactionDate: try makeDate(year: 2026, month: 7, day: 20),
-                    status: .booked
-                )
-            )
+        let candidate = try walletFields(
+            "abababab-cdcd-efef-aaaa-bbbbbbbbbbbb", amount: "10.00", merchant: "Move To Savings", day: 20, month: 7
         )
 
         let result = try await store.walletImport.importWalletTransactions(
@@ -217,12 +190,7 @@ extension LocalFirstActualStoreTests {
     @Test func walletRemoveNotesRuleProducesFinalEmptyNotes() async throws {
         let rawPayee = "WALLET MEMO MERCHANT"
         let store = try await makeOpenedWritableStore(additionalFixtureSQL: """
-            CREATE TABLE rules (
-                id TEXT PRIMARY KEY,
-                conditions TEXT,
-                actions TEXT,
-                tombstone INTEGER
-            );
+            \(TestDatabaseFixtures.minimalRulesTableSQL)
             INSERT INTO rules VALUES (
                 'wallet-remove-notes',
                 '[{"field":"imported_payee","op":"is","value":"\(rawPayee)","type":"string"}]',
@@ -230,18 +198,8 @@ extension LocalFirstActualStoreTests {
                 0
             );
             """)
-        let candidate = try #require(
-            WalletTransactionMapper.map(
-                WalletTransactionFields(
-                    id: UUID(uuidString: "33333333-4444-5555-6666-777777777777")!,
-                    amount: Decimal(string: "5.00")!,
-                    creditDebitIndicator: .debit,
-                    merchantName: rawPayee,
-                    transactionDescription: rawPayee,
-                    transactionDate: try makeDate(year: 2026, month: 7, day: 20),
-                    status: .booked
-                )
-            )
+        let candidate = try walletFields(
+            "33333333-4444-5555-6666-777777777777", amount: "5.00", merchant: rawPayee, day: 20, month: 7
         )
         var reconcile = WalletTransactionMapper.reconcileCandidate(from: candidate, payeeID: nil)
         reconcile.notes = "Original FinanceKit memo"
@@ -263,12 +221,7 @@ extension LocalFirstActualStoreTests {
         let store = try await makeOpenedWritableStore(
             additionalFixtureSQL: """
             \(Self.walletImportColumnsSQL)
-            CREATE TABLE rules (
-                id TEXT PRIMARY KEY,
-                conditions TEXT,
-                actions TEXT,
-                tombstone INTEGER
-            );
+            \(TestDatabaseFixtures.minimalRulesTableSQL)
             INSERT INTO rules VALUES (
                 'wallet-split-rule',
                 '[{"field":"payee_name","op":"is","value":"Split Cafe"}]',
@@ -277,19 +230,7 @@ extension LocalFirstActualStoreTests {
             );
             """
         )
-        let candidate = try #require(
-            WalletTransactionMapper.map(
-                WalletTransactionFields(
-                    id: financialID,
-                    amount: Decimal(string: "10.00")!,
-                    creditDebitIndicator: .debit,
-                    merchantName: "Split Cafe",
-                    transactionDescription: "Split Cafe",
-                    transactionDate: try makeDate(year: 2026, month: 7, day: 21),
-                    status: .booked
-                )
-            )
-        )
+        let candidate = try walletFields(financialID.uuidString, amount: "10.00", merchant: "Split Cafe", day: 21, month: 7)
 
         let first = try await store.walletImport.importWalletTransactions(
             [candidate],
@@ -321,18 +262,8 @@ extension LocalFirstActualStoreTests {
 
     @Test func existingImportedIDsAreScopedToTheAccount() async throws {
         let store = try await makeOpenedWritableStore(additionalFixtureSQL: Self.walletImportColumnsSQL)
-        let candidate = try #require(
-            WalletTransactionMapper.map(
-                WalletTransactionFields(
-                    id: UUID(uuidString: "12121212-3434-5656-7878-909090909090")!,
-                    amount: Decimal(string: "4.00")!,
-                    creditDebitIndicator: .debit,
-                    merchantName: "Scoped",
-                    transactionDescription: "Scoped",
-                    transactionDate: try makeDate(year: 2026, month: 7, day: 20),
-                    status: .booked
-                )
-            )
+        let candidate = try walletFields(
+            "12121212-3434-5656-7878-909090909090", amount: "4.00", merchant: "Scoped", day: 20, month: 7
         )
 
         _ = try await store.walletImport.importWalletTransactions(
@@ -356,17 +287,8 @@ extension LocalFirstActualStoreTests {
         let queue = try DatabaseQueue(path: bundle.fileManager.databaseURL(fileID: #require(bundle.budget.budgetID)).path)
         let oldDeviceID = UUID(uuidString: "09c3ed8a-0000-4000-8000-000000000001")!
         let newDeviceID = UUID(uuidString: "679d5f61-0000-4000-8000-000000000002")!
-        let date = try makeDate(year: 2026, month: 10, day: 19)
         func candidate(_ id: UUID) throws -> WalletTransactionCandidate {
-            try #require(WalletTransactionMapper.map(WalletTransactionFields(
-                id: id,
-                amount: Decimal(string: "90.00")!,
-                creditDebitIndicator: .debit,
-                merchantName: "FIDIUM NNE PMTS",
-                transactionDescription: "FIDIUM NNE PMTS",
-                transactionDate: date,
-                status: .booked
-            )))
+            try walletFields(id.uuidString, amount: "90.00", merchant: "FIDIUM NNE PMTS", day: 19)
         }
         _ = try await store.walletImport.importWalletTransactions(
             [try candidate(oldDeviceID)], intoAccountID: "checking", budgetID: "group-1"
@@ -404,11 +326,12 @@ extension LocalFirstActualStoreTests {
         amount: String,
         merchant: String,
         day: Int,
+        month: Int = 10,
         status: WalletTransactionStatus = .booked
     ) throws -> WalletTransactionCandidate {
         let uuid = try #require(UUID(uuidString: id))
         let decimal = try #require(Decimal(string: amount))
-        let date = try makeDate(year: 2026, month: 10, day: day)
+        let date = try makeDate(year: 2026, month: month, day: day)
         return try #require(WalletTransactionMapper.map(WalletTransactionFields(
             id: uuid,
             amount: decimal,
@@ -434,7 +357,7 @@ extension LocalFirstActualStoreTests {
             .transactions.filter { $0.importedPayee == "Pending Cafe" }
         #expect(result == WalletTransactionImportResult(addedCount: 0, matchedCount: 1))
         #expect(rows.count == 1)
-        #expect(rows.first?.cleared == .bool(true))
+        #expect(rows.first?.cleared == true)
     }
 
     /// A transaction the user entered by hand is matched and takes the Wallet
@@ -492,12 +415,7 @@ extension LocalFirstActualStoreTests {
         let bundle = try await makeOpenedWritableStoreBundle(
             additionalFixtureSQL: """
             \(Self.walletImportColumnsSQL)
-            CREATE TABLE rules (
-                id TEXT PRIMARY KEY,
-                conditions TEXT,
-                actions TEXT,
-                tombstone INTEGER
-            );
+            \(TestDatabaseFixtures.minimalRulesTableSQL)
             INSERT INTO rules VALUES (
                 'wallet-learning-rule',
                 '[{"field":"imported_payee","op":"is","value":"LEARN CAFE","type":"string"}]',

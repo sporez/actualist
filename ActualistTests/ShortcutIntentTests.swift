@@ -386,20 +386,9 @@ struct ShortcutIntentTests {
 
     @Test func writeAndOpenIntentsExercisePerformPaths() async throws {
         let (session, appState) = try await makeSessionAndAppState()
-        let logged = try await ShortcutTransactionCommand.log(
+        let transaction = try await ShortcutTransactionCommand.log(
             .init(amountMinorUnits: 250, direction: .spend, accountID: "checking", payeeName: "Intent Shop"),
             session: session
-        )
-        let transaction = TransactionEntity(
-            id: logged.id,
-            amount: logged.amount,
-            date: logged.date,
-            payee: logged.payee,
-            account: logged.account,
-            category: logged.category,
-            notes: logged.notes,
-            cleared: logged.cleared,
-            isTransfer: logged.isTransfer
         )
 
         let log = LogTransactionIntent()
@@ -432,7 +421,7 @@ struct ShortcutIntentTests {
         update.transaction = transaction
         update.notes = "updated from intent"
         let updated = try await update.perform().value
-        #expect(updated?.id == logged.id)
+        #expect(updated?.id == transaction.id)
         #expect(updated?.notes == "updated from intent")
 
         let categorize = CategorizeTransactionIntent()
@@ -440,30 +429,30 @@ struct ShortcutIntentTests {
         categorize.transaction = transaction
         categorize.category = category("utilities")
         let categorized = try await categorize.perform().value
-        #expect(categorized?.id == logged.id)
+        #expect(categorized?.id == transaction.id)
         #expect(categorized?.category != nil)
-        #expect(categorized?.category != logged.category)
+        #expect(categorized?.category != transaction.category)
 
         let cleared = SetTransactionClearedIntent()
         cleared.session = session
         cleared.transaction = transaction
         cleared.cleared = true
         let clearedResult = try await cleared.perform().value
-        #expect(clearedResult?.id == logged.id)
+        #expect(clearedResult?.id == transaction.id)
         #expect(clearedResult?.cleared == true)
 
         let getOne = GetTransactionIntent()
         getOne.session = session
         getOne.transaction = transaction
         let fetched = try await getOne.perform().value
-        #expect(fetched?.id == logged.id)
+        #expect(fetched?.id == transaction.id)
         #expect(fetched?.cleared == true)
 
         let delete = DeleteTransactionIntent()
         delete.session = session
         delete.transaction = transaction
         let deleted = try await delete.perform().value
-        #expect(deleted?.id == logged.id)
+        #expect(deleted?.id == transaction.id)
         await #expect(throws: (any Error).self) {
             _ = try await getOne.perform()
         }

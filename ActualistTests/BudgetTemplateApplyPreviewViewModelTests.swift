@@ -14,9 +14,7 @@ struct BudgetTemplateApplyPreviewViewModelTests {
         let model = BudgetTemplateApplyPreviewViewModel()
         await model.load(confirmation: confirmation, categoryID: "category", month: "2026-07",
                          budgetID: "budget", randomized: false, repository: repository)
-        let revision = model.reviewRevision
         #expect(model.display?.assignedText == currency.formatted(12_345))
-        #expect(model.reviewRevision == revision)
         #expect(model.canApply)
         #expect(await repository.previewCallCount() + repository.previewPairCallCount() == 1)
     }

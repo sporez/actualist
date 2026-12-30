@@ -68,9 +68,6 @@ enum BankSyncOracleReplay {
             prefs: try OracleJSON.object(OracleJSON.object(entry["setup"], "setup")["prefs"], "prefs")
         )
 
-        let store = LocalFirstActualStore(
-            keychain: KeychainStore(service: UUID().uuidString, account: "token", backend: FakeKeychainBackend())
-        )
         let payees = try await PayeeSQL.fetchPayees(orderedForPicker: false, in: database)
         let categories = try await CategorySQL.fetchCategories(in: database)
         let transferPayeeIDs = Set(payees.compactMap { $0.transferAccount?.isEmpty == false ? $0.id : nil })
@@ -197,7 +194,6 @@ enum BankSyncOracleReplay {
         if !isPreview {
             try await write(
                 outcome: outcome,
-                store: store,
                 database: database,
                 accountID: accountID,
                 accountIsOffBudget: accountIsOffBudget,
@@ -508,7 +504,6 @@ enum BankSyncOracleReplay {
 
     private static func write(
         outcome: ImportReconcileOutcome,
-        store: LocalFirstActualStore,
         database: BudgetDatabase,
         accountID: String,
         accountIsOffBudget: Bool,

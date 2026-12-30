@@ -64,14 +64,7 @@ struct BudgetTemplateEditorItemSection: View {
             balanceLimitFields(value)
         case .refill:
             refillFields
-        case .copy:
-            BudgetTemplateEditorHistoricalFields(
-                itemID: item.id,
-                viewModel: viewModel,
-                focus: focus
-            )
-            inputField("Priority", field: .priority)
-        case .average:
+        case .copy, .average:
             BudgetTemplateEditorHistoricalFields(
                 itemID: item.id,
                 viewModel: viewModel,
@@ -86,16 +79,16 @@ struct BudgetTemplateEditorItemSection: View {
             )
             inputField("Priority", field: .priority)
         case .remainder:
-            inputField("Weight", field: .weight, isDecimal: true)
+            inputField("Weight", field: .weight)
         case .goal:
-            inputField("Target", field: .amount, isDecimal: true)
+            inputField("Target", field: .amount)
         }
         BudgetTemplateEditorNoteField(itemID: item.id, viewModel: viewModel, focus: focus)
     }
 
     @ViewBuilder
     private var monthlyFixedFields: some View {
-        inputField("Amount", field: .amount, isDecimal: true)
+        inputField("Amount", field: .amount)
         inputField("Every", field: .interval)
         Picker("Period", selection: cadenceBinding) {
             ForEach(BudgetTemplateCadence.allCases, id: \.self) { cadence in
@@ -104,7 +97,7 @@ struct BudgetTemplateEditorItemSection: View {
         }
         .disabled(!viewModel.isEditable)
         if viewModel.editor.fixedStartUsesTextField(for: item.id) {
-            inputField("Starting date", field: .fixedStart, isMonth: true)
+            inputField("Starting date", field: .fixedStart)
         } else {
             DatePicker("Starting", selection: startingDateBinding, displayedComponents: .date)
                 .disabled(!viewModel.isEditable)
@@ -114,7 +107,7 @@ struct BudgetTemplateEditorItemSection: View {
 
     @ViewBuilder
     private func balanceLimitFields(_ value: BudgetTemplateDraft.BalanceLimit) -> some View {
-        inputField("Amount", field: .amount, isDecimal: true)
+        inputField("Amount", field: .amount)
         Picker("Every", selection: limitPeriodBinding) {
             ForEach(BudgetTemplateLimitPeriod.allCases, id: \.self) { period in
                 Text(limitPeriodLabel(period)).tag(period)
@@ -122,7 +115,7 @@ struct BudgetTemplateEditorItemSection: View {
         }
         .disabled(!viewModel.isEditable)
         if value.period == .weekly || viewModel.editor.limitStartUsesTextField(for: item.id) {
-            inputField("Starting date", field: .limitStart, isMonth: true)
+            inputField("Starting date", field: .limitStart)
         }
         if value.period == .weekly {
             Picker("Weekday", selection: limitWeekdayBinding) {
@@ -156,18 +149,14 @@ struct BudgetTemplateEditorItemSection: View {
 
     private func inputField(
         _ title: String,
-        field: BudgetTemplateEditorInputField,
-        isDecimal: Bool = false,
-        isMonth: Bool = false
+        field: BudgetTemplateEditorInputField
     ) -> some View {
         BudgetTemplateEditorInput(
             title: title,
             field: field,
             itemID: item.id,
             viewModel: viewModel,
-            focus: focus,
-            isDecimal: isDecimal,
-            isMonth: isMonth
+            focus: focus
         )
     }
 

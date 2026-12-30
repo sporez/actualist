@@ -3,7 +3,6 @@ import Foundation
 /// Pure display projection for the exact rows pinned by a batch review.
 struct TransactionBatchReviewDisplay: Equatable {
     enum Tone: Equatable {
-        case normal
         case positive
         case warning
         case danger
@@ -297,6 +296,7 @@ extension TransactionBatchReview {
         case .clear: clearTarget == false ? "Mark as Uncleared" : "Mark as Cleared"
         case .categorize: "Change Categories"
         case .delete: "Delete Transactions"
+        case .makeTransfer: "Make Transfer"
         }
     }
 
@@ -305,6 +305,7 @@ extension TransactionBatchReview {
         case .clear: clearTarget == false ? "Unclear" : "Clear"
         case .categorize: "Categorize"
         case .delete: "Delete"
+        case .makeTransfer: "Make Transfer"
         }
     }
 }

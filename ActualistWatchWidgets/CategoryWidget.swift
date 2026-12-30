@@ -65,24 +65,11 @@ private struct CategoryUnavailable: View {
     private let message = "Category unavailable"
 
     var body: some View {
-        ComplicationFamilies {
-            ZStack {
-                AccessoryWidgetBackground()
-                symbol.widgetLabel(message)
-            }
-        } corner: {
-            symbol.widgetLabel(message)
-        } inline: {
-            Text(message)
-        } rectangular: {
-            NoticeComplication(title: message, message: "Edit the watch face to choose another.")
-        }
-    }
-
-    private var symbol: some View {
-        Image(systemName: "questionmark.folder")
-            .font(.title3)
-            .widgetAccentable()
-            .accessibilityLabel(message)
+        OpenPhoneComplication(
+            symbolName: "questionmark.folder",
+            message: message,
+            rectangularTitle: message,
+            rectangularMessage: "Edit the watch face to choose another."
+        )
     }
 }

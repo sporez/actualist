@@ -88,7 +88,6 @@ struct CachedFeedReloadEquivalenceTests {
         }
         try await refreshBudgetCaches(store, database: database)
 
-        var compared = 0
         for (category, month) in Self.categoryScopes {
             let reloaded = try #require(store.transactions.cachedCategoryTransactions(
                 budgetID: Self.budgetID, categoryID: category, month: month))
@@ -96,16 +95,13 @@ struct CachedFeedReloadEquivalenceTests {
             let oracle = try #require(store.transactions.cachedCategoryTransactions(
                 budgetID: Self.budgetID, categoryID: category, month: month))
             #expect(reloaded == oracle, "category \(category) \(month) seed \(seed)")
-            compared += 1
         }
         for month in Self.uncategorizedMonths {
             let reloaded = try #require(store.transactions.cachedUncategorizedTransactions(budgetID: Self.budgetID, month: month))
             let oracle = try await store.transactions.uncategorizedTransactions(budgetID: Self.budgetID, month: month)
             #expect(reloaded == oracle, "uncategorized \(month) seed \(seed)")
             #expect(!reloaded.transactions.isEmpty)
-            compared += 1
         }
-        #expect(compared == Self.categoryScopes.count + Self.uncategorizedMonths.count)
         let groceriesJuly = try #require(store.transactions.cachedCategoryTransactions(
             budgetID: Self.budgetID, categoryID: "groceries", month: "2026-07"))
         #expect(!groceriesJuly.transactions.contains { $0.id == "july-cat" })

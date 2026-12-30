@@ -9,7 +9,7 @@ import GRDB
 /// `replayPayeeUndo` does the same for the Payees fixture's recorded `undo`. The compared and excluded parts are in `scripts/undo-parity/README.md`.
 @MainActor
 enum UndoOracleReplay {
-    private static let budgetID = "budget"
+    static let budgetID = "budget"
     private static let month = "2026-09"
 
     /// Tables the world seeds, parents before children.
@@ -44,7 +44,7 @@ enum UndoOracleReplay {
 
     /// Rows ordered by id, without `sort_order`: Actual's is the frozen clock (123456789 for a row
     /// that has none, the frozen day in ms for a new one); Actualist allocates a fresh order.
-    private static func comparableRows(_ rows: OracleValue) -> OracleValue {
+    static func comparableRows(_ rows: OracleValue) -> OracleValue {
         guard case .object(var tables) = OracleWriteReplay.sortedRows(rows),
               case .array(let transactions)? = tables["transactions"] else {
             return rows
@@ -59,7 +59,38 @@ enum UndoOracleReplay {
 
     // MARK: Replay
 
+    /// One case as it ran: the stored rows at each stage and the raw messages, in the order they were sent.
+    struct Run {
+        var outcome: String
+        let rowsBefore: OracleValue
+        let rowsAfterAction: OracleValue
+        let rowsAfterUndo: OracleValue
+        let forward: [ActualSyncDecodedMessage]
+        let undone: [ActualSyncDecodedMessage]
+    }
+
     static func replay(entry: [String: Any], world: [String: Any]) async throws -> OracleValue {
+        let run = try await run(entry: entry, world: world)
+        let aliases = newIDAliases(
+            messages: run.forward + run.undone,
+            rows: [run.rowsBefore, run.rowsAfterAction, run.rowsAfterUndo],
+            seeded: seededIDs(world)
+        )
+        func rows(_ value: OracleValue) -> OracleValue {
+            comparableRows(OracleWriteReplay.aliased(value, aliases))
+        }
+        return .object([
+            "outcome": .string(run.outcome),
+            "rowsBefore": rows(run.rowsBefore),
+            "rowsAfterAction": rows(run.rowsAfterAction),
+            "undoWrites": OracleWriteReplay.sortedWrites(
+                OracleWriteReplay.aliased(OracleWriteReplay.netWrites(run.undone), aliases)
+            ),
+            "rowsAfterUndo": rows(run.rowsAfterUndo),
+        ])
+    }
+
+    static func run(entry: [String: Any], world: [String: Any]) async throws -> Run {
         let permit = await TestFixtureGate.shared.acquire()
         defer { permit.release() }
         let kind = try OracleJSON.string(entry, "kind")
@@ -72,13 +103,20 @@ enum UndoOracleReplay {
         let url = directory.appending(path: "db.sqlite")
         let database = try await OracleReplayDatabase.starter(at: url, localNodeID: "node1")
         try await seed(database, world: world)
+        if kind == "make-transfer" {
+            try await unlink(input, in: database)
+        }
 
         let store = LocalFirstActualStore(
             keychain: KeychainStore(service: UUID().uuidString, account: "token", backend: FakeKeychainBackend())
         )
         store.installTestSession(database: database, budgetID: budgetID)
+        if let ids = input["uncategorize"] as? [String] {
+            try await commitBatch(store, ids: ids, intent: .categorize(categoryID: nil))
+        }
 
         let rowsBefore = try await readRows(database)
+        let priorCount = try await database.pendingLocalSyncMessages(limit: 100_000).count
         var outcome: String
         do {
             try await perform(kind: kind, input: input, store: store)
@@ -86,32 +124,20 @@ enum UndoOracleReplay {
         } catch {
             outcome = "action-refused"
         }
-        let forward = try await database.pendingLocalSyncMessages(limit: 100_000).map(\.message)
+        let forward = try await Array(
+            database.pendingLocalSyncMessages(limit: 100_000).map(\.message).dropFirst(priorCount)
+        )
         let rowsAfterAction = try await readRows(database)
 
         if outcome == "not-offered", let record = try await ActionLogStorageSQL.recentBudgetActions(in: database).first {
             outcome = await undoOutcome(actionID: record.id, store: store)
         }
-        let undone = try await database.pendingLocalSyncMessages(limit: 100_000).map(\.message).dropFirst(forward.count)
-        let rowsAfterUndo = try await readRows(database)
-
-        let aliases = newIDAliases(
-            messages: forward + undone,
-            rows: [rowsBefore, rowsAfterAction, rowsAfterUndo],
-            seeded: seededIDs(world)
+        let undone = try await database.pendingLocalSyncMessages(limit: 100_000).map(\.message)
+            .dropFirst(priorCount + forward.count)
+        return Run(
+            outcome: outcome, rowsBefore: rowsBefore, rowsAfterAction: rowsAfterAction,
+            rowsAfterUndo: try await readRows(database), forward: forward, undone: Array(undone)
         )
-        func rows(_ value: OracleValue) -> OracleValue {
-            comparableRows(OracleWriteReplay.aliased(value, aliases))
-        }
-        return .object([
-            "outcome": .string(outcome),
-            "rowsBefore": rows(rowsBefore),
-            "rowsAfterAction": rows(rowsAfterAction),
-            "undoWrites": OracleWriteReplay.sortedWrites(
-                OracleWriteReplay.aliased(OracleWriteReplay.netWrites(Array(undone)), aliases)
-            ),
-            "rowsAfterUndo": rows(rowsAfterUndo),
-        ])
     }
 
     /// `applied` when History offers the undo and it commits; `blocked` when the preview or the commit
@@ -175,7 +201,7 @@ enum UndoOracleReplay {
                 amount: OracleJSON.int(input["amount"]) ?? 0,
                 payeeName: try OracleJSON.string(input, "newPayeeName"),
                 notes: existing.notes ?? "",
-                cleared: existing.cleared?.boolValue ?? false,
+                cleared: existing.cleared ?? false,
                 categoryID: existing.category,
                 date: try date(existing.date),
                 realImportedPayee: existing.importedPayee,
@@ -210,6 +236,16 @@ enum UndoOracleReplay {
                 ids: input["ids"] as? [String] ?? [],
                 intent: .categorize(categoryID: try OracleJSON.string(input, "categoryID"))
             )
+        case "make-transfer":
+            let ids = input["ids"] as? [String] ?? []
+            var selected: [TransferSelectionRow] = []
+            for id in ids {
+                guard let row = try await store.transactions.fetchTransaction(budgetID: budgetID, id: id) else {
+                    throw OracleReplayError.malformedFixture("transaction \(id) is not seeded")
+                }
+                selected.append(TransferSelectionRow(row))
+            }
+            try await commitBatch(store, ids: ids, intent: .makeTransfer(selected: selected))
         case "template-apply":
             let command: BudgetTemplateCommand = switch try OracleJSON.string(input, "mode") {
             case "overwrite": .overwrite
@@ -275,6 +311,67 @@ enum UndoOracleReplay {
         return draft
     }
 
+    /// Two rows of the world as a bank import leaves them, as `seedUnlinked` in the oracle runner does.
+    private static func unlink(_ input: [String: Any], in database: BudgetDatabase) async throws {
+        let references = input["references"] as? [String: Any] ?? [:]
+        let categories = try (references["categories"] as? [[String: Any]] ?? []).map { category in
+            (
+                id: try OracleJSON.string(category, "id"), mergedInto: category["mergedInto"] as? String,
+                isUnmapped: category["isUnmapped"] as? Bool ?? false
+            )
+        }
+        let schedules = try (references["schedules"] as? [[String: Any]] ?? []).map { try OracleJSON.string($0, "id") }
+        let offBudget = input["offBudget"] as? [String] ?? []
+        let updates = try OracleJSON.objects(input["prior"], "prior").map { row in
+            (
+                payee: row["payee"] as? String, category: row["category"] as? String,
+                schedule: row["schedule"] as? String, id: try OracleJSON.string(row, "id")
+            )
+        }
+        let flags = try (input["flags"] as? [[String: Any]] ?? []).map { row in
+            (
+                cleared: DatabaseValue(value: row["cleared"] ?? NSNull()),
+                reconciled: DatabaseValue(value: row["reconciled"] ?? NSNull()),
+                id: try OracleJSON.string(row, "id")
+            )
+        }
+        let queue = await database.queue
+        try await queue.write { db in
+            for category in categories {
+                try db.execute(
+                    sql: """
+                        INSERT INTO categories (id, name, is_income, cat_group, sort_order, tombstone)
+                            VALUES (?, ?, 0, 'grp-expenses', 1, ?)
+                        """,
+                    arguments: [category.id, category.id, category.isUnmapped ? 0 : 1]
+                )
+                guard !category.isUnmapped else { continue }
+                try db.execute(
+                    sql: "INSERT INTO category_mapping (id, transferId) VALUES (?, ?)",
+                    arguments: [category.id, category.mergedInto ?? category.id]
+                )
+            }
+            for id in schedules {
+                try db.execute(sql: "INSERT INTO schedules (id, rule, tombstone) VALUES (?, ?, 1)", arguments: [id, "rule-\(id)"])
+            }
+            for id in offBudget {
+                try db.execute(sql: "UPDATE accounts SET offbudget = 1 WHERE id = ?", arguments: [id])
+            }
+            for row in updates {
+                try db.execute(
+                    sql: "UPDATE transactions SET transferred_id = NULL, description = ?, category = ?, schedule = ? WHERE id = ?",
+                    arguments: [row.payee, row.category, row.schedule, row.id]
+                )
+            }
+            for row in flags {
+                try db.execute(
+                    sql: "UPDATE transactions SET cleared = ?, reconciled = ? WHERE id = ?",
+                    arguments: [row.cleared, row.reconciled, row.id]
+                )
+            }
+        }
+    }
+
     /// The selection toolbar's review, then the review sheet's confirmation.
     private static func commitBatch(
         _ store: LocalFirstActualStore,
@@ -305,7 +402,7 @@ enum UndoOracleReplay {
         _ = try await store.transactionCommands.commitTransactionBatch(review: review, authorization: review.authorization)
     }
 
-    private static func date(_ dayID: String) throws -> Date {
+    static func date(_ dayID: String) throws -> Date {
         guard let date = ActualDateOnly.date(from: dayID, timeZone: .autoupdatingCurrent) else {
             throw OracleReplayError.malformedFixture("bad date \(dayID)")
         }
@@ -382,7 +479,7 @@ enum UndoOracleReplay {
 
     /// The same four tables Actual's runner records, with `transactions` under the transaction-command
     /// harness's column names.
-    private static func readRows(_ database: BudgetDatabase) async throws -> OracleValue {
+    static func readRows(_ database: BudgetDatabase) async throws -> OracleValue {
         let select = TransactionCommandOracleReplay.transactionColumns
             .map { "\($0.column) AS \($0.key)" }
             .joined(separator: ", ")
@@ -414,7 +511,7 @@ enum UndoOracleReplay {
     // MARK: Aliasing
 
     /// Ids the world seeds; an id outside it is one the action minted.
-    private static func seededIDs(_ world: [String: Any]) -> Set<String> {
+    static func seededIDs(_ world: [String: Any]) -> Set<String> {
         var ids: Set<String> = []
         for table in ["transactions", "payees", "payee_mapping"] {
             for row in (world[table] as? [[String: Any]]) ?? [] {
@@ -426,7 +523,7 @@ enum UndoOracleReplay {
 
     /// Actual's minted ids are `uuid-N` by first appearance; the store mints UUIDs. Only transaction and
     /// payee ids are minted.
-    private static func newIDAliases(
+    static func newIDAliases(
         messages: [ActualSyncDecodedMessage],
         rows: [OracleValue],
         seeded: Set<String>
@@ -457,7 +554,7 @@ enum UndoOracleReplay {
         let values: [DatabaseValue]
     }
 
-    private static func seed(_ database: BudgetDatabase, world: [String: Any]) async throws {
+    static func seed(_ database: BudgetDatabase, world: [String: Any]) async throws {
         var rows: [SeedRow] = []
         for table in seedTables {
             for row in try OracleJSON.objects(world[table] ?? [], table) {

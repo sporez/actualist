@@ -28,6 +28,25 @@ struct PrivacyMoneySiteGoldenTests {
         #expect(plain.optionValueText(option) == "$9.00")
     }
 
+    @Test func moveMoneySliderAccessibilityValueFollowsVisibleText() {
+        let masked = BudgetMoveMoneyDisplay(isPrivacyModeEnabled: true, currency: .usd)
+        let plain = BudgetMoveMoneyDisplay(isPrivacyModeEnabled: false, currency: .usd)
+        let draft = BudgetMoveMoneyDraft(focusedCategoryID: "cat1", focusedCategoryName: "Food", focusedAvailable: 1_000)
+        let within = BudgetMoveMoneySliderSpec(amount: 500, detentAmount: 1_000, maximumAmount: 1_250)
+        let past = BudgetMoveMoneySliderSpec(amount: 1_100, detentAmount: 1_000, maximumAmount: 1_250)
+
+        let visible = masked.amountText(draft, amount: 500)
+        #expect(masked.sliderAccessibilityValue(within, amountText: visible) == visible)
+        #expect(!masked.sliderAccessibilityValue(within, amountText: visible).contains("$5.00"))
+        let visiblePast = masked.amountText(draft, amount: 1_100)
+        #expect(masked.sliderAccessibilityValue(past, amountText: visiblePast) == "\(visiblePast), past available")
+        #expect(!masked.sliderAccessibilityValue(past, amountText: visiblePast).contains("$11.00"))
+
+        let plainVisible = plain.amountText(draft, amount: 500)
+        #expect(plain.sliderAccessibilityValue(within, amountText: plainVisible) == "$5.00")
+        #expect(plain.sliderAccessibilityValue(past, amountText: "$11.00") == "$11.00, past available")
+    }
+
     @Test func templateSummaryMasksAmountWithGoldenValue() {
         let draft = BudgetTemplateDraft.monthlyFixed(amount: 100)
         #expect(BudgetTemplateSummary.label(draft, currency: .usd, randomized: true, seed: "tpl-seed") == "$409.02/mo")
@@ -52,13 +71,9 @@ struct PrivacyMoneySiteGoldenTests {
             -500, seed: "s", currency: .usd, isPrivacyModeEnabled: false) == "-$5.00")
     }
 
-    /// Seeds and ranges used by `RuleMatchPreview` and the Accounts list rows.
-    @Test func ruleMatchAndAccountSeedsMatchGoldenValues() {
+    /// Seeds and ranges used by `RuleMatchPreview`.
+    @Test func ruleMatchSeedsMatchGoldenValues() {
         #expect(PrivacyDisplay.money(1_234, seed: "rule-match-t1", currency: .usd, maximumDollars: 275) == "$93.25")
         #expect(PrivacyDisplay.money(-1_234, seed: "rule-match-t1", currency: .usd, maximumDollars: 275) == "-$93.25")
-        #expect(PrivacyDisplay.money(250_000, seed: "account-balance-a1", currency: .usd, maximumDollars: 15_000) == "$14,289.68")
-        #expect(PrivacyDisplay.money(nil, seed: "account-balance-a1", currency: .usd, maximumDollars: 15_000) == "$14,289.68")
-        #expect(PrivacyDisplay.money(-9, seed: "account-balance-a1", currency: .usd, maximumDollars: 15_000) == "-$14,289.68")
-        #expect(PrivacyDisplay.money(1, seed: "account-section-Budget-a1-a2", currency: .usd, maximumDollars: 15_000) == "$11,642.72")
     }
 }

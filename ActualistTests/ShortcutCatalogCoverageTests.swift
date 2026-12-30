@@ -28,10 +28,10 @@ struct ShortcutCatalogCoverageTests {
         await #expect(throws: ShortcutsError.categoryNotFound) {
             _ = try await session.category(id: "missing")
         }
-        #expect(try await session.payee(id: "coffee").name == "Coffee Shop")
-        await #expect(throws: ShortcutsError.payeeNotFound) {
-            _ = try await session.payee(id: "missing")
-        }
+        // The read `PayeeEntityQuery.entities(for:)` filters by identifier.
+        let payees = try await session.payees(includeTransfers: true)
+        #expect(payees.first { $0.id == "coffee" }?.name == "Coffee Shop")
+        #expect(!payees.contains { $0.id == "missing" })
         await #expect(throws: ShortcutsError.accountNotFound) {
             _ = try await session.account(id: "closed", includeClosed: false)
         }
@@ -287,7 +287,7 @@ struct ShortcutCatalogCoverageTests {
             )
         }
         #expect(ShortcutTransactionCommand.resolvedPayeeName(id: "x", name: nil) == "Payee")
-        #expect(ShortcutTransactionCommand.resolvedPayeeName(id: nil, name: nil) == "Unknown")
+        #expect(ShortcutTransactionCommand.resolvedPayeeName(id: nil, name: nil).isEmpty)
         #expect(ShortcutTransactionCommand.trimmed("  ") == nil)
 
         let created = try await ShortcutTransactionCommand.log(

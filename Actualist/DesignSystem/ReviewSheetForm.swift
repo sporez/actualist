@@ -124,25 +124,6 @@ struct ReviewFormToggleRow: View {
     }
 }
 
-/// A titled segmented control row.
-struct ReviewFormSegmentedRow<Value: Hashable>: View {
-    let title: String
-    @Binding var selection: Value
-    let options: [(value: Value, label: String)]
-
-    var body: some View {
-        ReviewFormFieldRow(title: title) {
-            Picker(title, selection: $selection) {
-                ForEach(options, id: \.value) { option in
-                    Text(option.label).tag(option.value)
-                }
-            }
-            .pickerStyle(.segmented)
-            .labelsHidden()
-        }
-    }
-}
-
 /// Centered title (and optional subtitle) as the first row of a `List`/`Form`
 /// based review sheet. Used where List features (swipe delete, reordering,
 /// refresh) must be kept; the row is chrome-free like `ReviewSheetHeader`.

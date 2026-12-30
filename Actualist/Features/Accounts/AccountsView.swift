@@ -152,13 +152,6 @@ struct AccountsView: View {
         }
     }
 
-    private var deleteReviewBinding: Binding<AccountsViewModel.DeleteReview?> {
-        Binding(
-            get: { viewModel.deleteReview },
-            set: { viewModel.deleteReview = $0 }
-        )
-    }
-
     private var deleteDialogTitle: String {
         guard let name = viewModel.deleteReview?.group.name else {
             return "Delete Group"
@@ -316,7 +309,7 @@ struct AccountsView: View {
         }
         .confirmationDialog(
             deleteDialogTitle,
-            isPresented: deleteReviewBinding.isPresented(matching: group.id),
+            isPresented: $viewModel.deleteReview.isPresented(matching: group.id),
             titleVisibility: .visible
         ) {
             Button("Delete Group", role: .destructive) {
@@ -394,10 +387,6 @@ struct AccountsView: View {
         .background(ActualistTheme.surface, in: RoundedRectangle(cornerRadius: ActualistTheme.Radius.panel, style: .continuous))
     }
 
-    private func hasGroupActions(for row: AccountDisplay) -> Bool {
-        !destinationGroups(for: row).isEmpty || row.account.accountGroupId != nil
-    }
-
     @ViewBuilder
     private func accountActionsMenu(_ row: AccountDisplay) -> some View {
         AccountLifecycleMenu(accountID: row.account.id, coordinator: lifecycleCoordinator)
@@ -411,9 +400,7 @@ struct AccountsView: View {
             Label("Notes", systemImage: "note.text")
         }
 
-        if hasGroupActions(for: row) {
-            accountGroupMenu(row)
-        }
+        accountGroupMenu(row)
     }
 
     @ViewBuilder
@@ -504,18 +491,6 @@ struct AccountRow: View {
     let bankSyncState: ActualBankSyncState?
     let isPrivacyModeEnabled: Bool
     let showsBottomSeparator: Bool
-
-    init(
-        row: AccountDisplay,
-        bankSyncState: ActualBankSyncState?,
-        isPrivacyModeEnabled: Bool = false,
-        showsBottomSeparator: Bool = true
-    ) {
-        self.row = row
-        self.bankSyncState = bankSyncState
-        self.isPrivacyModeEnabled = isPrivacyModeEnabled
-        self.showsBottomSeparator = showsBottomSeparator
-    }
 
     var body: some View {
         HStack(spacing: 12) {

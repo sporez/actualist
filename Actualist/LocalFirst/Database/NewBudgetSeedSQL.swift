@@ -17,7 +17,7 @@ import GRDB
 /// generator output, not stable contracts, and are never copied. The
 /// projection's group and category order is the observed starter structure,
 /// not an alphabetical sort; `sort_order` values are generated fresh and
-/// unique across the projection because the seed's values are not unique
+/// unique within each table because the seed's values are not unique
 /// within a group and display order cannot be derived from them.
 enum NewBudgetSeedSQL {
     /// Creates a new starter database at `databaseURL` and returns it opened.
@@ -53,9 +53,6 @@ enum NewBudgetSeedSQL {
         return try makeNewBudgetStarterDatabase(at: databaseURL, identityGenerator: identityGenerator)
     }
 
-    // The frozen starter projection: group name, income flag, and the group's
-    // categories in observed order. Deliberately not alphabetical, and the
-    // category lists are not derived from the seed's shared sort_order values.
     private static let newBudgetStarterGroups: [(name: String, isIncome: Bool, categories: [String])] = [
         (name: "Usual Expenses", isIncome: false, categories: ["Food", "General", "Bills", "Bills (Flexible)"]),
         (name: "Investments and Savings", isIncome: false, categories: ["Savings"]),
@@ -67,9 +64,6 @@ enum NewBudgetSeedSQL {
         identityGenerator: @Sendable () -> String
     ) throws {
         var groupOrder = 0.0
-        // One continuously increasing counter, so every starter row carries a
-        // distinct display order — the seed's shared `sort_order` values are
-        // never reproduced.
         var categoryOrder = 0.0
         for group in newBudgetStarterGroups {
             let groupID = identityGenerator()

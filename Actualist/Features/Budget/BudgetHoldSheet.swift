@@ -112,7 +112,7 @@ struct BudgetHoldSheet: View {
                         .accessibilityIdentifier("budget-hold-month")
                 }
 
-                card {
+                ReviewFormCard {
                     amountRow("To Budget", value: model.availableText, id: "budget-hold-current-available",
                               foreground: (model.draft?.review.holdableAmount ?? 0) < 0 ? ActualistTheme.danger
                                 : (model.draft?.review.holdableAmount ?? 0) > 0 ? ActualistTheme.positive : ActualistTheme.secondaryText)
@@ -132,7 +132,7 @@ struct BudgetHoldSheet: View {
                     }
                 }
 
-                card {
+                ReviewFormCard {
                     HStack(alignment: .firstTextBaseline) {
                         Text("Amount to Hold")
                             .font(.headline)
@@ -148,8 +148,6 @@ struct BudgetHoldSheet: View {
                     MoneyAmountEntryField(
                         text: Binding(get: { model.amountText }, set: { model.setAmountText($0) }),
                         displayText: model.amountDisplayText,
-                        foreground: ActualistTheme.primaryText,
-                        keyboard: .decimal,
                         focus: $isAmountFocused,
                         accessibilityLabel: "Amount to hold",
                         accessibilityIdentifier: "budget-hold-amount",
@@ -173,7 +171,7 @@ struct BudgetHoldSheet: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
 
-                card {
+                ReviewFormCard {
                     Text("After Holding")
                         .font(.headline)
                     amountRow("To Budget", value: model.resultingAvailableText, id: "budget-hold-result-available")
@@ -200,10 +198,6 @@ struct BudgetHoldSheet: View {
         // Controls inside win their own taps; a tap on empty space ends editing.
         .onTapGesture { isAmountFocused = false }
         .foregroundStyle(ActualistTheme.primaryText)
-    }
-
-    private func card<Content: View>(@ViewBuilder content: () -> Content) -> some View {
-        ReviewFormCard { content() }
     }
 
     private func amountRow(_ label: String, value: String, id: String, foreground: Color = ActualistTheme.primaryText) -> some View {

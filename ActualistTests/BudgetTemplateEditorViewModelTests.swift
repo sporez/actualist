@@ -599,7 +599,7 @@ actor EditorTemplateRepository: BudgetTemplateRepositoryProtocol {
             }
         }
         saved.append(drafts)
-        return Self.dummyMonth
+        return nil
     }
 
     func categoryTemplateBrowserSnapshot(
@@ -623,24 +623,4 @@ actor EditorTemplateRepository: BudgetTemplateRepositoryProtocol {
     ) async throws -> BudgetTemplateApplyPreviewPair {
         throw LocalFirstError.unsupportedWrite
     }
-    private static let dummyMonth = LoadedBudgetMonth(
-        availableMonths: ["2026-09"],
-        selectedMonth: "2026-09",
-        month: try! JSONDecoder().decode(BudgetMonth.self, from: Data(#"""
-            {
-              "month": "2026-09",
-              "incomeAvailable": 0,
-              "lastMonthOverspent": 0,
-              "forNextMonth": 0,
-              "totalBudgeted": 0,
-              "toBudget": 0,
-              "fromLastMonth": 0,
-              "totalIncome": 0,
-              "totalSpent": 0,
-              "totalBalance": 0,
-              "categoryGroups": []
-            }
-            """#.utf8)),
-        alerts: []
-    )
 }

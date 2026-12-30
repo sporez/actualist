@@ -221,7 +221,7 @@ struct TransactionSplitEditorStateTests {
             importedPayee: "imported-source",
             category: nil,
             notes: "parent note",
-            cleared: .bool(true),
+            cleared: true,
             reconciled: false,
             subtransactions: children,
             isParent: true
@@ -246,7 +246,7 @@ struct TransactionSplitEditorStateTests {
             importedPayee: nil,
             category: category,
             notes: notes,
-            cleared: .bool(true),
+            cleared: true,
             isChild: true,
             parentID: "parent"
         )

@@ -30,9 +30,6 @@ final class DevCoexistenceUITests: XCTestCase {
             XCTAssertTrue(app.tabBars.buttons["Budget"].isSelected)
         }
 
-        let screenshot = XCTAttachment(screenshot: app.screenshot())
-        screenshot.name = "dev-coexistence-budget"
-        screenshot.lifetime = .keepAlways
-        add(screenshot)
+        attachAppScreenshot(named: "dev-coexistence-budget", app: app)
     }
 }

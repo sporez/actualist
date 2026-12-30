@@ -59,7 +59,6 @@ struct BudgetMoveMoneyView: View {
                                     canSubmit: viewModel.canSubmitMoveMoney,
                                     isSubmitting: viewModel.isSubmittingMoveMoney,
                                     appendDigit: { viewModel.appendMoveMoneyDigit($0) },
-                                    deleteDigit: { viewModel.deleteMoveMoneyDigit() },
                                     clear: { viewModel.clearMoveMoneyAmount() },
                                     submit: submitMoveMoney
                                 )
@@ -289,8 +288,13 @@ struct BudgetMoveMoneyView: View {
             }
 
             if draft.allocations.isEmpty {
+                let sliderSpec = viewModel.moveMoneySliderSpec()
                 BudgetMoveMoneyAmountSlider(
-                    spec: viewModel.moveMoneySliderSpec(),
+                    spec: sliderSpec,
+                    accessibilityValue: display.sliderAccessibilityValue(
+                        sliderSpec,
+                        amountText: display.amountText(draft, amount: viewModel.moveMoneyDisplayAmount)
+                    ),
                     isDisabled: draft.isSubmitting,
                     onEditingChanged: { isEditing in
                         viewModel.setMoveMoneySliderEditing(isEditing)
@@ -365,8 +369,13 @@ struct BudgetMoveMoneyView: View {
                 )
             }
 
+            let sliderSpec = viewModel.moveMoneySliderSpec(for: allocation.id)
             BudgetMoveMoneyAmountSlider(
-                spec: viewModel.moveMoneySliderSpec(for: allocation.id),
+                spec: sliderSpec,
+                accessibilityValue: display.sliderAccessibilityValue(
+                    sliderSpec,
+                    amountText: display.allocationAmountText(allocation)
+                ),
                 isDisabled: draft.isSubmitting,
                 onEditingChanged: { isEditing in
                     if isEditing {
@@ -419,7 +428,6 @@ private struct BudgetMoveMoneyNumberPad: View {
     let canSubmit: Bool
     let isSubmitting: Bool
     let appendDigit: (Int) -> Void
-    let deleteDigit: () -> Void
     let clear: () -> Void
     let submit: () -> Void
 

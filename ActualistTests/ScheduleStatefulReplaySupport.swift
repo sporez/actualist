@@ -73,7 +73,7 @@ enum ScheduleStatefulReplay {
                 expected: .object(["completes": .string("yes"), "refusals": .string("none")]),
                 actual: .object(["completes": .string(failure ?? "yes"), "refusals": .string(refusals.isEmpty ? "none" : refusals.joined(separator: "; "))])
             ))
-            var expected = try expectedProjection(after, today: today)
+            var expected = try expectedProjection(after)
             expected["error"] = (step["error"] is NSNull) || step["error"] == nil ? .null : .string("error")
             var actualFields = try await projection(of: database, today: today)
             actualFields["error"] = .null
@@ -250,8 +250,8 @@ enum ScheduleStatefulReplay {
             )]
         }
 
-        var actual = try await creationProjection(of: database)
-        var expected = try expectedCreationProjection(before)
+        var actual = creationFields(try await projection(of: database, today: "2026-10-11"))
+        var expected = creationFields(try expectedProjection(before))
         if before.keys.contains(Self.markerKey) {
             expected[Self.markerKey] = try OracleValue(json: before[Self.markerKey] ?? NSNull())
             actual[Self.markerKey] = try await readScheduleRunMarker(database)
@@ -332,7 +332,7 @@ enum ScheduleStatefulReplay {
         return key(lhs) < key(rhs)
     }
 
-    private static func expectedProjection(_ after: [String: Any], today: String) throws -> [String: OracleValue] {
+    private static func expectedProjection(_ after: [String: Any]) throws -> [String: OracleValue] {
         var fields: [String: OracleValue] = [:]
         fields["schedules"] = try keyed(after["schedules"], idKey: "id", columns: scheduleColumns)
         fields["nextDates"] = try keyed(
@@ -393,15 +393,6 @@ enum ScheduleStatefulReplay {
         fields["transactions"] = .array(raw.transactions.sorted(by: transactionOrder))
         fields["rules"] = try ruleSummaries(raw.rules.map { (parseArray($0[0]), parseArray($0[1])) })
         return fields
-    }
-
-    private static func creationProjection(of database: BudgetDatabase) async throws -> [String: OracleValue] {
-        let projected = try await projection(of: database, today: "2026-10-11")
-        return creationFields(projected)
-    }
-
-    private static func expectedCreationProjection(_ before: [String: Any]) throws -> [String: OracleValue] {
-        creationFields(try expectedProjection(before, today: "2026-10-11"))
     }
 
     /// Creation compares the stored schedule fields (not `completed`, which creation cannot set), the next-date

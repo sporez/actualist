@@ -136,10 +136,7 @@ struct BudgetDownloadFailoverTests {
     @Test("openBudget encrypted-already-imported path fails over on userKey")
     func openBudgetEncryptedAlreadyImportedFailsOverOnUserKey() async throws {
         let password = "budget password"
-        // Encryption keys are stored as service + fileID + keyID. The KeychainStore
-        // account UUID only isolates the sync token, so a shared "key-1" is reused
-        // by any other test writing to `com.sporez.actualist.tests`.
-        let keyID = "failover-userkey-\(UUID().uuidString)"
+        let keyID = "failover-userkey"
         let keyResponse = try makeUserKeyResponse(password: password, keyID: keyID, salt: "server-salt")
         let primary = ConfigurableConnectionTransport(error: .transport(.cannotConnectToHost))
         let fallback = ConfigurableConnectionTransport(userKeyResponse: keyResponse)
@@ -149,9 +146,6 @@ struct BudgetDownloadFailoverTests {
                 url.absoluteString == primaryServerURLString ? primary : fallback
             }
         )
-        defer {
-            try? bundle.keychain.removeLocalFirstEncryptionKey(fileID: "file-1", keyID: keyID)
-        }
         bundle.store.closeOpenBudget()
         let encryptedMetadata = LocalFirstBudgetMetadata(
             localBudgetID: "file-1",

@@ -604,6 +604,11 @@ extension RuleJSONValue {
         return false
     }
 
+    var nonEmptyString: String? {
+        guard case .string(let value) = self, !value.isEmpty else { return nil }
+        return value
+    }
+
     var isStringLike: Bool {
         switch self {
         case .string, .null: true

@@ -5,7 +5,7 @@ import Testing
 struct BudgetHoldAmountInputTests {
     @Test(arguments: [BudgetCurrency.usd, .none, .jpy, .catalog(code: "EUR", hideFraction: true)])
     func defaultAmountPreservesMinorUnits(_ currency: BudgetCurrency) {
-        let text = BudgetHoldAmountInput.text(amount: 12_345, currency: currency)
+        let text = BudgetMoneyInputFormat.editText(minorUnits: 12_345, currency: currency)
         #expect(BudgetHoldAmountInput.amount(from: text, available: 12_345, currency: currency) == 12_345)
     }
 
@@ -18,7 +18,7 @@ struct BudgetHoldAmountInputTests {
         #expect(BudgetHoldAmountInput.amount(from: "12.34", available: 10_000, currency: .usd) == 1_234)
         #expect(BudgetHoldAmountInput.amount(from: "1234", available: 1_000_000, currency: .jpy) == 123_400)
         let german = BudgetCurrency.catalog(code: "EUR", numberFormat: .dotComma)
-        #expect(BudgetHoldAmountInput.text(amount: 1_234, currency: german) == "12,34")
+        #expect(BudgetMoneyInputFormat.editText(minorUnits: 1_234, currency: german) == "12,34")
         #expect(BudgetHoldAmountInput.amount(from: "12,34", available: 2_000, currency: german) == 1_234)
         #expect(BudgetHoldAmountInput.amount(from: "1.234,56", available: 200_000, currency: german) == 123_456)
     }

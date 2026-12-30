@@ -38,7 +38,7 @@ struct CategoryBalanceTimelineProvider: AppIntentTimelineProvider {
             selectedIDs: selectedIDs,
             snapshot: snapshot,
             now: now,
-            limit: visibleCount(for: family)
+            limit: WidgetCategoryBalanceCapacity.maximum(for: WidgetSizeSupport.size(family))
         )
         return CategoryBalanceEntry(
             date: now,
@@ -53,9 +53,4 @@ struct CategoryBalanceTimelineProvider: AppIntentTimelineProvider {
             appearance: WidgetThemeStore.live.load()
         )
     }
-
-    private func visibleCount(for family: WidgetFamily) -> Int {
-        WidgetCategoryBalanceCapacity.maximum(for: WidgetSizeSupport.size(family))
-    }
-
 }

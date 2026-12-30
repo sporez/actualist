@@ -368,6 +368,28 @@ enum TestDatabaseFixtures {
 
     // MARK: Base schemas
 
+    /// The `rules` table with the stage and join columns that rule reads and writes use.
+    static let fullRulesTableSQL = """
+        CREATE TABLE rules (
+            id TEXT PRIMARY KEY,
+            stage TEXT,
+            conditions TEXT,
+            actions TEXT,
+            conditions_op TEXT DEFAULT 'and',
+            tombstone INTEGER DEFAULT 0
+        );
+        """
+
+    /// The reduced `rules` table of a budget without stage or join columns.
+    static let minimalRulesTableSQL = """
+        CREATE TABLE rules (
+            id TEXT PRIMARY KEY,
+            conditions TEXT,
+            actions TEXT,
+            tombstone INTEGER
+        );
+        """
+
     private static let ledgerSQL = """
         CREATE TABLE accounts (
             id TEXT PRIMARY KEY,

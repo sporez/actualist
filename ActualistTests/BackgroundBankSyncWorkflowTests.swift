@@ -133,6 +133,21 @@ struct BackgroundBankSyncWorkflowTests {
         )
     }
 
+    private func standardRefresh(
+        _ workflow: BackgroundTransactionWorkflow,
+        settings: AppSettings
+    ) async -> BackgroundTransactionWorkflow.RefreshResult {
+        await workflow.performRefresh(
+            timeLimit: .seconds(25),
+            isDemoMode: false,
+            settings: settings,
+            selectedBudget: nil,
+            budgets: [],
+            hasSyncCredentials: true,
+            store: makeStore()
+        )
+    }
+
     private func makeStore() -> LocalFirstActualStore {
         LocalFirstActualStore(
             keychain: KeychainStore(
@@ -207,15 +222,7 @@ struct BackgroundBankSyncWorkflowTests {
         let workflow = makeWorkflow(runner: runner, applier: applier)
         let settings = makeSettings(backgroundBankSync: true)
 
-        _ = await workflow.performRefresh(
-            timeLimit: .seconds(25),
-            isDemoMode: false,
-            settings: settings,
-            selectedBudget: nil,
-            budgets: [],
-            hasSyncCredentials: true,
-            store: makeStore()
-        )
+        _ = await standardRefresh(workflow, settings: settings)
 
         // Server and bank work share the 23-second absolute work deadline.
         #expect(runner.receivedTimeLimit.map { $0 > .seconds(22) && $0 <= .seconds(23) } == true)
@@ -249,15 +256,7 @@ struct BackgroundBankSyncWorkflowTests {
         let workflow = makeWorkflow(applier: applier)
         let settings = makeSettings(alerts: true, backgroundBankSync: false)
 
-        let output = await workflow.performRefresh(
-            timeLimit: .seconds(25),
-            isDemoMode: false,
-            settings: settings,
-            selectedBudget: nil,
-            budgets: [],
-            hasSyncCredentials: true,
-            store: makeStore()
-        )
+        let output = await standardRefresh(workflow, settings: settings)
 
         #expect(output.outcome == .success)
         #expect(applier.callCount == 0)
@@ -275,15 +274,7 @@ struct BackgroundBankSyncWorkflowTests {
         )
         let settings = makeSettings(alerts: false, backgroundBankSync: true)
 
-        let output = await workflow.performRefresh(
-            timeLimit: .seconds(25),
-            isDemoMode: false,
-            settings: settings,
-            selectedBudget: nil,
-            budgets: [],
-            hasSyncCredentials: true,
-            store: makeStore()
-        )
+        let output = await standardRefresh(workflow, settings: settings)
 
         #expect(output.outcome == .success)
         #expect(applier.callCount == 1)
@@ -317,15 +308,7 @@ struct BackgroundBankSyncWorkflowTests {
         var settings = makeSettings(alerts: true, backgroundBankSync: true)
         settings.selectedBudgetID = "group-1"  // The badge counts the open budget.
 
-        let output = await workflow.performRefresh(
-            timeLimit: .seconds(25),
-            isDemoMode: false,
-            settings: settings,
-            selectedBudget: nil,
-            budgets: [],
-            hasSyncCredentials: true,
-            store: makeStore()
-        )
+        let output = await standardRefresh(workflow, settings: settings)
 
         #expect(output.outcome == .success)
         // Both the sync pull and the bank apply feed the same pending set.
@@ -380,15 +363,7 @@ struct BackgroundBankSyncWorkflowTests {
         let workflow = makeWorkflow(applier: applier)
         let settings = makeSettings(alerts: true, backgroundBankSync: true)
 
-        let output = await workflow.performRefresh(
-            timeLimit: .seconds(25),
-            isDemoMode: false,
-            settings: settings,
-            selectedBudget: nil,
-            budgets: [],
-            hasSyncCredentials: true,
-            store: makeStore()
-        )
+        let output = await standardRefresh(workflow, settings: settings)
 
         #expect(output.outcome == .success)
         let run = try #require(output.settings.backgroundRefreshDebug.recentRuns.first)
@@ -401,15 +376,7 @@ struct BackgroundBankSyncWorkflowTests {
         let workflow = makeWorkflow(applier: applier)
         let settings = makeSettings(alerts: true, backgroundBankSync: true)
 
-        let output = await workflow.performRefresh(
-            timeLimit: .seconds(25),
-            isDemoMode: false,
-            settings: settings,
-            selectedBudget: nil,
-            budgets: [],
-            hasSyncCredentials: true,
-            store: makeStore()
-        )
+        let output = await standardRefresh(workflow, settings: settings)
 
         #expect(output.outcome == .cancelled)
     }
@@ -424,15 +391,7 @@ struct BackgroundBankSyncWorkflowTests {
         let settings = makeSettings(alerts: true, backgroundBankSync: true)
 
         let task = Task {
-            await workflow.performRefresh(
-                timeLimit: .seconds(25),
-                isDemoMode: false,
-                settings: settings,
-                selectedBudget: nil,
-                budgets: [],
-                hasSyncCredentials: true,
-                store: makeStore()
-            )
+            await standardRefresh(workflow, settings: settings)
         }
         _ = try await applier.delay.waitUntilSleeping()
         let remaining = try await timer.waitUntilSleeping()
@@ -458,11 +417,7 @@ struct BackgroundBankSyncWorkflowTests {
             notificationPoster: { _, _, _ in posted += 1 }
         )
         let task = Task {
-            await workflow.performRefresh(
-                timeLimit: .seconds(25), isDemoMode: false,
-                settings: makeSettings(alerts: true, backgroundBankSync: true),
-                selectedBudget: nil, budgets: [], hasSyncCredentials: true, store: makeStore()
-            )
+            await standardRefresh(workflow, settings: makeSettings(alerts: true, backgroundBankSync: true))
         }
         _ = try await applier.delay.waitUntilSleeping()
         _ = try await timer.waitUntilSleeping()
@@ -484,11 +439,7 @@ struct BackgroundBankSyncWorkflowTests {
             notificationPoster: { _, _, _ in posted += 1 }
         )
 
-        let output = await workflow.performRefresh(
-            timeLimit: .seconds(25), isDemoMode: false,
-            settings: makeSettings(alerts: true, backgroundBankSync: true),
-            selectedBudget: nil, budgets: [], hasSyncCredentials: true, store: makeStore()
-        )
+        let output = await standardRefresh(workflow, settings: makeSettings(alerts: true, backgroundBankSync: true))
 
         #expect(output.outcome == .success)
         #expect(output.settings.pendingNewTransactionIDsByAccount["group-1|checking"] == ["earlier-commit"])

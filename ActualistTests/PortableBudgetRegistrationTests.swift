@@ -445,19 +445,16 @@ struct PortableBudgetRegistrationTests {
     }
 
     @MainActor
-    @Test func registerPortableBudgetRequiresStoredToken() async {
+    @Test func createNewBudgetRequiresStoredToken() async {
         let backend = FakeKeychainBackend()
         let store = LocalFirstActualStore(
             keychain: KeychainStore(service: "test.actualist", account: "sync-token", backend: backend)
         )
 
         await #expect(throws: LocalFirstError.missingSyncToken) {
-            try await store.portableBudgets.registerPortableBudget(
-                archiveBytes: archiveBytes,
-                budgetName: "Portable Budget",
-                knownFileID: fileID,
-                serverURLString: "https://registration.example",
-                encryptionPassword: nil
+            try await store.portableBudgets.createNewBudget(
+                named: "Portable Budget",
+                serverURLString: "https://registration.example"
             )
         }
     }

@@ -5,7 +5,6 @@ import Observation
 @Observable
 final class UncategorizedTransactionsViewModel {
     var transactions: [ActualTransaction] = []
-    var accountNames: [String: String] = [:]
     var categoryNames: [String: String] = [:]
     var payeeNames: [String: String] = [:]
     var transferPayeeIDs: Set<String> = []
@@ -15,7 +14,9 @@ final class UncategorizedTransactionsViewModel {
     var isLoading = true
     var errorMessage: String?
     var categorizingTransactionID: String?
-    var selectedTransactionIDs: Set<String> = []
+    var selectedTransactionIDs: Set<String> { Set(selectedRows.keys) }
+    /// The selected rows as they were when they were selected. A reload does not touch them.
+    private var selectedRows: [String: ActualTransaction] = [:]
     var isSelecting = false
     var isBulkCategorizing = false
     private(set) var hasLoadedSnapshot = false
@@ -23,6 +24,8 @@ final class UncategorizedTransactionsViewModel {
     @ObservationIgnored private var loadGeneration = OperationGeneration()
     @ObservationIgnored private var changes = BudgetChangeCursor()
     private(set) var reconciledCategorization: UncategorizedReconciledCategorization?
+    /// Make Transfer for the selected rows, through the same flow as the registers. Idle otherwise.
+    let transfer = TransactionBatchPresentation()
 
     private let sessionGeneration: Int
 
@@ -37,11 +40,15 @@ final class UncategorizedTransactionsViewModel {
     }
 
     var isCategorizing: Bool {
-        categorizingTransactionID != nil || isBulkCategorizing
+        categorizingTransactionID != nil || isBulkCategorizing || transfer.isBatchFlowActive
     }
 
     var selectedTransactions: [ActualTransaction] {
-        transactions.filter { selectedTransactionIDs.contains($0.rowID) }
+        transactions.filter(isSelected)
+    }
+
+    func isSelected(_ transaction: ActualTransaction) -> Bool {
+        selectedRows[transaction.rowID] != nil
     }
 
     var canBeginSelection: Bool {
@@ -50,6 +57,10 @@ final class UncategorizedTransactionsViewModel {
 
     var canSubmitSelection: Bool {
         !selectedTransactionIDs.isEmpty && !isCategorizing
+    }
+
+    var canMakeTransfer: Bool {
+        isSelecting && !isCategorizing && TransferPairing.canLink(selectedTransactions)
     }
 
     var transactionGroups: [TransactionDateGroup] {
@@ -77,12 +88,12 @@ final class UncategorizedTransactionsViewModel {
         guard canBeginSelection else {
             return
         }
-        selectedTransactionIDs = []
+        selectedRows = [:]
         isSelecting = true
     }
 
     func endSelection() {
-        selectedTransactionIDs = []
+        selectedRows = [:]
         isSelecting = false
     }
 
@@ -90,10 +101,8 @@ final class UncategorizedTransactionsViewModel {
         guard isSelecting, canCategorize(transaction), !isCategorizing else {
             return
         }
-        if selectedTransactionIDs.contains(transaction.rowID) {
-            selectedTransactionIDs.remove(transaction.rowID)
-        } else {
-            selectedTransactionIDs.insert(transaction.rowID)
+        if selectedRows.removeValue(forKey: transaction.rowID) == nil {
+            selectedRows[transaction.rowID] = transaction
         }
     }
 
@@ -229,7 +238,7 @@ final class UncategorizedTransactionsViewModel {
         budgetID: String,
         repository: any TransactionRepositoryProtocol
     ) async -> Bool {
-        let result = await categorizeAndMaybeRefreshRemaining(
+        let result = await categorize(
             transaction,
             categoryID: categoryID,
             budgetID: budgetID,
@@ -428,7 +437,7 @@ final class UncategorizedTransactionsViewModel {
         let budgetID = pending.budgetID
         switch pending.scope {
         case .single(let transaction):
-            return await categorizeAndMaybeRefreshRemaining(
+            return await categorize(
                 transaction,
                 categoryID: pending.categoryID,
                 budgetID: budgetID,
@@ -456,22 +465,6 @@ final class UncategorizedTransactionsViewModel {
     }
 
     func categorize(
-        _ transaction: ActualTransaction,
-        categoryID: String,
-        budgetID: String,
-        monthForRemainingRefresh month: String,
-        repository: any TransactionRepositoryProtocol
-    ) async -> CategorizationResult {
-        await categorizeAndMaybeRefreshRemaining(
-            transaction,
-            categoryID: categoryID,
-            budgetID: budgetID,
-            monthForRemainingRefresh: month,
-            repository: repository
-        )
-    }
-
-    private func categorizeAndMaybeRefreshRemaining(
         _ transaction: ActualTransaction,
         categoryID: String,
         budgetID: String,
@@ -528,12 +521,90 @@ final class UncategorizedTransactionsViewModel {
         }
     }
 
-    func payeeName(for transaction: ActualTransaction) -> String {
-        rowSemantics(for: transaction).payeeText
+    /// Links the two selected rows, or leaves `transfer` waiting for the reconciled warning. A linked
+    /// row between on-budget accounts needs no category, so both leave the list.
+    func makeTransfer(month: String, using appState: AppState) -> Task<CategorizationResult, Never>? {
+        guard canMakeTransfer, let context = transferContext(using: appState) else { return nil }
+        errorMessage = nil
+        transfer.enter(context: context)
+        selectedTransactions.compactMap { selectedRows[$0.rowID] }.forEach(transfer.toggle)
+        return transferResult(
+            of: transfer.makeTransfer(
+                feedContext: context,
+                repository: appState.localFirstStore.transactionCommands,
+                currentFeedContext: { [weak self] in self?.transferContext(using: appState) },
+                onCommitted: { _ in }
+            ),
+            month: month,
+            using: appState
+        )
     }
 
-    func categoryNames(for transaction: ActualTransaction) -> [String] {
-        [rowSemantics(for: transaction).categoryText]
+    /// Starts the commit before it returns, because closing the alert cancels a review still waiting.
+    func confirmTransfer(
+        reviewID: String, month: String, using appState: AppState
+    ) -> Task<CategorizationResult, Never>? {
+        transferResult(
+            of: transfer.confirmTransfer(
+                reviewID: reviewID,
+                repository: appState.localFirstStore.transactionCommands,
+                currentFeedContext: { [weak self] in self?.transferContext(using: appState) },
+                onCommitted: { _ in }
+            ),
+            month: month,
+            using: appState
+        )
+    }
+
+    /// Keeps the selection and loads a change that landed while the alert was open.
+    @discardableResult
+    func cancelTransferConfirmation(
+        reviewID: String, month: String, using appState: AppState
+    ) -> Task<Void, Never>? {
+        guard transfer.cancelTransfer(reviewID: reviewID) else { return nil }
+        transfer.exitSelection()
+        return Task { await followChangeAfterTransfer(month: month, using: appState) }
+    }
+
+    /// The list follows no change while a transfer runs. One that saved nothing catches up here.
+    private func followChangeAfterTransfer(month: String, using appState: AppState) async {
+        await followChange(
+            appState.dataRevision(of: Self.followedCaches), month: month, using: appState, keepingError: true
+        )
+    }
+
+    private func transferContext(using appState: AppState) -> TransactionSelectionContext? {
+        guard let budgetID = appState.settings.selectedBudgetID,
+              sessionGeneration == appState.localFirstStore.budgetSessionGeneration else { return nil }
+        return TransactionSelectionContext(
+            budgetID: budgetID,
+            sessionGeneration: sessionGeneration,
+            scope: .spending,
+            querySignature: TransactionFeedQuery().signature
+        )
+    }
+
+    private func transferResult(
+        of commit: Task<TransactionBatchOutcome?, Never>?,
+        month: String,
+        using appState: AppState
+    ) -> Task<CategorizationResult, Never>? {
+        guard let commit else { return nil }
+        let linkedIDs = selectedTransactionIDs
+        return Task {
+            let outcome = await commit.value
+            guard transfer.transferConfirmation == nil else { return .failed }
+            guard let outcome, outcome.sessionCurrent else {
+                errorMessage = transfer.selectionFailureMessage
+                transfer.exitSelection()
+                await followChangeAfterTransfer(month: month, using: appState)
+                return .failed
+            }
+            transactions.removeAll { linkedIDs.contains($0.rowID) }
+            endSelection()
+            await load(month: month, using: appState)
+            return .categorized(hasRemainingTransactions: !transactions.isEmpty)
+        }
     }
 
     func rowSemantics(
@@ -555,7 +626,6 @@ final class UncategorizedTransactionsViewModel {
 
     private func apply(_ loaded: LoadedUncategorizedTransactions) {
         transactions = loaded.transactions
-        accountNames = loaded.accountNames
         categoryNames = loaded.categoryNames
         payeeNames = loaded.payeeNames
         transferPayeeIDs = loaded.transferPayeeIDs
@@ -563,6 +633,6 @@ final class UncategorizedTransactionsViewModel {
         offBudgetAccountIDs = loaded.offBudgetAccountIDs
         categoryGroups = loaded.categoryGroups
         let currentEligibleIDs = Set(transactions.filter(canCategorize).map(\.rowID))
-        selectedTransactionIDs.formIntersection(currentEligibleIDs)
+        selectedRows = selectedRows.filter { currentEligibleIDs.contains($0.key) }
     }
 }

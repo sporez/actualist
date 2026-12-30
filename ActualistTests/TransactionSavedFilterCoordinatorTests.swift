@@ -467,13 +467,7 @@ struct TransactionSavedFilterCoordinatorTests {
     private func tableCount(_ table: String, at url: URL) throws -> Int {
         let queue = try DatabaseQueue(path: url.path)
         return try queue.readSync { db in
-            let exists = try Bool.fetchOne(
-                db,
-                sql: "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?)",
-                arguments: [table]
-            ) ?? false
-            guard exists else { return 0 }
-            return try Int.fetchOne(db, sql: "SELECT COUNT(*) FROM \(table)") ?? 0
+            try Int.fetchOne(db, sql: "SELECT COUNT(*) FROM \(table)") ?? 0
         }
     }
 

@@ -11,7 +11,6 @@ struct SimpleFINServerFixture {
         let id: String
         let route: String
         let requestBody: [String: Any]
-        let secrets: [String: Any]
         let bridge: [String: Any]
         let bridgeCalls: [[String: Any]]
         let status: Int
@@ -84,17 +83,6 @@ struct SimpleFINServerFixture {
                 )
             }
         }
-
-        /// The query of the first account-list request Actual's server sent the bridge, as
-        /// `name → values in order`.
-        var bridgeQuery: [String: [String]] {
-            let get = bridgeCalls.first { $0["method"] as? String == "GET" }
-            var values: [String: [String]] = [:]
-            for pair in get?["query"] as? [[String]] ?? [] where pair.count == 2 {
-                values[pair[0], default: []].append(pair[1])
-            }
-            return values
-        }
     }
 
     struct BridgeHop: Equatable, CustomStringConvertible {
@@ -150,7 +138,6 @@ struct SimpleFINServerFixture {
                 id: try OracleJSON.string(record, "id"),
                 route: try OracleJSON.string(record, "route"),
                 requestBody: record["requestBody"] as? [String: Any] ?? [:],
-                secrets: record["secrets"] as? [String: Any] ?? [:],
                 bridge: record["bridge"] as? [String: Any] ?? [:],
                 bridgeCalls: record["bridgeCalls"] as? [[String: Any]] ?? [],
                 status: OracleJSON.int(response["status"]) ?? 0,
@@ -163,8 +150,7 @@ struct SimpleFINServerFixture {
 }
 
 /// Flat `path → value` views of a transactions answer, so two answers compare field by field.
-/// Rows are keyed by transaction id (and occurrence, for a repeated or missing id); row order is
-/// not compared.
+/// Rows are keyed by transaction id (and occurrence, for a repeated or missing id).
 enum SimpleFINDownloadView {
     struct Row {
         let id: String?
@@ -183,14 +169,10 @@ enum SimpleFINDownloadView {
         let rows: [Row]
     }
 
-    /// `payeeAsPrepared` trims the payee and reads an empty one as none, as
-    /// `BankSyncDownloadPreparation` does with either path's download.
     static func flatten(
         error: String?,
         accounts: [String: Account],
-        accountIDs: [String],
-        includeStartingBalance: Bool,
-        payeeAsPrepared: Bool
+        accountIDs: [String]
     ) -> [String: String] {
         var values: [String: String] = ["error": error ?? "none"]
         guard error == nil else { return values }
@@ -202,23 +184,16 @@ enum SimpleFINDownloadView {
             values["\(accountID)/error"] = account.errorCode ?? "none"
             values["\(accountID)/order"] = account.rows.map { $0.id ?? "(no id)" }.joined(separator: ",")
             values["\(accountID)/balance"] = account.balance ?? "none"
-            if includeStartingBalance {
-                values["\(accountID)/startingBalance"] = account.startingBalance.map(String.init) ?? "none"
-            }
+            values["\(accountID)/startingBalance"] = account.startingBalance.map(String.init) ?? "none"
             var seen: [String: Int] = [:]
             for row in account.rows {
                 let base = row.id ?? "(no id)"
                 let occurrence = seen[base, default: 0]
                 seen[base] = occurrence + 1
                 let key = "\(accountID)/\(occurrence == 0 ? base : "\(base)#\(occurrence + 1)")"
-                var payee = row.payee
-                if payeeAsPrepared {
-                    payee = payee?.trimmingCharacters(in: .whitespacesAndNewlines)
-                    if payee?.isEmpty == true { payee = nil }
-                }
                 values["\(key)/day"] = row.day ?? "none"
                 values["\(key)/amount"] = row.amount.map(decimalValue) ?? "none"
-                values["\(key)/payee"] = payee ?? "none"
+                values["\(key)/payee"] = row.payee ?? "none"
                 values["\(key)/notes"] = row.notes ?? "none"
                 values["\(key)/booked"] = String(row.booked)
                 values["\(key)/currency"] = row.currency ?? "none"

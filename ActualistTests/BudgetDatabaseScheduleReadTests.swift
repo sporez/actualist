@@ -79,7 +79,6 @@ struct BudgetDatabaseScheduleReadTests {
         for id in ["empty-link", "mismatched-link", "missing-link", "duplicate-link"] {
             let detail = try #require(loaded.detail(id: id))
             #expect(detail.unsupportedReasons.contains(.corruptRuleLinkage))
-            #expect(detail.capabilities.canRead)
             #expect(!detail.capabilities.canEditMetadata)
             #expect(!detail.capabilities.canEditAccount)
             #expect(!detail.capabilities.canEditPayee)

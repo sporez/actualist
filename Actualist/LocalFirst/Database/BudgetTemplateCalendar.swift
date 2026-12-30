@@ -11,12 +11,8 @@ enum BudgetTemplateCalendar {
     }
 
     static func validMonth(_ month: String?) -> Bool {
-        guard let month,
-              let value = try? parseMonth(month),
-              (try? validatedMonth(value)) != nil else {
-            return false
-        }
-        return true
+        guard let month else { return false }
+        return (try? parseMonth(month)) != nil
     }
 
     static func parseMonth(_ month: String) throws -> Int {
@@ -140,11 +136,7 @@ enum BudgetTemplateCalendar {
         case "day":
             components.day = amount
         case "week":
-            let multiplied = amount.multipliedReportingOverflow(by: 7)
-            guard !multiplied.overflow else {
-                throw LocalFirstError.unsupportedTemplate("periodic interval")
-            }
-            components.day = multiplied.partialValue
+            components.day = amount * 7
         case "month":
             components.month = amount
         case "year":
@@ -181,16 +173,7 @@ enum BudgetTemplateCalendar {
 
         switch period {
         case "day", "week":
-            let step: Int
-            if period == "week" {
-                let multiplied = interval.multipliedReportingOverflow(by: 7)
-                guard !multiplied.overflow else {
-                    throw LocalFirstError.unsupportedTemplate("periodic interval")
-                }
-                step = multiplied.partialValue
-            } else {
-                step = interval
-            }
+            let step = period == "week" ? interval * 7 : interval
             let calendar = gregorian
             let firstIndex: Int
             if start < monthStart {

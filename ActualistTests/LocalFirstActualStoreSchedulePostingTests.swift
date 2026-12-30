@@ -29,7 +29,7 @@ struct LocalFirstActualStoreSchedulePostingTests {
         let posted = try #require(try await TransactionReadSQL.fetchTransaction(id: receipt.transactionID, in: database))
         #expect(posted.schedule == "rent")
         #expect(posted.amount == -10_000)
-        #expect(posted.cleared?.boolValue == false)
+        #expect(posted.cleared == false)
         #expect((outboxObservation.pendingCount ?? 0) > 0)
         #expect(try await ScheduleSQL.fetchSchedules(budgetID: "group-1", today: Self.today(), in: database)
             .detail(id: "rent")?.status == .paid)
@@ -216,7 +216,7 @@ struct LocalFirstActualStoreSchedulePostingTests {
         let failure = SchedulePostingRefreshFailure()
         let bundle = try await support.makeOpenedWritableStoreBundle(
             syncTransportFactory: { _ in RecordingSyncTransport() },
-            additionalFixtureSQL: Self.scheduleFixtureSQL,
+            additionalFixtureSQL: LocalFirstActualStoreTests.rentScheduleFixtureSQL(dayID: Self.today()),
             transactionFeedPageReadHook: { _, _, _, _ in
                 if failure.enabled { throw SchedulePostingGateTestError.refreshFailed }
             }
@@ -249,7 +249,7 @@ struct LocalFirstActualStoreSchedulePostingTests {
     ) async throws -> LocalFirstActualStoreTests.OpenedWritableStoreBundle {
         let bundle = try await (fixtureSupport ?? support).makeOpenedWritableStoreBundle(
             syncTransportFactory: { _ in transport },
-            additionalFixtureSQL: Self.scheduleFixtureSQL
+            additionalFixtureSQL: LocalFirstActualStoreTests.rentScheduleFixtureSQL(dayID: Self.today())
         )
         bundle.store.openedServerURLString = "https://sync.example"
         return bundle
@@ -258,36 +258,6 @@ struct LocalFirstActualStoreSchedulePostingTests {
     private static func today() -> String { TestLocalDay.today() }
 
     private static var packedToday: Int { Int(today().replacingOccurrences(of: "-", with: ""))! }
-
-    private static var scheduleFixtureSQL: String {
-        let day = today().replacingOccurrences(of: "-", with: "")
-        return """
-            ALTER TABLE transactions ADD COLUMN schedule TEXT;
-            CREATE TABLE rules (
-                id TEXT PRIMARY KEY, stage TEXT, conditions TEXT, actions TEXT,
-                conditions_op TEXT DEFAULT 'and', tombstone INTEGER DEFAULT 0
-            );
-            CREATE TABLE schedules (
-                id TEXT PRIMARY KEY, rule TEXT, name TEXT, completed INTEGER DEFAULT 0,
-                posts_transaction INTEGER DEFAULT 0, custom_upcoming_length TEXT,
-                sort_order REAL, tombstone INTEGER DEFAULT 0
-            );
-            CREATE TABLE schedules_next_date (
-                id TEXT PRIMARY KEY, schedule_id TEXT, local_next_date INTEGER,
-                local_next_date_ts INTEGER, base_next_date INTEGER, base_next_date_ts INTEGER,
-                tombstone INTEGER DEFAULT 0
-            );
-            CREATE TABLE preferences (id TEXT PRIMARY KEY, value TEXT);
-            INSERT INTO preferences VALUES ('upcomingScheduledTransactionLength', '7');
-            INSERT INTO rules VALUES (
-                'rent-rule', 'normal',
-                '[{"op":"is","field":"account","value":"checking"},{"op":"is","field":"amount","value":-10000},{"op":"is","field":"date","value":"\(today())"}]',
-                '[{"op":"link-schedule","value":"rent"}]', 'and', 0
-            );
-            INSERT INTO schedules VALUES ('rent', 'rent-rule', 'Rent', 0, 0, NULL, 1, 0);
-            INSERT INTO schedules_next_date VALUES ('rent-next', 'rent', \(day), 100, \(day), 100, 0);
-            """
-    }
 }
 
 private actor SchedulePostingResponseTransport: ActualSyncTransport {

@@ -96,8 +96,7 @@ final class OverspentCoverSelectionWorkflow {
 
     var currentSubmissionGeneration: Int { submissionGeneration }
 
-    // A successfully submitted selection is resolved by definition: the batch
-    // covered every selected option in one repository mutation.
+    // A committed batch ends the selection.
     @discardableResult
     func finishSubmission(success: Bool, expectedGeneration: Int? = nil) -> Bool {
         if let expectedGeneration, expectedGeneration != submissionGeneration {

@@ -20,10 +20,6 @@ enum BudgetHoldAmountInput {
         return min(typed, available)
     }
 
-    static func text(amount: Int, currency: BudgetCurrency) -> String {
-        BudgetMoneyInputFormat.editText(minorUnits: amount, currency: currency)
-    }
-
     /// Whether the typed amount is more than `available`, so the hold is limited to it.
     static func exceedsAvailable(text: String, available: Int, currency: BudgetCurrency) -> Bool {
         guard case .success(let typed) = BudgetMoneyInputFormat.minorUnits(text, currency: currency) else {

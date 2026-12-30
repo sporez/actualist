@@ -6,16 +6,6 @@ enum ReportExplorerMetric: String, Hashable, Sendable {
     case spending
     case budgetOverview
     case spendingAverage
-
-    var title: String {
-        switch self {
-        case .netWorth: "Net Worth"
-        case .cashFlow: "Cash Flow"
-        case .spending: "Spending"
-        case .budgetOverview: "Budget Overview"
-        case .spendingAverage: "Spending Average"
-        }
-    }
 }
 
 enum ReportInterval: String, CaseIterable, Hashable, Sendable {

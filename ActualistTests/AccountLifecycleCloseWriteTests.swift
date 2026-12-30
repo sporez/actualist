@@ -386,10 +386,6 @@ struct AccountLifecycleCloseWriteTests {
     private var testDay: AccountLifecycleDay {
         AccountLifecycleDay(isoDate: "2026-09-27", transactionDate: 20260927)
     }
-
-    private var fixedNow: Date {
-        Date(timeIntervalSince1970: 1_790_510_400)
-    }
 }
 
 private extension ActualSyncDecodedMessage {

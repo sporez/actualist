@@ -213,27 +213,16 @@ enum TemplateScheduleInputSQL {
     private static func ruleAmount(_ condition: RuleCondition) throws -> Double {
         if condition.operation == "isbetween" {
             guard case .object(let range) = condition.value,
-                  let num1 = range["num1"].flatMap(number),
-                  let num2 = range["num2"].flatMap(number) else {
+                  let num1 = range["num1"]?.number,
+                  let num2 = range["num2"]?.number else {
                 throw LocalFirstError.unsupportedTemplate("schedule")
             }
             return Double(try BudgetTemplateEngine.actualRound(num1 + num2)) / 2
         }
-        guard let amount = number(condition.value) else {
+        guard let amount = condition.value.number else {
             throw LocalFirstError.unsupportedTemplate("schedule")
         }
         return amount
-    }
-
-    private static func number(_ value: RuleJSONValue) -> Double? {
-        switch value {
-        case .number(let number):
-            return number
-        case .string(let text):
-            return Double(text)
-        default:
-            return nil
-        }
     }
 
     private static func dateRule(_ condition: RuleCondition) throws -> TemplateScheduleForecast.DateRule {

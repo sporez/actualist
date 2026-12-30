@@ -3,7 +3,6 @@ import SwiftUI
 
 struct ReportExplorerView: View {
     @Environment(AppState.self) private var appState
-    @Environment(\.actualistDensity) private var density
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @State private var viewModel: ReportExplorerViewModel
     @State private var isCustomRangePresented = false
@@ -22,7 +21,7 @@ struct ReportExplorerView: View {
                 ReportExplorerRangeSummary(viewModel: viewModel)
 
                 if let message = viewModel.invalidRangeMessage ?? viewModel.errorMessage {
-                    reportExplorerMessage(message, tone: .danger)
+                    ReportsErrorBanner(message: message)
                 }
 
                 if let snapshot = viewModel.displaySnapshot, snapshot.hasData {
@@ -139,7 +138,7 @@ struct ReportExplorerView: View {
             if viewModel.errorMessage != nil {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button {
-                        viewModel.retry()
+                        viewModel.reload()
                     } label: {
                         Image(systemName: "arrow.clockwise")
                     }
@@ -184,18 +183,6 @@ struct ReportExplorerView: View {
             budgetID: appState.settings.selectedBudgetID,
             sessionGeneration: appState.localFirstStore.budgetSessionGeneration
         )
-    }
-
-    private func reportExplorerMessage(_ message: String, tone: ReportValueTone) -> some View {
-        HStack(spacing: 10) {
-            Image(systemName: "exclamationmark.triangle.fill")
-            Text(message)
-                .font(ActualistTypography.body(for: density))
-            Spacer(minLength: 0)
-        }
-        .foregroundStyle(tone.color)
-        .padding(14)
-        .background(tone.color.opacity(0.14), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
     }
 }
 

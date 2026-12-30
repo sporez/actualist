@@ -116,9 +116,6 @@ struct BudgetTemplateEditorCodecTests {
         #expect(drafts.contains { if case .dateTarget(let value) = $0 {
             return value.isSpend && value.fromMonth == "2026-07"
         } else { return false } })
-        #expect(drafts.contains { if case .dateTarget(let value) = $0 {
-            return !value.isSpend && value.fromMonth == "2027-08"
-        } else { return false } })
         let legacyBy = drafts.first { draft in
             if case .dateTarget(let value) = draft {
                 return !value.isSpend && value.fromMonth == "2027-08"

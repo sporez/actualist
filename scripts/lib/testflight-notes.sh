@@ -164,7 +164,6 @@ testflight_lint_message() {
 # ---------------------------------------------------------------------------
 
 TESTFLIGHT_WHAT_TO_TEST_MAX_CHARS="${TESTFLIGHT_WHAT_TO_TEST_MAX_CHARS:-4000}"
-TESTFLIGHT_SECTIONS="New Fixed Changed"
 
 # Reads one note on stdin. Prints "Section<TAB>bullet" per sentence group.
 # A sentence starting with Added, Fixed, or Improved/Moved/Renamed/Removed/

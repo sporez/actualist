@@ -4,7 +4,6 @@ struct ScheduleManagementSheet: View {
     @Environment(\.dismiss) private var dismiss
     @Bindable var coordinator: ScheduleManagementCoordinator
     let mutationRepository: any ScheduleMutationRepositoryProtocol
-    let currency: BudgetCurrency
 
     var body: some View {
         Group {
@@ -17,8 +16,7 @@ struct ScheduleManagementSheet: View {
                 ScheduleEditorView(
                     coordinator: coordinator,
                     session: session,
-                    mutationRepository: mutationRepository,
-                    currency: currency
+                    mutationRepository: mutationRepository
                 )
             case .reviewingAction(let review):
                 actionReview(review)
@@ -110,7 +108,6 @@ struct ScheduleEditorView: View {
     @State private var isPayeePickerPresented = false
     @FocusState private var focusedField: FocusedField?
     private enum FocusedField { case name, amount, rangeEnd }
-    let currency: BudgetCurrency
 
     var body: some View {
         ReviewSheetContent {
@@ -174,7 +171,7 @@ struct ScheduleEditorView: View {
     private var transactionSection: some View {
         VStack(alignment: .leading, spacing: 10) {
             sectionHeading("Transaction", symbol: "arrow.left.arrow.right")
-            formRow("Account") {
+            ScheduleFormRow("Account") {
                 Picker("Account", selection: Binding(
                     get: { draft?.accountID },
                     set: { coordinator.setAccount($0) }
@@ -225,7 +222,7 @@ struct ScheduleEditorView: View {
                 )
             }
 
-            formRow("Amount type") {
+            ScheduleFormRow("Amount type") {
                 Picker("Amount type", selection: Binding(
                     get: { draft?.amountMode ?? .exact },
                     set: { coordinator.setAmountMode($0) }
@@ -288,16 +285,6 @@ struct ScheduleEditorView: View {
         .actualistReviewCard()
     }
 
-    /// A descriptor on the left with its control on the right, like the
-    /// Payee row.
-    private func formRow<Control: View>(_ title: String, @ViewBuilder control: () -> Control) -> some View {
-        HStack(spacing: 8) {
-            Text(title).foregroundStyle(ActualistTheme.primaryText)
-            Spacer(minLength: 12)
-            control()
-        }
-    }
-
     private var dateSection: some View {
         VStack(alignment: .leading, spacing: 10) {
             sectionHeading("Date", symbol: "calendar.badge.clock")
@@ -310,13 +297,14 @@ struct ScheduleEditorView: View {
             .pickerStyle(.segmented)
             .disabled(!isCreate && !session.canEditDate)
 
-            formRow("Date match") {
+            ScheduleFormRow("Date match") {
                 Picker("Date match", selection: Binding(
                     get: { draft?.operation ?? "is" },
                     set: { coordinator.setOperation($0) }
                 )) {
-                    Text("On date").tag("is")
-                    Text("About this date").tag("isapprox")
+                    ForEach(["is", "isapprox"], id: \.self) { operation in
+                        Text(SchedulePresentation.dateMatchLabel(operation: operation)).tag(operation)
+                    }
                 }
                 .pickerStyle(.menu)
                 .labelsHidden()
@@ -355,7 +343,7 @@ struct ScheduleEditorView: View {
             if draft?.postsTransaction == true {
                 ReviewSheetFootnote("Transactions post automatically the next time your budget syncs.")
             }
-            formRow("Upcoming window") {
+            ScheduleFormRow("Upcoming window") {
                 Picker("Upcoming window", selection: Binding(
                     get: { draft?.upcomingLength ?? "__budget_default__" },
                     set: { coordinator.setUpcomingLength($0 == "__budget_default__" ? nil : $0) }

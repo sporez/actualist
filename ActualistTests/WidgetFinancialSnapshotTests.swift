@@ -112,7 +112,7 @@ struct WidgetFinancialSnapshotTests {
         let category = BudgetMonthCategory(id: "category", name: "Private Category", isIncome: false, hidden: true, groupID: "group", budgeted: 10000, spent: -12500, balance: -2500, carryover: false)
         let group = BudgetMonthCategoryGroup(id: "group", name: "Private Group", isIncome: false, hidden: false, budgeted: 10000, spent: -12500, balance: -2500, categories: [category])
         let month = BudgetMonth(month: WidgetMonthID.current(), incomeAvailable: 0, lastMonthOverspent: 0, forNextMonth: 0, totalBudgeted: 10000, toBudget: 15000, fromLastMonth: 0, totalIncome: 400000, totalSpent: -12500, totalBalance: -2500, categoryGroups: [group])
-        let transaction = ActualTransaction(id: "transaction", account: "account", date: "2026-09-01", amount: -12500, payee: "payee", payeeName: nil, importedPayee: nil, category: "category", notes: "Private Memo", cleared: .bool(true))
+        let transaction = ActualTransaction(id: "transaction", account: "account", date: "2026-09-01", amount: -12500, payee: "payee", payeeName: nil, importedPayee: nil, category: "category", notes: "Private Memo", cleared: true)
         return WidgetBudgetSource(
             month: month, currency: currency,
             accounts: unavailable ? nil : [

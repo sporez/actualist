@@ -126,16 +126,7 @@ final class BudgetViewModel {
     }
 
     var activeCategoryMonthDetails: CategoryMonthDetails? {
-        guard let categoryID = activeAssignmentCategoryID,
-              let selectedMonth,
-              let category = actionCategory(for: categoryID) else {
-            return nil
-        }
-        return CategoryMonthDetails(
-            category: category,
-            month: selectedMonth,
-            modeIdentity: modeIdentity
-        )
+        activeAssignmentCategoryID.flatMap { categoryDetails(for: $0) }
     }
 
     var canSubmitAssignment: Bool {
@@ -172,14 +163,6 @@ final class BudgetViewModel {
 
     var activeMoveMoneyErrorMessage: String? {
         moveMoneyWorkflow.errorMessage
-    }
-
-    var moveMoneyMaximumAmount: Int {
-        moveMoneyWorkflow.maximumAmount(
-            budgetMonth: budgetMonth,
-            visibleGroups: visibleGroups,
-            currency: currency
-        )
     }
 
     var moveMoneyAvailableDisplayAmount: Int {
@@ -232,19 +215,6 @@ final class BudgetViewModel {
 
     func playMoveMoneyCoverIntro() async {
         await moveMoneyWorkflow.playCoverIntro(currency: currency)
-    }
-
-    func load(using appState: AppState) async {
-        includeCarryoverCategoriesInOverspentAlerts =
-            appState.settings.includeCarryoverCategoriesInOverspentAlerts
-
-        guard let budgetID = appState.settings.selectedBudgetID else {
-            isLoading = false
-            return
-        }
-        let repository = appState.budgetRepository
-
-        await load(budgetID: budgetID, repository: repository)
     }
 
     func refresh(using appState: AppState) async {
@@ -521,10 +491,6 @@ final class BudgetViewModel {
 
     func appendMoveMoneyDigit(_ digit: Int) {
         moveMoneyWorkflow.appendDigit(digit, currency: currency)
-    }
-
-    func deleteMoveMoneyDigit() {
-        moveMoneyWorkflow.deleteDigit(currency: currency)
     }
 
     func clearMoveMoneyAmount() {

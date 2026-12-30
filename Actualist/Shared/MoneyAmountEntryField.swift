@@ -1,11 +1,6 @@
 import SwiftUI
 import UIKit
 
-enum MoneyAmountEntryKeyboard {
-    case digits
-    case decimal
-}
-
 /// Shared large-amount entry used by money workflows that keep parsing and
 /// command values in their feature-owned models.
 ///
@@ -17,8 +12,6 @@ struct MoneyAmountEntryField: View {
 
     @Binding var text: String
     let displayText: String
-    let foreground: Color
-    let keyboard: MoneyAmountEntryKeyboard
     let focus: FocusState<Bool>.Binding
     let accessibilityLabel: String
     let accessibilityIdentifier: String
@@ -29,7 +22,7 @@ struct MoneyAmountEntryField: View {
         ZStack(alignment: alignment == .leading ? .leading : .center) {
             Text(displayText)
                 .font(font ?? ActualistTypography.editorAmount(for: density))
-                .foregroundStyle(foreground)
+                .foregroundStyle(ActualistTheme.primaryText)
                 .lineLimit(1)
                 .minimumScaleFactor(0.55)
                 .opacity(focus.wrappedValue ? 0 : 1)
@@ -38,9 +31,9 @@ struct MoneyAmountEntryField: View {
             TextField(accessibilityLabel, text: $text)
                 .focused(focus)
                 .font(font ?? ActualistTypography.editorAmount(for: density))
-                .foregroundStyle(foreground)
+                .foregroundStyle(ActualistTheme.primaryText)
                 .multilineTextAlignment(alignment)
-                .keyboardType(keyboard.uiKeyboardType)
+                .keyboardType(.decimalPad)
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
                 .lineLimit(1)
@@ -65,15 +58,6 @@ struct MoneyAmountEntryField: View {
                     for: nil
                 )
             }
-        }
-    }
-}
-
-private extension MoneyAmountEntryKeyboard {
-    var uiKeyboardType: UIKeyboardType {
-        switch self {
-        case .digits: .numberPad
-        case .decimal: .decimalPad
         }
     }
 }

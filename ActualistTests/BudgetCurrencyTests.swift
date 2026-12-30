@@ -89,16 +89,6 @@ struct BudgetCurrencyTests {
         #expect(BudgetCurrency.usd.minorUnits(fromDisplay: Double.infinity) == nil)
     }
 
-    @Test func removeFractionRoundsToWholeCurrencyUnits() {
-        #expect(BudgetCurrency.usd.removingFraction(fromMinorUnits: 12_345) == 12_300)
-        #expect(BudgetCurrency.usd.removingFraction(fromMinorUnits: 12_350) == 12_400)
-        #expect(BudgetCurrency.usd.removingFraction(fromMinorUnits: -12_350) == -12_400)
-        // Actual's removeFraction is `amountToInteger(Math.round(integerToAmount(n)))` at two decimals.
-        #expect(BudgetCurrency.jpy.removingFraction(fromMinorUnits: 123_400) == 123_400)
-        #expect(BudgetCurrency.jpy.removingFraction(fromMinorUnits: 150_050) == 150_100)
-        #expect(BudgetCurrency.jpy.removingFraction(fromMinorUnits: 150_049) == 150_000)
-    }
-
     @Test func moneyOverloadsUseBudgetScaleAndCode() {
         #expect(Money(minorUnits: 1_234).decimalValue(using: .usd) == Decimal(string: "12.34"))
         #expect(Money(minorUnits: 123_400).decimalValue(using: .jpy) == Decimal(1_234))

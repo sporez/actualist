@@ -64,7 +64,6 @@ struct ShortcutEntityQueryTests {
         let visible = try await session.categories(includeHidden: false)
         #expect(!visible.contains { $0.id == "hidden-cat" })
         #expect(!visible.contains { $0.isIncome })
-        #expect(visible.contains { $0.id == "groceries" })
 
         let groceries = try #require(visible.first { $0.id == "groceries" })
         #expect(groceries.group == "Everyday")
@@ -136,7 +135,6 @@ struct ShortcutEntityQueryTests {
     @Test func monthsUseCachedBudgetMonthAndFormatDisplayNames() async throws {
         let (session, _) = try await makeSession()
         let months = try await session.months()
-        #expect(months.contains { $0.id == "2026-07" })
         let july = try #require(months.first { $0.id == "2026-07" })
         #expect(july.name == ReportCalendar.shortMonthTitle("2026-07"))
 

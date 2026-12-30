@@ -39,25 +39,9 @@ extension LocalFirstActualStoreTests {
     }
 
     @Test func keychainStorePersistsDefaultSecurityAttributesForEveryStoredItem() throws {
-        let backend = FakeKeychainBackend()
-        let service = "com.sporez.actualist.tests"
-        let keychain = KeychainStore(
-            service: service,
-            account: "actual-sync-token",
-            backend: backend
-        )
-
-        try keychain.saveActualSyncToken("token")
-        try keychain.saveLocalFirstEncryptionKey(
-            Data([1, 2, 3]),
-            fileID: "file-1",
-            keyID: "key-1"
-        )
-        try keychain.saveLocalFirstEncryptionKey(
-            Data([4, 5, 6]),
-            fileID: "file-2",
-            keyID: "key-2"
-        )
+        let seeded = try makeSeededKeychain(secondKey: true)
+        let backend = seeded.backend
+        let service = seeded.service
 
         let items = backend.storedItemAttributes(service: service)
         #expect(items.count == 3)
@@ -79,24 +63,10 @@ extension LocalFirstActualStoreTests {
     }
 
     @Test func keychainStoreAtomicallyPromotesEveryItemForBackgroundRefresh() throws {
-        let backend = FakeKeychainBackend()
-        let service = "com.sporez.actualist.tests"
-        let keychain = KeychainStore(
-            service: service,
-            account: "actual-sync-token",
-            backend: backend
-        )
-        try keychain.saveActualSyncToken("token")
-        try keychain.saveLocalFirstEncryptionKey(
-            Data([1, 2, 3]),
-            fileID: "file-1",
-            keyID: "key-1"
-        )
-        try keychain.saveLocalFirstEncryptionKey(
-            Data([4, 5, 6]),
-            fileID: "file-2",
-            keyID: "key-2"
-        )
+        let seeded = try makeSeededKeychain(secondKey: true)
+        let backend = seeded.backend
+        let service = seeded.service
+        let keychain = seeded.keychain
         backend.resetUpdateCallCount()
 
         try keychain.promoteAllItemsForBackgroundRefresh()
@@ -133,19 +103,10 @@ extension LocalFirstActualStoreTests {
     }
 
     @Test func readingCredentialsDoesNotPromoteTheirAccessibility() throws {
-        let backend = FakeKeychainBackend()
-        let service = "com.sporez.actualist.tests"
-        let keychain = KeychainStore(
-            service: service,
-            account: "actual-sync-token",
-            backend: backend
-        )
-        try keychain.saveActualSyncToken("token")
-        try keychain.saveLocalFirstEncryptionKey(
-            Data([1, 2, 3]),
-            fileID: "file-1",
-            keyID: "key-1"
-        )
+        let seeded = try makeSeededKeychain()
+        let backend = seeded.backend
+        let service = seeded.service
+        let keychain = seeded.keychain
 
         #expect(try keychain.readActualSyncToken() == "token")
         #expect(throws: KeychainReadError.unreadable) {
@@ -160,19 +121,10 @@ extension LocalFirstActualStoreTests {
     }
 
     @Test func keychainStoreFailedPromotionLeavesEveryItemUnchanged() throws {
-        let backend = FakeKeychainBackend()
-        let service = "com.sporez.actualist.tests"
-        let keychain = KeychainStore(
-            service: service,
-            account: "actual-sync-token",
-            backend: backend
-        )
-        try keychain.saveActualSyncToken("token")
-        try keychain.saveLocalFirstEncryptionKey(
-            Data([1, 2, 3]),
-            fileID: "file-1",
-            keyID: "key-1"
-        )
+        let seeded = try makeSeededKeychain()
+        let backend = seeded.backend
+        let service = seeded.service
+        let keychain = seeded.keychain
         backend.resetUpdateCallCount()
         backend.updateFailureStatus = errSecAuthFailed
 
@@ -223,28 +175,12 @@ extension LocalFirstActualStoreTests {
     }
 
     @Test func backgroundRefreshPromotionFailureDoesNotEnableSetting() async throws {
-        let backend = FakeKeychainBackend()
-        let service = "com.sporez.actualist.tests"
-        let keychain = KeychainStore(
-            service: service,
-            account: "actual-sync-token",
-            backend: backend
-        )
-        try keychain.saveActualSyncToken("token")
-        try keychain.saveLocalFirstEncryptionKey(
-            Data([1, 2, 3]),
-            fileID: "file-1",
-            keyID: "key-1"
-        )
+        let seeded = try makeSeededKeychain()
+        let backend = seeded.backend
+        let service = seeded.service
+        let keychain = seeded.keychain
         backend.updateFailureStatus = errSecAuthFailed
-        let defaults = try #require(UserDefaults(suiteName: "ActualistTests.\(UUID().uuidString)"))
-        let settingsStore = AppSettingsStore(defaults: defaults)
-        let state = AppState(
-            settingsStore: settingsStore,
-            keychain: keychain,
-            notificationAuthorizationRequester: { true }
-        )
-        state.settings.selectedBudgetID = "group-1"
+        let (state, settingsStore) = try makeBackgroundRefreshAppState(keychain: keychain)
 
         await state.updateBackgroundTransactionRefreshEnabled(true)
 
@@ -266,27 +202,11 @@ extension LocalFirstActualStoreTests {
     }
 
     @Test func disablingBackgroundRefreshDoesNotDemoteCredentials() async throws {
-        let backend = FakeKeychainBackend()
-        let service = "com.sporez.actualist.tests"
-        let keychain = KeychainStore(
-            service: service,
-            account: "actual-sync-token",
-            backend: backend
-        )
-        try keychain.saveActualSyncToken("token")
-        try keychain.saveLocalFirstEncryptionKey(
-            Data([1, 2, 3]),
-            fileID: "file-1",
-            keyID: "key-1"
-        )
-        let defaults = try #require(UserDefaults(suiteName: "ActualistTests.\(UUID().uuidString)"))
-        let settingsStore = AppSettingsStore(defaults: defaults)
-        let state = AppState(
-            settingsStore: settingsStore,
-            keychain: keychain,
-            notificationAuthorizationRequester: { true }
-        )
-        state.settings.selectedBudgetID = "group-1"
+        let seeded = try makeSeededKeychain()
+        let backend = seeded.backend
+        let service = seeded.service
+        let keychain = seeded.keychain
+        let (state, _) = try makeBackgroundRefreshAppState(keychain: keychain)
 
         await state.updateBackgroundTransactionRefreshEnabled(true)
         #expect(state.settings.backgroundTransactionRefreshEnabled)
@@ -330,5 +250,50 @@ extension LocalFirstActualStoreTests {
         #expect(try keychain.readLocalFirstEncryptionKey(fileID: "file-1", keyID: "key-1") == nil)
         #expect(try fileManager.importedBudgetFileIDs().isEmpty)
         #expect(!store.hasOpenBudget)
+    }
+
+    private struct SeededKeychain {
+        let backend: FakeKeychainBackend
+        let service: String
+        let keychain: KeychainStore
+    }
+
+    /// A fresh fake-backed keychain holding the sync token and one encryption key, or two with `secondKey`.
+    private func makeSeededKeychain(secondKey: Bool = false) throws -> SeededKeychain {
+        let backend = FakeKeychainBackend()
+        let service = "com.sporez.actualist.tests"
+        let keychain = KeychainStore(
+            service: service,
+            account: "actual-sync-token",
+            backend: backend
+        )
+        try keychain.saveActualSyncToken("token")
+        try keychain.saveLocalFirstEncryptionKey(
+            Data([1, 2, 3]),
+            fileID: "file-1",
+            keyID: "key-1"
+        )
+        if secondKey {
+            try keychain.saveLocalFirstEncryptionKey(
+                Data([4, 5, 6]),
+                fileID: "file-2",
+                keyID: "key-2"
+            )
+        }
+        return SeededKeychain(backend: backend, service: service, keychain: keychain)
+    }
+
+    private func makeBackgroundRefreshAppState(
+        keychain: KeychainStore
+    ) throws -> (state: AppState, settingsStore: AppSettingsStore) {
+        let defaults = try #require(UserDefaults(suiteName: "ActualistTests.\(UUID().uuidString)"))
+        let settingsStore = AppSettingsStore(defaults: defaults)
+        let state = AppState(
+            settingsStore: settingsStore,
+            keychain: keychain,
+            notificationAuthorizationRequester: { true }
+        )
+        state.settings.selectedBudgetID = "group-1"
+        return (state, settingsStore)
     }
 }

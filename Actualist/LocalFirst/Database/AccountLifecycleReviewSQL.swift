@@ -533,16 +533,11 @@ enum AccountLifecycleReviewSQL {
         for row in rows {
             let fact = AccountLifecycleScheduleRow(row: row)
             components.append(contentsOf: fact.canonicalComponents)
-            guard let conditionsData = fact.conditions.data(using: .utf8),
-                  let actionsData = fact.actions.data(using: .utf8) else {
-                inspectionAvailable = false
-                continue
-            }
             let conditions: [RuleCondition]
             let actions: [RuleAction]
             do {
-                conditions = try decoder.decode([RuleCondition].self, from: conditionsData)
-                actions = try decoder.decode([RuleAction].self, from: actionsData)
+                conditions = try decoder.decode([RuleCondition].self, from: Data(fact.conditions.utf8))
+                actions = try decoder.decode([RuleAction].self, from: Data(fact.actions.utf8))
             } catch {
                 inspectionAvailable = false
                 continue

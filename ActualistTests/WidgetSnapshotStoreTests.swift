@@ -1,3 +1,4 @@
+import Darwin
 import Foundation
 import Testing
 @testable import Actualist
@@ -14,22 +15,37 @@ struct WidgetSnapshotStoreTests {
 
         #expect(store.load() == snapshot)
         let other = WidgetSnapshotStore(directoryURL: directory)
-        let active = try await other.stageOffMain(snapshot)
-        defer { active.discard() }
         let abandoned = directory.appending(path: ".WidgetSnapshot-\(UUID().uuidString)")
         let unrelated = directory.appending(path: ".WidgetSnapshot-backup")
         try Data().write(to: abandoned)
         try Data().write(to: unrelated)
-        store.removeAbandonedStages()
+        store.removeStagingFiles()
         #expect(store.load() == snapshot)
         #expect(!FileManager.default.fileExists(atPath: abandoned.path))
         try Data().write(to: abandoned)
+        let inFlight = try await other.stageOffMain(snapshot)
         #expect(store.clear())
         #expect(store.load() == nil)
         #expect(!FileManager.default.fileExists(atPath: abandoned.path))
         #expect(FileManager.default.fileExists(atPath: unrelated.path))
-        try active.promote()
-        #expect(store.load() == snapshot)
+        #expect(throws: POSIXError.self) { try inFlight.promote() }
+        #expect(store.load() == nil)
+    }
+
+    /// iOS kills an app that is suspended while it holds a file lock in the App Group
+    /// container (0xdead10cc), and a publication can still be running at that moment.
+    @Test func aStagedSnapshotHoldsNoFileLock() async throws {
+        let directory = FileManager.default.temporaryDirectory
+            .appending(path: "WidgetSnapshotStoreTests-\(UUID().uuidString)", directoryHint: .isDirectory)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let staged = try await WidgetSnapshotStore(directoryURL: directory).stageOffMain(makeSnapshot())
+        defer { staged.discard() }
+        let name = try #require(FileManager.default.contentsOfDirectory(atPath: directory.path).first)
+
+        let fd = Darwin.open(directory.appending(path: name).path, O_RDONLY | O_EXLOCK | O_NONBLOCK)
+        defer { if fd >= 0 { Darwin.close(fd) } }
+
+        #expect(fd >= 0, "the staging file is locked")
     }
 
     @Test func rejectsUnknownSchemaVersion() throws {

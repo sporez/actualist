@@ -3,8 +3,6 @@ import GRDB
 import Testing
 @testable import Actualist
 
-/// Phase 2 sync hardening: remote timestamp validation (2.5), quarantine of
-/// unreadable values (2.6) and storing superseded messages as old (2.7).
 @MainActor
 @Suite("Remote sync validation")
 struct RemoteSyncValidationTests {
@@ -13,7 +11,7 @@ struct RemoteSyncValidationTests {
     private let t2 = "2026-07-04T12:00:01.000Z-0000-node1"
     private let t3 = "2026-07-04T12:00:02.000Z-0000-node1"
 
-    // MARK: 2.5 timestamp validation
+    // MARK: Timestamp validation
 
     @Test func batchWithAnHourFutureMessageThrowsAppliesNothingAndKeepsSince() async throws {
         let url = try support.makeSQLiteFixture()
@@ -181,7 +179,7 @@ struct RemoteSyncValidationTests {
         #expect(next.hasSuffix("-0001-node1"))
     }
 
-    // MARK: 2.6 quarantine
+    // MARK: Quarantine
 
     @Test func unreadableValueIsStoredNotAppliedAndDoesNotBlockTheBatch() async throws {
         let url = try support.makeSQLiteFixture()
@@ -232,7 +230,7 @@ struct RemoteSyncValidationTests {
             == SafeSyncDiagnostic.previousFailure)
     }
 
-    // MARK: 2.7 superseded messages
+    // MARK: Superseded messages
 
     @Test func supersededRemoteMessageIsStoredAsOldAndNotApplied() async throws {
         let url = try support.makeSQLiteFixture()
@@ -256,7 +254,7 @@ struct RemoteSyncValidationTests {
         #expect(try scalar("SELECT COUNT(*) FROM messages_crdt WHERE timestamp = '\(t1)'", url) == "1")
     }
 
-    // MARK: 2.7 timestamp index
+    // MARK: Timestamp index
 
     @Test func existingBudgetGetsTheTimestampIndexAndReopenIsIdempotent() async throws {
         let url = try support.makeSQLiteFixture()

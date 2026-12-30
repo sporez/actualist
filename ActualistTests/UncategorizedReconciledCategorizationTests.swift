@@ -6,14 +6,18 @@ import Testing
 /// as an edit before categorizing a reconciled row.
 @MainActor
 struct UncategorizedReconciledCategorizationTests {
-    private func loaded(_ transactions: [ActualTransaction]) -> LoadedUncategorizedTransactions {
+    /// A snapshot of the checking account and its one named store.
+    static func loaded(
+        _ transactions: [ActualTransaction],
+        categoryGroups: [TransactionEditorCategoryGroup] = []
+    ) -> LoadedUncategorizedTransactions {
         LoadedUncategorizedTransactions(
             transactions: transactions,
             accountNames: ["checking": "Checking"],
             categoryNames: [:],
             payeeNames: ["store": "Corner Store"],
             transferPayeeIDs: [],
-            categoryGroups: []
+            categoryGroups: categoryGroups
         )
     }
 
@@ -29,7 +33,7 @@ struct UncategorizedReconciledCategorizationTests {
         _ transactions: [ActualTransaction],
         reconciled: [String]
     ) async -> (UncategorizedTransactionsViewModel, UncategorizedRecordingTransactionRepository) {
-        let repository = UncategorizedRecordingTransactionRepository(loaded: loaded(transactions))
+        let repository = UncategorizedRecordingTransactionRepository(loaded: Self.loaded(transactions))
         repository.reconciledReviews = Dictionary(uniqueKeysWithValues: reconciled.map { ($0, review($0)) })
         let model = UncategorizedTransactionsViewModel(sessionGeneration: 1)
         await model.load(budgetID: "budget", month: "2026-06", repository: repository)
@@ -52,7 +56,7 @@ struct UncategorizedReconciledCategorizationTests {
         #expect(pending.reviews == [review("txn1")])
         #expect(model.errorMessage == nil)
         #expect(model.transactions.map(\.rowID) == ["txn1"])
-        #expect(await repository.recordedCategoryID() == nil)
+        #expect(repository.categoryID == nil)
     }
 
     @Test func confirmingResubmitsWithTheReviewedAuthorization() async throws {
@@ -71,7 +75,7 @@ struct UncategorizedReconciledCategorizationTests {
 
         #expect(result.didChange)
         #expect(model.reconciledCategorization == nil)
-        #expect(await repository.recordedCategoryID() == "groceries")
+        #expect(repository.categoryID == "groceries")
         #expect(repository.submittedAuthorizations.last == ["txn1": review("txn1").authorization])
     }
 
@@ -86,7 +90,7 @@ struct UncategorizedReconciledCategorizationTests {
         model.dismissReconciledCategorization()
 
         #expect(model.reconciledCategorization == nil)
-        #expect(await repository.recordedCategoryID() == nil)
+        #expect(repository.categoryID == nil)
         #expect(model.transactions.map(\.rowID) == ["txn1"])
     }
 
@@ -107,7 +111,7 @@ struct UncategorizedReconciledCategorizationTests {
         let pending = try #require(model.reconciledCategorization)
         #expect(pending.reviews.map(\.transactionID) == ["a", "c"])
         #expect(pending.presentation?.message.hasPrefix("Some of the selected") == true)
-        #expect(await repository.recordedCategoryID() == nil)
+        #expect(repository.categoryID == nil)
 
         let second = await model.confirmReconciledCategorization(
             pending, budgetID: "budget", repository: repository,
@@ -115,7 +119,7 @@ struct UncategorizedReconciledCategorizationTests {
         )
 
         #expect(second.didChange)
-        #expect(await repository.recordedTransactionIDs() == ["a", "b", "c"])
+        #expect(repository.categorizedTransactionIDs == ["a", "b", "c"])
         #expect(model.reconciledCategorization == nil)
     }
 }

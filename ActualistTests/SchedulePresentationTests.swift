@@ -75,6 +75,7 @@ struct SchedulePresentationTests {
         #expect(presentation.accountAvailability == .closed)
         #expect(presentation.payeeText == "No payee")
         #expect(presentation.automaticPostingText == "Enabled")
+        #expect(presentation.dateMatchText == "On date")
         #expect(presentation.upcomingWindowText == "7 days (Budget default)")
         #expect(presentation.unsupportedMessages == [
             ScheduleUnsupportedReason.unsupportedDate.message,
@@ -202,7 +203,7 @@ struct SchedulePresentationTests {
             rawConditionsJSON: nil,
             rawActionsJSON: nil,
             capabilities: ScheduleMutationCapabilities(
-                canRead: true, canEditMetadata: false, canEditAccount: false,
+                canEditMetadata: false, canEditAccount: false,
                 canEditPayee: false, canEditAmount: false, canEditDate: false,
                 canSkip: false, canComplete: false, canDelete: false, canPost: false
             ),

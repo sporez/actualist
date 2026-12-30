@@ -20,7 +20,7 @@ struct BudgetDataSettingsView: View {
         List {
             Section {
                 LabeledContent("Selected") {
-                    Text(selectedBudgetDisplayName)
+                    Text(SettingsViewModel.selectedBudgetDisplayName(using: appState))
                         .foregroundStyle(ActualistTheme.secondaryText)
                 }
 
@@ -214,9 +214,6 @@ struct BudgetDataSettingsView: View {
         .themedList()
         .navigationTitle("Budget & Data")
         .navigationBarTitleDisplayMode(.inline)
-        .onAppear {
-            viewModel.hydrate(from: appState)
-        }
         // The share ZIP is built for the open budget when the screen opens and
         // discarded when it goes away. It is not rebuilt on background data
         // changes: that would delete a file a share sheet may still be reading.
@@ -352,16 +349,6 @@ struct BudgetDataSettingsView: View {
                 repository: appState.budgetRepository
             )
         }
-    }
-
-    private var selectedBudgetDisplayName: String {
-        PrivacyDisplay.selectedBudgetName(
-            name: appState.settings.selectedBudgetName,
-            id: appState.settings.selectedBudgetID,
-            fileID: appState.settings.selectedLocalFirstFileID,
-            budgets: appState.budgets,
-            randomized: appState.settings.randomizedDisplayValuesEnabled
-        )
     }
 
     private var securityText: String {

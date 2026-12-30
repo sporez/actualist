@@ -120,17 +120,21 @@ enum TransactionActionLogSQL {
                 clearTarget: batch.clearTarget,
                 categoryID: batch.categoryID
             )
+            var inverse = TransactionBatchTransactionInverse(
+                operation: batch.operation,
+                selectedTransactionIDs: batch.selectedTransactionIDs,
+                beforeSnapshots: before,
+                afterSnapshots: before,
+                learning: .empty
+            )
+            if batch.operation == .makeTransfer {
+                try TransferLinkSQL.resolveUndoCategories(of: &inverse, in: database, db: db)
+            }
             return ActionLogSQL.ActionLogFacts(
                 kind: .transactionBatch,
                 month: "",
                 summary: .transactionBatch(summary),
-                inverse: .transactionBatch(TransactionBatchTransactionInverse(
-                    operation: batch.operation,
-                    selectedTransactionIDs: batch.selectedTransactionIDs,
-                    beforeSnapshots: before,
-                    afterSnapshots: before,
-                    learning: .empty
-                )),
+                inverse: .transactionBatch(inverse),
                 affectedCategoryIDs: Array(Set(
                     before.compactMap(\.assignedCategoryID) + [batch.categoryID].compactMap { $0 }
                 )).sorted()
@@ -142,7 +146,8 @@ enum TransactionActionLogSQL {
         case .transactionMerge(let merge):
             return try TransactionCommandActionLogSQL.captureTransactionMergeActionLogFacts(merge, in: database, db: db)
 
-        case .assign, .move, .template, .payee, .rule, .account, .carryover, .learningPref, .transactionMetadata:
+        case .assign, .move, .template, .payee, .rule, .account, .carryover, .learningPref, .transactionMetadata,
+                .reconciliation:
             throw LocalFirstError.invalidLocalWrite("unexpected budget action in transaction capture")
         }
     }
@@ -163,7 +168,7 @@ enum TransactionActionLogSQL {
             )
         case .assign, .move, .template, .createTransaction, .editTransaction,
                 .deleteTransaction, .categorize, .transactionBatch,
-                .payee, .rule, .account, .carryover, .learningPref, .transactionMetadata:
+                .payee, .rule, .account, .carryover, .learningPref, .transactionMetadata, .reconciliation:
             break
         }
         if case .transactionBatch(let batch) = descriptor,
@@ -356,7 +361,7 @@ enum TransactionActionLogSQL {
         db: Database
     ) throws -> [ActualSyncDecodedMessage] {
         switch plan {
-        case .assignments, .restoreTemplateCells, .restorePayeeCells, .restoreLearningPreference:
+        case .assignments, .restoreTemplateCells, .restorePayeeCells, .restoreLearningPreference, .restoreReconciliation:
             return []
         case .tombstoneTransactions(let transactionIDs, let createdPayeeID, let learning):
             var messages: [ActualSyncDecodedMessage] = []
@@ -439,6 +444,10 @@ enum TransactionActionLogSQL {
             }
             messages += try learningUndoMessages(learning, builder: &builder, in: database, db: db)
             return messages
+        case .restoreLinkedTransactions(let rows):
+            return try TransferLinkSQL.undoMessages(
+                rows: rows, columns: TransactionRowColumns.resolve(in: database, db: db), builder: &builder, db: db
+            )
         case .tombstoneDuplicateTransactions, .restoreMergedTransactions:
             return try TransactionCommandActionLogSQL.transactionCommandUndoMessages(plan: plan, builder: &builder, in: database, db: db)
         case .restoreCategories(let items, let learning):
@@ -512,7 +521,10 @@ enum TransactionActionLogSQL {
                 )
             }
         case .transactionBatch(let batch):
-            guard case .restoreBatchTransactions = plan else { return [] }
+            switch plan {
+            case .restoreBatchTransactions, .restoreLinkedTransactions: break
+            default: return []
+            }
             guard case .transactionBatch(let inverse) = record.inverse else { return [] }
             let afterByID = Dictionary(uniqueKeysWithValues: inverse.afterSnapshots.map { ($0.id, $0) })
             let beforeByID = Dictionary(uniqueKeysWithValues: inverse.beforeSnapshots.map { ($0.id, $0) })
@@ -523,6 +535,7 @@ enum TransactionActionLogSQL {
                 case .clear: effect = .cleared
                 case .categorize: effect = .recategorize
                 case .delete: effect = .restore
+                case .makeTransfer: effect = .unlinkTransfer
                 }
                 return BudgetActionUndoPreview.TransactionLine(
                     id: id,
@@ -542,7 +555,7 @@ enum TransactionActionLogSQL {
             guard case .restoreMergedTransactions = plan else { return [] }
             return TransactionCommandActionLogSQL.transactionCommandUndoPreviewLines(record: record, plan: plan)
         case .assign, .move, .template, .payee, .rule, .account,
-                .carryover, .learningPref, .transactionMetadata:
+                .carryover, .learningPref, .transactionMetadata, .reconciliation:
             return []
         }
     }

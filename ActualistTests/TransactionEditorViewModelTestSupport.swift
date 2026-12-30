@@ -51,7 +51,6 @@ final class RecordingTransactionRepository: TransactionRepositoryProtocol {
 
     private var drafts: [TransactionDraft] = []
     private var updates: [RecordedTransactionUpdate] = []
-    private var deletes: [ActualTransaction] = []
     private var rulePreviewDrafts: [TransactionDraft] = []
     private let rulePreview: TransactionRulePreview
     private let previewError: Error?
@@ -65,7 +64,6 @@ final class RecordingTransactionRepository: TransactionRepositoryProtocol {
     private let beforeDidCreateEnteredLatch = TestLatch()
     private var beforeDidCreateContinuation: CheckedContinuation<Void, Never>?
     private var afterDidCreateContinuation: CheckedContinuation<Void, Never>?
-    private let editorAccounts: [ActualAccount]
     private let rulePreviewsByPayeeName: [String: TransactionRulePreview]
     private let pausedRulePreviewPayeeNames: Set<String>
     private let reconciliationReview: ReconciledTransactionMutationReview?
@@ -84,7 +82,6 @@ final class RecordingTransactionRepository: TransactionRepositoryProtocol {
         refreshError: Error? = nil,
         pauseBeforeDidCreate: Bool = false,
         pauseAfterDidCreate: Bool = false,
-        editorAccounts: [ActualAccount] = [],
         rulePreviewsByPayeeName: [String: TransactionRulePreview] = [:],
         pausedRulePreviewPayeeNames: Set<String> = [],
         reconciliationReview: ReconciledTransactionMutationReview? = nil,
@@ -97,7 +94,6 @@ final class RecordingTransactionRepository: TransactionRepositoryProtocol {
         self.refreshError = refreshError
         self.pauseBeforeDidCreate = pauseBeforeDidCreate
         self.pauseAfterDidCreate = pauseAfterDidCreate
-        self.editorAccounts = editorAccounts
         self.rulePreviewsByPayeeName = rulePreviewsByPayeeName
         self.pausedRulePreviewPayeeNames = pausedRulePreviewPayeeNames
         self.reconciliationReview = reconciliationReview
@@ -114,7 +110,7 @@ final class RecordingTransactionRepository: TransactionRepositoryProtocol {
                 latch.trip()
             }
         }
-        return editorOptionsResult ?? TransactionEditorOptions(accounts: editorAccounts, categories: [], categoryGroups: [], payees: [])
+        return editorOptionsResult ?? TransactionEditorOptions(accounts: [], categories: [], categoryGroups: [], payees: [])
     }
 
     func uncategorizedTransactions(
@@ -298,7 +294,6 @@ final class RecordingTransactionRepository: TransactionRepositoryProtocol {
            reconciliationAuthorization != reconciliationReview.authorization {
             throw ReconciledTransactionMutationError.confirmationRequired(reconciliationReview)
         }
-        deletes.append(transaction)
 
         if let createError {
             throw createError

@@ -292,9 +292,6 @@ final class TransactionCSVImportUITests: XCTestCase {
     }
 
     private func capture(_ name: String, in app: XCUIApplication) {
-        let attachment = XCTAttachment(screenshot: app.screenshot())
-        attachment.name = "csv-import-\(name)"
-        attachment.lifetime = .keepAlways
-        add(attachment)
+        attachAppScreenshot(named: "csv-import-\(name)", app: app)
     }
 }

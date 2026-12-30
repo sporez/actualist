@@ -32,7 +32,7 @@ struct TransactionClearedSwipeCoordinatorTests {
         ActualTransaction(
             id: id, account: "checking", date: "2026-07-05", amount: -500,
             payee: nil, payeeName: nil, importedPayee: nil, category: "groceries", notes: nil,
-            cleared: .bool(cleared), reconciled: reconciled,
+            cleared: cleared, reconciled: reconciled,
             isChild: isChild, parentID: isChild ? "p" : nil
         )
     }
@@ -274,8 +274,7 @@ private final class ThrowingCommitSwipeRepository: TransactionBatchRepositoryPro
             dispositions: selections.map {
                 .eligible(TransactionBatchEffectSummary(
                     selection: $0,
-                    affectedTransactionIDs: [$0.transactionID],
-                    description: "One row would be changed."
+                    affectedTransactionIDs: [$0.transactionID]
                 ))
             },
             rowChanges: [],
@@ -287,7 +286,6 @@ private final class ThrowingCommitSwipeRepository: TransactionBatchRepositoryPro
             ),
             clearTarget: true,
             reviewFingerprint: "fingerprint",
-            effectsDescription: "One row would be changed.",
             authorization: nil,
             canSubmit: true
         )

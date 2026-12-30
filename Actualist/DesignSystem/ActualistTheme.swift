@@ -274,12 +274,7 @@ enum ActualistTypography {
     }
 
     static func rowTitle(for density: ActualistDisplayDensity) -> Font {
-        switch density {
-        case .large: .body.weight(.semibold)
-        case .comfortable: .callout.weight(.semibold)
-        case .compact: .subheadline.weight(.semibold)
-        case .dense: .footnote.weight(.semibold)
-        }
+        markdownBody(for: density).weight(.semibold)
     }
 
     static func rowValue(for density: ActualistDisplayDensity) -> Font {
@@ -317,12 +312,7 @@ enum ActualistTypography {
     }
 
     static func body(for density: ActualistDisplayDensity) -> Font {
-        switch density {
-        case .large: .body.weight(.medium)
-        case .comfortable: .callout.weight(.medium)
-        case .compact: .subheadline.weight(.medium)
-        case .dense: .footnote.weight(.medium)
-        }
+        markdownBody(for: density).weight(.medium)
     }
 
     /// Unweighted so Markdown **bold** can resolve to a heavier face.

@@ -14,17 +14,16 @@ final class TransactionFilterPresentation {
         currency: BudgetCurrency,
         repository: any TransactionRepositoryProtocol
     ) {
-        let model = viewModel
         workflow.configure(
             conditions: viewModel.activeFeedQuery.conditions,
             join: viewModel.activeFeedQuery.conditionsJoin,
             currency: currency,
             onApply: { conditions, join in
                 Task {
-                    await model.applyStructuredConditions(
+                    await viewModel.applyStructuredConditions(
                         conditions,
                         join: join,
-                        savedFilterID: model.activeSavedFilterID,
+                        savedFilterID: viewModel.activeSavedFilterID,
                         budgetID: budgetID,
                         repository: repository
                     )

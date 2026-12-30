@@ -102,8 +102,7 @@ struct AccountTransactionsViewModelReadStateTests {
             searchPagesByLimit: ["market|all|0|100": refreshedWindow]
         )
         let model = AccountTransactionsViewModel(scope: .spending, searchDelay: .zero)
-        model.searchText = "market"
-        model.scheduleSearch(budgetID: "budget", repository: repository)
+        model.searchTextDidChange("market", budgetID: "budget", repository: repository)
         await repository.waitForSearch("market|all|0")
         await ObservedTestState { !model.isSearching }.wait()
         await model.loadOlder(budgetID: "budget", repository: repository)
@@ -136,8 +135,7 @@ struct AccountTransactionsViewModelReadStateTests {
             searchErrorsByLimit: ["market|all|0|100"]
         )
         let model = AccountTransactionsViewModel(scope: .spending, searchDelay: .zero)
-        model.searchText = "market"
-        model.scheduleSearch(budgetID: "budget", repository: repository)
+        model.searchTextDidChange("market", budgetID: "budget", repository: repository)
         await repository.waitForSearch("market|all|0")
         await ObservedTestState { !model.isSearching }.wait()
         await model.loadOlder(budgetID: "budget", repository: repository)

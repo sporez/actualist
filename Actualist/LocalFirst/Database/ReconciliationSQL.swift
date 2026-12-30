@@ -231,6 +231,7 @@ enum ReconciliationSQL {
             clearedOnly: true,
             in: database
         )
+        let dateStep = dateAction(snapshot, now: now)
         var builder = LocalFirstSyncMessageBuilder()
         var messages = try rows.map {
             try builder.makeMessage(
@@ -245,7 +246,16 @@ enum ReconciliationSQL {
             now: now,
             builder: &builder
         ))
-        let change = try database.commitLocalSyncMessagesAndEnqueue(messages, now: now).change
+        // The lock and the date are written together. A Done that locks nothing is one undo step,
+        // as in Actual.
+        let change = try database.commitLocalPlan(now: now) { _ in
+            rows.isEmpty
+                ? BudgetDatabase.LocalCommitPlan(drafts: messages, action: dateStep, outcome: ())
+                : BudgetDatabase.LocalCommitPlan(
+                    drafts: messages, action: lockAction(.lock, rows: rows, snapshot: snapshot),
+                    laterAction: dateStep, outcome: ()
+                )
+        }.change
         return AccountReconciliationDatabaseWrite(
             changed: ChangedResources(
                 accounts: [snapshot.accountID],
@@ -269,7 +279,9 @@ enum ReconciliationSQL {
             now: now,
             builder: &builder
         )
-        let change = try database.commitLocalSyncMessagesAndEnqueue([message], now: now).change
+        let change = try database.commitUserAction(
+            [message], descriptor: dateAction(snapshot, now: now).descriptor, source: .ui, now: now
+        ).change
         return AccountReconciliationDatabaseWrite(
             changed: ChangedResources(
                 accounts: [snapshot.accountID],
@@ -314,7 +326,10 @@ enum ReconciliationSQL {
                 value: .bool(false)
             )
         }
-        let change = try database.commitLocalSyncMessagesAndEnqueue(messages, now: now).change
+        let change = try database.commitUserAction(
+            messages, descriptor: lockAction(.unlock, rows: reconciledRows, snapshot: snapshot).descriptor,
+            source: .ui, now: now
+        ).change
         return AccountReconciliationDatabaseWrite(
             changed: ChangedResources(
                 accounts: [snapshot.accountID],
@@ -326,8 +341,39 @@ enum ReconciliationSQL {
         )
     }
 
+    private static func lockAction(
+        _ operation: ReconciliationBudgetOperation,
+        rows: [ReconciliationRow],
+        snapshot: AccountReconciliationSnapshot
+    ) -> ActionLogCommit {
+        ActionLogCommit(
+            descriptor: .reconciliation(ReconciliationActionDescriptor(
+                operation: operation, accountID: snapshot.accountID, accountName: snapshot.accountName,
+                transactionIDs: rows.map(\.id).sorted(), transactionCount: Set(rows.map(\.rootID)).count
+            )),
+            source: .ui, actionID: UUID().uuidString
+        )
+    }
+
+    private static func dateAction(_ snapshot: AccountReconciliationSnapshot, now: Date) -> ActionLogCommit {
+        ActionLogCommit(
+            descriptor: .reconciliation(ReconciliationActionDescriptor(
+                operation: .date, accountID: snapshot.accountID, accountName: snapshot.accountName,
+                newDate: storedDate(now)
+            )),
+            source: .ui, actionID: UUID().uuidString
+        )
+    }
+
+    /// `last_reconciled` as Actual stores it: milliseconds, as text.
+    private static func storedDate(_ now: Date) -> String {
+        String(Int64(now.timeIntervalSince1970 * 1_000))
+    }
+
     private struct ReconciliationRow {
         let id: String
+        /// The split parent, or the row itself.
+        let rootID: String
         let month: String
         let reconciled: Bool
     }
@@ -418,7 +464,7 @@ enum ReconciliationSQL {
             return try Row.fetchAll(
                 db,
                 sql: """
-                    SELECT t.id, \(split.qualifiedDate) AS date,
+                    SELECT t.id, \(split.effectiveParentID) AS parent_id, \(split.qualifiedDate) AS date,
                            \(split.qualifiedReconciled) AS reconciled
                     FROM transactions t
                     \(split.parentJoin())
@@ -457,7 +503,7 @@ enum ReconciliationSQL {
             return try Row.fetchAll(
                 db,
                 sql: """
-                    SELECT t.id, \(split.qualifiedDate) AS date,
+                    SELECT t.id, \(split.effectiveParentID) AS parent_id, \(split.qualifiedDate) AS date,
                            \(split.qualifiedReconciled) AS reconciled
                     FROM transactions t
                     \(split.parentJoin())
@@ -477,6 +523,7 @@ enum ReconciliationSQL {
         }
         return ReconciliationRow(
             id: id,
+            rootID: (row["parent_id"] as String?) ?? id,
             month: YearMonth.id(year: packedDate / 10_000, month: (packedDate / 100) % 100),
             reconciled: SQLiteValueCoercion.lenientBool(row["reconciled"])
         )
@@ -487,12 +534,11 @@ enum ReconciliationSQL {
         now: Date,
         builder: inout LocalFirstSyncMessageBuilder
     ) throws -> ActualSyncDecodedMessage {
-        let milliseconds = Int64(now.timeIntervalSince1970 * 1_000)
-        return try builder.makeMessage(
+        try builder.makeMessage(
             dataset: "accounts",
             row: accountID,
             column: "last_reconciled",
-            value: .string(String(milliseconds))
+            value: .string(storedDate(now))
         )
     }
 

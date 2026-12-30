@@ -41,6 +41,10 @@ enum BudgetActionUndoBlock: Equatable, Sendable {
     /// Restoring would put a transaction into an account or category that was
     /// deleted since. A closed account that still exists is allowed.
     case referencedRowMissing
+    /// The undo would change a transaction reconciled after the action.
+    case transactionReconciled
+    /// The account's reconciliation date or one of the step's rows changed later.
+    case reconciliationChanged
 
     /// Shared copy for undo refusals surfaced through `LocalFirstError`
     /// (store-thrown) and the History review sheet.
@@ -80,6 +84,10 @@ enum BudgetActionUndoBlock: Equatable, Sendable {
             "Category learning was changed again after this action. Undo would overwrite that newer change, so it was not done."
         case .referencedRowMissing:
             "An account or category from this action was deleted. Undo would put transactions back into it, so it was not done."
+        case .transactionReconciled:
+            "A transaction from this action was reconciled later. Undo would change a reconciled balance, so it was not done."
+        case .reconciliationChanged:
+            "This account's reconciliation changed after this action. Undo would overwrite that newer change, so it was not done."
         }
     }
 }
@@ -126,12 +134,15 @@ enum BudgetActionUndoPlan: Equatable, Sendable {
         snapshots: [TransactionBatchTransactionSnapshot],
         learning: BudgetActionLearningSideEffect
     )
+    /// The two rows of a Make Transfer as they were before it.
+    case restoreLinkedTransactions([TransactionBatchTransactionSnapshot])
     case tombstoneDuplicateTransactions(transactionIDs: [String])
     case restoreMergedTransactions(snapshots: [TransactionBatchTransactionSnapshot])
     /// Every cell a payee action changed, back to its value before.
     case restorePayeeCells([PayeeCellChange])
     /// The stored category-learning preference before; nil when there was none.
     case restoreLearningPreference(String?)
+    case restoreReconciliation(ReconciliationActionInverse)
 }
 
 /// Result of running an inverse against live cells.
@@ -158,6 +169,7 @@ struct BudgetActionUndoPreview: Equatable, Sendable {
             case cleared
             case duplicateRemoval
             case mergeRestoration
+            case unlinkTransfer
         }
 
         var id: String
@@ -219,7 +231,8 @@ enum BudgetActionUndo {
         liveTransactions: [String: TransactionUndoSnapshot?] = [:],
         liveTransactionBatchSnapshots: [String: TransactionBatchTransactionSnapshot?] = [:],
         liveRuleActions: [String: String?] = [:],
-        liveReferences: RestoredReferences? = nil
+        liveReferences: RestoredReferences? = nil,
+        liveReconciliation: ReconciliationLiveState = ReconciliationLiveState()
     ) -> BudgetActionUndoEvaluation {
         guard record.status == .applied else {
             return .blocked(.alreadyUndone)
@@ -315,6 +328,16 @@ enum BudgetActionUndo {
             if case .transfer(let pairedID) = delete.graph,
                let deletedID = delete.transactionIDs.first(where: { $0 != pairedID }) {
                 transferLinks[deletedID] = pairedID
+            } else if case .split(let childIDs) = delete.graph {
+                // A deleted transfer child loses its link, but its tombstoned counterpart keeps the backlink.
+                let rows: [TransactionUndoSnapshot] = delete.transactionIDs.compactMap { liveTransactions[$0] ?? nil }
+                let backlinks = Dictionary(grouping: rows, by: \.transferID)
+                for row in rows where childIDs.contains(row.id) && row.transferID == nil {
+                    if let matches = backlinks[row.id], matches.count == 1,
+                       matches[0].amount.magnitude == row.amount.magnitude {
+                        transferLinks[row.id] = matches[0].id
+                    }
+                }
             }
             return .clean(.unTombstoneTransactions(transactionIDs: delete.transactionIDs, transferLinks: transferLinks))
 
@@ -385,6 +408,11 @@ enum BudgetActionUndo {
             if referencesMissing(record.inverse, liveTransactions: liveTransactions, live: liveReferences) {
                 return .blocked(.referencedRowMissing)
             }
+            if batch.operation == .makeTransfer {
+                return .clean(.restoreLinkedTransactions(
+                    batch.beforeSnapshots.filter { batch.selectedTransactionIDs.contains($0.id) }
+                ))
+            }
             return .clean(.restoreBatchTransactions(
                 snapshots: batch.beforeSnapshots,
                 learning: batch.learning
@@ -442,6 +470,20 @@ enum BudgetActionUndo {
             }
             return .clean(.restoreLearningPreference(change.before))
 
+        case .reconciliation(let step):
+            let live = liveReconciliation
+            guard live.accountIsLive,
+                  live.lastReconciled == step.lastReconciled.after,
+                  live.otherLineIDs == step.otherLineIDs,
+                  step.transactionIDs.allSatisfy({ id in
+                      guard let row = live.rows[id] else { return false }
+                      return row.isLive && row.accountID == step.accountID && row.isLocked == (step.operation == .lock)
+                          && (step.operation == .lock || step.unlockedRows[id] == row.facts)
+                  }) else {
+                return .blocked(.reconciliationChanged)
+            }
+            return .clean(.restoreReconciliation(step))
+
         case .rule, .account, .carryover, .transactionMetadata:
             return .blocked(.notOfferedFromHistory)
         }
@@ -471,11 +513,12 @@ enum BudgetActionUndo {
             }
         case .transactionBatch(let batch):
             for snapshot in batch.beforeSnapshots { add(accountID: snapshot.accountID, categoryID: snapshot.assignedCategoryID) }
+            references.categoryIDs.subtract(batch.obsoleteCategoryIDs ?? [])
         case .transactionMerge(let merge):
             for snapshot in merge.beforeSnapshots { add(accountID: snapshot.accountID, categoryID: snapshot.assignedCategoryID) }
         case .assign, .move, .template, .createTransaction, .editTransaction, .categorize,
                 .transactionDuplicate, .payee, .rule, .account, .carryover, .learningPref,
-                .transactionMetadata:
+                .transactionMetadata, .reconciliation:
             break
         }
         return references

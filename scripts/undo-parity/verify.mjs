@@ -126,6 +126,16 @@ if (!isList(contract.cases) || contract.cases.length !== CASES.length) {
     if (!isList(record.writes) || !record.writes.every(messageShape)) note(`${where}: writes are malformed`);
     if (!isList(record.undoMessages) || !record.undoMessages.every(messageShape)) note(`${where}: undoMessages are malformed`);
     if (!isList(record.undoWrites) || !record.undoWrites.every(messageShape)) note(`${where}: undoWrites are malformed`);
+    if (planned.kind === 'reconcile') {
+      const steps = record.undoSteps;
+      const stateShape = state => isList(state?.accounts) && isList(state?.balances);
+      if (!stateShape(record.stateBefore) || !stateShape(record.stateAfterAction)
+          || !isList(steps) || steps.length !== record.undoCalls
+          || !steps.every(step => stateShape(step) && isList(step.transactions) && step.error === null
+            && isList(step.writes) && step.writes.every(messageShape))) {
+        note(`${where}: undoSteps are malformed`);
+      }
+    }
     if (!Number.isInteger(record.undoCalls) || record.undoCalls < 1) note(`${where}: undoCalls is missing`);
     for (const checkpoint of ROW_CHECKPOINTS) {
       for (const table of ROW_TABLES) {

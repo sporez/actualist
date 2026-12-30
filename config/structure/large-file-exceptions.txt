@@ -7,8 +7,3 @@
 # recorded length, when it got shorter and the number was not lowered to
 # match, when it fell below 1,000 lines and the entry was not removed, and
 # when it no longer exists. Adding a line needs the maintainer's approval.
-
-# TransactionRepositoryProtocol's one owner. The feeds, the transaction
-# writes and Wallet import share one conformer, so every requirement has a
-# direct witness and none can fall back to a protocol default; a split
-# would need forwarding witnesses for the defaulted feed requirements.

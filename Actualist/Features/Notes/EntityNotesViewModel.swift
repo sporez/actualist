@@ -7,6 +7,8 @@ final class EntityNotesViewModel {
     enum Phase: Equatable {
         case idle
         case loading
+        /// The read failed, so the stored note was never shown. Saving here would replace it.
+        case loadFailed(message: String?)
         case editing(errorMessage: String?)
         case saving
         case privacy
@@ -34,6 +36,8 @@ final class EntityNotesViewModel {
         phase = isPrivacyModeEnabled ? .privacy : .idle
     }
 
+    /// With Sample Values on, the real account or category name stays hidden like the note.
+    var title: String { isPrivacyModeEnabled ? "Notes" : target.title }
     var isLoading: Bool { phase == .loading }
     var isSaving: Bool { phase == .saving }
 
@@ -45,14 +49,23 @@ final class EntityNotesViewModel {
     }
 
     var errorMessage: String? {
-        if case .editing(let errorMessage) = phase {
+        switch phase {
+        case .editing(let errorMessage), .loadFailed(let errorMessage):
             return errorMessage
+        case .idle, .loading, .saving, .privacy:
+            return nil
         }
-        return nil
+    }
+
+    private var canLoad: Bool {
+        switch phase {
+        case .idle, .loadFailed: true
+        case .loading, .editing, .saving, .privacy: false
+        }
     }
 
     func load(repository: any EntityNotesRepositoryProtocol) async {
-        guard !isPrivacyModeEnabled, phase == .idle else {
+        guard !isPrivacyModeEnabled, canLoad else {
             return
         }
         let requestGeneration = generation.begin()
@@ -69,7 +82,7 @@ final class EntityNotesViewModel {
             guard generation.isCurrent(requestGeneration, requiringNotCancelled: false) else {
                 return
             }
-            phase = error.isCancellation ? .idle : .editing(errorMessage: error.userFacingMessage)
+            phase = error.isCancellation ? .idle : .loadFailed(message: error.userFacingMessage)
         }
     }
 

@@ -41,8 +41,7 @@ struct BudgetTemplateEditorDateTargetFields: View {
             field: .amount,
             itemID: itemID,
             viewModel: viewModel,
-            focus: focus,
-            isDecimal: true
+            focus: focus
         )
     }
 
@@ -118,8 +117,7 @@ struct BudgetTemplateEditorPercentageFields: View {
             field: .percent,
             itemID: itemID,
             viewModel: viewModel,
-            focus: focus,
-            isDecimal: true
+            focus: focus
         )
         Picker("Percentage of", selection: previousBinding) {
             Text("This month").tag(false)

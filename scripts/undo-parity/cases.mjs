@@ -64,8 +64,43 @@ export const WORLD = {
     // A checking-to-card transfer, linked both ways, each leg on its destination's transfer payee.
     { id: 't-xfer', account: 'acct-checking', date: '2026-09-08', amount: -5000, payee: 'payee-xfer-card', category: null, transfer_id: 't-xfer-card' },
     { id: 't-xfer-card', account: 'acct-card', date: '2026-09-08', amount: 5000, payee: 'payee-xfer-checking', category: null, transfer_id: 't-xfer' },
+    { id: 't-mixed', account: 'acct-checking', date: '2026-09-09', amount: -3000, category: null, is_parent: true },
+    { id: 't-mixed-1', account: 'acct-checking', date: '2026-09-09', amount: -2000, category: 'cat-groceries', is_child: true, parent_id: 't-mixed' },
+    { id: 't-mixed-2', account: 'acct-checking', date: '2026-09-09', amount: -1000, payee: 'payee-xfer-card', category: null, is_child: true, parent_id: 't-mixed', transfer_id: 't-mixed-card' },
+    { id: 't-mixed-card', account: 'acct-card', date: '2026-09-09', amount: 1000, payee: 'payee-xfer-checking', category: null, transfer_id: 't-mixed-2' },
   ],
 };
+
+// Reconciling: each case is the sequence of things a person does, with the clock moving between them,
+// then one undo() per undoable call (`undoSteps`). `prior` is the reconciliation the account already
+// had: its stored date and the rows that one locked. Every seeded Checking row is cleared.
+const PRIOR_DATE = '1786000000000';
+const CHECKING_ROWS = ['t-simple', 't-uncat', 't-split', 't-split-1', 't-split-2', 't-xfer', 't-mixed', 't-mixed-1', 't-mixed-2'];
+const at = minute => `${TODAY}T12:${String(minute).padStart(2, '0')}:00.000Z`;
+const adjust = (minute, targetBalance, accountID = 'acct-checking') => ({ op: 'adjust', at: at(minute), accountID, targetBalance });
+const finish = (minute, targetBalance, accountID = 'acct-checking') => ({ op: 'finish', at: at(minute), accountID, targetBalance });
+const unlock = (minute, transactionID) => ({ op: 'unlock', at: at(minute), accountID: 'acct-checking', transactionID });
+const edit = (minute, transactionID, amount) => ({ op: 'edit', at: at(minute), transactionID, amount });
+const reconcile = (id, prior, steps) => ({ id, kind: 'reconcile', input: { prior, steps } });
+const never = [];
+const before = locked => [{ accountID: 'acct-checking', lastReconciled: PRIOR_DATE, locked }];
+const RECONCILE_CASES = [
+  // The cleared balance is -147.00.
+  reconcile('reconcile-adjustment-first-time', never, [adjust(1, -14000), finish(2, -14000)]),
+  reconcile('reconcile-adjustment-after-earlier', before(['t-simple', 't-split', 't-split-1', 't-split-2']),
+    [adjust(1, -14000), finish(2, -14000)]),
+  reconcile('reconcile-nothing-to-lock', before(CHECKING_ROWS), [finish(1, -14700)]),
+  // Done while a difference is left: Actual locks nothing and still stamps the date.
+  reconcile('reconcile-exit-with-difference', before(['t-simple']), [finish(1, -14000)]),
+  reconcile('reconcile-twice', never, [adjust(1, -14000), finish(2, -14000), adjust(3, -13500), finish(4, -13500)]),
+  reconcile('reconcile-both-transfer-accounts', never, [finish(1, -14700), finish(2, 6000, 'acct-card')]),
+  reconcile('reconcile-unlock-simple', before(CHECKING_ROWS), [unlock(1, 't-simple')]),
+  reconcile('reconcile-unlock-split', before(CHECKING_ROWS), [unlock(1, 't-split')]),
+  // An edit confirmed on a locked row, then a second reconciliation with and without unlocking it.
+  reconcile('reconcile-edit-locked-then-again', before(CHECKING_ROWS), [edit(1, 't-simple', -2600), finish(2, -14800)]),
+  reconcile('reconcile-edit-unlock-then-again', before(CHECKING_ROWS),
+    [edit(1, 't-simple', -2600), unlock(2, 't-simple'), finish(3, -14800)]),
+];
 
 export const CASES = [
   { id: 'assign-groceries', kind: 'assign', input: { month: BUDGET_MONTH, categoryID: 'cat-groceries', amount: 55000 } },
@@ -74,10 +109,108 @@ export const CASES = [
   { id: 'edit-amount-payee', kind: 'edit', input: { transactionID: 't-simple', amount: -2600, newPayeeName: 'Corner Shop' } },
   { id: 'delete-simple', kind: 'delete', input: { transactionID: 't-simple' } },
   { id: 'delete-split', kind: 'delete', input: { transactionID: 't-split' } },
+  { id: 'delete-split-with-transfer', kind: 'delete', input: { transactionID: 't-mixed' } },
   { id: 'delete-transfer', kind: 'delete', input: { transactionID: 't-xfer' } },
   { id: 'categorize-uncat', kind: 'categorize', input: { transactionID: 't-uncat', categoryID: 'cat-dining' } },
   { id: 'batch-delete', kind: 'batch-delete', input: { ids: ['t-simple', 't-uncat'] } },
   { id: 'batch-categorize', kind: 'batch-categorize', input: { ids: ['t-simple', 't-uncat'], categoryID: 'cat-bills' } },
+  // A split line and the card's deposit, unlinked and categorized before the action (`prior`).
+  {
+    id: 'make-transfer-split-line',
+    kind: 'make-transfer',
+    input: {
+      prior: [
+        { id: 't-mixed-2', payee: 'payee-grocer', category: 'cat-dining' },
+        { id: 't-mixed-card', payee: null, category: 'cat-misc' },
+      ],
+      ids: ['t-mixed-2', 't-mixed-card'],
+    },
+  },
+  // Rows that still point at something already gone when they are linked (`references`). A merged category
+  // stays, as its target, only on an on-budget row linked to an off-budget account (`offBudget`).
+  {
+    id: 'make-transfer-deleted-category',
+    kind: 'make-transfer',
+    input: {
+      references: { categories: [{ id: 'cat-gone' }] },
+      prior: [
+        { id: 't-xfer', payee: 'payee-grocer', category: 'cat-gone' },
+        { id: 't-xfer-card', payee: null, category: null },
+      ],
+      ids: ['t-xfer', 't-xfer-card'],
+    },
+  },
+  {
+    id: 'make-transfer-merged-category',
+    kind: 'make-transfer',
+    input: {
+      references: { categories: [{ id: 'cat-old', mergedInto: 'cat-dining' }] },
+      offBudget: ['acct-card'],
+      prior: [
+        { id: 't-xfer', payee: 'payee-grocer', category: 'cat-old' },
+        { id: 't-xfer-card', payee: null, category: null },
+      ],
+      ids: ['t-xfer', 't-xfer-card'],
+    },
+  },
+  {
+    id: 'make-transfer-deleted-schedule',
+    kind: 'make-transfer',
+    input: {
+      references: { schedules: [{ id: 'sched-gone' }] },
+      prior: [
+        { id: 't-xfer', payee: 'payee-grocer', category: 'cat-dining', schedule: 'sched-gone' },
+        { id: 't-xfer-card', payee: null, category: null },
+      ],
+      ids: ['t-xfer', 't-xfer-card'],
+    },
+  },
+  // No category in two spellings: '' as a batch uncategorize stores it (`uncategorize`, a real call before
+  // the action), and a live category that has no mapping row. Only the off-budget pair would keep one.
+  {
+    id: 'make-transfer-uncategorized',
+    kind: 'make-transfer',
+    input: {
+      offBudget: ['acct-card'],
+      prior: [
+        { id: 't-xfer', payee: 'payee-grocer', category: 'cat-dining' },
+        { id: 't-xfer-card', payee: null, category: null },
+      ],
+      uncategorize: ['t-xfer'],
+      ids: ['t-xfer', 't-xfer-card'],
+    },
+  },
+  {
+    id: 'make-transfer-unmapped-category',
+    kind: 'make-transfer',
+    input: {
+      references: { categories: [{ id: 'cat-unmapped', isUnmapped: true }] },
+      offBudget: ['acct-card'],
+      prior: [
+        { id: 't-xfer', payee: 'payee-grocer', category: 'cat-unmapped' },
+        { id: 't-xfer-card', payee: null, category: null },
+      ],
+      ids: ['t-xfer', 't-xfer-card'],
+    },
+  },
+  // Flags stored as text, on the two rows and on the split's other rows (`flags`).
+  {
+    id: 'make-transfer-text-flags',
+    kind: 'make-transfer',
+    input: {
+      prior: [
+        { id: 't-mixed-2', payee: 'payee-grocer', category: 'cat-dining' },
+        { id: 't-mixed-card', payee: null, category: 'cat-misc' },
+      ],
+      flags: [
+        { id: 't-mixed', cleared: 'yes', reconciled: 'no' },
+        { id: 't-mixed-1', cleared: 'yes', reconciled: 'no' },
+        { id: 't-mixed-2', cleared: 'yes', reconciled: 'no' },
+        { id: 't-mixed-card', cleared: 'true', reconciled: 0 },
+      ],
+      ids: ['t-mixed-2', 't-mixed-card'],
+    },
+  },
   // Apply Templates then undo. 2026-09 has rows for groceries, dining and misc (misc with a goal) and
   // none for bills; 2026-10 has none at all.
   { id: 'template-overwrite-month-with-rows', kind: 'template-apply', input: { month: '2026-09', mode: 'overwrite' } },
@@ -87,6 +220,7 @@ export const CASES = [
   // orphan goal cleared.
   { id: 'template-single-goal-only', kind: 'template-apply', input: { month: '2026-09', mode: 'single', categoryID: 'cat-dining' } },
   { id: 'template-single-orphan-only', kind: 'template-apply', input: { month: '2026-09', mode: 'single', categoryID: 'cat-misc' } },
+  ...RECONCILE_CASES,
 ];
 
 // The Payees fixture cases whose recorded undo this suite replays. Every other Payees case is

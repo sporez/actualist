@@ -15,9 +15,9 @@ final class ActualistUITests: XCTestCase {
         try requireCompact(app)
         XCTAssertTrue(app.tabBars.firstMatch.waitForExistence(timeout: 10))
         XCTAssertTrue(app.buttons["Add Transaction"].waitForExistence(timeout: 5))
-        attachScreenshot(named: "compact-budget-top", app: app)
+        attachScreenScreenshot(named: "compact-budget-top")
         assertFinalCompactBudgetContentClearsBottomControls(in: app)
-        attachScreenshot(named: "compact-budget-bottom", app: app)
+        attachScreenScreenshot(named: "compact-budget-bottom")
     }
 
     @MainActor
@@ -27,7 +27,7 @@ final class ActualistUITests: XCTestCase {
         try requireWide(app)
         XCTAssertTrue(budgetGrid(in: app).waitForExistence(timeout: 15))
         XCTAssertTrue(app.buttons["Add Transaction"].waitForExistence(timeout: 5))
-        attachScreenshot(named: "ipad-portrait-budget", app: app)
+        attachScreenScreenshot(named: "ipad-portrait-budget")
     }
 
     @MainActor
@@ -39,9 +39,9 @@ final class ActualistUITests: XCTestCase {
         XCTAssertFalse(budgetGrid(in: app).exists)
         XCTAssertTrue(app.tabBars.firstMatch.waitForExistence(timeout: 5))
         assertAccessibilityBudgetLayout(in: app)
-        attachScreenshot(named: "accessibility-xxxl-budget-top", app: app)
+        attachScreenScreenshot(named: "accessibility-xxxl-budget-top")
         assertFinalCompactBudgetContentClearsBottomControls(in: app)
-        attachScreenshot(named: "accessibility-xxxl-budget-bottom", app: app)
+        attachScreenScreenshot(named: "accessibility-xxxl-budget-bottom")
     }
 
     @MainActor
@@ -54,7 +54,7 @@ final class ActualistUITests: XCTestCase {
         themePicker.tap()
         app.buttons["Actual Purple (dark)"].tap()
         XCTAssertTrue(app.navigationBars["Appearance"].waitForExistence(timeout: 5))
-        attachScreenshot(named: "ipad-appearance-dark", app: app)
+        attachScreenScreenshot(named: "ipad-appearance-dark")
 
         themePicker.tap()
         let lightTheme = app.buttons["Actual Purple (light)"]
@@ -62,11 +62,11 @@ final class ActualistUITests: XCTestCase {
         lightTheme.tap()
         XCTAssertTrue(app.navigationBars["Appearance"].waitForExistence(timeout: 5))
         XCTAssertTrue(themePicker.label.contains("Actual Purple (light)"))
-        attachScreenshot(named: "ipad-appearance-light", app: app)
+        attachScreenScreenshot(named: "ipad-appearance-light")
         app.terminate()
         let lightBudget = launchDemo()
         XCTAssertTrue(app.buttons["Add Transaction"].waitForExistence(timeout: 10))
-        attachScreenshot(named: "ipad-budget-light", app: lightBudget)
+        attachScreenScreenshot(named: "ipad-budget-light")
         lightBudget.terminate()
         let settings = launchDemo(screen: "settings/appearance")
         let restorePicker = settings.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Theme'")).firstMatch
@@ -111,12 +111,12 @@ final class ActualistUITests: XCTestCase {
         XCTAssertTrue(editor.buttons.firstMatch.isHittable)
         XCTAssertTrue(amount.exists)
         XCTAssertTrue(amount.label.contains("12.34"))
-        attachScreenshot(named: "transaction-draft-lower-fields-after-rotation", app: app)
+        attachScreenScreenshot(named: "transaction-draft-lower-fields-after-rotation")
         closeEditorDiscardingTypedAmount(editor, in: app)
         XCTAssertFalse(budgetGrid(in: app).exists)
         XCTAssertTrue(app.tabBars.firstMatch.waitForExistence(timeout: 5))
         XCTAssertTrue(app.buttons["Spending"].firstMatch.exists)
-        attachScreenshot(named: "compact-ipad-after-rotation", app: app)
+        attachScreenScreenshot(named: "compact-ipad-after-rotation")
     }
 
     @MainActor
@@ -128,7 +128,7 @@ final class ActualistUITests: XCTestCase {
         XCTAssertFalse(app.tabBars.firstMatch.exists)
         XCTAssertTrue(app.staticTexts["Budget"].firstMatch.exists)
         XCTAssertTrue(app.buttons["Add Transaction"].waitForExistence(timeout: 5))
-        attachScreenshot(named: "wide-budget", app: app)
+        attachScreenScreenshot(named: "wide-budget")
     }
 
     @MainActor
@@ -141,7 +141,7 @@ final class ActualistUITests: XCTestCase {
         XCTAssertTrue(assigned.firstMatch.waitForExistence(timeout: 5))
         assigned.firstMatch.tap()
         XCTAssertTrue(assignmentPopover(in: app).waitForExistence(timeout: 5))
-        attachScreenshot(named: "wide-assignment-review", app: app)
+        attachScreenScreenshot(named: "wide-assignment-review")
         app.buttons["Dismiss keypad"].tap()
         XCTAssertFalse(assignmentPopover(in: app).exists)
     }
@@ -162,7 +162,7 @@ final class ActualistUITests: XCTestCase {
         app.buttons["1"].tap()
         XCTAssertTrue(budgetGrid(in: app).waitForExistence(timeout: 3))
         XCTAssertEqual(visibleMonthCount(in: app), 1)
-        attachScreenshot(named: "wide-fixed-one-month", app: app)
+        attachScreenScreenshot(named: "wide-fixed-one-month")
         app.buttons["Budget Actions"].tap()
         picker.tap()
         app.buttons["Auto"].tap()
@@ -189,7 +189,7 @@ final class ActualistUITests: XCTestCase {
         app.buttons["Save budgeted amount"].tap()
         XCTAssertTrue(popover.waitForNonExistence(timeout: 5))
         XCTAssertNotEqual(cell.label, before)
-        attachScreenshot(named: "wide-assignment-saved", app: app)
+        attachScreenScreenshot(named: "wide-assignment-saved")
     }
 
     @MainActor
@@ -234,7 +234,7 @@ final class ActualistUITests: XCTestCase {
                 XCTAssertLessThanOrEqual(control.frame.maxX, inspector.frame.maxX)
             }
 
-            attachScreenshot(named: "wide-category-inspector-\(preference.lowercased())", app: app)
+            attachScreenScreenshot(named: "wide-category-inspector-\(preference.lowercased())")
             app.buttons["Close Category Details"].tap()
             XCTAssertTrue(inspector.waitForNonExistence(timeout: 5))
         }
@@ -302,7 +302,7 @@ final class ActualistUITests: XCTestCase {
         app.typeText("1234")
         let amount = app.staticTexts.matching(NSPredicate(format: "label CONTAINS '12.34'")).firstMatch
         XCTAssertTrue(amount.waitForExistence(timeout: 5))
-        attachScreenshot(named: "wide-sidebar-savings-editor", app: app)
+        attachScreenScreenshot(named: "wide-sidebar-savings-editor")
         dismissNumberPadPopover(in: app, editor: editor)
         closeEditorDiscardingTypedAmount(editor, in: app)
         XCTAssertTrue(app.navigationBars["High-Yield Savings"].waitForExistence(timeout: 5))
@@ -327,7 +327,7 @@ final class ActualistUITests: XCTestCase {
         app.typeText("1234")
         let amount = app.staticTexts.matching(NSPredicate(format: "label CONTAINS '12.34'")).firstMatch
         XCTAssertTrue(amount.waitForExistence(timeout: 5))
-        attachScreenshot(named: "wide-accounts-overview-transaction-editor", app: app)
+        attachScreenScreenshot(named: "wide-accounts-overview-transaction-editor")
 
         dismissNumberPadPopover(in: app, editor: editor)
         closeEditorDiscardingTypedAmount(editor, in: app)
@@ -424,7 +424,7 @@ final class ActualistUITests: XCTestCase {
         let month = vacation.label.components(separatedBy: ", ")[1]
         let beforeX = vacation.frame.minX
         let beforeY = vacation.frame.minY
-        attachScreenshot(named: "inspector-scroll-before", app: app)
+        attachScreenScreenshot(named: "inspector-scroll-before")
 
         vacation.tap()
         let inspector = app.collectionViews.matching(identifier: "budget-category-inspector").firstMatch
@@ -441,7 +441,7 @@ final class ActualistUITests: XCTestCase {
 
         app.buttons["Close Category Details"].tap()
         XCTAssertTrue(inspector.waitForNonExistence(timeout: 5))
-        attachScreenshot(named: "inspector-scroll-after", app: app)
+        attachScreenScreenshot(named: "inspector-scroll-after")
         let returnedExpectation = XCTNSPredicateExpectation(
             predicate: NSPredicate { _, _ in abs(vacation.frame.minY - beforeY) < 12 },
             object: nil
@@ -516,7 +516,7 @@ final class ActualistUITests: XCTestCase {
         XCTAssertTrue(app.tabBars.firstMatch.waitForExistence(timeout: 5))
         XCTAssertTrue(app.buttons["Add Transaction"].waitForExistence(timeout: 5))
         assertFinalCompactBudgetContentClearsBottomControls(in: app)
-        attachScreenshot(named: "stage-manager-compact-bottom", app: app)
+        attachScreenScreenshot(named: "stage-manager-compact-bottom")
 
         var returnedToSidebar = false
         for _ in 0..<8 where !returnedToSidebar {
@@ -573,7 +573,7 @@ final class ActualistUITests: XCTestCase {
         }
         XCTAssertEqual(window.frame.width, initialWidth, accuracy: 24)
         XCTAssertEqual(assignedAnchorMonth(in: app), anchor)
-        attachScreenshot(named: "resize-light-reversals", app: app)
+        attachScreenScreenshot(named: "resize-light-reversals")
         try testNativeWindowResizeTransitionsThroughWideSidebarAndCompactModes()
     }
 
@@ -611,7 +611,7 @@ final class ActualistUITests: XCTestCase {
         XCTAssertTrue(assigned.waitForExistence(timeout: 5))
         XCTAssertEqual(assigned.frame.midY, available.frame.midY, accuracy: 2)
         XCTAssertGreaterThanOrEqual(available.frame.minX, assigned.frame.maxX)
-        attachScreenshot(named: "resize-large-type", app: app)
+        attachScreenScreenshot(named: "resize-large-type")
     }
 
     @MainActor
@@ -762,12 +762,5 @@ final class ActualistUITests: XCTestCase {
             object: nil
         )
         return XCTWaiter.wait(for: [expectation], timeout: timeout) == .completed
-    }
-
-    private func attachScreenshot(named name: String, app: XCUIApplication) {
-        let attachment = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
-        attachment.name = name
-        attachment.lifetime = .keepAlways
-        add(attachment)
     }
 }

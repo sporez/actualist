@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// Nested review inside the History sheet: shows current → proposed per
-/// category and always requires confirmation (Q7). A blocked undo shows the
+/// category and always requires confirmation. A blocked undo shows the
 /// refusal reason and no confirm control; it writes nothing.
 struct HistoryUndoReviewView: View {
     @Environment(\.actualistDensity) private var density

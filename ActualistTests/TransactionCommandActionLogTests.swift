@@ -60,25 +60,6 @@ import Testing
         return try #require(try await ActionLogStorageSQL.actionLogRecord(id: actionID, in: database))
     }
 
-    private func makeSimpleDraft(
-        date: Date,
-        amount: Int,
-        categoryID: String?,
-        notes: String? = nil
-    ) -> TransactionDraft {
-        TransactionDraft(
-            accountID: "checking",
-            date: date,
-            amountMinorUnits: amount,
-            payeeID: "coffee",
-            payeeName: "Coffee Shop",
-            categoryID: categoryID,
-            notes: notes,
-            cleared: false,
-            isTransfer: false
-        )
-    }
-
     private func makeMessage(
         _ builder: inout LocalFirstSyncMessageBuilder,
         row: String,
@@ -219,13 +200,13 @@ import Testing
             ]
         )
         var builder = LocalFirstSyncMessageBuilder()
-        let drafts = try await SplitFamilySQL.createSplitTransactionMessages(
+        let drafts = try await SplitFamilySQL.createSplitFamilyWrite(
             draft: draft,
             parentTransactionID: cloneIDs[0],
             payeeID: "coffee",
             builder: &builder,
             in: database
-        )
+        ).messages
         let record = try await makeAction(
             database: database,
             drafts: drafts,
@@ -437,13 +418,13 @@ import Testing
             ]
         )
         var builder = LocalFirstSyncMessageBuilder()
-        let drafts = try await SplitFamilySQL.createSplitTransactionMessages(
+        let drafts = try await SplitFamilySQL.createSplitFamilyWrite(
             draft: draft,
             parentTransactionID: cloneIDs[0],
             payeeID: "coffee",
             builder: &builder,
             in: database
-        )
+        ).messages
         let record = try await makeAction(
             database: database,
             drafts: drafts,

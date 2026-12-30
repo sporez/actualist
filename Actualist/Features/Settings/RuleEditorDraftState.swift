@@ -7,23 +7,6 @@ import Foundation
 /// the rule-editor views can render layout and bind controls while a single,
 /// testable seam decides Actual-compatible `RuleCondition`/`RuleAction` field,
 /// type, operation, and value shapes.
-///
-/// It owns:
-/// - the default `RuleJSONValue` for each `RuleCondition.ValueKind`;
-/// - value-shape normalization when a condition's operation changes
-///   (``valueForChangedOperation(currentValue:operation:field:)``);
-/// - field-change re-derivation for `RuleCondition`
-///   (``condition(afterFieldChange:from:)``);
-/// - date range bounds and recurring date values;
-/// - action opening, operation, field and allocation changes, and split grouping;
-/// - native amount values <-> Actual minor-units conversion;
-/// - range `num1`/`num2` get/set for `isbetween` values;
-/// - exact Actual day ids <-> native calendar selections;
-/// - multi-value array add/remove and payee selection.
-///
-/// Behavior intentionally mirrors the inline logic previously embedded in the
-/// rule-editor SwiftUI views; the views now call these functions and assign the
-/// result rather than interpreting payload values in binding setters.
 enum RuleEditorDraftState {
     // MARK: Default value for a value kind
 
@@ -376,14 +359,7 @@ enum RuleEditorDraftState {
         currency: BudgetCurrency = .usd
     ) -> RuleJSONValue? {
         guard let amount = amountValue(fromText: text, currency: currency) else { return nil }
-        var range: [String: RuleJSONValue]
-        if case .object(let existing) = current {
-            range = existing
-        } else {
-            range = [:]
-        }
-        range[key] = amount
-        return .object(range)
+        return rangeValue(setting: amount, key: key, in: current)
     }
 
     /// The amount field named `key` (`"value"` for a plain amount, else a range bound): its starting text.
@@ -465,7 +441,7 @@ enum RuleEditorDraftState {
     }
 
     /// The range with one bound replaced; the other bound and the stored order are kept.
-    static func dateRangeValue(setting bound: RuleJSONValue, key: String, in current: RuleJSONValue) -> RuleJSONValue {
+    static func rangeValue(setting bound: RuleJSONValue, key: String, in current: RuleJSONValue) -> RuleJSONValue {
         var range: [String: RuleJSONValue] = [:]
         if case .object(let existing) = current { range = existing }
         range[key] = bound
@@ -510,18 +486,8 @@ enum RuleEditorDraftState {
 
     // MARK: Multi-value (oneOf / notOneOf)
 
-    /// The string identifiers stored in a multi-value array, ignoring non-string
-    /// entries defensively.
-    static func selectedIDs(_ raw: RuleJSONValue) -> [String] {
-        guard case .array(let values) = raw else { return [] }
-        return values.compactMap { item in
-            if case .string(let id) = item { return id }
-            return nil
-        }
-    }
-
-    /// The free-text strings stored in a multi-value array, ignoring non-string
-    /// entries defensively.
+    /// The strings (identifiers or free text) stored in a multi-value array,
+    /// ignoring non-string entries defensively.
     static func stringValues(_ raw: RuleJSONValue) -> [String] {
         guard case .array(let values) = raw else { return [] }
         return values.compactMap { item in
@@ -533,7 +499,7 @@ enum RuleEditorDraftState {
     /// Appends an identifier to a multi-value array, returning the input
     /// unchanged when the identifier is already present.
     static func appendID(_ id: String, to raw: RuleJSONValue) -> RuleJSONValue {
-        var ids = selectedIDs(raw)
+        var ids = stringValues(raw)
         guard !ids.contains(id) else { return raw }
         ids.append(id)
         return .array(ids.map(RuleJSONValue.string))
@@ -541,7 +507,7 @@ enum RuleEditorDraftState {
 
     /// Removes an identifier from a multi-value array.
     static func removeID(_ id: String, from raw: RuleJSONValue) -> RuleJSONValue {
-        var ids = selectedIDs(raw)
+        var ids = stringValues(raw)
         ids.removeAll { $0 == id }
         return .array(ids.map(RuleJSONValue.string))
     }
@@ -571,7 +537,7 @@ enum RuleEditorDraftState {
         isMultiValue: Bool
     ) -> RuleJSONValue {
         if isMultiValue {
-            return selectedIDs(current).contains(id)
+            return stringValues(current).contains(id)
                 ? removeID(id, from: current)
                 : appendID(id, to: current)
         }

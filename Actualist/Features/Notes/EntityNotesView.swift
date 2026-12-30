@@ -29,11 +29,13 @@ struct EntityNotesView: View {
 
     var body: some View {
         ReviewSheetContent {
-            ReviewSheetHeader(title: viewModel.target.title)
+            ReviewSheetHeader(title: viewModel.title)
             if viewModel.isPrivacyModeEnabled {
                 privacyContent
             } else if viewModel.isLoading || viewModel.phase == .idle {
                 loadingContent
+            } else if case .loadFailed(let message) = viewModel.phase {
+                loadFailedContent(message: message)
             } else {
                 editorContent
             }
@@ -93,10 +95,7 @@ struct EntityNotesView: View {
             .animation(reduceMotion ? nil : .smooth(duration: 0.2), value: isMarkdownHelpExpanded)
             .accessibilityIdentifier("notes-markdown-help")
 
-            TextEditor(text: Binding(
-                get: { viewModel.text },
-                set: { viewModel.text = $0 }
-            ))
+            TextEditor(text: $viewModel.text)
             .font(ActualistTypography.body(for: density))
             .foregroundStyle(ActualistTheme.primaryText)
             .accessibilityIdentifier("entity-notes-editor")
@@ -122,6 +121,20 @@ struct EntityNotesView: View {
                 .font(ActualistTypography.rowTitle(for: density))
                 .foregroundStyle(ActualistTheme.secondaryText)
         }
+    }
+
+    private func loadFailedContent(message: String?) -> some View {
+        VStack(spacing: 16) {
+            Text(message ?? "Could not load this note.")
+                .font(ActualistTypography.rowLabel(for: density))
+                .foregroundStyle(ActualistTheme.danger)
+                .multilineTextAlignment(.center)
+            Button("Try Again") {
+                Task { await viewModel.load(repository: repository) }
+            }
+            .buttonStyle(.glass)
+        }
+        .padding()
     }
 
     private var privacyContent: some View {

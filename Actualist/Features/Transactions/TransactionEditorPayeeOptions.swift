@@ -1,63 +1,22 @@
 import Foundation
 
-struct TransactionEditorPayeeOption: Identifiable, Hashable {
-    let payee: ActualPayee
-    let transferAccountName: String?
-
-    var id: String {
-        payee.id ?? payee.name
-    }
-
-    var title: String {
-        transferAccountName ?? payee.name
-    }
-
-    var isTransfer: Bool {
-        payee.transferAccount != nil
-    }
-}
-
-struct TransactionEditorPayeeSection: Identifiable, Hashable {
-    enum Kind: String {
-        case payees
-        case transfers
-    }
-
-    let kind: Kind
-    let options: [TransactionEditorPayeeOption]
-
-    var id: Kind {
-        kind
-    }
-}
-
 struct TransactionEditorPayeeOptions {
     let accounts: [ActualAccount]
     let payees: [ActualPayee]
 
-    var sections: [TransactionEditorPayeeSection] {
-        let options = payees.compactMap(option(for:))
-        return [
-            TransactionEditorPayeeSection(
-                kind: .payees,
-                options: options.filter { !$0.isTransfer }
-            ),
-            TransactionEditorPayeeSection(
-                kind: .transfers,
-                options: options.filter(\.isTransfer)
-            )
-        ]
-        .filter { !$0.options.isEmpty }
-    }
-
     var pickerItems: [PayeePickerItem] {
-        sections.flatMap { section in
-            section.options.map { option in
-                PayeePickerItem(
-                    id: option.id, title: option.title, isTransfer: option.isTransfer,
-                    searchAliases: [option.payee.name, option.transferAccountName].compactMap { $0 }
-                )
+        payees.compactMap { payee in
+            guard let title = resolvedName(for: payee),
+                  !title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+                return nil
             }
+            let transferAccountName = payee.transferAccount == nil ? nil : title
+            return PayeePickerItem(
+                id: payee.id ?? payee.name,
+                title: transferAccountName ?? payee.name,
+                isTransfer: payee.transferAccount != nil,
+                searchAliases: [payee.name, transferAccountName].compactMap { $0 }
+            )
         }
     }
 
@@ -84,18 +43,6 @@ struct TransactionEditorPayeeOptions {
     func splitLineCategoryLabel(payeeID: String?, accountID: String?) -> BuiltInCategoryLabel? {
         if isOffBudget(accountID: accountID) { return .offBudget }
         return transferCrossesBudget(payeeID: payeeID, from: accountID) == false ? .accountTransfer : nil
-    }
-
-    private func option(for payee: ActualPayee) -> TransactionEditorPayeeOption? {
-        guard let title = resolvedName(for: payee),
-              !title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
-            return nil
-        }
-
-        return TransactionEditorPayeeOption(
-            payee: payee,
-            transferAccountName: payee.transferAccount == nil ? nil : title
-        )
     }
 
     private func resolvedName(for payee: ActualPayee) -> String? {

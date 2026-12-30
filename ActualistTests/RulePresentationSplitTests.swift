@@ -127,8 +127,6 @@ struct RulePresentationSplitTests {
             )
         )
         #expect(details == ["Action: Set Category Groceries"])
-        #expect(!details.contains("Apply to all"))
-        #expect(!details.contains(where: { $0.hasPrefix("Split ") }))
     }
 
     private func splitRule(conditionsJSON: String, actionsJSON: String) -> ManagedRule {

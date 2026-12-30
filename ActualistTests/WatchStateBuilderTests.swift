@@ -37,7 +37,7 @@ struct WatchStateBuilderTests {
             attention: .init(uncategorizedCount: 2, overspentCategoryIDs: ["food"]),
             recentTransactions: [ActualTransaction(
                 id: "item", account: "a", date: "2026-07-02", amount: -12345, payee: "cafe",
-                payeeName: nil, importedPayee: nil, category: "food", notes: nil, cleared: .bool(true)
+                payeeName: nil, importedPayee: nil, category: "food", notes: nil, cleared: true
             )],
             transactionLookup: TransactionRowLookup(payeeNames: ["cafe": "Private cafe"], categoryNames: ["food": "Private food"]),
             netWorth: nil

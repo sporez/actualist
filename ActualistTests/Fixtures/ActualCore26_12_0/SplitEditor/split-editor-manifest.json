@@ -12,7 +12,7 @@
   "helpers": [
     {
       "path": "scripts/split-editor-parity/cases.mjs",
-      "sha256": "11d290dca8c68bdf6757f39f815d7f8829b55d3a9671d43514c93afe9701d961"
+      "sha256": "24c747b03789bedacf38bed89cc64d3c9938c11d4c436394ef60fe88506cf96d"
     },
     {
       "path": "scripts/split-editor-parity/normalize.mjs",
@@ -24,7 +24,7 @@
     },
     {
       "path": "scripts/split-editor-parity/client.template",
-      "sha256": "18d6c7f5670bc0ad63e337ff2ed1f4420de76847652e997105e50f1a72e15701"
+      "sha256": "f38f41f5c34dd4445015d2d6dcde995182f50f1654455382a9aa1faf2957e7c1"
     },
     {
       "path": "scripts/parity/lib/oracle-pin.mjs",
@@ -136,7 +136,7 @@
   "fixtures": [
     {
       "path": "ActualistTests/Fixtures/ActualCore26_12_0/SplitEditor/split-editor-contract.json",
-      "sha256": "d56285a99da01115711b5e40a7b5b967590311467c40a6fc81cfb098e55c3709",
+      "sha256": "55f5e6651b51b490b50ac9005415f7bbe3ffeb25b3e6b0eefad519eb3a2188d4",
       "caseIDs": [
         "convert-categorized",
         "convert-without-category-or-payee",
@@ -193,6 +193,8 @@
         "off-budget-split-edit-notes",
         "parent-notes-edit",
         "parent-cleared-then-add",
+        "notes-edit-without-category",
+        "category-named-uncategorized-chosen",
         "child-transfer-on-new-split",
         "child-transfer-on-stored-child",
         "child-transfer-same-day-destination",

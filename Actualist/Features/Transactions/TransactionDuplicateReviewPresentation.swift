@@ -5,13 +5,11 @@ import Foundation
 struct TransactionDuplicateReviewDisplay: Equatable {
     struct Row: Equatable, Identifiable {
         let id: String
-        let sourceTransactionID: String
         let role: String
         /// Payee name when known, else `role`.
         let title: String
         let context: String
         let amount: String
-        let note: String?
     }
 
     struct Group: Equatable, Identifiable {
@@ -62,7 +60,6 @@ struct TransactionDuplicateReviewDisplay: Equatable {
                     )
                     return Row(
                         id: row.duplicateTransactionID,
-                        sourceTransactionID: row.sourceTransactionID,
                         role: role,
                         title: TransactionCommandReviewFormatting.rowTitle(
                             payeeName: row.payeeName,
@@ -77,8 +74,7 @@ struct TransactionDuplicateReviewDisplay: Equatable {
                             seed: "duplicate-review-\(row.duplicateTransactionID)-\(row.amountMinorUnits)",
                             currency: currency,
                             isPrivacyModeEnabled: isPrivacyModeEnabled
-                        ),
-                        note: nil
+                        )
                     )
                 }
             )

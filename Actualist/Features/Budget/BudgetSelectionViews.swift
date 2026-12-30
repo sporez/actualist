@@ -12,14 +12,6 @@ struct BudgetOverspentCategoriesView: View {
 
     let isPrivacyModeEnabled: Bool
 
-    init(
-        viewModel: BudgetViewModel,
-        isPrivacyModeEnabled: Bool
-    ) {
-        self.viewModel = viewModel
-        self.isPrivacyModeEnabled = isPrivacyModeEnabled
-    }
-
     private var displayedOptions: [BudgetOverspentCategoryOption] {
         guard viewModel.isTrackingBudget, isPrivacyModeEnabled else { return viewModel.overspentCategoryOptions }
         return BudgetOverspendingPresentation.options(

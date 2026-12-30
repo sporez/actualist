@@ -105,11 +105,7 @@ struct ReconciledTransactionMutationTests {
                 builder: &builder
             )
             Issue.record("A stale confirmation changed newly reconciled data")
-        } catch let error as ReconciledTransactionMutationError {
-            guard case .confirmationRequired(let freshReview) = error else {
-                Issue.record("Expected a fresh reconciliation review")
-                return
-            }
+        } catch ReconciledTransactionMutationError.confirmationRequired(let freshReview) {
             #expect(freshReview.pairedReconciledTransactionIDs == ["paired"])
         }
     }
@@ -143,11 +139,7 @@ struct ReconciledTransactionMutationTests {
                 )
             )
             Issue.record("A stale confirmation committed messages against newly reconciled data")
-        } catch let error as ReconciledTransactionMutationError {
-            guard case .confirmationRequired(let freshReview) = error else {
-                Issue.record("Expected a fresh reconciliation review")
-                return
-            }
+        } catch ReconciledTransactionMutationError.confirmationRequired(let freshReview) {
             #expect(freshReview.pairedReconciledTransactionIDs == ["paired"])
         }
 

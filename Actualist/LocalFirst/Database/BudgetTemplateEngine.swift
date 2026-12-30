@@ -83,7 +83,6 @@ struct BudgetTemplateEngine {
         static let lookBack = 0...1_200
         static let numMonths = 1...1_200
         static let numWeeks = 1...1_200
-        static let year = BudgetTemplateCalendar.year
         static let weight = 0.0...1_000_000.0
         static let maximumEntriesPerCategory = 1_000
     }
@@ -101,15 +100,11 @@ struct BudgetTemplateEngine {
             guard isInitiallyMet, !holdsExcess else {
                 return 0
             }
-            return try Self.checkedSubtract(limitAmount, fromLastMonth)
+            return try BudgetTemplateEngine.checkedSubtract(limitAmount, fromLastMonth)
         }
 
         func releasedExcess() throws -> Int {
-            max(0, try Self.checkedSubtract(0, initialBudgetedAmount()))
-        }
-
-        private static func checkedSubtract(_ lhs: Int, _ rhs: Int) throws -> Int {
-            try BudgetTemplateEngine.checkedSubtract(lhs, rhs)
+            max(0, try BudgetTemplateEngine.checkedSubtract(0, initialBudgetedAmount()))
         }
     }
 
@@ -187,10 +182,6 @@ struct BudgetTemplateEngine {
             throw LocalFirstError.unsupportedTemplate("copy")
         }
         return try BudgetTemplateCalendar.shiftedMonth(monthValue, by: -lookBack)
-    }
-
-    func shiftedPeriodicDate(_ dayID: String, by amount: Int, period: String) throws -> String {
-        try BudgetTemplateCalendar.shiftedPeriodicDate(dayID, by: amount, period: period)
     }
 
     static func checkedAdd(_ lhs: Int, _ rhs: Int) throws -> Int {

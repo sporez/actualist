@@ -8,7 +8,6 @@ struct AccountTransactionsSummaryView: View {
     let categoryCarryoverIsEnabled: Bool?
     let categoryNotePresentation: ActualNotePresentation?
     let categoryCarryoverIsUpdating: Bool
-    let canEditCategoryCarryover: Bool
     let categoryCarryoverErrorMessage: String?
     let onCategoryCarryoverChanged: @MainActor (Bool) -> Void
     var templateDoor: BudgetTemplateDoorRow? = nil
@@ -117,7 +116,7 @@ struct AccountTransactionsSummaryView: View {
             )
             .labelsHidden()
             .tint(ActualistTheme.accent)
-            .disabled(!canEditCategoryCarryover || categoryCarryoverIsUpdating)
+            .disabled(categoryCarryoverIsUpdating)
             .accessibilityValue(isEnabled ? "On" : "Off")
         }
         .padding(.vertical, 10)

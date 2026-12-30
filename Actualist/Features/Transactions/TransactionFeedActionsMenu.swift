@@ -19,8 +19,7 @@ struct TransactionFeedActionsMenu: View {
                 budgetID: budgetID,
                 repository: repository,
                 onMoreFilters: onMoreFilters,
-                onSavedFilters: onSavedFilters,
-                showsTitle: true
+                onSavedFilters: onSavedFilters
             )
             #if DEBUG && targetEnvironment(simulator)
             if NotificationReviewFixture.enabled(in: appState) {

@@ -164,17 +164,11 @@ enum TransactionQuerySQL {
         db: Database
     ) throws -> TransactionQuerySelection {
         guard try database.tableExists("transactions", db: db) else {
-            let page = TransactionQueryPage(
-                transactions: [],
-                reachedEnd: true,
-                nextOffset: max(0, offset),
-                totalMatchCount: 0,
-                querySignature: query.signature,
-                matchingTransactionIDs: [],
-                contributingTransactionIDs: [],
-                attachedContextTransactionIDs: []
+            return emptyTransactionQuerySelection(
+                query: query,
+                offset: max(0, offset),
+                totalMatchCount: 0
             )
-            return TransactionQuerySelection(page: page, contributingTransactions: [])
         }
 
         let compiled = try compileTransactionQuery(scope: scope, query: query, in: database, db: db)

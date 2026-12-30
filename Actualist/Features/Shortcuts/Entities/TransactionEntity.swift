@@ -87,7 +87,7 @@ struct TransactionEntity: AppEntity {
             account: maps.accountNames[transaction.account] ?? transaction.account,
             category: transaction.category.flatMap { maps.categoryNames[$0] },
             notes: transaction.notes,
-            cleared: transaction.cleared?.boolValue ?? false,
+            cleared: transaction.cleared ?? false,
             isTransfer: transaction.payee.map { maps.transferPayeeIDs.contains($0) } ?? false
         )
     }

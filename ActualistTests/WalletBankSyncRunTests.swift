@@ -136,7 +136,7 @@ struct WalletBankSyncRunTests {
         #expect(model.resultLines.isEmpty)
         let synced = try #require(model.displayedAccounts.first { $0.id == initial.id })
         #expect(synced.subtitle == "Apple Wallet · Synced just now")
-        #expect(synced.statusColorKind == .healthy && synced.canUnlink)
+        #expect(synced.syncState == .healthy && synced.canUnlink)
         #expect(fixture.client.queries.count == 4 && !fixture.client.requests.contains(true))
         fixture.addPendingCardPurchase()
         fixture.client.currentBalance = -1_000
@@ -261,7 +261,7 @@ struct WalletBankSyncRunTests {
             #expect(remote.bankSyncLinked && accounts.syncState(for: remote, wallet: cached) == remote.bankSyncState)
         }
         let blocked = try #require(model.displayedAccounts.first { $0.walletRow != nil })
-        #expect(blocked.statusColorKind == .failed && blocked.statusText == "Needs attention")
+        #expect(blocked.syncState == .failed && blocked.statusText == "Needs attention")
         #expect(blocked.walletRow?.status == WalletAccessError.denied.errorDescription)
         let remoteIDs = ["checking", "credit", "tracking"]
         #expect(model.resultLines.map(\.id) == remoteIDs + ["wallet-\(fixture.link.id)", "wallet-\(fixture.card.id)"])

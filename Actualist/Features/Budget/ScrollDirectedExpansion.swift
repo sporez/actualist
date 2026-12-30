@@ -18,8 +18,7 @@ struct ScrollDirectedExpansion: Equatable {
         previousOffset: CGFloat,
         offset: CGFloat,
         maxOffset: CGFloat,
-        allowsExpansion: Bool = true,
-        threshold: CGFloat = Self.defaultThreshold
+        allowsExpansion: Bool = true
     ) {
         if maxOffset <= 0 || offset <= 0 {
             isExpanded = true
@@ -27,7 +26,7 @@ struct ScrollDirectedExpansion: Equatable {
         }
 
         let delta = offset - previousOffset
-        guard abs(delta) >= threshold else {
+        guard abs(delta) >= Self.defaultThreshold else {
             return
         }
 

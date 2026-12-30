@@ -364,7 +364,7 @@ private final class SchedulePostingCoordinatorRepositoryFake: ScheduleRepository
             postsTransaction: false, customUpcomingLength: nil, sortOrder: 1,
             rawConditionsJSON: nil, rawActionsJSON: nil,
             capabilities: ScheduleMutationCapabilities(
-                canRead: true, canEditMetadata: true, canEditAccount: true,
+                canEditMetadata: true, canEditAccount: true,
                 canEditPayee: true, canEditAmount: true, canEditDate: true,
                 canSkip: true, canComplete: false, canDelete: true, canPost: true
             ),

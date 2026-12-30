@@ -4,11 +4,9 @@ import Observation
 @MainActor
 @Observable
 final class PayeesViewModel {
-    enum ListFilter: String, CaseIterable, Identifiable {
-        case all = "All"
-        case unused = "Unused"
-
-        var id: String { rawValue }
+    enum ListFilter: Hashable {
+        case all
+        case unused
     }
 
     var snapshot: PayeeManagementSnapshot = .empty

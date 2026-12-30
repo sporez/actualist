@@ -96,7 +96,6 @@ struct ScheduleRuleProjection: Hashable, Sendable {
             dateRule: dateRule,
             occurrenceMatchingMode: occurrenceMatchingMode,
             capabilities: ScheduleMutationCapabilities(
-                canRead: true,
                 canEditMetadata: canEditMetadata,
                 canEditAccount: canEditAccount,
                 canEditPayee: canEditPayee,
@@ -190,7 +189,6 @@ struct ScheduleRuleProjection: Hashable, Sendable {
             dateRule: .unavailable,
             occurrenceMatchingMode: .exact,
             capabilities: ScheduleMutationCapabilities(
-                canRead: true,
                 canEditMetadata: linkage.hasValidLink,
                 canEditAccount: false,
                 canEditPayee: false,

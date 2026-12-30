@@ -69,13 +69,11 @@ struct SimpleFINTransactionsResponse: Equatable, Sendable {
 }
 
 actor ActualServerSimpleFINClient: SimpleFINServerTransport {
-    let baseURL: URL
     private let customHeaders: HTTPHeaderFields
     private let requests: ActualServerRequestBuilder
     private let session: URLSession
 
     init(baseURL: URL, customHeaders: HTTPHeaderFields = .empty, session: URLSession? = nil) {
-        self.baseURL = baseURL
         self.customHeaders = customHeaders
         self.requests = ActualServerRequestBuilder(baseURL: baseURL, customHeaders: customHeaders)
         self.session = session ?? URLSession(

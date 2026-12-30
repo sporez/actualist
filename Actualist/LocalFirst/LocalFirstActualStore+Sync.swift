@@ -592,11 +592,9 @@ extension LocalFirstActualStore {
         }
     }
 
-    /// Maps a raw sync failure onto the typed condition the UI needs. When the
-    /// server refuses a sync because this budget's encryption identity changed,
-    /// returns `LocalFirstError.budgetEncryptionChanged`; every other failure —
-    /// including an unrelated HTTP 400, a plain server-side sync reset, or a
-    /// transport error — is returned unchanged.
+    /// Maps encryption identity changes and clock drift to
+    /// `LocalFirstError.budgetEncryptionChanged` and `LocalFirstError.clockDrift`.
+    /// Other sync failures pass through unchanged.
     ///
     /// Actual reports a key or group mismatch as a bare token in the 400 body.
     /// `file-has-new-key` is unambiguous: the `keyID` Actualist sent is not the

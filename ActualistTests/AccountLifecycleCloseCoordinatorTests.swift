@@ -72,7 +72,7 @@ struct AccountLifecycleCloseCoordinatorTests {
             throw error
         }
         switch invalidation {
-        case "context": coordinator.contextDidChange(to: savingsIdentity)
+        case "context": coordinator.invalidate()
         case "privacy": coordinator.updatePrivacyMode(true)
         case "replacement":
             let replacement = AccountLifecycleCloseCoordinatorRepository()
@@ -210,7 +210,7 @@ struct AccountLifecycleCloseCoordinatorTests {
             throw error
         }
 
-        coordinator.contextDidChange(to: savingsIdentity)
+        coordinator.invalidate()
         repository.reviewResult = review(identity: savingsIdentity)
         let replacementTask = try #require(coordinator.loadReview(
             request: request(identity: savingsIdentity), repository: repository

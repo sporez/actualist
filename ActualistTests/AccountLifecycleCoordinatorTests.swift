@@ -56,7 +56,7 @@ struct AccountLifecycleCoordinatorTests {
         #expect(repository.renameCalls == 1)
         #expect(coordinator.isSubmitting)
 
-        repository.finishRename(with: .applied(outcome(
+        repository.finishRename(with: .applied(AccountLifecycleOutcome(
             operation: .rename,
             account: AccountLifecycleAccount(
                 id: "checking",
@@ -112,7 +112,7 @@ struct AccountLifecycleCoordinatorTests {
 
     @Test func peerCompletedReopenCompletesWithoutPublishingMutation() async throws {
         let repository = LifecycleCoordinatorRepository()
-        repository.reopenResult = .noChange(outcome(operation: .reopen, account: openAccount))
+        repository.reopenResult = .noChange(AccountLifecycleOutcome(operation: .reopen, account: openAccount))
         let coordinator = AccountLifecycleCoordinator()
         var mutationCount = 0
         coordinator.beginReopen(identity: identity, account: closedAccount)
@@ -211,7 +211,7 @@ struct AccountLifecycleCoordinatorTests {
         #expect(repository.closeCalls == 1)
         #expect(coordinator.successFeedback == 0)
 
-        repository.closeResult = .applied(outcome(operation: .close, account: closedAccount))
+        repository.closeResult = .applied(AccountLifecycleOutcome(operation: .close, account: closedAccount))
         var mutation: AccountLifecycleOutcome?
         let applied = try #require(coordinator.confirmReview(repository: repository, currentSessionGeneration: { 1 }) { _, outcome in
             mutation = outcome
@@ -229,10 +229,7 @@ struct AccountLifecycleCoordinatorTests {
         let coordinator = AccountLifecycleCoordinator()
         coordinator.beginReopen(identity: identity, account: closedAccount)
 
-        coordinator.contextDidChange(to: AccountLifecycleIdentity(
-            budgetID: "other-budget",
-            accountID: "checking"
-        ))
+        coordinator.invalidate()
 
         #expect(coordinator.state == .idle)
 
@@ -286,11 +283,8 @@ struct AccountLifecycleCoordinatorTests {
             throw error
         }
 
-        coordinator.contextDidChange(to: AccountLifecycleIdentity(
-            budgetID: "other-budget",
-            accountID: "checking"
-        ))
-        repository.finishRename(with: .applied(outcome(
+        coordinator.invalidate()
+        repository.finishRename(with: .applied(AccountLifecycleOutcome(
             operation: .rename,
             account: AccountLifecycleAccount(
                 id: "checking",
@@ -352,7 +346,7 @@ struct AccountLifecycleCoordinatorTests {
         }
 
         coordinator.updatePrivacyMode(true)
-        repository.finishReopen(with: .applied(outcome(
+        repository.finishReopen(with: .applied(AccountLifecycleOutcome(
             operation: .reopen,
             account: openAccount
         )))
@@ -516,13 +510,6 @@ struct AccountLifecycleCoordinatorTests {
             isClosed: true,
             accountGroupID: nil
         )
-    }
-
-    private func outcome(
-        operation: AccountLifecycleOperation,
-        account: AccountLifecycleAccount
-    ) -> AccountLifecycleOutcome {
-        AccountLifecycleOutcome(operation: operation, account: account)
     }
 
     private func review(request: AccountLifecycleReviewRequest) -> AccountLifecycleReview {

@@ -239,7 +239,7 @@ struct TransactionEditorMutationCoordinatorTests {
             importedPayee: nil,
             category: "groceries",
             notes: nil,
-            cleared: .bool(true),
+            cleared: true,
             reconciled: true
         )
     }

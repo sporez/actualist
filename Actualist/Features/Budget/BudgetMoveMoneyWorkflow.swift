@@ -81,18 +81,6 @@ final class BudgetMoveMoneyWorkflow {
         return message
     }
 
-    func amountDollars(using currency: BudgetCurrency) -> Double {
-        guard let draft else {
-            return 0
-        }
-
-        if let allocation = focusedAllocation(in: draft) {
-            return currency.displayUnits(fromMinorUnits: allocation.amount)
-        }
-
-        return currency.displayUnits(fromMinorUnits: draft.amount)
-    }
-
     var displayAmount: Int {
         guard let draft else {
             return 0
@@ -309,20 +297,6 @@ final class BudgetMoveMoneyWorkflow {
         let typed = BudgetMoneyInputFormat.digitFieldText(minorUnits: focusedAmount(in: draft), currency: currency)
         guard let amount = BudgetMoneyInputFormat.digitFieldMinorUnits(typed + String(digit), currency: currency),
               amount <= Self.maximumUserAmountMinorUnits else {
-            return
-        }
-        setFocusedAmount(amount, draft: &draft)
-        self.draft = draft
-    }
-
-    func deleteDigit(currency: BudgetCurrency) {
-        cancelCoverIntro()
-        guard var draft = editableDraft else {
-            return
-        }
-
-        let typed = BudgetMoneyInputFormat.digitFieldText(minorUnits: focusedAmount(in: draft), currency: currency)
-        guard let amount = BudgetMoneyInputFormat.digitFieldMinorUnits(String(typed.dropLast()), currency: currency) else {
             return
         }
         setFocusedAmount(amount, draft: &draft)

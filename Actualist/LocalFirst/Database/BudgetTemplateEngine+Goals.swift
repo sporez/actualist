@@ -1,9 +1,5 @@
 import Foundation
 
-extension BudgetTemplateEngine.Category {
-    var isGoalOnly: Bool { entries.isGoalOnly }
-}
-
 extension Array where Element == BudgetTemplateEntry {
     /// Goal directives only: no `template` entry other than a limit.
     var isGoalOnly: Bool {
@@ -24,7 +20,7 @@ extension BudgetTemplateEngine {
             }
             var amount = budgetedByCategory[categoryID] ?? 0
             if let goalEntry = category.entries.first(where: \.isGoal) {
-                if category.isGoalOnly {
+                if category.entries.isGoalOnly {
                     amount = category.previouslyBudgeted
                 }
                 guard let goalAmount = goalEntry.amount else {

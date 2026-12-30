@@ -124,7 +124,6 @@ struct TransactionCalendarDay: Identifiable, Hashable, Sendable {
     let expenses: Int
 
     var id: String { dayID }
-    var date: Date { ReportCalendar.date(fromDayID: dayID) ?? .distantPast }
 }
 
 struct TransactionCalendarMonth: Identifiable, Equatable, Sendable {
@@ -156,8 +155,6 @@ struct ReportDailyActivity: Equatable, Sendable {
     var expenses = 0
     var uncategorized = 0
     var spending = 0
-
-    var net: Int { income - expenses }
 }
 
 enum ReportCalendar {

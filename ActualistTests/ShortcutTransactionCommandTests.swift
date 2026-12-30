@@ -160,6 +160,45 @@ struct ShortcutTransactionCommandTests {
         #expect(transaction.category == nil)
     }
 
+    @Test(arguments: ["Coffee Shop", "Bakery"])
+    func updatingOnlyThePayeeNameReplacesThePayee(name: String) async throws {
+        let (session, _) = try await makeSession()
+        let created = try await ShortcutTransactionCommand.log(
+            .init(amountMinorUnits: 900, direction: .spend, accountID: "checking", payeeName: "Shop", cleared: false),
+            session: session
+        )
+
+        let updated = try await ShortcutTransactionCommand.update(
+            .init(transactionID: created.id, payeeName: name),
+            session: session
+        )
+
+        #expect(updated.payee == name)
+        let storedPayeeID = try await session.actualTransaction(id: created.id).payee
+        let payees = try await session.payees(includeTransfers: false)
+        #expect(payees.first { $0.id == storedPayeeID }?.name == name)
+        #expect(payees.count { $0.name == name } == 1)
+    }
+
+    @Test(arguments: ["coffee", "coffee-2"])
+    func updatingWithTheCurrentPayeeNameKeepsThatPayeeAmongDuplicates(payeeID: String) async throws {
+        let (session, _) = try await makeSession(extraSQL: """
+            INSERT INTO payees VALUES ('coffee-2', 'Coffee Shop', NULL, 0);
+            INSERT INTO payee_mapping VALUES ('coffee-2', 'coffee-2');
+            """)
+        let created = try await ShortcutTransactionCommand.log(
+            .init(amountMinorUnits: 900, direction: .spend, accountID: "checking", payeeID: payeeID, cleared: false),
+            session: session
+        )
+
+        _ = try await ShortcutTransactionCommand.update(
+            .init(transactionID: created.id, payeeName: "coffee shop"),
+            session: session
+        )
+
+        #expect(try await session.actualTransaction(id: created.id).payee == payeeID)
+    }
+
     @Test func updateAndCategorizeAndDeleteApplyImmediately() async throws {
         let (session, _) = try await makeSession()
         let created = try await ShortcutTransactionCommand.log(
@@ -308,6 +347,41 @@ struct ShortcutTransactionCommandTests {
         #expect(cleared.cleared)
         #expect(try await session.actualTransaction(id: "split-a").id == "split-a")
         #expect(try await session.actualTransaction(id: "split-b").id == "split-b")
+    }
+
+    // Setting Cleared or notes on a row with no payee must not turn the display
+    // fallback "Unknown" into a payee the edit then creates.
+    @Test(arguments: ["plain-txn", "empty-payee-txn", "split-parent"])
+    func clearingAPayeelessTransactionKeepsItPayeeless(transactionID: String) async throws {
+        let bundle = try await fixtures.makeOpenedWritableStoreBundle(
+            additionalFixtureSQL: """
+            INSERT INTO transactions (id, acct, date, amount, category, tombstone, parent_id, is_parent, isChild, description)
+                VALUES ('plain-txn', 'checking', 20260712, -1500, NULL, 0, NULL, 0, 0, NULL);
+            INSERT INTO transactions (id, acct, date, amount, category, tombstone, parent_id, is_parent, isChild, description)
+                VALUES ('empty-payee-txn', 'checking', 20260712, -1600, NULL, 0, NULL, 0, 0, '');
+            INSERT INTO transactions (id, acct, date, amount, category, tombstone, parent_id, is_parent, isChild)
+                VALUES ('split-parent', 'checking', 20260710, -5000, NULL, 0, NULL, 1, 0);
+            INSERT INTO transactions (id, acct, date, amount, category, tombstone, parent_id, is_parent, isChild)
+                VALUES ('split-a', 'checking', 20260710, -2000, 'groceries', 0, 'split-parent', 0, 1);
+            INSERT INTO transactions (id, acct, date, amount, category, tombstone, parent_id, is_parent, isChild)
+                VALUES ('split-b', 'checking', 20260710, -3000, 'utilities', 0, 'split-parent', 0, 1);
+            """
+        )
+        let session = ShortcutsBudgetSession(appState: try fixtures.makeAppState(for: bundle))
+        let database = try bundle.store.requireDatabase(for: "group-1")
+        #expect(try await database.pendingLocalSyncMessages().isEmpty)
+
+        let cleared = try await ShortcutTransactionCommand.setCleared(
+            transactionID: transactionID,
+            cleared: true,
+            session: session
+        )
+
+        #expect(cleared.cleared)
+        #expect(try await session.actualTransaction(id: transactionID).payee == nil)
+        // No payee cell on the row, and no new payee.
+        let queued = try await database.pendingLocalSyncMessages().map(\.message)
+        #expect(Set(queued.map { "\($0.dataset).\($0.column)" }) == ["transactions.cleared"])
     }
 
     @Test func splitStructureChangesFailInsteadOfCorrupting() async throws {
@@ -484,6 +558,7 @@ struct ShortcutTransactionCommandTests {
         let row = try await session.actualTransaction(id: saved.id)
         #expect(row.account == accountID)
         #expect(row.amount == amount)
+        #expect((row.payee == nil) == (payee == nil))
         if let payee { #expect(saved.payee == payee) }
     }
 

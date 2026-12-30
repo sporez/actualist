@@ -76,7 +76,7 @@ struct RuleValueEditor: View {
                 items: (options?.payees ?? []).map {
                     PayeePickerItem(id: $0.id, title: $0.name, isTransfer: $0.isTransfer)
                 },
-                selectedIDs: Set(isMultiValue ? selectedIDs : selectedID.map { [$0] } ?? []),
+                selectedIDs: Set(isMultiValue ? stringValues : selectedID.map { [$0] } ?? []),
                 allowsMultipleSelection: isMultiValue,
                 isLoading: options == nil,
                 searchPrompt: "Search payees"
@@ -151,7 +151,7 @@ struct RuleValueEditor: View {
     private var multiValueEditor: some View {
         if RuleCondition.valueKind(for: field) == .id {
             VStack(alignment: .leading, spacing: 8) {
-                ForEach(selectedIDs, id: \.self) { id in
+                ForEach(stringValues, id: \.self) { id in
                     HStack {
                         Text(multiValueName(for: id))
                             .frame(maxWidth: .infinity, alignment: .leading)
@@ -211,10 +211,6 @@ struct RuleValueEditor: View {
         }
     }
 
-    private var selectedIDs: [String] {
-        RuleEditorDraftState.selectedIDs(value)
-    }
-
     private var stringValues: [String] {
         RuleEditorDraftState.stringValues(value)
     }
@@ -235,7 +231,7 @@ struct RuleValueEditor: View {
     }
 
     private var availableMultiValueChoices: [(id: String, name: String)] {
-        (choices ?? []).filter { !selectedIDs.contains($0.id) }
+        (choices ?? []).filter { !stringValues.contains($0.id) }
     }
 
     private func multiValueName(for id: String) -> String {
@@ -308,7 +304,7 @@ struct RuleValueEditor: View {
     private func dateBoundBinding(_ key: String) -> Binding<RuleJSONValue> {
         Binding(
             get: { RuleEditorDraftState.dateBound(value, key: key) },
-            set: { value = RuleEditorDraftState.dateRangeValue(setting: $0, key: key, in: value) }
+            set: { value = RuleEditorDraftState.rangeValue(setting: $0, key: key, in: value) }
         )
     }
 

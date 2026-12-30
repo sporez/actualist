@@ -3,20 +3,12 @@ import Foundation
 /// What a run reported for one account, kept as the real names and amounts so
 /// the result rows follow Sample Values being switched on or off afterwards.
 struct BankSyncResultSource: Equatable {
-    struct Match: Equatable {
-        let transactionID: String
-        let payeeName: String?
-        let dayID: String
-        let amountMinorUnits: Int
-        let changes: [BankSyncReview.MatchChange]
-    }
-
     let id: String
     let accountID: String
     let accountName: String
     let addedCount: Int
     let updatedCount: Int
-    let matches: [Match]
+    let matches: [BankSyncReview.MatchDetail]
     let problemCount: Int
     let problemSummary: String?
     enum Status: Equatable {
@@ -53,7 +45,7 @@ struct BankSyncResultSource: Equatable {
             matchLines: matches.map { match in
                 BankSyncViewModel.ReviewMatchLine(
                     id: match.transactionID,
-                    title: match.payeeName.map(privacy.payeeName) ?? "Transaction",
+                    title: match.currentPayeeName.map(privacy.payeeName) ?? "Transaction",
                     dateText: BankSyncCopy.dayText(match.dayID),
                     amountText: privacy.transactionAmount(match.amountMinorUnits, transactionID: match.transactionID),
                     changes: match.changes.map {
@@ -98,12 +90,7 @@ extension BankSyncReview.AccountPlan {
             accountName: accountNames[link.accountID] ?? "Account",
             addedCount: saved?.insertedCount ?? 0,
             updatedCount: saved?.updatedCount ?? 0,
-            matches: (saved != nil ? matchDetails : []).map {
-                BankSyncResultSource.Match(
-                    transactionID: $0.transactionID, payeeName: $0.currentPayeeName, dayID: $0.dayID,
-                    amountMinorUnits: $0.amountMinorUnits, changes: $0.changes
-                )
-            },
+            matches: saved != nil ? matchDetails : [],
             problemCount: problems.count,
             problemSummary: BankSyncCopy.problemSummary(problems),
             status: durableStatus == .ok

@@ -151,3 +151,9 @@ patterns = ['BudgetOpenProgress\(\)', '\.markStalled\(\)']
 paths = ["Actualist"]
 owners = ["Actualist/Shared/BudgetOpenWatchdog.swift", "Actualist/LocalFirst/BudgetOpenProgress.swift"]
 message = "Run a budget open under BudgetOpenWatchdog.run (Shared/BudgetOpenWatchdog.swift), never a second idle timer around an open."
+
+[rules.ui-test-screenshot]
+patterns = ['XCTAttachment\(screenshot:']
+paths = ["ActualistUITests"]
+owners = ["ActualistUITests/UITestScreenshots.swift"]
+message = "Attach a UI test screenshot with attachAppScreenshot(named:app:) or attachScreenScreenshot(named:) (UITestScreenshots.swift)."

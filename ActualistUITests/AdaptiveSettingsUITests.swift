@@ -20,10 +20,7 @@ final class AdaptiveSettingsUITests: XCTestCase {
             app.navigationBars[title].buttons.firstMatch.tap()
             XCTAssertTrue(app.navigationBars["Settings"].waitForExistence(timeout: 5))
         }
-        let screenshot = XCTAttachment(screenshot: app.screenshot())
-        screenshot.name = "iphone-settings-tappable-categories"
-        screenshot.lifetime = .keepAlways
-        add(screenshot)
+        attachAppScreenshot(named: "iphone-settings-tappable-categories", app: app)
     }
 
     @MainActor
@@ -51,19 +48,13 @@ final class AdaptiveSettingsUITests: XCTestCase {
         let shareButton = app.buttons["diagnostic-report-share"]
         XCTAssertTrue(shareButton.waitForExistence(timeout: 10))
 
-        let supportScreenshot = XCTAttachment(screenshot: app.screenshot())
-        supportScreenshot.name = "support-diagnostic-report"
-        supportScreenshot.lifetime = .keepAlways
-        add(supportScreenshot)
+        attachAppScreenshot(named: "support-diagnostic-report", app: app)
 
         shareButton.tap()
         let shareSheet = app.otherElements["ActivityListView"]
         XCTAssertTrue(shareSheet.waitForExistence(timeout: 10))
 
-        let shareScreenshot = XCTAttachment(screenshot: app.screenshot())
-        shareScreenshot.name = "support-diagnostic-report-share-sheet"
-        shareScreenshot.lifetime = .keepAlways
-        add(shareScreenshot)
+        attachAppScreenshot(named: "support-diagnostic-report-share-sheet", app: app)
 
         dismissShareSheet(in: app, sheet: shareSheet)
         XCTAssertTrue(shareButton.waitForExistence(timeout: 5))
@@ -115,18 +106,12 @@ final class AdaptiveSettingsUITests: XCTestCase {
 
         let shareButton = app.buttons["diagnostic-report-share"]
         XCTAssertTrue(shareButton.waitForExistence(timeout: 10))
-        let supportScreenshot = XCTAttachment(screenshot: app.screenshot())
-        supportScreenshot.name = "support-diagnostic-report-light-always-privacy"
-        supportScreenshot.lifetime = .keepAlways
-        add(supportScreenshot)
+        attachAppScreenshot(named: "support-diagnostic-report-light-always-privacy", app: app)
 
         shareButton.tap()
         let shareSheet = app.otherElements["ActivityListView"]
         XCTAssertTrue(shareSheet.waitForExistence(timeout: 10))
-        let shareScreenshot = XCTAttachment(screenshot: app.screenshot())
-        shareScreenshot.name = "support-diagnostic-report-share-sheet-light-always-privacy"
-        shareScreenshot.lifetime = .keepAlways
-        add(shareScreenshot)
+        attachAppScreenshot(named: "support-diagnostic-report-share-sheet-light-always-privacy", app: app)
 
         dismissShareSheet(in: app, sheet: shareSheet)
         XCTAssertTrue(shareButton.waitForExistence(timeout: 5))
@@ -212,10 +197,7 @@ final class AdaptiveSettingsUITests: XCTestCase {
         budgetData.tap()
         XCTAssertTrue(app.navigationBars["Budget & Data"].waitForExistence(timeout: 5))
         XCTAssertTrue(appearance.isHittable)
-        let screenshot = XCTAttachment(screenshot: app.screenshot())
-        screenshot.name = "ipad-settings-menu-detail"
-        screenshot.lifetime = .keepAlways
-        add(screenshot)
+        attachAppScreenshot(named: "ipad-settings-menu-detail", app: app)
 
         let sidebarToggle = app.navigationBars["Actualist"].buttons.firstMatch
         XCTAssertTrue(sidebarToggle.isHittable)
@@ -223,10 +205,7 @@ final class AdaptiveSettingsUITests: XCTestCase {
         XCTAssertTrue(appearance.isHittable)
         appearance.tap()
         XCTAssertTrue(app.navigationBars["Appearance"].waitForExistence(timeout: 5))
-        let hiddenSidebar = XCTAttachment(screenshot: app.screenshot())
-        hiddenSidebar.name = "ipad-settings-main-sidebar-hidden"
-        hiddenSidebar.lifetime = .keepAlways
-        add(hiddenSidebar)
+        attachAppScreenshot(named: "ipad-settings-main-sidebar-hidden", app: app)
     }
 
     @MainActor
@@ -265,10 +244,7 @@ final class AdaptiveSettingsUITests: XCTestCase {
         XCTAssertTrue(grid.waitForExistence(timeout: 15))
         grid.swipeUp()
         XCTAssertTrue(app.staticTexts["Category"].firstMatch.isHittable)
-        let screenshot = XCTAttachment(screenshot: app.screenshot())
-        screenshot.name = "ipad-budget-scrolled-header"
-        screenshot.lifetime = .keepAlways
-        add(screenshot)
+        attachAppScreenshot(named: "ipad-budget-scrolled-header", app: app)
     }
 
 }

@@ -110,14 +110,12 @@ final class AccountReconciliationCoordinator {
                     accountID: identity.accountID
                 )
                 guard isCurrent(requestGeneration, identity: identity) else { return }
-                guard case .available = snapshot.capability else {
-                    if case .unavailable(let reason) = snapshot.capability {
-                        state = .failed(AccountReconciliationFailure(
-                            identity: identity,
-                            session: nil,
-                            message: reason.message
-                        ))
-                    }
+                if case .unavailable(let reason) = snapshot.capability {
+                    state = .failed(AccountReconciliationFailure(
+                        identity: identity,
+                        session: nil,
+                        message: reason.message
+                    ))
                     finishOperation(requestGeneration)
                     return
                 }

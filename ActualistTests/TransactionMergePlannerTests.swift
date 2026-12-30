@@ -464,8 +464,6 @@ struct TransactionMergePlannerTests {
         importedID: String? = nil,
         importedPayee: String? = nil,
         importedDescription: String? = nil,
-        tombstone: Bool? = false,
-        startingBalance: Bool? = false,
         sortOrder: Double? = 100
     ) -> TransactionBatchTransactionSnapshot {
         TransactionBatchTransactionSnapshot(
@@ -482,14 +480,14 @@ struct TransactionMergePlannerTests {
             notes: notes,
             cleared: cleared,
             reconciled: reconciled,
-            tombstone: tombstone,
+            tombstone: false,
             isParent: isParent,
             isChild: isChild,
             parentID: parentID,
             transferID: transferID,
             sortOrder: sortOrder,
             splitError: splitError,
-            startingBalance: startingBalance,
+            startingBalance: false,
             scheduleID: scheduleID,
             importedID: importedID,
             importedPayee: importedPayee,
@@ -565,21 +563,10 @@ struct TransactionMergePlannerTests {
         amount: SnapshotPatch<Int> = .unchanged,
         payeeID: SnapshotPatch<String> = .unchanged,
         categoryID: SnapshotPatch<String> = .unchanged,
-        notes: SnapshotPatch<String> = .unchanged,
-        cleared: SnapshotPatch<Bool> = .unchanged,
         reconciled: SnapshotPatch<Bool> = .unchanged,
-        tombstone: SnapshotPatch<Bool> = .unchanged,
         isParent: SnapshotPatch<Bool> = .unchanged,
-        isChild: SnapshotPatch<Bool> = .unchanged,
-        parentID: SnapshotPatch<String> = .unchanged,
         transferID: SnapshotPatch<String> = .unchanged,
-        splitError: SnapshotPatch<String> = .unchanged,
-        sortOrder: SnapshotPatch<Double> = .unchanged,
-        startingBalance: SnapshotPatch<Bool> = .unchanged,
-        scheduleID: SnapshotPatch<String> = .unchanged,
-        importedID: SnapshotPatch<String> = .unchanged,
-        importedPayee: SnapshotPatch<String> = .unchanged,
-        importedDescription: SnapshotPatch<String> = .unchanged
+        importedID: SnapshotPatch<String> = .unchanged
     ) -> TransactionBatchTransactionSnapshot {
         TransactionBatchTransactionSnapshot(
             id: snapshot.id,
@@ -589,21 +576,21 @@ struct TransactionMergePlannerTests {
             amount: value(amount, replacing: snapshot.amount),
             payeeID: value(payeeID, replacing: snapshot.payeeID),
             categoryID: value(categoryID, replacing: snapshot.categoryID),
-            notes: value(notes, replacing: snapshot.notes),
-            cleared: value(cleared, replacing: snapshot.cleared),
+            notes: snapshot.notes,
+            cleared: snapshot.cleared,
             reconciled: value(reconciled, replacing: snapshot.reconciled),
-            tombstone: value(tombstone, replacing: snapshot.tombstone),
+            tombstone: snapshot.tombstone,
             isParent: value(isParent, replacing: snapshot.isParent),
-            isChild: value(isChild, replacing: snapshot.isChild),
-            parentID: value(parentID, replacing: snapshot.parentID),
+            isChild: snapshot.isChild,
+            parentID: snapshot.parentID,
             transferID: value(transferID, replacing: snapshot.transferID),
-            sortOrder: value(sortOrder, replacing: snapshot.sortOrder),
-            splitError: value(splitError, replacing: snapshot.splitError),
-            startingBalance: value(startingBalance, replacing: snapshot.startingBalance),
-            scheduleID: value(scheduleID, replacing: snapshot.scheduleID),
+            sortOrder: snapshot.sortOrder,
+            splitError: snapshot.splitError,
+            startingBalance: snapshot.startingBalance,
+            scheduleID: snapshot.scheduleID,
             importedID: value(importedID, replacing: snapshot.importedID),
-            importedPayee: value(importedPayee, replacing: snapshot.importedPayee),
-            importedDescription: value(importedDescription, replacing: snapshot.importedDescription)
+            importedPayee: snapshot.importedPayee,
+            importedDescription: snapshot.importedDescription
         )
     }
 

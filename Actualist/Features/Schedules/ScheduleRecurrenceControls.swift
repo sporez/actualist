@@ -13,7 +13,7 @@ struct ScheduleRecurrenceControls: View {
                 set: { draft.setRecurrenceStart($0) }
             ), displayedComponents: .date)
                 .datePickerStyle(.compact)
-            formRow("Repeats every") {
+            ScheduleFormRow("Repeats every") {
                 TextField("Every", text: Binding(
                     get: { draft.intervalText },
                     set: { draft.setIntervalText($0) }
@@ -42,7 +42,7 @@ struct ScheduleRecurrenceControls: View {
             ))
             .accessibilityIdentifier("schedule-editor-skip-weekend")
             if draft.skipWeekend {
-                formRow("Move to") {
+                ScheduleFormRow("Move to") {
                     Picker("Weekend adjustment", selection: Binding(
                         get: { draft.weekendAdjustment },
                         set: { draft.setWeekendAdjustment($0) }
@@ -54,7 +54,7 @@ struct ScheduleRecurrenceControls: View {
                     .labelsHidden()
                 }
             }
-            formRow("Ends") {
+            ScheduleFormRow("Ends") {
                 Picker("Ends", selection: Binding(
                     get: { draft.endingMode },
                     set: { draft.selectEndingMode($0) }
@@ -67,7 +67,7 @@ struct ScheduleRecurrenceControls: View {
                 .labelsHidden()
             }
             if draft.endingMode == .afterOccurrences {
-                formRow("Occurrences") {
+                ScheduleFormRow("Occurrences") {
                     TextField("Number of occurrences", text: Binding(
                         get: { draft.endingCountText },
                         set: { draft.setEndingCountText($0) }
@@ -149,7 +149,7 @@ struct ScheduleRecurrenceControls: View {
                     get: { weekday },
                     set: { draft.replacePattern(at: index, with: .weekday($0, ordinal: ordinal)) }
                 )) {
-                    ForEach(Self.weekdays, id: \.self) { value in
+                    ForEach(ActualScheduleWeekday.allCases, id: \.self) { value in
                         Text(String(value.fullName.prefix(3))).tag(value)
                     }
                 }
@@ -169,23 +169,11 @@ struct ScheduleRecurrenceControls: View {
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    /// A descriptor on the left with its control on the right.
-    private func formRow<Control: View>(_ title: String, @ViewBuilder control: () -> Control) -> some View {
-        HStack(spacing: 8) {
-            Text(title).foregroundStyle(ActualistTheme.primaryText)
-            Spacer(minLength: 12)
-            control()
-        }
-    }
-
     private static func patternRowLabel(_ pattern: ActualSchedulePattern) -> String {
         if case .dayOfMonth = pattern { return "Day" }
         return "On the"
     }
 
-    private static let weekdays: [ActualScheduleWeekday] = [
-        .sunday, .monday, .tuesday, .wednesday, .thursday, .friday, .saturday
-    ]
     private static let weekdayOrdinals: [Int] = [1, 2, 3, 4, 5, -1, -2, -3, -4, -5]
     private static let monthDays: [Int] = Array(1...31) + Array((-31)...(-1))
 
@@ -204,6 +192,25 @@ struct ScheduleRecurrenceControls: View {
         case 3: "Third"
         case 4: "Fourth"
         default: "Fifth"
+        }
+    }
+}
+
+/// A descriptor on the left with its control on the right.
+struct ScheduleFormRow<Control: View>: View {
+    private let title: String
+    private let control: Control
+
+    init(_ title: String, @ViewBuilder control: () -> Control) {
+        self.title = title
+        self.control = control()
+    }
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Text(title).foregroundStyle(ActualistTheme.primaryText)
+            Spacer(minLength: 12)
+            control
         }
     }
 }

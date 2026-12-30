@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// History sheet (Q16/Q17): the last 25 money-flow gestures, presented from
+/// History sheet: the retained money-flow gestures, presented from
 /// the Budget trailing ellipsis menu at medium/large detents so the budget
 /// stays visible behind the sheet after an undo. Layout only — loading, undo
 /// state, and errors live in `HistoryViewModel`.
@@ -219,6 +219,8 @@ private struct HistoryRowView: View {
             "plus.square.on.square"
         case .transactionMerge:
             "arrow.triangle.merge"
+        case .reconciliation:
+            "checkmark.seal"
         case .metadata:
             "pencil.and.outline"
         }

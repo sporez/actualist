@@ -1,14 +1,14 @@
 import SwiftUI
 
-/// Selection-mode toolbar piece extracted from `AccountTransactionsView` so the
-/// duplicate/merge command wiring keeps that screen under the structural
-/// file-size gate. Pure presentation forwarding: no state is owned here.
 struct AccountTransactionsSelectionToolbar: ToolbarContent {
     let batchPresentation: TransactionBatchPresentation
     let feedContext: TransactionSelectionContext?
     let budgetID: String?
     let transactionRepository: any TransactionRepositoryProtocol
     let appState: AppState
+    let canMakeTransfer: Bool
+    let currentFeedContext: @MainActor () -> TransactionSelectionContext?
+    let onCommitted: @MainActor (TransactionBatchOutcome) -> Void
 
     var body: some ToolbarContent {
         TransactionSelectionBar(
@@ -26,6 +26,15 @@ struct AccountTransactionsSelectionToolbar: ToolbarContent {
                 batchPresentation.presentCategoryPicker(
                     budgetID: budgetID,
                     repository: transactionRepository
+                )
+            },
+            canMakeTransfer: canMakeTransfer,
+            onMakeTransfer: {
+                batchPresentation.makeTransfer(
+                    feedContext: feedContext,
+                    repository: appState.localFirstStore.transactionCommands,
+                    currentFeedContext: currentFeedContext,
+                    onCommitted: onCommitted
                 )
             },
             onDelete: {

@@ -7,16 +7,16 @@
   },
   "generator": {
     "command": "ACTUALIST_PARITY_ORACLE_ROOT=<pinned-actual> node scripts/transactions-parity/generate.mjs",
-    "sha256": "1cc605008599326546c296a27c0b446c32219fba7ef1d11c8dd11a9a16d00b1e"
+    "sha256": "41cae21059444cd271d313e2ae5e1dcc2d2e1f70d7e208bd617f59f459a3dde9"
   },
   "helpers": [
     {
       "path": "scripts/transactions-parity/matrix.json",
-      "sha256": "bca41d4cbd17bfa1ab896d58c0985442969f9316c4fcee7f3b1ac6bbf38a7276"
+      "sha256": "444c317c89fca5760dfefd8c88b53c40ac8b31865e91009d839d45843c3a3659"
     },
     {
       "path": "scripts/transactions-parity/oracle-runner.template",
-      "sha256": "ad7ecb921d6a43fd5a5574fb06a622f869af4e7f4b45b45599377e9c64177985"
+      "sha256": "0dcf77f3a503737ff516db5adc4df8b5774dae09b67528bc5996af6d180965c1"
     },
     {
       "path": "scripts/parity/lib/oracle-pin.mjs",
@@ -29,7 +29,7 @@
   ],
   "seed": null,
   "timeZone": "UTC",
-  "caseCount": 80,
+  "caseCount": 87,
   "amountUnits": "integer minor units",
   "execution": "Actual payee-create + transactions-batch-update (added, updated, deleted), transactions-import and account-create (with a starting balance) handlers on an offline in-memory SQLite database; the CRDT messages each wrote, in write order, and for the edit cases the stored rows before and after",
   "scope": "synthetic local handler behavior only; no server round trip",
@@ -88,6 +88,10 @@
       "sha256": "99563d32b2fcefa4a33e512fbdb4c3d9c5ba804e9fc9acd50054f2b58addd5c9"
     },
     {
+      "path": "packages/loot-core/src/shared/transfer.ts",
+      "sha256": "4a6a6b81a40188bf17326319978e783b324ba7aee926999a9d26e1ceaa8c3bb6"
+    },
+    {
       "path": "packages/loot-core/src/shared/util.ts",
       "sha256": "9ea3252854b0cc2f9f237cd9a2fa9b2e23fa856921ce5841cb0b44141a0a6dd1"
     },
@@ -144,8 +148,8 @@
     },
     {
       "path": "ActualistTests/Fixtures/ActualCore26_12_0/Transactions/transactions-edit-contract.json",
-      "sha256": "37ae9f92929ec8cef18c07bb2414a4f202062f51214989429e0f3eac51c64afa",
-      "caseCount": 59,
+      "sha256": "eeef65ec0d9b6a1fb97898955043c85443a55a0388e721ec52d3da526b7dc8ce",
+      "caseCount": 66,
       "caseIDs": [
         "update-amount",
         "update-date",
@@ -205,7 +209,14 @@
         "batch-set-uncleared",
         "batch-delete",
         "batch-delete-both-transfer-legs",
-        "batch-delete-reconciled"
+        "batch-delete-reconciled",
+        "batch-make-transfer",
+        "batch-make-transfer-to-off-budget",
+        "batch-make-transfer-from-off-budget",
+        "batch-make-transfer-both-off-budget",
+        "batch-make-transfer-named-not-linked-reconciled",
+        "batch-make-transfer-deleted-references",
+        "batch-make-transfer-merged-category"
       ],
       "oracleOnly": [
         {

@@ -156,6 +156,23 @@ struct ReviewSheetSecondaryButton: View {
     }
 }
 
+/// The "…" menu at the end of a review sheet's bottom bar, for actions beside the primary one.
+struct ReviewSheetMoreMenu<Items: View>: View {
+    let accessibilityLabel: String
+    @ViewBuilder let items: Items
+
+    var body: some View {
+        Menu {
+            items
+        } label: {
+            Image(systemName: "ellipsis")
+                .frame(minWidth: 20, minHeight: 32)
+        }
+        .buttonStyle(.glass)
+        .accessibilityLabel(accessibilityLabel)
+    }
+}
+
 extension View {
     /// The label of a review sheet's full-width action: it wraps and centers
     /// at accessibility text sizes instead of truncating.

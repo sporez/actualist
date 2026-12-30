@@ -7,33 +7,19 @@ struct UncategorizedTransactionsViewModelTests {
     @Test func cachedSnapshotIsAvailableBeforeAnyRepositoryLoad() {
         let transaction = Self.transaction(id: "cached")
         let model = UncategorizedTransactionsViewModel(
-            sessionGeneration: 1, cachedSnapshot: LoadedUncategorizedTransactions(
-                transactions: [transaction],
-                accountNames: ["checking": "Checking"],
-                categoryNames: [:],
-                payeeNames: ["store": "Corner Store"],
-                transferPayeeIDs: [],
-                categoryGroups: []
-            )
+            sessionGeneration: 1, cachedSnapshot: UncategorizedReconciledCategorizationTests.loaded([transaction])
         )
 
         #expect(model.hasLoadedSnapshot)
         #expect(!model.isLoading)
         #expect(model.transactions.map(\.rowID) == ["cached"])
-        #expect(model.payeeName(for: transaction) == "Corner Store")
+        #expect(model.rowSemantics(for: transaction).payeeText == "Corner Store")
     }
 
     @Test func successfulCategorizationRemovesResolvedTransaction() async throws {
         let transaction = Self.transaction(id: "txn1")
         let repository = UncategorizedRecordingTransactionRepository(
-            loaded: LoadedUncategorizedTransactions(
-                transactions: [transaction],
-                accountNames: ["checking": "Checking"],
-                categoryNames: [:],
-                payeeNames: ["store": "Corner Store"],
-                transferPayeeIDs: [],
-                categoryGroups: []
-            )
+            loaded: UncategorizedReconciledCategorizationTests.loaded([transaction])
         )
         let model = UncategorizedTransactionsViewModel(sessionGeneration: 1)
 
@@ -48,7 +34,7 @@ struct UncategorizedTransactionsViewModelTests {
         #expect(categorized)
         #expect(model.transactions.isEmpty)
         #expect(model.errorMessage == nil)
-        #expect(await repository.recordedCategoryID() == "groceries")
+        #expect(repository.categoryID == "groceries")
     }
 
     @Test func localFirstCategorizationSubmitsThroughRepository() async throws {
@@ -61,22 +47,8 @@ struct UncategorizedTransactionsViewModelTests {
         )
         let repository = UncategorizedRecordingTransactionRepository(
             loadedResponses: [
-                LoadedUncategorizedTransactions(
-                    transactions: [transaction],
-                    accountNames: ["checking": "Checking"],
-                    categoryNames: [:],
-                    payeeNames: ["store": "Corner Store"],
-                    transferPayeeIDs: [],
-                    categoryGroups: []
-                ),
-                LoadedUncategorizedTransactions(
-                    transactions: [],
-                    accountNames: ["checking": "Checking"],
-                    categoryNames: [:],
-                    payeeNames: ["store": "Corner Store"],
-                    transferPayeeIDs: [],
-                    categoryGroups: []
-                )
+                UncategorizedReconciledCategorizationTests.loaded([transaction]),
+                UncategorizedReconciledCategorizationTests.loaded([])
             ]
         )
         let model = UncategorizedTransactionsViewModel(sessionGeneration: 1)
@@ -92,7 +64,7 @@ struct UncategorizedTransactionsViewModelTests {
 
         #expect(result == .categorized(hasRemainingTransactions: false))
         #expect(model.transactions.isEmpty)
-        #expect(await repository.recordedCategoryID() == "groceries")
+        #expect(repository.categoryID == "groceries")
     }
 
     @Test func categorizationRefreshesRemainingTransactionsBeforeReportingResolvedAll() async throws {
@@ -100,22 +72,8 @@ struct UncategorizedTransactionsViewModelTests {
         let remainingTransaction = Self.transaction(id: "txn2")
         let repository = UncategorizedRecordingTransactionRepository(
             loadedResponses: [
-                LoadedUncategorizedTransactions(
-                    transactions: [firstTransaction],
-                    accountNames: ["checking": "Checking"],
-                    categoryNames: [:],
-                    payeeNames: ["store": "Corner Store"],
-                    transferPayeeIDs: [],
-                    categoryGroups: []
-                ),
-                LoadedUncategorizedTransactions(
-                    transactions: [remainingTransaction],
-                    accountNames: ["checking": "Checking"],
-                    categoryNames: [:],
-                    payeeNames: ["store": "Corner Store"],
-                    transferPayeeIDs: [],
-                    categoryGroups: []
-                )
+                UncategorizedReconciledCategorizationTests.loaded([firstTransaction]),
+                UncategorizedReconciledCategorizationTests.loaded([remainingTransaction])
             ]
         )
         let model = UncategorizedTransactionsViewModel(sessionGeneration: 1)
@@ -163,22 +121,8 @@ struct UncategorizedTransactionsViewModelTests {
         )
         let repository = UncategorizedRecordingTransactionRepository(
             loadedResponses: [
-                LoadedUncategorizedTransactions(
-                    transactions: [firstTransaction, remainingTransaction],
-                    accountNames: ["checking": "Checking"],
-                    categoryNames: [:],
-                    payeeNames: ["store": "Corner Store"],
-                    transferPayeeIDs: [],
-                    categoryGroups: [initialCategoryGroup]
-                ),
-                LoadedUncategorizedTransactions(
-                    transactions: [remainingTransaction],
-                    accountNames: ["checking": "Checking"],
-                    categoryNames: [:],
-                    payeeNames: ["store": "Corner Store"],
-                    transferPayeeIDs: [],
-                    categoryGroups: [refreshedCategoryGroup]
-                )
+                UncategorizedReconciledCategorizationTests.loaded([firstTransaction, remainingTransaction], categoryGroups: [initialCategoryGroup]),
+                UncategorizedReconciledCategorizationTests.loaded([remainingTransaction], categoryGroups: [refreshedCategoryGroup])
             ]
         )
         let model = UncategorizedTransactionsViewModel(sessionGeneration: 1)
@@ -285,7 +229,7 @@ struct UncategorizedTransactionsViewModelTests {
         #expect(model.canCategorize(crossBudgetTransfer))
         #expect(!model.canCategorize(sameBudgetTransfer))
         #expect(model.canCategorize(unavailableTransfer))
-        #expect(model.categoryNames(for: unavailableTransfer) == ["Uncategorized"])
+        #expect(model.rowSemantics(for: unavailableTransfer).categoryText == "Uncategorized")
         #expect(model.canCategorize(Self.transaction(id: "child", isChild: true, parentID: "parent")))
         #expect(!model.canCategorize(Self.transaction(id: "parent", isParent: true)))
 
@@ -346,8 +290,8 @@ struct UncategorizedTransactionsViewModelTests {
         #expect(model.transactions.map(\.rowID) == ["txn3"])
         #expect(!model.isSelecting)
         #expect(model.selectedTransactionIDs.isEmpty)
-        #expect(await repository.recordedTransactionIDs() == ["txn1", "txn2"])
-        #expect(await repository.recordedCategoryID() == "groceries")
+        #expect(repository.categorizedTransactionIDs == ["txn1", "txn2"])
+        #expect(repository.categoryID == "groceries")
     }
 
     @Test func failedBulkCategorizationPreservesSelection() async throws {
@@ -412,9 +356,9 @@ struct UncategorizedTransactionsViewModelTests {
 
         await model.load(budgetID: "budget", month: "2026-06", repository: repository)
 
-        #expect(model.categoryNames(for: transfer) == ["Account Transfer"])
-        #expect(model.categoryNames(for: crossBudgetTransfer) == ["Uncategorized"])
-        #expect(model.categoryNames(for: regular) == ["Uncategorized"])
+        #expect(model.rowSemantics(for: transfer).categoryText == "Account Transfer")
+        #expect(model.rowSemantics(for: crossBudgetTransfer).categoryText == "Uncategorized")
+        #expect(model.rowSemantics(for: regular).categoryText == "Uncategorized")
     }
 
     @Test func olderLoadFinishingLastDoesNotOverwriteNewerSnapshot() async throws {
@@ -479,7 +423,7 @@ struct UncategorizedTransactionsViewModelTests {
             importedPayee: nil,
             category: nil,
             notes: nil,
-            cleared: .bool(false),
+            cleared: false,
             isParent: isParent,
             isChild: isChild,
             parentID: parentID
@@ -491,8 +435,8 @@ struct UncategorizedTransactionsViewModelTests {
 final class UncategorizedRecordingTransactionRepository: TransactionRepositoryProtocol {
     private var loadedResponses: [LoadedUncategorizedTransactions]
     private let categorizeError: Error?
-    private var categoryID: String?
-    private var categorizedTransactionIDs: [String] = []
+    private(set) var categoryID: String?
+    private(set) var categorizedTransactionIDs: [String] = []
     /// Reviews the fake store would demand a matching authorization for.
     var reconciledReviews: [String: ReconciledTransactionMutationReview] = [:]
     private(set) var submittedAuthorizations: [[String: ReconciledTransactionMutationAuthorization]] = []
@@ -526,14 +470,6 @@ final class UncategorizedRecordingTransactionRepository: TransactionRepositoryPr
     ) {
         self.loadedResponses = loadedResponses
         self.categorizeError = categorizeError
-    }
-
-    func recordedCategoryID() async -> String? {
-        categoryID
-    }
-
-    func recordedTransactionIDs() async -> [String] {
-        categorizedTransactionIDs
     }
 
     /// Awaited after the response for call `n` (1-based) is chosen, so a test
@@ -575,14 +511,7 @@ final class UncategorizedRecordingTransactionRepository: TransactionRepositoryPr
         self.categoryID = categoryID
         categorizedTransactionIDs = [transaction.rowID]
         await didUpdate()
-        return TransactionMutationResult(
-            ok: true,
-            changed: ChangedResources(
-                accounts: [transaction.account],
-                months: transaction.date.actualYearMonth.map { [$0] } ?? [],
-                transactions: transaction.id.map { [$0] } ?? []
-            )
-        )
+        return TransactionMutationResult(ok: true, changed: ChangedResources(accounts: [], months: [], transactions: []))
     }
 
     func categorizeTransactionsAndRefresh(
@@ -601,14 +530,7 @@ final class UncategorizedRecordingTransactionRepository: TransactionRepositoryPr
         self.categoryID = categoryID
         categorizedTransactionIDs = transactions.map(\.rowID)
         await didUpdate()
-        return TransactionMutationResult(
-            ok: true,
-            changed: ChangedResources(
-                accounts: Array(Set(transactions.map(\.account))).sorted(),
-                months: Array(Set(transactions.compactMap { $0.date.actualYearMonth })).sorted(),
-                transactions: categorizedTransactionIDs.sorted()
-            )
-        )
+        return TransactionMutationResult(ok: true, changed: ChangedResources(accounts: [], months: [], transactions: []))
     }
 
     func editorOptions(budgetID: String, month: String) async throws -> TransactionEditorOptions {

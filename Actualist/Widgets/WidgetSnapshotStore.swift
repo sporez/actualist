@@ -42,7 +42,6 @@ struct WidgetSnapshotStore: Sendable {
     struct StagedSnapshot: Sendable {
         fileprivate let temporary: URL
         fileprivate let destination: URL
-        fileprivate let lease: FileHandle
 
         func promote() throws {
             // Same directory, so readers see either complete file, even on first publication.
@@ -53,7 +52,6 @@ struct WidgetSnapshotStore: Sendable {
 
         func discard() {
             try? FileManager.default.removeItem(at: temporary)
-            try? lease.close()
         }
     }
 
@@ -68,12 +66,13 @@ struct WidgetSnapshotStore: Sendable {
         }
         try FileManager.default.createDirectory(at: directoryURL, withIntermediateDirectories: true)
         var url = directoryURL.appending(path: Self.stagingPrefix + UUID().uuidString)
-        // Lock the inode at creation and keep it through promotion or discard.
-        // Process death releases the lock even if the file survives.
-        let fd = Darwin.open(url.path, O_WRONLY | O_CREAT | O_EXCL | O_EXLOCK, 0o600)
+        // Never lock a file here: iOS kills an app that is suspended while it holds a
+        // lock in the App Group container (0xdead10cc).
+        let fd = Darwin.open(url.path, O_WRONLY | O_CREAT | O_EXCL, 0o600)
         guard fd >= 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
-        let lease = FileHandle(fileDescriptor: fd, closeOnDealloc: true)
-        let staged = StagedSnapshot(temporary: url, destination: fileURL, lease: lease)
+        let file = FileHandle(fileDescriptor: fd, closeOnDealloc: true)
+        defer { try? file.close() }
+        let staged = StagedSnapshot(temporary: url, destination: fileURL)
         do {
             var values = URLResourceValues()
             values.isExcludedFromBackup = true
@@ -84,7 +83,7 @@ struct WidgetSnapshotStore: Sendable {
                 ofItemAtPath: url.path
             )
             #endif
-            try lease.write(contentsOf: makeEncoder().encode(snapshot))
+            try file.write(contentsOf: makeEncoder().encode(snapshot))
             return staged
         } catch {
             staged.discard()
@@ -98,26 +97,23 @@ struct WidgetSnapshotStore: Sendable {
         load()
     }
 
-    func removeAbandonedStages() {
+    /// Removes every staging file, including one still being written. Only the app writes
+    /// here, and it calls this before its first publication or after a clear has
+    /// invalidated the ones in flight, so no file removed here could still be promoted.
+    func removeStagingFiles() {
         guard let directoryURL,
               let names = try? FileManager.default.contentsOfDirectory(atPath: directoryURL.path) else { return }
         for name in names where name.hasPrefix(Self.stagingPrefix) {
             let suffix = String(name.dropFirst(Self.stagingPrefix.count))
             guard UUID(uuidString: suffix)?.uuidString == suffix else { continue }
-            let path = directoryURL.appending(path: name).path
-            let fd = Darwin.open(path, O_RDONLY | O_EXLOCK | O_NONBLOCK | O_NOFOLLOW)
-            guard fd >= 0 else { continue }
-            defer { Darwin.close(fd) }
-            var info = stat()
-            guard fstat(fd, &info) == 0, info.st_mode & mode_t(S_IFMT) == mode_t(S_IFREG) else { continue }
-            Darwin.unlink(path)
+            Darwin.unlink(directoryURL.appending(path: name).path)
         }
     }
 
     /// Returns whether a saved snapshot existed and was removed.
     @discardableResult
     func clear() -> Bool {
-        removeAbandonedStages()
+        removeStagingFiles()
         guard let fileURL else {
             return false
         }

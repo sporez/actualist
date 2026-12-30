@@ -38,7 +38,7 @@ final class NotesDisclosureUITests: XCTestCase {
         let help = app.buttons["notes-markdown-help"]
         XCTAssertTrue(help.exists)
         XCTAssertFalse(app.staticTexts["**bold** → Bold"].exists)
-        capture("notes-collapsed-\(suffix)", app: app)
+        attachAppScreenshot(named: "notes-collapsed-\(suffix)", app: app)
         editor.tap()
         editor.typeText("Draft **bold** and *italic*")
         let draft = editor.value as? String
@@ -46,18 +46,11 @@ final class NotesDisclosureUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["**bold** → Bold"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.staticTexts["*italic* → Italic"].exists)
         XCTAssertEqual(editor.value as? String, draft)
-        capture("notes-expanded-\(suffix)", app: app)
+        attachAppScreenshot(named: "notes-expanded-\(suffix)", app: app)
         help.tap()
         XCTAssertTrue(app.staticTexts["**bold** → Bold"].waitForNonExistence(timeout: 5))
         XCTAssertEqual(editor.value as? String, draft)
         app.buttons["Cancel"].tap()
         XCTAssertTrue(editor.waitForNonExistence(timeout: 5))
-    }
-
-    @MainActor private func capture(_ name: String, app: XCUIApplication) {
-        let attachment = XCTAttachment(screenshot: app.screenshot())
-        attachment.name = name
-        attachment.lifetime = .keepAlways
-        add(attachment)
     }
 }

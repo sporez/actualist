@@ -155,11 +155,9 @@ struct TransactionSplitQueryTests {
 
         let first = try await TransactionReadSQL.fetchTransactionPage(matching: "PARENT-ONLY-NOTE", limit: 1, in: database)
         #expect(first.transactions.map(\.id) == ["simple-needle"])
-        #expect(first.transactions.count == 1)
         #expect(!first.reachedEnd)
         let second = try await TransactionReadSQL.fetchTransactionPage(matching: "PARENT-ONLY-NOTE", limit: 1, offset: 1, in: database)
         #expect(second.transactions.map(\.id) == ["parent"])
-        #expect(second.transactions.count == 1)
         #expect(second.transactions.first?.subtransactions.map(\.id) == ["child-a", "child-b"])
         #expect(second.reachedEnd)
     }
@@ -336,11 +334,9 @@ struct TransactionSplitQueryTests {
         ])
         let parentNew = try #require(grouped.first { $0.id == "parent-new" })
         #expect(parentNew.subtransactions.map(\.id) == ["parent-new-b", "parent-new-a"])
-        #expect(Set(parentNew.subtransactions.map(\.id)).count == parentNew.subtransactions.count)
         let parentOld = try #require(grouped.first { $0.id == "parent-old" })
         #expect(parentOld.subtransactions.map(\.id) == ["parent-old-a", "parent-old-b"])
         #expect(grouped.allSatisfy { $0.isChild == false })
-        #expect(!grouped.contains { $0.id == "parent-new-a" || $0.id == "parent-old-b" })
     }
 
     @Test func paginatedGroupedReadKeepsWholeFamiliesAndStableOrder() async throws {
@@ -370,11 +366,9 @@ struct TransactionSplitQueryTests {
         let unlimited = try await TransactionReadSQL.fetchTransactions(accountID: "checking", in: database)
 
         #expect(first.transactions.map(\.id) == ["simple-new", "parent-new"])
-        #expect(first.transactions.count == 2)
         #expect(!first.reachedEnd)
         let pagedFamily = try #require(first.transactions.first { $0.id == "parent-new" })
         #expect(pagedFamily.subtransactions.map(\.id) == ["parent-new-b", "parent-new-a"])
-        #expect(!first.transactions.contains { $0.id?.hasPrefix("parent-new-") == true })
         #expect(second.transactions.map(\.id) == ["simple-old", "parent-old"])
         #expect(second.reachedEnd)
         #expect(second.transactions.first { $0.id == "parent-old" }?.subtransactions.map(\.id) == [
@@ -426,7 +420,6 @@ struct TransactionSplitQueryTests {
         let invalid = try await TransactionReadSQL.fetchTransactionPage(splits: .inline, month: "not-a-month", in: database)
 
         #expect(july.transactions.map(\.id) == ["july-simple", "july-child"])
-        #expect(!july.transactions.contains { $0.id == "june-simple" || $0.id == "july-parent" })
         #expect(june.transactions.map(\.id) == ["june-simple"])
         #expect(invalid.transactions.isEmpty)
     }

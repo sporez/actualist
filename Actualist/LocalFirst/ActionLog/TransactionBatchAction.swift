@@ -4,6 +4,7 @@ enum TransactionBatchActionKind: String, Codable, Sendable {
     case clear
     case categorize
     case delete
+    case makeTransfer
 }
 
 struct TransactionBatchBudgetAction: Codable, Equatable, Sendable {
@@ -23,7 +24,7 @@ struct TransactionBatchTransactionSnapshot: Codable, Equatable, Sendable {
     let dateValue: Int?
     let amount: Int?
     let payeeID: String?
-    let categoryID: String?
+    var categoryID: String?
     let notes: String?
     let cleared: Bool?
     let reconciled: Bool?
@@ -49,28 +50,7 @@ struct TransactionBatchTransactionSnapshot: Codable, Equatable, Sendable {
     var assignedCategoryID: String? { categoryID.flatMap { $0.isEmpty ? nil : $0 } }
 
     func matches(_ other: TransactionBatchTransactionSnapshot) -> Bool {
-        id == other.id
-            && columns == other.columns
-            && accountID == other.accountID
-            && dateValue == other.dateValue
-            && amount == other.amount
-            && payeeID == other.payeeID
-            && categoryID == other.categoryID
-            && notes == other.notes
-            && cleared == other.cleared
-            && reconciled == other.reconciled
-            && tombstone == other.tombstone
-            && isParent == other.isParent
-            && isChild == other.isChild
-            && parentID == other.parentID
-            && transferID == other.transferID
-            && sortOrder == other.sortOrder
-            && splitError == other.splitError
-            && startingBalance == other.startingBalance
-            && scheduleID == other.scheduleID
-            && importedID == other.importedID
-            && importedPayee == other.importedPayee
-            && importedDescription == other.importedDescription
+        self == other
     }
 }
 
@@ -89,4 +69,7 @@ struct TransactionBatchTransactionInverse: Codable, Equatable, Sendable {
     var beforeSnapshots: [TransactionBatchTransactionSnapshot]
     var afterSnapshots: [TransactionBatchTransactionSnapshot]
     var learning: BudgetActionLearningSideEffect
+    /// Categories the before rows named that were already deleted at the action. Undo may put these
+    /// back; one deleted since still blocks it. Only Make Transfer records them.
+    var obsoleteCategoryIDs: [String]? = nil
 }

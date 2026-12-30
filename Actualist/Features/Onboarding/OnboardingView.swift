@@ -34,28 +34,26 @@ struct OnboardingView: View {
                     }
 
                     GlassPanel {
-                        VStack(alignment: .leading, spacing: 18) {
-                            VStack(alignment: .leading, spacing: 6) {
-                                Text("Server URL")
-                                    .font(ActualistTypography.rowLabel(for: density))
-                                    .foregroundStyle(ActualistTheme.secondaryText)
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text("Server URL")
+                                .font(ActualistTypography.rowLabel(for: density))
+                                .foregroundStyle(ActualistTheme.secondaryText)
 
-                                TextField(
-                                    "",
-                                    text: $viewModel.serverURLString,
-                                    prompt: Text("https://actual.example.com")
-                                        .foregroundStyle(ActualistTheme.secondaryText)
-                                )
-                                .font(ActualistTypography.rowTitle(for: density))
-                                .foregroundStyle(ActualistTheme.primaryText)
-                                .tint(ActualistTheme.primaryText)
-                                .textInputAutocapitalization(.never)
-                                .autocorrectionDisabled()
-                                .keyboardType(.URL)
-                                .textContentType(.URL)
-                                .multilineTextAlignment(.leading)
-                                .accessibilityLabel("Server URL")
-                            }
+                            TextField(
+                                "",
+                                text: $viewModel.serverURLString,
+                                prompt: Text("https://actual.example.com")
+                                    .foregroundStyle(ActualistTheme.secondaryText)
+                            )
+                            .font(ActualistTypography.rowTitle(for: density))
+                            .foregroundStyle(ActualistTheme.primaryText)
+                            .tint(ActualistTheme.primaryText)
+                            .textInputAutocapitalization(.never)
+                            .autocorrectionDisabled()
+                            .keyboardType(.URL)
+                            .textContentType(.URL)
+                            .multilineTextAlignment(.leading)
+                            .accessibilityLabel("Server URL")
                         }
                     }
 
@@ -282,7 +280,7 @@ struct BudgetPickerView: View {
         )
         NavigationStack {
             List {
-                if let message = bannerErrorMessage {
+                if let message = openFailureMessage {
                     Section {
                         Text(message)
                             .font(ActualistTypography.rowTitle(for: density))
@@ -361,7 +359,7 @@ struct BudgetPickerView: View {
                 EncryptedBudgetUnlockSheet(
                     encryptionPassword: $encryptionPassword,
                     isUnlocking: isUnlockingEncryptedBudget,
-                    errorMessage: encryptedSheetErrorMessage,
+                    errorMessage: openFailureMessage,
                     onCancel: {
                         encryptedBudgetPrompt = nil
                         viewModel.dismissEncryptionPrompt()
@@ -376,14 +374,7 @@ struct BudgetPickerView: View {
         }
     }
 
-    private var bannerErrorMessage: String? {
-        if case .failed(let message) = viewModel.openState {
-            return message
-        }
-        return nil
-    }
-
-    private var encryptedSheetErrorMessage: String? {
+    private var openFailureMessage: String? {
         if case .failed(let message) = viewModel.openState {
             return message
         }

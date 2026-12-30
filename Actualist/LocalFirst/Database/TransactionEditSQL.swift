@@ -416,7 +416,7 @@ enum TransactionEditSQL {
             category: baseline.category,
             payee: baseline.payee,
             notes: baseline.notes,
-            cleared: baseline.cleared?.boolValue ?? false,
+            cleared: baseline.cleared ?? false,
             reconciled: baseline.reconciled
         )
         var new = old

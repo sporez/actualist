@@ -180,7 +180,6 @@ struct TransactionBatchReviewSheet: View {
 
     private func toneColor(_ tone: TransactionBatchReviewDisplay.Tone) -> Color {
         switch tone {
-        case .normal: ActualistTheme.primaryText
         case .positive: ActualistTheme.accent
         case .warning: ActualistTheme.warning
         case .danger: ActualistTheme.danger

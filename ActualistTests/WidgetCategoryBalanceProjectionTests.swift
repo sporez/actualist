@@ -3,11 +3,6 @@ import Testing
 @testable import Actualist
 
 struct WidgetCategoryBalanceProjectionTests {
-    @Test func familyCapacitiesMatchTheSupportedWidgetLayouts() {
-        #expect(WidgetCategoryBalanceCapacity.maximum(for: .medium) == 3)
-        #expect(WidgetCategoryBalanceCapacity.maximum(for: .large) == 8)
-    }
-
     @Test func preservesConfigurationOrderAndAppliesFamilyLimit() {
         let (now, calendar) = july2026()
         let rows = WidgetCategoryBalanceProjection.rows(

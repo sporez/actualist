@@ -57,7 +57,7 @@ struct TransactionCreateOracleReplayTests {
     @Test(arguments: replayedCaseIDs)
     func replaysCreateCase(caseID: String) async throws {
         let cases = try OracleFixtureCases(domain: Self.domain, fileName: Self.fileName, outputKey: "expected")
-        let result = try await TransactionCreateOracleReplay.replay(try cases.entry(caseID)) {
+        let differences = try await TransactionCreateOracleReplay.replay(try cases.entry(caseID)) {
             let directory = FileManager.default.temporaryDirectory
                 .appending(path: "TransactionCreateReplay-\(UUID().uuidString)", directoryHint: .isDirectory)
             try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
@@ -66,7 +66,7 @@ struct TransactionCreateOracleReplayTests {
         let listed = Self.knownDivergences[caseID] ?? []
         var byDivergence: [String: [TransactionCreateOracleReplay.Difference]] = [:]
         var strict: [TransactionCreateOracleReplay.Difference] = []
-        for difference in result.differences {
+        for difference in differences {
             if let id = TransactionCreateOracleReplay.divergence(for: difference, caseID: caseID), listed.contains(id) {
                 byDivergence[id, default: []].append(difference)
             } else {

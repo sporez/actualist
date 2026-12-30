@@ -136,14 +136,7 @@ struct RuleDeleteActionTests {
 extension LocalFirstActualStoreTests {
     @Test func deleteTransactionRuleCanBeCreatedAndBlocksMatchingWrites() async throws {
         let store = try await makeOpenedWritableStore(additionalFixtureSQL: """
-            CREATE TABLE rules (
-                id TEXT PRIMARY KEY,
-                stage TEXT,
-                conditions TEXT,
-                actions TEXT,
-                conditions_op TEXT DEFAULT 'and',
-                tombstone INTEGER DEFAULT 0
-            );
+            \(TestDatabaseFixtures.fullRulesTableSQL)
             """)
 
         try await store.rules.createRuleAndRefresh(

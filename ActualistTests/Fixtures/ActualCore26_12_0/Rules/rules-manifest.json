@@ -12,7 +12,7 @@
   "helpers": [
     {
       "path": "scripts/rule-parity/cases.mjs",
-      "sha256": "4b5f0b53f673745244608cf3da335e1d234704cce4426e473807a18b1726f9b9"
+      "sha256": "e51d663fbf43fa4e93466c0fa7e730284bc81d9bdce826fa13bcd5a4262564c2"
     },
     {
       "path": "scripts/rule-parity/oracle-runner.template",
@@ -31,8 +31,8 @@
   "today": "2026-10-15",
   "timeZone": "America/New_York",
   "generatedCaseCount": 224,
-  "namedCaseCount": 48,
-  "caseCount": 272,
+  "namedCaseCount": 54,
+  "caseCount": 278,
   "amountUnits": "integer minor units",
   "execution": "Actual transaction-rules runRules on an offline in-memory SQLite database; rules are inserted with insertRule and loaded with loadRules; schedules are created with createSchedule",
   "scope": "synthetic local rule evaluation only; no server round trip",
@@ -119,8 +119,8 @@
   "fixtures": [
     {
       "path": "ActualistTests/Fixtures/ActualCore26_12_0/Rules/rules-contract.json",
-      "sha256": "0052b5a4281fd21e70c4e52bbf08f7d31ec5ec6ebbe31a3130750240d38939d2",
-      "caseCount": 272,
+      "sha256": "4a77e689aeb5ae434917e47fea8b14f71eb3ee10651c885569f4345bffcaf0a8",
+      "caseCount": 278,
       "caseIDs": [
         "control-no-rules",
         "control-non-matching",
@@ -152,6 +152,12 @@
         "same-field-stage-order",
         "same-score-id-tie-break",
         "rank-scores-by-operator",
+        "rank-hasanytag-after-is",
+        "notes-leading-zeros",
+        "notes-oneof-leading-zeros",
+        "text-condition-stored-as-other-type",
+        "imported-payee-leading-zeros",
+        "payee-name-and-id-leading-zeros",
         "notes-unicode-and-case",
         "hastags-edge-cases",
         "delete-transaction-then-later-rules",

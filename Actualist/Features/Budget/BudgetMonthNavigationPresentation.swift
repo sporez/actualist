@@ -15,12 +15,8 @@ enum BudgetMonthNavigationPresentation {
     }
 
     static func pickerMonths(for loadedMonth: LoadedBudgetMonth) -> [String] {
-        let loadedIDs = loadedMonth.availableMonths.compactMap(canonicalMonthID)
-        let selectedIDs = [loadedMonth.selectedMonth, loadedMonth.month.month].compactMap(canonicalMonthID)
+        let loadedIDs = loadedMonth.availableMonths.compactMap { YearMonth.canonicalID($0) }
+        let selectedIDs = [loadedMonth.selectedMonth, loadedMonth.month.month].compactMap { YearMonth.canonicalID($0) }
         return Array(Set(loadedIDs + selectedIDs)).sorted()
-    }
-
-    private static func canonicalMonthID(_ value: String) -> String? {
-        YearMonth.canonicalID(value)
     }
 }

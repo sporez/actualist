@@ -386,29 +386,6 @@ final class PortableBudgetWorkflows {
         budgetName: String,
         knownFileID: String,
         serverURLString: String,
-        encryptionPassword: String?
-    ) async throws -> ActualBudgetFileRegistrationReceipt {
-        let token = try store.keychain.readActualSyncToken()
-        guard let token else {
-            throw LocalFirstError.missingSyncToken
-        }
-        return try await registerPortableBudget(
-            archiveBytes: archiveBytes,
-            budgetName: budgetName,
-            knownFileID: knownFileID,
-            serverURLString: serverURLString,
-            encryptionPassword: encryptionPassword,
-            token: token
-        )
-    }
-
-    /// Test seam: explicit token, transport, and recovery paths. Production
-    /// callers use the overload above.
-    func registerPortableBudget(
-        archiveBytes: Data,
-        budgetName: String,
-        knownFileID: String,
-        serverURLString: String,
         encryptionPassword: String?,
         token: String,
         registrationTransport: (any ActualFileRegistrationTransport)? = nil,

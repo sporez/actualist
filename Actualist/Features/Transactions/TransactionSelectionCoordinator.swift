@@ -41,8 +41,8 @@ final class TransactionSelectionCoordinator {
         switch state {
         case .selecting(_, let selections), .failed(_, let selections, _): selections.identities
         case .preparing(let preparation): preparation.selections
-        case .reviewing(let review): review.selections
-        case .submitting, .inactive: []
+        case .reviewing(let review), .submitting(let review): review.selections
+        case .inactive: []
         }
     }
 
@@ -54,7 +54,6 @@ final class TransactionSelectionCoordinator {
 
     @discardableResult
     func toggle(_ identity: TransactionSelectionIdentity) -> Bool {
-        guard isValid(identity) else { return false }
         switch state {
         case .selecting(let context, var selections), .failed(let context, var selections, _):
             selections.toggle(identity)
@@ -123,7 +122,7 @@ final class TransactionSelectionCoordinator {
                 && Set(skippedIDs).count == skippedIDs.count
                 && Set(skippedIDs).isSubset(of: Set(selected.map(\.transactionID)))
                 && skippedIDs.allSatisfy { rowsByID[$0]?.reconciled == true }
-        case .categorize, .delete:
+        case .categorize, .delete, .makeTransfer:
             clearContractMatches = review.clearTarget == nil && skippedIDs.isEmpty
         }
         let authorizationMatches: Bool
@@ -212,7 +211,7 @@ final class TransactionSelectionCoordinator {
         )
     }
 
-    private var activeContext: TransactionSelectionContext? {
+    var activeContext: TransactionSelectionContext? {
         switch state {
         case .selecting(let context, _), .failed(let context, _, _): context
         case .preparing(let preparation): preparation.context
@@ -223,9 +222,5 @@ final class TransactionSelectionCoordinator {
 
     private func invalidatePendingWork() {
         generation.begin()
-    }
-
-    private func isValid(_ identity: TransactionSelectionIdentity) -> Bool {
-        !identity.transactionID.isEmpty && !identity.familyRootID.isEmpty
     }
 }
