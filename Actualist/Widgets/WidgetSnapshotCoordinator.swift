@@ -82,7 +82,7 @@ final class WidgetSnapshotCoordinator {
         guard !isArmed else {
             return
         }
-        snapshotStore.removeAbandonedStages()
+        snapshotStore.removeStagingFiles()
         isArmed = true
         armTheme()
         refresh()
