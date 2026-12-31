@@ -17,6 +17,17 @@ struct TransactionFilterContext {
         guard let id = selection.savedFilterID else { return .missing }
         return lookup(id)
     }
+
+    /// The target as the last read has it: under its new name, with its new conditions, or nil once it is
+    /// gone. An unread list says nothing, so the filter that was picked stands.
+    func current(_ target: TransactionFilterTarget) -> TransactionFilterTarget? {
+        guard case .saved(let filter) = target else { return target }
+        switch lookup(filter.id) {
+        case .live(let current): return .saved(current)
+        case .unknown: return target
+        case .missing, .deleted: return nil
+        }
+    }
 }
 
 extension TransactionFilterContext {
@@ -65,8 +76,9 @@ final class TransactionFilterReplacement {
         self.model = model
     }
 
-    /// Replaces the filter, or asks. Clearing with `.all` never asks. Returns the list's read when the
-    /// filter was replaced at once.
+    /// Replaces the filter, or asks. Clearing with `.all` never asks. The menu or sheet may have shown a
+    /// saved filter as it was, so what counts is the filter as it is now. Returns the list's read when
+    /// the filter was replaced at once.
     @discardableResult
     func replace(
         with target: TransactionFilterTarget,
@@ -75,7 +87,8 @@ final class TransactionFilterReplacement {
         in context: TransactionFilterContext?,
         onReplaced: @escaping @MainActor () -> Void = {}
     ) -> Task<Void, Never>? {
-        guard let context, context.isCurrent(), let draft = target.draft else { return nil }
+        guard let context, context.isCurrent(),
+              let target = context.current(target), let draft = target.draft else { return nil }
         let selection = model.filterSelection
         let activeFilter = context.activeFilter(of: selection)
         let request = Request(
@@ -120,9 +133,8 @@ final class TransactionFilterReplacement {
 
     private func perform(_ request: Request) -> Task<Void, Never>? {
         let context = request.context
-        // Renamed meanwhile, it is applied under its new name.
-        var target = request.target
-        if case .saved(let filter) = target, case .live(let current) = context.lookup(filter.id) { target = .saved(current) }
+        // Renamed while the question showed, it is applied under its new name.
+        guard let target = context.current(request.target) else { return nil }
         if request.setsDefault, case .saved(let filter) = target {
             context.defaultFilterStore.setDefaultSpendingFilterID(filter.id, budgetID: context.budgetID)
         }
@@ -177,6 +189,12 @@ private extension SavedTransactionFilterLookup {
 /// filters and Spending's default. Only a read that returns the filter as deleted counts.
 @MainActor
 enum DeletedSavedFilter {
+    /// The deleted filters that the list or the default still points at.
+    static func references(in context: TransactionFilterContext, list: AccountTransactionsViewModel) -> Set<String> {
+        let ids = [list.filterSelection.savedFilterID, context.defaultFilterStore.defaultSpendingFilterID(budgetID: context.budgetID)]
+        return Set(ids.compactMap { $0 }.filter { if case .deleted = context.lookup($0) { true } else { false } })
+    }
+
     static func forget(in context: TransactionFilterContext?, list: AccountTransactionsViewModel?) {
         guard let context, context.isCurrent() else { return }
         if let list, case .deleted = context.activeFilter(of: list.filterSelection) { list.forgetSavedFilter() }

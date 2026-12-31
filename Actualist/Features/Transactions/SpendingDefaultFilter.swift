@@ -39,6 +39,8 @@ final class SpendingDefaultFilter {
         // Changed and cleared again counts as used, though the list looks untouched.
         guard isUntouched(model, state: state),
               revisions == (model.filterSelection.revision, model.searchRevision),
+              // So is a default removed or replaced meanwhile. Restore Default offers a new one.
+              state.defaultSpendingFilterID(budgetID: budgetID) == filterID,
               let filter = store.savedFilters.cachedSavedTransactionFilter(id: filterID, budgetID: budgetID) else { return }
         model.open(with: filter, budgetID: budgetID)
     }

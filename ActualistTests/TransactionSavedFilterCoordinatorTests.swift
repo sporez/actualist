@@ -354,6 +354,85 @@ struct TransactionSavedFilterCoordinatorTests {
         #expect(filters.first?.conditions?.map(\.field) == ["payee"])
     }
 
+    /// An edit opened before the repair still holds the payee under its old name.
+    @Test func anEditOpenedBeforeTheRepairDoesNotUndoIt() async throws {
+        let bundle = try await LocalFirstActualStoreTests().makeOpenedWritableStoreBundle(
+            additionalFixtureSQL: Self.filterSchema + """
+                INSERT INTO transaction_filters VALUES
+                    ('old', 'Old', '[{"value":"a/b","op":"is","field":"account"},{"type":"id","field":"description","op":"oneOf","value":["p"]}]', 'and', 0);
+                """
+        )
+        let store = bundle.store
+        let database = try #require(store.database)
+        let sheet = SavedTransactionFiltersCoordinator(
+            mutationContext: .init(budgetID: "group-1", generation: store.budgetSessionGeneration),
+            repository: store.savedFilters, conditions: [], join: .and, onApply: { _ in }
+        )
+        await sheet.load()
+        sheet.beginEdit(try #require(sheet.filters.first))
+        let edit = try #require(sheet.filterBeingEdited)
+        await store.savedFilters.repairPayeeFieldsAfterSync(
+            budgetID: "group-1", database: database, generation: store.budgetSessionGeneration
+        )
+        #expect(try await database.pendingLocalSyncMessageCount() == 1)
+
+        edit.workflow.drafts[4].identifier.toggle("food")
+        #expect(await sheet.confirmEdit(edit))
+
+        // The untouched conditions keep every other detail, a missing type included.
+        let saved = try #require(sheet.filters.first)
+        #expect(saved.rawConditionsJSON == #"[{"field":"account","op":"is","value":"a/b"},{"field":"payee","op":"oneOf","type":"id","value":["p"]},{"field":"category","op":"oneOf","type":"id","value":["food"]}]"#)
+        #expect(try await database.pendingLocalSyncMessageCount() == 3)
+        var builder = LocalFirstSyncMessageBuilder()
+        #expect(try await SavedFilterSQL.repairPayeeFields(builder: &builder, in: database) == nil)
+        #expect(await sheet.confirmEdit(edit))
+        #expect(try await database.pendingLocalSyncMessageCount() == 3)
+    }
+
+    enum Save: CaseIterable, Sendable { case update, edit, create }
+
+    /// Committed, though the filters could not be read again: the copy the sheet still has is the old one.
+    @Test(arguments: Save.allCases)
+    func aSaveWhoseRefreshFailedLeavesTheListAsItIs(_ save: Save) async throws {
+        let repository = SavedFilterRepositoryFake(result: .available([Self.existingFilter]), gate: SavedFilterTestGate())
+        repository.gate.release()
+        repository.mutationResult = SavedTransactionFilterMutationResult(
+            filters: nil, changed: true, appliedMessageCount: 2, refreshPending: true, sessionCurrent: true,
+            filterID: save == .create ? "new" : Self.existingFilter.id
+        )
+        var shown = TransactionFilterSelection()
+        shown.replace(with: .saved(Self.existingFilter))
+        if save != .edit {
+            shown.apply(TransactionFilterDraft(conditions: shown.conditions + SavedFilterCondition.made([.payee(.equals("p"))])))
+        }
+        let before = shown
+        let defaults = RecordingDefaultFilterStore()
+        let sheet = SavedTransactionFiltersCoordinator(
+            mutationContext: .init(budgetID: "budget", generation: 0), repository: repository,
+            filters: { shown }, defaultFilterStore: defaults,
+            onSaved: { shown.replace(with: .saved($0)) }, onApply: { _ in }
+        )
+        await sheet.load()
+
+        switch save {
+        case .update: await sheet.updateActiveFilter()
+        case .edit:
+            sheet.beginEdit(Self.existingFilter)
+            let edit = try #require(sheet.filterBeingEdited)
+            edit.workflow.drafts[3].identifier.toggle("p")
+            #expect(await sheet.confirmEdit(edit))
+        case .create:
+            sheet.nameDraft = "New"
+            sheet.setsCreatedFilterAsDefault = true
+            await sheet.saveCurrentConditions()
+        }
+
+        #expect(shown == before && defaults.writes.isEmpty)
+        #expect(repository.writes == 1 && sheet.errorMessage == nil && sheet.mutationFeedback == 1)
+        #expect(sheet.statusMessage == (save == .create
+            ? "Saved. Reopen this list to set it as the default." : "Saved. Reopen this list to see the update."))
+    }
+
     @Test func updateSavesTheListsChangedConditionsOverItsFilter() async throws {
         let bundle = try await LocalFirstActualStoreTests().makeOpenedWritableStoreBundle(
             additionalFixtureSQL: Self.filterSchema + """
@@ -593,6 +672,8 @@ struct TransactionSavedFilterCoordinatorTests {
 private final class SavedFilterRepositoryFake: SavedTransactionFilterRepositoryProtocol {
     /// Thrown by every write; a write without it is unexpected.
     var mutationError: (any Error)?
+    var mutationResult: SavedTransactionFilterMutationResult?
+    private(set) var writes = 0
     var result: SavedTransactionFilterReadResult
     var gate: SavedFilterTestGate
 
@@ -609,20 +690,22 @@ private final class SavedFilterRepositoryFake: SavedTransactionFilterRepositoryP
     func createSavedTransactionFilter(
         context: SavedTransactionFilterMutationContext,
         draft: SavedTransactionFilterDraft
-    ) async throws -> SavedTransactionFilterMutationResult { try failMutation() }
+    ) async throws -> SavedTransactionFilterMutationResult { try mutate() }
 
     func updateSavedTransactionFilter(
         context: SavedTransactionFilterMutationContext,
         update: SavedTransactionFilterUpdate
-    ) async throws -> SavedTransactionFilterMutationResult { try failMutation() }
+    ) async throws -> SavedTransactionFilterMutationResult { try mutate() }
 
     func deleteSavedTransactionFilter(
         context: SavedTransactionFilterMutationContext,
         filterID: String
-    ) async throws -> SavedTransactionFilterMutationResult { try failMutation() }
+    ) async throws -> SavedTransactionFilterMutationResult { try mutate() }
 
-    private func failMutation() throws -> SavedTransactionFilterMutationResult {
+    private func mutate() throws -> SavedTransactionFilterMutationResult {
+        writes += 1
         if let mutationError { throw mutationError }
+        if let mutationResult { return mutationResult }
         fatalError("Unused in this test")
     }
 }

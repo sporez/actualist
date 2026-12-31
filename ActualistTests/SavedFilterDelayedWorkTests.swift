@@ -18,8 +18,10 @@ struct SavedFilterDelayedWorkTests {
     enum Write: CaseIterable, Sendable { case save, saveAsDefault, update, edit }
     enum Meanwhile: CaseIterable, Sendable {
         case nothing, sheetClosed, filterChanged, filterChangedAndCleared, defaultChanged, budgetReopened
+        /// By another device, with the refresh still to come.
+        case renamed
 
-        var listFollows: Bool { self == .nothing || self == .sheetClosed || self == .defaultChanged }
+        var listFollows: Bool { [.nothing, .sheetClosed, .defaultChanged, .renamed].contains(self) }
     }
 
     @Test(arguments: Write.allCases, Meanwhile.allCases)
@@ -48,6 +50,7 @@ struct SavedFilterDelayedWorkTests {
         let sheet = try #require(presentation.coordinator)
         await sheet.load()
 
+        let isNew = write == .save || write == .saveAsDefault
         let entered = TestLatch()
         let released = TestLatch()
         store.seams.savedFilterAfterCommitHook = {
@@ -85,6 +88,15 @@ struct SavedFilterDelayedWorkTests {
         case .budgetReopened:
             store.closeOpenBudget()
             try #require(try await store.openCachedBudget(bundle.budget))
+        case .renamed:
+            let database = try #require(store.database)
+            let id = isNew ? try #require(try await Self.rows(in: database).first { $0.id != "active" }).id : "active"
+            // After the save's own messages, so it wins over the name a new filter was given.
+            let time = Date().addingTimeInterval(60).formatted(.iso8601.year().month().day().time(includingFractionalSeconds: true))
+            _ = try await database.applyRemoteSyncMessagesTrackingInserts([ActualSyncDecodedMessage(
+                timestamp: "\(time)Z-0000-00000000000000cc", dataset: "transaction_filters", row: id, column: "name",
+                serializedValue: "S:Renamed"
+            )])
         }
         let before = model.filterSelection
         released.trip()
@@ -93,18 +105,19 @@ struct SavedFilterDelayedWorkTests {
         for read in reads { await read?.value }
         await model.loadLocal(budgetID: Self.budgetID, repository: state.transactionRepository)
 
-        guard case .available(let rows) = try await SavedFilterSQL.fetchSavedTransactionFilters(
-            in: try #require(store.database)
-        ) else {
-            Issue.record("Expected the saved filters")
-            return
-        }
-        let isNew = write == .save || write == .saveAsDefault
-        let written = try #require(rows.first { isNew ? $0.name == "New" : $0.id == "active" })
+        let database = try #require(store.database)
+        let rows = try await Self.rows(in: database)
+        let written = try #require(rows.first { ($0.id != "active") == isNew })
+        #expect(written.name == (meanwhile == .renamed ? "Renamed" : isNew ? "New" : "Active"))
+        // The name goes out only with a new filter.
+        #expect(try await database.pendingLocalSyncMessages().filter { $0.message.column == "name" }
+            .map(\.message.serializedValue) == (isNew ? ["S:New"] : []))
         #expect(rows.count == (isNew ? 2 : 1))
         #expect(written.filterConditions?.count == (isNew ? 1 : 2))
 
         if meanwhile.listFollows {
+            #expect(model.filterSelection.conditions.map(\.stored) == written.filterConditions?.map(\.stored))
+            #expect(model.filterSelection.savedFilterName(.unknown) == written.name)
             #expect(model.filterSelection.savedFilterID == written.id)
             #expect(!model.filterSelection.isUnsaved(
                 comparedWith: store.savedFilters.savedFilterLookup(id: written.id, budgetID: Self.budgetID)
@@ -112,8 +125,13 @@ struct SavedFilterDelayedWorkTests {
         } else {
             #expect(model.filterSelection == before)
         }
-        let isDefaultOfTheSave = write == .saveAsDefault && (meanwhile == .nothing || meanwhile == .sheetClosed)
+        let isDefaultOfTheSave = write == .saveAsDefault && [.nothing, .sheetClosed, .renamed].contains(meanwhile)
         #expect(state.defaultSpendingFilterID(budgetID: Self.budgetID)
             == (meanwhile == .defaultChanged ? "active" : isDefaultOfTheSave ? written.id : nil))
+    }
+
+    private static func rows(in database: BudgetDatabase) async throws -> [SavedTransactionFilter] {
+        guard case .available(let rows) = try await SavedFilterSQL.fetchSavedTransactionFilters(in: database) else { return [] }
+        return rows
     }
 }

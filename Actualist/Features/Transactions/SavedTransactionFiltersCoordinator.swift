@@ -194,10 +194,10 @@ final class SavedTransactionFiltersCoordinator {
         switch await write(fallback: "The filter was not saved. Try again.", {
             try await repository.createSavedTransactionFilter(context: mutationContext, draft: draft)
         }) {
-        case .saved(let filterID):
+        case .saved(let created):
             nameDraft = ""
             setsCreatedFilterAsDefault = false
-            guard let created = filters.first(where: { $0.id == filterID }) else {
+            guard let created else {
                 if setsDefault { statusMessage = "Saved. Reopen this list to set it as the default." }
                 return
             }
@@ -354,8 +354,9 @@ final class SavedTransactionFiltersCoordinator {
     // MARK: - Writes
 
     private enum WriteOutcome {
-        /// With the ID of the filter that was written.
-        case saved(String?)
+        /// With the filter as read after the write. Nil when that read failed: the copy in `filters` is
+        /// the one from before.
+        case saved(SavedTransactionFilter?)
         case refused(String)
         /// Cancelled, or the budget session it was made for is gone.
         case abandoned
@@ -374,10 +375,7 @@ final class SavedTransactionFiltersCoordinator {
         let outcome = await write(fallback: "The filter was not changed. Try again.") {
             try await repository.updateSavedTransactionFilter(context: mutationContext, update: update)
         }
-        if case .saved = outcome, listFollows, start.listIsUnchanged(self),
-           let saved = filters.first(where: { $0.id == filter.id }) {
-            onSaved(saved)
-        }
+        if case .saved(let saved?) = outcome, listFollows, start.listIsUnchanged(self) { onSaved(saved) }
         return outcome
     }
 
@@ -401,7 +399,7 @@ final class SavedTransactionFiltersCoordinator {
                 changes.ownWriteReturnedFreshValue(latestAtStart: latestAtStart, latest: latest)
             }
             acceptMutationResult(result)
-            return .saved(result.filterID)
+            return .saved(result.filters?.first { $0.id == result.filterID && !$0.tombstone })
         } catch {
             guard !error.isCancellation else { return .abandoned }
             return .refused(error.sanitizedMessage(fallback: fallback))

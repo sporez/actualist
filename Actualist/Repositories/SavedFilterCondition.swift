@@ -52,13 +52,16 @@ struct SavedFilterCondition: Identifiable, Hashable, Sendable {
 
     private static func occurrenceCounts(_ conditions: [Self]) -> [RuleJSONValue: Int] {
         conditions.reduce(into: [:]) { counts, condition in
-            var stored = condition.stored
-            if case .object(var object) = stored, object["field"] == .string("description") {
-                object["field"] = .string("payee")
-                stored = .object(object)
-            }
-            counts[stored, default: 0] += 1
+            counts[condition.storedWithPublicPayeeField, default: 0] += 1
         }
+    }
+
+    /// `stored`, with a payee under the name Actual reads instead of the one earlier versions stored.
+    /// Everything else stays as it is.
+    var storedWithPublicPayeeField: RuleJSONValue {
+        guard case .object(var object) = stored, object["field"] == .string("description") else { return stored }
+        object["field"] = .string("payee")
+        return .object(object)
     }
 }
 

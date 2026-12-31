@@ -15,6 +15,7 @@ struct SpendingDefaultFilterTests {
         INSERT INTO transaction_filters VALUES
             ('on-budget', 'On Budget', '[{"field":"account","op":"onBudget","value":"","type":"id"}]', 'and', 0),
             ('deleted', 'Deleted', '[{"field":"account","op":"onBudget","value":"","type":"id"}]', 'and', 1),
+            ('savings', 'Savings', '[{"field":"account","op":"is","value":"savings","type":"id"}]', 'and', 0),
             ('unsupported', 'Unsupported', '[{"field":"notes","op":"contains","value":"trip","type":"string"}]', 'and', 0);
         INSERT INTO transactions (id, acct, date, amount, cleared, tombstone) VALUES
             ('on', 'savings', 20260702, -200, 1, 0), ('off', 'tracking', 20260701, -300, 1, 0);
@@ -415,6 +416,7 @@ struct SpendingDefaultFilterTests {
 
     enum Interruption: CaseIterable {
         case userFilter, filterChosenAndCleared, searchTypedAndCleared, savedFilter, budgetSwitch, newerRead
+        case defaultRemoved, defaultReplaced
     }
 
     @Test(arguments: Interruption.allCases)
@@ -449,9 +451,15 @@ struct SpendingDefaultFilterTests {
                 state.settings.selectBudget(other)
             case .newerRead:
                 _ = try await store.savedFilters.refreshSavedTransactionFilters(budgetID: "group-1")
+            case .defaultRemoved: state.setDefaultSpendingFilterID(nil, budgetID: "group-1")
+            case .defaultReplaced: state.setDefaultSpendingFilterID("savings", budgetID: "group-1")
             }
         })
 
+        if interruption == .defaultRemoved || interruption == .defaultReplaced {
+            #expect(model.activeFeedQuery == .all)
+            #expect(fixture.filterToRestore() == (interruption == .defaultReplaced ? "savings" : nil))
+        }
         #expect(model.activeSavedFilterID == (interruption == .newerRead ? "on-budget" : interruption == .savedFilter ? "other" : nil))
         #expect(model.statusFilter == (interruption == .userFilter ? .cleared : .all))
     }

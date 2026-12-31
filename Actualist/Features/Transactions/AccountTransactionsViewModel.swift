@@ -132,7 +132,7 @@ final class AccountTransactionsViewModel {
         readSession.activate(identity)
         errorMessage = nil
         guard identity.searchText != nil else {
-            return Task { await loadLocal(identity, repository: repository) }
+            return startLocalRead(identity, repository: repository)
         }
         readSession.startSearch(identity, scope: scope, repository: repository, debounced: false)
         return nil
@@ -418,6 +418,18 @@ final class AccountTransactionsViewModel {
         }
     }
 
+    /// Reads on a later turn, unless the list shows something else by then. Its read would end that one.
+    @discardableResult
+    private func startLocalRead(
+        _ identity: TransactionFeedReadSession.Identity,
+        repository: any TransactionRepositoryProtocol
+    ) -> Task<Void, Never> {
+        Task {
+            guard readIdentity(budgetID: identity.budgetID) == identity else { return }
+            await loadLocal(identity, repository: repository)
+        }
+    }
+
     private func loadLocal(
         _ identity: TransactionFeedReadSession.Identity,
         repository: any TransactionRepositoryProtocol
@@ -541,7 +553,7 @@ final class AccountTransactionsViewModel {
         if identity.searchText != nil {
             readSession.startSearch(identity, scope: scope, repository: repository, debounced: false)
         } else {
-            Task { await loadLocal(identity, repository: repository) }
+            startLocalRead(identity, repository: repository)
         }
     }
 
@@ -554,7 +566,7 @@ final class AccountTransactionsViewModel {
         if identity.searchText != nil {
             readSession.startSearch(identity, scope: scope, repository: repository, debounced: true)
         } else if cachedSnapshot(identity, repository: repository) == nil {
-            Task { await loadLocal(identity, repository: repository) }
+            startLocalRead(identity, repository: repository)
         }
     }
 
@@ -617,7 +629,7 @@ final class AccountTransactionsViewModel {
         guard let identity = readIdentity(budgetID: budgetID) else { return }
         readSession.activate(identity)
         if cachedSnapshot(identity, repository: repository) == nil {
-            Task { await loadLocal(identity, repository: repository) }
+            startLocalRead(identity, repository: repository)
         }
     }
 

@@ -251,6 +251,32 @@ struct AccountTransactionsViewModelReadStateTests {
         #expect(display.groups.flatMap(\.rows).map(\.id) == ["cleared"])
     }
 
+    /// The read of a changed filter or an ended search starts on a later turn than the change.
+    @Test(arguments: [true, false])
+    func aQueuedReadNeverEndsASearchStartedAfterIt(filterChanged: Bool) async {
+        let found = AccountTransactionsViewModelTests.loaded([AccountTransactionsViewModelTests.transaction(id: "found")])
+        let repository = AccountTransactionsRecordingRepository(
+            searchPages: ["market|cleared|0": found, "market|all|0": found]
+        )
+        let model = AccountTransactionsViewModel(scope: .spending, searchDelay: .zero)
+        var older: Task<Void, Never>?
+        if filterChanged {
+            older = model.changeFilters(budgetID: "budget", repository: repository) { $0.replace(with: .preset(.cleared)) }
+            #expect(older != nil)
+        } else {
+            model.clearSearch(budgetID: "budget", repository: repository)
+        }
+        model.searchTextDidChange("market", budgetID: "budget", repository: repository)
+        await older?.value
+
+        #expect(await ObservedTestState {
+            model.displayState(budgetID: "budget", repository: repository, pendingNewTransactionIDs: [], privacyModeEnabled: false)
+                .groups.flatMap(\.rows).map(\.id) == ["found"]
+        }.holds())
+        #expect(!model.isSearching && model.errorMessage == nil)
+        #expect(repository.refreshFilters.isEmpty)
+    }
+
     @Test func categoryScopeLoadOlderLeavesNoLoadingOlderPhaseWhenPageIsNotAtEnd() async {
         let unfinished = AccountTransactionsViewModelTests.loaded(
             [AccountTransactionsViewModelTests.transaction(id: "category-row", category: "food")],

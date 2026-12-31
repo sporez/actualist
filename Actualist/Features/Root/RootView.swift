@@ -70,9 +70,7 @@ struct RootView: View {
         }
         .modifier(MakeTransferConfirmationAlert(warning: spendingVisit.transferWarning))
         .modifier(TransactionFilterReplacementAlert(replacement: spendingVisit.model.filterReplacement, host: .list))
-        .onChange(of: appState.dataRevision(of: [.savedFilters])) {
-            DeletedSavedFilter.forget(in: TransactionFilterContext(appState), list: spendingVisit.model)
-        }
+        .modifier(DeletedSavedFilterCleanup(list: spendingVisit.model))
         .syncResetHost(depth: 0, isEnabled: appState.isReadyForMainTabs)
         // After the host, which shows the switcher's menu presentations.
         .environment(budgetSwitcher)

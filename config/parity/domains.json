@@ -510,6 +510,7 @@
         "TransactionSplitQueryTests"
       ],
       "paths": [
+        "Actualist/Features/Transactions/DeletedSavedFilterCleanup.swift",
         "Actualist/Features/Transactions/SavedTransactionFilterPresentation.swift",
         "Actualist/Features/Transactions/TransactionFilterConditionDraft.swift",
         "Actualist/Features/Transactions/TransactionFilterReplacement.swift",

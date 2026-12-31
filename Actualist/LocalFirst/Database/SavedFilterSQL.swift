@@ -262,7 +262,8 @@ enum SavedFilterSQL {
         _ conditions: [SavedFilterCondition],
         join: TransactionQueryJoin
     ) throws -> String {
-        let raw = try RuleStoredJSON.text(conditions.map(\.stored))
+        // A list or an edit opened before `repairPayeeFields` ran still holds the old name.
+        let raw = try RuleStoredJSON.text(conditions.map(\.storedWithPublicPayeeField))
         guard SavedTransactionFilter.project(
             id: "validation", name: "validation", rawConditionsJSON: raw,
             conditionsOperation: join.rawValue, tombstone: false

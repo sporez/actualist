@@ -58,9 +58,7 @@ struct TransactionFilterPresentationHost: ViewModifier {
             .onBudgetSessionChange { presentation.dismiss() }
             .modifier(OptionalReplacementAlert(replacement: asksHere ? viewModel.filterReplacement : nil))
             // Spending's list is cleaned up by the root view, on whatever screen the deletion arrives.
-            .onChange(of: asksHere ? appState.dataRevision(of: [.savedFilters]) : nil) {
-                DeletedSavedFilter.forget(in: TransactionFilterContext(appState), list: viewModel)
-            }
+            .modifier(DeletedSavedFilterCleanup(list: asksHere ? viewModel : nil))
     }
 
     private var sheetBinding: Binding<Bool> {

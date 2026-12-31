@@ -126,6 +126,43 @@ struct TransactionFilterReplacementTests {
         #expect(changed.pick(.preset(.all)) == nil && changed.filters.isEmpty)
     }
 
+    enum Meanwhile: CaseIterable, Sendable { case renamed, edited, deleted, unsupported }
+
+    /// A menu or sheet can still show a filter as it was. The list holds those same conditions by hand, so
+    /// judged by them nothing would be lost.
+    @Test(arguments: Meanwhile.allCases, [false, true])
+    func aPickIsJudgedByTheFilterAsItIsNow(_ meanwhile: Meanwhile, setsDefault: Bool) throws {
+        let list = List(.nothing)
+        list.model.changeFilters(budgetID: Self.budgetID, repository: list.repository) {
+            $0.apply(TransactionFilterDraft(conditions: Self.other.filterConditions ?? []))
+        }
+        let before = list.filters
+        list.saved["other"] = switch meanwhile {
+        case .renamed: .live(.stored("other", Self.other.rawConditionsJSON ?? "", name: "Renamed"))
+        case .edited: .live(.saved("other", [.category(.equals("rent"))]))
+        case .deleted: .deleted
+        case .unsupported: .live(.stored("other", #"[{"field":"notes","op":"contains","value":"trip"}]"#))
+        }
+        var closed = 0
+
+        let read = list.replacement.replace(
+            with: .saved(Self.other), setsDefault: setsDefault, from: .savedFilters, in: list.context, onReplaced: { closed += 1 }
+        )
+
+        let question = list.replacement.question(in: .savedFilters)
+        #expect((question != nil) == (meanwhile == .edited))
+        if meanwhile == .renamed {
+            #expect(list.filters.savedFilterID == "other" && list.filters.savedFilterName(list.lookup) == "Renamed")
+            #expect(closed == 1 && list.defaults.writes == (setsDefault ? ["other"] : []))
+        } else {
+            #expect(read == nil && list.filters == before && closed == 0 && list.defaults.writes.isEmpty)
+        }
+        guard let question else { return }
+        list.replacement.confirm(question.id)
+        #expect(list.filters.conditions.map(\.query) == [.category(.equals("rent"))])
+        #expect(closed == 1 && list.defaults.writes == (setsDefault ? ["other"] : []))
+    }
+
     @Test func cancelChangesNothingAndReplaceActsOnce() async throws {
         let list = List()
         list.model.searchText = "market"
