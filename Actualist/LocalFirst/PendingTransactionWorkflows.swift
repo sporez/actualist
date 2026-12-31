@@ -90,10 +90,22 @@ final class PendingTransactionWorkflows {
         try store.requireSyncSession(database: database, budgetID: budgetID, generation: generation)
     }
 
+    /// The new transactions among `ids` that `query`'s status and conditions keep off the Spending list.
+    func newTransactionIDs(
+        _ ids: Set<String>, hiddenBy query: TransactionFeedQuery, budgetID: String
+    ) async throws -> Set<String> {
+        let database = try store.requireDatabase(for: budgetID)
+        let generation = store.budgetSessionGeneration
+        let hidden = try await PendingNewTransactionSQL.transactionIDs(ids, hiddenBy: query, in: database)
+        try store.requireSyncSession(database: database, budgetID: budgetID, generation: generation)
+        return hidden
+    }
+
     func reviewPendingNewTransactions(
         budgetID: String,
         accountID: String?,
         transactionIDs: Set<String>,
+        hiddenBy query: TransactionFeedQuery? = nil,
         projection: [String: [String]]
     ) async throws -> (clearedCount: Int, projection: [String: [String]]) {
         let database = try store.requireDatabase(for: budgetID)
@@ -105,6 +117,7 @@ final class PendingTransactionWorkflows {
             legacyByAccount,
             transactionIDs: transactionIDs,
             accountID: accountID,
+            hiddenBy: query,
             in: database
         )
         let durable = try await PendingNewTransactionSQL.pendingNewTransactionIDsByAccount(in: database)

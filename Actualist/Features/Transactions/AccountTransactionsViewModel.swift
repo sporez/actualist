@@ -6,6 +6,8 @@ struct PendingNewTransactionReviewIntent: Equatable, Sendable {
     let budgetID: String
     let accountID: String?
     let transactionIDs: Set<String>
+    /// Reviews only the IDs this Spending filter still hides.
+    var hiddenBy: TransactionFeedQuery?
 }
 
 /// Account screens own separate models in the two shells. Carry only their

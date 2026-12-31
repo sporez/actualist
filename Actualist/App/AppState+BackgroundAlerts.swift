@@ -188,17 +188,18 @@ extension AppState {
         backgroundTransactionWorkflow.pendingNewTransactionIDs(budgetID: budgetID, in: settings)
     }
 
-    func clearPendingNewTransactionIDs(_ intent: PendingNewTransactionReviewIntent) async {
+    /// Returns whether the review was written and the pending IDs and badge show it.
+    @discardableResult
+    func clearPendingNewTransactionIDs(_ intent: PendingNewTransactionReviewIntent) async -> Bool {
         guard settings.selectedBudgetID == intent.budgetID,
-              intent.sessionGeneration == localFirstStore.budgetSessionGeneration else { return }
+              intent.sessionGeneration == localFirstStore.budgetSessionGeneration else { return false }
         let identity = backgroundSessionIdentity
-        if let outcome = await backgroundTransactionWorkflow.clearPendingNewTransactionIDs(budgetID:
+        guard let outcome = await backgroundTransactionWorkflow.clearPendingNewTransactionIDs(budgetID:
             intent.budgetID, accountID: intent.accountID, transactionIDs: intent.transactionIDs,
-            settings: settings, store: localFirstStore),
-           identity == backgroundSessionIdentity,
-           intent.sessionGeneration == localFirstStore.budgetSessionGeneration {
-            backgroundTransactionWorkflow.applyPendingReviewOutcome(outcome, to: &settings)
-        }
+            hiddenBy: intent.hiddenBy, settings: settings, store: localFirstStore),
+              identity == backgroundSessionIdentity,
+              intent.sessionGeneration == localFirstStore.budgetSessionGeneration else { return false }
+        return backgroundTransactionWorkflow.applyPendingReviewOutcome(outcome, to: &settings)
     }
 
     /// A server change, erase or demo replaces the connection: every budget's

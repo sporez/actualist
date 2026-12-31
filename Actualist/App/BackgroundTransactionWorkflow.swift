@@ -359,13 +359,14 @@ final class BackgroundTransactionWorkflow {
         budgetID: String,
         accountID: String?,
         transactionIDs: Set<String>,
+        hiddenBy query: TransactionFeedQuery? = nil,
         settings: AppSettings,
         store: LocalFirstActualStore
     ) async -> PendingReviewOutcome? {
         let projectionGeneration = beginPendingProjectionOperation()
         guard let result = try? await store.pendingTransactions.reviewPendingNewTransactions(
             budgetID: budgetID, accountID: accountID,
-            transactionIDs: transactionIDs,
+            transactionIDs: transactionIDs, hiddenBy: query,
             projection: settings.pendingNewTransactionIDsByAccount
         ) else { return nil }
         return PendingReviewOutcome(
@@ -377,8 +378,10 @@ final class BackgroundTransactionWorkflow {
         )
     }
 
-    func applyPendingReviewOutcome(_ outcome: PendingReviewOutcome, to settings: inout AppSettings) {
-        guard outcome.pendingProjectionGeneration == pendingProjectionGeneration else { return }
+    /// Returns false when a newer pending-ID operation superseded this one's projection.
+    @discardableResult
+    func applyPendingReviewOutcome(_ outcome: PendingReviewOutcome, to settings: inout AppSettings) -> Bool {
+        guard outcome.pendingProjectionGeneration == pendingProjectionGeneration else { return false }
         mergePendingProjection(outcome.projection, budgetID: outcome.budgetID, into: &settings)
         if outcome.clearedCount > 0 {
             debugRecorder.recordPendingIDClear(
@@ -392,6 +395,7 @@ final class BackgroundTransactionWorkflow {
             budgetID: outcome.budgetID
         )
         _ = updateApplicationBadge(in: settings)
+        return true
     }
 
     /// Returns false when a newer pending-ID operation superseded this run's

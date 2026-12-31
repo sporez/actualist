@@ -178,7 +178,7 @@ final class NotificationTransactionVisit {
                 )
                 // Once admitted, finish publishing the durable review even
                 // if disappearance cancels the visit during the SQLite write.
-                await Task { await state.clearPendingNewTransactionIDs(intent) }.value
+                _ = await Task { await state.clearPendingNewTransactionIDs(intent) }.value
                 guard review.isCurrent(request) else { return }
                 // A failed write stays pending and can retry on the next visibility event.
                 held.subtract(batch.intersection(state.pendingNewTransactionIDs(budgetID: active.budgetID)))

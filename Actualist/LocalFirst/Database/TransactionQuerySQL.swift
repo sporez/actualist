@@ -50,6 +50,42 @@ enum TransactionQuerySQL {
         }
     }
 
+    /// The `ids` that `query`'s status and conditions keep off the Spending list, by the same rules that
+    /// choose its rows. A split family is on the list when any part of it matches. A search does not
+    /// count, and neither does an ID without a live transaction: no filter hides that one.
+    static func transactionIDs(
+        _ ids: Set<String>,
+        hiddenBy query: TransactionFeedQuery,
+        in database: isolated BudgetDatabase,
+        db: Database
+    ) throws -> Set<String> {
+        let filters = query.replacingText(nil)
+        guard !ids.isEmpty, filters != .all, try database.tableExists("transactions", db: db) else { return [] }
+        let whole = try compileTransactionQuery(scope: .spending, query: .all, in: database, db: db)
+        let live = try Row.fetchAll(
+            db,
+            sql: "SELECT id, group_id FROM (\(matchedTransactionRowsSQL(whole))) WHERE id IN (\(placeholders(ids.count)))",
+            arguments: StatementArguments(whole.arguments + Array(ids))
+        )
+        let groupByID = Dictionary(live.map { ($0[0] as String, $0[1] as String) }, uniquingKeysWith: { first, _ in first })
+        guard !groupByID.isEmpty else { return [] }
+
+        let filtered = try compileTransactionQuery(scope: .spending, query: filters, in: database, db: db)
+        var matched = matchedTransactionRowsSQL(filtered)
+        if filtered.usesGroupedParentSelection { matched += " AND \(filtered.split.splitModePredicate(.none))" }
+        let groups = Set(groupByID.values)
+        let shown = Set(try String.fetchAll(
+            db,
+            sql: "SELECT DISTINCT group_id FROM (\(matched)) WHERE group_id IN (\(placeholders(groups.count)))",
+            arguments: StatementArguments(filtered.arguments + Array(groups))
+        ))
+        return Set(groupByID.filter { !shown.contains($0.value) }.keys)
+    }
+
+    private static func placeholders(_ count: Int) -> String {
+        Array(repeating: "?", count: count).joined(separator: ", ")
+    }
+
     struct AccountTransactionQueryPage: Sendable {
         let page: TransactionQueryPage
         /// Live inline balance of the account, from the same read as `page`.

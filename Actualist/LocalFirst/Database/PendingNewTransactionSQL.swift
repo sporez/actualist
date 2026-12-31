@@ -211,10 +211,23 @@ enum PendingNewTransactionSQL {
         }
     }
 
+    static func transactionIDs(
+        _ ids: Set<String>,
+        hiddenBy query: TransactionFeedQuery,
+        in database: isolated BudgetDatabase
+    ) throws -> Set<String> {
+        try database.queue.read { db in
+            try TransactionQuerySQL.transactionIDs(ids, hiddenBy: query, in: database, db: db)
+        }
+    }
+
+    /// `hiddenBy` limits the review to the IDs that filter still hides, decided in the write itself so
+    /// a transaction that came to match it keeps its marker.
     static func migrateLegacyAndReviewPendingNewTransactions(
         _ legacyTransactionIDsByAccount: [String: [String]],
         transactionIDs: Set<String>,
         accountID: String?,
+        hiddenBy query: TransactionFeedQuery? = nil,
         in database: isolated BudgetDatabase
     ) throws -> Int {
         try database.queue.write { db in
@@ -222,6 +235,9 @@ enum PendingNewTransactionSQL {
             try migrateLegacyPendingNewTransactions(legacyTransactionIDsByAccount, in: database, db: db)
             let reviewedAt = Date().timeIntervalSince1970
             var reviewedCount = 0
+            let transactionIDs = try query.map {
+                try TransactionQuerySQL.transactionIDs(transactionIDs, hiddenBy: $0, in: database, db: db)
+            } ?? transactionIDs
             for transactionID in transactionIDs where !transactionID.isEmpty {
                 if let accountID {
                     try db.execute(

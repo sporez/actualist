@@ -164,6 +164,7 @@ struct AccountTransactionsView: View {
             budgetID: budgetID, pendingTransactionIDs: pendingIDs
         )
         let displayState = viewModel.displayState(in: appState, visit: notificationVisit, currency: budgetCurrency)
+        let hiddenNew = spendingVisit.flatMap { _ in SpendingHiddenNewTransactions.request(viewModel, state: appState) }
 
         return List {
             if viewModel.isSearchFieldVisible || viewModel.isSearchActive {
@@ -207,6 +208,21 @@ struct AccountTransactionsView: View {
                         }
                     }
                 )
+            }
+
+            if let spendingVisit {
+                let count = spendingVisit.hiddenNew.ids(for: hiddenNew).count
+                if count > 0 {
+                    Section {
+                        SpendingHiddenNewIndicator(
+                            count: count,
+                            isMarking: spendingVisit.hiddenNew.isMarking,
+                            markFailed: spendingVisit.hiddenNew.markFailed,
+                            onMarkSeen: { Task { await spendingVisit.markHiddenNewSeen(state: appState) } }
+                        )
+                        .plainListRow()
+                    }
+                }
             }
 
             if let presentation = reconciliationCoordinator.panelPresentation(
@@ -547,6 +563,10 @@ struct AccountTransactionsView: View {
             mergeRepository: appState.localFirstStore.transactionCommands,
             onDuplicateCommitted: { localDataDidMutate(ifSessionCurrent: $0.sessionCurrent) },
             onMergeCommitted: { localDataDidMutate(ifSessionCurrent: $0.sessionCurrent) }
+        ))
+        .modifier(SpendingHiddenNewHost(
+            visit: spendingVisit, hostID: hostID, request: hiddenNew,
+            pendingIDs: pendingIDs, isPresented: presentationState.isVisible
         ))
         .registerScreenshotSource(
             model: viewModel, visit: notificationVisit,
