@@ -86,7 +86,7 @@ struct AccountTransactionsView: View {
         guard let budgetID, let filterID = viewModel.activeSavedFilterID,
               let filter = appState.localFirstStore.savedFilters
                   .cachedSavedTransactionFilter(id: filterID, budgetID: budgetID) else { return nil }
-        return SavedTransactionFilterPresentation.activeTitle(of: filter, query: viewModel.activeFeedQuery)
+        return SavedTransactionFilterPresentation.activeTitle(of: filter, filters: viewModel.filterSelection)
     }
 
     private var activeFilterIsDefault: Bool {
@@ -191,7 +191,7 @@ struct AccountTransactionsView: View {
             if scope.categoryDetails == nil {
                 TransactionActiveFilterSections(
                     status: viewModel.statusFilter,
-                    structuredConditionCount: viewModel.activeFeedQuery.conditions.count,
+                    structuredConditionCount: viewModel.filterSelection.conditions.count,
                     savedFilterTitle: activeSavedFilterTitle,
                     isDefaultFilter: activeFilterIsDefault,
                     onSelectStatus: { filter in
@@ -202,7 +202,7 @@ struct AccountTransactionsView: View {
                     onEditStructured: presentTransactionFilters,
                     onClearStructured: {
                         Task {
-                            await viewModel.applyStructuredConditions(
+                            await viewModel.applyConditions(
                                 [], join: .and, savedFilterID: nil, budgetID: budgetID, repository: transactionRepository
                             )
                         }

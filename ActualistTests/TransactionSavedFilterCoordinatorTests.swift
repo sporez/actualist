@@ -361,13 +361,15 @@ struct TransactionSavedFilterCoordinatorTests {
                     ('active', 'Active', '[{"field":"account","op":"is","value":"checking","type":"id"}]', 'and', 0);
                 """
         )
-        func coordinator(_ conditions: [TransactionQueryCondition], active: String?) async -> SavedTransactionFiltersCoordinator {
+        func coordinator(
+            _ conditions: [TransactionQueryCondition], join: TransactionQueryJoin = .or, active: String?
+        ) async -> SavedTransactionFiltersCoordinator {
             let coordinator = SavedTransactionFiltersCoordinator(
                 mutationContext: SavedTransactionFilterMutationContext(
                     budgetID: "group-1", generation: bundle.store.budgetSessionGeneration
                 ),
                 repository: bundle.store.savedFilters,
-                conditions: conditions, join: .or, activeFilterID: active, onApply: { _ in }
+                conditions: conditions, join: join, activeFilterID: active, onApply: { _ in }
             )
             await coordinator.load()
             return coordinator
@@ -375,7 +377,7 @@ struct TransactionSavedFilterCoordinatorTests {
         let changed: [TransactionQueryCondition] = [.account(.equals("checking")), .payee(.equals("p"))]
 
         // Unchanged, emptied, and not from a saved filter: nothing to update.
-        #expect(await coordinator([changed[0]], active: "active").modifiedActiveFilter == nil)
+        #expect(await coordinator([changed[0]], join: .and, active: "active").modifiedActiveFilter == nil)
         #expect(await coordinator([], active: "active").modifiedActiveFilter == nil)
         #expect(await coordinator(changed, active: nil).modifiedActiveFilter == nil)
 
@@ -530,7 +532,7 @@ struct TransactionSavedFilterCoordinatorTests {
 
     private static let draft = SavedTransactionFilterDraft(
         name: "Accounts",
-        conditions: [RuleCondition(field: "account", operation: "is", value: .string("acct-a"), type: "id")],
+        conditions: SavedFilterCondition.made([.account(.equals("acct-a"))]),
         join: .and
     )
 

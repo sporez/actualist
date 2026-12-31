@@ -145,7 +145,7 @@ struct NewBudgetStarterSchemaTests {
             id: "filter",
             draft: SavedTransactionFilterDraft(
                 name: "Big",
-                conditions: [RuleCondition(field: "account", operation: "is", value: .string("checking"), type: "id")],
+                conditions: SavedFilterCondition.made([.account(.equals("checking"))]),
                 join: .and
             ),
             builder: &filterBuilder,

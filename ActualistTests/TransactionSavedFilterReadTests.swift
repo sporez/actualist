@@ -61,6 +61,7 @@ struct TransactionSavedFilterReadTests {
             ("[{\"field\":\"date\",\"op\":\"gt\",\"value\":\"2026-09\"}]", "and", "Month with a day operator"),
             ("[{\"field\":\"amount\",\"op\":\"gt\",\"value\":\"100\"}]", "and", "Text amount"),
             ("[{\"field\":\"notes\",\"op\":\"contains\",\"value\":\"x\"}]", "and", "Unsupported field"),
+            (#"[{"customName":"Selected","queryFilter":{"id":{"$oneof":["t"]}}}]"#, "and", "Raw query"),
         ]
         // Each is joined by `or` with a valid condition, and the whole filter stays unsupported.
         for (name, body) in malformedRanges {
@@ -76,6 +77,9 @@ struct TransactionSavedFilterReadTests {
                 tombstone: false
             )
             #expect(!filter.isSupported)
+            // Only a condition Actual itself runs is one Actualist merely lacks.
+            let isLacking = ["Unsupported field", "Unknown option", "Text direction", "Raw query"].contains(name)
+            if case .unsupported = filter.compatibility { #expect(isLacking) } else { #expect(!isLacking) }
             #expect(filter.rawConditionsJSON == raw)
             #expect(filter.rawName == name)
             #expect(filter.queryConditions == nil)

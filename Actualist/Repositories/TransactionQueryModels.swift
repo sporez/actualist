@@ -178,6 +178,12 @@ struct TransactionQueryIDCondition: Hashable, Sendable {
     }
 }
 
+/// A yes-or-no column of the transaction. A stored null is neither.
+enum TransactionQueryFlag: String, CaseIterable, Hashable, Sendable {
+    case cleared
+    case reconciled
+}
+
 enum TransactionQueryCondition: Hashable, Sendable {
     case date(TransactionQueryDateCondition)
     /// An `isbetween` date or amount condition.
@@ -190,6 +196,7 @@ enum TransactionQueryCondition: Hashable, Sendable {
     case name(TransactionQueryNameCondition)
     /// The row's account is on (`true`) or off budget.
     case accountOnBudget(Bool)
+    case flag(TransactionQueryFlag, Bool)
     /// Actual's `transfer` condition: the row carries a transfer link (`transfer_id`).
     case transfer(Bool)
     /// The row's live payee is a transfer payee (`payee.transfer_acct`), which is how
@@ -212,6 +219,8 @@ enum TransactionQueryCondition: Hashable, Sendable {
             return "\(condition.field.rawValue)|\(condition.operation.rawValue)|\(condition.text)"
         case .accountOnBudget(let isOnBudget):
             return "account|onBudget|\(isOnBudget)"
+        case .flag(let flag, let isSet):
+            return "\(flag.rawValue)|\(isSet)"
         case .account(let condition):
             return idCanonicalKey(field: "account", condition: condition)
         case .payee(let condition):

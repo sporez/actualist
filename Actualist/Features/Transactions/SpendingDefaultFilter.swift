@@ -47,7 +47,7 @@ final class SpendingDefaultFilter {
               let filter = state.localFirstStore.savedFilters
                   .cachedSavedTransactionFilter(id: filterID, budgetID: budgetID),
               filter.isSupported,
-              !SavedTransactionFilterPresentation.isApplied(filter, query: model.activeFeedQuery) else { return nil }
+              !SavedTransactionFilterPresentation.isApplied(filter, filters: model.filterSelection) else { return nil }
         return filter
     }
 

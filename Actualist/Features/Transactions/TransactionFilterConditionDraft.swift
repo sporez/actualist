@@ -6,6 +6,8 @@ enum TransactionFilterField: String, CaseIterable, Hashable {
     case account
     case payee
     case category
+    case cleared
+    case reconciled
 
     var title: String { rawValue.capitalized }
 
@@ -16,6 +18,8 @@ enum TransactionFilterField: String, CaseIterable, Hashable {
         case .account: "building.2"
         case .payee: "person.crop.circle"
         case .category: "square.grid.2x2"
+        case .cleared: "checkmark.circle"
+        case .reconciled: "lock"
         }
     }
 }
@@ -49,13 +53,22 @@ struct TransactionFilterConditionDraft: Identifiable, Hashable {
     var date = TransactionFilterDateDraft()
     var amount = TransactionFilterAmountDraft()
     var identifier = TransactionFilterIdentifierDraft()
+    /// Yes, no, or nil for any.
+    var flag: Bool?
+    /// The filter's condition this row edits. Nil for one added here.
+    private(set) var source: SavedFilterCondition?
 
     init(field: TransactionFilterField) {
         self.field = field
     }
 
     /// Nil for a condition these controls cannot show without changing it.
-    init?(_ condition: TransactionQueryCondition, currency: BudgetCurrency) {
+    init?(_ condition: SavedFilterCondition, currency: BudgetCurrency) {
+        self.init(condition.query, currency: currency)
+        source = condition
+    }
+
+    private init?(_ condition: TransactionQueryCondition, currency: BudgetCurrency) {
         switch condition {
         case .date, .period, .range(.date):
             guard let date = TransactionFilterDateDraft(condition) else { return nil }
@@ -85,17 +98,29 @@ struct TransactionFilterConditionDraft: Identifiable, Hashable {
         case .accountOnBudget(let isOnBudget):
             self.init(field: .account)
             identifier.operation = isOnBudget ? .isOnBudget : .isOffBudget
+        case .flag(let flag, let isSet):
+            guard let field = TransactionFilterField(rawValue: flag.rawValue) else { return nil }
+            self.init(field: field)
+            self.flag = isSet
         case .transfer, .transferPayee:
             return nil
         }
     }
 
-    /// The condition to apply, or nil while this one is left at "any".
-    func condition(currency: BudgetCurrency) throws -> TransactionQueryCondition? {
+    /// The condition to apply, or nil while this one is left at "any". Left as it was, or put back, it
+    /// is the condition it came from, whatever that one stores.
+    func edited(currency: BudgetCurrency) throws -> SavedFilterCondition? {
+        guard let query = try condition(currency: currency) else { return nil }
+        return source.map { $0.replacing(with: query) } ?? SavedFilterCondition(query, id: id)
+    }
+
+    private func condition(currency: BudgetCurrency) throws -> TransactionQueryCondition? {
         switch field {
         case .date: try date.condition()
         case .amount: try amount.condition(currency: currency)
         case .account, .payee, .category: try identifier.condition(field: field)
+        case .cleared: flag.map { .flag(.cleared, $0) }
+        case .reconciled: flag.map { .flag(.reconciled, $0) }
         }
     }
 }
@@ -381,7 +406,7 @@ struct TransactionFilterIdentifierDraft: Hashable {
         case .account: return .account(ids)
         case .payee: return .payee(ids)
         case .category: return .category(ids)
-        case .date, .amount: return nil
+        case .date, .amount, .cleared, .reconciled: return nil
         }
     }
 }

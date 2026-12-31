@@ -22,8 +22,8 @@ final class SavedTransactionFiltersPresentation {
         }
         let onActiveFilterSaved: (SavedTransactionFilter) -> Void = { filter in
             Task {
-                guard isCurrentSession(), let conditions = filter.queryConditions, let join = filter.queryJoin else { return }
-                await viewModel.applyStructuredConditions(
+                guard isCurrentSession(), let conditions = filter.filterConditions, let join = filter.queryJoin else { return }
+                await viewModel.applyConditions(
                     conditions,
                     join: join,
                     savedFilterID: filter.id,
@@ -35,10 +35,7 @@ final class SavedTransactionFiltersPresentation {
         let coordinator = SavedTransactionFiltersCoordinator(
             mutationContext: mutationContext,
             repository: store.savedFilters,
-            conditions: viewModel.activeFeedQuery.conditions,
-            join: viewModel.activeFeedQuery.conditionsJoin,
-            status: viewModel.statusFilter,
-            activeFilterID: viewModel.activeSavedFilterID,
+            filters: viewModel.filterSelection,
             defaultFilterStore: viewModel.scope == .spending ? appState : nil,
             currency: store.budgetCurrency(budgetID: budgetID),
             currentRevisions: {

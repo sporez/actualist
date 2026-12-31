@@ -9,6 +9,18 @@ struct AccountTransactionsViewModelReadStateTests {
         let original = AccountTransactionsViewModel(scope: .account(AccountTransactionsViewModelTests.account))
         handoff.attach(original, budgetID: "budget")
         await original.selectFilter(.cleared, budgetID: "budget", repository: AccountTransactionsRecordingRepository())
+        // Both store something the query does not carry.
+        let conditions = SavedFilterCondition.stored(
+            #"[{"field":"account","op":"onBudget","value":"a"},{"field":"account","op":"onBudget","value":"b"}]"#
+        )
+        await original.applyConditions(
+            conditions, join: .or, savedFilterID: "saved", budgetID: "budget",
+            repository: AccountTransactionsRecordingRepository()
+        )
+        let filters = original.filterSelection
+        let query = TransactionFeedQuery(
+            status: .cleared, text: "market", conditionsJoin: .or, conditions: [.accountOnBudget(true)]
+        )
         original.searchText = "market"
         original.isSearchFieldVisible = true
         handoff.prepareForResize()
@@ -21,7 +33,7 @@ struct AccountTransactionsViewModelReadStateTests {
         handoff.attach(replacement, budgetID: "budget")
         handoff.detach(original)
         original.feedDidDisappear(editorIsPresented: false)
-        #expect(replacement.activeFeedQuery == TransactionFeedQuery(status: .cleared, text: "market"))
+        #expect(replacement.activeFeedQuery == query && replacement.filterSelection == filters)
         #expect(replacement.isSearchFieldVisible)
         handoff.attach(transient, budgetID: "budget")
         handoff.detach(transient)
@@ -30,7 +42,7 @@ struct AccountTransactionsViewModelReadStateTests {
         replacement.feedDidDisappear(editorIsPresented: false)
         let returning = AccountTransactionsViewModel(scope: original.scope)
         handoff.attach(returning, budgetID: "budget")
-        #expect(returning.activeFeedQuery == TransactionFeedQuery(status: .cleared, text: "market"))
+        #expect(returning.activeFeedQuery == query && returning.filterSelection == filters)
         handoff.detach(returning)
         let next = AccountTransactionsViewModel(scope: .account(AccountTransactionsViewModelTests.account))
         handoff.attach(next, budgetID: "budget")

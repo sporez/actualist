@@ -16,7 +16,7 @@ import { deserializeValue } from '#server/sync/serialization';
 import { q } from '#shared/query';
 
 const plan = JSON.parse(readFileSync(__PLAN_PATH__, 'utf8'));
-const contractPath = __CONTRACT_PATH__;
+const outputPath = __OUTPUT_PATH__;
 
 // Filter ids come from uuid v4; a counter reset at the start of every case keeps
 // them stable, and the output renames them uuid-<n> by first appearance.
@@ -55,7 +55,7 @@ const WORLD_TABLES = {
   categories: 'id, name, is_income, cat_group, sort_order, hidden, tombstone',
   category_mapping: 'id, transferId',
   transactions:
-    'id, isParent, isChild, parent_id, acct, category, amount, description, notes, date, sort_order, tombstone, cleared, reconciled, starting_balance_flag',
+    'id, isParent, isChild, parent_id, acct, category, amount, description, notes, date, sort_order, tombstone, cleared, reconciled, starting_balance_flag, transferred_id',
 };
 
 async function dumpWorld() {
@@ -103,8 +103,8 @@ async function seedWorld(world) {
     db.runQuery(
       `INSERT INTO transactions
          (id, isParent, isChild, parent_id, acct, category, amount, description,
-          notes, date, sort_order, tombstone, cleared, reconciled, starting_balance_flag)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0, ?)`,
+          notes, date, sort_order, tombstone, cleared, reconciled, starting_balance_flag, transferred_id)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         row.id,
         row.isParent ? 1 : 0,
@@ -118,7 +118,10 @@ async function seedWorld(world) {
         row.date,
         row.sortOrder,
         row.tombstone ? 1 : 0,
+        row.cleared === undefined ? 0 : row.cleared,
+        row.reconciled === undefined ? 0 : row.reconciled,
         row.startingBalance ? 1 : 0,
+        row.transferID ?? null,
       ],
     );
   }
@@ -150,8 +153,8 @@ function freeTextFilter(search) {
   };
 }
 
-async function queryRows(filters, splits, order) {
-  let query = q('transactions').filter({ $and: filters }).options({ splits });
+async function queryRows(filters, splits, order, join = '$and') {
+  let query = q('transactions').filter({ [join]: filters }).options({ splits });
   if (order) query = query.orderBy(order);
   const { data } = await aqlQuery(query.select('*'));
   return data;
@@ -172,9 +175,9 @@ function families(rows) {
 }
 
 // Physical matches (splits: all) against the grouped result for one filter list.
-async function familyResults(filters) {
-  const physical = await queryRows(filters, 'all');
-  const grouped = await queryRows(filters, 'grouped');
+async function familyResults(filters, join = '$and') {
+  const physical = await queryRows(filters, 'all', undefined, join);
+  const grouped = await queryRows(filters, 'grouped', undefined, join);
   const physicalIDs = flatten(physical).sort();
   const displayedIDs = flatten(grouped).sort();
   return {
@@ -250,6 +253,38 @@ async function createFilter(filters, state) {
   };
 }
 
+// ---------------------------------------------------------------- what the account page is given
+
+// The page's own requests and arguments: the saved filters it lists, and the compiled form of each
+// one's conditions. page-runner.template answers the mounted page from these.
+const listFilters = async () =>
+  (await runHandler(handlers['query'], q('transaction_filters').select('*').serialize(), { name: 'query' })).data;
+
+const compileAsThePage = async conditions =>
+  runHandler(handlers['make-filters-from-conditions'], { conditions }, { name: 'make-filters-from-conditions' });
+
+async function pageReference() {
+  return {
+    accounts: await runHandler(handlers['accounts-get'], undefined, { name: 'accounts-get' }),
+    payees: await runHandler(handlers['payees-get'], undefined, { name: 'payees-get' }),
+    categories: await runHandler(handlers['get-categories'], undefined, { name: 'get-categories' }),
+  };
+}
+
+// Key order as Actualist writes it.
+function sortedKeys(value) {
+  if (Array.isArray(value)) return value.map(sortedKeys);
+  if (value === null || typeof value !== 'object') return value;
+  return Object.fromEntries(Object.keys(value).sort().map(key => [key, sortedKeys(value[key])]));
+}
+
+async function readStoredFilter(id) {
+  const stored = (await listFilters()).find(item => item.id === id);
+  const compiled = await compileAsThePage(stored.conditions);
+  const join = stored.conditions_op === 'or' ? '$or' : '$and';
+  return { conditions: stored.conditions, conditionsOp: stored.conditions_op, compiled, ...(await familyResults(compiled.filters, join)) };
+}
+
 // ---------------------------------------------------------------- cases
 
 async function runCase(planCase) {
@@ -274,6 +309,32 @@ async function runCase(planCase) {
       compiled,
       ...(await familyResults(compiled.filters)),
       filter,
+    });
+  } else if (planCase.kind === 'conditions') {
+    const compiled = await compileConditions(planCase.conditions);
+    Object.assign(record, {
+      conditions: planCase.conditions,
+      conditionsOp: planCase.conditionsOp,
+      compiled,
+      ...(await familyResults(compiled.filters, planCase.conditionsOp === 'or' ? '$or' : '$and')),
+    });
+  } else if (planCase.kind === 'opened') {
+    const filter = await createFilter([], { name: planCase.id, conditions: planCase.conditions, conditionsOp: planCase.conditionsOp });
+    const stored = await listFilters();
+    const compiled = await compileAsThePage(stored[0].conditions);
+    Object.assign(record, {
+      conditions: planCase.conditions, conditionsOp: planCase.conditionsOp, dropped: planCase.dropped,
+      compiled, filter, pageInput: { filters: stored, compiled: [{ conditions: stored[0].conditions, result: compiled }], reference: await pageReference() },
+    });
+  } else if (planCase.kind === 'roundtrip') {
+    const created = await createFilter([], { name: 'From the web', ...planCase.from });
+    db.runQuery(
+      'INSERT INTO transaction_filters (id, name, conditions, conditions_op, tombstone) VALUES (?, ?, ?, ?, 0)',
+      ['written-here', 'Written here', JSON.stringify(sortedKeys(planCase.stored.conditions)), planCase.stored.conditionsOp],
+    );
+    Object.assign(record, {
+      from: { row: created.row, ...(await readStoredFilter(created.id)) },
+      stored: await readStoredFilter('written-here'),
     });
   } else if (planCase.kind === 'search') {
     const compiled = { errors: [], filters: [freeTextFilter(planCase.search)] };
@@ -339,5 +400,5 @@ test('transaction query parity oracle contract', async () => {
     setSyncingMode('disabled');
   }
   expect(records.length).toBe(plan.cases.length);
-  writeFileSync(contractPath, JSON.stringify({ worlds, records }));
+  writeFileSync(outputPath, JSON.stringify({ worlds, records }));
 }, 600000);

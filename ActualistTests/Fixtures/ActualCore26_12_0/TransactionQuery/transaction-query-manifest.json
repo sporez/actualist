@@ -7,16 +7,24 @@
   },
   "generator": {
     "command": "ACTUALIST_PARITY_ORACLE_ROOT=<pinned-actual> node scripts/transaction-query-parity/generate.mjs",
-    "sha256": "87aa2ca430a8a3eb42d5664742e67c2df9e25eacfb1713170d9df78b1a16e48f"
+    "sha256": "9544519509e5dce255ee102629e7dbe961c68a7d9e3a98074fe0570edaff5a1f"
   },
   "helpers": [
     {
       "path": "scripts/transaction-query-parity/cases.mjs",
-      "sha256": "21b208d10b960896518abf62b7700afbd416f223ac63c7ef629c93dbd72279aa"
+      "sha256": "0baf02e640c326aaf5bcb411aa47a3bd8033665f9b71dd25d80756ab6fcf13c9"
     },
     {
       "path": "scripts/transaction-query-parity/oracle-runner.template",
-      "sha256": "82f4653b8181ecc8035640aa2d93f4cf28b541fb44899eb76da8dde87a5f9050"
+      "sha256": "127ebbf5b4d05e3234b08dd157de299ae9d35a2a636307e027f9854e4c9e4cad"
+    },
+    {
+      "path": "scripts/transaction-query-parity/page-runner.template",
+      "sha256": "9801c6d4cf1b59581c8347bb4c6a541b5baab83ec6e8dd030b470b37a10d164f"
+    },
+    {
+      "path": "scripts/transaction-query-parity/rows-runner.template",
+      "sha256": "502075bb2d006dc741914128d5320aa91bbec453a01809cc47e5349a6ebf56ae"
     },
     {
       "path": "scripts/parity/lib/oracle-pin.mjs",
@@ -25,6 +33,10 @@
     {
       "path": "scripts/parity/lib/fixture-diff.mjs",
       "sha256": "0e8657d4748ff09aa9b251f4bfb6557a4f2f3a99b2cc19bdf5665f3b2d05e1a3"
+    },
+    {
+      "path": "scripts/parity/lib/oracle-scratch.mjs",
+      "sha256": "8dc6ec90bab9042b81ddbb97169b857ded061c2cb5083193bd5061635c3ce33e"
     }
   ],
   "seed": null,
@@ -34,11 +46,14 @@
     "family": 7,
     "filter": 8,
     "splitmodes": 5,
-    "display": 1
+    "display": 1,
+    "clearance": 15,
+    "opened": 90,
+    "roundtrip": 7
   },
-  "caseCount": 83,
+  "caseCount": 195,
   "amountUnits": "integer minor units; seeded dates are integer YYYYMMDD, conditions carry ISO day strings",
-  "execution": "Actual filter handlers (filter-create, make-filters-from-conditions) and aqlQuery over an offline in-memory SQLite budget seeded from the plan worlds, in a vitest run with TZ pinned",
+  "execution": "Actual filter handlers (filter-create, make-filters-from-conditions) and aqlQuery over an offline in-memory SQLite budget seeded from the plan worlds, in a vitest run with TZ pinned. The opened cases mount the desktop client's real account page over upstream's connection mock, answered from what the loot-core run recorded, and run the page's own last list query in loot-core",
   "scope": "synthetic local data only; no server round trip",
   "normalization": [
     "filter ids minted by uuid v4 are mocked with a counter reset per case and renamed uuid-<n> by first appearance within a case",
@@ -98,13 +113,65 @@
     {
       "path": "packages/desktop-client/src/components/accounts/Account.tsx",
       "sha256": "706049305e62ef5bd75ff972f318eaa459aa1218960976cb8e15808a40d63345"
+    },
+    {
+      "path": "packages/desktop-client/src/components/filters/FiltersStack.tsx",
+      "sha256": "dd1fa1a7ac1c514d08b55cf24e16afc4c7e7c68fe05f09c799448375d4584032"
+    },
+    {
+      "path": "packages/desktop-client/src/components/filters/AppliedFilters.tsx",
+      "sha256": "aea81a68214e018db03abac563eadc748ac714e793ea26d1048abea58604ba87"
+    },
+    {
+      "path": "packages/desktop-client/src/components/filters/FilterExpression.tsx",
+      "sha256": "6abfa13253597b10e656e9d3caf22190fd415aa2d3921cd2ebf03c40677a7edc"
+    },
+    {
+      "path": "packages/desktop-client/src/components/filters/FilterMenu.tsx",
+      "sha256": "de40a3eb0644d5aaadf2be18145a68a4645cad1da3dcf275ce33ff9cd36d4198"
+    },
+    {
+      "path": "packages/desktop-client/src/components/rules/Value.tsx",
+      "sha256": "73c1c36fa04fc5961566b8ba605455782e99e09f274d32b84f7e84a27b320443"
+    },
+    {
+      "path": "packages/desktop-client/src/components/FeatureErrorFallback.tsx",
+      "sha256": "58cd604bbdc046be79b422bd95f72d295103dca0d4d9412020d70205083dea47"
+    },
+    {
+      "path": "packages/desktop-client/src/hooks/useTransactionFilters.ts",
+      "sha256": "880b8eb6ceab73a477f189602da6903d990e75ca81be4231c9ff5a544be77930"
+    },
+    {
+      "path": "packages/desktop-client/src/queries/pagedQuery.ts",
+      "sha256": "7dd2e549e29edc533be91c157f023c7607badc39ee446e0ddeaca3d1b0d3b516"
+    },
+    {
+      "path": "packages/desktop-client/src/queries/liveQuery.ts",
+      "sha256": "23814d43adf258f20efa55f859affbfa69c0208e1e869668f0fe6c1966a98fbf"
+    },
+    {
+      "path": "packages/desktop-client/src/mocks/connection.ts",
+      "sha256": "c3389c6f099f5ca508a5c036b75ec6fe285a571ccc44af13456e0cd6827188ef"
+    },
+    {
+      "path": "packages/loot-core/src/server/rules/rule-utils.ts",
+      "sha256": "03b2ca26d6273dea911323ffa22e25291c5c8f2c8b07596df7b90dce0c377c31"
+    },
+    {
+      "path": "packages/loot-core/src/server/aql/compiler.ts",
+      "sha256": "6448895f96f1d01bf861aad524d7828b6f751fe5f824b7d88ba2039860dcdfc3"
+    },
+    {
+      "path": "packages/loot-core/src/shared/rules.ts",
+      "sha256": "234a3d19fee7406c82039dff5d2c27f70771e99fd25a6f5dae83d9d903798465"
     }
   ],
   "fixtures": [
     {
       "path": "ActualistTests/Fixtures/ActualCore26_12_0/TransactionQuery/transaction-query-contract.json",
-      "sha256": "5ae7b895cd7722e06535471063095ed6deaf2782a86a3098e34313a36fdf25af",
-      "caseCount": 83,
+      "sha256": "8bb5d53dcd8f140afe733fd6013a3ca0f8de690ca7d90de4782159c84f561dc2",
+      "caseCount": 195,
       "caseIDs": [
         "q1-date-is-day",
         "q1-date-isapprox-day",
@@ -188,7 +255,119 @@
         "dead-parent-excludes-orphan",
         "flag-disagreement-parent-id-without-is-child",
         "default-order",
-        "display-deleted-payee"
+        "display-deleted-payee",
+        "clearance-cleared-yes",
+        "clearance-cleared-no",
+        "clearance-reconciled-yes",
+        "clearance-reconciled-no",
+        "clearance-cleared-yes-and-reconciled-yes",
+        "clearance-cleared-yes-or-reconciled-yes",
+        "clearance-cleared-yes-and-reconciled-no",
+        "clearance-cleared-yes-or-reconciled-no",
+        "clearance-cleared-no-and-reconciled-yes",
+        "clearance-cleared-no-or-reconciled-yes",
+        "clearance-cleared-no-and-reconciled-no",
+        "clearance-cleared-no-or-reconciled-no",
+        "clearance-date-and-cleared-yes",
+        "clearance-date-or-cleared-no",
+        "clearance-date-and-reconciled-no",
+        "opened-date-range",
+        "opened-date-range-extra-keys",
+        "opened-amount-range",
+        "opened-amount-range-extra-keys",
+        "opened-amount-range-outflow-extra-keys",
+        "opened-range-extra-keys-or-account",
+        "opened-notes-contains-empty-beside-valid-and",
+        "opened-notes-contains-empty-alone-and",
+        "opened-notes-contains-empty-beside-valid-or",
+        "opened-notes-contains-empty-alone-or",
+        "opened-notes-matches-empty-beside-valid-and",
+        "opened-notes-matches-empty-alone-and",
+        "opened-notes-matches-empty-beside-valid-or",
+        "opened-notes-matches-empty-alone-or",
+        "opened-notes-hastags-empty-beside-valid-and",
+        "opened-notes-hastags-empty-alone-and",
+        "opened-notes-hastags-empty-beside-valid-or",
+        "opened-notes-hastags-empty-alone-or",
+        "opened-notes-is-null-beside-valid-and",
+        "opened-notes-is-null-alone-and",
+        "opened-notes-is-null-beside-valid-or",
+        "opened-notes-is-null-alone-or",
+        "opened-cleared-number-beside-valid-and",
+        "opened-cleared-number-alone-and",
+        "opened-cleared-number-beside-valid-or",
+        "opened-cleared-number-alone-or",
+        "opened-cleared-text-beside-valid-and",
+        "opened-cleared-text-alone-and",
+        "opened-cleared-text-beside-valid-or",
+        "opened-cleared-text-alone-or",
+        "opened-cleared-null-beside-valid-and",
+        "opened-cleared-null-alone-and",
+        "opened-cleared-null-beside-valid-or",
+        "opened-cleared-null-alone-or",
+        "opened-cleared-isnot-beside-valid-and",
+        "opened-cleared-isnot-alone-and",
+        "opened-cleared-isnot-beside-valid-or",
+        "opened-cleared-isnot-alone-or",
+        "opened-date-empty-beside-valid-and",
+        "opened-date-empty-alone-and",
+        "opened-date-empty-beside-valid-or",
+        "opened-date-empty-alone-or",
+        "opened-date-impossible-beside-valid-and",
+        "opened-date-impossible-alone-and",
+        "opened-date-impossible-beside-valid-or",
+        "opened-date-impossible-alone-or",
+        "opened-date-gt-month-beside-valid-and",
+        "opened-date-gt-month-alone-and",
+        "opened-date-gt-month-beside-valid-or",
+        "opened-date-gt-month-alone-or",
+        "opened-amount-text-beside-valid-and",
+        "opened-amount-text-alone-and",
+        "opened-amount-text-beside-valid-or",
+        "opened-amount-text-alone-or",
+        "opened-amount-null-beside-valid-and",
+        "opened-amount-null-alone-and",
+        "opened-amount-null-beside-valid-or",
+        "opened-amount-null-alone-or",
+        "opened-amount-range-one-bound-beside-valid-and",
+        "opened-amount-range-one-bound-alone-and",
+        "opened-amount-range-one-bound-beside-valid-or",
+        "opened-amount-range-one-bound-alone-or",
+        "opened-date-range-month-bounds-beside-valid-and",
+        "opened-date-range-month-bounds-alone-and",
+        "opened-date-range-month-bounds-beside-valid-or",
+        "opened-date-range-month-bounds-alone-or",
+        "opened-account-oneof-text-beside-valid-and",
+        "opened-account-oneof-text-alone-and",
+        "opened-account-oneof-text-beside-valid-or",
+        "opened-account-oneof-text-alone-or",
+        "opened-unknown-operator-beside-valid-and",
+        "opened-unknown-operator-alone-and",
+        "opened-unknown-operator-beside-valid-or",
+        "opened-unknown-operator-alone-or",
+        "opened-unknown-field-beside-valid-and",
+        "opened-unknown-field-alone-and",
+        "opened-unknown-field-beside-valid-or",
+        "opened-unknown-field-alone-or",
+        "opened-description-field-beside-valid-and",
+        "opened-description-field-alone-and",
+        "opened-description-field-beside-valid-or",
+        "opened-description-field-alone-or",
+        "opened-missing-value-beside-valid-and",
+        "opened-missing-value-alone-and",
+        "opened-missing-value-beside-valid-or",
+        "opened-missing-value-alone-or",
+        "opened-missing-operator-beside-valid-and",
+        "opened-missing-operator-alone-and",
+        "opened-missing-operator-beside-valid-or",
+        "opened-missing-operator-alone-or",
+        "roundtrip-cleared-to-no",
+        "roundtrip-add-cleared-beside-month",
+        "roundtrip-first-on-budget-to-off",
+        "roundtrip-remove-first-on-budget",
+        "roundtrip-second-duplicate-changed",
+        "roundtrip-date-range-second-bound",
+        "roundtrip-amount-range-first-bound"
       ]
     },
     {

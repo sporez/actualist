@@ -9,7 +9,7 @@ enum TransactionConditionSQL {
         switch condition {
         case .date, .period, .range(.date), .account, .accountOnBudget: true
         case .name(let name): name.field == .account
-        case .amount, .range(.amount), .payee, .category, .transfer, .transferPayee: false
+        case .amount, .range(.amount), .payee, .category, .flag, .transfer, .transferPayee: false
         }
     }
 
@@ -61,6 +61,10 @@ enum TransactionConditionSQL {
                 expression: category,
                 arguments: &arguments
             )
+        case .flag(let flag, let isSet):
+            // Actual compares the column without a null check, so a missing value matches neither.
+            let column = flag == .cleared ? split.qualifiedCleared : split.qualifiedReconciled
+            return "\(column) = \(isSet ? 1 : 0)"
         case .transfer(let isTransfer):
             // Actual compiles `transfer is true/false` to `transfer_id IS [NOT] NULL`
             // (transaction-rules.ts conditionsToAQL); a transfer payee alone does not count.

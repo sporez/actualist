@@ -39,10 +39,9 @@ final class SavedTransactionFiltersCoordinator {
 
     private let mutationContext: SavedTransactionFilterMutationContext
     private let repository: any SavedTransactionFilterRepositoryProtocol
-    /// The list's conditions and how they are joined.
-    private var query: TransactionFeedQuery
-    /// The saved filter the list is showing.
-    private var activeFilterID: String?
+    /// What the list shows.
+    private var shown: TransactionFilterSelection
+    private var activeFilterID: String? { shown.savedFilterID }
     /// Spending's default filter; nil for an account's list, which has none.
     private let defaultFilterStore: (any SpendingDefaultFilterStore)?
     private let currency: BudgetCurrency
@@ -55,38 +54,31 @@ final class SavedTransactionFiltersCoordinator {
 
     var budgetID: String { mutationContext.budgetID }
 
-    /// `query`'s conditions as a saved filter stores them, nil when one cannot be saved.
-    private var conditions: [RuleCondition]? {
-        let stored = query.conditions.compactMap(RuleCondition.init(savedQueryCondition:))
-        return stored.count == query.conditions.count ? stored : nil
-    }
-
-    private var join: RuleConditionJoin { RuleConditionJoin(rawValue: query.conditionsJoin.rawValue) ?? .and }
-
     /// The saved filter the list came from, once its conditions were changed there and can be saved over it.
     var modifiedActiveFilter: SavedTransactionFilter? {
-        guard conditions?.isEmpty == false,
+        guard !shown.conditions.isEmpty,
               let active = filters.first(where: { $0.id == activeFilterID }),
-              SavedTransactionFilterPresentation.isModified(active, query: query) else { return nil }
+              SavedTransactionFilterPresentation.isModified(active, filters: shown) else { return nil }
         return active
     }
 
     /// What "Save Filter" would store. Empty while the list has no conditions.
     var currentConditionTexts: [String] {
-        guard conditions != nil else { return ["Some conditions cannot be saved as a filter"] }
-        return SavedTransactionFilterPresentation.conditionTexts(conditions, options: names, currency: currency)
+        SavedTransactionFilterPresentation.conditionTexts(
+            shown.conditions.compactMap(\.rule), options: names, currency: currency
+        )
     }
 
     var currentJoinText: String? {
-        SavedTransactionFilterPresentation.joinText(conditionCount: conditions?.count ?? 0, join: join)
+        SavedTransactionFilterPresentation.joinText(conditionCount: shown.conditions.count, join: shown.join)
     }
 
-    var hasCurrentConditions: Bool { query.hasStructuredConditions }
+    var hasCurrentConditions: Bool { !shown.conditions.isEmpty }
 
-    var showsReplacementNotice: Bool { query.status != .all || hasCurrentConditions }
+    var showsReplacementNotice: Bool { shown.status != .all || hasCurrentConditions }
 
     var canSaveCurrentConditions: Bool {
-        conditions?.isEmpty == false && !isSaving
+        hasCurrentConditions && !isSaving
             && !nameDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
@@ -97,17 +89,14 @@ final class SavedTransactionFiltersCoordinator {
     func joinText(of filter: SavedTransactionFilter) -> String? {
         SavedTransactionFilterPresentation.joinText(
             conditionCount: filter.conditions?.count ?? 0,
-            join: filter.conditionsOperation.flatMap(RuleConditionJoin.init(rawValue:)) ?? .and
+            join: filter.conditionsOperation.flatMap(TransactionQueryJoin.init(rawValue:)) ?? .and
         )
     }
 
     init(
         mutationContext: SavedTransactionFilterMutationContext,
         repository: any SavedTransactionFilterRepositoryProtocol,
-        conditions: [TransactionQueryCondition],
-        join: TransactionQueryJoin,
-        status: TransactionStatusFilter = .all,
-        activeFilterID: String? = nil,
+        filters: TransactionFilterSelection,
         defaultFilterStore: (any SpendingDefaultFilterStore)? = nil,
         currency: BudgetCurrency = .usd,
         currentRevisions: @escaping () -> (filters: UInt64, latest: UInt64)? = { (0, 0) },
@@ -117,8 +106,7 @@ final class SavedTransactionFiltersCoordinator {
     ) {
         self.mutationContext = mutationContext
         self.repository = repository
-        self.query = TransactionFeedQuery(status: status, conditionsJoin: join, conditions: conditions)
-        self.activeFilterID = activeFilterID
+        shown = filters
         self.defaultFilterStore = defaultFilterStore
         self.currency = currency
         self.currentRevisions = currentRevisions
@@ -177,9 +165,10 @@ final class SavedTransactionFiltersCoordinator {
     }
 
     func saveCurrentConditions() async {
-        guard canSaveCurrentConditions, let conditions else { return }
+        guard canSaveCurrentConditions else { return }
         let draft = SavedTransactionFilterDraft(
-            name: nameDraft.trimmingCharacters(in: .whitespacesAndNewlines), conditions: conditions, join: join
+            name: nameDraft.trimmingCharacters(in: .whitespacesAndNewlines),
+            conditions: shown.conditions, join: shown.join
         )
         let setsDefault = setsCreatedFilterAsDefault
         switch await write(fallback: "The filter was not saved. Try again.", {
@@ -202,8 +191,8 @@ final class SavedTransactionFiltersCoordinator {
 
     /// Saves the list's changed conditions over the filter they came from.
     func updateActiveFilter() async {
-        guard !isSaving, let filter = modifiedActiveFilter, let conditions else { return }
-        if case .refused(let message) = await save(conditions, join: join, over: filter) { errorMessage = message }
+        guard !isSaving, let filter = modifiedActiveFilter else { return }
+        if case .refused(let message) = await save(shown.conditions, join: shown.join, over: filter) { errorMessage = message }
     }
 
     // MARK: - Spending's default
@@ -227,14 +216,14 @@ final class SavedTransactionFiltersCoordinator {
     /// What marks the row of the filter Spending is showing. Nil for the others and on an account's list.
     func activeText(of filter: SavedTransactionFilter) -> String? {
         guard offersDefaultFilter, hasCurrentConditions, filter.id == activeFilterID else { return nil }
-        return SavedTransactionFilterPresentation.isApplied(filter, query: query)
+        return SavedTransactionFilterPresentation.isApplied(filter, filters: shown)
             ? "Filtering now" : "Filtering now (modified)"
     }
 
     // MARK: - Edit
 
     func beginEdit(_ filter: SavedTransactionFilter) {
-        guard filter.isSupported, let conditions = filter.queryConditions, let join = filter.queryJoin else { return }
+        guard filter.isSupported, let conditions = filter.filterConditions, let join = filter.queryJoin else { return }
         errorMessage = nil
         filterBeingEdited = SavedTransactionFilterEdit(
             filter: filter,
@@ -249,10 +238,7 @@ final class SavedTransactionFiltersCoordinator {
     /// Writes the edited conditions over the saved filter. A refusal shows in the editor, which stays open.
     func confirmEdit(_ edit: SavedTransactionFilterEdit) async -> Bool {
         guard !isSaving, let edited = edit.workflow.validatedConditions() else { return false }
-        let conditions = edited.compactMap(RuleCondition.init(savedQueryCondition:))
-        guard conditions.count == edited.count else { return false }
-        let join = RuleConditionJoin(rawValue: edit.workflow.conditionsJoin.rawValue) ?? .and
-        switch await save(conditions, join: join, over: edit.filter) {
+        switch await save(edited, join: edit.workflow.conditionsJoin, over: edit.filter) {
         case .saved: return true
         case .refused(let message): edit.workflow.showSaveFailure(message)
         case .abandoned: break
@@ -318,8 +304,9 @@ final class SavedTransactionFiltersCoordinator {
 
     /// The list now shows this filter as it was just saved.
     private func activate(_ filter: SavedTransactionFilter) {
-        activeFilterID = filter.id
-        query = query.replacingConditions(join: filter.queryJoin ?? .and, conditions: filter.queryConditions ?? [])
+        shown = shown.replacingConditions(
+            filter.filterConditions ?? [], join: filter.queryJoin ?? .and, savedFilterID: filter.id
+        )
         onActiveFilterSaved(filter)
     }
 
@@ -333,12 +320,12 @@ final class SavedTransactionFiltersCoordinator {
     }
 
     private func save(
-        _ conditions: [RuleCondition],
-        join: RuleConditionJoin,
+        _ conditions: [SavedFilterCondition],
+        join: TransactionQueryJoin,
         over filter: SavedTransactionFilter
     ) async -> WriteOutcome {
         let update = SavedTransactionFilterUpdate(
-            filterID: filter.id, name: filter.name, conditions: conditions, join: join
+            filterID: filter.id, name: nil, conditions: conditions, join: join
         )
         let outcome = await write(fallback: "The filter was not changed. Try again.") {
             try await repository.updateSavedTransactionFilter(context: mutationContext, update: update)

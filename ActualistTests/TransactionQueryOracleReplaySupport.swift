@@ -16,6 +16,11 @@ import GRDB
 /// `fetchTransactionPage` in all, inline, none and grouped mode, with each family's children and
 /// unmatched ids, and the account balance where the fixture records it.
 ///
+/// Opened cases compare what a stored filter does when it is opened: whether Actual could build every
+/// condition, and the rows its account page then listed, or that nothing was applied when the page
+/// failed. Round-trip cases read the row Actual stored, save it unchanged, make the case's edit in the
+/// filter editor and save that; the stored conditions and the rows on both sides are compared.
+///
 /// Not compared: Actual's compiled AQL filters (no Actualist counterpart), the refusal text, the order
 /// of written cells and the clock, and the `tombstone` cell Actualist also writes on create (the stored
 /// row is compared, including `tombstone`). Unmatched ids are compared to the attached context ids and,
@@ -56,33 +61,25 @@ enum TransactionQueryOracleReplay {
         defer { permit.release() }
         let session = try await open(world: world, filters: [], directory: makeDirectory())
         let query: TransactionFeedQuery
-        var filterRun: (conditions: [RuleCondition], join: RuleConditionJoin)?
+        var filterRun: (conditions: [SavedFilterCondition], join: TransactionQueryJoin)?
         if let search = entry["search"] as? String {
             query = TransactionFeedQuery(text: search)
         } else {
-            let condition = try OracleJSON.object(entry["condition"], "condition")
+            let stored = try entry["conditions"].map { try OracleJSON.objects($0, "conditions") }
+                ?? [OracleJSON.object(entry["condition"], "condition")]
             let joinName = try OracleJSON.string(entry, "conditionsOp")
-            let raw = try rawConditions([condition])
+            let raw = try rawConditions(stored)
             let projected = SavedTransactionFilter.project(
                 id: "replay", name: "replay", rawConditionsJSON: raw, conditionsOperation: joinName, tombstone: false
             )
-            guard projected.isSupported, let conditions = projected.queryConditions, let join = projected.queryJoin else {
+            guard projected.isSupported, let conditions = projected.filterConditions, let join = projected.queryJoin else {
                 return .object(["unsupported": .string(String(describing: projected.compatibility))])
             }
-            query = TransactionFeedQuery(conditionsJoin: join, conditions: conditions)
-            filterRun = (try decodeConditions(raw), RuleConditionJoin(rawValue: joinName) ?? .and)
+            query = TransactionFeedQuery(conditionsJoin: join, conditions: conditions.map(\.query))
+            filterRun = (conditions, join)
         }
 
-        let page = try await TransactionQuerySQL.fetchTransactionQueryPage(scope: .spending, query: query, in: session.database)
-        let roots = page.transactions.compactMap(\.id)
-        let displayed = page.transactions.flatMap { [$0] + $0.subtransactions }.compactMap(\.id)
-        var fields = queryFields(
-            physical: Array(page.matchingTransactionIDs),
-            roots: roots,
-            displayed: displayed,
-            context: Array(page.attachedContextTransactionIDs),
-            unmatched: Array(page.attachedContextTransactionIDs)
-        )
+        var fields = try await rows(of: query, in: session.database)
         if entry["filter"] != nil, let filterRun {
             let name = try OracleJSON.string(entry, "id")
             fields["filter"] = try await createFilter(
@@ -90,6 +87,128 @@ enum TransactionQueryOracleReplay {
             )
         }
         return .object(fields)
+    }
+
+    private static func rows(of query: TransactionFeedQuery, in database: BudgetDatabase) async throws -> [String: OracleValue] {
+        let page = try await TransactionQuerySQL.fetchTransactionQueryPage(scope: .spending, query: query, in: database)
+        return queryFields(
+            physical: Array(page.matchingTransactionIDs),
+            roots: page.transactions.compactMap(\.id),
+            displayed: page.transactions.flatMap { [$0] + $0.subtransactions }.compactMap(\.id),
+            context: Array(page.attachedContextTransactionIDs),
+            unmatched: Array(page.attachedContextTransactionIDs)
+        )
+    }
+
+    // MARK: - Stored filters opened on a list
+
+    /// What a filter that cannot be applied does. Never the same as an empty list.
+    static let nothingApplied = OracleValue.string("nothing applied")
+
+    static func expectedOpened(_ entry: [String: Any]) throws -> OracleValue {
+        let errors = try strings(OracleJSON.object(entry["compiled"], "compiled")["errors"])
+        let page = try OracleJSON.object(entry["page"], "page")
+        return .object([
+            "buildsEveryCondition": flag(errors.isEmpty),
+            "result": page["queried"] as? Bool == true ? try expectedQuery(page) : nothingApplied,
+        ])
+    }
+
+    /// `renaming` replaces the name of a condition's field first.
+    static func replayOpened(
+        _ entry: [String: Any], world: [String: Any], renaming: [String: String] = [:], makeDirectory: () throws -> URL
+    ) async throws -> OracleValue {
+        let permit = await TestFixtureGate.shared.acquire()
+        defer { permit.release() }
+        let conditions = try OracleJSON.objects(entry["conditions"], "conditions").map { stored -> [String: Any] in
+            var condition = stored
+            if let field = condition["field"] as? String, let name = renaming[field] { condition["field"] = name }
+            return condition
+        }
+        let session = try await open(world: world, filters: [[
+            "id": filterID, "name": "Opened", "conditions": conditions,
+            "conditionsOp": try OracleJSON.string(entry, "conditionsOp"), "tombstone": 0,
+        ]], directory: makeDirectory())
+        let filter = try await storedFilter(in: session.database)
+        let isUnreadable = if case .unreadable = filter.compatibility { true } else { false }
+        let result: OracleValue = if let selection = TransactionFilterSelection(filter) {
+            .object(try await rows(of: selection.query, in: session.database))
+        } else {
+            nothingApplied
+        }
+        return .object(["buildsEveryCondition": flag(!isUnreadable), "result": result])
+    }
+
+    private static func storedFilter(in database: BudgetDatabase) async throws -> SavedTransactionFilter {
+        guard case .available(let filters) = try await SavedFilterSQL.fetchSavedTransactionFilters(in: database),
+              let filter = filters.first, filters.count == 1 else {
+            throw OracleReplayError.malformedFixture("expected one stored filter")
+        }
+        return filter
+    }
+
+    // MARK: - Round trips
+
+    static func expectedRoundTrip(_ entry: [String: Any]) throws -> OracleValue {
+        let from = try OracleJSON.object(entry["from"], "from")
+        let stored = try OracleJSON.object(entry["stored"], "stored")
+        return .object([
+            "opened": try expectedQuery(from),
+            "unchangedSaveWrites": flag(false),
+            "storedConditions": try OracleValue(json: stored["conditions"] ?? NSNull()),
+            "storedJoin": try OracleValue(json: stored["conditionsOp"] ?? NSNull()),
+            "savedAndReopened": try expectedQuery(stored),
+        ])
+    }
+
+    static func replayRoundTrip(
+        _ entry: [String: Any], world: [String: Any],
+        edit: @MainActor (TransactionFilterWorkflow) throws -> Void, makeDirectory: () throws -> URL
+    ) async throws -> OracleValue {
+        let permit = await TestFixtureGate.shared.acquire()
+        defer { permit.release() }
+        let row = try OracleJSON.object(OracleJSON.object(entry["from"], "from")["row"], "row")
+        let session = try await open(world: world, filters: [row], directory: makeDirectory())
+        let filter = try await storedFilter(in: session.database)
+        let selection = try requireSelection(filter)
+        let workflow = TransactionFilterWorkflow(conditions: selection.conditions, join: selection.join)
+        let opened = try await rows(of: selection.query, in: session.database)
+        let unchanged = try await save(workflow, over: filter, in: session.database)
+        try edit(workflow)
+        _ = try await save(workflow, over: filter, in: session.database)
+        let reopened = try requireSelection(await storedFilter(in: session.database))
+        let written = try session.queue.readSync { db -> (OracleValue, OracleValue) in
+            let row = try Row.fetchOne(db, sql: "SELECT conditions, conditions_op FROM transaction_filters")
+            let raw: String = row?["conditions"] ?? "null"
+            return (try OracleValue(json: JSONSerialization.jsonObject(with: Data(raw.utf8))),
+                    row.map { OracleValue.databaseValue($0["conditions_op"]) } ?? .null)
+        }
+        return .object([
+            "opened": .object(opened),
+            "unchangedSaveWrites": flag(unchanged),
+            "storedConditions": written.0,
+            "storedJoin": written.1,
+            "savedAndReopened": .object(try await rows(of: reopened.query, in: session.database)),
+        ])
+    }
+
+    private static func requireSelection(_ filter: SavedTransactionFilter) throws -> TransactionFilterSelection {
+        guard let selection = TransactionFilterSelection(filter) else {
+            throw OracleReplayError.malformedFixture("the stored filter is not supported")
+        }
+        return selection
+    }
+
+    private static func save(
+        _ workflow: TransactionFilterWorkflow, over filter: SavedTransactionFilter, in database: BudgetDatabase
+    ) async throws -> Bool {
+        var builder = LocalFirstSyncMessageBuilder()
+        return try await SavedFilterSQL.updateSavedTransactionFilter(
+            SavedTransactionFilterUpdate(
+                filterID: filter.id, name: nil, conditions: workflow.validatedConditions(), join: workflow.conditionsJoin
+            ),
+            builder: &builder, in: database
+        ).changed
     }
 
     private static func queryFields(
@@ -119,11 +238,19 @@ enum TransactionQueryOracleReplay {
         defer { permit.release() }
         let candidate = try OracleJSON.object(entry["candidate"], "candidate")
         let seeded = try OracleJSON.objects(entry["seededFilters"], "seededFilters")
-        let conditions = try decodeConditions(rawConditions(OracleJSON.objects(candidate["conditions"], "conditions")))
+        let joinName = try OracleJSON.string(candidate, "conditionsOp")
+        let candidateFilter = SavedTransactionFilter.project(
+            id: "candidate", name: nil,
+            rawConditionsJSON: try rawConditions(OracleJSON.objects(candidate["conditions"], "conditions")),
+            conditionsOperation: joinName, tombstone: false
+        )
+        guard let conditions = candidateFilter.filterConditions, let join = candidateFilter.queryJoin else {
+            return .object(["unsupported": .string(String(describing: candidateFilter.compatibility))])
+        }
         return try await createFilter(
             name: OracleJSON.string(candidate, "name"),
             conditions: conditions,
-            join: RuleConditionJoin(rawValue: OracleJSON.string(candidate, "conditionsOp")) ?? .and,
+            join: join,
             seeded: seeded,
             makeDirectory: makeDirectory
         )
@@ -156,8 +283,8 @@ enum TransactionQueryOracleReplay {
 
     private static func createFilter(
         name: String,
-        conditions: [RuleCondition],
-        join: RuleConditionJoin,
+        conditions: [SavedFilterCondition],
+        join: TransactionQueryJoin,
         seeded: [[String: Any]],
         makeDirectory: () throws -> URL
     ) async throws -> OracleValue {
@@ -320,6 +447,8 @@ enum TransactionQueryOracleReplay {
 
     // MARK: - Helpers
 
+    static func flag(_ isSet: Bool) -> OracleValue { .number(isSet ? 1 : 0) }
+
     private static func strings(_ value: Any?) throws -> [String] {
         guard let list = value as? [String] else {
             throw OracleReplayError.malformedFixture("expected an array of strings")
@@ -334,10 +463,6 @@ enum TransactionQueryOracleReplay {
     private static func rawConditions(_ conditions: [[String: Any]]) throws -> String {
         let data = try JSONSerialization.data(withJSONObject: conditions, options: [.sortedKeys])
         return String(decoding: data, as: UTF8.self)
-    }
-
-    private static func decodeConditions(_ raw: String) throws -> [RuleCondition] {
-        try JSONDecoder().decode([RuleCondition].self, from: Data(raw.utf8))
     }
 
     // MARK: - Seeding

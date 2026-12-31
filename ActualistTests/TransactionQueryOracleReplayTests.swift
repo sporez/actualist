@@ -2,8 +2,8 @@ import Foundation
 import Testing
 @testable import Actualist
 
-/// Replays the Transaction Query oracle contract (Q1 conditions, Q2 saved filters, Q3 split families and
-/// the split modes) through the production query and saved-filter paths. The compared and excluded
+/// Replays the Transaction Query oracle contract (Q1 conditions, Q2 saved filters, Q3 split families, the
+/// split modes, and Q4 stored filters opened on the account page and edited here) through the production query and saved-filter paths. The compared and excluded
 /// fields are documented in `TransactionQueryOracleReplaySupport.swift` and
 /// `scripts/transaction-query-parity/README.md`. The partition test accounts for every fixture case.
 @MainActor
@@ -83,6 +83,21 @@ struct TransactionQueryOracleReplayTests {
         "q3-amount-range-child-selects-family",
         "q3-amount-child-selects-family",
         "q3-free-text-grouped-versus-physical",
+        "clearance-cleared-yes",
+        "clearance-cleared-no",
+        "clearance-reconciled-yes",
+        "clearance-reconciled-no",
+        "clearance-cleared-yes-and-reconciled-yes",
+        "clearance-cleared-yes-or-reconciled-yes",
+        "clearance-cleared-yes-and-reconciled-no",
+        "clearance-cleared-yes-or-reconciled-no",
+        "clearance-cleared-no-and-reconciled-yes",
+        "clearance-cleared-no-or-reconciled-yes",
+        "clearance-cleared-no-and-reconciled-no",
+        "clearance-cleared-no-or-reconciled-no",
+        "clearance-date-and-cleared-yes",
+        "clearance-date-or-cleared-no",
+        "clearance-date-and-reconciled-no",
     ]
 
     nonisolated private static let savedFilterCaseIDs = [
@@ -108,8 +123,146 @@ struct TransactionQueryOracleReplayTests {
         "display-deleted-payee",
     ]
 
+    nonisolated private static let openedRangeCaseIDs = [
+        "opened-date-range",
+        "opened-date-range-extra-keys",
+        "opened-amount-range",
+        "opened-amount-range-extra-keys",
+        "opened-amount-range-outflow-extra-keys",
+        "opened-range-extra-keys-or-account",
+    ]
+
+    /// Actual leaves the condition out and lists what the others select.
+    nonisolated private static let droppedConditionCaseIDs = [
+        "opened-notes-contains-empty-beside-valid-and",
+        "opened-notes-contains-empty-alone-and",
+        "opened-notes-contains-empty-beside-valid-or",
+        "opened-notes-contains-empty-alone-or",
+        "opened-notes-matches-empty-beside-valid-and",
+        "opened-notes-matches-empty-alone-and",
+        "opened-notes-matches-empty-beside-valid-or",
+        "opened-notes-matches-empty-alone-or",
+        "opened-notes-hastags-empty-beside-valid-and",
+        "opened-notes-hastags-empty-alone-and",
+        "opened-notes-hastags-empty-beside-valid-or",
+        "opened-notes-hastags-empty-alone-or",
+        "opened-notes-is-null-beside-valid-and",
+        "opened-notes-is-null-alone-and",
+        "opened-notes-is-null-beside-valid-or",
+        "opened-notes-is-null-alone-or",
+        "opened-cleared-null-beside-valid-and",
+        "opened-cleared-null-alone-and",
+        "opened-cleared-null-beside-valid-or",
+        "opened-cleared-null-alone-or",
+        "opened-cleared-isnot-beside-valid-and",
+        "opened-cleared-isnot-alone-and",
+        "opened-cleared-isnot-beside-valid-or",
+        "opened-cleared-isnot-alone-or",
+        "opened-date-empty-beside-valid-and",
+        "opened-date-empty-alone-and",
+        "opened-date-empty-beside-valid-or",
+        "opened-date-empty-alone-or",
+        "opened-date-gt-month-beside-valid-and",
+        "opened-date-gt-month-alone-and",
+        "opened-date-gt-month-beside-valid-or",
+        "opened-date-gt-month-alone-or",
+        "opened-amount-text-beside-valid-and",
+        "opened-amount-text-alone-and",
+        "opened-amount-text-beside-valid-or",
+        "opened-amount-text-alone-or",
+        "opened-amount-null-beside-valid-and",
+        "opened-amount-null-alone-and",
+        "opened-amount-null-beside-valid-or",
+        "opened-amount-null-alone-or",
+        "opened-date-range-month-bounds-beside-valid-and",
+        "opened-date-range-month-bounds-alone-and",
+        "opened-date-range-month-bounds-beside-valid-or",
+        "opened-date-range-month-bounds-alone-or",
+        "opened-account-oneof-text-beside-valid-and",
+        "opened-account-oneof-text-alone-and",
+        "opened-account-oneof-text-beside-valid-or",
+        "opened-account-oneof-text-alone-or",
+        "opened-unknown-operator-beside-valid-and",
+        "opened-unknown-operator-alone-and",
+        "opened-unknown-operator-beside-valid-or",
+        "opened-unknown-operator-alone-or",
+        "opened-missing-value-beside-valid-and",
+        "opened-missing-value-alone-and",
+        "opened-missing-value-beside-valid-or",
+        "opened-missing-value-alone-or",
+        "opened-missing-operator-beside-valid-and",
+        "opened-missing-operator-alone-and",
+        "opened-missing-operator-beside-valid-or",
+        "opened-missing-operator-alone-or",
+    ]
+
+    /// Actual leaves the condition out too, and its page then fails before it lists anything.
+    nonisolated private static let failedPageCaseIDs = [
+        "opened-cleared-number-beside-valid-and",
+        "opened-cleared-number-alone-and",
+        "opened-cleared-number-beside-valid-or",
+        "opened-cleared-number-alone-or",
+        "opened-cleared-text-beside-valid-and",
+        "opened-cleared-text-alone-and",
+        "opened-cleared-text-beside-valid-or",
+        "opened-cleared-text-alone-or",
+        "opened-date-impossible-beside-valid-and",
+        "opened-date-impossible-alone-and",
+        "opened-date-impossible-beside-valid-or",
+        "opened-date-impossible-alone-or",
+        "opened-amount-range-one-bound-beside-valid-and",
+        "opened-amount-range-one-bound-alone-and",
+        "opened-amount-range-one-bound-beside-valid-or",
+        "opened-amount-range-one-bound-alone-or",
+        "opened-unknown-field-beside-valid-and",
+        "opened-unknown-field-alone-and",
+        "opened-unknown-field-beside-valid-or",
+        "opened-unknown-field-alone-or",
+    ]
+
+    nonisolated private static let oldPayeeFieldCaseIDs = [
+        "opened-description-field-beside-valid-and",
+        "opened-description-field-alone-and",
+        "opened-description-field-beside-valid-or",
+        "opened-description-field-alone-or",
+    ]
+
+    /// The edit each round trip makes in the filter editor, by the index of the condition it opened with.
+    private static let roundTripEdits: [String: @MainActor (TransactionFilterWorkflow) throws -> Void] = [
+        "roundtrip-cleared-to-no": { $0.drafts[try Self.index(0, in: $0)].flag = false },
+        "roundtrip-add-cleared-beside-month": { workflow in
+            let index = try #require(workflow.drafts.firstIndex { $0.field == .cleared })
+            workflow.drafts[index].flag = true
+        },
+        "roundtrip-first-on-budget-to-off": { $0.drafts[try Self.index(0, in: $0)].identifier.operation = .isOffBudget },
+        "roundtrip-remove-first-on-budget": { $0.removeCondition($0.drafts[try Self.index(0, in: $0)].id) },
+        "roundtrip-second-duplicate-changed": { $0.drafts[try Self.index(1, in: $0)].identifier.selectedIDs = ["acct-on-1"] },
+        "roundtrip-date-range-second-bound": { workflow in
+            let day = try #require(TransactionQueryDay(rawValue: "2026-09-21"))
+            workflow.drafts[try Self.index(0, in: workflow)].date.endDate = try #require(TransactionFilterDateDraft.date(from: day))
+        },
+        "roundtrip-amount-range-first-bound": { $0.drafts[try Self.index(0, in: $0)].amount.text = "-5.00" },
+    ]
+
+    nonisolated private static let roundTripCaseIDs = [
+        "roundtrip-cleared-to-no",
+        "roundtrip-add-cleared-beside-month",
+        "roundtrip-first-on-budget-to-off",
+        "roundtrip-remove-first-on-budget",
+        "roundtrip-second-duplicate-changed",
+        "roundtrip-date-range-second-bound",
+        "roundtrip-amount-range-first-bound",
+    ]
+
+    /// The drafts that came from the filter, in the order the editor lists them.
+    private static func index(_ condition: Int, in workflow: TransactionFilterWorkflow) throws -> Int {
+        let seeded = workflow.drafts.indices.filter { workflow.drafts[$0].source != nil }
+        return try #require(seeded.indices.contains(condition) ? seeded[condition] : nil)
+    }
+
     private static var replayedCaseIDs: [String] {
-        queryCaseIDs + savedFilterCaseIDs + splitModeCaseIDs + displayCaseIDs
+        queryCaseIDs + savedFilterCaseIDs + splitModeCaseIDs + displayCaseIDs + openedRangeCaseIDs
+            + droppedConditionCaseIDs + failedPageCaseIDs + oldPayeeFieldCaseIDs + roundTripCaseIDs
     }
 
     @Test func fixtureMatchesThePinnedOracle() throws {
@@ -170,6 +323,58 @@ struct TransactionQueryOracleReplayTests {
             entry, world: world, makeDirectory: Self.makeDirectory
         )
         Self.assertReplay(caseID, expected: try TransactionQueryOracleReplay.expectedDisplay(entry), actual: actual)
+    }
+
+    /// Matching the failed page means applying nothing, never listing no rows.
+    @Test(arguments: openedRangeCaseIDs + failedPageCaseIDs)
+    func replaysOpenedFilterCase(caseID: String) async throws {
+        let (expected, actual) = try await Self.opened(caseID)
+        Self.assertReplay(caseID, expected: expected, actual: actual)
+    }
+
+    @Test(arguments: droppedConditionCaseIDs)
+    func refusesAFilterWithAConditionActualLeavesOut(caseID: String) async throws {
+        let (expected, actual) = try await Self.opened(caseID)
+        #expect(expected.field("buildsEveryCondition") == TransactionQueryOracleReplay.flag(false))
+        #expect(actual.field("buildsEveryCondition") == TransactionQueryOracleReplay.flag(false))
+        #expect(actual.field("result") == TransactionQueryOracleReplay.nothingApplied)
+        withKnownIssue("OP-280: a filter with a condition Actual cannot build is refused whole, where Actual lists what the other conditions select") {
+            #expect(actual.field("result") == expected.field("result"))
+        }
+    }
+
+    @Test(arguments: oldPayeeFieldCaseIDs)
+    func readsTheOldPayeeFieldAsAPayee(caseID: String) async throws {
+        let (expected, actual) = try await Self.opened(caseID)
+        // Actual's compiler has no such field, and its page then failed.
+        #expect(expected.field("buildsEveryCondition") == TransactionQueryOracleReplay.flag(false))
+        #expect(expected.field("result") == TransactionQueryOracleReplay.nothingApplied)
+        let (_, renamed) = try await Self.opened(caseID, renaming: ["description": "payee"])
+        #expect(actual == renamed && actual.field("result")?.field("rootIDs") != nil)
+        withKnownIssue("OP-281: a condition stored under the old payee field name runs as a payee condition, which Actual cannot build") {
+            #expect(actual == expected)
+        }
+    }
+
+    @Test(arguments: roundTripCaseIDs)
+    func replaysRoundTripCase(caseID: String) async throws {
+        let cases = try OracleFixtureCases(domain: Self.domain, fileName: Self.fileName, outputKey: "stored")
+        let entry = try cases.entry(caseID)
+        let actual = try await TransactionQueryOracleReplay.replayRoundTrip(
+            entry, world: Self.world(named: OracleJSON.string(entry, "world")),
+            edit: try #require(Self.roundTripEdits[caseID]), makeDirectory: Self.makeDirectory
+        )
+        Self.assertReplay(caseID, expected: try TransactionQueryOracleReplay.expectedRoundTrip(entry), actual: actual)
+    }
+
+    private static func opened(
+        _ caseID: String, renaming: [String: String] = [:]
+    ) async throws -> (expected: OracleValue, actual: OracleValue) {
+        let entry = try OracleFixtureCases(domain: domain, fileName: fileName, outputKey: "page").entry(caseID)
+        let actual = try await TransactionQueryOracleReplay.replayOpened(
+            entry, world: world(named: OracleJSON.string(entry, "world")), renaming: renaming, makeDirectory: makeDirectory
+        )
+        return (try TransactionQueryOracleReplay.expectedOpened(entry), actual)
     }
 
     @Test func partitionsEveryTransactionQueryFixtureCase() throws {

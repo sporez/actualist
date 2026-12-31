@@ -1,4 +1,4 @@
-// The transaction-query case plan: 61 named cases in five families.
+// The transaction-query case plan.
 //
 // Pure data. generate.mjs runs every case through Actual's own filter handlers,
 // condition compiler and transaction query executor; verify.mjs rebuilds this
@@ -139,6 +139,35 @@ const NAMES_WORLD = {
   ],
 };
 
+// Every pairing of the two flags, a missing value in each column, a split family whose rows differ,
+// both legs of a transfer and a deleted row.
+const CLEARANCE_WORLD = {
+  accounts: [
+    { id: 'acct-clearance', name: 'Clearance Account', offbudget: false },
+    { id: 'acct-clearance-other', name: 'Other Account', offbudget: false },
+  ],
+  payees: [{ id: 'payee-clearance-transfer', name: '', transferAccount: 'acct-clearance-other' }],
+  payeeMappings: [],
+  categories: [],
+  categoryMappings: [],
+  transactions: [
+    ['t-flags-neither', { cleared: 0, reconciled: 0 }],
+    ['t-flags-cleared', { cleared: 1, reconciled: 0 }],
+    ['t-flags-both', { cleared: 1, reconciled: 1 }],
+    ['t-flags-reconciled-only', { cleared: 0, reconciled: 1 }],
+    ['t-flags-null-cleared', { cleared: null, reconciled: 0 }],
+    ['t-flags-null-reconciled', { cleared: 1, reconciled: null }],
+    ['t-flags-null-both', { cleared: null, reconciled: null }],
+    ['t-flags-parent', { amount: -300, isParent: true, cleared: 1, reconciled: 0 }],
+    ['t-flags-child-uncleared', { isChild: true, parentID: 't-flags-parent', cleared: 0, reconciled: 0 }],
+    ['t-flags-child-reconciled', { amount: -200, isChild: true, parentID: 't-flags-parent', cleared: 1, reconciled: 1 }],
+    ['t-flags-transfer-out', { payee: 'payee-clearance-transfer', transferID: 't-flags-transfer-in', cleared: 1, reconciled: 0 }],
+    ['t-flags-transfer-in', { account: 'acct-clearance-other', amount: 100, transferID: 't-flags-transfer-out', cleared: 0, reconciled: 0 }],
+    ['t-flags-later', { date: 20260910, cleared: 1, reconciled: 0 }],
+    ['t-flags-deleted', { cleared: 1, reconciled: 1, tombstone: true }],
+  ].map(([id, fields], index) => row(id, { account: 'acct-clearance', date: 20260901, notes: id, sortOrder: 1400 - index * 100, ...fields })),
+};
+
 const EMPTY_WORLD = {
   accounts: [], payees: [], payeeMappings: [], categories: [], categoryMappings: [], transactions: [],
 };
@@ -162,6 +191,7 @@ export const WORLDS = {
   'amount-range': AMOUNT_RANGE_WORLD,
   'deleted-payee': DELETED_PAYEE_WORLD,
   names: NAMES_WORLD,
+  clearance: CLEARANCE_WORLD,
   'splitmodes-two-child-family': splitModeWorld([
     ['simple', { amount: -1000, category: 'groceries', payee: 'coffee', date: 20260820, sortOrder: 3 }],
     ['parent', { amount: -5000, isParent: true, notes: 'S01 parent', date: 20260815, sortOrder: 2 }],
@@ -396,13 +426,133 @@ function displayCases() {
   ];
 }
 
+// ---------------------------------------------------------------- cleared and reconciled
+
+function flag(field, value) {
+  return { field, op: 'is', value, type: 'boolean' };
+}
+
+function clearanceCases() {
+  const clearanceCase = (id, conditions, conditionsOp = 'and') => ({
+    id: `clearance-${id}`, gate: 'Q1', family: 'clearance', source: 'named',
+    description: conditions.map(({ field, op, value }) => `${field} ${op} ${value}`).join(` ${conditionsOp} `),
+    seed: null, oracleOnly: null, world: 'clearance', kind: 'conditions', conditions, conditionsOp,
+  });
+  const word = value => (value ? 'yes' : 'no');
+  const pairs = [true, false].flatMap(cleared => [true, false].flatMap(reconciled => ['and', 'or'].map(op =>
+    clearanceCase(`cleared-${word(cleared)}-${op}-reconciled-${word(reconciled)}`, [flag('cleared', cleared), flag('reconciled', reconciled)], op))));
+  return [
+    ...['cleared', 'reconciled'].flatMap(field => [true, false].map(value => clearanceCase(`${field}-${word(value)}`, [flag(field, value)]))),
+    ...pairs,
+    clearanceCase('date-and-cleared-yes', [dateCondition('is', '2026-09-01'), flag('cleared', true)]),
+    clearanceCase('date-or-cleared-no', [dateCondition('is', '2026-09-10'), flag('cleared', false)], 'or'),
+    clearanceCase('date-and-reconciled-no', [dateCondition('gte', '2026-09-02'), flag('reconciled', false)]),
+  ];
+}
+
+// ---------------------------------------------------------------- stored filters opened on the page
+
+// `dropped` is the author's intent: whether the condition list holds one Actual cannot build. The
+// recorded compile errors have to agree. What the page then does is only ever recorded.
+function openedCase(id, conditions, conditionsOp, dropped) {
+  return {
+    id: `opened-${id}`, gate: 'Q4', family: 'opened', source: 'named',
+    description: `the account page opens a stored filter: ${id.replaceAll('-', ' ')}`,
+    seed: null, oracleOnly: null, world: 'query', kind: 'opened', conditions, conditionsOp, dropped,
+  };
+}
+
+const VALID_ACCOUNT = idCondition('account', 'is', 'acct-on-2');
+
+// Each is stored alone and beside a valid condition, joined with `and` and with `or`.
+const INVALID_CONDITIONS = {
+  'notes-contains-empty': { field: 'notes', op: 'contains', value: '', type: 'string' },
+  'notes-matches-empty': { field: 'notes', op: 'matches', value: '', type: 'string' },
+  'notes-hastags-empty': { field: 'notes', op: 'hasTags', value: '', type: 'string' },
+  'notes-is-null': { field: 'notes', op: 'is', value: null, type: 'string' },
+  'cleared-number': flag('cleared', 1),
+  'cleared-text': flag('cleared', 'true'),
+  'cleared-null': flag('cleared', null),
+  'cleared-isnot': { ...flag('cleared', true), op: 'isNot' },
+  'date-empty': dateCondition('is', ''),
+  'date-impossible': dateCondition('is', '2026-13-45'),
+  'date-gt-month': dateCondition('gt', '2026-09'),
+  'amount-text': amountCondition('is', '500'),
+  'amount-null': amountCondition('is', null),
+  'amount-range-one-bound': { field: 'amount', op: 'isbetween', value: { num1: -1500 }, type: 'number' },
+  'date-range-month-bounds': dateCondition('isbetween', { num1: '2026-09', num2: '2026-10' }),
+  'account-oneof-text': idCondition('account', 'oneOf', 'acct-on-2'),
+  'unknown-operator': idCondition('account', 'sounds', 'acct-on-2'),
+  'unknown-field': { field: 'colour', op: 'is', value: 'red', type: 'string' },
+  // The name earlier Actualist versions stored for `payee`.
+  'description-field': idCondition('description', 'is', 'payee-exact'),
+  'missing-value': { field: 'date', op: 'is', type: 'date' },
+  'missing-operator': { field: 'account', value: 'acct-on-2', type: 'id' },
+};
+
+function openedCases() {
+  const dateRange = value => dateCondition('isbetween', value);
+  const extra = { num3: 5, note: 'kept', nested: { a: [1, null] } };
+  const dates = { num1: '2026-09-20', num2: '2026-09-19' };
+  const amounts = { num1: -1500, num2: -3000 };
+  return [
+    openedCase('date-range', [dateRange(dates)], 'and', false),
+    openedCase('date-range-extra-keys', [dateRange({ ...extra, ...dates })], 'and', false),
+    openedCase('amount-range', [amountRangeCondition(amounts.num1, amounts.num2)], 'and', false),
+    openedCase('amount-range-extra-keys', [{ ...amountRangeCondition(0, 0), value: { ...extra, ...amounts } }], 'and', false),
+    openedCase('amount-range-outflow-extra-keys',
+      [{ ...amountRangeCondition(0, 0, { outflow: true }), value: { ...extra, num1: 1500, num2: 3000 } }], 'and', false),
+    openedCase('range-extra-keys-or-account', [dateRange({ ...extra, ...dates }), VALID_ACCOUNT], 'or', false),
+    ...Object.entries(INVALID_CONDITIONS).flatMap(([id, condition]) => ['and', 'or'].flatMap(op => [
+      openedCase(`${id}-beside-valid-${op}`, [VALID_ACCOUNT, condition], op, true),
+      openedCase(`${id}-alone-${op}`, [condition], op, true),
+    ])),
+  ];
+}
+
+// ---------------------------------------------------------------- both directions
+
+// `from` is stored by Actual's own filter-create, read by Actualist and edited there. `stored` is what
+// Actualist has to write for that edit; Actual reads it back and answers with rows.
+function roundTripCase(id, world, from, stored, conditionsOp = 'and') {
+  return {
+    id: `roundtrip-${id}`, gate: 'Q4', family: 'roundtrip', source: 'named',
+    description: `an edit written here and read back: ${id.replaceAll('-', ' ')}`,
+    seed: null, oracleOnly: null, world, kind: 'roundtrip',
+    from: { conditions: from, conditionsOp }, stored: { conditions: stored, conditionsOp },
+  };
+}
+
+function roundTripCases() {
+  const onBudget = value => idCondition('account', 'onBudget', value);
+  const month = dateCondition('is', '2026-09', { month: true });
+  const account = id => idCondition('account', 'is', id);
+  const dateRange = num2 => dateCondition('isbetween', { note: 'kept', num1: '2026-09-20', num2 });
+  const amountRange = num1 => ({ ...amountRangeCondition(0, 0), value: { extra: { a: [1] }, num1, num2: -3000 } });
+  return [
+    roundTripCase('cleared-to-no', 'clearance',
+      [flag('cleared', true), flag('reconciled', false)], [flag('cleared', false), flag('reconciled', false)]),
+    roundTripCase('add-cleared-beside-month', 'clearance', [month], [month, flag('cleared', true)]),
+    roundTripCase('first-on-budget-to-off', 'query',
+      [onBudget(null), onBudget('abc')], [idCondition('account', 'offBudget', null), onBudget('abc')], 'or'),
+    roundTripCase('remove-first-on-budget', 'query', [onBudget(null), onBudget('abc')], [onBudget('abc')], 'or'),
+    roundTripCase('second-duplicate-changed', 'query',
+      [account('acct-on-2'), account('acct-on-2')], [account('acct-on-2'), account('acct-on-1')], 'or'),
+    roundTripCase('date-range-second-bound', 'query', [dateRange('2026-09-19')], [dateRange('2026-09-21')]),
+    roundTripCase('amount-range-first-bound', 'query', [amountRange(-1500)], [amountRange(-500)]),
+  ];
+}
+
 // ---------------------------------------------------------------- plan
 
 export const ORACLE_ONLY_FIELDS = [];
-export const FAMILIES = ['condition', 'family', 'filter', 'splitmodes', 'display'];
+export const FAMILIES = ['condition', 'family', 'filter', 'splitmodes', 'display', 'clearance', 'opened', 'roundtrip'];
 
 export function buildPlan() {
-  const cases = [...conditionCases(), ...familyCases(), ...handlerCases(), ...splitModeCases(), ...displayCases()];
+  const cases = [
+    ...conditionCases(), ...familyCases(), ...handlerCases(), ...splitModeCases(), ...displayCases(),
+    ...clearanceCases(), ...openedCases(), ...roundTripCases(),
+  ];
   return { seed: SEED, timeZone: TIME_ZONE, worlds: WORLDS, cases };
 }
 
@@ -424,6 +574,12 @@ export function groupedQueryProjection(record, planCase) {
   return projected;
 }
 
+function canonicalJSON(value) {
+  return JSON.stringify(value, (_, item) => (item !== null && typeof item === 'object' && !Array.isArray(item)
+    ? Object.fromEntries(Object.keys(item).sort().map(key => [key, item[key]]))
+    : item));
+}
+
 function rootOf(world, id) {
   const found = world.transactions.find(candidate => candidate.id === id);
   return found?.isChild && found.parentID ? found.parentID : id;
@@ -435,7 +591,7 @@ export function expectationFailures(record, planCase) {
   const failures = [];
   const world = WORLDS[planCase.world];
   const sorted = ids => JSON.stringify([...ids].sort());
-  if (planCase.kind === 'condition' || planCase.kind === 'search') {
+  if (['condition', 'conditions', 'search'].includes(planCase.kind)) {
     if (record.compiled.errors.length > 0) failures.push(`compile errors: ${JSON.stringify(record.compiled.errors)}`);
     const roots = new Set(record.physical.ids.map(id => rootOf(world, id)));
     if (sorted(record.grouped.rootIDs) !== sorted([...roots])) failures.push('grouped roots differ from the roots of the physical matches');
@@ -452,6 +608,22 @@ export function expectationFailures(record, planCase) {
     if (filter.outcome !== 'created') failures.push(`filter-create ${filter.outcome}: ${filter.error}`);
     else if (JSON.stringify(filter.row?.conditions) !== JSON.stringify([planCase.condition])) failures.push('stored conditions differ from the authored condition');
     if (!filter.messages.every(message => message.dataset === 'transaction_filters')) failures.push('filter-create touched another dataset');
+  }
+  if (planCase.kind === 'opened') {
+    if (record.filter.outcome !== 'created') failures.push(`filter-create ${record.filter.outcome}: ${record.filter.error}`);
+    if (JSON.stringify(record.filter.row?.conditions) !== JSON.stringify(planCase.conditions)) failures.push('stored conditions differ from the plan');
+    if ((record.compiled.errors.length > 0) !== planCase.dropped) failures.push(`compile errors: ${JSON.stringify(record.compiled.errors)}`);
+    if (record.page.queried) {
+      if (!Array.isArray(record.page.physical?.ids)) failures.push('the page queried but no rows were recorded');
+    } else if (!record.page.fallbackText || !record.page.error) {
+      failures.push('the page neither queried nor showed its own error');
+    }
+  }
+  if (planCase.kind === 'roundtrip') {
+    for (const side of ['from', 'stored']) {
+      if (record[side].compiled.errors.length > 0) failures.push(`${side}: compile errors: ${JSON.stringify(record[side].compiled.errors)}`);
+      if (canonicalJSON(record[side].conditions) !== canonicalJSON(planCase[side].conditions)) failures.push(`${side}: conditions differ from the plan`);
+    }
   }
   if (planCase.kind === 'filter-create') {
     if (record.filter.outcome === 'other-error') failures.push(`unclassified filter-create error: ${record.filter.error}`);

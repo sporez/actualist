@@ -18,12 +18,12 @@ final class AccountSearchHandoff {
     // A NavigationSplitView can mount transient destinations before the final host.
     private struct Host { weak var model: AccountTransactionsViewModel? }
     @ObservationIgnored private var hosts: [Host] = []
-    private var pending: (account: String, query: TransactionFeedQuery, text: String, savedID: String?, fieldVisible: Bool)?
+    private var pending: (account: String, filters: TransactionFilterSelection, text: String, fieldVisible: Bool)?
 
     func prepareForResize() {
         pending = nil
         guard let visible = hosts.last?.model, let account = visible.scope.account, visible.activeFeedQuery != .all else { return }
-        pending = (account.id, visible.activeFeedQuery, visible.searchText, visible.activeSavedFilterID, visible.isSearchFieldVisible)
+        pending = (account.id, visible.filterSelection, visible.searchText, visible.isSearchFieldVisible)
     }
 
     func attach(_ model: AccountTransactionsViewModel, budgetID: String?) {
@@ -36,7 +36,7 @@ final class AccountSearchHandoff {
         defer { pending = nil }
         guard let pending, account.id == pending.account, let budgetID else { return }
         model.isSearchFieldVisible = pending.fieldVisible
-        model.restoreSearch(pending.query, text: pending.text, savedID: pending.savedID, budgetID: budgetID)
+        model.restore(pending.filters, text: pending.text, budgetID: budgetID)
     }
 
     func detach(_ model: AccountTransactionsViewModel) {
@@ -87,8 +87,8 @@ final class AccountTransactionsViewModel {
     private(set) var deleteIntentFeedback = 0
     private(set) var deleteSuccessFeedback = 0
     private(set) var isUpdatingRunningBalance = false
-    /// The saved filter the structured conditions came from, kept while they are edited.
-    private(set) var activeSavedFilterID: String?
+    private(set) var filterSelection = TransactionFilterSelection()
+    var activeSavedFilterID: String? { filterSelection.savedFilterID }
 
     @ObservationIgnored private var deleteRequestGeneration = OperationGeneration()
     @ObservationIgnored private var runningBalanceGeneration = OperationGeneration()
@@ -113,42 +113,30 @@ final class AccountTransactionsViewModel {
         self.readSession = TransactionFeedReadSession(searchDelay: searchDelay)
     }
 
-    var statusFilter: TransactionStatusFilter { readSession.statusFilter }
+    var statusFilter: TransactionStatusFilter { filterSelection.status }
 
     func selectFilter(_ filter: TransactionStatusFilter, budgetID: String?,
                       repository: any TransactionRepositoryProtocol) async {
-        guard let budgetID, readSession.acceptsBudget(budgetID) else { return }
-        let query = activeFeedQuery.replacingStatus(filter)
-        let identity = TransactionFeedReadSession.Identity(
-            budgetID: budgetID, scope: scope.queryScope, query: query
-        )
-        guard let selected = readSession.select(filter, identity: identity) else { return }
-        errorMessage = nil
-        if selected.searchText != nil {
-            readSession.startSearch(selected, scope: scope, repository: repository, debounced: false)
-        } else {
-            await loadLocal(selected, repository: repository)
-        }
+        guard filter != statusFilter else { return }
+        await show(filterSelection.replacingStatus(filter), budgetID: budgetID, repository: repository)
     }
 
-    fileprivate func restoreSearch(_ query: TransactionFeedQuery, text: String, savedID: String?, budgetID: String) {
+    fileprivate func restore(_ filters: TransactionFilterSelection, text: String, budgetID: String) {
         searchText = text
-        activeSavedFilterID = savedID
-        readSession.activate(.init(budgetID: budgetID, scope: scope.queryScope, query: query))
+        filterSelection = filters
+        readSession.activate(.init(budgetID: budgetID, scope: scope.queryScope, query: activeFeedQuery))
     }
 
     /// Starts the list on a saved filter. The feed reads it as it appears, so no unfiltered page loads first.
     func open(with filter: SavedTransactionFilter, budgetID: String) {
-        guard filter.isSupported, let conditions = filter.queryConditions, let join = filter.queryJoin,
-              readSession.acceptsBudget(budgetID) else { return }
-        let query = TransactionFeedQuery(conditionsJoin: join, conditions: conditions)
-        restoreSearch(query, text: "", savedID: filter.id, budgetID: budgetID)
+        guard let filters = TransactionFilterSelection(filter), readSession.acceptsBudget(budgetID) else { return }
+        restore(filters, text: "", budgetID: budgetID)
     }
 
     func resetFeedSelection() {
         isSearchFieldVisible = false
         readSession.cancelAndReset()
-        activeSavedFilterID = nil
+        filterSelection = TransactionFilterSelection()
         searchText = ""
     }
 
@@ -166,7 +154,7 @@ final class AccountTransactionsViewModel {
     }
 
     var activeFeedQuery: TransactionFeedQuery {
-        readSession.query.replacingText(activeSearchText)
+        filterSelection.query.replacingText(activeSearchText)
     }
 
     private func readIdentity(budgetID: String?) -> TransactionFeedReadSession.Identity? {
@@ -444,6 +432,7 @@ final class AccountTransactionsViewModel {
             return
         }
         searchText = ""
+        filterSelection = TransactionFilterSelection()
         let identity = readSession.resetBudget(to: budgetID, scope: scope.queryScope)
         errorMessage = nil
         runningBalanceGeneration.begin()
@@ -616,38 +605,32 @@ final class AccountTransactionsViewModel {
         budgetID: String?,
         repository: any TransactionRepositoryProtocol
     ) async {
-        guard let conditions = filter.queryConditions, let join = filter.queryJoin else { return }
-        let query = TransactionFeedQuery(
-            status: .all, text: activeSearchText, conditionsJoin: join, conditions: conditions
-        )
-        await applyFilterQuery(query, savedFilterID: filter.id, budgetID: budgetID, repository: repository)
+        guard let filters = TransactionFilterSelection(filter) else { return }
+        await show(filters, budgetID: budgetID, repository: repository)
     }
 
-    func applyStructuredConditions(
-        _ conditions: [TransactionQueryCondition],
+    func applyConditions(
+        _ conditions: [SavedFilterCondition],
         join: TransactionQueryJoin,
         savedFilterID: String?,
         budgetID: String?,
         repository: any TransactionRepositoryProtocol
     ) async {
-        let query = activeFeedQuery.replacingConditions(join: join, conditions: conditions)
-        await applyFilterQuery(query, savedFilterID: savedFilterID, budgetID: budgetID, repository: repository)
+        let filters = filterSelection.replacingConditions(conditions, join: join, savedFilterID: savedFilterID)
+        await show(filters, budgetID: budgetID, repository: repository)
     }
 
-    private func applyFilterQuery(
-        _ query: TransactionFeedQuery,
-        savedFilterID: String?,
+    private func show(
+        _ filters: TransactionFilterSelection,
         budgetID: String?,
         repository: any TransactionRepositoryProtocol
     ) async {
         guard !scope.isCategory,
               let budgetID,
               readSession.acceptsBudget(budgetID) else { return }
-        activeSavedFilterID = query.hasStructuredConditions ? savedFilterID : nil
+        filterSelection = filters
         let identity = TransactionFeedReadSession.Identity(
-            budgetID: budgetID,
-            scope: scope.queryScope,
-            query: query
+            budgetID: budgetID, scope: scope.queryScope, query: activeFeedQuery
         )
         readSession.activate(identity)
         errorMessage = nil
@@ -748,7 +731,7 @@ final class AccountTransactionsViewModel {
             activePage: readIdentity(budgetID: budgetID).flatMap {
                 activeCachedSnapshot($0, repository: repository)
             },
-            statusFilter: readSession.statusFilter,
+            statusFilter: statusFilter,
             query: trimmedSearchText,
             pendingNewTransactionIDs: pendingNewTransactionIDs,
             privacyModeEnabled: privacyModeEnabled,

@@ -12,9 +12,19 @@ enum SavedTransactionFilterPresentation {
     }
 
     /// Nil for one condition, where all and any are the same.
-    static func joinText(conditionCount: Int, join: RuleConditionJoin) -> String? {
+    static func joinText(conditionCount: Int, join: TransactionQueryJoin) -> String? {
         guard conditionCount > 1 else { return nil }
         return join == .and ? "Match all" : "Match any"
+    }
+
+    /// Why a filter in the list cannot be used. Nil for one that can. A condition Actual itself cannot
+    /// build is not one Actualist merely lacks.
+    static func unusableText(_ filter: SavedTransactionFilter) -> String? {
+        switch filter.compatibility {
+        case .supported: nil
+        case .unsupported: "Includes conditions Actualist does not support"
+        case .unreadable: "A condition in this filter could not be read, so the filter cannot be used"
+        }
     }
 
     static func name(of filter: SavedTransactionFilter) -> String {
@@ -23,18 +33,18 @@ enum SavedTransactionFilterPresentation {
 
     /// Actual names the active saved filter and marks it once the list's conditions differ from it.
     /// A status is one more condition in Actual, so picking one after the saved filter marks it too.
-    static func activeTitle(of filter: SavedTransactionFilter, query: TransactionFeedQuery) -> String {
-        isApplied(filter, query: query) ? name(of: filter) : "\(name(of: filter)) (modified)"
+    static func activeTitle(of filter: SavedTransactionFilter, filters: TransactionFilterSelection) -> String {
+        isApplied(filter, filters: filters) ? name(of: filter) : "\(name(of: filter)) (modified)"
     }
 
     /// Whether the list shows exactly this filter. A search does not count.
-    static func isApplied(_ filter: SavedTransactionFilter, query: TransactionFeedQuery) -> Bool {
-        query.status == .all && !isModified(filter, query: query)
+    static func isApplied(_ filter: SavedTransactionFilter, filters: TransactionFilterSelection) -> Bool {
+        filters.status == .all && !isModified(filter, filters: filters)
     }
 
-    static func isModified(_ filter: SavedTransactionFilter, query: TransactionFeedQuery) -> Bool {
-        let saved = TransactionFeedQuery(conditions: filter.queryConditions ?? []).conditions
-        return saved != query.conditions || (saved.count > 1 && filter.queryJoin != query.conditionsJoin)
+    static func isModified(_ filter: SavedTransactionFilter, filters: TransactionFilterSelection) -> Bool {
+        guard let saved = filter.filterConditions, let join = filter.queryJoin else { return true }
+        return !SavedFilterCondition.areSame(saved, joinedBy: join, filters.conditions, joinedBy: filters.join)
     }
 
     private static func conditionText(

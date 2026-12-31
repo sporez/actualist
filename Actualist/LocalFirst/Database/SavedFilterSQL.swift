@@ -60,11 +60,12 @@ enum SavedFilterSQL {
             ) {
                 throw SavedTransactionFilterMutationError.duplicateName(duplicate.name).asLocalFirstError
             }
+            let rules = draft.conditions.compactMap(\.rule)
             guard !draft.conditions.isEmpty else {
                 throw SavedTransactionFilterMutationError.missingConditions.asLocalFirstError
             }
             if let duplicate = SavedTransactionFilterComparator.duplicateConditions(
-                candidate: draft.conditions, join: draft.join, among: peers
+                candidate: rules, join: draft.join, among: peers
             ) {
                 throw SavedTransactionFilterMutationError.duplicateConditions(duplicate.name).asLocalFirstError
             }
@@ -94,9 +95,9 @@ enum SavedFilterSQL {
     ) throws -> SavedTransactionFilterCommitReceipt {
         let commit = try commitSavedFilterPlan(in: database) { db in
             let columns = try writableSavedFilterColumns(in: database, db: db)
-            let name = try validatedSavedFilterName(update.name)
+            let name = try update.name.map(validatedSavedFilterName)
             let peers = try liveSavedFilters(in: database, db: db)
-            if let duplicate = SavedTransactionFilterComparator.duplicateName(
+            if let name, let duplicate = SavedTransactionFilterComparator.duplicateName(
                 candidate: name, excludingID: update.filterID, among: peers
             ) {
                 throw SavedTransactionFilterMutationError.duplicateName(duplicate.name).asLocalFirstError
@@ -108,38 +109,38 @@ enum SavedFilterSQL {
             guard current.isSupported else {
                 throw SavedTransactionFilterMutationError.unsupportedFilter.asLocalFirstError
             }
-            let rawConditions: String
-            let join: RuleConditionJoin
+            var changed: (conditions: String, join: TransactionQueryJoin)?
             if let conditions = update.conditions {
                 guard !conditions.isEmpty else {
                     throw SavedTransactionFilterMutationError.missingConditions.asLocalFirstError
                 }
-                join = update.join ?? RuleConditionJoin(rawValue: current.conditionsOperation ?? "and") ?? .and
+                let currentJoin = current.queryJoin ?? .and
+                let join = update.join ?? currentJoin
                 if let duplicate = SavedTransactionFilterComparator.duplicateConditions(
-                    candidate: conditions,
+                    candidate: conditions.compactMap(\.rule),
                     join: join,
                     excludingID: update.filterID,
                     among: peers
                 ) {
                     throw SavedTransactionFilterMutationError.duplicateConditions(duplicate.name).asLocalFirstError
                 }
-                rawConditions = try encodedSupportedConditions(conditions, join: join)
-            } else {
-                rawConditions = current.rawConditionsJSON ?? "[]"
-                join = update.join ?? RuleConditionJoin(rawValue: current.conditionsOperation ?? "and") ?? .and
+                let encoded = try encodedSupportedConditions(conditions, join: join)
+                if !SavedFilterCondition.areSame(
+                    conditions, joinedBy: join, current.filterConditions ?? [], joinedBy: currentJoin
+                ) {
+                    changed = (encoded, join)
+                }
             }
 
-            let nameChanged = current.rawName != name
-            let conditionsChanged = update.conditions != nil
-                && (current.rawConditionsJSON != rawConditions || current.conditionsOperation != join.rawValue)
-            guard nameChanged || conditionsChanged else {
+            let newName = name == current.rawName ? nil : name
+            guard newName != nil || changed != nil else {
                 return BudgetDatabase.LocalCommitPlan(drafts: [], action: nil, outcome: false)
             }
             let messages = try savedFilterMessages(
                 id: update.filterID,
-                name: nameChanged ? name : nil,
-                conditions: conditionsChanged ? rawConditions : nil,
-                join: conditionsChanged ? join : nil,
+                name: newName,
+                conditions: changed?.conditions,
+                join: changed?.join,
                 tombstone: nil,
                 columns: columns,
                 builder: &builder
@@ -258,11 +259,10 @@ enum SavedFilterSQL {
     }
 
     private static func encodedSupportedConditions(
-        _ conditions: [RuleCondition],
-        join: RuleConditionJoin
+        _ conditions: [SavedFilterCondition],
+        join: TransactionQueryJoin
     ) throws -> String {
-        let data = try JSONEncoder().encode(conditions)
-        let raw = String(decoding: data, as: UTF8.self)
+        let raw = try RuleStoredJSON.text(conditions.map(\.stored))
         guard SavedTransactionFilter.project(
             id: "validation", name: "validation", rawConditionsJSON: raw,
             conditionsOperation: join.rawValue, tombstone: false
@@ -276,7 +276,7 @@ enum SavedFilterSQL {
         id: String,
         name: String?,
         conditions: String?,
-        join: RuleConditionJoin?,
+        join: TransactionQueryJoin?,
         tombstone: Bool?,
         columns: Set<String>,
         builder: inout LocalFirstSyncMessageBuilder

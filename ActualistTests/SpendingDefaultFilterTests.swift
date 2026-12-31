@@ -100,7 +100,7 @@ struct SpendingDefaultFilterTests {
             context: .init(budgetID: "group-1", generation: fixture.bundle.store.budgetSessionGeneration),
             update: SavedTransactionFilterUpdate(
                 filterID: "on-budget", name: "Investments",
-                conditions: [RuleCondition(field: "account", operation: "offBudget", value: .null, type: "id")], join: .and
+                conditions: SavedFilterCondition.made([.accountOnBudget(false)]), join: .and
             )
         )
         #expect(fixture.rows(next.model) == ["txn", "on"])
@@ -189,8 +189,8 @@ struct SpendingDefaultFilterTests {
         #expect(try await database.pendingLocalSyncMessageCount() == unsent)
 
         // The same conditions chosen by hand are the default in all but name.
-        await model.applyStructuredConditions(
-            [.accountOnBudget(true)], join: .and, savedFilterID: nil, budgetID: "group-1", repository: repository
+        await model.applyConditions(
+            model.filterSelection.conditions, join: .and, savedFilterID: nil, budgetID: "group-1", repository: repository
         )
         #expect(fixture.filterToRestore() == nil)
 
@@ -218,7 +218,7 @@ struct SpendingDefaultFilterTests {
             context: .init(budgetID: "group-1", generation: fixture.bundle.store.budgetSessionGeneration),
             update: SavedTransactionFilterUpdate(
                 filterID: "on-budget", name: "Investments",
-                conditions: [RuleCondition(field: "account", operation: "offBudget", value: .null, type: "id")], join: .and
+                conditions: SavedFilterCondition.made([.accountOnBudget(false)]), join: .and
             )
         )
 

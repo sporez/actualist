@@ -12,7 +12,7 @@ struct TransactionFilterOption: Identifiable, Hashable {
 @MainActor
 @Observable
 final class TransactionFilterWorkflow {
-    typealias ApplyHandler = ([TransactionQueryCondition], TransactionQueryJoin) -> Void
+    typealias ApplyHandler = ([SavedFilterCondition], TransactionQueryJoin) -> Void
 
     var conditionsJoin: TransactionQueryJoin = .and
     /// One draft per field, in field order, plus any further condition on the same field after it.
@@ -27,16 +27,19 @@ final class TransactionFilterWorkflow {
     private(set) var validationMessage: String?
     var optionSearchText = ""
 
-    private var preservedConditions: [TransactionQueryCondition] = []
+    /// The conditions the editor opened with, in their order, less those a reset dropped.
+    private var seededConditions: [SavedFilterCondition] = []
+    /// Those the controls cannot show. They stay as they are.
+    private var preservedConditions: [SavedFilterCondition] = []
     private var currency: BudgetCurrency = .usd
     @ObservationIgnored private var loadGeneration = OperationGeneration()
     @ObservationIgnored private var optionLoadTask: Task<Void, Never>?
     @ObservationIgnored private var onApply: ApplyHandler = { _, _ in }
 
-    var preservedConditionSummaries: [String] { preservedConditions.map(conditionSummary) }
+    var preservedConditionSummaries: [String] { preservedConditions.map { conditionSummary($0.query) } }
 
     init(
-        conditions: [TransactionQueryCondition] = [],
+        conditions: [SavedFilterCondition] = [],
         join: TransactionQueryJoin = .and,
         currency: BudgetCurrency = .usd,
         onApply: @escaping ApplyHandler = { _, _ in }
@@ -45,7 +48,7 @@ final class TransactionFilterWorkflow {
     }
 
     func configure(
-        conditions: [TransactionQueryCondition],
+        conditions: [SavedFilterCondition],
         join: TransactionQueryJoin,
         currency: BudgetCurrency = .usd,
         onApply: @escaping ApplyHandler
@@ -99,6 +102,7 @@ final class TransactionFilterWorkflow {
         var draft = TransactionFilterConditionDraft(field: field)
         draft.date.isIncluded = true
         draft.amount.isIncluded = true
+        draft.flag = true
         insert(draft)
     }
 
@@ -170,11 +174,17 @@ final class TransactionFilterWorkflow {
     }
 
     /// The edited conditions, or nil after showing what has to be fixed.
-    func validatedConditions() -> [TransactionQueryCondition]? {
+    /// They keep the filter's order, and the new ones follow.
+    func validatedConditions() -> [SavedFilterCondition]? {
         do {
-            let conditions = try preservedConditions + drafts.compactMap { try $0.condition(currency: currency) }
+            var kept = Dictionary(uniqueKeysWithValues: preservedConditions.map { ($0.id, $0) })
+            var added: [SavedFilterCondition] = []
+            for draft in drafts {
+                guard let condition = try draft.edited(currency: currency) else { continue }
+                if draft.source == nil { added.append(condition) } else { kept[condition.id] = condition }
+            }
             validationMessage = nil
-            return conditions
+            return seededConditions.compactMap { kept[$0.id] } + added
         } catch {
             validationMessage = (error as? TransactionFilterDraftError)?.localizedDescription ?? error.userFacingMessage
             return nil
@@ -188,6 +198,7 @@ final class TransactionFilterWorkflow {
 
     func resetDraft() {
         drafts = TransactionFilterField.allCases.map(TransactionFilterConditionDraft.init(field:))
+        seededConditions.removeAll()
         preservedConditions.removeAll()
         conditionsJoin = .and
         errorMessage = nil
@@ -235,7 +246,8 @@ final class TransactionFilterWorkflow {
         }
     }
 
-    private func hydrate(_ conditions: [TransactionQueryCondition]) {
+    private func hydrate(_ conditions: [SavedFilterCondition]) {
+        seededConditions = conditions
         var filledFields: Set<TransactionFilterField> = []
         for condition in conditions {
             guard let draft = TransactionFilterConditionDraft(condition, currency: currency) else {
@@ -261,7 +273,7 @@ final class TransactionFilterWorkflow {
         case .account: accounts
         case .payee: payees
         case .category: categories
-        case .date, .amount: []
+        case .date, .amount, .cleared, .reconciled: []
         }
     }
 
@@ -279,6 +291,7 @@ final class TransactionFilterWorkflow {
         case .category(let value): summary(field: .category, value: value)
         case .name(let name): "\(name.field.rawValue.capitalized) name condition"
         case .accountOnBudget: "Account condition"
+        case .flag(let flag, _): "\(flag.rawValue.capitalized) condition"
         case .transfer(let value), .transferPayee(let value): "\(value ? "Transfer" : "Non-transfer") transactions"
         }
         return "\(text) (not editable here)"

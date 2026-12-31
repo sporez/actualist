@@ -188,8 +188,8 @@ struct SavedTransactionFiltersView: View {
                             .foregroundStyle(ActualistTheme.primaryText)
                     }
                     conditionList(coordinator.conditionTexts(of: filter), join: coordinator.joinText(of: filter))
-                    if !filter.isSupported {
-                        Text("Includes conditions Actualist does not support")
+                    if let reason = SavedTransactionFilterPresentation.unusableText(filter) {
+                        Text(reason)
                             .font(.footnote)
                             .foregroundStyle(ActualistTheme.warning)
                     }

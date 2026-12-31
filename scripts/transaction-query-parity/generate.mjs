@@ -19,6 +19,7 @@ import { ignoredRunnerDirectory } from '../parity/lib/oracle-scratch.mjs';
 import {
   buildPlan,
   expectationFailures,
+  FAMILIES,
   groupedQueryProjection,
   oracleOnlyEntries,
   ORACLE_ONLY_FIELDS,
@@ -32,8 +33,11 @@ const repositoryRoot = resolve(scriptDirectory, '..', '..');
 const helperPaths = [
   'scripts/transaction-query-parity/cases.mjs',
   'scripts/transaction-query-parity/oracle-runner.template',
+  'scripts/transaction-query-parity/page-runner.template',
+  'scripts/transaction-query-parity/rows-runner.template',
   'scripts/parity/lib/oracle-pin.mjs',
   'scripts/parity/lib/fixture-diff.mjs',
+  'scripts/parity/lib/oracle-scratch.mjs',
 ];
 const EXPECTED_TAG = oraclePin.tag;
 const EXPECTED_COMMIT = oraclePin.commit;
@@ -69,6 +73,32 @@ const expectedSourceHashes = {
     '51c38694a72716e1f27b93540a7eb4d8843d96d082580a9835575bf3db94b6bc',
   'packages/desktop-client/src/components/accounts/Account.tsx':
     '706049305e62ef5bd75ff972f318eaa459aa1218960976cb8e15808a40d63345',
+  'packages/desktop-client/src/components/filters/FiltersStack.tsx':
+    'dd1fa1a7ac1c514d08b55cf24e16afc4c7e7c68fe05f09c799448375d4584032',
+  'packages/desktop-client/src/components/filters/AppliedFilters.tsx':
+    'aea81a68214e018db03abac563eadc748ac714e793ea26d1048abea58604ba87',
+  'packages/desktop-client/src/components/filters/FilterExpression.tsx':
+    '6abfa13253597b10e656e9d3caf22190fd415aa2d3921cd2ebf03c40677a7edc',
+  'packages/desktop-client/src/components/filters/FilterMenu.tsx':
+    'de40a3eb0644d5aaadf2be18145a68a4645cad1da3dcf275ce33ff9cd36d4198',
+  'packages/desktop-client/src/components/rules/Value.tsx':
+    '73c1c36fa04fc5961566b8ba605455782e99e09f274d32b84f7e84a27b320443',
+  'packages/desktop-client/src/components/FeatureErrorFallback.tsx':
+    '58cd604bbdc046be79b422bd95f72d295103dca0d4d9412020d70205083dea47',
+  'packages/desktop-client/src/hooks/useTransactionFilters.ts':
+    '880b8eb6ceab73a477f189602da6903d990e75ca81be4231c9ff5a544be77930',
+  'packages/desktop-client/src/queries/pagedQuery.ts':
+    '7dd2e549e29edc533be91c157f023c7607badc39ee446e0ddeaca3d1b0d3b516',
+  'packages/desktop-client/src/queries/liveQuery.ts':
+    '23814d43adf258f20efa55f859affbfa69c0208e1e869668f0fe6c1966a98fbf',
+  'packages/desktop-client/src/mocks/connection.ts':
+    'c3389c6f099f5ca508a5c036b75ec6fe285a571ccc44af13456e0cd6827188ef',
+  'packages/loot-core/src/server/rules/rule-utils.ts':
+    '03b2ca26d6273dea911323ffa22e25291c5c8f2c8b07596df7b90dce0c377c31',
+  'packages/loot-core/src/server/aql/compiler.ts':
+    '6448895f96f1d01bf861aad524d7828b6f751fe5f824b7d88ba2039860dcdfc3',
+  'packages/loot-core/src/shared/rules.ts':
+    '234a3d19fee7406c82039dff5d2c27f70771e99fd25a6f5dae83d9d903798465',
 };
 
 if (!hasOracleRoot()) {
@@ -124,42 +154,74 @@ for (const [path, expectedHash] of Object.entries(expectedSourceHashes)) {
 }
 
 const plan = buildPlan();
-// The runner, its config and the data directory live in a git-ignored folder of the loot-core
-// package, so parallel verifies never see them. The config is the package's own with `include`
-// widened to that folder.
-const lootCore = join(checkout, 'packages/loot-core');
-const scratch = ignoredRunnerDirectory(checkout, 'packages/loot-core');
-const runnerRelative = join(scratch.packageRelative, 'transaction-query-oracle.test.ts');
-const runnerPath = join(lootCore, runnerRelative);
-const configPath = join(scratch.directory, 'vitest.config.mts');
-const temporaryDataDirectory = join(scratch.directory, 'data');
 
-const workDirectory = mkdtempSync(join(tmpdir(), 'actualist-transaction-query-run-'));
-const planPath = join(workDirectory, 'plan.json');
-const contractTempPath = join(workDirectory, 'contract.json');
-const template = readFileSync(join(scriptDirectory, 'oracle-runner.template'), 'utf8');
-const runner = template
-  .replace('__PLAN_PATH__', JSON.stringify(planPath))
-  .replace('__CONTRACT_PATH__', JSON.stringify(contractTempPath));
+// One runner file in a git-ignored scratch folder of its package, run once and removed whatever
+// happens, so parallel verifies never see it. The config is the package's own with `include` widened to
+// that folder. In desktop-client the connection module is upstream's own mock for every importer,
+// including the modules setupTests loads before a runner's vi.mock could apply.
+function runRunner(packageRelative, template, runnerName, input) {
+  const packageRoot = join(checkout, packageRelative);
+  const scratch = ignoredRunnerDirectory(checkout, packageRelative);
+  const runnerRelative = join(scratch.packageRelative, runnerName);
+  const configPath = join(scratch.directory, 'vitest.config.mts');
+  const dataDirectory = join(scratch.directory, 'data');
+  const workDirectory = mkdtempSync(join(tmpdir(), 'actualist-transaction-query-run-'));
+  const planPath = join(workDirectory, 'plan.json');
+  const outputPath = join(workDirectory, 'output.json');
+  const include = JSON.stringify([runnerRelative]);
+  const config = packageRelative === 'packages/loot-core'
+    ? [
+      `import base from ${JSON.stringify(join(packageRoot, 'vitest.config.ts'))};`,
+      `export default { ...base, test: { ...base.test, include: ${include} } };`,
+      '',
+    ]
+    : [
+      `import base from ${JSON.stringify(join(packageRoot, 'vite.config.mts'))};`,
+      'export default async env => {',
+      '  const config = await base(env);',
+      `  const alias = [{ find: /^@actual-app\\/core\\/platform\\/client\\/connection$/, replacement: ${JSON.stringify(join(packageRoot, 'src/mocks/connection.ts'))} }];`,
+      '  const existing = Array.isArray(config.resolve?.alias) ? config.resolve.alias : Object.entries(config.resolve?.alias ?? {}).map(([find, replacement]) => ({ find, replacement }));',
+      `  return { ...config, resolve: { ...config.resolve, alias: [...alias, ...existing] }, test: { ...config.test, include: ${include} } };`,
+      '};',
+      '',
+    ];
+  try {
+    writeFileSync(planPath, JSON.stringify(input));
+    mkdirSync(dataDirectory, { recursive: true });
+    writeFileSync(join(packageRoot, runnerRelative), readFileSync(join(scriptDirectory, template), 'utf8')
+      .replace('__PLAN_PATH__', JSON.stringify(planPath))
+      .replace('__OUTPUT_PATH__', JSON.stringify(outputPath)));
+    writeFileSync(configPath, config.join('\n'));
+    run('node', [
+      '../../.yarn/releases/yarn-4.17.1.cjs', 'vitest', '--run', '--root', packageRoot, '--config', configPath, runnerRelative,
+    ], packageRoot, { ...process.env, ACTUAL_DATA_DIR: dataDirectory, TZ: TIME_ZONE });
+    return JSON.parse(readFileSync(outputPath, 'utf8'));
+  } finally {
+    scratch.cleanup();
+    rmSync(workDirectory, { force: true, recursive: true });
+  }
+}
 
-let output;
 const started = Date.now();
-try {
-  writeFileSync(planPath, JSON.stringify(plan));
-  mkdirSync(temporaryDataDirectory, { recursive: true });
-  writeFileSync(runnerPath, runner);
-  writeFileSync(configPath, [
-    `import base from ${JSON.stringify(join(lootCore, 'vitest.config.ts'))};`,
-    `export default { ...base, test: { ...base.test, include: [${JSON.stringify(`${scratch.packageRelative}/*.test.ts`)}] } };`,
-    '',
-  ].join('\n'));
-  run('node', [
-    '../../.yarn/releases/yarn-4.17.1.cjs', 'vitest', '--run', '--root', lootCore, '--config', configPath, runnerRelative,
-  ], lootCore, { ...process.env, ACTUAL_DATA_DIR: temporaryDataDirectory, TZ: TIME_ZONE });
-  output = JSON.parse(readFileSync(contractTempPath, 'utf8'));
-} finally {
-  scratch.cleanup();
-  rmSync(workDirectory, { force: true, recursive: true });
+const output = runRunner('packages/loot-core', 'oracle-runner.template', 'transaction-query-oracle.test.ts', plan);
+// The stored filters are then opened on the real account page, and the page's own last query is run
+// over the same rows.
+const opened = output.records.filter(record => record.kind === 'opened');
+const pages = runRunner('packages/desktop-client', 'page-runner.template', 'transaction-query-page.test.tsx', {
+  cases: opened.map(record => ({
+    id: record.id, input: record.pageInput, steps: [{ do: 'saved', filterID: record.pageInput.filters[0].id }],
+  })),
+});
+const settled = opened.map((record, index) => ({ record, state: pages[index].steps.at(-1) }));
+const queried = settled.filter(({ state }) => state.queried);
+const rows = runRunner('packages/loot-core', 'rows-runner.template', 'transaction-query-rows.test.ts', {
+  worlds: output.worlds, queries: queried.map(({ record, state }) => ({ world: record.world, query: state.query })),
+});
+queried.forEach(({ state }, index) => Object.assign(state, rows[index]));
+for (const { record, state } of settled) {
+  delete record.pageInput;
+  const { do: _step, deletes: _deletes, ...page } = state;
+  record.page = page;
 }
 assertPinnedOracle(checkout, 'after generating');
 const oracleSeconds = Math.round((Date.now() - started) / 1000);
@@ -236,10 +298,10 @@ const manifestText = JSON.stringify({
   helpers: helperPaths.map(path => ({ path, sha256: sha256(readFileSync(join(repositoryRoot, path))) })),
   seed: SEED,
   timeZone: TIME_ZONE,
-  familyCounts: Object.fromEntries(['condition', 'family', 'filter', 'splitmodes', 'display'].map(family => [family, records.filter(record => record.family === family).length])),
+  familyCounts: Object.fromEntries(FAMILIES.map(family => [family, records.filter(record => record.family === family).length])),
   caseCount: records.length,
   amountUnits: 'integer minor units; seeded dates are integer YYYYMMDD, conditions carry ISO day strings',
-  execution: 'Actual filter handlers (filter-create, make-filters-from-conditions) and aqlQuery over an offline in-memory SQLite budget seeded from the plan worlds, in a vitest run with TZ pinned',
+  execution: 'Actual filter handlers (filter-create, make-filters-from-conditions) and aqlQuery over an offline in-memory SQLite budget seeded from the plan worlds, in a vitest run with TZ pinned. The opened cases mount the desktop client\'s real account page over upstream\'s connection mock, answered from what the loot-core run recorded, and run the page\'s own last list query in loot-core',
   scope: 'synthetic local data only; no server round trip',
   normalization: [
     'filter ids minted by uuid v4 are mocked with a counter reset per case and renamed uuid-<n> by first appearance within a case',
