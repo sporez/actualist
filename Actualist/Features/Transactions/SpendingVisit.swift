@@ -3,12 +3,13 @@ import Observation
 
 /// One window's Spending list. A host is disposable when the adaptive
 /// shell changes. Only navigation or a long background stay ends a visit.
+/// The list keeps its filters after navigation; only its search ends.
 @MainActor
 @Observable
 final class SpendingVisit {
     let model = AccountTransactionsViewModel(scope: .spending)
     let review = NotificationTransactionVisit()
-    let defaultFilter = SpendingDefaultFilterOpening()
+    let defaultFilter = SpendingDefaultFilter()
     /// The list's Make Transfer warning, which `RootView` presents because the list's host is disposable.
     var transferWarning: MakeTransferWarning?
     #if DEBUG && targetEnvironment(simulator)
@@ -86,7 +87,7 @@ final class SpendingVisit {
         host = nil
         anchor = nil
         seen.removeAll()
-        model.feedDidDisappear(editorIsPresented: false)
+        model.feedDidLeaveKeepingFilters()
         if review.disappeared(spending: true, routes: state.routeCoordinator) {
             _ = clearPending(in: state)
         }

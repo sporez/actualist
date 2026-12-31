@@ -141,7 +141,7 @@ final class TransactionStatusFilterUITests: XCTestCase {
         attachAppScreenshot(named: "spending-status-filter-light", app: spending)
     }
 
-    func testFilterSurvivesEditorReturnAndResetsAfterTabExit() throws {
+    func testFilterSurvivesEditorReturnAndTabExit() throws {
         let app = launchSpending()
         try requireCompactLayout(app, wideCoverage: "TransactionStatusFilterUITests.testSpendingFilterMenuAndClearIndicator (wide Spending filter menu)")
         selectSpendingFilter("Cleared", in: app)
@@ -158,7 +158,7 @@ final class TransactionStatusFilterUITests: XCTestCase {
         XCTAssertTrue(app.navigationBars["Accounts"].waitForExistence(timeout: 5))
         app.tabBars.buttons["Spending"].tap()
         XCTAssertTrue(app.navigationBars["Spending"].waitForExistence(timeout: 5))
-        XCTAssertFalse(indicator.exists)
+        XCTAssertTrue(indicator.waitForExistence(timeout: 5))
         XCTAssertTrue(app.buttons["transaction-actions-menu"].exists)
     }
 

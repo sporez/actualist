@@ -227,8 +227,8 @@ final class SavedTransactionFiltersCoordinator {
     /// What marks the row of the filter Spending is showing. Nil for the others and on an account's list.
     func activeText(of filter: SavedTransactionFilter) -> String? {
         guard offersDefaultFilter, hasCurrentConditions, filter.id == activeFilterID else { return nil }
-        let isModified = query.status != .all || SavedTransactionFilterPresentation.isModified(filter, query: query)
-        return isModified ? "Filtering now (modified)" : "Filtering now"
+        return SavedTransactionFilterPresentation.isApplied(filter, query: query)
+            ? "Filtering now" : "Filtering now (modified)"
     }
 
     // MARK: - Edit

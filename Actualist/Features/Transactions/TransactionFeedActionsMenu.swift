@@ -10,6 +10,7 @@ struct TransactionFeedActionsMenu: View {
     let repository: any TransactionRepositoryProtocol
     let onMoreFilters: () -> Void
     let onSavedFilters: () -> Void
+    let onRestoreDefault: (() -> Void)?
     let onSelectTransactions: () -> Void
 
     var body: some View {
@@ -19,7 +20,8 @@ struct TransactionFeedActionsMenu: View {
                 budgetID: budgetID,
                 repository: repository,
                 onMoreFilters: onMoreFilters,
-                onSavedFilters: onSavedFilters
+                onSavedFilters: onSavedFilters,
+                onRestoreDefault: onRestoreDefault
             )
             #if DEBUG && targetEnvironment(simulator)
             if NotificationReviewFixture.enabled(in: appState) {

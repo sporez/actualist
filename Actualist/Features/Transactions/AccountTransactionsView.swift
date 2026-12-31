@@ -94,6 +94,12 @@ struct AccountTransactionsView: View {
         return appState.defaultSpendingFilterID(budgetID: budgetID) == filterID
     }
 
+    private var restoreDefaultFilter: (() -> Void)? {
+        guard let spendingVisit,
+              spendingVisit.defaultFilter.filterToRestore(viewModel, state: appState) != nil else { return nil }
+        return { Task { await spendingVisit.defaultFilter.restore(viewModel, state: appState) } }
+    }
+
     private var presentTransactionFilters: () -> Void {
         {
             transactionFilterPresentation.present(
@@ -386,6 +392,7 @@ struct AccountTransactionsView: View {
                                 repository: transactionRepository,
                                 onMoreFilters: presentTransactionFilters,
                                 onSavedFilters: presentSavedTransactionFilters,
+                                onRestoreDefault: restoreDefaultFilter,
                                 onSelectTransactions: {
                                     transactionBatchPresentation.enter(context: transactionBatchFeedContext)
                                 }

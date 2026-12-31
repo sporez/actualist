@@ -7,12 +7,14 @@ struct TransactionFeedFilterMenu: View {
     let repository: any TransactionRepositoryProtocol
     let onMoreFilters: () -> Void
     let onSavedFilters: () -> Void
+    var onRestoreDefault: (() -> Void)?
 
     var body: some View {
         TransactionStatusFilterMenu(
             selection: viewModel.statusFilter,
             onMoreFilters: onMoreFilters,
             onSavedFilters: onSavedFilters,
+            onRestoreDefault: onRestoreDefault,
             onSelect: selectFilter
         )
     }

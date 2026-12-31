@@ -24,8 +24,12 @@ enum SavedTransactionFilterPresentation {
     /// Actual names the active saved filter and marks it once the list's conditions differ from it.
     /// A status is one more condition in Actual, so picking one after the saved filter marks it too.
     static func activeTitle(of filter: SavedTransactionFilter, query: TransactionFeedQuery) -> String {
-        isModified(filter, query: query) || query.status != .all
-            ? "\(name(of: filter)) (modified)" : name(of: filter)
+        isApplied(filter, query: query) ? name(of: filter) : "\(name(of: filter)) (modified)"
+    }
+
+    /// Whether the list shows exactly this filter. A search does not count.
+    static func isApplied(_ filter: SavedTransactionFilter, query: TransactionFeedQuery) -> Bool {
+        query.status == .all && !isModified(filter, query: query)
     }
 
     static func isModified(_ filter: SavedTransactionFilter, query: TransactionFeedQuery) -> Bool {

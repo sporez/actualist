@@ -112,8 +112,9 @@ final class NotificationTransactionVisit {
             hideSearch()
         }
 
-        guard case .reviewing(_, let candidates) = presentation.receipt else { return }
         let repository = state.transactionRepository
+        await model.loadUnfilteredIfNeeded(budgetID: opening.budgetID, repository: repository)
+        guard case .reviewing(_, let candidates) = presentation.receipt else { return }
         if reveal == nil, !candidates.isEmpty {
             if repository.cachedTransactions(budgetID: opening.budgetID, scope: .spending, query: .all) == nil {
                 await model.loadLocal(budgetID: opening.budgetID, repository: repository)

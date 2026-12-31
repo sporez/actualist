@@ -294,6 +294,15 @@ final class TransactionFeedReadSession {
                       searchPage: nil, errorMessage: nil)
     }
 
+    /// Ends the search and any read. The filters stay for the feed's next appearance.
+    func suspendKeepingFilters() {
+        invalidateRequest()
+        query = query.replacingText(nil)
+        let identity = state.identity.map { Identity(budgetID: $0.budgetID, scope: $0.scope, query: query) }
+        state = State(identity: identity, requestID: nil, phase: .idle,
+                      searchPage: nil, errorMessage: nil)
+    }
+
     func resetBudget(to budgetID: String, scope: TransactionQueryScope?) -> Identity {
         cancelAndReset()
         let identity = Identity(budgetID: budgetID, scope: scope, query: .all)

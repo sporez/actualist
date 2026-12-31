@@ -497,6 +497,23 @@ final class AccountTransactionsViewModel {
         }
     }
 
+    /// Another screen replaces Spending: the search ends as it always does, and the filters stay.
+    func feedDidLeaveKeepingFilters() {
+        isShown = false
+        isSearchFieldVisible = false
+        searchText = ""
+        readSession.suspendKeepingFilters()
+    }
+
+    /// Loads the whole list once an alert has replaced a filter, whose page may be the only one read.
+    /// A feed still to appear loads it itself.
+    func loadUnfilteredIfNeeded(budgetID: String, repository: any TransactionRepositoryProtocol) async {
+        guard isShown, activeFeedQuery == .all, !isLoading,
+              let identity = readIdentity(budgetID: budgetID),
+              cachedSnapshot(identity, repository: repository) == nil else { return }
+        await loadLocal(identity, repository: repository)
+    }
+
     func editorPresentationChanged(
         editorDismissed: Bool,
         budgetID: String?,
@@ -526,6 +543,7 @@ final class AccountTransactionsViewModel {
 
     /// Applies a routed (Siri/Shortcuts) query through the normal search path.
     /// Returns whether a search started, so the view can reveal its field.
+    /// Opened from another screen it covers every transaction, not only what the kept filters show.
     func applyRoutedSearch(
         _ query: String,
         budgetID: String?,
@@ -533,6 +551,7 @@ final class AccountTransactionsViewModel {
     ) -> Bool {
         let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty, let budgetID, readSession.acceptsBudget(budgetID) else { return false }
+        if !isShown { resetFeedSelection() }
         searchTextDidChange(trimmed, budgetID: budgetID, repository: repository)
         return true
     }

@@ -4,6 +4,8 @@ struct TransactionStatusFilterMenu: View {
     let selection: TransactionStatusFilter
     let onMoreFilters: () -> Void
     let onSavedFilters: () -> Void
+    /// Set while Spending's default is available and not applied.
+    var onRestoreDefault: (() -> Void)?
     let onSelect: (TransactionStatusFilter) -> Void
 
     var body: some View {
@@ -18,6 +20,10 @@ struct TransactionStatusFilterMenu: View {
                 .accessibilityIdentifier("transaction-more-filters")
             Button("Saved Filters…", systemImage: "bookmark", action: onSavedFilters)
                 .accessibilityIdentifier("transaction-saved-filters")
+            if let onRestoreDefault {
+                Button("Restore Default", systemImage: "star", action: onRestoreDefault)
+                    .accessibilityIdentifier("transaction-restore-default")
+            }
         } label: {
             Label("Filter Transactions", systemImage: "line.3.horizontal.decrease")
         }
