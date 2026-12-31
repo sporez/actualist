@@ -150,7 +150,7 @@ For the `AppState` boundary follow `AGENTS.md` → State And Data Ownership.
 
 - Settings directory and pages: `Actualist/Features/Settings/`.
 - Connection/budget data settings: `BudgetDataSettingsView.swift` and focused settings view models/coordinators nearby.
-- Diagnostics: `DiagnosticReport.swift` and `SettingsDeveloperDiagnostics.swift`.
+- Diagnostics: `DiagnosticReport.swift` and `SettingsDeveloperDiagnostics.swift`. In Debug and Dev builds, `NewMarkerPicker.swift` and `NewMarkerPickerModel.swift` make chosen transactions new again, to test the markers and the badge.
 - Onboarding: `Actualist/Features/Onboarding/OnboardingView.swift` and `OnboardingViewModel.swift`.
 - Connection/session implementation: `LocalFirstActualStore+Connection.swift`, `BudgetFileManager.swift`, `AppSettingsStore.swift`, and `Actualist/Security/`.
 

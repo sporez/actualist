@@ -243,5 +243,38 @@ extension AppState {
             repository: accountRepository
         )
     }
+
+    /// Whether Settings → Developer may make the selected budget's transactions new.
+    func canMarkTransactionsAsNew(installation: AppInstallationIdentity = .current) -> Bool {
+        settings.selectedBudgetID.map {
+            localFirstStore.pendingTransactions.canMarkAsNew(budgetID: $0, installation: installation)
+        } ?? false
+    }
+
+    /// Makes chosen transactions new, as a sync would have, and counts them on the badge. Nothing else
+    /// changes: no alert, no other marker or its alert, no transaction and nothing to sync.
+    func markTransactionsAsNew(
+        _ transactionIDsByAccount: [String: [String]],
+        budgetID: String,
+        generation: Int,
+        installation: AppInstallationIdentity = .current
+    ) async throws {
+        guard settings.selectedBudgetID == budgetID else { throw NewMarkerError.budgetUnavailable }
+        let identity = backgroundSessionIdentity
+        try await localFirstStore.pendingTransactions.markChosenAsNew(
+            transactionIDsByAccount, budgetID: budgetID, generation: generation, installation: installation
+        )
+        // A review finishing at the same time can supersede the first read.
+        for _ in 0..<2 {
+            guard let read = await backgroundTransactionWorkflow.readPendingProjection(
+                settings: settings, budgetID: budgetID, store: localFirstStore
+            ), identity == backgroundSessionIdentity, generation == localFirstStore.budgetSessionGeneration else { break }
+            if backgroundTransactionWorkflow.applyPreparedProjection(read, updatesBadge: true, to: &settings) {
+                settingsStore.save(settings)
+                return
+            }
+        }
+        throw NewMarkerError.countNotUpdated
+    }
     #endif
 }

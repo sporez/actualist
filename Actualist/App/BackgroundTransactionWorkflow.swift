@@ -261,6 +261,24 @@ final class BackgroundTransactionWorkflow {
         }
     }
 
+    #if DEBUG
+    /// The pending rows as stored. Unlike `prepare` it never asks for notification permission and leaves
+    /// alerts still to be delivered alone.
+    func readPendingProjection(
+        settings: AppSettings,
+        budgetID: String,
+        store: LocalFirstActualStore
+    ) async -> PreparedProjection? {
+        let projectionGeneration = beginPendingProjectionOperation()
+        guard let projection = try? await store.pendingTransactions.reconcilePendingNewTransactionProjection(
+            budgetID: budgetID, legacyStorage: settings.pendingNewTransactionIDsByAccount
+        ) else { return nil }
+        return PreparedProjection(
+            budgetID: budgetID, projection: projection, pendingProjectionGeneration: projectionGeneration
+        )
+    }
+    #endif
+
     @discardableResult
     func applyPreparedProjection(
         _ prepared: PreparedProjection,

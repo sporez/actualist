@@ -8,6 +8,8 @@ struct DeveloperSettingsView: View {
 
     @State private var isRetryingSync = false
     @State private var debugNotification = DebugNotificationViewModel()
+    @State private var isPickingNewTransactions = false
+    @State private var markedNewCount: Int?
 
     var body: some View {
         List {
@@ -44,7 +46,7 @@ struct DeveloperSettingsView: View {
                 .settingsSectionChrome()
             }
 
-            Section("Notifications") {
+            Section {
                 Button {
                     Task { await debugNotification.post(using: appState) }
                 } label: {
@@ -59,6 +61,27 @@ struct DeveloperSettingsView: View {
                     Text(message)
                         .font(.footnote)
                         .foregroundStyle(ActualistTheme.secondaryText)
+                }
+
+                Button {
+                    isPickingNewTransactions = true
+                } label: {
+                    SettingsActionLabel(title: "Mark Transactions as New", systemImage: "app.badge")
+                }
+                .disabled(!appState.canMarkTransactionsAsNew())
+                .accessibilityIdentifier("developer-mark-new")
+
+                if let markedNewCount {
+                    Text("Marked \(CountedNoun.text(markedNewCount, "transaction")) as new.")
+                        .font(.footnote)
+                        .foregroundStyle(ActualistTheme.secondaryText)
+                        .accessibilityIdentifier("developer-marked-new")
+                }
+            } header: {
+                Text("Notifications")
+            } footer: {
+                if !appState.canMarkTransactionsAsNew() {
+                    Text("Mark Transactions as New needs an open budget in Actualist Dev, or the demo budget.")
                 }
             }
             .settingsSectionChrome()
@@ -78,6 +101,10 @@ struct DeveloperSettingsView: View {
         .themedList()
         .navigationTitle("Developer")
         .navigationBarTitleDisplayMode(.inline)
+        .sheet(isPresented: $isPickingNewTransactions) {
+            NewMarkerPicker { markedNewCount = $0 }
+                .appSwitcherPrivacyProtected(using: appState)
+        }
     }
 
     private func retrySync() async {
